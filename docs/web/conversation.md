@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's conversation
-description: The web app's one timeline of the session viewed, from each Snapshot's transcript and live events, how each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and final answers, your prompts, moving through it, collapsing, holding and paging back through history, the cap on the entries it keeps, following the latest output, and where it differs from the TUI.
+description: The web app's one timeline of the session viewed, from each Snapshot's transcript and live events, how each entry looks, tool calls and requests to orbit in groups, the working row and turn rules, thinking and final answers, your prompts, moving through it, collapsing, holding and paging back through history, the cap on the entries it keeps, following the latest output, and where it differs from the TUI.
 covers:
   - web/src/state/conversation.ts
   - web/src/view/transcript.ts
@@ -9,6 +9,7 @@ covers:
   - web/src/view/rules.ts
   - web/src/view/progress.ts
   - web/src/view/toolCalls.ts
+  - web/src/view/toolGroups.ts
   - web/src/view/diffs.ts
   - web/src/view/turns.ts
   - web/src/view/working.ts
@@ -19,8 +20,8 @@ covers:
   - web/src/view/markdown.ts
   - web/src/ui/Conversation.tsx
   - web/src/ui/EntryView.tsx
+  - web/src/ui/ToolGroupView.tsx
   - web/src/ui/Markdown.tsx
-  - web/src/ui/Spinner.tsx
   - web/src/ui/WorkingRow.tsx
 ---
 
@@ -56,7 +57,7 @@ which keeps the entries by id, and to the presentation rules in `web/src/view/`.
   first three lines, or why it was interrupted.
 - The rule ending each turn (`agent-3 done · 1m12s · ↑1.2k ↓30`) and each agent's run, and where
   a conversation was reset (`planner reset`).
-- Tool calls and requests to orbit, one line each (see below).
+- Tool calls and requests to orbit, gathered into groups of one line per call (see below).
 
 ## How entries look
 
@@ -84,9 +85,9 @@ and ids. Each kind of entry takes its look from the design's `session.html`, as
   and `⚠` warnings in the warning colour (`readNotice`).
 - The rule ending a turn or a run runs across the column (`.rule`, `.rule.error` for an error's),
   its tokens set apart in monospace (`readRule`).
-- Tool calls and requests to orbit, and tool output whose call isn't shown, keep their one line,
-  muted, requests in the accent colour and failures in the error colour, indented under their
-  speaker's messages.
+- Tool calls and requests to orbit show in groups (`.tools`), one line per call (see below).
+  Tool output whose call isn't shown is plain muted text (`.output`), indented under its
+  speaker's messages as the groups are.
 
 Agents' messages and your prompts render as markdown: headings left-aligned and bold, an h1 also
 underlined, highlighted code, tables and lists. Raw HTML shows as the text it is, and a link whose
@@ -99,25 +100,46 @@ messages render without error, and wide tables and long code lines scroll inside
 
 A tool call and its result are one entry, as the TUI's (see
 [Tool calls and requests to orbit](../tui/tool-calls.md)), matched by the call's id and updated in
-place. While it runs, a spinner turns in front of the tool and its main argument
-(`◜ Read src/x.py`, after `agent-3: ` for an agent's call); the spinner is animated by CSS, so
-nothing redraws the entry. Once the call finishes, it says what it did, ticked `✓` or, in the error
-colour, crossed `✗`: a read's lines (`→ Read src/x.py ✓ 12 lines`), an edit's lines added and
-removed leaving out unchanged ones (`✓ +3 −1`, summed over a MultiEdit, counted as the TUI's
-`difflib` diff counts them, in `web/src/view/diffs.ts`), a write's lines (`✓ +40`), a command's `✓`
-or exit code (`✗ exit 1`), a search's matches (`✓ 4 matches`, `✓ 1 match`, `✓ 0 matches`), and
-otherwise the output's lines. A call still running when its turn ends, or its agent exits, shows
-`⊘ no result`. Output whose call isn't shown is an entry of its own, which starts collapsed to its
-first line when it has several, as the TUI's tool output does, being long and rarely read
-(`startsCollapsed` in `web/src/view/transcript.ts`).
+place. The timeline gathers each run of consecutive calls and requests by one agent, such as those
+after one of its messages, into a group (`groupToolCalls` in `web/src/view/toolGroups.ts`, drawn by
+`web/src/ui/ToolGroupView.tsx`), `orbit.css`'s `.tools`; a call with no message before it starts
+a group of its own, and calls by two agents interleaved split by agent. A group's head reads how
+many calls it holds and its tools by count (`4 tool calls`, `1 tool call`; `Read ×3 · Grep`).
 
-An agent's request to orbit and orbit's reply are one line too: `◜ agent-3 → orbit complete_task Add
-a flag` while the agent waits, then the reply's first line, clipped to 60 characters, ticked or, in
-the error colour, crossed. A request still waiting when its agent exits shows `⊘ no reply`, muted. A
-reply to no request shown gets an entry of its own (`orbit → agent-3: …`).
+Each call is one `.tool` line: the tool's name, its main argument in monospace (`src/x.py`,
+`uv run pytest`, a search's pattern and where it searched), and what it did, without the TUI's
+`✓` and `✗`: a read's lines (`88 lines`), an edit's lines added and removed leaving out unchanged
+ones (`+14 −2`, in the diff colours, summed over a MultiEdit, counted as the TUI's `difflib` diff
+counts them, in `web/src/view/diffs.ts`), a write's lines (`+41`), a search's matches
+(`4 matches`, `1 match`, `0 matches`), and otherwise the output's lines; a failed command's exit
+code (`exit 1`) or a failure's lines in the error colour (`.result.err`). While it runs, a
+running `StatusIcon` stands in for the result, turned by CSS, so nothing redraws the line. A call
+still running when its turn ends, or its agent exits, shows `no result`. The words come from
+`readCallResult` in `web/src/view/toolCalls.ts`; the TUI's glyph line, `toolResultSummary`, is
+the same result with its marks.
+
+An agent's request to orbit is a `.request` line in its group: the agent's avatar, `agent-3 asked
+orbit`, the tool as `.orbit-tool` (`complete_task`), then `waiting…` behind a running
+`StatusIcon` while the agent waits, and then the first line of orbit's reply, clipped to 60
+characters, in the error colour if it failed; one still waiting when its agent exits shows
+`no reply` (`readRequestReply`). A reply to no request shown gets an entry of its own
+(`orbit → agent-3: …`).
+
+A group starts expanded while any call in it runs, and collapsed to its head once all have
+finished, as when it arrives finished in a Snapshot's transcript or a page of history. A click on
+its head collapses or expands it, and the choice is kept per group, by its first call's id, until
+the next Snapshot, as entries' collapses are. A group that ran expanded stays expanded as its
+calls finish, unless it was collapsed, so it doesn't fold away under the reader. `j`/`k` still
+step through every call, and the mark entering a collapsed group, or `enter` marking the latest
+entry in one, expands it. `enter` on a marked call, or a click on one, opens the
+[detail pane](detail-pane.md) on it, and the call shown has `aria-selected="true"`.
+
+Output whose call isn't shown is an entry of its own, which starts collapsed to its first line
+when it has several, as the TUI's tool output does, being long and rarely read (`startsCollapsed`
+in `web/src/view/transcript.ts`).
 
 A Snapshot's transcript shows the calls and requests still open as running, while their agents are
-among those it lists running; the calls of agents that aren't show `⊘ no result` or `⊘ no reply`.
+among those it lists running; the calls of agents that aren't show `no result` or `no reply`.
 
 ## The working row and turn rules
 
@@ -186,7 +208,8 @@ their right, in the order [The web app's keys](keys.md#moving-between-windows) g
   to its first line, plain, and a count of the rest (`first line (+4 lines)`), behind a caret
   button, and has a caret turned down, named `Collapse`, while expanded; a one-line entry has no
   caret. A tool call or request isn't expanded:
-  `enter` on one opens the [detail pane](detail-pane.md) on it.
+  `enter` on one opens the [detail pane](detail-pane.md) on it. A group of calls collapses and
+  expands by a click on its head (see [above](#tool-calls-and-requests-to-orbit)).
 - `esc` closes the detail pane if it's open, staying active; else it leaves and holds the marked
   entry: the mark stays, and the conversation stops following
   new output, which neither scrolls it nor moves the mark; `enter` picks up there again. `esc`
@@ -207,7 +230,7 @@ TUI's `HistoryPager` does, in `web/src/view/history.ts`. It sends `History` with
 seq of the oldest event shown and `limit` 200 (see [Paging through history](../protocol/history.md)),
 and `Loading earlier messages…` shows at the top of the conversation until the `HistoryPage`
 comes. Its events go above the entries as the timeline would have shown them when they happened,
-under ids not yet taken, their calls still open showing `⊘ no result`, since their results are
+under ids not yet taken, their calls still open showing `no result`, since their results are
 shown already; every mark stays on its entry. The next page asks from the oldest event of that
 page, and once a page says no more remain, or holds none, `k` on the first entry asks no more. A
 refused `History`, or one sent while the link is down, shows its reason at the top in place of
@@ -256,7 +279,9 @@ collapsed, whatever was scrolled, marked or expanded before. Live events keep al
 A live event re-renders only the entries it changed: entries keep their identity as the
 conversation grows, and an entry is drawn again, its markdown parsed and highlighted again, only
 when it is replaced, as when its turn ends and it brightens, its heading changes, or, for a
-task's header, its task does. Typing in
+task's header, its task does. A call finishing draws again only its own line in its group: a group
+renders again only when one of its entries is replaced, it collapses or expands, or the mark enters
+or leaves it. Typing in
 the [prompt](prompt.md) doesn't render the conversation again at all: the window is a `React.memo`
 whose tabs, working row and callbacks keep their identity while the parts of the app's state they
 come from do (`ConversationBox` in `web/src/app/App.tsx`).

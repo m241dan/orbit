@@ -48,6 +48,14 @@ export function entriesOf(page: Page, name = "auth rework"): Locator {
   return conversationOf(page, name).getByRole("list").first().getByRole("listitem");
 }
 
+/**
+ * The lines of the tool calls and requests to orbit in the conversation window of the session
+ * `name`, in its groups' expanded lists.
+ */
+export function callsOf(page: Page, name = "auth rework"): Locator {
+  return conversationOf(page, name).getByRole("option");
+}
+
 /** The row buttons of the picker `dialog`, leaving out the buttons beside them, such as Remove. */
 export function rowsOf(dialog: Locator): Locator {
   return dialog.locator("button.row");

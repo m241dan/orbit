@@ -2155,7 +2155,6 @@ web_nouns = [
     "errorEntry",
     "event",
     "exited",
-    "failureSummary",
     "fakeClipboard",
     "fakeDeps",
     "field",

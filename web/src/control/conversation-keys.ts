@@ -18,7 +18,7 @@ export interface BrowsingDeps {
 
 /**
  * Moves through the conversation through `deps`: `enter`, `esc` and `j`/`k` while it's selected,
- * a click marking an entry or collapsing it, and earlier entries asked for one page at a time.
+ * a click marking an entry or collapsing it or a group of tool calls, and earlier entries asked for one page at a time.
  */
 export class ConversationBrowsing {
   readonly #deps: BrowsingDeps;
@@ -40,6 +40,11 @@ export class ConversationBrowsing {
   /** Collapse or expand the entry `id`, as a click on its marker does. */
   readonly toggle = (id: number): void => {
     this.#deps.dispatch({ kind: "entryToggled", id });
+  };
+
+  /** Collapse or expand the group of tool calls `id`, as a click on its head does. */
+  readonly toggleGroup = (id: number): void => {
+    this.#deps.dispatch({ kind: "groupToggled", id });
   };
 
   /**

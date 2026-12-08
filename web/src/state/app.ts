@@ -46,15 +46,18 @@ import {
   type Browsing,
   chooseMarked,
   escapeFrom,
+  expandGroup,
   type Focus,
   findMark,
   forgetDropped,
+  keepGroupShown,
   leave,
   markEntry,
   marksShown,
   moveMark,
   NO_BROWSING,
   toggleEntry,
+  toggleGroup,
 } from "../view/browsing";
 import type { Confirm } from "../view/confirm";
 import { findEditRefusal } from "../view/edits";
@@ -123,6 +126,7 @@ import {
   type TaskRow,
 } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
+import { findHoldingGroup, groupToolCalls, type ToolGroup } from "../view/toolGroups";
 import { PLANNER } from "../view/transcript";
 import { costText } from "../view/usage";
 import {
@@ -710,6 +714,8 @@ export type AppEvent =
   | { readonly kind: "entryMarked"; readonly id: number }
   /** The user collapsed or expanded the entry `id`, clicking its marker. */
   | { readonly kind: "entryToggled"; readonly id: number }
+  /** The user collapsed or expanded the group of tool calls `id`, clicking its head. */
+  | { readonly kind: "groupToggled"; readonly id: number }
   /** The app asked for the page of the session's events before those it shows. */
   | { readonly kind: "earlierAsked" }
   /** The page of earlier events asked for was refused, as `why` says. */
@@ -1459,8 +1465,10 @@ function enterConversation(state: AppState): AppState {
   if (active && markedEntry(state)?.action === "inspect") {
     return openDetail(state);
   }
-  return browseShown(state, (browsing, key, shown) =>
-    active ? chooseMarked(browsing, key, shown) : activate(browsing, key, shown),
+  return expandMarkedGroup(
+    browseShown(state, (browsing, key, shown) =>
+      active ? chooseMarked(browsing, key, shown) : activate(browsing, key, shown),
+    ),
   );
 }
 
@@ -1503,6 +1511,40 @@ function browseShown(
 function toggleEntryById(state: AppState, id: number): AppState {
   const entry = state.conversation.entries.find((each) => each.id === id);
   return entry === undefined ? state : { ...state, browsing: toggleEntry(state.browsing, entry) };
+}
+
+/** `state` with the group of tool calls `id` the tab shown shows, if there's one, collapsed or expanded. */
+function toggleGroupById(state: AppState, id: number): AppState {
+  const group = findHoldingGroup(groupToolCalls(listShownEntries(state)), id);
+  return group === null ? state : { ...state, browsing: toggleGroup(state.browsing, group) };
+}
+
+/** `state` with the group of tool calls holding the entry the tab shown marks expanded, if any. */
+function expandMarkedGroup(state: AppState): AppState {
+  const mark = findMark(state.browsing, findShownKey(state));
+  const group =
+    mark === null ? null : findHoldingGroup(groupToolCalls(listShownEntries(state)), mark);
+  return group === null ? state : { ...state, browsing: expandGroup(state.browsing, group) };
+}
+
+/**
+ * `state` with the groups of tool calls the tab shown shows whose calls stopped running since
+ * `before` kept as they show, so a group that ran expanded doesn't fold away as it finishes.
+ */
+function keepEndedGroupsShown(state: AppState, before: Conversation): AppState {
+  const running = new Set(Object.values(state.conversation.calls).map((call) => call.entry));
+  const ended = new Set(
+    Object.values(before.calls)
+      .map((call) => call.entry)
+      .filter((entry) => !running.has(entry)),
+  );
+  if (ended.size === 0) {
+    return state;
+  }
+  const groups = groupToolCalls(listShownEntries(state)).filter(
+    (run): run is ToolGroup<Entry> => run.kind === "group" && run.ids.some((id) => ended.has(id)),
+  );
+  return { ...state, browsing: groups.reduce(keepGroupShown, state.browsing) };
 }
 
 /**
@@ -1578,7 +1620,7 @@ function followInConversation(state: AppState, envelope: EventEnvelope, at: numb
   }
   const before = state.conversation.entries;
   const tabs = markOutput(state.tabs, envelope.payload.type, before, conversation.entries);
-  const followed = { ...state, conversation, tabs };
+  const followed = keepEndedGroupsShown({ ...state, conversation, tabs }, state.conversation);
   return isOldestDropped(before, conversation.entries) ? keepAfterDropping(followed) : followed;
 }
 
@@ -2556,9 +2598,12 @@ const HANDLERS: Handlers = {
   conversationEntered: enterConversation,
   conversationEscaped: escapeConversation,
   markMoved: (state, { by }) =>
-    browseShown(state, (browsing, key, shown) => moveMark(browsing, key, shown, by)),
+    expandMarkedGroup(
+      browseShown(state, (browsing, key, shown) => moveMark(browsing, key, shown, by)),
+    ),
   entryMarked: (state, { id }) => clickEntry(state, id),
   entryToggled: (state, { id }) => toggleEntryById(state, id),
+  groupToggled: (state, { id }) => toggleGroupById(state, id),
   earlierAsked: (state) => ({ ...state, paging: askEarlier(state.paging) }),
   earlierRefused: (state, { why }) => ({ ...state, paging: refusePaging(state.paging, why) }),
   confirmOpened: (state, { confirm }) => ({ ...state, confirm }),

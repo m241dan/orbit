@@ -1276,6 +1276,7 @@ function ConversationBox({
       onSelect={browsing.select}
       onMark={browsing.mark}
       onToggle={browsing.toggle}
+      onToggleGroup={browsing.toggleGroup}
       onTop={askEarlier}
       working={working}
       roles={conversation.roles}

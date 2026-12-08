@@ -1,10 +1,10 @@
 /**
- * The conversation: a reply rendered as markdown, a tool call updated in place, output whose call
- * isn't shown starting collapsed, and a refusal nothing awaits.
+ * The conversation: a reply rendered as markdown, a tool call updated in place in its group,
+ * output whose call isn't shown starting collapsed, and a refusal nothing awaits.
  */
 
 import { expect, test } from "@playwright/test";
-import { conversationOf, entriesOf, viewSession } from "./support/journey";
+import { callsOf, conversationOf, entriesOf, viewSession } from "./support/journey";
 
 const TWELVE_LINES = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n");
 
@@ -33,15 +33,17 @@ test("a reply renders as markdown, and a tool call turns from running to done in
     name: "Read",
     arguments: { file_path: "src/x.py" },
   });
-  const call = entriesOf(page).filter({ hasText: "Read src/x.py" });
+  const call = callsOf(page).filter({ hasText: "Read src/x.py" });
   const working = page.getByRole("list", { name: "Working" });
-  await expect(call).toHaveText(/◜\s*Read src\/x\.py/);
+  await expect(call).toHaveText(/Read\s*src\/x\.py/);
+  await expect(call.getByRole("img", { name: "running" })).toBeVisible();
   await expect(working).toContainText("planner Read src/x.py");
 
   plane.push({ type: "tool_call_finished", turn_id: "t1", call_id: "k1", output: TWELVE_LINES });
 
-  await expect(call).toHaveText(/Read src\/x\.py\s*✓ 12 lines/);
-  await expect(call).not.toContainText("◜");
+  await expect(call).toHaveText(/Read\s*src\/x\.py\s*12 lines/);
+  await expect(call).not.toContainText("✓");
+  await expect(call.getByRole("img", { name: "running" })).toHaveCount(0);
   await expect(call).toHaveCount(1);
   await expect(working).not.toContainText("Read src/x.py");
 

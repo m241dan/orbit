@@ -383,10 +383,14 @@ test("the pane keeps its place as the call it shows finishes", () => {
 
 test("a click on a call opens the pane, a click on the pane selects it, and its close button closes it", () => {
   viewing([calling("Bash", { command: "ls" }), output("a"), notice]);
-  const call = screen.getByText("agent-3: → Bash ls ✓");
+  fireEvent.click(screen.getByRole("button", { name: "1 tool call Bash" }));
+  const call = screen.getByRole("option", { name: "Bash ls" });
 
   fireEvent.click(call);
   expect(paneLines()[0]).toBe("$ ls");
+  expect(screen.getByRole("option", { name: "Bash ls" }).getAttribute("aria-selected")).toBe(
+    "true",
+  );
   fireEvent.click(paneBody());
   expect(shownPane().className).toBe("detail selected");
   fireEvent.click(within(shownPane()).getByRole("button", { name: "Close the detail pane" }));
@@ -494,11 +498,27 @@ test("under a covering pane j and k still move between entries, and closing it s
 
     expect(pane()).toBeNull();
     expect(findTimeline().hidden).toBe(false);
-    expect(screen.getByText("agent-3: → Bash ls ✓").closest("[data-entry]")).toHaveProperty(
-      "ariaCurrent",
+    expect(screen.getByRole("option", { name: "Bash ls" }).getAttribute("aria-selected")).toBe(
       "true",
     );
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test("k onto a call in a collapsed group expands it and marks the call, and enter opens the pane on it", () => {
+  viewing([notice, calling("Bash", { command: "ls" }), output("a"), { ...notice, message: "bye" }]);
+  press("Enter");
+  expect(screen.queryByRole("option")).toBeNull();
+
+  press("k");
+
+  expect(
+    screen.getByRole("button", { name: "1 tool call Bash" }).getAttribute("aria-expanded"),
+  ).toBe("true");
+  expect(screen.getByRole("option", { name: "Bash ls" }).getAttribute("aria-selected")).toBe(
+    "true",
+  );
+  press("Enter");
+  expect(paneLines()[0]).toBe("$ ls");
 });

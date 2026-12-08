@@ -129,16 +129,18 @@ test("nothing is asked while a page loads", () => {
   expect(events).toEqual([]);
 });
 
-test("clicks select the window, mark an entry and collapse one", () => {
+test("clicks select the window, mark an entry, collapse one and collapse a group", () => {
   const { browsing, events } = browsingOver();
 
   browsing.select();
   browsing.mark(2);
   browsing.toggle(2);
+  browsing.toggleGroup(3);
 
   expect(events).toEqual([
     { kind: "windowSelected", window: "conversation" },
     { kind: "entryMarked", id: 2 },
     { kind: "entryToggled", id: 2 },
+    { kind: "groupToggled", id: 3 },
   ]);
 });

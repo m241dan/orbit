@@ -2,14 +2,22 @@ import { memo, type RefObject, useId, useLayoutEffect, useMemo, useRef } from "r
 import { browserClock, type Clock } from "../link/clock";
 import type { TaskState } from "../protocol";
 import type { Entry } from "../state/conversation";
-import { type Browsing, findCollapse, findMark, NO_BROWSING } from "../view/browsing";
+import {
+  type Browsing,
+  findCollapse,
+  findGroupCollapse,
+  findMark,
+  NO_BROWSING,
+} from "../view/browsing";
 import { isAtBottom, isAtTop, revealedTop } from "../view/following";
 import { filterTabEntries, findShownTab, type Tab, type Thinking } from "../view/tabs";
 import { findHeadedTask, findHeadingRole, nameHeadings } from "../view/timeline";
+import { groupToolCalls } from "../view/toolGroups";
 import { type Working, workingLineCount } from "../view/working";
 import { conversationTitle } from "../view/workspaces";
 import { EntryView } from "./EntryView";
 import { TabStrip } from "./TabStrip";
+import { ToolGroupView } from "./ToolGroupView";
 import { WorkingRow } from "./WorkingRow";
 
 /** Whether the timeline shows, or the detail pane covers it. */
@@ -33,6 +41,8 @@ export interface ConversationActions {
   readonly onMark?: (id: number) => void;
   /** An entry's collapse marker clicked, by the entry's id. */
   readonly onToggle?: (id: number) => void;
+  /** A group of tool calls' head clicked, by the group's id. */
+  readonly onToggleGroup?: (id: number) => void;
   /** The timeline scrolled to its top by the user, which asks for earlier entries. */
   readonly onTop?: () => void;
 }
@@ -134,6 +144,7 @@ const NO_ACTIONS: Required<ConversationActions> = {
   onSelect: IGNORED,
   onMark: IGNORED,
   onToggle: IGNORED,
+  onToggleGroup: IGNORED,
   onTop: IGNORED,
 };
 
@@ -152,9 +163,11 @@ interface TimelineShows {
  * The timeline of the tab keyed `tabKey`, the reading column: the entries it shows of those
  * `shown`, leaving out thinking while it's hidden, each headed by who speaks it when that
  * changes, a task's header showing where its task stands, each marked and collapsed as
+ * `browsing` says, each run of calls by one agent gathered into a group, collapsed or expanded as
  * `browsing` says, scrolled as `useScrolling` says, given how many lines the working row below
- * has, `workingLines`, and kept while it's `hidden`, under the detail pane; an entry clicked marks
- * it, and its caret clicked collapses or expands it, as `actions` hear.
+ * has, `workingLines`, and kept while it's `hidden`, under the detail pane; an entry or call
+ * clicked marks it, and its caret, or a group's head, clicked collapses or expands it, as
+ * `actions` hear.
  */
 function Timeline({
   shown,
@@ -169,7 +182,9 @@ function Timeline({
   readonly browsing: Browsing;
   readonly workingLines: number;
   readonly hidden: boolean;
-  readonly actions: Required<Pick<ConversationActions, "onMark" | "onToggle" | "onTop">>;
+  readonly actions: Required<
+    Pick<ConversationActions, "onMark" | "onToggle" | "onToggleGroup" | "onTop">
+  >;
 }) {
   const { entries, tasks, roles, thinking } = shown;
   const list = useRef<HTMLOListElement>(null);
@@ -186,7 +201,8 @@ function Timeline({
     hidden,
     onTop: actions.onTop,
   });
-  const headings = useMemo(() => nameHeadings(visibleEntries), [visibleEntries]);
+  const headings = useMemo(() => nameHeadingsById(visibleEntries), [visibleEntries]);
+  const runs = useMemo(() => groupToolCalls(visibleEntries), [visibleEntries]);
   const clicked = (event: { readonly target: EventTarget }) => {
     const item = (event.target as Element).closest("[data-entry]");
     if (item !== null) {
@@ -196,8 +212,21 @@ function Timeline({
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: entries are marked by key with j/k.
     <ol className="timeline" ref={list} hidden={hidden} onScroll={scrolled} onClick={clicked}>
-      {visibleEntries.map((entry, index) => {
-        const heading = headings[index] ?? null;
+      {runs.map((run) => {
+        if (run.kind === "group") {
+          return (
+            <ToolGroupView
+              key={`group-${run.id}`}
+              group={run}
+              collapse={findGroupCollapse(browsing, run)}
+              mark={mark}
+              roles={roles}
+              onToggle={actions.onToggleGroup}
+            />
+          );
+        }
+        const entry = run.entry;
+        const heading = headings.get(entry.id) ?? null;
         return (
           <EntryView
             key={entry.id}
@@ -213,6 +242,12 @@ function Timeline({
       })}
     </ol>
   );
+}
+
+/** The heading over each of `entries` that has one, by the entry's id, as `nameHeadings` says. */
+function nameHeadingsById(entries: readonly Entry[]): ReadonlyMap<number, string | null> {
+  const headings = nameHeadings(entries);
+  return new Map(entries.map((entry, index) => [entry.id, headings[index] ?? null]));
 }
 
 /** What the timeline's scrolling follows: the tab shown, its mark, and what it shows. */

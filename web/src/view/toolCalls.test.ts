@@ -4,9 +4,12 @@ import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from
 import {
   callLine,
   clipText,
+  describeCallArgument,
   endToolCall,
   finishToolCall,
   lineCount,
+  readCallResult,
+  readRequestReply,
   startToolCall,
   type ToolCall,
   toolCallSummary,
@@ -299,3 +302,53 @@ test.each(["WebFetch", "mcp__orbit__get_task"])(
     expect(toolResultSummary(name, {}, "a", "passed")).toBe("✓ 1 line");
   },
 );
+
+test.each([
+  ["Read", { file_path: "src/a.py" }, "src/a.py"],
+  ["Bash", { command: "uv  run\npytest" }, "uv run"],
+  ["Mystery", { a: 1 }, '{"a": 1}'],
+  ["mcp__orbit__complete_task", { summary: "Fix  it", zzz: "x" }, "Fix it"],
+  ["mcp__orbit__get_task", { zzz: "x" }, ""],
+  ["Read", {}, ""],
+])("a call to %s with %j has the argument %j", (name, args, argument) => {
+  expect(describeCallArgument(name, args)).toBe(argument);
+});
+
+test("a call's argument keeps 120 characters and cuts 121 with an ellipsis", () => {
+  expect([...describeCallArgument("Read", { file_path: "x".repeat(121) })]).toHaveLength(120);
+});
+
+const edited = { file_path: "a.py", old_string: "a\nb\nc", new_string: "a\nB\nC\nd" };
+
+test.each<[ToolCall, ReturnType<typeof readCallResult>]>([
+  [call("Read", "running"), { tone: "running" }],
+  [call("Read", "no_result"), { tone: "plain", words: "no result" }],
+  [call("Read", "passed", "a\nb"), { tone: "ok", words: "2 lines" }],
+  [call("Edit", "passed", "", edited), { tone: "change", added: 3, removed: 2 }],
+  [
+    call("Write", "passed", "", { file_path: "a.py", content: "a\nb" }),
+    { tone: "change", added: 2, removed: null },
+  ],
+  [call("Write", "passed", "done"), { tone: "ok", words: "1 line" }],
+  [call("Bash", "passed", "out"), { tone: "ok", words: "" }],
+  [call("Bash", "failed", "Exit code 1\nboom"), { tone: "err", words: "exit 1" }],
+  [call("Bash", "failed", "boom"), { tone: "err", words: "" }],
+  [call("Grep", "passed", "a.py\nb.py"), { tone: "ok", words: "2 matches" }],
+  [call("Read", "failed", "boom"), { tone: "err", words: "1 line" }],
+])("a call %# stands as its group's line words it, without marks", (shown, result) => {
+  expect(readCallResult(shown)).toEqual(result);
+});
+
+/** A request to orbit's `complete_task`, as `status` says, with orbit's `reply`. */
+function request(status: ToolCall["status"], reply = ""): ToolCall {
+  return { ...call("complete_task", status, reply), kind: "request" };
+}
+
+test.each<[ToolCall, ReturnType<typeof readRequestReply>]>([
+  [request("running"), { tone: "running", words: "waiting…" }],
+  [request("passed", "\n Accepted. \nMore"), { tone: "ok", words: "Accepted." }],
+  [request("failed", "Refused"), { tone: "err", words: "Refused" }],
+  [request("no_result"), { tone: "plain", words: "no reply" }],
+])("a request %# stands as its line words it", (shown, reply) => {
+  expect(readRequestReply(shown)).toEqual(reply);
+});

@@ -1,0 +1,159 @@
+import { memo } from "react";
+import type { Entry } from "../state/conversation";
+import type { Collapse } from "../view/browsing";
+import { findHeadingRole } from "../view/timeline";
+import {
+  type CallResult,
+  describeCallArgument,
+  readCallResult,
+  readRequestReply,
+  type ToolCall,
+} from "../view/toolCalls";
+import type { ToolGroup } from "../view/toolGroups";
+import { Avatar, CARET_PATH } from "./EntryView";
+import { Icon } from "./NavLists";
+import { StatusIcon } from "./StatusIcon";
+
+/** What a group of tool calls is drawn with. */
+interface GroupProps {
+  readonly group: ToolGroup<Entry>;
+  readonly collapse: Collapse;
+  readonly mark: number | null;
+  readonly roles: Readonly<Record<string, string>>;
+  readonly onToggle: (id: number) => void;
+}
+
+/**
+ * A group of tool calls, `orbit.css`'s `.tools`: its head, a caret before how many calls it holds
+ * and its tools by count, a click on which goes to `onToggle`; then, while it's expanded, one
+ * line per call, the one marked by `mark` selected, a request to orbit naming its agent by its
+ * role among `roles`. It renders again only when one of its entries is a new object, or its
+ * collapse, its mark or another prop changes, so a call finishing re-renders only its group, and
+ * of the group only that call's line.
+ */
+export const ToolGroupView = memo(function ToolGroupView({
+  group,
+  collapse,
+  mark,
+  roles,
+  onToggle,
+}: GroupProps) {
+  const expanded = collapse === "expanded";
+  return (
+    <li className="tools">
+      <button
+        type="button"
+        className="tools-head"
+        aria-expanded={expanded}
+        onClick={() => onToggle(group.id)}
+      >
+        <Icon path={CARET_PATH} /> {group.summary.calls}{" "}
+        <span className="tools-names">{group.summary.tools}</span>
+      </button>
+      {expanded ? (
+        <div role="listbox" aria-label={group.summary.calls}>
+          {group.entries.map((entry) => (
+            <CallRow
+              key={entry.id}
+              entry={entry}
+              call={entry.call as ToolCall}
+              marked={entry.id === mark}
+              role={findHeadingRole(entry.agent, entry.speaker, roles)}
+            />
+          ))}
+        </div>
+      ) : null}
+    </li>
+  );
+}, isSameGroup);
+
+/** Whether `before` and `after` draw the same group: the same entries, mark and props. */
+function isSameGroup(before: GroupProps, after: GroupProps): boolean {
+  const props = ["collapse", "roles", "onToggle"] as const;
+  return (
+    isSameEntries(before.group.entries, after.group.entries) &&
+    findMarkIn(before) === findMarkIn(after) &&
+    props.every((prop) => before[prop] === after[prop])
+  );
+}
+
+/** Whether `before` and `after` hold the very same entries, in the same order. */
+function isSameEntries(before: readonly Entry[], after: readonly Entry[]): boolean {
+  return before.length === after.length && before.every((entry, index) => entry === after[index]);
+}
+
+/** The mark `props` hold, if it's on a call of their group. */
+function findMarkIn(props: GroupProps): number | null {
+  return props.mark !== null && props.group.ids.includes(props.mark) ? props.mark : null;
+}
+
+/** What a call's line is drawn with: its entry, its call, whether it's marked, and its agent's role. */
+interface RowProps {
+  readonly entry: Entry;
+  readonly call: ToolCall;
+  readonly marked: boolean;
+  readonly role: string;
+}
+
+/**
+ * `entry`'s `call` as its line, selected while it's `marked`: a request to orbit as a `.request`
+ * line, any other call as a `.tool` line. Its `data-entry` lets a click on it mark it.
+ */
+const CallRow = memo(function CallRow({ entry, call, marked, role }: RowProps) {
+  if (call.kind === "request") {
+    return <RequestRow entry={entry} call={call} marked={marked} role={role} />;
+  }
+  return (
+    <div role="option" className="tool" data-entry={entry.id} aria-selected={marked} tabIndex={-1}>
+      <span className="name">{call.name}</span>{" "}
+      <span className="arg">{describeCallArgument(call.name, call.args)}</span>{" "}
+      <Result result={readCallResult(call)} />
+    </div>
+  );
+});
+
+/**
+ * A request to orbit as its line: its agent's avatar, `<agent> asked orbit`, the tool, then
+ * `waiting…` behind a running icon, or orbit's reply's first line.
+ */
+function RequestRow({ entry, call, marked, role }: RowProps) {
+  const reply = readRequestReply(call);
+  return (
+    <div
+      role="option"
+      className="request"
+      data-entry={entry.id}
+      aria-selected={marked}
+      tabIndex={-1}
+    >
+      <Avatar role={role} />
+      {entry.speaker ?? entry.agent} asked orbit <span className="orbit-tool">{call.name}</span>{" "}
+      {reply.tone === "running" ? <StatusIcon status="running" /> : null}
+      <span className={reply.tone === "err" ? "reply err" : "reply"}>{reply.words}</span>
+    </div>
+  );
+}
+
+/** A call's result: a running icon, lines added and removed, or its words in its tone. */
+function Result({ result }: { readonly result: CallResult }) {
+  switch (result.tone) {
+    case "running":
+      return <StatusIcon status="running" />;
+    case "change":
+      return (
+        <span className="result">
+          <span className="add">+{result.added}</span>
+          {result.removed === null ? null : (
+            <>
+              {" "}
+              <span className="del">−{result.removed}</span>
+            </>
+          )}
+        </span>
+      );
+    case "plain":
+      return <span className="result">{result.words}</span>;
+    default:
+      return <span className={`result ${result.tone}`}>{result.words}</span>;
+  }
+}

@@ -1,7 +1,7 @@
 /** The detail pane: opened on a marked tool call, its output copied, then closed. */
 
 import { expect, test } from "@playwright/test";
-import { entriesOf, viewSession } from "./support/journey";
+import { callsOf, conversationOf, viewSession } from "./support/journey";
 
 // Tall enough that the pane sits below the conversation, its area holding 20 lines under the top
 // bar and the footer of keys; the journeys shrink the window where they want it covering.
@@ -28,12 +28,13 @@ test("enter on a marked tool call opens the detail pane, y copies its output, es
     { type: "tool_call_finished", turn_id: "t1", call_id: "k1", output: OUTPUT },
     { type: "turn_finished", turn_id: "t1", reason: "completed" },
   );
-  const call = entriesOf(page).filter({ hasText: "Read src/x.py" });
+  const call = callsOf(page).filter({ hasText: "Read src/x.py" });
 
-  // The turn's rule is the latest entry, which enter marks; the call is the one above it.
+  // The turn's rule is the latest entry, which enter marks; the call is the one above it, in a
+  // group that arrived finished, collapsed, which the mark entering expands.
   await page.keyboard.press("Enter");
   await page.keyboard.press("k");
-  await expect(call).toHaveAttribute("aria-current", "true");
+  await expect(call).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   const pane = page.getByRole("region", { name: /^Detail · Read src\/x\.py/ });
   await expect(pane).toBeVisible();
@@ -63,11 +64,11 @@ test("up marks a tool call, and J and K scroll its detail pane from the conversa
     { type: "tool_call_finished", turn_id: "t1", call_id: "k1", output: LONG_OUTPUT },
     { type: "turn_finished", turn_id: "t1", reason: "completed" },
   );
-  const call = entriesOf(page).filter({ hasText: "Read src/long.py" });
+  const call = callsOf(page).filter({ hasText: "Read src/long.py" });
 
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowUp");
-  await expect(call).toHaveAttribute("aria-current", "true");
+  await expect(call).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   const pane = page.getByRole("region", { name: /^Detail · Read src\/long\.py/ });
   const body = pane.locator(".detail-body");
@@ -78,7 +79,7 @@ test("up marks a tool call, and J and K scroll its detail pane from the conversa
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await page.keyboard.press("Shift+K");
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0);
-  await expect(call).toHaveAttribute("aria-current", "true");
+  await expect(call).toHaveAttribute("aria-selected", "true");
 });
 
 test("a Bash call's pane shows its output in colour, and covers a short conversation", {
@@ -101,8 +102,11 @@ test("a Bash call's pane shows its output in colour, and covers a short conversa
       output: "\u001b[31mfailed\u001b[0m 1\n\u001b[1;32mpassed\u001b[0m 9",
     },
   );
-  const call = entriesOf(page).filter({ hasText: "Bash make test" });
+  const call = callsOf(page).filter({ hasText: "Bash make test" });
   const original = page.viewportSize();
+  await conversationOf(page)
+    .getByRole("button", { name: /^1 tool call/ })
+    .click();
 
   await call.click();
   const pane = page.getByRole("region", { name: /^Detail · Bash make test/ });

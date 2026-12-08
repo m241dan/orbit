@@ -5,6 +5,7 @@ import type { TaskState } from "../protocol";
 import type { Entry } from "../state/conversation";
 import { type Browsing, NO_BROWSING } from "../view/browsing";
 import { ALL_TAB, type Tab } from "../view/tabs";
+import { readCallResult, type ToolCall } from "../view/toolCalls";
 import type { EntryKind } from "../view/transcript";
 import type { Working } from "../view/working";
 import { Conversation } from "./Conversation";
@@ -14,6 +15,12 @@ import { Markdown } from "./Markdown";
 vi.mock("./Markdown", async (importActual) => {
   const actual = await importActual<typeof import("./Markdown")>();
   return { Markdown: vi.fn(actual.Markdown) };
+});
+
+// The call words as they are, wrapped in a spy so tests can count which call lines each render drew.
+vi.mock("../view/toolCalls", async (importActual) => {
+  const actual = await importActual<typeof import("../view/toolCalls")>();
+  return { ...actual, readCallResult: vi.fn(actual.readCallResult) };
 });
 
 /** The texts `Markdown` rendered since the spy was last cleared, in order. */
@@ -207,13 +214,13 @@ test("speakers are headed by who spoke before them within the tab shown", () => 
   expect(readHeadings()).toEqual(["agent-1", null]);
 });
 
-test("entries are drawn by their kinds: a dim message, an error, a rule and a call", () => {
+test("entries are drawn by their kinds: a dim message, an error, a rule and output", () => {
   shown(
     entry(1, "assistant", "hmm", { turn: "t1" }),
     entry(2, "error", "Boom"),
     entry(3, "error_rule", "agent-3 crashed"),
     entry(4, "rule", "done"),
-    entry(5, "tool", "agent-3: Read src/x.py", { action: "inspect" }),
+    entry(5, "tool", "agent-3: Read src/x.py"),
   );
 
   expect(items().map((item) => item.className)).toEqual([
@@ -221,7 +228,7 @@ test("entries are drawn by their kinds: a dim message, an error, a rule and a ca
     "notice error",
     "rule error",
     "rule",
-    "call call-tool",
+    "output",
   ]);
   expect(items().map((item) => item.textContent)).toEqual([
     "Plannerhmm",
@@ -719,4 +726,99 @@ test("the working row hides while the detail pane covers the timeline and shows 
   view.rerender(<Conversation name="today" entries={entries} working={running} timeline="shown" />);
 
   expect(screen.getByRole("list", { name: "Working" })).toBeTruthy();
+});
+
+/** The call entry `id` by `agent` to `name`, as `status` says, of `kind`. */
+function callEntry(
+  id: number,
+  name: string,
+  status: ToolCall["status"] = "running",
+  fields: Partial<Entry> = {},
+  kind: ToolCall["kind"] = "tool",
+): Entry {
+  const call: ToolCall = {
+    callId: `k${id}`,
+    name,
+    summary: name,
+    args: { file_path: `${id}.py` },
+    status,
+    output: "",
+    kind,
+  };
+  return entry(id, "tool", "", {
+    agent: "agent-3",
+    speaker: "agent-3",
+    action: "inspect",
+    call,
+    ...fields,
+  });
+}
+
+test("a call finishing draws again only its own line, not the messages nor its group's others", () => {
+  const message = entry(1, "assistant", "one", { agent: "agent-3", speaker: "agent-3" });
+  const read = callEntry(2, "Read", "passed");
+  const browsing = { ...NO_BROWSING, collapses: new Map([[2, "expanded" as const]]) };
+  const view = render(
+    <Conversation
+      name="today"
+      entries={[message, read, callEntry(3, "Bash")]}
+      browsing={browsing}
+    />,
+  );
+  vi.mocked(Markdown).mockClear();
+  vi.mocked(readCallResult).mockClear();
+
+  view.rerender(
+    <Conversation
+      name="today"
+      entries={[message, read, callEntry(3, "Bash", "passed")]}
+      browsing={browsing}
+    />,
+  );
+
+  expect(markdownRendered()).toEqual([]);
+  expect(vi.mocked(readCallResult).mock.calls.map(([call]) => call.name)).toEqual(["Bash"]);
+  expect(screen.getAllByRole("option").map((line) => line.textContent)).toEqual([
+    "Read 2.py 0 lines",
+    'Bash {"file_path": "3.py"} ',
+  ]);
+});
+
+test("a click on a group's head goes to its listener with the group's id", () => {
+  const toggled: number[] = [];
+  render(
+    <Conversation
+      name="today"
+      entries={[callEntry(4, "Read"), callEntry(5, "Read")]}
+      onToggleGroup={(id) => toggled.push(id)}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "2 tool calls Read ×2" }));
+
+  expect(toggled).toEqual([4]);
+});
+
+test("a group left collapsed shows no lines, and the call marked in an expanded one is selected", () => {
+  const entries = [callEntry(4, "Read", "passed"), callEntry(5, "Grep", "passed")];
+  const collapsed = { ...marking(5), collapses: new Map([[4, "collapsed" as const]]) };
+  const view = render(<Conversation name="today" entries={entries} browsing={collapsed} />);
+  expect(screen.queryAllByRole("option")).toEqual([]);
+
+  const expanded = { ...marking(5), collapses: new Map([[4, "expanded" as const]]) };
+  view.rerender(<Conversation name="today" entries={entries} browsing={expanded} />);
+
+  expect(screen.getAllByRole("option").map((line) => line.getAttribute("aria-selected"))).toEqual([
+    "false",
+    "true",
+  ]);
+});
+
+test("the planner's request to orbit names its agent, as no speaker does", () => {
+  const request = callEntry(4, "get_task", "no_result", { agent: "a-1", speaker: null }, "request");
+  const browsing = { ...NO_BROWSING, collapses: new Map([[4, "expanded" as const]]) };
+
+  render(<Conversation name="today" entries={[request]} browsing={browsing} />);
+
+  expect(screen.getByRole("option").textContent).toBe("a-1 asked orbit get_task no reply");
 });

@@ -176,12 +176,13 @@ test("enter on a tool call does nothing until the detail pane lands", () => {
     arguments: { command: "ls" },
   });
   press("Enter");
-  const before = items()[1]?.textContent;
+  const call = () => within(conversation()).getByRole("option");
+  const before = call().textContent;
 
   press("Enter");
 
-  expect(items()[1]?.textContent).toBe(before);
-  expect(within(items()[1] as HTMLElement).queryByRole("button")).toBeNull();
+  expect(call().textContent).toBe(before);
+  expect(within(call()).queryByRole("button")).toBeNull();
 });
 
 /** Give the conversation's list the scroll sizes of a list `scrollHeight` tall. */

@@ -1,7 +1,8 @@
 /**
  * How each entry looks in the conversation's reading column: your prompts as bubbles, messages
  * under their speaker's heading, task headers as cards, orbit's notes as notices with a status
- * icon in place of their emoji, turn rules with their tokens apart, and calls as one line.
+ * icon in place of their emoji, turn rules with their tokens apart, and tool output as plain
+ * text; the timeline gathers calls into groups of their own.
  */
 
 import type { TaskState } from "../protocol";
@@ -17,7 +18,8 @@ const DEFAULT_ROLE = "coder";
 
 /**
  * How an entry is drawn: a `prompt` bubble, a `message` row under its speaker, a `task` card, a
- * `notice` line, a `rule` across the column, or a call's one `line`.
+ * `notice` line, a `rule` across the column, or a `line` of tool output, or of a call outside a
+ * group.
  */
 export type EntryLook = "prompt" | "message" | "task" | "notice" | "rule" | "line";
 

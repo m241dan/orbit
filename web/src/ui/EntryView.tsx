@@ -7,11 +7,10 @@ import { findLook, readNotice, readRule, readTaskCard } from "../view/timeline";
 import { collapsedLabel } from "../view/transcript";
 import { Markdown } from "./Markdown";
 import { Icon } from "./NavLists";
-import { Spinner } from "./Spinner";
 import { StatusIcon } from "./StatusIcon";
 
 /** The caret of a collapsible entry: a chevron, turned down by CSS while the entry's expanded. */
-const CARET_PATH = "M9 6l6 6-6 6";
+export const CARET_PATH = "M9 6l6 6-6 6";
 
 /** The name of the caret button of an entry expanded, which collapses it. */
 export const COLLAPSE_LABEL = "Collapse";
@@ -31,7 +30,8 @@ interface Drawn {
  * `entry` in the reading column, drawn as its look says: your prompt as a bubble, a message under
  * the heading `heading`, with the avatar of its speaker's `role`, if it has one, and dim while its
  * agent thinks out loud, a task's header as a card showing where `task` stands, orbit's notes as
- * notices, a rule across the column, and a call as its one line. It carries the accent bar while
+ * notices, a rule across the column, and tool output whose call isn't shown as plain text; the
+ * timeline draws calls in their groups. It carries the accent bar while
  * it's `marked`, and is `collapse`d to its first line, or expanded, if it can be, a click on its
  * caret going to `onToggle`. It renders again only when `entry` is a new object or another prop
  * changes, so a live event re-renders only the entries it changed.
@@ -104,7 +104,7 @@ function Message({ drawn }: { readonly drawn: Drawn }) {
  * The avatar of `role`: its initial, drawn by CSS from `data-initial` so it isn't read as part
  * of the entry's words, on its hue.
  */
-function Avatar({ role }: { readonly role: string }) {
+export function Avatar({ role }: { readonly role: string }) {
   return (
     <span
       className="avatar"
@@ -158,13 +158,13 @@ function Rule({ drawn }: { readonly drawn: Drawn }) {
   );
 }
 
-/** A call's one line, or a tool's output, collapsible if it can be. */
+/** Tool output whose call isn't shown, as plain text, collapsible if it can be. */
 function Line({ drawn }: { readonly drawn: Drawn }) {
   const { entry } = drawn;
   return (
-    <Item drawn={drawn} className={`call call-${entry.kind}`}>
+    <Item drawn={drawn} className="output">
       <Collapsible text={entry.text} drawn={drawn}>
-        <Plain text={entry.text} spinner={entry.spinner} />
+        <div className="plain">{entry.text}</div>
       </Collapsible>
     </Item>
   );
@@ -208,20 +208,6 @@ function Collapsible({
         <Icon path={CARET_PATH} />
       </button>
       {children}
-    </div>
-  );
-}
-
-/** Plain `text`, the spinner turning at its place `spinner` in it while its call runs. */
-function Plain({ text, spinner }: { readonly text: string; readonly spinner: number | null }) {
-  if (spinner === null) {
-    return <div className="plain">{text}</div>;
-  }
-  return (
-    <div className="plain">
-      {text.slice(0, spinner)}
-      <Spinner />
-      {text.slice(spinner)}
     </div>
   );
 }

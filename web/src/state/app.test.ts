@@ -1063,3 +1063,17 @@ test("a pick in the nav refused keeps its note through events that leave the pla
   );
   expect(reduce(refused, snapshot("s2", "w2")).navNote).toBe("No such session");
 });
+
+test("toggling a group of tool calls the tab shown doesn't show leaves the state the very same", () => {
+  const state = after();
+
+  expect(reduce(state, { kind: "groupToggled", id: 9 })).toBe(state);
+});
+
+test("entering an empty conversation marks nothing, and expands no group", () => {
+  const state = after({ kind: "conversationEntered" });
+
+  expect(state.browsing.focus).toBe("active");
+  expect(findMark(state.browsing, null)).toBeNull();
+  expect(state.browsing.collapses.size).toBe(0);
+});

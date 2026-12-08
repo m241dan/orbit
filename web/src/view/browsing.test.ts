@@ -6,16 +6,20 @@ import {
   type Browsing,
   chooseMarked,
   escapeFrom,
+  expandGroup,
   findCollapse,
+  findGroupCollapse,
   findMark,
   forgetDropped,
   isAtFirst,
+  keepGroupShown,
   leave,
   markEntry,
   marksShown,
   moveMark,
   NO_BROWSING,
   toggleEntry,
+  toggleGroup,
 } from "./browsing";
 
 /** An entry `id` showing `text`, with `fields` set. */
@@ -174,4 +178,35 @@ test("dropping entries keeps marks and collapses on those kept, and forgets the 
 
   expect(findMark(forgotten, null)).toBe(3);
   expect([...forgotten.collapses.keys()]).toEqual([3]);
+});
+
+test.each([
+  [true, "expanded"],
+  [false, "collapsed"],
+] as const)("a group left alone that runs: %s starts %s", (running, collapse) => {
+  expect(findGroupCollapse(NO_BROWSING, { id: 4, running })).toBe(collapse);
+});
+
+test("toggling a group collapses it while it runs, and expands it again once it's finished", () => {
+  const collapsed = toggleGroup(NO_BROWSING, { id: 4, running: true });
+  expect(findGroupCollapse(collapsed, { id: 4, running: true })).toBe("collapsed");
+
+  const expanded = toggleGroup(collapsed, { id: 4, running: false });
+  expect(findGroupCollapse(expanded, { id: 4, running: false })).toBe("expanded");
+});
+
+test("expanding a collapsed group expands it, and an expanded one stays the very same", () => {
+  const group = { id: 4, running: false };
+  const expanded = expandGroup(NO_BROWSING, group);
+
+  expect(findGroupCollapse(expanded, group)).toBe("expanded");
+  expect(expandGroup(expanded, group)).toBe(expanded);
+});
+
+test("a group kept as it shows stays expanded once it finishes, unless it was left collapsed", () => {
+  const kept = keepGroupShown(NO_BROWSING, { id: 4, running: true });
+  expect(findGroupCollapse(kept, { id: 4, running: false })).toBe("expanded");
+
+  const collapsed = toggleGroup(NO_BROWSING, { id: 4, running: true });
+  expect(keepGroupShown(collapsed, { id: 4, running: true })).toBe(collapsed);
 });

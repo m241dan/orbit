@@ -216,27 +216,19 @@
   color: var(--warn);
 }
 
-/* A call's one line, indented under its speaker's messages, as orbit.css's tool rows are. */
-.call {
+/* Tool output whose call isn't shown, indented under its speaker's messages, as groups are. */
+.output {
   padding: 2px var(--space-2) 2px 36px;
   font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 
-.call .plain {
+.output .plain {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.call-request {
-  color: var(--accent);
-}
-
-.call-error {
-  color: var(--error);
-}
-
-/* A collapsible entry's caret, turned down while it's expanded, beside its text. */
+/* A collapsible entry's caret, and a group of tool calls', turned down while it's expanded. */
 .expanded {
   display: flex;
   gap: var(--space-1);
@@ -261,12 +253,68 @@
   cursor: pointer;
 }
 
-.caret-toggle .ico {
+.caret-toggle .ico,
+.tools-head .ico {
   transition: transform var(--dur) var(--ease);
 }
 
-.caret-toggle[aria-expanded="true"] .ico {
+.caret-toggle[aria-expanded="true"] .ico,
+.tools-head[aria-expanded="true"] .ico {
   transform: rotate(90deg);
+}
+
+/* A group of tool calls' head is a button across the group, its caret turned as an entry's is. */
+.tools-head {
+  width: 100%;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.tools-names {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+/* A request to orbit inside a group is one of its lines, as a tool's is. */
+.tools .request {
+  margin: 0;
+  padding: 5px var(--space-3);
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.tools .request:hover {
+  background: var(--bg-hover);
+}
+
+.tools .request[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+
+.request .avatar {
+  width: 18px;
+  height: 18px;
+  font-size: 9px;
+}
+
+.request .reply {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.request .reply.err {
+  color: var(--error);
+}
+
+.tool .status,
+.request .status {
+  width: 12px;
+  height: 12px;
 }
 
 .markdown > :first-child {
@@ -373,12 +421,6 @@
 
 .hljs-strong {
   font-weight: bold;
-}
-
-/* The spinner in front of what runs: the arc turns in the TUI's six steps, eight a second. */
-.spinner {
-  display: inline-block;
-  animation: spin 0.75s steps(6) infinite;
 }
 
 /* The working strip, a list: its running icons small, what each runs clipped to fit. */

@@ -115,16 +115,27 @@ export function pythonJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
+/** The first text field that sums up a call to orbit's tool with `args`, if it has one. */
+function findOrbitArgument(args: Arguments): string | null {
+  const text = ORBIT_TOOL_FIELDS.map((key) => textAt(args, key)).find((each) => each !== null);
+  return text === undefined ? null : squeezeText(text);
+}
+
 /** A call to orbit's `tool`, by its name and its first text field that sums it up. */
 function orbitToolSummary(tool: string, args: Arguments): string {
-  const text = ORBIT_TOOL_FIELDS.map((key) => textAt(args, key)).find((each) => each !== null);
-  return text === undefined ? tool : `${tool} ${squeezeText(text)}`;
+  const text = findOrbitArgument(args);
+  return text === null ? tool : `${tool} ${text}`;
+}
+
+/** The key argument of a call to a built-in tool `name`, else all its `args`, as JSON. */
+function describeBuiltInArgument(name: string, args: Arguments): string {
+  const key = KEY_ARGUMENTS[name]?.(args) ?? null;
+  return key === null ? pythonJson(args) : squeezeText(key);
 }
 
 /** A call to a built-in tool `name`, by its key argument, else all its `args`, as JSON. */
 function builtInToolSummary(name: string, args: Arguments): string {
-  const key = KEY_ARGUMENTS[name]?.(args) ?? null;
-  return key === null ? `${name} ${pythonJson(args)}` : `${name} ${squeezeText(key)}`;
+  return `${name} ${describeBuiltInArgument(name, args)}`;
 }
 
 /** The tool `name` and the argument that sums up its call, clipped to one short line. */
@@ -133,6 +144,21 @@ export function toolCallSummary(name: string, args: Arguments): string {
     ? orbitToolSummary(name.slice(ORBIT_TOOL_PREFIX.length), args)
     : builtInToolSummary(name, args);
   return clipText(summary, TOOL_CALL_SUMMARY_LIMIT);
+}
+
+/**
+ * The argument that sums up a call to the tool `name` with `args`, without the tool, clipped to
+ * one short line: a built-in tool's key argument, else its `args` as JSON; the first text field
+ * of a call to orbit's tool; nothing without `args`.
+ */
+export function describeCallArgument(name: string, args: Arguments): string {
+  if (Object.keys(args).length === 0) {
+    return "";
+  }
+  const argument = name.startsWith(ORBIT_TOOL_PREFIX)
+    ? (findOrbitArgument(args) ?? "")
+    : describeBuiltInArgument(name, args);
+  return clipText(argument, TOOL_CALL_SUMMARY_LIMIT);
 }
 
 /** The line summing up a call to the tool `name`: the tool alone without `args`, else its summary. */
@@ -183,16 +209,34 @@ const SEARCH_NOTES: readonly RegExp[] = [
 /** The line where Claude Code says what a failed command exited with. */
 const EXIT_CODE = /^Exit code (\d+)\b/m;
 
-/** An edit's `+N −M`, or `null` when its arguments don't fit. */
-function describeChange(name: string, args: Arguments): string | null {
+/** What a finished call did, as its line words it: lines added and removed, or plain words. */
+export type FinishedResult =
+  | { readonly tone: "ok" | "err"; readonly words: string }
+  | { readonly tone: "change"; readonly added: number; readonly removed: number | null };
+
+/** How a call stands, as its line words it: still running, finished, or ended with no result. */
+export type CallResult =
+  | { readonly tone: "running" }
+  | { readonly tone: "plain"; readonly words: string }
+  | FinishedResult;
+
+/** `words` that went well. */
+const sayOk = (words: string): FinishedResult => ({ tone: "ok", words });
+
+/** An edit's lines added and removed, or its output's lines when its arguments don't fit. */
+function describeChange(name: string, args: Arguments, output: string): FinishedResult {
   const change = diffChange(name, args);
-  return change === null ? null : `✓ +${change[0]} −${change[1]}`;
+  return change === null
+    ? sayOk(lineCount(output))
+    : { tone: "change", added: change[0], removed: change[1] };
 }
 
-/** A write's `+N`, or `null` when its arguments don't fit. */
-function written(args: Arguments): string | null {
+/** A write's lines added, or its output's lines when its arguments don't fit. */
+function written(args: Arguments, output: string): FinishedResult {
   const change = diffChange("Write", args);
-  return change === null ? null : `✓ +${change[0]}`;
+  return change === null
+    ? sayOk(lineCount(output))
+    : { tone: "change", added: change[0], removed: null };
 }
 
 /** Whether `line` of a Grep or Glob output is a match, not a blank or a note about them. */
@@ -201,32 +245,56 @@ function isMatch(line: string): boolean {
 }
 
 /** How many matches a search's `output` lists. */
-function found(output: string): string {
+function found(output: string): FinishedResult {
   const lines = NO_MATCHES.has(output.trim()) ? [] : textLines(output);
   const count = lines.filter(isMatch).length;
-  return `✓ ${count} ${count === 1 ? "match" : "matches"}`;
+  return sayOk(`${count} ${count === 1 ? "match" : "matches"}`);
 }
 
 /** How to sum up what a call to each of Claude Code's built-in tools did, when it succeeds. */
 const RESULT_SUMMARIES: Readonly<
-  Record<string, (args: Arguments, output: string) => string | null>
+  Record<string, (args: Arguments, output: string) => FinishedResult>
 > = {
-  Read: (_, output) => `✓ ${lineCount(output)}`,
-  Edit: (args) => describeChange("Edit", args),
-  MultiEdit: (args) => describeChange("MultiEdit", args),
+  Edit: (args, output) => describeChange("Edit", args, output),
+  MultiEdit: (args, output) => describeChange("MultiEdit", args, output),
   Write: written,
-  Bash: () => "✓",
+  Bash: () => sayOk(""),
   Grep: (_, output) => found(output),
   Glob: (_, output) => found(output),
 };
 
 /** What a failed call to the tool `name` says: a command's exit code, else the output's lines. */
-function failureSummary(name: string, output: string): string {
+function readFailure(name: string, output: string): FinishedResult {
   if (name !== "Bash") {
-    return `✗ ${lineCount(output)}`;
+    return { tone: "err", words: lineCount(output) };
   }
   const exit = EXIT_CODE.exec(output);
-  return exit === null ? "✗" : `✗ exit ${exit[1]}`;
+  return { tone: "err", words: exit === null ? "" : `exit ${exit[1]}` };
+}
+
+/**
+ * What a finished call to the tool `name` did: lines added and removed for an edit, matches for
+ * a search, lines for the rest; a failed command's exit code, or a failure's output's lines.
+ */
+function readFinishedResult(
+  name: string,
+  args: Arguments,
+  output: string,
+  outcome: "passed" | "failed",
+): FinishedResult {
+  if (outcome === "failed") {
+    return readFailure(name, output);
+  }
+  return RESULT_SUMMARIES[name]?.(args, output) ?? sayOk(lineCount(output));
+}
+
+/** `result` after its mark, ticked or crossed: `✓ 12 lines`, `✓ +3 −1`, `✗ exit 1`, `✓`. */
+function markResult(result: FinishedResult): string {
+  if (result.tone === "change") {
+    return result.removed === null ? `✓ +${result.added}` : `✓ +${result.added} −${result.removed}`;
+  }
+  const mark = result.tone === "ok" ? "✓" : "✗";
+  return result.words === "" ? mark : `${mark} ${result.words}`;
 }
 
 /**
@@ -240,10 +308,45 @@ export function toolResultSummary(
   output: string,
   outcome: "passed" | "failed",
 ): string {
-  if (outcome === "failed") {
-    return failureSummary(name, output);
+  return markResult(readFinishedResult(name, args, output, outcome));
+}
+
+/**
+ * How `call` stands, as its line in a group words it, without marks: running, what it did once
+ * it finished, or `no result` once it ended without one.
+ */
+export function readCallResult(call: ToolCall): CallResult {
+  switch (call.status) {
+    case "running":
+      return { tone: "running" };
+    case "no_result":
+      return { tone: "plain", words: "no result" };
+    default:
+      return readFinishedResult(call.name, call.args, call.output, call.status);
   }
-  return RESULT_SUMMARIES[name]?.(args, output) ?? `✓ ${lineCount(output)}`;
+}
+
+/**
+ * How a request to orbit stands, as its line words it: `waiting…` while the agent waits, then
+ * the first line of orbit's reply, clipped, in the error tone if it failed, or `no reply`.
+ */
+export interface RequestReply {
+  readonly tone: "running" | "ok" | "err" | "plain";
+  readonly words: string;
+}
+
+/** How the request `call` to orbit stands, as `RequestReply` says. */
+export function readRequestReply(call: ToolCall): RequestReply {
+  switch (call.status) {
+    case "running":
+      return { tone: "running", words: "waiting…" };
+    case "passed":
+      return { tone: "ok", words: clipReplyLine(call.output) };
+    case "failed":
+      return { tone: "err", words: clipReplyLine(call.output) };
+    case "no_result":
+      return { tone: "plain", words: "no reply" };
+  }
 }
 
 /**
@@ -273,9 +376,14 @@ function toolLine(call: ToolCall, agent: string | null): CallLine {
   }
 }
 
+/** The first line of `reply`, clipped to `REPLY_LIMIT` characters. */
+function clipReplyLine(reply: string): string {
+  return clipText(firstLine(reply.trim()).trim(), REPLY_LIMIT);
+}
+
 /** `mark` followed by the first line of `reply`, clipped, if it has one. */
 function addReply(mark: string, reply: string): string {
-  const first = clipText(firstLine(reply.trim()).trim(), REPLY_LIMIT);
+  const first = clipReplyLine(reply);
   return first === "" ? mark : `${mark} ${first}`;
 }
 

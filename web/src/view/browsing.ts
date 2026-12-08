@@ -22,8 +22,9 @@ export type Collapse = "collapsed" | "expanded";
 
 /**
  * How the user moves through the conversation: its `focus`, the id of the entry each tab marks,
- * by its key (`null` for All), and the entries collapsed or expanded other than as they started,
- * by id. A tab holding a mark doesn't follow the latest output.
+ * by its key (`null` for All), and the entries and groups of tool calls collapsed or expanded
+ * other than as they started, by id, a group's being its first call's, which can't collapse
+ * itself. A tab holding a mark doesn't follow the latest output.
  */
 export interface Browsing {
   readonly focus: Focus;
@@ -134,6 +135,48 @@ export function toggleEntry(browsing: Browsing, entry: Browsed): Browsing {
   const collapses = new Map(browsing.collapses);
   collapses.set(entry.id, collapse === "collapsed" ? "expanded" : "collapsed");
   return { ...browsing, collapses };
+}
+
+/** A group of tool calls as collapsing sees it: its id, and whether any call in it runs. */
+export interface Folded {
+  readonly id: number;
+  readonly running: boolean;
+}
+
+/**
+ * Whether `group` is collapsed or expanded in `browsing`: as it was left, else expanded while
+ * any call in it runs and collapsed once all have finished.
+ */
+export function findGroupCollapse(browsing: Browsing, group: Folded): Collapse {
+  return browsing.collapses.get(group.id) ?? (group.running ? "expanded" : "collapsed");
+}
+
+/** `browsing` with `group` left `collapse`d or expanded. */
+function leaveGroup(browsing: Browsing, group: Folded, collapse: Collapse): Browsing {
+  const collapses = new Map(browsing.collapses);
+  collapses.set(group.id, collapse);
+  return { ...browsing, collapses };
+}
+
+/** `browsing` with `group` collapsed if it was expanded, and the other way round. */
+export function toggleGroup(browsing: Browsing, group: Folded): Browsing {
+  const collapse = findGroupCollapse(browsing, group);
+  return leaveGroup(browsing, group, collapse === "collapsed" ? "expanded" : "collapsed");
+}
+
+/** `browsing` with `group` expanded, as when the mark enters it. */
+export function expandGroup(browsing: Browsing, group: Folded): Browsing {
+  return findGroupCollapse(browsing, group) === "expanded"
+    ? browsing
+    : leaveGroup(browsing, group, "expanded");
+}
+
+/**
+ * `browsing` with `group` kept as it shows, once its calls stop running: expanded, unless it was
+ * left collapsed, so it doesn't fold away under the reader.
+ */
+export function keepGroupShown(browsing: Browsing, group: Folded): Browsing {
+  return browsing.collapses.has(group.id) ? browsing : leaveGroup(browsing, group, "expanded");
 }
 
 /**

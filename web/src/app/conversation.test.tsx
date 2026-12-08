@@ -188,7 +188,13 @@ test("an error shows as an error notice, and a task header as a card", () => {
   expect(header?.textContent).toBe("Task t9");
 });
 
-test("a tool call spins while it runs, then its same entry says what it did", () => {
+/** The lines of the conversation's calls, in its groups' lists. */
+function callLines(): HTMLElement[] {
+  const conversation = screen.getByRole("region", { name: "Conversation — today" });
+  return within(conversation).queryAllByRole("option");
+}
+
+test("a tool call's group shows it running, then its same line says what it did", () => {
   const socket = viewing();
   snapshot(socket);
   const read = { turn_id: "t1", call_id: "k1" };
@@ -198,15 +204,137 @@ test("a tool call spins while it runs, then its same entry says what it did", ()
     name: "Read",
     arguments: { file_path: "src/x.py" },
   });
-  const [running] = entries();
-  expect(running?.textContent).toBe("◜ Read src/x.py");
-  expect(running?.querySelector(".spinner")).not.toBeNull();
+  const [running] = callLines();
+  expect(running?.textContent).toBe("Read src/x.py ");
+  expect(within(running as HTMLElement).getByRole("img", { name: "running" })).not.toBeNull();
 
-  const lines = Array.from({ length: 12 }, (_, index) => `${index}`).join("\n");
+  const lines = Array.from({ length: 88 }, (_, index) => `${index}`).join("\n");
   receive(socket, { ...read, type: "tool_call_finished", output: lines });
 
-  expect(entries().map((entry) => entry.textContent)).toEqual(["→ Read src/x.py ✓ 12 lines"]);
-  expect(entries()[0]?.querySelector(".spinner")).toBeNull();
+  const [read88] = callLines();
+  expect(read88?.textContent).toBe("Read src/x.py 88 lines");
+  expect(read88?.querySelector(".result.ok")?.textContent).toBe("88 lines");
+  expect(within(read88 as HTMLElement).queryByRole("img", { name: "running" })).toBeNull();
+});
+
+test("a group with a running call starts expanded and stays so once every call finishes", () => {
+  const socket = viewing();
+  snapshot(socket);
+  const read = { turn_id: "t1", call_id: "k1" };
+  receive(socket, { ...read, type: "tool_call_started", name: "Read", arguments: {} });
+  const head = () => screen.getByRole("button", { name: /1 tool call/ });
+  expect(head().getAttribute("aria-expanded")).toBe("true");
+
+  receive(socket, { ...read, type: "tool_call_finished", output: "a" });
+
+  expect(head().getAttribute("aria-expanded")).toBe("true");
+  expect(callLines()).toHaveLength(1);
+});
+
+test("a group collapsed while it runs stays collapsed once its calls finish", () => {
+  const socket = viewing();
+  snapshot(socket);
+  const read = { turn_id: "t1", call_id: "k1" };
+  receive(socket, { ...read, type: "tool_call_started", name: "Read", arguments: {} });
+  fireEvent.click(screen.getByRole("button", { name: /1 tool call/ }));
+
+  receive(socket, { ...read, type: "tool_call_finished", output: "a" });
+
+  expect(callLines()).toEqual([]);
+});
+
+/** A call by agent-3 to `name` with `args`, under the id `id`, finished with `output`. */
+function makeFinishedCall(
+  id: string,
+  name: string,
+  args: object,
+  output = "",
+  isError = false,
+): object[] {
+  const call = { agent_id: "agent-3", turn_id: "t1", call_id: id };
+  return [
+    { ...call, type: "tool_call_started", name, arguments: args },
+    { ...call, type: "tool_call_finished", output, is_error: isError },
+  ];
+}
+
+test("a group arriving finished is collapsed to its summary, and a click on its head toggles it", () => {
+  const socket = viewing();
+  snapshot(
+    socket,
+    said("Looking"),
+    ...makeFinishedCall("k1", "Read", { file_path: "a.py" }, "a"),
+    ...makeFinishedCall("k2", "Read", { file_path: "b.py" }, "b"),
+    ...makeFinishedCall("k3", "Read", { file_path: "c.py" }, "c"),
+    ...makeFinishedCall("k4", "Grep", { pattern: "x" }, "a.py"),
+  );
+  const head = screen.getByRole("button", { name: "4 tool calls Read ×3 · Grep" });
+  expect(head.getAttribute("aria-expanded")).toBe("false");
+  expect(callLines()).toEqual([]);
+
+  fireEvent.click(head);
+  expect(callLines().map((line) => line.className)).toEqual(["tool", "tool", "tool", "tool"]);
+  expect(callLines().at(-1)?.textContent).toBe("Grep x 1 match");
+
+  fireEvent.click(head);
+  expect(callLines()).toEqual([]);
+});
+
+test("an edit shows its lines added and removed, and a write its lines added, with no marks", () => {
+  const socket = viewing();
+  const edit = { file_path: "a.py", old_string: "a\nb", new_string: "A\nB\nC" };
+  snapshot(
+    socket,
+    ...makeFinishedCall("k1", "Edit", edit),
+    ...makeFinishedCall("k2", "Write", { file_path: "b.py", content: "x\ny" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /2 tool calls/ }));
+
+  const [edited, written] = callLines() as [HTMLElement, HTMLElement];
+  expect(edited.querySelector(".add")?.textContent).toBe("+3");
+  expect(edited.querySelector(".del")?.textContent).toBe("−2");
+  expect(edited.textContent).toBe("Edit a.py +3 −2");
+  expect(written.textContent).toBe("Write b.py +2");
+  expect(written.querySelector(".del")).toBeNull();
+});
+
+test("a request to orbit shows its agent asking while it waits, then orbit's reply", () => {
+  const socket = viewing();
+  snapshot(socket);
+  receive(socket, {
+    type: "agent_request",
+    agent_id: "agent-3",
+    request_id: "q1",
+    tool: "complete_task",
+    arguments: { summary: "Add a flag" },
+  });
+  const [request] = callLines();
+  expect(request?.className).toBe("request");
+  expect(request?.textContent).toBe("agent-3 asked orbit complete_task waiting…");
+  expect(request?.querySelector(".orbit-tool")?.textContent).toBe("complete_task");
+  expect(within(request as HTMLElement).getByRole("img", { name: "running" })).not.toBeNull();
+
+  receive(socket, {
+    type: "agent_reply",
+    agent_id: "agent-3",
+    request_id: "q1",
+    text: "Verification passed.\nMerged.",
+  });
+
+  expect(callLines()[0]?.textContent).toBe(
+    "agent-3 asked orbit complete_task Verification passed.",
+  );
+});
+
+test("a refused request to orbit shows orbit's reply in the error tone", () => {
+  const socket = viewing();
+  snapshot(socket);
+  const request = { agent_id: "agent-3", request_id: "q1" };
+  receive(socket, { ...request, type: "agent_request", tool: "complete_task", arguments: {} });
+
+  receive(socket, { ...request, type: "agent_reply", text: "Not yet", is_error: true });
+
+  expect(callLines()[0]?.querySelector(".reply.err")?.textContent).toBe("Not yet");
 });
 
 test("output whose call isn't shown starts collapsed, as the TUI's tool output does", () => {
@@ -245,7 +373,7 @@ test("a refusal nothing awaits shows in the conversation, as the TUI's does", ()
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a failed command shows its exit code in the error style", () => {
+test("a failed command shows its exit code in the error tone, with no marks", () => {
   const socket = viewing();
   snapshot(socket);
   const bash = { turn_id: "t1", call_id: "k1" };
@@ -258,9 +386,9 @@ test("a failed command shows its exit code in the error style", () => {
 
   receive(socket, { ...bash, type: "tool_call_finished", output: "Exit code 1", is_error: true });
 
-  const [failed] = entries();
-  expect(failed?.className).toBe("call call-error");
-  expect(failed?.textContent).toBe("→ Bash false ✗ exit 1");
+  const [failed] = callLines();
+  expect(failed?.querySelector(".result.err")?.textContent).toBe("exit 1");
+  expect(failed?.textContent).toBe("Bash false exit 1");
 });
 
 test("the working row shows who runs, its clocks moving, until the turn's rule ends it", () => {
@@ -292,7 +420,7 @@ test("the working row shows who runs, its clocks moving, until the turn's rule e
 
   expect(row()).toBeNull();
   expect(entries().at(-1)?.textContent).toBe("agent-3 stopped · 15s");
-  expect(entries().at(-2)?.textContent).toBe("agent-3: → Bash uv run pytest ⊘ no result");
+  expect(callLines()[0]?.textContent).toBe("Bash uv run pytest no result");
 });
 
 test("the working row sums up agents past three", () => {
