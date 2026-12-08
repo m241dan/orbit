@@ -51,7 +51,7 @@ export class SettingsControl {
     this.#deps = deps;
   }
 
-  /** Open the picker `picker`, as its key or a click on its part of the settings line does. */
+  /** Open the picker `picker`, as its key or a click on its chip in the composer does. */
   readonly open = (picker: PickerKind): void => {
     this.#deps.dispatch({ kind: "settingsOpened", picker });
   };

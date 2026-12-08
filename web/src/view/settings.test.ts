@@ -1,4 +1,4 @@
-/** The settings line and pickers' rules, as `orbit.tui.view.settings`' tests hold them. */
+/** The settings chips' and pickers' rules, as `orbit.tui.view.settings`' tests hold them. */
 
 import {
   DEPTH_OPTIONS,

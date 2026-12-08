@@ -524,7 +524,7 @@ export function isReadOnly(sessions: readonly SessionSummary[], session: string 
 }
 
 /**
- * The line by the prompt while the app views the session `name`, which isn't the active one:
+ * The banner over the composer while the app views the session `name`, which isn't the active one:
  * what the session `active` is doing, `running`, or that it's idle while that's none, as
  * `orbit.tui.view.sessions.viewing_mark` says: `enter` on the prompt offers the switch.
  */

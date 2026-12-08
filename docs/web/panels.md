@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's panels
-description: The cards in the web app's sidebar beside the task list, in the order of the panel header's Tasks or Run view, the verification steps with their status icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, and the review status under the agents pane; the session's spend in the conversation's corner and the viewing and paused lines by the prompt; what each follows, and where they differ from the TUI.
+description: The cards in the web app's sidebar beside the task list, in the order of the panel header's Tasks or Run view, the verification steps with their status icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, and the review status under the agents pane; the session's spend in the conversation's corner and the viewing and paused banners over the composer; what each follows, and where they differ from the TUI.
 covers:
   - web/src/view/panels.ts
   - web/src/view/limits.ts

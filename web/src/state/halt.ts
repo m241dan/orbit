@@ -3,7 +3,7 @@
  * `orbit.tui.view.storage.StorageHalt` follows it: why, and whether the halt's modal is open.
  */
 
-/** Whether the halt's modal shows, or the user closed it, leaving the status line. */
+/** Whether the halt's modal shows, or the user closed it, leaving its banner over the composer. */
 export type HaltModal = "open" | "closed";
 
 /** The session running, or halted for `explanation`, its modal `modal`. */

@@ -1064,7 +1064,7 @@ function followHalt(state: AppState, envelope: EventEnvelope): AppState {
     : state;
 }
 
-/** The status line by the prompt while the session viewed in `state` is halted; else none. */
+/** The halt's banner over the composer while the session viewed in `state` is halted; else none. */
 export function findHaltStatus(state: AppState): string | null {
   return state.halt.kind === "halted" ? haltStatus(state.halt.explanation) : null;
 }
@@ -1242,7 +1242,7 @@ export function findSpending(state: AppState): string {
 }
 
 /**
- * What the line by the prompt says while the run of the session viewed in `state` is paused,
+ * What the banner over the composer says while the run of the session viewed in `state` is paused,
  * times in `timeZone`, the local one by default; none while it isn't, or no session is viewed.
  */
 export function findPaused(state: AppState, timeZone?: string): string | null {
@@ -1254,7 +1254,7 @@ export function findPaused(state: AppState, timeZone?: string): string | null {
 }
 
 /**
- * What the line by the prompt says while `state` views a session read-only, named as the
+ * What the banner over the composer says while `state` views a session read-only, named as the
  * catalog names it, with what the active session is doing, a wait for a coder included; none
  * while the session viewed is the active one.
  */

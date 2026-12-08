@@ -87,7 +87,7 @@ export function readDepth(
 export type PickerKind = "model" | "level" | "effort" | "depth";
 
 /**
- * A chip of the settings line, its setting's `label` with the `value` in force, which a click
+ * A settings chip in the composer, its setting's `label` with the `value` in force, which a click
  * opens the picker `picker` from.
  */
 export interface LinePart {
@@ -121,7 +121,7 @@ export function labelTools(settings: TaskSettings): string {
 }
 
 /**
- * The settings line's chips in the composer, of a conversational role with `settings`: its model,
+ * The settings chips in the composer, of a conversational role with `settings`: its model,
  * its effort only when it has one, the planner's `depth` in effect, if given, and new tasks'
  * tools, as `model default`, `effort high`, `depth behaviour` and `new tasks read + web` say them.
  */

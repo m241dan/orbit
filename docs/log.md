@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The web app's panels](web/panels.md) describe the viewing and paused banners over the composer in their description, and the web app's doc comments call the storage halt's and read-only view's words their banners over the composer and the settings their chips in the composer, where they still named the removed status line, lines by the prompt and settings line (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - [The web app's prompt](web/prompt.md#the-banners) takes each banner's tone (warn, error or plain) from the new `BANNER_TONES` in `web/src/view/banners.ts`, and the recipient chip's and send button's words from `RECIPIENT_LABEL` and `SEND_LABEL` in `web/src/view/prompt.ts`, where `Banners.tsx` and `Prompt.tsx` decided them; what shows is unchanged (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - [The web app's settings](web/settings.md) close the open picker, picking nothing, when the tabs change (the strip, `tab`, `alt+t` or the recipient chip; `showTabs` in `web/src/state/app.ts`), where a picker opened on the planner stayed open under the next role's chip yet still picked for the planner, and on a click outside the menu or focus leaving it (`SettingsPicker`'s `onClose` in `web/src/ui/SettingsPicker.tsx`), where `enter` in the text box typed a newline while the picker showed (plan [Web redesign](plans/00064-feature-web-redesign.md)).

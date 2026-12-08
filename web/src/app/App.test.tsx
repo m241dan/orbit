@@ -1,4 +1,4 @@
-/** The app linked to a fake control plane: opening, the status line, and the link's modals. */
+/** The app linked to a fake control plane: opening, the banners over the composer, and the link's modals. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { event, fakeDeps } from "../testing/fakes";

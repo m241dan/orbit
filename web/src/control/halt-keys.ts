@@ -22,7 +22,8 @@ function ignoreRefusal(): void {}
 /**
  * The storage halt's modal: `enter` or its Try again button sends `ResumeStorage`, the latest
  * try accepted lifting the halt; `j`/`k` or the arrows scroll it through the scroller it's
- * attached to, and `esc` or its Close button closes it, leaving the status line.
+ * attached to, and `esc` or its Close button closes it, leaving its banner over
+ * the composer.
  */
 export class HaltControl {
   readonly #deps: HaltDeps;
