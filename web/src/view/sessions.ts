@@ -3,7 +3,14 @@
  * each says, and what picking one or starting a new session sends.
  */
 
-import type { ActivateSession, Activity, Attach, NewSession, SessionSummary } from "../protocol";
+import type {
+  ActivateSession,
+  Activity,
+  Attach,
+  NewSession,
+  SessionSummary,
+  TaskState,
+} from "../protocol";
 import { CONFIRM_NO, type ConfirmNotice, confirmHint, joinInWords } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
 import { activeSession, coderPlace, findWait } from "./workspaces";
@@ -46,8 +53,11 @@ const PAUSED_REASONS: Readonly<Record<string, (runtime: string) => string>> = {
 };
 const PAUSED_UNKNOWN = "; starts again at";
 
+/** A status a session counts its tasks at. */
+export type CountedStatus = NonNullable<TaskState["status"]>;
+
 /** The order a session's task counts are shown in: finished work first, then what's to do. */
-const COUNT_ORDER: readonly string[] = [
+const COUNT_ORDER: readonly CountedStatus[] = [
   "completed",
   "unverified",
   "gave_up",
@@ -59,18 +69,26 @@ const COUNT_ORDER: readonly string[] = [
   "draft",
 ];
 
-/** The task list's icons by status; a running task shows the spinner's first frame. */
-const COUNT_ICONS: Readonly<Record<string, string>> = {
-  pending: "⏳",
-  verifying: "🔍",
-  completed: "✅",
-  unverified: "❗",
-  cancelled: "🛑",
-  error: "❌",
-  gave_up: "🏳",
-  draft: "📝",
-  running: "◜",
-};
+/** How many of a session's tasks, `count`, stand at `status`. */
+export interface TaskCount {
+  readonly status: CountedStatus;
+  readonly count: number;
+}
+
+/**
+ * What a session's row says of its work after the rest: how many of its tasks stand at each
+ * status, `counts`, and what they cost, `cost`, empty while nothing's spent.
+ */
+export interface SessionWork {
+  readonly counts: readonly TaskCount[];
+  readonly cost: string;
+}
+
+/** The work of a row that says none: no tasks counted, nothing spent. */
+export const NO_WORK: SessionWork = { counts: [], cost: "" };
+
+/** What separates the notes of a session's row: `main · active · running`. */
+export const NOTE_SEPARATOR = " · ";
 
 /** The kinds of activity that are waits rather than work. */
 type WaitKind = "waiting_for_coder" | "waiting_for_checks" | "waiting_for_memory";
@@ -191,14 +209,32 @@ export function keptHighlight(
 }
 
 /**
- * What `row` says: the mark of the session attached, then `Resume` if it's to be resumed, the
- * name and what's known of the session, times in `timeZone`, the local one by default.
+ * What `row` says before its work: the mark of the session attached, then `Resume` if it's to be
+ * resumed, the name and what's known of the session, times in `timeZone`, the local one by
+ * default.
  */
 export function sessionLabel(row: SessionRow, timeZone?: string): string {
   const { summary, attached, resume } = row;
   const mark = attached ? CURRENT_MARK : "";
   const name = resume ? RESUME_PREFIX + summary.name : summary.name;
-  return mark + [name, ...details(summary, attached, timeZone)].join(" · ");
+  return mark + [name, ...details(summary, attached, timeZone)].join(NOTE_SEPARATOR);
+}
+
+/**
+ * What `summary`'s row says of its work after its label: how many of its tasks stand at each
+ * status, and what they cost; none for a session that's unreadable or open in another orbit.
+ */
+export function describeWork(summary: SessionSummary): SessionWork {
+  if (!canOpen(summary)) {
+    return NO_WORK;
+  }
+  return { counts: taskCounts(summary.counts ?? {}), cost: wordSessionCost(summary) };
+}
+
+/** What `summary`'s tasks cost, while it has spent some. */
+function wordSessionCost(summary: SessionSummary): string {
+  const usage = summary.usage ?? {};
+  return isSpent(usage) ? usageLabel(usage) : "";
 }
 
 /** Whether `summary`'s session can be opened: it's readable and no other orbit has it. */
@@ -265,14 +301,7 @@ function details(summary: SessionSummary, attached: boolean, timeZone?: string):
   if (summary.locked === true) {
     return [...when, LOCKED_NOTE];
   }
-  return [...when, ...stateNotes(summary, attached, timeZone), ...workNotes(summary)];
-}
-
-/** How many of `summary`'s tasks stand at each status, and what they cost, while there are some. */
-function workNotes(summary: SessionSummary): string[] {
-  const usage = summary.usage ?? {};
-  const cost = isSpent(usage) ? usageLabel(usage) : "";
-  return [taskCounts(summary.counts ?? {}), cost].filter(Boolean);
+  return [...when, ...stateNotes(summary, attached, timeZone)];
 }
 
 /**
@@ -401,11 +430,11 @@ export function clockTime(when: string, timeZone?: string): string {
   return `${parts.hour}:${parts.minute}`;
 }
 
-/** How many tasks stand at each status, by the task list's icons, leaving out none: `3 ✅ 2 ⏳`. */
-export function taskCounts(counts: Readonly<Record<string, number>>): string {
-  return COUNT_ORDER.filter((status) => (counts[status] ?? 0) > 0)
-    .map((status) => `${counts[status]} ${COUNT_ICONS[status]}`)
-    .join(" ");
+/** How many tasks stand at each status, in the order they're shown, leaving out the statuses at none. */
+export function taskCounts(counts: Readonly<Record<string, number>>): TaskCount[] {
+  return COUNT_ORDER.map((status) => ({ status, count: counts[status] ?? 0 })).filter(
+    ({ count }) => count > 0,
+  );
 }
 
 /**

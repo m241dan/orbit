@@ -284,6 +284,18 @@ function rows(title = "Workspaces"): string[] {
     .map((item) => within(item).getAllByRole("button")[0]?.textContent ?? "");
 }
 
+/** Each task count of the session picker's row `index`, with its status icon's accessible name. */
+function listCountIcons(index: number): string[] {
+  const dialog = screen.getByRole("dialog", { name: "Sessions" });
+  const item = within(dialog).getAllByRole("listitem")[index];
+  if (item === undefined) {
+    throw new Error(`No row ${index}.`);
+  }
+  return within(item)
+    .getAllByRole("img")
+    .map((icon) => `${icon.parentElement?.textContent} ${icon.getAttribute("aria-label")}`);
+}
+
 /** The names the session picker's rows open with, before what's known of each. */
 function sessionNames(): string[] {
   return rows("Sessions").map((row) => row.split(" · ")[0] ?? "");
@@ -695,7 +707,9 @@ test("each row says what's known of its session, live", () => {
       { id: "s4", name: "theirs", locked: true },
     ]),
   );
-  expect(rows("Sessions")[0]).toBe("Resume main · active · running · viewed by 2 · 3 ✅ 2 ⏳");
+  expect(rows("Sessions")[0]).toBe("Resume main · active · running · viewed by 2 · 32");
+  expect(listCountIcons(0)).toEqual(["3 done", "2 pending"]);
+  expect(rows("Sessions")[0]).not.toMatch(/[✅⏳◜📝]/u);
   expect(rows("Sessions")[3]).toBe("theirs · open in another orbit");
 
   happen(() =>
@@ -711,9 +725,8 @@ test("each row says what's known of its session, live", () => {
     ),
   );
 
-  expect(rows("Sessions")[0]).toBe(
-    "Resume main · active · waiting for a coder: 2nd in line · 3 ✅ 2 ⏳",
-  );
+  expect(rows("Sessions")[0]).toBe("Resume main · active · waiting for a coder: 2nd in line · 32");
+  expect(listCountIcons(0)).toEqual(["3 done", "2 pending"]);
 });
 
 test("a session open in another orbit is dimmed, and picking it sends nothing", () => {

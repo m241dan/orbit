@@ -4,10 +4,13 @@ import {
   DELETE_LABEL,
   NAME_LABEL,
   NAME_PLACEHOLDER,
+  NOTE_SEPARATOR,
   RENAME_LABEL,
   SESSIONS_TITLE,
+  type SessionWork,
 } from "../view/sessions";
 import { useFocusFollowingHighlight } from "./rowFocus";
+import { StatusIcon } from "./StatusIcon";
 
 /** Whether a saved session's row can be renamed and deleted, as its buttons offer. */
 export interface RowChanges {
@@ -16,12 +19,13 @@ export interface RowChanges {
 }
 
 /**
- * A row of the session picker: what it says, whether it can be opened, and, for a saved
- * session's, whether it can be renamed and deleted; none for `New session`.
+ * A row of the session picker: what it says, then its work, whether it can be opened, and, for a
+ * saved session's, whether it can be renamed and deleted; none for `New session`.
  */
 export interface SessionRow {
   readonly key: string;
   readonly label: string;
+  readonly work: SessionWork;
   readonly openable: boolean;
   readonly changes: RowChanges | null;
 }
@@ -96,6 +100,32 @@ function RowButtons({
         {DELETE_LABEL}
       </button>
     </span>
+  );
+}
+
+/**
+ * What a row says of its `work` after its label: each status's count beside its icon, then the
+ * cost, each after the notes' separator while there is one.
+ */
+function WorkNotes({ work }: { readonly work: SessionWork }) {
+  const { counts, cost } = work;
+  return (
+    <>
+      {counts.length === 0 ? null : (
+        <>
+          {NOTE_SEPARATOR}
+          <span className="counts">
+            {counts.map(({ status, count }) => (
+              <span key={status} className="count">
+                {count}
+                <StatusIcon status={status} />
+              </span>
+            ))}
+          </span>
+        </>
+      )}
+      {cost === "" ? null : NOTE_SEPARATOR + cost}
+    </>
   );
 }
 
@@ -188,6 +218,7 @@ export function SessionPicker({
                 onFocus={() => onHighlight(index)}
               >
                 {row.label}
+                <WorkNotes work={row.work} />
               </button>
               {row.changes === null ? null : (
                 <RowButtons changes={row.changes} index={index} actions={actions} />

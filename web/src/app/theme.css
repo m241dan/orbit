@@ -95,6 +95,19 @@
   gap: 0.5rem;
 }
 
+/* A session row's task counts: each count beside its status icon. */
+.rows .counts {
+  display: inline-flex;
+  gap: 0.5rem;
+  vertical-align: middle;
+}
+
+.rows .count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .row-actions {
   display: flex;
   flex: none;

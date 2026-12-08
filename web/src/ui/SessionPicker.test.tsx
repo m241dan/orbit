@@ -1,22 +1,25 @@
 /** The session picker's rows, their buttons, note, hint and name box. */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { SessionsBox } from "../state/app";
+import { NO_WORK } from "../view/sessions";
 import { SessionPicker, type SessionRow } from "./SessionPicker";
 
 const ROWS: SessionRow[] = [
   {
     key: "s1",
     label: "Resume main · active",
+    work: NO_WORK,
     openable: true,
     changes: { renamable: true, deletable: false },
   },
   {
     key: "s2",
     label: "theirs · open in another orbit",
+    work: NO_WORK,
     openable: false,
     changes: { renamable: false, deletable: false },
   },
-  { key: "", label: "New session", openable: true, changes: null },
+  { key: "", label: "New session", work: NO_WORK, openable: true, changes: null },
 ];
 
 /** The picker's callbacks, each a mock. */
@@ -43,11 +46,16 @@ function makeRenaming(text: string): SessionsBox {
   return { kind: "renaming", session: "s1", text };
 }
 
-function shown(box: SessionsBox = LIST, note: string | null = null, submitLabel = "Start") {
+function shown(
+  box: SessionsBox = LIST,
+  note: string | null = null,
+  submitLabel = "Start",
+  rows: readonly SessionRow[] = ROWS,
+) {
   const actions = makeActions();
   render(
     <SessionPicker
-      rows={ROWS}
+      rows={rows}
       highlighted={0}
       note={note}
       hint="j/k move"
@@ -216,4 +224,56 @@ test("the name box keeps focus when the highlight moves", () => {
   rerender(<SessionPicker highlighted={0} {...props} />);
 
   expect(document.activeElement).toBe(box);
+});
+
+test("a row's task counts each show beside their status icon, named by its word, then the cost", () => {
+  const counted: SessionRow = {
+    key: "s1",
+    label: "main · running",
+    work: {
+      counts: [
+        { status: "completed", count: 3 },
+        { status: "running", count: 1 },
+        { status: "pending", count: 2 },
+      ],
+      cost: "1.2M tok · $0.84",
+    },
+    openable: true,
+    changes: null,
+  };
+  shown(LIST, null, "Start", [counted]);
+  const row = listRowButtons(0)[0];
+  if (row === undefined) {
+    throw new Error("No row.");
+  }
+
+  expect(
+    within(row)
+      .getAllByRole("img")
+      .map((icon) => [icon.parentElement?.textContent, icon.getAttribute("aria-label")]),
+  ).toEqual([
+    ["3", "done"],
+    ["1", "running"],
+    ["2", "pending"],
+  ]);
+  expect(row.textContent).toBe("main · running · 312 · 1.2M tok · $0.84");
+  expect(row.textContent).not.toMatch(/[✅⏳◜📝❌]/u);
+});
+
+test("a row costing without tasks shows the cost alone", () => {
+  const spent: SessionRow = {
+    key: "s1",
+    label: "main",
+    work: { counts: [], cost: "$0.84" },
+    openable: true,
+    changes: null,
+  };
+  shown(LIST, null, "Start", [spent]);
+  const row = listRowButtons(0)[0];
+  if (row === undefined) {
+    throw new Error("No row.");
+  }
+
+  expect(row.textContent).toBe("main · $0.84");
+  expect(within(row).queryAllByRole("img")).toEqual([]);
 });

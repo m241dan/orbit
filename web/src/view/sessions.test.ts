@@ -9,6 +9,7 @@ import {
   clockTime,
   confirmDelete,
   describeWait,
+  describeWork,
   findDeleteRefusal,
   findRenameRefusal,
   findTurnedIdle,
@@ -21,6 +22,7 @@ import {
   labelNameBox,
   localTime,
   NEW_SESSION_ROW,
+  NO_WORK,
   offerActivation,
   offerIdleNow,
   type PickerRow,
@@ -112,7 +114,7 @@ test.each([
   expect(keptHighlight(shown, highlighted, keys)).toBe(index);
 });
 
-test("a row says when it was last active, its state, tasks and cost", () => {
+test("a row says when it was last active and its state, its tasks and cost apart", () => {
   const summary: SessionSummary = {
     ...MAIN,
     last_active: "2026-10-16T18:02:00Z",
@@ -122,9 +124,32 @@ test("a row says when it was last active, its state, tasks and cost", () => {
     usage: { input_tokens: 1_200_000, cost_usd: 0.84 },
   };
 
-  expect(label(summary)).toBe(
-    "main · Oct 16 18:02 · active · running · viewed by 2 · 3 ✅ 1 ◜ 2 ⏳ 1 📝 · 1.2M tok · $0.84",
-  );
+  expect(label(summary)).toBe("main · Oct 16 18:02 · active · running · viewed by 2");
+  expect(describeWork(summary)).toEqual({
+    counts: [
+      { status: "completed", count: 3 },
+      { status: "running", count: 1 },
+      { status: "pending", count: 2 },
+      { status: "draft", count: 1 },
+    ],
+    cost: "1.2M tok · $0.84",
+  });
+});
+
+test("a row costs without tasks, and has neither while nothing's spent", () => {
+  const spent = { ...OLD, usage: { input_tokens: 1_200_000, cost_usd: 0.84 } };
+
+  expect(describeWork(spent)).toEqual({ counts: [], cost: "1.2M tok · $0.84" });
+  expect(describeWork(OLD)).toEqual(NO_WORK);
+});
+
+test.each([
+  ["locked", { ...OLD, locked: true }],
+  ["unreadable", { ...OLD, unreadable: "bad JSON" }],
+])("a %s session shows no tasks or cost", (_case, summary) => {
+  const counted = { ...summary, counts: { completed: 3 }, usage: { cost_usd: 0.84 } };
+
+  expect(describeWork(counted)).toEqual(NO_WORK);
 });
 
 test("a session running and waiting for a coder says where it waits", () => {
@@ -208,8 +233,12 @@ test("gigabytes keep one decimal unless it's 0", () => {
 });
 
 test("task counts list finished work first, leaving out none", () => {
-  expect(taskCounts({ draft: 1, pending: 0, completed: 3, error: 1 })).toBe("3 ✅ 1 ❌ 1 📝");
-  expect(taskCounts({})).toBe("");
+  expect(taskCounts({ draft: 1, pending: 0, completed: 3, error: 1 })).toEqual([
+    { status: "completed", count: 3 },
+    { status: "error", count: 1 },
+    { status: "draft", count: 1 },
+  ]);
+  expect(taskCounts({})).toEqual([]);
 });
 
 test("picking the session viewed sends nothing", () => {

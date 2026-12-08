@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The web app's pickers](web/pickers.md): a session row's task counts show each count beside the task list's `StatusIcon` for its status, named by `findStatusLook`'s word, where they read as emoji and the spinner's glyph (`3 ✅ 1 ◜`); `taskCounts` in `web/src/view/sessions.ts` returns `{ status, count }` in the same order, dropping zeros, and `describeWork` gives a row's counts and cost apart from `sessionLabel`'s text, with `COUNT_ICONS` gone (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 5 and 44).
+
 - [Running, stopping and resetting from the web app](web/running.md) and [panels](web/panels.md): doc comments and test names in `web/src` that still named the removed sidebar toolbar now say where each action lives: `Usage by role` in the usage panel's head, Triggers in the top bar, and the run actions in the top bar, its `⋯` menu and the panel header; nothing shows or acts differently (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - [Running, stopping and resetting from the web app](web/running.md): which actions the top bar's `⋯` menu lists and whether its button is enabled is `listMoreActions` in `web/src/state/running.ts`, from the session's merge holds and the actions offered, with `MORE_ACTIONS` moved there from `web/src/control/run-keys.ts`, where `TopBar` derived both from the hold pill's wording; the menu shows and does the same (plan [Web redesign](plans/00064-feature-web-redesign.md)).

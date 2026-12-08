@@ -146,11 +146,13 @@ import {
   canOpen,
   confirmDelete,
   DELETE_YES,
+  describeWork,
   findDeleteRefusal,
   findRenameRefusal,
   JUST_LOOK_CHOICE,
   labelNameBox,
   NEW_SESSION_LABEL,
+  NO_WORK,
   type PickerRow,
   sessionLabel,
   sessionsHint,
@@ -1015,12 +1017,13 @@ function Sessions({
  */
 function listedRow(row: PickerRow): SessionRow {
   if (row.kind === "new") {
-    return { key: "", label: NEW_SESSION_LABEL, openable: true, changes: null };
+    return { key: "", label: NEW_SESSION_LABEL, work: NO_WORK, openable: true, changes: null };
   }
   const { summary, attached } = row;
   return {
     key: summary.id,
     label: sessionLabel(row),
+    work: describeWork(summary),
     openable: canOpen(summary),
     changes: {
       renamable: findRenameRefusal(summary) === null,

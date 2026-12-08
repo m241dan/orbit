@@ -138,8 +138,9 @@ on the workspace's active session, `running` while it runs work, or the wait it'
 (`waiting for a coder: 2nd in line`, `next in line` when it's next, `waiting for checks`,
 `waiting for memory: 1.2 GB free, needs 2 GB`), `run paused: usage limit on claude; starts again
 at 18:01` while its run waits to start again, `viewed by N` when N other frontends view it, how
-many of its tasks stand at each status by the task list's icons (`3 ✅ 2 ⏳ 1 📝`), and what they
-cost (`1.2M tok · $0.84`, or `0.62 credits`). A session open in another orbit shows only when it
+many of its tasks stand at each status, each count beside the task list's `StatusIcon` for that
+status, named by `findStatusLook`'s word (`done`, `running`, `pending`), finished work first and
+statuses at none left out, and what they cost (`1.2M tok · $0.84`, or `0.62 credits`). A session open in another orbit shows only when it
 was last active and `open in another orbit`, and one that can't be read `unreadable:` and the
 reason; both rows are dimmed and can't be opened, so picking one does nothing. The rows follow
 each `Catalog` and `SessionStateChanged` while the picker is open, and the highlight stays on
