@@ -1,7 +1,7 @@
 /** The conversation window: its title, and its entries as each kind draws them. */
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { TaskState } from "../protocol";
+import type { TaskState, ToolCallHeld } from "../protocol";
 import type { Entry } from "../state/conversation";
 import { type Browsing, NO_BROWSING } from "../view/browsing";
 import { ALL_TAB, type Tab } from "../view/tabs";
@@ -9,6 +9,7 @@ import { readCallResult, type ToolCall } from "../view/toolCalls";
 import { type EntryKind, type Shown, showNotice } from "../view/transcript";
 import type { Working } from "../view/working";
 import { Conversation } from "./Conversation";
+import type { Decision } from "./DecisionCard";
 import { Markdown } from "./Markdown";
 
 // Markdown as it is, wrapped in a spy so tests can count which texts each render parsed.
@@ -353,6 +354,85 @@ test("it follows the latest output unless scrolled up, and again once back at th
 });
 
 const running: Working = [{ agent: null, since: 0, calls: [] }];
+
+/** An agent's call held for approval, as numbered `call`. */
+function holdCall(call: number): ToolCallHeld {
+  return {
+    type: "tool_call_held",
+    call,
+    agent_id: "agent-1",
+    role: "coder",
+    server: "github",
+    tool: "github__create_issue",
+    arguments: { title: "Flaky test" },
+  };
+}
+
+/** The card asking about held call 1, with `waiting` more after it, deciding and placing nothing. */
+function askDecision(waiting: number): Decision {
+  return { request: holdCall(1), waiting, onDecide: () => {}, onPlace: () => () => {} };
+}
+
+test("a held request's card arriving while following scrolls the timeline to show it", () => {
+  const entries = [entry(1, "assistant", "one")];
+  const view = render(<Conversation name="today" entries={entries} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+
+  sized(list, 100, 1200);
+  view.rerender(<Conversation name="today" entries={entries} decision={askDecision(0)} />);
+
+  expect(list.scrollTop).toBe(1200);
+});
+
+test("a held request's card arriving leaves the timeline where it was once scrolled up", () => {
+  const entries = [entry(1, "assistant", "one")];
+  const view = render(<Conversation name="today" entries={entries} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  list.scrollTop = 200;
+  fireEvent.scroll(list);
+
+  sized(list, 100, 1200);
+  view.rerender(<Conversation name="today" entries={entries} decision={askDecision(0)} />);
+
+  expect(list.scrollTop).toBe(200);
+});
+
+test("a held request's card ends the timeline, saying how many more wait", () => {
+  render(
+    <Conversation
+      name="today"
+      entries={[entry(1, "assistant", "one")]}
+      decision={askDecision(2)}
+    />,
+  );
+
+  expect(items()).toHaveLength(2);
+  expect(items()[1]?.querySelector(".decision")).not.toBeNull();
+  expect(items()[1]?.querySelector(".more")?.textContent).toBe("+2 more");
+});
+
+test("a held request's card alone says nothing of more waiting", () => {
+  render(<Conversation name="today" entries={[]} decision={askDecision(0)} />);
+
+  expect(items()[0]?.querySelector(".decision")).not.toBeNull();
+  expect(items()[0]?.querySelector(".more")).toBeNull();
+});
+
+test("the All tab counts the request a card asks about and those waiting after it", () => {
+  render(
+    <Conversation
+      name="today"
+      entries={[]}
+      tabs={[ALL_TAB, CODER_TAB]}
+      decision={askDecision(2)}
+    />,
+  );
+
+  expect(screen.getByRole("tab", { name: /All/ }).querySelector(".count")?.textContent).toBe("3");
+  expect(screen.getByRole("tab", { name: "coder" }).querySelector(".count")).toBeNull();
+});
 
 test("the working row appearing keeps the timeline at the bottom while following", () => {
   const entries = [entry(1, "assistant", "one")];
