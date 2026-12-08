@@ -323,3 +323,24 @@ test("a row's menu opens and closes on its button", () => {
   expect(more.getAttribute("aria-expanded")).toBe("false");
   expect(within(findNav()).queryByRole("menu")).toBeNull();
 });
+
+test("the nav's lists are inert while the workspace picker is open", () => {
+  serve();
+
+  expect(findNav().querySelector(".nav-lists")?.hasAttribute("inert")).toBe(true);
+});
+
+test("the nav's lists take clicks while nothing covers the page", () => {
+  viewing();
+
+  expect(findNav().querySelector(".nav-lists")?.hasAttribute("inert")).toBe(false);
+});
+
+test("the nav's lists are inert while the reports cover the page with no picker open", () => {
+  viewing();
+
+  fireEvent.click(screen.getByRole("button", { name: "Reports" }));
+  expect(screen.getByRole("dialog", { name: "Reports" })).toBeTruthy();
+
+  expect(findNav().querySelector(".nav-lists")?.hasAttribute("inert")).toBe(true);
+});
