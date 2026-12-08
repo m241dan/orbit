@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The web app's shell](web/shell.md) and [task list](web/task-list.md) say that the open [detail pane](web/detail-pane.md) takes the right column, and the drawer below 1100px, in the sidebar's place, even while `ctrl+b` hides the sidebar (`RightPanel`, `isRightPanelShown` in `web/src/app/App.tsx`), and the shell no longer says `theme.css` keeps the pane's old rules (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 11).
+
 - [The web app's detail pane](web/detail-pane.md) leaves the removed lines of a MultiEdit's second and later edits unnumbered: the result's snippet shows the file after every edit, so an earlier edit that added or removed lines above one moved its removed lines from where `diffNumbers` counted them (`forgetRemoved` in `web/src/view/diffNumbers.ts`); a Write, a single Edit and a MultiEdit's first edit keep their numbers (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 11).
 
 - [The web app's keys](web/keys.md#moving-between-windows) skip the sidebar's windows while the [detail pane](web/detail-pane.md) is open, as while `ctrl+b` hides the sidebar: its inspector covers them, so `l` from the conversation, the pane or the prompt is an edge, where it selected the task list out of sight and let its `enter`, `x` and `a` act unseen (`neighbors` in `web/src/view/windows.ts`; `selectSidebarWindow` in `web/src/state/app.ts` refuses a sidebar window while the pane is open) (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 11).

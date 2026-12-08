@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's shell
-description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre under the top bar of the session's name, its running and merge-hold pills and its actions, and the sidebar on the right under its header of the Tasks / Run switch, the spend and Run; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
+description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre under the top bar of the session's name, its running and merge-hold pills and its actions, and the sidebar on the right under its header of the Tasks / Run switch, the spend and Run, or the open detail pane in its place; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
 covers:
   - web/src/app/orbit.css
   - web/src/app/alt.css
@@ -29,8 +29,10 @@ covers:
 
 The web app lays its page out in three columns, as the redesign's mockups do (see
 [the web redesign](../plans/00064-feature-web-redesign.md), decisions 1 and 34): the nav, 264px
-wide, on the left; the centre; and the sidebar, 360px wide, on the right. `ctrl+b` hides the
-sidebar, the centre taking its width (see [Hiding the sidebar](task-list.md#hiding-the-sidebar)).
+wide, on the left; the centre; and the right panel, 360px wide, on the right. The right panel is
+the sidebar, or, while the [detail pane](detail-pane.md) is open, its inspector in the sidebar's
+place. `ctrl+b` hides the sidebar, the centre taking its width (see
+[Hiding the sidebar](task-list.md#hiding-the-sidebar)), but the open detail pane shows even then.
 The [disconnected page](connection.md#differences-from-the-tui) shows alone, centred under the
 brand, without the columns, as the page does before `/config.json` is read.
 
@@ -84,7 +86,10 @@ welcomes the app, then the workspaces served until one is open, then the session
 and the composer, with the banners over it, and the footer of keys under them. The sidebar
 (`<aside aria-label="Sidebar">`) holds its header, the [task list](task-list.md), the
 [panels](panels.md) and the [agents pane](agents-pane.md), and shows only while a session's
-workspace is open; while it doesn't, the columns' `data-panel` is `closed`.
+workspace is open. The open [detail pane](detail-pane.md) takes the sidebar's column in its place
+(`RightPanel` in `App.tsx`), even while `ctrl+b` hides the sidebar, and closing it shows again
+what the column showed before. While neither shows, the columns' `data-panel` is `closed`
+(`isRightPanelShown`).
 
 ## The top bar and the panel header
 
@@ -124,7 +129,8 @@ JetBrains Mono where installed, else the system's; the app bundles no font files
 Below 1100px wide the sidebar becomes a drawer over the conversation while it shows: loading or
 resizing the window below 1100px, or reconnecting while it's that narrow, hides it, as `ctrl+b`
 does, and `ctrl+b` shows it, over the conversation's right side (decision 37). Widening the window
-leaves it as it is. The rule is the reducer's `windowNarrowed` event, which hides a shown sidebar
+leaves it as it is. The open [detail pane](detail-pane.md) shows in that drawer too, in the
+sidebar's place, whether the sidebar is hidden or not. The rule is the reducer's `windowNarrowed` event, which hides a shown sidebar
 and leaves a hidden one alone, so hearing the width twice, as StrictMode's double effect does,
 changes nothing; `useNarrowPanel` in `App.tsx` sends it whenever the window is narrow, and
 watches the width afresh for each new link. Below 760px the nav becomes a drawer too, hidden
@@ -135,11 +141,11 @@ beside it, or the button again closes it.
 
 `web/src/app/orbit.css` and `alt.css` are the redesign's stylesheets, copied verbatim from
 `design/web-redesign/` and left out of Biome's checks; `shell.css` adds what the columns need
-beyond them (the drawers' media queries, the nav's buttons, the lone page), and `theme.css` keeps
-the rules of the components not restyled yet, on `orbit.css`'s variables, scoped where a class of
-theirs is also one of `orbit.css`'s (such as `section.panel`, `.entries .entry`, `.toasts .toast`)
-or renamed (`status-text`, `tool-button`, `tab-strip`, `working-rows`). Each goes as its component
-is restyled. `App` imports them in that order.
+beyond them (the drawers' media queries, the nav's buttons, the lone page, the inspector), and
+`theme.css` keeps the rules of the components not restyled yet, on `orbit.css`'s variables, scoped
+where a class of theirs is also one of `orbit.css`'s (such as `aside.panel`, `.toasts .toast`) or
+renamed (`status-text`). The detail pane's old rules are gone; its inspector draws on
+`orbit.css`'s panel and `shell.css`. Each goes as its component is restyled. `App` imports them in that order.
 
 `Frame` (`web/src/ui/Frame.tsx`) lays out the columns (the `.app` grid, with `data-panel` and
 `data-nav`), the menu button and the scrim beside the open drawer; `LonePage` the page alone.

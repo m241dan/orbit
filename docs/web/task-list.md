@@ -17,9 +17,11 @@ covers:
 # The web app's task list
 
 The web app shows the task list of the session it views in a sidebar on the right of the
-conversation, its detail pane and the prompt, as the TUI lays them out (see
+conversation and the prompt, as the TUI lays them out (see
 [The task list follows the running task](../tui/task-list.md)). Under it are the sidebar's
-[panels](panels.md), the verification steps first, and its [agents pane](agents-pane.md).
+[panels](panels.md), the verification steps first, and its [agents pane](agents-pane.md). While
+the [detail pane](detail-pane.md) is open, its inspector covers the sidebar, the task list with
+it, until it closes (see [The web app's shell](shell.md#the-centre-and-the-sidebar)).
 
 ## Rows
 
