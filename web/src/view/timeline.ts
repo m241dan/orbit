@@ -7,14 +7,11 @@
 
 import type { TaskState } from "../protocol";
 import type { ShownStatus } from "./status";
-import { findStatus } from "./tasks";
+import { findRole, findStatus } from "./tasks";
 import { type EntryAction, type EntryKind, PLANNER } from "./transcript";
 
 /** The name heading the planner's messages. */
 export const PLANNER_NAME = "Planner";
-
-/** The role a task takes when it names none. */
-const DEFAULT_ROLE = "coder";
 
 /**
  * How an entry is drawn: a `prompt` bubble, a `message` row under its speaker, a `task` card, a
@@ -183,7 +180,7 @@ export function readTaskCard(
     status: state === null ? null : findStatus(state),
     id,
     title: rest.startsWith(": ") ? rest.slice(2) : rest,
-    role: state === null ? null : (state.task.role ?? DEFAULT_ROLE),
+    role: state === null ? null : findRole(state),
   };
 }
 

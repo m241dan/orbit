@@ -30,7 +30,8 @@ export const CODER_WAIT = "waiting for a coder";
 export const REASON_HINT = "j/k scroll · y copy · esc close";
 
 const WORK_LANE = "work";
-const DEFAULT_ROLE = "coder";
+/** The role a task takes when it names none. */
+export const DEFAULT_ROLE = "coder";
 const DEFAULT_LEVEL = "read";
 
 /** The statuses a task stands at while it waits for a coder: it hasn't started. */
@@ -118,7 +119,7 @@ export function isAcceptable(state: TaskState): boolean {
 }
 
 /** The role `state`'s task takes: the coder when it says nothing. */
-function findRole(state: TaskState): string {
+export function findRole(state: TaskState): string {
   return state.task.role ?? DEFAULT_ROLE;
 }
 

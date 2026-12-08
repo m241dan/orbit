@@ -1,6 +1,7 @@
 /** How each entry looks in the reading column: its look, headings, notices, rules and cards. */
 
 import type { TaskState } from "../protocol";
+import { DEFAULT_ROLE } from "./tasks";
 import {
   findHeadedTask,
   findHeadingRole,
@@ -146,6 +147,10 @@ test("a task's card shows where its task stands, its id, title and role, the cod
       { ...STATE, task: { prompt: "", role: "x" } },
     ).role,
   ).toBe("x");
+});
+
+test("a listed task naming no role shows the default role on its card", () => {
+  expect(readTaskCard({ text: "Task 8: Wire it", task: "8" }, STATE).role).toBe(DEFAULT_ROLE);
 });
 
 test("a task's card the list doesn't hold shows its id alone", () => {

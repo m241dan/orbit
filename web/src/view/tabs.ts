@@ -6,6 +6,7 @@
  */
 
 import type { AgentEntry, RunningAgent, TaskState, TriggerEntry } from "../protocol";
+import { findRole } from "./tasks";
 import { PLANNER } from "./transcript";
 import { without } from "./turns";
 
@@ -179,7 +180,7 @@ export function taskTabKey(state: TaskState | undefined, layout: Layout): string
   if (state === undefined) {
     return null;
   }
-  const role = state.task.role ?? "coder";
+  const role = findRole(state);
   const trigger = layout.triggers.find((each) => each.name === state.origin);
   const tab = trigger?.roles?.includes(role) === true ? trigger.tab : null;
   return pinnedKey(role, tab, pinnedKeys(layout));

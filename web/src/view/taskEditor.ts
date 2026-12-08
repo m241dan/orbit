@@ -22,8 +22,8 @@ export const TASK_EDITOR_HINT =
   "tab/shift+tab move · arrows pick · enter or ctrl+s save · esc cancel";
 /** What saving a task without a title says. */
 export const NO_TITLE_NOTE = "A task needs a title.";
-/** The role a new task takes. */
-export const DEFAULT_ROLE = "coder";
+/** The role a new task takes: the one a task takes when it names none. */
+export { DEFAULT_ROLE } from "./tasks";
 /** How the model picker shows the default model, none picked. */
 export const DEFAULT_MODEL_LABEL = "default";
 /** How the effort picker shows effort unset. */
