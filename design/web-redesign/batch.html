@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orbit · bug-sweep</title>
+<link rel="stylesheet" href="orbit.css">
+<script>document.documentElement.dataset.theme = location.hash.includes("dark") ? "dark" : "light";</script>
+<style>
+  .ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+</svg>
+
+<div class="app"><nav class="nav" aria-label="Workspaces and sessions">
+    <div class="nav-brand"><span class="logo"></span>Orbit <span class="pill ok" style="margin-left:auto"><span class="dot"></span>connected</span></div>
+    <div class="workspace-switch" title="Switch workspace (alt+w)">
+      <div class="ws-icon">AS</div>
+      <div style="flex:1;min-width:0"><div class="ws-name">auth-service</div><div class="ws-sub">orbit.lan · 3 repos</div></div>
+      <svg class="ico"><use href="#i-chev"/></svg>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:10px">
+      <button class="btn" style="flex:1;justify-content:center"><svg class="ico"><use href="#i-plus"/></svg>New session</button>
+      <button class="btn btn-icon" title="Search sessions (ctrl+p)"><svg class="ico"><use href="#i-search"/></svg></button>
+    </div>
+
+    <div class="nav-section"><span>Sessions</span><kbd>ctrl P</kbd></div>
+    <a class="nav-item"><svg class="ico"><use href="#i-chat"/></svg><span class="label">auth rework</span><span class="pill running" style="height:18px"><span class="dot"></span>active</span></a>
+    <a class="nav-item"><svg class="ico" style="color:var(--fg-faint)"><use href="#i-chat"/></svg><span class="label">session tokens v2</span><span class="meta">2d</span></a>
+    <a class="nav-item"><svg class="ico" style="color:var(--fg-faint)"><use href="#i-chat"/></svg><span class="label">flaky CI investigation</span><span class="meta">5d</span></a>
+    <a class="nav-item"><svg class="ico" style="color:var(--fg-faint)"><use href="#i-chat"/></svg><span class="label">dependency bumps</span><span class="meta">Nov 28</span></a>
+
+    <div class="nav-section"><span>Workspaces</span><kbd>alt W</kbd></div>
+    <a class="nav-item"><span class="avatar" style="background:var(--role-2);width:18px;height:18px;font-size:9px;border-radius:5px">BW</span><span class="label">billing-worker</span><span class="status running" style="width:12px;height:12px"></span></a>
+    <a class="nav-item"><span class="avatar" style="background:var(--role-3);width:18px;height:18px;font-size:9px;border-radius:5px">WA</span><span class="label">web-app</span></a>
+    <a class="nav-item" style="color:var(--fg-muted)"><svg class="ico"><use href="#i-plus"/></svg><span class="label">Add a path or URL…</span></a>
+
+    <div class="nav-section"><span>Batches</span></div>
+    <a class="nav-item" aria-current="page"><svg class="ico"><use href="#i-layers"/></svg><span class="label">bug-sweep</span><span class="meta">37/100</span></a>
+    <div style="padding:0 8px 0 32px"><div class="progress" style="height:4px"><span style="width:37%;background:var(--ok)"></span><span style="width:4%;background:var(--running)"></span><span style="width:2%;background:var(--warn)"></span></div></div>
+
+    <div class="nav-foot">
+      <a class="nav-item"><svg class="ico"><use href="#i-doc"/></svg><span class="label">Reports</span><kbd>ctrl K</kbd></a>
+      <a class="nav-item"><svg class="ico"><use href="#i-moon"/></svg><span class="label">Theme</span><span class="meta">System</span></a>
+      <a class="nav-item"><svg class="ico"><use href="#i-plug"/></svg><span class="label">Disconnect</span></a>
+    </div>
+  </nav>
+<main class="main" style="grid-column: 2 / span 2">
+  <header class="topbar">
+    <svg class="ico"><use href="#i-layers"/></svg><h1>bug-sweep</h1><span class="pill running"><span class="dot"></span>running</span>
+    <span style="color:var(--fg-muted);font-size:13px">batches/bug-sweep.toml · 100 repositories · 4 stages</span>
+    <span class="spacer"></span>
+    <button class="btn" title="Stop after the current work (s)">Stop <kbd>s</kbd></button>
+    <button class="btn" title="Cancel running work now (S)">Stop now <kbd>⇧ S</kbd></button>
+    <button class="btn" disabled title="Resume (r)">Resume <kbd>r</kbd></button>
+    <button class="btn btn-danger" title="Delete (x)">Delete <kbd>x</kbd></button>
+  </header>
+  <div style="overflow:auto;padding:24px 32px">
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px">
+      <div class="card" style="padding:14px 16px"><div style="font-size:12px;color:var(--fg-muted)">Done</div><div style="font-size:26px;font-weight:650">37<span style="font-size:14px;color:var(--fg-faint);font-weight:400"> / 100</span></div></div>
+      <div class="card" style="padding:14px 16px"><div style="font-size:12px;color:var(--fg-muted)">Running</div><div style="font-size:26px;font-weight:650;color:var(--running)">4</div></div>
+      <div class="card" style="padding:14px 16px"><div style="font-size:12px;color:var(--fg-muted)">Waiting</div><div style="font-size:26px;font-weight:650">55</div></div>
+      <div class="card" style="padding:14px 16px"><div style="font-size:12px;color:var(--fg-muted)">Stuck</div><div style="font-size:26px;font-weight:650;color:var(--warn)">2</div></div>
+      <div class="card" style="padding:14px 16px"><div style="font-size:12px;color:var(--fg-muted)">Failed</div><div style="font-size:26px;font-weight:650;color:var(--error)">2</div></div>
+    </div>
+    <div class="progress" style="height:10px;margin-bottom:24px"><span style="width:37%;background:var(--ok)"></span><span style="width:4%;background:var(--running)"></span><span style="width:2%;background:var(--warn)"></span><span style="width:2%;background:var(--error)"></span></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <div class="segmented"><button aria-pressed="true">All 100</button><button>Needs attention 4</button><button>Running 4</button><button>Done 37</button></div>
+      <span class="spacer" style="flex:1"></span><input class="input" style="width:240px" placeholder="Filter repositories…">
+    </div>
+    <div class="card" style="overflow:hidden">
+    <table class="table"><thead><tr><th>Repository</th><th>Stage</th><th>State</th><th></th></tr></thead><tbody><tr><td><div style="display:flex;gap:10px;align-items:center"><span class="status running"></span><span class="mono" style="font-size:12.5px">payments-api</span></div></td><td>2/4 Find bugs</td><td><span class="pill running">running</span> <span style="color:var(--fg-muted);font-size:12px">phase 3</span></td><td style="text-align:right"><button class="btn btn-sm">Open session</button></td></tr><tr><td><div style="display:flex;gap:10px;align-items:center"><span class="status done"></span><span class="mono" style="font-size:12.5px">/code/ledger</span></div></td><td>4/4 Fix and land</td><td><span class="pill ok">done</span> <span style="color:var(--fg-muted);font-size:12px"></span></td><td style="text-align:right"><button class="btn btn-sm">Open session</button></td></tr><tr><td><div style="display:flex;gap:10px;align-items:center"><span class="status stopped"></span><span class="mono" style="font-size:12.5px">search-indexer</span></div></td><td>2/4 Find bugs</td><td><span class="pill warn">stuck</span> <span style="color:var(--fg-muted);font-size:12px">the planner planned nothing more</span></td><td style="text-align:right"><button class="btn btn-sm">Open session</button></td></tr><tr><td><div style="display:flex;gap:10px;align-items:center"><span class="status running"></span><span class="mono" style="font-size:12.5px">notifications</span></div></td><td>1/4 Map</td><td><span class="pill running">cloning</span> <span style="color:var(--fg-muted);font-size:12px"></span></td><td style="text-align:right"><span style="color:var(--fg-faint);font-size:12px">no session yet</span></td></tr><tr><td><div style="display:flex;gap:10px;align-items:center"><span class="status failed"></span><span class="mono" style="font-size:12.5px">admin-portal</span></div></td><td>3/4 Fix and land</td><td><span class="pill error">failed</span> <span style="color:var(--fg-muted);font-size:12px">checks failed 3 times</span></td><td style="text-align:right"><button class="btn btn-sm">Open session</button></td></tr><tr><td><div style="display:flex;gap:10px;align-items:center"><span class="status pending"></span><span class="mono" style="font-size:12.5px">https://git.lan/infra/edge-proxy</span></div></td><td>1/4 Map</td><td><span class="pill ">queued</span> <span style="color:var(--fg-muted);font-size:12px"></span></td><td style="text-align:right"><span style="color:var(--fg-faint);font-size:12px">no session yet</span></td></tr><tr><td><div style="display:flex;gap:10px;align-items:center"><span class="status done"></span><span class="mono" style="font-size:12.5px">mobile-bff</span></div></td><td>4/4 Fix and land</td><td><span class="pill ok">done</span> <span style="color:var(--fg-muted);font-size:12px"></span></td><td style="text-align:right"><button class="btn btn-sm">Open session</button></td></tr><tr><td><div style="display:flex;gap:10px;align-items:center"><span class="status pending"></span><span class="mono" style="font-size:12.5px">reporting</span></div></td><td>2/4 Find bugs</td><td><span class="pill ">waiting</span> <span style="color:var(--fg-muted);font-size:12px">for a coder slot</span></td><td style="text-align:right"><button class="btn btn-sm">Open session</button></td></tr></tbody></table>
+    </div>
+  </div>
+</main>
+<div class="toast"><span class="status done"></span>Batch <b>nightly-docs</b> finished: 12/12 done<button class="btn btn-sm btn-ghost" style="color:inherit">View</button></div>
+</div></body></html>
