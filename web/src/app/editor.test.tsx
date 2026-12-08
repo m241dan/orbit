@@ -161,7 +161,7 @@ function highlight(id: string): void {
 
 /** The conversation's error entries' texts. */
 function listErrorEntries(): string[] {
-  return [...document.querySelectorAll(".entry-error")].map((entry) => entry.textContent ?? "");
+  return [...document.querySelectorAll(".notice.error")].map((entry) => entry.textContent ?? "");
 }
 
 test("a on draft 12 sends AcceptTask for 12; a on a task that isn't a draft sends nothing", () => {

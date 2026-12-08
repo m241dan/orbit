@@ -106,7 +106,7 @@ function items(): HTMLElement[] {
 /** The text of the entry marked, if any. */
 function findMarked(): string | null {
   const item = items().find((each) => each.getAttribute("aria-current") === "true");
-  return item?.textContent?.replace("▌", "") ?? null;
+  return item?.textContent ?? null;
 }
 
 /** The History commands sent on `socket`, with their command ids. */
@@ -127,12 +127,12 @@ test("enter marks the last entry, and k moves the mark up", () => {
   expect(findMarked()).toBeNull();
 
   press("Enter");
-  expect(findMarked()).toBe("📌 three");
+  expect(findMarked()).toBe("three");
 
   press("k");
-  expect(findMarked()).toBe("📌 two");
+  expect(findMarked()).toBe("two");
   press("j");
-  expect(findMarked()).toBe("📌 three");
+  expect(findMarked()).toBe("three");
 });
 
 test("enter on a message of five lines collapses it to its first line, and expands it again", () => {
@@ -143,14 +143,16 @@ test("enter on a message of five lines collapses it to its first line, and expan
   press("Enter");
   const message = items()[1] as HTMLElement;
   expect(within(message).getByRole("button", { expanded: false }).textContent).toBe(
-    "▸ first (+4 lines)",
+    "first (+4 lines)",
   );
   expect(message.textContent).not.toContain("fifth");
 
   press("Enter");
   expect(
-    within(items()[1] as HTMLElement).getByRole("button", { expanded: true }).textContent,
-  ).toBe("▾");
+    within(items()[1] as HTMLElement)
+      .getByRole("button", { expanded: true })
+      .getAttribute("aria-label"),
+  ).toBe("Collapse");
   expect(items()[1]?.textContent).toContain("fifth");
 });
 
@@ -161,7 +163,7 @@ test("a one-line entry has no collapse marker, and enter on it changes nothing",
   press("Enter");
 
   expect(within(items()[0] as HTMLElement).queryByRole("button")).toBeNull();
-  expect(findMarked()).toBe("📌 alone");
+  expect(findMarked()).toBe("alone");
 });
 
 test("enter on a tool call does nothing until the detail pane lands", () => {
@@ -201,10 +203,10 @@ test("esc holds the mark: new output moves neither the view nor the mark, and en
   receive(socket, notice("three"));
 
   expect(list.scrollTop).toBe(300);
-  expect(findMarked()).toBe("📌 one");
+  expect(findMarked()).toBe("one");
   press("Enter");
   press("j");
-  expect(findMarked()).toBe("📌 two");
+  expect(findMarked()).toBe("two");
 });
 
 test("esc again lets go of the mark, and the view follows new output", () => {
@@ -228,13 +230,13 @@ test("j and k do nothing while the conversation isn't active", () => {
 
   press("k");
 
-  expect(findMarked()).toBe("📌 two");
+  expect(findMarked()).toBe("two");
 });
 
 test("each tab keeps its own mark across switches", () => {
   viewing(started, said("coding"), finished, notice("all"));
   press("Enter");
-  expect(findMarked()).toBe("📌 all");
+  expect(findMarked()).toBe("all");
 
   fireEvent.click(screen.getByRole("tab", { name: "coder" }));
   press("Enter");
@@ -243,7 +245,7 @@ test("each tab keeps its own mark across switches", () => {
   press("Escape");
 
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
-  expect(findMarked()).toBe("📌 all");
+  expect(findMarked()).toBe("all");
   fireEvent.click(screen.getByRole("tab", { name: "coder" }));
   expect(findMarked()).toBe("coding");
 });
@@ -256,7 +258,7 @@ test("switching tabs leaves the conversation, so j and k wait for enter", () => 
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
   press("k");
 
-  expect(findMarked()).toBe("📌 two");
+  expect(findMarked()).toBe("two");
 });
 
 test("tab shows no other tab while the conversation is active, as the TUI's", () => {
@@ -267,21 +269,19 @@ test("tab shows no other tab while the conversation is active, as the TUI's", ()
   press("k");
 
   expect(screen.getByRole("tab", { selected: true }).textContent).toBe("All");
-  expect(findMarked()).toBe("📌 one");
+  expect(findMarked()).toBe("one");
 });
 
 test("clicking an entry marks it, and clicking its marker collapses it", () => {
   viewing(notice("one"), started, said("first\nsecond"), finished);
 
-  fireEvent.click(within(items()[0] as HTMLElement).getByText("📌 one"));
-  expect(findMarked()).toBe("📌 one");
+  fireEvent.click(within(items()[0] as HTMLElement).getByText("one"));
+  expect(findMarked()).toBe("one");
   press("j");
-  expect(findMarked()).toBe("▶ agent-3 (coder) started");
+  expect(findMarked()).toBe("agent-3 (coder) started");
 
   fireEvent.click(within(items()[2] as HTMLElement).getByRole("button", { expanded: true }));
-  expect(within(items()[2] as HTMLElement).getByRole("button").textContent).toBe(
-    "▸ first (+1 line)",
-  );
+  expect(within(items()[2] as HTMLElement).getByRole("button").textContent).toBe("first (+1 line)");
 });
 
 test("the conversation is outlined as the window selected", () => {
@@ -321,14 +321,14 @@ test("the page shows above the entries as the feed made them, the mark staying o
 
   expect(note()).toBeNull();
   expect(items().map((item) => item.textContent)).toEqual([
-    "📌 earlier",
-    "▶ agent-3 (coder) started",
-    "▾hello\nthere",
-    "▌📌 one",
+    "earlier",
+    "agent-3 (coder) started",
+    "hello\nthere",
+    "one",
   ]);
-  expect(findMarked()).toBe("📌 one");
+  expect(findMarked()).toBe("one");
   press("k");
-  expect(findMarked()).toBe("▾hello\nthere");
+  expect(findMarked()).toBe("hello\nthere");
 });
 
 test("the next page asks from the oldest event shown, and the last asks no more", () => {
@@ -356,7 +356,7 @@ test("the next page asks from the oldest event shown, and the last asks no more"
   expect(histories(socket).map((sent) => (sent as { before_seq: number }).before_seq)).toEqual([
     101, 51,
   ]);
-  expect(findMarked()).toBe("📌 first");
+  expect(findMarked()).toBe("first");
 });
 
 test("a last page saying earlier events were trimmed says so, until a new snapshot", () => {
@@ -442,7 +442,7 @@ test("hiding thinking with the mark on a dim message moves it to the entry befor
 
   press("t");
 
-  expect(findMarked()).toBe("▶ agent-3 (coder) started");
+  expect(findMarked()).toBe("agent-3 (coder) started");
 });
 
 test("a new snapshot lets go of the marks", () => {

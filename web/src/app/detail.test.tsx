@@ -456,7 +456,7 @@ function measureArea(height: number): void {
 
 /** The conversation's timeline. */
 function findTimeline(): HTMLElement {
-  return document.querySelector(".entries") as HTMLElement;
+  return document.querySelector(".timeline") as HTMLElement;
 }
 
 test("an area 10 lines high has the open pane cover the conversation, and 30 lines not", () => {

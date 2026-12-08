@@ -1,10 +1,11 @@
 import { memo, type RefObject, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { browserClock, type Clock } from "../link/clock";
+import type { TaskState } from "../protocol";
 import type { Entry } from "../state/conversation";
 import { type Browsing, findCollapse, findMark, NO_BROWSING } from "../view/browsing";
 import { isAtBottom, isAtTop, revealedTop } from "../view/following";
 import { filterTabEntries, findShownTab, type Tab, type Thinking } from "../view/tabs";
-import { speakerLabels } from "../view/transcript";
+import { findHeadedTask, findHeadingRole, nameHeadings } from "../view/timeline";
 import { type Working, workingLineCount } from "../view/working";
 import { conversationTitle } from "../view/workspaces";
 import { EntryView } from "./EntryView";
@@ -43,9 +44,9 @@ export interface ConversationActions {
  * covers them; above its timeline the strip of its `tabs`, if any, the one
  * keyed `active` shown, and the paging's `note`, if any. The timeline shows the `entries` the tab
  * shown does, leaving out thinking while `thinking` is hidden, each marked and collapsed as
- * `browsing` says, and follows the latest output unless the user has scrolled up from the bottom
+ * `browsing` says, a task's header showing where its task stands among `tasks`, and follows the latest output unless the user has scrolled up from the bottom
  * or the tab holds a mark, each tab keeping its own place; below it the `working` row, naming
- * agents by their `roles` and timed by `clock`, and the `corner` saying what the tab shown spent,
+ * agents by their `roles`, as the timeline's headings do, and timed by `clock`, and the `corner` saying what the tab shown spent,
  * if it says anything. What the user does goes to `actions`. It renders
  * again only when its props change, so typing in the prompt doesn't lay out its timeline again.
  */
@@ -58,6 +59,7 @@ function ConversationWindow({
   timeline = "shown",
   selected = false,
   entries,
+  tasks = [],
   tabs = [],
   active = null,
   thinking = "shown",
@@ -74,6 +76,7 @@ function ConversationWindow({
   readonly timeline?: TimelineShown;
   readonly selected?: boolean;
   readonly entries: readonly Entry[];
+  readonly tasks?: readonly TaskState[];
   readonly tabs?: readonly Tab[];
   readonly active?: string | null;
   readonly thinking?: Thinking;
@@ -105,9 +108,8 @@ function ConversationWindow({
         </p>
       )}
       <Timeline
-        entries={entries}
+        shown={{ entries, tasks, roles, thinking }}
         tabKey={key}
-        thinking={thinking}
         browsing={browsing}
         workingLines={workingLineCount(working)}
         hidden={covered}
@@ -136,28 +138,40 @@ const NO_ACTIONS: Required<ConversationActions> = {
 };
 
 /**
- * The timeline of the tab keyed `tabKey`: the `entries` it shows, leaving out thinking while
- * `thinking` is hidden, each marked and collapsed as `browsing` says, scrolled as
- * `useScrolling` says, given how many lines the working row below has, `workingLines`, and kept
- * while it's `hidden`, under the detail pane; an entry clicked marks it, and its marker clicked collapses or expands it, as `actions` hear.
+ * What the timeline draws: the `entries`, the `tasks` their headers head, the `roles` of the
+ * agents they're by, and whether `thinking` shows.
+ */
+interface TimelineShows {
+  readonly entries: readonly Entry[];
+  readonly tasks: readonly TaskState[];
+  readonly roles: Readonly<Record<string, string>>;
+  readonly thinking: Thinking;
+}
+
+/**
+ * The timeline of the tab keyed `tabKey`, the reading column: the entries it shows of those
+ * `shown`, leaving out thinking while it's hidden, each headed by who speaks it when that
+ * changes, a task's header showing where its task stands, each marked and collapsed as
+ * `browsing` says, scrolled as `useScrolling` says, given how many lines the working row below
+ * has, `workingLines`, and kept while it's `hidden`, under the detail pane; an entry clicked marks
+ * it, and its caret clicked collapses or expands it, as `actions` hear.
  */
 function Timeline({
-  entries,
+  shown,
   tabKey,
-  thinking,
   browsing,
   workingLines,
   hidden,
   actions,
 }: {
-  readonly entries: readonly Entry[];
+  readonly shown: TimelineShows;
   readonly tabKey: string | null;
-  readonly thinking: Thinking;
   readonly browsing: Browsing;
   readonly workingLines: number;
   readonly hidden: boolean;
   readonly actions: Required<Pick<ConversationActions, "onMark" | "onToggle" | "onTop">>;
 }) {
+  const { entries, tasks, roles, thinking } = shown;
   const list = useRef<HTMLOListElement>(null);
   const visibleEntries = useMemo(
     () => filterTabEntries(entries, tabKey, thinking),
@@ -172,7 +186,7 @@ function Timeline({
     hidden,
     onTop: actions.onTop,
   });
-  const headings = useMemo(() => speakerLabels(visibleEntries), [visibleEntries]);
+  const headings = useMemo(() => nameHeadings(visibleEntries), [visibleEntries]);
   const clicked = (event: { readonly target: EventTarget }) => {
     const item = (event.target as Element).closest("[data-entry]");
     if (item !== null) {
@@ -181,17 +195,22 @@ function Timeline({
   };
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: entries are marked by key with j/k.
-    <ol className="entries" ref={list} hidden={hidden} onScroll={scrolled} onClick={clicked}>
-      {visibleEntries.map((entry, index) => (
-        <EntryView
-          key={entry.id}
-          entry={entry}
-          heading={headings[index] ?? null}
-          marked={entry.id === mark}
-          collapse={findCollapse(browsing, entry)}
-          onToggle={actions.onToggle}
-        />
-      ))}
+    <ol className="timeline" ref={list} hidden={hidden} onScroll={scrolled} onClick={clicked}>
+      {visibleEntries.map((entry, index) => {
+        const heading = headings[index] ?? null;
+        return (
+          <EntryView
+            key={entry.id}
+            entry={entry}
+            heading={heading}
+            role={heading === null ? "" : findHeadingRole(entry.agent, entry.speaker, roles)}
+            task={findHeadedTask(entry, tasks)}
+            marked={entry.id === mark}
+            collapse={findCollapse(browsing, entry)}
+            onToggle={actions.onToggle}
+          />
+        );
+      })}
     </ol>
   );
 }

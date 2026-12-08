@@ -21,8 +21,7 @@ test("a reply renders as markdown, and a tool call turns from running to done in
     },
   );
   const conversation = conversationOf(page);
-  await expect(conversation.getByText("❯")).toBeVisible();
-  await expect(conversation.getByText("Plan the login")).toBeVisible();
+  await expect(conversation.locator(".user-msg .bubble")).toHaveText("Plan the login");
   await expect(conversation.getByRole("heading", { level: 1, name: "The plan" })).toBeVisible();
   await expect(conversation.getByText("add", { exact: true })).toHaveCSS("font-weight", "700");
 
@@ -37,7 +36,7 @@ test("a reply renders as markdown, and a tool call turns from running to done in
   const call = entriesOf(page).filter({ hasText: "Read src/x.py" });
   const working = page.getByRole("list", { name: "Working" });
   await expect(call).toHaveText(/◜\s*Read src\/x\.py/);
-  await expect(working).toContainText("planner · Read src/x.py");
+  await expect(working).toContainText("planner Read src/x.py");
 
   plane.push({ type: "tool_call_finished", turn_id: "t1", call_id: "k1", output: TWELVE_LINES });
 
@@ -48,7 +47,7 @@ test("a reply renders as markdown, and a tool call turns from running to done in
 
   plane.push({ type: "tool_call_finished", turn_id: "t1", call_id: "k9", output: TWELVE_LINES });
   const output = entriesOf(page).filter({ hasText: "line 1 (+11 lines)" });
-  await expect(output.getByRole("button", { expanded: false })).toHaveText("▸ line 1 (+11 lines)");
+  await expect(output.getByRole("button", { expanded: false })).toHaveText("line 1 (+11 lines)");
   await expect(output).not.toContainText("line 12");
 
   plane.refuse("c-elsewhere", "No such stream");

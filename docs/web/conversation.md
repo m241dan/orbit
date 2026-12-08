@@ -5,6 +5,7 @@ description: The web app's one timeline of the session viewed, from each Snapsho
 covers:
   - web/src/state/conversation.ts
   - web/src/view/transcript.ts
+  - web/src/view/timeline.ts
   - web/src/view/rules.ts
   - web/src/view/progress.ts
   - web/src/view/toolCalls.ts
@@ -45,7 +46,7 @@ which keeps the entries by id, and to the presentation rules in `web/src/view/`.
 - Agents starting (`▶ agent-3 (coder) started`) and giving up, their progress notes, orbit's
   replies to requests not shown, notices (`📌 …`), the startup check's result, events lost when
   storage failed, and errors (`ErrorOccurred`), labelled with their agent.
-- Refusals no other part of the app shows, in the error colour, as the TUI's: those of commands
+- Refusals no other part of the app shows, as error notices, as the TUI's: those of commands
   sent without saying where their refusal goes, such as a `Watch`, or that the app didn't send.
   Before a workspace is open no conversation shows, and the next Snapshot would drop the entry, so
   such a refusal shows under the workspace list or the session picker's list instead, whichever
@@ -59,10 +60,33 @@ which keeps the entries by id, and to the presentation rules in `web/src/view/`.
 
 ## How entries look
 
-Entries are coloured by kind as the TUI's dark theme colours them: your prompts on a faint band,
-agents' messages in the foreground colour, tool calls muted, verification and notices in the
-warning colour, agents' activity and requests in the accent colour, errors in the error colour,
-and task headers bold in the accent colour.
+The timeline is a reading column, `orbit.css`'s `.timeline`: its entries centred at
+`--reading-w` (760px), body text 15px in the sans stack, monospace only for code, paths, commands
+and ids. Each kind of entry takes its look from the design's `session.html`, as
+`findLook` in `web/src/view/timeline.ts` says:
+
+- Your prompts are bubbles on the right (`.user-msg`), rendered as markdown.
+- Agents' and the planner's messages are rows (`.entry`) rendered as markdown, a message thinking
+  out loud dim and italic (`.entry.dim`). A heading (`.entry-name`) and an avatar head a message
+  when its speaker changes from the entry before it in the tab shown: the agent's name (such as
+  `agent-3`, or `bugs-reviewer 2` for an agent in a trigger's tab), or `Planner` for the planner,
+  beside an avatar of its role's initial on the role's hue (`pickRoleHue` in
+  `web/src/view/roles.ts`). A message under the same speaker keeps the avatar's room. Your prompts
+  and entries of nobody, such as notices, change the speaker; the planner's calls don't
+  (`nameHeadings`).
+- A task's header is a card (`.task-card`): the task's `StatusIcon` as the task list stands now,
+  following the task as it runs, its id (`Task 128`), its prompt and its role tag. The entry notes
+  the task it heads; a header of a task the list doesn't hold shows its id alone.
+- Verification results, merges, agents starting and giving up, progress notes, orbit's replies,
+  notices, consultations, the startup check, lost events and errors are notices (`.notice`): the
+  emoji their words lead with gives way to a `StatusIcon` (`✅` passed, `❌` failed, `⇢` merged,
+  `🏳` gave up, `⏩` skipped) or goes, errors and refusals in the error colour (`.notice.error`)
+  and `⚠` warnings in the warning colour (`readNotice`).
+- The rule ending a turn or a run runs across the column (`.rule`, `.rule.error` for an error's),
+  its tokens set apart in monospace (`readRule`).
+- Tool calls and requests to orbit, and tool output whose call isn't shown, keep their one line,
+  muted, requests in the accent colour and failures in the error colour, indented under their
+  speaker's messages.
 
 Agents' messages and your prompts render as markdown: headings left-aligned and bold, an h1 also
 underlined, highlighted code, tables and lists. Raw HTML shows as the text it is, and a link whose
@@ -70,10 +94,6 @@ URL is unsafe, such as a `javascript:` one, shows as its text alone. An image sh
 text and is never loaded, so a message can't make the browser fetch a URL that carries data away;
 the relay's `Content-Security-Policy` also lets the page load images only from itself. Malformed markdown and empty
 messages render without error, and wide tables and long code lines scroll inside their entry.
-
-An agent's label (such as `agent-3`, or `bugs-reviewer 2` for an agent in a trigger's tab) is a
-muted row above its message, shown only when the speaker changes from the entry before it in the
-tab shown. The planner's messages are never headed.
 
 ## Tool calls and requests to orbit
 
@@ -101,12 +121,13 @@ among those it lists running; the calls of agents that aren't show `⊘ no resul
 
 ## The working row and turn rules
 
-Below the timeline, a muted working row shows what runs right now, as the TUI's (see
-[The working row and turn rules](../tui/turn-endings.md)): a line for each agent under the tab
-shown, every one under All, whose turn has started and not yet ended, oldest turn first, such as `◜ agent-3 · Bash uv run pytest 0:12 · 3:40`,
-naming the planner `planner`, its latest call still running (`(+2 running)` when others run
-alongside it), how long that call has run and how long the turn has; an agent between calls shows
-just its turn's time. It shows at most three lines, then `+N more`, and takes no room while nothing
+Below the timeline, above the prompt, the working strip (`.working`) shows what runs right now,
+as the TUI's working row (see [The working row and turn rules](../tui/turn-endings.md)): a line
+(`.working-row`) for each agent under the tab shown, every one under All, whose turn has started
+and not yet ended, oldest turn first, such as `agent-3 Bash uv run pytest 0:12 · 3:40` after a
+running `StatusIcon`, the agent's name in bold, naming the planner `planner`, its latest call still
+running (`+2 running` when others run alongside it), how long that call has run and how long the
+turn has; an agent between calls shows just its turn's time. It shows at most three lines, then `+N more`, and takes no room while nothing
 runs. The row isn't tracked apart: `workingIn` in `web/src/state/conversation.ts` derives it from
 the conversation's running turns and tool calls, each holding when it started, so it can't drift
 from the timeline, and requests to orbit stay out of it; `listTabWorking` keeps those whose entries
@@ -144,9 +165,9 @@ viewed read-only.
 
 ## Your prompts
 
-Each of your prompts starts with `❯`. One of more than 15 lines starts collapsed, as
-`❯ ▸ first line (+N lines)`; an expanded prompt of several lines is marked `▾`. Like any entry of
-several lines, it collapses and expands as below.
+Each of your prompts is a bubble on the right, with no marker before it. One of more than 15
+lines starts collapsed, behind a caret, as `first line (+N lines)`; an expanded prompt of several
+lines has a caret turned down. Like any entry of several lines, it collapses and expands as below.
 
 ## Moving through it
 
@@ -159,11 +180,12 @@ their right, in the order [The web app's keys](keys.md#moving-between-windows) g
 (see [The conversation](../tui/conversation.md#collapsing-and-moving-through-it)), kept in
 `web/src/view/browsing.ts` and bound by `web/src/control/conversation-keys.ts`:
 
-- `enter` activates it, marking the latest entry with `▌` in the left gutter, unless the tab
-  shown already marks one; `j`/`k` (or the arrow keys) then move the mark.
+- `enter` activates it, marking the latest entry with the accent bar down its left side
+  (`aria-current="true"`), unless the tab shown already marks one; `j`/`k` (or the arrow keys) then move the mark.
 - `enter` on the marked entry collapses or expands it. An entry of more than one line collapses
-  to its first line, plain, and a count of the rest (`▸ first line (+4 lines)`), and is marked
-  `▾` while expanded; a one-line entry has no marker. A tool call or request isn't expanded:
+  to its first line, plain, and a count of the rest (`first line (+4 lines)`), behind a caret
+  button, and has a caret turned down, named `Collapse`, while expanded; a one-line entry has no
+  caret. A tool call or request isn't expanded:
   `enter` on one opens the [detail pane](detail-pane.md) on it.
 - `esc` closes the detail pane if it's open, staying active; else it leaves and holds the marked
   entry: the mark stays, and the conversation stops following
@@ -172,7 +194,7 @@ their right, in the order [The web app's keys](keys.md#moving-between-windows) g
   follows the latest output again.
 - Each tab holds its own mark, kept while you switch tabs; switching leaves the conversation,
   so `enter` picks up in the tab switched to.
-- Clicking an entry marks it, activating the conversation, and clicking its `▸` or `▾` collapses
+- Clicking an entry marks it, activating the conversation, and clicking its caret collapses
   or expands it.
 
 Moving the mark scrolls the timeline just enough to bring the marked entry into view.
@@ -223,7 +245,7 @@ notes the `seq` of the event that added it.
 The timeline scrolls to the bottom as entries arrive, unless you've scrolled up or the tab shown
 holds a mark; scrolling back to the bottom follows again, as does letting go of the mark. It also scrolls to the bottom when the working row below it gains or
 loses a line (`workingLineCount` in `web/src/view/working.ts`), which makes the timeline shorter or
-taller without a new entry, so the newest entry stays in view; the row's clocks ticking don't
+taller without a new entry, so the newest entry stays in view; the strip's clocks ticking don't
 scroll it.
 
 Each `Snapshot` starts the timeline afresh, as the TUI rebuilds its log: the conversation counts
@@ -233,7 +255,8 @@ collapsed, whatever was scrolled, marked or expanded before. Live events keep al
 
 A live event re-renders only the entries it changed: entries keep their identity as the
 conversation grows, and an entry is drawn again, its markdown parsed and highlighted again, only
-when it is replaced, as when its turn ends and it brightens, or its label row changes. Typing in
+when it is replaced, as when its turn ends and it brightens, its heading changes, or, for a
+task's header, its task does. Typing in
 the [prompt](prompt.md) doesn't render the conversation again at all: the window is a `React.memo`
 whose tabs, working row and callbacks keep their identity while the parts of the app's state they
 come from do (`ConversationBox` in `web/src/app/App.tsx`).
@@ -241,5 +264,5 @@ come from do (`ConversationBox` in `web/src/app/App.tsx`).
 ## Where it differs from the TUI
 
 - Links are real links, opening in a new tab, rather than `text (url)`.
-- The working row's latest call is cut to fit with an ellipsis by the browser, rather than clipped
+- The working strip's latest call is cut to fit with an ellipsis by the browser, rather than clipped
   to a count of terminal cells.

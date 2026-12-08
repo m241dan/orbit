@@ -18,6 +18,7 @@ function entry(id: number, tab: string | null): Entry {
     action: "toggle",
     call: null,
     tab,
+    task: null,
   };
 }
 

@@ -19,6 +19,7 @@ function entry(id: number, text: string): Entry {
     spinner: null,
     call: null,
     tab: null,
+    task: null,
   };
   return { id, text, kind: "agent", action: "toggle", ...fields };
 }

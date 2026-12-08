@@ -4,8 +4,10 @@ import type { TaskState } from "../protocol";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import {
   ALL_TAB,
+  describeTab,
   filterTabEntries,
   findShownTab,
+  isGroupStart,
   isTriggerTab,
   type Layout,
   layOutStrip,
@@ -43,14 +45,14 @@ function seatInOrder(layout: Layout, ...agents: Seated[]): Seating {
   return agents.reduce((seating, each) => seatAgent(seating, each, pinned), NO_SEATING);
 }
 
-/** The labels of the strip `layout` and `seating` give, with `busy` lanes and `unread` tabs. */
+/** The names of the strip `layout` and `seating` give, with `busy` lanes and `unread` tabs. */
 function labels(
   layout: Layout,
   seating: Seating = NO_SEATING,
   busy: Record<string, boolean> = {},
   unread: string[] = [],
 ): string[] {
-  return layOutStrip(layout, seating, busy, unread).map((tab) => tab.label);
+  return layOutStrip(layout, seating, busy, unread).map((tab) => tab.name);
 }
 
 test("the strip starts with All and a tab per built-in role", () => {
@@ -215,26 +217,59 @@ test("agents of other roles open tabs of their own, numbered by role, closing as
 test("a tab runs while its agents run, a conversational role's while its lane is busy", () => {
   const seating = seatInOrder(SHIPPED, agent("agent-1", "coder"), agent("agent-2", "planner"));
 
-  expect(labels(SHIPPED, seating, { planner: false, architect: true })).toEqual([
-    "All",
-    "planner",
-    "experimenter",
-    "● coder",
-    "review",
-    "super-review",
-    "knowledge-review",
-    "overview",
-    "● architect",
+  const strip = layOutStrip(SHIPPED, seating, { planner: false, architect: true }, []);
+
+  expect(strip.filter((tab) => tab.activity === "running").map((tab) => tab.name)).toEqual([
+    "coder",
+    "architect",
   ]);
 });
 
-test("a tab with output not yet seen ends in a star", () => {
+test("a tab with output not yet seen is unread", () => {
   const seating = seatInOrder(SHIPPED, agent("agent-1", "coder"));
 
-  const strip = labels(SHIPPED, seating, {}, ["coder", "tab:review"]);
+  const strip = layOutStrip(SHIPPED, seating, {}, ["coder", "tab:review"]);
 
-  expect(strip).toContain("● coder *");
-  expect(strip).toContain("review *");
+  expect(strip.filter((tab) => tab.seen === "unread").map((tab) => tab.name)).toEqual([
+    "coder",
+    "review",
+  ]);
+});
+
+test("tabs are grouped as roles', triggers' and temporary, each group starting after another", () => {
+  const seating = seatInOrder(SHIPPED, agent("agent-1", "checker"));
+
+  const strip = layOutStrip(SHIPPED, seating, {}, []);
+
+  expect(strip.map((tab) => tab.group)).toEqual([
+    "role",
+    "role",
+    "role",
+    "role",
+    "trigger",
+    "trigger",
+    "trigger",
+    "trigger",
+    "role",
+    "temporary",
+  ]);
+  expect(strip.flatMap((tab, index) => (isGroupStart(strip, index) ? [tab.name] : []))).toEqual([
+    "review",
+    "architect",
+    "checker",
+  ]);
+});
+
+test("a tab's dots are worded only while it has some", () => {
+  const seating = seatInOrder(SHIPPED, agent("agent-1", "coder"));
+  const strip = layOutStrip(SHIPPED, seating, {}, ["coder", "tab:review"]);
+  const worded = (name: string) => describeTab(strip.find((tab) => tab.name === name) ?? ALL_TAB);
+
+  expect([worded("coder"), worded("review"), worded("planner")]).toEqual([
+    "coder: at work, unread output",
+    "review: unread output",
+    null,
+  ]);
 });
 
 const STRIP = layOutStrip(SHIPPED, NO_SEATING, {}, []);

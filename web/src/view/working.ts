@@ -114,30 +114,30 @@ export function elapsedClock(ms: number): string {
 }
 
 /**
- * A working line, after the spinner: its `head` naming the agent, the `call` it runs latest,
- * which the row clips to fit, and its `tail`, with how many other calls run, that call's time
- * and the turn's.
+ * A working line, after its running icon: `who` it names, the `call` it runs latest, which the
+ * row clips to fit, how many `more` calls run beside it, and its `clocks`, that call's time and
+ * the turn's.
  */
 export interface WorkingLine {
-  readonly head: string;
+  readonly who: string;
   readonly call: string;
-  readonly tail: string;
+  readonly more: string;
+  readonly clocks: string;
 }
 
-/** `running`'s line at `now`, headed by `label`. */
+/** `running`'s line at `now`, naming `label`. */
 export function workingLine(running: WorkingAgent, label: string, now: number): WorkingLine {
-  const head = `${label} · `;
   const turn = elapsedClock(now - running.since);
   const latest = running.calls.at(-1);
   if (latest === undefined) {
-    return { head, call: "", tail: turn };
+    return { who: label, call: "", more: "", clocks: turn };
   }
   const others = running.calls.length - 1;
-  const more = others > 0 ? ` (+${others} running)` : "";
   return {
-    head,
+    who: label,
     call: latest.summary,
-    tail: `${more} ${elapsedClock(now - latest.since)} · ${turn}`,
+    more: others > 0 ? `+${others} running` : "",
+    clocks: `${elapsedClock(now - latest.since)} · ${turn}`,
   };
 }
 

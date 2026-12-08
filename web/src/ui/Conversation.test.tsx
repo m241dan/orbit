@@ -1,8 +1,10 @@
 /** The conversation window: its title, and its entries as each kind draws them. */
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { TaskState } from "../protocol";
 import type { Entry } from "../state/conversation";
 import { type Browsing, NO_BROWSING } from "../view/browsing";
+import { ALL_TAB, type Tab } from "../view/tabs";
 import type { EntryKind } from "../view/transcript";
 import type { Working } from "../view/working";
 import { Conversation } from "./Conversation";
@@ -33,9 +35,13 @@ function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry>
     action: "toggle",
     call: null,
     tab: null,
+    task: null,
     ...fields,
   };
 }
+
+/** The coder's tab, beside All. */
+const CODER_TAB: Tab = { ...ALL_TAB, key: "coder", name: "coder" };
 
 /** The conversation window showing `entries`. */
 function shown(...entries: Entry[]) {
@@ -95,7 +101,7 @@ test("an image shows as its alt text and is never loaded", () => {
   );
 
   expect(document.querySelector("img")).toBeNull();
-  expect(items()[0]?.textContent).toBe("Look: x and ");
+  expect(items()[0]?.querySelector(".markdown")?.textContent).toBe("Look: x and ");
 });
 
 test("an empty message and malformed markdown render without error", () => {
@@ -105,13 +111,14 @@ test("an empty message and malformed markdown render without error", () => {
   expect(items()[1]?.textContent).toContain("**open [link(");
 });
 
-test("the user's prompt starts with its marker, as markdown", () => {
+test("the user's prompt shows as a bubble, as markdown, with no marker", () => {
   shown(entry(1, "prompt", "Do **this**"));
 
-  const prompt = items()[0];
-  expect(prompt?.className).toContain("entry-prompt");
-  expect(prompt?.textContent).toBe("❯Do this");
-  expect(prompt?.querySelector("strong")?.textContent).toBe("this");
+  const prompt = items()[0] as HTMLElement;
+  expect(prompt.className).toBe("user-msg");
+  expect((prompt.firstElementChild as HTMLElement).className).toBe("bubble");
+  expect(prompt.textContent).toBe("Do this");
+  expect(within(prompt).getByText("this").tagName).toBe("STRONG");
 });
 
 test("a prompt of more than 15 lines starts collapsed, a click on it marking and toggling it", () => {
@@ -128,7 +135,8 @@ test("a prompt of more than 15 lines starts collapsed, a click on it marking and
   );
 
   const collapsed = screen.getByRole("button", { expanded: false });
-  expect(collapsed.textContent).toBe("▸ line 1 (+15 lines)");
+  expect(collapsed.textContent).toBe("line 1 (+15 lines)");
+  expect(collapsed.querySelector("svg")).not.toBeNull();
   expect(screen.queryByText(/line 16/)).toBeNull();
 
   fireEvent.click(collapsed);
@@ -143,7 +151,7 @@ test("a long prompt expanded shows every line behind its marker", () => {
 
   render(<Conversation name="today" entries={[entry(1, "prompt", text)]} browsing={browsing} />);
 
-  expect(screen.getByRole("button", { expanded: true }).textContent).toBe("▾");
+  expect(screen.getByRole("button", { name: "Collapse", expanded: true })).toBeTruthy();
   expect(screen.getByText(/line 16/)).toBeTruthy();
 });
 
@@ -151,20 +159,37 @@ test("a prompt of 15 lines starts expanded", () => {
   const text = Array.from({ length: 15 }, (_, index) => `line ${index + 1}`).join("\n");
   shown(entry(1, "prompt", text));
 
-  expect(screen.getByRole("button", { expanded: true }).textContent).toBe("▾");
+  expect(screen.getByRole("button", { name: "Collapse", expanded: true })).toBeTruthy();
   expect(screen.getByText(/line 15/)).toBeTruthy();
 });
 
-test("an agent's messages are headed by its label only when the speaker changes", () => {
-  shown(
-    entry(1, "assistant", "one", { agent: "agent-3", speaker: "agent-3" }),
-    entry(2, "assistant", "two", { agent: "agent-3", speaker: "agent-3" }),
-    entry(3, "assistant", "three", { agent: "agent-4", speaker: "agent-4" }),
-    entry(4, "assistant", "plan", { agent: "planner" }),
+/** The heading over each entry shown, `null` where it has none. */
+function readHeadings(): (string | null)[] {
+  return items().map((item) => item.querySelector(".entry-name")?.textContent ?? null);
+}
+
+test("messages are headed by their speaker only when it changes, the planner's as Planner", () => {
+  render(
+    <Conversation
+      name="today"
+      entries={[
+        entry(1, "assistant", "one", { agent: "agent-3", speaker: "agent-3" }),
+        entry(2, "assistant", "two", { agent: "agent-3", speaker: "agent-3" }),
+        entry(3, "assistant", "three", { agent: "agent-4", speaker: "agent-4" }),
+        entry(4, "assistant", "plan", { agent: "agent-1" }),
+      ]}
+      roles={{ "agent-3": "coder", "agent-4": "reviewer", "agent-1": "planner" }}
+    />,
   );
 
-  const labels = items().map((item) => item.querySelector(".speaker")?.textContent ?? null);
-  expect(labels).toEqual(["agent-3", null, "agent-4", null]);
+  expect(readHeadings()).toEqual(["agent-3", null, "agent-4", "Planner"]);
+  const avatars = items().map(
+    (item) => item.querySelector(".avatar")?.getAttribute("data-initial") ?? null,
+  );
+  expect(avatars).toEqual(["C", null, "R", "P"]);
+  expect(items()[0]?.querySelector<HTMLElement>(".avatar")?.style.background).toMatch(
+    /^var\(--role-[1-6]\)$/,
+  );
 });
 
 test("speakers are headed by who spoke before them within the tab shown", () => {
@@ -173,35 +198,105 @@ test("speakers are headed by who spoke before them within the tab shown", () => 
     entry(2, "assistant", "b", { agent: "agent-2", speaker: "agent-2", tab: "checker" }),
     entry(3, "assistant", "c", { agent: "agent-1", speaker: "agent-1", tab: "coder" }),
   ];
-  const tabs = [
-    { key: null, name: "All", label: "All", lane: null },
-    { key: "coder", name: "coder", label: "coder", lane: null },
-  ];
+  const tabs = [ALL_TAB, CODER_TAB];
   const view = render(<Conversation name="today" entries={entries} tabs={tabs} />);
-  const labels = () => items().map((item) => item.querySelector(".speaker")?.textContent ?? null);
-  expect(labels()).toEqual(["agent-1", "agent-2", "agent-1"]);
+  expect(readHeadings()).toEqual(["agent-1", "agent-2", "agent-1"]);
 
   view.rerender(<Conversation name="today" entries={entries} tabs={tabs} active="coder" />);
 
-  expect(labels()).toEqual(["agent-1", null]);
+  expect(readHeadings()).toEqual(["agent-1", null]);
 });
 
-test("a thinking message is dim, and entries are styled by their kinds", () => {
+test("entries are drawn by their kinds: a dim message, an error, a rule and a call", () => {
   shown(
     entry(1, "assistant", "hmm", { turn: "t1" }),
     entry(2, "error", "Boom"),
-    entry(3, "user", "Task 3: Add login"),
+    entry(3, "error_rule", "agent-3 crashed"),
     entry(4, "rule", "done"),
+    entry(5, "tool", "agent-3: Read src/x.py", { action: "inspect" }),
   );
 
   expect(items().map((item) => item.className)).toEqual([
-    "entry entry-assistant thinking",
-    "entry entry-error",
-    "entry entry-user",
-    "entry entry-rule",
+    "entry dim",
+    "notice error",
+    "rule error",
+    "rule",
+    "call call-tool",
   ]);
-  expect(document.querySelector(".entry-error .plain")?.textContent).toBe("Boom");
-  expect(document.querySelector(".entry-rule .rule")?.textContent).toBe("done");
+  expect(items().map((item) => item.textContent)).toEqual([
+    "Plannerhmm",
+    "Boom",
+    "agent-3 crashed",
+    "done",
+    "agent-3: Read src/x.py",
+  ]);
+});
+
+const RUNNING_TASK = {
+  id: "8",
+  status: "running",
+  task: { prompt: "Wire the limiter", role: "coder" },
+} as TaskState;
+
+test("a task's header is a card showing where its task stands, its id, title and role", () => {
+  render(
+    <Conversation
+      name="today"
+      entries={[entry(1, "user", "Task 8: Wire the limiter", { task: "8" })]}
+      tasks={[RUNNING_TASK]}
+    />,
+  );
+
+  const card = items()[0] as HTMLElement;
+  expect(card.className).toBe("task-card");
+  expect(within(card).getByRole("img", { name: "running" }).className).toBe("status running");
+  expect(card.querySelector(".id")?.textContent).toBe("Task 8");
+  expect(card.querySelector(".title")?.textContent).toBe("Wire the limiter");
+  expect(card.querySelector(".role-tag")?.textContent).toBe("coder");
+});
+
+test("a task's header follows its task's status as the list changes", () => {
+  const entries = [entry(1, "user", "Task 8: Wire the limiter", { task: "8" })];
+  const view = render(<Conversation name="today" entries={entries} tasks={[RUNNING_TASK]} />);
+
+  view.rerender(
+    <Conversation
+      name="today"
+      entries={entries}
+      tasks={[{ ...RUNNING_TASK, status: "completed" }]}
+    />,
+  );
+
+  expect(
+    within(items()[0] as HTMLElement)
+      .getByRole("img")
+      .getAttribute("aria-label"),
+  ).toBe("done");
+});
+
+test("a task's header the list doesn't hold shows its id alone, with no status", () => {
+  render(<Conversation name="today" entries={[entry(1, "user", "Task 9", { task: "9" })]} />);
+
+  expect(items()[0]?.textContent).toBe("Task 9");
+  expect(screen.queryByRole("img")).toBeNull();
+});
+
+test("a verification result is a notice with a status icon in place of its emoji", () => {
+  shown(entry(1, "verify", "✅ Verification passed: Lint"), entry(2, "verify", "📌 Heads up"));
+
+  const [passed, noted] = items() as [HTMLElement, HTMLElement];
+  expect(passed.className).toBe("notice");
+  expect(within(passed).getByRole("img", { name: "done" })).toBeTruthy();
+  expect(passed.textContent).toBe("Verification passed: Lint");
+  expect(noted.textContent).toBe("Heads up");
+  expect(within(noted).queryByRole("img")).toBeNull();
+});
+
+test("a turn's rule sets its tokens apart, in monospace", () => {
+  shown(entry(1, "rule", "agent-3 done · 1m12s · ↑1.2M ↓8k"));
+
+  expect(items()[0]?.querySelector("span")?.textContent).toBe("agent-3 done · 1m12s");
+  expect(items()[0]?.querySelector(".mono")?.textContent).toBe("↑1.2M ↓8k");
 });
 
 /** Give `list` the scroll sizes of a list `scrollHeight` tall showing `clientHeight` of it. */
@@ -286,14 +381,11 @@ test("an entry replaced when its turn ends renders again, bright", () => {
   view.rerender(<Conversation name="today" entries={[first, { ...thinking, turn: null }]} />);
 
   expect(markdownRendered()).toEqual(["hmm"]);
-  expect(items().map((item) => item.className)).toEqual([
-    "entry entry-assistant",
-    "entry entry-assistant",
-  ]);
+  expect(items().map((item) => item.className)).toEqual(["entry", "entry"]);
 });
 
 test("a tab clicked with nothing listening changes nothing", () => {
-  const tabs = [{ key: null, name: "All", label: "All", lane: null }];
+  const tabs = [ALL_TAB];
   render(<Conversation name="today" entries={[]} tabs={tabs} />);
 
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
@@ -301,12 +393,35 @@ test("a tab clicked with nothing listening changes nothing", () => {
   expect(screen.getByRole("tab", { selected: true }).textContent).toBe("All");
 });
 
+test("the strip draws pills: a live dot, an unread dot, separators and temporary tabs", () => {
+  const tabs: Tab[] = [
+    ALL_TAB,
+    { ...CODER_TAB, activity: "running", seen: "unread" },
+    { ...ALL_TAB, key: "tab:review", name: "review", group: "trigger" },
+    { ...ALL_TAB, key: "agent-9", name: "checker", group: "temporary" },
+  ];
+  render(<Conversation name="today" entries={[]} tabs={tabs} />);
+
+  const strip = screen.getByRole("tablist");
+  const pieces = [...strip.children].map((child) =>
+    child.classList.contains("tab-sep") ? "|" : (child.textContent ?? ""),
+  );
+  expect(pieces).toEqual(["All", "coder", "|", "review", "|", "checker"]);
+  const coder = screen.getByRole("tab", { name: "coder" });
+  expect(coder.querySelector(".live")).not.toBeNull();
+  expect(coder.querySelector(".unread")).not.toBeNull();
+  expect(coder.title).toBe("coder: at work, unread output");
+  expect(screen.getByRole("tab", { name: "All" }).hasAttribute("title")).toBe(false);
+  expect(screen.getByRole("tab", { name: "checker" }).className).toBe("tab temporary");
+  expect(screen.getByRole("tab", { name: "review" }).className).toBe("tab");
+});
+
 /** Browsing that marks the entry `id` of All, active. */
 function marking(id: number): Browsing {
   return { ...NO_BROWSING, focus: "active", marks: new Map([[null, id]]) };
 }
 
-test("the marked entry carries the marker in its gutter, and no other does", () => {
+test("the marked entry is the current one, with no gutter marker, and no other is", () => {
   render(
     <Conversation
       name="today"
@@ -316,24 +431,26 @@ test("the marked entry carries the marker in its gutter, and no other does", () 
   );
 
   const [first, second] = items() as [HTMLElement, HTMLElement];
-  expect(first.querySelector(".gutter")).toBeNull();
   expect(first.getAttribute("aria-current")).toBeNull();
-  expect(second.querySelector(".gutter")?.textContent).toBe("▌");
   expect(second.getAttribute("aria-current")).toBe("true");
-  expect(second.className).toContain("marked");
+  expect(second.textContent).not.toContain("▌");
 });
 
-test("an entry of several lines collapses to its first line and a count, and a one-line entry has no marker", () => {
+test("an entry of several lines collapses to its first line and a count, and a one-line entry has no caret", () => {
   const long = entry(1, "error", "first\ntwo\nthree\nfour\nfive");
   const short = entry(2, "error", "alone");
   const view = render(<Conversation name="today" entries={[long, short]} />);
-  expect(within(items()[0] as HTMLElement).getByRole("button").textContent).toBe("▾");
+  expect(
+    within(items()[0] as HTMLElement)
+      .getByRole("button")
+      .getAttribute("aria-label"),
+  ).toBe("Collapse");
   expect(within(items()[1] as HTMLElement).queryByRole("button")).toBeNull();
 
   const browsing = { ...NO_BROWSING, collapses: new Map([[1, "collapsed" as const]]) };
   view.rerender(<Conversation name="today" entries={[long, short]} browsing={browsing} />);
 
-  expect(items()[0]?.textContent).toBe("▸ first (+4 lines)");
+  expect(items()[0]?.textContent).toBe("first (+4 lines)");
 });
 
 test("a tool call of several lines has no collapse marker, as it's inspected", () => {
@@ -517,10 +634,7 @@ test("entries added above, as a page of history, leave a scrolled-up view where 
 
 test("entries dropped from the top as another tab is shown leave that tab's place be", () => {
   const entries = [1, 2, 3].map((id) => entry(id, "assistant", `entry ${id}`, { tab: "coder" }));
-  const tabs = [
-    { key: null, name: "All", label: "All", lane: null },
-    { key: "coder", name: "coder", label: "coder", lane: null },
-  ];
+  const tabs = [ALL_TAB, CODER_TAB];
   const view = render(<Conversation name="today" entries={entries} tabs={tabs} active="coder" />);
   const list = screen.getByRole("list");
   sized(list, 100, 1000);

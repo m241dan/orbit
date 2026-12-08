@@ -109,7 +109,8 @@ test("a snapshot's transcript shows the prompt, then the reply rendered as markd
   );
 
   const [prompt, reply] = entries();
-  expect(prompt?.textContent).toBe("❯Write it up");
+  expect(prompt?.className).toBe("user-msg");
+  expect(prompt?.textContent).toBe("Write it up");
   expect(within(reply as HTMLElement).getByRole("heading", { level: 1 }).textContent).toBe("Title");
   expect(reply?.querySelector("pre code.hljs .hljs-keyword")?.textContent).toBe("const");
 });
@@ -136,11 +137,7 @@ test("a live message is dim until its turn ends, which brightens only the final 
     arguments: {},
   });
   receive(socket, said("Done"));
-  expect(entries().map((entry) => entry.classList.contains("thinking"))).toEqual([
-    true,
-    false,
-    true,
-  ]);
+  expect(entries().map((entry) => entry.classList.contains("dim"))).toEqual([true, false, true]);
 
   receive(socket, {
     type: "turn_finished",
@@ -149,7 +146,7 @@ test("a live message is dim until its turn ends, which brightens only the final 
     reason: "completed",
   });
 
-  expect(entries().map((entry) => entry.classList.contains("thinking"))).toEqual([
+  expect(entries().map((entry) => entry.classList.contains("dim"))).toEqual([
     true,
     false,
     false,
@@ -177,7 +174,7 @@ test("live events before any session is viewed are ignored", () => {
   expect(screen.queryByRole("region")).toBeNull();
 });
 
-test("an error shows in the error style, and a task header in the accent style", () => {
+test("an error shows as an error notice, and a task header as a card", () => {
   const socket = viewing();
   snapshot(socket);
 
@@ -185,9 +182,9 @@ test("an error shows in the error style, and a task header in the accent style",
   receive(socket, { type: "task_started", task_id: "t9" });
 
   const [error, header] = entries();
-  expect(error?.className).toBe("entry entry-error");
+  expect(error?.className).toBe("notice error");
   expect(error?.textContent).toBe("Boom");
-  expect(header?.className).toBe("entry entry-user");
+  expect(header?.className).toBe("task-card");
   expect(header?.textContent).toBe("Task t9");
 });
 
@@ -226,7 +223,7 @@ test("output whose call isn't shown starts collapsed, as the TUI's tool output d
 
   const [output] = entries();
   expect(within(output as HTMLElement).getByRole("button", { expanded: false }).textContent).toBe(
-    "▸ agent-3: first (+2 lines)",
+    "agent-3: first (+2 lines)",
   );
   expect(output?.textContent).not.toContain("third");
 });
@@ -243,7 +240,7 @@ test("a refusal nothing awaits shows in the conversation, as the TUI's does", ()
   );
 
   const [refused] = entries();
-  expect(refused?.className).toBe("entry entry-error");
+  expect(refused?.className).toBe("notice error");
   expect(refused?.textContent).toBe("No stream");
   expect(screen.queryByRole("alert")).toBeNull();
 });
@@ -262,7 +259,7 @@ test("a failed command shows its exit code in the error style", () => {
   receive(socket, { ...bash, type: "tool_call_finished", output: "Exit code 1", is_error: true });
 
   const [failed] = entries();
-  expect(failed?.className).toBe("entry entry-error");
+  expect(failed?.className).toBe("call call-error");
   expect(failed?.textContent).toBe("→ Bash false ✗ exit 1");
 });
 
@@ -271,7 +268,8 @@ test("the working row shows who runs, its clocks moving, until the turn's rule e
   snapshot(socket);
   receive(socket, { type: "turn_started", agent_id: "agent-3", turn_id: "t1" });
   const row = () => screen.queryByRole("list", { name: "Working" });
-  expect(row()?.textContent).toBe("◜ agent-3 · 0:00");
+  expect(row()?.textContent).toBe("agent-3 0:00");
+  expect(screen.getByRole("img", { name: "running" }).closest(".working-row")).not.toBeNull();
 
   act(() => clock.advance(12_000));
   receive(socket, {
@@ -283,7 +281,7 @@ test("the working row shows who runs, its clocks moving, until the turn's rule e
     arguments: { command: "uv run pytest" },
   });
   act(() => clock.advance(3_000));
-  expect(row()?.textContent).toBe("◜ agent-3 · Bash uv run pytest 0:03 · 0:15");
+  expect(row()?.textContent).toBe("agent-3 Bash uv run pytest 0:03 · 0:15");
 
   receive(socket, {
     type: "turn_finished",
@@ -310,7 +308,7 @@ test("the working row sums up agents past three", () => {
     within(row)
       .getAllByRole("listitem")
       .map((line) => line.textContent),
-  ).toEqual(["◜ agent-1 · 0:00", "◜ agent-2 · 0:00", "◜ agent-3 · 0:00", "+1 more"]);
+  ).toEqual(["agent-1 0:00", "agent-2 0:00", "agent-3 0:00", "+1 more"]);
 });
 
 /** Have `socket` receive the Snapshot of s1 holding one prompt of `lines` lines, `first` first. */
@@ -323,23 +321,23 @@ function prompted(socket: Socket, first: string, lines: number): void {
 test("a new snapshot shows its long prompt collapsed, though the one it replaced was expanded", () => {
   const socket = viewing();
   prompted(socket, "first", 20);
-  fireEvent.click(screen.getByRole("button", { name: "▸ first (+19 lines)" }));
+  fireEvent.click(screen.getByRole("button", { name: "first (+19 lines)" }));
 
   prompted(socket, "second", 30);
 
-  expect(screen.getByRole("button", { name: /^▸ second/, expanded: false }).textContent).toBe(
-    "▸ second (+29 lines)",
+  expect(screen.getByRole("button", { name: /^second/, expanded: false }).textContent).toBe(
+    "second (+29 lines)",
   );
 });
 
 test("a live event leaves an expanded prompt expanded", () => {
   const socket = viewing();
   prompted(socket, "first", 20);
-  fireEvent.click(screen.getByRole("button", { name: "▸ first (+19 lines)" }));
+  fireEvent.click(screen.getByRole("button", { name: "first (+19 lines)" }));
 
   receive(socket, said("Reading"));
 
-  expect(screen.getByRole("button", { expanded: true }).textContent).toBe("▾");
+  expect(screen.getByRole("button", { name: "Collapse", expanded: true })).toBeTruthy();
 });
 
 /** The conversation's list of entries, given the scroll sizes of one 1000 tall showing 100. */

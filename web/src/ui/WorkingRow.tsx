@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import type { Clock } from "../link/clock";
 import { type Working, workingRow } from "../view/working";
-import { Spinner } from "./Spinner";
+import { StatusIcon } from "./StatusIcon";
 
 /** How often the working row's clocks move on. */
 const TICK_MS = 1000;
 
 /**
- * The working row below the conversation: a muted line for each agent running in `working`,
- * named by their `roles`, its clocks read from `clock` each second; nothing while none runs.
+ * The working strip above the prompt: a line for each agent running in `working`, its running
+ * icon, its name, by their `roles`, in bold, what it runs and its clocks, read from `clock` each
+ * second; nothing while none runs.
  */
 export function WorkingRow({
   working,
@@ -34,17 +35,30 @@ export function WorkingRow({
   }
   const { lines, more } = workingRow(working, roles, clock.now());
   return (
-    <ul className="working-rows" aria-label="Working">
+    <ul className="working" aria-label="Working">
       {lines.map((line, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the lines are redrawn whole.
-        <li key={index} className="working-line">
-          <Spinner />
-          <span>{line.head}</span>
-          <span className="working-call">{line.call}</span>
-          <span>{line.tail}</span>
+        <li key={index} className="working-row">
+          <StatusIcon status="running" />
+          <span className="who">{line.who}</span>
+          <Part className="what" text={line.call} />
+          <Part className="more" text={line.more} /> <span className="t">{line.clocks}</span>
         </li>
       ))}
-      {more === null ? null : <li className="working-line">{more}</li>}
+      {more === null ? null : <li className="working-row">{more}</li>}
     </ul>
+  );
+}
+
+/** A part of a working line, `text` in a span of `className` after a space; nothing if empty. */
+function Part({ className, text }: { readonly className: string; readonly text: string }) {
+  if (text === "") {
+    return null;
+  }
+  return (
+    <>
+      {" "}
+      <span className={className}>{text}</span>
+    </>
   );
 }

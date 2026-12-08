@@ -356,7 +356,7 @@ test("the prompt marks its role busy from the moment it sends, as the TUI's does
   expect(sent).toBe("Prompt · planner · busy");
   expect(note()).toBe("planner is busy");
   expect(messages(socket)).toEqual([["planner", "hello"]]);
-  expect(screen.getByRole("tab", { name: /planner$/ }).textContent).toBe("● planner");
+  expect(screen.getByRole("tab", { name: "planner" }).querySelector(".live")).not.toBeNull();
 });
 
 test("an accepted prompt keeps its role busy until the control plane frees the lane", () => {

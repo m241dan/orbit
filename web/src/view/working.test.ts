@@ -61,10 +61,10 @@ function snapshot(agents: string[], planner: string | null = null, planning = fa
   } as unknown as Snapshot;
 }
 
-/** The text of `running`'s line at `seconds`, after the spinner. */
+/** The parts of `running`'s line at `seconds`, after its running icon, joined by `|`. */
 function lineText(running: WorkingAgent, label: string, seconds: number): string {
-  const { head, call, tail } = workingLine(running, label, seconds * 1000);
-  return `◜ ${head}${call}${tail}`;
+  const { who, call, more, clocks } = workingLine(running, label, seconds * 1000);
+  return [who, call, more, clocks].join("|");
 }
 
 test("nobody runs without a running turn", () => {
@@ -117,7 +117,7 @@ test("clocks read minutes and seconds, then hours", () => {
 
 test("a line without calls shows the turn's time", () => {
   expect(lineText({ agent: "agent-3", since: 2000, calls: [] }, "agent-3", 222)).toBe(
-    "◜ agent-3 · 3:40",
+    "agent-3|||3:40",
   );
 });
 
@@ -130,10 +130,10 @@ test("a line shows the latest call and its time, counting the others running", (
   ];
 
   expect(lineText({ agent: "agent-3", since: 2000, calls: one }, "agent-3", 222)).toBe(
-    "◜ agent-3 · Bash uv run pytest 0:12 · 3:40",
+    "agent-3|Bash uv run pytest||0:12 · 3:40",
   );
   expect(lineText({ agent: "agent-3", since: 2000, calls: three }, "agent-3", 222)).toBe(
-    "◜ agent-3 · Read src/x.py (+2 running) 0:10 · 3:40",
+    "agent-3|Read src/x.py|+2 running|0:10 · 3:40",
   );
 });
 
@@ -144,10 +144,10 @@ test("the row follows turns' starts, stopping at three then summing up the rest"
   );
   const row = workingRow(working, {}, 12_000);
 
-  expect(row.lines.map((line) => `${line.head}${line.tail}`)).toEqual([
-    "agent-4 · 0:08",
-    "agent-5 · 0:07",
-    "agent-6 · 0:06",
+  expect(row.lines.map((line) => `${line.who} ${line.clocks}`)).toEqual([
+    "agent-4 0:08",
+    "agent-5 0:07",
+    "agent-6 0:06",
   ]);
   expect(row.more).toBe("+1 more");
 });
@@ -176,10 +176,10 @@ test("the row shows every running agent, the planner among them", () => {
     [],
   );
 
-  expect(workingRow(working, ROLES, 0).lines.map((line) => line.head)).toEqual([
-    "planner · ",
-    "agent-2 · ",
-    "planner · ",
+  expect(workingRow(working, ROLES, 0).lines.map((line) => line.who)).toEqual([
+    "planner",
+    "agent-2",
+    "planner",
   ]);
 });
 

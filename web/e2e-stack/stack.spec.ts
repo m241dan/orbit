@@ -1,7 +1,7 @@
 /** The app through the real stack: a session started, a prompt answered, and a reload. */
 
 import { expect, type Page, test } from "@playwright/test";
-import { conversationOf, entriesOf } from "../e2e/support/journey";
+import { conversationOf } from "../e2e/support/journey";
 import { outputOf, PLANNER_REPLY, PROJECT, runningStack } from "./support/stack";
 
 // Playwright reads a hook's fixtures from its first parameter's pattern; this one needs none, so
@@ -26,7 +26,7 @@ async function pickWorkspace(page: Page): Promise<void> {
 
 /** The conversation of the session `e2e` holds the prompt `hi` and the planner's reply. */
 async function expectConversation(page: Page): Promise<void> {
-  await expect(entriesOf(page, "e2e").filter({ hasText: "❯" })).toHaveText(/^❯\s*hi$/);
+  await expect(conversationOf(page, "e2e").locator(".user-msg")).toHaveText("hi");
   await expect(conversationOf(page, "e2e").getByText(PLANNER_REPLY)).toBeVisible();
 }
 

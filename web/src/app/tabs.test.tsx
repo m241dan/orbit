@@ -103,14 +103,21 @@ const finished = (id: string, turn = "u1") => ({
 });
 const prompt = { type: "message_sent", agent: "planner", command_id: "c", text: "Plan it" };
 
-/** The strip's tabs' labels, in order. */
-function tabs(): string[] {
-  return screen.getAllByRole("tab").map((tab) => tab.textContent ?? "");
+/** `tab`'s name, after `live` while it holds the running dot and before `unread` while it's unread. */
+function describeMarks(tab: HTMLElement): string {
+  const live = tab.querySelector(".live") === null ? [] : ["live"];
+  const unread = tab.querySelector(".unread") === null ? [] : ["unread"];
+  return [...live, tab.textContent ?? "", ...unread].join(" ");
 }
 
-/** The label of the tab selected. */
+/** The strip's tabs' names, with their dots, in order. */
+function tabs(): string[] {
+  return screen.getAllByRole("tab").map(describeMarks);
+}
+
+/** The name of the tab selected, with its dots. */
 function selected(): string {
-  return screen.getByRole("tab", { selected: true }).textContent ?? "";
+  return describeMarks(screen.getByRole("tab", { selected: true }));
 }
 
 /** The conversation window. */
@@ -137,10 +144,9 @@ function press(key: string, init: KeyboardEventInit = {}): void {
   });
 }
 
-/** Show the tab whose label, marks aside, is `name`. */
+/** Show the tab named `name`. */
 function showTabNamed(name: string): void {
-  const pattern = new RegExp(`^(● )?${name}( \\*)?$`);
-  fireEvent.click(screen.getByRole("tab", { name: pattern }));
+  fireEvent.click(screen.getByRole("tab", { name }));
 }
 
 /** Whether an entry shown includes `text`; the working row's lines name no agent's words. */
@@ -210,16 +216,16 @@ test("a running coder marks coder, and its output marks it unread until it's vie
   const socket = viewing();
 
   receive(socket, start("agent-1", "coder"));
-  expect(tabs()).toContain("● coder");
+  expect(tabs()).toContain("live coder");
 
   receive(socket, said("agent-1", "Coded"));
-  expect(tabs()).toContain("● coder *");
+  expect(tabs()).toContain("live coder unread");
 
-  fireEvent.click(screen.getByRole("tab", { name: "● coder *" }));
-  expect(selected()).toBe("● coder");
+  fireEvent.click(screen.getByRole("tab", { name: "coder" }));
+  expect(selected()).toBe("live coder");
 
   receive(socket, said("agent-1", "More"));
-  expect(selected()).toBe("● coder");
+  expect(selected()).toBe("live coder");
 });
 
 test("a prompt sent while All shows leaves planner unmarked", () => {
@@ -243,7 +249,7 @@ test("a checker opens a tab of its own, which closes when it exits, showing All"
   const socket = viewing();
   receive(socket, start("agent-1", "checker"));
   receive(socket, said("agent-1", "Checking"));
-  fireEvent.click(screen.getByRole("tab", { name: "checker *" }));
+  fireEvent.click(screen.getByRole("tab", { name: "checker" }));
   expect(title()).toBe("Conversation · checker — today");
 
   receive(socket, { type: "agent_exited", agent_id: "agent-1", reason: "finished" });

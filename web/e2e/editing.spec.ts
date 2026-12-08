@@ -80,7 +80,7 @@ test("a task added with the keyboard alone appears once sent, edits by a click, 
   expect(accepted.payload).toEqual({ type: "accept_task", task_id: "12" });
   plane.refuse(accepted.command_id, "Task '12' isn't a draft.");
   const conversation = page.getByRole("region", { name: /^Conversation/ });
-  await expect(conversation.locator(".entry-error")).toHaveText("Task '12' isn't a draft.");
+  await expect(conversation.locator(".notice.error")).toHaveText("Task '12' isn't a draft.");
   await expect(list.getByRole("status")).toHaveCount(0);
   await page.keyboard.press("k");
   await page.keyboard.press("x");

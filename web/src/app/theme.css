@@ -174,44 +174,72 @@
   color: var(--fg-muted);
 }
 
-/* The conversation's entries: one timeline, coloured by kind as the TUI's dark theme does. */
-.entries {
+/* The timeline, orbit.css's reading column, as a list its entries are measured against. */
+.timeline {
   position: relative;
-  flex: 1;
   min-height: 0;
-  overflow-y: auto;
   list-style: none;
-  padding: 0;
   margin: 0;
 }
 
-.entries .entry {
-  display: block;
-  position: relative;
-  min-width: 0;
-  margin-bottom: 1rem;
-  padding: 0 0 0 1rem;
-  border-radius: 0;
+.entry-body,
+.bubble {
   overflow-wrap: anywhere;
 }
 
-/* The marked entry shows by its gutter marker, not orbit.css's bar, until it's restyled. */
-.entries .entry[aria-current="true"] {
-  background: none;
-  box-shadow: none;
+/* The marked entry's accent bar, on every look of entry, not only orbit.css's `.entry`. */
+.timeline > [aria-current="true"] {
+  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
-/* The marked entry's marker, in the left gutter. */
-.entry .gutter {
-  position: absolute;
-  left: 0;
+/* A speaker's avatar draws its initial from an attribute, so it isn't read as the entry's words. */
+.avatar[data-initial]::before {
+  content: attr(data-initial);
+}
+
+/* A message under the same speaker keeps the avatar's room, lining up with the one above. */
+.avatar-gap {
+  width: 24px;
+  flex: none;
+}
+
+.notice .words,
+.task-card .title {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notice.warn {
+  color: var(--warn);
+}
+
+/* A call's one line, indented under its speaker's messages, as orbit.css's tool rows are. */
+.call {
+  padding: 2px var(--space-2) 2px 36px;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+.call .plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.call-request {
   color: var(--accent);
 }
 
-/* An expanded entry's collapse marker, hanging beside its text. */
+.call-error {
+  color: var(--error);
+}
+
+/* A collapsible entry's caret, turned down while it's expanded, beside its text. */
 .expanded {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-1);
   align-items: baseline;
 }
 
@@ -220,59 +248,25 @@
   min-width: 0;
 }
 
-.entry button.collapsed,
-.entry button.toggle {
+.caret-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   padding: 0;
   border: none;
+  background: none;
   color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.entry .plain {
-  white-space: pre-wrap;
+.caret-toggle .ico {
+  transition: transform var(--dur) var(--ease);
 }
 
-.entry-user {
-  color: var(--accent);
-  font-weight: bold;
-}
-
-.entry-prompt {
-  background: var(--bg-hover);
-}
-
-.entry-tool,
-.entry-rule,
-.entry.thinking,
-.speaker {
-  color: var(--fg-muted);
-}
-
-.entry-verify {
-  color: var(--warn);
-}
-
-.entry-agent,
-.entry-request {
-  color: var(--accent);
-}
-
-.entry-error,
-.entry-error_rule {
-  color: var(--error);
-}
-
-.prompt {
-  display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
-}
-
-.prompt > .markdown,
-.prompt > .expanded {
-  flex: 1;
-  min-width: 0;
+.caret-toggle[aria-expanded="true"] .ico {
+  transform: rotate(90deg);
 }
 
 .markdown > :first-child {
@@ -387,46 +381,32 @@
   animation: spin 0.75s steps(6) infinite;
 }
 
-/* The working row below the conversation: what runs right now, muted. */
-.working-rows {
+/* The working strip, a list: its running icons small, what each runs clipped to fit. */
+.working {
   list-style: none;
-  padding: 0;
-  margin: 0 0 0.5rem;
-  color: var(--fg-muted);
 }
 
-.working-line {
-  display: flex;
-  white-space: pre;
+.working-row .status {
+  width: 12px;
+  height: 12px;
 }
 
-.working-call {
+.working-row .what {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The conversation's tabs, above its timeline: the one shown underlined in the accent colour. */
-.tab-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  margin-bottom: 0.5rem;
+/* A tab's live dot pulses while its role is at work. */
+.tab .live {
+  animation: live-pulse 1.6s var(--ease) infinite;
 }
 
-.strip-tab {
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--fg-muted);
-  font: inherit;
-  padding: 0 0 0.125rem;
-  cursor: pointer;
-}
-
-.strip-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--fg);
+@keyframes live-pulse {
+  50% {
+    box-shadow: 0 0 0 1px var(--running-soft);
+  }
 }
 
 /* The area the conversation and its detail pane share, measured to see if the pane covers all of it. */

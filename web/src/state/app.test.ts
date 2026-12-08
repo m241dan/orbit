@@ -244,7 +244,7 @@ test("the snapshot answering the Attach sent closes the picker, on its workspace
 
 test("the strip follows the state's triggers and its workspace's roles, with no step between", () => {
   const state = after(...ON_W2);
-  const labels = (shown: AppState) => listTabs(shown).map((tab) => tab.label);
+  const labels = (shown: AppState) => listTabs(shown).map((tab) => tab.name);
   const triggered = { ...state, triggers: SHIPPED_TRIGGERS };
   const designer = [role("designer", true, "d")];
   const workspaces = state.workspaces.map((each) =>
@@ -257,7 +257,7 @@ test("the strip follows the state's triggers and its workspace's roles, with no 
 });
 
 test("the strip on no workspace pins the built-in roles", () => {
-  expect(listTabs(INITIAL_STATE).map((tab) => tab.label)).toEqual([
+  expect(listTabs(INITIAL_STATE).map((tab) => tab.name)).toEqual([
     "All",
     "planner",
     "experimenter",

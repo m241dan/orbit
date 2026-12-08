@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's conversation tabs
-description: The strip of tabs above the web app's conversation, which tab each agent's, trigger's and task's entries go under, their running and unread marks, and switching between them with clicks, tab, shift+tab and alt+t.
+description: The strip of tabs above the web app's conversation, as pills, which tab each agent's, trigger's and task's entries go under, their running and unread dots and the separators between their groups, and switching between them with clicks, tab, shift+tab and alt+t.
 covers:
   - web/src/view/tabs.ts
   - web/src/state/tabs.ts
@@ -17,6 +17,9 @@ are ported from `orbit.tui.view.tabs` and `tab_strip` to `web/src/view/tabs.ts`.
 
 ## The strip
 
+The tabs are pills (`.tabs`, `role="tablist"`, each a `.tab` with `role="tab"` and
+`aria-selected`), the one shown filled.
+
 - **All**, showing everything.
 - A pinned tab for each built-in role, **planner**, **experimenter**, **coder** and **reviewer**,
   but that of a role whose agents start only from triggers with a `tab` and which isn't
@@ -25,8 +28,12 @@ are ported from `orbit.tui.view.tabs` and `tab_strip` to `web/src/view/tabs.ts`.
   **review**, **super-review**, **knowledge-review** and **overview**.
 - One for each other conversational role of the workspace the app is on, such as **architect**.
 - A temporary tab for each agent of any other role, such as the startup check's `checker`,
-  labelled by role and numbered (`checker`, `checker 2`), which closes when the agent exits,
+  named by role and numbered (`checker`, `checker 2`), in italics, which closes when the agent exits,
   showing All if it was shown; its entries stay under All.
+
+A separator (`.tab-sep`) sits wherever the strip passes from one group to another: from All and
+the roles' tabs to the triggers', from those to the other conversational roles', and from those
+to the temporary tabs (`isGroupStart` in `web/src/view/tabs.ts`).
 
 The pinned tabs follow the Catalog's triggers and the roles of the workspace the app is on, and are
 rebuilt when it moves to another; entries already shown stay under the tabs they went under.
@@ -47,12 +54,13 @@ named by their role, numbered in the order they started (`bugs-reviewer`, `bugs-
 name that heads their messages and prefixes their calls; once the first exits, the next takes the
 bare role, and each keeps the name it had for its later entries, such as its exit rule.
 
-## Marks
+## Dots
 
-A tab starts with `●` while one of its agents runs, a conversational role's while its lane is busy
-(the Snapshot's `busy`, then `BusyChanged`, and from the moment the prompt sends to it), and ends in `*` while it has output not yet seen: an
+A tab shows a pulsing dot (`.live`) before its name while one of its agents runs, a conversational role's while its lane is busy
+(the Snapshot's `busy`, then `BusyChanged`, and from the moment the prompt sends to it), and an amber dot (`.unread`) after it while it has output not yet seen: an
 entry a live event added or changed under it while another tab was shown, but your prompts and
-agents starting and exiting. Showing the tab clears it, and a new Snapshot clears them all.
+agents starting and exiting. Showing the tab clears it, and a new Snapshot clears them all. A tab with a dot says so in words in
+its tooltip (`coder: at work, unread output`, `describeTab`).
 
 ## Switching
 

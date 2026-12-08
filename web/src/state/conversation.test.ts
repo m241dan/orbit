@@ -451,6 +451,20 @@ test("a task's notes name it by its id and its steps by name", () => {
   ]);
 });
 
+test("a task's header names the task it heads, and its other notes name none", () => {
+  const shown = viewed(
+    snapshot(
+      [
+        { type: "task_started", task_id: "38" },
+        { type: "verification_skipped", task_id: "38", reason: "no_changes" },
+      ],
+      { tasks: TASKS },
+    ),
+  );
+
+  expect(shown.entries.map((entry) => entry.task)).toEqual(["38", null]);
+});
+
 test("live changes to the tasks and steps rename later notes, but the log's leave them be", () => {
   const renamed = { id: "38", task: { prompt: "Add logout" } };
   const logged = viewed(

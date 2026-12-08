@@ -1,8 +1,8 @@
 /**
  * The conversation's tabs, ported from `orbit.tui.view.tabs` and `orbit.tui.view.tab_strip`:
  * which tabs the strip has, which tab each agent's entries and each task's notes go under, who
- * speaks in a trigger's tab, how tabs are labelled and marked, and how the user moves between
- * them.
+ * speaks in a trigger's tab, how tabs are named, grouped and marked, and how the user moves
+ * between them.
  */
 
 import type { AgentEntry, RunningAgent, TaskState, TriggerEntry } from "../protocol";
@@ -20,12 +20,6 @@ export const PLANNER_LANE = "planner";
 
 /** Leads the key of a trigger's tab, so it can't be taken for an agent's id or a role's name. */
 export const TRIGGER_TAB_PREFIX = "tab:";
-
-/** Leads a tab's label while its role is at work. */
-export const RUNNING_MARK = "●";
-
-/** Ends a tab's label while it has output not yet seen. */
-export const UNREAD_MARK = "*";
 
 /**
  * What the pinned tabs follow: the catalog's `triggers`, and the `agents` of the workspace the
@@ -53,18 +47,40 @@ export interface PinnedTab {
 export type Seated = Pick<RunningAgent, "agent_id" | "role" | "tab">;
 
 /**
- * A tab of the strip, by `key` (`null` for All), its `name` and its `label`, the name marked
- * while it runs or has output not yet seen, and the `lane` of a conversational role's.
+ * Which group of the strip a tab sits in: All and the roles', the triggers', or the temporary
+ * tabs of agents writing into none of those.
+ */
+export type TabGroup = "role" | "trigger" | "temporary";
+
+/** Whether a tab's role is at work. */
+export type TabActivity = "running" | "idle";
+
+/** Whether a tab has output not yet seen. */
+export type TabSeen = "unread" | "seen";
+
+/**
+ * A tab of the strip, by `key` (`null` for All), its `name`, the `group` it sits in, whether it's
+ * at work, its `activity`, and whether it has output not yet `seen`, and the `lane` of a
+ * conversational role's.
  */
 export interface Tab {
   readonly key: string | null;
   readonly name: string;
-  readonly label: string;
+  readonly group: TabGroup;
+  readonly activity: TabActivity;
+  readonly seen: TabSeen;
   readonly lane: string | null;
 }
 
 /** The All tab. */
-export const ALL_TAB: Tab = { key: null, name: ALL_TAB_LABEL, label: ALL_TAB_LABEL, lane: null };
+export const ALL_TAB: Tab = {
+  key: null,
+  name: ALL_TAB_LABEL,
+  group: "role",
+  activity: "idle",
+  seen: "seen",
+  lane: null,
+};
 
 /** The key of the trigger's tab named `tab`. */
 export function triggerTabKey(tab: string): string {
@@ -275,25 +291,25 @@ export function tabKey(agent: string | null, seating: Seating): string | null {
   return agent === null ? null : (seating.routes[agent] ?? agent);
 }
 
-/** A tab before it's named: its key, role and lane, and whether its role is at work. */
+/** A tab before it's named: its key, role, group and lane, and whether its role is at work. */
 interface Unnamed {
   readonly key: string;
   readonly role: string;
+  readonly group: TabGroup;
   readonly lane: string | null;
-  readonly running: boolean;
+  readonly activity: TabActivity;
 }
 
-/** `name` with the running and unread markers `tab` and `unread` call for. */
-function markName(name: string, tab: Unnamed, unread: ReadonlySet<string>): string {
-  const running = tab.running ? `${RUNNING_MARK} ${name}` : name;
-  return unread.has(tab.key) ? `${running} ${UNREAD_MARK}` : running;
+/** The group of the pinned tab keyed `key`: a trigger's tab's, or a role's. */
+function findPinnedGroup(key: string): TabGroup {
+  return isTriggerTab(key) ? "trigger" : "role";
 }
 
 /**
  * The tabs of the strip, in order: All, the pinned tabs `layout` gives, each running while one of
- * `seating`'s agents writes into it, a conversational role's while its lane is `busy`, then an own
- * tab for each agent writing into none, labelled by role and numbered (`checker 2`), each marked
- * while it's among the `unread`.
+ * `seating`'s agents writes into it, a conversational role's while its lane is `busy`, then a
+ * temporary tab for each agent writing into none, named by role and numbered (`checker 2`), each
+ * marked while it's among the `unread`.
  */
 export function layOutStrip(
   layout: Layout,
@@ -304,21 +320,65 @@ export function layOutStrip(
   const pinned = listPinnedTabs(layout);
   const keys = new Set(pinned.map((tab) => tab.key));
   const writing = seating.agents.map((agent) => pinnedKey(agent.role, agent.tab, keys));
-  const counted = pinned.map((tab) => ({
-    ...tab,
-    running: tab.lane === null ? writing.includes(tab.key) : busy[tab.lane] === true,
-  }));
+  const counted = pinned.map(
+    (tab): Unnamed => ({
+      ...tab,
+      group: findPinnedGroup(tab.key),
+      activity: isPinnedRunning(tab, writing, busy) ? "running" : "idle",
+    }),
+  );
   const own = seating.agents
     .filter((_, index) => writing[index] === null)
-    .map((agent) => ({ key: agent.agent_id, role: agent.role, lane: null, running: false }));
-  const tabs: Unnamed[] = [...counted, ...own];
+    .map(
+      (agent): Unnamed => ({
+        key: agent.agent_id,
+        role: agent.role,
+        group: "temporary",
+        lane: null,
+        activity: "idle",
+      }),
+    );
+  const tabs = [...counted, ...own];
   const roles = tabs.map((tab) => tab.role);
   const seen = new Set(unread);
-  const named = tabs.map((tab, index) => {
-    const name = nameAmong(roles, index, tab.role);
-    return { key: tab.key, name, label: markName(name, tab, seen), lane: tab.lane };
-  });
+  const named = tabs.map(
+    (tab, index): Tab => ({
+      key: tab.key,
+      name: nameAmong(roles, index, tab.role),
+      group: tab.group,
+      activity: tab.activity,
+      seen: seen.has(tab.key) ? "unread" : "seen",
+      lane: tab.lane,
+    }),
+  );
   return [ALL_TAB, ...named];
+}
+
+/**
+ * Whether the pinned `tab` is at work: a conversational role's while its lane is `busy`, else
+ * while one of the agents writes into it, as `writing` says by the keys they write into.
+ */
+function isPinnedRunning(
+  tab: PinnedTab,
+  writing: readonly (string | null)[],
+  busy: Readonly<Record<string, boolean>>,
+): boolean {
+  return tab.lane === null ? writing.includes(tab.key) : busy[tab.lane] === true;
+}
+
+/** Whether the tab at `index` of `tabs` starts a group of the strip, after a tab of another. */
+export function isGroupStart(tabs: readonly Tab[], index: number): boolean {
+  const before = tabs[index - 1];
+  return before !== undefined && before.group !== tabs[index]?.group;
+}
+
+/** What `tab`'s dots say, in words, as `coder: at work, unread output`; `null` while it has none. */
+export function describeTab(tab: Tab): string | null {
+  const words = [
+    ...(tab.activity === "running" ? ["at work"] : []),
+    ...(tab.seen === "unread" ? ["unread output"] : []),
+  ];
+  return words.length === 0 ? null : `${tab.name}: ${words.join(", ")}`;
 }
 
 /** The tab of `tabs` keyed `active`, or All once there's none. */

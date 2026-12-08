@@ -1266,6 +1266,7 @@ function ConversationBox({
       timeline={timeline}
       selected={state.selected === "conversation"}
       entries={conversation.entries}
+      tasks={conversation.tasks}
       tabs={strip}
       active={tabs.active}
       thinking={tabs.thinking}

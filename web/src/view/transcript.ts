@@ -35,14 +35,11 @@ export type EntryKind =
 /** An entry's text and the kind it's styled as. */
 export type Shown = readonly [text: string, kind: EntryKind];
 
-/** The planner's role, whose agent's messages, and the user's prompts to it, are never headed. */
+/** The planner's role, whose agent's entries, and the user's prompts to it, name no speaker. */
 export const PLANNER = "planner";
 
 /** The most lines a prompt of the user's starts expanded with. */
 export const PROMPT_LINES_SHOWN = 15;
-
-/** The marker in front of the user's prompts. */
-export const PROMPT_MARKER = "❯";
 
 /** `text`'s lines, split only at newlines; none for empty text, nor after a last newline. */
 export function textLines(text: string): string[] {
@@ -90,10 +87,10 @@ export function isCollapsible(action: EntryAction, text: string): boolean {
   return action === "toggle" && text.includes("\n");
 }
 
-/** `text` collapsed to its first line and how many lines follow: `▸ first (+3 lines)`. */
+/** `text` collapsed to its first line and how many lines follow: `first (+3 lines)`. */
 export function collapsedLabel(text: string): string {
   const [first = "", ...rest] = text.split("\n");
-  return `▸ ${first} (+${countNoun(rest.length, "line")})`;
+  return `${first} (+${countNoun(rest.length, "line")})`;
 }
 
 /**
@@ -108,18 +105,6 @@ export function nameSpeaker(
     return null;
   }
   return agent;
-}
-
-/**
- * The label row heading an entry of `kind` spoken by `current`: the speaker, for an agent's
- * message after an entry spoken by someone else, `previous`; none otherwise.
- */
-export function speakerLabel(
-  kind: EntryKind,
-  current: string | null,
-  previous: string | null,
-): string | null {
-  return kind !== "assistant" || current === null || current === previous ? null : current;
 }
 
 /** `shown` with its text prefixed by `agent`'s id, so agents can be told apart; else as it is. */
@@ -235,31 +220,4 @@ export function answeredEntry(event: ConsultationAnswered): Shown {
   const lines = textLines(event.reply);
   const header = `↩ ${who}'s reply to '${title}' · ${countNoun(lines.length, "line")}`;
   return [[header, ...lines.slice(0, REPLY_LINES_SHOWN)].join("\n"), "agent"];
-}
-
-/** What a label row reads of an entry: its kind, and who it's spoken by. */
-interface Spoken {
-  readonly kind: EntryKind;
-  readonly speaker: string | null;
-}
-
-/** The label row heading each of `entries`, in order, each after the entry before it. */
-export function speakerLabels(entries: readonly Spoken[]): (string | null)[] {
-  return entries.map((entry, index) =>
-    speakerLabel(entry.kind, entry.speaker, entries[index - 1]?.speaker ?? null),
-  );
-}
-
-/** Kinds whose entries show their text as markdown: messages, and the user's prompts. */
-const MARKDOWN_KINDS: ReadonlySet<EntryKind> = new Set(["assistant", "prompt"]);
-
-/** Kinds drawn as a rule across the conversation, their text set in it. */
-const RULE_KINDS: ReadonlySet<EntryKind> = new Set(["rule", "error_rule"]);
-
-/** How an entry of `kind` draws its text: as markdown, as a rule, or as plain text. */
-export function entryBody(kind: EntryKind): "markdown" | "rule" | "plain" {
-  if (MARKDOWN_KINDS.has(kind)) {
-    return "markdown";
-  }
-  return RULE_KINDS.has(kind) ? "rule" : "plain";
 }

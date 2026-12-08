@@ -84,7 +84,8 @@ import { listWorking, midTurnAgents, type StartedCall, type Working } from "../v
  * it keeps its `call`, as it stands, for the detail pane. It goes under the tab keyed `tab`, and
  * All; under All alone when that's `null`. It notes the `seq` of the event that added it, so
  * paging back can ask again for the events before it once older entries are dropped; `null` for
- * one no event added, such as a refusal.
+ * one no event added, such as a refusal. A task's header names the `task` it heads, so it can
+ * show where the task stands now; any other entry names none.
  */
 export interface Entry {
   readonly id: number;
@@ -98,6 +99,7 @@ export interface Entry {
   readonly action: EntryAction;
   readonly call: ToolCall | null;
   readonly tab: string | null;
+  readonly task: string | null;
 }
 
 /**
@@ -207,6 +209,7 @@ function append(
     action: "toggle",
     call: null,
     tab,
+    task: null,
   };
   return dropOldest({
     ...conversation,
@@ -599,7 +602,10 @@ const SHOWS: Shows = {
     append(conversation, resetEntry(event.agent), event.agent),
 };
 
-/** `conversation` with a task run's progress noted, by nobody, under its task's tab in `layout`. */
+/**
+ * `conversation` with a task run's progress noted, by nobody, under its task's tab in `layout`,
+ * its header naming the task it heads.
+ */
 function noteProgress(
   conversation: Conversation,
   event: Parameters<typeof progressEntry>[0],
@@ -611,7 +617,16 @@ function noteProgress(
     tasks.find((each) => each.id === event.task_id),
     layout,
   );
-  return append(conversation, progressEntry(event, tasks, verification.steps), null, null, tab);
+  const noted = append(
+    conversation,
+    progressEntry(event, tasks, verification.steps),
+    null,
+    null,
+    tab,
+  );
+  return event.type === "task_started"
+    ? patchEntry(noted, conversation.nextId, { task: event.task_id })
+    : noted;
 }
 
 // What each event about the state tasks' notes read makes of it, live; the log's leave it be.
