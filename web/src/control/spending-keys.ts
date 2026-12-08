@@ -5,6 +5,9 @@ import type { Binding } from "./bindings";
 import { bindMoves } from "./moves";
 import { HeldScroller } from "./scroller";
 
+/** The key opening the breakdown of usage by role. */
+export const OPEN_SPENDING_KEY = "u";
+
 /** What the breakdown's controller reaches: the app's state. */
 export interface SpendingDeps {
   readonly dispatch: (event: AppEvent) => void;
@@ -44,7 +47,7 @@ export class SpendingControl {
     if (!isConversationalShown(state)) {
       return [];
     }
-    return [{ key: "u", run: this.open, description: "Usage" }];
+    return [{ key: OPEN_SPENDING_KEY, run: this.open, description: "Usage" }];
   }
 
   /** The breakdown's keys while it shows: `j`/`k` scroll it, and `esc` closes it. */

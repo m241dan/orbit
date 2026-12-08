@@ -4,7 +4,7 @@ import { type AgentsPane, NO_AGENTS_PANE, readAgentsPane } from "../state/agents
 import type { AppEvent, AppState } from "../state/app";
 import { INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { AgentsControl } from "./agent-keys";
+import { AgentsControl, CANCEL_AGENT_KEY } from "./agent-keys";
 import type { Command, Sending } from "./desk";
 
 /** A command the controller sent, and what awaits its outcome. */
@@ -101,4 +101,10 @@ test("a click selects the pane, or activates it on the row clicked", () => {
     { kind: "windowSelected", window: "agents" },
     { kind: "agentClicked", id: "agent-1" },
   ]);
+});
+
+test("the key the cancel buttons name is the one the active pane binds to cancel", () => {
+  const { agents } = control();
+  const state = selected({ focus: "active", highlighted: "agent-2" });
+  expect(described(agents, state)).toContainEqual([CANCEL_AGENT_KEY, "Cancel agent"]);
 });

@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useId } from "react";
-import type { PromptFocus } from "../control/prompt-keys";
+import { type PromptFocus, SEND_KEY } from "../control/prompt-keys";
+import { CYCLE_CONVERSATIONS_KEY } from "../control/tab-keys";
 import type { Seat } from "../view/prompt";
 import { promptRows, RECIPIENT_LABEL, SEND_LABEL } from "../view/prompt";
 import {
@@ -100,7 +101,7 @@ export function Prompt({
           <button
             type="button"
             className="chip recipient"
-            title={wordKeyedTitle(RECIPIENT_LABEL, "alt+t")}
+            title={wordKeyedTitle(RECIPIENT_LABEL, CYCLE_CONVERSATIONS_KEY)}
             onClick={actions.onRecipient}
           >
             <Avatar role={seat.name} />
@@ -111,7 +112,7 @@ export function Prompt({
           <button
             type="button"
             className="send"
-            title={wordKeyedTitle(SEND_LABEL, "enter")}
+            title={wordKeyedTitle(SEND_LABEL, SEND_KEY)}
             aria-label={SEND_LABEL}
             onClick={actions.onSend}
           >

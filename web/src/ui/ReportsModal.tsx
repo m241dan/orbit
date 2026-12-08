@@ -1,4 +1,5 @@
 import { memo, type ReactNode, useCallback, useEffect, useId, useRef } from "react";
+import { BACK_TO_REPORTS_KEY, COPY_REPORT_KEY, DELETE_REPORT_KEY } from "../control/report-keys";
 import type { PaneScroller } from "../control/scroller";
 import type { ReportSummary } from "../protocol";
 import {
@@ -129,12 +130,12 @@ function ListHead({
       <button
         type="button"
         className="btn btn-danger"
-        title={wordKeyedTitle(DELETE_REPORT_LABEL, "x")}
+        title={wordKeyedTitle(DELETE_REPORT_LABEL, DELETE_REPORT_KEY)}
         disabled={!deletable}
         onClick={onDelete}
       >
         {DELETE_REPORT_LABEL}
-        <Kbd name="x" />
+        <Kbd name={DELETE_REPORT_KEY} />
       </button>
       <button type="button" className="btn" onClick={onClose}>
         {CLOSE_REPORTS_LABEL}
@@ -194,20 +195,20 @@ export const ReportView = memo(function ReportView({
         <button
           type="button"
           className="btn"
-          title={wordKeyedTitle(COPY_REPORT_LABEL, "y")}
+          title={wordKeyedTitle(COPY_REPORT_LABEL, COPY_REPORT_KEY)}
           onClick={onCopy}
         >
           {COPY_REPORT_LABEL}
-          <Kbd name="y" />
+          <Kbd name={COPY_REPORT_KEY} />
         </button>
         <button
           type="button"
           className="btn"
-          title={wordKeyedTitle(BACK_LABEL, "esc")}
+          title={wordKeyedTitle(BACK_LABEL, BACK_TO_REPORTS_KEY)}
           onClick={onBack}
         >
           {BACK_LABEL}
-          <Kbd name="esc" />
+          <Kbd name={BACK_TO_REPORTS_KEY} />
         </button>
       </header>
       <div className="report-body" ref={attached}>

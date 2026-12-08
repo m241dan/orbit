@@ -2,7 +2,7 @@
 
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { SpendingControl } from "./spending-keys";
+import { OPEN_SPENDING_KEY, SpendingControl } from "./spending-keys";
 
 /** A controller recording what it dispatches and what it asks its scroller to scroll by. */
 function control(): { spending: SpendingControl; events: AppEvent[]; scrolled: number[] } {
@@ -67,4 +67,12 @@ test("its keys scroll nothing once its scroller has gone", () => {
   spending.openKeys()[0]?.run();
 
   expect(scrolled).toEqual([]);
+});
+
+test("the key the usage button names is the one that opens the breakdown", () => {
+  const keys = control().spending.keys(showing("architect"));
+  expect(keys.map(({ key, description }) => [key, description])).toContainEqual([
+    OPEN_SPENDING_KEY,
+    "Usage",
+  ]);
 });

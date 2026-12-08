@@ -1,4 +1,5 @@
 import { type CSSProperties, memo, useCallback, useLayoutEffect, useRef } from "react";
+import { CLOSE_DETAIL_KEY, COPY_DETAIL_KEY } from "../control/detail-keys";
 import type { PaneScroller } from "../control/scroller";
 import type { Attribute, Ink } from "../view/ansi";
 import type { DetailDiff, DetailHead, DiffLine, Row, Span } from "../view/detail";
@@ -9,9 +10,6 @@ import { bindScroller } from "./scrolling";
 
 /** The label of the inspector's close button. */
 export const CLOSE_LABEL = "Close the detail pane";
-
-/** The key the inspector's Copy button stands for, as `y` copies. */
-const COPY_KEY = "y";
 
 const CLOSE_PATH = "M6 6l12 12M18 6L6 18";
 
@@ -123,19 +121,19 @@ function InspectorHead({
       <button
         type="button"
         className="btn btn-sm"
-        title={wordKeyedTitle("Copy the call's whole output", COPY_KEY)}
+        title={wordKeyedTitle("Copy the call's whole output", COPY_DETAIL_KEY)}
         onClick={(event) => {
           event.stopPropagation();
           onCopy();
         }}
       >
-        Copy <Kbd name={COPY_KEY} />
+        Copy <Kbd name={COPY_DETAIL_KEY} />
       </button>
       <button
         type="button"
         className="btn btn-icon btn-ghost btn-sm"
         aria-label={CLOSE_LABEL}
-        title={wordKeyedTitle("Close", "esc")}
+        title={wordKeyedTitle("Close", CLOSE_DETAIL_KEY)}
         onClick={(event) => {
           event.stopPropagation();
           onClose();

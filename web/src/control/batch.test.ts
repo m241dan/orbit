@@ -4,7 +4,7 @@ import type { BatchSummary, CommandEnvelope } from "../protocol";
 import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
 import { openBatchView } from "../state/batches";
 import { NOWHERE } from "../state/place";
-import { BatchControl, findShownBatch } from "./batch";
+import { BATCH_ACT_KEYS, BATCH_BACK_KEY, BatchControl, findShownBatch } from "./batch";
 import { CommandDesk } from "./desk";
 
 const SWEEP: BatchSummary = {
@@ -55,4 +55,19 @@ test("picking past the rows, or confirming with nothing asked, sends nothing", (
   control.answer(shown, true);
 
   expect(sent).toEqual([]);
+});
+
+test("the keys the batch view's buttons name are the ones its list binds", () => {
+  const { control } = controlOver();
+  const keys = control.keys(viewing("bug-sweep", [SWEEP]));
+
+  expect(keys.map(({ key, description }) => [key, description])).toEqual(
+    expect.arrayContaining([
+      [BATCH_ACT_KEYS.stop, "Stop"],
+      [BATCH_ACT_KEYS.stop_now, "Stop now"],
+      [BATCH_ACT_KEYS.resume, "Resume"],
+      [BATCH_ACT_KEYS.delete, "Delete"],
+      [BATCH_BACK_KEY, "Back"],
+    ]),
+  );
 });

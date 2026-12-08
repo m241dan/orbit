@@ -1,4 +1,5 @@
 import { memo, useId } from "react";
+import { CANCEL_AGENT_KEY } from "../control/agent-keys";
 import { AGENTS_TITLE, type AgentRow, describeAgentWork, NO_AGENTS_LABEL } from "../view/agents";
 import { findRoleInitial, pickRoleHue } from "../view/roles";
 import { costText } from "../view/usage";
@@ -112,7 +113,7 @@ function AgentRowView({
         tabIndex={-1}
         className="btn btn-ghost btn-icon btn-sm agent-cancel"
         aria-label={`Cancel ${row.agentId}`}
-        title={wordKeyedTitle(CANCEL_LABEL, "c")}
+        title={wordKeyedTitle(CANCEL_LABEL, CANCEL_AGENT_KEY)}
         onClick={() => onCancel(row.agentId)}
       >
         <Icon path={CROSS_PATH} />

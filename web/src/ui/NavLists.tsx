@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useState } from "react";
+import { SEARCH_SESSIONS_KEY, SWITCH_WORKSPACE_KEY } from "../control/app-keys";
 import type {
   NavBatch,
   NavCurrent,
@@ -9,11 +10,12 @@ import type {
 } from "../view/nav";
 import { DELETE_LABEL, NEW_SESSION_LABEL, RENAME_LABEL, SESSIONS_TITLE } from "../view/sessions";
 import { ADD_PATH_LABEL, REMOVE_LABEL, WORKSPACES_TITLE } from "../view/workspaces";
+import { Kbd, wordKeyedTitle } from "./Kbd";
 
 /** What the workspace switcher says before a workspace is open. */
 export const CHOOSE_WORKSPACE = "Choose a workspace";
 /** The workspace switcher's title, with the key doing what it does. */
-export const SWITCH_TITLE = "Switch workspace (alt+w)";
+export const SWITCH_TITLE = wordKeyedTitle("Switch workspace", SWITCH_WORKSPACE_KEY);
 /** The label of the button searching the sessions, as `ctrl+p` does. */
 export const SEARCH_LABEL = "Search sessions";
 /** The title of the nav's batches. */
@@ -114,7 +116,7 @@ function Section({
     <div className="nav-group" role="group" aria-labelledby={id}>
       <h2 className="nav-section">
         <span id={id}>{title}</span>
-        {kbd === undefined ? null : <kbd>{kbd}</kbd>}
+        {kbd === undefined ? null : <Kbd name={kbd} />}
       </h2>
       {children}
     </div>
@@ -137,7 +139,7 @@ function SessionsList({
   return (
     <>
       {sessions.searchable ? <SessionButtons actions={actions} /> : null}
-      <Section title={SESSIONS_TITLE} kbd="ctrl+p">
+      <Section title={SESSIONS_TITLE} kbd={SEARCH_SESSIONS_KEY}>
         {sessions.note === null ? null : (
           <p className="nav-note" role="alert">
             {sessions.note}
@@ -165,7 +167,7 @@ function SessionButtons({ actions }: { readonly actions: NavListActions }) {
         type="button"
         className="btn btn-icon"
         aria-label={SEARCH_LABEL}
-        title={`${SEARCH_LABEL} (ctrl+p)`}
+        title={wordKeyedTitle(SEARCH_LABEL, SEARCH_SESSIONS_KEY)}
         onClick={actions.onSearch}
       >
         <Icon path="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-4-4" />
@@ -228,7 +230,7 @@ function WorkspacesList({
   readonly menus: Menus;
 }) {
   return (
-    <Section title={WORKSPACES_TITLE} kbd="alt+w">
+    <Section title={WORKSPACES_TITLE} kbd={SWITCH_WORKSPACE_KEY}>
       <ul className="nav-rows">
         {workspaces.map((workspace) => (
           <WorkspaceItem key={workspace.id} workspace={workspace} actions={actions} menus={menus} />

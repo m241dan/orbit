@@ -3,6 +3,9 @@
 import type { AppEvent, WindowName } from "../state/app";
 import type { Binding } from "./bindings";
 
+/** The key showing the next conversational role's tab. */
+export const CYCLE_CONVERSATIONS_KEY = "alt+t";
+
 /**
  * The conversation's keys, told to `dispatch`, as the TUI binds them with the window `active`
  * active, if any: `alt+t` shows the next conversational role's tab; with no window active, `tab`
@@ -25,7 +28,7 @@ export function bindTabKeys(
   return [
     ...(active === null ? cycling : []),
     {
-      key: "alt+t",
+      key: CYCLE_CONVERSATIONS_KEY,
       run: () => dispatch({ kind: "conversationsCycled" }),
       description: "Conversations",
     },

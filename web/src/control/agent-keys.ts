@@ -8,6 +8,9 @@ import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 
+/** The key cancelling the highlighted agent. */
+export const CANCEL_AGENT_KEY = "c";
+
 /** What the agents pane reaches: the desk to send through, and the app's state. */
 export interface AgentsDeps {
   readonly desk: Pick<CommandDesk, "send">;
@@ -64,7 +67,7 @@ export class AgentsControl {
     const highlighted = pane.highlighted;
     return [
       {
-        key: "c",
+        key: CANCEL_AGENT_KEY,
         run: () => {
           if (highlighted !== null) {
             this.cancel(highlighted);

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { BATCH_ACT_KEYS, BATCH_BACK_KEY } from "../control/batch";
 import type { BatchSummary, RepoProgress, StageSpec } from "../protocol";
 import {
   BATCH_BACK_LABEL,
@@ -36,12 +37,9 @@ export interface BatchViewActions {
 }
 
 /** The batch view's buttons, in order: each act on the batch, with the key doing it. */
-const ACTS: readonly (readonly [BatchAction, string])[] = [
-  ["stop", "s"],
-  ["stop_now", "S"],
-  ["resume", "r"],
-  ["delete", "x"],
-];
+const ACTS: readonly (readonly [BatchAction, string])[] = (
+  ["stop", "stop_now", "resume", "delete"] as const
+).map((act) => [act, BATCH_ACT_KEYS[act]]);
 
 /**
  * The batch view, a page filling the centre column, a dialog named `Batch`: `batch`'s name, state
@@ -142,11 +140,11 @@ function BatchHead({
       <button
         type="button"
         className="btn"
-        title={wordKeyedTitle(BATCH_BACK_LABEL, "esc")}
+        title={wordKeyedTitle(BATCH_BACK_LABEL, BATCH_BACK_KEY)}
         onClick={actions.onBack}
       >
         {BATCH_BACK_LABEL}
-        <Kbd name="esc" />
+        <Kbd name={BATCH_BACK_KEY} />
       </button>
     </header>
   );

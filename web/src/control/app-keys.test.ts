@@ -2,7 +2,13 @@
 
 import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { bindAppKeys, isWatching } from "./app-keys";
+import {
+  bindAppKeys,
+  isWatching,
+  SEARCH_SESSIONS_KEY,
+  SWITCH_WORKSPACE_KEY,
+  TOGGLE_SIDEBAR_KEY,
+} from "./app-keys";
 import type { Binding } from "./bindings";
 
 const OPEN: AppState = {
@@ -66,4 +72,15 @@ test("the stream is watched while either picker is open, and not while both are 
   expect(isWatching(OPEN)).toBe(true);
   expect(isWatching({ ...VIEWING, sessions })).toBe(true);
   expect(isWatching(VIEWING)).toBe(false);
+});
+
+test("the keys the nav and the top bar name are the ones the app binds", () => {
+  const bindings = bindAppKeys(VIEWING, () => {});
+  expect(bindings.map(({ key, description }) => [key, description])).toEqual(
+    expect.arrayContaining([
+      [SWITCH_WORKSPACE_KEY, "Workspaces"],
+      [SEARCH_SESSIONS_KEY, "Sessions"],
+      [TOGGLE_SIDEBAR_KEY, "Sidebar"],
+    ]),
+  );
 });

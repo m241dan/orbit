@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { OPEN_SPENDING_KEY } from "../control/spending-keys";
 import type { Clock } from "../link/clock";
 import type { UsageChanged } from "../protocol";
 import { type LimitRow, readUsage, USAGE_TITLE, type UsageColour } from "../view/limits";
@@ -115,11 +116,11 @@ function SpendingButton({ onSpending }: { readonly onSpending: (() => void) | nu
     <button
       type="button"
       className="btn btn-sm"
-      title={wordKeyedTitle(OPEN_SPENDING_LABEL, "u")}
+      title={wordKeyedTitle(OPEN_SPENDING_LABEL, OPEN_SPENDING_KEY)}
       onClick={onSpending}
     >
       {OPEN_SPENDING_LABEL}
-      <Kbd name="u" />
+      <Kbd name={OPEN_SPENDING_KEY} />
     </button>
   );
 }

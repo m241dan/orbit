@@ -14,6 +14,12 @@ import { HeldScroller } from "./scroller";
 /** How long the pane says it copied, or why it couldn't, in milliseconds. */
 export const COPY_NOTE_DELAY = 2000;
 
+/** The key copying the pane's whole output. */
+export const COPY_DETAIL_KEY = "y";
+
+/** The key closing the pane, from the pane while it isn't active. */
+export const CLOSE_DETAIL_KEY = "esc";
+
 /** What the detail pane reaches: the app's state, the clipboard, and the clock its notes wait on. */
 export interface DetailDeps {
   readonly dispatch: (event: AppEvent) => void;
@@ -86,7 +92,7 @@ export class DetailPaneControl {
     if (state.selected === "prompt" || state.detail.kind === "closed") {
       return [];
     }
-    const copy = { key: "y", run: () => this.copy(state), description: "Copy" };
+    const copy = { key: COPY_DETAIL_KEY, run: () => this.copy(state), description: "Copy" };
     if (state.selected === "conversation") {
       return [copy, ...this.#fromConversation(state)];
     }
@@ -116,7 +122,7 @@ export class DetailPaneControl {
     return [
       { key: "enter", run: () => dispatch({ kind: "detailActivated" }), description: "Scroll" },
       { key: "k", run: () => dispatch({ kind: "windowSelected", window: "conversation" }) },
-      { key: "esc", run: escaped, description: "Close" },
+      { key: CLOSE_DETAIL_KEY, run: escaped, description: "Close" },
     ];
   }
 }

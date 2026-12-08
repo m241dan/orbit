@@ -12,6 +12,15 @@ import type { Command, CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 import { HeldScroller } from "./scroller";
 
+/** The key deleting the report highlighted in the list. */
+export const DELETE_REPORT_KEY = "x";
+
+/** The key copying the report shown. */
+export const COPY_REPORT_KEY = "y";
+
+/** The key going back from the report shown to the list. */
+export const BACK_TO_REPORTS_KEY = "esc";
+
 /** What the reports reach: the desk asking for them, the app's state, and the clipboard. */
 export interface ReportsDeps {
   readonly desk: Pick<CommandDesk, "send">;
@@ -132,7 +141,7 @@ export class ReportsControl {
     }
     return [
       { key: "enter", run: () => this.show(state, highlighted), description: "Show" },
-      { key: "x", run: this.askDelete, description: "Delete" },
+      { key: DELETE_REPORT_KEY, run: this.askDelete, description: "Delete" },
       ...keys,
     ];
   }
@@ -151,8 +160,8 @@ export class ReportsControl {
   #reportKeys(state: AppState): Binding[] {
     return [
       ...bindMoves(this.#scroller.scroll, "letters"),
-      { key: "y", run: () => this.copy(state), description: "Copy" },
-      { key: "esc", run: this.back, description: "Back" },
+      { key: COPY_REPORT_KEY, run: () => this.copy(state), description: "Copy" },
+      { key: BACK_TO_REPORTS_KEY, run: this.back, description: "Back" },
     ];
   }
 

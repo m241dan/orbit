@@ -1,4 +1,5 @@
 import { memo, useId, useLayoutEffect, useRef, useState } from "react";
+import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
 import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
 import { wordKeyedTitle } from "./Kbd";
@@ -214,7 +215,7 @@ const TaskRowView = memo(function TaskRowView({
             type="button"
             tabIndex={-1}
             className="btn btn-sm"
-            title={wordKeyedTitle(ACCEPT_LABEL, "a")}
+            title={wordKeyedTitle(ACCEPT_LABEL, ACCEPT_TASK_KEY)}
             onClick={() => actions.onAccept(id)}
           >
             {ACCEPT_LABEL}

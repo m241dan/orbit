@@ -17,6 +17,17 @@ import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 
+/** The key doing each act on the batch, from its view's list. */
+export const BATCH_ACT_KEYS: Readonly<Record<BatchAction, string>> = {
+  stop: "s",
+  stop_now: "S",
+  resume: "r",
+  delete: "x",
+};
+
+/** The key going back from the batch view's list. */
+export const BATCH_BACK_KEY = "esc";
+
 /** What the batch view reaches: the desk to send through, and the app's state to tell. */
 export interface BatchDeps {
   readonly desk: Pick<CommandDesk, "send">;
@@ -176,11 +187,11 @@ export class BatchControl {
     return [
       ...bindMoves((by) => dispatch({ kind: "batchMoved", by })),
       { key: "enter", run: () => this.pick(state, highlighted), description: "Open" },
-      { key: "s", run: () => this.stop(state), description: "Stop" },
-      { key: "S", run: () => this.stopNow(state), description: "Stop now" },
-      { key: "r", run: () => this.resume(state), description: "Resume" },
-      { key: "x", run: () => this.delete(state), description: "Delete" },
-      { key: "esc", run: this.back, description: "Back" },
+      { key: BATCH_ACT_KEYS.stop, run: () => this.stop(state), description: "Stop" },
+      { key: BATCH_ACT_KEYS.stop_now, run: () => this.stopNow(state), description: "Stop now" },
+      { key: BATCH_ACT_KEYS.resume, run: () => this.resume(state), description: "Resume" },
+      { key: BATCH_ACT_KEYS.delete, run: () => this.delete(state), description: "Delete" },
+      { key: BATCH_BACK_KEY, run: this.back, description: "Back" },
     ];
   }
 

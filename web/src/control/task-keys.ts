@@ -15,6 +15,9 @@ import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 import { HeldScroller } from "./scroller";
 
+/** The key accepting the highlighted task. */
+export const ACCEPT_TASK_KEY = "a";
+
 /** What the task list reaches: the desk to send through, the app's state, and the clipboard. */
 export interface TaskListDeps {
   readonly desk: Pick<CommandDesk, "send">;
@@ -131,7 +134,7 @@ export class TaskListControl {
     const on = (act: (id: string) => void) => runOn(state.taskList.highlighted, act);
     return [
       { key: "enter", run: on(this.edit), description: "Edit" },
-      { key: "a", run: on((id) => this.accept(state, id)), description: "Accept" },
+      { key: ACCEPT_TASK_KEY, run: on((id) => this.accept(state, id)), description: "Accept" },
       { key: "x", run: on((id) => this.remove(state, id)), description: "Remove" },
       { key: "f", run: () => dispatch({ kind: "whyOpened" }), description: "Why" },
       { key: "L", run: () => dispatch({ kind: "laneCycled" }), description: "Lanes" },

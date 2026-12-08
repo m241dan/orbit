@@ -3,7 +3,7 @@
 import { type AppState, INITIAL_STATE, type WindowName } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { FakeClock } from "../testing/fakes";
-import { DetailPaneControl } from "./detail-keys";
+import { CLOSE_DETAIL_KEY, COPY_DETAIL_KEY, DetailPaneControl } from "./detail-keys";
 
 /** A controller over nothing, recording what it asks its scroller to scroll by. */
 function scrolling(): { control: DetailPaneControl; scrolled: number[] } {
@@ -84,4 +84,15 @@ test("the active pane moves with j and k alone, leaving the arrows unbound", () 
     "k",
     "esc",
   ]);
+});
+
+test("the keys the inspector's Copy and close buttons name are the ones the pane binds", () => {
+  const { control } = scrolling();
+  const keys = control.keys(openPane("detail", false));
+  expect(keys.map(({ key, description }) => [key, description])).toEqual(
+    expect.arrayContaining([
+      [COPY_DETAIL_KEY, "Copy"],
+      [CLOSE_DETAIL_KEY, "Close"],
+    ]),
+  );
 });

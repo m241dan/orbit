@@ -10,6 +10,9 @@ import { ACTIVATE_CHOICE, JUST_LOOK_CHOICE } from "../view/sessions";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
+/** The key sending the prompt's text, while it's selected. */
+export const SEND_KEY = "enter";
+
 /** What focuses the prompt's box and lets it go, which its widget hands over while it's shown. */
 export interface PromptFocus {
   /** Focus the box, its cursor at the end, so typing appends. */
@@ -134,7 +137,7 @@ export class PromptControl {
     }
     const description = isViewedReadOnly(state) ? "Make active" : "Send";
     return [
-      { key: "enter", run: () => this.submit(state), whileTyping: true, description },
+      { key: SEND_KEY, run: () => this.submit(state), whileTyping: true, description },
       { key: "shift+enter", run: () => undefined, whileTyping: true },
       { key: "esc", run: () => this.#focus?.blur(), whileTyping: true, description: "Stop typing" },
       insert,

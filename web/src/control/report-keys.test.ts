@@ -2,9 +2,14 @@
 
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { openReports, REPORTS_CLOSED } from "../state/reports";
+import { listReports, openReports, REPORTS_CLOSED, showReport } from "../state/reports";
 import type { Command } from "./desk";
-import { ReportsControl } from "./report-keys";
+import {
+  BACK_TO_REPORTS_KEY,
+  COPY_REPORT_KEY,
+  DELETE_REPORT_KEY,
+  ReportsControl,
+} from "./report-keys";
 
 /** A controller recording what it dispatches and sends, copying to a clipboard that never settles. */
 function control(): { reports: ReportsControl; events: AppEvent[]; sent: Command[] } {
@@ -78,4 +83,21 @@ test("answering yes with no confirmation asked deletes nothing", () => {
   const { reports, sent } = control();
   reports.answer(EMPTY, true);
   expect(sent).toEqual([]);
+});
+
+test("the keys the reports' Delete, Copy and Back buttons name are the ones the reports bind", () => {
+  const { reports } = control();
+  const summary = { id: 1, title: "Timings", author: "experimenter", time: "2026-01-01T00:00:00Z" };
+  const listed = listReports(openReports(REPORTS_CLOSED), [summary]);
+  const shown = showReport(listed, { ...summary, type: "report_shown", body: "It took 3s." });
+  const described = (state: AppState) =>
+    reports.openKeys(state).map(({ key, description }) => [key, description]);
+
+  expect(described({ ...VIEWING, reports: listed })).toContainEqual([DELETE_REPORT_KEY, "Delete"]);
+  expect(described({ ...VIEWING, reports: shown })).toEqual(
+    expect.arrayContaining([
+      [COPY_REPORT_KEY, "Copy"],
+      [BACK_TO_REPORTS_KEY, "Back"],
+    ]),
+  );
 });

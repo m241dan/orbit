@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { TOGGLE_SIDEBAR_KEY } from "../control/app-keys";
 import { findActionKey } from "../control/run-keys";
 import type { MoreActions, RunAction } from "../state/running";
 import { Dropdown, type DropdownItem } from "./Dropdown";
@@ -16,9 +17,6 @@ export const MORE_TITLE = "More: stop turn, reset, release hold";
 
 /** The label of the button hiding the right panel, or showing it again, as `ctrl+b` does. */
 export const TOGGLE_PANEL_LABEL = "Toggle panel";
-
-/** The key hiding the right panel, or showing it again. */
-const TOGGLE_PANEL_KEY = "ctrl+b";
 
 const STOP_PATH = "M6 6h12v12H6z";
 const PANEL_PATH = "M3 5h18v14H3zM15 5v14";
@@ -93,11 +91,11 @@ export function TopBar({
           className="btn btn-ghost"
           aria-label={TOGGLE_PANEL_LABEL}
           aria-pressed={actions.panelShown}
-          title={wordKeyedTitle(TOGGLE_PANEL_LABEL, TOGGLE_PANEL_KEY)}
+          title={wordKeyedTitle(TOGGLE_PANEL_LABEL, TOGGLE_SIDEBAR_KEY)}
           onClick={actions.onTogglePanel}
         >
           <Icon path={PANEL_PATH} />
-          <Kbd name={TOGGLE_PANEL_KEY} />
+          <Kbd name={TOGGLE_SIDEBAR_KEY} />
         </button>
       </div>
     </header>

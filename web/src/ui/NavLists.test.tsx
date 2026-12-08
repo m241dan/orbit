@@ -2,7 +2,7 @@
 
 import { render, screen } from "@testing-library/react";
 import type { NavLists } from "../view/nav";
-import { type NavListActions, NavListing } from "./NavLists";
+import { type NavListActions, NavListing, SEARCH_LABEL, SWITCH_TITLE } from "./NavLists";
 
 const IGNORED = () => {};
 
@@ -53,4 +53,16 @@ test("a workspace without a path shows only its name in the switcher", () => {
   render(<NavListing lists={LISTS} actions={ACTIONS} />);
 
   expect(screen.getByTitle("Switch workspace (alt+w)").textContent).toBe("MImine");
+});
+
+test("the switcher's and the search button's titles end with the keys bound to them", () => {
+  const searchable: NavLists = {
+    ...LISTS,
+    sessions: { rows: [], note: null, searchable: true },
+  };
+  render(<NavListing lists={searchable} actions={ACTIONS} />);
+  expect(SWITCH_TITLE).toBe("Switch workspace (alt+w)");
+  expect(screen.getByLabelText(SEARCH_LABEL).getAttribute("title")).toBe(
+    "Search sessions (ctrl+p)",
+  );
 });

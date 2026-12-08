@@ -5,7 +5,7 @@ import { INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { NEW_TASK_ROW, NO_TASK_LIST, type TaskList } from "../state/taskList";
 import type { Command, Sending } from "./desk";
-import { TaskListControl } from "./task-keys";
+import { ACCEPT_TASK_KEY, TaskListControl } from "./task-keys";
 
 /** A command the controller sent, and what awaits its outcome. */
 type Sent = [Command, Sending | undefined];
@@ -200,4 +200,10 @@ test("enter edits the highlighted task, or a new one on the + new task row", () 
     { kind: "editorOpened", taskId: "12" },
     { kind: "editorOpened", taskId: null },
   ]);
+});
+
+test("the key the Accept buttons name is the one the active list binds to accept", () => {
+  const { tasks } = control();
+  const state = selected({ following: "held", focus: "active" });
+  expect(described(tasks, state)).toContainEqual([ACCEPT_TASK_KEY, "Accept"]);
 });
