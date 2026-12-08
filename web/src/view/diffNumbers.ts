@@ -1,7 +1,9 @@
 /**
  * Best-effort line numbers for the diff of an edit, ported from `orbit.tui.view.diff_numbers`:
  * found in the snippet of the edited file that its result shows, never a number that may be
- * wrong. Unlike the TUI's, a removed line is numbered too, by its place in the old file.
+ * wrong. Unlike the TUI's, a removed line is numbered too, by its place in the old file, but
+ * only in a single edit or a multi-edit's first: the snippet shows the file after every edit, so
+ * an earlier edit may have moved the lines a later one removed.
  */
 
 import { EDIT_SEPARATOR } from "./diffs";
@@ -24,7 +26,7 @@ export function editedSnippet(output: string): [number, string][] {
 /**
  * The line number of each of `lines`, the diff a call to the tool `name` made, as its `output`
  * shows them: a removed line's in the old file, the others' in the new; `null` for the lines
- * between edits and those it can't be sure of.
+ * between edits, a later edit's removed lines and those it can't be sure of.
  */
 export function diffNumbers(
   name: string,
@@ -38,8 +40,16 @@ export function diffNumbers(
   return splitEdits(lines).flatMap((edit, index) => {
     const kept = edit.filter((line) => !line.startsWith("-")).map((line) => line.slice(1));
     const numbers = numbered(edit, findStart(snippet, kept));
-    return index ? [null, ...numbers] : numbers;
+    return index ? [null, ...forgetRemoved(edit, numbers)] : numbers;
   });
+}
+
+/** The `numbers` of `edit`'s lines, with its removed lines' left out as `null`. */
+function forgetRemoved(
+  edit: readonly string[],
+  numbers: readonly (number | null)[],
+): (number | null)[] {
+  return numbers.map((number, index) => ((edit[index] as string).startsWith("-") ? null : number));
 }
 
 /** The diffs of each edit in `lines`, split at their separators. */

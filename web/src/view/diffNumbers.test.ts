@@ -126,6 +126,13 @@ test("a multi-edit numbers each edit it finds", () => {
   expect(diffNumbers("MultiEdit", lines, ARROW_RESULT)).toEqual([153, 153, null, null, null]);
 });
 
+test("a multi-edit leaves a later edit's removed lines unnumbered", () => {
+  const result = `${HEADER}\n    10→one\n    11→two\n    51→keep\n    52→fresh\n`;
+  const lines = ["-old", "+one", "+two", EDIT_SEPARATOR, " keep", "-gone", "+fresh"];
+
+  expect(diffNumbers("MultiEdit", lines, result)).toEqual([10, 10, 11, null, 51, null, 52]);
+});
+
 test("a write is numbered from one", () => {
   expect(diffNumbers("Write", ["+a", "+b"], "Created.")).toEqual([1, 2]);
 });
