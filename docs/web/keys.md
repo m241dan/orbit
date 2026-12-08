@@ -76,7 +76,7 @@ standing in for theirs.
 | `esc` | a settings picker | Close it, picking nothing |
 | `enter` | the [storage halt](storage-halt.md)'s modal | Try again, sending `ResumeStorage` |
 | `j`, `down` / `k`, `up` | the storage halt's modal | Scroll the explanation |
-| `esc` | the storage halt's modal | Close it, leaving the status line by the prompt |
+| `esc` | the storage halt's modal | Close it, leaving the banner over the composer |
 | `a` | the [approval modal](approvals.md) | Allow the consultation or the agent's call it asks about |
 | `h` | the approval modal, on a consultation | Allow it, and every other consultation its asker holds, for the rest of the hour |
 | `d` | the approval modal | Deny it |

@@ -60,7 +60,7 @@ test("from the prompt l selects the verification steps, j the agents pane, k goe
   tag: ["@key:enter", "@key:j", "@key:l", "@key:k", "@key:h"],
 }, async ({ page }) => {
   await viewSession(page);
-  const prompt = page.locator("section.prompt");
+  const prompt = page.locator(".composer");
   const steps = page.getByRole("region", { name: "Verification steps" });
   const agents = page.getByRole("region", { name: "Agents" });
 

@@ -1,4 +1,4 @@
-/** The settings line under the prompt and the pickers `ctrl+o`, `ctrl+l`, `ctrl+y` and `ctrl+e` open. */
+/** The settings chips in the composer and the pickers `ctrl+o`, `ctrl+l`, `ctrl+y` and `ctrl+e` open. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CommandEnvelope } from "../protocol";
@@ -60,9 +60,16 @@ function press(key: string): void {
   fireEvent.keyDown(document.activeElement ?? document.body, { key });
 }
 
-/** The settings line under the prompt. */
+/** The settings chips in the composer. */
+function listChips(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>(".chip-anchor > .chip")];
+}
+
+/** What the settings chips say, between dots. */
 function line(): string {
-  return document.querySelector(".settings-line")?.textContent ?? "";
+  return listChips()
+    .map((chip) => chip.textContent)
+    .join(" · ");
 }
 
 /** The settings picker titled `title`. */
@@ -90,18 +97,18 @@ function showTab(label: string): void {
   fireEvent.click(screen.getByRole("tab", { name: label }));
 }
 
-test("the settings line shows the planner's settings and depth on the planner's tab", () => {
+test("the settings chips show the planner's settings and depth on the planner's tab", () => {
   viewing();
 
-  expect(line()).toBe("planner's model: fable · depth: product · new tasks' tools: read + web");
+  expect(line()).toBe("model fable · depth product · new tasks read + web");
 });
 
-test("on the architect's tab the line shows the architect's settings, its effort, no depth", () => {
+test("on the architect's tab the chips show the architect's settings, its effort, no depth", () => {
   viewing();
 
   showTab("architect");
 
-  expect(line()).toBe("architect's model: sonnet · effort: high · new tasks' tools: read + web");
+  expect(line()).toBe("model sonnet · effort high · new tasks read + web");
 });
 
 test("on the planner's tab ctrl+o lists the model choices, their ids muted where they differ", () => {
@@ -234,7 +241,7 @@ test("esc closes a picker, sending nothing", () => {
   expect(sent(socket, "update_settings")).toEqual([]);
 });
 
-test("SettingsChanged updates the line, and PlannerDepthChanged its depth", () => {
+test("SettingsChanged updates the chips, and PlannerDepthChanged its depth", () => {
   const socket = viewing();
 
   receive(socket, {
@@ -250,9 +257,7 @@ test("SettingsChanged updates the line, and PlannerDepthChanged its depth", () =
     default: "product",
   });
 
-  expect(line()).toBe(
-    "planner's model: sonnet · effort: max · depth: technical · new tasks' tools: shell",
-  );
+  expect(line()).toBe("model sonnet · effort max · depth technical · new tasks shell");
 });
 
 test("a PlannerDepthChanged of another session leaves the depth as it was", () => {
@@ -260,7 +265,7 @@ test("a PlannerDepthChanged of another session leaves the depth as it was", () =
 
   receive(socket, { type: "planner_depth_changed", depth: "auto", in_effect: "auto" }, "s9");
 
-  expect(line()).toContain("depth: product");
+  expect(line()).toContain("depth product");
 });
 
 test("while typing, ctrl+y and ctrl+e open no pickers, but ctrl+o does", () => {
@@ -277,18 +282,55 @@ test("while typing, ctrl+y and ctrl+e open no pickers, but ctrl+o does", () => {
   expect(document.activeElement?.textContent).toMatch(/^fable/);
 });
 
-test("clicking each part of the settings line opens its picker", () => {
+test("each settings chip's title names its setting and its key", () => {
   viewing({ ...SNAPSHOT, settings: { effort: "low" } });
-  const parts = () => [...document.querySelectorAll<HTMLElement>(".settings-part")];
 
-  const titles = parts().map((_, index) => {
-    fireEvent.click(parts()[index] as HTMLElement);
+  expect(listChips().map((chip) => chip.title)).toEqual([
+    "Model (ctrl+o)",
+    "Effort (ctrl+y)",
+    "Depth (ctrl+e)",
+    "New tasks' tools (ctrl+l)",
+  ]);
+});
+
+test("clicking each settings chip opens its picker", () => {
+  viewing({ ...SNAPSHOT, settings: { effort: "low" } });
+
+  const titles = listChips().map((_, index) => {
+    fireEvent.click(listChips()[index] as HTMLElement);
     const title = screen.getByRole("dialog").querySelector("h2")?.textContent;
     press("Escape");
     return title;
   });
 
   expect(titles).toEqual(["Model", "Effort", "Depth", "Tool access"]);
+});
+
+test("clicking the model chip opens the Model picker as a menu at the chip, as ctrl+o does", () => {
+  const socket = viewing();
+  const model = listChips()[0] as HTMLElement;
+
+  fireEvent.click(model);
+
+  expect(model.parentElement?.contains(picker("Model"))).toBe(true);
+  fireEvent.click(within(picker("Model")).getByRole("button", { name: /^sonnet/ }));
+  expect(sent(socket, "update_settings")).toEqual([
+    {
+      type: "update_settings",
+      role: "planner",
+      settings: { model: "sonnet", workspace_level: "read", web: true, effort: null },
+    },
+  ]);
+});
+
+test("a picker whose setting has no chip opens at the end of the chips", () => {
+  viewing();
+
+  ctrl("y");
+
+  const anchor = picker("Effort").parentElement as HTMLElement;
+  expect(anchor.className).toBe("chip-anchor");
+  expect(anchor.querySelector(".chip")).toBeNull();
 });
 
 test("a refused UpdateSettings shows in the conversation", () => {

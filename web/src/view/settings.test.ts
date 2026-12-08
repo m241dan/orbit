@@ -7,6 +7,8 @@ import {
   listMenu,
   NO_DEPTH,
   type Offer,
+  PICKER_KEYS_BY_KIND,
+  PICKER_NAMES,
   pickDepth,
   pickSetting,
   readDepth,
@@ -29,17 +31,32 @@ test("tools show the level, then web access", () => {
   expect(labelTools(readSettings({ workspace_level: "shell", web: false }))).toBe("shell");
 });
 
-test("the settings line names the role's model, its effort and the depth only when given", () => {
-  const texts = (settings: object, depth: "product" | null) =>
-    describeSettings("planner", settings, depth).map(({ text }) => text);
+test("the settings chips show the model, the effort and the depth only when given", () => {
+  const chips = (settings: object, depth: "product" | null) =>
+    describeSettings(settings, depth).map(({ label, value }) => `${label} ${value}`);
 
-  expect(texts({}, null)).toEqual(["planner's model: default", "new tasks' tools: read + web"]);
-  expect(texts({ model: "opus", effort: "low", web: false }, "product")).toEqual([
-    "planner's model: opus",
-    "effort: low",
-    "depth: product",
-    "new tasks' tools: read",
+  expect(chips({}, null)).toEqual(["model default", "new tasks read + web"]);
+  expect(chips({ model: "opus", effort: "low", web: false }, "product")).toEqual([
+    "model opus",
+    "effort low",
+    "depth product",
+    "new tasks read",
   ]);
+});
+
+test("each picker is named and keyed as the TUI binds it", () => {
+  expect(PICKER_NAMES).toEqual({
+    model: "Model",
+    level: "New tasks' tools",
+    effort: "Effort",
+    depth: "Depth",
+  });
+  expect(PICKER_KEYS_BY_KIND).toEqual({
+    model: "ctrl+o",
+    level: "ctrl+l",
+    effort: "ctrl+y",
+    depth: "ctrl+e",
+  });
 });
 
 test("the model picker offers the default and the choices, the id muted where it differs", () => {

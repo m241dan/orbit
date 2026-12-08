@@ -19,8 +19,8 @@
   moving between it and the conversation, and copying its call through the browser's clipboard.
 - [The web app's conversation tabs](tabs.md): the strip above the conversation, which tab each
   entry goes under, the running and unread marks, and switching between tabs.
-- [The web app's prompt](prompt.md): the box at the bottom, whom it talks to, its title and
-  placeholder, how it takes text, sending with `enter`, and what happens to text it can't send.
+- [The web app's prompt](prompt.md): the composer at the foot, its chips, whom it talks to, its title and
+  placeholder, how it takes text, sending with `enter`, what happens to text it can't send, and the banners over it.
 - [The web app's task list](task-list.md): the sidebar's task list, its rows by task id with fix
   tasks indented and their details line, the `+ new task` row, following the running task,
   holding and letting go, accepting, removing and editing tasks with `a`, `x`, `enter`, a double
@@ -39,9 +39,9 @@
   `alt+n` and `ctrl+f`, their buttons in the top bar, its `⋯` menu and the panel header, the `y`/`n` confirms before resetting a
   role and releasing the merge hold, firing triggers with `ctrl+g`, `ctrl+d`, `ctrl+u`, `ctrl+a`
   or the top bar's Triggers menu, and where a refusal shows.
-- [The web app's settings](settings.md): the settings line under the prompt, and the model, tool
-  access, effort and depth pickers `ctrl+o`, `ctrl+l`, `ctrl+y`, `ctrl+e` or a click on the line
-  open, sending `UpdateSettings` or `SetPlannerDepth`.
+- [The web app's settings](settings.md): the settings chips in the composer, and the model, tool
+  access, effort and depth pickers `ctrl+o`, `ctrl+l`, `ctrl+y`, `ctrl+e` or a click on a chip
+  open as menus, sending `UpdateSettings` or `SetPlannerDepth`.
 - [Approvals in the web app](approvals.md): the modal asking about consultations past their
   asker's hourly limit and agents' tool calls held for approval, its `a`/`h`/`d` keys and buttons,
   the queue, and closing on another frontend's decision, an expiry or a withdrawal.
@@ -51,7 +51,7 @@
 - [Read-only views and orbits in the web app](read-only.md): `enter` on the prompt of a session
   viewed read-only asking to make it the active session, sending `ActivateSession`, and the
   takeover modal asking whether to take a freed repository, sending `TakeOwnership`.
-- [Storage halts in the web app](storage-halt.md): the modal and the red line by the prompt while
+- [Storage halts in the web app](storage-halt.md): the modal and the red banner over the composer while
   a failed write to the store halts the session, `enter` or Try again sending `ResumeStorage`,
   `j`/`k` scrolling the explanation, `esc` closing the modal, and the halt lifting.
 - [Batches in the web app](batches.md): the batches' rows in the workspace picker and the

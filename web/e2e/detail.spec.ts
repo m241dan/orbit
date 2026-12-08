@@ -149,7 +149,7 @@ test("from the detail pane left selected, j selects the prompt and l the task li
   await page.keyboard.press("k");
   await page.keyboard.press("Enter");
   const pane = page.getByRole("region", { name: /^Detail · Read src\/x\.py/ });
-  const prompt = page.locator("section.prompt");
+  const prompt = page.locator(".composer");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Escape");
   await expect(pane).toHaveClass(/\bselected\b/);

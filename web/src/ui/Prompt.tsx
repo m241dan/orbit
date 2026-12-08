@@ -1,7 +1,15 @@
-import { Fragment, useCallback, useId } from "react";
+import { type ReactNode, useCallback, useId } from "react";
 import type { PromptFocus } from "../control/prompt-keys";
+import type { Seat } from "../view/prompt";
 import { promptRows } from "../view/prompt";
-import type { LinePart, PickerKind } from "../view/settings";
+import {
+  type LinePart,
+  PICKER_KEYS_BY_KIND,
+  PICKER_NAMES,
+  type PickerKind,
+} from "../view/settings";
+import { Avatar } from "./EntryView";
+import { wordKeyedTitle } from "./Kbd";
 
 /** What focuses `box`, its cursor at the end, and lets it go. */
 function bindFocus(box: HTMLTextAreaElement): PromptFocus {
@@ -14,46 +22,60 @@ function bindFocus(box: HTMLTextAreaElement): PromptFocus {
   };
 }
 
+/** A settings picker open over the composer: which it is, `picker`, and its menu, `node`. */
+export interface OpenMenu {
+  readonly picker: PickerKind;
+  readonly node: ReactNode;
+}
+
+/** What a click on each of the composer's controls does. */
+export interface ComposerActions {
+  /** Talk to the next conversational role, as `alt+t` does. */
+  readonly onRecipient: () => void;
+  /** Open the settings picker `picker`, as its key does. */
+  readonly onSettings: (picker: PickerKind) => void;
+  /** Send the prompt, as `enter` does. */
+  readonly onSend: () => void;
+}
+
 /**
- * The prompt box at the bottom, under the line saying what the active session is doing while the
- * session's viewed read-only, `viewing`, the line saying the run is `paused`, while it is, and the
- * line in red saying the session is `halted` because storage failed, while it is, titled
- * `title`, holding `text`, saying `placeholder` while it's
- * empty and `note` by it if there is one, outlined while it's `selected`, with the `settings`
- * line under it once there is one. It wraps its text and grows a line at a time up to eight, then
- * scrolls. Typing or pasting calls `onType` with the text, focusing it `onSelect`, a click on a
- * part of the settings line `onSettings` with its picker, and what focuses it goes to `onBox`,
- * and `null` once it's gone. Its keys are the app's bindings, so `enter` sends rather than typing
- * a newline.
+ * The composer at the foot of the centre column, under the `banners`: its text box, labelled
+ * `title`, holding `text` and saying `placeholder` while it's empty, then a row with the chip of
+ * the `seat` it talks to, the `settings` chips once there are any, the `menu` open anchored at
+ * its chip, and the send button, each doing what `actions` says; under it a note saying `title`
+ * and the refusal `note`, if there is one. It's outlined while it's `selected`, and its text box
+ * wraps its text and grows a line at a time up to eight, then scrolls. Typing or pasting calls
+ * `onType` with the text, focusing it `onSelect`, and what focuses it goes to `onBox`, and `null`
+ * once it's gone. Its keys are the app's bindings, so `enter` sends rather than typing a newline.
  */
 export function Prompt({
-  viewing = null,
-  paused = null,
-  halted = null,
+  banners,
   title,
   placeholder,
   text,
   note,
   selected,
+  seat,
   settings,
+  menu,
+  actions,
   onBox,
   onType,
   onSelect,
-  onSettings,
 }: {
-  readonly viewing?: string | null;
-  readonly paused?: string | null;
-  readonly halted?: string | null;
+  readonly banners: ReactNode;
   readonly title: string;
   readonly placeholder: string;
   readonly text: string;
   readonly note: string | null;
   readonly selected: boolean;
+  readonly seat: Seat;
   readonly settings: readonly LinePart[] | null;
+  readonly menu: OpenMenu | null;
+  readonly actions: ComposerActions;
   readonly onBox: (focus: PromptFocus | null) => void;
   readonly onType: (text: string) => void;
   readonly onSelect: () => void;
-  readonly onSettings: (picker: PickerKind) => void;
 }) {
   const boxId = useId();
   const attached = useCallback(
@@ -61,48 +83,86 @@ export function Prompt({
     [onBox],
   );
   return (
-    <section className={`prompt${selected ? " selected" : ""}`}>
-      {viewing === null ? null : <p className="viewing-line">{viewing}</p>}
-      {paused === null ? null : <p className="paused-line">{paused}</p>}
-      {halted === null ? null : <p className="halt-line">{halted}</p>}
-      <label htmlFor={boxId}>{title}</label>
-      <textarea
-        id={boxId}
-        ref={attached}
-        rows={promptRows(text)}
-        placeholder={placeholder}
-        value={text}
-        onChange={(event) => onType(event.target.value)}
-        onFocus={onSelect}
-      />
-      {note === null ? null : (
-        <p className="prompt-note" role="alert">
-          {note}
-        </p>
-      )}
-      {settings === null ? null : <SettingsLine parts={settings} onSettings={onSettings} />}
+    <section className="composer-wrap">
+      {banners}
+      <div className={`composer${selected ? " selected" : ""}`}>
+        <textarea
+          id={boxId}
+          ref={attached}
+          rows={promptRows(text)}
+          placeholder={placeholder}
+          value={text}
+          onChange={(event) => onType(event.target.value)}
+          onFocus={onSelect}
+        />
+        <div className="composer-row">
+          <button
+            type="button"
+            className="chip recipient"
+            title={wordKeyedTitle("Next conversation", "alt+t")}
+            onClick={actions.onRecipient}
+          >
+            <Avatar role={seat.name} />
+            <b>{seat.label}</b>
+          </button>
+          <SettingsChips parts={settings ?? []} menu={menu} onSettings={actions.onSettings} />
+          <span className="spacer" />
+          <button
+            type="button"
+            className="send"
+            title={wordKeyedTitle("Send", "enter")}
+            aria-label="Send"
+            onClick={actions.onSend}
+          >
+            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 19V5M6 11l6-6 6 6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div className="composer-note">
+        <label htmlFor={boxId}>{title}</label>
+        {note === null ? null : (
+          <span className="prompt-note" role="alert">
+            {note}
+          </span>
+        )}
+      </div>
     </section>
   );
 }
 
-/** The settings line, its `parts` between dots, a click on each calling `onSettings` with its picker. */
-function SettingsLine({
+/**
+ * The settings chips, one per part of `parts`, each titled with its key, a click calling
+ * `onSettings` with its picker; the `menu` open shows anchored at its chip, or at the row's end
+ * when no chip shows its setting.
+ */
+function SettingsChips({
   parts,
+  menu,
   onSettings,
 }: {
   readonly parts: readonly LinePart[];
+  readonly menu: OpenMenu | null;
   readonly onSettings: (picker: PickerKind) => void;
 }) {
+  const anchored = parts.some((part) => part.picker === menu?.picker);
   return (
-    <p className="settings-line">
-      {parts.map((part, index) => (
-        <Fragment key={part.picker}>
-          {index === 0 ? null : " · "}
-          <button type="button" className="settings-part" onClick={() => onSettings(part.picker)}>
-            {part.text}
+    <>
+      {parts.map((part) => (
+        <span key={part.picker} className="chip-anchor">
+          <button
+            type="button"
+            className="chip"
+            title={wordKeyedTitle(PICKER_NAMES[part.picker], PICKER_KEYS_BY_KIND[part.picker])}
+            onClick={() => onSettings(part.picker)}
+          >
+            {part.label} <b>{part.value}</b>
           </button>
-        </Fragment>
+          {menu?.picker === part.picker ? menu.node : null}
+        </span>
       ))}
-    </p>
+      {menu === null || anchored ? null : <span className="chip-anchor">{menu.node}</span>}
+    </>
   );
 }

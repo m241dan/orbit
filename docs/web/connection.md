@@ -28,9 +28,8 @@ with its label, its path and a `read-only` mark if another orbit owns its reposi
 The app counts as connected only once the control plane speaks: on the first frame it receives
 on a connection, such as the `Welcome`, not when the relay's WebSocket opens, since the relay
 accepts the browser's socket before it reaches the control plane. Commands sent once the socket
-is open, `Hello` first, wait at the relay until the control plane is reached. The status line by
-the prompt area says `Connected to <url>` while the link is up, `<url>` being the control
-plane's, not the relay's, and the nav's pill says `connected` (see
+is open, `Hello` first, wait at the relay until the control plane is reached. While the link is
+up, the nav's pill says `connected` (see
 [The web app's shell](shell.md#the-nav)): `connecting…` before then, `reconnecting…` while the
 link is retried, and `disconnected` once it won't be.
 
@@ -43,11 +42,13 @@ the waits over. Each new connection asks `/ws?linked=1` once the control plane h
 an earlier one, so the relay judges it as one that connected before. It sends `Hello` again with `since` the last `seq` received, then the last
 `Attach` again until a `Snapshot` answers it or it's refused, and after that one for the
 workspace and session the last `Snapshot` showed, then the last `Watch`, unless it watched
-nothing. Meanwhile `Reconnecting to <url>…` shows by the prompt area. While no socket is open,
+nothing. Meanwhile an amber banner, a `status`, says `Reconnecting to <url>…`, `<url>` being the control
+plane's, not the relay's: over the composer while a session is viewed, else at the foot of the
+centre column (see [The banners](prompt.md#the-banners)). While no socket is open,
 any other command is refused with "Not connected". Once a retry's socket opens, an `Attach`
 goes out on it to wait at the relay, sent again if the relay closes it, such as with `4502`, but
 any other command is still refused with "Not connected" until the control plane speaks and
-`Reconnecting to <url>…` gives way to `Connected to <url>`, as the relay closing the socket would
+the banner goes and the pill says `connected`, as the relay closing the socket would
 lose it with nothing reported. Only on the first connection, before the link was ever reported,
 do commands go out on an open socket before the control plane speaks. The relay's `4502`, a control plane it can't reach, is retried the
 same way, and as the control plane never spoke, the link stays reconnecting from when it first

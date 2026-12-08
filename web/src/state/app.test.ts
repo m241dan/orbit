@@ -10,6 +10,7 @@ import {
   type AppEvent,
   type AppState,
   canOpenReports,
+  findBanners,
   findLostSince,
   findViewingMark,
   INITIAL_STATE,
@@ -201,6 +202,15 @@ const ON_W2 = [
 test("the viewing mark is none on no workspace, or viewing the active session", () => {
   expect(findViewingMark(INITIAL_STATE)).toBeNull();
   expect(findViewingMark(after(...ON_W2))).toBeNull();
+});
+
+test("the banners over the composer show the link only while it's retried", () => {
+  const reconnecting: LinkState = { kind: "reconnecting", url: URL, since: 0 };
+
+  expect(findBanners({ ...INITIAL_STATE, link: CONNECTED })).toEqual([]);
+  expect(findBanners({ ...INITIAL_STATE, link: reconnecting })).toEqual([
+    { kind: "link", text: `Reconnecting to ${URL}…` },
+  ]);
 });
 
 test("the first catalog opens the picker, the first row highlighted", () => {

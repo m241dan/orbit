@@ -49,19 +49,17 @@ import {
   type AppState,
   canOpenReports,
   type DetailPane,
+  findBanners,
   findCorner,
   findFollowedTask,
   findHaltExplanation,
-  findHaltStatus,
   findHeld,
   findLostSince,
-  findPaused,
   findPromptSeat,
   findSettingsLine,
   findSettingsMenu,
   findSpending,
   findViewedRunning,
-  findViewingMark,
   INITIAL_STATE,
   isConversationalShown,
   isSeatBusy,
@@ -91,6 +89,7 @@ import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { isFiring, listManualTriggers } from "../state/triggers";
 import { type AgentsActions, AgentsPane } from "../ui/AgentsPane";
 import { ApprovalModal } from "../ui/ApprovalModal";
+import { Banners } from "../ui/Banners";
 import { BatchStartDialog } from "../ui/BatchStartDialog";
 import { BatchView } from "../ui/BatchView";
 import { Conversation } from "../ui/Conversation";
@@ -105,12 +104,11 @@ import type { NavListActions } from "../ui/NavLists";
 import { NavSidebar } from "../ui/NavSidebar";
 import { PanelHead } from "../ui/PanelHead";
 import { UsagePanel, VerificationPanel } from "../ui/Panels";
-import { Prompt } from "../ui/Prompt";
+import { type OpenMenu, Prompt } from "../ui/Prompt";
 import { ReportsList, ReportView } from "../ui/ReportsModal";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { SettingsPicker } from "../ui/SettingsPicker";
 import { SpendingModal } from "../ui/SpendingModal";
-import { StatusLine } from "../ui/StatusLine";
 import { TaskEditor } from "../ui/TaskEditor";
 import { TaskList, type TaskListActions } from "../ui/TaskList";
 import { Toasts } from "../ui/Toasts";
@@ -356,7 +354,6 @@ function Live({
         />
       )}
       <Spending state={state} spending={controllers.spending} />
-      <Settings state={state} settings={controllers.settings} />
       <Reports state={state} reports={controllers.reports} />
       {state.confirm === null ? null : (
         <Modal
@@ -394,7 +391,7 @@ interface NavWiring {
 /**
  * The page's columns in `state`: the nav, wired by `nav`, its Reports opening through
  * `controllers`, and a drawer on a narrow window until an item is picked; the window in the
- * centre, with the status line and the footer listing `keys` under it; and the sidebar on the
+ * centre, with the footer listing `keys` under it; and the sidebar on the
  * right while a session's workspace is open and `ctrl+b` leaves it shown, each working through
  * `controllers`, `clock` timing what runs and `dispatch` told what the user does.
  */
@@ -461,7 +458,6 @@ function Shell({
     >
       <div className="desk">
         <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
-        <StatusLine link={state.link} />
         <KeyFooter keys={keys} />
       </div>
     </Frame>
@@ -837,25 +833,47 @@ function Spending({
   );
 }
 
-/** The settings picker open in `state`, if one is, highlighted, picked and closed by `settings`. */
-function Settings({
-  state,
-  settings,
-}: {
-  readonly state: AppState;
-  readonly settings: SettingsControl;
-}) {
+/**
+ * The settings picker open in `state`, if one is, as a menu for its chip in the composer,
+ * highlighted and picked by `settings`.
+ */
+function findOpenMenu(state: AppState, settings: SettingsControl): OpenMenu | null {
   const shown = findSettingsMenu(state);
   if (shown === null) {
     return null;
   }
+  return {
+    picker: shown.picker,
+    node: (
+      <SettingsPicker
+        key={shown.menu.title}
+        menu={shown.menu}
+        highlighted={shown.highlighted}
+        onPick={(index) => settings.pick(state, index)}
+        onHighlight={settings.highlight}
+      />
+    ),
+  };
+}
+
+/**
+ * The banners over the composer in `state`, the storage halt's trying again through `halt` and
+ * the read-only view's making the session active through `prompt`.
+ */
+function BannerBox({
+  state,
+  halt,
+  prompt,
+}: {
+  readonly state: AppState;
+  readonly halt: HaltControl;
+  readonly prompt: PromptControl;
+}) {
   return (
-    <SettingsPicker
-      key={shown.menu.title}
-      menu={shown.menu}
-      highlighted={shown.highlighted}
-      onPick={(index) => settings.pick(state, index)}
-      onHighlight={settings.highlight}
+    <Banners
+      banners={findBanners(state)}
+      onRetry={halt.retry}
+      onActivate={() => prompt.submit(state)}
     />
   );
 }
@@ -1068,8 +1086,9 @@ function listedRow(row: PickerRow): SessionRow {
 
 /**
  * The window the centre shows in `state`: `Connecting…` until the control plane welcomes the app,
- * then the workspaces served until it's on one, then the conversation of the session it views,
- * as `ConversationBox` shows it, and the prompt under it, each working through `controllers`.
+ * then the workspaces served until it's on one, each over the banners, then the conversation of
+ * the session it views, as `ConversationBox` shows it, and the composer under it, with the
+ * banners over it, each working through `controllers`.
  */
 function Window({
   state,
@@ -1082,14 +1101,25 @@ function Window({
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
+  const { browsing, prompt, halt } = controllers;
+  const banners = <BannerBox state={state} halt={halt} prompt={prompt} />;
   if (state.serverVersion === null) {
-    return <p className="status-text">Connecting…</p>;
+    return (
+      <>
+        <p className="status-text">Connecting…</p>
+        <div className="banners">{banners}</div>
+      </>
+    );
   }
   const { place, workspaces } = state;
   if (place.workspace === null) {
-    return <WorkspaceList workspaces={workspaces} />;
+    return (
+      <>
+        <WorkspaceList workspaces={workspaces} />
+        <div className="banners">{banners}</div>
+      </>
+    );
   }
-  const { browsing, prompt, settings } = controllers;
   const readOnly = isViewedReadOnly(state);
   return (
     <>
@@ -1100,7 +1130,7 @@ function Window({
         browsing={browsing}
         dispatch={dispatch}
       />
-      <PromptBox state={state} prompt={prompt} settings={settings} />
+      <PromptBox state={state} banners={banners} controllers={controllers} dispatch={dispatch} />
     </>
   );
 }
@@ -1309,36 +1339,43 @@ function ConversationBox({
 }
 
 /**
- * The prompt in `state`, talking to the shown tab's conversational role, or the planner, typed in
- * and sent through `prompt`, with that role's settings line under it, whose parts open their
- * pickers through `settings`; its placeholder names that role, and the lines above it say what
- * the active session is doing and whether storage halted the session.
+ * The composer in `state`, under `banners`, talking to the shown tab's conversational role, or
+ * the planner, typed in and sent through the `controllers`' prompt, with that role's settings
+ * chips, which open their pickers through its settings; its placeholder names that role, and its
+ * recipient chip talks to the next one, as `alt+t` does, told to `dispatch`.
  */
 function PromptBox({
   state,
-  prompt,
-  settings,
+  banners,
+  controllers,
+  dispatch,
 }: {
   readonly state: AppState;
-  readonly prompt: PromptControl;
-  readonly settings: SettingsControl;
+  readonly banners: ReactNode;
+  readonly controllers: Controllers;
+  readonly dispatch: Dispatch;
 }) {
+  const { prompt, settings } = controllers;
   const seat = findPromptSeat(state);
   return (
     <Prompt
-      viewing={findViewingMark(state)}
-      paused={findPaused(state)}
-      halted={findHaltStatus(state)}
+      banners={banners}
       title={promptTitle(seat.name, isSeatBusy(state, seat), isWorkspaceReadOnly(state))}
       placeholder={promptPlaceholder(seat.label)}
       text={state.prompt.text}
       note={state.prompt.note}
       selected={state.selected === "prompt"}
+      seat={seat}
       settings={findSettingsLine(state)}
+      menu={findOpenMenu(state, settings)}
+      actions={{
+        onRecipient: () => dispatch({ kind: "conversationsCycled" }),
+        onSettings: settings.open,
+        onSend: () => prompt.submit(state),
+      }}
       onBox={prompt.attach}
       onType={prompt.type}
       onSelect={prompt.select}
-      onSettings={settings.open}
     />
   );
 }

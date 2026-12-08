@@ -155,7 +155,7 @@ function selected(): string[] {
   const windows: [string, Element | null][] = [
     ["conversation", screen.getByRole("region", { name: /^Conversation/ })],
     ["detail", screen.queryByRole("region", { name: /^Detail/ })],
-    ["prompt", box().closest("section")],
+    ["prompt", box().closest(".composer")],
     ["steps", screen.queryByRole("region", { name: "Verification steps" })],
     ["tasks", screen.queryByRole("region", { name: /^Task list/ })],
   ];
@@ -178,6 +178,30 @@ test("enter on the planner's tab sends the prompt to the planner", () => {
 
   expect(messages(socket)).toEqual([["planner", "hello"]]);
   expect(title()).toBe("Prompt · planner · busy");
+});
+
+test("the send button sends the typed prompt as enter does", () => {
+  const socket = viewing();
+  type("hello");
+
+  const button = screen.getByRole("button", { name: "Send" });
+  fireEvent.click(button);
+
+  expect(button.title).toBe("Send (enter)");
+  expect(messages(socket)).toEqual([["planner", "hello"]]);
+});
+
+test("the recipient chip shows the seat's role, and a click talks to the next, as alt+t does", () => {
+  viewing();
+  showTab("planner");
+  const recipient = () => document.querySelector(".chip.recipient") as HTMLElement;
+  expect(recipient().textContent).toBe("planner");
+  expect(recipient().title).toBe("Next conversation (alt+t)");
+
+  fireEvent.click(recipient());
+
+  expect(recipient().textContent).toBe("architect");
+  expect(title()).toBe("Prompt · architect");
 });
 
 test("the prompt clears once its message is accepted", () => {
@@ -493,9 +517,9 @@ test("while viewing a session read-only with no session active, enter sends noth
   expect(messages(socket)).toEqual([]);
 });
 
-test("viewing a session read-only, the line by the prompt says the active one waits for a coder", () => {
+test("viewing a session read-only, the banner says the active one waits for a coder", () => {
   const socket = viewing();
-  expect(document.querySelector(".viewing-line")).toBeNull();
+  expect(document.querySelector(".banner.viewing .banner-text")).toBeNull();
   const waiting = {
     id: "s0",
     name: "main",
@@ -511,7 +535,7 @@ test("viewing a session read-only, the line by the prompt says the active one wa
 
   receive(socket, served, null);
 
-  expect(document.querySelector(".viewing-line")?.textContent).toBe(
+  expect(document.querySelector(".banner.viewing .banner-text")?.textContent).toBe(
     "viewing today; main is waiting for a coder: 2nd in line (enter to switch when it's idle)",
   );
 });

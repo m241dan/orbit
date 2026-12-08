@@ -1,4 +1,4 @@
-/** How the link shows: the status line and its modals. */
+/** How the link shows: the banner over the composer, the pill and its modals. */
 
 import type { LinkState } from "../link/state";
 import {
@@ -18,12 +18,12 @@ import {
 const URL = "wss://cp/";
 
 test.each<[LinkState | null, string | null]>([
-  [{ kind: "connected", url: URL }, "Connected to wss://cp/"],
+  [{ kind: "connected", url: URL }, null],
   [{ kind: "reconnecting", url: URL, since: 0 }, "Reconnecting to wss://cp/…"],
   [{ kind: "stopped", url: URL }, "Reconnecting to wss://cp/…"],
   [{ kind: "ended", url: URL, reason: "x" }, null],
   [null, null],
-])("the link in %j shows the status %j", (link, status) => {
+])("the link in %j shows the banner %j", (link, status) => {
   expect(describeLink(link)).toBe(status);
 });
 

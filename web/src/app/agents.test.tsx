@@ -199,7 +199,7 @@ test("h, j, k and l reach the pane in the TUI's order, past the verification ste
   expect(document.querySelector(".task-list.selected")).not.toBeNull();
   press("j", "j", "h");
   expect(pane().className).toBe("card agents");
-  expect(document.querySelector(".prompt.selected")).not.toBeNull();
+  expect(document.querySelector(".composer.selected")).not.toBeNull();
 });
 
 test("l from the prompt selects the verification steps, whose h goes back to it", () => {
@@ -207,12 +207,12 @@ test("l from the prompt selects the verification steps, whose h goes back to it"
 
   press("i", "Escape", "l");
   expect(findSteps().className).toBe("card verification selected");
-  expect(document.querySelector(".prompt.selected")).toBeNull();
+  expect(document.querySelector(".composer.selected")).toBeNull();
   expect(footer()).not.toContain("enter Activate");
   press("Enter", "Escape");
   expect(findSteps().className).toBe("card verification selected");
   press("h");
-  expect(document.querySelector(".prompt.selected")).not.toBeNull();
+  expect(document.querySelector(".composer.selected")).not.toBeNull();
 });
 
 test("clicking the verification steps selects them, and ctrl+b skips and leaves them", () => {
@@ -224,7 +224,7 @@ test("clicking the verification steps selects them, and ctrl+b skips and leaves 
   expect(screen.queryByRole("region", { name: "Verification steps" })).toBeNull();
   expect(document.querySelector(".conversation.selected")).not.toBeNull();
   press("j", "l");
-  expect(document.querySelector(".prompt.selected")).not.toBeNull();
+  expect(document.querySelector(".composer.selected")).not.toBeNull();
   hideOrShowSidebar();
   press("l");
   expect(findSteps().className).toBe("card verification selected");

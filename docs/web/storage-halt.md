@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Storage halts in the web app
-description: The web app's modal and red status line by the prompt while the session viewed is halted because a write to the store failed; enter or Try again sends ResumeStorage, j/k and the arrows scroll the explanation, esc or Close closes the modal, and the halt lifting clears both.
+description: The web app's modal and red banner over the composer while the session viewed is halted because a write to the store failed; enter or either Try again button sends ResumeStorage, j/k and the arrows scroll the explanation, esc or Close closes the modal, and the halt lifting clears both.
 covers:
   - web/src/view/storage.ts
   - web/src/state/halt.ts
@@ -20,20 +20,21 @@ The session halts, here, when the session viewed sends the halting `ErrorOccurre
 and on joining a session whose Snapshot's `storage_halt` holds an explanation (see
 [The handshake](../protocol/handshake.md)). Each opens a modal titled `Session stopped: storage
 failed`, outlined in red, showing the whole explanation, or shows the new explanation in it if
-it's open, and sets a red line above the prompt naming the write that failed as the
+it's open, and shows a red banner over the composer (see [The banners](prompt.md#the-banners))
+naming the write that failed as the
 explanation's first line names it: `Session stopped: event log failed; see the transcript`, or
 `session record failed`, or `review count failed`, else `storage failed` (`haltStatus`). The
 `ErrorOccurred` also shows in the conversation, as any error does.
 
-- **enter**, or the modal's **Try again** button, sends `ResumeStorage` (see
-  [Resuming storage](../protocol/resuming-storage.md)). The modal stays open; a refusal coded
-  `storage_failed` shows its explanation, made afresh for the failure now, in the modal and the
-  status line. Only the latest try counts.
+- **enter**, or the **Try again** button on the modal or the banner, sends `ResumeStorage` (see
+  [Resuming storage](../protocol/resuming-storage.md)). The modal stays as it was; a refusal
+  coded `storage_failed` shows its explanation, made afresh for the failure now, in the modal and
+  the banner. Only the latest try counts.
 - **j**/**k**, or the arrows, scroll a long explanation.
-- **esc**, or the modal's **Close** button, closes the modal, leaving the status line. A later
+- **esc**, or the modal's **Close** button, closes the modal, leaving the banner. A later
   command refused for the halt opens it again.
 
-The halt lifts, clearing both the modal and the status line, once the latest `ResumeStorage` is
+The halt lifts, clearing both the modal and the banner, once the latest `ResumeStorage` is
 accepted, or a Snapshot of the session comes with `storage_halt` null. While the modal shows, only
 its keys are bound, over any other modal but those about the link (see
 [The web app's keys](keys.md)). Whether the session is halted, and whether the modal is open, is

@@ -59,7 +59,7 @@ test("opening sends Hello first, and Welcome then Catalog lists the workspaces",
   expect(within(screen.getByRole("main")).getByText("mine")).toBeTruthy();
   expect(screen.getByText("/src/theirs")).toBeTruthy();
   expect(screen.getByText("read-only")).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toBe(`Connected to ${URL}`);
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 test("a lost link shows reconnecting, and after two minutes asks whether to keep trying", () => {
@@ -68,6 +68,7 @@ test("a lost link shows reconnecting, and after two minutes asks whether to keep
 
   happen(() => sockets.last.closeWith(1006));
   expect(screen.getByRole("status").textContent).toBe(`Reconnecting to ${URL}…`);
+  expect(screen.getByRole("status").className).toBe("banner link warn");
   expect(screen.queryByRole("alertdialog")).toBeNull();
   happen(() => clock.advance(120_000));
 
@@ -136,7 +137,7 @@ test("Disconnect shows the disconnected page, and Reconnect connects anew", () =
   expect(sockets.opened).toHaveLength(count + 1);
   expect(sockets.last.url).toBe("ws://localhost/ws");
   expect(sockets.last.commands()[0]?.payload.type).toBe("hello");
-  expect(screen.getByRole("status").textContent).toBe(`Connected to ${URL}`);
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 test("a control plane going away shows the stopped modal at once, Keep trying focused", () => {
@@ -1016,7 +1017,7 @@ test("New session on a socket the relay greeted while reconnecting is refused sa
 
   expect(listSent(sockets, "new_session")).toEqual([]);
   expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toBe(`Connected to ${URL}`);
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 test("an empty name leaves it to the control plane, after resuming the active session", () => {

@@ -6,11 +6,6 @@
   color: var(--fg-muted);
 }
 
-.prompt-area {
-  margin-top: auto;
-  padding-bottom: 0.5rem;
-}
-
 .workspaces {
   list-style: none;
   padding: 0;
@@ -451,62 +446,6 @@
   }
 }
 
-/* The prompt at the bottom, outlined in the accent colour while it's selected. */
-.prompt {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border-strong);
-  border-top: none;
-  padding: 0.25rem 1rem 0.5rem;
-}
-
-.prompt.selected {
-  border-color: var(--accent);
-}
-
-.prompt label {
-  color: var(--fg-muted);
-}
-
-/* It wraps its text and grows with it up to eight lines, then scrolls. */
-.prompt textarea {
-  font: inherit;
-  color: var(--fg);
-  background: transparent;
-  border: none;
-  outline: none;
-  resize: none;
-  field-sizing: content;
-  max-height: 8lh;
-  overflow-y: auto;
-}
-
-.prompt-note {
-  margin: 0.25rem 0 0;
-  color: var(--warn);
-}
-
-/* The settings line under the prompt: each part a quiet button opening its picker. */
-.settings-line {
-  margin: 0.25rem 0 0;
-  color: var(--fg-muted);
-}
-
-.settings-part {
-  border: none;
-  background: none;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.settings-part:hover,
-.settings-part:focus-visible {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
 /* The footer's keys: each key's name, then what it does. */
 .keys {
   display: flex;
@@ -527,7 +466,7 @@
   font: inherit;
 }
 
-/* The centre's window, status line and footer, padded until they're restyled. */
+/* The centre's window and footer, padded until they're restyled. */
 .desk {
   flex: 1;
   display: flex;
@@ -822,17 +761,6 @@ aside.panel > .card + .card {
   color: var(--fg-muted);
 }
 
-/* The line by the prompt saying the run is paused, and when it starts again. */
-.viewing-line {
-  margin: 0 0 0.25rem;
-  color: var(--fg-muted);
-}
-
-.paused-line {
-  margin: 0 0 0.25rem;
-  color: var(--warn);
-}
-
 /* The modal asking about a request held for approval: each choice's key, as the TUI lists it. */
 .approval:focus {
   outline: none;
@@ -847,18 +775,13 @@ aside.panel > .card + .card {
   font: inherit;
 }
 
-/* The storage halt: its modal outlined in red, as the TUI's is, and the line by the prompt. */
+/* The storage halt: its modal outlined in red, as the TUI's is. */
 .halt {
   border-color: var(--error);
 }
 
 .halt:focus {
   outline: none;
-}
-
-.halt-line {
-  margin: 0 0 0.25rem;
-  color: var(--error);
 }
 
 /* The explorer over the workspace picker: wide enough for a path, its listing scrolling. */

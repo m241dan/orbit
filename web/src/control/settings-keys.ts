@@ -5,7 +5,7 @@
 
 import type { AppEvent, AppState } from "../state/app";
 import { decideSettingsPick } from "../state/settings";
-import type { PickerKind } from "../view/settings";
+import { PICKER_KEYS_BY_KIND, type PickerKind } from "../view/settings";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
@@ -27,10 +27,10 @@ export interface PickerKey {
  * moves to the line's end, so they open nothing there.
  */
 export const PICKER_KEYS: readonly PickerKey[] = [
-  { picker: "model", key: "ctrl+o", description: "Model", whileTyping: true },
-  { picker: "level", key: "ctrl+l", description: "Tools", whileTyping: true },
-  { picker: "effort", key: "ctrl+y", description: "Effort", whileTyping: false },
-  { picker: "depth", key: "ctrl+e", description: "Depth", whileTyping: false },
+  { picker: "model", key: PICKER_KEYS_BY_KIND.model, description: "Model", whileTyping: true },
+  { picker: "level", key: PICKER_KEYS_BY_KIND.level, description: "Tools", whileTyping: true },
+  { picker: "effort", key: PICKER_KEYS_BY_KIND.effort, description: "Effort", whileTyping: false },
+  { picker: "depth", key: PICKER_KEYS_BY_KIND.depth, description: "Depth", whileTyping: false },
 ];
 
 /** What the pickers reach: the desk to send through, and the app's state to tell. */

@@ -95,7 +95,8 @@ says nothing while nothing was spent.
 ## Pauses and waits
 
 While the run of the session viewed waits to start again by itself, after a usage limit or an
-outage, a line above the prompt says so, with the runtime it's paused on and when it starts again in
+outage, an amber banner over the composer says so (see
+[The banners](prompt.md#the-banners)), with the runtime it's paused on and when it starts again in
 local time: `run paused: usage limit on claude; starts again at 18:01`, `run paused: claude's API
 isn't answering; trying again at 14:20`, or `run paused; starts again at 14:20` for a reason the app
 doesn't know (see [Pauses](../tasks/pauses.md)). It follows the session's `paused_until`,

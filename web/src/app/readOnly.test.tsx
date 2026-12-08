@@ -1,6 +1,6 @@
 /** The app's read-only views and orbits: making the session viewed active, and taking over. */
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { App } from "./App";
@@ -129,6 +129,15 @@ test("viewing old read-only, enter on the prompt asks to make it the active sess
   expect(findModal()?.textContent).toContain(
     "old is a read-only view; new is the active session, which runs work.",
   );
+});
+
+test("viewing old read-only, the banner's Make active opens the offer enter opens", () => {
+  viewing();
+
+  const banner = document.querySelector(".banner.viewing") as HTMLElement;
+  fireEvent.click(within(banner).getByRole("button", { name: "Make active" }));
+
+  expect(findModal()?.textContent).toContain("Not the active session");
 });
 
 test("making it the active session sends ActivateSession for old", () => {

@@ -1,6 +1,6 @@
-/** A session halted because storage failed, in the app: its modal and status line, retried and lifted. */
+/** A session halted because storage failed, in the app: its modal and banner, retried and lifted. */
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { HALT_TITLE } from "../view/storage";
@@ -71,9 +71,9 @@ function findModal(): HTMLElement | null {
   return screen.queryByRole("alertdialog", { name: HALT_TITLE });
 }
 
-/** The status line by the prompt saying the session halted, if it shows. */
+/** The words of the red banner over the composer saying the session halted, if it shows. */
 function findStatus(): HTMLElement | null {
-  return document.querySelector(".halt-line");
+  return document.querySelector(".banner.halt .banner-text");
 }
 
 /** The ids of the `ResumeStorage`s the app sent on `socket`, in order. */
@@ -84,7 +84,7 @@ function listRetries(socket: Socket): string[] {
     .map((envelope) => envelope.command_id);
 }
 
-test("a halting error opens the modal on its explanation and sets the status line", () => {
+test("a halting error opens the modal on its explanation and shows the red banner", () => {
   const socket = viewing();
   halt(socket);
 
@@ -126,7 +126,7 @@ test("enter sends ResumeStorage, and a refusal for the halt keeps the modal with
   );
 });
 
-test("esc closes the modal and the status line stays", () => {
+test("esc closes the modal and the banner stays", () => {
   const socket = viewing();
   halt(socket);
   press("Escape");
@@ -158,12 +158,38 @@ test("a Snapshot with a storage halt opens the modal on joining", () => {
 test("the Try again button sends ResumeStorage, and its acceptance lifts the halt", () => {
   const socket = viewing();
   halt(socket);
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  fireEvent.click(within(findModal() as HTMLElement).getByRole("button", { name: "Try again" }));
 
   const [retry = ""] = listRetries(socket);
   receive(socket, { type: "command_accepted", command_id: retry }, null);
   expect(findModal()).toBeNull();
   expect(findStatus()).toBeNull();
+});
+
+test("the banner's Try again sends ResumeStorage, with the modal closed, lifting the halt", () => {
+  const socket = viewing();
+  halt(socket);
+  press("Escape");
+  const banner = document.querySelector(".banner.halt") as HTMLElement;
+  expect(banner.classList.contains("error")).toBe(true);
+
+  fireEvent.click(within(banner).getByRole("button", { name: "Try again" }));
+
+  const [retry = ""] = listRetries(socket);
+  expect(retry).not.toBe("");
+  receive(socket, { type: "command_accepted", command_id: retry }, null);
+  expect(findStatus()).toBeNull();
+});
+
+test("with the link down too, the link's banner shows over the halt's", () => {
+  const socket = viewing();
+  halt(socket);
+  press("Escape");
+
+  act(() => socket().closeWith(1006));
+
+  const banners = [...document.querySelectorAll(".banner")].map((banner) => banner.className);
+  expect(banners).toEqual(["banner link warn", "banner halt error"]);
 });
 
 test("a Snapshot without a storage halt lifts it", () => {

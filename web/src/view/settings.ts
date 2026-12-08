@@ -1,6 +1,6 @@
 /**
- * The settings line under the prompt and the settings pickers' rules, ported from
- * `orbit.tui.view.settings`: what the line says of the role the prompt talks to and the planner's
+ * The settings chips in the composer and the settings pickers' rules, ported from
+ * `orbit.tui.view.settings`: what the chips say of the role the prompt talks to and the planner's
  * depth, what each picker offers and which option it opens on, and the settings or depth each
  * option picks.
  */
@@ -86,11 +86,31 @@ export function readDepth(
 /** A settings picker: the model's, the workspace level's, the effort's or the planner's depth's. */
 export type PickerKind = "model" | "level" | "effort" | "depth";
 
-/** A part of the settings line, saying `text`, which a click opens the picker `picker` from. */
+/**
+ * A chip of the settings line, its setting's `label` with the `value` in force, which a click
+ * opens the picker `picker` from.
+ */
 export interface LinePart {
   readonly picker: PickerKind;
-  readonly text: string;
+  readonly label: string;
+  readonly value: string;
 }
+
+/** What each picker sets, as its chip's title names it, before its key. */
+export const PICKER_NAMES: Readonly<Record<PickerKind, string>> = {
+  model: MODEL_TITLE,
+  level: "New tasks' tools",
+  effort: EFFORT_TITLE,
+  depth: DEPTH_TITLE,
+};
+
+/** The key opening each picker, as the TUI binds it. */
+export const PICKER_KEYS_BY_KIND: Readonly<Record<PickerKind, string>> = {
+  model: "ctrl+o",
+  level: "ctrl+l",
+  effort: "ctrl+y",
+  depth: "ctrl+e",
+};
 
 /**
  * How the workspace level and web access of `settings` show: the level, followed by ` + web`
@@ -101,25 +121,21 @@ export function labelTools(settings: TaskSettings): string {
 }
 
 /**
- * The settings line under the prompt, of the conversational `role` with `settings`: its model,
+ * The settings line's chips in the composer, of a conversational role with `settings`: its model,
  * its effort only when it has one, the planner's `depth` in effect, if given, and new tasks'
- * tools, as `planner's model: default · effort: high · depth: behaviour · new tasks' tools: read
- * + web` says them.
+ * tools, as `model default`, `effort high`, `depth behaviour` and `new tasks read + web` say them.
  */
-export function describeSettings(
-  role: string,
-  settings: Settings,
-  depth: PlannerDepth | null,
-): LinePart[] {
+export function describeSettings(settings: Settings, depth: PlannerDepth | null): LinePart[] {
   const read = readSettings(settings);
   const effort: LinePart[] =
-    read.effort === null ? [] : [{ picker: "effort", text: `effort: ${read.effort}` }];
-  const shown: LinePart[] = depth === null ? [] : [{ picker: "depth", text: `depth: ${depth}` }];
+    read.effort === null ? [] : [{ picker: "effort", label: "effort", value: read.effort }];
+  const shown: LinePart[] =
+    depth === null ? [] : [{ picker: "depth", label: "depth", value: depth }];
   return [
-    { picker: "model", text: `${role}'s model: ${read.model ?? DEFAULT_MODEL_LABEL}` },
+    { picker: "model", label: "model", value: read.model ?? DEFAULT_MODEL_LABEL },
     ...effort,
     ...shown,
-    { picker: "level", text: `new tasks' tools: ${labelTools(read)}` },
+    { picker: "level", label: "new tasks", value: labelTools(read) },
   ];
 }
 

@@ -32,6 +32,7 @@ import {
   queueHeld,
   tellDecided,
 } from "../view/approvals";
+import { type Banner, listBanners } from "../view/banners";
 import {
   dropBatch,
   findBatch,
@@ -213,7 +214,7 @@ import {
   readHalt,
   type StorageHalt,
 } from "./halt";
-import { findLinkNotice } from "./link";
+import { describeLink, findLinkNotice } from "./link";
 import {
   isAwaiting,
   losePlace,
@@ -1068,6 +1069,19 @@ export function findHaltStatus(state: AppState): string | null {
   return state.halt.kind === "halted" ? haltStatus(state.halt.explanation) : null;
 }
 
+/**
+ * The banners over the composer in `state`, in their order: the link while it's retried, the
+ * storage halt, the read-only view and the usage pause, each while it applies.
+ */
+export function findBanners(state: AppState): Banner[] {
+  return listBanners({
+    link: describeLink(state.link),
+    halt: findHaltStatus(state),
+    viewing: findViewingMark(state),
+    paused: findPaused(state),
+  });
+}
+
 /** The explanation the storage halt's modal shows in `state`, while it's open; else none. */
 export function findHaltExplanation(state: AppState): string | null {
   return findHaltModal(state.halt);
@@ -1325,7 +1339,7 @@ export function promptSubmission(state: AppState): Submission {
 }
 
 /**
- * The settings line under the prompt in `state`: the settings of the role it talks to, with the
+ * The settings chips in the composer in `state`: the settings of the role it talks to, with the
  * planner's depth in effect when that's the planner; none before any settings were reported.
  */
 export function findSettingsLine(state: AppState): LinePart[] | null {
@@ -1334,18 +1348,23 @@ export function findSettingsLine(state: AppState): LinePart[] | null {
   if (settings === null) {
     return null;
   }
-  return describeSettings(role, settings, role === PLANNER ? state.depth.inEffect : null);
+  return describeSettings(settings, role === PLANNER ? state.depth.inEffect : null);
 }
 
-/** The settings picker open in `state`, its menu and the option highlighted; none while closed. */
-export function findSettingsMenu(
-  state: AppState,
-): { readonly menu: Menu; readonly highlighted: number } | null {
+/**
+ * The settings picker open in `state`: which it is, its menu and the option highlighted; none
+ * while closed.
+ */
+export function findSettingsMenu(state: AppState): {
+  readonly picker: PickerKind;
+  readonly menu: Menu;
+  readonly highlighted: number;
+} | null {
   const picker = state.settingsPicker;
   if (picker.kind === "closed") {
     return null;
   }
-  return { menu: findMenu(state, picker), highlighted: picker.highlighted };
+  return { picker: picker.picker, menu: findMenu(state, picker), highlighted: picker.highlighted };
 }
 
 /** Whether another orbit owns the repository of the workspace the app is on in `state`. */

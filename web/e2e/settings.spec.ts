@@ -1,12 +1,12 @@
-/** The settings line under the prompt, and the pickers its keys and parts open. */
+/** The settings chips in the composer, and the pickers their keys and clicks open. */
 
 import { expect, type Page, test } from "@playwright/test";
 import { ControlPlane } from "./support/controlPlane";
 import { servedWith } from "./support/journey";
 
-/** The settings line under the prompt. */
-function settingsLine(page: Page) {
-  return page.locator(".settings-line");
+/** The settings chips in the composer. */
+function findSettingsChips(page: Page) {
+  return page.locator(".chip-anchor > .chip");
 }
 
 /** The page on `auth rework`, its planner on `fable` reading, the model choices offered. */
@@ -33,7 +33,7 @@ async function viewSettings(page: Page): Promise<ControlPlane> {
   return plane;
 }
 
-test("the user picks a model, tools, effort and depth by key, and the line follows", {
+test("the user picks a model, tools, effort and depth by key, and the chips follow", {
   tag: [
     "@key:enter",
     "@key:ctrl+o",
@@ -45,10 +45,8 @@ test("the user picks a model, tools, effort and depth by key, and the line follo
   ],
 }, async ({ page }) => {
   const plane = await viewSettings(page);
-  const line = settingsLine(page);
-  await expect(line).toHaveText(
-    "planner's model: fable · depth: behaviour · new tasks' tools: read + web",
-  );
+  const line = findSettingsChips(page);
+  await expect(line).toHaveText(["model fable", "depth behaviour", "new tasks read + web"]);
 
   await page.keyboard.press("Control+o");
   const models = page.getByRole("dialog", { name: "Model" });
@@ -66,18 +64,14 @@ test("the user picks a model, tools, effort and depth by key, and the line follo
     settings: { model: "sonnet", workspace_level: "read", web: true, effort: null },
   });
   await expect(models).toBeHidden();
-  await expect(line).toHaveText(
-    "planner's model: sonnet · depth: behaviour · new tasks' tools: read + web",
-  );
+  await expect(line).toHaveText(["model sonnet", "depth behaviour", "new tasks read + web"]);
 
   await page.keyboard.press("Control+l");
   await page.getByRole("dialog", { name: "Tool access" }).waitFor();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await plane.next("update_settings", 1);
-  await expect(line).toHaveText(
-    "planner's model: sonnet · depth: behaviour · new tasks' tools: write + web",
-  );
+  await expect(line).toHaveText(["model sonnet", "depth behaviour", "new tasks write + web"]);
 
   await page.keyboard.press("Control+y");
   await page.getByRole("dialog", { name: "Effort" }).waitFor();
@@ -86,9 +80,12 @@ test("the user picks a model, tools, effort and depth by key, and the line follo
   }
   await page.keyboard.press("Enter");
   await plane.next("update_settings", 2);
-  await expect(line).toHaveText(
-    "planner's model: sonnet · effort: high · depth: behaviour · new tasks' tools: write + web",
-  );
+  await expect(line).toHaveText([
+    "model sonnet",
+    "effort high",
+    "depth behaviour",
+    "new tasks write + web",
+  ]);
 
   await page.keyboard.press("Control+e");
   const depths = page.getByRole("dialog", { name: "Depth" });
@@ -103,30 +100,31 @@ test("the user picks a model, tools, effort and depth by key, and the line follo
   await page.keyboard.press("Enter");
   const depth = await plane.next("set_planner_depth");
   expect(depth.payload).toEqual({ type: "set_planner_depth", depth: "technical" });
-  await expect(line).toHaveText(
-    "planner's model: sonnet · effort: high · depth: technical · new tasks' tools: write + web",
-  );
+  await expect(line).toHaveText([
+    "model sonnet",
+    "effort high",
+    "depth technical",
+    "new tasks write + web",
+  ]);
 });
 
-test("a click on a part of the settings line opens its picker, and esc closes it", {
+test("a click on a settings chip opens its picker, and esc closes it", {
   tag: ["@key:enter", "@key:esc"],
 }, async ({ page }) => {
   const plane = await viewSettings(page);
 
-  await settingsLine(page).getByRole("button", { name: "depth: behaviour" }).click();
+  await findSettingsChips(page).filter({ hasText: "depth behaviour" }).click();
   const depths = page.getByRole("dialog", { name: "Depth" });
   await expect(depths).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(depths).toBeHidden();
 
-  await settingsLine(page)
-    .getByRole("button", { name: /^planner's model/ })
-    .click();
+  await page.getByRole("button", { name: "model fable" }).click();
   await page
     .getByRole("dialog", { name: "Model" })
     .getByRole("button", { name: /^default/ })
     .click();
-  await expect(settingsLine(page)).toContainText("planner's model: default");
+  await expect(findSettingsChips(page).first()).toHaveText("model default");
   expect(plane.sent("set_planner_depth")).toEqual([]);
 });
 

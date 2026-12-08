@@ -15,11 +15,9 @@ export interface Notice {
   readonly choices: readonly string[];
 }
 
-/** The status line by the prompt for the link in `link`, if it shows one. */
+/** What the banner over the composer says of the link in `link` while it's retried; else none. */
 export function describeLink(link: LinkState | null): string | null {
   switch (link?.kind) {
-    case "connected":
-      return `Connected to ${link.url}`;
     case "reconnecting":
     case "stopped":
       return `Reconnecting to ${link.url}…`;

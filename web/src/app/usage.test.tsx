@@ -217,9 +217,9 @@ test("the usage panel's button shows only where u works, opens the breakdown, an
   expect(screen.queryByRole("dialog", { name: SPENDING_TITLE })).toBeNull();
 });
 
-test("a paused session shows by the prompt why its run is paused and when it starts again", () => {
+test("a paused session shows in a banner over the composer why its run is paused and when it starts again", () => {
   const { socket } = viewing();
-  expect(document.querySelector(".paused-line")).toBeNull();
+  expect(document.querySelector(".banner.paused")).toBeNull();
 
   receive(
     socket,

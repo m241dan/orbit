@@ -1,21 +1,34 @@
 ---
 type: concept
 title: The web app's prompt
-description: The prompt box at the bottom of the web app, whom it talks to, its title and placeholder, how it wraps, grows and takes pasted newlines, sending with enter, the busy warning, and what happens to text that's refused or sent while disconnected.
+description: The composer at the foot of the web app's centre column, its recipient and settings chips and send button, whom it talks to, its title and placeholder, how it wraps, grows and takes pasted newlines, sending with enter, the busy warning, what happens to text that's refused or sent while disconnected, and the banners over it.
 covers:
   - web/src/control/prompt-keys.ts
   - web/src/state/prompt.ts
   - web/src/view/prompt.ts
   - web/src/ui/Prompt.tsx
+  - web/src/view/banners.ts
+  - web/src/ui/Banners.tsx
 ---
 
 # The web app's prompt
 
-The prompt box sits at the bottom of the page, under the conversation, while
-the app views a session, and works as the TUI's does (see [The prompt](../tui/prompt.md)). `i`
-selects it and focuses it to type, and `esc` stops typing; clicking it selects it too. It's a
-window of its own, outlined while it's selected (see
-[Moving between windows](keys.md#moving-between-windows)).
+The prompt is the composer, a rounded box at the foot of the centre column, under the
+conversation, while the app views a session, and works as the TUI's does (see
+[The prompt](../tui/prompt.md)). `i` selects it and focuses its text box to type, and `esc` stops
+typing; clicking the box selects it too. It's a window of its own, outlined in the accent colour
+while it's selected (see [Moving between windows](keys.md#moving-between-windows)).
+
+Under the text box, a row holds:
+
+- the recipient chip, the avatar and label of the role it talks to; a click talks to the next
+  conversational role, as `alt+t` does (see [The web app's tabs](tabs.md));
+- the settings chips, `model <b>fable</b>`, `effort`, `depth` and `new tasks`, each opening its
+  picker as a menu above it (see [The web app's settings](settings.md));
+- the send button, titled `Send (enter)`, doing what `enter` does.
+
+Under the composer, a note says its title, `Prompt · planner · busy`, which labels the text box,
+and the prompt's refusal note, if there is one.
 
 ## Whom it talks to
 
@@ -58,5 +71,20 @@ out.
 An accepted prompt shows in the conversation as your prompt, once its `MessageSent` comes (see
 [Your prompts](conversation.md#your-prompts)).
 
-Under the box, the settings line shows the settings of the role it talks to, each part opening its
-picker (see [The web app's settings](settings.md)).
+## The banners
+
+Over the composer, strips with an icon and words say what holds the session, in this order when
+several apply (`listBanners` in `web/src/view/banners.ts`, `findBanners` in
+`web/src/state/app.ts`, drawn by `web/src/ui/Banners.tsx`):
+
+1. the link while it's retried, `Reconnecting to <url>…`, in amber, as a `status` (see
+   [Connecting the web app](connection.md#reconnecting));
+2. the storage halt, in red, with a Try again button doing what `enter` on the halt's modal does
+   (see [Storage halts in the web app](storage-halt.md));
+3. the read-only view, saying what the active session is doing, with a Make active button doing
+   what `enter` on the prompt does there (see
+   [Read-only views and orbits in the web app](read-only.md));
+4. the usage pause, in amber (see [Pauses and waits](panels.md#pauses-and-waits)).
+
+Before the control plane welcomes the app, and while no workspace is open, there's no composer,
+and the banners sit at the foot of the centre column.

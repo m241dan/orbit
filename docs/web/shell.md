@@ -41,7 +41,7 @@ The nav (`<nav aria-label="Workspaces and sessions">`, `NavSidebar` in
 beside it, saying how the link stands in a word and a colour: `connected` (green),
 `connecting…` before the link reports and `reconnecting…` while it's retried (amber), and
 `disconnected` once it won't be retried (red), from `describeLinkPill` in
-`web/src/state/link.ts`. The status line by the prompt still says the control plane's URL (see
+`web/src/state/link.ts`. While the link is retried, a banner over the composer says the control plane's URL (see
 [Connecting the web app](connection.md)). Under the brand come the lists, as the redesign's
 `session.html` lays them out (decisions 7 and 8), each row doing what the same row of a picker
 does (see [the pickers](pickers.md#in-the-nav)):
@@ -81,7 +81,7 @@ to the pickers' controllers, and `NavListing` in `web/src/ui/NavLists.tsx` lays 
 
 The centre (`<main>`) holds what the window shows: `Connecting…` until the control plane
 welcomes the app, then the workspaces served until one is open, then the session's conversation
-and the prompt, with the status line and the footer of keys under them. The sidebar
+and the composer, with the banners over it, and the footer of keys under them. The sidebar
 (`<aside aria-label="Sidebar">`) holds its header, the [task list](task-list.md), the
 [panels](panels.md) and the [agents pane](agents-pane.md), and shows only while a session's
 workspace is open; while it doesn't, the columns' `data-panel` is `closed`.
