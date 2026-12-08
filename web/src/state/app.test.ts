@@ -314,6 +314,27 @@ test("a refusal with a workspace open shows in the conversation, not under the l
 
 const OPENED_W2 = [catalog("w1", "w2"), { kind: "sessionsOpened", workspace: "w2" }] as const;
 
+test("a refusal on the session picker before a workspace is open shows under its list", () => {
+  const shown = after(...OPENED_W2, { kind: "refusalShown", message: "No stream" });
+
+  expect(shown.sessions).toMatchObject({ kind: "open", workspace: "w2", note: "No stream" });
+  expect(shown.conversation.entries).toEqual([]);
+});
+
+test("a refusal while a batch session's Attach awaits its answer shows as a warning toast", () => {
+  const shown = after(
+    catalog("w1", "w2"),
+    { kind: "batchAttached", attach: ATTACH },
+    { kind: "refusalShown", message: "No stream" },
+  );
+
+  expect(shown.toasts.shown).toEqual([{ id: 1, message: "No stream", severity: "warning" }]);
+  expect(shown.place).toEqual(
+    after(catalog("w1", "w2"), { kind: "batchAttached", attach: ATTACH }).place,
+  );
+  expect(shown.conversation.entries).toEqual([]);
+});
+
 test("opening a workspace's session picker closes the workspace picker, at startup", () => {
   const state = after(...OPENED_W2);
 

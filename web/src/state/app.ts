@@ -2014,14 +2014,23 @@ function notePicker(state: AppState, note: string | null): AppState {
 }
 
 /**
- * `state` showing the refusal `message` where it can be seen: before a workspace is open, as the
- * note under the workspace list, since no conversation shows and the next Snapshot replaces it;
- * else in the conversation, as the TUI's does.
+ * `state` showing the refusal `message` where it can be seen. With a workspace open, in the
+ * conversation, as the TUI's does. Before one is open no conversation shows and the next Snapshot
+ * would replace it, so it's the note under the workspace list, or under the session picker's,
+ * whichever is open; with neither open, as while an Attach awaits its answer, a warning toast,
+ * which shows over whatever comes next and leaves the Attach be.
  */
 function placeRefusal(state: AppState, message: string): AppState {
-  return state.place.workspace === null
-    ? notePicker(state, message)
-    : { ...state, conversation: showRefusal(state.conversation, message) };
+  if (state.place.workspace !== null) {
+    return { ...state, conversation: showRefusal(state.conversation, message) };
+  }
+  if (state.picker.kind === "open") {
+    return notePicker(state, message);
+  }
+  if (state.sessions.kind === "open") {
+    return { ...state, sessions: { ...state.sessions, note: message } };
+  }
+  return { ...state, toasts: addToast(state.toasts, { message, severity: "warning" }) };
 }
 
 /** `state` with the picker, if it's open, asking `removing` over its list. */
