@@ -156,6 +156,19 @@ test("alt+n then y resets the shown tab's role", () => {
   expect(sent(socket)).toEqual([{ type: "reset_conversation", agent: "architect" }]);
 });
 
+test("the reset's confirm is a dialog opening with cancel focused, reset its primary choice", () => {
+  viewing();
+
+  hold("n", "alt");
+  const dialog = screen.getByRole("alertdialog", { name: "Reset the planner?" });
+  const cancel = within(dialog).getByRole("button", { name: "cancel" });
+
+  expect(dialog.classList.contains("dialog")).toBe(true);
+  expect(document.activeElement).toBe(cancel);
+  expect(cancel.className).toBe("btn");
+  expect(within(dialog).getByRole("button", { name: "reset" }).className).toBe("btn btn-primary");
+});
+
 test.each(["n", "Escape", "Enter"])("alt+n then %s sends nothing", (key) => {
   const socket = viewing();
 

@@ -60,5 +60,6 @@ test("a confirmation shows its keys, cancelling first", () => {
       "The coder's conversation ends, and the next prompt starts a fresh one. Draft tasks stay." +
       " (y reset · n/esc cancel)",
     choices: ["cancel", "reset"],
+    primary: "reset",
   });
 });

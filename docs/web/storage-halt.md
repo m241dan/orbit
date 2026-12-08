@@ -19,7 +19,8 @@ The session halts, here, when the session viewed sends the halting `ErrorOccurre
 `storage_failed`, when any command is refused coded `storage_failed` (see [Codes](../protocol/codes.md)),
 and on joining a session whose Snapshot's `storage_halt` holds an explanation (see
 [The handshake](../protocol/handshake.md)). Each opens a modal titled `Session stopped: storage
-failed`, outlined in red, showing the whole explanation, or shows the new explanation in it if
+failed`, a dialog outlined in red, showing the whole explanation in its body, with its hint and its
+buttons, `Try again` the primary one, at its foot, or shows the new explanation in it if
 it's open, and shows a red banner over the composer (see [The banners](prompt.md#the-banners))
 naming the write that failed as the
 explanation's first line names it: `Session stopped: event log failed; see the transcript`, or

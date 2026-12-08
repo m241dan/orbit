@@ -472,3 +472,136 @@ aside.panel > .panel-head {
   font-size: var(--text-xs);
   color: var(--fg-faint);
 }
+
+/* The scrolling dialogs' text keeps its lines, the why modal's, the usage breakdown's and the
+   storage halt's. */
+.dialog.why .why-text {
+  margin-bottom: 0;
+}
+
+/* The task editor: a picker's title as a field's label, and its segments radio buttons, each
+   radio hidden in its label, which shows it checked and focused. */
+.field > .field-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.segmented-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.segmented label {
+  position: relative;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+
+.segmented label:has(input:checked) {
+  background: var(--bg-surface);
+  color: var(--fg);
+  box-shadow: var(--shadow-sm);
+  font-weight: 550;
+}
+
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.segmented:focus-within {
+  border-color: var(--accent);
+}
+
+.check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--text-sm);
+}
+
+.check input {
+  accent-color: var(--accent);
+}
+
+/* The model select: the alias picked, its id muted beside it, over a native select it covers. */
+.model-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.model-select::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--fg-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.model-select:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.model-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.model-face .model-id {
+  margin-left: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-faint);
+}
+
+.editor-note {
+  margin: 0;
+  color: var(--error);
+}
+
+.dialog .btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The toasts, stacked in the page's corner over everything, each going on a click or with time. */
+.toasts {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: min(32rem, 90vw);
+}
+
+.toasts .toast {
+  position: static;
+  border: 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}

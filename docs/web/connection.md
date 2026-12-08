@@ -81,8 +81,9 @@ retry on its own:
   batch events, which the app acts on too, pass through unchecked (`PAYLOAD_CHECKS` in
   `web/src/link/wire.ts`). An event of a type the app doesn't know is skipped instead.
 
-Each modal's buttons work by mouse, by `enter` on the focused one, and by `esc`, which picks the
-first: `Keep trying`, or `Reconnect`.
+Each modal shows as a dialog, its title and message at its head and its buttons at its foot, the
+first focused and shown as the primary one. Its buttons work by mouse, by `enter` on the focused
+one, and by `esc`, which picks the first: `Keep trying`, or `Reconnect`.
 
 ## Differences from the TUI
 

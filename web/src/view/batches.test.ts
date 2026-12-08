@@ -10,6 +10,7 @@ import {
   findBatchedWorkspaces,
   findBatchSession,
   putBatch,
+  TOAST_LOOKS,
   wordBatch,
   wordBatchFinish,
   wordBatchParts,
@@ -191,6 +192,7 @@ test("stopping now asks how many repositories' running work it cancels", () => {
     title: "Stop the batch now",
     message: "Cancel the running work in 2 repositories? (y stop now · n/esc cancel)",
     choices: ["cancel", "stop now"],
+    primary: "stop now",
   });
   expect(confirmStopNow(batch([makeProgress("/a", "running")])).message).toContain(
     "in 1 repository?",
@@ -202,6 +204,7 @@ test("deleting asks naming the batch and saying its sessions are kept", () => {
     title: "Delete the batch",
     message: "Delete batch bug-sweep? Its sessions are kept. (y delete · n/esc cancel)",
     choices: ["cancel", "delete"],
+    primary: "delete",
   });
 });
 
@@ -214,4 +217,8 @@ test("a batch finished with none stuck or failed is news, else a warning", () =>
   });
   expect(wordBatchFinish({ ...finished, stuck: 1, failed: 0 }).severity).toBe("warning");
   expect(wordBatchFinish({ ...finished, stuck: 0, failed: 1 }).severity).toBe("warning");
+});
+
+test("a toast of news shows as done, and a warning's as failed", () => {
+  expect(TOAST_LOOKS).toEqual({ information: "done", warning: "failed" });
 });

@@ -352,6 +352,7 @@ test("deleting asks first, cancelling by default", () => {
     message:
       'Delete "old"? Its tasks and review state are gone for good. (y delete · n/esc cancel)',
     choices: ["cancel", "delete"],
+    primary: "delete",
   });
 });
 

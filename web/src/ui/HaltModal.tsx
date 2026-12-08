@@ -30,25 +30,27 @@ export function HaltModal({
     [onPane],
   );
   return (
-    <div className="backdrop">
+    <div className="overlay">
       <div
-        className="modal why halt"
+        className="dialog why halt"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
         ref={dialog}
       >
-        <h2 id={titleId}>{HALT_TITLE}</h2>
-        <div className="why-text" ref={attached}>
+        <div className="dialog-head">
+          <h2 id={titleId}>{HALT_TITLE}</h2>
+        </div>
+        <div className="dialog-body why-text" ref={attached}>
           {explanation}
         </div>
-        <div className="choices">
+        <div className="dialog-foot">
           <span className="hint">{HALT_HINT}</span>
-          <button type="button" onClick={onRetry}>
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
             {TRY_AGAIN_LABEL}
           </button>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose}>
             {CLOSE_HALT_LABEL}
           </button>
         </div>

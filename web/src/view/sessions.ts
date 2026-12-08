@@ -289,6 +289,7 @@ export function confirmDelete(name: string): ConfirmNotice {
     title: DELETE_TITLE,
     message: `${message} (${confirmHint(DELETE_YES)})`,
     choices: [CONFIRM_NO, DELETE_YES],
+    primary: DELETE_YES,
   };
 }
 

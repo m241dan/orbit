@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { Clock } from "../link/clock";
 import type { ShownToast } from "../state/toasts";
-import { TOAST_TIMEOUT_MS } from "../view/batches";
+import { TOAST_LOOKS, TOAST_TIMEOUT_MS } from "../view/batches";
 
 /** The label of the region holding the toasts. */
 const TOASTS_LABEL = "Notifications";
@@ -31,7 +31,10 @@ export function Toasts({
   );
 }
 
-/** `toast`, going once it's clicked or `TOAST_TIMEOUT_MS` have passed on `clock`. */
+/**
+ * `toast`, with the status icon of its severity, going once it's clicked or `TOAST_TIMEOUT_MS`
+ * have passed on `clock`.
+ */
 function ToastItem({
   toast,
   clock,
@@ -48,6 +51,7 @@ function ToastItem({
   }, [id, clock, onDismiss]);
   return (
     <button type="button" className={`toast ${toast.severity}`} onClick={() => onDismiss(id)}>
+      <span className={`status ${TOAST_LOOKS[toast.severity]}`} aria-hidden="true" />
       {toast.message}
     </button>
   );

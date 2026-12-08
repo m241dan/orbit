@@ -19,6 +19,22 @@ test("the modal shows its title and message with the first choice focused", () =
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep trying" }));
 });
 
+test("the modal is a dialog whose first choice is its primary one", () => {
+  shown();
+
+  expect(screen.getByRole("alertdialog").classList.contains("dialog")).toBe(true);
+  expect(screen.getByRole("button", { name: "Keep trying" }).className).toBe("btn btn-primary");
+  expect(screen.getByRole("button", { name: "Disconnect" }).className).toBe("btn");
+});
+
+test("the choice the notice names primary shows so, while the first stays focused", () => {
+  render(<Modal notice={{ ...NOTICE, primary: "Disconnect" }} onChoose={vi.fn()} />);
+
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep trying" }));
+  expect(screen.getByRole("button", { name: "Keep trying" }).className).toBe("btn");
+  expect(screen.getByRole("button", { name: "Disconnect" }).className).toBe("btn btn-primary");
+});
+
 test("escape picks the first choice", () => {
   const onChoose = shown();
 

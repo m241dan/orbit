@@ -26,6 +26,7 @@ test("deleting asks naming the report, cancelling first", () => {
     title: "Delete report",
     message: "Delete the report 'Timings'? This can't be undone. (y delete · n/esc cancel)",
     choices: ["cancel", "delete"],
+    primary: "delete",
   });
 });
 

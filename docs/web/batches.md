@@ -114,16 +114,18 @@ The keys, and the buttons beside the hint, act on the batch as the TUI's do:
 | `r` | `Resume` | resumes it (`ResumeBatch`) | `stopped` or `finished` |
 | `x` | `Delete` | asks `Delete batch <name>? Its sessions are kept.`, and on `y` deletes it (`DeleteBatch`) | any state |
 
-In the other states a key does nothing and its button is disabled. A question is a modal titled
-`Stop the batch now` or `Delete the batch`, where `y` or its `stop now` or `delete` button
-confirms, and `n`, `esc` or `cancel` answers no, sending nothing. A refusal, such as deleting a
+In the other states a key does nothing and its button is disabled. A question is a dialog titled
+`Stop the batch now` or `Delete the batch`, opening with `cancel` focused, where `y` or its
+primary `stop now` or `delete` button confirms, and `n`, `esc`, `cancel` or `enter` on the
+focused `cancel` answers no, sending nothing. A refusal, such as deleting a
 running batch (`Stop the batch first.`), shows under the list until the next change is sent.
 
 ## The toast as a batch finishes
 
 Every tab of the app, whatever it shows, shows a toast in the page's corner when `BatchFinished`
-comes: `Batch bug-sweep finished: 90 done, 7 stuck, 3 failed.`, bordered as news when none is
-stuck or failed and as a warning otherwise. It goes on a click, or after five seconds, as long as
+comes: `Batch bug-sweep finished: 90 done, 7 stuck, 3 failed.`, as `orbit.css`'s toast with a
+status icon of its tone (`TOAST_LOOKS`): a done tick as news when none is stuck or failed, and a
+failed mark as a warning otherwise. It goes on a click, or after five seconds, as long as
 the TUI keeps it; several stack, oldest first. The web app rings no bell.
 
 ## The code

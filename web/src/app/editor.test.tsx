@@ -132,13 +132,31 @@ function editor(): HTMLElement | null {
   return screen.queryByRole("dialog", { name: /task$/ });
 }
 
-/** The radio button checked in the editor's picker titled `legend`. */
+/** The radio button checked in the editor's segmented picker titled `legend`. */
 function checked(legend: string): string | undefined {
-  const group = within(editor() as HTMLElement).getByRole("group", { name: legend });
+  const group = within(editor() as HTMLElement).getByRole("radiogroup", { name: legend });
   const radio = within(group)
     .getAllByRole("radio")
     .find((each) => (each as HTMLInputElement).checked);
   return radio?.closest("label")?.textContent ?? undefined;
+}
+
+/** The editor's model select. */
+function findModelSelect(): HTMLSelectElement {
+  return field("Model") as unknown as HTMLSelectElement;
+}
+
+/** The option the editor's model select lists as picked, and what the select shows of it. */
+function readPickedModel(): string[] {
+  const shown = findModelSelect().parentElement as HTMLElement;
+  return ["option:checked", ".model-face"].map(
+    (selector) => shown.querySelector(selector)?.textContent ?? "",
+  );
+}
+
+/** Pick the model `model` in the editor's model select, the default for an empty one. */
+function pickModel(model: string): void {
+  fireEvent.change(findModelSelect(), { target: { value: model } });
 }
 
 /** The editor's text field labelled `label`. */
@@ -230,15 +248,15 @@ test("a new task's editor starts with the planner's settings, effort unset, its 
     "",
   ]);
   expect(checked("Role")).toBe("Coder · work");
-  expect(checked("Model")).toBe("opus  claude-opus-5-5");
+  expect(readPickedModel()).toEqual(["opus  claude-opus-5-5", "opusclaude-opus-5-5"]);
   expect(checked("Tool access")).toBe("none: orbit's tools only");
   expect((field("Web access") as HTMLInputElement).checked).toBe(false);
   expect(checked("Effort")).toBe("unset");
-  expect(
-    within(editor() as HTMLElement)
-      .getAllByRole("radio")
-      .map((each) => each.closest("label")?.textContent),
-  ).toContain("sonnet  claude-sonnet-5-5");
+  expect([...findModelSelect().options].map((option) => option.textContent)).toEqual([
+    "default",
+    "opus  claude-opus-5-5",
+    "sonnet  claude-sonnet-5-5",
+  ]);
 });
 
 test("picking the role reviewer brings its defaults, but a setting picked in this edit", () => {
@@ -253,7 +271,7 @@ test("picking the role reviewer brings its defaults, but a setting picked in thi
     fireEvent.click(within(box).getByLabelText("Reviewer · review"));
   });
   expect(checked("Role")).toBe("Reviewer · review");
-  expect(checked("Model")).toBe("sonnet  claude-sonnet-5-5");
+  expect(readPickedModel()[0]).toBe("sonnet  claude-sonnet-5-5");
   expect(checked("Tool access")).toBe("read: read and search the workspace");
   expect((field("Web access") as HTMLInputElement).checked).toBe(true);
   act(() => {
@@ -263,15 +281,15 @@ test("picking the role reviewer brings its defaults, but a setting picked in thi
     fireEvent.click(within(box).getByLabelText("Coder · work"));
   });
   expect(checked("Effort")).toBe("low");
-  expect(checked("Model")).toBe("default");
+  expect(readPickedModel()).toEqual(["default", "default"]);
   act(() => {
-    fireEvent.click(within(box).getByLabelText("opus claude-opus-5-5"));
+    pickModel("opus");
   });
   act(() => {
-    fireEvent.click(within(box).getByLabelText("default"));
+    pickModel("");
     fireEvent.click(within(box).getByLabelText("unset"));
   });
-  expect([checked("Model"), checked("Effort")]).toEqual(["default", "unset"]);
+  expect([readPickedModel()[0], checked("Effort")]).toEqual(["default", "unset"]);
 });
 
 test("saving sends AddTask with the fields, and the editor closes once it's accepted", () => {
@@ -283,7 +301,7 @@ test("saving sends AddTask with the fields, and the editor closes once it's acce
     fireEvent.change(field("Title"), { target: { value: "Audit the parser" } });
     fireEvent.change(field("Prompt"), { target: { value: "Look for\ncommas." } });
     fireEvent.change(field("Skills"), { target: { value: "python, layers" } });
-    fireEvent.click(within(box).getByLabelText("sonnet claude-sonnet-5-5"));
+    pickModel("sonnet");
     fireEvent.click(within(box).getByLabelText("write: also edit files, but run no commands"));
     fireEvent.click(field("Web access"));
     fireEvent.click(within(box).getByLabelText("medium"));

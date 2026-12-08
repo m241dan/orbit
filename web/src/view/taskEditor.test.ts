@@ -6,6 +6,7 @@ import {
   joinPrompt,
   joinSkills,
   labelEffort,
+  labelModelOption,
   labelRole,
   listModelOptions,
   listRoleOptions,
@@ -120,6 +121,13 @@ test("the roles offered are the agents that aren't conversational, shown with th
 
 test("a role not offered shows by its name after those that are", () => {
   expect(listRoleOptions([], "ghost")).toEqual([{ name: "ghost", label: "ghost" }]);
+});
+
+test("a model option lists its alias, then the id it resolves to, if any", () => {
+  expect(labelModelOption({ model: "fast", label: "fast", id: "claude-haiku-5-5" })).toBe(
+    "fast  claude-haiku-5-5",
+  );
+  expect(labelModelOption({ model: null, label: "default", id: null })).toBe("default");
 });
 
 test("the model options are the default, the choices with their ids, then a custom model", () => {

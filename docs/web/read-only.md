@@ -58,6 +58,9 @@ whether to take the repository, with the TUI's wording (`TAKE_OVER_NOTICE` in
 gone. Take over to run the work queued here and what you run from now on; stay read-only to leave
 it for another orbit.`
 
+The modal shows as a dialog, its title and message at its head and its buttons at its foot, `take
+over` the primary one.
+
 - `y`, or the `take over` button, sends `TakeOwnership(take=true)`.
 - `n`, `esc`, or the `stay read-only` button, focused first so a stray `enter` keeps it so, sends
   `TakeOwnership(take=false)`.

@@ -82,6 +82,7 @@ standing in for theirs.
 | `d` | a held request's card or the approval modal; the card's not while typing | Deny it |
 | `y` | a confirm | Go ahead |
 | `n`, `esc` | a confirm | Cancel |
+| `enter` | a confirm | Cancel: its `cancel` button is focused as it opens, so a stray `enter` sends nothing |
 | `tab` / `shift+tab` | conversation, no picker open, no window active, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
 | `alt+t` | conversation, no picker open, not while typing | Show the planner's tab; again, each other conversational role's in turn, then back to the tab you were on |
 | `t` | conversation, no picker open, no window active but the conversation, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |

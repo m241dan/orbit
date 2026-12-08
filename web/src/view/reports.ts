@@ -52,6 +52,7 @@ export function confirmDeleteReport(report: ReportSummary): ConfirmNotice {
     title: DELETE_REPORT_TITLE,
     message: `${message} (${confirmHint(DELETE_REPORT_YES)})`,
     choices: [CONFIRM_NO, DELETE_REPORT_YES],
+    primary: DELETE_REPORT_YES,
   };
 }
 

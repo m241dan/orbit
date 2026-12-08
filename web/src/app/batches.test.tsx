@@ -438,6 +438,7 @@ test("BatchFinished shows a toast, which a click dismisses", () => {
     name: "Batch bug-sweep finished: 4 done, 0 stuck, 0 failed.",
   });
   expect(toast.className).toBe("toast information");
+  expect(toast.querySelector(".status.done")).not.toBeNull();
   fireEvent.click(toast);
 
   expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
@@ -449,6 +450,7 @@ test("a toast with some stuck or failed is a warning, and goes after five second
   receive(socket, { type: "batch_finished", name: "bug-sweep", done: 90, stuck: 7, failed: 3 });
   const toast = screen.getByRole("button", { name: /^Batch bug-sweep finished: 90 done/ });
   expect(toast.className).toBe("toast warning");
+  expect(toast.querySelector(".status.failed")).not.toBeNull();
   act(() => clock.advance(4_999));
   expect(screen.getByRole("region", { name: "Notifications" })).toBeTruthy();
   act(() => clock.advance(1));

@@ -43,7 +43,7 @@ test("a task added with the keyboard alone appears once sent, edits by a click, 
   await page.keyboard.type("python, layers");
   await page.keyboard.press("Tab");
   await page.keyboard.press("ArrowDown");
-  await expect(editor.getByRole("radio", { name: "opus claude-opus-5-5" })).toBeChecked();
+  await expect(editor.getByLabel("Model")).toHaveValue("opus");
   await page.keyboard.press("Enter");
 
   const added = await plane.next("add_task");

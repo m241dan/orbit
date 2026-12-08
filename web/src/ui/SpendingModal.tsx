@@ -23,15 +23,17 @@ export function SpendingModal({
     [onPane],
   );
   return (
-    <div className="backdrop">
-      <div className="modal why" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <h2 id={titleId}>{SPENDING_TITLE}</h2>
-        <div className="why-text" ref={attached}>
+    <div className="overlay">
+      <div className="dialog why" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="dialog-head">
+          <h2 id={titleId}>{SPENDING_TITLE}</h2>
+        </div>
+        <div className="dialog-body why-text" ref={attached}>
           {text}
         </div>
-        <div className="choices">
+        <div className="dialog-foot">
           <span className="hint">{SPENDING_HINT}</span>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="btn btn-primary" onClick={onClose}>
             {CLOSE_SPENDING_LABEL}
           </button>
         </div>

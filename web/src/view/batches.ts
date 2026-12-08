@@ -8,6 +8,7 @@
 
 import type { Attach, BatchFinished, BatchSummary, RepoProgress, StageSpec } from "../protocol";
 import { CONFIRM_NO, type ConfirmNotice, confirmHint } from "./confirm";
+import type { StatusLook } from "./status";
 import { findAddedWorkspace } from "./workspaces";
 
 /** What joins the parts of a batch's line and a repository's. */
@@ -228,6 +229,7 @@ export function confirmStopNow(batch: BatchSummary): ConfirmNotice {
     title: STOP_NOW_TITLE,
     message: `${wordStopNow(batch)} (${confirmHint(STOP_NOW_YES)})`,
     choices: [CONFIRM_NO, STOP_NOW_YES],
+    primary: STOP_NOW_YES,
   };
 }
 
@@ -237,11 +239,18 @@ export function confirmDeleteBatch(name: string): ConfirmNotice {
     title: DELETE_BATCH_TITLE,
     message: `${wordDelete(name)} (${confirmHint(DELETE_BATCH_YES)})`,
     choices: [CONFIRM_NO, DELETE_BATCH_YES],
+    primary: DELETE_BATCH_YES,
   };
 }
 
 /** How a toast shows: as news, or as a warning. */
 export type ToastSeverity = "information" | "warning";
+
+/** The status icon a toast shows with, by its severity: done for news, failed for a warning. */
+export const TOAST_LOOKS: Readonly<Record<ToastSeverity, StatusLook>> = {
+  information: "done",
+  warning: "failed",
+};
 
 /** A toast saying `message`, shown with `severity`. */
 export interface Toast {

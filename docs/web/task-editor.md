@@ -20,22 +20,26 @@ on that task, titled `Edit task`.
 
 ## Fields
 
-The seven fields, one under another:
+The editor is a dialog, its title at its head, its fields in its body, and its hint and its
+`Cancel` and primary `Save` buttons at its foot. The seven fields, in this order:
 
 - **Title**: the prompt's first line, which takes the focus when the editor opens.
 - **Prompt**: the rest of it, in a box where `enter` adds a line.
 - **Role**: the roles of the workspace's `Catalog` entry that take tasks (those that aren't
   conversational), each shown with its lane (`Coder · work`) and `personal` for a personal role;
   a task's role that isn't one of them shows by its name after them.
-- **Skills**: comma-separated names (`python, application`), read on save trimmed, each once.
-- **Model**: `default`, then the models the session's runtime takes, as the `Snapshot` and
-  `SettingsChanged` list them, each with the id it resolves to muted beside it
-  (`opus  claude-opus-5-5`); a task's model that isn't one of them shows after them.
+- **Skills**: comma-separated names (`python, application`), read on save trimmed, each once,
+  with the help line `Comma-separated. The role's own skills are added.` under it.
+- **Model**: a select offering `default`, then the models the session's runtime takes, as the
+  `Snapshot` and `SettingsChanged` list them, each listed with the id it resolves to
+  (`opus  claude-opus-5-5`); a task's model that isn't one of them comes after them. The select
+  shows the model picked as its alias with that id muted beside it.
+- **Effort**, beside the model: `unset`, `low`, `medium`, `high`, `xhigh` or `max`.
 - **Tool access**: the workspace level (`none: orbit's tools only` … `shell: also run commands`),
   and a `Web access` checkbox beside it.
-- **Effort**: `unset`, `low`, `medium`, `high`, `xhigh` or `max`.
 
-Role, model, tool access and effort are pickers: radio buttons, of which the task's is checked.
+Role, effort and tool access are segmented pickers: radio groups underneath, of which the task's
+is checked and shows pressed.
 
 ## Defaults
 
@@ -49,7 +53,7 @@ too). Editing a task starts from its prompt, role, skills and settings.
 ## Keys
 
 `tab` and `shift+tab` move between the fields, wrapping round from `Save` to the title, and the
-arrow keys pick within a picker. `enter` saves, but in the prompt, where it adds a line, and on a
+arrow keys pick within a picker, and within the model select. `enter` saves, but in the prompt, where it adds a line, and on a
 button, which it presses; `ctrl+s` saves from anywhere, as the TUI's does, and `esc` or `Cancel`
 closes the editor without sending anything. While it's open only its keys are bound, and the
 footer lists `ctrl+s Save` and `esc Cancel`.

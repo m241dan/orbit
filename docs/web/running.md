@@ -65,8 +65,12 @@ Resetting and releasing ask first, so a stray key doesn't end a conversation or 
 a modal worded as the TUI's (`web/src/view/confirm.ts`, ported from `orbit.tui.view.confirm`):
 `Reset the planner?`, saying the conversation ends and draft tasks stay, and the planner's role is
 read again; `Release the merge hold?`, naming the sets that haven't passed and the findings not
-fixed, as `stress hasn't passed.` `y` goes ahead; `n` and `esc` cancel, and so does `enter`, on
-the `cancel` button the modal focuses. While a confirm shows, only its keys are bound. The merge
+fixed, as `stress hasn't passed.` Each shows as a dialog, its title and message at its head and
+its buttons at its foot, `cancel` first and focused as it opens, and what `y` does, `reset` or
+`release`, the primary button. `y` goes ahead; `n` and `esc` cancel, and so does `enter`, on the
+focused `cancel`, so a stray `enter` sends nothing. The other confirms, deleting a batch, stopping
+one now, deleting a session and deleting a report, open the same way. While a confirm shows, only
+its keys are bound. The merge
 holds come from the session's `Snapshot` and each `SessionStateChanged` of it.
 
 ## Firing triggers

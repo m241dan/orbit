@@ -626,49 +626,6 @@ aside.panel > .card + .card {
   color: var(--accent);
 }
 
-.choice {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  white-space: pre;
-}
-
-.choice input {
-  accent-color: var(--accent);
-}
-
-/* The task editor: its seven fields one under another, scrolling within it. */
-.task-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  width: 40rem;
-  max-height: 90vh;
-  overflow-y: auto;
-}
-
-.task-editor .field {
-  display: flex;
-  flex-direction: column;
-  color: var(--fg-muted);
-}
-
-.task-editor input:not([type]),
-.task-editor textarea {
-  font: inherit;
-  color: var(--fg);
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  padding: 0.25rem 0.5rem;
-  resize: vertical;
-}
-
-.task-editor input:focus,
-.task-editor textarea:focus {
-  border-color: var(--accent);
-  outline: none;
-}
-
 .picker {
   display: flex;
   flex-wrap: wrap;
@@ -682,25 +639,8 @@ aside.panel > .card + .card {
   border-color: var(--accent);
 }
 
-.picker legend {
-  color: var(--fg-muted);
-}
-
 /* The id a model alias resolves to, muted beside it. */
 .model-id {
-  color: var(--fg-muted);
-}
-
-.editor-note {
-  color: var(--error);
-  margin: 0;
-}
-
-.task-editor .choices {
-  align-items: baseline;
-}
-
-.task-editor [aria-disabled="true"] {
   color: var(--fg-muted);
 }
 
@@ -766,10 +706,6 @@ aside.panel > .card + .card {
   border-color: var(--error);
 }
 
-.halt:focus {
-  outline: none;
-}
-
 /* The explorer over the workspace picker: wide enough for a path, its listing scrolling. */
 .explorer {
   width: 40rem;
@@ -790,36 +726,6 @@ aside.panel > .card + .card {
 .choices button:disabled {
   color: var(--fg-muted);
   border-color: var(--bg-hover);
-}
-
-/* The toasts, in the page's corner over everything, each going on a click or with time. */
-.toasts {
-  position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-width: min(32rem, 90vw);
-}
-
-.toasts .toast {
-  position: static;
-  display: block;
-  border-radius: 0;
-  box-shadow: none;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--accent);
-  background: var(--bg-surface);
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.toasts .toast.warning {
-  border-color: var(--warn);
 }
 
 /* The dialog starting a batch: its file chooser, and what the files chosen give, a line each. */

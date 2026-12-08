@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useId, useRef } from "react";
 import type { AgentEntry } from "../protocol";
 import type { TaskEditor as Editor, SettingPick, TextField } from "../state/taskEditor";
 import {
@@ -8,12 +8,14 @@ import {
   LEVEL_DESCRIPTIONS,
   LEVEL_OPTIONS,
   labelEffort,
+  labelModelOption,
   listModelOptions,
   listRoleOptions,
   MODEL_TITLE,
   ROLE_TITLE,
   TASK_EDITOR_HINT,
   TASK_PROMPT_TITLE,
+  TASK_SKILLS_HELP,
   TASK_SKILLS_TITLE,
   TASK_TITLE_TITLE,
   TOOL_ACCESS_TITLE,
@@ -74,75 +76,133 @@ export function TaskEditor({
       event.preventDefault();
     }
   };
-  const { onType } = actions;
   return (
-    <div className="backdrop">
+    <div className="overlay">
       <div
-        className="modal task-editor"
+        className="dialog task-editor"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
       >
-        <h2 id={titleId}>{titleEditor(editor.taskId)}</h2>
-        <label className="field">
-          {TASK_TITLE_TITLE}
-          <input
-            ref={first}
-            value={editor.title}
-            onChange={(event) => onType("title", event.target.value)}
-          />
-        </label>
-        <label className="field">
-          {TASK_PROMPT_TITLE}
-          <textarea
-            rows={6}
-            value={editor.body}
-            onChange={(event) => onType("body", event.target.value)}
-          />
-        </label>
-        <Picker
-          legend={ROLE_TITLE}
-          options={listRoleOptions(offered.agents, editor.role).map(({ name, label }) => ({
-            key: name,
-            label,
-          }))}
-          checked={editor.role}
-          onPick={actions.onRole}
-        />
-        <label className="field">
-          {TASK_SKILLS_TITLE}
-          <input value={editor.skills} onChange={(event) => onType("skills", event.target.value)} />
-        </label>
-        <SettingsPickers editor={editor} offered={offered} onPick={actions.onPick} />
-        {editor.note === null ? null : (
-          <p className="editor-note" role="alert">
-            {editor.note}
-          </p>
-        )}
-        <div className="choices">
-          <span className="hint">{TASK_EDITOR_HINT}</span>
-          <button type="button" onClick={actions.onCancel}>
-            {CANCEL_LABEL}
-          </button>
-          <button
-            ref={last}
-            type="button"
-            aria-disabled={editor.stage === "saving"}
-            onClick={actions.onSave}
-          >
-            {SAVE_LABEL}
-          </button>
+        <div className="dialog-head">
+          <h2 id={titleId}>{titleEditor(editor.taskId)}</h2>
         </div>
+        <div className="dialog-body">
+          <TextFields editor={editor} offered={offered} first={first} actions={actions} />
+          <SettingsPickers editor={editor} offered={offered} onPick={actions.onPick} />
+          {editor.note === null ? null : (
+            <p className="editor-note" role="alert">
+              {editor.note}
+            </p>
+          )}
+        </div>
+        <EditorFoot editor={editor} last={last} actions={actions} />
       </div>
     </div>
   );
 }
 
 /**
- * The editor's model, tool access and effort pickers, showing `editor`'s settings, offering the
- * models `offered`, each with the id it resolves to muted beside it; what's picked goes to
- * `onPick`.
+ * The editor's foot: its hint, its Cancel button and its primary Save button, held by `last`,
+ * disabled while `editor`'s save awaits the control plane's answer; presses go to `actions`.
+ */
+function EditorFoot({
+  editor,
+  last,
+  actions,
+}: {
+  readonly editor: Editor;
+  readonly last: Ref<HTMLButtonElement>;
+  readonly actions: EditorActions;
+}) {
+  return (
+    <div className="dialog-foot">
+      <span className="hint">{TASK_EDITOR_HINT}</span>
+      <button type="button" className="btn" onClick={actions.onCancel}>
+        {CANCEL_LABEL}
+      </button>
+      <button
+        type="button"
+        className="btn btn-primary"
+        aria-disabled={editor.stage === "saving"}
+        onClick={actions.onSave}
+        ref={last}
+      >
+        {SAVE_LABEL}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The editor's title, prompt, role and skills fields, showing `editor`'s, the title held by
+ * `first`; what's typed goes to `onType`, and the role picked to `onRole`.
+ */
+function TextFields({
+  editor,
+  offered,
+  first,
+  actions,
+}: {
+  readonly editor: Editor;
+  readonly offered: EditorChoices;
+  readonly first: Ref<HTMLInputElement>;
+  readonly actions: EditorActions;
+}) {
+  const ids = { title: useId(), body: useId(), skills: useId(), help: useId() };
+  const { onType } = actions;
+  return (
+    <>
+      <div className="field">
+        <label htmlFor={ids.title}>{TASK_TITLE_TITLE}</label>
+        <input
+          id={ids.title}
+          ref={first}
+          className="input"
+          value={editor.title}
+          onChange={(event) => onType("title", event.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor={ids.body}>{TASK_PROMPT_TITLE}</label>
+        <textarea
+          id={ids.body}
+          className="textarea"
+          rows={4}
+          value={editor.body}
+          onChange={(event) => onType("body", event.target.value)}
+        />
+      </div>
+      <Segmented
+        legend={ROLE_TITLE}
+        options={listRoleOptions(offered.agents, editor.role).map(({ name, label }) => ({
+          key: name,
+          label,
+        }))}
+        checked={editor.role}
+        onPick={actions.onRole}
+      />
+      <div className="field">
+        <label htmlFor={ids.skills}>{TASK_SKILLS_TITLE}</label>
+        <input
+          id={ids.skills}
+          className="input"
+          aria-describedby={ids.help}
+          value={editor.skills}
+          onChange={(event) => onType("skills", event.target.value)}
+        />
+        <span id={ids.help} className="help">
+          {TASK_SKILLS_HELP}
+        </span>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The editor's model select, effort and tool access pickers and web access checkbox, showing
+ * `editor`'s settings, offering the models `offered`; what's picked goes to `onPick`.
  */
 function SettingsPickers({
   editor,
@@ -153,25 +213,24 @@ function SettingsPickers({
   readonly offered: EditorChoices;
   readonly onPick: (pick: SettingPick) => void;
 }) {
-  const { model, workspace_level: level, web, effort } = editor.settings;
-  const models = listModelOptions(offered.choices, offered.ids, model);
+  const { workspace_level: level, web, effort } = editor.settings;
   return (
     <>
-      <Picker
-        legend={MODEL_TITLE}
-        options={models.map((option) => ({
-          key: option.model ?? "",
-          label: (
-            <>
-              {option.label}
-              {option.id === null ? null : <span className="model-id">{`  ${option.id}`}</span>}
-            </>
-          ),
-        }))}
-        checked={model ?? ""}
-        onPick={(key) => onPick({ field: "model", value: key === "" ? null : key })}
-      />
-      <Picker
+      <div className="row">
+        <ModelSelect editor={editor} offered={offered} onPick={onPick} />
+        <Segmented
+          legend={EFFORT_TITLE}
+          options={EFFORT_OPTIONS.map((option) => ({
+            key: labelEffort(option),
+            label: labelEffort(option),
+          }))}
+          checked={labelEffort(effort)}
+          onPick={(key) =>
+            onPick({ field: "effort", value: key === UNSET_EFFORT ? null : (key as Effort) })
+          }
+        />
+      </div>
+      <Segmented
         legend={TOOL_ACCESS_TITLE}
         options={LEVEL_OPTIONS.map((option) => ({
           key: option,
@@ -180,7 +239,7 @@ function SettingsPickers({
         checked={level}
         onPick={(key) => onPick({ field: "workspace_level", value: key as WorkspaceLevel })}
       >
-        <label className="choice">
+        <label className="check">
           <input
             type="checkbox"
             checked={web}
@@ -188,34 +247,70 @@ function SettingsPickers({
           />
           {WEB_TITLE}
         </label>
-      </Picker>
-      <Picker
-        legend={EFFORT_TITLE}
-        options={EFFORT_OPTIONS.map((option) => ({
-          key: labelEffort(option),
-          label: labelEffort(option),
-        }))}
-        checked={labelEffort(effort)}
-        onPick={(key) =>
-          onPick({ field: "effort", value: key === UNSET_EFFORT ? null : (key as Effort) })
-        }
-      />
+      </Segmented>
     </>
+  );
+}
+
+/**
+ * The model select, showing `editor`'s model as its alias with the id it resolves to muted
+ * beside it, offering the default and the models `offered`, each listed with its id; what's
+ * picked goes to `onPick`.
+ */
+function ModelSelect({
+  editor,
+  offered,
+  onPick,
+}: {
+  readonly editor: Editor;
+  readonly offered: EditorChoices;
+  readonly onPick: (pick: SettingPick) => void;
+}) {
+  const id = useId();
+  const { model } = editor.settings;
+  const models = listModelOptions(offered.choices, offered.ids, model);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{MODEL_TITLE}</label>
+      <div className="select model-select">
+        {models
+          .filter((option) => option.model === model)
+          .map((option) => (
+            <span key={option.label} className="model-face" aria-hidden="true">
+              {option.label}
+              {option.id === null ? null : <span className="model-id">{option.id}</span>}
+            </span>
+          ))}
+        <select
+          id={id}
+          value={model ?? ""}
+          onChange={(event) =>
+            onPick({ field: "model", value: event.target.value === "" ? null : event.target.value })
+          }
+        >
+          {models.map((option) => (
+            <option key={option.model ?? ""} value={option.model ?? ""}>
+              {labelModelOption(option)}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
   );
 }
 
 /** An option of a picker: the `key` picking it, and its `label`. */
 interface PickerOption {
   readonly key: string;
-  readonly label: ReactNode;
+  readonly label: string;
 }
 
 /**
- * A picker titled `legend`, its `options` radio buttons, of which `checked` is, so `tab` reaches
- * it as one field and arrows pick within it; the key picked goes to `onPick`. `children` follow
- * the options.
+ * A segmented picker titled `legend`, a radio group of its `options`, of which `checked` is, so
+ * `tab` reaches it as one field and arrows pick within it; the key picked goes to `onPick`.
+ * `children` follow the group, beside it.
  */
-function Picker({
+function Segmented({
   legend,
   options,
   checked,
@@ -229,23 +324,30 @@ function Picker({
   readonly children?: ReactNode;
 }) {
   const name = useId();
+  const legendId = useId();
   return (
-    <fieldset className="picker">
-      <legend>{legend}</legend>
-      {options.map((option) => (
-        <label key={option.key} className="choice">
-          <input
-            type="radio"
-            name={name}
-            value={option.key}
-            checked={option.key === checked}
-            onChange={() => onPick(option.key)}
-          />
-          {option.label}
-        </label>
-      ))}
-      {children}
-    </fieldset>
+    <div className="field">
+      <span id={legendId} className="field-label">
+        {legend}
+      </span>
+      <div className="segmented-line">
+        <div className="segmented" role="radiogroup" aria-labelledby={legendId}>
+          {options.map((option) => (
+            <label key={option.key}>
+              <input
+                type="radio"
+                name={name}
+                value={option.key}
+                checked={option.key === checked}
+                onChange={() => onPick(option.key)}
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+        {children}
+      </div>
+    </div>
   );
 }
 

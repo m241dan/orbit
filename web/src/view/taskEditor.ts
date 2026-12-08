@@ -17,6 +17,8 @@ export const MODEL_TITLE = "Model";
 export const TOOL_ACCESS_TITLE = "Tool access";
 export const WEB_TITLE = "Web access";
 export const EFFORT_TITLE = "Effort";
+/** The help line under the skills field, saying how it's read and what the agent gets besides. */
+export const TASK_SKILLS_HELP = "Comma-separated. The role's own skills are added.";
 /** The editor's hint, saying which keys do what in it. */
 export const TASK_EDITOR_HINT =
   "tab/shift+tab move · arrows pick · enter or ctrl+s save · esc cancel";
@@ -206,6 +208,11 @@ export function listModelOptions(
 function findModelId(alias: string, ids: Readonly<Record<string, string>>): string | null {
   const id = ids[alias];
   return id === undefined || id === alias ? null : id;
+}
+
+/** How the model select lists `option`: its alias, then the id it resolves to, if any. */
+export function labelModelOption(option: ModelOption): string {
+  return option.id === null ? option.label : `${option.label}  ${option.id}`;
 }
 
 /** How `effort` shows: its level, or `unset` for none. */

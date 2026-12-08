@@ -104,11 +104,15 @@ export function wordUndone(sets: readonly string[], lenses: readonly string[] = 
   return clauses.join(" and ");
 }
 
-/** A modal: its `title`, its `message` and its `choices`, the first picked on escape. */
+/**
+ * A modal: its `title`, its `message` and its `choices`, the first picked on escape, and the
+ * choice it shows as the `primary` one, if not its first.
+ */
 export interface ConfirmNotice {
   readonly title: string;
   readonly message: string;
   readonly choices: readonly string[];
+  readonly primary?: string;
 }
 
 /** The keys a confirmation shows, `no` cancelling unless it says otherwise: `y reset · n/esc cancel`. */
@@ -118,13 +122,14 @@ export function confirmHint(yes: string, no: string = CONFIRM_NO): string {
 
 /**
  * The modal `confirm` shows as: its title, its message with the keys it takes, and its choices,
- * cancelling first, so `esc` and a stray `enter` cancel.
+ * cancelling first and focused, so `esc` and a stray `enter` cancel, what `y` does the primary one.
  */
 export function noticeConfirm(confirm: Confirm): ConfirmNotice {
   return {
     title: confirm.title,
     message: `${confirm.message} (${confirmHint(confirm.yes)})`,
     choices: [CONFIRM_NO, confirm.yes],
+    primary: confirm.yes,
   };
 }
 
@@ -144,10 +149,11 @@ export const TAKE_OVER_NO = "stay read-only";
 
 /**
  * The modal offering a freed repository, as `orbit.tui.takeover` asks it: staying read-only
- * first, so `esc` and a stray `enter` keep it so.
+ * first, so `esc` and a stray `enter` keep it so, taking over the primary one.
  */
 export const TAKE_OVER_NOTICE: ConfirmNotice = {
   title: TAKE_OVER_TITLE,
   message: `${TAKE_OVER_MESSAGE} (${confirmHint(TAKE_OVER_YES, TAKE_OVER_NO)})`,
   choices: [TAKE_OVER_NO, TAKE_OVER_YES],
+  primary: TAKE_OVER_YES,
 };
