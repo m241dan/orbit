@@ -723,7 +723,10 @@ export type AppEvent =
   | { readonly kind: "settingsHighlighted"; readonly index: number }
   /** The settings picker closed, the user having picked or cancelled. */
   | { readonly kind: "settingsClosed" }
-  /** A command the user sent was refused, as `message` says, which the conversation shows. */
+  /**
+   * A command the user sent was refused, as `message` says, which the conversation shows, or,
+   * before a workspace is open, the note under the workspace list.
+   */
   | { readonly kind: "refusalShown"; readonly message: string }
   /** The user asked to make the session viewed read-only the active one. */
   | { readonly kind: "activationAsked" }
@@ -2010,6 +2013,17 @@ function notePicker(state: AppState, note: string | null): AppState {
   return state.picker.kind === "open" ? { ...state, picker: { ...state.picker, note } } : state;
 }
 
+/**
+ * `state` showing the refusal `message` where it can be seen: before a workspace is open, as the
+ * note under the workspace list, since no conversation shows and the next Snapshot replaces it;
+ * else in the conversation, as the TUI's does.
+ */
+function placeRefusal(state: AppState, message: string): AppState {
+  return state.place.workspace === null
+    ? notePicker(state, message)
+    : { ...state, conversation: showRefusal(state.conversation, message) };
+}
+
 /** `state` with the picker, if it's open, asking `removing` over its list. */
 function askPicker(state: AppState, removing: Removing): AppState {
   return state.picker.kind === "open" ? { ...state, picker: { ...state.picker, removing } } : state;
@@ -2500,10 +2514,7 @@ const HANDLERS: Handlers = {
     settingsPicker: highlightSettings(state, state.settingsPicker, index),
   }),
   settingsClosed: (state) => ({ ...state, settingsPicker: SETTINGS_CLOSED }),
-  refusalShown: (state, { message }) => ({
-    ...state,
-    conversation: showRefusal(state.conversation, message),
-  }),
+  refusalShown: (state, { message }) => placeRefusal(state, message),
   haltClosed: (state) => ({ ...state, halt: closeHaltModal(state.halt) }),
   haltLifted: (state) => ({ ...state, halt: NOT_HALTED }),
   reportsOpened: (state) => ({ ...state, reports: openReports(state.reports) }),

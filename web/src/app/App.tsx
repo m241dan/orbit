@@ -1209,7 +1209,7 @@ interface Controllers {
 /**
  * The desk sending the app's commands through `link`, under ids `newId` makes, naming where
  * `state` is unless a command says where it goes; a refusal nothing awaits shows in the
- * conversation, as the TUI's does.
+ * conversation, as the TUI's does, or under the workspace list before a workspace is open.
  */
 function useDesk(
   link: RefObject<Link | null>,

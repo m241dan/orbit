@@ -47,6 +47,8 @@ which keeps the entries by id, and to the presentation rules in `web/src/view/`.
   storage failed, and errors (`ErrorOccurred`), labelled with their agent.
 - Refusals no other part of the app shows, in the error colour, as the TUI's: those of commands
   sent without saying where their refusal goes, such as a `Watch`, or that the app didn't send.
+  Before a workspace is open no conversation shows, and the next Snapshot would drop the entry, so
+  such a refusal shows under the workspace list instead (`refusalShown` in `web/src/state/app.ts`).
 - Consultations: `→ Asked architect: …`, with its place in line while it waits, then the reply's
   first three lines, or why it was interrupted.
 - The rule ending each turn (`agent-3 done · 1m12s · ↑1.2k ↓30`) and each agent's run, and where

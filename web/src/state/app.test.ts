@@ -296,6 +296,22 @@ test("sending an Attach clears the note under the workspace picker's list", () =
   });
 });
 
+test("a refusal before a workspace is open shows under the workspace list, not the conversation", () => {
+  const shown = after(catalog("w1"), { kind: "refusalShown", message: "No stream" });
+
+  expect(shown.picker).toMatchObject({ note: "No stream" });
+  expect(shown.conversation.entries).toEqual([]);
+});
+
+test("a refusal with a workspace open shows in the conversation, not under the list", () => {
+  const shown = after(...ON_W2, { kind: "refusalShown", message: "No stream" });
+
+  expect(shown.conversation.entries.map(({ text, kind }) => [text, kind])).toEqual([
+    ["No stream", "error"],
+  ]);
+  expect(shown.picker).toEqual({ kind: "closed" });
+});
+
 const OPENED_W2 = [catalog("w1", "w2"), { kind: "sessionsOpened", workspace: "w2" }] as const;
 
 test("opening a workspace's session picker closes the workspace picker, at startup", () => {
