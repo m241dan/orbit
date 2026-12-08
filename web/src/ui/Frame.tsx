@@ -20,18 +20,21 @@ export interface NavDrawer {
 /**
  * The page's three columns: `nav` on the left, `children` in the centre, under `top`, the top bar,
  * while there is one, which holds the menu button opening the nav as a drawer while `drawer` says
- * the window is narrow, else under that button alone, and `panel` on the right, while there is
- * one; a click beside the open drawer closes it.
+ * the window is narrow, else under that button alone, with `page` filling the centre over them
+ * while there is one, and `panel` on the right, while there is one; a click beside the open drawer
+ * closes it.
  */
 export function Frame({
   nav,
   top,
+  page = null,
   panel,
   drawer,
   children,
 }: {
   readonly nav: ReactNode;
   readonly top: ReactNode | null;
+  readonly page?: ReactNode | null;
   readonly panel: ReactNode | null;
   readonly drawer: NavDrawer;
   readonly children: ReactNode;
@@ -47,6 +50,7 @@ export function Frame({
       <main className="main">
         {top ?? (drawer.narrow ? <CentreTop drawer={drawer} /> : null)}
         {children}
+        {page}
       </main>
       {panel}
     </div>

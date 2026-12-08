@@ -39,6 +39,11 @@ export class ReportsControl {
     this.#deps.dispatch({ kind: "reportsHighlighted", index });
   };
 
+  /** Ask whether to delete the report highlighted, as `x` does. */
+  readonly askDelete = (): void => {
+    this.#deps.dispatch({ kind: "reportDeleteAsked" });
+  };
+
   /** Go back: from a report shown or the confirmation to the list, else out of it. */
   readonly back = (): void => {
     this.#deps.dispatch({ kind: "reportsBack" });
@@ -127,7 +132,7 @@ export class ReportsControl {
     }
     return [
       { key: "enter", run: () => this.show(state, highlighted), description: "Show" },
-      { key: "x", run: () => dispatch({ kind: "reportDeleteAsked" }), description: "Delete" },
+      { key: "x", run: this.askDelete, description: "Delete" },
       ...keys,
     ];
   }

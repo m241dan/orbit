@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches in the web app
-description: The batches in the web app's workspace picker and the nav, and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view of one batch's repositories, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
+description: The batches in the web app's workspace picker and the nav, and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view, a page filling the centre column with one batch's counts, progress bar and repository table, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
 covers:
   - web/src/view/batches.ts
   - web/src/state/batches.ts
@@ -42,7 +42,8 @@ each left out while it's zero. While a batch exists, the workspaces it holds are
 list: each of its repositories' once served, and its hub's, the workspace at its `hub` path.
 Deleting the batch brings them back.
 
-`enter` or a click on a batch's row opens its batch view over the picker. `x` on it does nothing,
+`enter` or a click on a batch's row opens its batch view, a page filling the centre column in the
+picker's place. `x` on it does nothing,
 and it has no `Remove` button.
 
 ## In the nav
@@ -51,23 +52,23 @@ The nav's Batches (see [the shell](shell.md#the-nav)) list each batch with its n
 its repositories are done of all, such as `3/10`, and a bar of its repositories by state: done
 (green), running or cloning (blue), waiting or stuck (amber) and failed (red), queued ones left as
 the bar's track (`countBatch` and `listBatchParts` in `web/src/view/nav.ts`). A click opens the
-workspace picker and its batch view over it, as `enter` on the batch's row in the workspace picker
+workspace picker and its batch view in its place, as `enter` on the batch's row in the workspace picker
 does (`WorkspacePicking.pickBatch`).
 
 ## Starting a batch from files
 
-`enter` or a click on `Start a batch from a file…` opens a dialog titled `Start a batch` over the
-picker, and with it the browser's file chooser (an `<input type="file" multiple>`, labelled
-`Batch file and repository list`), taking the [batch file](../batches/batch-files.md) and, as it
-names one, its repository list, chosen together; files dropped on the dialog are chosen too. The
-app reads them in the browser, as `parse_batch_file` reads them: the batch file is the first
-chosen whose name ends in `.toml`, else the first naming a repository list (`repos`) that no other
-chosen file names as its own, so a list chosen after its batch file, or before it, is never read as
-the batch file, else the first; its list the file named as the last part
-of its `repos`, such as `repos.txt` for `lists/repos.txt`. While that one isn't among them, the
-dialog asks for it by name, `The batch file names its repository list repos.txt; choose it too.`,
-and holds the batch file, so the list chosen next joins it; a file chosen again takes the place of
-the one of its name.
+`enter` or a click on `Start a batch from a file…` opens a dialog titled `Start a batch`, with
+`orbit.css`'s `.dialog` look, over the picker, and with it the browser's file chooser (an `<input
+type="file" multiple>`, labelled `Batch file and repository list`), taking the [batch
+file](../batches/batch-files.md) and, as it names one, its repository list, chosen together; files
+dropped on the dialog are chosen too. The app reads them in the browser, as `parse_batch_file`
+reads them: the batch file is the first chosen whose name ends in `.toml`, else the first naming a
+repository list (`repos`) that no other chosen file names as its own, so a list chosen after its
+batch file, or before it, is never read as the batch file, else the first; its list the file named
+as the last part of its `repos`, such as `repos.txt` for `lists/repos.txt`. While that one isn't
+among them, the dialog asks for it by name, `The batch file names its repository list repos.txt;
+choose it too.`, and holds the batch file, so the list chosen next joins it; a file chosen again
+takes the place of the one of its name.
 
 The dialog says what the files give, a line each: a file that isn't TOML or breaks a batch file's
 rules shows its problems as `orbit batch check` words them, such as `error: Stage Map has no done;
@@ -88,24 +89,37 @@ picker; the hint reads `enter start · esc back`.
 
 ## The batch view
 
-A modal titled `Batch`: the batch's row, then one row per repository, in the repository list's
-order, such as `one · stage 2/4 Find bugs · running · phase 3`: its workspace's label once it's
-served, else its list entry, its stage counted from 1 with its title, its state, with the reason
-for one `waiting`, `stuck` or `failed`, and its run's phase once it has one. The rows change in
-place as `BatchChanged` comes, the highlight staying on its repository; the view goes back to the
-workspace picker once the batch is gone, as `BatchDeleted` or a `Catalog` without it says.
+A page filling the centre column, over the conversation, with the nav beside it (decision 39 of
+the plan [Web redesign](../plans/00064-feature-web-redesign.md)); the workspace picker doesn't
+show while it's open, though its keys stay the picker's, handed to the view, and the page is still
+a dialog named `Batch`, focused as it opens. Its head, like the top bar, gives the batch's name,
+its state as a pill (running blue, stopped amber, finished green, `BATCH_TONES`), the batch's row
+(`Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck`) and the buttons (see [Stopping,
+resuming and deleting](#stopping-resuming-and-deleting)), each with its key as a badge, then
+`Back` with `esc`. Under it, a card per count: `Done` of all, then `Running` (`running` or
+`cloning`), `Waiting` (`waiting` or `queued`), `Stuck` and `Failed` (`countDone`,
+`listBatchCounts`); a stacked bar of the repositories by state, as the nav's (`listBatchParts`);
+and a table of the repositories, in the repository list's order, its columns `Repository` (its
+workspace's label once it's served, else its list entry, `nameRepo`), `Stage` (counted from 1
+with its title, `stage 2/4 Find bugs`), `State` (a `StatusIcon` of the state's look, named by the
+state, `findRepoLook`, beside the state, with the reason for one `waiting`, `stuck` or `failed`),
+`Phase` (`phase 3` once its run has one) and an `Open session` button, which does what `enter` on
+its row does. The rows change in place as `BatchChanged` comes, the highlighted one tinted and the
+highlight staying on its repository; the view goes back to the workspace picker once the batch is
+gone, as `BatchDeleted` or a `Catalog` without it says.
 
 `j`/`k` or the arrows move, and `esc` or `Back` goes back to the workspace picker; the hint under
-the list reads `j/k move · enter open · s stop · S stop now · r resume · x delete · esc back`.
-`enter` or a click on a repository whose workspace has a `batch: <name>` session closes the
-pickers and sends `Attach(workspace, session)`, putting the app on that session once its
+the table reads `j/k move · enter open · s stop · S stop now · r resume · x delete · esc back`.
+A row's `Open session` button focused takes the highlight, and focus follows the highlight while
+one has it. `enter`, or `Open session`, on a repository whose workspace has a `batch: <name>`
+session closes the pickers and sends `Attach(workspace, session)`, putting the app on that session once its
 `Snapshot` comes, read-only while it isn't the workspace's active session; a refusal opens that
 workspace's [session picker](pickers.md#the-session-picker), saying why. On a repository without
-one, such as one `queued`, nothing is sent and the line under the list says `Not started yet.`
+one, such as one `queued`, nothing is sent and the line under the table says `Not started yet.`
 
 ## Stopping, resuming and deleting
 
-The keys, and the buttons beside the hint, act on the batch as the TUI's do:
+The keys, and the buttons in the page's head, act on the batch as the TUI's do:
 
 | Key | Button | Does | While the batch is |
 |---|---|---|---|
@@ -118,7 +132,7 @@ In the other states a key does nothing and its button is disabled. A question is
 `Stop the batch now` or `Delete the batch`, opening with `cancel` focused, where `y` or its
 primary `stop now` or `delete` button confirms, and `n`, `esc`, `cancel` or `enter` on the
 focused `cancel` answers no, sending nothing. A refusal, such as deleting a
-running batch (`Stop the batch first.`), shows under the list until the next change is sent.
+running batch (`Stop the batch first.`), shows under the table until the next change is sent.
 
 ## The toast as a batch finishes
 
@@ -132,7 +146,8 @@ the TUI keeps it; several stack, oldest first. The web app rings no bell.
 
 The wording and rules, ported from `orbit.protocol.batches`, `orbit.tui.view.batches`, the batch
 rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`, are pure functions in
-`web/src/view/batches.ts`: `wordBatch`, `wordRepo`, `findBatchedWorkspaces`, `findBatchSession`,
+`web/src/view/batches.ts`: `wordBatch`, `nameRepo`, `wordStage`, `wordRepoState`, `wordPhase`,
+`findRepoLook`, `countDone`, `listBatchCounts`, `findBatchedWorkspaces`, `findBatchSession`,
 `canAct`, `confirmStopNow`, `confirmDeleteBatch`, `putBatch`, `dropBatch` and
 `wordBatchFinish`. The app's state (`web/src/state/app.ts`) keeps the `batches` and the
 `toasts` (`web/src/state/toasts.ts`), and the open workspace picker its `batch` view
@@ -142,7 +157,9 @@ rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`, are pure fun
 hold. `BatchControl` (`web/src/control/batch.ts`), owned by the workspace picker's controller,
 opens a repository's batch session, sends the batch's commands and binds the view's keys, which
 the picker hands over while the view is open; `web/src/ui/BatchView.tsx` and
-`web/src/ui/Toasts.tsx` lay them out.
+`web/src/ui/Toasts.tsx` lay them out, the page passed to the shell's `Frame`
+(`web/src/ui/Frame.tsx`) to fill the centre column, while the confirmations stay modals over it
+(`Batch`, `BatchAsking` in `web/src/app/App.tsx`).
 
 Reading a batch file is ported from `orbit.protocol.batches` into `web/src/view/batchFile.ts`
 (`parseReposPath`, `parseRepositoryEntries`, `classifyEntry`, `parseBatchFile` and

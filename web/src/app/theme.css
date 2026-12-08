@@ -21,34 +21,6 @@
   color: var(--fg-muted);
 }
 
-.backdrop {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 40;
-  background: var(--bg-overlay);
-}
-
-.modal {
-  max-width: 40rem;
-  padding: 1rem 1.5rem;
-  border: 1px solid var(--accent);
-  background: var(--bg-surface);
-}
-
-.modal h2 {
-  color: var(--accent);
-  font-size: 1rem;
-}
-
-.choices {
-  display: flex;
-  gap: 1rem;
-  justify-content: flex-end;
-}
-
 /* The old components' buttons, but orbit.css's and the nav's, which style their own. */
 :where(button:not(.btn, .nav-item)) {
   font: inherit;
@@ -63,86 +35,12 @@
   outline: none;
 }
 
-.rows {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.rows .row {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border-color: transparent;
-}
-
-.rows .row.highlighted {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.rows .row.dim {
-  color: var(--fg-muted);
-}
-
-.rows li {
-  display: flex;
-  gap: 0.5rem;
-}
-
-/* A session row's task counts: each count beside its status icon. */
-.rows .counts {
-  display: inline-flex;
-  gap: 0.5rem;
-  vertical-align: middle;
-}
-
-.rows .count {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.row-actions {
-  display: flex;
-  flex: none;
-  gap: 0.5rem;
-}
-
-.row-action {
-  padding: 0.25rem 0.5rem;
-}
-
-.row-action:disabled {
-  color: var(--fg-muted);
-  border-color: transparent;
-}
-
 .note {
   color: var(--accent);
 }
 
-.name-box {
-  display: flex;
-  gap: 1rem;
-  margin-top: 0.5rem;
-}
-
-.name-box input {
-  flex: 1;
-  font: inherit;
-  color: var(--fg);
-  background: transparent;
-  border: 1px solid var(--accent);
-  padding: 0.25rem 0.5rem;
-}
-
 .hint {
   color: var(--fg-muted);
-}
-
-.candidates {
-  white-space: pre-wrap;
 }
 
 .conversation {
@@ -560,22 +458,6 @@ aside.panel > .card + .card {
   margin-bottom: 1rem;
 }
 
-.why .choices {
-  align-items: baseline;
-}
-
-/* A report shown, wider than the why modal, its markdown scrolling within it. */
-.report {
-  width: min(90ch, 90vw);
-}
-
-.report-body {
-  min-height: 0;
-  overflow-y: auto;
-  line-height: 1.4;
-  margin-bottom: 1rem;
-}
-
 /* A task's Accept button, on a draft, and its menu, at its right, for the mouse. */
 .task-actions {
   display: flex;
@@ -624,19 +506,6 @@ aside.panel > .card + .card {
 
 .task-note {
   color: var(--accent);
-}
-
-.picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  margin: 0;
-  border: 1px solid var(--border-strong);
-  padding: 0.25rem 0.5rem;
-}
-
-.picker:focus-within {
-  border-color: var(--accent);
 }
 
 /* The id a model alias resolves to, muted beside it. */
@@ -704,43 +573,4 @@ aside.panel > .card + .card {
 /* The storage halt: its modal outlined in red, as the TUI's is. */
 .halt {
   border-color: var(--error);
-}
-
-/* The explorer over the workspace picker: wide enough for a path, its listing scrolling. */
-.explorer {
-  width: 40rem;
-  flex-direction: column;
-  flex-wrap: nowrap;
-}
-
-.explorer .rows {
-  max-height: 50vh;
-  overflow-y: auto;
-}
-
-/* The batch view's line for its batch, above its repositories. */
-.batch-title {
-  margin: 0 0 0.5rem;
-}
-
-.choices button:disabled {
-  color: var(--fg-muted);
-  border-color: var(--bg-hover);
-}
-
-/* The dialog starting a batch: its file chooser, and what the files chosen give, a line each. */
-.batch-start .chooser {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.batch-start .chooser input {
-  font: inherit;
-  color: var(--fg);
-}
-
-.batch-start .chosen,
-.batch-start .note {
-  white-space: pre-line;
 }

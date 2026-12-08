@@ -5,17 +5,20 @@ import {
   canAct,
   confirmDeleteBatch,
   confirmStopNow,
+  countDone,
   dropBatch,
   findBatch,
   findBatchedWorkspaces,
   findBatchSession,
+  findRepoLook,
+  listBatchCounts,
+  nameRepo,
   putBatch,
   TOAST_LOOKS,
   wordBatch,
   wordBatchFinish,
   wordBatchParts,
-  wordRepo,
-  wordRepoParts,
+  wordPhase,
   wordRepoState,
   wordStage,
 } from "./batches";
@@ -105,25 +108,42 @@ test.each<[State, string, string]>([
   expect(wordRepoState(makeProgress("/a", state, { reason }))).toBe(worded);
 });
 
-test("a repository's parts are its stage, its state, and its phase once it has one", () => {
-  expect(wordRepoParts(makeProgress("/a", "running", { stage: 1, phase: 3 }), STAGES)).toEqual([
-    "stage 2/2 Find bugs",
-    "running",
-    "phase 3",
-  ]);
-  expect(wordRepoParts(makeProgress("/a", "running", { stage: 1 }), STAGES)).toEqual([
-    "stage 2/2 Find bugs",
-    "running",
-  ]);
+test("a repository's phase is worded once its run has one", () => {
+  expect(wordPhase(makeProgress("/a", "running", { phase: 3 }))).toBe("phase 3");
+  expect(wordPhase(makeProgress("/a", "running"))).toBe("");
 });
 
-test("a repository's row has its workspace's label once served, else its entry", () => {
-  const served = makeProgress("/src/one", "running", { stage: 1, phase: 3, workspace: "W1" });
+test("a repository is named by its workspace's label once served, else its entry", () => {
+  const served = makeProgress("/src/one", "running", { workspace: "W1" });
 
-  expect(wordRepo(served, STAGES, [W1])).toBe("one · stage 2/2 Find bugs · running · phase 3");
-  expect(wordRepo(makeProgress("/code/two"), STAGES, [W1])).toBe(
-    "/code/two · stage 1/2 Analyse · queued",
+  expect(nameRepo(served, [W1])).toBe("one");
+  expect(nameRepo(makeProgress("/code/two"), [W1])).toBe("/code/two");
+});
+
+test.each<[State, string]>([
+  ["queued", "pending"],
+  ["waiting", "pending"],
+  ["cloning", "running"],
+  ["running", "running"],
+  ["stuck", "stopped"],
+  ["done", "done"],
+  ["failed", "failed"],
+])("a %s repository's icon looks %s, named by its state", (state, look) => {
+  expect(findRepoLook(state)).toEqual({ look, word: state });
+});
+
+test("the batch page counts those done, then running, waiting with queued, stuck and failed", () => {
+  const counted = batch(
+    makeCounted({ done: 3, running: 2, cloning: 1, queued: 4, waiting: 1, failed: 1 }),
   );
+
+  expect(countDone(counted)).toBe(3);
+  expect(listBatchCounts(counted)).toEqual([
+    { label: "Running", count: 3, tone: "running" },
+    { label: "Waiting", count: 5, tone: "plain" },
+    { label: "Stuck", count: 0, tone: "warn" },
+    { label: "Failed", count: 1, tone: "error" },
+  ]);
 });
 
 test("a repository's batch session is attached in its workspace once it has one", () => {

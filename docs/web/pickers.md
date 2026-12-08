@@ -23,11 +23,28 @@ covers:
 
 # The web app's pickers
 
-Once the control plane's `Welcome` and `Catalog` arrive, the web app opens the workspace picker,
-a modal over the page, while the app is on no workspace; `alt+w` opens it again later (the TUI's
+Once the control plane's `Welcome` and `Catalog` arrive, the web app opens the workspace picker
+while the app is on no workspace; `alt+w` opens it again later (the TUI's
 `ctrl+w`, which browsers keep; see [The web app's keys](keys.md)), though not while typing in an
 input. Picking a workspace opens its session picker, and picking a session there puts the app on
 it.
+
+## The quick switchers' look
+
+Both pickers are quick switchers: a compact `.dialog` near the top of the page (`.overlay
+switching`, `.dialog switcher`), titled `Workspaces` or `Sessions`, listing their rows with the
+nav's row look (`.nav-item`), the highlighted row tinted. A workspace's row leads with its avatar,
+its initials and hue as the nav's (`findInitials`, `findHue` in `web/src/view/nav.ts`), the
+initials drawn from a `data-initial` attribute so they aren't the row's words, and ends with a
+running dot, named `Agents running`, while agents run in it; a clone's row leads with a running
+spinner, and a batch's, `Start a batch from a file…` and `Add a path or URL…` with an icon. A
+session's row leads with the nav's chat icon, `New session` with a plus, and the workspace's
+active session shows its `active` note as the nav's `active` pill (`splitSessionLabel` in
+`web/src/view/sessions.ts`, the row's words the same). A row's buttons (`Remove`, `Rename`,
+`Delete`) are small ghost buttons that show while the row is pointed at, focused or highlighted,
+and the name box is an `.input` beside a primary button. There is no filter box: the keys stay as
+they are. The explorer and the dialog starting a batch take the `.dialog` look, head, body and
+foot.
 
 ## The workspace picker
 
@@ -63,19 +80,19 @@ no longer lists the workspace the app is on, the app is on none again and the pi
 
 ### Adding workspaces
 
-`enter` or a click on `Add a path or URL…` opens the explorer over the picker, as the TUI's
-[explorer](../workspaces/explorer.md) does: it sends `ListDirectory(path=None)` and lists the
+`enter` or a click on `Add a path or URL…` opens the explorer, a dialog over the picker, as the
+TUI's [explorer](../workspaces/explorer.md) does: it sends `ListDirectory(path=None)` and lists the
 directory the server starts in (see [Browsing the server's directories](../protocol/browsing.md)),
 its path as the heading, its directories below, repositories marked `⎇`, a workspace served
 `(served)` and a symlink `→ <target>`, with the path or URL field above. `j`/`k` or the arrows
 move; `enter`, `l` or a click on a row sends `ListDirectory` for that directory, and `enter` or a
 click on a workspace served opens its session picker instead; `h` or the `Up` button lists the
-directory above; `.` or the `Show hidden` button shows hidden directories, hidden at first,
-without asking again; `esc` or `Back` goes back to the workspace picker. The explorer shows only
-the listing last asked for: a listing for another path, as a symlink followed gives, shows once
-the one asked for is accepted, and a late answer to an earlier one, accepted or refused, is left
-out, shown nowhere. A listing of more
-than 2,000 directories says how many more there are, to be typed in the field.
+directory above; `.` or the `Show hidden` button shows hidden directories, hidden at first, without
+asking again; `esc` or `Back` goes back to the workspace picker. The explorer shows only the
+listing last asked for: a listing for another path, as a symlink followed gives, shows once the one
+asked for is accepted, and a late answer to an earlier one, accepted or refused, is left out, shown
+nowhere. A listing of more than 2,000 directories says how many more there are, to be typed in the
+field.
 
 `a`, or a row's `Add` button, sends `AddWorkspace(path=…)` for that directory, or for a symlink's
 target. `/` or a click puts the focus in the field, where `enter` or the field's `Add` button adds
@@ -232,7 +249,7 @@ name box, renaming that session, and Delete opens the session picker asking the 
 `New session` opens the session picker on its name box, naming a new session. A workspace's row
 opens the workspace picker and picks its row, which opens its session picker; its Remove opens the
 workspace picker asking the remove question; `Add a path or URL…` opens the explorer over the
-workspace picker, and a batch's row its batch view. `SessionPicking`'s `open`, `startNew`,
+workspace picker, and a batch's row its batch view, the page filling the centre column. `SessionPicking`'s `open`, `startNew`,
 `pickListed`, `renameListed` and `removeListed`, and `WorkspacePicking`'s `open`,
 `pickWorkspace`, `removeWorkspace`, `pickBatch` and `add`, find the row by its id and do what the
 picker's row does, so the nav sends no command a picker doesn't.

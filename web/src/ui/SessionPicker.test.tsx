@@ -8,6 +8,7 @@ const ROWS: SessionRow[] = [
   {
     key: "s1",
     label: "Resume main · active",
+    active: true,
     work: NO_WORK,
     openable: true,
     changes: { renamable: true, deletable: false },
@@ -15,11 +16,12 @@ const ROWS: SessionRow[] = [
   {
     key: "s2",
     label: "theirs · open in another orbit",
+    active: false,
     work: NO_WORK,
     openable: false,
     changes: { renamable: false, deletable: false },
   },
-  { key: "", label: "New session", work: NO_WORK, openable: true, changes: null },
+  { key: "", label: "New session", active: false, work: NO_WORK, openable: true, changes: null },
 ];
 
 /** The picker's callbacks, each a mock. */
@@ -87,8 +89,8 @@ test("each row is listed, the highlighted one marked and others dim", () => {
     "New session",
   ]);
   expect(rows[0]?.getAttribute("aria-current")).toBe("true");
-  expect(rows[0]?.className).toBe("row highlighted");
-  expect(rows[1]?.className).toBe("row dim");
+  expect(rows[0]?.className).toBe("row nav-item highlighted");
+  expect(rows[1]?.className).toBe("row nav-item dim");
   expect(rows[1]?.getAttribute("aria-disabled")).toBe("true");
   expect(rows[2]?.getAttribute("aria-disabled")).toBeNull();
   expect(screen.getByText("j/k move")).toBeTruthy();
@@ -162,7 +164,7 @@ test.each<[string, SessionsBox]>([
   shown(box, "Can't switch");
 
   expect(screen.getByRole("alert").textContent).toBe("Can't switch");
-  expect(screen.getByRole("alert").className).toBe("note");
+  expect(screen.getByRole("alert").className).toBe("note switcher-note");
   expect(screen.getByText("j/k move")).not.toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
 });
@@ -178,7 +180,7 @@ test.each<[string, string, SessionsBox]>([
     const input = screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
     expect(input.value).toBe(text);
     expect(screen.getByRole("alert").textContent).toBe("Can't rename");
-    expect(screen.getByRole("alert").className).toBe("hint note");
+    expect(screen.getByRole("alert").className).toBe("hint note switcher-hint");
     expect(screen.queryByText("j/k move")).toBeNull();
   },
 );
@@ -230,6 +232,7 @@ test("a row's task counts each show beside their status icon, named by its word,
   const counted: SessionRow = {
     key: "s1",
     label: "main · running",
+    active: false,
     work: {
       counts: [
         { status: "completed", count: 3 },
@@ -264,6 +267,7 @@ test("a row costing without tasks shows the cost alone", () => {
   const spent: SessionRow = {
     key: "s1",
     label: "main",
+    active: false,
     work: { counts: [], cost: "$0.84" },
     openable: true,
     changes: null,
@@ -276,4 +280,24 @@ test("a row costing without tasks shows the cost alone", () => {
 
   expect(row.textContent).toBe("main · $0.84");
   expect(within(row).queryAllByRole("img")).toEqual([]);
+});
+
+test("the active session's note shows as a pill, its row's words the same", () => {
+  shown();
+  const row = listRowButtons(0)[0];
+  if (row === undefined) {
+    throw new Error("No row.");
+  }
+
+  expect(row.querySelector(".pill.running")?.textContent).toBe("active");
+  expect(row.textContent).toBe("Resume main · active");
+  expect(listRowButtons(1)[0]?.querySelector(".pill")).toBeNull();
+});
+
+test("the picker is a quick switcher near the top of the page", () => {
+  shown();
+
+  const dialog = screen.getByRole("dialog", { name: "Sessions" });
+  expect(dialog.className).toBe("dialog switcher");
+  expect(dialog.parentElement?.className).toBe("overlay switching");
 });

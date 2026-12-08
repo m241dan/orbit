@@ -108,7 +108,7 @@ import { NavSidebar } from "../ui/NavSidebar";
 import { PanelHead } from "../ui/PanelHead";
 import { UsagePanel, VerificationPanel } from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
-import { ReportsList, ReportView } from "../ui/ReportsModal";
+import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsModal";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { SettingsPicker } from "../ui/SettingsPicker";
 import { SpendingModal } from "../ui/SpendingModal";
@@ -360,7 +360,7 @@ function Live({
         />
       )}
       <Spending state={state} spending={controllers.spending} />
-      <Reports state={state} reports={controllers.reports} />
+      <ReportAsking state={state} reports={controllers.reports} />
       {state.confirm === null ? null : (
         <Modal
           key={state.confirm.title}
@@ -397,7 +397,8 @@ interface NavWiring {
 /**
  * The page's columns in `state`: the nav, wired by `nav`, its Reports opening through
  * `controllers`, and a drawer on a narrow window until an item is picked; the window in the
- * centre, with the footer listing `keys` under it; and the sidebar on the
+ * centre, with the footer listing `keys` under it, and the batch view or the reports filling it
+ * while open; and the sidebar on the
  * right while a session's workspace is open and `ctrl+b` leaves it shown, each working through
  * `controllers`, `clock` timing what runs and `dispatch` told what the user does.
  */
@@ -446,6 +447,7 @@ function Shell({
   return (
     <Frame
       top={top}
+      page={<Page state={state} controllers={controllers} />}
       nav={
         <NavSidebar
           pill={describeLinkPill(state.link)}
@@ -467,6 +469,25 @@ function Shell({
         <KeyFooter keys={keys} />
       </div>
     </Frame>
+  );
+}
+
+/**
+ * The page filling the centre column in `state`, if one does: the batch view or the reports,
+ * each working through `controllers`.
+ */
+function Page({
+  state,
+  controllers,
+}: {
+  readonly state: AppState;
+  readonly controllers: Controllers;
+}) {
+  return (
+    <>
+      <Batch state={state} batch={controllers.workspaces.batch} />
+      <Reports state={state} reports={controllers.reports} />
+    </>
   );
 }
 
@@ -578,7 +599,8 @@ function TopBarBox({
 
 /**
  * The workspace picker open in `state`, if it is, its rows highlighted, picked and removed through
- * `workspaces`, with the modal asking whether to stop serving a workspace while it asks.
+ * `workspaces`, with the modal asking whether to stop serving a workspace while it asks; while the
+ * batch view fills the centre in its place, only the confirmation that asks.
  */
 function Workspaces({
   state,
@@ -592,20 +614,23 @@ function Workspaces({
     return null;
   }
   const removing = picker.removing;
+  const batching = findShownBatch(state) !== null;
   return (
     <>
-      <WorkspacePicker
-        workspaces={listUnbatched(state)}
-        cloning={state.cloning}
-        batches={state.batches}
-        agents={state.agents}
-        highlighted={picker.highlighted}
-        note={picker.note}
-        onWorkspace={state.place.workspace !== null}
-        onPick={(index) => workspaces.click(state, index)}
-        onRemove={(index) => workspaces.clickRemove(state, index)}
-        onHighlight={(index) => workspaces.highlight(index)}
-      />
+      {batching ? null : (
+        <WorkspacePicker
+          workspaces={listUnbatched(state)}
+          cloning={state.cloning}
+          batches={state.batches}
+          agents={state.agents}
+          highlighted={picker.highlighted}
+          note={picker.note}
+          onWorkspace={state.place.workspace !== null}
+          onPick={(index) => workspaces.click(state, index)}
+          onRemove={(index) => workspaces.clickRemove(state, index)}
+          onHighlight={(index) => workspaces.highlight(index)}
+        />
+      )}
       {removing.kind === "asking" ? (
         <Modal
           key={removing.workspace.id}
@@ -618,7 +643,7 @@ function Workspaces({
           onChoose={(choice) => workspaces.answer(state, choice)}
         />
       ) : null}
-      <Batch state={state} batch={workspaces.batch} />
+      <BatchAsking state={state} batch={workspaces.batch} />
       <BatchStart state={state} starting={workspaces.starting} />
     </>
   );
@@ -679,8 +704,8 @@ function OpenBatchStart({
 }
 
 /**
- * The batch view open over the workspace picker in `state`, if it is, its rows picked and its
- * batch acted on through `batch`, with the confirmation it asks while it asks.
+ * The batch view open in `state`, if it is, as a page filling the centre column, its rows picked
+ * and its batch acted on through `batch`.
  */
 function Batch({ state, batch }: { readonly state: AppState; readonly batch: BatchControl }) {
   const shown = findShownBatch(state);
@@ -695,23 +720,29 @@ function Batch({ state, batch }: { readonly state: AppState; readonly batch: Bat
     onBack: batch.back,
   };
   return (
-    <>
-      <BatchView
-        batch={summary}
-        workspaces={state.workspaces}
-        highlighted={view.highlighted}
-        note={view.note}
-        actions={actions}
-      />
-      {view.asking === "nothing" ? null : (
-        <BatchConfirm
-          key={view.asking}
-          asking={view.asking}
-          batch={summary}
-          onAnswer={(confirmed) => batch.answer(state, confirmed)}
-        />
-      )}
-    </>
+    <BatchView
+      batch={summary}
+      workspaces={state.workspaces}
+      highlighted={view.highlighted}
+      note={view.note}
+      actions={actions}
+    />
+  );
+}
+
+/** The confirmation the batch view open in `state` asks, while it asks, answered through `batch`. */
+function BatchAsking({ state, batch }: { readonly state: AppState; readonly batch: BatchControl }) {
+  const shown = findShownBatch(state);
+  if (shown === null || shown.view.asking === "nothing") {
+    return null;
+  }
+  return (
+    <BatchConfirm
+      key={shown.view.asking}
+      asking={shown.view.asking}
+      batch={shown.batch}
+      onAnswer={(confirmed) => batch.answer(state, confirmed)}
+    />
   );
 }
 
@@ -922,8 +953,8 @@ function Explorer({
 }
 
 /**
- * The workspace's reports open in `state`, if they are: their list, with the report shown or the
- * confirmation asked before a delete over it, each working through `reports`.
+ * The workspace's reports open in `state`, if they are, as a page filling the centre column:
+ * their list, with the report shown beside it, each working through `reports`.
  */
 function Reports({
   state,
@@ -937,37 +968,56 @@ function Reports({
     return null;
   }
   const box = shelf.box;
+  const actions = {
+    onShow: (index: number) => reports.show(state, index),
+    onHighlight: reports.highlight,
+    onDelete: reports.askDelete,
+    onClose: reports.back,
+  };
   return (
-    <>
-      <ReportsList
-        reports={shelf.reports}
-        highlighted={shelf.highlighted}
-        onShow={(index) => reports.show(state, index)}
-        onHighlight={reports.highlight}
-        onClose={reports.back}
-      />
-      {box.kind === "showing" ? (
-        <ShownReport
-          key={box.report.id}
-          report={box.report}
-          note={box.note}
-          state={state}
-          reports={reports}
-        />
-      ) : null}
-      {box.kind === "deleting" ? (
-        <Modal
-          key={box.report.id}
-          notice={confirmDeleteReport(box.report)}
-          onChoose={(choice) => reports.answer(state, choice === DELETE_REPORT_YES)}
-        />
-      ) : null}
-    </>
+    <ReportsPage
+      list={
+        <ReportsList reports={shelf.reports} highlighted={shelf.highlighted} actions={actions} />
+      }
+      report={
+        box.kind === "showing" ? (
+          <ShownReport
+            key={box.report.id}
+            report={box.report}
+            note={box.note}
+            state={state}
+            reports={reports}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
+/** The confirmation asked before deleting a report in `state`, while it asks, answered through `reports`. */
+function ReportAsking({
+  state,
+  reports,
+}: {
+  readonly state: AppState;
+  readonly reports: ReportsControl;
+}) {
+  const shelf = state.reports;
+  if (shelf.kind === "closed" || shelf.box.kind !== "deleting") {
+    return null;
+  }
+  const report = shelf.box.report;
+  return (
+    <Modal
+      key={report.id}
+      notice={confirmDeleteReport(report)}
+      onChoose={(choice) => reports.answer(state, choice === DELETE_REPORT_YES)}
+    />
   );
 }
 
 /**
- * The `report` shown over the list, saying `note`, if any, copied and scrolled through `reports`
+ * The `report` shown beside the list, saying `note`, if any, copied and scrolled through `reports`
  * as `state`, the latest, has it; its title and markdown are worked out once per report, so the
  * report re-renders only when it or its note changes.
  */
@@ -1074,17 +1124,25 @@ function Sessions({
 }
 
 /**
- * What the session picker's `row` lists: its key, what it says, whether it can be opened, and
- * whether a saved session's can be renamed and deleted.
+ * What the session picker's `row` lists: its key, what it says, whether it's the active session,
+ * whether it can be opened, and whether a saved session's can be renamed and deleted.
  */
 function listedRow(row: PickerRow): SessionRow {
   if (row.kind === "new") {
-    return { key: "", label: NEW_SESSION_LABEL, work: NO_WORK, openable: true, changes: null };
+    return {
+      key: "",
+      label: NEW_SESSION_LABEL,
+      active: false,
+      work: NO_WORK,
+      openable: true,
+      changes: null,
+    };
   }
   const { summary, attached } = row;
   return {
     key: summary.id,
     label: sessionLabel(row),
+    active: summary.active === true,
     work: describeWork(summary),
     openable: canOpen(summary),
     changes: {

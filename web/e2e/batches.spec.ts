@@ -52,9 +52,20 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
   await page.keyboard.press("j");
   await page.keyboard.press("Enter");
   const batch = page.getByRole("dialog", { name: "Batch" });
-  await expect(rowsOf(batch)).toHaveText([
-    "one · stage 1/1 Find bugs · running · phase 2",
-    "/code/two · stage 1/1 Find bugs · queued",
+  const repos = batch.locator("tbody tr");
+  await expect(repos.first().getByRole("cell")).toHaveText([
+    "one",
+    "stage 1/1 Find bugs",
+    "running",
+    "phase 2",
+    "Open session",
+  ]);
+  await expect(repos.last().getByRole("cell")).toHaveText([
+    "/code/two",
+    "stage 1/1 Find bugs",
+    "queued",
+    "",
+    "Open session",
   ]);
 
   await page.keyboard.press("s");

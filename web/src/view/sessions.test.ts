@@ -33,6 +33,7 @@ import {
   type SessionRow,
   sessionLabel,
   sessionsHint,
+  splitSessionLabel,
   startingCommands,
   stateWords,
   taskCounts,
@@ -475,4 +476,30 @@ test("an Attach alone to a session that isn't active views it only", () => {
   expect(isViewedOnly([attach, { type: "activate_session", session: "s2" }], sessions)).toBe(false);
   expect(isViewedOnly([{ type: "new_session", name: null }], sessions)).toBe(false);
   expect(isViewedOnly([], sessions)).toBe(false);
+});
+
+test.each<[string, boolean, [string, boolean][]]>([
+  [
+    "main · 10:00 · active · running",
+    true,
+    [
+      ["main · 10:00 · ", false],
+      ["active", true],
+      [" · running", false],
+    ],
+  ],
+  [
+    "main · active",
+    true,
+    [
+      ["main · ", false],
+      ["active", true],
+    ],
+  ],
+  ["main · active", false, [["main · active", false]]],
+  ["active · idle", true, [["active · idle", false]]],
+])("the label %j, active %s, splits its active note out", (label, active, parts) => {
+  expect(splitSessionLabel(label, active)).toEqual(
+    parts.map(([text, isActive]) => ({ text, active: isActive })),
+  );
 });

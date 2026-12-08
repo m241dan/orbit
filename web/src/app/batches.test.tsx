@@ -107,6 +107,27 @@ function listRows(name: string): string[] {
     .map((item) => within(item).getAllByRole("button")[0]?.textContent ?? "");
 }
 
+/** The batch page's repository rows, each its cells' words joined as the TUI's line joins them. */
+function listRepoRows(): string[] {
+  const table = within(findBatchView()).getByRole("table", { name: "Batch" });
+  return within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent ?? "")
+        .filter((text) => text !== "" && text !== "Open session")
+        .join(" · "),
+    );
+}
+
+/** The Open session button of the batch page's repository row `index`. */
+function findOpenButton(index: number): HTMLElement {
+  const buttons = within(findBatchView()).getAllByRole("button", { name: "Open session" });
+  return buttons[index] as HTMLElement;
+}
+
 /** Open the batch view from the workspace picker, its batch's row being `row`. */
 function openBatch(row = 1): void {
   for (const _ of Array(row)) {
@@ -207,7 +228,7 @@ test("enter on a batch's row opens its view, listing its repositories", () => {
   openBatch();
 
   expect(within(findBatchView()).getByText(/^Batch bug-sweep · running/)).toBeTruthy();
-  expect(listRows("Batch")).toEqual([
+  expect(listRepoRows()).toEqual([
     "one · stage 2/2 Find bugs · running · phase 3",
     "two · stage 1/2 Analyse · queued",
     "/code/three · stage 1/2 Analyse · stuck: no tests",
@@ -217,11 +238,103 @@ test("enter on a batch's row opens its view, listing its repositories", () => {
   );
 });
 
+test("the batch view fills the centre column as a page, the nav beside it and no picker over it", () => {
+  serveSweep();
+
+  openBatch();
+
+  const page = findBatchView();
+  expect(page.className).toBe("page");
+  expect(page.parentElement?.tagName).toBe("MAIN");
+  expect(screen.getByRole("navigation")).toBeTruthy();
+  expect(screen.queryByRole("dialog", { name: "Workspaces" })).toBeNull();
+  expect(document.activeElement).toBe(page);
+});
+
+test("the batch page heads with its name and state, and counts its repositories by state", () => {
+  serveSweep();
+
+  openBatch();
+  const page = findBatchView();
+
+  expect(within(page).getByRole("heading", { name: "bug-sweep" })).toBeTruthy();
+  expect(page.querySelector(".pill.running")?.textContent).toBe("running");
+  expect([...page.querySelectorAll(".batch-count")].map((count) => count.textContent)).toEqual([
+    "Done0 / 3",
+    "Running1",
+    "Waiting1",
+    "Stuck1",
+    "Failed0",
+  ]);
+  expect(
+    [...page.querySelectorAll(".batch-progress > span")].map((part) => [
+      part.className,
+      (part as HTMLElement).style.width,
+    ]),
+  ).toEqual([
+    ["part-running", "33.3333%"],
+    ["part-warn", "33.3333%"],
+  ]);
+});
+
+test("each repository's state shows with its status icon, named by the state", () => {
+  serveSweep();
+
+  openBatch();
+  const table = within(findBatchView()).getByRole("table", { name: "Batch" });
+
+  expect(
+    within(table)
+      .getAllByRole("img")
+      .map((icon) => [icon.className, icon.getAttribute("aria-label")]),
+  ).toEqual([
+    ["status running", "running"],
+    ["status pending", "queued"],
+    ["status stopped", "stuck"],
+  ]);
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((head) => head.textContent),
+  ).toEqual(["Repository", "Stage", "State", "Phase", ""]);
+});
+
+test("the batch page's buttons show their keys, a stopped batch's pill its state", () => {
+  serveSweep("stopped");
+
+  openBatch();
+  const page = findBatchView();
+
+  expect(
+    within(page)
+      .getAllByRole("button")
+      .slice(0, 5)
+      .map((button) => [button.textContent, button.title]),
+  ).toEqual([
+    ["Stops", "Stop (s)"],
+    ["Stop nowS", "Stop now (S)"],
+    ["Resumer", "Resume (r)"],
+    ["Deletex", "Delete (x)"],
+    ["Backesc", "Back (esc)"],
+  ]);
+  expect(page.querySelector(".pill.warn")?.textContent).toBe("stopped");
+});
+
+test("Open session on a started repository attaches to its batch session, as enter does", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  fireEvent.click(findOpenButton(0));
+
+  expect(listSent(socket, "attach")).toEqual([{ type: "attach", workspace: "W1", session: "s1" }]);
+  expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
+});
+
 test("a repository's row focused takes the highlight", () => {
   serveSweep();
 
   openBatch();
-  fireEvent.focus(within(findBatchView()).getAllByRole("button")[1] as HTMLElement);
+  fireEvent.focus(findOpenButton(1));
   press({ key: "Enter" });
 
   expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
@@ -386,7 +499,7 @@ test("a repository without its batch session says it's not started yet, sending 
   openBatch();
   pressLetter("j");
   press({ key: "Enter" });
-  fireEvent.click(within(findBatchView()).getAllByRole("button")[2] as HTMLElement);
+  fireEvent.click(findOpenButton(2));
 
   expect(listSent(socket, "attach")).toEqual([]);
   expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
@@ -396,7 +509,7 @@ test("a refused attach opens the repository's session picker, saying why", () =>
   const socket = serveSweep();
 
   openBatch();
-  fireEvent.click(within(findBatchView()).getAllByRole("button")[0] as HTMLElement);
+  fireEvent.click(findOpenButton(0));
   receive(socket, {
     type: "command_refused",
     command_id: lastId(socket, "attach"),
@@ -503,5 +616,5 @@ test("S does nothing to a finished batch, and a batch without stages counts none
   pressLetter("S");
 
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(listRows("Batch")).toEqual(["/code/three · stage 0/0 · stuck: no tests"]);
+  expect(listRepoRows()).toEqual(["/code/three · stage 0/0 · stuck: no tests"]);
 });

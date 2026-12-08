@@ -66,6 +66,7 @@ function Field({
         <input
           ref={input}
           type="text"
+          className="input"
           aria-label={FIELD_LABEL}
           placeholder={PATH_PLACEHOLDER}
           value={text}
@@ -73,7 +74,7 @@ function Field({
           onFocus={() => actions.onFocus("field")}
           onBlur={() => actions.onFocus("list")}
         />
-        <button type="button" onClick={() => actions.onSubmit(text)}>
+        <button type="button" className="btn btn-primary" onClick={() => actions.onSubmit(text)}>
           {ADD_LABEL}
         </button>
       </div>
@@ -90,7 +91,7 @@ function Field({
 }
 
 /**
- * The explorer over the workspace picker, a modal showing `explorer`: its field and the paths it
+ * The explorer over the workspace picker, a dialog showing `explorer`: its field and the paths it
  * may be completed to, the directory it
  * lists as its heading, that directory's directories, each with a button adding it, what the
  * listing leaves out, why something was refused and its hint, with buttons going up, showing
@@ -113,40 +114,46 @@ export function ExplorerModal({
   const listing = explorer.listing;
   const more = listing === null ? null : noteLeftOut(listing);
   return (
-    <div className="backdrop">
+    <div className="overlay">
       <div
-        className="modal picker explorer"
+        className="dialog explorer"
         role="dialog"
         aria-modal="true"
         aria-label={EXPLORER_TITLE}
         tabIndex={-1}
         ref={dialog}
       >
-        <Field
-          text={explorer.field}
-          candidates={explorer.candidates}
-          note={explorer.fieldNote}
-          focused={explorer.focus}
-          dialog={dialog}
-          actions={actions}
-        />
-        <h2>{readHeading(listing)}</h2>
-        <ul ref={list} className="rows" aria-label={readHeading(listing)}>
+        <div className="dialog-head">
+          <Field
+            text={explorer.field}
+            candidates={explorer.candidates}
+            note={explorer.fieldNote}
+            focused={explorer.focus}
+            dialog={dialog}
+            actions={actions}
+          />
+        </div>
+        <div className="dialog-body">
+          <h2 className="explorer-heading">{readHeading(listing)}</h2>
+        </div>
+        <ul ref={list} className="switcher-rows" aria-label={readHeading(listing)}>
           {listShownEntries(explorer).map((entry, index) => (
-            <li key={entry.name}>
+            <li key={entry.name} className="nav-row">
               <button
                 type="button"
-                className={index === explorer.highlighted ? "row highlighted" : "row"}
+                className={
+                  index === explorer.highlighted ? "row nav-item highlighted" : "row nav-item"
+                }
                 aria-current={index === explorer.highlighted ? "true" : undefined}
                 onClick={() => actions.onChoose(index)}
                 onFocus={() => actions.onHighlight(index)}
               >
-                {labelEntry(entry)}
+                <span className="label">{labelEntry(entry)}</span>
               </button>
               <span className="row-actions">
                 <button
                   type="button"
-                  className="row-action"
+                  className="btn btn-sm btn-ghost row-action"
                   aria-label={`${ADD_LABEL} ${entry.name}`}
                   onClick={() => actions.onAdd(index)}
                 >
@@ -156,25 +163,26 @@ export function ExplorerModal({
             </li>
           ))}
         </ul>
-        {more === null ? null : <p className="hint">{more}</p>}
+        {more === null ? null : <p className="hint switcher-hint">{more}</p>}
         {explorer.note === null ? null : (
-          <p className="note" role="alert">
+          <p className="note switcher-note" role="alert">
             {explorer.note}
           </p>
         )}
-        <div className="choices">
+        <div className="dialog-foot">
           <span className="hint">{EXPLORER_HINT}</span>
           <button
             type="button"
+            className="btn"
             disabled={(listing?.parent ?? null) === null}
             onClick={actions.onUp}
           >
             {UP_LABEL}
           </button>
-          <button type="button" onClick={actions.onHidden}>
+          <button type="button" className="btn" onClick={actions.onHidden}>
             {labelHidden(explorer.hidden)}
           </button>
-          <button type="button" onClick={actions.onBack}>
+          <button type="button" className="btn" onClick={actions.onBack}>
             {BACK_LABEL}
           </button>
         </div>

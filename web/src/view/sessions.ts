@@ -220,6 +220,31 @@ export function sessionLabel(row: SessionRow, timeZone?: string): string {
   return mark + [name, ...details(summary, attached, timeZone)].join(NOTE_SEPARATOR);
 }
 
+/** A part of a session row's label: its words, and whether they're the note that it's active. */
+export interface LabelPart {
+  readonly text: string;
+  readonly active: boolean;
+}
+
+/**
+ * The parts of a session row's `label`, the note that the session is active its own part while
+ * it's `active`, the notes' separators kept in the parts around it, so the parts make the label.
+ */
+export function splitSessionLabel(label: string, active: boolean): LabelPart[] {
+  const [name = "", ...notes] = label.split(NOTE_SEPARATOR);
+  const at = active ? notes.indexOf(ACTIVE_NOTE) : -1;
+  if (at < 0) {
+    return [{ text: label, active: false }];
+  }
+  const before = [name, ...notes.slice(0, at)].join(NOTE_SEPARATOR) + NOTE_SEPARATOR;
+  const after = notes.slice(at + 1).map((note) => NOTE_SEPARATOR + note);
+  return [
+    { text: before, active: false },
+    { text: ACTIVE_NOTE, active: true },
+    ...(after.length === 0 ? [] : [{ text: after.join(""), active: false }]),
+  ];
+}
+
 /**
  * What `summary`'s row says of its work after its label: how many of its tasks stand at each
  * status, and what they cost; none for a session that's unreadable or open in another orbit.

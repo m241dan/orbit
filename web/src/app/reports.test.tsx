@@ -260,6 +260,46 @@ test("x then y deletes the report highlighted, which leaves the list once accept
   expect(findHighlighted()).toBe("Timings · experimenter · 2026-10-25");
 });
 
+test("the Delete button asks to delete the report highlighted, as x does", () => {
+  openListed();
+  press("j");
+
+  fireEvent.click(within(findList() as HTMLElement).getByRole("button", { name: "Delete" }));
+
+  const confirm = screen.getByRole("alertdialog", { name: "Delete report" });
+  expect(confirm.textContent).toContain("Delete the report 'Memory'? This can't be undone.");
+});
+
+test("the Delete button is disabled while no report is listed, and shows its key", () => {
+  const socket = viewing();
+  press("k", true);
+  receive(socket, { type: "reports_listed", reports: [] });
+
+  const remove = within(findList() as HTMLElement).getByRole("button", { name: "Delete" });
+  expect((remove as HTMLButtonElement).disabled).toBe(true);
+  expect(remove.title).toBe("Delete (x)");
+});
+
+test("the reports fill the centre column as a page, the report shown beside the list", () => {
+  showing();
+
+  const list = findList() as HTMLElement;
+  const report = findReport() as HTMLElement;
+  expect(list.parentElement).toBe(report.parentElement);
+  expect(list.parentElement?.className).toBe("page reports-page");
+  expect(list.parentElement?.parentElement?.tagName).toBe("MAIN");
+  expect(screen.getByRole("navigation")).toBeTruthy();
+  expect(within(report).getByRole("button", { name: "Copy" }).title).toBe("Copy (y)");
+});
+
+test("the page keeps room for a report while none is shown", () => {
+  openListed();
+
+  const page = (findList() as HTMLElement).parentElement as HTMLElement;
+  expect(page.lastElementChild?.className).toBe("report-pane");
+  expect(findReport()).toBeNull();
+});
+
 test("n and esc keep the report asked about", () => {
   const socket = openListed();
   press("x");

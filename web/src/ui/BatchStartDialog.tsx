@@ -51,9 +51,9 @@ export function BatchStartDialog({
     actions.onChoose(files);
   };
   return (
-    <div className="backdrop">
+    <div className="overlay">
       <div
-        className="modal picker batch-start"
+        className="dialog batch-start"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -62,25 +62,34 @@ export function BatchStartDialog({
         onDragOver={(event) => event.preventDefault()}
         onDrop={onDrop}
       >
-        <h2 id={titleId}>{START_BATCH_TITLE}</h2>
-        <label className="chooser">
-          {CHOOSE_FILES_LABEL}
-          <input ref={input} type="file" multiple onChange={onChange} />
-        </label>
-        <p className="chosen" role="status">
-          {wordChosen(chosen)}
-        </p>
-        {note === null ? null : (
-          <p className="note" role="alert">
-            {note}
+        <div className="dialog-head">
+          <h2 id={titleId}>{START_BATCH_TITLE}</h2>
+        </div>
+        <div className="dialog-body">
+          <label className="field chooser">
+            <span className="field-label">{CHOOSE_FILES_LABEL}</span>
+            <input ref={input} type="file" multiple onChange={onChange} />
+          </label>
+          <p className="chosen" role="status">
+            {wordChosen(chosen)}
           </p>
-        )}
-        <div className="choices">
+          {note === null ? null : (
+            <p className="note" role="alert">
+              {note}
+            </p>
+          )}
+        </div>
+        <div className="dialog-foot">
           <span className="hint">{START_BATCH_HINT}</span>
-          <button type="button" disabled={chosen.kind !== "ready"} onClick={actions.onStart}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={chosen.kind !== "ready"}
+            onClick={actions.onStart}
+          >
             {START_LABEL}
           </button>
-          <button type="button" onClick={actions.onBack}>
+          <button type="button" className="btn" onClick={actions.onBack}>
             {BACK_LABEL}
           </button>
         </div>

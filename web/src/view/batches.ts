@@ -1,14 +1,14 @@
 /**
  * The batches' wording and rules, ported from `orbit.protocol.batches`, `orbit.tui.view.batches`,
- * the batch rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`: a batch's row and
- * its repositories', the workspaces the batches hold, which acts apply to a batch, what stopping it
- * now and deleting it ask, the batch session a repository's row opens, and the toast a batch
- * finishing shows.
+ * the batch rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`: a batch's row, its
+ * page's counts and its repositories' cells, the workspaces the batches hold, which acts apply to
+ * a batch, what stopping it now and deleting it ask, the batch session a repository's row opens,
+ * and the toast a batch finishing shows.
  */
 
 import type { Attach, BatchFinished, BatchSummary, RepoProgress, StageSpec } from "../protocol";
 import { CONFIRM_NO, type ConfirmNotice, confirmHint } from "./confirm";
-import type { StatusLook } from "./status";
+import type { StatusLook, StatusShown } from "./status";
 import { findAddedWorkspace } from "./workspaces";
 
 /** What joins the parts of a batch's line and a repository's. */
@@ -29,6 +29,12 @@ export const BATCH_BUTTONS: Readonly<Record<BatchAction, string>> = {
 };
 /** What the batch view's button going back to the workspace picker says. */
 export const BATCH_BACK_LABEL = "Back";
+/** What the batch page's button opening a repository's batch session says, as `enter` does. */
+export const OPEN_SESSION_LABEL = "Open session";
+/** The headings of the batch page's repository table, before the column of its buttons. */
+export const REPO_COLUMNS: readonly string[] = ["Repository", "Stage", "State", "Phase"];
+/** What the batch page's count of the repositories done says. */
+export const DONE_LABEL = "Done";
 /** What the batch view says of a repository without its batch session yet. */
 export const NOT_STARTED = "Not started yet.";
 /** The title asking before stopping a batch now. */
@@ -52,6 +58,32 @@ const COUNTED: readonly (readonly [string, readonly RepoState[]])[] = [
   ["stuck", ["stuck"]],
   ["failed", ["failed"]],
 ];
+
+/** The counts the batch page gives besides those done, each with the states it counts and its tone. */
+const PAGE_COUNTS: readonly (readonly [string, readonly RepoState[], CountTone])[] = [
+  ["Running", ["running", "cloning"], "running"],
+  ["Waiting", ["waiting", "queued"], "plain"],
+  ["Stuck", ["stuck"], "warn"],
+  ["Failed", ["failed"], "error"],
+];
+
+/** The tone of each batch state's pill on its page. */
+export const BATCH_TONES: Readonly<Record<BatchState, "running" | "warn" | "ok">> = {
+  running: "running",
+  stopped: "warn",
+  finished: "ok",
+};
+
+/** The look of each repository state as an icon. */
+const REPO_LOOKS: Readonly<Record<RepoState, StatusLook>> = {
+  queued: "pending",
+  waiting: "pending",
+  cloning: "running",
+  running: "running",
+  stuck: "stopped",
+  done: "done",
+  failed: "failed",
+};
 
 /** The repository states a repository's line gives the reason for. */
 const REASONED: readonly RepoState[] = ["stuck", "failed", "waiting"];
@@ -135,13 +167,9 @@ export function wordRepoState(progress: RepoProgress): string {
   return progress.state;
 }
 
-/**
- * The parts of a repository's line after its name, for a batch with `stages`, as `progress` says:
- * its stage, its state with its reason, and its run's phase once it has one.
- */
-export function wordRepoParts(progress: RepoProgress, stages: readonly StageSpec[]): string[] {
-  const phase = progress.phase ? [`phase ${progress.phase}`] : [];
-  return [wordStage(progress.stage, stages), wordRepoState(progress), ...phase];
+/** The phase `progress`'s run is in, such as `phase 3`; nothing before it has one. */
+export function wordPhase(progress: RepoProgress): string {
+  return progress.phase ? `phase ${progress.phase}` : "";
 }
 
 /** What the batch rules read of a workspace served: its id, label, path and sessions. */
@@ -153,18 +181,44 @@ export interface Served {
 }
 
 /**
- * The batch view's row for a repository of a batch with `stages`, as `progress` says: its
- * workspace's label among `workspaces` once served, else its entry, then `wordRepoParts`, such as
- * `one · stage 2/4 Find bugs · running · phase 3`.
+ * The name of `progress`'s repository: its workspace's label among `workspaces` once served, else
+ * its entry.
  */
-export function wordRepo(
-  progress: RepoProgress,
-  stages: readonly StageSpec[],
-  workspaces: readonly Served[],
-): string {
+export function nameRepo(progress: RepoProgress, workspaces: readonly Served[]): string {
   const entry = workspaces.find((workspace) => workspace.id === progress.workspace_id);
-  const name = entry === undefined ? progress.repo : entry.label;
-  return [name, ...wordRepoParts(progress, stages)].join(SEPARATOR);
+  return entry === undefined ? progress.repo : entry.label;
+}
+
+/** The look of a repository's state as an icon, named by the state itself. */
+export function findRepoLook(state: RepoState): StatusShown {
+  return { look: REPO_LOOKS[state], word: state };
+}
+
+/** A count on the batch page: what it counts, how many, and the tone it shows in. */
+export interface BatchCount {
+  readonly label: string;
+  readonly count: number;
+  readonly tone: CountTone;
+}
+
+/** The tone of a count on the batch page: plain, or that of the states it counts. */
+export type CountTone = "plain" | "running" | "warn" | "error";
+
+/**
+ * The counts the batch page gives of `batch`'s repositories after those done: running, waiting
+ * (those queued too), stuck and failed, each even when none is.
+ */
+export function listBatchCounts(batch: BatchSummary): BatchCount[] {
+  return PAGE_COUNTS.map(([label, states, tone]) => ({
+    label,
+    count: batch.repos.filter((progress) => states.includes(progress.state)).length,
+    tone,
+  }));
+}
+
+/** How many of `batch`'s repositories are done. */
+export function countDone(batch: BatchSummary): number {
+  return batch.repos.filter((progress) => progress.state === "done").length;
 }
 
 /** The name of the session the batch `name` runs in, in each of its repositories. */

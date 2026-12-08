@@ -20,6 +20,8 @@ export const DELETE_REPORT_TITLE = "Delete report";
 export const DELETE_REPORT_YES = "delete";
 /** The label of the button copying a report shown. */
 export const COPY_REPORT_LABEL = "Copy";
+/** The label of the button deleting the report highlighted, as `x` does. */
+export const DELETE_REPORT_LABEL = "Delete";
 /** The label of the button going back from a report shown to the list. */
 export const BACK_LABEL = "Back";
 /** The label of the button closing the list. */

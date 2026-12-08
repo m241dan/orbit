@@ -1,6 +1,7 @@
 /* shell.css: what the page's columns need beyond orbit.css, which is kept verbatim: the root's
    height, the nav's buttons and brand, the page shown alone, the drawers below 1100px and
-   760px wide, and the dialogs' and decision cards' few extras. */
+   760px wide, the dialogs' and decision cards' few extras, the pickers as quick switchers, and
+   the batch view and the reports as pages filling the centre column. */
 
 #root {
   height: 100%;
@@ -604,4 +605,287 @@ aside.panel > .panel-head {
   font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
+}
+
+/* The pickers as quick switchers: a compact dialog near the top of the page, its rows the nav's,
+   the highlighted one tinted, a row's buttons showing as it's pointed at, focused or highlighted. */
+.overlay.switching {
+  place-items: start center;
+  padding-top: 10vh;
+}
+
+.dialog.switcher {
+  width: min(560px, 92vw);
+}
+
+.switcher-rows {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.switcher-rows .row.highlighted {
+  background: var(--bg-selected);
+  font-weight: 550;
+}
+
+.switcher-rows .row.dim {
+  color: var(--fg-muted);
+}
+
+.switcher-rows .row .pill {
+  height: 18px;
+  vertical-align: middle;
+}
+
+/* A session row's task counts: each count beside its status icon. */
+.switcher-rows .counts {
+  display: inline-flex;
+  gap: var(--space-2);
+  vertical-align: middle;
+}
+
+.switcher-rows .count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  opacity: 0;
+}
+
+.nav-row:hover .row-actions,
+.nav-row:focus-within .row-actions,
+.row.highlighted + .row-actions {
+  opacity: 1;
+}
+
+.switcher-note,
+.switcher-hint,
+.dialog-head .hint {
+  margin: var(--space-2) var(--space-5);
+  font-size: var(--text-xs);
+}
+
+.switcher-hint {
+  color: var(--fg-faint);
+}
+
+.name-box {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-5) 0;
+}
+
+.dialog-head .name-box {
+  margin: 0;
+}
+
+.dialog-head .candidates {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+  white-space: pre-wrap;
+}
+
+.explorer-heading {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.batch-start .chosen,
+.batch-start .note {
+  margin: 0;
+  white-space: pre-line;
+}
+
+/* The batch view and the reports: pages filling the centre column over the conversation, the nav
+   beside them, each with a head like the top bar. */
+.main {
+  position: relative;
+}
+
+.page {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-surface);
+}
+
+.page:focus,
+.page [role="dialog"]:focus {
+  outline: none;
+}
+
+.page-head {
+  flex: none;
+}
+
+.page-head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.page-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+.page-body {
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-6) var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.page-body .note,
+.page-body .hint {
+  margin: 0;
+}
+
+.page-hint {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-5);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--fg-faint);
+}
+
+.batch-counts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.batch-count {
+  display: flex;
+  flex-direction: column;
+  padding: 14px var(--space-4);
+}
+
+.count-label {
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+
+.count-value {
+  font-size: 26px;
+  font-weight: 650;
+}
+
+.count-of {
+  font-size: var(--text-md);
+  font-weight: 400;
+  color: var(--fg-faint);
+}
+
+.count-running {
+  color: var(--running);
+}
+
+.count-warn {
+  color: var(--warn);
+}
+
+.count-error {
+  color: var(--error);
+}
+
+.batch-progress {
+  flex: none;
+  height: 10px;
+}
+
+.table-card {
+  overflow: hidden;
+}
+
+.table tr.highlighted td {
+  background: var(--bg-selected);
+}
+
+.table .mono {
+  font-size: 12.5px;
+}
+
+.repo-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.table .open-cell {
+  text-align: right;
+}
+
+/* The reports: the list on the left, the report shown on the right, rendered. */
+.reports-page {
+  flex-direction: row;
+}
+
+.reports-list,
+.report-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.reports-list {
+  flex: 0 0 min(340px, 40%);
+  border-right: 1px solid var(--border);
+}
+
+.reports-list .switcher-rows {
+  flex: 1;
+  max-height: none;
+  padding-top: var(--space-2);
+}
+
+.page-empty {
+  margin: var(--space-4) var(--space-5);
+  color: var(--fg-faint);
+}
+
+.report-pane {
+  flex: 1;
+}
+
+.report-pane .note {
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+
+.report-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-8);
+  line-height: 1.5;
 }
