@@ -819,6 +819,27 @@ test("a pick held back while the active session ran is offered again once it's i
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
+test("a pick held back while the active session ran is offered again when a Catalog shows it idle", () => {
+  const { sockets } = picking(sessionsCatalog(2, { state: "running" }));
+  press({ key: "ArrowDown" });
+  press({ key: "Enter" });
+  makeSnapshot(sockets, "s2", "old", "w1");
+  const attach = readLast(sockets, "attach");
+  happen(() =>
+    sockets.last.receive(event(6, { type: "command_accepted", command_id: attach?.command_id })),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Just look" }));
+
+  happen(() => sockets.last.receive(sessionsCatalog(7)));
+
+  const offer = screen.getByRole("alertdialog");
+  expect(offer.textContent).toContain("main is idle now.");
+  fireEvent.click(within(offer).getByRole("button", { name: "Make this the active session" }));
+  expect(listSent(sockets, "activate_session")).toEqual([
+    { type: "activate_session", session: "s2" },
+  ]);
+});
+
 test("a Snapshot showing the pick held back live drops it", () => {
   const { sockets } = picking(sessionsCatalog(2, { state: "running" }));
   press({ key: "ArrowDown" });
