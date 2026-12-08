@@ -3,14 +3,19 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
-import { detailBody } from "../view/detail";
+import { detailBody, readDetailDiff, readDetailHead } from "../view/detail";
 import { App } from "./App";
 import { startLink } from "./connect";
 
-// The detail view as it is, its body wrapped in a spy so tests can count how often it's built.
+// The detail view as it is, its body, head and diff wrapped in spies so tests can count how often they're built.
 vi.mock("../view/detail", async (importActual) => {
   const actual = await importActual<typeof import("../view/detail")>();
-  return { ...actual, detailBody: vi.fn(actual.detailBody) };
+  return {
+    ...actual,
+    detailBody: vi.fn(actual.detailBody),
+    readDetailDiff: vi.fn(actual.readDetailDiff),
+    readDetailHead: vi.fn(actual.readDetailHead),
+  };
 });
 
 type Socket = () => FakeSocket;
@@ -278,13 +283,19 @@ test("an unrelated event keeps an Edit's pane as it was, while an update of its 
   openOnLatest();
   const line = shownPane().querySelector(".diff .ln");
   vi.mocked(detailBody).mockClear();
+  vi.mocked(readDetailDiff).mockClear();
+  vi.mocked(readDetailHead).mockClear();
 
   receive(socket, { type: "assistant_message", agent_id: "agent-4", turn_id: "u9", text: "hi" });
 
   expect(detailBody).not.toHaveBeenCalled();
+  expect(readDetailDiff).not.toHaveBeenCalled();
+  expect(readDetailHead).not.toHaveBeenCalled();
   expect(shownPane().querySelector(".diff .ln")).toBe(line);
   receive(socket, output("Updated."));
   expect(detailBody).toHaveBeenCalledTimes(1);
+  expect(readDetailDiff).toHaveBeenCalledTimes(1);
+  expect(readDetailHead).toHaveBeenCalledTimes(1);
   expect(paneLines().at(-1)).toBe("Updated.");
 });
 
