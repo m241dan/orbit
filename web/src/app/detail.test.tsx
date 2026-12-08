@@ -506,6 +506,19 @@ test("under a covering pane j and k still move between entries, and closing it s
   }
 });
 
+test("enter onto a latest call in a collapsed group expands it and marks the call", () => {
+  viewing([calling("Bash", { command: "ls" }), output("a")]);
+
+  press("Enter");
+
+  expect(
+    screen.getByRole("button", { name: "1 tool call Bash" }).getAttribute("aria-expanded"),
+  ).toBe("true");
+  expect(screen.getByRole("option", { name: "Bash ls" }).getAttribute("aria-selected")).toBe(
+    "true",
+  );
+});
+
 test("k onto a call in a collapsed group expands it and marks the call, and enter opens the pane on it", () => {
   viewing([notice, calling("Bash", { command: "ls" }), output("a"), { ...notice, message: "bye" }]);
   press("Enter");
