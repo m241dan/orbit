@@ -129,7 +129,7 @@ test("a Bash call's pane shows its output in colour, and is a drawer on a narrow
   await expect(pane).toBeHidden();
 });
 
-test("from the detail pane left selected, j selects the prompt and l the task list, as the TUI's", {
+test("from the detail pane left selected, j selects the prompt and l skips the task list it covers, as the TUI's", {
   tag: ["@key:enter", "@key:k", "@key:tab", "@key:esc", "@key:j", "@key:l"],
 }, async ({ page }) => {
   await viewSession(
