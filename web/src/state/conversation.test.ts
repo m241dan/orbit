@@ -320,6 +320,25 @@ test("an agent killed after its turn finished turns that turn's rule stopped", (
   const shown = live(NO_CONVERSATION, said("Done"), finished("agent-3", "t1", usage), exited);
 
   expect(texts(shown)).toEqual(["assistant: Done", "rule: agent-3 stopped · 3s · ↑0 ↓0"]);
+  expect(shown.entries.at(-1)?.parts).toEqual({
+    part: "rule",
+    words: "agent-3 stopped · 3s",
+    tokens: "↑0 ↓0",
+  });
+});
+
+test("an agent crashing after its turn finished turns that turn's rule crashed, words and all", () => {
+  const exited = { type: "agent_exited", agent_id: "agent-3", reason: "crashed" };
+  const usage = { usage: { duration_ms: 42_000 } };
+
+  const shown = live(NO_CONVERSATION, finished("agent-3", "t1", usage), exited);
+
+  expect(texts(shown)).toEqual(["error_rule: agent-3 crashed · 42s · ↑0 ↓0"]);
+  expect(shown.entries[0]?.parts).toEqual({
+    part: "rule",
+    words: "agent-3 crashed · 42s",
+    tokens: "↑0 ↓0",
+  });
 });
 
 test("an agent finishing, or after a turn that didn't complete, leaves the rule as it is", () => {
@@ -350,6 +369,10 @@ test("an agent killed after its second turn turns only that turn's rule stopped"
   const shown = live(NO_CONVERSATION, finished(), started, finished("agent-3", "t2"), exited);
 
   expect(texts(shown)).toEqual(["rule: agent-3 done", "rule: agent-3 stopped · 1s"]);
+  expect(shown.entries.map((entry) => entry.parts)).toEqual([
+    { part: "rule", words: "agent-3 done", tokens: null },
+    { part: "rule", words: "agent-3 stopped · 1s", tokens: null },
+  ]);
 });
 
 test("a turn of no agent's starting draws nothing, but runs", () => {
@@ -523,6 +546,12 @@ test("a consultation's entry follows its place in line, and its answer comes aft
     "agent: ↩ Architect's reply to 'Which store?' · 4 lines\none\ntwo\nthree",
     "agent: → Asked architect: Which store? (3rd in line)",
   ]);
+  expect(shown.entries[0]?.parts).toEqual({
+    part: "notice",
+    words: "Asked architect: Which store?",
+    status: null,
+    tone: "plain",
+  });
 });
 
 test("an interrupted consultation says why, and one without a title still shows", () => {
