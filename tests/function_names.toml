@@ -2197,7 +2197,6 @@ web_nouns = [
     "lineText",
     "lines",
     "listed",
-    "listedRow",
     "live",
     "livePrompt",
     "local",

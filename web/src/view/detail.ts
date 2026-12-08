@@ -5,6 +5,9 @@
  * tool, a rule, then its output, capped.
  */
 
+import type { AppState } from "../state/app";
+import type { Entry } from "../state/conversation";
+import { findAgentTask } from "./agents";
 import { type Ink, parseAnsi, stripEscapes } from "./ansi";
 import { diffNumbers, NUMBERED_LINE } from "./diffNumbers";
 import { type Arguments, type Change, EDIT_SEPARATOR, fileDiff } from "./diffs";
@@ -105,6 +108,26 @@ export function readDetailHead(call: ToolCall | null): DetailHead {
  */
 export function wordDetailMaker(agent: string | null, task: string | null): string {
   return [agent, task].filter((each) => each !== null).join(" · ");
+}
+
+/** Who made a call: its `agent`, the `task` it works on, worded, and the agent's `role`, where known. */
+export interface Maker {
+  readonly agent: string | null;
+  readonly task: string | null;
+  readonly role: string | null;
+}
+
+/**
+ * Who made the call of `entry`, if any, in `state`: its agent, the task the agents pane says the
+ * agent works on, and the agent's role.
+ */
+export function findMaker(state: AppState, entry: Entry | null): Maker {
+  const agent = entry?.agent ?? null;
+  return {
+    agent,
+    task: findAgentTask(state.agentsPane.rows, agent),
+    role: agent === null ? null : (state.conversation.roles[agent] ?? null),
+  };
 }
 
 /** `value` as JSON indented by two, as Python's `json.dumps(indent=2)` writes it. */

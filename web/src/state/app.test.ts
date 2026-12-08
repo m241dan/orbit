@@ -18,6 +18,7 @@ import {
   INITIAL_STATE,
   isPageOpen,
   isPicking,
+  isWorkspaceShown,
   listSessionRows,
   listSessions,
   listTabs,
@@ -364,6 +365,7 @@ test("opening a workspace's session picker closes the workspace picker, at start
 const VIEWING_W2 = after(...ON_W2);
 const WORKSPACE_PICKER = after(...ON_W2, { kind: "pickerOpened" }).picker;
 const SESSION_PICKER = after(...OPENED_W2).sessions;
+const WELCOMED_W2 = { ...VIEWING_W2, serverVersion: "1.0" };
 
 test.each<[string, AppState, boolean]>([
   ["neither picker", VIEWING_W2, false],
@@ -372,6 +374,15 @@ test.each<[string, AppState, boolean]>([
   ["both pickers", { ...VIEWING_W2, picker: WORKSPACE_PICKER, sessions: SESSION_PICKER }, true],
 ])("with %s open, picking is %s", (_open, state, picking) => {
   expect(isPicking(state)).toBe(picking);
+});
+
+test.each<[string, boolean, AppState]>([
+  ["welcomed, on a workspace", true, WELCOMED_W2],
+  ["with no server version", false, VIEWING_W2],
+  ["on no workspace", false, { ...WELCOMED_W2, place: NOWHERE }],
+  ["neither", false, INITIAL_STATE],
+])("%s, the centre shows a workspace's session: %s", (_when, shown, state) => {
+  expect(isWorkspaceShown(state)).toBe(shown);
 });
 
 test.each<[string, boolean, AppState]>([

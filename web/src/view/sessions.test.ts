@@ -8,6 +8,7 @@ import {
   canOpen,
   clockTime,
   confirmDelete,
+  describeListedRow,
   describeWait,
   describeWork,
   findDeleteRefusal,
@@ -502,4 +503,43 @@ test.each<[string, boolean, [string, boolean][]]>([
   expect(splitSessionLabel(label, active)).toEqual(
     parts.map(([text, isActive]) => ({ text, active: isActive })),
   );
+});
+
+test("the New session row lists with no work, openable, and nothing to rename or delete", () => {
+  expect(describeListedRow(NEW_SESSION_ROW)).toEqual({
+    key: "",
+    label: "New session",
+    active: false,
+    work: NO_WORK,
+    openable: true,
+    changes: null,
+  });
+});
+
+test("a session's row lists its label, work, and whether it opens, renames and deletes", () => {
+  const spent = { ...OLD, counts: { completed: 2 }, usage: { cost_usd: 1.5 } };
+
+  expect(describeListedRow(row(spent))).toEqual({
+    key: "s2",
+    label: "old",
+    active: false,
+    work: describeWork(spent),
+    openable: true,
+    changes: { renamable: true, deletable: true },
+  });
+});
+
+test("the active session's row is active and can't be deleted", () => {
+  const listed = describeListedRow(row(MAIN, { attached: true }));
+
+  expect(listed.active).toBe(true);
+  expect(listed.changes).toEqual({ renamable: true, deletable: false });
+});
+
+test("a locked session's row can't be opened, renamed or deleted", () => {
+  const listed = describeListedRow(row({ ...OLD, locked: true }));
+
+  expect(listed.openable).toBe(false);
+  expect(listed.work).toBe(NO_WORK);
+  expect(listed.changes).toEqual({ renamable: false, deletable: false });
 });

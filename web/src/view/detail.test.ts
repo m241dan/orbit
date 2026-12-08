@@ -1,5 +1,7 @@
 /** The detail pane shows each call in the form that suits its tool, and says what y copies. */
 
+import { INITIAL_STATE } from "../state/app";
+import type { Entry } from "../state/conversation";
 import { ANSI_COLOURS, PLAIN_INK } from "./ansi";
 import {
   capOutput,
@@ -10,6 +12,7 @@ import {
   detailTitle,
   drawAnsi,
   drawJson,
+  findMaker,
   prettyJson,
   type Row,
   readDetailDiff,
@@ -80,6 +83,54 @@ test.each([
   [null, null, ""],
 ])("a call by %j on %j is made by %j", (agent, task, words) => {
   expect(wordDetailMaker(agent, task)).toBe(words);
+});
+
+/** The app with `agent-3` on task 8 in the agents pane, its role the coder's. */
+const MAKING = {
+  ...INITIAL_STATE,
+  agentsPane: {
+    ...INITIAL_STATE.agentsPane,
+    rows: [{ agentId: "agent-3", role: "coder", taskId: "8", openCalls: [], spent: {} }],
+  },
+  conversation: { ...INITIAL_STATE.conversation, roles: { "agent-3": "coder" } },
+};
+
+/** An entry of a call made by `agent`. */
+function makeEntry(agent: string | null): Entry {
+  return {
+    id: 1,
+    seq: null,
+    text: "",
+    kind: "tool",
+    parts: null,
+    agent,
+    turn: null,
+    speaker: null,
+    spinner: null,
+    action: "inspect",
+    call: null,
+    tab: null,
+    task: null,
+  };
+}
+
+test.each([
+  ["an agent on a task, with a role", makeEntry("agent-3"), "agent-3", "task 8", "coder"],
+  ["an agent on no task, with no role", makeEntry("agent-9"), "agent-9", null, null],
+  ["no agent", makeEntry(null), null, null, null],
+  ["no entry", null, null, null, null],
+])("a call by %s is made by its agent, task and role", (_, entry, agent, task, role) => {
+  expect(findMaker(MAKING, entry)).toEqual({ agent, task, role });
+});
+
+test("an agent on no task still has its role", () => {
+  const roled = { ...MAKING, agentsPane: INITIAL_STATE.agentsPane };
+
+  expect(findMaker(roled, makeEntry("agent-3"))).toEqual({
+    agent: "agent-3",
+    task: null,
+    role: "coder",
+  });
 });
 
 test("the title without a call is just Detail", () => {

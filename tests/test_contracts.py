@@ -626,7 +626,7 @@ def test_a_baseline_entry_no_longer_a_noun_named_function_is_stale() -> None:
     assert stale == ["depth_gone", "find_changed_from"]
 
 
-WEB_NOUN_BASELINE_SIZE = 295
+WEB_NOUN_BASELINE_SIZE = 294
 """How many noun names the web baseline, ``web_nouns`` in ``function_names.toml``, lists;
 lower it as entries are removed, never raise it."""
 WEB_QUESTION_WORDS = frozenset({"is", "has", "can"})

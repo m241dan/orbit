@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- The web app's page frame only wires: who made the call [the inspector](web/detail-pane.md) shows (`findMaker`, with `Maker`) moves from `web/src/app/App.tsx` to `web/src/view/detail.ts`, what [the session picker](web/pickers.md) lists of a row (`describeListedRow`, was `listedRow`, with its `ListedRow` and `RowChanges` types, which `web/src/ui/SessionPicker.tsx` imported as `SessionRow`) to `web/src/view/sessions.ts`, and whether the centre shows a workspace's session (`isWorkspaceShown`) to `web/src/state/app.ts`, which the shell, the window and `listPageLayers`' tab keys now share; unit tests pin each. Behaviour is unchanged (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 24).
+
 - [The web app's code](development/web-frontend.md#screen-captures) gains a screen capture, `npm --prefix web run screens` (`web/playwright.screens.config.ts`, `web/e2e-screens/`), rendering the session, the inspector, the task editor, the shortcut sheet and the batch view at 1440×900 against the scripted control plane with the mockups' sample data, and saving them to `design/web-redesign/screenshots/actual/` under their targets' names for comparing by eye; it is no task check (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 47).
 
 - The composer's note words its hint at [the shortcut sheet](web/keys.md#the-shortcut-sheet) from view: `SHORTCUTS_HINT` in `web/src/view/shortcuts.ts` holds `Press`, the key `?` and `for shortcuts`, a unit test pinning the key as the one the app binds to open the sheet, and `web/src/ui/Prompt.tsx` draws the key as a `Kbd` (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 43).

@@ -1,10 +1,10 @@
 /** The session picker's rows, their buttons, note, hint and name box. */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { SessionsBox } from "../state/app";
-import { NO_WORK } from "../view/sessions";
-import { SessionPicker, type SessionRow } from "./SessionPicker";
+import { type ListedRow, NO_WORK } from "../view/sessions";
+import { SessionPicker } from "./SessionPicker";
 
-const ROWS: SessionRow[] = [
+const ROWS: ListedRow[] = [
   {
     key: "s1",
     label: "Resume main · active",
@@ -52,7 +52,7 @@ function shown(
   box: SessionsBox = LIST,
   note: string | null = null,
   submitLabel = "Start",
-  rows: readonly SessionRow[] = ROWS,
+  rows: readonly ListedRow[] = ROWS,
 ) {
   const actions = makeActions();
   render(
@@ -229,7 +229,7 @@ test("the name box keeps focus when the highlight moves", () => {
 });
 
 test("a row's task counts each show beside their status icon, named by its word, then the cost", () => {
-  const counted: SessionRow = {
+  const counted: ListedRow = {
     key: "s1",
     label: "main · running",
     active: false,
@@ -264,7 +264,7 @@ test("a row's task counts each show beside their status icon, named by its word,
 });
 
 test("a row costing without tasks shows the cost alone", () => {
-  const spent: SessionRow = {
+  const spent: ListedRow = {
     key: "s1",
     label: "main",
     active: false,

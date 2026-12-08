@@ -2,10 +2,12 @@ import { useEffect, useId, useRef } from "react";
 import type { SessionsBox } from "../state/app";
 import {
   DELETE_LABEL,
+  type ListedRow,
   NAME_LABEL,
   NAME_PLACEHOLDER,
   NOTE_SEPARATOR,
   RENAME_LABEL,
+  type RowChanges,
   SESSIONS_TITLE,
   type SessionWork,
   splitSessionLabel,
@@ -17,26 +19,6 @@ import { StatusIcon } from "./StatusIcon";
 /** The icons leading a saved session's row and `New session`'s. */
 const SESSION_ICON = "M4 5h16v11H9l-5 4z";
 const NEW_ICON = "M12 5v14M5 12h14";
-
-/** Whether a saved session's row can be renamed and deleted, as its buttons offer. */
-export interface RowChanges {
-  readonly renamable: boolean;
-  readonly deletable: boolean;
-}
-
-/**
- * A row of the session picker: what it says, whether it's the active session, then its work,
- * whether it can be opened, and, for a saved session's, whether it can be renamed and deleted;
- * none for `New session`.
- */
-export interface SessionRow {
-  readonly key: string;
-  readonly label: string;
-  readonly active: boolean;
-  readonly work: SessionWork;
-  readonly openable: boolean;
-  readonly changes: RowChanges | null;
-}
 
 /** What the session picker's rows and name box do with the mouse and typing. */
 export interface SessionPickerActions {
@@ -177,7 +159,7 @@ function SessionItem({
   highlighted,
   actions,
 }: {
-  readonly row: SessionRow;
+  readonly row: ListedRow;
   readonly index: number;
   readonly highlighted: boolean;
   readonly actions: SessionPickerActions;
@@ -262,7 +244,7 @@ export function SessionPicker({
   submitLabel,
   actions,
 }: {
-  readonly rows: readonly SessionRow[];
+  readonly rows: readonly ListedRow[];
   readonly highlighted: number;
   readonly note: string | null;
   readonly hint: string;

@@ -68,6 +68,7 @@ import {
   isSeatBusy,
   isViewedReadOnly,
   isWorkspaceReadOnly,
+  isWorkspaceShown,
   listTabs,
   listTaskRows,
   listUnbatched,
@@ -77,7 +78,7 @@ import {
   type SessionsShown,
   type TaskRowsState,
 } from "../state/app";
-import { type Entry, listTabWorking } from "../state/conversation";
+import { listTabWorking } from "../state/conversation";
 import {
   chooseEvent,
   computeLostDelay,
@@ -109,7 +110,7 @@ import { PanelHead } from "../ui/PanelHead";
 import { UsagePanel, VerificationPanel } from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
 import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsModal";
-import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
+import { SessionPicker } from "../ui/SessionPicker";
 import { SettingsPicker } from "../ui/SettingsPicker";
 import { ShortcutSheet } from "../ui/ShortcutSheet";
 import { SpendingModal } from "../ui/SpendingModal";
@@ -121,7 +122,7 @@ import { TriggerMenu } from "../ui/TriggerMenu";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
-import { findAgentTask, reviewLine } from "../view/agents";
+import { reviewLine } from "../view/agents";
 import { askHeld, type HeldQueue, listHeldChoices, nameHeld, tellHeld } from "../view/approvals";
 import {
   type BatchAction,
@@ -135,6 +136,8 @@ import { noticeConfirm, TAKE_OVER_NOTICE, TAKE_OVER_YES } from "../view/confirm"
 import {
   detailBody,
   detailTitle,
+  findMaker,
+  type Maker,
   readDetailDiff,
   readDetailHead,
   wordDetailMaker,
@@ -150,18 +153,11 @@ import {
   reportTitle,
 } from "../view/reports";
 import {
-  canOpen,
   confirmDelete,
   DELETE_YES,
-  describeWork,
-  findDeleteRefusal,
-  findRenameRefusal,
+  describeListedRow,
   JUST_LOOK_CHOICE,
   labelNameBox,
-  NEW_SESSION_LABEL,
-  NO_WORK,
-  type PickerRow,
-  sessionLabel,
   sessionsHint,
 } from "../view/sessions";
 import { filterShortcutGroups, listShortcutGroups } from "../view/shortcuts";
@@ -546,11 +542,6 @@ function isRightPanelShown(state: AppState): boolean {
 /** Whether the sidebar shows in `state`: on a workspace, welcomed, while `ctrl+b` leaves it. */
 function isPanelShown(state: AppState): boolean {
   return isWorkspaceShown(state) && state.sidebar === "shown";
-}
-
-/** Whether the centre shows a session of a workspace in `state`: on one, welcomed. */
-function isWorkspaceShown(state: AppState): boolean {
-  return state.serverVersion !== null && state.place.workspace !== null;
 }
 
 /**
@@ -1106,7 +1097,7 @@ function Sessions({
   return (
     <>
       <SessionPicker
-        rows={shown.rows.map(listedRow)}
+        rows={shown.rows.map(describeListedRow)}
         highlighted={picker.highlighted}
         note={picker.note}
         hint={sessionsHint(picker.startup, box.kind)}
@@ -1123,35 +1114,6 @@ function Sessions({
       ) : null}
     </>
   );
-}
-
-/**
- * What the session picker's `row` lists: its key, what it says, whether it's the active session,
- * whether it can be opened, and whether a saved session's can be renamed and deleted.
- */
-function listedRow(row: PickerRow): SessionRow {
-  if (row.kind === "new") {
-    return {
-      key: "",
-      label: NEW_SESSION_LABEL,
-      active: false,
-      work: NO_WORK,
-      openable: true,
-      changes: null,
-    };
-  }
-  const { summary, attached } = row;
-  return {
-    key: summary.id,
-    label: sessionLabel(row),
-    active: summary.active === true,
-    work: describeWork(summary),
-    openable: canOpen(summary),
-    changes: {
-      renamable: findRenameRefusal(summary) === null,
-      deletable: findDeleteRefusal(summary, attached) === null,
-    },
-  };
 }
 
 /**
@@ -1181,11 +1143,10 @@ function Window({
       </>
     );
   }
-  const { place, workspaces } = state;
-  if (place.workspace === null) {
+  if (!isWorkspaceShown(state)) {
     return (
       <>
-        <WorkspaceList workspaces={workspaces} />
+        <WorkspaceList workspaces={state.workspaces} />
         <div className="banners">{banners}</div>
       </>
     );
@@ -1510,26 +1471,6 @@ function InspectorBox({
       actions={actions}
     />
   );
-}
-
-/** Who made a call: its `agent`, the `task` it works on, worded, and the agent's `role`, where known. */
-interface Maker {
-  readonly agent: string | null;
-  readonly task: string | null;
-  readonly role: string | null;
-}
-
-/**
- * Who made the call of `entry`, if any, in `state`: its agent, the task the agents pane says the
- * agent works on, and the agent's role.
- */
-function findMaker(state: AppState, entry: Entry | null): Maker {
-  const agent = entry?.agent ?? null;
-  return {
-    agent,
-    task: findAgentTask(state.agentsPane.rows, agent),
-    role: agent === null ? null : (state.conversation.roles[agent] ?? null),
-  };
 }
 
 /**

@@ -1245,6 +1245,11 @@ export function findCover(state: AppState): Cover | null {
   return COVERS.find(([, covers]) => covers(state))?.[0] ?? null;
 }
 
+/** Whether the centre shows a session of a workspace in `state`: on one, welcomed. */
+export function isWorkspaceShown(state: AppState): boolean {
+  return state.serverVersion !== null && state.place.workspace !== null;
+}
+
 /**
  * Whether the centre shows the conversation of the session viewed in `state`, a held request's
  * card at the end of its timeline: welcomed, with no picker open and nothing but the modal asking

@@ -162,6 +162,55 @@ export type PickerRow = SessionRow | NewSessionRow;
 /** The `New session` row. */
 export const NEW_SESSION_ROW: NewSessionRow = { kind: "new" };
 
+/** Whether a saved session's row can be renamed and deleted, as its buttons offer. */
+export interface RowChanges {
+  readonly renamable: boolean;
+  readonly deletable: boolean;
+}
+
+/**
+ * A row the session picker lists: its key, what it says, whether it's the active session, then
+ * its work, whether it can be opened, and, for a saved session's, whether it can be renamed and
+ * deleted; none for `New session`.
+ */
+export interface ListedRow {
+  readonly key: string;
+  readonly label: string;
+  readonly active: boolean;
+  readonly work: SessionWork;
+  readonly openable: boolean;
+  readonly changes: RowChanges | null;
+}
+
+/**
+ * What the session picker lists of `row`: its key, what it says, whether it's the active session,
+ * whether it can be opened, and whether a saved session's can be renamed and deleted.
+ */
+export function describeListedRow(row: PickerRow): ListedRow {
+  if (row.kind === "new") {
+    return {
+      key: "",
+      label: NEW_SESSION_LABEL,
+      active: false,
+      work: NO_WORK,
+      openable: true,
+      changes: null,
+    };
+  }
+  const { summary, attached } = row;
+  return {
+    key: summary.id,
+    label: sessionLabel(row),
+    active: summary.active === true,
+    work: describeWork(summary),
+    openable: canOpen(summary),
+    changes: {
+      renamable: findRenameRefusal(summary) === null,
+      deletable: findDeleteRefusal(summary, attached) === null,
+    },
+  };
+}
+
 /**
  * The rows the picker lists of `sessions` from `viewing`: the session attached first, marked
  * once the app has joined the workspace, and to resume at `startup` or before it has joined,

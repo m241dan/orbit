@@ -44,7 +44,9 @@ removed (only a workspace's can), is `describeRow` in `web/src/view/nav.ts`, its
 the nav's own (`isRunningIn`); the widget only lays it out. A
 session's row leads with the nav's chat icon, `New session` with a plus, and the workspace's
 active session shows its `active` note as the nav's `active` pill (`splitSessionLabel` in
-`web/src/view/sessions.ts`, the row's words the same). A row's buttons (`Remove`, `Rename`,
+`web/src/view/sessions.ts`, the row's words the same). What each session picker row lists, its
+key, words, work, whether it's active, whether it opens and whether it can be renamed and deleted,
+is `describeListedRow` in `web/src/view/sessions.ts`. A row's buttons (`Remove`, `Rename`,
 `Delete`) are small ghost buttons that show while the row is pointed at, focused or highlighted,
 and the name box is an `.input` beside a primary button. There is no filter box: the keys stay as
 they are. The explorer and the dialog starting a batch take the `.dialog` look, head, body and

@@ -8,6 +8,7 @@ import {
   findCover,
   findHeld,
   isPicking,
+  isWorkspaceShown,
   type SessionsShown,
 } from "../state/app";
 import { bindAppKeys } from "./app-keys";
@@ -99,7 +100,7 @@ function listPageLayers(
           controllers.prompt.keys(state),
         ]
       : []),
-    ...(state.place.workspace !== null ? [bindTabKeys(dispatch, active)] : []),
+    ...(isWorkspaceShown(state) ? [bindTabKeys(dispatch, active)] : []),
     ...(viewing && active === null
       ? [controllers.spending.keys(state), bindWindowKeys(state, dispatch)]
       : []),

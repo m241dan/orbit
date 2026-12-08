@@ -13,6 +13,7 @@ const URL = "wss://cp/";
 const VIEWING: AppState = {
   ...INITIAL_STATE,
   link: { kind: "connected", url: URL },
+  serverVersion: "1.0",
   place: { ...NOWHERE, workspace: "w1", session: "s1" },
 };
 

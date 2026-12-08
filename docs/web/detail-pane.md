@@ -28,7 +28,7 @@ line as its title (`src/x.py`; `readDetailHead` in `web/src/view/detail.ts`), a 
 key `y`, that copies as `y` does (see [Copying](#copying)), and a close button, titled `Close
 (esc)`, that closes it as `esc` does. Under the head, its body shows who made the call: the
 agent's role avatar, its id and, while it runs, its task as the agents pane names it (`task 8`,
-`planning`; `wordDetailMaker` and `findAgentTask`), and for an edit, the lines it adds and removes
+`planning`; `findMaker`, `wordDetailMaker` and `findAgentTask`), and for an edit, the lines it adds and removes
 (`+14 −2`) on the right. Then an edit's diff, and a header in the form that suits the call's
 tool, a rule, then the output or orbit's reply.
 
