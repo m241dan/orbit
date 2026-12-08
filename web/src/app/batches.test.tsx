@@ -340,6 +340,21 @@ test("a repository's row focused takes the highlight", () => {
   expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
 });
 
+test("j on a focused repository row moves focus with the highlight, so enter and space agree", () => {
+  const socket = serveSweep();
+  openBatch();
+  const first = findOpenButton(0);
+  act(() => first.focus());
+
+  press({ key: "j", code: "KeyJ" }, first);
+
+  const second = findOpenButton(1);
+  expect(document.activeElement).toBe(second);
+  press({ key: "Enter" }, second);
+  expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
+  expect(listSent(socket, "attach")).toEqual([]);
+});
+
 test("x on a batch's row asks nothing", () => {
   serveSweep();
 
