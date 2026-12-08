@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- The web app's modal shape is declared once, as `ConfirmNotice` in `web/src/view/confirm.ts`: the link modals' `Notice` (`web/src/state/link.ts`) is an alias of it, `web/src/ui/Modal.tsx`'s `ModalNotice` is gone, and the rule that a notice's primary choice is its `primary`, else its first, is `findPrimaryChoice` (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 13 and 40).
+
 - [The task editor](web/task-editor.md) pins, in `web/src/app/editor.test.tsx`, that a task whose model the runtime doesn't offer opens with that model picked, its face shown and listed last, and saves it untouched, and that the Skills field is described by its help line, `TASK_SKILLS_HELP` (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - [Approvals in the web app](web/approvals.md) pin, in `web/src/ui/Conversation.test.tsx`, that the timeline scrolls to a held request's card as it arrives while following and holds still once scrolled up, that the card ends the timeline with `+N more` while others wait, and that the All tab counts the request and those waiting; the decision 42 fallback relies on that scroll (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 12 and 42).

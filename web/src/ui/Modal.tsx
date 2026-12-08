@@ -1,15 +1,10 @@
 import { type KeyboardEvent, useEffect, useId, useRef } from "react";
-import type { Notice } from "../state/link";
-
-/** A modal's notice, and the choice it shows as the primary one, if not its first. */
-export interface ModalNotice extends Notice {
-  readonly primary?: string;
-}
+import { type ConfirmNotice, findPrimaryChoice } from "../view/confirm";
 
 /**
  * The dialog showing `notice`, its first choice focused, and picked on escape unless `escaping`
  * names the choice escape picks; enter picks the focused one, and so does a click. Its primary
- * choice, the notice's or else its first, shows as the primary button. `onChoose` is called with
+ * choice, as `findPrimaryChoice` finds it, shows as the primary button. `onChoose` is called with
  * the choice picked.
  */
 export function Modal({
@@ -17,7 +12,7 @@ export function Modal({
   escaping,
   onChoose,
 }: {
-  readonly notice: ModalNotice;
+  readonly notice: ConfirmNotice;
   readonly escaping?: string;
   readonly onChoose: (choice: string) => void;
 }) {
@@ -27,7 +22,7 @@ export function Modal({
     first.current?.focus();
   }, []);
   const [preselected = ""] = notice.choices;
-  const primary = notice.primary ?? preselected;
+  const primary = findPrimaryChoice(notice);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const choice = chosenByKey(event, preselected, escaping ?? preselected);
     if (choice !== null) {

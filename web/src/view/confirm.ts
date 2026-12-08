@@ -115,6 +115,11 @@ export interface ConfirmNotice {
   readonly primary?: string;
 }
 
+/** The choice `notice` shows as the primary one: its `primary`, else its first, else "". */
+export function findPrimaryChoice(notice: ConfirmNotice): string {
+  return notice.primary ?? notice.choices[0] ?? "";
+}
+
 /** The keys a confirmation shows, `no` cancelling unless it says otherwise: `y reset · n/esc cancel`. */
 export function confirmHint(yes: string, no: string = CONFIRM_NO): string {
   return `y ${yes} · n/esc ${no}`;

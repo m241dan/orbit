@@ -3,6 +3,7 @@
 import {
   confirmRelease,
   confirmReset,
+  findPrimaryChoice,
   joinInWords,
   noticeConfirm,
   resetMessage,
@@ -62,4 +63,25 @@ test("a confirmation shows its keys, cancelling first", () => {
     choices: ["cancel", "reset"],
     primary: "reset",
   });
+});
+
+test("a notice's primary choice is the one it names", () => {
+  expect(
+    findPrimaryChoice({
+      title: "t",
+      message: "m",
+      choices: ["cancel", "delete"],
+      primary: "delete",
+    }),
+  ).toBe("delete");
+});
+
+test("a notice naming no primary choice has its first as primary", () => {
+  expect(findPrimaryChoice({ title: "t", message: "m", choices: ["cancel", "delete"] })).toBe(
+    "cancel",
+  );
+});
+
+test("a notice with no choices has no primary choice", () => {
+  expect(findPrimaryChoice({ title: "t", message: "m", choices: [] })).toBe("");
 });

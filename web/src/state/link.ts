@@ -1,4 +1,5 @@
 import type { LinkState } from "../link/state";
+import type { ConfirmNotice } from "../view/confirm";
 import type { AppEvent, Asking } from "./app";
 
 /** How long the link is down before the user is asked whether to keep trying, in ms. */
@@ -8,12 +9,8 @@ export const KEEP_TRYING = "Keep trying";
 export const DISCONNECT = "Disconnect";
 export const RECONNECT = "Reconnect";
 
-/** A modal: its `title`, its `message` and its `choices`, the first picked on escape. */
-export interface Notice {
-  readonly title: string;
-  readonly message: string;
-  readonly choices: readonly string[];
-}
+/** A link modal, shaped as every modal is. */
+export type Notice = ConfirmNotice;
 
 /** What the banner over the composer says of the link in `link` while it's retried; else none. */
 export function describeLink(link: LinkState | null): string | null {
