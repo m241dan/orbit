@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The web app's shell](web/shell.md) lists the batch view and the reports among the pages filling the centre column, the nav kept beside them, and describes `Frame`'s `page` prop; [the web app's keys](web/keys.md) say the batch view's keys come through the workspace picker while its page shows and the picker hides, where they said it opened over the picker (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 39).
+
 - [Reports in the web app](web/reports.md) show the report clicked while another shows, where `showReport` (`web/src/state/reports.ts`) dropped its `ReportShown`, leaving the old report on screen with the new row highlighted and the list's Delete acting on it; the new report takes the old one's place, its note cleared and its row highlighted, and one arriving while the delete's confirm asks is still left (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 39).
 
 - [The web app's keys](web/keys.md) gain `?`, opening [the shortcut sheet](web/keys.md#the-shortcut-sheet) (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 9, 43 and 45): a `Keyboard shortcuts` dialog listing every key of the keys table by group in three columns, each as a `Kbd`, with a filter box narrowing them (`listShortcutGroups` and `filterShortcutGroups` in `web/src/view/shortcuts.ts`, `web/src/ui/ShortcutSheet.tsx`, `web/src/control/shortcut-keys.ts`, the `shortcuts` cover in `web/src/state/app.ts`). The footer of keys is gone (`KeyFooter.tsx`, `web/src/view/footer.ts`), `worksWhileTyping` moving to `web/src/control/bindings.ts`, and the composer's note says `Press ? for shortcuts`. `theme.css` is gone too (decision 36): the rules still needed, but the footer's, are in `web/src/app/app.css`.

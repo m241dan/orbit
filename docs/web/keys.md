@@ -264,7 +264,7 @@ Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/k
 off the live page or while a modal asks about the link; while the storage halt's modal shows, only
 its keys; while the approval modal shows, only its keys; with the session picker open, only its keys, then the app's; while a confirm shows, only its
 keys; while the modal saying why a task ended shows, only its keys, while the
-task editor is open, only its keys, while the usage breakdown shows, only its keys, while a settings picker is open, only its keys, while the reports are open, only theirs, and while the shortcut sheet shows, only its `esc`; with the workspace picker open, only its keys (the explorer's or the batch view's while one is open over it), then the app's;
+task editor is open, only its keys, while the usage breakdown shows, only its keys, while a settings picker is open, only its keys, while the reports are open, only theirs, and while the shortcut sheet shows, only its `esc`; with the workspace picker open, only its keys (the explorer's while it's open over the picker, or the batch view's while that page fills the centre column and the picker hides, the picker's controller handing them to it), then the app's;
 otherwise, viewing a session, the detail pane's, the conversation's, the task list's, the agents
 pane's and the prompt's, then, on a workspace, the tabs' (while a window is active, only `alt+t`,
 and `t` in the active conversation), then, viewing a session with no window active, `u` and moving

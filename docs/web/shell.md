@@ -84,7 +84,10 @@ to the pickers' controllers, and `NavListing` in `web/src/ui/NavLists.tsx` lays 
 The centre (`<main>`) holds what the window shows: `Connecting…` until the control plane
 welcomes the app, then the workspaces served until one is open, then the session's conversation
 and the composer, with the banners over it; the composer's note says `Press ? for shortcuts`
-(see [The shortcut sheet](keys.md#the-shortcut-sheet)). The sidebar
+(see [The shortcut sheet](keys.md#the-shortcut-sheet)). Two pages fill the centre column over
+what it shows while they're open, the nav kept beside them (decision 39): the
+[batch view](batches.md#the-batch-view), the workspace picker hiding while it shows, and
+[the reports](reports.md), their list with the report shown beside it. The sidebar
 (`<aside aria-label="Sidebar">`) holds its header, the [task list](task-list.md), the
 [panels](panels.md) and the [agents pane](agents-pane.md), and shows only while a session's
 workspace is open. The open [detail pane](detail-pane.md) takes the sidebar's column in its place
@@ -151,6 +154,11 @@ panel's cards and the shortcut sheet's columns, scoped where a class of theirs i
 
 `Frame` (`web/src/ui/Frame.tsx`) lays out the columns (the `.app` grid, with `data-panel` and
 `data-nav`), the menu button and the scrim beside the open drawer; `LonePage` the page alone.
+`Frame`'s `page` prop is the page filling the centre column while there is one, laid out in
+`<main>` after the window, which `shell.css`'s `.page` places over it; `Shell` in `App.tsx`
+passes `Page`, the batch view (`Batch`, while `findShownBatch` finds one, `Workspaces` then
+leaving the workspace picker out) or the reports (`Reports`, laying out `ReportsPage` from
+`web/src/ui/ReportsModal.tsx`).
 The theme is kept through the `Preferences` port (`web/src/link/preferences.ts`, with
 `browserPreferences` over `localStorage`), and the system's theme and the window's width are
 read and watched through the `Media` port (`web/src/link/media.ts`, with `browserMedia` over
