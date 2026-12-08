@@ -1,6 +1,6 @@
 /** The banners over the composer, and the order they show in. */
 
-import { listBanners } from "./banners";
+import { BANNER_TONES, listBanners } from "./banners";
 
 const NONE = { link: null, halt: null, viewing: null, paused: null };
 
@@ -24,4 +24,8 @@ test("a condition alone shows only its banner", () => {
   expect(listBanners({ ...NONE, viewing: "viewing today" })).toEqual([
     { kind: "viewing", text: "viewing today" },
   ]);
+});
+
+test("the link and the pause warn, the halt is an error, and the read-only view is plain", () => {
+  expect(BANNER_TONES).toEqual({ link: "warn", halt: "error", viewing: "plain", paused: "warn" });
 });

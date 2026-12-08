@@ -14,6 +14,12 @@ export const PLANNER_LABEL = "Planner";
 /** The prompt's mark while another orbit owns the repository. */
 export const READ_ONLY_MARK = "read-only";
 
+/** The label of the recipient chip, which talks to the next conversational role. */
+export const RECIPIENT_LABEL = "Next conversation";
+
+/** The label of the composer's send button. */
+export const SEND_LABEL = "Send";
+
 /** The most lines the prompt grows to before it scrolls. */
 export const PROMPT_MAX_ROWS = 8;
 

@@ -75,7 +75,8 @@ An accepted prompt shows in the conversation as your prompt, once its `MessageSe
 
 Over the composer, strips with an icon and words say what holds the session, in this order when
 several apply (`listBanners` in `web/src/view/banners.ts`, `findBanners` in
-`web/src/state/app.ts`, drawn by `web/src/ui/Banners.tsx`):
+`web/src/state/app.ts`, drawn by `web/src/ui/Banners.tsx`), each in the tone `BANNER_TONES` in
+`web/src/view/banners.ts` gives it:
 
 1. the link while it's retried, `Reconnecting to <url>…`, in amber, as a `status` (see
    [Connecting the web app](connection.md#reconnecting));

@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useId } from "react";
 import type { PromptFocus } from "../control/prompt-keys";
 import type { Seat } from "../view/prompt";
-import { promptRows } from "../view/prompt";
+import { promptRows, RECIPIENT_LABEL, SEND_LABEL } from "../view/prompt";
 import {
   type LinePart,
   PICKER_KEYS_BY_KIND,
@@ -99,7 +99,7 @@ export function Prompt({
           <button
             type="button"
             className="chip recipient"
-            title={wordKeyedTitle("Next conversation", "alt+t")}
+            title={wordKeyedTitle(RECIPIENT_LABEL, "alt+t")}
             onClick={actions.onRecipient}
           >
             <Avatar role={seat.name} />
@@ -110,8 +110,8 @@ export function Prompt({
           <button
             type="button"
             className="send"
-            title={wordKeyedTitle("Send", "enter")}
-            aria-label="Send"
+            title={wordKeyedTitle(SEND_LABEL, "enter")}
+            aria-label={SEND_LABEL}
             onClick={actions.onSend}
           >
             <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">

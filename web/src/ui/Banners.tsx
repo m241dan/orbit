@@ -1,12 +1,17 @@
-import { type Banner, type BannerKind, MAKE_ACTIVE_LABEL } from "../view/banners";
+import {
+  BANNER_TONES,
+  type Banner,
+  type BannerKind,
+  type BannerTone,
+  MAKE_ACTIVE_LABEL,
+} from "../view/banners";
 import { TRY_AGAIN_LABEL } from "../view/storage";
 
-/** The tone each banner is drawn in: amber for a warning, red for an error, else plain. */
-const TONES: Readonly<Record<BannerKind, string>> = {
-  link: " warn",
-  halt: " error",
-  viewing: "",
-  paused: " warn",
+/** The class suffix each tone draws a banner with. */
+const TONE_CLASSES: Readonly<Record<BannerTone, string>> = {
+  warn: " warn",
+  error: " error",
+  plain: "",
 };
 
 /** The path of each banner's icon, in a 24 by 24 box. */
@@ -40,7 +45,7 @@ export function Banners({
     return (
       <div
         key={kind}
-        className={`banner ${kind}${TONES[kind]}`}
+        className={`banner ${kind}${TONE_CLASSES[BANNER_TONES[kind]]}`}
         role={kind === "link" ? "status" : undefined}
       >
         <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">

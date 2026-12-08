@@ -15,6 +15,17 @@ export interface Banner {
 /** The order banners show in when several apply, the most pressing first. */
 export const BANNER_ORDER: readonly BannerKind[] = ["link", "halt", "viewing", "paused"];
 
+/** How a banner is drawn: amber for a warning, red for an error, or plain. */
+export type BannerTone = "warn" | "error" | "plain";
+
+/** The tone each banner is drawn in: the link down and the pause warn, the halt is an error. */
+export const BANNER_TONES: Readonly<Record<BannerKind, BannerTone>> = {
+  link: "warn",
+  halt: "error",
+  viewing: "plain",
+  paused: "warn",
+};
+
 /** The label of the read-only banner's button, offering to make the session the active one. */
 export const MAKE_ACTIVE_LABEL = "Make active";
 
