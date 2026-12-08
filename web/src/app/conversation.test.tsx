@@ -188,6 +188,34 @@ test("an error shows as an error notice, and a task header as a card", () => {
   expect(header?.textContent).toBe("Task t9");
 });
 
+test("a task card shows its listed task's role, and its status as the task list changes", () => {
+  const socket = viewing();
+  const t9 = (status: string) => ({
+    id: "t9",
+    status,
+    task: { prompt: "Review it", role: "reviewer" },
+  });
+  receive(socket, {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    agents: [],
+    tasks: [t9("running")],
+    steps: [],
+    transcript: [],
+  });
+  receive(socket, { type: "task_started", task_id: "t9" });
+
+  const [card] = entries();
+  expect(card?.className).toBe("task-card");
+  expect(within(card as HTMLElement).getByRole("img", { name: "running" })).not.toBeNull();
+  expect(card?.querySelector(".role-tag")?.textContent).toBe("reviewer");
+
+  receive(socket, { type: "task_changed", task: t9("completed") });
+
+  const [done] = entries();
+  expect(within(done as HTMLElement).getByRole("img", { name: "done" })).not.toBeNull();
+});
+
 /** The lines of the conversation's calls, in its groups' lists. */
 function callLines(): HTMLElement[] {
   const conversation = screen.getByRole("region", { name: "Conversation — today" });
