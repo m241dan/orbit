@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The web app's detail pane](web/detail-pane.md) leaves the removed lines of every edit of a MultiEdit of more than one edit unnumbered, the first's included: its edits may lie anywhere in the file and the result's snippet shows it after every edit, so a later edit above the first moved the first's removed lines too, and `diffNumbers` showed a wrong number (`web/src/view/diffNumbers.ts`); a Write, a single Edit and a MultiEdit of one edit keep their numbers (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 11).
+
 - [The web app's panels](web/panels.md) describe the viewing and paused banners over the composer in their description, and the web app's doc comments call the storage halt's and read-only view's words their banners over the composer and the settings their chips in the composer, where they still named the removed status line, lines by the prompt and settings line (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - [The web app's prompt](web/prompt.md#the-banners) takes each banner's tone (warn, error or plain) from the new `BANNER_TONES` in `web/src/view/banners.ts`, and the recipient chip's and send button's words from `RECIPIENT_LABEL` and `SEND_LABEL` in `web/src/view/prompt.ts`, where `Banners.tsx` and `Prompt.tsx` decided them; what shows is unchanged (plan [Web redesign](plans/00064-feature-web-redesign.md)).

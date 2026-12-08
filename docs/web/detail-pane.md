@@ -55,8 +55,9 @@ rows of text whose pieces each have a tone, which `web/src/ui/Inspector.tsx` dra
   TUI's `diff_numbers` finds them (`web/src/view/diffNumbers.ts`): a Write's from 1, an edit's
   where its new text fits, in just one place, in the snippet of the file its result shows. Unlike
   the TUI's, removed lines are numbered too, by their place in the old file, and the others by
-  theirs in the new; a MultiEdit's later edits leave their removed lines unnumbered, since an
-  earlier edit may have moved them; edits it can't place and failed calls have none. Then the output, dim, or red
+  theirs in the new; a MultiEdit of more than one edit leaves every edit's removed lines
+  unnumbered, since its edits may lie anywhere in the file and any of them may have moved the
+  lines another removed; edits it can't place and failed calls have none. Then the output, dim, or red
   if the call failed.
 - Every other tool: the arguments as highlighted JSON, then the output, indented and highlighted if
   it's a JSON object or array, else plain.
