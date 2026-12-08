@@ -220,6 +220,7 @@ import {
 import { describeLink, findLinkNotice } from "./link";
 import {
   isAwaiting,
+  isSamePlace,
   losePlace,
   NOWHERE,
   type Place,
@@ -498,7 +499,10 @@ export interface AppState {
    * one asked first.
    */
   readonly held: HeldQueue;
-  /** How the request asked about shows, once placed as it arrived; none before. */
+  /**
+   * How the request asked about shows, once placed as it arrived in the session viewed; none
+   * before, and none again once another session is viewed.
+   */
   readonly heldPlace: HeldPlace | null;
   /** Whether the session viewed is halted because storage failed, and the halt's modal open. */
   readonly halt: StorageHalt;
@@ -1037,6 +1041,19 @@ function placeUnseen(state: AppState): AppState {
  */
 function readHeld(held: HeldQueue, snapshot: Snapshot): HeldQueue {
   return followHeld(held, [...(snapshot.approvals ?? []), ...(snapshot.tool_calls ?? [])]);
+}
+
+/**
+ * The requests held in `state` once `snapshot` comes, viewing `place`, and the placement of the one
+ * asked about, kept only for the same session, as held requests are told apart only within one.
+ */
+function keepHeld(
+  state: AppState,
+  snapshot: Snapshot,
+  place: Place,
+): Pick<AppState, "held" | "heldPlace"> {
+  const heldPlace = isSamePlace(place, state.place) ? state.heldPlace : null;
+  return { held: readHeld(state.held, snapshot), heldPlace };
 }
 
 /** The work waiting to merge and the holds on merges `snapshot` gives. */
@@ -1813,10 +1830,10 @@ export function listSessions(
 
 /**
  * `state` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed,
- * holding nothing for approval once it views no session, as nothing more about the one it left
- * will come, the session picker closed once its workspace isn't, and with the workspace picker
- * open while it's on none and awaits nothing, the workspace picker's highlight kept within its
- * rows.
+ * holding nothing for approval, nor its placement, once it views no session, as nothing more
+ * about the one it left will come, the session picker closed once its workspace isn't, and with
+ * the workspace picker open while it's on none and awaits nothing, the workspace picker's
+ * highlight kept within its rows.
  */
 function serveWorkspaces(state: AppState, workspaces: readonly Workspace[]): AppState {
   const place = servePlace(state.place, workspaces);
@@ -1824,8 +1841,14 @@ function serveWorkspaces(state: AppState, workspaces: readonly Workspace[]): App
   const idle = !isAwaiting(place) && sessions.kind === "closed";
   const lost = place.workspace === null && idle && state.picker.kind === "closed";
   const picker = lost ? OPENED : state.picker;
-  const held = place.session === null ? NOTHING_HELD : state.held;
-  return { ...state, workspaces, place, picker, sessions, held };
+  return { ...state, workspaces, place, picker, sessions, ...serveHeld(state, place) };
+}
+
+/** The requests held in `state`, and the placement of the one asked about, once it's at `place`. */
+function serveHeld(state: AppState, place: Place): Pick<AppState, "held" | "heldPlace"> {
+  return place.session === null
+    ? { held: NOTHING_HELD, heldPlace: null }
+    : { held: state.held, heldPlace: state.heldPlace };
 }
 
 /**
@@ -2104,7 +2127,7 @@ function claimWorkspace(state: AppState): AppState {
  * `state` once `snapshot` comes `at`, for `workspace` if its envelope names one: viewing its
  * session, its conversation showing the snapshot's transcript, its tabs laid out for that
  * workspace and nothing unread, with the pickers closed once the snapshot answers the `Attach`
- * or `NewSession` it sent.
+ * or `NewSession` it sent, and the held request's placement kept only for the same session.
  */
 function viewing(
   state: AppState,
@@ -2130,7 +2153,7 @@ function viewing(
     agentsPane: readAgentsPane(snapshot.agents),
     why: null,
     ...readHolds(snapshot),
-    held: readHeld(state.held, snapshot),
+    ...keepHeld(state, snapshot, place),
     halt: readHalt(snapshot.storage_halt),
     review: snapshot.review ?? null,
     ...readSpent(snapshot),

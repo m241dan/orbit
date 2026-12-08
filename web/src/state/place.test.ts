@@ -4,6 +4,7 @@ import type { Snapshot } from "../protocol";
 import {
   attachActive,
   isAwaiting,
+  isSamePlace,
   losePlace,
   NOWHERE,
   placeAttaching,
@@ -105,4 +106,12 @@ test("attaching to a workspace's active session names it; none without one", () 
     session: "s2",
   });
   expect(attachActive({ id: "w1", sessions: [{ id: "s1", active: false }] })).toBeNull();
+});
+
+test("places are the same when they view the same session on the same workspace", () => {
+  const on = { ...NOWHERE, workspace: "w1", session: "s1" };
+
+  expect(isSamePlace(on, { ...on, sessionName: "renamed", starting: "w2" })).toBe(true);
+  expect(isSamePlace(on, { ...on, session: "s2" })).toBe(false);
+  expect(isSamePlace(on, { ...on, workspace: "w2" })).toBe(false);
 });

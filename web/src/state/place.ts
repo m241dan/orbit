@@ -73,6 +73,11 @@ export function viewPlace(place: Place, snapshot: Snapshot, workspace: string | 
   };
 }
 
+/** Whether `place` and `other` view the same session on the same workspace. */
+export function isSamePlace(place: Place, other: Place): boolean {
+  return place.workspace === other.workspace && place.session === other.session;
+}
+
 /**
  * `place` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed,
  * still awaiting what it awaited.

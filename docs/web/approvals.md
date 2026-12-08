@@ -52,7 +52,10 @@ one counts as nothing in view), and `placeHeld` decides, from that share and whe
 conversation shows (`isConversationOpen` in `web/src/state/app.ts`), whether it shows as a card
 alone or with the modal too. The outcome is kept in the app's state per request (`heldPlace`,
 `findHeldShow`), decided once as each request reaches the card, so scrolling afterwards opens or
-closes nothing; the next one in the queue is placed anew as it takes the card.
+closes nothing; the next one in the queue is placed anew as it takes the card. A placement
+belongs to the session viewed, as a request's number counts only within its session: viewing
+another session, or none, drops it, so that session's request is placed anew, while a fresh
+`Snapshot` of the same session keeps it, and a reconnect opens or closes nothing.
 
 The modal (`ApprovalModal`, styled with `orbit.css`'s dialog classes) asks the same, with a button
 for each choice, by its key and label, and its key decides it too; `esc` doesn't answer, as the

@@ -11,6 +11,7 @@ import {
   type AppState,
   canOpenReports,
   findBanners,
+  findHeldShow,
   findLostSince,
   findViewingMark,
   INITIAL_STATE,
@@ -1142,6 +1143,63 @@ test("nothing held places nothing", () => {
     { ...HOLDING, held: [] },
     { kind: "heldPlaced", key: "tool_call 1", ratio: 1 },
   );
+
+  expect(state.heldPlace).toBeNull();
+});
+
+/** The `Snapshot` of the session `session` on w1, holding the call 1 for approval. */
+function receiveHolding(session: string): AppEvent {
+  const payload = {
+    type: "snapshot",
+    session: { id: session, name: session },
+    tool_calls: [holdCall(1)],
+  };
+  return {
+    kind: "received",
+    envelope: { seq: 3, workspace: "w1", payload },
+    at: 0,
+  } as AppEvent;
+}
+
+test("a request placed in one session leaves another session's same call unplaced", () => {
+  const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
+
+  const viewing = reduce(placed, receiveHolding("s2"));
+
+  expect(findHeldShow(viewing)).toBeNull();
+  expect(viewing.heldPlace).toBeNull();
+});
+
+test("another session's call out of view opens its modal though one in view was placed before", () => {
+  const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
+
+  const viewing = reduce(placed, receiveHolding("s2"));
+  const state = reduce(viewing, { kind: "heldPlaced", key: "tool_call 1", ratio: 0 });
+
+  expect(findHeldShow(state)).toBe("card and modal");
+});
+
+test("another session's call in view shows its card though one out of view was placed before", () => {
+  const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 0 });
+
+  const viewing = reduce(placed, receiveHolding("s2"));
+  const state = reduce(viewing, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
+
+  expect(findHeldShow(state)).toBe("card");
+});
+
+test("a fresh snapshot of the same session still holding the request keeps its placement", () => {
+  const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
+
+  const state = reduce(placed, receiveHolding("s1"));
+
+  expect(findHeldShow(state)).toBe("card");
+});
+
+test("leaving the session viewed for none drops the placement", () => {
+  const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
+
+  const state = reduce(placed, catalog());
 
   expect(state.heldPlace).toBeNull();
 });
