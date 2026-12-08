@@ -11,6 +11,7 @@ function entry(id: number, tab: string | null): Entry {
     seq: null,
     kind: "assistant",
     text: "text",
+    parts: null,
     agent: null,
     turn: null,
     speaker: null,

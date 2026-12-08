@@ -8,7 +8,13 @@
 import type { TaskState } from "../protocol";
 import type { ShownStatus } from "./status";
 import { findRole, findStatus } from "./tasks";
-import { type EntryAction, type EntryKind, PLANNER } from "./transcript";
+import {
+  type EntryAction,
+  type EntryKind,
+  type EntryParts,
+  type NoticeTone,
+  PLANNER,
+} from "./transcript";
 
 /** The name heading the planner's messages. */
 export const PLANNER_NAME = "Planner";
@@ -100,9 +106,6 @@ export function findHeadingRole(
   return roles[agent] ?? speaker ?? PLANNER;
 }
 
-/** A notice's tone: plain, a warning, or an error. */
-export type NoticeTone = "plain" | "warn" | "error";
-
 /** A notice as it's drawn: the status its `icon` shows, if any, its `tone`, and its `words`. */
 export interface NoticeShown {
   readonly icon: ShownStatus | null;
@@ -110,31 +113,22 @@ export interface NoticeShown {
   readonly words: string;
 }
 
-/** The glyphs notices' wording leads with, and the status icon each gives way to, if any. */
-const GLYPHS: readonly (readonly [glyph: string, icon: ShownStatus | null])[] = [
-  ["✅ ", "passed"],
-  ["❌ ", "failed"],
-  ["⇢ ", "completed"],
-  ["🏳 ", "gave_up"],
-  ["⏩ ", "skipped"],
-  ["⚠ ", null],
-  ["🔍 ", null],
-  ["▶ ", null],
-  ["📌 ", null],
-  ["→ ", null],
-  ["↩ ", null],
-];
+/** What the drawing of a notice, rule or card reads of an entry: its text and its parts. */
+export interface Parted {
+  readonly text: string;
+  readonly parts: EntryParts | null;
+}
 
 /**
- * The notice an entry of `kind` showing `text` draws: its leading glyph dropped for the status
- * icon it stands for, if any, in an error's tone, a warning's where it leads with `⚠`, else plain.
+ * The notice `entry` draws: its parts' words, in their tone, with their status's icon, if any;
+ * its text, plain, without a notice's parts.
  */
-export function readNotice(kind: EntryKind, text: string): NoticeShown {
-  const found = GLYPHS.find(([glyph]) => text.startsWith(glyph));
-  const words = found === undefined ? text : text.slice(found[0].length);
-  const warned = found?.[0] === "⚠ ";
-  const tone: NoticeTone = kind === "error" ? "error" : warned ? "warn" : "plain";
-  return { icon: found?.[1] ?? null, tone, words };
+export function readNotice(entry: Parted): NoticeShown {
+  const { text, parts } = entry;
+  if (parts?.part !== "notice") {
+    return { icon: null, tone: "plain", words: text };
+  }
+  return { icon: parts.status, tone: parts.tone, words: parts.words };
 }
 
 /** A rule as it's drawn: its `words`, and the `tokens` its turn read and wrote, if it says. */
@@ -143,20 +137,17 @@ export interface RuleShown {
   readonly tokens: string | null;
 }
 
-/** The rule `text` draws, its tokens, the last part when it starts with `↑`, set apart. */
-export function readRule(text: string): RuleShown {
-  const parts = text.split(" · ");
-  const words = parts.slice(0, -1);
-  const last = parts.slice(-1).join("");
-  if (words.length === 0 || !last.startsWith("↑")) {
-    return { words: text, tokens: null };
-  }
-  return { words: words.join(" · "), tokens: last };
+/** The rule `entry` draws: its parts' words and tokens; its text alone without a rule's parts. */
+export function readRule(entry: Parted): RuleShown {
+  const { text, parts } = entry;
+  return parts?.part === "rule"
+    ? { words: parts.words, tokens: parts.tokens }
+    : { words: text, tokens: null };
 }
 
 /**
  * A task's header as its card draws it: the `status` of the task, while the list holds it, its
- * `id` (`Task 8`), its `title`, the rest of its header, and the `role` it takes, while known.
+ * `id` (`Task 8`), its `title`, and the `role` it takes, while known.
  */
 export interface TaskCard {
   readonly status: ShownStatus | null;
@@ -166,20 +157,18 @@ export interface TaskCard {
 }
 
 /**
- * The card of the task's `header`, its text and the task it heads, as the list holds that task
- * now, `state`, if it does.
+ * The card of the task's `header`, titled by its parts, else its text, naming the task it heads,
+ * as the list holds that task now, `state`, if it does.
  */
 export function readTaskCard(
-  header: { readonly text: string; readonly task: string | null },
+  header: Parted & { readonly task: string | null },
   state: TaskState | null,
 ): TaskCard {
-  const { text, task } = header;
-  const id = task === null ? "Task" : `Task ${task}`;
-  const rest = text.startsWith(id) ? text.slice(id.length) : text;
+  const { text, parts, task } = header;
   return {
     status: state === null ? null : findStatus(state),
-    id,
-    title: rest.startsWith(": ") ? rest.slice(2) : rest,
+    id: task === null ? "Task" : `Task ${task}`,
+    title: parts?.part === "header" ? parts.title : text,
     role: state === null ? null : findRole(state),
   };
 }

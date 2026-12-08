@@ -135,7 +135,7 @@ function Card({ drawn }: { readonly drawn: Drawn }) {
 
 /** One of orbit's notes, as a notice: its status icon, if any, and its words, in its tone. */
 function NoticeLine({ drawn }: { readonly drawn: Drawn }) {
-  const notice = readNotice(drawn.entry.kind, drawn.entry.text);
+  const notice = readNotice(drawn.entry);
   return (
     <Item drawn={drawn} className={notice.tone === "plain" ? "notice" : `notice ${notice.tone}`}>
       {notice.icon === null ? null : <StatusIcon status={notice.icon} />}
@@ -149,7 +149,7 @@ function NoticeLine({ drawn }: { readonly drawn: Drawn }) {
 /** A rule across the column: its words, and its tokens apart, in monospace. */
 function Rule({ drawn }: { readonly drawn: Drawn }) {
   const { entry } = drawn;
-  const rule = readRule(entry.text);
+  const rule = readRule(entry);
   return (
     <Item drawn={drawn} className={entry.kind === "error_rule" ? "rule error" : "rule"}>
       <span>{rule.words}</span>

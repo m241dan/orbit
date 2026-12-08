@@ -12,7 +12,7 @@ import type {
   VerificationSkipped,
   VerificationStarted,
 } from "../protocol";
-import { mergedEntry, type Shown } from "./transcript";
+import { mergedEntry, type Shown, showNotice } from "./transcript";
 
 /** Events noted as a task runs: its header, verification results and merge. */
 export type TaskProgress =
@@ -36,15 +36,16 @@ function stepName(steps: readonly StepState[], step: number): string {
 }
 
 /**
- * A task's header, in bold and the accent colour: its id and prompt, or its id alone for a
- * task the list doesn't hold.
+ * A task's header, in bold and the accent colour: its id and prompt, titled by its prompt, or its
+ * id alone, untitled, for a task the list doesn't hold.
  */
 function taskStartedEntry(event: TaskStarted, tasks: readonly TaskState[]): Shown {
   const state = tasks.find((each) => each.id === event.task_id);
   if (state === undefined) {
-    return [`Task ${event.task_id}`, "user"];
+    return { text: `Task ${event.task_id}`, kind: "user", parts: { part: "header", title: "" } };
   }
-  return [`Task ${state.id}: ${state.task.prompt}`, "user"];
+  const title = state.task.prompt;
+  return { text: `Task ${state.id}: ${title}`, kind: "user", parts: { part: "header", title } };
 }
 
 /** `event` as its entry, the task named as `tasks` list it, the step as `steps` name it. */
@@ -59,9 +60,12 @@ export function progressEntry(
     case "task_merged":
       return mergedEntry(event);
     case "verification_started":
-      return [`🔍 Verifying: ${stepName(steps, event.step)}…`, "verify"];
+      return showNotice("verify", `Verifying: ${stepName(steps, event.step)}…`, { glyph: "🔍" });
     case "verification_skipped":
-      return [`⏩ Verification skipped: ${SKIP_REASONS[event.reason]}`, "verify"];
+      return showNotice("verify", `Verification skipped: ${SKIP_REASONS[event.reason]}`, {
+        glyph: "⏩",
+        status: "skipped",
+      });
     case "verification_finished":
       return verificationFinishedEntry(event, steps);
   }
@@ -74,6 +78,6 @@ function verificationFinishedEntry(
 ): Shown {
   const name = stepName(steps, event.step);
   return event.passed
-    ? [`✅ Verification passed: ${name}`, "verify"]
-    : [`❌ Verification failed: ${name}`, "error"];
+    ? showNotice("verify", `Verification passed: ${name}`, { glyph: "✅", status: "passed" })
+    : showNotice("error", `Verification failed: ${name}`, { glyph: "❌", status: "failed" });
 }

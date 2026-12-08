@@ -55,10 +55,13 @@ import {
   askedEntry,
   type EntryAction,
   type EntryKind,
+  type EntryParts,
   errorEntry,
   nameSpeaker,
   outputEntry,
   type Shown,
+  showNotice,
+  showPlain,
   titleConsultation,
 } from "../view/transcript";
 import {
@@ -85,13 +88,15 @@ import { listWorking, midTurnAgents, type StartedCall, type Working } from "../v
  * All; under All alone when that's `null`. It notes the `seq` of the event that added it, so
  * paging back can ask again for the events before it once older entries are dropped; `null` for
  * one no event added, such as a refusal. A task's header names the `task` it heads, so it can
- * show where the task stands now; any other entry names none.
+ * show where the task stands now; any other entry names none. A notice, rule or task header keeps
+ * the `parts` it's drawn from beside its text; any other entry has none.
  */
 export interface Entry {
   readonly id: number;
   readonly seq: number | null;
   readonly text: string;
   readonly kind: EntryKind;
+  readonly parts: EntryParts | null;
   readonly agent: string | null;
   readonly turn: string | null;
   readonly speaker: string | null;
@@ -194,7 +199,7 @@ function append(
   turn: string | null = null,
   tab: string | null = tabKey(agent, conversation.seating),
 ): Conversation {
-  const [text, kind] = shown;
+  const { text, kind, parts } = shown;
   const speaker = speakerIn(conversation, agent);
   const id = conversation.nextId;
   const entry: Entry = {
@@ -202,6 +207,7 @@ function append(
     seq: conversation.seq,
     text,
     kind,
+    parts,
     agent,
     turn,
     speaker,
@@ -368,7 +374,12 @@ function describeCall(
 function think(conversation: Conversation, event: AssistantMessage): Conversation {
   const agent = event.agent_id ?? null;
   const turns = turnOutput(conversation.turns, agent, event.turn_id, conversation.nextId);
-  return append({ ...conversation, turns }, [event.text, "assistant"], agent, event.turn_id);
+  return append(
+    { ...conversation, turns },
+    showPlain(event.text, "assistant"),
+    agent,
+    event.turn_id,
+  );
 }
 
 /** `conversation` with the call or request `event` starts at `now` added as its line, running. */
@@ -381,7 +392,7 @@ function addCall(
   const call = startToolCall(event);
   const running = { agent, call, since: now, entry: conversation.nextId };
   const calls = { ...conversation.calls, [callKey(agent, call.callId, call.kind)]: running };
-  const added = append({ ...conversation, calls }, ["", "tool"], agent);
+  const added = append({ ...conversation, calls }, showPlain("", "tool"), agent);
   return showCall(added, running);
 }
 
@@ -520,11 +531,13 @@ function exitAgent(
 
 /** `conversation` with `agent`'s latest rule reading as `shown`; as it is without one. */
 function replaceRule(conversation: Conversation, agent: string, shown: Shown): Conversation {
-  const [text, kind] = shown;
+  const { text, kind, parts } = shown;
   const latest = conversation.entries.findLast(
     (entry) => entry.agent === agent && (entry.kind === "rule" || entry.kind === "error_rule"),
   );
-  return latest === undefined ? conversation : patchEntry(conversation, latest.id, { text, kind });
+  return latest === undefined
+    ? conversation
+    : patchEntry(conversation, latest.id, { text, kind, parts });
 }
 
 /**
@@ -546,13 +559,13 @@ function startAgent(
 
 /** `conversation` with the consultation `event` asks added, or its place in line updated. */
 function askConsultation(conversation: Conversation, event: ConsultationAsked): Conversation {
-  const [text] = askedEntry(event.consultant, titleConsultation(event), event.position);
+  const entry = askedEntry(event.consultant, titleConsultation(event), event.position);
   const shown = conversation.asked[event.consultation];
   if (shown === undefined) {
     const asked = { ...conversation.asked, [event.consultation]: conversation.nextId };
-    return append({ ...conversation, asked }, [text, "agent"], null, null, event.asker);
+    return append({ ...conversation, asked }, entry, null, null, event.asker);
   }
-  return patchEntry(conversation, shown, { text });
+  return patchEntry(conversation, shown, { text: entry.text, parts: entry.parts });
 }
 
 /** `conversation` with the answer `event` brings: its reply's start, or why it was interrupted. */
@@ -572,7 +585,8 @@ type Shows = {
 
 // What each event the conversation shows, logged or live, makes of it; it shows no others.
 const SHOWS: Shows = {
-  message_sent: (conversation, event) => append(conversation, [event.text, "prompt"], event.agent),
+  message_sent: (conversation, event) =>
+    append(conversation, showPlain(event.text, "prompt"), event.agent),
   assistant_message: think,
   tool_call_started: startCall,
   tool_call_finished: (conversation, event) => finishCall(conversation, event, outputEntry(event)),
@@ -759,7 +773,7 @@ export function applyToConversation(
 
 /** `conversation` showing why a command was refused, `message`, as an error that's no agent's. */
 export function showRefusal(conversation: Conversation, message: string): Conversation {
-  return append({ ...conversation, seq: null }, [message, "error"], null);
+  return append({ ...conversation, seq: null }, showNotice("error", message), null);
 }
 
 /**

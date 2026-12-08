@@ -17,6 +17,7 @@ import type {
   TaskMerged,
   ToolCallFinished,
 } from "../protocol";
+import type { ShownStatus } from "./status";
 import { countNoun, ordinal } from "./workspaces";
 
 /** How an entry is styled, as the TUI's `EntryKind`. */
@@ -32,8 +33,52 @@ export type EntryKind =
   | "rule"
   | "error_rule";
 
-/** An entry's text and the kind it's styled as. */
-export type Shown = readonly [text: string, kind: EntryKind];
+/** A notice's tone: plain, a warning, or an error. */
+export type NoticeTone = "plain" | "warn" | "error";
+
+/**
+ * What an entry is drawn from beside its text: a notice's `words`, its text without the glyph
+ * leading it, the `status` its icon shows, if any, and its `tone`; a rule's `words` and the
+ * `tokens` its turn read and wrote, if it says; or a task header's `title`.
+ */
+export type EntryParts =
+  | {
+      readonly part: "notice";
+      readonly words: string;
+      readonly status: ShownStatus | null;
+      readonly tone: NoticeTone;
+    }
+  | { readonly part: "rule"; readonly words: string; readonly tokens: string | null }
+  | { readonly part: "header"; readonly title: string };
+
+/** An entry's `text`, the `kind` it's styled as, and the `parts` it's drawn from, if any. */
+export interface Shown {
+  readonly text: string;
+  readonly kind: EntryKind;
+  readonly parts: EntryParts | null;
+}
+
+/** An entry of `kind` showing `text`, drawn from no parts. */
+export function showPlain(text: string, kind: EntryKind): Shown {
+  return { text, kind, parts: null };
+}
+
+/** How a notice looks: the `glyph` its text leads with, the `status` its icon shows, its `tone`. */
+export interface NoticeLook {
+  readonly glyph?: string;
+  readonly status?: ShownStatus;
+  readonly tone?: NoticeTone;
+}
+
+/**
+ * A notice of `kind` reading `words`, after the glyph `look` gives, if any, its icon showing
+ * `look`'s status, if any, in `look`'s tone, else an error's for an error, else plain.
+ */
+export function showNotice(kind: EntryKind, words: string, look: NoticeLook = {}): Shown {
+  const { glyph, status = null, tone = kind === "error" ? "error" : "plain" } = look;
+  const text = glyph === undefined ? words : `${glyph} ${words}`;
+  return { text, kind, parts: { part: "notice", words, status, tone } };
+}
 
 /** The planner's role, whose agent's entries, and the user's prompts to it, name no speaker. */
 export const PLANNER = "planner";
@@ -107,21 +152,20 @@ export function nameSpeaker(
   return agent;
 }
 
-/** `shown` with its text prefixed by `agent`'s id, so agents can be told apart; else as it is. */
-export function labelAgent(shown: Shown, agent: string | null): Shown {
-  const [text, kind] = shown;
-  return agent === null ? shown : [`${agent}: ${text}`, kind];
+/** `text` prefixed by `agent`'s id, so agents can be told apart; else as it is. */
+function labelAgent(text: string, agent: string | null): string {
+  return agent === null ? text : `${agent}: ${text}`;
 }
 
-/** The output of a tool call whose start wasn't shown, labelled with its agent. */
+/** The output of a tool call whose start wasn't shown, labelled with its agent; a notice if failed. */
 export function outputEntry(event: ToolCallFinished): Shown {
-  const kind = event.is_error === true ? "error" : "tool";
-  return labelAgent([event.output, kind], event.agent_id ?? null);
+  const text = labelAgent(event.output, event.agent_id ?? null);
+  return event.is_error === true ? showNotice("error", text) : showPlain(text, "tool");
 }
 
 /** `event`'s error message, labelled with its agent. */
 export function errorEntry(event: ErrorOccurred): Shown {
-  return labelAgent([event.message, "error"], event.agent_id ?? null);
+  return showNotice("error", labelAgent(event.message, event.agent_id ?? null));
 }
 
 /** Lines of a failed startup check's output the conversation quotes. */
@@ -130,26 +174,33 @@ const STARTUP_TAIL_LINES = 20;
 /** How the startup check went: passed, or which step failed, its output's end and the draft. */
 function startupEntry(event: StartupChecked): Shown {
   if (event.passed) {
-    return ["✅ Startup check passed", "verify"];
+    return showNotice("verify", "Startup check passed", { glyph: "✅", status: "passed" });
   }
   const step = event.step ?? "";
   const tail = textLines(event.output ?? "")
     .slice(-STARTUP_TAIL_LINES)
     .join("\n");
-  return [
-    `❌ Startup check failed: ${step}\n\n${tail}\n\n` +
+  return showNotice(
+    "error",
+    `Startup check failed: ${step}\n\n${tail}\n\n` +
       `📝 Added a draft task: Fix failing check: ${step}. If the steps themselves are` +
       " wrong, work with the planner to change them.",
-    "error",
-  ];
+    { glyph: "❌", status: "failed" },
+  );
 }
 
 /** What came of merging a task's work. */
 export function mergedEntry(event: TaskMerged): Shown {
   if (event.result === "merged") {
-    return ["⇢ Merged into the base branch.", "verify"];
+    return showNotice("verify", "Merged into the base branch.", {
+      glyph: "⇢",
+      status: "completed",
+    });
   }
-  return [`⚠ Not merged (${event.result}): ${event.detail ?? ""}`, "verify"];
+  return showNotice("verify", `Not merged (${event.result}): ${event.detail ?? ""}`, {
+    glyph: "⚠",
+    tone: "warn",
+  });
 }
 
 /** Events shown as one entry each: agents' activity, notices, the startup check, lost events. */
@@ -167,16 +218,25 @@ type Notes = {
 };
 
 const NOTES: Notes = {
-  agent_started: (event) => [`▶ ${event.agent_id} (${event.role}) started`, "agent"],
-  task_gave_up: (event) => [`🏳 ${event.agent_id} gave up: ${event.reason}`, "error"],
-  agent_reply: (event) => [
-    `orbit → ${event.agent_id}: ${event.text}`,
-    event.is_error === true ? "error" : "agent",
-  ],
-  progress_noted: (event) => [`${event.agent_id}: ${event.note}`, "agent"],
-  notice: (event) => [`📌 ${event.message}`, "verify"],
+  agent_started: (event) =>
+    showNotice("agent", `${event.agent_id} (${event.role}) started`, { glyph: "▶" }),
+  task_gave_up: (event) =>
+    showNotice("error", `${event.agent_id} gave up: ${event.reason}`, {
+      glyph: "🏳",
+      status: "gave_up",
+    }),
+  agent_reply: (event) =>
+    showNotice(
+      event.is_error === true ? "error" : "agent",
+      `orbit → ${event.agent_id}: ${event.text}`,
+    ),
+  progress_noted: (event) => showNotice("agent", `${event.agent_id}: ${event.note}`),
+  notice: (event) => showNotice("verify", event.message, { glyph: "📌" }),
   startup_checked: startupEntry,
-  log_gap: (event) => [`⚠ Events ${event.first_seq}–${event.last_seq} weren't saved`, "error"],
+  log_gap: (event) =>
+    showNotice("error", `Events ${event.first_seq}–${event.last_seq} weren't saved`, {
+      glyph: "⚠",
+    }),
 };
 
 /** `event`, an agent's activity, a notice, the startup check or lost events, as its entry. */
@@ -203,7 +263,7 @@ export function titleConsultation(event: ConsultationAsked | ConsultationAnswere
  */
 export function askedEntry(consultant: string, title: string, position: number): Shown {
   const waiting = position > 1 ? ` (${ordinal(position)} in line)` : "";
-  return [`→ Asked ${consultant}: ${title}${waiting}`, "agent"];
+  return showNotice("agent", `Asked ${consultant}: ${title}${waiting}`, { glyph: "→" });
 }
 
 /**
@@ -215,9 +275,13 @@ export function answeredEntry(event: ConsultationAnswered): Shown {
   const title = titleConsultation(event);
   const interrupted = event.interrupted ?? null;
   if (interrupted !== null) {
-    return [`↩ ${who}'s consultation '${title}' was interrupted: ${interrupted}`, "agent"];
+    return showNotice("agent", `${who}'s consultation '${title}' was interrupted: ${interrupted}`, {
+      glyph: "↩",
+    });
   }
   const lines = textLines(event.reply);
-  const header = `↩ ${who}'s reply to '${title}' · ${countNoun(lines.length, "line")}`;
-  return [[header, ...lines.slice(0, REPLY_LINES_SHOWN)].join("\n"), "agent"];
+  const header = `${who}'s reply to '${title}' · ${countNoun(lines.length, "line")}`;
+  return showNotice("agent", [header, ...lines.slice(0, REPLY_LINES_SHOWN)].join("\n"), {
+    glyph: "↩",
+  });
 }

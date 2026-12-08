@@ -13,6 +13,7 @@ import { CommandDesk } from "./desk";
 function entry(id: number, text: string): Entry {
   const fields = {
     seq: null,
+    parts: null,
     agent: null,
     turn: null,
     speaker: null,

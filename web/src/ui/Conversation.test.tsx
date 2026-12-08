@@ -6,7 +6,7 @@ import type { Entry } from "../state/conversation";
 import { type Browsing, NO_BROWSING } from "../view/browsing";
 import { ALL_TAB, type Tab } from "../view/tabs";
 import { readCallResult, type ToolCall } from "../view/toolCalls";
-import type { EntryKind } from "../view/transcript";
+import { type EntryKind, type Shown, showNotice } from "../view/transcript";
 import type { Working } from "../view/working";
 import { Conversation } from "./Conversation";
 import { Markdown } from "./Markdown";
@@ -35,6 +35,7 @@ function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry>
     seq: null,
     kind,
     text,
+    parts: null,
     agent: null,
     turn: null,
     speaker: null,
@@ -45,6 +46,11 @@ function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry>
     task: null,
     ...fields,
   };
+}
+
+/** An entry as an entry maker shows it, `shown`, under `id`, with `fields` set. */
+function made(id: number, shown: Shown, fields: Partial<Entry> = {}): Entry {
+  return entry(id, shown.kind, shown.text, { parts: shown.parts, ...fields });
 }
 
 /** The coder's tab, beside All. */
@@ -214,12 +220,15 @@ test("speakers are headed by who spoke before them within the tab shown", () => 
   expect(readHeadings()).toEqual(["agent-1", null]);
 });
 
+/** The parts of an agent's crashed rule. */
+const RULE_CRASHED = { part: "rule", words: "agent-3 crashed", tokens: null } as const;
+
 test("entries are drawn by their kinds: a dim message, an error, a rule and output", () => {
   shown(
     entry(1, "assistant", "hmm", { turn: "t1" }),
-    entry(2, "error", "Boom"),
-    entry(3, "error_rule", "agent-3 crashed"),
-    entry(4, "rule", "done"),
+    made(2, showNotice("error", "Boom")),
+    entry(3, "error_rule", "agent-3 crashed", { parts: RULE_CRASHED }),
+    entry(4, "rule", "done", { parts: { part: "rule", words: "done", tokens: null } }),
     entry(5, "tool", "agent-3: Read src/x.py"),
   );
 
@@ -239,6 +248,9 @@ test("entries are drawn by their kinds: a dim message, an error, a rule and outp
   ]);
 });
 
+/** The parts of task 8's header. */
+const HEADER = { part: "header", title: "Wire the limiter" } as const;
+
 const RUNNING_TASK = {
   id: "8",
   status: "running",
@@ -249,7 +261,7 @@ test("a task's header is a card showing where its task stands, its id, title and
   render(
     <Conversation
       name="today"
-      entries={[entry(1, "user", "Task 8: Wire the limiter", { task: "8" })]}
+      entries={[entry(1, "user", "Task 8: Wire the limiter", { task: "8", parts: HEADER })]}
       tasks={[RUNNING_TASK]}
     />,
   );
@@ -263,7 +275,7 @@ test("a task's header is a card showing where its task stands, its id, title and
 });
 
 test("a task's header follows its task's status as the list changes", () => {
-  const entries = [entry(1, "user", "Task 8: Wire the limiter", { task: "8" })];
+  const entries = [entry(1, "user", "Task 8: Wire the limiter", { task: "8", parts: HEADER })];
   const view = render(<Conversation name="today" entries={entries} tasks={[RUNNING_TASK]} />);
 
   view.rerender(
@@ -282,14 +294,18 @@ test("a task's header follows its task's status as the list changes", () => {
 });
 
 test("a task's header the list doesn't hold shows its id alone, with no status", () => {
-  render(<Conversation name="today" entries={[entry(1, "user", "Task 9", { task: "9" })]} />);
+  const header = entry(1, "user", "Task 9", { task: "9", parts: { part: "header", title: "" } });
+  render(<Conversation name="today" entries={[header]} />);
 
   expect(items()[0]?.textContent).toBe("Task 9");
   expect(screen.queryByRole("img")).toBeNull();
 });
 
 test("a verification result is a notice with a status icon in place of its emoji", () => {
-  shown(entry(1, "verify", "✅ Verification passed: Lint"), entry(2, "verify", "📌 Heads up"));
+  shown(
+    made(1, showNotice("verify", "Verification passed: Lint", { glyph: "✅", status: "passed" })),
+    made(2, showNotice("verify", "Heads up", { glyph: "📌" })),
+  );
 
   const [passed, noted] = items() as [HTMLElement, HTMLElement];
   expect(passed.className).toBe("notice");
@@ -300,7 +316,8 @@ test("a verification result is a notice with a status icon in place of its emoji
 });
 
 test("a turn's rule sets its tokens apart, in monospace", () => {
-  shown(entry(1, "rule", "agent-3 done · 1m12s · ↑1.2M ↓8k"));
+  const parts = { part: "rule", words: "agent-3 done · 1m12s", tokens: "↑1.2M ↓8k" } as const;
+  shown(entry(1, "rule", "agent-3 done · 1m12s · ↑1.2M ↓8k", { parts }));
 
   expect(items()[0]?.querySelector("span")?.textContent).toBe("agent-3 done · 1m12s");
   expect(items()[0]?.querySelector(".mono")?.textContent).toBe("↑1.2M ↓8k");

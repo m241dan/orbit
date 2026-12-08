@@ -77,14 +77,19 @@ and ids. Each kind of entry takes its look from the design's `session.html`, as
   (`nameHeadings`).
 - A task's header is a card (`.task-card`): the task's `StatusIcon` as the task list stands now,
   following the task as it runs, its id (`Task 128`), its prompt and its role tag. The entry notes
-  the task it heads; a header of a task the list doesn't hold shows its id alone.
+  the task it heads; a header of a task the list doesn't hold shows its id alone. Its title is
+  the header's `parts`, which `progress.ts` gives beside its text (`readTaskCard`).
 - Verification results, merges, agents starting and giving up, progress notes, orbit's replies,
   notices, consultations, the startup check, lost events and errors are notices (`.notice`): the
-  emoji their words lead with gives way to a `StatusIcon` (`✅` passed, `❌` failed, `⇢` merged,
+  emoji their text leads with gives way to a `StatusIcon` (`✅` passed, `❌` failed, `⇢` merged,
   `🏳` gave up, `⏩` skipped) or goes, errors and refusals in the error colour (`.notice.error`)
-  and `⚠` warnings in the warning colour (`readNotice`).
+  and `⚠` warnings in the warning colour. The function making each entry decides this, as
+  `showNotice` in `transcript.ts` does, giving the entry `parts` beside its text: its words
+  without the emoji, the status its icon shows, if any, and its tone; `readNotice` draws those
+  parts and never reads the text, which keeps the emoji for copying.
 - The rule ending a turn or a run runs across the column (`.rule`, `.rule.error` for an error's),
-  its tokens set apart in monospace (`readRule`).
+  its tokens set apart in monospace, as its `parts` in `rules.ts` give its words and tokens
+  apart (`readRule`).
 - Tool calls and requests to orbit show in groups (`.tools`), one line per call (see below).
   Tool output whose call isn't shown is plain muted text (`.output`), indented under its
   speaker's messages as the groups are.

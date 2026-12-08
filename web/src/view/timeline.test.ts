@@ -12,6 +12,7 @@ import {
   readTaskCard,
   type Voiced,
 } from "./timeline";
+import type { EntryParts } from "./transcript";
 
 test.each([
   ["prompt", "toggle", null, "prompt"],
@@ -83,59 +84,51 @@ test("a heading's role is its agent's, the speaker's while unknown, the planner'
   ]).toEqual(["coder", "agent-5", "planner", "planner"]);
 });
 
-test.each([
-  ["verify", "✅ Verification passed: Lint", "passed", "plain", "Verification passed: Lint"],
-  ["error", "❌ Verification failed: Lint", "failed", "error", "Verification failed: Lint"],
-  [
-    "verify",
-    "⇢ Merged into the base branch.",
-    "completed",
-    "plain",
-    "Merged into the base branch.",
-  ],
-  ["error", "🏳 agent-3 gave up: stuck", "gave_up", "error", "agent-3 gave up: stuck"],
-  [
-    "verify",
-    "⏩ Verification skipped: no files changed",
-    "skipped",
-    "plain",
-    "Verification skipped: no files changed",
-  ],
-  ["verify", "⚠ Not merged (conflict): a", null, "warn", "Not merged (conflict): a"],
-  ["error", "⚠ Events 1–2 weren't saved", null, "error", "Events 1–2 weren't saved"],
-  ["verify", "🔍 Verifying: Lint…", null, "plain", "Verifying: Lint…"],
-  ["agent", "▶ agent-3 (coder) started", null, "plain", "agent-3 (coder) started"],
-  ["verify", "📌 Heads up", null, "plain", "Heads up"],
-  ["agent", "→ Asked architect: Which?", null, "plain", "Asked architect: Which?"],
-  [
-    "agent",
-    "↩ Architect's reply to 'Which?' · 1 line\nUse it",
-    null,
-    "plain",
-    "Architect's reply to 'Which?' · 1 line\nUse it",
-  ],
-  ["error", "Boom", null, "error", "Boom"],
-  ["agent", "agent-3: noted", null, "plain", "agent-3: noted"],
-] as const)(
-  "a notice of kind %s reading %j shows icon %s in tone %s",
-  (kind, text, icon, tone, words) => {
-    expect(readNotice(kind, text)).toEqual({ icon, tone, words });
-  },
-);
+test("a notice shows its parts' words, in their tone, with their status's icon", () => {
+  const parts = { part: "notice", words: "Merged.", status: "completed", tone: "warn" } as const;
 
-test("a rule's tokens are set apart only when it ends with them", () => {
-  expect(readRule("agent-3 done · 1m12s · ↑1.2M ↓8k")).toEqual({
+  expect(readNotice({ text: "⇢ Merged.", parts })).toEqual({
+    icon: "completed",
+    tone: "warn",
+    words: "Merged.",
+  });
+});
+
+test("an entry without a notice's parts shows its text as a plain notice", () => {
+  const header = { part: "header", title: "Wire it" } as const;
+
+  expect(readNotice({ text: "✅ odd", parts: null })).toEqual({
+    icon: null,
+    tone: "plain",
+    words: "✅ odd",
+  });
+  expect(readNotice({ text: "Task", parts: header }).words).toBe("Task");
+});
+
+test("a rule sets its parts' tokens apart, and shows its text alone without a rule's parts", () => {
+  const parts = { part: "rule", words: "agent-3 done · 1m12s", tokens: "↑1.2M ↓8k" } as const;
+
+  expect(readRule({ text: "agent-3 done · 1m12s · ↑1.2M ↓8k", parts })).toEqual({
     words: "agent-3 done · 1m12s",
     tokens: "↑1.2M ↓8k",
   });
-  expect(readRule("done · 42s")).toEqual({ words: "done · 42s", tokens: null });
-  expect(readRule("↑ alone")).toEqual({ words: "↑ alone", tokens: null });
+  expect(readRule({ text: "done · ↑1 ↓2", parts: null })).toEqual({
+    words: "done · ↑1 ↓2",
+    tokens: null,
+  });
 });
 
 const STATE = { id: "8", status: "running", task: { prompt: "Wire it" } } as TaskState;
 
+/** The parts of a task header titled `title`. */
+function makeHeader(title: string): EntryParts {
+  return { part: "header", title };
+}
+
 test("a task's card shows where its task stands, its id, title and role, the coder's by default", () => {
-  expect(readTaskCard({ text: "Task 8: Wire it\nin", task: "8" }, STATE)).toEqual({
+  const parts = makeHeader("Wire it\nin");
+
+  expect(readTaskCard({ text: "Task 8: Wire it\nin", parts, task: "8" }, STATE)).toEqual({
     status: "running",
     id: "Task 8",
     title: "Wire it\nin",
@@ -143,28 +136,35 @@ test("a task's card shows where its task stands, its id, title and role, the cod
   });
   expect(
     readTaskCard(
-      { text: "Task 8: Wire it", task: "8" },
+      { text: "Task 8: Wire it", parts: makeHeader("Wire it"), task: "8" },
       { ...STATE, task: { prompt: "", role: "x" } },
     ).role,
   ).toBe("x");
 });
 
 test("a listed task naming no role shows the default role on its card", () => {
-  expect(readTaskCard({ text: "Task 8: Wire it", task: "8" }, STATE).role).toBe(DEFAULT_ROLE);
+  const card = readTaskCard(
+    { text: "Task 8: Wire it", parts: makeHeader("Wire it"), task: "8" },
+    STATE,
+  );
+
+  expect(card.role).toBe(DEFAULT_ROLE);
 });
 
 test("a task's card the list doesn't hold shows its id alone", () => {
-  expect(readTaskCard({ text: "Task 9", task: "9" }, null)).toEqual({
+  expect(readTaskCard({ text: "Task 9", parts: makeHeader(""), task: "9" }, null)).toEqual({
     status: null,
     id: "Task 9",
     title: "",
     role: null,
   });
-  expect(readTaskCard({ text: "Odd", task: "9" }, null).title).toBe("Odd");
-  expect(readTaskCard({ text: "Task: odd", task: null }, null)).toMatchObject({
-    id: "Task",
-    title: "odd",
-  });
+});
+
+test("a card without a header's parts is titled by its text, and one of no task is `Task`", () => {
+  expect(readTaskCard({ text: "Odd", parts: null, task: "9" }, null).title).toBe("Odd");
+  expect(
+    readTaskCard({ text: "Task: odd", parts: makeHeader("odd"), task: null }, null),
+  ).toMatchObject({ id: "Task", title: "odd" });
 });
 
 test("a header's task is found among the tasks, and nothing for other entries", () => {

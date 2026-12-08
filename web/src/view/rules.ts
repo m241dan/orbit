@@ -43,21 +43,37 @@ export function usageText(usage: Usage): string {
   return `↑${tokenText(read)} ↓${tokenText(usage.output_tokens ?? 0)}`;
 }
 
+/** What a turn cost: the `time` it took, if known, and the `tokens` it read and wrote, if known. */
+interface TurnCost {
+  readonly time: string | null;
+  readonly tokens: string | null;
+}
+
 /**
  * How long a turn took, the `usage`'s time else `elapsed` seconds if known, and its tokens when
  * it has `usage`.
  */
-function turnCost(usage: Usage | null, elapsed: number | null): string[] {
+function turnCost(usage: Usage | null, elapsed: number | null): TurnCost {
   if (usage === null) {
-    return elapsed === null ? [] : [durationText(elapsed)];
+    return { time: elapsed === null ? null : durationText(elapsed), tokens: null };
   }
-  return [durationText((usage.duration_ms ?? 0) / 1000), usageText(usage)];
+  return { time: durationText((usage.duration_ms ?? 0) / 1000), tokens: usageText(usage) };
 }
 
-/** A rule reading `label`, headed by its `speaker` if any, then its `cost`; `error`'s own kind. */
-function rule(label: string, speaker: string | null, cost: string[], error: boolean): Shown {
-  const kind: EntryKind = error ? "error_rule" : "rule";
-  return [[speaker === null ? label : `${speaker} ${label}`, ...cost].join(" · "), kind];
+/** A rule reading `words`, then the `tokens` its turn read and wrote, if any, of `kind`. */
+function showRule(words: string, tokens: string | null, kind: EntryKind): Shown {
+  const text = tokens === null ? words : `${words} · ${tokens}`;
+  return { text, kind, parts: { part: "rule", words, tokens } };
+}
+
+/**
+ * A rule reading `label`, headed by its `speaker` if any, then its `cost`, the tokens apart;
+ * `error`'s own kind.
+ */
+function rule(label: string, speaker: string | null, cost: TurnCost, error: boolean): Shown {
+  const head = speaker === null ? label : `${speaker} ${label}`;
+  const words = cost.time === null ? head : `${head} · ${cost.time}`;
+  return showRule(words, cost.tokens, error ? "error_rule" : "rule");
 }
 
 /**
@@ -75,7 +91,7 @@ export function turnRuleEntry(
 
 /** The muted rule marking where the user reset the conversational `role`'s conversation. */
 export function resetEntry(role: string): Shown {
-  return [`${role} reset`, "rule"];
+  return showRule(`${role} reset`, null, "rule");
 }
 
 /** The rule drawn for an agent's last turn: the `turn`'s end, `elapsed` seconds after it began. */
