@@ -89,9 +89,10 @@ heavier while it's active.
 - On the active pane, `j`/`k` scroll it, and `esc` leaves it, still selected and open, still
   following the conversation's mark.
 - On the pane selected but not active, `enter` activates it again, `k` goes back to the
-  conversation, `j` selects the [prompt](prompt.md) and `l` the [task list](task-list.md), as the
-  TUI's do, the pane staying open, over the task list it selects, and `esc` closes it. A click on
-  the pane selects it.
+  conversation, `j` selects the [prompt](prompt.md), and `esc` closes it. `l` does nothing: the
+  pane covers the [task list](task-list.md) and the rest of the sidebar, so `h`/`j`/`k`/`l` skip
+  their windows while it's open, as they do while `ctrl+b` hides the sidebar. A click on the pane
+  selects it.
 - `esc` on the active conversation closes the open pane, staying active; `esc` on the conversation
   with nothing active lets go of its mark, which closes the pane too.
 - Switching tabs closes it, and so does a new Snapshot. Whenever it closes, the conversation is

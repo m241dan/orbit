@@ -4,10 +4,10 @@ import { neighbors } from "./windows";
 
 test.each([
   ["conversation", false, { j: "prompt", l: "tasks" }],
-  ["conversation", true, { j: "detail", l: "tasks" }],
-  ["detail", true, { k: "conversation", j: "prompt", l: "tasks" }],
+  ["conversation", true, { j: "detail" }],
+  ["detail", true, { k: "conversation", j: "prompt" }],
   ["prompt", false, { k: "conversation", l: "steps" }],
-  ["prompt", true, { k: "conversation", l: "steps" }],
+  ["prompt", true, { k: "conversation" }],
   ["tasks", false, { h: "conversation", j: "steps" }],
   ["steps", false, { h: "prompt", k: "tasks", j: "agents" }],
   ["agents", false, { h: "prompt", k: "steps" }],

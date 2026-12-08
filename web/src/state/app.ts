@@ -1427,9 +1427,12 @@ function selectWindow(state: AppState, window: WindowName): AppState {
   };
 }
 
-/** `state` with the sidebar's `window` selected, if the sidebar shows, the others left. */
+/**
+ * `state` with the sidebar's `window` selected, if the sidebar shows and the detail pane's
+ * inspector doesn't cover it, the others left.
+ */
 function selectSidebarWindow(state: AppState, window: SidebarWindow): AppState {
-  if (state.sidebar === "hidden") {
+  if (state.sidebar === "hidden" || state.detail.kind === "open") {
     return state;
   }
   const detail = focusDetail(state.detail, "left");

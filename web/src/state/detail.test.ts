@@ -146,6 +146,14 @@ test("selecting the conversation leaves the pane, open", () => {
   expect(state.detail).toMatchObject({ kind: "open", focus: "left" });
 });
 
+test("the open pane covers the sidebar, whose windows can't be selected", () => {
+  const state = after(onCall(), "conversationEntered", "detailActivated");
+
+  for (const window of ["tasks", "steps", "agents"] as const) {
+    expect(after(state, { kind: "windowSelected", window })).toBe(state);
+  }
+});
+
 test("the closed pane can't be selected or activated", () => {
   const state = onCall();
 

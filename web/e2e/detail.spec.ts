@@ -161,8 +161,8 @@ test("from the detail pane left selected, j selects the prompt and l the task li
   await page.keyboard.press("j");
   await expect(pane).toHaveClass(/\bselected\b/);
 
-  // The task list is under the pane, which fills its column: selecting it leaves the pane.
+  // The task list is under the pane, which fills its column: l skips it, leaving the pane selected.
   await page.keyboard.press("l");
-  await expect(pane).not.toHaveClass(/\bselected\b/);
+  await expect(pane).toHaveClass(/\bselected\b/);
   await expect(pane).toBeVisible();
 });

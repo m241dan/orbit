@@ -32,7 +32,10 @@ const NEIGHBORS: Readonly<Record<WindowName, Moves>> = {
 /** The conversation's moves that differ while its detail pane is open. */
 const OPEN_DETAIL_NEIGHBORS: Moves = { j: "detail" };
 
-/** The windows in the sidebar, which `h`/`j`/`k`/`l` skip while `ctrl+b` hides it. */
+/**
+ * The windows in the sidebar, which `h`/`j`/`k`/`l` skip while `ctrl+b` hides it, or the detail
+ * pane's inspector covers it.
+ */
 const SIDEBAR_WINDOWS: readonly WindowName[] = ["tasks", "steps", "agents"];
 
 /** Whether `window` is in the sidebar, which `ctrl+b` hides. */
@@ -42,13 +45,14 @@ export function isSidebarWindow(window: WindowName): window is SidebarWindow {
 
 /**
  * The windows `h`/`j`/`k`/`l` reach from `selected`, given whether the detail pane is open and
- * whether the `sidebar` shows.
+ * whether the `sidebar` shows: the sidebar's windows skipped while it's hidden or the pane is open,
+ * since the pane's inspector covers it.
  */
 export function neighbors(selected: WindowName, detailOpen: boolean, sidebar: Sidebar): Moves {
   const base = NEIGHBORS[selected];
   const moves =
     selected === "conversation" && detailOpen ? { ...base, ...OPEN_DETAIL_NEIGHBORS } : base;
-  if (sidebar === "shown") {
+  if (sidebar === "shown" && !detailOpen) {
     return moves;
   }
   return Object.fromEntries(Object.entries(moves).filter(([, window]) => !isSidebarWindow(window)));

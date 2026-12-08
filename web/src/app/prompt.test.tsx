@@ -613,21 +613,20 @@ test("with the detail pane open, j and k move through the pane", () => {
   expect([fromPane, fromPrompt, selected()]).toEqual([["prompt"], ["conversation"], ["detail"]]);
 });
 
-test("with the detail pane open, l from the pane selects the task list, as the TUI's does", () => {
+test("with the detail pane open, l from the pane or the prompt skips the sidebar it covers", () => {
   viewing({}, {}, call);
   press("Enter");
   press("Enter");
   press("Tab");
   press("Escape");
 
+  // The pane fills the sidebar's column, so its windows are skipped, as when ctrl+b hides it.
   press("l");
-
-  // The pane fills the task list's column, so the task list is selected out of sight, and `h`
-  // from it, which the pane doesn't bind, goes back to the conversation.
-  expect(selected()).toEqual([]);
+  expect(selected()).toEqual(["detail"]);
   expect(screen.queryByRole("region", { name: /^Detail/ })).not.toBeNull();
-  press("h");
-  expect(selected()).toEqual(["conversation"]);
+  press("j");
+  press("l");
+  expect(selected()).toEqual(["prompt"]);
 });
 
 test("the pane's keys go with the prompt selected", () => {

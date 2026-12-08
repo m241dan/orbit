@@ -201,13 +201,16 @@ selects a window.
 `orbit.tui.view.windows`), the conversation's column on the left and the sidebar on the right:
 `j` from the conversation selects the prompt, or the detail pane while it's open; from the pane
 `k` goes back and `j` goes to the prompt; from the prompt `k` goes back to the conversation; `l`
-from the conversation or the pane selects the task list, and `h` from the task list goes back to
-the conversation; `l` from the prompt and `j` from the task list select the verification steps,
+from the conversation selects the task list, and `h` from the task list goes back to the
+conversation; `l` from the prompt and `j` from the task list select the verification steps,
 from which `h` selects the prompt, `k` the task list and `j` the agents pane, from which `k` goes
 back and `h` selects the prompt. The verification steps, selected, bind no keys of their own, so
 `enter` and `esc` there do nothing, as in the TUI. While `ctrl+b` hides the sidebar,
 `h`/`j`/`k`/`l` skip the task list, the verification steps and the agents pane, and hiding it with
-one of them selected selects the conversation. While a window is active, the conversation, its
+one of them selected selects the conversation. They skip them too while the detail pane is open,
+since its inspector covers them, so `l` from the conversation, the pane or the prompt is an edge,
+and the sidebar's keys, such as the task list's `enter`, `x` and `a`, can't act unseen; the pane
+opens only from the conversation, so none of them is selected as it opens. While a window is active, the conversation, its
 detail pane, the task list or the agents pane, its own keys take over, as the TUI's focused window
 does: `h`/`j`/`k`/`l` don't move between windows, `tab`, `shift+tab` and `u` aren't bound, and nor
 is `t` but in the active conversation, so `j` and `k` move the mark in the active conversation,

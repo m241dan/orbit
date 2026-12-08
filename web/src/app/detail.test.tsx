@@ -424,6 +424,34 @@ test("k from the pane goes back to the conversation, and j selects the pane agai
   expect(shownPane().className).toBe("panel inspector selected");
 });
 
+test("l from the pane or the conversation skips the task list the pane covers, whose keys don't act", () => {
+  const { socket } = viewing([calling("Bash", { command: "ls" }), output("a")]);
+  receive(socket, {
+    type: "tasks_changed",
+    tasks: [{ id: "7", status: "pending", task: { prompt: "Add a flag" } }],
+  });
+  openOnLatest();
+  press("Tab");
+  press("Escape");
+  const sent = socket().commands().length;
+
+  for (const key of ["l", "x", "a"]) {
+    press(key);
+  }
+  expect(shownPane().className).toBe("panel inspector selected");
+  for (const key of ["k", "l", "x", "a"]) {
+    press(key);
+  }
+
+  expect(screen.getByRole("region", { name: /^Conversation/ }).className).toContain("selected");
+  expect(socket().commands()).toHaveLength(sent);
+  expect(screen.queryByRole("region", { name: /^Task list/ })).toBeNull();
+  press("Escape");
+  press("Escape");
+  expect(pane()).toBeNull();
+  expect(screen.getByRole("region", { name: /^Task list/ }).className).not.toContain("selected");
+});
+
 test("esc from the conversation closes the pane; again, leaves", () => {
   viewing([calling("Bash", { command: "ls" }), output("a")]);
   openOnLatest();
