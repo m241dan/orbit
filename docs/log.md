@@ -2,6 +2,7 @@
 
 ## 2026-12-08
 
+- [Web redesign](plans/00064-feature-web-redesign.md) planned: the web client takes the layout of design/web-redesign/BRIEF.md in five phases (shell and conversation; Work, Reviews and Checks tabs; review data and lens strips; Flow in 2D; Flow in 3D), narrowing the web frontend plan's decision 22 to behaviour and replacing its decision 15.
 - [Web frontend](plans/00060-feature-web-frontend.md) done: decision 22 says the web app differs from the TUI only where the browser forces it, by mouse affordances doing what a TUI key does, and by refusing locally in the backend's words; every difference the `docs/web/` concepts list fits it, the Done items hold, and "How it will be built" says what each phase built.
 - [The web app's conversation](web/conversation.md): a refusal nothing awaits that comes before a workspace is open shows under the session picker's list when that's open, as at startup, where it was dropped, and as a warning toast while neither picker is open, as while an Attach awaits its answer (`placeRefusal` in `web/src/state/app.ts`).
 - [The web app's conversation](web/conversation.md): a refusal nothing awaits, such as the workspace picker's `Watch`'s, shows under the workspace list while no workspace is open, where it went into a conversation not on screen and was dropped by the next Snapshot; with a workspace open it still shows in the conversation (`refusalShown` in `web/src/state/app.ts`).

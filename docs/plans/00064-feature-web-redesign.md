@@ -1,0 +1,261 @@
+---
+type: plan
+title: Web redesign requirements
+status: in-progress
+date: 2026-12-08
+---
+
+# Web redesign requirements
+
+The requirements agreed for redesigning the web client; the tasks below build them. They amend
+[the web frontend's plan](00060-feature-web-frontend.md): its decision 15 (a layout copying the
+TUI's, in a dark theme) is replaced, and its decision 22 is narrowed to behaviour. The brief they
+come from, with its mockups and screenshots, is `design/web-redesign/BRIEF.md`.
+
+## Goal
+
+Replace the web client's TUI-style look with the layout in the brief: a Claude-app-style shell, a
+task list that keeps coding work apart from reviews, and a Flow view whose tabs draw the session's
+workflow in 2D and 3D. Every command, refusal and key the web client has today keeps working.
+
+## Definition of done
+
+1. The web client matches the screenshots under the brief's Mockups and The Flow view in both
+   themes, at 1440×900. Tabs and stages marked deferred are left out.
+2. Every concept in `docs/web/` is true of the new client and lists what it covers. A new concept
+   describes the Flow view.
+3. `keys-parity.test.ts` and every Playwright journey pass, along with every check in
+   `.orbit/config.toml`.
+4. The task list's Work tab shows no review tasks, and each landed task that has been reviewed
+   shows its lens strip.
+5. Flow shows the Orbital, Metro and Trace tabs in 2D and 3D, all drawn from one view model per
+   tab, with tests on each view model.
+6. This record sets `status: done`.
+
+## Inputs
+
+- `design/web-redesign/orbit.css`: the tokens and component classes, the source of truth for
+  colours, type, spacing and class names; it replaces `web/src/app/theme.css`. `alt.css` adds the
+  classes for the Work and Reviews tabs and the Flow pages.
+- `design/web-redesign/*.html`: reference markup for each screen. Copy the structure and
+  classes, not the sample data. `three-bundle.js` is for the mockups only; the client installs
+  Three.js from npm.
+- `design/web-redesign/screenshots/*.png`: the visual targets.
+- `docs/web/`: what the client does today, kept unless a decision below changes it.
+
+## Shell and look
+
+1. A three-column grid: a 264px left sidebar (workspaces, sessions, batches), the conversation,
+   and a 360px right panel. Below 1100px the right panel becomes a drawer, and below 760px the
+   sidebar does too (over keeping the TUI's window layout: it carries a terminal's limits into the
+   browser).
+2. Light and dark themes come from one set of semantic CSS variables in `orbit.css`. The client
+   follows `prefers-color-scheme`, a sidebar Theme button overrides it, and the choice is kept in
+   `localStorage` (over dark only: decision 15's single theme).
+3. Type uses the font stacks in `orbit.css` with no bundled font files: Inter and JetBrains Mono
+   where installed, otherwise the system fonts (over shipping font files: a new asset to serve,
+   for little gain).
+4. Monospace only for code, paths, commands and ids. The conversation is a 760px column at 15px.
+5. Status always shows as an icon shape, a colour and a word, never colour alone. The emoji and
+   Braille glyphs become the `.status` icons in `orbit.css`.
+6. Decision 22 of the web frontend's plan is narrowed to behaviour: same commands, same refusals,
+   same keys, a different look (over keeping it whole: it forbids the redesign).
+
+## Navigation and keys
+
+7. Workspaces, sessions and batches live in the sidebar. The pickers (`ctrl+p`, `alt+w`) stay, as
+   quick switchers over the same lists.
+8. The sidebar lists the current workspace's sessions only (over a tree of every workspace: more
+   to build, and today's picker is per workspace too).
+9. Every key in `docs/web/keys.md` works as it does today. The footer of key hints is removed.
+   Buttons and menu items show their key as a kbd badge and in their tooltip, and `?` opens a
+   sheet listing every key by group (over keeping the footer as a setting: it's the clutter being
+   removed, and `?` covers it).
+10. New keys: `alt+v` switches the centre between Conversation and Flow. In Flow, `1`, `2` and `3`
+    pick Orbital, Metro and Trace, `v` switches 2D and 3D, `j` and `k` step through items, and
+    `enter` opens the selected item in the right panel. None of these keys is taken today.
+
+## Conversation and decisions
+
+11. Tool calls collapse into one group per message, one line per call. The full call opens in an
+    inspector drawer that replaces the right panel, as the TUI's detail pane does.
+12. Approvals are cards first. A held call shows as a decision card at the end of the
+    conversation, with labelled buttons and their keys (`a`, `h`, `d`). If the card is out of view
+    when it arrives, the modal opens as today, so a held call can't go unseen (over modal first: it
+    interrupts more than it needs to).
+13. Confirms (reset, release hold, delete batch) stay modal, with Cancel focused.
+
+## Work and reviews
+
+14. The right panel's task list has three tabs: Work (`queued_as` `task`), Reviews (`queued_as`
+    `review`) and Checks (check sets and their runs).
+15. Fix tasks indent under the task in their `fixes` field.
+16. A reviewed task carries a lens strip: one square per lens (F B T L S P), coloured clean,
+    finding or blocking, with a spinner while it runs and a dashed outline while it waits, then an
+    arrow to M for the merge pass.
+17. The Reviews tab groups reviews by the task they reviewed, and shows each finding with its
+    outcome.
+
+## Data the client needs (protocol)
+
+18. Protocol changes are additive only: new optional fields and new events. Existing fields,
+    events and commands don't change, and an older client ignores what it doesn't know. The TUI
+    needn't show the new data (over a version bump with breaking changes: other clients would
+    break).
+19. A review task names the task it reviewed.
+20. Findings reach frontends with their lens, whether they block, their outcome (the existing
+    `FindingOutcome`) and the task filed for them, if any.
+21. A task says when it started and ended, and so do its verification and its review. Usage per
+    task already carries tokens.
+22. Tasks from before the upgrade have no times. Trace leaves them out and says how many it left
+    out.
+
+## Flow view
+
+23. Flow has three tabs in this goal: Orbital (`1`), Metro (`2`, the default) and Trace (`3`).
+    Trust zones waits for habitats (over building Trust zones now: there are no habitat users to
+    draw).
+24. Each tab has one view model: pure functions in `web/src/view/` from client state to nodes,
+    edges and spans. Both renderers draw from it, so keys, filters and selection behave the same in
+    2D and 3D, and layout is tested without rendering.
+25. 2D is SVG. 3D uses Three.js, pinned as a new dependency, and is lazy-loaded the first time a 3D
+    tab opens. Colours come from the CSS variables, and labels are HTML pinned to points in the
+    scene (over 3D in CSS transforms: it can't draw tubes, glow or depth well).
+26. 2D is the default. `v` switches to 3D, and the choice is kept in `localStorage`.
+27. Without WebGL, the 3D switch is disabled, with the tooltip `3D needs WebGL`. With
+    `prefers-reduced-motion`, the scene doesn't auto-rotate and nothing pulses or moves.
+28. In 3D the scene turns slowly until it's first touched. Dragging orbits, scrolling zooms, and
+    double-clicking an item selects it and flies the camera to it.
+29. Filters are chips in the tool row: All, Work, Review and Needs attention. Needs attention
+    means failed, gave up, held, or waiting on the user.
+30. Selection is shared between the Flow tabs, the task list and the conversation.
+31. Orbital draws only the stages Orbit has today: Code, Verify, Lenses and Merge pass.
+32. Metro's stations are Draft, Code, Checks, Land, Lenses, Merge pass and Done. Fix lines branch
+    from the station that filed them.
+33. Trace draws one row per landed task and one column per gate, a sentence saying why merges are
+    held (when they are), and a span waterfall. In 3D a span's height is its task's tokens.
+
+## Edge cases
+
+| Given | Outcome |
+| --- | --- |
+| A session with no tasks | Flow shows `No tasks yet. Ask the planner for some.` in place of the drawing. |
+| More than 15 tasks in Orbital | Landed tasks collapse into one spoke labelled with their count, and selecting it lists them in the right panel. |
+| A task title longer than the label space | The label is cut with an ellipsis, and the full title is in its tooltip. |
+| A review that found nothing | Its lens strip is all clean, with no merge pass square. |
+| A finding whose outcome is still undecided | It shows as a finding (amber) on the strip, not blocking. |
+| The connection drops | The banners show as today, and Flow keeps the last state, dimmed, until it reconnects. |
+| A read-only orbit | Flow works fully, since it sends no commands. |
+| The window is resized | Both renderers redraw to the new size, and the 3D camera keeps its target. |
+| WebGL is lost mid-session | The tab falls back to 2D and shows a toast: `3D stopped: the browser lost WebGL.` |
+
+## Decided for the user
+
+34. The left sidebar is `<nav aria-label="Workspaces and sessions">`; the right panel stays
+    `<aside aria-label="Sidebar">`, so `ctrl+b` still hides "the sidebar", now the right panel, and
+    the journeys' `complementary "Sidebar"`, `region "Task list"` and `list "Working"` keep their
+    names (over naming the right panel "Tasks and run" as the mockup does: the journeys query
+    "Sidebar").
+35. The theme choice is `system`, `light` or `dark`, kept under the `localStorage` key
+    `orbit.theme` through a `Preferences` port; the Theme button cycles System, Light, Dark and
+    shows the current choice. Storage that can't be read or written counts as `system` and the
+    write is dropped (over failing: a private window may refuse storage). The theme is applied as
+    `data-theme` on `<html>`, which `orbit.css` reads.
+36. `orbit.css` and `alt.css` are copied verbatim into `web/src/app/`. `theme.css` keeps only the
+    rules of components not yet restyled, on the new variables, and the last phase-1 task deletes
+    it (over one big swap: each task lands with every check passing).
+37. Below 1100px the right panel overlays the conversation as a drawer while shown; loading or
+    resizing below 1100px hides it, and the top bar's panel toggle or `ctrl+b` shows it. Below
+    760px a menu button in the top bar opens the left sidebar as a drawer, closed by picking an
+    item, clicking outside it or the button again (over keeping the panel open on narrow screens:
+    it would cover the conversation unasked).
+38. The sidebar's rows do what the pickers' rows do: a session row picks that session (resume,
+    view read-only or switch, with the same commands and refusals), a workspace row opens that
+    workspace's session picker, a batch row opens its batch view, and `Add a path or URL…` opens
+    the explorer. Rename and Delete sit in a session row's menu, and Remove in a workspace row's
+    menu, with the same confirms.
+39. The batch view and the reports fill the centre column as pages, the left sidebar staying
+    beside them, while keeping their dialog roles, names and key layers (over moving them out of
+    the picker's key layering: a riskier change for the same look).
+40. The take-over offer and the offer to make a session active stay modals, restyled as dialogs;
+    only approvals become cards, as decision 12 says (over cards for all: their keys shut every
+    other layer, as a card can't).
+41. A tool-call group is the run of tool calls and requests after one message. It starts
+    collapsed once all its calls have finished, and expanded while any runs; a click on its head
+    toggles it. The mark still steps through every call with `j`/`k`, expanding a collapsed group
+    it enters, and `enter` on a call opens the inspector.
+42. The decision card shows the first held request at the end of the timeline under every tab,
+    with `+N more` while others wait. The modal opens as well when the card is less than half in
+    view as the request arrives (the timeline scrolled up, a mark held, or the centre showing
+    Flow), and closes once it's decided anywhere.
+43. The `?` sheet is built from one list of groups, `listShortcutGroups` in
+    `web/src/view/shortcuts.ts`, with a test that every key in `docs/web/keys.md`'s table appears
+    in it. It opens anywhere a modal doesn't, not while typing; while it's open only its own keys
+    work, `esc` closes it, and its filter box narrows the list by key or description.
+44. Status icons come from one rule, `findStatusLook` in `web/src/view/status.ts`, drawn by
+    `StatusIcon` (`web/src/ui/StatusIcon.tsx`) with its word as text or label. Avatars and role tags
+    take `--role-1` to `--role-6` from `pickRoleHue` in `web/src/view/roles.ts`, a stable hash of
+    the role name.
+45. Keys on buttons and menu items show through one `Kbd` component (`web/src/ui/Kbd.tsx`), named as
+    `docs/web/keys.md` names them.
+46. The layout is pinned by a Playwright journey, `web/e2e/layout.spec.ts`, measuring the columns
+    at 1440×900 and the drawers below 1100px and 760px, in both themes; no pixel-diff screenshots
+    (over screenshot tests: fonts differ from machine to machine).
+
+## How it will be built
+
+### Phase 1: the shell and conversation (no protocol change)
+
+1. Write this record.
+2. Bring in the tokens, the themes and the three-column shell: `orbit.css`, `alt.css`, the
+   `Preferences` port (`web/src/link/preferences.ts`, `browserPreferences`), `ThemeChoice` and
+   `pickTheme` (`web/src/view/theme.ts`), the grid with `NavSidebar` (`web/src/ui/NavSidebar.tsx`),
+   the centre and the right panel, the drawers, and the `docs/web/shell.md` concept.
+3. List the current workspace's sessions, the workspaces and the batches in `NavSidebar`, with New
+   session, the workspace switcher and the row menus.
+4. Move the actions into `TopBar` (`web/src/ui/TopBar.tsx`) and `PanelHead`
+   (`web/src/ui/PanelHead.tsx`), with `Kbd`, and remove the toolbar.
+5. Draw state with `StatusIcon` and `pickRoleHue`, and restyle the panel's Tasks, Verification,
+   Agents and Usage cards.
+6. Restyle the conversation: the 760px column, user bubbles, agent entries with avatars, task
+   cards, notices, turn rules, the tab pills, the marked entry's accent bar and the working strip.
+7. Group tool calls per message (`groupToolCalls` in `web/src/view/toolGroups.ts`), one line per
+   call with its result, and orbit requests as a chip line.
+8. Open calls in `Inspector` (`web/src/ui/Inspector.tsx`), a drawer replacing the right panel, in
+   place of the detail pane under the conversation.
+9. Restyle the prompt as the composer, with its recipient and settings chips and the banners over
+   it.
+10. Show approvals as `DecisionCard` (`web/src/ui/DecisionCard.tsx`), with the modal as fallback.
+11. Restyle the modals as dialogs, confirms with Cancel focused, the task editor with segmented
+    pickers, and the toasts.
+12. Restyle the pickers as quick switchers, and the batch view and reports as centre pages.
+13. Add the `?` shortcut sheet, remove the footer, and delete `theme.css`.
+
+### Phase 2: the Work, Reviews and Checks tabs (no protocol change)
+
+The task card's three tabs, fix tasks indented under the task they fix, the pipeline row of
+counts, and reviews grouped by `origin` until phase 3.
+
+### Phase 3: review data and lens strips
+
+The protocol's additive fields for decisions 19 to 21, then the lens strips and the Reviews tab
+grouped by the task reviewed.
+
+### Phase 4: Flow in 2D
+
+The `alt+v` view switch, the view models for Metro, Trace and Orbital in `web/src/view/`, then
+their SVG renderers, filters and shared selection, and the Flow concept.
+
+### Phase 5: Flow in 3D
+
+Three.js, lazy-loaded, drawing the same three view models, with the WebGL and reduced-motion
+fallbacks.
+
+## Out of scope
+
+- The Trust zones tab: it needs habitats, which aren't built.
+- The Prove and Hidden scenarios stages in any tab, and provers drawn as moons.
+- The replay bar shown in the mockups: it needs the event log replayed into the client.
+- A pipeline board view.
+- A phone-specific layout beyond the drawers in decision 1.
+- Any change to the TUI.
