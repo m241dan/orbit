@@ -32,3 +32,41 @@ test("a role's avatar shows its name's first letter, upper case, and nothing for
   expect(findRoleInitial("bugs-reviewer")).toBe("B");
   expect(findRoleInitial("")).toBe("");
 });
+
+/** Orbit's built-in roles, as `orbit.agent.external.instructions`' `roles.toml` names them. */
+const BUILT_IN_ROLES = [
+  "planner",
+  "experimenter",
+  "coder",
+  "reviewer",
+  "fit-reviewer",
+  "bugs-reviewer",
+  "tests-reviewer",
+  "logic-reviewer",
+  "security-reviewer",
+  "performance-reviewer",
+  "style-reviewer",
+  "drift-reviewer",
+  "scaling-reviewer",
+  "knowledge-reviewer",
+  "overview-writer",
+];
+
+test.each([
+  ["coder", 2],
+  ["planner", 5],
+  ["reviewer", 4],
+  ["bugs-reviewer", 6],
+  ["tests-reviewer", 5],
+  ["experimenter", 6],
+  ["fit-reviewer", 2],
+  ["logic-reviewer", 1],
+  ["knowledge-reviewer", 3],
+  ["overview-writer", 1],
+])("the role %j keeps hue %i, so users' role colours don't change", (role, hue) => {
+  expect(pickRoleHue(role)).toBe(hue);
+});
+
+test("orbit's built-in roles together cover every role hue", () => {
+  expect(new Set(BUILT_IN_ROLES.map(pickRoleHue)).size).toBe(ROLE_HUES);
+});
