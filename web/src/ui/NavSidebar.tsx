@@ -2,6 +2,7 @@ import { DISCONNECT, type LinkPill } from "../state/link";
 import { REPORTS_TITLE } from "../view/reports";
 import { labelThemeChoice, type ThemeChoice } from "../view/theme";
 import { Brand, NAV_ID } from "./Frame";
+import { Icon, type NavListActions, NavListing, type NavLists } from "./NavLists";
 
 /** The label of the nav. */
 export const NAV_LABEL = "Workspaces and sessions";
@@ -14,7 +15,8 @@ export interface NavActions {
 }
 
 /**
- * The nav on the left: the brand beside the connection `pill`, then, at its foot, Reports, enabled
+ * The nav on the left: the brand beside the connection `pill`, then the `lists`, doing what
+ * `listActions` says, then, at its foot, Reports, enabled
  * while `reportsEnabled`, Theme, saying the `theme` chosen, and Disconnect, each doing what
  * `actions` says.
  */
@@ -22,9 +24,13 @@ export function NavSidebar({
   pill,
   theme,
   reportsEnabled,
+  lists,
+  listActions,
   actions,
 }: {
   readonly pill: LinkPill;
+  readonly lists: NavLists;
+  readonly listActions: NavListActions;
   readonly theme: ThemeChoice;
   readonly reportsEnabled: boolean;
   readonly actions: NavActions;
@@ -38,6 +44,7 @@ export function NavSidebar({
           {pill.word}
         </span>
       </div>
+      <NavListing lists={lists} actions={listActions} />
       <div className="nav-foot">
         <button
           type="button"
@@ -62,14 +69,5 @@ export function NavSidebar({
         </button>
       </div>
     </nav>
-  );
-}
-
-/** A line icon drawn along `path`, hidden from assistive technology. */
-function Icon({ path }: { readonly path: string }) {
-  return (
-    <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-      <path d={path} />
-    </svg>
   );
 }

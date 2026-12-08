@@ -3,8 +3,8 @@
  * what picking or removing a row does, the keys it binds, and watching the control-plane stream.
  */
 
-import { type AppEvent, type AppState, listPickerRows } from "../state/app";
-import { CANCEL_CHOICE, decideRemoval } from "../view/workspaces";
+import { type AppEvent, type AppState, listPickerRows, type Workspace } from "../state/app";
+import { CANCEL_CHOICE, decideRemoval, type WorkspaceRow } from "../view/workspaces";
 import { BatchControl } from "./batch";
 import { BatchStarting } from "./batchStart";
 import type { Binding } from "./bindings";
@@ -57,6 +57,49 @@ export class WorkspacePicking {
       this.starting.open();
     } else if (row?.kind === "add") {
       this.explorer.open();
+    }
+  }
+
+  /** Open the workspace picker, as `alt+w` does. */
+  open(): void {
+    this.#deps.dispatch({ kind: "pickerOpened" });
+  }
+
+  /** Open the session picker of the workspace `workspace`, as picking its row does. */
+  pickWorkspace(state: AppState, workspace: string): void {
+    this.#pickListed(state, (row) => row.kind === "workspace" && row.workspace.id === workspace);
+  }
+
+  /** Open the view of the batch `name` over the workspace picker, as picking its row does. */
+  pickBatch(state: AppState, name: string): void {
+    this.#pickListed(state, (row) => row.kind === "batch" && row.batch.name === name);
+  }
+
+  /** Open the explorer over the workspace picker, as picking `Add a path or URL…` does. */
+  add(state: AppState): void {
+    this.#pickListed(state, (row) => row.kind === "add");
+  }
+
+  /**
+   * Open the workspace picker asking whether to stop serving the workspace `workspace`, as its
+   * row's Remove does.
+   */
+  removeWorkspace(state: AppState, workspace: string): void {
+    const index = listPickerRows(state).findIndex(
+      (row) => row.kind === "workspace" && row.workspace.id === workspace,
+    );
+    if (index >= 0) {
+      this.open();
+      this.clickRemove(state, index);
+    }
+  }
+
+  /** Open the workspace picker and pick the first of its rows in `state` that `matches`. */
+  #pickListed(state: AppState, matches: (row: WorkspaceRow<Workspace>) => boolean): void {
+    const index = listPickerRows(state).findIndex(matches);
+    if (index >= 0) {
+      this.open();
+      this.click(state, index);
     }
   }
 

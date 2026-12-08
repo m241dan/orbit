@@ -1018,3 +1018,22 @@ test("OwnershipTaken on w2 clears read-only there, leaving w1 as it was", () => 
 
   expect(readOnly(after(served, ...ON_W2.slice(1), taken))).toEqual([true, false]);
 });
+
+test("a pick in the nav refused says why under its heading, until a new pick clears it", () => {
+  const attaching: AppState = {
+    ...INITIAL_STATE,
+    place: {
+      ...NOWHERE,
+      workspace: "w1",
+      session: "s1",
+      attaching: { type: "attach", workspace: "w1", session: "s2" },
+    },
+  };
+
+  const refused = reduce(attaching, { kind: "navRefused", why: "busy" });
+
+  expect(refused.navNote).toBe("busy");
+  expect(refused.place.attaching).toBeNull();
+  expect(refused.sessions.kind).toBe("closed");
+  expect(reduce(refused, { kind: "navCleared" }).navNote).toBeNull();
+});

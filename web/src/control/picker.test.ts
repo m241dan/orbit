@@ -3,7 +3,7 @@
  * stream.
  */
 
-import type { CommandEnvelope } from "../protocol";
+import type { BatchSummary, CommandEnvelope } from "../protocol";
 import {
   type AppEvent,
   type AppState,
@@ -296,4 +296,71 @@ test("an answer while the picker asks nothing sends nothing", () => {
   picking.answer(VIEWING, "Keep its sessions");
 
   expect(sent).toEqual([]);
+});
+
+test("the switcher opens the workspace picker, as alt+w does", () => {
+  const { picking, events } = pickerOver();
+
+  picking.open();
+
+  expect(events).toEqual([{ kind: "pickerOpened" }]);
+});
+
+test("a workspace picked in the nav opens its session picker, as its row does", () => {
+  const { picking, events } = pickerOver();
+
+  picking.pickWorkspace(VIEWING, "w2");
+
+  expect(events).toEqual([
+    { kind: "pickerOpened" },
+    { kind: "pickerHighlighted", index: 1 },
+    { kind: "sessionsOpened", workspace: "w2" },
+  ]);
+});
+
+test("a workspace removed in the nav asks in the workspace picker, as its row's Remove does", () => {
+  const { picking, events } = pickerOver();
+
+  picking.removeWorkspace(VIEWING, "w2");
+
+  expect(events).toEqual([
+    { kind: "pickerOpened" },
+    { kind: "pickerHighlighted", index: 1 },
+    { kind: "removeAsked", workspace: workspace("w2") },
+  ]);
+});
+
+test("a batch picked in the nav opens its view, and adding opens the explorer", () => {
+  const { picking, events } = pickerOver();
+  const batch: BatchSummary = {
+    name: "sweep",
+    repos: [],
+    spec: { name: "sweep" },
+    state: "running",
+  };
+  const state = { ...VIEWING, batches: [batch] };
+
+  picking.pickBatch(state, "sweep");
+  picking.add(state);
+
+  expect(events.slice(0, 3)).toEqual([
+    { kind: "pickerOpened" },
+    { kind: "pickerHighlighted", index: 2 },
+    { kind: "batchOpened", name: "sweep" },
+  ]);
+  expect(events.slice(3, 6)).toEqual([
+    { kind: "pickerOpened" },
+    { kind: "pickerHighlighted", index: 4 },
+    { kind: "explorerOpened" },
+  ]);
+});
+
+test("a workspace or batch the nav no longer lists does nothing", () => {
+  const { picking, events } = pickerOver();
+
+  picking.pickWorkspace(VIEWING, "w9");
+  picking.removeWorkspace(VIEWING, "w9");
+  picking.pickBatch(VIEWING, "gone");
+
+  expect(events).toEqual([]);
 });

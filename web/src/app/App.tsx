@@ -96,6 +96,7 @@ import { Frame, LonePage } from "../ui/Frame";
 import { HaltModal } from "../ui/HaltModal";
 import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
+import type { NavListActions } from "../ui/NavLists";
 import { NavSidebar } from "../ui/NavSidebar";
 import { UsagePanel, VerificationPanel } from "../ui/Panels";
 import { Prompt } from "../ui/Prompt";
@@ -162,6 +163,7 @@ import type { Sidebar as SidebarShown } from "../view/windows";
 import { CANCEL_CHOICE, listRemoveChoices, REMOVE_MESSAGE, removeTitle } from "../view/workspaces";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
+import { bindNavLists, describeNavLists } from "./nav";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
 
@@ -415,6 +417,11 @@ function Shell({
       nav={
         <NavSidebar
           pill={describeLinkPill(state.link)}
+          lists={describeNavLists(state)}
+          listActions={wrapClosingDrawer(
+            bindNavLists(state, controllers.workspaces, controllers.sessions),
+            () => setOpen(false),
+          )}
           theme={nav.theme.choice}
           reportsEnabled={canOpenReports(state)}
           actions={actions}
@@ -430,6 +437,28 @@ function Shell({
       </div>
     </Frame>
   );
+}
+
+/** `actions`, each calling `close` first, so picking an item closes the nav's drawer. */
+function wrapClosingDrawer(actions: NavListActions, close: () => void): NavListActions {
+  const wrap =
+    <Args extends unknown[]>(act: (...args: Args) => void) =>
+    (...args: Args) => {
+      close();
+      act(...args);
+    };
+  return {
+    onSwitch: wrap(actions.onSwitch),
+    onNewSession: wrap(actions.onNewSession),
+    onSearch: wrap(actions.onSearch),
+    onSession: wrap(actions.onSession),
+    onRenameSession: wrap(actions.onRenameSession),
+    onDeleteSession: wrap(actions.onDeleteSession),
+    onWorkspace: wrap(actions.onWorkspace),
+    onRemoveWorkspace: wrap(actions.onRemoveWorkspace),
+    onAdd: wrap(actions.onAdd),
+    onBatch: wrap(actions.onBatch),
+  };
 }
 
 /** Whether the sidebar shows in `state`: on a workspace, welcomed, while `ctrl+b` leaves it. */

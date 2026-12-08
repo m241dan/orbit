@@ -56,7 +56,7 @@ test("opening sends Hello first, and Welcome then Catalog lists the workspaces",
     protocol_version: 4,
   });
   expect(screen.queryByText("Connecting…")).toBeNull();
-  expect(screen.getByText("mine")).toBeTruthy();
+  expect(within(screen.getByRole("main")).getByText("mine")).toBeTruthy();
   expect(screen.getByText("/src/theirs")).toBeTruthy();
   expect(screen.getByText("read-only")).toBeTruthy();
   expect(screen.getByRole("status").textContent).toBe(`Connected to ${URL}`);
@@ -447,7 +447,9 @@ test("ArrowUp moves the picker's highlight back up after ArrowDown", () => {
 
 test("enter on a workspace row focused by tab opens that workspace's session picker", () => {
   serveApp();
-  const theirs = screen.getByRole("button", { name: /^theirs/ });
+  const theirs = within(screen.getByRole("dialog", { name: "Workspaces" })).getByRole("button", {
+    name: /^theirs/,
+  });
 
   act(() => theirs.focus());
   expect(screen.getAllByRole("button", { current: true })[0]).toBe(theirs);
@@ -458,7 +460,9 @@ test("enter on a workspace row focused by tab opens that workspace's session pic
 
 test("k on a focused workspace row moves focus with the highlight, so enter and space agree", () => {
   serveApp();
-  const theirs = screen.getByRole("button", { name: /^theirs/ });
+  const theirs = within(screen.getByRole("dialog", { name: "Workspaces" })).getByRole("button", {
+    name: /^theirs/,
+  });
   act(() => theirs.focus());
 
   press({ key: "k", code: "KeyK" }, theirs);

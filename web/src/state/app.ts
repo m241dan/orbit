@@ -507,6 +507,8 @@ export interface AppState {
   readonly reports: Reports;
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
+  /** Why the nav's last pick of a session was refused, shown under its Sessions heading. */
+  readonly navNote: string | null;
   /** How the link stands; `null` until it's first reported. */
   readonly link: LinkState | null;
   readonly asking: Asking;
@@ -782,7 +784,11 @@ export type AppEvent =
       readonly workspace: string;
       readonly startup: boolean;
       readonly why: string;
-    };
+    }
+  /** A pick of a session in the nav was refused, as `why` says, which shows under its heading. */
+  | { readonly kind: "navRefused"; readonly why: string }
+  /** The note under the nav's Sessions heading was cleared, as a new pick there clears it. */
+  | { readonly kind: "navCleared" };
 
 /** The app before any link started. */
 export const INITIAL_STATE: AppState = {
@@ -830,6 +836,7 @@ export const INITIAL_STATE: AppState = {
   reports: REPORTS_CLOSED,
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
+  navNote: null,
   link: null,
   asking: "nothing",
 };
@@ -2546,6 +2553,8 @@ const HANDLERS: Handlers = {
   changeRefused: (state, { workspace, why }) => refuseChange(state, workspace, why),
   nameTyped: (state, { text }) => nameSessions(state, text),
   pickRefused: (state, { workspace, startup, why }) => refusePick(state, workspace, startup, why),
+  navRefused: (state, { why }) => ({ ...state, place: refusePlace(state.place), navNote: why }),
+  navCleared: (state) => ({ ...state, navNote: null }),
 };
 
 /** The app's state once `event` happened to it in `state`. */

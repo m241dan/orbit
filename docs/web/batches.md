@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches in the web app
-description: The batches in the web app's workspace picker and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view of one batch's repositories, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
+description: The batches in the web app's workspace picker and the nav, and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view of one batch's repositories, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
 covers:
   - web/src/view/batches.ts
   - web/src/state/batches.ts
@@ -13,6 +13,7 @@ covers:
   - web/src/view/batchStart.ts
   - web/src/control/batchStart.ts
   - web/src/ui/BatchStartDialog.tsx
+  - web/src/view/nav.ts
 ---
 
 # Batches in the web app
@@ -43,6 +44,15 @@ Deleting the batch brings them back.
 
 `enter` or a click on a batch's row opens its batch view over the picker. `x` on it does nothing,
 and it has no `Remove` button.
+
+## In the nav
+
+The nav's Batches (see [the shell](shell.md#the-nav)) list each batch with its name, how many of
+its repositories are done of all, such as `3/10`, and a bar of its repositories by state: done
+(green), running or cloning (blue), waiting or stuck (amber) and failed (red), queued ones left as
+the bar's track (`countBatch` and `listBatchParts` in `web/src/view/nav.ts`). A click opens the
+workspace picker and its batch view over it, as `enter` on the batch's row in the workspace picker
+does (`WorkspacePicking.pickBatch`).
 
 ## Starting a batch from files
 

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's shell
-description: The web app's page in three columns, the nav on the left with the brand, the connection pill and Reports, Theme and Disconnect at its foot, the conversation in the centre and the sidebar on the right; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
+description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre and the sidebar on the right; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
 covers:
   - web/src/app/orbit.css
   - web/src/app/alt.css
@@ -10,11 +10,15 @@ covers:
   - web/src/app/App.tsx
   - web/src/ui/Frame.tsx
   - web/src/ui/NavSidebar.tsx
+  - web/src/ui/NavLists.tsx
+  - web/src/app/nav.ts
+  - web/src/view/nav.ts
   - web/src/view/theme.ts
   - web/src/link/preferences.ts
   - web/src/link/media.ts
   - web/src/state/link.ts
   - web/e2e/layout.spec.ts
+  - web/e2e/sidebar.spec.ts
 ---
 
 # The web app's shell
@@ -34,8 +38,33 @@ beside it, saying how the link stands in a word and a colour: `connected` (green
 `connecting…` before the link reports and `reconnecting…` while it's retried (amber), and
 `disconnected` once it won't be retried (red), from `describeLinkPill` in
 `web/src/state/link.ts`. The status line by the prompt still says the control plane's URL (see
-[Connecting the web app](connection.md)). The space under the brand is for the workspaces,
-sessions and batches, which come later. At its foot:
+[Connecting the web app](connection.md)). Under the brand come the lists, as the redesign's
+`session.html` lays them out (decisions 7 and 8), each row doing what the same row of a picker
+does (see [the pickers](pickers.md#in-the-nav)):
+
+- **The workspace switcher**, the open workspace's avatar initials, name and path, or `Choose a
+  workspace` before one is open; a click opens the workspace picker, as `alt+w` does.
+- **New session** and a search button, once a session is viewed, as `ctrl+p` works: `New session`
+  opens the session picker on its name box, as `enter` on its `New session` row does, and search
+  opens the session picker.
+- **Sessions**, only once a workspace is open: that workspace's sessions in the session picker's
+  order, each with its name, an `active` pill on the workspace's active session and
+  `aria-current="page"` on the session viewed. A click picks it; one the picker can't open is
+  disabled. Each row's `⋯` menu holds Rename and Delete, enabled as the picker enables them. A pick
+  refused says why under the heading.
+- **Workspaces**, the workspaces the workspace picker lists (those no batch holds), each with an
+  avatar of its initials, its hue one of the six role colours, picked from its name, and a running
+  status dot while agents run there; a click opens its session picker, and its `⋯` menu's Remove
+  asks the workspace picker's remove question. Last, `Add a path or URL…` opens the explorer.
+- **Batches**, each batch with its name, how many of its repositories are done of all (`3/10`) and
+  a bar of its repositories by state, done, running, held (`waiting` or `stuck`) and failed; a
+  click opens its batch view (see [Batches](batches.md#in-the-nav)). `No batches yet.` while there
+  are none.
+
+The lists are inert while a picker or anything else covers the page, as a modal's background is.
+`describeNavLists` and `bindNavLists` in `web/src/app/nav.ts` derive them from the app's state and
+wire them to the pickers' controllers; `NavListing` in `web/src/ui/NavLists.tsx` lays them out,
+and `web/src/view/nav.ts` holds the initials, the hue and a batch's count and bar. At its foot:
 
 - **Reports**, with its key, `ctrl+k`, opens the workspace's reports as `ctrl+k` does, disabled
   while they can't open (see [Reports in the web app](reports.md)).

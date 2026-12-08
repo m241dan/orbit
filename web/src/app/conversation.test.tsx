@@ -327,7 +327,9 @@ test("a new snapshot shows its long prompt collapsed, though the one it replaced
 
   prompted(socket, "second", 30);
 
-  expect(screen.getByRole("button", { expanded: false }).textContent).toBe("▸ second (+29 lines)");
+  expect(screen.getByRole("button", { name: /^▸ second/, expanded: false }).textContent).toBe(
+    "▸ second (+29 lines)",
+  );
 });
 
 test("a live event leaves an expanded prompt expanded", () => {

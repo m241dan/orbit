@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's pickers
-description: The web app's workspace and session pickers, what they list and leave out for now, picking a workspace and then a session to resume, view, switch to or start, adding workspaces from the explorer by path or URL and the clones' rows, removing workspaces, renaming and deleting sessions, and where the app is.
+description: The web app's workspace and session pickers, quick switchers over the nav's lists whose rows do what theirs do, what they list and leave out for now, picking a workspace and then a session to resume, view, switch to or start, adding workspaces from the explorer by path or URL and the clones' rows, removing workspaces, renaming and deleting sessions, and where the app is.
 covers:
   - web/src/ui/WorkspacePicker.tsx
   - web/src/ui/Modal.tsx
@@ -215,6 +215,24 @@ refusal, the app's own or the control plane's, shows under the list, or in place
 box's hint while the box shows, until the next rename or delete; nothing goes to the
 conversation. The list follows the `Catalog` that follows either, as it follows every `Catalog`,
 and so does the conversation window's title when the session viewed is renamed.
+
+## In the nav
+
+The nav's lists (see [the shell](shell.md#the-nav)) list what the pickers list, and the pickers are
+quick switchers over the same lists: a row of the nav does what the same row of a picker does,
+through the same controller. A session's row picks it as the session picker's row does, with the
+same commands (resume, view read-only, switch) and the same local refusals, at the session picker
+as `ctrl+p` would open it on the workspace open (`findListedSessions` in
+`web/src/control/sessions.ts`), but a refusal says why under the nav's Sessions heading
+(`navRefused`), cleared by the next pick there. Its menu's Rename opens the session picker on its
+name box, renaming that session, and Delete opens the session picker asking the same confirmation;
+`New session` opens the session picker on its name box, naming a new session. A workspace's row
+opens the workspace picker and picks its row, which opens its session picker; its Remove opens the
+workspace picker asking the remove question; `Add a path or URL…` opens the explorer over the
+workspace picker, and a batch's row its batch view. `SessionPicking`'s `open`, `startNew`,
+`pickListed`, `renameListed` and `removeListed`, and `WorkspacePicking`'s `open`,
+`pickWorkspace`, `removeWorkspace`, `pickBatch` and `add`, find the row by its id and do what the
+picker's row does, so the nav sends no command a picker doesn't.
 
 ## Differences from the TUI
 

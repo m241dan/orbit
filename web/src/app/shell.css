@@ -107,3 +107,184 @@ button.nav-item {
   display: flex;
   padding: var(--space-2) var(--space-3) 0;
 }
+
+/* The nav's lists under the brand: the workspace switcher, the sessions, the workspaces and the
+   batches, scrolling between the brand and the foot. */
+.nav-lists {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+button.workspace-switch {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.workspace-switch .ws-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-switch .ws-name,
+.workspace-switch .ws-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.nav-buttons .btn:first-child {
+  flex: 1;
+  justify-content: center;
+}
+
+h2.nav-section {
+  margin: 0;
+}
+
+.nav-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.nav-row > :first-child {
+  flex: 1;
+}
+
+.nav-row .pill {
+  height: 18px;
+}
+
+.nav-menu {
+  position: absolute;
+  right: 2px;
+}
+
+.nav-row > :first-child:has(+ .nav-menu) {
+  padding-right: 28px;
+}
+
+.nav-more {
+  border: 0;
+  background: none;
+  color: var(--fg-faint);
+  padding: 0 6px;
+  opacity: 0;
+}
+
+.nav-more:focus-visible,
+.nav-more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.nav-row:hover .nav-more {
+  opacity: 1;
+}
+
+.nav-menu .menu-pop {
+  right: 0;
+  min-width: 140px;
+}
+
+.menu-pop .mi {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.menu-pop .mi:disabled {
+  color: var(--fg-faint);
+  cursor: not-allowed;
+}
+
+.nav-add {
+  color: var(--fg-muted);
+}
+
+.nav-avatar {
+  width: 18px;
+  height: 18px;
+  font-size: 9px;
+  border-radius: 5px;
+}
+
+.hue-1 {
+  background: var(--role-1);
+}
+.hue-2 {
+  background: var(--role-2);
+}
+.hue-3 {
+  background: var(--role-3);
+}
+.hue-4 {
+  background: var(--role-4);
+}
+.hue-5 {
+  background: var(--role-5);
+}
+.hue-6 {
+  background: var(--role-6);
+}
+
+.nav-status {
+  width: 12px;
+  height: 12px;
+}
+
+.nav-note,
+.nav-empty {
+  margin: 0;
+  padding: 2px var(--space-2) var(--space-1);
+  font-size: var(--text-xs);
+}
+
+.nav-note {
+  color: var(--error);
+}
+
+.nav-empty {
+  color: var(--fg-faint);
+}
+
+.nav-progress {
+  height: 4px;
+  margin: 0 var(--space-2) var(--space-1) 32px;
+}
+
+.part-ok {
+  background: var(--ok);
+}
+.part-running {
+  background: var(--running);
+}
+.part-warn {
+  background: var(--warn);
+}
+.part-error {
+  background: var(--error);
+}

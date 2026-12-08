@@ -13,7 +13,12 @@ import {
 import { NOWHERE } from "../state/place";
 import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
-import { findShownSessions, SessionPicking, type SessionsShown } from "./sessions";
+import {
+  findListedSessions,
+  findShownSessions,
+  SessionPicking,
+  type SessionsShown,
+} from "./sessions";
 
 const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
 const OLD: SessionSummary = { id: "s2", name: "old" };
@@ -425,5 +430,122 @@ test("a click on a row's buttons highlights it and renames or deletes its sessio
     { kind: "renameStarted", session: "s2", name: "old" },
     { kind: "sessionsHighlighted", index: 1 },
     { kind: "deleteAsked", session: "s2", name: "old" },
+  ]);
+});
+
+/** The app on w1, viewing `viewed`, its session picker closed; w1 holds `sessions`. */
+function makeViewingState(
+  viewed: string | null = "s1",
+  sessions: readonly SessionSummary[] = [MAIN, OLD, LOCKED],
+): AppState {
+  return {
+    ...INITIAL_STATE,
+    workspaces: [workspace("w1", sessions)],
+    place: { ...NOWHERE, workspace: "w1", session: viewed },
+  };
+}
+
+/** `state` with w1's session picker open, as `ctrl+p` opens it while a session is viewed. */
+function showOpenedOn(state: AppState): SessionsShown {
+  return readShown({
+    ...state,
+    sessions: {
+      kind: "open",
+      workspace: "w1",
+      startup: false,
+      highlighted: 0,
+      note: null,
+      box: SESSIONS_LIST,
+    },
+  });
+}
+
+test("the nav lists no sessions before a workspace is open", () => {
+  expect(findListedSessions(INITIAL_STATE)).toBeNull();
+});
+
+test("the nav lists the open workspace's sessions as its session picker would, with its note", () => {
+  const state = { ...makeViewingState(), navNote: "No." };
+
+  const listed = findListedSessions(state);
+  const opened = showOpenedOn(state);
+
+  expect(listed?.rows).toEqual(opened.rows);
+  expect(listed?.picker.note).toBe("No.");
+});
+
+test("picking a session in the nav sends what picking its row in the session picker sends", () => {
+  const nav = pickerOver();
+  const picker = pickerOver();
+  const state = makeViewingState();
+
+  nav.sessions.pickListed(state, "s2");
+  picker.sessions.pick(showOpenedOn(state), 1);
+
+  expect(nav.sent.map((envelope) => envelope.payload)).toEqual(
+    picker.sent.map((envelope) => envelope.payload),
+  );
+  expect(nav.events[0]).toEqual({ kind: "navCleared" });
+});
+
+test("picking a session the nav can't open, or doesn't list, sends nothing", () => {
+  const { sessions, sent, events } = pickerOver();
+
+  sessions.pickListed(makeViewingState(), "s3");
+  sessions.pickListed(makeViewingState(), "s9");
+  sessions.pickListed(INITIAL_STATE, "s1");
+
+  expect(sent).toEqual([]);
+  expect(events).toEqual([{ kind: "navCleared" }]);
+});
+
+test("a pick in the nav refused says why under its Sessions heading", () => {
+  const { sessions, events } = pickerOver(0);
+
+  sessions.pickListed(makeViewingState(), "s2");
+
+  expect(events.at(-1)).toEqual({ kind: "navRefused", why: "Not connected" });
+  expect(events.some((event) => event.kind === "pickRefused")).toBe(false);
+});
+
+test("renaming or deleting in the nav opens the session picker on that session's row", () => {
+  const { sessions, events } = pickerOver();
+
+  sessions.renameListed(makeViewingState(), "s2");
+  sessions.removeListed(makeViewingState(), "s2");
+
+  expect(events).toEqual([
+    { kind: "sessionsOpened", workspace: "w1" },
+    { kind: "sessionsHighlighted", index: 1 },
+    { kind: "renameStarted", session: "s2", name: "old" },
+    { kind: "sessionsOpened", workspace: "w1" },
+    { kind: "sessionsHighlighted", index: 1 },
+    { kind: "deleteAsked", session: "s2", name: "old" },
+  ]);
+});
+
+test("renaming a session the nav doesn't list does nothing", () => {
+  const { sessions, events } = pickerOver();
+
+  sessions.renameListed(makeViewingState(), "s9");
+  sessions.removeListed(INITIAL_STATE, "s1");
+
+  expect(events).toEqual([]);
+});
+
+test("searching and New session open the session picker once a session is viewed", () => {
+  const { sessions, events } = pickerOver();
+
+  sessions.open(makeViewingState(null));
+  sessions.startNew(makeViewingState(null));
+  sessions.startNew(INITIAL_STATE);
+  sessions.open(makeViewingState());
+  sessions.startNew(makeViewingState());
+
+  expect(events).toEqual([
+    { kind: "sessionsOpened", workspace: "w1" },
+    { kind: "sessionsOpened", workspace: "w1" },
+    { kind: "sessionsHighlighted", index: 3 },
+    { kind: "namingStarted" },
   ]);
 });

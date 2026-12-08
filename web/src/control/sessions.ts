@@ -16,6 +16,7 @@ import {
   type AppState,
   listSessionRows,
   type OpenSessionsPicker,
+  SESSIONS_LIST,
   type SessionRows,
 } from "../state/app";
 import {
@@ -43,6 +44,34 @@ export function findShownSessions(state: AppState): SessionsShown | null {
     return null;
   }
   return { picker, ...listSessionRows(state, picker) };
+}
+
+/**
+ * What the nav lists of `state`'s sessions: those of the workspace it's on, as the session
+ * picker opened there would list them, with the note under its Sessions heading; none before a
+ * workspace is open.
+ */
+export function findListedSessions(state: AppState): SessionsShown | null {
+  const { workspace, session } = state.place;
+  if (workspace === null) {
+    return null;
+  }
+  const picker: OpenSessionsPicker = {
+    kind: "open",
+    workspace,
+    startup: session === null,
+    highlighted: 0,
+    note: state.navNote,
+    box: SESSIONS_LIST,
+  };
+  return { picker, ...listSessionRows(state, picker) };
+}
+
+/** The index of the session `session`'s row among those `listed`; -1 if it isn't listed. */
+function findSessionIndex(listed: SessionsShown | null, session: string): number {
+  return (listed?.rows ?? []).findIndex(
+    (row) => row.kind === "session" && row.summary.id === session,
+  );
 }
 
 /** What the session picker reaches: the desk to send through, and the app's state to tell. */
@@ -85,6 +114,93 @@ export class SessionPicking {
    * send what opening the session there sends, unless it can't be opened.
    */
   pick(shown: SessionsShown, index: number): void {
+    this.#pick(shown, index, this.#refusePick(shown));
+  }
+
+  /**
+   * Open the session picker of the session `state` views, once there's one, as `ctrl+p` does.
+   */
+  open(state: AppState): void {
+    const { workspace, session } = state.place;
+    if (workspace !== null && session !== null) {
+      this.#deps.dispatch({ kind: "sessionsOpened", workspace });
+    }
+  }
+
+  /**
+   * Open the session picker of the session `state` views, once there's one, on its name box,
+   * naming a new session, as `enter` on its `New session` row does.
+   */
+  startNew(state: AppState): void {
+    const listed = findListedSessions(state);
+    if (listed === null || state.place.session === null) {
+      return;
+    }
+    this.open(state);
+    this.click(listed, listed.rows.length - 1);
+  }
+
+  /**
+   * Pick the session `session` the nav lists in `state`, as picking its row in the session
+   * picker does, but a refusal shows under the nav's Sessions heading.
+   */
+  pickListed(state: AppState, session: string): void {
+    const listed = findListedSessions(state);
+    const index = findSessionIndex(listed, session);
+    if (listed === null || index < 0) {
+      return;
+    }
+    const dispatch = this.#deps.dispatch;
+    dispatch({ kind: "navCleared" });
+    this.#pick(listed, index, (why) => dispatch({ kind: "navRefused", why }));
+  }
+
+  /**
+   * Open the session picker of the workspace `state` is on, renaming the session `session` the
+   * nav lists there, as its row's Rename in the picker does.
+   */
+  renameListed(state: AppState, session: string): void {
+    this.#changeListed(state, session, (listed, index) => this.clickRename(listed, index));
+  }
+
+  /**
+   * Open the session picker of the workspace `state` is on, asking whether to delete the session
+   * `session` the nav lists there, as its row's Delete in the picker does.
+   */
+  removeListed(state: AppState, session: string): void {
+    this.#changeListed(state, session, (listed, index) => this.clickRemove(listed, index));
+  }
+
+  /**
+   * Open the session picker of the workspace `state` is on and `change` the row of the session
+   * `session` the nav lists there, unless it doesn't list it.
+   */
+  #changeListed(
+    state: AppState,
+    session: string,
+    change: (listed: SessionsShown, index: number) => void,
+  ): void {
+    const listed = findListedSessions(state);
+    const index = findSessionIndex(listed, session);
+    if (listed === null || index < 0) {
+      return;
+    }
+    this.#deps.dispatch({ kind: "sessionsOpened", workspace: listed.picker.workspace });
+    change(listed, index);
+  }
+
+  /** What takes why a pick in the session picker `shown` is refused: it opens again, saying why. */
+  #refusePick(shown: SessionsShown): (why: string) => void {
+    const { workspace } = shown.viewing;
+    const startup = shown.picker.startup;
+    return (why) => this.#deps.dispatch({ kind: "pickRefused", workspace, startup, why });
+  }
+
+  /**
+   * Pick row `index` of the session picker `shown`, as `pick` does, `refused` taking why a
+   * command sent is refused.
+   */
+  #pick(shown: SessionsShown, index: number, refused: (why: string) => void): void {
     const row = shown.rows[index];
     if (row === undefined) {
       return;
@@ -98,7 +214,8 @@ export class SessionPicking {
     }
     const { viewing, sessions } = shown;
     const attached = viewing.joined ? viewing.attached : null;
-    this.#send(shown, pickedCommands(row.summary, sessions, attached, viewing.workspace));
+    const commands = pickedCommands(row.summary, sessions, attached, viewing.workspace);
+    this.#send(shown, commands, refused);
   }
 
   /** Highlight row `index` of the session picker, as a row clicked or focused does. */
@@ -123,7 +240,7 @@ export class SessionPicking {
    */
   start(shown: SessionsShown, text: string): void {
     const name = text.trim();
-    this.#send(shown, startingCommands(name || null, shown.viewing));
+    this.#send(shown, startingCommands(name || null, shown.viewing), this.#refusePick(shown));
   }
 
   /**
@@ -278,15 +395,15 @@ export class SessionPicking {
 
   /**
    * Close the session picker `shown` and send `commands` at the session it views, until one
-   * fails to send; a refusal opens it again, saying why.
+   * fails to send, `why` taking why one is refused.
    */
-  #send(shown: SessionsShown, commands: readonly PickCommand[]): void {
+  #send(
+    shown: SessionsShown,
+    commands: readonly PickCommand[],
+    why: (message: string) => void,
+  ): void {
     const { workspace, attached } = shown.viewing;
-    const startup = shown.picker.startup;
-    const dispatch = this.#deps.dispatch;
-    const why = (message: string) =>
-      dispatch({ kind: "pickRefused", workspace, startup, why: message });
-    dispatch({ kind: "sessionsClosed" });
+    this.#deps.dispatch({ kind: "sessionsClosed" });
     const offers = isViewedOnly(commands, shown.sessions);
     const spot: PickSpot = { workspace, session: attached, offers };
     commands.every((command) => this.#sendOne(command, spot, why));

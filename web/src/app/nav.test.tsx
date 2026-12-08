@@ -1,0 +1,325 @@
+/** The nav's lists in the app: its sessions, workspaces and batches, each doing what the pickers do. */
+
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { event, fakeDeps } from "../testing/fakes";
+import { App } from "./App";
+import { startLink } from "./connect";
+
+const WELCOME = event(1, { type: "welcome", command_id: "h1", server_version: "1.2" });
+const AUTH = { id: "s1", name: "auth rework", active: true, state: "idle" };
+const OLD = { id: "s2", name: "old" };
+const LOCKED = { id: "s3", name: "theirs", locked: true };
+const DONE = { stage: 1, state: "done", phase: 0, reason: "", workspace_id: null };
+const QUEUED = { stage: 0, state: "queued", phase: 0, reason: "", workspace_id: null };
+const SWEEP = {
+  name: "bug-sweep",
+  spec: { name: "bug-sweep" },
+  state: "running",
+  repos: [
+    ...Array.from({ length: 3 }, (_, index) => ({ ...DONE, repo: `/src/d${index}` })),
+    ...Array.from({ length: 7 }, (_, index) => ({ ...QUEUED, repo: `/src/q${index}` })),
+  ],
+};
+
+/** The catalog at `seq`: w1, `mine`, holding `auth rework`, `old` and `theirs`, and w2, `web-app`. */
+const CATALOG = event(2, {
+  type: "catalog",
+  agents: [],
+  lanes: [],
+  triggers: [],
+  batches: [SWEEP],
+  workspaces: [
+    { id: "w1", label: "mine", path: "/src/mine", sessions: [AUTH, OLD, LOCKED] },
+    { id: "w2", label: "web-app", path: "/src/web", sessions: [] },
+  ],
+});
+
+/** Makes the command ids `c1`, `c2` and on. */
+function counter(): () => string {
+  let count = 0;
+  return () => {
+    count += 1;
+    return `c${count}`;
+  };
+}
+
+/** The app welcomed and served `CATALOG`, the workspace picker open. */
+function serve() {
+  const fakes = fakeDeps();
+  const start = () =>
+    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
+  const rendered = render(<App startLink={start} clock={fakes.clock} newId={counter()} />);
+  act(() => fakes.sockets.last.open());
+  act(() => fakes.sockets.last.receive(WELCOME));
+  act(() => fakes.sockets.last.receive(CATALOG));
+  return { sockets: fakes.sockets, unmount: rendered.unmount };
+}
+
+type Served = ReturnType<typeof serve>;
+
+/** The app as `serve` serves it, viewing `auth rework` of w1, picked by keys. */
+function viewing(): Served {
+  const served = serve();
+  press({ key: "Enter" });
+  press({ key: "Enter" });
+  act(() =>
+    served.sockets.last.receive(
+      event(3, { type: "snapshot", session: { id: "s1", name: "auth rework" } }, "w1"),
+    ),
+  );
+  return served;
+}
+
+/** Press the key `init` describes on the page. */
+function press(init: object): void {
+  fireEvent.keyDown(document.body, init);
+}
+
+/** The payloads of the commands of `type` sent on the socket opened last. */
+function listSent(served: Served, type: string) {
+  return served.sockets.last
+    .commands()
+    .filter((command) => command.payload.type === type)
+    .map((command) => command.payload);
+}
+
+/** The nav. */
+function findNav(): HTMLElement {
+  return screen.getByRole("navigation", { name: "Workspaces and sessions" });
+}
+
+/** The nav's group titled `title`; none if it doesn't show. */
+function findGroup(title: string): HTMLElement | null {
+  return within(findNav()).queryByRole("group", { name: title });
+}
+
+/** The row button named `name` in the nav's group titled `title`. */
+function findRow(title: string, name: string): HTMLButtonElement {
+  const group = findGroup(title);
+  if (group === null) {
+    throw new Error(`The nav shows no ${title}.`);
+  }
+  return within(group).getByRole("button", { name }) as HTMLButtonElement;
+}
+
+/** Choose `item` from the menu of the row named `name` in the nav. */
+function chooseFromMenu(name: string, item: string): void {
+  fireEvent.click(within(findNav()).getByRole("button", { name: `Actions for ${name}` }));
+  fireEvent.click(within(findNav()).getByRole("menuitem", { name: item }));
+}
+
+/** The menu item `item` of the row named `name` in the nav, its menu opened. */
+function findMenuItem(name: string, item: string): HTMLButtonElement {
+  fireEvent.click(within(findNav()).getByRole("button", { name: `Actions for ${name}` }));
+  return within(findNav()).getByRole("menuitem", { name: item }) as HTMLButtonElement;
+}
+
+test("before a workspace is open the nav shows Workspaces and Batches and no Sessions", () => {
+  serve();
+
+  expect(findGroup("Workspaces")).not.toBeNull();
+  expect(findGroup("Batches")).not.toBeNull();
+  expect(findGroup("Sessions")).toBeNull();
+  expect(within(findNav()).getByTitle("Switch workspace (alt+w)").textContent).toContain(
+    "Choose a workspace",
+  );
+  expect(within(findNav()).queryByRole("button", { name: "New session" })).toBeNull();
+});
+
+test("the nav lists the workspace's sessions, the active one marked and the viewed one current", () => {
+  viewing();
+
+  const auth = findRow("Sessions", "auth rework");
+  const old = findRow("Sessions", "old");
+
+  expect(auth.textContent).toContain("active");
+  expect(auth.getAttribute("aria-current")).toBe("page");
+  expect(old.textContent).not.toContain("active");
+  expect(old.getAttribute("aria-current")).toBeNull();
+  expect(within(findNav()).getByTitle("Switch workspace (alt+w)").textContent).toContain(
+    "mine/src/mine",
+  );
+});
+
+test("clicking a session in the nav sends what picking it in the session picker sends", () => {
+  const nav = viewing();
+  fireEvent.click(findRow("Sessions", "old"));
+  const fromNav = listSent(nav, "attach").at(-1);
+  nav.unmount();
+
+  const picker = viewing();
+  press({ key: "p", ctrlKey: true });
+  const dialog = screen.getByRole("dialog", { name: "Sessions" });
+  fireEvent.click(within(dialog).getByRole("button", { name: /^old/ }));
+
+  expect(fromNav).toEqual({ type: "attach", workspace: "w1", session: "s2" });
+  expect(listSent(picker, "attach").at(-1)).toEqual(fromNav);
+});
+
+test("a session another orbit has open is disabled in the nav and sends nothing", () => {
+  const served = viewing();
+  const before = served.sockets.last.commands().length;
+
+  fireEvent.click(findRow("Sessions", "theirs"));
+
+  expect(findRow("Sessions", "theirs").disabled).toBe(true);
+  expect(served.sockets.last.commands()).toHaveLength(before);
+});
+
+test("a pick in the nav refused says why under the Sessions heading", () => {
+  const served = viewing();
+  fireEvent.click(findRow("Sessions", "old"));
+  const id = served.sockets.last.commands().at(-1)?.command_id ?? "";
+
+  act(() =>
+    served.sockets.last.receive(
+      event(4, {
+        type: "command_refused",
+        command_id: id,
+        code: "invalid",
+        message: "No such session",
+      }),
+    ),
+  );
+
+  const group = findGroup("Sessions");
+  expect(group === null ? null : within(group).getByRole("alert").textContent).toBe(
+    "No such session",
+  );
+  expect(screen.queryByRole("dialog", { name: "Sessions" })).toBeNull();
+});
+
+test("Rename in a session's menu opens the session picker's name box on it, and saving renames it", () => {
+  const served = viewing();
+
+  chooseFromMenu("old", "Rename");
+  const box = screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
+  expect(box.value).toBe("old");
+  fireEvent.change(box, { target: { value: "older" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(listSent(served, "rename_session")).toEqual([
+    { type: "rename_session", session_id: "s2", name: "older" },
+  ]);
+});
+
+test("Delete in a session's menu asks first, and y deletes it", () => {
+  const served = viewing();
+
+  chooseFromMenu("old", "Delete");
+  expect(screen.getByRole("alertdialog", { name: "Delete session" })).toBeTruthy();
+  press({ key: "y", code: "KeyY" });
+
+  expect(listSent(served, "delete_session")).toEqual([
+    { type: "delete_session", session_id: "s2" },
+  ]);
+});
+
+test("a session's menu disables what the session picker refuses", () => {
+  viewing();
+
+  expect(findMenuItem("auth rework", "Delete").disabled).toBe(true);
+  expect(within(findNav()).getByRole("menuitem", { name: "Rename" })).toHaveProperty(
+    "disabled",
+    false,
+  );
+  expect(findMenuItem("theirs", "Rename").disabled).toBe(true);
+});
+
+test("New session opens the session picker's name box, and search opens the session picker", () => {
+  viewing();
+
+  fireEvent.click(within(findNav()).getByRole("button", { name: "New session" }));
+  expect((screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement).value).toBe(
+    "",
+  );
+  press({ key: "Escape" });
+  press({ key: "Escape" });
+  fireEvent.click(within(findNav()).getByRole("button", { name: "Search sessions" }));
+
+  expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: "Session name" })).toBeNull();
+});
+
+test("clicking another workspace opens its session picker", () => {
+  viewing();
+
+  fireEvent.click(findRow("Workspaces", "web-app"));
+
+  const dialog = screen.getByRole("dialog", { name: "Sessions" });
+  expect(
+    within(dialog)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["New session"]);
+});
+
+test("a workspace with agents running shows it, with its avatar's initials", () => {
+  const served = viewing();
+  act(() =>
+    served.sockets.last.receive(
+      event(4, {
+        type: "agents_changed",
+        agents: [{ agent_id: "a1", role: "coder", session: "s9", task_id: "1", workspace: "w2" }],
+      }),
+    ),
+  );
+
+  const row = findRow("Workspaces", "web-app");
+
+  expect(within(row).getByRole("img", { name: "Agents running" })).toBeTruthy();
+  expect(row.textContent).toContain("WA");
+  expect(within(findRow("Workspaces", "mine")).queryByRole("img")).toBeNull();
+});
+
+test("Remove in a workspace's menu asks the workspace picker's remove question", () => {
+  viewing();
+
+  chooseFromMenu("web-app", "Remove");
+
+  expect(screen.getByRole("alertdialog", { name: /web-app/ })).toBeTruthy();
+});
+
+test("the switcher opens the workspace picker, and Add a path or URL… the explorer", () => {
+  viewing();
+
+  fireEvent.click(within(findNav()).getByTitle("Switch workspace (alt+w)"));
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  press({ key: "Escape" });
+  fireEvent.click(findRow("Workspaces", "Add a path or URL…"));
+
+  expect(screen.getByRole("dialog", { name: "Explorer" })).toBeTruthy();
+});
+
+test("a batch's row counts its repositories done and opens its view", () => {
+  viewing();
+
+  const row = findRow("Batches", "bug-sweep 3/10");
+  expect(row.textContent).toContain("3/10");
+  fireEvent.click(row);
+
+  expect(screen.getByRole("dialog", { name: "Batch" })).toBeTruthy();
+});
+
+test("the nav says when there are no batches", () => {
+  const fakes = fakeDeps();
+  const start = () =>
+    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
+  render(<App startLink={start} clock={fakes.clock} newId={counter()} />);
+  act(() => fakes.sockets.last.open());
+  act(() => fakes.sockets.last.receive(WELCOME));
+
+  expect(findGroup("Batches")?.textContent).toContain("No batches yet.");
+});
+
+test("a row's menu opens and closes on its button", () => {
+  viewing();
+  const more = within(findNav()).getByRole("button", { name: "Actions for old" });
+
+  fireEvent.click(more);
+  expect(more.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(more);
+
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  expect(within(findNav()).queryByRole("menu")).toBeNull();
+});

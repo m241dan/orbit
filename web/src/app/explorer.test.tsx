@@ -178,7 +178,8 @@ test("Add a path or URL… opens the explorer, which lists where the server star
 test("a click on Add a path or URL… opens the explorer too", () => {
   const { socket } = serveApp();
 
-  fireEvent.click(screen.getByRole("button", { name: "Add a path or URL…" }));
+  const picker = screen.getByRole("dialog", { name: "Workspaces" });
+  fireEvent.click(within(picker).getByRole("button", { name: "Add a path or URL…" }));
 
   expect(findExplorer()).not.toBeNull();
   expect(listSent(socket, "list_directory")).toHaveLength(1);
