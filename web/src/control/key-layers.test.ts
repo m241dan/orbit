@@ -50,6 +50,7 @@ const CONTROLLERS: KeyControllers = {
   halt: marker("halt"),
   takeover: marker("takeover"),
   reports: { ...marker("reports"), openKeys: () => [{ key: "shelf", run: () => {} }] },
+  shortcuts: marker("shortcuts"),
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -57,7 +58,7 @@ function keysIn(state: AppState): string[][] {
   return listKeyLayers(state, () => {}, CONTROLLERS).map((layer) => layer.map(({ key }) => key));
 }
 
-const APP = ["alt+w", "ctrl+p", "ctrl+b"];
+const APP = ["alt+w", "ctrl+p", "ctrl+b", "?"];
 
 const TABS = ["tab", "shift+tab", "alt+t", "t"];
 
@@ -179,6 +180,14 @@ test("while the why modal shows, only the task list's keys for it are bound", ()
 
 test("while the breakdown of usage by role shows, only its keys are bound", () => {
   expect(keysIn({ ...VIEWING, spending: "open" })).toEqual([["breakdown"]]);
+});
+
+test("while the shortcut sheet shows, only its keys are bound", () => {
+  expect(keysIn({ ...VIEWING, shortcuts: "open" })).toEqual([["shortcuts"]]);
+});
+
+test("while the shortcut sheet shows over a picker, only its keys are bound", () => {
+  expect(keysIn({ ...PICKING_SESSIONS, shortcuts: "open" })).toEqual([["shortcuts"]]);
 });
 
 test("while a settings picker is open, only its keys are bound", () => {

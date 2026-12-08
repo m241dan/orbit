@@ -23,7 +23,7 @@ test("l, j and j reach the agents pane, enter, j and c cancel the second agent, 
   await expect(agents).toHaveClass(/selected/);
   await page.keyboard.press("Enter");
   await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("list", { name: "Keys" })).toContainText("c Cancel agent");
+  await expect(agents).toHaveClass(/active/);
   await page.keyboard.press("j");
   await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("c");

@@ -1,6 +1,6 @@
-/* theme.css: the rules of the components orbit.css doesn't restyle yet, on its variables.
-   Each goes as its component is restyled; where a class orbit.css also has is kept, the rule is
-   scoped so both work. */
+/* app.css: the rules of the app's components that orbit.css, alt.css and shell.css lack, on
+   orbit.css's variables; where a class orbit.css also has is kept, the rule is scoped so both
+   work. */
 
 .status-text {
   color: var(--fg-muted);
@@ -344,27 +344,7 @@
   }
 }
 
-/* The footer's keys: each key's name, then what it does. */
-.keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.5rem;
-  list-style: none;
-  margin: 0;
-  padding: 0 0 0.5rem;
-  color: var(--fg-muted);
-}
-
-.keys kbd {
-  height: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-}
-
-/* The centre's window and footer, padded until they're restyled. */
+/* The centre's window, padded. */
 .desk {
   flex: 1;
   display: flex;
@@ -573,4 +553,60 @@ aside.panel > .card + .card {
 /* The storage halt: its modal outlined in red, as the TUI's is. */
 .halt {
   border-color: var(--error);
+}
+
+/* The sheet of keyboard shortcuts: its title, filter box and close button in a row, and its
+   groups in three columns, a group kept whole. */
+.dialog.shortcuts {
+  width: min(820px, 94vw);
+}
+
+.shortcuts-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.shortcuts-title {
+  flex: 1;
+}
+
+.shortcuts-head .input {
+  width: 220px;
+}
+
+.shortcuts-body {
+  display: block;
+  columns: 3;
+  column-gap: 28px;
+  padding-bottom: var(--space-5);
+  font-size: 13px;
+}
+
+.shortcut-group {
+  break-inside: avoid;
+}
+
+.shortcut-group .nav-section {
+  margin: 0;
+  padding-left: 0;
+}
+
+.shortcut-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.shortcut-group .step {
+  padding-left: 0;
+}
+
+.shortcut-group .dur {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.composer-note .shortcuts-hint {
+  margin-left: auto;
 }

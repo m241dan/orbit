@@ -54,7 +54,7 @@ with them.
 
 `enter` sends `SendMessage(agent=<role>, text)` through the desk, the text trimmed; an empty or
 blank text sends nothing. While the session viewed is read-only, `enter` asks whether to make it
-the active session instead, sending nothing it holds, and its footer entry says `Make active` (see
+the active session instead, sending nothing it holds (see
 [Read-only views and orbits in the web app](read-only.md)). Whether it sends nothing, warns or sends is decided by `buildSubmission`
 in `web/src/view/prompt.ts`, and `PromptControl` in `web/src/control/prompt-keys.ts` carries it
 out.

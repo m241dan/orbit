@@ -1,4 +1,4 @@
-/** The app's prompt, footer and window keys: typing, sending, moving between windows. */
+/** The app's prompt, shortcut sheet and window keys: typing, sending, moving between windows. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
@@ -160,13 +160,6 @@ function selected(): string[] {
     ["tasks", screen.queryByRole("region", { name: /^Task list/ })],
   ];
   return windows.flatMap(([name, window]) => (window?.matches(".selected") ? [name] : []));
-}
-
-/** What the footer lists, each as `key description`. */
-function footer(): string[] {
-  return within(screen.getByRole("list", { name: "Keys" }))
-    .getAllByRole("listitem")
-    .map((item) => item.textContent ?? "");
 }
 
 test("enter on the planner's tab sends the prompt to the planner", () => {
@@ -651,88 +644,87 @@ test("a new Snapshot keeps the prompt selected", () => {
   expect(selected()).toEqual(["prompt"]);
 });
 
-test("the footer lists the selected window's keys and the app's", () => {
+/** The sheet of keyboard shortcuts, if it shows. */
+function findSheet(): HTMLElement | null {
+  return screen.queryByRole("dialog", { name: "Keyboard shortcuts" });
+}
+
+/** The types of the commands `socket` was sent after the handshake. */
+function listSentTypes(socket: Socket): string[] {
+  return socket()
+    .commands()
+    .map(({ payload }) => payload.type)
+    .filter((type) => !["hello", "watch", "attach"].includes(type));
+}
+
+test("? with nothing open shows the shortcut sheet, and esc closes it", () => {
   viewing();
 
-  const onConversation = footer();
-  press("j");
+  press("?", { shiftKey: true });
+  const shown = findSheet();
+  press("Escape", {}, document.activeElement ?? document.body);
 
-  expect(onConversation).toEqual([
-    "enter Choose",
-    "esc Leave",
-    "i Type",
-    "tab Next tab",
-    "alt+t Conversations",
-    "t Thinking",
-    "ctrl+r Run tasks",
-    "ctrl+s Stop run",
-    "ctrl+x Stop turn",
-    "alt+n Reset conversation",
-    "ctrl+o Model",
-    "ctrl+l Tools",
-    "ctrl+y Effort",
-    "ctrl+e Depth",
-    "ctrl+k Reports",
-    "alt+w Workspaces",
-    "ctrl+p Sessions",
-    "ctrl+b Sidebar",
-  ]);
-  expect(footer()).toEqual([
-    "enter Send",
-    "esc Stop typing",
-    "i Type",
-    "tab Next tab",
-    "alt+t Conversations",
-    "t Thinking",
-    "ctrl+r Run tasks",
-    "ctrl+s Stop run",
-    "ctrl+x Stop turn",
-    "alt+n Reset conversation",
-    "ctrl+o Model",
-    "ctrl+l Tools",
-    "ctrl+y Effort",
-    "ctrl+e Depth",
-    "ctrl+k Reports",
-    "alt+w Workspaces",
-    "ctrl+p Sessions",
-    "ctrl+b Sidebar",
-  ]);
+  expect(shown).not.toBeNull();
+  expect(findSheet()).toBeNull();
 });
 
-test("while typing, the footer lists only the keys that work in the prompt", () => {
+test("the shortcut sheet focuses its filter box, which narrows its keys", () => {
+  viewing();
+  press("?", { shiftKey: true });
+  const filter = within(findSheet() as HTMLElement).getByRole("textbox", { name: "Filter…" });
+
+  act(() => {
+    fireEvent.change(filter, { target: { value: "stop" } });
+  });
+
+  expect(document.activeElement).toBe(filter);
+  expect(
+    within(findSheet() as HTMLElement)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Stop runctrl+s", "Stop turnctrl+x"]);
+});
+
+test("the shortcut sheet says when its filter keeps no key, and its Close button closes it", () => {
+  viewing();
+  press("?", { shiftKey: true });
+  const filter = within(findSheet() as HTMLElement).getByRole("textbox", { name: "Filter…" });
+
+  act(() => {
+    fireEvent.change(filter, { target: { value: "zzz" } });
+  });
+  const said = findSheet()?.textContent;
+  fireEvent.click(within(findSheet() as HTMLElement).getByRole("button", { name: "Close" }));
+
+  expect(said).toContain("No key matches.");
+  expect(findSheet()).toBeNull();
+});
+
+test("while the shortcut sheet shows, ctrl+r sends nothing", () => {
+  const socket = viewing();
+  press("?", { shiftKey: true });
+
+  press("r", { ctrlKey: true, code: "KeyR" });
+
+  expect(findSheet()).not.toBeNull();
+  expect(listSentTypes(socket)).toEqual([]);
+});
+
+test("typing ? in the prompt types it and opens nothing", () => {
   viewing();
   press("i");
 
-  const typing = footer();
-  press("Escape", {}, box());
+  const typed = fireEvent.keyDown(box(), { key: "?", shiftKey: true });
 
-  expect(typing).toEqual([
-    "enter Send",
-    "esc Stop typing",
-    "ctrl+r Run tasks",
-    "ctrl+s Stop run",
-    "alt+n Reset conversation",
-    "ctrl+o Model",
-    "ctrl+l Tools",
-  ]);
-  expect(footer()).toEqual([
-    "enter Send",
-    "esc Stop typing",
-    "i Type",
-    "tab Next tab",
-    "alt+t Conversations",
-    "t Thinking",
-    "ctrl+r Run tasks",
-    "ctrl+s Stop run",
-    "ctrl+x Stop turn",
-    "alt+n Reset conversation",
-    "ctrl+o Model",
-    "ctrl+l Tools",
-    "ctrl+y Effort",
-    "ctrl+e Depth",
-    "ctrl+k Reports",
-    "alt+w Workspaces",
-    "ctrl+p Sessions",
-    "ctrl+b Sidebar",
-  ]);
+  expect(typed).toBe(true);
+  expect(findSheet()).toBeNull();
+});
+
+test("the composer's note says to press ? for shortcuts, and no footer of keys shows", () => {
+  viewing();
+
+  expect(document.querySelector(".composer-note .shortcuts-hint")?.textContent).toBe(
+    "Press ? for shortcuts",
+  );
+  expect(document.querySelector('[aria-label="Keys"]')).toBeNull();
 });

@@ -55,8 +55,8 @@ too). Editing a task starts from its prompt, role, skills and settings.
 `tab` and `shift+tab` move between the fields, wrapping round from `Save` to the title, and the
 arrow keys pick within a picker, and within the model select. `enter` saves, but in the prompt, where it adds a line, and on a
 button, which it presses; `ctrl+s` saves from anywhere, as the TUI's does, and `esc` or `Cancel`
-closes the editor without sending anything. While it's open only its keys are bound, and the
-footer lists `ctrl+s Save` and `esc Cancel`.
+closes the editor without sending anything. While it's open only its keys are bound, so `?`
+doesn't open the shortcut sheet over it.
 
 ## Saving
 

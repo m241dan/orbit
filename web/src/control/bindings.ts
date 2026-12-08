@@ -3,11 +3,9 @@
  * the TUI names it, and the binding it runs, the focused window's before the app's.
  */
 
-import { worksWhileTyping } from "../view/footer";
-
 /**
  * A key, named as the TUI names it, and what it does; `whileTyping` if it works in an input, and
- * the `description` the footer shows it by, if it shows it.
+ * the `description` it's known by, if it has one.
  */
 export interface Binding {
   readonly key: string;
@@ -88,6 +86,11 @@ export function isTyping(target: EventTarget | null): boolean {
     return false;
   }
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+}
+
+/** Whether `binding` runs: any binding does, but while `typing`, only one that works in an input. */
+export function worksWhileTyping(binding: Binding, typing: boolean): boolean {
+  return !typing || binding.whileTyping === true;
 }
 
 /**

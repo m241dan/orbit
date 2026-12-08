@@ -112,13 +112,6 @@ function runButton(): HTMLButtonElement {
   return within(sidebar).getByRole("button", { name: "Run tasks" }) as HTMLButtonElement;
 }
 
-/** What the footer lists. */
-function footer(): string[] {
-  return within(screen.getByRole("list", { name: "Keys" }))
-    .getAllByRole("listitem")
-    .map((item) => item.textContent ?? "");
-}
-
 test("ctrl+r runs the tasks and ctrl+s stops the work lane", () => {
   const socket = viewing();
 
@@ -149,7 +142,6 @@ test("alt+n then y resets the shown tab's role", () => {
   hold("n", "alt");
   const dialog = screen.getByRole("alertdialog", { name: "Reset the architect?" });
   expect(dialog.textContent).toContain("y reset · n/esc cancel");
-  expect(footer()).toEqual(["y Confirm", "n Cancel"]);
   press("y");
 
   expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -183,7 +175,6 @@ test("ctrl+f does nothing unless merges are held, and then confirms and releases
   const socket = viewing();
   hold("f");
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(footer()).not.toContain("ctrl+f Release merges");
 
   receive(socket, {
     type: "session_state_changed",
@@ -193,7 +184,6 @@ test("ctrl+f does nothing unless merges are held, and then confirms and releases
     viewers: 1,
     merge_holds: [HOLD],
   });
-  expect(footer()).toContain("ctrl+f Release merges");
   hold("f");
   const dialog = screen.getByRole("alertdialog", { name: "Release the merge hold?" });
   expect(dialog.textContent).toContain("stress hasn't passed.");
@@ -309,19 +299,6 @@ test("the panel toggle hides the sidebar as ctrl+b does, and shows it again", ()
 
   expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeTruthy();
   expect(button("Toggle panel").getAttribute("aria-pressed")).toBe("true");
-});
-
-test("the footer lists the actions as the TUI's does", () => {
-  viewing();
-
-  expect(footer()).toEqual(
-    expect.arrayContaining([
-      "ctrl+r Run tasks",
-      "ctrl+s Stop run",
-      "ctrl+x Stop turn",
-      "alt+n Reset conversation",
-    ]),
-  );
 });
 
 test("while typing in the prompt, ctrl+r runs but ctrl+x is left to the box", () => {

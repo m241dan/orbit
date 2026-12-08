@@ -34,7 +34,6 @@ no picker, modal or editor over it (`web/src/control/run-keys.ts`).
 [The web app's keys](keys.md)). The page takes each of these keys, so `ctrl+r` doesn't reload it
 and `ctrl+s` doesn't save it. While you're typing in the prompt, `ctrl+r`, `ctrl+s`, `alt+n` and
 `ctrl+f` still act, as they do in the TUI's prompt; `ctrl+x` is left to the box, where it cuts.
-The footer lists the keys as the TUI's does, `ctrl+f Release merges` only while merges are held.
 
 The buttons and menu items send the same commands, through `RunControl.act`, each enabled while
 its key would act: Run not while the run works, and none while a picker, modal or the task editor
@@ -89,8 +88,7 @@ over it (`web/src/control/trigger-keys.ts`):
 
 Each works while tasks run. A key is bound only while the Catalog lists its trigger (see
 [Trigger tabs](../protocol/trigger-tabs.md)), so it's hidden, and does nothing, while its trigger
-or its roles are disabled; the footer shows each bound key by its trigger's label, as the TUI's
-does (`ctrl+a Update overview`). The page takes these keys, so the browser doesn't find
+or its roles are disabled; the Triggers menu shows each by its trigger's label. The page takes these keys, so the browser doesn't find
 (`ctrl+g`), bookmark (`ctrl+d`), view the source (`ctrl+u`) or select the whole page (`ctrl+a`).
 While you're typing in the prompt, `ctrl+g` still fires, but `ctrl+d`, `ctrl+u` and `ctrl+a` are
 left to the box, for their editing meaning.

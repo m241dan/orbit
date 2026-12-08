@@ -39,6 +39,7 @@ export interface KeyControllers {
   readonly halt: { keys(): readonly Binding[] };
   readonly takeover: { keys(): readonly Binding[] };
   readonly reports: StateKeys & { openKeys(state: AppState): readonly Binding[] };
+  readonly shortcuts: { keys(): readonly Binding[] };
 }
 
 /**
@@ -48,8 +49,8 @@ export interface KeyControllers {
  * first among the page's), the offer of the repository's while it shows, the
  * confirmation's while it shows, the offer to make the session viewed the active one's while it
  * shows, the "why it ended" modal's while it shows, the task editor's while it's open, the
- * breakdown of usage by role's while it shows, a settings picker's while one is open, or the
- * reports' while they're open; else the open session picker's, through `controllers`, and the
+ * breakdown of usage by role's while it shows, a settings picker's while one is open, the
+ * reports' while they're open, or the sheet of keyboard shortcuts' while it shows; else the open session picker's, through `controllers`, and the
  * app's; else the open workspace picker's and the app's; else the page's.
  */
 export function listKeyLayers(
@@ -123,4 +124,5 @@ const COVER_LAYERS: Readonly<
   spending: (_state, controllers) => [controllers.spending.openKeys()],
   settings: (state, controllers) => [controllers.settings.openKeys(state)],
   reports: (state, controllers) => [controllers.reports.openKeys(state)],
+  shortcuts: (_state, controllers) => [controllers.shortcuts.keys()],
 };

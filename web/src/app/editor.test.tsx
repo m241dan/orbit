@@ -440,12 +440,23 @@ test("a task that starts running while it's edited is refused on save, sending n
   expect(listSent(socket, "edit_task")).toEqual([]);
 });
 
-test("esc or Cancel closes the editor without sending, and the footer lists its keys", () => {
+test("with the task editor open, ? opens nothing", () => {
+  viewing();
+  highlight("+");
+  press("Enter");
+
+  act(() => {
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
+  });
+
+  expect(editor()).not.toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+});
+
+test("esc or Cancel closes the editor without sending", () => {
   const socket = viewing();
   highlight("+");
   press("Enter");
-  const footer = screen.getByRole("list", { name: "Keys" });
-  expect(footer.textContent).toBe("ctrl+s Saveesc Cancel");
   press("Escape", false, field("Title"));
   expect(editor()).toBeNull();
   highlight("+");

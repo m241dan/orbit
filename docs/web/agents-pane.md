@@ -46,6 +46,5 @@ agent exits. A click on a row activates the pane on it, and each row's cancel bu
 cancels its agent's work for the mouse, sending `CancelAgent` as `c` does. The row stays until `AgentExited` says the agent has gone.
 
 A refused `CancelAgent` shows its reason in the conversation, where the TUI shows a refusal
-nothing else takes. The footer lists `enter Activate` while the pane is selected, and
-`c Cancel agent` and `esc Leave` while it's active. The keys are `web/src/control/agent-keys.ts`,
+nothing else takes. The keys are `web/src/control/agent-keys.ts`,
 and the pane `web/src/ui/AgentsPane.tsx`.

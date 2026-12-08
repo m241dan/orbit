@@ -8,8 +8,8 @@ import type { Binding } from "./bindings";
 
 /**
  * The app's own keys in `state`, told to `dispatch`: `alt+w` opens the workspace picker,
- * `ctrl+p` the session picker of the session viewed, once there's one, and `ctrl+b` hides the
- * sidebar, or shows it again.
+ * `ctrl+p` the session picker of the session viewed, once there's one, `ctrl+b` hides the
+ * sidebar, or shows it again, and `?` opens the sheet of keyboard shortcuts.
  */
 export function bindAppKeys(state: AppState, dispatch: (event: AppEvent) => void): Binding[] {
   const { workspace, session } = state.place;
@@ -22,6 +22,7 @@ export function bindAppKeys(state: AppState, dispatch: (event: AppEvent) => void
     { key: "alt+w", run: () => dispatch({ kind: "pickerOpened" }), description: "Workspaces" },
     { key: "ctrl+p", run: sessions, description: "Sessions" },
     { key: "ctrl+b", run: () => dispatch({ kind: "sidebarToggled" }), description: "Sidebar" },
+    { key: "?", run: () => dispatch({ kind: "shortcutsOpened" }), description: "Shortcuts" },
   ];
 }
 

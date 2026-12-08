@@ -39,6 +39,10 @@ test("ctrl+b hides the sidebar, or shows it again", () => {
   expect(press(VIEWING, "ctrl+b")).toEqual([{ kind: "sidebarToggled" }]);
 });
 
+test("? opens the sheet of keyboard shortcuts", () => {
+  expect(press(INITIAL_STATE, "?")).toEqual([{ kind: "shortcutsOpened" }]);
+});
+
 test("ctrl+p does nothing before the app views a session", () => {
   const onWorkspace: AppState = { ...VIEWING, place: { ...NOWHERE, workspace: "w1" } };
 

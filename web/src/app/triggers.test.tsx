@@ -1,4 +1,4 @@
-/** Firing triggers in the app: their keys, the footer and the top bar's Triggers menu. */
+/** Firing triggers in the app: their keys and the top bar's Triggers menu. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TriggerEntry } from "../protocol";
@@ -100,13 +100,6 @@ function menuItems(): string[] {
     .map((item) => item.title);
 }
 
-/** What the footer lists. */
-function footer(): string[] {
-  return within(screen.getByRole("list", { name: "Keys" }))
-    .getAllByRole("listitem")
-    .map((item) => item.textContent ?? "");
-}
-
 test("with the shipped triggers, ctrl+g, ctrl+d, ctrl+u and ctrl+a each fire their own", () => {
   const socket = viewing();
 
@@ -122,26 +115,12 @@ test("with the shipped triggers, ctrl+g, ctrl+d, ctrl+u and ctrl+a each fire the
   );
 });
 
-test("the footer lists the trigger keys by their triggers' labels", () => {
-  viewing();
-
-  expect(footer()).toEqual(
-    expect.arrayContaining([
-      "ctrl+g Super review",
-      "ctrl+d Knowledge review",
-      "ctrl+u Knowledge sweep",
-      "ctrl+a Update overview",
-    ]),
-  );
-});
-
 test("with knowledge-review left out of the Catalog, ctrl+d does nothing and nothing shows it", () => {
   const socket = viewing(SHIPPED_TRIGGERS.filter((entry) => entry.name !== "knowledge-review"));
 
   hold("d");
 
   expect(sent(socket)).toEqual([]);
-  expect(footer().filter((shown) => shown.startsWith("ctrl+d"))).toEqual([]);
   expect(menuItems()).toEqual([
     "Super review (ctrl+g)",
     "Knowledge sweep (ctrl+u)",

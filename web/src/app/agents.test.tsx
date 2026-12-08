@@ -121,13 +121,6 @@ function sent(socket: Socket): object[] {
     .filter((command) => !["hello", "watch", "attach"].includes(command.type));
 }
 
-/** What the footer lists. */
-function footer(): string[] {
-  return within(screen.getByRole("list", { name: "Keys" }))
-    .getAllByRole("listitem")
-    .map((item) => item.textContent ?? "");
-}
-
 test("a Snapshot's running agents are listed, and AgentExited removes one", () => {
   const socket = viewing();
 
@@ -208,7 +201,6 @@ test("l from the prompt selects the verification steps, whose h goes back to it"
   press("i", "Escape", "l");
   expect(findSteps().className).toBe("card verification selected");
   expect(document.querySelector(".composer.selected")).toBeNull();
-  expect(footer()).not.toContain("enter Activate");
   press("Enter", "Escape");
   expect(findSteps().className).toBe("card verification selected");
   press("h");
@@ -235,7 +227,6 @@ test("enter, j, c sends CancelAgent for the second agent, and a refusal shows it
 
   press("l", "j", "j", "enter");
   expect(pane().className).toBe("card agents active");
-  expect(footer()).toEqual(expect.arrayContaining(["c Cancel agent", "esc Leave"]));
   press("j");
   const second = within(pane()).getAllByRole("listitem")[1] as HTMLElement;
   expect(second.getAttribute("aria-current")).toBe("true");
@@ -258,7 +249,6 @@ test("enter, j, c sends CancelAgent for the second agent, and a refusal shows it
   );
   press("Escape");
   expect(pane().className).toBe("card agents selected");
-  expect(footer()).toEqual(expect.arrayContaining(["enter Activate"]));
 });
 
 test("a row's cancel button sends CancelAgent as c does, and clicking a row highlights it", () => {
@@ -293,8 +283,6 @@ test("clicking the task list leaves the active pane, so j, j reselects it inacti
   fireEvent.click(screen.getByRole("heading", { name: /^Task list/ }));
   press("j", "j");
   expect(pane().className).toBe("card agents selected");
-  expect(footer()).toEqual(expect.arrayContaining(["enter Activate"]));
-  expect(footer()).not.toContain("c Cancel agent");
 });
 
 test("hiding the sidebar leaves the active pane, so it comes back inactive", () => {
@@ -305,6 +293,4 @@ test("hiding the sidebar leaves the active pane, so it comes back inactive", () 
   hideOrShowSidebar();
   fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
   expect(pane().className).toBe("card agents selected");
-  expect(footer()).toEqual(expect.arrayContaining(["enter Activate"]));
-  expect(footer()).not.toContain("c Cancel agent");
 });

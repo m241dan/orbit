@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
+description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -26,8 +26,10 @@ covers:
   - web/src/control/batch.ts
   - web/src/control/batchStart.ts
   - web/src/view/windows.ts
-  - web/src/view/footer.ts
-  - web/src/ui/KeyFooter.tsx
+  - web/src/control/app-keys.ts
+  - web/src/control/shortcut-keys.ts
+  - web/src/view/shortcuts.ts
+  - web/src/ui/ShortcutSheet.tsx
 ---
 
 # The web app's keys
@@ -61,6 +63,8 @@ standing in for theirs.
 | `ctrl+y` | viewing a session, no picker open, not while typing | Pick that role's effort; while typing, it's left to the prompt |
 | `ctrl+e` | viewing a session, no picker open, not while typing | Pick the planner's depth, on any tab; while typing, it's left to the prompt |
 | `ctrl+k` | viewing a session, no picker open, not while typing | Open the workspace's [reports](reports.md), newest first |
+| `?` | anywhere no modal is open, not while typing | Open the [shortcut sheet](#the-shortcut-sheet), listing every key by group |
+| `esc` | shortcut sheet, even while typing in its filter box | Close it |
 | `ctrl+c` | anywhere | Left to the browser, which copies the selection; closing the tab is how to quit (see [Differences from the TUI](#differences-from-the-tui)) |
 | `j`, `down` / `k`, `up` | reports | Move the highlight down or up |
 | `enter` | reports | Show the highlighted report |
@@ -186,7 +190,8 @@ a confirm or any modal after it, and so while the offer to make the session view
 shows. While the modal saying why a task ended
 shows, only its own keys are, and so while a confirm
 shows (see [The confirms](running.md#the-confirms)), while the usage breakdown by role shows,
-while a settings picker is open, and while the reports are open.
+while a settings picker is open, while the reports are open, and while the
+[shortcut sheet](#the-shortcut-sheet) shows.
 
 While the task editor is open, only its keys are bound; `tab`, the arrows and `enter` work
 through the browser's own focus and radio buttons, and the editor's own handler (see
@@ -230,16 +235,19 @@ Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
 - `ctrl+c` doesn't quit: in a browser it copies the selection, which the app leaves it to do, and
   a page can't close its own tab, so closing the tab is how to leave the app.
 
-## The footer
+## The shortcut sheet
 
-The footer at the bottom of the page lists the keys in force, as the TUI's does: the selected
-window's first, then the app's, each by what it does (`enter Send`, `alt+w Workspaces`), the first
-binding of each key and each description only, so it changes as the selection does
-(`web/src/view/footer.ts`, `web/src/ui/KeyFooter.tsx`). Keys that only move, such as `j`/`k` and
-`h`/`j`/`k`/`l`, aren't listed. While you're typing, in the prompt or the session picker's name
-box, it lists only the keys that work there, such as `enter Send` and `esc Stop typing`, and the
-rest come back once you stop, including when the box you were typing in goes away, as the name
-box does on `esc` or `enter`. While a modal asks about the link, it lists none.
+`?` opens a dialog, Keyboard shortcuts, listing every key of the table above by group, in three
+columns, each key as a badge: Moving, Running, Settings and lists, Conversation, Detail pane, Task
+list, Agents, Pickers, Batches, Reports and Dialogs (`listShortcutGroups` in
+`web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). A test holds it to the
+table, failing on any key the table lists that the sheet lacks. Its filter box, focused as it
+opens, narrows the list to the keys whose name or description holds what's typed, whatever its
+case (`filterShortcutGroups`), and says so when none does. It opens wherever no modal is open,
+over a picker too, but not while typing, so `?` typed in the prompt is just typed; while it shows,
+only its own key is bound: `esc`, or its Close button, closes it, and the rest of what you type
+goes to the filter box (`web/src/control/shortcut-keys.ts`). The composer's note says
+`Press ? for shortcuts`.
 
 ## How keys are bound
 
@@ -247,8 +255,8 @@ Each key pressed is named as the TUI names it: `j`, `J`, `enter`, `esc`, `tab`, 
 `up`, `ctrl+p`, `alt+w`. A key held with `ctrl`, `alt` or `meta` is named by where it is on the
 keyboard, not what it types, so `alt+w` is `alt+w` on a Mac too, where it types `∑`. The focused
 window's bindings come first, then the app's; a key pressed while typing in an input, a text area
-or editable text runs only a binding that says it works there, by the same rule the footer
-lists keys by (`worksWhileTyping` in `web/src/view/footer.ts`). A key a binding takes isn't left to
+or editable text runs only a binding that says it works there (`worksWhileTyping` in
+`web/src/control/bindings.ts`, beside `findBinding`). A key a binding takes isn't left to
 the browser. A key an input method is composing with, such as the `enter` that confirms a
 Japanese, Chinese or Korean conversion, runs no binding and is left to the input method.
 
@@ -256,7 +264,7 @@ Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/k
 off the live page or while a modal asks about the link; while the storage halt's modal shows, only
 its keys; while the approval modal shows, only its keys; with the session picker open, only its keys, then the app's; while a confirm shows, only its
 keys; while the modal saying why a task ended shows, only its keys, while the
-task editor is open, only its keys, while the usage breakdown shows, only its keys, while a settings picker is open, only its keys, and while the reports are open, only theirs; with the workspace picker open, only its keys (the explorer's or the batch view's while one is open over it), then the app's;
+task editor is open, only its keys, while the usage breakdown shows, only its keys, while a settings picker is open, only its keys, while the reports are open, only theirs, and while the shortcut sheet shows, only its `esc`; with the workspace picker open, only its keys (the explorer's or the batch view's while one is open over it), then the app's;
 otherwise, viewing a session, the detail pane's, the conversation's, the task list's, the agents
 pane's and the prompt's, then, on a workspace, the tabs' (while a window is active, only `alt+t`,
 and `t` in the active conversation), then, viewing a session with no window active, `u` and moving

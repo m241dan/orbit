@@ -2,6 +2,7 @@
 
 import { confirmReset } from "../view/confirm";
 import { type AppState, type Cover, findCover, INITIAL_STATE, isCovered } from "./app";
+import { haltStorage } from "./halt";
 import { openReports, REPORTS_CLOSED } from "./reports";
 import { openTaskEditor } from "./taskEditor";
 
@@ -23,6 +24,7 @@ test.each<[string, AppState, Cover]>([
     "editor",
   ],
   ["while the reports are open", { ...LIVE, reports: openReports(REPORTS_CLOSED) }, "reports"],
+  ["while the shortcut sheet shows", { ...LIVE, shortcuts: "open" }, "shortcuts"],
 ])("the page is covered %s", (_, state, cover) => {
   expect(findCover(state)).toBe(cover);
   expect(isCovered(state)).toBe(true);
@@ -52,6 +54,11 @@ test.each<[string, AppState, Cover]>([
       editor: openTaskEditor(1, null, null, null),
     },
     "why",
+  ],
+  [
+    "the storage halt's modal over the shortcut sheet",
+    { ...LIVE, halt: haltStorage("Disk full."), shortcuts: "open" },
+    "halt",
   ],
 ])("%s wins", (_, state, cover) => {
   expect(findCover(state)).toBe(cover);

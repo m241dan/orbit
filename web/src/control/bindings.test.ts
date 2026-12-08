@@ -1,6 +1,6 @@
 /** Keys named as the TUI names them, typing, and the binding a key runs among the layers. */
 
-import { type Binding, findBinding, isTyping, nameKey } from "./bindings";
+import { type Binding, findBinding, isTyping, nameKey, worksWhileTyping } from "./bindings";
 
 function key(init: KeyboardEventInit): KeyboardEvent {
   return new KeyboardEvent("keydown", { cancelable: true, ...init });
@@ -54,4 +54,15 @@ test("while typing, only a binding that works in an input is found", () => {
 
   expect(findBinding([[plain, typed]], "alt+w", true)).toBeNull();
   expect(findBinding([[plain, typed]], "enter", true)).toBe(typed);
+});
+
+test.each([
+  ["no whileTyping", {}, false, true],
+  ["whileTyping false", { whileTyping: false }, false, true],
+  ["whileTyping true", { whileTyping: true }, false, true],
+  ["no whileTyping", {}, true, false],
+  ["whileTyping false", { whileTyping: false }, true, false],
+  ["whileTyping true", { whileTyping: true }, true, true],
+])("a binding with %s, while typing is %s, runs: %s", (_case, extra, typing, works) => {
+  expect(worksWhileTyping({ key: "enter", run: () => {}, ...extra }, typing)).toBe(works);
 });

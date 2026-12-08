@@ -367,18 +367,6 @@ test("a transcript event that changes no task builds no rows and lays none out",
   expect(tops).toHaveBeenCalled();
 });
 
-test("the footer lists the task list's keys while it's selected", () => {
-  viewing();
-  const footer = () => screen.getByRole("list", { name: "Keys" }).textContent;
-
-  press("l");
-  expect(footer()).toContain("enter Activate");
-  press("Enter");
-  expect(footer()).toContain("f Why");
-  expect(footer()).toContain("L Lanes");
-  expect(footer()).toContain("esc Leave");
-});
-
 test("y in the why modal copies the task's reason and details, a toast saying so", async () => {
   const written: string[] = [];
   viewing(TASKS, {}, { writeText: async (text) => void written.push(text) });

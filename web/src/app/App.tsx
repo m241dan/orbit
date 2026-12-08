@@ -1,7 +1,7 @@
 import "./orbit.css";
 import "./alt.css";
 import "./shell.css";
-import "./theme.css";
+import "./app.css";
 import {
   type ActionDispatch,
   Fragment,
@@ -20,7 +20,7 @@ import { isWatching } from "../control/app-keys";
 import { ApprovalControl } from "../control/approval-keys";
 import { type BatchControl, findShownBatch } from "../control/batch";
 import type { BatchStarting } from "../control/batchStart";
-import { isTyping, type Layers } from "../control/bindings";
+import type { Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
 import { DetailPaneControl } from "../control/detail-keys";
@@ -34,6 +34,7 @@ import { ReportsControl } from "../control/report-keys";
 import { RunControl } from "../control/run-keys";
 import { findShownSessions, SessionPicking } from "../control/sessions";
 import { SettingsControl } from "../control/settings-keys";
+import { ShortcutsControl } from "../control/shortcut-keys";
 import { SpendingControl } from "../control/spending-keys";
 import { TakeoverControl } from "../control/takeover-keys";
 import { TaskEditing } from "../control/task-editor";
@@ -101,7 +102,6 @@ import { ExplorerModal } from "../ui/Explorer";
 import { Frame, LonePage, MenuButton } from "../ui/Frame";
 import { HaltModal } from "../ui/HaltModal";
 import { Inspector, type InspectorActions } from "../ui/Inspector";
-import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
 import type { NavListActions } from "../ui/NavLists";
 import { NavSidebar } from "../ui/NavSidebar";
@@ -111,6 +111,7 @@ import { type OpenMenu, Prompt } from "../ui/Prompt";
 import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsModal";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { SettingsPicker } from "../ui/SettingsPicker";
+import { ShortcutSheet } from "../ui/ShortcutSheet";
 import { SpendingModal } from "../ui/SpendingModal";
 import { TaskEditor } from "../ui/TaskEditor";
 import { TaskList, type TaskListActions } from "../ui/TaskList";
@@ -138,7 +139,6 @@ import {
   readDetailHead,
   wordDetailMaker,
 } from "../view/detail";
-import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
 import { describeNavLists } from "../view/nav";
 import { listPanelCards, type PanelCard } from "../view/panels";
@@ -164,6 +164,7 @@ import {
   sessionLabel,
   sessionsHint,
 } from "../view/sessions";
+import { listShortcutGroups } from "../view/shortcuts";
 import { findShownTab } from "../view/tabs";
 import {
   describeReason,
@@ -240,6 +241,7 @@ export function App({
   const [halt] = useState(() => new HaltControl({ desk, dispatch }));
   const [takeover] = useState(() => new TakeoverControl({ desk, dispatch }));
   const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard }));
+  const [shortcuts] = useState(() => new ShortcutsControl({ dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
@@ -261,10 +263,9 @@ export function App({
     halt,
     takeover,
     reports,
+    shortcuts,
   };
-  const layers = listKeyLayers(state, dispatch, controllers);
-  useKeys(layers);
-  const typing = useTyping();
+  useKeys(listKeyLayers(state, dispatch, controllers));
   if (state.page === "disconnected") {
     return (
       <LonePage>
@@ -288,7 +289,6 @@ export function App({
       theme={{ choice: theme, onStep: stepTheme }}
       narrow={narrow}
       controllers={controllers}
-      keys={listFooterKeys(layers, typing)}
       dispatch={dispatch}
     />
   );
@@ -299,8 +299,8 @@ export function App({
  * and the workspace picker or the session picker while one is open, picking workspaces and
  * sessions through `controllers`; a row clicked or focused takes the highlight, so `enter` picks
  * the same row; the conversation's clocks read `clock`, its tabs tell `dispatch` which the user
- * shows, and it, its detail pane and the prompt work through `controllers`; the footer lists
- * `keys`; the nav shows the `theme` chosen, and its Disconnect picks `Disconnect` through
+ * shows, and it, its detail pane and the prompt work through `controllers`, as does the sheet of
+ * keyboard shortcuts while it shows; the nav shows the `theme` chosen, and its Disconnect picks `Disconnect` through
  * `onChoose`; it's a drawer while the window is `narrow`.
  */
 function Live({
@@ -311,7 +311,6 @@ function Live({
   theme,
   narrow,
   controllers,
-  keys,
   dispatch,
 }: {
   readonly state: AppState;
@@ -321,7 +320,6 @@ function Live({
   readonly theme: ThemeStep;
   readonly narrow: boolean;
   readonly controllers: Controllers;
-  readonly keys: readonly FooterKey[];
   readonly dispatch: Dispatch;
 }) {
   const { workspaces, sessions } = controllers;
@@ -337,7 +335,6 @@ function Live({
         clock={clock}
         controllers={controllers}
         dispatch={dispatch}
-        keys={keys}
         nav={{ theme, narrow, onDisconnect: () => onChoose(DISCONNECT) }}
       />
       <Workspaces state={state} workspaces={workspaces} />
@@ -361,6 +358,9 @@ function Live({
       )}
       <Spending state={state} spending={controllers.spending} />
       <ReportAsking state={state} reports={controllers.reports} />
+      {state.shortcuts === "open" ? (
+        <ShortcutSheet groups={listShortcutGroups()} onClose={controllers.shortcuts.close} />
+      ) : null}
       {state.confirm === null ? null : (
         <Modal
           key={state.confirm.title}
@@ -397,7 +397,7 @@ interface NavWiring {
 /**
  * The page's columns in `state`: the nav, wired by `nav`, its Reports opening through
  * `controllers`, and a drawer on a narrow window until an item is picked; the window in the
- * centre, with the footer listing `keys` under it, and the batch view or the reports filling it
+ * centre, and the batch view or the reports filling it
  * while open; and the sidebar on the
  * right while a session's workspace is open and `ctrl+b` leaves it shown, each working through
  * `controllers`, `clock` timing what runs and `dispatch` told what the user does.
@@ -407,14 +407,12 @@ function Shell({
   clock,
   controllers,
   dispatch,
-  keys,
   nav,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
-  readonly keys: readonly FooterKey[];
   readonly nav: NavWiring;
 }) {
   const [open, setOpen] = useState(false);
@@ -466,7 +464,6 @@ function Shell({
     >
       <div className="desk">
         <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
-        <KeyFooter keys={keys} />
       </div>
     </Frame>
   );
@@ -1588,6 +1585,7 @@ interface Controllers {
   readonly halt: HaltControl;
   readonly takeover: TakeoverControl;
   readonly reports: ReportsControl;
+  readonly shortcuts: ShortcutsControl;
 }
 
 /**
@@ -1708,27 +1706,6 @@ function useMatches(media: Media, query: string): boolean {
 /** Watch the control-plane stream through `workspaces` while `watching`, and stop after. */
 function useWatch(watching: boolean, workspaces: WorkspacePicking): void {
   useEffect(() => (watching ? workspaces.watch() : undefined), [watching, workspaces]);
-}
-
-/**
- * Whether the user is typing: whether focus is on an input, a text area or editable text. Focus
- * events tell when focus moves, and each render asks again, since an input removed while focused
- * drops focus without a `focusout`.
- */
-function useTyping(): boolean {
-  const [typing, setTyping] = useState(() => isTyping(document.activeElement));
-  useLayoutEffect(() => setTyping(isTyping(document.activeElement)));
-  useEffect(() => {
-    const focused = (event: FocusEvent) => setTyping(isTyping(event.target));
-    const blurred = (event: FocusEvent) => setTyping(isTyping(event.relatedTarget));
-    document.addEventListener("focusin", focused);
-    document.addEventListener("focusout", blurred);
-    return () => {
-      document.removeEventListener("focusin", focused);
-      document.removeEventListener("focusout", blurred);
-    };
-  }, []);
-  return typing;
 }
 
 /** Run the bindings among `layers` on the keys pressed anywhere on the page. */

@@ -127,6 +127,9 @@ export function Prompt({
             {note}
           </span>
         )}
+        <span className="shortcuts-hint">
+          Press <kbd>?</kbd> for shortcuts
+        </span>
       </div>
     </section>
   );

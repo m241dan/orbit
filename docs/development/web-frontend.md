@@ -24,9 +24,9 @@ react-markdown, remark-gfm and rehype-highlight, the detail pane highlights code
 and batch files are read as TOML with smol-toml.
 Every dependency is pinned exactly. Its look comes from the redesign's stylesheets,
 `web/src/app/orbit.css` and `alt.css`, copied verbatim from `design/web-redesign/` and left out of
-Biome's checks, then `shell.css`, the columns' drawers and the nav's buttons, then `theme.css`,
-the rules of the components not yet restyled, on `orbit.css`'s variables, which goes once each is
-(see [The web app's shell](../web/shell.md#the-code)). No font files are bundled.
+Biome's checks, then `shell.css`, the columns' drawers and the nav's buttons, then `app.css`,
+the rules of the app's components that those lack, on `orbit.css`'s variables (see
+[The web app's shell](../web/shell.md#the-code)). No font files are bundled.
 It connects to the control plane, lists the served workspaces, attaches to one picked in the
 workspace picker, and shows the session's conversation (see
 [Connecting the web app](../web/connection.md), [The web app's pickers](../web/pickers.md)
@@ -264,6 +264,8 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 - `batches`: open a batch, stop it, stop it now after answering no once, resume it, open a
   repository's session and see its toast;
 - `starting`: start a batch from a batch file and its list, and see a relative entry refused;
+- `shortcuts`: open the shortcut sheet with `?`, narrow it to `ctrl+r` in its filter box, and
+  close it with `esc`;
 - `layout`: measure the nav, the conversation and the sidebar at 1440×900 in both themes, the
   sidebar's drawer at 1000px and the nav's at 700px, and the theme following the system's until
   the Theme button picks one.

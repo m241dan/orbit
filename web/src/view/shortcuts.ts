@@ -1,0 +1,195 @@
+/** The shortcut sheet's list: every key of `docs/web/keys.md`'s table, by group, and its filter. */
+
+/** The title of the sheet `?` opens. */
+export const SHORTCUTS_TITLE = "Keyboard shortcuts";
+
+/** What the sheet says under its title. */
+export const SHORTCUTS_NOTE =
+  "Every TUI key works here. Keys browsers keep use alt instead of ctrl.";
+
+/** The label of the sheet's filter box, and its placeholder. */
+export const SHORTCUTS_FILTER_LABEL = "Filter…";
+
+/** What the sheet says when its filter keeps no key. */
+export const NO_SHORTCUTS = "No key matches.";
+
+/** A key the sheet lists: its keys, as the keys table names them, and what they do. */
+export interface ShortcutEntry {
+  readonly keys: readonly string[];
+  readonly description: string;
+}
+
+/** A group of keys on the sheet, under its title. */
+export interface ShortcutGroup {
+  readonly title: string;
+  readonly entries: readonly ShortcutEntry[];
+}
+
+/** An entry for `keys`, written as one string of names split by spaces, doing `description`. */
+function entry(keys: string, description: string): ShortcutEntry {
+  return { keys: keys.split(" "), description };
+}
+
+/** The moves of a list or a pane: `j`, `down`, `k` and `up`. */
+const MOVES = "j down k up";
+
+const GROUPS: readonly ShortcutGroup[] = [
+  {
+    title: "Moving",
+    entries: [
+      entry("h j k l", "Move between areas"),
+      entry("i", "Type a message"),
+      entry("tab shift+tab", "Next / previous tab"),
+      entry("alt+t", "Conversational roles"),
+      entry("t", "Hide thinking"),
+      entry("ctrl+b", "Toggle side panel"),
+      entry("ctrl+p", "Sessions"),
+      entry("alt+w", "Workspaces"),
+      entry("ctrl+k", "Reports"),
+      entry("?", "Keyboard shortcuts"),
+      entry("ctrl+c", "Copy the selection"),
+    ],
+  },
+  {
+    title: "Running",
+    entries: [
+      entry("ctrl+r", "Run tasks"),
+      entry("ctrl+s", "Stop run"),
+      entry("ctrl+x", "Stop turn"),
+      entry("alt+n", "Reset role"),
+      entry("ctrl+f", "Release merge hold"),
+      entry("ctrl+g", "Super review"),
+      entry("ctrl+d", "Knowledge review"),
+      entry("ctrl+u", "Knowledge sweep"),
+      entry("ctrl+a", "Update overview"),
+    ],
+  },
+  {
+    title: "Settings and lists",
+    entries: [
+      entry("ctrl+o", "Model"),
+      entry("ctrl+l", "New tasks' tools"),
+      entry("ctrl+y", "Effort"),
+      entry("ctrl+e", "Planner depth"),
+      entry("u", "Usage by role"),
+    ],
+  },
+  {
+    title: "Conversation",
+    entries: [
+      entry("enter", "Activate, expand or inspect"),
+      entry(MOVES, "Move the mark"),
+      entry("esc", "Leave, or follow the latest output"),
+      entry("enter", "Send the prompt"),
+      entry("shift+enter", "Nothing: newlines are only pasted"),
+      entry("esc", "Leave the prompt"),
+    ],
+  },
+  {
+    title: "Detail pane",
+    entries: [
+      entry("J K", "Scroll it from the conversation"),
+      entry("tab", "Select it"),
+      entry("j k", "Scroll it"),
+      entry("y", "Copy the call"),
+      entry("esc", "Leave, or close it"),
+    ],
+  },
+  {
+    title: "Task list",
+    entries: [
+      entry("enter", "Activate, or edit the task"),
+      entry(MOVES, "Move the highlight"),
+      entry("a", "Accept draft"),
+      entry("x", "Remove task"),
+      entry("f", "Why it ended"),
+      entry("L", "Cycle lanes"),
+      entry("esc", "Leave, or let go"),
+    ],
+  },
+  {
+    title: "Agents",
+    entries: [entry("enter", "Activate the pane"), entry("c", "Cancel the agent's work")],
+  },
+  {
+    title: "Pickers",
+    entries: [
+      entry(MOVES, "Move the highlight"),
+      entry("enter", "Pick the highlighted row"),
+      entry("r", "Rename the session"),
+      entry("x", "Remove the workspace or delete the session"),
+      entry("l h", "List the directory, or the one above"),
+      entry("a", "Add the directory"),
+      entry(".", "Show hidden directories"),
+      entry("/", "Type a path or URL"),
+      entry("tab", "Complete the path"),
+      entry("esc", "Close, or go back"),
+    ],
+  },
+  {
+    title: "Batches",
+    entries: [
+      entry("enter", "Attach to the repository's session"),
+      entry("s", "Halt the batch, letting phases finish"),
+      entry("S", "Halt the batch now"),
+      entry("r", "Resume the batch"),
+      entry("x", "Delete the batch"),
+      entry("enter", "Start a batch from files"),
+    ],
+  },
+  {
+    title: "Reports",
+    entries: [
+      entry("enter", "Show the report"),
+      entry("y", "Copy the report"),
+      entry("x", "Delete the report"),
+      entry("esc", "Close, or go back to the list"),
+    ],
+  },
+  {
+    title: "Dialogs",
+    entries: [
+      entry("y", "Confirm"),
+      entry("n esc", "Cancel"),
+      entry("a", "Allow the request"),
+      entry("h", "Allow consultations for the hour"),
+      entry("d", "Deny the request"),
+      entry("enter", "Try again, or make the session active"),
+      entry("tab shift+tab", "Next / previous field"),
+      entry("ctrl+s", "Save the task"),
+      entry("esc", "Close without saving"),
+    ],
+  },
+];
+
+/**
+ * The groups of the shortcut sheet: Moving, Running, Settings and lists, Conversation, Detail
+ * pane, Task list, Agents, Pickers, Batches, Reports and Dialogs, each key of
+ * `docs/web/keys.md`'s table among them, and `?` itself.
+ */
+export function listShortcutGroups(): readonly ShortcutGroup[] {
+  return GROUPS;
+}
+
+/** Whether `shortcut`'s keys or description contain `text`, lower-cased. */
+function isMatching(shortcut: ShortcutEntry, text: string): boolean {
+  const named = [...shortcut.keys, shortcut.description].map((part) => part.toLowerCase());
+  return named.some((part) => part.includes(text));
+}
+
+/**
+ * The `groups` keeping only the entries whose key or description contains `text`, whatever its
+ * case, and none of the groups left empty.
+ */
+export function filterShortcutGroups(
+  groups: readonly ShortcutGroup[],
+  text: string,
+): ShortcutGroup[] {
+  const wanted = text.trim().toLowerCase();
+  return groups
+    .map((group) => ({
+      ...group,
+      entries: group.entries.filter((shortcut) => isMatching(shortcut, wanted)),
+    }))
+    .filter((group) => group.entries.length > 0);
+}

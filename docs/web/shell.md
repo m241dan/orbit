@@ -6,7 +6,7 @@ covers:
   - web/src/app/orbit.css
   - web/src/app/alt.css
   - web/src/app/shell.css
-  - web/src/app/theme.css
+  - web/src/app/app.css
   - web/src/app/App.tsx
   - web/src/ui/Frame.tsx
   - web/src/ui/TopBar.tsx
@@ -83,7 +83,8 @@ to the pickers' controllers, and `NavListing` in `web/src/ui/NavLists.tsx` lays 
 
 The centre (`<main>`) holds what the window shows: `Connecting…` until the control plane
 welcomes the app, then the workspaces served until one is open, then the session's conversation
-and the composer, with the banners over it, and the footer of keys under them. The sidebar
+and the composer, with the banners over it; the composer's note says `Press ? for shortcuts`
+(see [The shortcut sheet](keys.md#the-shortcut-sheet)). The sidebar
 (`<aside aria-label="Sidebar">`) holds its header, the [task list](task-list.md), the
 [panels](panels.md) and the [agents pane](agents-pane.md), and shows only while a session's
 workspace is open. The open [detail pane](detail-pane.md) takes the sidebar's column in its place
@@ -142,10 +143,11 @@ beside it, or the button again closes it.
 `web/src/app/orbit.css` and `alt.css` are the redesign's stylesheets, copied verbatim from
 `design/web-redesign/` and left out of Biome's checks; `shell.css` adds what the columns need
 beyond them (the drawers' media queries, the nav's buttons, the lone page, the inspector), and
-`theme.css` keeps the rules of the components not restyled yet, on `orbit.css`'s variables, scoped
-where a class of theirs is also one of `orbit.css`'s (such as `aside.panel`, `.toasts .toast`) or
-renamed (`status-text`). The detail pane's old rules are gone; its inspector draws on
-`orbit.css`'s panel and `shell.css`. Each goes as its component is restyled. `App` imports them in that order.
+`app.css` holds the rules of the app's components that those three lack, on `orbit.css`'s
+variables, such as the markdown and code highlighting, the timeline's marked entry, the right
+panel's cards and the shortcut sheet's columns, scoped where a class of theirs is also one of
+`orbit.css`'s (such as `aside.panel`). The detail pane's inspector draws on `orbit.css`'s panel and
+`shell.css`. `App` imports them in that order.
 
 `Frame` (`web/src/ui/Frame.tsx`) lays out the columns (the `.app` grid, with `data-panel` and
 `data-nav`), the menu button and the scrim beside the open drawer; `LonePage` the page alone.

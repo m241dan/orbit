@@ -407,6 +407,9 @@ const SESSIONS_CLOSED: SessionsPicker = { kind: "closed" };
 /** Whether the breakdown of usage by role shows. */
 export type Spending = "open" | "closed";
 
+/** Whether the sheet of keyboard shortcuts `?` opens shows. */
+export type Shortcuts = "open" | "closed";
+
 /** What the app asks of the user while the link is down: nothing, or whether to keep trying. */
 export type Asking = "nothing" | "lost" | "stopped";
 
@@ -483,6 +486,8 @@ export interface AppState {
   readonly causedSpent: CausedSpent;
   /** Whether the breakdown of usage by role shows. */
   readonly spending: Spending;
+  /** Whether the sheet of keyboard shortcuts shows. */
+  readonly shortcuts: Shortcuts;
   /** The confirmation asked before a key's action, while it shows. */
   readonly confirm: Confirm | null;
   /** The offer to make the session viewed read-only the active one, while it shows. */
@@ -745,6 +750,10 @@ export type AppEvent =
   | { readonly kind: "spendingOpened" }
   /** The user closed the breakdown of usage by role. */
   | { readonly kind: "spendingClosed" }
+  /** The user asked for the sheet of keyboard shortcuts. */
+  | { readonly kind: "shortcutsOpened" }
+  /** The user closed the sheet of keyboard shortcuts. */
+  | { readonly kind: "shortcutsClosed" }
   /** The user asked for the settings picker `picker`, on the role the prompt talks to. */
   | { readonly kind: "settingsOpened"; readonly picker: PickerKind }
   /** The user moved the settings picker's highlight by `by` options. */
@@ -849,6 +858,7 @@ export const INITIAL_STATE: AppState = {
   roleSpent: {},
   causedSpent: {},
   spending: "closed",
+  shortcuts: "closed",
   confirm: null,
   activation: null,
   heldBack: null,
@@ -1186,7 +1196,8 @@ export function isPicking(state: AppState): boolean {
  * modal asks about the link, else the storage halt's modal, the modal asking about a request
  * held for approval while it shows (see `findHeldShow`), the offer of the repository, the
  * confirmation, the offer to make the session viewed the active one, the "why it ended" modal,
- * the task editor, the breakdown of usage by role, a settings picker, or the workspace's reports.
+ * the task editor, the breakdown of usage by role, a settings picker, the workspace's reports, or
+ * the sheet of keyboard shortcuts.
  */
 export type Cover =
   | "link"
@@ -1199,7 +1210,8 @@ export type Cover =
   | "editor"
   | "spending"
   | "settings"
-  | "reports";
+  | "reports"
+  | "shortcuts";
 
 /** Each cover and whether it covers the page in a state, the first that does winning. */
 const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
@@ -1214,6 +1226,7 @@ const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
   ["spending", (state) => state.spending === "open"],
   ["settings", (state) => state.settingsPicker.kind === "open"],
   ["reports", (state) => state.reports.kind === "open"],
+  ["shortcuts", (state) => state.shortcuts === "open"],
 ];
 
 /** What covers the page in `state`, the first of `COVERS` that does; none while nothing does. */
@@ -2726,6 +2739,8 @@ const HANDLERS: Handlers = {
   heldPlaced: (state, { key, ratio }) => placeArrived(state, key, ratio),
   spendingOpened: (state) => ({ ...state, spending: "open" }),
   spendingClosed: (state) => ({ ...state, spending: "closed" }),
+  shortcutsOpened: (state) => ({ ...state, shortcuts: "open" }),
+  shortcutsClosed: (state) => ({ ...state, shortcuts: "closed" }),
   settingsOpened: (state, { picker }) => ({
     ...state,
     settingsPicker: openSettings(state, picker, findPromptSeat(state).name),
