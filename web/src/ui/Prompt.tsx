@@ -8,8 +8,9 @@ import {
   PICKER_NAMES,
   type PickerKind,
 } from "../view/settings";
+import { SHORTCUTS_HINT } from "../view/shortcuts";
 import { Avatar } from "./EntryView";
-import { wordKeyedTitle } from "./Kbd";
+import { Kbd, wordKeyedTitle } from "./Kbd";
 
 /** What focuses `box`, its cursor at the end, and lets it go. */
 function bindFocus(box: HTMLTextAreaElement): PromptFocus {
@@ -128,7 +129,7 @@ export function Prompt({
           </span>
         )}
         <span className="shortcuts-hint">
-          Press <kbd>?</kbd> for shortcuts
+          {SHORTCUTS_HINT.before} <Kbd name={SHORTCUTS_HINT.key} /> {SHORTCUTS_HINT.after}
         </span>
       </div>
     </section>

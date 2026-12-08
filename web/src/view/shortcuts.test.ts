@@ -1,8 +1,10 @@
 // @vitest-environment node
 /** The shortcut sheet's groups, holding every key of the keys table, and their filter. */
 
+import { bindAppKeys } from "../control/app-keys";
+import { type AppEvent, INITIAL_STATE } from "../state/app";
 import { listTableKeys, readFromRoot } from "../testing/keys-table";
-import { filterShortcutGroups, listShortcutGroups } from "./shortcuts";
+import { filterShortcutGroups, listShortcutGroups, SHORTCUTS_HINT } from "./shortcuts";
 
 /** The descriptions of the entries in `groups`, in order. */
 function listDescriptions(groups: ReturnType<typeof filterShortcutGroups>): string[] {
@@ -25,6 +27,21 @@ test("every key in the keys table appears in the shortcut groups", () => {
 
 test("the shortcut groups list ? itself", () => {
   expect(listSheetKeys().has("?")).toBe(true);
+});
+
+test("the composer's hint says to press ? for shortcuts", () => {
+  expect(SHORTCUTS_HINT).toEqual({ before: "Press", key: "?", after: "for shortcuts" });
+});
+
+test("the composer's hint names the key the app binds to open the sheet", () => {
+  const events: AppEvent[] = [];
+  const binding = bindAppKeys(INITIAL_STATE, (event) => events.push(event)).find(
+    (bound) => bound.key === SHORTCUTS_HINT.key,
+  );
+
+  binding?.run();
+
+  expect(events).toEqual([{ kind: "shortcutsOpened" }]);
 });
 
 test("the shortcut groups come in the sheet's order", () => {

@@ -7,6 +7,9 @@ export const SHORTCUTS_TITLE = "Keyboard shortcuts";
 export const SHORTCUTS_NOTE =
   "Every TUI key works here. Keys browsers keep use alt instead of ctrl.";
 
+/** The composer note's hint at the sheet: the words `before` and `after` the `key` that opens it. */
+export const SHORTCUTS_HINT = { before: "Press", key: "?", after: "for shortcuts" } as const;
+
 /** The label of the sheet's filter box, and its placeholder. */
 export const SHORTCUTS_FILTER_LABEL = "Filter…";
 

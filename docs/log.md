@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- The composer's note words its hint at [the shortcut sheet](web/keys.md#the-shortcut-sheet) from view: `SHORTCUTS_HINT` in `web/src/view/shortcuts.ts` holds `Press`, the key `?` and `for shortcuts`, a unit test pinning the key as the one the app binds to open the sheet, and `web/src/ui/Prompt.tsx` draws the key as a `Kbd` (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 43).
+
 - [The shortcut sheet](web/keys.md#the-shortcut-sheet) keeps its filter text in app state, where `web/src/ui/ShortcutSheet.tsx` held it in React state and filtered there: `Shortcuts` (`web/src/state/app.ts`) is `{ kind: "closed" }` or `{ kind: "open"; filter }`, opening with an empty filter, `shortcutsFiltered` sets it, `ShortcutsControl.filter` dispatches it, and `App` hands the sheet its filtered groups, `filter` and `onFilter` (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 43).
 
 - [The web app's pickers](web/pickers.md) decide what each workspace picker row shows in view: `describeRow`, with its `RowLead` and `DescribedRow`, moves from `web/src/ui/WorkspacePicker.tsx` to `web/src/view/nav.ts`, sharing the nav's running rule (`isRunningIn`) and naming its icons (`RowIcon`), whose paths the widget keeps; unit tests pin it (plan [Web redesign](plans/00064-feature-web-redesign.md)).
