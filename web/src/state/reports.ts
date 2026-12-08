@@ -1,6 +1,6 @@
 /**
  * The workspace's reports as the user browses them, as `orbit.tui.view.reports.ReportShelf`
- * follows them: the list, a report shown over it, and the confirmation asked before deleting one.
+ * follows them: the list, a report shown beside it, and the confirmation asked before deleting one.
  */
 
 import type { ReportShown, ReportSummary } from "../protocol";
@@ -73,12 +73,17 @@ export function dropReport(reports: Reports, id: number): Reports {
   );
 }
 
-/** `reports` showing `report` over the list, if it's open and shows nothing over it. */
+/**
+ * `reports` showing `report` beside the list, in place of any report shown, its row highlighted
+ * if it's listed, if they're open and not asking whether to delete one.
+ */
 export function showReport(reports: Reports, report: ReportShown): Reports {
-  if (reports.kind === "closed" || reports.box.kind !== "list") {
+  if (reports.kind === "closed" || reports.box.kind === "deleting") {
     return reports;
   }
-  return showBox(reports, { kind: "showing", report, note: null });
+  const row = reports.reports.findIndex((listed) => listed.id === report.id);
+  const highlighted = row === -1 ? reports.highlighted : row;
+  return { ...reports, highlighted, box: { kind: "showing", report, note: null } };
 }
 
 /** `reports` with the highlight moved `by` rows, kept within the list. */

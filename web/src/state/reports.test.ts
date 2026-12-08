@@ -62,10 +62,32 @@ test("an empty list highlights nothing, however it's moved or clicked", () => {
   expect(askDeleteReport(OPENED)).toBe(OPENED);
 });
 
-test("a report shows over the list, and another arriving while it shows doesn't", () => {
-  const shown = showReport(LISTED, SHOWN);
-  expect(shown).toMatchObject({ box: { kind: "showing", report: SHOWN, note: null } });
-  expect(showReport(shown, { ...SHOWN, id: 2 })).toBe(shown);
+test("a report shows beside the list, its row highlighted", () => {
+  expect(showReport(LISTED, SHOWN)).toMatchObject({
+    highlighted: 1,
+    box: { kind: "showing", report: SHOWN, note: null },
+  });
+});
+
+test("another report arriving while one shows takes its place, its note cleared", () => {
+  const noted = noteReport(showReport(LISTED, SHOWN), "Copied 3 lines");
+  const memory: ReportShown = { ...MEMORY, type: "report_shown", body: "It used 2GB." };
+  expect(showReport(noted, memory)).toMatchObject({
+    highlighted: 0,
+    box: { kind: "showing", report: memory, note: null },
+  });
+});
+
+test("a report not listed shows, keeping the highlight", () => {
+  expect(showReport(LISTED, { ...SHOWN, id: 9 })).toMatchObject({
+    highlighted: 0,
+    box: { kind: "showing" },
+  });
+});
+
+test("a report arriving while deleting is asked about is ignored", () => {
+  const asking = askDeleteReport(LISTED);
+  expect(showReport(asking, SHOWN)).toBe(asking);
 });
 
 test("a report shown says its note, which nothing else does", () => {
@@ -86,7 +108,7 @@ test("a report deleted leaves the list, the highlight going to the one after it"
 });
 
 test("going back closes the report or the confirmation, then the list", () => {
-  expect(stepBackReports(showReport(LISTED, SHOWN))).toEqual(LISTED);
+  expect(stepBackReports(showReport(LISTED, SHOWN))).toEqual({ ...LISTED, highlighted: 1 });
   expect(stepBackReports(askDeleteReport(LISTED))).toEqual(LISTED);
   expect(stepBackReports(LISTED)).toBe(REPORTS_CLOSED);
   expect(stepBackReports(REPORTS_CLOSED)).toBe(REPORTS_CLOSED);

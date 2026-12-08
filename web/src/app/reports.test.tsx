@@ -219,6 +219,19 @@ test("a click on a row shows its report, and focusing one highlights it", () => 
   expect(listReportCommands(socket).at(-1)).toEqual({ type: "show_report", id: 2 });
 });
 
+test("a click on another row while a report shows shows that report beside the list", () => {
+  const socket = showing();
+  fireEvent.click(screen.getByRole("button", { name: /^Memory/ }));
+  expect(listReportCommands(socket).at(-1)).toEqual({ type: "show_report", id: 2 });
+
+  receive(socket, { ...MEMORY, type: "report_shown", body: "It used 2GB." });
+
+  const report = findReport() as HTMLElement;
+  expect(within(report).getByRole("heading", { name: "Memory" })).toBeTruthy();
+  expect(within(report).queryByRole("heading", { name: "Timings" })).toBeNull();
+  expect(findHighlighted()).toBe("Memory · planner · 2026-10-25");
+});
+
 test("y copies the report shown, saying so", async () => {
   const clipboard = fakeClipboard();
   showing(clipboard);

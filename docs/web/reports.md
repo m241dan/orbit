@@ -32,7 +32,10 @@ report after it, or the one before the last, when its own is deleted (`keepRepor
 - **enter** sends `ShowReport` for the highlighted report, and `ReportShown` shows it beside the
   list, a dialog titled `Report 1 · experimenter · 2026-10-25`, its title as a heading and its body
   rendered as markdown, as messages are in [the conversation](conversation.md). `j`/`k` scroll it.
-  A report arriving while one shows is left, as the TUI leaves it. The report renders again
+  A row clicked while a report shows sends `ShowReport` for its report, and when `ReportShown`
+  comes it takes the shown report's place, its note cleared and its row highlighted, so the list's
+  **Delete** asks of the report being read; one arriving while the delete's confirm asks is left
+  (`showReport`). The report renders again
   only when it or its note changes (`ShownReport` in `web/src/app/App.tsx` works its title and
   markdown out once per report and copies through the latest state, and `ReportView` is a
   `React.memo`), so streamed output and other events don't parse and highlight it afresh.
@@ -49,7 +52,7 @@ report after it, or the one before the last, when its own is deleted (`keepRepor
 
 A refusal, such as `unknown` for a report another frontend deleted, shows in the conversation, as
 the TUI shows it in its transcript. While the reports are open, only their keys are bound (see
-[The web app's keys](keys.md)). The list, the report shown over it and the confirm are the app's
+[The web app's keys](keys.md)). The list, the report shown beside it and the confirm are the app's
 state's `reports` (`web/src/state/reports.ts`), which `ReportsControl` in
 `web/src/control/report-keys.ts` drives. `web/src/ui/ReportsModal.tsx` lays out the page
 (`ReportsPage`), the list (`ReportsList`) and the report (`ReportView`), the page passed to the
