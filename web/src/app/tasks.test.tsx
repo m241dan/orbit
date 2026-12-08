@@ -137,7 +137,7 @@ function title(): string | null | undefined {
 
 /** The task list's subtitle, saying what the session has spent, if it shows one. */
 function subtitle(): string | null | undefined {
-  return taskList()?.querySelector(".task-subtitle")?.textContent;
+  return taskList()?.querySelector(".pane-subtitle")?.textContent;
 }
 
 /** Have `socket` say task 12 is done and task 51 runs, at the bottom of the list. */
@@ -198,7 +198,7 @@ test("TaskChanged updates its task's row in place, the others kept", () => {
   expect(vi.mocked(Spinner).mock.calls.length).toBe(drawn);
 });
 
-test("the subtitle under the title shows what the session saved it spent, and adds a turn's", () => {
+test("the subtitle at the list's foot shows what the session saved it spent, and adds a turn's", () => {
   const socket = viewing(
     [
       task("7", "Add a flag", "completed", { usage: { input_tokens: 1_000, cost_usd: 0.5 } }),
@@ -207,7 +207,7 @@ test("the subtitle under the title shows what the session saved it spent, and ad
     { input_tokens: 2_000, cost_usd: 1 },
   );
   expect(subtitle()).toBe("session: 2k tok · $1.00");
-  expect(taskList()?.querySelector("h2 + .task-subtitle")).not.toBeNull();
+  expect(taskList()?.lastElementChild?.className).toBe("pane-subtitle");
 
   receive(socket, {
     type: "turn_finished",
@@ -430,6 +430,23 @@ test("a row clicked takes the highlight, holding the list, and a click elsewhere
   fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
   fireEvent.click(screen.getByRole("heading", { name: /^Task list/ }));
   expect(taskList()?.classList).toContain("selected");
+});
+
+test("the title names the sets holding merges, and the waiting task says so, as the TUI's do", () => {
+  const socket = viewing();
+  const state = { type: "session_state_changed", session: "s1", active: true, state: "idle" };
+
+  receive(socket, {
+    ...state,
+    viewers: 1,
+    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
+    waiting_to_merge: ["7"],
+  });
+
+  expect(title()).toBe("Task list · merges held: stress failed");
+  expect(row("7").textContent).toContain("waiting to merge");
+  receive(socket, { ...state, viewers: 1 });
+  expect(title()).toBe("Task list");
 });
 
 test("scrolling the list with the wheel holds it", () => {

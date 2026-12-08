@@ -228,8 +228,8 @@ back to it from the session picker, so their hints read `j/k move · enter open 
 `j/k move · enter open · r rename · x delete · esc back`, then `j/k move · enter open · x remove ·
 esc close` and `j/k move · enter open · r rename · x delete · esc close` once the app views a
 session. The web app refuses a rename or delete the
-backend would refuse before sending it, where the TUI sends it for the backend to refuse; both say
-the same.
+backend would refuse before sending it, with the backend's words, where the TUI sends it for the
+backend to refuse: a local refusal the user reads the same either way.
 
 ## The code
 

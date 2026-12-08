@@ -1,4 +1,4 @@
-/** The sidebar's panels in the app: the verification steps, the review and the merge holds. */
+/** The sidebar's panels in the app: the verification steps, and the review line under the agents. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
@@ -129,30 +129,32 @@ test("with no steps configured, the verification panel says so", () => {
   expect(within(panel("Verification steps")).getByText(NO_STEPS_NOTE)).toBeTruthy();
 });
 
-test("a ReviewStatus shows in the review panel as the TUI's review line", () => {
+test("a ReviewStatus shows as the agents pane's subtitle, as the TUI's review line does", () => {
   const { socket } = viewing();
+  const agents = panel("Agents");
+  expect(agents.querySelector(".pane-subtitle")).toBeNull();
   expect(screen.queryByRole("region", { name: "Review" })).toBeNull();
 
   receive(socket, { type: "review_status", paused: false, open_batches: 2 });
-  expect(panel("Review").textContent).toContain("review: active · 2 open");
+  expect(agents.querySelector(".pane-subtitle")?.textContent).toBe("review: active · 2 open");
   receive(socket, { type: "review_status", paused: true, open_batches: 2 });
-  expect(panel("Review").textContent).toContain("review: paused");
+  expect(agents.querySelector(".pane-subtitle")?.textContent).toBe("review: paused");
 });
 
-test("a merge hold shows its set and the waiting work, and clears when it lifts", () => {
+test("merge holds have no panel of their own; the task list's title names them", () => {
   const { socket } = viewing();
-  const state = { type: "session_state_changed", session: "s1", active: true, state: "idle" };
-  expect(screen.queryByRole("region", { name: "Merge holds" })).toBeNull();
 
   receive(socket, {
-    ...state,
+    type: "session_state_changed",
+    session: "s1",
+    active: true,
+    state: "idle",
     merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
     waiting_to_merge: ["3"],
   });
-  expect(lines("Merge holds")).toEqual([
-    "stress failed on 1a2b3c4: Stress tests failed",
-    "waiting to merge: task 3",
-  ]);
-  receive(socket, state);
+
   expect(screen.queryByRole("region", { name: "Merge holds" })).toBeNull();
+  expect(
+    screen.getByRole("heading", { name: "Task list · merges held: stress failed" }),
+  ).toBeTruthy();
 });

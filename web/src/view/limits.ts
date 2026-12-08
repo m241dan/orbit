@@ -1,17 +1,12 @@
 /**
- * The usage panel's rules, ported from `orbit.tui.view.panels`' usage panel: each runtime's
- * subscription limits, how much of each is used and when it resets, why the numbers may be old,
- * and the runtimes whose usage isn't known.
+ * The usage panel's rules, ported from `orbit.tui.view.panels`' usage panel: the subscription
+ * limits the latest report gave, how much of each is used and when it resets, and why the numbers
+ * may be old.
  */
 
-import type { AgentEntry, UsageChanged, UsageLimit } from "../protocol";
-import { DEFAULT_RUNTIME } from "./sessions";
+import type { UsageChanged, UsageLimit } from "../protocol";
 
 export const USAGE_TITLE = "Usage";
-/** What the usage panel says before any usage was fetched. */
-export const NOT_FETCHED_NOTE = "usage not fetched yet";
-/** What the usage panel says of a runtime whose usage isn't known. */
-export const UNKNOWN_USAGE_NOTE = "usage unknown";
 /** What the usage panel says when a fetch reported no limits. */
 export const NO_LIMITS_NOTE = "no usage limits reported";
 
@@ -37,54 +32,21 @@ export interface LimitRow {
 }
 
 /**
- * What the usage panel shows of a `runtime`: its limits' `rows`, and the `status` line saying
- * why the numbers are old, that there are none, or that its usage is unknown; empty for none.
+ * What the usage panel shows of a report: its limits' `rows`, and the `status` line saying why
+ * the numbers are old or that there are none; empty for none.
  */
-export interface RuntimeUsage {
-  readonly runtime: string;
+export interface UsageShown {
   readonly rows: readonly LimitRow[];
   readonly status: string;
 }
 
-/** The latest usage reported of each runtime, by runtime. */
-export type UsageReports = Readonly<Record<string, UsageChanged>>;
-
-/** `reports` with `report` in place of the one of its runtime. */
-export function followUsage(reports: UsageReports, report: UsageChanged): UsageReports {
-  return { ...reports, [report.runtime ?? DEFAULT_RUNTIME]: report };
-}
-
 /**
- * What the usage panel shows, at `now` in `timeZone` (the local one by default): each runtime
- * `reports` has, in the order first reported, then each runtime of `agents` whose usage isn't
- * known and that reports nothing, as unknown. Empty until there's something to show.
+ * What the usage panel shows of `report`, the latest usage reported, at `now` in `timeZone` (the
+ * local one by default), as `orbit.tui.view.panels.usage_lines` lays it out.
  */
-export function listRuntimeUsage(
-  reports: UsageReports,
-  agents: readonly AgentEntry[],
-  now: number,
-  timeZone?: string,
-): RuntimeUsage[] {
-  const reported = Object.values(reports).map((report) => readRuntimeUsage(report, now, timeZone));
-  const unknown = findUnknownRuntimes(agents)
-    .filter((runtime) => reports[runtime] === undefined)
-    .map((runtime) => ({ runtime, rows: [], status: UNKNOWN_USAGE_NOTE }));
-  return [...reported, ...unknown];
-}
-
-/** The runtimes, each once, of the `agents` whose usage isn't known. */
-function findUnknownRuntimes(agents: readonly AgentEntry[]): string[] {
-  const runtimes = agents
-    .filter((agent) => agent.usage_known === false)
-    .map((agent) => agent.runtime ?? DEFAULT_RUNTIME);
-  return [...new Set(runtimes)];
-}
-
-/** What the panel shows of `report`'s runtime at `now` in `timeZone`. */
-function readRuntimeUsage(report: UsageChanged, now: number, timeZone?: string): RuntimeUsage {
+export function readUsage(report: UsageChanged, now: number, timeZone?: string): UsageShown {
   const stale = (report.status ?? "ok") !== "ok";
   return {
-    runtime: report.runtime ?? DEFAULT_RUNTIME,
     rows: (report.limits ?? []).map((limit) => buildLimitRow(limit, stale, now, timeZone)),
     status: describeStatus(report, now, timeZone),
   };

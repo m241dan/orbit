@@ -4,7 +4,8 @@
  * title and subtitle, and the modal saying why a task ended.
  */
 
-import type { Activity, AgentEntry, Settings, TaskState, Usage } from "../protocol";
+import type { Activity, AgentEntry, MergeHold, Settings, TaskState, Usage } from "../protocol";
+import { hasFinding } from "./confirm";
 import { describeWait } from "./sessions";
 import { isSpent, usageLabel } from "./usage";
 import { countNoun } from "./workspaces";
@@ -353,12 +354,37 @@ export function findActiveTask(tasks: readonly TaskState[]): number | null {
 }
 
 /**
- * The task list's title, which says whether it's held from `following` and the `lane` it's
- * narrowed to, if any: `Task list · held · review`.
+ * The task list's title, which says which sets and how many blocking findings of `holds` hold
+ * merges, if any, whether it's held from `following`, and the `lane` it's narrowed to, if any:
+ * `Task list · merges held: stress failed · held · review`, as the TUI's border title says.
  */
-export function titleTaskList(following: Following, lane: string | null): string {
-  const notes = [...(following === "held" ? [HELD_NOTE] : []), ...(lane === null ? [] : [lane])];
+export function titleTaskList(
+  following: Following,
+  lane: string | null,
+  holds: readonly MergeHold[] = [],
+): string {
+  const notes = [
+    ...(holds.length > 0 ? [wordMergesHeld(holds)] : []),
+    ...(following === "held" ? [HELD_NOTE] : []),
+    ...(lane === null ? [] : [lane]),
+  ];
   return [TASK_LIST_TITLE, ...notes].join(" · ");
+}
+
+/**
+ * What the task list's title says while `holds` hold merges, as `orbit.tui.view.tasks.merges_held`
+ * says it: `merges held: stress failed`, several sets joined with commas, then `blocking finding`,
+ * or `blocking findings` for several. Commas rather than words, as the title has little room.
+ */
+export function wordMergesHeld(holds: readonly MergeHold[]): string {
+  const sets = holds.filter((hold) => !hasFinding(hold)).map((hold) => hold.set);
+  const findings = holds.filter(hasFinding).length;
+  const blocking = findings === 1 ? "blocking finding" : "blocking findings";
+  const parts = [
+    ...(sets.length > 0 ? [`${sets.join(", ")} failed`] : []),
+    ...(findings > 0 ? [blocking] : []),
+  ];
+  return `merges held: ${parts.join(", ")}`;
 }
 
 /**

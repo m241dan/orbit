@@ -11,6 +11,7 @@ import {
   describeWait,
   findDeleteRefusal,
   findRenameRefusal,
+  findTurnedIdle,
   findViewing,
   gigabytes,
   isReadOnly,
@@ -21,6 +22,7 @@ import {
   localTime,
   NEW_SESSION_ROW,
   offerActivation,
+  offerIdleNow,
   type PickerRow,
   pausedWords,
   pickedCommands,
@@ -332,17 +334,17 @@ test("a session listed but not active is read-only", () => {
 
 test("the viewing mark names what the active session runs", () => {
   expect(viewingMark("old", "today", "running task 3")).toBe(
-    "viewing old; today is running task 3 (ctrl+p to switch when it's idle)",
+    "viewing old; today is running task 3 (enter to switch when it's idle)",
   );
 });
 
 test("the viewing mark says when the active session is idle", () => {
-  expect(viewingMark("old", "today", null)).toBe("viewing old; today is idle (ctrl+p to switch)");
+  expect(viewingMark("old", "today", null)).toBe("viewing old; today is idle (enter to switch)");
 });
 
 test("the viewing mark without a known active session says how to switch", () => {
   expect(viewingMark("auth rework", null, null)).toBe(
-    "viewing auth rework, not the active session (ctrl+p to switch)",
+    "viewing auth rework, not the active session (enter to switch)",
   );
 });
 
@@ -350,7 +352,7 @@ test("the viewing mark says the active session waits for a coder", () => {
   const running = [{ ...MAIN, state: "running" as const, activity: [CODER_WAIT] }, OLD];
 
   expect(viewingMark("old", "main", runningWords(running))).toBe(
-    "viewing old; main is waiting for a coder: 2nd in line (ctrl+p to switch when it's idle)",
+    "viewing old; main is waiting for a coder: 2nd in line (enter to switch when it's idle)",
   );
 });
 
@@ -409,6 +411,27 @@ test("the offer to activate while the active session runs says so, offering only
   expect(offer.message).toBe("new is running a task; you can switch once it's idle.");
   expect(offer.choices).toEqual([JUST_LOOK_CHOICE]);
 });
+
+test("the offer made again once the active session is idle says so, offering to switch", () => {
+  expect(offerIdleNow("s1", "new")).toEqual({
+    session: "s1",
+    title: ACTIVATION_TITLE,
+    message: "new is idle now.",
+    choices: [ACTIVATE_CHOICE, JUST_LOOK_CHOICE],
+  });
+});
+
+test.each<[string, SessionSummary[], string | null]>([
+  ["idle", [{ id: "s1", name: "new", active: true, state: "idle" }], "new"],
+  ["running", [{ id: "s1", name: "new", active: true, state: "running" }], null],
+  ["the session held itself", [{ id: "s2", name: "old", active: true, state: "idle" }], null],
+  ["none active", [{ id: "s1", name: "new", state: "idle" }], null],
+] as [string, SessionSummary[], string | null][])(
+  "the active session turned idle names it only when it's idle and not the one held: %s",
+  (_, sessions, name) => {
+    expect(findTurnedIdle(sessions, "s2")).toBe(name);
+  },
+);
 
 test("an Attach alone to a session that isn't active views it only", () => {
   const sessions: SessionSummary[] = [

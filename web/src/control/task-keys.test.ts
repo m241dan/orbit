@@ -168,15 +168,11 @@ function holding(list: Partial<TaskList> = {}): AppState {
   return { ...state, conversation: { ...state.conversation, tasks } };
 }
 
-test("a on a draft accepts it, its refusal noted under the list", () => {
+test("a on a draft accepts it, awaiting nothing, so a refusal shows in the conversation", () => {
   const { tasks, events, sent } = control();
   press(tasks, holding({ highlighted: "12" }), "a");
-  expect(sent.map(([command]) => command)).toEqual([{ type: "accept_task", task_id: "12" }]);
-  sent[0]?.[1]?.why?.("Task 12 isn't a draft.");
-  expect(events).toEqual([
-    { kind: "taskListNoted", note: null },
-    { kind: "taskListNoted", note: "Task 12 isn't a draft." },
-  ]);
+  expect(sent).toEqual([[{ type: "accept_task", task_id: "12" }, undefined]]);
+  expect(events).toEqual([{ kind: "taskListNoted", note: null }]);
 });
 
 test("a does nothing on a task that isn't a draft, the + new task row, or no highlight", () => {

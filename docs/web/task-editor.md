@@ -14,8 +14,8 @@ covers:
 
 The web app adds and edits tasks in a modal, as the TUI does (see
 [The task editor](../tasks/task-editor.md)), its rules ported into `web/src/view/taskEditor.ts`
-and `web/src/state/taskEditor.ts`. `enter` on the [task list](task-list.md)'s `+ new task` row, a
-double click on it, opens it on a new task, titled `New task`; on a task, or from its row's menu,
+and `web/src/state/taskEditor.ts`. `enter` on the [task list](task-list.md)'s `+ new task` row, or a
+click on it on the active list, opens it on a new task, titled `New task`; on a task, or from its row's menu,
 on that task, titled `Edit task`.
 
 ## Fields

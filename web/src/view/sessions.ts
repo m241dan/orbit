@@ -497,16 +497,16 @@ export function isReadOnly(sessions: readonly SessionSummary[], session: string 
 /**
  * The line by the prompt while the app views the session `name`, which isn't the active one:
  * what the session `active` is doing, `running`, or that it's idle while that's none, as
- * `orbit.tui.view.sessions.viewing_mark` says, switching through the session picker.
+ * `orbit.tui.view.sessions.viewing_mark` says: `enter` on the prompt offers the switch.
  */
 export function viewingMark(name: string, active: string | null, running: string | null): string {
   if (active === null) {
-    return `viewing ${name}, not the active session (ctrl+p to switch)`;
+    return `viewing ${name}, not the active session (enter to switch)`;
   }
   if (running === null) {
-    return `viewing ${name}; ${active} is idle (ctrl+p to switch)`;
+    return `viewing ${name}; ${active} is idle (enter to switch)`;
   }
-  return `viewing ${name}; ${active} is ${running} (ctrl+p to switch when it's idle)`;
+  return `viewing ${name}; ${active} is ${running} (enter to switch when it's idle)`;
 }
 
 /** The title of the offer to make the session viewed the active one. */
@@ -547,6 +547,27 @@ export function offerActivation(
   const choices = running === null ? [ACTIVATE_CHOICE, JUST_LOOK_CHOICE] : [JUST_LOOK_CHOICE];
   const message = wordActivation(viewed, open, running);
   return { session, title: ACTIVATION_TITLE, message, choices };
+}
+
+/**
+ * The offer made again to make the session `session` the active one once the session `open`,
+ * which held it back by running, turns idle, as `orbit.tui.view.sessions.idle_now_message` says.
+ */
+export function offerIdleNow(session: string, open: string): ActivationOffer {
+  const choices = [ACTIVATE_CHOICE, JUST_LOOK_CHOICE];
+  return { session, title: ACTIVATION_TITLE, message: `${open} is idle now.`, choices };
+}
+
+/**
+ * The name of the active session among `sessions`, if it's idle and isn't the session `held`;
+ * none otherwise, as `orbit.tui.view.sessions.session_turned_idle` finds it.
+ */
+export function findTurnedIdle(sessions: readonly SessionSummary[], held: string): string | null {
+  const active = activeSession(sessions);
+  if (active === null || active.id === held || active.state !== "idle") {
+    return null;
+  }
+  return active.name;
 }
 
 /** What the active session among `sessions` is doing, in words; none while it's idle or none is. */

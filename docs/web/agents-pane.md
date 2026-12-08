@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's agents pane
-description: The pane in the web app's sidebar listing the agents running now, what each is doing and has cost, kept current by the Snapshot and the agent events, reached with h/j/k/l, and cancelling an agent's work with c or its row's cancel button.
+description: The pane in the web app's sidebar listing the agents running now, what each is doing and has cost, kept current by the Snapshot and the agent events, whether review is paused at its foot, reached with h/j/k/l, and cancelling an agent's work with c or its row's cancel button.
 covers:
   - web/src/view/agents.ts
   - web/src/state/agents.ts
@@ -25,8 +25,8 @@ what each has spent; then `AgentStarted` adds a row, `AgentExited` removes it, `
 sessions leave it as it is. The rows are `web/src/view/agents.ts`, ported from
 `orbit.tui.view.agents`; the pane as the user has it `web/src/state/agents.ts`.
 
-Whether review is paused shows in the review panel beneath it (see
-[The web app's panels](panels.md)), not as the pane's subtitle as in the TUI.
+Whether review is paused shows at the pane's foot, as the TUI's subtitle does (see
+[Review status](panels.md#review-status)).
 
 ## Moving and cancelling
 

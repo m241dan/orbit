@@ -512,7 +512,7 @@ test("viewing a session read-only, the line by the prompt says the active one wa
   receive(socket, served, null);
 
   expect(document.querySelector(".viewing-line")?.textContent).toBe(
-    "viewing today; main is waiting for a coder: 2nd in line (ctrl+p to switch when it's idle)",
+    "viewing today; main is waiting for a coder: 2nd in line (enter to switch when it's idle)",
   );
 });
 

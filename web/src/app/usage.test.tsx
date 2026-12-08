@@ -3,8 +3,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { NOT_FETCHED_NOTE } from "../view/limits";
-import { NO_SPENDING, SPENDING_TITLE } from "../view/spend";
+import { NO_SPENDING, OPEN_SPENDING_LABEL, SPENDING_TITLE } from "../view/spend";
 import { App } from "./App";
 import { startLink } from "./connect";
 
@@ -53,12 +52,17 @@ function usagePanel(): HTMLElement {
   return screen.getByRole("region", { name: "Usage" });
 }
 
-/** The headers and status lines the usage panel shows of `runtime`. */
-function runtimeLines(runtime: string): string[] {
-  const shown = within(usagePanel()).getByRole("region", { name: runtime });
-  return [...shown.querySelectorAll(".usage-header, .usage-status")].map(
+/** The headers and status lines the usage panel shows. */
+function listUsageLines(): string[] {
+  return [...usagePanel().querySelectorAll(".usage-header, .usage-status")].map(
     (line) => line.textContent ?? "",
   );
+}
+
+/** The toolbar's button opening the breakdown by role, if it shows. */
+function findSpendingButton(): HTMLElement | null {
+  const toolbar = screen.getByRole("toolbar", { name: "Actions" });
+  return within(toolbar).queryByRole("button", { name: OPEN_SPENDING_LABEL });
 }
 
 /** Show the tab labelled `label`. */
@@ -90,25 +94,31 @@ const SPENT = {
   caused_spent: { planner: { experimenter: { cost_usd: 1.1 } } },
 };
 
-test("before usage is fetched, the usage panel says so", () => {
+test("before any usage is reported, there's no usage panel, as the TUI's stays hidden", () => {
   viewing();
 
-  expect(within(usagePanel()).getByText(NOT_FETCHED_NOTE)).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Usage" })).toBeNull();
 });
 
-test("a UsageChanged shows the Session and Week limits under their runtime", () => {
+test("a UsageChanged shows the Session and Week limits, its runtime unnamed", () => {
   const { socket } = viewing();
 
   receive(socket, LIMITS, null);
 
-  expect(runtimeLines("claude")).toEqual([
-    "Session  50%  resets 3:40pm",
-    "Week  80%  resets Mon 9:00am",
-  ]);
+  expect(within(usagePanel()).queryByText("claude")).toBeNull();
+  expect(listUsageLines()).toEqual(["Session  50%  resets 3:40pm", "Week  80%  resets Mon 9:00am"]);
   const bars = [...usagePanel().querySelectorAll<HTMLElement>(".usage-bar")];
   expect(bars.map((bar) => bar.className)).toEqual(["usage-bar green", "usage-bar yellow"]);
   expect(bars.map((bar) => bar.querySelector("span")?.style.width)).toEqual(["50%", "80%"]);
-  expect(within(usagePanel()).queryByText(NOT_FETCHED_NOTE)).toBeNull();
+});
+
+test("a later UsageChanged replaces the limits shown, whatever runtime reported it", () => {
+  const { socket } = viewing();
+  receive(socket, LIMITS, null);
+
+  receive(socket, { type: "usage_changed", runtime: "kiro", limits: [] }, null);
+
+  expect(listUsageLines()).toEqual(["no usage limits reported"]);
 });
 
 test("stale limits are dimmed and say why", () => {
@@ -116,7 +126,7 @@ test("stale limits are dimmed and say why", () => {
 
   receive(socket, { ...LIMITS, status: "unavailable", detail: "offline" }, null);
 
-  expect(runtimeLines("claude").at(-1)).toBe("usage unavailable: offline");
+  expect(listUsageLines().at(-1)).toBe("usage unavailable: offline");
   const bars = [...usagePanel().querySelectorAll(".usage-bar")];
   expect(bars.map((bar) => bar.className)).toEqual(["usage-bar stale", "usage-bar stale"]);
 });
@@ -127,19 +137,7 @@ test("the reset times read again each minute, as the day changes", () => {
 
   act(() => clock.advance(24 * 60 * 60_000));
 
-  expect(runtimeLines("claude")[0]).toBe("Session  50%  resets Fri 3:40pm");
-});
-
-test("a runtime whose usage isn't known shows as unknown", () => {
-  const kiro = { name: "kiro-coder", runtime: "kiro", usage_known: false };
-  const { socket } = viewing();
-  const session = { id: "s1", name: "today", active: true };
-  const agents = [...WORKSPACE_ROLES, kiro];
-  const workspaces = [{ id: "w1", label: "mine", sessions: [session], agents }];
-
-  receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null);
-
-  expect(runtimeLines("kiro")).toEqual(["usage unknown"]);
+  expect(listUsageLines()[0]).toBe("Session  50%  resets Fri 3:40pm");
 });
 
 test("the corner shows the session's total on All, and a role's spend on its tab", () => {
@@ -180,10 +178,12 @@ test("u on the All tab does nothing", () => {
   expect(screen.queryByRole("dialog", { name: SPENDING_TITLE })).toBeNull();
 });
 
-test("the usage panel's button opens the breakdown, and its close button closes it", () => {
+test("the toolbar's button shows only where u works, opens the breakdown, and Close closes it", () => {
   viewing();
+  expect(findSpendingButton()).toBeNull();
+  showTab("planner");
 
-  fireEvent.click(within(usagePanel()).getByRole("button", { name: "By role" }));
+  fireEvent.click(findSpendingButton() as HTMLElement);
 
   const dialog = screen.getByRole("dialog", { name: SPENDING_TITLE });
   expect(within(dialog).getByText(NO_SPENDING)).toBeTruthy();

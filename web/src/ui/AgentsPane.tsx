@@ -13,17 +13,20 @@ export interface AgentsActions {
 
 /**
  * The agents pane: a row for each of `rows`, its line and a button cancelling its agent's work,
- * or the row saying none run; the row `highlighted` marked while it's `active`, outlined while
+ * or the row saying none run, then `subtitle`, whether review is paused, if any, where the TUI's
+ * pane has its border's subtitle; the row `highlighted` marked while it's `active`, outlined while
  * it's `selected`, more so while it's `active`. What the user does goes to `actions`.
  */
 export const AgentsPane = memo(function AgentsPane({
   rows,
+  subtitle,
   highlighted,
   selected,
   active,
   actions,
 }: {
   readonly rows: readonly AgentRow[];
+  readonly subtitle: string;
   readonly highlighted: string | null;
   readonly selected: boolean;
   readonly active: boolean;
@@ -56,6 +59,7 @@ export const AgentsPane = memo(function AgentsPane({
           />
         ))}
       </ul>
+      {subtitle === "" ? null : <p className="pane-subtitle">{subtitle}</p>}
     </section>
   );
 });

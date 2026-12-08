@@ -1,25 +1,15 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Clock } from "../link/clock";
-import type { AgentEntry } from "../protocol";
-import {
-  type LimitRow,
-  listRuntimeUsage,
-  NOT_FETCHED_NOTE,
-  type RuntimeUsage,
-  USAGE_TITLE,
-  type UsageReports,
-} from "../view/limits";
+import type { UsageChanged } from "../protocol";
+import { type LimitRow, readUsage, USAGE_TITLE } from "../view/limits";
 import {
   listStepLines,
-  MERGE_HOLDS_TITLE,
   NO_STEPS_NOTE,
   outputTail,
-  REVIEW_TITLE,
   type StepLine,
   VERIFICATION_TITLE,
   type Verification,
 } from "../view/panels";
-import { OPEN_SPENDING_LABEL } from "../view/spend";
 import { Spinner } from "./Spinner";
 
 /** How often a running step's clock moves on. */
@@ -79,49 +69,30 @@ function useTicking(clock: Clock, running: boolean, periodMs: number): void {
 }
 
 /**
- * The usage panel: each runtime's limits in `reports`, under its name, each limit's header over a
- * bar coloured by how much is used and dimmed while stale, then the line on its status; then the
- * runtimes of `agents` whose usage isn't known, as unknown; while there's none of that, that
- * usage hasn't been fetched yet. Reset times read by `clock`, each minute while there are
- * reports. Its button opens the breakdown by role, as `onSpending` hears.
+ * The usage panel: the limits of `report`, the latest usage reported, each limit's header over a
+ * bar coloured by how much is used and dimmed while stale, then the line on its status; nothing
+ * before any usage is reported, as the TUI's panel stays hidden till then. Reset times read by
+ * `clock`, each minute while it shows.
  */
 export function UsagePanel({
-  reports,
-  agents,
+  report,
   clock,
-  onSpending,
 }: {
-  readonly reports: UsageReports;
-  readonly agents: readonly AgentEntry[];
+  readonly report: UsageChanged | null;
   readonly clock: Clock;
-  readonly onSpending: () => void;
 }) {
-  useTicking(clock, Object.keys(reports).length > 0, USAGE_TICK_MS);
-  const usage = listRuntimeUsage(reports, agents, clock.now());
+  useTicking(clock, report !== null, USAGE_TICK_MS);
+  if (report === null) {
+    return null;
+  }
+  const { rows, status } = readUsage(report, clock.now());
   return (
     <Panel title={USAGE_TITLE} className="usage">
-      {usage.length === 0 ? <p className="panel-note">{NOT_FETCHED_NOTE}</p> : null}
-      {usage.map((each) => (
-        <RuntimeLimits key={each.runtime} usage={each} />
-      ))}
-      <button type="button" className="tool" onClick={onSpending}>
-        {OPEN_SPENDING_LABEL}
-      </button>
-    </Panel>
-  );
-}
-
-/** A runtime's `usage`: its name, its limits' rows, and its status line, if any. */
-function RuntimeLimits({ usage }: { readonly usage: RuntimeUsage }) {
-  const { runtime, rows, status } = usage;
-  return (
-    <section className="runtime-usage" aria-label={runtime}>
-      <p className="panel-heading">{runtime}</p>
       {rows.map((row) => (
         <Limit key={row.header} row={row} />
       ))}
       {status === "" ? null : <p className="panel-note usage-status">{status}</p>}
-    </section>
+    </Panel>
   );
 }
 
@@ -153,37 +124,6 @@ function StepLines({ lines }: { readonly lines: readonly StepLine[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** The review panel, saying `line`, whether review is paused; nothing while there's no review. */
-export function ReviewPanel({ line }: { readonly line: string }) {
-  if (line === "") {
-    return null;
-  }
-  return (
-    <Panel title={REVIEW_TITLE} className="review">
-      <p className="panel-note">{line}</p>
-    </Panel>
-  );
-}
-
-/**
- * The merge holds panel: its `lines`, the holds on merges and the work waiting for them;
- * nothing while merges aren't held and no work waits.
- */
-export function MergeHoldsPanel({ lines }: { readonly lines: readonly string[] }) {
-  if (lines.length === 0) {
-    return null;
-  }
-  return (
-    <Panel title={MERGE_HOLDS_TITLE} className="merge-holds">
-      <ul className="panel-lines">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-    </Panel>
   );
 }
 

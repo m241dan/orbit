@@ -304,7 +304,7 @@ export class SessionPicking {
         dispatch({ kind: "attachSent", attach: command });
         const accepted = () => {
           if (spot.offers) {
-            dispatch({ kind: "activationAsked" });
+            dispatch({ kind: "pickViewed" });
           }
         };
         return desk.send(command, { why, supersedes: true, spot, accepted });

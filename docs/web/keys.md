@@ -185,7 +185,7 @@ while a settings picker is open, and while the reports are open.
 
 While the task editor is open, only its keys are bound; `tab`, the arrows and `enter` work
 through the browser's own focus and radio buttons, and the editor's own handler (see
-[The web app's task editor](task-editor.md#keys)). A double click on a task's row, or its `⋯`
+[The web app's task editor](task-editor.md#keys)). A click on a task's row on the active list, or its `⋯`
 menu, edits, accepts and removes it with the mouse (see [On the active list](task-list.md#on-the-active-list)).
 
 ## Moving between windows

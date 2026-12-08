@@ -668,9 +668,12 @@ button:focus {
   font-size: 1rem;
 }
 
-.task-subtitle {
-  margin-top: 0;
+/* A window's subtitle, where the TUI has its border's: at the foot, on the right. */
+.pane-subtitle {
+  flex: none;
+  margin: 0 0 0.25rem;
   color: var(--muted);
+  text-align: right;
 }
 
 .task-rows {
@@ -1087,11 +1090,6 @@ button:focus {
 
 .usage-bar.stale > span {
   background: var(--muted);
-}
-
-.usage .tool {
-  align-self: flex-start;
-  margin: 0.25rem 0 0;
 }
 
 /* What the tab shown spent, in the conversation's lower right corner, as the TUI's border subtitle. */

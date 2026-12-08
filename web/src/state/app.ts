@@ -19,6 +19,7 @@ import type {
   TaskState,
   TriggerEntry,
   Usage,
+  UsageChanged,
   WorkspaceCloning,
   WorkspaceEntry,
 } from "../protocol";
@@ -66,14 +67,15 @@ import {
   refusePaging,
   reopenPaging,
 } from "../view/history";
-import { followUsage, type UsageReports } from "../view/limits";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
 import {
   type ActivationOffer,
+  findTurnedIdle,
   findViewing,
   isReadOnly,
   keptHighlight,
   offerActivation,
+  offerIdleNow,
   type PickerRow,
   pausedWords,
   pickerRows,
@@ -279,6 +281,7 @@ import {
   holdTaskList,
   leaveTaskList,
   moveTaskHighlight,
+  NEW_TASK_ROW,
   NO_TASK_LIST,
   narrowTaskList,
   noteTaskList,
@@ -460,8 +463,8 @@ export interface AppState {
   readonly mergeHolds: readonly MergeHold[];
   /** Whether the session viewed's review is paused, and its open batches; none without a review. */
   readonly review: ReviewStatus | null;
-  /** The latest usage limits each runtime reported, by runtime. */
-  readonly usage: UsageReports;
+  /** The latest usage limits reported, whatever runtime reported them; none before any is. */
+  readonly usage: UsageChanged | null;
   /** What each role of the session viewed spent itself, as its Snapshot and state changes say. */
   readonly roleSpent: RoleSpent;
   /** What each role of the session viewed caused each consultant to spend. */
@@ -472,6 +475,11 @@ export interface AppState {
   readonly confirm: Confirm | null;
   /** The offer to make the session viewed read-only the active one, while it shows. */
   readonly activation: ActivationOffer | null;
+  /**
+   * The session a pick viewed read-only while the active session ran, offered again once that's
+   * idle; none otherwise.
+   */
+  readonly heldBack: string | null;
   /** The offer of the repository of the workspace the app is on, freed by the orbit owning it. */
   readonly takeover: Takeover;
   /**
@@ -645,8 +653,10 @@ export type AppEvent =
   | { readonly kind: "taskListEscaped" }
   /** The user moved the task list's highlight `by` rows. */
   | { readonly kind: "taskMoved"; readonly by: 1 | -1 }
-  /** The user clicked the row of the task `id`. */
+  /** The user clicked the menu of the row of the task `id`. */
   | { readonly kind: "taskClicked"; readonly id: string }
+  /** The user clicked the row of the task `id`, or the `+ new task` row for `NEW_TASK_ROW`. */
+  | { readonly kind: "taskPicked"; readonly id: string }
   /** The user scrolled the task list, which holds it. */
   | { readonly kind: "taskListHeld" }
   /** The user pressed `enter` on the agents pane. */
@@ -717,6 +727,8 @@ export type AppEvent =
   | { readonly kind: "refusalShown"; readonly message: string }
   /** The user asked to make the session viewed read-only the active one. */
   | { readonly kind: "activationAsked" }
+  /** The `Attach` of a pick that only views a session was accepted, which offers to switch. */
+  | { readonly kind: "pickViewed" }
   /** The user answered the offer to make the session viewed the active one. */
   | { readonly kind: "activationClosed" }
   /** The user answered the offer of the repository, sending the answer. */
@@ -795,12 +807,13 @@ export const INITIAL_STATE: AppState = {
   waitingToMerge: [],
   mergeHolds: [],
   review: null,
-  usage: {},
+  usage: null,
   roleSpent: {},
   causedSpent: {},
   spending: "closed",
   confirm: null,
   activation: null,
+  heldBack: null,
   takeover: NO_TAKEOVER,
   held: NOTHING_HELD,
   halt: NOT_HALTED,
@@ -869,8 +882,10 @@ const RECEIVERS: Receivers = {
     cloning: [],
   }),
   catalog: (state, { workspaces, triggers, batches = [] }) =>
-    pickAdded(
-      serveWorkspaces(keepBatches({ ...state, triggers }, batches), workspaces.map(toWorkspace)),
+    followHeldBack(
+      pickAdded(
+        serveWorkspaces(keepBatches({ ...state, triggers }, batches), workspaces.map(toWorkspace)),
+      ),
     ),
   batch_changed: (state, { batch }) => keepBatches(state, putBatch(state.batches, batch)),
   batch_deleted: (state, { name }) => keepBatches(state, dropBatch(state.batches, name)),
@@ -889,13 +904,14 @@ const RECEIVERS: Receivers = {
   directory_listing: (state, listing) =>
     changeExplorer(state, (explorer) => receiveListing(explorer, listing)),
   agents_changed: (state, { agents }) => ({ ...state, agents }),
-  session_state_changed: (state, changed) => ({
-    ...state,
-    workspaces: withStates(state.workspaces, changed),
-    ...followHolds(state, changed),
-    ...followSpent(state, changed),
-  }),
-  usage_changed: (state, report) => ({ ...state, usage: followUsage(state.usage, report) }),
+  session_state_changed: (state, changed) =>
+    followHeldBack({
+      ...state,
+      workspaces: withStates(state.workspaces, changed),
+      ...followHolds(state, changed),
+      ...followSpent(state, changed),
+    }),
+  usage_changed: (state, report) => ({ ...state, usage: report }),
   review_status: (state, review, envelope) =>
     isOurs(state, envelope) ? { ...state, review } : state,
   settings_changed: (state, changed, envelope) =>
@@ -1836,18 +1852,57 @@ function keepActivation(
 }
 
 /**
+ * The session held back, kept once `snapshot` comes while that's the session it shows read-only;
+ * none otherwise, as another view or the session live makes the offer moot.
+ */
+function keepHeldBack(heldBack: string | null, snapshot: Snapshot): string | null {
+  return heldBack === snapshot.session.id && snapshot.active !== true ? heldBack : null;
+}
+
+/**
  * The offer to make the session viewed in `state` the active one, saying what the active session
  * is doing; none while the session viewed isn't read-only or no session is active.
  */
 function findActivation(state: AppState): ActivationOffer | null {
-  const { workspace, session } = state.place;
-  const sessions = listSessions(state.workspaces, workspace ?? "");
+  const { session } = state.place;
+  const sessions = listPlaceSessions(state);
   const active = activeSession(sessions);
   if (session === null || active === null || !isReadOnly(sessions, session)) {
     return null;
   }
   const viewed = viewedName(state.place, state.workspaces);
   return offerActivation(session, viewed, active.name, runningWords(sessions));
+}
+
+/**
+ * `state` offering to make the session a pick viewed the active one, holding it back to offer
+ * again once the active session is idle, if that runs now, as the TUI's place does.
+ */
+function offerPicked(state: AppState): AppState {
+  const activation = findActivation(state);
+  const running = activation !== null && runningWords(listPlaceSessions(state)) !== null;
+  return { ...state, activation, heldBack: running ? activation.session : null };
+}
+
+/**
+ * `state` offering again to make the session held back the active one, once the active session
+ * that held it back turns idle, as `orbit.tui.view.place.Place.follow_state` does; the very same
+ * otherwise.
+ */
+function followHeldBack(state: AppState): AppState {
+  const { heldBack } = state;
+  if (heldBack === null) {
+    return state;
+  }
+  const open = findTurnedIdle(listPlaceSessions(state), heldBack);
+  return open === null
+    ? state
+    : { ...state, activation: offerIdleNow(heldBack, open), heldBack: null };
+}
+
+/** The sessions of the workspace the app is on in `state`; none while it's on none. */
+function listPlaceSessions(state: AppState): readonly SessionSummary[] {
+  return listSessions(state.workspaces, state.place.workspace ?? "");
 }
 
 /** Whether `envelope` is an event of the workspace the app is on in `state`. */
@@ -1912,6 +1967,7 @@ function viewing(
     settingsPicker: SETTINGS_CLOSED,
     workspaces,
     activation: keepActivation(state.activation, snapshot),
+    heldBack: keepHeldBack(state.heldBack, snapshot),
     takeover: followOffer(snapshot.ownership_offered === true),
   };
   if (!isAwaiting(state.place)) {
@@ -2177,6 +2233,17 @@ function clickTaskRow(state: AppState, id: string): AppState {
   return { ...selected, taskList: clickTask(selected.taskList, id) };
 }
 
+/**
+ * `state` once the row of the task `id`, or the `+ new task` row, is clicked: highlighted, and
+ * opening the editor on it if the list was active, as a click on the TUI's active list does;
+ * else the list selected, activated and held with that row highlighted.
+ */
+function pickTaskRow(state: AppState, id: string): AppState {
+  const active = state.selected === "tasks" && state.taskList.focus === "active";
+  const clicked = clickTaskRow(state, id);
+  return active ? openEditor(clicked, id === NEW_TASK_ROW ? null : id) : clicked;
+}
+
 /** `state` with the agents pane selected, active and on the agent `id`, as a click does. */
 function clickAgentRow(state: AppState, id: string): AppState {
   const selected = selectWindow(state, "agents");
@@ -2378,6 +2445,7 @@ const HANDLERS: Handlers = {
   taskMoved: (state, { by }) =>
     listTasks(state, (list, shown) => moveTaskHighlight(list, shown, by)),
   taskClicked: (state, { id }) => clickTaskRow(state, id),
+  taskPicked: (state, { id }) => pickTaskRow(state, id),
   taskListHeld: holdList,
   laneCycled: cycleLane,
   agentsEntered: (state) => ({ ...state, agentsPane: enterAgents(state.agentsPane) }),
@@ -2412,6 +2480,7 @@ const HANDLERS: Handlers = {
   confirmOpened: (state, { confirm }) => ({ ...state, confirm }),
   confirmClosed: (state) => ({ ...state, confirm: null }),
   activationAsked: (state) => ({ ...state, activation: findActivation(state) }),
+  pickViewed: offerPicked,
   activationClosed: (state) => ({ ...state, activation: null }),
   takeoverAnswered: (state) => ({ ...state, takeover: answerTakeover(state.takeover) }),
   takeoverRefused: (state) => ({ ...state, takeover: refuseTakeover(state.takeover) }),

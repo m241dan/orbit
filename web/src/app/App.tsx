@@ -55,6 +55,7 @@ import {
   findSpending,
   findViewingMark,
   INITIAL_STATE,
+  isConversationalShown,
   isSeatBusy,
   isViewedReadOnly,
   isWorkspaceReadOnly,
@@ -83,7 +84,7 @@ import { Frame } from "../ui/Frame";
 import { HaltModal } from "../ui/HaltModal";
 import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
-import { MergeHoldsPanel, ReviewPanel, UsagePanel, VerificationPanel } from "../ui/Panels";
+import { UsagePanel, VerificationPanel } from "../ui/Panels";
 import { Prompt } from "../ui/Prompt";
 import { ReportsList, ReportView } from "../ui/ReportsModal";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
@@ -98,6 +99,7 @@ import { TriggerMenu } from "../ui/TriggerMenu";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
+import { reviewLine } from "../view/agents";
 import { askHeld, listHeldChoices, nameHeld, tellHeld } from "../view/approvals";
 import {
   type BatchAction,
@@ -111,7 +113,6 @@ import { noticeConfirm, TAKE_OVER_NOTICE, TAKE_OVER_YES } from "../view/confirm"
 import { detailBody, detailTitle, type PaneFit } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
-import { listMergeHoldLines, reviewLine } from "../view/panels";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
   confirmDeleteReport,
@@ -133,6 +134,7 @@ import {
   sessionLabel,
   sessionsHint,
 } from "../view/sessions";
+import { OPEN_SPENDING_LABEL } from "../view/spend";
 import { findShownTab } from "../view/tabs";
 import { describeReason, subtitleTaskList, titleReason, titleTaskList } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
@@ -849,8 +851,8 @@ function Window({
 }
 
 /**
- * The sidebar on the right, holding the toolbar running, stopping, firing triggers and opening the
- * reports through `controllers`, the task list of the session viewed in `state`, then its panels, a running step timed by `clock`,
+ * The sidebar on the right, holding the toolbar running, stopping, firing triggers, opening the
+ * reports and, where `u` does, the breakdown of usage by role through `controllers`, the task list of the session viewed in `state`, then its panels, a running step timed by `clock`,
  * a click on the verification steps told to `dispatch`.
  */
 function Sidebar({
@@ -864,7 +866,7 @@ function Sidebar({
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
-  const { run, tasks, triggers, reports } = controllers;
+  const { run, tasks, triggers, reports, spending } = controllers;
   return (
     <aside className="sidebar" aria-label="Sidebar">
       <Toolbar
@@ -886,6 +888,11 @@ function Sidebar({
         >
           {REPORTS_TITLE}
         </button>
+        {isConversationalShown(state) ? (
+          <button type="button" className="tool" title="u" onClick={spending.open}>
+            {OPEN_SPENDING_LABEL}
+          </button>
+        ) : null}
       </Toolbar>
       <TaskListBox state={state} tasks={tasks} />
       <PanelsBox state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
@@ -895,9 +902,9 @@ function Sidebar({
 
 /**
  * The panels of the session viewed in `state`, in the TUI's order: its verification steps, a
- * running one timed by `clock`, outlined while selected and selected by a click told to `dispatch`, the usage limits, whose button opens the breakdown by role through
- * `controllers`, the agents running, moved through and cancelled through them, whether its review
- * is paused, and the holds on its merges with the work waiting for them.
+ * running one timed by `clock`, outlined while selected and selected by a click told to
+ * `dispatch`, the usage limits once reported, and the agents running, moved through and cancelled
+ * through `controllers`, subtitled with whether its review is paused.
  */
 function PanelsBox({
   state,
@@ -907,14 +914,9 @@ function PanelsBox({
 }: {
   readonly state: AppState;
   readonly clock: Clock;
-  readonly controllers: Pick<Controllers, "spending" | "agents">;
+  readonly controllers: Pick<Controllers, "agents">;
   readonly dispatch: Dispatch;
 }) {
-  const { mergeHolds, waitingToMerge } = state;
-  const holds = useMemo(
-    () => listMergeHoldLines(mergeHolds, waitingToMerge),
-    [mergeHolds, waitingToMerge],
-  );
   const selectSteps = useCallback(
     () => dispatch({ kind: "windowSelected", window: "steps" }),
     [dispatch],
@@ -927,20 +929,16 @@ function PanelsBox({
         selected={state.selected === "steps"}
         onSelect={selectSteps}
       />
-      <UsagePanel
-        reports={state.usage}
-        agents={listWorkspaceAgents(state)}
-        clock={clock}
-        onSpending={controllers.spending.open}
-      />
+      <UsagePanel report={state.usage} clock={clock} />
       <AgentsBox state={state} agents={controllers.agents} />
-      <ReviewPanel line={reviewLine(state.review)} />
-      <MergeHoldsPanel lines={holds} />
     </>
   );
 }
 
-/** The agents running in the session viewed in `state`, moved through and cancelled by `agents`. */
+/**
+ * The agents running in the session viewed in `state`, moved through and cancelled by `agents`,
+ * subtitled with whether its review is paused, as the TUI's pane is.
+ */
 function AgentsBox({
   state,
   agents,
@@ -957,6 +955,7 @@ function AgentsBox({
   return (
     <AgentsPane
       rows={rows}
+      subtitle={reviewLine(state.review)}
       highlighted={highlighted}
       selected={selected}
       active={selected && focus === "active"}
@@ -1000,6 +999,7 @@ function TaskListBox({
     () => ({
       onSelect: tasks.select,
       onRow: tasks.click,
+      onPick: tasks.pick,
       onHold: tasks.hold,
       onEdit: tasks.edit,
       onAccept: (id) => tasks.accept(latest.current, id),
@@ -1009,7 +1009,7 @@ function TaskListBox({
   );
   return (
     <TaskList
-      title={titleTaskList(taskList.following, taskList.lane)}
+      title={titleTaskList(taskList.following, taskList.lane, state.mergeHolds)}
       subtitle={subtitle}
       rows={rows}
       note={taskList.note}

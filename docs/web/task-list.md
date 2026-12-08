@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, its rows by task id with fix tasks indented, the details line, the + new task row, the session's spend in its subtitle, following the running task, holding and letting go, accepting, removing and editing tasks by key, double click or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, its rows by task id with fix tasks indented, the details line, the + new task row, the session's spend at its foot, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/state/taskList.ts
@@ -43,7 +43,8 @@ The list ends with a dim, italic `+ new task` row, as the TUI's does, which no t
 
 ## What the session has spent
 
-Under the list's title, a dim subtitle says what the open session has spent, everything its
+At the list's foot, on the right, where the TUI's border subtitle is, a dim subtitle says what
+the open session has spent, everything its
 agents have spent, the planner's turns and tasks since removed included, as the TUI's does. The
 total starts from the usage the session saved, which its `Snapshot`'s session carries, and adds
 each `TurnFinished` of the session that comes live with a usage (`spent` in
@@ -55,6 +56,11 @@ another session starts afresh from what that one saved. It's worded (`subtitleTa
 credits` for credits alone with no tokens, or `session: 1.5k tok · $0.30 · 0.62 credits` for both.
 A session that has spent nothing shows no subtitle. It's the same whatever lane the list is
 narrowed to.
+
+While sets or blocking findings hold merges, the list's title names them first, as the TUI's does
+(see [Merge holds](../verification/merge-holds.md)): `Task list · merges held: stress failed`,
+several sets joined with commas, then `blocking finding` or `blocking findings`, before `held`
+and the lane (`titleTaskList` and `wordMergesHeld` in `web/src/view/tasks.ts`).
 
 The rows follow the session's `Snapshot`, then `TasksChanged` and `TaskChanged` (see
 [Tasks](../protocol/tasks.md)); a `TaskChanged` redraws its task's row alone. The waits come from
@@ -74,8 +80,10 @@ the list still held, its title reading `Task list · held`. A held list doesn't 
 however the tasks change: while it's active, it scrolls only to bring the highlight into view as
 the highlight moves, so a list scrolled away from its highlight stays where it is. `esc` again, with nothing active, lets go: the list follows again,
 scrolling to the active task at once. Scrolling the list with the mouse wheel holds it too, and
-clicking a row selects the list, activates and holds it, and highlights that row; a double click
-then edits its task, or adds one on the `+ new task` row. The highlight moves onto the
+clicking a row of a list that isn't active selects the list, activates and holds it, and
+highlights that row. A click on a row of the active list highlights it and edits its task, or adds
+one on the `+ new task` row, as a click on the TUI's active list does, so a double click edits
+too; a click on a row's `⋯` menu only highlights the row (`pickTaskRow` in `web/src/state/app.ts`). The highlight moves onto the
 `+ new task` row after the last task, and starts there on a list with no tasks. A new `Snapshot`
 follows again, with all the lanes shown (`web/src/state/taskList.ts`).
 
@@ -99,10 +107,10 @@ follows again, with all the lanes shown (`web/src/state/taskList.ts`).
 - `x` removes the highlighted task, sending `RemoveTask`; the TUI asks no confirmation, and
   neither does the web app.
 
-A refusal of `AcceptTask` or `RemoveTask`, or of an `AddTask` or `EditTask` whose
-[editor](task-editor.md) has closed, shows its reason under the list, where the TUI shows it
-as a notification, until the next of these keys. The list changes when the control plane sends
-the new tasks (see [Tasks](../protocol/tasks.md)).
+A refusal of `AcceptTask` or `RemoveTask` shows in the conversation as an error, as the TUI shows
+a refusal nothing awaits. A refusal of an `AddTask` or `EditTask` whose [editor](task-editor.md)
+has closed shows its reason under the list, until the next of these keys. The list changes when
+the control plane sends the new tasks (see [Tasks](../protocol/tasks.md)).
 
 ## Hiding the sidebar
 
@@ -113,8 +121,7 @@ selected selects the conversation.
 
 ## Where it differs from the TUI
 
-- The session's total shows under the title rather than in the list's border.
-- `a`, `x` and `enter` act on the highlighted task as the TUI's do, but a refusal of `AcceptTask`
-  or `RemoveTask` shows under the list rather than as a notification.
-- A click only highlights a row, and a double click edits its task, where a click on the TUI's
-  active list edits it; each row's `⋯` menu is the web app's own, for the mouse.
+- Each row's `⋯` menu, whose `Accept`, `Remove` and `Edit` do what `a`, `x` and `enter` do on it:
+  a mouse affordance beside the TUI's keys.
+- A click on a row of a list that isn't active activates and holds it, as `enter` does, on that
+  row, where the TUI's inactive list ignores clicks: a mouse affordance beside the TUI's key.

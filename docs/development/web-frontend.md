@@ -229,11 +229,13 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
   and move among the sidebar's windows and back to the prompt with `h`/`j`/`k`/`l`;
 - `tasks`: move through the task list, read why a task failed, and hide the sidebar with
   `ctrl+b`, which the browser is kept from acting on, and narrow the list by lane with `L`;
-- `editing`: add a task with the keyboard, edit it by double-click, accept and remove it;
+- `editing`: add a task with the keyboard, edit it by a click on the active list, accept it and
+  see its refusal in the conversation, and remove it;
 - `agents`: reach the agents pane and cancel an agent's work;
-- `panels`: follow the verification steps, scroll a long failing output, and show a merge hold
-  until it lifts;
-- `usage`: read the usage and its breakdown by role, and see the run pause;
+- `panels`: follow the verification steps, scroll a long failing output, show a merge hold in
+  the task list's title until it lifts, and the review line under the agents pane;
+- `usage`: read the usage, the session's total at the task list's foot, and the breakdown by role
+  by `u` and the toolbar's button, and see the run pause;
 - `running`: run, stop the run and the turn, reset the planner after cancelling once, and
   release a merge hold, without the browser acting on the keys;
 - `triggers`: fire triggers by key and from the Triggers menu;
@@ -245,7 +247,8 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 - `reports`: list, show, copy and delete reports;
 - `storage`: retry a storage halt, be refused, close it and see it lift;
 - `read-only`: view a session read-only, make it the active one from the prompt, then take over
-  the freed repository;
+  the freed repository; and see a pick held back while the active session ran offered again
+  once it's idle;
 - `adding`: browse into a directory, show its hidden ones, go up and back, add it, and add a URL
   whose clone becomes its workspace;
 - `removing`: remove a workspace keeping its sessions, and see a purge refused;

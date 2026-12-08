@@ -772,6 +772,89 @@ test("once a pick viewing a session read-only is accepted, it offers to make it 
   expect(screen.getByRole("alertdialog").textContent).toContain("Not the active session");
 });
 
+test("a pick held back while the active session ran is offered again once it's idle", () => {
+  const { sockets } = picking(sessionsCatalog(2, { state: "running" }));
+  press({ key: "ArrowDown" });
+  press({ key: "Enter" });
+  makeSnapshot(sockets, "s2", "old", "w1");
+  const attach = readLast(sockets, "attach");
+  happen(() =>
+    sockets.last.receive(event(6, { type: "command_accepted", command_id: attach?.command_id })),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Just look" }));
+  const idle = { type: "session_state_changed", session: "s1", active: true, viewers: 0 };
+  happen(() => sockets.last.receive(event(7, { ...idle, state: "running" })));
+  const again = { type: "snapshot", session: { id: "s2", name: "old" } };
+  happen(() => sockets.last.receive(event(8, again, "w1")));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  happen(() => sockets.last.receive(event(9, { ...idle, state: "idle" })));
+
+  const offer = screen.getByRole("alertdialog");
+  expect(offer.textContent).toContain("main is idle now.");
+  fireEvent.click(within(offer).getByRole("button", { name: "Make this the active session" }));
+  expect(listSent(sockets, "activate_session")).toEqual([
+    { type: "activate_session", session: "s2" },
+  ]);
+  happen(() => sockets.last.receive(event(10, { ...idle, state: "running" })));
+  happen(() => sockets.last.receive(event(11, { ...idle, state: "idle" })));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("a Snapshot showing the pick held back live drops it", () => {
+  const { sockets } = picking(sessionsCatalog(2, { state: "running" }));
+  press({ key: "ArrowDown" });
+  press({ key: "Enter" });
+  makeSnapshot(sockets, "s2", "old", "w1");
+  const attach = readLast(sockets, "attach");
+  happen(() =>
+    sockets.last.receive(event(6, { type: "command_accepted", command_id: attach?.command_id })),
+  );
+  const live = { type: "snapshot", session: { id: "s2", name: "old" }, active: true };
+  happen(() => sockets.last.receive(event(7, live, "w1")));
+
+  happen(() => sockets.last.receive(sessionsCatalog(8)));
+
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("a pick viewed while the active session is idle isn't offered again", () => {
+  const { sockets } = picking(sessionsCatalog(2, { state: "running" }));
+  press({ key: "ArrowDown" });
+  press({ key: "Enter" });
+  makeSnapshot(sockets, "s2", "old", "w1");
+  happen(() => sockets.last.receive(sessionsCatalog(6)));
+  const attach = readLast(sockets, "attach");
+  happen(() =>
+    sockets.last.receive(event(7, { type: "command_accepted", command_id: attach?.command_id })),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Just look" }));
+  const changed = { type: "session_state_changed", session: "s1", active: true, viewers: 0 };
+
+  happen(() => sockets.last.receive(event(8, { ...changed, state: "running" })));
+  happen(() => sockets.last.receive(event(9, { ...changed, state: "idle" })));
+
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("a Snapshot of another session drops the pick held back", () => {
+  const { sockets } = picking(sessionsCatalog(2, { state: "running" }));
+  press({ key: "ArrowDown" });
+  press({ key: "Enter" });
+  makeSnapshot(sockets, "s2", "old", "w1");
+  const attach = readLast(sockets, "attach");
+  happen(() =>
+    sockets.last.receive(event(6, { type: "command_accepted", command_id: attach?.command_id })),
+  );
+  const older = { type: "snapshot", session: { id: "s3", name: "older" } };
+  happen(() => sockets.last.receive(event(7, older, "w1")));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  happen(() => sockets.last.receive(sessionsCatalog(8)));
+
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
 test("once resuming the active session is accepted, nothing is offered", () => {
   const { sockets } = picking(sessionsCatalog(2));
   press({ key: "Enter" });

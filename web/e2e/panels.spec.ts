@@ -1,4 +1,7 @@
-/** The sidebar's panels following a task's verification, a set's failed run and a merge hold. */
+/**
+ * The sidebar following a task's verification, a set's failed run, a merge hold in the task
+ * list's title, and the review line under the agents.
+ */
 
 import { expect, type Page, test } from "@playwright/test";
 import type { StepState } from "../src/protocol";
@@ -75,11 +78,11 @@ test("a long failing output scrolls within its panel", { tag: ["@key:enter"] }, 
   expect(scrolled).toBeGreaterThan(0);
 });
 
-test("a merge hold shows the holding set and the waiting work, and clears when it lifts", {
+test("a merge hold names the holding set in the task list's title and the waiting task's row", {
   tag: ["@key:enter"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
-  const holds = panel(page, "Merge holds");
+  const list = page.getByRole("region", { name: /^Task list/ });
   const state = {
     type: "session_state_changed",
     session: "s1",
@@ -87,17 +90,29 @@ test("a merge hold shows the holding set and the waiting work, and clears when i
     state: "idle",
     viewers: 1,
   } as const;
-  await expect(holds).toBeHidden();
+  plane.push({ type: "tasks_changed", tasks: [{ id: "7", task: { prompt: "Add login" } }] });
+  await expect(list.getByRole("heading")).toHaveText("Task list");
 
   plane.push({
     ...state,
     merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
     waiting_to_merge: ["7"],
   });
-  await expect(holds.getByRole("listitem")).toHaveText([
-    "stress failed on 1a2b3c4: Stress tests failed",
-    "waiting to merge: task 7",
-  ]);
+  await expect(list.getByRole("heading")).toHaveText("Task list · merges held: stress failed");
+  await expect(list.getByRole("listitem").first()).toContainText("waiting to merge");
+  await expect(panel(page, "Merge holds")).toHaveCount(0);
   plane.push(state);
-  await expect(holds).toBeHidden();
+  await expect(list.getByRole("heading")).toHaveText("Task list");
+});
+
+test("whether review is paused shows under the agents pane, as the TUI's subtitle", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  const agents = panel(page, "Agents");
+
+  plane.push({ type: "review_status", paused: false, open_batches: 2 });
+  await expect(agents.locator(".pane-subtitle")).toHaveText("review: active · 2 open");
+  plane.push({ type: "review_status", paused: true, open_batches: 0 });
+  await expect(agents.locator(".pane-subtitle")).toHaveText("review: paused");
 });

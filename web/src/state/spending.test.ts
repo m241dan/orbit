@@ -44,11 +44,13 @@ function showing(state: AppState, key: string | null): AppState {
   return reduce(state, { kind: "tabShown", key });
 }
 
-test("each runtime's latest usage is kept, whichever session sent it", () => {
+test("the latest usage reported is kept, whichever runtime and session sent it", () => {
   const usage = { type: "usage_changed", limits: [{ label: "Week", percent: 5 }] };
-  const shown = after(viewing(), received(usage, null), received({ ...usage, runtime: "kiro" }));
+  const kiro = { ...usage, runtime: "kiro" };
+  const shown = after(viewing(), received(usage, null), received(kiro));
 
-  expect(Object.keys(shown.usage)).toEqual(["claude", "kiro"]);
+  expect(viewing().usage).toBeNull();
+  expect(shown.usage).toEqual(kiro);
 });
 
 test("the snapshot gives the spend by role, and none when it says none", () => {

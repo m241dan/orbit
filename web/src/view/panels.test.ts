@@ -1,14 +1,12 @@
-/** The sidebar panels' rules: the verification steps, the review line and the merge holds. */
+/** The verification panel's rules: the steps, a running one's time and a failed set's output. */
 
 import type { StepState } from "../protocol";
 import {
   followVerification,
-  listMergeHoldLines,
   listStepLines,
   NO_VERIFICATION,
   OUTPUT_TAIL_LINES,
   outputTail,
-  reviewLine,
   type StepStatus,
   type Verification,
 } from "./panels";
@@ -94,37 +92,4 @@ test("a failed set's output shows its last lines", () => {
     Array.from({ length: OUTPUT_TAIL_LINES }, (_, index) => `line ${index + 3}`),
   );
   expect(outputTail("")).toEqual([]);
-});
-
-test.each<[string, Parameters<typeof reviewLine>[0], string]>([
-  ["no review", null, ""],
-  ["active review", { type: "review_status", paused: false, open_batches: 0 }, "review: active"],
-  [
-    "active review with open batches",
-    { type: "review_status", paused: false, open_batches: 2 },
-    "review: active · 2 open",
-  ],
-  ["paused review", { type: "review_status", paused: true, open_batches: 1 }, "review: paused"],
-])("the review line says so for %s", (_, status, line) => {
-  expect(reviewLine(status)).toBe(line);
-});
-
-test("the merge holds name each set and finding, then the work waiting", () => {
-  const holds = [
-    { set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" },
-    {
-      set: "bugs-reviewer",
-      commit: "9f8e7d6c",
-      reason: "blocking finding",
-      finding: "Fix the race",
-    },
-  ];
-
-  expect(listMergeHoldLines(holds, ["3", "5"])).toEqual([
-    "stress failed on 1a2b3c4: Stress tests failed",
-    "bugs-reviewer's blocking finding on 9f8e7d6: Fix the race",
-    "waiting to merge: tasks 3 and 5",
-  ]);
-  expect(listMergeHoldLines([], ["7"])).toEqual(["waiting to merge: task 7"]);
-  expect(listMergeHoldLines([], [])).toEqual([]);
 });

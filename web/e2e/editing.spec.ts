@@ -10,7 +10,7 @@ const TASKS: TaskState[] = [
   { id: "12", status: "draft", task: { prompt: "Tidy the docs" } },
 ];
 
-test("a task added with the keyboard alone appears once sent, edits by double-click, a accepts and x removes", {
+test("a task added with the keyboard alone appears once sent, edits by a click, a accepts and x removes", {
   tag: ["@key:enter", "@key:l", "@key:j", "@key:tab", "@key:down", "@key:k", "@key:a", "@key:x"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
@@ -61,7 +61,7 @@ test("a task added with the keyboard alone appears once sent, edits by double-cl
   const row = list.getByRole("listitem").filter({ hasText: "Audit the parser" });
   await expect(row).toContainText("13. ⏳ Audit the parser");
 
-  await row.getByText("Audit the parser").dblclick();
+  await row.getByText("Audit the parser").click();
   const editing = page.getByRole("dialog", { name: "Edit task" });
   await expect(editing.getByLabel("Title")).toHaveValue("Audit the parser");
   await page.keyboard.press("End");
@@ -76,7 +76,12 @@ test("a task added with the keyboard alone appears once sent, edits by double-cl
 
   await page.keyboard.press("k");
   await page.keyboard.press("a");
-  expect((await plane.next("accept_task")).payload).toEqual({ type: "accept_task", task_id: "12" });
+  const accepted = await plane.next("accept_task");
+  expect(accepted.payload).toEqual({ type: "accept_task", task_id: "12" });
+  plane.refuse(accepted.command_id, "Task '12' isn't a draft.");
+  const conversation = page.getByRole("region", { name: /^Conversation/ });
+  await expect(conversation.locator(".entry-error")).toHaveText("Task '12' isn't a draft.");
+  await expect(list.getByRole("status")).toHaveCount(0);
   await page.keyboard.press("k");
   await page.keyboard.press("x");
   expect((await plane.next("remove_task")).payload).toEqual({ type: "remove_task", task_id: "7" });

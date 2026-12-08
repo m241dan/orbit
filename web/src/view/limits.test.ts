@@ -1,15 +1,13 @@
-/** The usage panel's rules: each runtime's limits, their status, and runtimes of unknown usage. */
+/** The usage panel's rules: the latest report's limits and their status. */
 
-import type { AgentEntry, UsageChanged, UsageLimit } from "../protocol";
+import type { UsageChanged, UsageLimit } from "../protocol";
 import {
   describeReset,
-  followUsage,
   type LimitRow,
-  listRuntimeUsage,
   NO_LIMITS_NOTE,
   pickUsageColour,
-  type RuntimeUsage,
-  UNKNOWN_USAGE_NOTE,
+  readUsage,
+  type UsageShown,
 } from "./limits";
 
 /** Four hours behind UTC, as `orbit.tui`'s panel tests' zone is. */
@@ -18,10 +16,8 @@ const ZONE = "Etc/GMT+4";
 const NOW = Date.parse("2026-10-16T13:00:00Z");
 
 /** What the panel shows of a report with `limits` and `fields`, alone. */
-function shown(limits: UsageLimit[] = [], fields: Partial<UsageChanged> = {}): RuntimeUsage {
-  const report: UsageChanged = { type: "usage_changed", limits, ...fields };
-  const [usage] = listRuntimeUsage(followUsage({}, report), [], NOW, ZONE);
-  return usage as RuntimeUsage;
+function shown(limits: UsageLimit[] = [], fields: Partial<UsageChanged> = {}): UsageShown {
+  return readUsage({ type: "usage_changed", limits, ...fields }, NOW, ZONE);
 }
 
 /** The headers of the rows the panel shows of a report with `limits` and `fields`. */
@@ -40,12 +36,14 @@ test("a limit without a reset time leaves it out of the header", () => {
   expect(headers([{ label: "Week", percent: 7 }])).toEqual(["Week  7%"]);
 });
 
-test("the Session and Week limits show in order, under their runtime", () => {
-  const usage = shown([
-    { label: "Session", percent: 0 },
-    { label: "Week", percent: 0 },
-  ]);
-  expect(usage.runtime).toBe("claude");
+test("the Session and Week limits show in order, whatever runtime reported them", () => {
+  const usage = shown(
+    [
+      { label: "Session", percent: 0 },
+      { label: "Week", percent: 0 },
+    ],
+    { runtime: "kiro" },
+  );
   expect(usage.rows.map((row) => row.header)).toEqual(["Session  0%", "Week  0%"]);
   expect(usage.status).toBe("");
 });
@@ -81,42 +79,10 @@ test("rate-limited usage says when it's retried, if it's known", () => {
 
 test("a fetch with no limits says so", () => {
   expect(shown().status).toBe(NO_LIMITS_NOTE);
-});
-
-test("a runtime's later report replaces its earlier one, and each runtime keeps its own", () => {
-  const first = followUsage({}, { type: "usage_changed", limits: [{ label: "Week", percent: 1 }] });
-  const later = followUsage(first, {
-    type: "usage_changed",
-    runtime: "claude",
-    limits: [{ label: "Week", percent: 2 }],
+  expect(readUsage({ type: "usage_changed" }, NOW, ZONE)).toEqual({
+    rows: [],
+    status: NO_LIMITS_NOTE,
   });
-  const both = followUsage(later, { type: "usage_changed", runtime: "kiro" });
-  const usage = listRuntimeUsage(both, [], NOW, ZONE);
-  expect(usage.map((each) => each.runtime)).toEqual(["claude", "kiro"]);
-  expect(usage[0]?.rows.map((row) => row.header)).toEqual(["Week  2%"]);
-});
-
-test("a runtime whose usage isn't known shows as unknown, once, unless it reports some", () => {
-  const agents: AgentEntry[] = [
-    { name: "kiro-coder", runtime: "kiro", usage_known: false },
-    { name: "kiro-reviewer", runtime: "kiro", usage_known: false },
-    { name: "odd", usage_known: false },
-    { name: "planner", usage_known: true },
-  ] as AgentEntry[];
-  const usage = listRuntimeUsage({}, agents, NOW, ZONE);
-  expect(usage).toEqual<RuntimeUsage[]>([
-    { runtime: "kiro", rows: [], status: UNKNOWN_USAGE_NOTE },
-    { runtime: "claude", rows: [], status: UNKNOWN_USAGE_NOTE },
-  ]);
-  const reported = followUsage({}, { type: "usage_changed", runtime: "kiro" });
-  expect(listRuntimeUsage(reported, agents, NOW, ZONE).map((each) => each.status)).toEqual([
-    NO_LIMITS_NOTE,
-    UNKNOWN_USAGE_NOTE,
-  ]);
-});
-
-test("nothing shows before any usage is reported or known to be unknown", () => {
-  expect(listRuntimeUsage({}, [], NOW, ZONE)).toEqual([]);
 });
 
 test("a reset on the same day is the time", () => {

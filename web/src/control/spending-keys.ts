@@ -11,8 +11,8 @@ export interface SpendingDeps {
 }
 
 /**
- * The breakdown of usage by role, opened by `u` on a conversational role's tab or the usage
- * panel's button, scrolled through the scroller it's attached to, and closed by `esc`.
+ * The breakdown of usage by role, opened by `u` on a conversational role's tab or the toolbar's
+ * button, scrolled through the scroller it's attached to, and closed by `esc`.
  */
 export class SpendingControl {
   readonly #dispatch: (event: AppEvent) => void;
@@ -25,7 +25,7 @@ export class SpendingControl {
   /** Scroll the breakdown through `scroller` from now on; none for `null`, once it's gone. */
   readonly attach = this.#scroller.attach;
 
-  /** Open the breakdown, as the usage panel's button does. */
+  /** Open the breakdown, as the toolbar's `Usage by role` button does. */
   readonly open = (): void => {
     this.#dispatch({ kind: "spendingOpened" });
   };

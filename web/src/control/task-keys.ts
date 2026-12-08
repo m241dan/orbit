@@ -1,7 +1,7 @@
 /**
  * The task list, as the TUI's `TaskList`, `TaskBoard` and `ReasonScreen` work: the keys it binds
- * while it's selected, what clicking, double-clicking and scrolling it and its rows' menus do,
- * accepting and removing tasks, and the modal saying why a task ended.
+ * while it's selected, what clicking and scrolling it and its rows' menus do, accepting and
+ * removing tasks, and the modal saying why a task ended.
  */
 
 import type { Clipboard } from "../link/clipboard";
@@ -23,9 +23,10 @@ export interface TaskListDeps {
 }
 
 /**
- * The task list through `deps`: its keys, its rows clicked, double-clicked and their menus, its
- * scrolling, and the "why it ended" modal's keys, scrolling the modal through the scroller it's
- * attached to, and copying why the task ended. A refusal of what it sends shows under the list.
+ * The task list through `deps`: its keys, its rows clicked and their menus, its scrolling, and
+ * the "why it ended" modal's keys, scrolling the modal through the scroller it's attached to,
+ * and copying why the task ended. A refusal of what it sends shows in the conversation, as the
+ * TUI shows a refusal nothing awaits.
  */
 export class TaskListControl {
   readonly #dispatch: (event: AppEvent) => void;
@@ -47,9 +48,17 @@ export class TaskListControl {
     this.#dispatch({ kind: "windowSelected", window: "tasks" });
   };
 
-  /** Highlight the task `id`, holding the list, as a click on its row does. */
+  /** Highlight the task `id`, holding the list, as a click on its row's menu does. */
   readonly click = (id: string): void => {
     this.#dispatch({ kind: "taskClicked", id });
+  };
+
+  /**
+   * Edit the task `id`, or a new task on the `+ new task` row, if the list is active, as a click
+   * on the TUI's active list does; else activate the list on that row, as a click on it does.
+   */
+  readonly pick = (id: string): void => {
+    this.#dispatch({ kind: "taskPicked", id });
   };
 
   /** Hold the list where the user scrolled it. */
@@ -77,11 +86,13 @@ export class TaskListControl {
     }
   }
 
-  /** Send `command`, clearing the note under the list, which says why if it's refused. */
+  /**
+   * Send `command`, clearing the note under the list; awaiting nothing, a refusal shows in the
+   * conversation, as the TUI's does.
+   */
   #send(command: AcceptTask | RemoveTask): void {
-    const dispatch = this.#dispatch;
-    dispatch({ kind: "taskListNoted", note: null });
-    this.#desk.send(command, { why: (note) => dispatch({ kind: "taskListNoted", note }) });
+    this.#dispatch({ kind: "taskListNoted", note: null });
+    this.#desk.send(command);
   }
 
   /**

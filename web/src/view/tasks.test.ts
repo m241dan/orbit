@@ -1,6 +1,6 @@
 /** The task list's rules: rows, the details line, waits, lanes, following and the why modal. */
 
-import type { Activity, TaskState } from "../protocol";
+import type { Activity, MergeHold, TaskState } from "../protocol";
 import {
   buildTaskRow,
   buildTaskRows,
@@ -24,6 +24,7 @@ import {
   tagRole,
   titleReason,
   titleTaskList,
+  wordMergesHeld,
 } from "./tasks";
 
 /** Task `id` of `prompt`, as `extra` says beyond. */
@@ -298,6 +299,26 @@ test("the title says when the list is held and the lane it's narrowed to", () =>
   expect(titleTaskList("held", null)).toBe("Task list · held");
   expect(titleTaskList("following", "review")).toBe("Task list · review");
   expect(titleTaskList("held", "review")).toBe("Task list · held · review");
+});
+
+/** A hold on merges by the set or lens `set`, a blocking finding's when `finding` is given. */
+function hold(set: string, finding?: string): MergeHold {
+  return { set, commit: "1a2b3c4d5e", reason: "failed", ...(finding ? { finding } : {}) };
+}
+
+test("the title names the sets holding merges before held and the lane, as the TUI's does", () => {
+  expect(titleTaskList("held", "review", [hold("stress")])).toBe(
+    "Task list · merges held: stress failed · held · review",
+  );
+  expect(titleTaskList("following", null, [])).toBe("Task list");
+});
+
+test("merges held joins the sets with commas, then counts blocking findings", () => {
+  expect(wordMergesHeld([hold("stress"), hold("soak")])).toBe("merges held: stress, soak failed");
+  expect(wordMergesHeld([hold("stress"), hold("bugs-reviewer", "Fix it")])).toBe(
+    "merges held: stress failed, blocking finding",
+  );
+  expect(wordMergesHeld([hold("a", "x"), hold("b", "y")])).toBe("merges held: blocking findings");
 });
 
 test("the subtitle is empty for a session that has spent nothing", () => {

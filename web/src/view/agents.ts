@@ -1,9 +1,10 @@
 /**
- * The agents pane's rows, ported from `orbit.tui.view.agents`: the agents running now, what each
- * is doing and has cost, kept current by the Snapshot and the agent events.
+ * The agents pane's rows and subtitle, ported from `orbit.tui.view.agents`: the agents running
+ * now, what each is doing and has cost, kept current by the Snapshot and the agent events, and
+ * whether review is paused.
  */
 
-import type { EventEnvelope, RunningAgent, Usage } from "../protocol";
+import type { EventEnvelope, ReviewStatus, RunningAgent, Usage } from "../protocol";
 import { addUsage, costText } from "./usage";
 
 /** What the agents pane says while no agents run. */
@@ -124,4 +125,15 @@ function taskWords(taskId: string): string {
     return "base commit";
   }
   return taskId === PLAN_TASK ? "planning" : `task ${taskId}`;
+}
+
+/** Whether review is paused, for the agents pane's subtitle; empty when there's no review. */
+export function reviewLine(status: ReviewStatus | null): string {
+  if (status === null) {
+    return "";
+  }
+  if (status.paused) {
+    return "review: paused";
+  }
+  return `review: active${status.open_batches ? ` · ${status.open_batches} open` : ""}`;
 }

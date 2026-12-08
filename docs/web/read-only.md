@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Read-only views and orbits in the web app
-description: The web app's offer to make a session viewed read-only the active one, from enter on the prompt or a pick that only views, sending ActivateSession; and the takeover modal asking whether to take a freed repository, sending TakeOwnership, with its y/n/esc keys and buttons.
+description: The web app's offer to make a session viewed read-only the active one, from enter on the prompt or a pick that only views, offered again once the active session that held a pick back is idle, sending ActivateSession; and the takeover modal asking whether to take a freed repository, sending TakeOwnership, with its y/n/esc keys and buttons.
 covers:
   - web/src/state/takeover.ts
   - web/src/control/takeover-keys.ts
@@ -30,7 +30,14 @@ session`, with the TUI's wording (`offerActivation` in `web/src/view/sessions.ts
   `Just look`.
 
 A pick in the [session picker](pickers.md#picking) that only views a session asks the same, once
-its `Attach` is accepted. `Make this the active session`, a click or `enter`, sends
+its `Attach` is accepted. A pick held back so, while the active session runs, is offered again
+once that session turns idle, as the TUI's is: the modal says `<active> is idle now.` and offers
+`Make this the active session` and `Just look`, whether or not the first offer was closed. The
+next `SessionStateChanged` or `Catalog` listing the active session idle, and not the session
+picked, makes the offer, once; a `Snapshot` of another session, or of the one picked live, drops
+it (`offerPicked` and `followHeldBack` in `web/src/state/app.ts`, `offerIdleNow` and
+`findTurnedIdle` in `web/src/view/sessions.ts`, ported from `orbit.tui.view.place.Place`'s
+`follow_state`). `Make this the active session`, a click or `enter`, sends
 `ActivateSession(session)` (see [Activation](../protocol/activation.md)); a refusal, such as
 `Can't switch: tasks are running. Press ctrl+s to stop them.`, shows in the conversation, as the
 TUI shows it. `Just look`, or `esc`, closes the modal and sends nothing. The modal closes once a
@@ -60,8 +67,3 @@ is still open. `OwnershipTaken` clears `read-only` and settles the offer, and `O
 settles it, leaving the workspace read-only; either closes the modal, whichever frontend answered.
 Its keys come after the storage halt's and the approval modal's, and before a confirm's (see
 [The web app's keys](keys.md)).
-
-## Where it differs from the TUI
-
-- A pick held back while the active session runs isn't offered again once that session turns
-  idle (the TUI's `<active> is idle now.`); `enter` on the prompt asks afresh.

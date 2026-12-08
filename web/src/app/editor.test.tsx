@@ -146,11 +146,22 @@ function field(label: string): HTMLInputElement {
   return within(editor() as HTMLElement).getByLabelText(label) as HTMLInputElement;
 }
 
-/** Click the row of the task `id`, which selects the list, activates it and highlights the row. */
+/**
+ * Highlight the row of the task `id`, selecting and activating the list: a click on it, after
+ * `esc` leaves the list if it's active, as a click on the active list edits the row.
+ */
 function highlight(id: string): void {
+  if (taskList().classList.contains("active")) {
+    press("Escape");
+  }
   act(() => {
     fireEvent.click(id === "+" ? newTaskRow() : row(id));
   });
+}
+
+/** The conversation's error entries' texts. */
+function listErrorEntries(): string[] {
+  return [...document.querySelectorAll(".entry-error")].map((entry) => entry.textContent ?? "");
 }
 
 test("a on draft 12 sends AcceptTask for 12; a on a task that isn't a draft sends nothing", () => {
@@ -164,7 +175,7 @@ test("a on draft 12 sends AcceptTask for 12; a on a task that isn't a draft send
   ]);
 });
 
-test("x on task 7 sends RemoveTask for 7, with no confirm, and a refusal shows under the list", () => {
+test("x on task 7 sends RemoveTask for 7, with no confirm, and a refusal shows in the conversation", () => {
   const socket = viewing();
   highlight("7");
   press("x");
@@ -180,8 +191,7 @@ test("x on task 7 sends RemoveTask for 7, with no confirm, and a refusal shows u
     },
     null,
   );
-  expect(within(taskList()).getByRole("status").textContent).toBe("Task 7 is running.");
-  press("x");
+  expect(listErrorEntries()).toEqual(["Task 7 is running."]);
   expect(within(taskList()).queryByRole("status")).toBeNull();
 });
 
@@ -450,20 +460,22 @@ test("an enter an input method composes with doesn't save", () => {
   expect(listSent(socket, "add_task")).toEqual([]);
 });
 
-test("double-clicking a row edits it, and the + new task row a new task", () => {
+test("a click on a row of the active list edits it, and on the + new task row a new task", () => {
   viewing();
+  highlight("7");
+  expect(editor()).toBeNull();
   act(() => {
-    fireEvent.doubleClick(row("12"));
+    fireEvent.click(row("12"));
   });
   expect(screen.getByRole("dialog", { name: "Edit task" })).toBeTruthy();
   press("Escape");
   act(() => {
-    fireEvent.doubleClick(newTaskRow());
+    fireEvent.click(newTaskRow());
   });
   expect(screen.getByRole("dialog", { name: "New task" })).toBeTruthy();
   press("Escape");
   act(() => {
-    fireEvent.doubleClick(taskList().querySelector("h2") as HTMLElement);
+    fireEvent.click(taskList().querySelector("h2") as HTMLElement);
   });
   expect(editor()).toBeNull();
 });
@@ -488,10 +500,6 @@ test("each row's menu accepts, removes and edits its task, one menu open at a ti
     fireEvent.click(menu("12"));
   });
   expect(within(taskList()).queryByRole("menu", { name: "Task 7" })).toBeNull();
-  act(() => {
-    fireEvent.doubleClick(within(taskList()).getByRole("menuitem", { name: "Accept" }));
-  });
-  expect(editor()).toBeNull();
   act(() => {
     fireEvent.click(within(taskList()).getByRole("menuitem", { name: "Accept" }));
   });

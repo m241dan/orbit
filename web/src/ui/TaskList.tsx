@@ -12,11 +12,16 @@ export const EDIT_LABEL = "Edit";
 export interface TaskListActions {
   /** The window clicked, which selects it. */
   readonly onSelect: () => void;
-  /** A row clicked, by its task's id, which highlights it. */
+  /** A row's menu clicked, by its task's id, which highlights the row. */
   readonly onRow: (id: string) => void;
+  /**
+   * A row clicked, by its task's id, or `NEW_TASK_ROW`, which edits it on the active list, as the
+   * TUI's click does, and otherwise activates the list with the row highlighted.
+   */
+  readonly onPick: (id: string) => void;
   /** The list scrolled by the user's wheel, which holds it. */
   readonly onHold: () => void;
-  /** A row double-clicked, or its menu's `Edit` picked, by its task's id, or `NEW_TASK_ROW`. */
+  /** A row's menu's `Edit` picked, by its task's id. */
   readonly onEdit: (id: string) => void;
   /** A row's menu's `Accept` picked, by its task's id. */
   readonly onAccept: (id: string) => void;
@@ -25,12 +30,11 @@ export interface TaskListActions {
 }
 
 /**
- * The task list, titled `title`, with `subtitle` under the title, if any, showing `rows`, then the `+ new task` row, and `note` under
- * them, if any, the row `highlighted` marked while it's `active`, outlined while it's `selected`,
+ * The task list, titled `title`, showing `rows`, then the `+ new task` row, and `note` under
+ * them, if any, with `subtitle` at its foot, if any, where the TUI's has its border's subtitle; the row `highlighted` marked while it's `active`, outlined while it's `selected`,
  * more so while it's `active`. It keeps in view the highlighted row while it's active, as the
  * highlight moves, else the row of the task it `follows`, if any, as the rows change, scrolling as
- * little as it takes. Each task's row has a
- * menu, one open at a time. What the user does goes to `actions`.
+ * little as it takes. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
  */
 export const TaskList = memo(function TaskList({
   title,
@@ -62,30 +66,12 @@ export const TaskList = memo(function TaskList({
     rows,
     active ? { target: highlighted, on: "target" } : { target: follows, on: "rows" },
   );
-  const clicked = (event: { readonly target: EventTarget }) => {
-    const row = findRow(event.target);
-    if (row === null) {
-      actions.onSelect();
-    } else {
-      actions.onRow(row);
-    }
-  };
-  const doubleClicked = (event: { readonly target: EventTarget }) => {
-    const row = findRow(event.target);
-    if (row !== null && (event.target as Element).closest(".task-menu") === null) {
-      actions.onEdit(row);
-    }
-  };
+  const clicked = (event: { readonly target: EventTarget }) => tellClick(event.target, actions);
   const outline = active ? " active" : selected ? " selected" : "";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list's keys are bound on the page.
-    <section
-      className={`task-list${outline}`}
-      aria-labelledby={titleId}
-      onClick={clicked}
-      onDoubleClick={doubleClicked}
-    >
-      <ListHeading id={titleId} title={title} subtitle={subtitle} />
+    <section className={`task-list${outline}`} aria-labelledby={titleId} onClick={clicked}>
+      <h2 id={titleId}>{title}</h2>
       <ol className="task-rows" ref={list} onWheel={actions.onHold}>
         {rows.map((row) => (
           <TaskRowView
@@ -99,29 +85,36 @@ export const TaskList = memo(function TaskList({
         ))}
         <NewTaskRow highlighted={NEW_TASK_ROW === marked} />
       </ol>
+      <ListFoot note={note} subtitle={subtitle} />
+    </section>
+  );
+});
+
+/**
+ * Tell `actions` of a click on `target`: on a row's menu, which highlights the row; on a row,
+ * which picks it; or elsewhere on the list, which selects it.
+ */
+function tellClick(target: EventTarget, actions: TaskListActions): void {
+  const row = findRow(target);
+  if (row === null) {
+    actions.onSelect();
+  } else if ((target as Element).closest(".task-menu") === null) {
+    actions.onPick(row);
+  } else {
+    actions.onRow(row);
+  }
+}
+
+/** What's under the list's rows: `note`, if any, then `subtitle`, if any. */
+function ListFoot({ note, subtitle }: { readonly note: string | null; readonly subtitle: string }) {
+  return (
+    <>
       {note === null ? null : (
         <p className="task-note" role="status">
           {note}
         </p>
       )}
-    </section>
-  );
-});
-
-/** The list's heading, `title`, its element's id `id`, with `subtitle` under it, if any. */
-function ListHeading({
-  id,
-  title,
-  subtitle,
-}: {
-  readonly id: string;
-  readonly title: string;
-  readonly subtitle: string;
-}) {
-  return (
-    <>
-      <h2 id={id}>{title}</h2>
-      {subtitle ? <p className="task-subtitle">{subtitle}</p> : null}
+      {subtitle === "" ? null : <p className="pane-subtitle">{subtitle}</p>}
     </>
   );
 }

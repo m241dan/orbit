@@ -1,4 +1,4 @@
-/** The agents pane's rows: tracked from the Snapshot and the agent events, and how each reads. */
+/** The agents pane: its rows, tracked from the Snapshot and the agent events, how each reads, and the review line. */
 
 import type { EventEnvelope, RunningAgent } from "../protocol";
 import {
@@ -6,6 +6,7 @@ import {
   describeAgent,
   PLAN_TASK,
   readAgents,
+  reviewLine,
   STARTUP_TASK,
   trackAgents,
 } from "./agents";
@@ -161,4 +162,17 @@ test.each([
 
 test("a Snapshot that leaves its agents out gives no rows", () => {
   expect(readAgents(undefined)).toEqual([]);
+});
+
+test.each<[string, Parameters<typeof reviewLine>[0], string]>([
+  ["no review", null, ""],
+  ["active review", { type: "review_status", paused: false, open_batches: 0 }, "review: active"],
+  [
+    "active review with open batches",
+    { type: "review_status", paused: false, open_batches: 2 },
+    "review: active · 2 open",
+  ],
+  ["paused review", { type: "review_status", paused: true, open_batches: 1 }, "review: paused"],
+])("the review line says so for %s", (_, status, line) => {
+  expect(reviewLine(status)).toBe(line);
 });

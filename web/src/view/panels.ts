@@ -1,13 +1,10 @@
 /**
- * The sidebar's panels, ported from `orbit.tui.view.panels`, `orbit.tui.view.agents`' review line
- * and `orbit.tui.view.tasks`' merge holds: the verification steps and how each fared, whether
- * review is paused, and which holds stop work merging and the work waiting for them.
+ * The verification panel's rules, ported from `orbit.tui.view.panels`: the verification steps and
+ * how each fared.
  */
 
-import type { MergeHold, ReviewStatus, StepState } from "../protocol";
-import { hasFinding, joinInWords } from "./confirm";
+import type { StepState } from "../protocol";
 import { durationText } from "./rules";
-import { WAITING_TO_MERGE } from "./tasks";
 import { textLines } from "./transcript";
 
 /** Where a step stands, pending when its `StepState` says nothing. */
@@ -27,8 +24,6 @@ export const VERIFICATION_TITLE = "Verification steps";
 export const NO_STEPS_NOTE = "No verification steps — work with the planner to set them up.";
 /** How many of a failed set's output's last lines the panel shows, as `orbit.protocol` has it. */
 export const OUTPUT_TAIL_LINES = 10;
-export const REVIEW_TITLE = "Review";
-export const MERGE_HOLDS_TITLE = "Merge holds";
 
 /**
  * The verification steps as last reported: the `steps`, the `title` naming what they check when it
@@ -102,41 +97,4 @@ export function listStepLines(verification: Verification, now: number): StepLine
 /** The last lines of a failed set's `output`, as the panel shows them under its steps. */
 export function outputTail(output: string): string[] {
   return textLines(output).slice(-OUTPUT_TAIL_LINES);
-}
-
-/** Whether review is paused, as the TUI's agents pane says; empty when there's no review. */
-export function reviewLine(status: ReviewStatus | null): string {
-  if (status === null) {
-    return "";
-  }
-  if (status.paused) {
-    return "review: paused";
-  }
-  return `review: active${status.open_batches ? ` · ${status.open_batches} open` : ""}`;
-}
-
-/**
- * The merge holds panel's lines: each of the `holds`, a set's naming the commit it failed on
- * and why, a blocking finding's the lens that raised it and the finding, then the tasks whose
- * work is `waiting` for them to lift; none while nothing holds merges or waits.
- */
-export function listMergeHoldLines(
-  holds: readonly MergeHold[],
-  waiting: readonly string[],
-): string[] {
-  const waits = waiting.length === 0 ? [] : [`${WAITING_TO_MERGE}: ${taskWords(waiting)}`];
-  return [...holds.map(holdLine), ...waits];
-}
-
-/** `hold` in words: `stress failed on 1a2b3c4: Stress tests failed`, or a finding's. */
-function holdLine(hold: MergeHold): string {
-  const commit = hold.commit.slice(0, 7);
-  return hasFinding(hold)
-    ? `${hold.set}'s blocking finding on ${commit}: ${hold.finding}`
-    : `${hold.set} failed on ${commit}: ${hold.reason}`;
-}
-
-/** The tasks `ids` in words: `task 3`, `tasks 3 and 5`. */
-function taskWords(ids: readonly string[]): string {
-  return `${ids.length === 1 ? "task" : "tasks"} ${joinInWords(ids)}`;
 }
