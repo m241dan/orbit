@@ -205,7 +205,7 @@ test("the nav's Reports is disabled until a session is viewed, then lists the re
   expect(findNavButton("Reports").title).toBe("ctrl+k");
 });
 
-test("the toolbar no longer holds a Reports button", () => {
+test("the top bar no longer holds a Reports button", () => {
   viewing();
 
   const toolbar = screen.getByRole("toolbar", { name: "Actions" });

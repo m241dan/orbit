@@ -15,7 +15,7 @@ export const SPENDING_HINT = "j/k scroll · esc close";
 export const NO_SPENDING = "Nothing spent yet.";
 /** The label of the breakdown's close button. */
 export const CLOSE_SPENDING_LABEL = "Close";
-/** The label of the toolbar's button opening the breakdown, shown where `u` opens it. */
+/** The label of the usage panel's head's button opening the breakdown, shown where `u` opens it. */
 export const OPEN_SPENDING_LABEL = "Usage by role";
 
 /** What each role spent itself, by role. */

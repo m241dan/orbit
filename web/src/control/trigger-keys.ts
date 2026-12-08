@@ -1,6 +1,6 @@
 /**
  * Firing triggers by hand, as the TUI's `ctrl+g`, `ctrl+d`, `ctrl+u` and `ctrl+a` do in
- * `orbit.tui.view.frontend`: the keys bound, and what the toolbar's Triggers menu fires.
+ * `orbit.tui.view.frontend`: the keys bound, and what the top bar's Triggers menu fires.
  */
 
 import type { AppEvent, AppState } from "../state/app";

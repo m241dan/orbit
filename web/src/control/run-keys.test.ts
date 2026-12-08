@@ -174,7 +174,7 @@ test("answering with no confirmation open sends nothing", () => {
   expect(sent).toEqual([]);
 });
 
-test("the toolbar offers every action whose key would act", () => {
+test("the top bar, its ⋯ menu and the panel header offer every action whose key would act", () => {
   const { run } = control();
   const working = { ...VIEWING, conversation: { ...VIEWING.conversation, busy: { work: true } } };
 

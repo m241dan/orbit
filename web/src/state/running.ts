@@ -6,7 +6,7 @@ import { type AppState, isPageOpen } from "./app";
 /** The lane the task run works in, which `ctrl+s` stops. */
 export const WORK_LANE = "work";
 
-/** An action the keys and the toolbar take. */
+/** An action the keys and the buttons of the top bar, its `⋯` menu and the panel header take. */
 export type RunAction = "run" | "stopRun" | "stopTurn" | "reset" | "release";
 
 const RUN_ACTIONS: readonly RunAction[] = ["run", "stopRun", "stopTurn", "reset", "release"];
