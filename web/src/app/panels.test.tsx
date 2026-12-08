@@ -55,11 +55,13 @@ function panel(name: string): HTMLElement {
   return screen.getByRole("region", { name });
 }
 
-/** The lines the panel titled `name` lists. */
+/** The lines the panel titled `name` lists, each after the name of its status icon. */
 function lines(name: string): string[] {
   return within(panel(name))
     .getAllByRole("listitem")
-    .map((item) => item.textContent ?? "");
+    .map(
+      (item) => `${within(item).getByRole("img").getAttribute("aria-label")} ${item.textContent}`,
+    );
 }
 
 const STEPS = [
@@ -68,14 +70,18 @@ const STEPS = [
   { name: "Docs", status: "failed" },
 ];
 
-test("the steps show with their icons, the running one spinning with how long it has run", () => {
+test("the steps show with their status icons, the running one with how long it has run", () => {
   const { socket, clock } = viewing();
 
   receive(socket, { type: "verification_changed", steps: STEPS });
 
-  expect(lines("Verification steps")).toEqual(["✅ Lint", "◜ Unit tests · 0s", "❌ Docs"]);
+  expect(lines("Verification steps")).toEqual([
+    "done Lint",
+    "running Unit tests 0s",
+    "failed Docs",
+  ]);
   act(() => clock.advance(12_000));
-  expect(lines("Verification steps")[1]).toBe("◜ Unit tests · 12s");
+  expect(lines("Verification steps")[1]).toBe("running Unit tests 12s");
 });
 
 /** How many of `clock`'s pending calls wait a second, the panel's tick among them. */
@@ -94,7 +100,7 @@ test("the steps stop ticking once none runs", () => {
 
   expect(running).toBe(baseline + 1);
   expect(countSecondWaits(clock)).toBe(baseline);
-  expect(lines("Verification steps")).toEqual(["✅ Lint"]);
+  expect(lines("Verification steps")).toEqual(["done Lint"]);
 });
 
 test("a set's run shows its title and, failed, the last lines of its output", () => {
@@ -110,8 +116,8 @@ test("a set's run shows its title and, failed, the last lines of its output", ()
 
   const shown = panel("Verification steps");
   expect(within(shown).getByText("mutation")).toBeTruthy();
-  expect(lines("Verification steps")).toEqual(["❌ Mutation"]);
-  expect(shown.querySelector(".panel-output")?.textContent).toBe(
+  expect(lines("Verification steps")).toEqual(["failed Mutation"]);
+  expect(shown.querySelector("pre.output > code")?.textContent).toBe(
     Array.from({ length: 10 }, (_, index) => `line ${index + 3}`).join("\n"),
   );
 });
@@ -120,7 +126,7 @@ test("the snapshot's steps show under their title", () => {
   viewing({ steps: [{ name: "Lint", status: "pending" }], steps_title: "Startup check" });
 
   expect(within(panel("Verification steps")).getByText("Startup check")).toBeTruthy();
-  expect(lines("Verification steps")).toEqual(["⏳ Lint"]);
+  expect(lines("Verification steps")).toEqual(["pending Lint"]);
 });
 
 test("with no steps configured, the verification panel says so", () => {

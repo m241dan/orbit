@@ -175,6 +175,21 @@ test("a on draft 12 sends AcceptTask for 12; a on a task that isn't a draft send
   ]);
 });
 
+test("a draft's Accept button sends what a sends, and only a draft's row has one", () => {
+  const socket = viewing();
+  highlight("12");
+  press("a");
+  const accept = within(row("12")).getByRole("button", { name: "Accept" });
+  expect(accept.getAttribute("title")).toBe("Accept (a)");
+  act(() => {
+    fireEvent.click(accept);
+  });
+  const [byKey, byButton] = listSent(socket, "accept_task").map((each) => each.payload);
+  expect(byButton).toEqual(byKey);
+  expect(byKey).toEqual({ type: "accept_task", task_id: "12" });
+  expect(within(row("7")).queryByRole("button", { name: "Accept" })).toBeNull();
+});
+
 test("x on task 7 sends RemoveTask for 7, with no confirm, and a refusal shows in the conversation", () => {
   const socket = viewing();
   highlight("7");
@@ -535,5 +550,5 @@ test("each row's menu accepts, removes and edits its task, one menu open at a ti
 test("a task added shows once the control plane sends it", () => {
   const socket = viewing([]);
   receive(socket, { type: "tasks_changed", tasks: [task("13", "Audit it", "pending")] });
-  expect(row("13").textContent).toContain("13. ⏳ Audit it");
+  expect(row("13").textContent).toContain("13. Audit it");
 });

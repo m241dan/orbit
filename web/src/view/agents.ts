@@ -5,7 +5,7 @@
  */
 
 import type { EventEnvelope, ReviewStatus, RunningAgent, Usage } from "../protocol";
-import { addUsage, costText } from "./usage";
+import { addUsage } from "./usage";
 
 /** What the agents pane says while no agents run. */
 export const NO_AGENTS_LABEL = "No agents running";
@@ -108,15 +108,12 @@ function openCall(row: AgentRow, requestId: string, tool: string): AgentRow {
 }
 
 /**
- * `row` as a line, naming its task by its id, saying what it waits on or that it's working, and
- * ending with what its agent has cost so far once it has: `agent-3 coder · task 1 · working`.
+ * What `row`'s agent is doing, after its id: its role, its task by its id, and what it waits on or
+ * that it's working: `coder · task 1 · working`.
  */
-export function describeAgent(row: AgentRow): string {
+export function describeAgentWork(row: AgentRow): string {
   const doing = row.openCalls[0] === undefined ? "working" : `waiting on ${row.openCalls[0].tool}`;
-  const cost = costText(row.spent);
-  return [`${row.agentId} ${row.role}`, taskWords(row.taskId), doing, ...(cost ? [cost] : [])].join(
-    " · ",
-  );
+  return [row.role, taskWords(row.taskId), doing].join(" · ");
 }
 
 /** How a row names the task `taskId`: the base commit, planning, or the task by its id. */

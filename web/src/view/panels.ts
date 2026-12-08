@@ -10,15 +10,6 @@ import { textLines } from "./transcript";
 /** Where a step stands, pending when its `StepState` says nothing. */
 export type StepStatus = NonNullable<StepState["status"]>;
 
-/** The icon of each status but running, whose line shows the spinner. */
-export const STEP_ICONS: Readonly<Record<Exclude<StepStatus, "running">, string>> = {
-  pending: "⏳",
-  passed: "✅",
-  failed: "❌",
-  cancelled: "🛑",
-  skipped: "⏩",
-};
-
 export const VERIFICATION_TITLE = "Verification steps";
 /** What the verification panel says while no steps are configured, as `orbit.wording` has it. */
 export const NO_STEPS_NOTE = "No verification steps — work with the planner to set them up.";
@@ -100,23 +91,27 @@ function findRunning(steps: readonly StepState[]): number | null {
   return index === -1 ? null : index;
 }
 
-/** One of the verification panel's step lines: a running step's, after the spinner, or another's. */
+/**
+ * One of the verification panel's step lines: the `status` its icon shows, its step's `name`, and
+ * how long it has run, its `duration`, while it runs.
+ */
 export interface StepLine {
-  readonly kind: "running" | "settled";
-  readonly text: string;
+  readonly status: StepStatus;
+  readonly name: string;
+  readonly duration: string | null;
 }
 
 /**
- * The steps' lines at `now`: a running one names its step and how long it has run, as a turn's
- * time reads, the others their icon and name.
+ * The steps' lines at `now`, each with its status and name, a running one with how long it has
+ * run, as a turn's time reads.
  */
 export function listStepLines(verification: Verification, now: number): StepLine[] {
   const elapsed = Math.max(0, now - verification.since) / 1000;
-  return verification.steps.map(({ name, status = "pending" }) =>
-    status === "running"
-      ? { kind: "running", text: `${name} · ${durationText(elapsed)}` }
-      : { kind: "settled", text: `${STEP_ICONS[status]} ${name}` },
-  );
+  return verification.steps.map(({ name, status = "pending" }) => ({
+    status,
+    name,
+    duration: status === "running" ? durationText(elapsed) : null,
+  }));
 }
 
 /** The last lines of a failed set's `output`, as the panel shows them under its steps. */

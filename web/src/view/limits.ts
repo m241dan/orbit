@@ -10,22 +10,25 @@ export const USAGE_TITLE = "Usage";
 /** What the usage panel says when a fetch reported no limits. */
 export const NO_LIMITS_NOTE = "no usage limits reported";
 
-/** A limit bar's colour, by how much of the limit is used. */
-export type UsageColour = "red" | "yellow" | "green";
+/** A limit meter's colour, by how much of the limit is used. */
+export type UsageColour = "red" | "amber" | "green";
 
-/** Bar colours by the least percent they start at, most urgent first. */
+/** Meter colours by the least percent they start at, most urgent first. */
 const USAGE_COLOURS: readonly (readonly [number, UsageColour])[] = [
   [90, "red"],
-  [75, "yellow"],
+  [75, "amber"],
   [0, "green"],
 ];
 
 /**
- * A limit's row: its `header`, `Session  42%  resets 3:40pm`, the `percent` its bar fills, the
- * bar's `colour`, and whether its numbers are `stale`, the last good ones, dimmed.
+ * A limit's row: its `label` (`Session`), how much of it is `used` (`42%`), when it `resets`
+ * (`resets 3:40pm`, empty when not known), the `percent` its meter fills, the meter's `colour`,
+ * and whether its numbers are `stale`, the last good ones, dimmed.
  */
 export interface LimitRow {
-  readonly header: string;
+  readonly label: string;
+  readonly used: string;
+  readonly resets: string;
   readonly percent: number;
   readonly colour: UsageColour;
   readonly stale: boolean;
@@ -59,16 +62,17 @@ function buildLimitRow(
   now: number,
   timeZone?: string,
 ): LimitRow {
-  const resets = limit.resets_at ? `  resets ${describeReset(limit.resets_at, now, timeZone)}` : "";
   return {
-    header: `${limit.label}  ${limit.percent.toFixed(0)}%${resets}`,
+    label: limit.label,
+    used: `${limit.percent.toFixed(0)}%`,
+    resets: limit.resets_at ? `resets ${describeReset(limit.resets_at, now, timeZone)}` : "",
     percent: Math.max(0, Math.min(limit.percent, 100)),
     colour: pickUsageColour(limit.percent),
     stale,
   };
 }
 
-/** The colour of a bar `percent` full: red from 90, yellow from 75, else green. */
+/** The colour of a meter `percent` full: red from 90, amber from 75, else green. */
 export function pickUsageColour(percent: number): UsageColour {
   return USAGE_COLOURS.find(([least]) => percent >= least)?.[1] ?? "green";
 }

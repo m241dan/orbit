@@ -20,20 +20,27 @@ function shown(limits: UsageLimit[] = [], fields: Partial<UsageChanged> = {}): U
   return readUsage({ type: "usage_changed", limits, ...fields }, NOW, ZONE);
 }
 
-/** The headers of the rows the panel shows of a report with `limits` and `fields`. */
-function headers(limits: UsageLimit[], fields: Partial<UsageChanged> = {}): string[] {
-  return shown(limits, fields).rows.map((row) => row.header);
+/** The label, use and reset time of each row the panel shows of a report with `limits` and `fields`. */
+function headers(limits: UsageLimit[], fields: Partial<UsageChanged> = {}): string[][] {
+  return shown(limits, fields).rows.map((row) => [row.label, row.used, row.resets]);
 }
 
-test("a limit shows its header, percent and when it resets", () => {
+test("a limit shows its label, percent and when it resets", () => {
   const limit = { label: "Session", percent: 42.4, resets_at: "2026-10-16T19:40:00Z" };
   expect(shown([limit]).rows).toEqual<LimitRow[]>([
-    { header: "Session  42%  resets 3:40pm", percent: 42.4, colour: "green", stale: false },
+    {
+      label: "Session",
+      used: "42%",
+      resets: "resets 3:40pm",
+      percent: 42.4,
+      colour: "green",
+      stale: false,
+    },
   ]);
 });
 
-test("a limit without a reset time leaves it out of the header", () => {
-  expect(headers([{ label: "Week", percent: 7 }])).toEqual(["Week  7%"]);
+test("a limit without a reset time says nothing of it", () => {
+  expect(headers([{ label: "Week", percent: 7 }])).toEqual([["Week", "7%", ""]]);
 });
 
 test("the Session and Week limits show in order, whatever runtime reported them", () => {
@@ -44,7 +51,7 @@ test("the Session and Week limits show in order, whatever runtime reported them"
     ],
     { runtime: "kiro" },
   );
-  expect(usage.rows.map((row) => row.header)).toEqual(["Session  0%", "Week  0%"]);
+  expect(usage.rows.map((row) => row.label)).toEqual(["Session", "Week"]);
   expect(usage.status).toBe("");
 });
 
@@ -55,11 +62,11 @@ test("a bar fills no less than none and no more than all of it", () => {
 
 test.each([
   [74.9, "green"],
-  [75, "yellow"],
-  [89.9, "yellow"],
+  [75, "amber"],
+  [89.9, "amber"],
   [90, "red"],
   [-1, "green"],
-])("a bar %d%% full is %s", (percent, colour) => {
+])("a meter %d%% full is %s", (percent, colour) => {
   expect(pickUsageColour(percent)).toBe(colour);
 });
 

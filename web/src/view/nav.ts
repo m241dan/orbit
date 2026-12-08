@@ -13,11 +13,9 @@ import {
   listUnbatched,
   type Workspace,
 } from "../state/app";
+import { pickRoleHue } from "./roles";
 import { canOpen, findDeleteRefusal, findRenameRefusal, type PickerRow } from "./sessions";
 import { rolesIn } from "./workspaces";
-
-/** How many role hues the avatars take theirs from, `--role-1` to `--role-6`. */
-export const HUES = 6;
 
 /** What a part of a batch's progress bar shows: its repositories done, running, held or failed. */
 export type BatchTone = "ok" | "running" | "warn" | "error";
@@ -99,10 +97,9 @@ export function findInitials(label: string): string {
   return initials.join("").slice(0, 2).toUpperCase();
 }
 
-/** The role hue, from 1 to `HUES`, of the avatar of the workspace `label`, the same each time. */
+/** The role hue, from 1 to `ROLE_HUES`, of the avatar of the workspace `label`, the same each time. */
 export function findHue(label: string): number {
-  const sum = [...label].reduce((total, char) => (total * 31 + char.charCodeAt(0)) % 997, 0);
-  return (sum % HUES) + 1;
+  return pickRoleHue(label);
 }
 
 /** How many of `batch`'s repositories are done of how many it has, such as `3/10`. */

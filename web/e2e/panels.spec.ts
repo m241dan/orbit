@@ -30,13 +30,13 @@ test("the verification panel follows a task's steps, then a set's failed run", {
   plane.push({ type: "tasks_changed", tasks: [{ id: "7", task: { prompt: "Add login" } }] });
   plane.push({ type: "verification_changed", steps: steps("running", "pending") });
   plane.push({ type: "verification_started", task_id: "7", step: 0 });
-  await expect(lines).toHaveText([/^◜ Lint · \d+s$/, "⏳ Unit tests"]);
+  await expect(lines).toHaveText([/^Lint \d+s$/, "Unit tests"]);
   plane.push({ type: "verification_changed", steps: steps("passed", "running") });
   plane.push({ type: "verification_finished", task_id: "7", step: 0, passed: true });
-  await expect(lines).toHaveText(["✅ Lint", /^◜ Unit tests · \d+s$/]);
+  await expect(lines).toHaveText(["Lint", /^Unit tests \d+s$/]);
   plane.push({ type: "verification_changed", steps: steps("passed", "failed") });
   plane.push({ type: "verification_finished", task_id: "7", step: 1, passed: false });
-  await expect(lines).toHaveText(["✅ Lint", "❌ Unit tests"]);
+  await expect(lines).toHaveText(["Lint", "Unit tests"]);
 
   const output = Array.from({ length: 30 }, (_, index) => `FAILED test_${index + 1}`).join("\n");
   plane.push({
@@ -46,9 +46,9 @@ test("the verification panel follows a task's steps, then a set's failed run", {
     output,
   });
   await expect(verification.getByText("mutation", { exact: true })).toBeVisible();
-  await expect(lines).toHaveText(["❌ Mutation"]);
+  await expect(lines).toHaveText(["Mutation"]);
   const tail = Array.from({ length: 10 }, (_, index) => `FAILED test_${index + 21}`).join("\n");
-  await expect(verification.locator(".panel-output")).toHaveText(tail);
+  await expect(verification.locator(".output")).toHaveText(tail);
 });
 
 test("a long failing output scrolls within its panel", { tag: ["@key:enter"] }, async ({
@@ -66,7 +66,7 @@ test("a long failing output scrolls within its panel", { tag: ["@key:enter"] }, 
     output,
   });
 
-  const body = verification.locator(".panel-body");
+  const body = verification.locator(".card-body");
   await expect(body).toContainText("FAILED test_10");
   const sidebar = await page.getByRole("complementary", { name: "Sidebar" }).boundingBox();
   const box = await verification.boundingBox();

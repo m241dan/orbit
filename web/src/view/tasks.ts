@@ -16,19 +16,6 @@ export type TaskStatus = NonNullable<TaskState["status"]>;
 /** Whether the task list keeps the active task in view by itself, or stays where the user put it. */
 export type Following = "following" | "held";
 
-/** The icon of each status but running, whose row shows the spinner. */
-export const STATUS_ICONS: Readonly<Record<TaskStatus, string>> = {
-  draft: "📝",
-  pending: "⏳",
-  running: "◜",
-  verifying: "🔍",
-  completed: "✅",
-  unverified: "❗",
-  cancelled: "🛑",
-  error: "❌",
-  gave_up: "🏳",
-};
-
 export const TASK_LIST_TITLE = "Task list";
 /** The task list's trailing row, to add a task. */
 export const NEW_TASK_LABEL = "+ new task";
@@ -95,18 +82,17 @@ export const NO_NOTES: RowNotes = {
 
 /**
  * A task's row: its `id`, whether it's a `fix` task, indented under the task it fixes, its
- * `head` (`7.`, or a fix task's bare id), whether it's `running`, so its spinner turns, whether
- * it's a draft that can be accepted (`acceptable`), its status `icon`, `title`, the `tag` naming
- * its role and lane, the `details` line under it, and the `reason` line under that
- * (`↳ Unit tests failed`), if it has a reason.
+ * `head` (`7.`, or a fix task's bare id), whether it's a draft that can be accepted
+ * (`acceptable`), the `status` its icon shows, its `title`, the `tag` naming its role and lane,
+ * the `details` line under it, and the `reason` line under that (`↳ Unit tests failed`), if it
+ * has a reason.
  */
 export interface TaskRow {
   readonly id: string;
   readonly acceptable: boolean;
   readonly fix: boolean;
   readonly head: string;
-  readonly running: boolean;
-  readonly icon: string;
+  readonly status: TaskStatus;
   readonly title: string;
   readonly tag: string;
   readonly details: string;
@@ -158,15 +144,13 @@ export function tagRole(role: string, lane: string | null): string {
 
 /** `state`'s row, saying what `notes` say beyond its task. */
 export function buildTaskRow(state: TaskState, notes: RowNotes = NO_NOTES): TaskRow {
-  const status = findStatus(state);
   const fix = (state.fixes ?? null) !== null;
   return {
     id: state.id,
     acceptable: isAcceptable(state),
     fix,
     head: fix ? state.id : `${state.id}.`,
-    running: status === "running",
-    icon: STATUS_ICONS[status],
+    status: findStatus(state),
     title: extractTitle(state.task.prompt),
     tag: tagRole(findRole(state), notes.lane),
     details: describeDetails(state, notes),
@@ -251,7 +235,7 @@ export function findWaitRows(activity: readonly Activity[]): TaskWait[] {
     activity.flatMap((wait) => {
       const taskId = wait.task_id ?? null;
       return wait.kind === kind && taskId !== null
-        ? [{ taskId, note: `⏳ ${describeWait(wait)}`, statuses }]
+        ? [{ taskId, note: describeWait(wait), statuses }]
         : [];
     }),
   );
@@ -266,7 +250,7 @@ const SLOT_WAITS: readonly [Activity["kind"], readonly TaskStatus[]][] = [
 
 /**
  * The task about to run while `activity`'s task run waits for a coder, and what its row says:
- * `⏳ waiting: 3 coders busy`, or `⏳ waiting for a coder` while how many are busy isn't known.
+ * `waiting: 3 coders busy`, or `waiting for a coder` while how many are busy isn't known.
  */
 function findCoderWaitRow(activity: readonly Activity[]): TaskWait | null {
   const wait = activity.find((each) => each.kind === "waiting_for_coder");
@@ -274,7 +258,7 @@ function findCoderWaitRow(activity: readonly Activity[]): TaskWait | null {
   if (wait === undefined || taskId === null) {
     return null;
   }
-  return { taskId, note: `⏳ ${describeCoderWait(wait.busy)}`, statuses: WAITS_FOR_CODER };
+  return { taskId, note: describeCoderWait(wait.busy), statuses: WAITS_FOR_CODER };
 }
 
 /** A wait for a coder while `busy` coders hold the slots, or while that isn't known. */

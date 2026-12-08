@@ -3,13 +3,14 @@
 import type { EventEnvelope, RunningAgent } from "../protocol";
 import {
   type AgentRow,
-  describeAgent,
+  describeAgentWork,
   PLAN_TASK,
   readAgents,
   reviewLine,
   STARTUP_TASK,
   trackAgents,
 } from "./agents";
+import { costText } from "./usage";
 
 type Payload = EventEnvelope["payload"];
 
@@ -121,10 +122,7 @@ test("a finished turn adds its cost to its agent's row", () => {
     agent_id: "agent-3",
     usage: { cost_usd: 0.2 },
   });
-  expect(rows.map(describeAgent)).toEqual([
-    "agent-3 coder · task 1 · working · $0.60",
-    "agent-4 coder · task 2 · working",
-  ]);
+  expect(rows.map((each) => costText(each.spent))).toEqual(["$0.60", ""]);
 });
 
 test.each<[string, Payload]>([
@@ -149,15 +147,15 @@ test("an agent line names its earliest open call", () => {
       { requestId: "b", tool: "complete_task" },
     ],
   };
-  expect(describeAgent(waiting)).toBe("agent-1 coder · task 1 · waiting on get_task");
+  expect(describeAgentWork(waiting)).toBe("coder · task 1 · waiting on get_task");
 });
 
 test.each([
-  [STARTUP_TASK, "startup-check checker · base commit · working"],
-  [PLAN_TASK, "startup-check checker · planning · working"],
-  ["7", "startup-check checker · task 7 · working"],
+  [STARTUP_TASK, "checker · base commit · working"],
+  [PLAN_TASK, "checker · planning · working"],
+  ["7", "checker · task 7 · working"],
 ])("an agent on task %s reads %s", (taskId, line) => {
-  expect(describeAgent(row("startup-check", "checker", taskId))).toBe(line);
+  expect(describeAgentWork(row("startup-check", "checker", taskId))).toBe(line);
 });
 
 test("a Snapshot that leaves its agents out gives no rows", () => {

@@ -28,10 +28,10 @@ function reported(
   return followVerification(previous, { steps }, now);
 }
 
-/** The text of each of `verification`'s step lines at `now`, a running one after `◜ `. */
+/** Each of `verification`'s step lines at `now`: its status, name, and duration, if any. */
 function shown(verification: Verification, now: number): string[] {
-  return listStepLines(verification, now).map(({ kind, text }) =>
-    kind === "running" ? `◜ ${text}` : text,
+  return listStepLines(verification, now).map(({ status, name, duration }) =>
+    [`${status} ${name}`, ...(duration === null ? [] : [duration])].join(" · "),
   );
 }
 
@@ -42,25 +42,25 @@ test("the steps show with their status, the running one with how long it has run
   );
 
   expect(shown(steps, 5_000)).toEqual([
-    "⏳ Unit tests",
-    "◜ Lint · 0s",
-    "✅ Types",
-    "❌ Docs",
-    "🛑 Build",
-    "⏩ Size",
+    "pending Unit tests",
+    "running Lint · 0s",
+    "passed Types",
+    "failed Docs",
+    "cancelled Build",
+    "skipped Size",
   ]);
 });
 
 test("a step saying nothing of its status is pending", () => {
-  expect(shown(reported([{ name: "Lint" }], 0), 0)).toEqual(["⏳ Lint"]);
+  expect(shown(reported([{ name: "Lint" }], 0), 0)).toEqual(["pending Lint"]);
 });
 
 test("a running step is timed like a turn from when it started running", () => {
   const started = reported(report("running", "pending"), 1_000);
 
-  expect(shown(started, 13_000)).toEqual(["◜ Unit tests · 12s", "⏳ Lint"]);
+  expect(shown(started, 13_000)).toEqual(["running Unit tests · 12s", "pending Lint"]);
   expect(shown(reported(report("running", "pending"), 9_000, started), 126_000)[0]).toBe(
-    "◜ Unit tests · 2m05s",
+    "running Unit tests · 2m05s",
   );
 });
 
@@ -68,11 +68,11 @@ test("the next step running is timed from when it started", () => {
   const first = reported(report("running", "pending"), 1_000);
   const second = reported(report("passed", "running"), 10_000, first);
 
-  expect(shown(second, 12_000)).toEqual(["✅ Unit tests", "◜ Lint · 2s"]);
+  expect(shown(second, 12_000)).toEqual(["passed Unit tests", "running Lint · 2s"]);
 });
 
 test("a clock behind the start shows no time run", () => {
-  expect(shown(reported(report("running"), 5_000), 4_000)).toEqual(["◜ Unit tests · 0s"]);
+  expect(shown(reported(report("running"), 5_000), 4_000)).toEqual(["running Unit tests · 0s"]);
 });
 
 test("a report keeps its title and output, and the next without them drops them", () => {

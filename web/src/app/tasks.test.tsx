@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
 import type { TaskState, Usage } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
-import { Spinner } from "../ui/Spinner";
+import { StatusIcon } from "../ui/StatusIcon";
 import { buildTaskRows, type TaskStatus } from "../view/tasks";
 import { App } from "./App";
 import { startLink } from "./connect";
@@ -16,10 +16,10 @@ vi.mock("../view/tasks", async (importActual) => {
   return { ...actual, buildTaskRows: vi.fn(actual.buildTaskRows) };
 });
 
-// The spinner as it is, wrapped in a spy so tests can count the times a running row is drawn.
-vi.mock("../ui/Spinner", async (importActual) => {
-  const actual = await importActual<typeof import("../ui/Spinner")>();
-  return { ...actual, Spinner: vi.fn(actual.Spinner) };
+// The status icon as it is, wrapped in a spy so tests can count the times a row's icon is drawn.
+vi.mock("../ui/StatusIcon", async (importActual) => {
+  const actual = await importActual<typeof import("../ui/StatusIcon")>();
+  return { ...actual, StatusIcon: vi.fn(actual.StatusIcon) };
 });
 
 type Socket = () => FakeSocket;
@@ -125,6 +125,28 @@ function row(id: string): HTMLElement {
   return rows().find((each) => each.getAttribute("data-task") === id) as HTMLElement;
 }
 
+/** What the row of the task `id` shows: its status icon's name, its id and title, and its role tag. */
+function describeRow(id: string): (string | null)[] {
+  const each = row(id);
+  return [
+    within(each).getByRole("img").getAttribute("aria-label"),
+    (each.querySelector(".t-title") as HTMLElement).textContent,
+    (each.querySelector(".role-tag") as HTMLElement).textContent,
+  ];
+}
+
+/** The details line of the row of the task `id`, after its role tag. */
+function findDetails(id: string): string {
+  const meta = row(id).querySelector(".t-meta") as HTMLElement;
+  const tag = meta.querySelector(".role-tag")?.textContent ?? "";
+  return (meta.textContent ?? "").slice(tag.length);
+}
+
+/** How many times a running task's status icon has been drawn. */
+function countRunningIcons(): number {
+  return vi.mocked(StatusIcon).mock.calls.filter(([props]) => props.status === "running").length;
+}
+
 /** The id of the task whose row is highlighted, if any. */
 function highlighted(): string | null {
   return rows().find((each) => each.getAttribute("aria-current") === "true")?.dataset.task ?? null;
@@ -166,36 +188,42 @@ afterEach(() => {
 test("the sidebar lists the session's tasks by id, a fix task indented under its task", () => {
   viewing();
 
-  expect(rows().map((each) => each.querySelector(".task-head")?.textContent)).toEqual([
-    "7. ✅ Add a flag  coder",
-    "12. ◜ Fix the parser  coder",
-    "13 ⏳ Fix failing check: Unit tests  coder",
-    "40. ❌ Review it  reviewer · review",
+  expect(["7", "12", "13", "40"].map(describeRow)).toEqual([
+    ["done", "7. Add a flag", "coder"],
+    ["running", "12. Fix the parser", "coder"],
+    ["pending", "13 Fix failing check: Unit tests", "coder"],
+    ["failed", "40. Review it", "reviewer · review"],
   ]);
   expect(row("13").classList).toContain("fix");
-  expect(row("12").querySelector(".spinner")).not.toBeNull();
-  expect(row("12").querySelector(".task-details")?.textContent).toBe(
-    "default · read + web · fix 1/5",
-  );
+  expect(findDetails("12")).toBe("default · read + web · fix 1/5");
+});
+
+test("a running task's icon is named running, and a gave-up task's gave up, looking failed", () => {
+  viewing([task("12", "Fix the parser", "running"), task("41", "Try it", "gave_up")]);
+
+  const running = within(row("12")).getByRole("img", { name: "running" });
+  expect(running.className).toBe("status running");
+  const gaveUp = within(row("41")).getByRole("img", { name: "gave up" });
+  expect(gaveUp.className).toBe("status failed");
 });
 
 test("a failed task shows why under its row", () => {
   viewing();
 
-  expect(row("40").querySelector(".task-reason")?.textContent).toBe("↳ Unit tests failed");
-  expect(row("7").querySelector(".task-reason")).toBeNull();
+  expect(row("40").querySelector(".t-reason")?.textContent).toBe("↳ Unit tests failed");
+  expect(row("7").querySelector(".t-reason")).toBeNull();
 });
 
 test("TaskChanged updates its task's row in place, the others kept", () => {
   const socket = viewing([task("7", "Add a flag", "running"), ...TASKS.slice(1)]);
   const done = row("7");
-  const drawn = vi.mocked(Spinner).mock.calls.length;
+  const drawn = countRunningIcons();
 
   receive(socket, { type: "task_changed", task: task("12", "Fix the parser", "verifying") });
 
-  expect(row("12").querySelector(".task-head")?.textContent).toBe("12. 🔍 Fix the parser  coder");
+  expect(describeRow("12")).toEqual(["verifying", "12. Fix the parser", "coder"]);
   expect(row("7")).toBe(done);
-  expect(vi.mocked(Spinner).mock.calls.length).toBe(drawn);
+  expect(countRunningIcons()).toBe(drawn);
 });
 
 test("the panel header shows what the session saved it spent, and adds a turn's", () => {

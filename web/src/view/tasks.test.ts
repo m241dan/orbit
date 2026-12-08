@@ -17,7 +17,6 @@ import {
   mapRoleLanes,
   NO_NOTES,
   type RowNotes,
-  STATUS_ICONS,
   stepLane,
   subtitleTaskList,
   type TaskStatus,
@@ -44,8 +43,7 @@ test("a task's row is headed by its id, its status icon, title and role", () => 
     acceptable: false,
     fix: false,
     head: "7.",
-    running: false,
-    icon: "✅",
+    status: "completed",
     title: "Add a flag",
     tag: "coder",
     details: "default · read + web",
@@ -58,7 +56,16 @@ test("only a draft's row can be accepted", () => {
 });
 
 test("a draft is acceptable and every other status isn't", () => {
-  const statuses = Object.keys(STATUS_ICONS).filter((status) => status !== "draft") as TaskStatus[];
+  const statuses: TaskStatus[] = [
+    "pending",
+    "running",
+    "verifying",
+    "completed",
+    "unverified",
+    "cancelled",
+    "error",
+    "gave_up",
+  ];
   expect(isAcceptable(task("1", "go", { status: "draft" }))).toBe(true);
   expect(statuses.filter((status) => isAcceptable(task("1", "go", { status })))).toEqual([]);
   expect(isAcceptable(task("1"))).toBe(false);
@@ -66,14 +73,12 @@ test("a draft is acceptable and every other status isn't", () => {
 
 test("a fix task shows its own bare id, indented under the task it fixes", () => {
   const row = buildTaskRow(task("13", "Fix it", { fixes: "12" }));
-  expect([row.fix, row.head, row.icon]).toEqual([true, "13", "⏳"]);
+  expect([row.fix, row.head, row.status]).toEqual([true, "13", "pending"]);
 });
 
-test("a running task's row spins", () => {
-  expect(buildTaskRow(task("12", "go", { status: "running" }))).toMatchObject({
-    running: true,
-    icon: "◜",
-  });
+test("a task's row shows the status it stands at, pending when it says none", () => {
+  expect(buildTaskRow(task("12", "go", { status: "running" })).status).toBe("running");
+  expect(buildTaskRow(task("12", "go")).status).toBe("pending");
 });
 
 test("a task with a reason shows it on a line under its row", () => {
@@ -114,8 +119,8 @@ test.each<[string, TaskState, Partial<RowNotes>, string]>([
   [
     "that it waits for a coder",
     task("1"),
-    { waiting: "⏳ waiting: 3 coders busy" },
-    " · ⏳ waiting: 3 coders busy",
+    { waiting: "waiting: 3 coders busy" },
+    " · waiting: 3 coders busy",
   ],
   [
     "that it waits to merge",
@@ -146,7 +151,7 @@ function escapeRegExp(text: string): string {
 
 test("a task that started no longer says it waits", () => {
   const state = task("1", "go", { status: "running" });
-  expect(describeDetails(state, noted({ waiting: "⏳ waiting: 3 coders busy" }))).toBe(
+  expect(describeDetails(state, noted({ waiting: "waiting: 3 coders busy" }))).toBe(
     "default · read + web",
   );
 });
@@ -191,9 +196,9 @@ function waitingForCoder(busy: number | null): Activity[] {
 
 test("the task about to run says how many coders are busy, or just that it waits", () => {
   expect(findWaitRows(waitingForCoder(3))).toEqual([
-    { taskId: "t1", note: "⏳ waiting: 3 coders busy", statuses: ["pending"] },
+    { taskId: "t1", note: "waiting: 3 coders busy", statuses: ["pending"] },
   ]);
-  expect(findWaitRows(waitingForCoder(null))[0]?.note).toBe("⏳ waiting for a coder");
+  expect(findWaitRows(waitingForCoder(null))[0]?.note).toBe("waiting for a coder");
   expect(findWaitRows([{ kind: "waiting_for_coder" }])).toEqual([]);
 });
 
@@ -207,12 +212,12 @@ test("a task whose checks or runs wait says where, while it runs or verifies", (
   expect(findWaitRows(activity)).toEqual([
     {
       taskId: "t4",
-      note: "⏳ waiting for checks: next in line",
+      note: "waiting for checks: next in line",
       statuses: ["running", "verifying"],
     },
     {
       taskId: "t5",
-      note: "⏳ waiting for memory: 1.2 GB free, needs 2 GB",
+      note: "waiting for memory: 1.2 GB free, needs 2 GB",
       statuses: ["pending", "running", "verifying"],
     },
   ]);
@@ -237,7 +242,7 @@ test("a row's notes come from the catalog's role, the waits and the merges", () 
   };
   const review: TaskState = { id: "t1", task: { prompt: "r", role: "reviewer" } };
   expect(findRowNotes(review, context)).toEqual({
-    waiting: "⏳ waiting: 2 coders busy",
+    waiting: "waiting: 2 coders busy",
     waitsWhile: ["pending"],
     lane: "review",
     usageUnknown: true,

@@ -1,23 +1,29 @@
 ---
 type: concept
 title: The web app's agents pane
-description: The pane in the web app's sidebar listing the agents running now, what each is doing and has cost, kept current by the Snapshot and the agent events, whether review is paused at its foot, reached with h/j/k/l, and cancelling an agent's work with c or its row's cancel button.
+description: The card in the web app's sidebar listing the agents running now, each with its role's avatar, what it is doing and has cost, kept current by the Snapshot and the agent events, whether review is paused in its head, reached with h/j/k/l, and cancelling an agent's work with c or its row's cancel button.
 covers:
   - web/src/view/agents.ts
   - web/src/state/agents.ts
   - web/src/control/agent-keys.ts
   - web/src/ui/AgentsPane.tsx
+  - web/src/view/roles.ts
 ---
 
 # The web app's agents pane
 
 The **agents pane**, in the sidebar under the usage limits, as the TUI puts it (see
 [The agents pane](../tasks/agents-pane.md)), lists the agents running in the session viewed, a
-row each: its id and role, its task by id (`base commit` for the startup check, `planning` for
-the planner), whether it's working or waiting on orbit (`waiting on complete_task` while its work
-is verified), and, once its first turn ends, what it has cost so far:
-`agent-2 reviewer · task 8 · waiting on complete_task · $0.40`. With none running it says
-`No agents running`.
+card (`.card`) with a row each (`.agent-row`): an avatar showing its role's initial in its role's
+hue, its id over what it's doing, its role, its task by id (`base commit` for the startup check,
+`planning` for the planner) and whether it's working or waiting on orbit (`waiting on
+complete_task` while its work is verified), as `agent-2` over `reviewer · task 8 · waiting on
+complete_task`, then, once its first turn ends, what it has cost so far (`$0.40`), and its cancel
+button. With none running it says `No agents running`.
+
+The hue is one of `orbit.css`'s `--role-1` to `--role-6`, from `pickRoleHue` in
+`web/src/view/roles.ts`, a stable hash of the role's name, so a role has the same hue wherever it
+shows; the initial is `findRoleInitial`'s, the name's first letter.
 
 Each `Snapshot` lists the agents afresh from its `agents`, with their open calls to orbit and
 what each has spent; then `AgentStarted` adds a row, `AgentExited` removes it, `AgentRequest` and
@@ -25,7 +31,7 @@ what each has spent; then `AgentStarted` adds a row, `AgentExited` removes it, `
 sessions leave it as it is. The rows are `web/src/view/agents.ts`, ported from
 `orbit.tui.view.agents`; the pane as the user has it `web/src/state/agents.ts`.
 
-Whether review is paused shows at the pane's foot, as the TUI's subtitle does (see
+Whether review is paused shows at the right of the card's head, as the TUI's subtitle does (see
 [Review status](panels.md#review-status)).
 
 ## Moving and cancelling
@@ -36,8 +42,8 @@ it selects it. `enter` activates it, highlighting the agent highlighted before, 
 `j`/`k` move the highlight, and `c` cancels the highlighted agent's work, sending `CancelAgent`
 without asking, as the TUI does (see [Tasks](../protocol/tasks.md)); `esc` leaves it. The
 highlight stays on its agent as others come and go, and moves to the nearest row when its own
-agent exits. A click on a row activates the pane on it, and each row's `✕` button cancels its
-agent's work for the mouse. The row stays until `AgentExited` says the agent has gone.
+agent exits. A click on a row activates the pane on it, and each row's cancel button, titled `Cancel (c)`,
+cancels its agent's work for the mouse, sending `CancelAgent` as `c` does. The row stays until `AgentExited` says the agent has gone.
 
 A refused `CancelAgent` shows its reason in the conversation, where the TUI shows a refusal
 nothing else takes. The footer lists `enter Activate` while the pane is selected, and

@@ -84,14 +84,14 @@ const UP: AppEvent = { kind: "taskMoved", by: -1 };
 
 test("a session's tasks show as rows, kept current by TasksChanged and TaskChanged", () => {
   const state = viewing();
-  expect(listTaskRows(state).map((row) => `${row.head} ${row.icon}`)).toEqual([
-    "7. ✅",
-    "12. ◜",
-    "13 ⏳",
-    "40. ❌",
+  expect(listTaskRows(state).map((row) => `${row.head} ${row.status}`)).toEqual([
+    "7. completed",
+    "12. running",
+    "13 pending",
+    "40. error",
   ]);
   const changed = after(state, received({ type: "task_changed", task: task("12", "verifying") }));
-  expect(listTaskRows(changed)[1]?.icon).toBe("🔍");
+  expect(listTaskRows(changed)[1]?.status).toBe("verifying");
   const listed = after(state, received({ type: "tasks_changed", tasks: [task("1")] }));
   expect(listTaskRows(listed).map((row) => row.id)).toEqual(["1"]);
 });
@@ -141,7 +141,7 @@ test("the task about to run says it waits for a coder, as its session's activity
       ],
     }),
   );
-  expect(listTaskRows(state)[0]?.details).toMatch(/ · ⏳ waiting: 2 coders busy · /);
+  expect(listTaskRows(state)[0]?.details).toMatch(/ · waiting: 2 coders busy · /);
 });
 
 test("enter activates and holds the list on the running task; j moves, esc leaves it held", () => {

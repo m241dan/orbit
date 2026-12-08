@@ -319,12 +319,6 @@ aside.panel > .panel-head {
 }
 
 /* A card's title, with its actions, such as the Usage card's Usage by role, beside it. */
-.panel-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.panel-title h2 {
+.card-head h2 {
   flex: 1;
 }

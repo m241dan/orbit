@@ -3,7 +3,8 @@
 import type { BatchSummary, RepoProgress, SessionSummary } from "../protocol";
 import { type AppState, INITIAL_STATE, SESSIONS_LIST, type Workspace } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { countBatch, describeNavLists, findHue, findInitials, HUES, listBatchParts } from "./nav";
+import { countBatch, describeNavLists, findHue, findInitials, listBatchParts } from "./nav";
+import { ROLE_HUES } from "./roles";
 
 const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
 const OLD: SessionSummary = { id: "s2", name: "old" };
@@ -169,7 +170,7 @@ test.each([
 test("a label's hue is a role hue, the same each time", () => {
   const hues = ["orbit", "notes", "billing-worker", ""].map(findHue);
 
-  expect(hues.every((hue) => hue >= 1 && hue <= HUES)).toBe(true);
+  expect(hues.every((hue) => hue >= 1 && hue <= ROLE_HUES)).toBe(true);
   expect(findHue("orbit")).toBe(hues[0]);
 });
 

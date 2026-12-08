@@ -52,11 +52,17 @@ function usagePanel(): HTMLElement {
   return screen.getByRole("region", { name: "Usage" });
 }
 
-/** The headers and status lines the usage panel shows. */
+/** The meters' labels and the status lines the usage panel shows. */
 function listUsageLines(): string[] {
-  return [...usagePanel().querySelectorAll(".usage-header, .usage-status")].map(
-    (line) => line.textContent ?? "",
+  return [...usagePanel().querySelectorAll(".meter-label, .usage-status")].map(
+    (line) =>
+      [...line.children].map((part) => part.textContent).join("  ") || line.textContent || "",
   );
+}
+
+/** The class of each meter's fill. */
+function listFills(): string[] {
+  return [...usagePanel().querySelectorAll(".meter-fill")].map((fill) => fill.className);
 }
 
 /** The usage panel's button opening the breakdown by role, if it shows. */
@@ -105,10 +111,28 @@ test("a UsageChanged shows the Session and Week limits, its runtime unnamed", ()
   receive(socket, LIMITS, null);
 
   expect(within(usagePanel()).queryByText("claude")).toBeNull();
-  expect(listUsageLines()).toEqual(["Session  50%  resets 3:40pm", "Week  80%  resets Mon 9:00am"]);
-  const bars = [...usagePanel().querySelectorAll<HTMLElement>(".usage-bar")];
-  expect(bars.map((bar) => bar.className)).toEqual(["usage-bar green", "usage-bar yellow"]);
-  expect(bars.map((bar) => bar.querySelector("span")?.style.width)).toEqual(["50%", "80%"]);
+  expect(listUsageLines()).toEqual(["Session 50%  resets 3:40pm", "Week 80%  resets Mon 9:00am"]);
+  const fills = [...usagePanel().querySelectorAll<HTMLElement>(".meter-fill")];
+  expect(fills.map((fill) => fill.style.width)).toEqual(["50%", "80%"]);
+});
+
+test("a meter is green below 75%, amber from 75% and red from 90%", () => {
+  const { socket } = viewing();
+
+  receive(
+    socket,
+    {
+      type: "usage_changed",
+      limits: [
+        { label: "Session", percent: 50 },
+        { label: "Week", percent: 80 },
+        { label: "Opus", percent: 95 },
+      ],
+    },
+    null,
+  );
+
+  expect(listFills()).toEqual(["meter-fill", "meter-fill warn", "meter-fill error"]);
 });
 
 test("a later UsageChanged replaces the limits shown, whatever runtime reported it", () => {
@@ -126,8 +150,8 @@ test("stale limits are dimmed and say why", () => {
   receive(socket, { ...LIMITS, status: "unavailable", detail: "offline" }, null);
 
   expect(listUsageLines().at(-1)).toBe("usage unavailable: offline");
-  const bars = [...usagePanel().querySelectorAll(".usage-bar")];
-  expect(bars.map((bar) => bar.className)).toEqual(["usage-bar stale", "usage-bar stale"]);
+  const meters = [...usagePanel().querySelectorAll(".meter")];
+  expect(meters.map((meter) => meter.className)).toEqual(["meter stale", "meter stale"]);
 });
 
 test("the reset times read again each minute, as the day changes", () => {
@@ -136,7 +160,7 @@ test("the reset times read again each minute, as the day changes", () => {
 
   act(() => clock.advance(24 * 60 * 60_000));
 
-  expect(listUsageLines()[0]).toBe("Session  50%  resets Fri 3:40pm");
+  expect(listUsageLines()[0]).toBe("Session 50%  resets Fri 3:40pm");
 });
 
 test("the corner shows the session's total on All, and a role's spend on its tab", () => {

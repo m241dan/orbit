@@ -31,7 +31,7 @@ test("l selects the task list, enter and j reach a failed task, f says why, ctrl
   const list = page.getByRole("region", { name: /^Task list/ });
   const rows = list.getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText("7. ✅ Add a flag");
+  await expect(rows.nth(0)).toContainText("7. Add a flag");
   await expect(rows.nth(2)).toContainText("↳ Unit tests failed");
 
   await page.keyboard.press("l");

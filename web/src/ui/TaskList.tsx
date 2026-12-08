@@ -1,7 +1,9 @@
 import { memo, useId, useLayoutEffect, useRef, useState } from "react";
 import { NEW_TASK_ROW } from "../state/taskList";
 import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
-import { Spinner } from "./Spinner";
+import { wordKeyedTitle } from "./Kbd";
+import { Icon } from "./NavLists";
+import { StatusIcon } from "./StatusIcon";
 
 /** The labels of a row's menu's items. */
 export const ACCEPT_LABEL = "Accept";
@@ -23,16 +25,16 @@ export interface TaskListActions {
   readonly onHold: () => void;
   /** A row's menu's `Edit` picked, by its task's id. */
   readonly onEdit: (id: string) => void;
-  /** A row's menu's `Accept` picked, by its task's id. */
+  /** A draft's `Accept` button, or a row's menu's `Accept`, picked, by its task's id. */
   readonly onAccept: (id: string) => void;
   /** A row's menu's `Remove` picked, by its task's id. */
   readonly onRemove: (id: string) => void;
 }
 
 /**
- * The task list, titled `title`, showing `rows`, then the `+ new task` row, and `note` under
- * them, if any; the row `highlighted` marked while it's `active`, outlined while it's `selected`,
- * more so while it's `active`. It keeps in view the highlighted row while it's active, as the
+ * The task list, a card headed `title`, showing `rows`, then the `+ new task` row, and `note`
+ * under them, if any; the row `highlighted` marked while it's `active`, outlined while it's
+ * `selected`, more so while it's `active`. It keeps in view the highlighted row while it's active, as the
  * highlight moves, else the row of the task it `follows`, if any, as the rows change, scrolling as
  * little as it takes. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
  */
@@ -68,9 +70,11 @@ export const TaskList = memo(function TaskList({
   const outline = active ? " active" : selected ? " selected" : "";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list's keys are bound on the page.
-    <section className={`task-list${outline}`} aria-labelledby={titleId} onClick={clicked}>
-      <h2 id={titleId}>{title}</h2>
-      <ol className="task-rows" ref={list} onWheel={actions.onHold}>
+    <section className={`card task-list${outline}`} aria-labelledby={titleId} onClick={clicked}>
+      <div className="card-head">
+        <h2 id={titleId}>{title}</h2>
+      </div>
+      <ol className="card-body task-rows" ref={list} onWheel={actions.onHold}>
         {rows.map((row) => (
           <TaskRowView
             key={row.id}
@@ -93,14 +97,14 @@ export const TaskList = memo(function TaskList({
 });
 
 /**
- * Tell `actions` of a click on `target`: on a row's menu, which highlights the row; on a row,
- * which picks it; or elsewhere on the list, which selects it.
+ * Tell `actions` of a click on `target`: on a row's Accept button or menu, which highlights the
+ * row; on a row, which picks it; or elsewhere on the list, which selects it.
  */
 function tellClick(target: EventTarget, actions: TaskListActions): void {
   const row = findRow(target);
   if (row === null) {
     actions.onSelect();
-  } else if ((target as Element).closest(".task-menu") === null) {
+  } else if ((target as Element).closest(".task-actions") === null) {
     actions.onPick(row);
   } else {
     actions.onRow(row);
@@ -113,18 +117,17 @@ function tellClick(target: EventTarget, actions: TaskListActions): void {
  */
 function NewTaskRow({ highlighted }: { readonly highlighted: boolean }) {
   return (
-    <li className="task-row new-task" role="none" data-task={NEW_TASK_ROW}>
-      <button
-        type="button"
-        tabIndex={-1}
-        className={highlighted ? "highlighted" : undefined}
-        aria-current={highlighted ? "true" : undefined}
-      >
+    <li className="new-task" role="none" data-task={NEW_TASK_ROW}>
+      <button type="button" tabIndex={-1} aria-current={highlighted ? "true" : undefined}>
+        <Icon path={PLUS_PATH} />
         {NEW_TASK_LABEL}
       </button>
     </li>
   );
 }
+
+/** The `+` of the `+ new task` row's icon. */
+const PLUS_PATH = "M12 5v14M5 12h14";
 
 /**
  * When to bring a task's row into view: as the highlight it is moves, for `"target"`, so the
@@ -168,17 +171,18 @@ function useKeptInView(
 }
 
 /**
- * A task's row, as `TaskRow` says, marked while `highlighted`, with its menu, open while `menu`,
- * which `onMenu` opens and closes, its items picked through `actions`; drawn again only when one
- * of these changes, so a change to one task redraws its row alone.
+ * A task's row, as `TaskRow` says: its status icon, its id and title, its role tag and details,
+ * the reason it ended in red, if any, an Accept button on a draft and its menu, open while
+ * `menu`, which `onMenu` opens and closes, both acting through `actions`; marked while
+ * `highlighted`, and drawn again only when one of these changes, so a change to one task redraws
+ * its row alone.
  */
 const TaskRowView = memo(function TaskRowView({
   id,
   acceptable,
   fix,
   head,
-  running,
-  icon,
+  status,
   title,
   tag,
   details,
@@ -193,22 +197,36 @@ const TaskRowView = memo(function TaskRowView({
   readonly onMenu: (id: string | null) => void;
   readonly actions: TaskListActions;
 }) {
-  const classes = ["task-row", ...(fix ? ["fix"] : []), ...(highlighted ? ["highlighted"] : [])];
+  const classes = ["task-row", ...(fix ? ["fix"] : [])];
   return (
     <li
       className={classes.join(" ")}
       data-task={id}
       aria-current={highlighted ? "true" : undefined}
     >
-      <div className="task-head">
-        {`${head} `}
-        {running ? <Spinner /> : `${icon} `}
-        <span className="task-title">{title}</span>
-        <span className="task-tag">{`  ${tag}`}</span>
+      <StatusIcon status={status} />
+      <div className="t-title">
+        <span className="tid">{head}</span> {title}
       </div>
-      <div className="task-details">{details}</div>
-      {reason === null ? null : <div className="task-reason">{reason}</div>}
-      <RowMenu id={id} acceptable={acceptable} open={menu} onMenu={onMenu} actions={actions} />
+      <div className="task-actions">
+        {acceptable ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="btn btn-sm"
+            title={wordKeyedTitle(ACCEPT_LABEL, "a")}
+            onClick={() => actions.onAccept(id)}
+          >
+            {ACCEPT_LABEL}
+          </button>
+        ) : null}
+        <RowMenu id={id} acceptable={acceptable} open={menu} onMenu={onMenu} actions={actions} />
+      </div>
+      <div className="t-meta">
+        <span className="role-tag">{tag}</span>
+        {details}
+      </div>
+      {reason === null ? null : <div className="t-reason">{reason}</div>}
     </li>
   );
 });
@@ -252,6 +270,7 @@ function RowMenu({
       <button
         type="button"
         tabIndex={-1}
+        className="btn btn-ghost btn-icon btn-sm menu"
         aria-label={`Actions for task ${id}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -260,11 +279,12 @@ function RowMenu({
         ⋯
       </button>
       {open ? (
-        <div role="menu" aria-label={`Task ${id}`}>
+        <div className="menu-pop" role="menu" aria-label={`Task ${id}`}>
           {items.map((item) => (
             <button
               key={item.label}
               type="button"
+              className="mi"
               role="menuitem"
               tabIndex={-1}
               disabled={item.disabled}

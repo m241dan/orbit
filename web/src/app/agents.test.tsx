@@ -2,6 +2,7 @@
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { pickRoleHue } from "../view/roles";
 import { App } from "./App";
 import { startLink } from "./connect";
 
@@ -95,11 +96,21 @@ function findSteps(): HTMLElement {
   return screen.getByRole("region", { name: "Verification steps" });
 }
 
-/** The lines of the agents pane's rows. */
+/** The lines of the agents pane's rows: each agent's id, what it's doing and its cost, if any. */
 function lines(): string[] {
   return within(pane())
     .getAllByRole("listitem")
-    .map((item) => item.querySelector(".agent-line")?.textContent ?? item.textContent ?? "");
+    .map((item) => {
+      const parts = [".agent-id", ".what", ".cost"].map(
+        (part) => item.querySelector(part)?.textContent ?? "",
+      );
+      return parts[0] === "" ? (item.textContent ?? "") : describeParts(parts);
+    });
+}
+
+/** A row's `parts` as a line: its id, then what it's doing and its cost, if any, after dots. */
+function describeParts([id, ...rest]: string[]): string {
+  return `${id} ${rest.filter(Boolean).join(" · ")}`;
 }
 
 /** The commands sent on `socket` but those getting onto the session: Hello, Watch and Attach. */
@@ -153,6 +164,15 @@ test("agents starting, calling orbit and finishing turns keep the rows current",
   expect(lines()).toEqual(["agent-3 coder · task 9 · working · $0.25"]);
 });
 
+test("each agent's avatar shows its role's initial in its role's hue", () => {
+  viewing();
+
+  const avatars = [...pane().querySelectorAll<HTMLElement>(".avatar")];
+  expect(avatars.map((avatar) => avatar.textContent)).toEqual(["C", "R"]);
+  expect(avatars[0]?.style.background).toBe(`var(--role-${pickRoleHue("coder")})`);
+  expect(avatars[1]?.style.background).toBe(`var(--role-${pickRoleHue("reviewer")})`);
+});
+
 test("another session's agent events leave the pane as it is", () => {
   const socket = viewing([]);
 
@@ -168,17 +188,17 @@ test("h, j, k and l reach the pane in the TUI's order, past the verification ste
   viewing();
 
   press("l", "j");
-  expect(findSteps().className).toBe("panel verification selected");
+  expect(findSteps().className).toBe("card verification selected");
   press("j");
-  expect(pane().className).toBe("agents selected");
-  expect(findSteps().className).toBe("panel verification");
+  expect(pane().className).toBe("card agents selected");
+  expect(findSteps().className).toBe("card verification");
   press("k");
-  expect(pane().className).toBe("agents");
-  expect(findSteps().className).toBe("panel verification selected");
+  expect(pane().className).toBe("card agents");
+  expect(findSteps().className).toBe("card verification selected");
   press("k");
   expect(document.querySelector(".task-list.selected")).not.toBeNull();
   press("j", "j", "h");
-  expect(pane().className).toBe("agents");
+  expect(pane().className).toBe("card agents");
   expect(document.querySelector(".prompt.selected")).not.toBeNull();
 });
 
@@ -186,11 +206,11 @@ test("l from the prompt selects the verification steps, whose h goes back to it"
   viewing();
 
   press("i", "Escape", "l");
-  expect(findSteps().className).toBe("panel verification selected");
+  expect(findSteps().className).toBe("card verification selected");
   expect(document.querySelector(".prompt.selected")).toBeNull();
   expect(footer()).not.toContain("enter Activate");
   press("Enter", "Escape");
-  expect(findSteps().className).toBe("panel verification selected");
+  expect(findSteps().className).toBe("card verification selected");
   press("h");
   expect(document.querySelector(".prompt.selected")).not.toBeNull();
 });
@@ -199,7 +219,7 @@ test("clicking the verification steps selects them, and ctrl+b skips and leaves 
   viewing();
 
   fireEvent.click(within(findSteps()).getByRole("heading", { name: "Verification steps" }));
-  expect(findSteps().className).toBe("panel verification selected");
+  expect(findSteps().className).toBe("card verification selected");
   hideOrShowSidebar();
   expect(screen.queryByRole("region", { name: "Verification steps" })).toBeNull();
   expect(document.querySelector(".conversation.selected")).not.toBeNull();
@@ -207,14 +227,14 @@ test("clicking the verification steps selects them, and ctrl+b skips and leaves 
   expect(document.querySelector(".prompt.selected")).not.toBeNull();
   hideOrShowSidebar();
   press("l");
-  expect(findSteps().className).toBe("panel verification selected");
+  expect(findSteps().className).toBe("card verification selected");
 });
 
 test("enter, j, c sends CancelAgent for the second agent, and a refusal shows its reason", () => {
   const socket = viewing();
 
   press("l", "j", "j", "enter");
-  expect(pane().className).toBe("agents active");
+  expect(pane().className).toBe("card agents active");
   expect(footer()).toEqual(expect.arrayContaining(["c Cancel agent", "esc Leave"]));
   press("j");
   const second = within(pane()).getAllByRole("listitem")[1] as HTMLElement;
@@ -237,19 +257,21 @@ test("enter, j, c sends CancelAgent for the second agent, and a refusal shows it
     "agent-2 isn't running",
   );
   press("Escape");
-  expect(pane().className).toBe("agents selected");
+  expect(pane().className).toBe("card agents selected");
   expect(footer()).toEqual(expect.arrayContaining(["enter Activate"]));
 });
 
-test("a row's cancel button cancels its agent, and clicking a row highlights it", () => {
+test("a row's cancel button sends CancelAgent as c does, and clicking a row highlights it", () => {
   const socket = viewing();
 
-  fireEvent.click(within(pane()).getByRole("button", { name: "Cancel agent-1" }));
+  const cancel = within(pane()).getByRole("button", { name: "Cancel agent-1" });
+  expect(cancel.getAttribute("title")).toBe("Cancel (c)");
+  fireEvent.click(cancel);
   expect(sent(socket)).toEqual([{ type: "cancel_agent", agent_id: "agent-1" }]);
-  expect(pane().className).toBe("agents");
+  expect(pane().className).toBe("card agents");
 
-  fireEvent.click(within(pane()).getByText(/^agent-2 reviewer/));
-  expect(pane().className).toBe("agents active");
+  fireEvent.click(within(pane()).getByText("agent-2"));
+  expect(pane().className).toBe("card agents active");
   const second = within(pane()).getAllByRole("listitem")[1] as HTMLElement;
   expect(second.getAttribute("aria-current")).toBe("true");
 });
@@ -258,7 +280,7 @@ test("clicking the pane outside its rows selects it, and ctrl+b leaves it", () =
   viewing();
 
   fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
-  expect(pane().className).toBe("agents selected");
+  expect(pane().className).toBe("card agents selected");
   hideOrShowSidebar();
   expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
   expect(document.querySelector(".conversation.selected")).not.toBeNull();
@@ -270,7 +292,7 @@ test("clicking the task list leaves the active pane, so j, j reselects it inacti
   press("l", "j", "j", "enter");
   fireEvent.click(screen.getByRole("heading", { name: /^Task list/ }));
   press("j", "j");
-  expect(pane().className).toBe("agents selected");
+  expect(pane().className).toBe("card agents selected");
   expect(footer()).toEqual(expect.arrayContaining(["enter Activate"]));
   expect(footer()).not.toContain("c Cancel agent");
 });
@@ -282,7 +304,7 @@ test("hiding the sidebar leaves the active pane, so it comes back inactive", () 
   hideOrShowSidebar();
   hideOrShowSidebar();
   fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
-  expect(pane().className).toBe("agents selected");
+  expect(pane().className).toBe("card agents selected");
   expect(footer()).toEqual(expect.arrayContaining(["enter Activate"]));
   expect(footer()).not.toContain("c Cancel agent");
 });

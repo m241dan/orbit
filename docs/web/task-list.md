@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, its rows by task id with fix tasks indented, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/state/taskList.ts
@@ -10,6 +10,8 @@ covers:
   - web/src/ui/WhyModal.tsx
   - web/src/ui/scrolling.ts
   - web/src/view/usage.ts
+  - web/src/view/status.ts
+  - web/src/ui/StatusIcon.tsx
 ---
 
 # The web app's task list
@@ -21,25 +23,37 @@ conversation, its detail pane and the prompt, as the TUI lays them out (see
 
 ## Rows
 
-Each row reads as the TUI's does (see [What a task's row shows](../tasks/task-rows.md)), its rules
-ported into `web/src/view/tasks.ts`:
+The list is a card, as `orbit.css` draws the right panel's cards (`.card`), headed by its title.
+Each row says what the TUI's does (see [What a task's row shows](../tasks/task-rows.md)), its
+rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
 
-- The task's id, its status icon, its title (the prompt's first line), and a dim tag naming its
-  role, then its lane when that isn't `work` (`40. ❌ Review it  reviewer · review`). A running
-  task's icon is the spinner, turned by CSS, so nothing redraws its row to animate it.
-- A fix task is indented under the task it fixes, showing its own id (`13 ⏳ Fix failing check:
-  Unit tests`).
-- A dim details line under the title: the task's model and tools, `fix 1/5` while its agent
+- The task's status icon, then its id, dim and monospaced, and its title, the prompt's first line
+  (`40. Review it`). The icon is one of `orbit.css`'s `.status` shapes, from one rule,
+  `findStatusLook` in `web/src/view/status.ts`, which a verification step's status takes too:
+  completed is `done` (a tick), error is `failed` (a `!`), and gave up `failed` too, named
+  `gave up`; pending is `pending` (a dashed ring); running is `running`, and verifying `running`
+  too, named `verifying`; cancelled is `stopped` (a square); unverified is `skipped`, named
+  `unverified`; a draft is `draft` (a plain ring). Each shape differs as well as its colour, and
+  `StatusIcon` (`web/src/ui/StatusIcon.tsx`) names it with its word (`role="img"`, `aria-label`),
+  so status never relies on colour alone. A running icon turns by CSS alone, so nothing redraws
+  its row to animate it, and `prefers-reduced-motion` stops it.
+- A fix task sits under the task it fixes on a tree line (`.task-row.fix`), showing its own id
+  (`13 Fix failing check: Unit tests`).
+- Under the title, a role tag naming its role, then its lane when that isn't `work`
+  (`reviewer · review`), then a dim details line: the task's model and tools, `fix 1/5` while its agent
   fixes a failed check, what it spent or `usage unknown`, that it waits for a coder, for its
-  checks' slot or for memory, as the session's activity says, `edited by <role>` on a draft a role
+  checks' slot or for memory, as the session's activity says (`waiting: 3 coders busy`, without
+  the TUI's `⏳`), `edited by <role>` on a draft a role
   edited, every skill its agent gets (its role's, a `+`, then its own and the project's mapped
   ones), and `waiting to merge` while merges are held and its verified work waits for them.
 - Under a task that failed, gave up or stopped, why, in red (`↳ Unit tests failed`), cut to the
   list's width with an ellipsis.
-- At its right, a `⋯` button opening the row's menu, for the mouse: `Accept` (only on a draft),
-  `Remove` and `Edit`, each doing what `a`, `x` and `enter` do on it. One menu is open at a time.
+- At its right, on a draft, an `Accept` button (titled `Accept (a)`) doing what `a` does on it,
+  then a `⋯` button opening the row's menu, for the mouse: `Accept` (only on a draft), `Remove`
+  and `Edit`, each doing what `a`, `x` and `enter` do on it. One menu is open at a time.
 
-The list ends with a dim, italic `+ new task` row, as the TUI's does, which no task's row is.
+The highlighted row carries `aria-current="true"` and the accent tint. The list ends with a dim
+`+ new task` row, as the TUI's does, which no task's row is.
 
 ## What the session has spent
 
@@ -124,7 +138,9 @@ selected selects the conversation.
 
 ## Where it differs from the TUI
 
-- Each row's `⋯` menu, whose `Accept`, `Remove` and `Edit` do what `a`, `x` and `enter` do on it:
-  a mouse affordance beside the TUI's keys.
+- Each row's `⋯` menu, whose `Accept`, `Remove` and `Edit` do what `a`, `x` and `enter` do on it,
+  and a draft's `Accept` button: mouse affordances beside the TUI's keys.
+- Status shows as `orbit.css`'s icon shapes named by a word, where the TUI shows emoji and the
+  Braille spinner.
 - A click on a row of a list that isn't active activates and holds it, as `enter` does, on that
   row, where the TUI's inactive list ignores clicks: a mouse affordance beside the TUI's key.

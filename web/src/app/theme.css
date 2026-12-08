@@ -593,95 +593,70 @@
   padding: var(--space-3) var(--space-4) 0;
 }
 
-/* The right panel's old contents, padded until they're restyled. */
+/* The right panel's cards, one under another: the task list takes the room the others leave. */
 aside.panel {
   padding: var(--space-3);
 }
 
-/* The task list, outlined in the accent colour while it's selected, and more heavily while active. */
-.task-list {
-  flex: 1;
+.card {
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--border-strong);
-  padding: 0 1rem;
 }
 
-.task-list.selected {
+.card-head {
+  flex: none;
+}
+
+.card-head h2 {
+  margin: 0;
+  font: inherit;
+}
+
+.card-body {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+}
+
+/* A card that's a window, outlined in the accent colour while selected, and more heavily while active. */
+.card.selected {
   border-color: var(--accent);
 }
 
-.task-list.active {
-  border: 2px solid var(--accent);
+.card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
-.task-list h2 {
-  font-size: 1rem;
+.card.task-list {
+  flex: 1;
 }
 
-/* A window's subtitle, where the TUI has its border's: at the foot, on the right. */
-.pane-subtitle {
-  flex: none;
-  margin: 0 0 0.25rem;
-  color: var(--fg-muted);
-  text-align: right;
+aside.panel > .card + .card {
+  margin-top: var(--space-3);
+}
+
+.card.verification {
+  max-height: 40%;
+}
+
+.card.agents {
+  max-height: 30%;
 }
 
 .task-rows {
   position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
   list-style: none;
-  padding: 0;
-  margin: 0;
 }
 
-.task-rows .task-row {
-  display: block;
-  padding: 0.125rem 0.25rem;
-  border-left: 2px solid transparent;
-  border-radius: 0;
-  color: inherit;
-  font-size: inherit;
-  cursor: default;
-}
-
-/* A fix task is indented under the task it fixes, without orbit.css's connector. */
-.task-rows .task-row.fix {
-  margin-left: 0;
-  padding-left: 2rem;
-}
-
-.task-rows .task-row.fix::before {
-  content: none;
-}
-
-.task-rows .task-row.highlighted {
-  border-left-color: var(--accent);
-  background: var(--bg-hover);
-}
-
-.task-head {
+.task-row .t-title {
   overflow-wrap: anywhere;
 }
 
-.task-tag,
-.task-details {
-  color: var(--fg-muted);
-  white-space: pre-wrap;
-}
-
-.task-details {
-  padding-left: 3ch;
-}
-
 /* Why a task ended, cut to the list's width with an ellipsis; f shows it whole. */
-.task-reason {
-  padding-left: 3ch;
-  color: var(--error);
-  opacity: 0.8;
+.task-row .t-reason {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -718,64 +693,50 @@ aside.panel {
   margin-bottom: 1rem;
 }
 
-/* The list's trailing row, to add a task, dim and italic as the TUI's. */
-.new-task button {
-  width: 100%;
-  padding: 0;
-  border: none;
-  text-align: left;
-  font-style: italic;
-  color: var(--fg-muted);
+/* A task's Accept button, on a draft, and its menu, at its right, for the mouse. */
+.task-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
-/* A task's row holds its menu at its right, for the mouse. */
-.task-rows .task-row {
-  position: relative;
+.task-actions .btn-sm {
+  height: 22px;
 }
 
 .task-menu {
-  position: absolute;
-  top: 0.125rem;
-  right: 0.25rem;
+  position: relative;
 }
 
-.task-menu > button {
-  border-color: transparent;
-  padding: 0 0.5rem;
-  color: var(--fg-muted);
+.task-row .menu[aria-expanded="true"],
+.task-row[aria-current="true"] .menu {
+  opacity: 1;
 }
 
-.task-menu > button:hover,
-.task-menu > button[aria-expanded="true"] {
-  color: var(--accent);
-}
-
-.task-menu [role="menu"] {
-  position: absolute;
+.task-menu .menu-pop {
+  top: 100%;
   right: 0;
-  z-index: 1;
+  min-width: 120px;
+}
+
+/* The list's trailing row, to add a task: its button fills it. */
+.new-task button {
   display: flex;
-  flex-direction: column;
-  border: 1px solid var(--accent);
-  background: var(--bg-surface);
-}
-
-.task-menu [role="menuitem"] {
-  border-color: transparent;
+  align-items: center;
+  gap: inherit;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
   text-align: left;
+  cursor: inherit;
 }
 
-.task-menu [role="menuitem"]:disabled {
-  color: var(--fg-muted);
-}
-
-.task-menu [role="menuitem"]:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-
-.task-rows .task-row.new-task:has(.highlighted) {
-  border-left-color: var(--accent);
-  background: var(--bg-hover);
+.new-task:has([aria-current="true"]) {
+  background: var(--accent-soft);
+  color: var(--fg);
 }
 
 .task-note {
@@ -860,155 +821,54 @@ aside.panel {
   color: var(--fg-muted);
 }
 
-/* The sidebar's panels under the task list, as the TUI's side panels: verification, review and merge holds. */
-section.panel {
-  flex: 0 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: 40%;
-  margin-top: 0.5rem;
-  border: 1px solid var(--border-strong);
-  padding: 0 1rem;
-  background: transparent;
-}
-
-/* The verification steps, a window, outlined in the accent colour while selected. */
-section.panel.verification.selected {
-  border-color: var(--accent);
-}
-
-:where(section).panel h2,
-.agents h2 {
-  font-size: 1rem;
-  margin-bottom: 0.25rem;
-}
-
-/* The agents pane, outlined in the accent colour while it's selected, and more heavily while active. */
-.agents {
-  flex: 0 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: 30%;
-  margin-top: 0.5rem;
-  border: 1px solid var(--border-strong);
-  padding: 0 1rem;
-}
-
-.agents.selected {
-  border-color: var(--accent);
-}
-
-.agents.active {
-  border: 2px solid var(--accent);
-}
-
+.steps,
 .agent-rows {
-  min-height: 0;
-  overflow-y: auto;
   list-style: none;
-  padding: 0 0 0.5rem;
-  margin: 0;
+  padding-left: 0;
+  padding-right: 0;
 }
 
-.agent-rows .agent-row {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  padding: 0.125rem 0.25rem;
-  border-left: 2px solid transparent;
-  border-radius: 0;
-  font-size: inherit;
-  cursor: default;
+.panel-heading {
+  margin: 0 var(--space-2) 0.25rem;
+  font-weight: bold;
+}
+
+.panel-note {
+  margin: 0 var(--space-2);
+}
+
+/* A failed set's output scrolls with its card, which takes at most 40% of the panel. */
+.verification .output {
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: visible;
+  color: var(--error);
+}
+
+/* A stale limit's meter is dimmed: the last good numbers. */
+.meter.stale .meter-label,
+.usage-status {
+  color: var(--fg-faint);
+}
+
+.meter.stale .meter-fill {
+  background: var(--fg-faint);
 }
 
 .agent-rows .agent-row.empty {
   color: var(--fg-muted);
 }
 
-.agent-rows .agent-row.highlighted {
-  border-left-color: var(--accent);
-  background: var(--bg-hover);
+.agent-rows .agent-row[aria-current="true"] {
+  background: var(--accent-soft);
 }
 
-.agent-line {
-  flex: 1;
+/* An agent's id over what it's doing. */
+.agent-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.agent-cancel {
-  flex: none;
-}
-
-/* A long failing output scrolls within its panel. */
-section.panel .panel-body {
-  display: block;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 0 0.5rem;
-}
-
-.panel-heading {
-  margin: 0 0 0.25rem;
-  font-weight: bold;
-}
-
-.panel-note {
-  margin: 0;
-}
-
-.panel-lines {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.panel-output {
-  margin: 0.25rem 0 0;
-  color: var(--error);
-  white-space: pre;
-  overflow-x: auto;
-  font: inherit;
-}
-
-/* The usage panel: each limit's header over a bar, green, yellow from 75% and red from 90%, dimmed while stale. */
-.usage-header {
-  margin: 0;
-  white-space: pre;
-}
-
-.usage-limit.stale .usage-header,
-.usage-status {
-  color: var(--fg-muted);
-}
-
-.usage-bar {
-  height: 0.5rem;
-  margin: 0.125rem 0 0.25rem;
-  background: color-mix(in srgb, var(--fg-muted) 30%, transparent);
-}
-
-.usage-bar > span {
-  display: block;
-  height: 100%;
-}
-
-.usage-bar.green > span {
-  background: var(--ok);
-}
-
-.usage-bar.yellow > span {
-  background: var(--warn);
-}
-
-.usage-bar.red > span {
-  background: var(--error);
-}
-
-.usage-bar.stale > span {
-  background: var(--fg-muted);
 }
 
 /* What the tab shown spent, in the conversation's lower right corner, as the TUI's border subtitle. */
