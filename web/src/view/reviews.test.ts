@@ -4,13 +4,12 @@ import type { TaskState } from "../protocol";
 import {
   findGroupStatus,
   listReviewGroups,
-  orderReviewTasks,
   type ReviewGroup,
   type ReviewGroupState,
   wordReviewGroup,
 } from "./reviews";
-import type { TaskStatus } from "./tasks";
-import { type ListedRow, listRows } from "./taskTabs";
+import type { ListedRow, TaskStatus } from "./tasks";
+import { listRows } from "./taskTabs";
 
 const CONTEXT = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [] };
 
@@ -164,15 +163,4 @@ test.each<[TaskStatus, ReviewGroupState, string]>([
 
   expect(group?.state).toBe(state);
   expect(findGroupStatus(group as ReviewGroup)).toBe(icon);
-});
-
-test("orderReviewTasks lists the tasks group by group, the newest group first", () => {
-  const ordered = orderReviewTasks([
-    review("1", "merge-pass"),
-    review("2", "fit-review"),
-    review("3", "merge-pass"),
-    review("4", undefined),
-  ]);
-
-  expect(ordered.map((task) => task.id)).toEqual(["4", "1", "3", "2"]);
 });

@@ -1,17 +1,18 @@
 /** The task list's tabs: which rows Work and Reviews show, and which indent as fixes. */
 
 import type { TaskState } from "../protocol";
-import type { TaskStatus } from "./tasks";
+import type { ListedRow, TaskStatus } from "./tasks";
 import {
   countPipeline,
   countTabTasks,
   describeTab,
   filterTab,
   findTaskTab,
-  type ListedRow,
+  listGroupedReviews,
   listReviewRows,
   listRows,
   listWorkRows,
+  orderTabTasks,
   type TaskTab,
 } from "./taskTabs";
 
@@ -91,7 +92,33 @@ test.each<[TaskTab, "row" | "none", typeof listWorkRows, "following" | "review"]
   ["work", "row", listWorkRows, "following"],
   ["reviews", "none", listReviewRows, "review"],
 ])("the %s tab's description: new task %s, its rows and its sub", (tab, newTask, lister, sub) => {
-  expect(describeTab(tab)).toEqual({ newTask, listRows: lister, sub });
+  expect(describeTab(tab)).toMatchObject({ newTask, listRows: lister, sub });
+});
+
+test("Work draws its rows ungrouped and Reviews groups them by origin", () => {
+  const listed = rows(task("1", "task"), { ...task("2", "review"), origin: "fit-review" });
+
+  expect(describeTab("work").listGroups(listed)).toBeNull();
+  expect(describeTab("reviews").listGroups(listed)).toEqual(listGroupedReviews(listed));
+  expect(listGroupedReviews(listed).map((group) => group.origin)).toEqual(["fit-review"]);
+});
+
+test("a tab's keys move through its tasks in the order its groups draw their rows", () => {
+  const listed = rows(
+    { ...task("1", "review"), origin: "merge-pass" },
+    { ...task("2", "review"), origin: "fit-review" },
+    { ...task("3", "review", "1"), origin: "fit-review" },
+    { ...task("4", "review"), origin: "merge-pass" },
+    task("5", "review"),
+    task("6", "task"),
+  );
+  const groups = listGroupedReviews(listed);
+  const drawn = groups.flatMap((group) => group.rows.map((row) => row.id));
+
+  expect(drawn).toEqual(["5", "1", "4", "2", "3"]);
+  expect(listOutline(groups.flatMap((group) => group.rows))).not.toContain("> 3");
+  expect(orderTabTasks(listed, "reviews").map((each) => each.id)).toEqual(drawn);
+  expect(orderTabTasks(listed, "work").map((each) => each.id)).toEqual(["6"]);
 });
 
 /** Task `id` of `status`. */

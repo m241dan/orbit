@@ -76,7 +76,7 @@ import {
 } from "../view/history";
 import { findViewTab, listPanelWindows, type PanelView } from "../view/panels";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
-import { listReviewGroups, orderReviewTasks, type ReviewGroup } from "../view/reviews";
+import type { ReviewGroup } from "../view/reviews";
 import {
   type ActivationOffer,
   findTurnedIdle,
@@ -120,17 +120,19 @@ import {
   type Tab,
 } from "../view/tabs";
 import {
+  type Following,
   filterLane,
   findActiveTask,
   findWaitRows,
   isAcceptable,
+  type ListedRow,
   listLanesPresent,
   mapRoleLanes,
   type RowContext,
   stepLane,
   type TaskRow,
 } from "../view/tasks";
-import { describeTab, filterTab, listRows, listTabListed, type TaskTab } from "../view/taskTabs";
+import { describeTab, filterTab, listRows, orderTabTasks, type TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
 import { PLANNER } from "../view/transcript";
@@ -2447,13 +2449,21 @@ function filterShownTasks(state: TaskRowsState): readonly TaskState[] {
 }
 
 /**
- * The tasks the task list shows in `state`, in the order it draws them, which its keys move
- * through: those on the tab shown, in the lane it's narrowed to, else all of them; on Reviews,
- * group by group.
+ * The rows of the tasks the task list shows in `state`, each with its task, in the list's order:
+ * those on the tab shown, in the lane it's narrowed to, else all of them.
+ */
+function listShownRows(state: TaskRowsState): ListedRow[] {
+  return listRows(filterShownTasks(state), findRowContext(state));
+}
+
+/**
+ * The tasks the task list shows in `state`, in the order it draws their rows, which its keys move
+ * through: those on the tab shown, in the lane it's narrowed to, else all of them, group by group
+ * where the tab groups them; none on Checks.
  */
 export function listShownTasks(state: TaskRowsState): readonly TaskState[] {
-  const shown = filterShownTasks(state);
-  return findViewTab(state.panelView) === "reviews" ? orderReviewTasks(shown) : shown;
+  const tab = findViewTab(state.panelView);
+  return tab === null ? [] : orderTabTasks(listShownRows(state), tab);
 }
 
 /**
@@ -2461,10 +2471,17 @@ export function listShownTasks(state: TaskRowsState): readonly TaskState[] {
  * tasks it shows; `null` if none is, or while it's held.
  */
 export function findFollowedTask(state: TaskRowsState): string | null {
-  if (state.taskList.following === "held") {
+  return buildShownTaskList(state).follows;
+}
+
+/**
+ * The id of the task a list `following` or held follows among the tasks it `shown`, in the order
+ * drawn: the topmost running or verifying; `null` if none is, or while it's held.
+ */
+function findFollowed(following: Following, shown: readonly TaskState[]): string | null {
+  if (following === "held") {
     return null;
   }
-  const shown = listShownTasks(state);
   const index = findActiveTask(shown);
   return index === null ? null : (shown[index] as TaskState).id;
 }
@@ -2490,22 +2507,35 @@ export function findRowContext(state: TaskRowsState): RowContext {
  * under a task shown with it; none on Checks, which shows no task list.
  */
 export function listTaskRows(state: TaskRowsState): TaskRow[] {
-  const tab = findViewTab(state.panelView);
-  return tab === null
-    ? []
-    : describeTab(tab).listRows(listRows(filterShownTasks(state), findRowContext(state)));
+  return buildShownTaskList(state).rows;
 }
 
 /**
- * The groups the Reviews tab's rows show in `state`, by their tasks' origin, while it's shown;
- * `null` on another tab, whose rows show ungrouped.
+ * What the task list draws: its `rows`, in the order drawn, the `groups` it draws them in, `null`
+ * when ungrouped, and the id of the task it `follows`, if any.
  */
-export function listTaskGroups(state: TaskRowsState): ReviewGroup[] | null {
-  return findViewTab(state.panelView) === "reviews"
-    ? listReviewGroups(
-        listTabListed(listRows(filterShownTasks(state), findRowContext(state)), "reviews"),
-      )
-    : null;
+export interface ShownTaskList {
+  readonly rows: TaskRow[];
+  readonly groups: ReviewGroup[] | null;
+  readonly follows: string | null;
+}
+
+/**
+ * What the task list draws in `state`, its rows built once: those of the tab shown, in the order
+ * and groups the tab's description gives, and the task it follows among them; nothing on Checks.
+ */
+export function buildShownTaskList(state: TaskRowsState): ShownTaskList {
+  const tab = findViewTab(state.panelView);
+  if (tab === null) {
+    return { rows: [], groups: null, follows: null };
+  }
+  const listed = listShownRows(state);
+  const description = describeTab(tab);
+  return {
+    rows: description.listRows(listed),
+    groups: description.listGroups(listed),
+    follows: findFollowed(state.taskList.following, orderTabTasks(listed, tab)),
+  };
 }
 
 /** `state` with `step` making its task list, given the tasks it shows and the tab they're on. */

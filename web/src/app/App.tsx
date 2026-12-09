@@ -49,11 +49,11 @@ import type { BatchSummary, ReportShown } from "../protocol";
 import {
   type AppEvent,
   type AppState,
+  buildShownTaskList,
   canOpenReports,
   type DetailPane,
   findBanners,
   findCorner,
-  findFollowedTask,
   findHaltExplanation,
   findHeld,
   findHeldShow,
@@ -70,8 +70,6 @@ import {
   isWorkspaceReadOnly,
   isWorkspaceShown,
   listTabs,
-  listTaskGroups,
-  listTaskRows,
   listUnbatched,
   listWorkspaceAgents,
   markedEntry,
@@ -1328,12 +1326,7 @@ function TaskListBox({
     }),
     [workspaces, place, triggers, listed, taskList, waitingToMerge, panelView],
   );
-  const groups = useMemo(() => listTaskGroups(rowsState), [rowsState]);
-  const rows = useMemo(
-    () => (groups === null ? listTaskRows(rowsState) : groups.flatMap((group) => group.rows)),
-    [rowsState, groups],
-  );
-  const follows = useMemo(() => findFollowedTask(rowsState), [rowsState]);
+  const { rows, groups, follows } = useMemo(() => buildShownTaskList(rowsState), [rowsState]);
   const latest = useRef(state);
   latest.current = state;
   const actions = useMemo<TaskListActions>(

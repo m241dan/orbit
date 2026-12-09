@@ -47,11 +47,12 @@ and `f` act on the highlighted one, and `L` narrows by the lanes of the tab's ta
 region keeps its `Task list…` name on both tabs.
 
 What sets Work and Reviews apart is described once per tab (`describeTab` in
-`web/src/view/taskTabs.ts`): whether it ends with the `+ new task` row, which rows it lists, and
-whether the line under its head is the following note or the review line. The highlight's keys,
-the drawn rows and the card's head all read that description. The card draws the `+ new task`
-row after its rows when they come ungrouped, as Work's do, and none when they come in groups, as
-Reviews' do, so the `+ new task` row the highlight can land on is always the one drawn. A tab's count shows on its button when the view
+`web/src/view/taskTabs.ts`): whether it ends with the `+ new task` row, which rows it lists, in
+the order it draws them, the groups it draws them in, none on Work and one per origin on Reviews,
+and whether the line under its head is the following note or the review line. The highlight's
+keys, the drawn rows and groups and the card's head all read that description, and the card draws
+the `+ new task` row only where it says so, so the `+ new task` row the highlight can land on is
+always the one drawn. A tab's count shows on its button when the view
 shows a task list (`findViewCount` in `web/src/view/panels.ts`), so Checks has none.
 
 Switching tabs widens the list to every lane and puts its highlight on a row of the new tab, as
@@ -76,8 +77,8 @@ the list. A fix indents under the task it fixes only when that task is in its gr
 
 The groups sit inside the task list card's region, so its name and keys stay as they are: the
 keys move through every row across the groups in the order they're drawn (`listShownTasks` in
-`web/src/state/app.ts` orders Reviews' tasks group by group with `orderReviewTasks`, and
-`listReviewRows` lists the rows the same way), `j` from a group's last row landing on the next
+`web/src/state/app.ts` takes the tasks of the rows the tab lists, with `orderTabTasks`, and on
+Reviews those are its groups' rows flattened), `j` from a group's last row landing on the next
 group's first, and act on the highlighted row as before.
 
 ## The pipeline row

@@ -293,6 +293,21 @@ export function buildTaskRows(tasks: readonly TaskState[], context: RowContext):
   return tasks.map((state) => buildTaskRow(state, findRowNotes(state, context)));
 }
 
+/** A row of the task list with the `task` it's of. */
+export interface ListedRow {
+  readonly task: TaskState;
+  readonly row: TaskRow;
+}
+
+/** `listed`, in their order, a fix indented only under a task among them. */
+export function fitFixIndents(listed: readonly ListedRow[]): ListedRow[] {
+  const ids = new Set(listed.map(({ task }) => task.id));
+  return listed.map(({ task, row }) => ({
+    task,
+    row: row.fix && !ids.has(task.fixes as string) ? { ...row, fix: false } : row,
+  }));
+}
+
 /** Each role among the catalog's `agents`, with the lane it runs in, in their order. */
 export function mapRoleLanes(agents: readonly AgentEntry[]): ReadonlyMap<string, string> {
   return new Map(agents.map((agent) => [agent.name, agent.lane ?? WORK_LANE]));

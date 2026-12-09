@@ -3,7 +3,7 @@ import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
 import { findGroupStatus, type ReviewGroup, wordReviewGroup } from "../view/reviews";
 import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
-import { TAB_HEADS, type TaskTab } from "../view/taskTabs";
+import { describeTab, TAB_HEADS, type TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 import { wordKeyedTitle } from "./Kbd";
 import { StatusIcon } from "./StatusIcon";
@@ -94,6 +94,7 @@ export const TaskList = memo(function TaskList({
     <section className={`card task-list${outline}`} aria-label={title} onClick={clicked}>
       <TaskListHead head={TAB_HEADS[tab]} sub={sub} />
       <TaskListBody
+        tab={tab}
         list={list}
         rows={rows}
         groups={groups}
@@ -109,16 +110,18 @@ export const TaskList = memo(function TaskList({
 });
 
 /**
- * The task list card's body, `list`: `rows` as `shown` says, then the `+ new task` row, as on
- * Work, the one tab that draws its rows ungrouped and the one that ends with it; or, when there
- * are `groups`, as on Reviews, a card for each.
+ * The task list card's body on `tab`, `list`: `rows` as `shown` says, then the `+ new task` row
+ * where `tab` ends with it, as Work does; or, when there are `groups`, as on Reviews, a card for
+ * each.
  */
 function TaskListBody({
+  tab,
   list,
   rows,
   groups,
   shown,
 }: {
+  readonly tab: TaskTab;
   readonly list: RefObject<HTMLElement | null>;
   readonly rows: readonly TaskRow[];
   readonly groups: readonly ReviewGroup[] | null;
@@ -136,7 +139,9 @@ function TaskListBody({
   return (
     <ol className="card-body task-rows" ref={list as RefObject<HTMLOListElement>}>
       <TaskRowViews rows={rows} shown={shown} />
-      <NewTaskRow highlighted={NEW_TASK_ROW === shown.marked} />
+      {describeTab(tab).newTask === "row" ? (
+        <NewTaskRow highlighted={NEW_TASK_ROW === shown.marked} />
+      ) : null}
     </ol>
   );
 }

@@ -5,8 +5,16 @@
  */
 
 import type { TaskState } from "../protocol";
-import { listReviewGroups } from "./reviews";
-import { buildTaskRows, findStatus, type RowContext, type TaskRow, type TaskStatus } from "./tasks";
+import { listReviewGroups, type ReviewGroup } from "./reviews";
+import {
+  buildTaskRows,
+  findStatus,
+  fitFixIndents,
+  type ListedRow,
+  type RowContext,
+  type TaskRow,
+  type TaskStatus,
+} from "./tasks";
 
 /** A tab of the right panel that shows the task list: Work, or Reviews. */
 export type TaskTab = "work" | "reviews";
@@ -16,12 +24,6 @@ export const TAB_HEADS: Readonly<Record<TaskTab, string>> = {
   work: "Work",
   reviews: "Reviews",
 };
-
-/** A row of the task list with the `task` it's of. */
-export interface ListedRow {
-  readonly task: TaskState;
-  readonly row: TaskRow;
-}
 
 /** The tab `state`'s task shows on: Reviews if orbit queued it as a review, else Work. */
 export function findTaskTab(state: TaskState): TaskTab {
@@ -49,7 +51,7 @@ export function listRows(tasks: readonly TaskState[], context: RowContext): List
  * older peers don't, in their order; a fix whose fixed task isn't among them at the top level.
  */
 export function listWorkRows(rows: readonly ListedRow[]): TaskRow[] {
-  return listTabListed(rows, "work").map(({ row }) => row);
+  return fitFixIndents(filterTabRows(rows, "work")).map(({ row }) => row);
 }
 
 /**
@@ -58,7 +60,20 @@ export function listWorkRows(rows: readonly ListedRow[]): TaskRow[] {
  * group at the top level.
  */
 export function listReviewRows(rows: readonly ListedRow[]): TaskRow[] {
-  return listReviewGroups(listTabListed(rows, "reviews")).flatMap((group) => group.rows);
+  return listGroupedReviews(rows).flatMap((group) => group.rows);
+}
+
+/**
+ * The groups of the Reviews tab's rows of `rows`, by their task's origin, as `listReviewGroups`
+ * orders them, a fix indented only under a task in its group.
+ */
+export function listGroupedReviews(rows: readonly ListedRow[]): ReviewGroup[] {
+  return listReviewGroups(filterTabRows(rows, "reviews"));
+}
+
+/** No groups: the rows of a tab that draws them ungrouped. */
+function listNoGroups(): null {
+  return null;
 }
 
 /** The line under the task list card's head: the following or lane words, or the review line. */
@@ -66,18 +81,29 @@ export type TabSub = "following" | "review";
 
 /**
  * What sets a tab of the task list apart: whether it ends with the `+ new task` row, `newTask`,
- * the rows it lists of the listed rows, `listRows`, and the line under its head, `sub`.
+ * the rows it lists of the listed rows, in the order it draws them, `listRows`, the groups it
+ * draws them in, `null` if it draws them ungrouped, `listGroups`, and the line under its head,
+ * `sub`.
  */
 export interface TabDescription {
   readonly newTask: "row" | "none";
   readonly listRows: (rows: readonly ListedRow[]) => TaskRow[];
+  readonly listGroups: (rows: readonly ListedRow[]) => ReviewGroup[] | null;
   readonly sub: TabSub;
 }
 
-/** Each tab's description: Work adds tasks and says what it follows; Reviews has the review line. */
+/**
+ * Each tab's description: Work adds tasks, draws its rows ungrouped and says what it follows;
+ * Reviews groups its rows by origin and has the review line.
+ */
 const TAB_DESCRIPTIONS: Readonly<Record<TaskTab, TabDescription>> = {
-  work: { newTask: "row", listRows: listWorkRows, sub: "following" },
-  reviews: { newTask: "none", listRows: listReviewRows, sub: "review" },
+  work: { newTask: "row", listRows: listWorkRows, listGroups: listNoGroups, sub: "following" },
+  reviews: {
+    newTask: "none",
+    listRows: listReviewRows,
+    listGroups: listGroupedReviews,
+    sub: "review",
+  },
 };
 
 /** What sets `tab` apart from the task list's other tabs. */
@@ -85,14 +111,20 @@ export function describeTab(tab: TaskTab): TabDescription {
   return TAB_DESCRIPTIONS[tab];
 }
 
-/** Those of `rows` on `tab`, each with its task, a fix indented only under a task on it. */
-export function listTabListed(rows: readonly ListedRow[], tab: TaskTab): ListedRow[] {
-  const listed = rows.filter(({ task }) => findTaskTab(task) === tab);
-  const ids = new Set(listed.map(({ task }) => task.id));
-  return listed.map(({ task, row }) => ({
-    task,
-    row: row.fix && !ids.has(task.fixes as string) ? { ...row, fix: false } : row,
-  }));
+/**
+ * The tasks of `rows` on `tab`, in the order it draws their rows, group by group where it groups
+ * them, which its keys move through.
+ */
+export function orderTabTasks(rows: readonly ListedRow[], tab: TaskTab): TaskState[] {
+  const tasks = new Map(rows.map(({ task }) => [task.id, task]));
+  return describeTab(tab)
+    .listRows(rows)
+    .map((row) => tasks.get(row.id) as TaskState);
+}
+
+/** Those of `rows` on `tab`, each with its task, in their order. */
+function filterTabRows(rows: readonly ListedRow[], tab: TaskTab): ListedRow[] {
+  return rows.filter(({ task }) => findTaskTab(task) === tab);
 }
 
 /** A stage of Work's pipeline, as its row labels it. */

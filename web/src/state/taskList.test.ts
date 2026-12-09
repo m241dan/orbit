@@ -4,6 +4,7 @@ import type { TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import type { AppEvent, AppState } from "./app";
 import {
+  buildShownTaskList,
   decideAccept,
   findFollowedTask,
   findRowContext,
@@ -338,6 +339,36 @@ test("on Reviews the keys move among its rows, with no + new task row", () => {
   expect(after(entered, DOWN, DOWN).taskList.highlighted).toBe("3");
 });
 
+const ORIGINS = [
+  task("1", "running", "reviewer", { queued_as: "review", origin: "merge-pass" }),
+  task("2", "pending", "reviewer", { queued_as: "review", origin: "fit-review" }),
+  task("3", "pending", "coder", { queued_as: "review", origin: "fit-review", fixes: "1" }),
+  task("4", "pending", "reviewer", { queued_as: "review", origin: "merge-pass" }),
+  task("5", "pending", "reviewer", { queued_as: "review" }),
+];
+
+test("on Reviews the keys move through the drawn groups' rows, group by group", () => {
+  const reviews = after(viewing(ORIGINS), REVIEWS);
+  const { rows, groups } = buildShownTaskList(reviews);
+  const drawn = (groups ?? []).flatMap((group) => group.rows.map((row) => row.id));
+  const entered = after(reviews, SELECT_TASKS, "taskListEntered", UP, UP, UP, UP, UP);
+  const walked = [0, 1, 2, 3, 4].map(
+    (steps) => after(entered, ...Array<AppEvent>(steps).fill(DOWN)).taskList.highlighted,
+  );
+
+  expect(drawn).toEqual(["5", "1", "4", "2", "3"]);
+  expect(rows.map((row) => row.id)).toEqual(drawn);
+  expect(listShownTasks(reviews).map((each) => each.id)).toEqual(drawn);
+  expect(walked).toEqual(drawn);
+});
+
+test("Work draws its rows ungrouped, and Checks draws none", () => {
+  const checks = after(viewing(TABBED), { kind: "panelViewShown", view: "checks" });
+
+  expect(buildShownTaskList(viewing(TABBED)).groups).toBeNull();
+  expect(buildShownTaskList(checks)).toEqual({ rows: [], groups: null, follows: null });
+});
+
 test("L narrows by the lanes of the tab's tasks alone", () => {
   const reviews = after(viewing(TABBED), REVIEWS, "laneCycled");
 
@@ -351,6 +382,12 @@ test("Checks shows no task list, so its keys find no row", () => {
 
   expect(listTaskRows(checks)).toEqual([]);
   expect(after(checks, "taskListEntered", DOWN).taskList.highlighted).toBeNull();
+});
+
+test("L on Checks finds no lane to narrow to", () => {
+  const checks = after(viewing(TABBED), { kind: "panelViewShown", view: "checks" });
+
+  expect(after(checks, "laneCycled").taskList.lane).toBeNull();
 });
 
 test("switching tabs puts the active list's highlight on a row of the new tab", () => {

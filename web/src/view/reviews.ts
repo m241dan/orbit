@@ -5,8 +5,7 @@
 
 import type { TaskState } from "../protocol";
 import type { ShownStatus } from "./status";
-import type { TaskRow, TaskStatus } from "./tasks";
-import type { ListedRow } from "./taskTabs";
+import { fitFixIndents, type ListedRow, type TaskRow, type TaskStatus } from "./tasks";
 
 /** The origin a review task that names none groups under. */
 export const DEFAULT_REVIEW_ORIGIN = "review";
@@ -46,25 +45,14 @@ function findOrigin(task: TaskState): string {
 }
 
 /**
- * The origins of the tasks of `items`, by `taskOf`, each with those of `items` of it, in their
- * order; the origin whose newest task comes latest in `items` first.
+ * The origins of the tasks of `rows`, each with those of `rows` of it, in their order; the origin
+ * whose newest task comes latest in `rows` first.
  */
-function splitByOrigin<T>(
-  items: readonly T[],
-  taskOf: (item: T) => TaskState,
-): (readonly [string, T[]])[] {
-  const origins = items.map((item) => findOrigin(taskOf(item)));
+function splitByOrigin(rows: readonly ListedRow[]): (readonly [string, ListedRow[]])[] {
+  const origins = rows.map(({ task }) => findOrigin(task));
   return [...new Set(origins)]
     .toSorted((first, second) => origins.lastIndexOf(second) - origins.lastIndexOf(first))
-    .map((origin) => [origin, items.filter((_item, index) => origins[index] === origin)] as const);
-}
-
-/**
- * The Reviews tab's `tasks` in the order its groups list them: by origin, the origin whose newest
- * task comes latest first, each origin's in their order.
- */
-export function orderReviewTasks(tasks: readonly TaskState[]): TaskState[] {
-  return splitByOrigin(tasks, (task) => task).flatMap(([, members]) => members);
+    .map((origin) => [origin, rows.filter((_row, index) => origins[index] === origin)] as const);
 }
 
 /** How far a group of `rows` has got. */
@@ -80,10 +68,7 @@ function findGroupState(rows: readonly TaskRow[]): ReviewGroupState {
 
 /** The group of `listed`, all of one origin, a fix indented only under a task among them. */
 function buildGroup(origin: string, listed: readonly ListedRow[]): ReviewGroup {
-  const ids = new Set(listed.map(({ task }) => task.id));
-  const rows = listed.map(({ task, row }) =>
-    row.fix && !ids.has(task.fixes as string) ? { ...row, fix: false } : row,
-  );
+  const rows = fitFixIndents(listed).map(({ row }) => row);
   return {
     origin,
     rows,
@@ -99,9 +84,7 @@ function buildGroup(origin: string, listed: readonly ListedRow[]): ReviewGroup {
  * list first.
  */
 export function listReviewGroups(rows: readonly ListedRow[]): ReviewGroup[] {
-  return splitByOrigin(rows, (listed) => listed.task).map(([origin, members]) =>
-    buildGroup(origin, members),
-  );
+  return splitByOrigin(rows).map(([origin, members]) => buildGroup(origin, members));
 }
 
 /** The head of `group`: its origin in words, `Fit review`, and its state muted beside it. */
