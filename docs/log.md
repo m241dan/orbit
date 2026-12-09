@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Orbital 3D has a test of its own, `web/src/ui/flow/three/orbitalScene.test.ts`, pinning that every lens tower block is picked naming its spoke's task, that exactly the agents' dots pulse, each at its dot, that failed and held spokes' labels read `l3 err` and `l3 warn`, and that spokes, shared per token, tower blocks and fixes' arcs are drawn in their tokens' colours ([Flow](web/flow.md#orbital-in-3d)).
+
 - `orbit.cli`'s shared helpers have public names: `exit_on`, `read_configured`, `Backend`, `Directories`, `UserConfig`, `open_backend`, `run_in_process`, `resolve_workspace`, `build_maker`, `open_store`, `build_usage_source`, `load_user_config`, `find_agent_collector`, `run_telemetry`, `refuse_console`, `load_telemetry_settings`, `serve_workspaces` and `find_running_orbit`, in place of the underscored names its modules imported from each other. Ruff's `PLC2701` (import-private-name) is on, with per-file ignores only for third-party underscored modules and tests that reach in deliberately. Behaviour is unchanged ([Developing orbit](development/setup.md)).
 
 - The web's clock formatting has one owner: a new `web/src/view/clock.ts` builds one formatter per time zone and format, reads a time's parts, turns a zone's wall clock to UTC and back (`findOffset`, `findUtc`), and holds the shared words `localTime`, `clockTime` and `wordDate`, replacing the formatter caches of `sessions.ts`, `limits.ts` and Flow's Trace; `keptHighlight` moved from `sessions.ts` to `web/src/view/keptHighlight.ts`. Every label reads as before ([The web app's code](development/web-frontend.md)).
