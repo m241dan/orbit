@@ -13,6 +13,7 @@ covers:
   - web/src/ui/TriggerMenu.tsx
   - web/src/ui/Dropdown.tsx
   - web/src/ui/Kbd.tsx
+  - web/src/view/triggers.ts
 ---
 
 # Running, stopping and resetting from the web app
@@ -119,7 +120,8 @@ with `FireTrigger`, through `TriggerControl.fire`, and closes the menu. The butt
 modal or the task editor covers the page, the menu closing with it, and left out while the
 Catalog lists no manual trigger. Which keys bind, and which triggers the menu offers, is decided in
 `web/src/state/triggers.ts` (`findTriggerKeys`, `listManualTriggers`, and `isFiring`, which
-follows the same cover as the run actions).
+follows the same cover as the run actions); the button's and the menu's label is `TRIGGERS_LABEL`
+in `web/src/view/triggers.ts`.
 
 An accepted `FireTrigger` shows nothing of its own: what it queues or starts shows as its events
 come, as in the TUI.

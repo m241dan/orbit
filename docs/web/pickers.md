@@ -20,6 +20,9 @@ covers:
   - web/src/view/nav.ts
   - web/src/view/sessions.ts
   - web/src/view/usage.ts
+  - web/src/control/desk.ts
+  - web/src/view/outcomes.ts
+  - web/src/view/keptHighlight.ts
 ---
 
 # The web app's pickers
@@ -69,7 +72,7 @@ or URL…`, last. The first row is highlighted. The app sends `Watch(["control_p
 either picker is open, so `AgentsChanged` keeps the agents current, and `Watch([])` once both
 are closed; each `Catalog`, `SessionStateChanged` and `WorkspaceCloning` keeps the rows current,
 the highlight staying on the row it was on, or where it was, within the rows, once that one's
-gone.
+gone (`web/src/view/keptHighlight.ts`, ported from `orbit.tui.view.common.kept_highlight`).
 
 ### Picking a workspace
 
@@ -271,6 +274,9 @@ the session list changes, with each `Catalog`, not on a timer. `SessionPicking`'
 picker's row does, so the nav sends no command a picker doesn't.
 
 ## Differences from the TUI
+
+The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
+while the commands, the refusals and the keys stay the TUI's. Beyond that:
 
 `alt+w` opens the workspace picker, where the TUI uses `ctrl+w`. The web app's workspace picker
 has no path box: a clone that fails shows its message under the list, where the TUI shows it in

@@ -165,6 +165,9 @@ and title (`listWaitingLines`), a task the list no longer has by its id alone.
 
 ## Where they differ from the TUI
 
+The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
+while the commands, the refusals and the keys stay the TUI's. Beyond that:
+
 - The usage panel's head has a `Usage by role` button, doing what `u` does, shown on a
   conversational role's tab where `u` works: a mouse affordance beside the TUI's key.
 - The panel header's Work, Reviews and Checks tabs choose the panels, where the TUI's are fixed,

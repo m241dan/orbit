@@ -8,9 +8,10 @@
 - [Connecting the web app](connection.md): opening the app, what it shows while it connects and
   reconnects, the modals of a lost, stopped or refused control plane, and Disconnect and
   Reconnect.
-- [The web app's pickers](pickers.md): what the workspace and session pickers list and do,
-  resuming, viewing, switching to or starting a session, adding workspaces from the explorer by
-  path or URL, removing workspaces, and what they leave out for now.
+- [The web app's pickers](pickers.md): the workspace and session pickers, quick switchers over the
+  nav's lists whose rows do what theirs do, what they list and leave out for now, resuming,
+  viewing, switching to or starting a session, adding workspaces from the explorer by path or URL,
+  removing workspaces, renaming and deleting sessions, and where the app is.
 - [The web app's conversation](conversation.md): the one timeline of the session viewed, how
   each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and
   final answers, your prompts, following the latest output, and where it differs from the TUI's.
@@ -30,17 +31,20 @@
   entry goes under, the running and unread marks, and switching between tabs.
 - [The web app's prompt](prompt.md): the composer at the foot, its chips, whom it talks to, its title and
   placeholder, how it takes text, sending with `enter`, what happens to text it can't send, and the banners over it.
-- [The web app's task list](task-list.md): the sidebar's task list, its rows by task id with fix
-  tasks indented and their details line, the `New task` row, following the running task,
-  holding and letting go, accepting, removing and editing tasks with `a`, `x`, `enter`, a double
-  click or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with
-  `ctrl+b`.
+- [The web app's task list](task-list.md): the sidebar's task list on the Work and Reviews tabs,
+  Reviews grouped by the tasks reviewed, the pipeline row, rows by task id with status icons, role
+  tags and fix tasks on a tree line, the details line, a reviewed task's lens strip, the `New task`
+  row, following the running task, holding and letting go, accepting, removing and editing tasks
+  with `a`, `x`, `enter`, a click or a row's menu, narrowing to a lane, the "why it ended" modal,
+  and hiding the sidebar with `ctrl+b`.
 - [The web app's task editor](task-editor.md): the modal adding and editing a task, its seven
   fields, the defaults a new task and a picked role bring, its keys, and saving it with `AddTask`
   or `EditTask`, refused here as the backend would refuse it or by the control plane.
-- [The web app's panels](panels.md): the sidebar's panels beside the task list on the Work, Reviews and Checks tabs, the verification
-  steps with a set's or the startup check's title and a failed set's output, the review status, and
-  the merge holds with the work waiting to merge.
+- [The web app's panels](panels.md): the sidebar's cards beside the task list on the Work, Reviews
+  and Checks tabs, the verification steps with their status icons and a failed set's output, the
+  usage limits as meters with the spend by role, the review status, the merge holds card with the
+  work waiting to merge, the spend in the conversation's corner, and the viewing and paused
+  banners.
 - [The web app's agents pane](agents-pane.md): the sidebar's pane listing the agents running,
   what each is doing and has cost, kept current by the Snapshot and the agent events, reached with
   `h`/`j`/`k`/`l`, and cancelling an agent's work with `c` or its row's button.
@@ -64,10 +68,11 @@
 - [Storage halts in the web app](storage-halt.md): the modal and the red banner over the composer while
   a failed write to the store halts the session, `enter` or Try again sending `ResumeStorage`,
   `j`/`k` scrolling the explanation, `esc` closing the modal, and the halt lifting.
-- [Batches in the web app](batches.md): the batches' rows in the workspace picker and the
-  workspaces they hide, the batch view of one batch's repositories, stopping, resuming and
-  deleting it with `s`, `S`, `r` and `x` or its buttons, opening a repository's batch session, and
-  the toast every tab shows as a batch finishes.
-- [The web app's keys](keys.md): the keys bound so far, moving between windows with
-  `h`/`j`/`k`/`l`, the `?` sheet listing every key by group, and the `alt` keys in place of those
-  browsers keep.
+- [Batches in the web app](batches.md): the batches in the workspace picker and the nav and the
+  workspaces they hide, starting one from a batch file, the batch view of one batch's
+  repositories, stopping, resuming and deleting it with `s`, `S`, `r` and `x` or its buttons,
+  opening a repository's batch session, and the toast every tab shows as a batch finishes.
+- [The web app's keys](keys.md): the keys bound, matching the TUI's but where browsers force a
+  difference, Flow's among them, moving between windows with `h`/`j`/`k`/`l`, the `?` sheet
+  listing every key by group, how a key pressed is named and bound, the `alt` keys in place of
+  those browsers keep, and the parity test holding the table to the TUI's.

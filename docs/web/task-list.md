@@ -314,6 +314,9 @@ selected selects the conversation.
 
 ## Where it differs from the TUI
 
+The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
+while the commands, the refusals and the keys stay the TUI's. Beyond that:
+
 - Each row's `⋯` menu, whose `Accept`, `Remove` and `Edit` do what `a`, `x` and `enter` do on it,
   and a draft's `Accept` button: mouse affordances beside the TUI's keys.
 - Status shows as `orbit.css`'s icon shapes named by a word, where the TUI shows emoji and the

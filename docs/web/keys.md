@@ -95,7 +95,7 @@ standing in for theirs.
 | `u` | a conversational role's tab shown, viewing a session, no picker open, no window active, not while typing | Open the usage breakdown by role: each role's own spend and what it caused each consultant to spend (see [Usage](panels.md#usage)); on any other tab, nothing |
 | `j` / `k` | usage breakdown | Scroll it |
 | `esc` | usage breakdown | Close it |
-| `enter` | conversation selected, no picker open | Activate it, marking the latest entry `▌` unless the tab holds a mark; again, collapse or expand the marked entry, or open the [detail pane](detail-pane.md) on a tool call or request (see [Moving through it](conversation.md#moving-through-it)) |
+| `enter` | conversation selected, no picker open | Activate it, marking the latest entry with the accent bar down its left side unless the tab holds a mark; again, collapse or expand the marked entry, or open the [detail pane](detail-pane.md) on a tool call or request (see [Moving through it](conversation.md#moving-through-it)) |
 | `j`, `down` | conversation, active | Move the mark down |
 | `k`, `up` | conversation, active | Move the mark up; on the first entry, load earlier ones (see [Paging back through history](conversation.md#paging-back-through-history)) |
 | `esc` | conversation selected, no picker open | Close the detail pane if it's open; else leave, holding the marked entry, so the conversation stops following new output; with nothing active, let go of it, closing the detail pane, and follow the latest output again |
@@ -251,7 +251,9 @@ since none of them shows (`listViewingLayers` in `web/src/control/key-layers.ts`
 
 ## Differences from the TUI
 
-Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
+The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
+while the commands, the refusals and the keys stay the TUI's, but for the few the browser
+forces. Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
 
 - `ctrl+c` doesn't quit: in a browser it copies the selection, which the app leaves it to do, and
   a page can't close its own tab, so closing the tab is how to leave the app.

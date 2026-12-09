@@ -10,6 +10,7 @@ covers:
   - web/src/control/detail-keys.ts
   - web/src/link/clipboard.ts
   - web/src/ui/Inspector.tsx
+  - web/src/control/scroller.ts
 ---
 
 # The web app's detail pane

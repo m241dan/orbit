@@ -10,6 +10,9 @@ covers:
   - web/src/app/*.tsx
   - web/src/control/received.ts
   - web/src/main.tsx
+  - web/src/state/config.ts
+  - web/src/ui/DisconnectedPage.tsx
+  - web/src/ui/WorkspaceList.tsx
 ---
 
 # Connecting the web app
@@ -23,7 +26,9 @@ from `crypto.getRandomValues`, not `crypto.randomUUID`, which browsers give only
 so the app works over the plain HTTP `orbit web` serves to a name given with `--allow-host`. Once the control
 plane's `Welcome` arrives, the served workspaces from the `Catalog` replace `Connecting…`, each
 with its label, its path and a `read-only` mark if another orbit owns its repository, and the
-[workspace picker](pickers.md) opens over them. A `/config.json` that can't be read is shown in place of the app.
+[workspace picker](pickers.md) opens over them (`WorkspaceList`, in `web/src/ui/WorkspaceList.tsx`). A
+`/config.json` that can't be read is shown in place of the app; `parseConfig` and `wsUrlFor` in
+`web/src/state/config.ts` read it and name the WebSocket's address.
 
 The app counts as connected only once the control plane speaks: on the first frame it receives
 on a connection, such as the `Welcome`, not when the relay's WebSocket opens, since the relay
@@ -87,9 +92,12 @@ one, and by `esc`, which picks the first: `Keep trying`, or `Reconnect`.
 
 ## Differences from the TUI
 
+The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
+while the commands, the refusals and the keys stay the TUI's. Beyond that:
+
 Where the TUI offers `Quit`, the web app offers `Disconnect`, on the lost modals and at the foot
 of the nav: it closes the link and shows a page saying it's disconnected, alone, without the
-nav or the sidebar, with a `Reconnect` button that starts a new link, as a reload does.
+nav or the sidebar (`web/src/ui/DisconnectedPage.tsx`), with a `Reconnect` button that starts a new link, as a reload does.
 `Reconnect` on a modal does the same. Each browser tab is a connection of its own, as each
 `orbit chat` is: closing a tab disconnects it and leaves the control plane running.
 

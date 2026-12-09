@@ -304,6 +304,9 @@ come from do (`ConversationBox` in `web/src/app/App.tsx`).
 
 ## Where it differs from the TUI
 
+The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
+while the commands, the refusals and the keys stay the TUI's. Beyond that:
+
 - Links are real links, opening in a new tab, rather than `text (url)`.
 - The working strip's latest call is cut to fit with an ellipsis by the browser, rather than clipped
   to a count of terminal cells.

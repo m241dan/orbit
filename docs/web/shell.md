@@ -25,6 +25,9 @@ covers:
   - web/src/state/link.ts
   - web/e2e/layout.spec.ts
   - web/e2e/sidebar.spec.ts
+  - web/src/ui/Icon.tsx
+  - web/src/view/clock.ts
+  - web/src/view/wording.ts
 ---
 
 # The web app's shell
@@ -192,5 +195,9 @@ The theme is kept through the `Preferences` port (`web/src/link/preferences.ts`,
 read and watched through the `Media` port (`web/src/link/media.ts`, with `browserMedia` over
 `matchMedia`, which matches nothing where the page has none); `App` takes both as optional props,
 as it does the clipboard, and tests pass the fakes in `web/src/testing/fakes.ts`.
+The line icons are `Icon` (`web/src/ui/Icon.tsx`), one component drawing each icon by name. The
+date and time formatters and the time words the views share are in `web/src/view/clock.ts`, and
+the wording many views share, a count with its noun and a list joined in English, in
+`web/src/view/wording.ts`, ported from `orbit.wording`.
 `web/e2e/layout.spec.ts` measures the columns at 1440×900 in both themes and the drawers at
 1000px and 700px, and checks the theme following `prefers-color-scheme` and the Theme button.
