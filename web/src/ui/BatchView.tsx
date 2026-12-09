@@ -23,8 +23,8 @@ import {
   wordStage,
 } from "../view/batches";
 import { listBatchParts } from "../view/nav";
+import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
-import { Icon } from "./NavLists";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { StatusIcon } from "./StatusIcon";
 
@@ -116,7 +116,7 @@ function BatchHead({
 }) {
   return (
     <header className="topbar page-head">
-      <Icon path="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />
+      <Icon name="BATCH" />
       <h2>{batch.name}</h2>
       <span className={`pill ${BATCH_TONES[batch.state]}`}>
         <span className="dot" />

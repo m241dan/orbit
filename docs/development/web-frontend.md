@@ -75,7 +75,8 @@ The code types are those of the `application` skill (see [Code types](code-types
   (`pressKey` in `src/app/keys.ts`) and carrying out each choice, and their scenario and table
   tests run against a fake link and dispatch without rendering React.
 - **External**: the React components in `src/ui/` (with the page frame in `src/app/`), and the
-  browser's WebSocket.
+  browser's WebSocket. Their line icons all come from `Icon` in `src/ui/Icon.tsx`, by a name
+  in its one table of paths (`ICON_PATHS`), so no component draws its own `<svg>` or keeps a path.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
 
 Tests sit beside the code they test, as `*.test.ts` or `*.test.tsx`, with hand-written fakes of

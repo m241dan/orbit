@@ -12,13 +12,9 @@ import {
   type SessionWork,
   splitSessionLabel,
 } from "../view/sessions";
-import { Icon } from "./NavLists";
+import { Icon } from "./Icon";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { StatusIcon } from "./StatusIcon";
-
-/** The icons leading a saved session's row and `New session`'s. */
-const SESSION_ICON = "M4 5h16v11H9l-5 4z";
-const NEW_ICON = "M12 5v14M5 12h14";
 
 /** What the session picker's rows and name box do with the mouse and typing. */
 export interface SessionPickerActions {
@@ -174,7 +170,7 @@ function SessionItem({
         onClick={() => actions.onPick(index)}
         onFocus={() => actions.onHighlight(index)}
       >
-        <Icon path={row.changes === null ? NEW_ICON : SESSION_ICON} />
+        <Icon name={row.changes === null ? "PLUS" : "SESSION"} />
         <span className="label">
           <Label label={row.label} active={row.active} />
           <WorkNotes work={row.work} />

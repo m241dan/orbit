@@ -11,6 +11,7 @@ import {
 } from "../view/settings";
 import { SHORTCUTS_HINT } from "../view/shortcuts";
 import { Avatar } from "./EntryView";
+import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
 
 /** What focuses `box`, its cursor at the end, and lets it go. */
@@ -116,9 +117,7 @@ export function Prompt({
             aria-label={SEND_LABEL}
             onClick={actions.onSend}
           >
-            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 19V5M6 11l6-6 6 6" />
-            </svg>
+            <Icon name="SEND" />
           </button>
         </div>
       </div>

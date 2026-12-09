@@ -2,8 +2,8 @@ import { memo, useId, useLayoutEffect, useRef, useState } from "react";
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
 import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
+import { Icon } from "./Icon";
 import { wordKeyedTitle } from "./Kbd";
-import { Icon } from "./NavLists";
 import { StatusIcon } from "./StatusIcon";
 
 /** The labels of a row's menu's items. */
@@ -120,15 +120,12 @@ function NewTaskRow({ highlighted }: { readonly highlighted: boolean }) {
   return (
     <li className="new-task" role="none" data-task={NEW_TASK_ROW}>
       <button type="button" tabIndex={-1} aria-current={highlighted ? "true" : undefined}>
-        <Icon path={PLUS_PATH} />
+        <Icon name="PLUS" />
         {NEW_TASK_LABEL}
       </button>
     </li>
   );
 }
-
-/** The `+` of the `+ new task` row's icon. */
-const PLUS_PATH = "M12 5v14M5 12h14";
 
 /**
  * When to bring a task's row into view: as the highlight it is moves, for `"target"`, so the

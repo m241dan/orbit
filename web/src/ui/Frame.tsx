@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { MENU_LABEL } from "../view/topBar";
+import { Icon } from "./Icon";
 
 /** The id of the nav, which the menu button opens as a drawer on a narrow window. */
 export const NAV_ID = "nav";
@@ -92,9 +93,7 @@ export function MenuButton({ drawer }: { readonly drawer: NavDrawer }) {
       aria-expanded={drawer.open}
       onClick={drawer.onToggle}
     >
-      <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 6h16M4 12h16M4 18h16" />
-      </svg>
+      <Icon name="MENU" />
     </button>
   );
 }

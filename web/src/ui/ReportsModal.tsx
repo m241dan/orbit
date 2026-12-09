@@ -13,9 +13,9 @@ import {
   REPORTS_TITLE,
   reportRow,
 } from "../view/reports";
+import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
 import { Markdown } from "./Markdown";
-import { Icon } from "./NavLists";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { bindScroller } from "./scrolling";
 
@@ -124,7 +124,7 @@ function ListHead({
 }) {
   return (
     <header className="topbar page-head">
-      <Icon path="M7 3h7l5 5v13H7zM14 3v5h5" />
+      <Icon name="DOCUMENT" />
       <h2 id={titleId}>{REPORTS_TITLE}</h2>
       <span className="spacer" />
       <button

@@ -3,7 +3,8 @@ import { NAV_LABEL, type NavLists } from "../view/nav";
 import { REPORTS_TITLE } from "../view/reports";
 import { labelThemeChoice, type ThemeChoice } from "../view/theme";
 import { Brand, NAV_ID } from "./Frame";
-import { Icon, type NavListActions, NavListing } from "./NavLists";
+import { Icon } from "./Icon";
+import { type NavListActions, NavListing } from "./NavLists";
 
 /** What the nav's items do: open the reports, cycle the theme, and disconnect. */
 export interface NavActions {
@@ -52,17 +53,17 @@ export function NavSidebar({
           disabled={!reportsEnabled}
           onClick={actions.onReports}
         >
-          <Icon path="M7 3h7l5 5v13H7zM14 3v5h5" />
+          <Icon name="DOCUMENT" />
           <span className="label">{REPORTS_TITLE}</span>
           <kbd>ctrl+k</kbd>
         </button>
         <button type="button" className="nav-item" onClick={actions.onTheme}>
-          <Icon path="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z" />
+          <Icon name="MOON" />
           <span className="label">Theme</span>
           <span className="meta">{labelThemeChoice(theme)}</span>
         </button>
         <button type="button" className="nav-item" onClick={actions.onDisconnect}>
-          <Icon path="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />
+          <Icon name="PLUG" />
           <span className="label">{DISCONNECT}</span>
         </button>
       </div>

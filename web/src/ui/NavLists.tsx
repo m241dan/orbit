@@ -18,6 +18,7 @@ import {
 } from "../view/nav";
 import { DELETE_LABEL, NEW_SESSION_LABEL, RENAME_LABEL, SESSIONS_TITLE } from "../view/sessions";
 import { ADD_PATH_LABEL, REMOVE_LABEL, WORKSPACES_TITLE } from "../view/workspaces";
+import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
 
 /** What the nav's lists do: each opens what the pickers' rows and keys open. */
@@ -95,7 +96,7 @@ function Switcher({
         <span className="ws-name">{current?.label ?? CHOOSE_WORKSPACE}</span>
         {current?.path ? <span className="ws-sub">{current.path}</span> : null}
       </span>
-      <Icon path="M6 9l6 6 6-6" />
+      <Icon name="CHEVRON_DOWN" />
     </button>
   );
 }
@@ -160,7 +161,7 @@ function SessionButtons({ actions }: { readonly actions: NavListActions }) {
   return (
     <div className="nav-buttons">
       <button type="button" className="btn" onClick={actions.onNewSession}>
-        <Icon path="M12 5v14M5 12h14" />
+        <Icon name="PLUS" />
         {NEW_SESSION_LABEL}
       </button>
       <button
@@ -170,7 +171,7 @@ function SessionButtons({ actions }: { readonly actions: NavListActions }) {
         title={wordKeyedTitle(SEARCH_LABEL, SEARCH_SESSIONS_KEY)}
         onClick={actions.onSearch}
       >
-        <Icon path="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-4-4" />
+        <Icon name="SEARCH" />
       </button>
     </div>
   );
@@ -200,7 +201,7 @@ function SessionItem({
         disabled={!row.openable}
         onClick={() => actions.onSession(row.id)}
       >
-        <Icon path="M4 5h16v11H9l-5 4z" />
+        <Icon name="SESSION" />
         <span className="label">{row.name}</span>
         {row.active ? <ActivePill /> : null}
       </button>
@@ -237,7 +238,7 @@ function WorkspacesList({
         ))}
         <li className="nav-row">
           <button type="button" className="nav-item nav-add" onClick={actions.onAdd}>
-            <Icon path="M12 5v14M5 12h14" />
+            <Icon name="PLUS" />
             <span className="label">{ADD_PATH_LABEL}</span>
           </button>
         </li>
@@ -320,7 +321,7 @@ function BatchItem({
         aria-label={`${batch.name} ${batch.count}`}
         onClick={() => onBatch(batch.name)}
       >
-        <Icon path="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />
+        <Icon name="BATCH" />
         <span className="label">{batch.name}</span>
         <span className="meta">{batch.count}</span>
       </button>
@@ -386,14 +387,5 @@ function RowMenu({
         </div>
       ) : null}
     </div>
-  );
-}
-
-/** A line icon drawn along `path`, hidden from assistive technology. */
-export function Icon({ path }: { readonly path: string }) {
-  return (
-    <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-      <path d={path} />
-    </svg>
   );
 }

@@ -4,11 +4,8 @@ import { findActionKey } from "../control/run-keys";
 import type { MoreActions, RunAction } from "../state/running";
 import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_PANEL_LABEL } from "../view/topBar";
 import { Dropdown, type DropdownItem } from "./Dropdown";
+import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
-import { Icon } from "./NavLists";
-
-const STOP_PATH = "M6 6h12v12H6z";
-const PANEL_PATH = "M3 5h18v14H3zM15 5v14";
 
 /**
  * What the top bar says of the session viewed: its `name`, what it's doing while it `running`, and
@@ -69,7 +66,7 @@ export function TopBar({
           disabled={!actions.offered.has("stopRun")}
           onClick={() => actions.onAct("stopRun")}
         >
-          <Icon path={STOP_PATH} />
+          <Icon name="STOP" />
           {stopRun.label}
           <Kbd name={stopRun.key} />
         </button>
@@ -83,7 +80,7 @@ export function TopBar({
           title={wordKeyedTitle(TOGGLE_PANEL_LABEL, TOGGLE_SIDEBAR_KEY)}
           onClick={actions.onTogglePanel}
         >
-          <Icon path={PANEL_PATH} />
+          <Icon name="PANEL" />
           <Kbd name={TOGGLE_SIDEBAR_KEY} />
         </button>
       </div>

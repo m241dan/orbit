@@ -3,14 +3,11 @@ import { CANCEL_AGENT_KEY } from "../control/agent-keys";
 import { AGENTS_TITLE, type AgentRow, describeAgentWork, NO_AGENTS_LABEL } from "../view/agents";
 import { findRoleInitial, pickRoleHue } from "../view/roles";
 import { costText } from "../view/usage";
+import { Icon } from "./Icon";
 import { wordKeyedTitle } from "./Kbd";
-import { Icon } from "./NavLists";
 
 /** What a row's cancel button does, as `c` does. */
 const CANCEL_LABEL = "Cancel";
-
-/** The cross on a row's cancel button. */
-const CROSS_PATH = "M6 6l12 12M18 6L6 18";
 
 /** What the user does to the agents pane, each told to its listener. */
 export interface AgentsActions {
@@ -116,7 +113,7 @@ function AgentRowView({
         title={wordKeyedTitle(CANCEL_LABEL, CANCEL_AGENT_KEY)}
         onClick={() => onCancel(row.agentId)}
       >
-        <Icon path={CROSS_PATH} />
+        <Icon name="CROSS" />
       </button>
     </li>
   );

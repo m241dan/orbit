@@ -15,14 +15,14 @@ import {
   REMOVE_LABEL,
   WORKSPACES_TITLE,
 } from "../view/workspaces";
-import { Icon } from "./NavLists";
+import { Icon, type IconName } from "./Icon";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
-/** The paths of the icons leading the rows that aren't workspaces or clones. */
-const ICONS: Readonly<Record<RowIcon, string>> = {
-  batch: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
-  start: "M7 3h7l5 5v13H7zM14 3v5h5",
-  add: "M12 5v14M5 12h14",
+/** The icons leading the rows that aren't workspaces or clones. */
+const ICONS: Readonly<Record<RowIcon, IconName>> = {
+  batch: "BATCH",
+  start: "DOCUMENT",
+  add: "PLUS",
 };
 
 /** What leads a row, as `lead` says; its initials drawn from an attribute, so they aren't its words. */
@@ -39,7 +39,7 @@ function Lead({ lead }: { readonly lead: RowLead }) {
     case "cloning":
       return <span className="status running nav-status" aria-hidden="true" />;
     case "icon":
-      return <Icon path={ICONS[lead.icon]} />;
+      return <Icon name={ICONS[lead.icon]} />;
   }
 }
 

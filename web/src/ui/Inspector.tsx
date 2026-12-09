@@ -14,11 +14,9 @@ import {
   type Span,
 } from "../view/detail";
 import { Avatar } from "./EntryView";
+import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
-import { Icon } from "./NavLists";
 import { bindScroller } from "./scrolling";
-
-const CLOSE_PATH = "M6 6l12 12M18 6L6 18";
 
 /** What a diff line's marker column shows for each kind of line. */
 const SIGNS: Readonly<Record<DiffLine["kind"], string>> = {
@@ -146,7 +144,7 @@ function InspectorHead({
           onClose();
         }}
       >
-        <Icon path={CLOSE_PATH} />
+        <Icon name="CROSS" />
       </button>
     </div>
   );

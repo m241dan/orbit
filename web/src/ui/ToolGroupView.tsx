@@ -9,8 +9,8 @@ import {
   type ToolCall,
 } from "../view/toolCalls";
 import type { ToolGroup } from "../view/toolGroups";
-import { Avatar, CARET_PATH } from "./EntryView";
-import { Icon } from "./NavLists";
+import { Avatar } from "./EntryView";
+import { Icon } from "./Icon";
 import { StatusIcon } from "./StatusIcon";
 
 /** What a group of tool calls is drawn with. */
@@ -46,7 +46,7 @@ export const ToolGroupView = memo(function ToolGroupView({
         aria-expanded={expanded}
         onClick={() => onToggle(group.id)}
       >
-        <Icon path={CARET_PATH} /> {group.summary.calls}{" "}
+        <Icon name="CARET" /> {group.summary.calls}{" "}
         <span className="tools-names">{group.summary.tools}</span>
       </button>
       {expanded ? (

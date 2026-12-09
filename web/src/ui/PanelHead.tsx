@@ -1,9 +1,7 @@
 import { findActionKey } from "../control/run-keys";
 import { PANEL_VIEWS, type PanelView } from "../view/panels";
+import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
-import { Icon } from "./NavLists";
-
-const PLAY_PATH = "M7 5l12 7-12 7z";
 
 /**
  * The right panel's header: the switch between the Tasks and Run views, `view` pressed, a pick
@@ -47,7 +45,7 @@ export function PanelHead({
         disabled={!runOffered}
         onClick={onRun}
       >
-        <Icon path={PLAY_PATH} />
+        <Icon name="PLAY" />
         {run.label}
         <Kbd name={run.key} />
       </button>

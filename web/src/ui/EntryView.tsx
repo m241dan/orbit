@@ -5,12 +5,9 @@ import type { Collapse } from "../view/browsing";
 import { findRoleInitial, pickRoleHue } from "../view/roles";
 import { findLook, readNotice, readRule, readTaskCard } from "../view/timeline";
 import { collapsedLabel } from "../view/transcript";
+import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
-import { Icon } from "./NavLists";
 import { StatusIcon } from "./StatusIcon";
-
-/** The caret of a collapsible entry: a chevron, turned down by CSS while the entry's expanded. */
-export const CARET_PATH = "M9 6l6 6-6 6";
 
 /** The name of the caret button of an entry expanded, which collapses it. */
 export const COLLAPSE_LABEL = "Collapse";
@@ -191,7 +188,7 @@ function Collapsible({
   if (collapse === "collapsed") {
     return (
       <button type="button" className="caret-toggle" aria-expanded={false} onClick={onToggle}>
-        <Icon path={CARET_PATH} />
+        <Icon name="CARET" />
         {collapsedLabel(text)}
       </button>
     );
@@ -205,7 +202,7 @@ function Collapsible({
         aria-label={COLLAPSE_LABEL}
         onClick={onToggle}
       >
-        <Icon path={CARET_PATH} />
+        <Icon name="CARET" />
       </button>
       {children}
     </div>

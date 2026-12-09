@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-09
+
+- [The web app's code](development/web-frontend.md) draws every line icon with one `Icon` in `web/src/ui/Icon.tsx`, by name from its table of paths (`ICON_PATHS`: `PLUS`, `CROSS`, `CARET`, `CHEVRON_DOWN`, `SEARCH`, `MENU`, `STOP`, `PANEL`, `PLAY`, `SEND`, `SESSION`, `BATCH` and the rest), in place of `Icon` in `NavLists.tsx`, the per-file path constants (`CARET_PATH`, `CLOSE_PATH`, `CROSS_PATH`, `PLUS_PATH`, …) and the inline `<svg>`s of the frame's menu button, the composer's send button and the banners; the markup is unchanged (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 ## 2026-12-08
 
 - The words of [the web app's shell](web/shell.md) and its inspector move from `web/src/ui/` into view: the nav's (`CHOOSE_WORKSPACE`, `SWITCH_LABEL`, `SEARCH_LABEL`, `BATCHES_TITLE`, `NO_BATCHES`, `RUNNING_LABEL`, `ACTIVE_LABEL`, `NAV_LABEL` and `wordActionsFor`, the label of a row's `⋯` button) into `web/src/view/nav.ts`, the inspector's (`COPY_LABEL`, `COPY_OUTPUT_LABEL`, `CLOSE_LABEL`, `CLOSE_TITLE`) into `web/src/view/detail.ts`, and the top bar's and the frame's (`ACTIONS_LABEL`, `MORE_LABEL`, `MORE_TITLE`, `TOGGLE_PANEL_LABEL`, `MENU_LABEL`) into a new `web/src/view/topBar.ts`. Every word reads as before (plan [Web redesign](plans/00064-feature-web-redesign.md)).
