@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's cached build has tests pinning that Needs attention rebuilds when only a held call, the holds on merges or the work waiting to merge changes, the session's tasks unchanged, in `web/src/state/flow-view.test.ts` ([Flow](web/flow.md)).
+
 - The web Flow view's Orbital 3D legend takes its swatches from its spokes' colours: `STATE_TOKENS` in `web/src/view/flow/orbital3d.ts` is their one owner, and `listLegendKinds` joins it to the legend's words, `ORBITAL_LEGEND_STATES`, now in `web/src/view/flow/words.ts` with the card's `STATE_WORDS`. The legend reads and looks as before ([Flow](web/flow.md#orbital-in-3d)).
 
 - The web Flow view's Orbital 3D has a test of its own, `web/src/ui/flow/three/orbitalScene.test.ts`, pinning that every lens tower block is picked naming its spoke's task, that exactly the agents' dots pulse, each at its dot, that failed and held spokes' labels read `l3 err` and `l3 warn`, and that spokes, shared per token, tower blocks and fixes' arcs are drawn in their tokens' colours ([Flow](web/flow.md#orbital-in-3d)).

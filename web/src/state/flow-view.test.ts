@@ -329,6 +329,59 @@ test("Needs attention reads the held agents' tasks from the agents running", () 
   expect(listFlowTasks(readFlowSource(state)).map((task) => task.id)).toEqual(["8"]);
 });
 
+/** The ids of the tasks Flow lists in `state`. */
+function listFlowIds(state: AppState): string[] {
+  return listFlowTasks(readFlowSource(state)).map((task) => task.id);
+}
+
+const HOLD = { set: "stress", commit: "abc1234", reason: "Stress tests failed" };
+
+/** The app with a8 on task 8, Needs attention on, its Flow read once so its build is cached. */
+function openAttention(extra: object = {}): AppState {
+  const state = after(
+    viewing({ agents: [{ agent_id: "a8", role: "coder", task_id: "8" }], ...extra }),
+    { kind: "flowFiltered", filter: "attention" },
+  );
+  listFlowIds(state);
+  return state;
+}
+
+test("Needs attention rebuilds when a call is held, though the tasks stay the same", () => {
+  const state = openAttention();
+  const held = after(
+    state,
+    received({
+      type: "tool_call_held",
+      call: 1,
+      agent_id: "a8",
+      role: "coder",
+      server: "github",
+      tool: "github__create_issue",
+      arguments: {},
+    }),
+  );
+
+  expect(held.conversation.tasks).toBe(state.conversation.tasks);
+  expect(listFlowIds(state)).toEqual([]);
+  expect(listFlowIds(held)).toEqual(["8"]);
+});
+
+test("Needs attention rebuilds when merges are held, though the tasks stay the same", () => {
+  const state = openAttention({ waiting_to_merge: ["8"] });
+  const held: AppState = { ...state, mergeHolds: [HOLD] };
+
+  expect(listFlowIds(state)).toEqual([]);
+  expect(listFlowIds(held)).toEqual(["8"]);
+});
+
+test("Needs attention rebuilds when the work waiting to merge changes, though the tasks stay the same", () => {
+  const state = openAttention({ waiting_to_merge: ["8"], merge_holds: [HOLD] });
+  const merged: AppState = { ...state, waitingToMerge: [] };
+
+  expect(listFlowIds(state)).toEqual(["8"]);
+  expect(listFlowIds(merged)).toEqual([]);
+});
+
 test("agents are the same for Flow while each names the same task, in the same order", () => {
   const a8 = { agentId: "a8", taskId: "8" };
   const a9 = { agentId: "a9", taskId: "9" };
