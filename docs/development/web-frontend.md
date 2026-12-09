@@ -36,9 +36,11 @@ and [The web app's conversation](../web/conversation.md)). Beside it are the
 [panels](../web/panels.md); [running, stopping and firing triggers](../web/running.md);
 [settings](../web/settings.md); [approvals](../web/approvals.md); [reports](../web/reports.md);
 [storage halts](../web/storage-halt.md); adding workspaces through the explorer and removing them;
-[batches](../web/batches.md); and renaming and deleting sessions in the session picker. Viewing a
-session read-only and taking it over, and the keyboard audit, are still to come (see
-[the web frontend's plan](../plans/00060-feature-web-frontend.md)).
+[batches](../web/batches.md); renaming and deleting sessions in the session picker; and
+[viewing a session read-only and taking it over](../web/read-only.md). Its keys are audited
+against the TUI's: `web/src/keys-parity.test.ts` checks [the web app's keys](../web/keys.md)
+against [the TUI's](../tui/keys.md), and `web/src/keys-journeys.test.ts` that a browser journey
+presses each (see [Tagging a journey with its keys](#tagging-a-journey-with-its-keys)).
 
 ## Where the code types live
 

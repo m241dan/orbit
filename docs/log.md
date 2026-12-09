@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- [The web app's code](development/web-frontend.md) no longer says viewing a session read-only and the keyboard audit are still to come: it links [read-only views](web/read-only.md) and names the keys parity and journeys tests.
+
 - [The backend's code](development/backend.md) maps the certificate workflows (`certificate_issuing`), the `CertificateFiles` port, the `certificates` adapter (`CertsDir`), `worktree_locks`, and the domain's `task_times`, `bundle_target` and `certificate_names`; [Where tasks run](tasks/worktree.md) says `git worktree` commands run one at a time within one orbit, as the lock is in that orbit's process and a second orbit doesn't share it.
 
 - [The handshake](protocol/handshake.md) names protocol version 4, as `PROTOCOL_VERSION` has it: its example `Hello` carries `"protocol_version":4`, and its history says version 4 replaced `BatchesChanged` with `BatchChanged` and `BatchDeleted`; [the protocol overview](protocol/overview.md) links the [batches](plans/00059-feature-batches.md) plan beside it.
