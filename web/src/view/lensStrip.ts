@@ -145,12 +145,59 @@ function buildMerge(reviews: readonly TaskState[]): LensSquare | null {
   return { letter: "M", look, label: `Merge pass: ${MERGE_WORDS[look]}` };
 }
 
+/** A finding filed as a task, or merged into it, with the `reviewed` of the review reporting it. */
+export interface FiledFinding {
+  readonly finding: FindingState;
+  readonly reviewed: readonly string[];
+}
+
 /**
- * The strip of the task `taskId` from the review tasks of `tasks` whose `reviewed` holds it; none
- * when no review task reviewed it.
+ * The session's review tasks by key: each reviewed task's review tasks, `reviews`, in session
+ * order, and each filed task's findings, `filed`, those filed as it or merged into it.
  */
-export function buildLensStrip(taskId: string, tasks: readonly TaskState[]): LensStrip | null {
-  const reviews = tasks.filter((task) => (task.reviewed ?? []).includes(taskId));
+export interface ReviewIndex {
+  readonly reviews: ReadonlyMap<string, readonly TaskState[]>;
+  readonly filed: ReadonlyMap<string, readonly FiledFinding[]>;
+}
+
+/** The values of `pairs` grouped by their key, each group in the pairs' order. */
+function groupByKey<T>(pairs: readonly (readonly [string, T])[]): ReadonlyMap<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const [key, value] of pairs) {
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, [value]);
+    } else {
+      group.push(value);
+    }
+  }
+  return groups;
+}
+
+/** The findings of `task` filed as a task or merged into one, each keyed by that task's id. */
+function listFiled(task: TaskState): (readonly [string, FiledFinding])[] {
+  const reviewed = task.reviewed ?? [];
+  return listFindings(task).flatMap((finding) =>
+    finding.task ? [[finding.task, { finding, reviewed }] as const] : [],
+  );
+}
+
+/** The index of `tasks`, the session's, built in one pass over its tasks and their findings. */
+export function buildReviewIndex(tasks: readonly TaskState[]): ReviewIndex {
+  return {
+    reviews: groupByKey(
+      tasks.flatMap((task) => listOnce(task.reviewed ?? []).map((id) => [id, task] as const)),
+    ),
+    filed: groupByKey(tasks.flatMap(listFiled)),
+  };
+}
+
+/**
+ * The strip of the task `taskId` from the review tasks of `index` that reviewed it; none when no
+ * review task reviewed it.
+ */
+export function buildIndexedStrip(taskId: string, index: ReviewIndex): LensStrip | null {
+  const reviews = index.reviews.get(taskId) ?? [];
   if (reviews.length === 0) {
     return null;
   }
@@ -166,21 +213,30 @@ export function buildLensStrip(taskId: string, tasks: readonly TaskState[]): Len
 }
 
 /**
- * Where the task `taskId` came from among `tasks`, if a finding was filed as it, or merged into
- * it: the tasks the review tasks reporting those findings reviewed; none when no finding was, or
- * the review tasks reporting them name no task they reviewed, as older ones don't.
+ * The strip of the task `taskId` from the review tasks of `tasks` whose `reviewed` holds it; none
+ * when no review task reviewed it.
  */
-export function findFiledFrom(taskId: string, tasks: readonly TaskState[]): FiledFrom | null {
-  const filed = tasks.flatMap((task) =>
-    listFindings(task)
-      .filter((finding) => finding.task === taskId)
-      .map((finding) => ({ finding, reviewed: task.reviewed ?? [] })),
-  );
+export function buildLensStrip(taskId: string, tasks: readonly TaskState[]): LensStrip | null {
+  return buildIndexedStrip(taskId, buildReviewIndex(tasks));
+}
+
+/**
+ * Where the task `taskId` came from in `index`, if a finding was filed as it, or merged into it:
+ * the tasks the review tasks reporting those findings reviewed; none when no finding was, or the
+ * review tasks reporting them name no task they reviewed, as older ones don't.
+ */
+export function findIndexedFiledFrom(taskId: string, index: ReviewIndex): FiledFrom | null {
+  const filed = index.filed.get(taskId) ?? [];
   const reviewed = listOnce(filed.flatMap((each) => each.reviewed));
   if (reviewed.length === 0) {
     return null;
   }
   return { reviewed, blocking: filed.some(({ finding }) => finding.blocking === true) };
+}
+
+/** Where the task `taskId` came from among `tasks`, as `findIndexedFiledFrom` has it. */
+export function findFiledFrom(taskId: string, tasks: readonly TaskState[]): FiledFrom | null {
+  return findIndexedFiledFrom(taskId, buildReviewIndex(tasks));
 }
 
 /** Task `ids` as the strip and rows name them: `#14, #15`. */

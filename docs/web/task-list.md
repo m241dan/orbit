@@ -172,6 +172,12 @@ drawn by `LensStrip` in `web/src/ui/LensStrip.tsx`):
 A review that found nothing is all clean squares with no count; the strip follows the review
 tasks' `TaskChanged`, and its row is drawn again only when what the strip draws changes.
 
+Each rebuild of the rows indexes the session once (`buildReviewIndex` in `web/src/view/lensStrip.ts`,
+called by `buildTaskRows`): one pass over its tasks and their findings maps each reviewed task to
+its review tasks, in session order, under every id a review's `reviewed` names, and each filed
+task to the findings filed as it or merged into it, so each row's strip and fix origin are looked
+up by its id, and a rebuild costs the session's tasks and findings once rather than once per row.
+
 ## What the session has spent
 
 In the right panel's header, between its tabs and its Run button, a dim line says

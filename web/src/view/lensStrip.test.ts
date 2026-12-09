@@ -2,8 +2,11 @@
 
 import type { FindingState, TaskState } from "../protocol";
 import {
+  buildIndexedStrip,
   buildLensStrip,
+  buildReviewIndex,
   findFiledFrom,
+  findIndexedFiledFrom,
   isSameStrip,
   type LensLook,
   type LensStrip,
@@ -223,6 +226,64 @@ test("a batch review of 6 and 7 gives both tasks the strip", () => {
 
   expect(listLooks(buildLensStrip("6", tasks) as LensStrip)).toBe("F:ok");
   expect(listLooks(buildLensStrip("7", tasks) as LensStrip)).toBe("F:ok");
+});
+
+test("the index holds a review of 6 and 7 under both, and findings under their task", () => {
+  const batch = lens(
+    "r1",
+    "bugs-reviewer",
+    "completed",
+    [makeFinding("F1", true, "filed", "14"), makeFinding("F2", false, "dismissed")],
+    ["6", "7"],
+  );
+  const single = lens("r2", "tests-reviewer", "completed", [
+    makeFinding("F3", false, "merged", "14"),
+  ]);
+
+  const index = buildReviewIndex([TASK_7, batch, single]);
+
+  expect(index.reviews.get("6")).toEqual([batch]);
+  expect(index.reviews.get("7")).toEqual([batch, single]);
+  expect([...index.reviews.keys()]).toEqual(["6", "7"]);
+  expect(index.filed.get("14")?.map(({ finding }) => finding.id)).toEqual(["F1", "F3"]);
+  expect(index.filed.get("14")?.map(({ reviewed }) => reviewed)).toEqual([["6", "7"], ["7"]]);
+  expect([...index.filed.keys()]).toEqual(["14"]);
+});
+
+test("a review naming 7 twice is indexed under 7 once", () => {
+  const twice = lens("r1", "fit-reviewer", "completed", [], ["7", "7"]);
+
+  expect(buildReviewIndex([twice]).reviews.get("7")).toEqual([twice]);
+});
+
+test("the indexed strip is the strip of only the review tasks whose reviewed holds the task", () => {
+  const tasks = [
+    TASK_7,
+    lens("r1", "bugs-reviewer", "error"),
+    lens("r2", "fit-reviewer", "completed", [], ["6"]),
+    lens("r3", "bugs-reviewer", "completed", [makeFinding("F1", true, "filed", "14")]),
+    mergePass("m1", "error"),
+    lens("r4", "tests-reviewer", "running", [], ["6"]),
+    mergePass("m2", "completed"),
+    mergePass("m3", "running", ["6"]),
+  ];
+  const index = buildReviewIndex(tasks);
+
+  for (const id of ["6", "7"]) {
+    const filtered = tasks.filter((task) => (task.reviewed ?? []).includes(id));
+    expect(buildIndexedStrip(id, index)).toEqual(buildLensStrip(id, filtered));
+  }
+  expect(buildIndexedStrip("7", index)).toEqual({
+    squares: [{ letter: "B", look: "block", label: "Bugs: blocking" }],
+    merge: { letter: "M", look: "ok", label: "Merge pass: done" },
+    count: 1,
+    fixes: ["14"],
+    blocking: true,
+  });
+  expect(listLooks(buildIndexedStrip("6", index) as LensStrip)).toBe("F:ok T:run");
+  expect(buildIndexedStrip("6", index)?.merge?.look).toBe("run");
+  expect(findIndexedFiledFrom("14", index)).toEqual({ reviewed: ["7"], blocking: true });
+  expect(buildIndexedStrip("14", index)).toBeNull();
 });
 
 test("a task no review task reviewed has no strip", () => {

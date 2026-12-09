@@ -7,10 +7,12 @@
 import type { Activity, AgentEntry, MergeHold, Settings, TaskState, Usage } from "../protocol";
 import { hasFinding } from "./confirm";
 import {
-  buildLensStrip,
+  buildIndexedStrip,
+  buildReviewIndex,
   type FiledFrom,
-  findFiledFrom,
+  findIndexedFiledFrom,
   type LensStrip,
+  type ReviewIndex,
   wordReviewedFrom,
 } from "./lensStrip";
 import { describeWait } from "./sessions";
@@ -300,6 +302,11 @@ function describeCoderWait(busy: number | null | undefined): string {
 
 /** What `state`'s row says beyond its task, as `context` has it. */
 export function findRowNotes(state: TaskState, context: RowContext): RowNotes {
+  return noteRow(state, context, buildReviewIndex(context.tasks));
+}
+
+/** What `state`'s row says beyond its task, as `context` has it, its review tasks by `index`. */
+function noteRow(state: TaskState, context: RowContext, index: ReviewIndex): RowNotes {
   const wait = context.waits.find((each) => each.taskId === state.id);
   const agent = context.agents.find((each) => each.name === findRole(state));
   return {
@@ -308,8 +315,8 @@ export function findRowNotes(state: TaskState, context: RowContext): RowNotes {
     ...(agent === undefined ? {} : findRoleNotes(agent)),
     merging: context.waitingToMerge.includes(state.id) ? WAITING_TO_MERGE : null,
     mappedSkills: context.mappedSkills,
-    strip: buildLensStrip(state.id, context.tasks),
-    filedFrom: findFiledFrom(state.id, context.tasks),
+    strip: buildIndexedStrip(state.id, index),
+    filedFrom: findIndexedFiledFrom(state.id, index),
   };
 }
 
@@ -322,9 +329,10 @@ function findRoleNotes(agent: AgentEntry): Pick<RowNotes, "lane" | "usageUnknown
   };
 }
 
-/** The rows of `tasks`, each saying what `context` has of it. */
+/** The rows of `tasks`, each saying what `context` has of it, the session indexed once for all. */
 export function buildTaskRows(tasks: readonly TaskState[], context: RowContext): TaskRow[] {
-  return tasks.map((state) => buildTaskRow(state, findRowNotes(state, context)));
+  const index = buildReviewIndex(context.tasks);
+  return tasks.map((state) => buildTaskRow(state, noteRow(state, context, index)));
 }
 
 /** A row of the task list with the `task` it's of. */

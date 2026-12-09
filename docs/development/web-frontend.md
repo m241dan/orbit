@@ -404,7 +404,10 @@ of the session viewed, `applyToConversation` and then `markOutput`, on a convers
 5,000 entries and so held at its cap of 3,000, for a tool call starting and then finishing, a turn
 ending with 5 calls open, and a new text entry; and building the conversation, from a Snapshot's
 transcript of 3,000 events and of 15,000, and with a page of 500 earlier events at the cap, so
-building's cost, linear in the events, shows. Each is a test that takes `bench` from its context; Vitest runs them only under
+building's cost, linear in the events, shows. `taskRows.bench.ts` times `buildTaskRows` in
+`src/view/tasks.ts`, which runs on every task change and task-list key, over a session of 200
+reviewed tasks, each with its six lens tasks, a merge pass and a filed fix, so 1,800 tasks: for
+Work's 400 rows and for all 1,800. Each is a test that takes `bench` from its context; Vitest runs them only under
 `vitest bench`, in a project of their own, so `npm run test` neither runs them nor counts them in
 its coverage.
 
