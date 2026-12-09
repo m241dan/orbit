@@ -74,9 +74,12 @@ them, so the badge is hidden from assistive technology.
 Click a tab, or press `tab` and `shift+tab` to show the next tab and the one before, wrapping
 round. `alt+t` (the TUI's `ctrl+t`, which browsers keep) shows the planner's tab, then each other
 conversational role's in turn, then the tab you were on before the planner's, or All if it has
-closed. These keys work while the conversation shows and no picker is open, and not while typing.
+closed. These keys work while the conversation shows and no picker is open, and not while typing:
+`tab` and `shift+tab` only with no window active, `alt+t` whichever window is active, as
+`bindTabKeys` in `web/src/control/tab-keys.ts` binds them.
 Each tab keeps its own scroll position: one scrolled up stays where it was when you come back, and
 one at the bottom follows the latest output.
 
-`t` hides agents' dim messages, still thinking out loud, in every tab, and again shows them (see
+`t`, with no window active or the conversation active, hides agents' dim messages, still thinking
+out loud, in every tab, and again shows them (see
 [The web app's conversation](conversation.md#thinking-and-final-answers)).

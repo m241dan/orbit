@@ -96,8 +96,8 @@ over it (`web/src/control/trigger-keys.ts`):
 | `ctrl+a` | `overview` | Ask for [the project overview](../tasks/project-overview.md) to be updated now, queuing an `overview-writer` task |
 
 Each works while tasks run. A key is bound only while the Catalog lists its trigger (see
-[Trigger tabs](../protocol/trigger-tabs.md)), so it's hidden, and does nothing, while its trigger
-or its roles are disabled; the Triggers menu shows each by its trigger's label. The page takes these keys, so the browser doesn't find
+[Trigger tabs](../protocol/trigger-tabs.md)), so it does nothing while its trigger or its roles are
+disabled, though the `?` sheet still lists it; the Triggers menu shows each by its trigger's label. The page takes these keys, so the browser doesn't find
 (`ctrl+g`), bookmark (`ctrl+d`), view the source (`ctrl+u`) or select the whole page (`ctrl+a`).
 While you're typing in the prompt, `ctrl+g` still fires, but `ctrl+d`, `ctrl+u` and `ctrl+a` are
 left to the box, for their editing meaning.

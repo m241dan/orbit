@@ -55,10 +55,10 @@ standing in for theirs.
 | `ctrl+x` | viewing a session, no picker open, not while typing | Stop the turn of the conversational role whose tab is shown, else the planner's |
 | `alt+n` | viewing a session, no picker open, even while typing | Reset that role, after you confirm |
 | `ctrl+f` | viewing a session, merges held, no picker open, even while typing | Release the merge hold, after you confirm |
-| `ctrl+g` | viewing a session, no picker open, even while typing; hidden while the `super-review` trigger or all its roles are disabled | Ask for a super review now (see [Firing triggers](running.md#firing-triggers)) |
-| `ctrl+d` | viewing a session, no picker open, not while typing, where it's left to the prompt; hidden while the `knowledge-review` trigger or the `knowledge-reviewer` is disabled | Ask for a knowledge review now |
-| `ctrl+u` | viewing a session, no picker open, not while typing, where it's left to the prompt; hidden while the `knowledge-sweep` trigger or the `knowledge-reviewer` is disabled | Ask for a knowledge sweep now |
-| `ctrl+a` | viewing a session, no picker open, not while typing, where it's left to the prompt; hidden while the `overview` trigger or the `overview-writer` is disabled | Ask for the project overview to be updated now |
+| `ctrl+g` | viewing a session, no picker open, even while typing; unbound, though the `?` sheet still lists it, while the `super-review` trigger or all its roles are disabled | Ask for a super review now (see [Firing triggers](running.md#firing-triggers)) |
+| `ctrl+d` | viewing a session, no picker open, not while typing, where it's left to the prompt; unbound, though the `?` sheet still lists it, while the `knowledge-review` trigger or the `knowledge-reviewer` is disabled | Ask for a knowledge review now |
+| `ctrl+u` | viewing a session, no picker open, not while typing, where it's left to the prompt; unbound, though the `?` sheet still lists it, while the `knowledge-sweep` trigger or the `knowledge-reviewer` is disabled | Ask for a knowledge sweep now |
+| `ctrl+a` | viewing a session, no picker open, not while typing, where it's left to the prompt; unbound, though the `?` sheet still lists it, while the `overview` trigger or the `overview-writer` is disabled | Ask for the project overview to be updated now |
 | `ctrl+o` | viewing a session, no picker open, even while typing | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (see [The web app's settings](settings.md)) |
 | `ctrl+l` | viewing a session, no picker open, even while typing | Pick the workspace level new tasks start with, keeping their web access, kept with that role |
 | `ctrl+y` | viewing a session, no picker open, not while typing | Pick that role's effort; while typing, it's left to the prompt |
@@ -273,9 +273,14 @@ Japanese, Chinese or Korean conversion, runs no binding and is left to the input
 
 Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/key-layers.ts`: none
 off the live page or while a modal asks about the link; while the storage halt's modal shows, only
-its keys; while the approval modal shows, only its keys; with the session picker open, only its keys, then the app's; while a confirm shows, only its
-keys; while the modal saying why a task ended shows, only its keys, while the
-task editor is open, only its keys, while the usage breakdown shows, only its keys, while a settings picker is open, only its keys, while the reports are open, only theirs, and while the shortcut sheet shows, only its `esc`; with the workspace picker open, only its keys (the explorer's while it's open over the picker, or the batch view's while that page fills the centre column and the picker hides, the picker's controller handing them to it), then the app's;
+its keys; while the approval modal shows, only its keys; while the offer of the repository
+shows, only its keys; while a confirm shows, only its keys; while the offer to make the viewed
+session the active one shows, only its keys; while the modal saying why a task ended shows, only
+its keys; while the task editor is open, only its keys; while the usage breakdown shows, only its
+keys; while a settings picker is open, only its keys; while the reports are open, only theirs;
+while the shortcut sheet shows, only its `esc` (each a cover, in `findCover`'s order); with
+nothing covering the page and the session picker open, only its keys, then the app's; with the
+workspace picker open, only its keys (the explorer's while it's open over the picker, or the batch view's while that page fills the centre column and the picker hides, the picker's controller handing them to it), then the app's;
 otherwise, viewing a session, the detail pane's, the conversation's, the task list's, the agents
 pane's and the prompt's, then, on a workspace, the tabs' (while a window is active, only `alt+t`,
 and `t` in the active conversation), then, viewing a session with no window active, `u` and moving
@@ -298,5 +303,6 @@ exported constants for the others, such as `SWITCH_WORKSPACE_KEY`, `SEARCH_SESSI
 `BATCH_ACT_KEYS` and `BATCH_BACK_KEY`, the reports' `OPEN_REPORTS_KEY`, `DELETE_REPORT_KEY`, `COPY_REPORT_KEY` and
 `BACK_TO_REPORTS_KEY`, `CYCLE_CONVERSATIONS_KEY` and the prompt's `SEND_KEY`, each controller's
 tests pinning its constants among its bindings. A button's title ends with its key through
-`wordKeyedTitle`, and a badge draws it with `Kbd`, both in `web/src/ui/Kbd.tsx`;
+`wordKeyedTitle`, but for the nav's Reports button, whose title is its key alone
+(`OPEN_REPORTS_KEY`) and whose accessible name is `Reports`, and a badge draws it with `Kbd`, both in `web/src/ui/Kbd.tsx`;
 `web/src/ui/badges.test.ts` fails on a raw `<kbd>` in any other component under `web/src/ui/`.
