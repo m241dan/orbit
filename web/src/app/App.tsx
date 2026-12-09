@@ -107,7 +107,7 @@ import { Modal } from "../ui/Modal";
 import { Nav } from "../ui/Nav";
 import type { NavListActions } from "../ui/NavLists";
 import { PanelHead } from "../ui/PanelHead";
-import { MergeHoldsPanel, UsagePanel, VerificationPanel } from "../ui/Panels";
+import { MergeHoldsPanel, PipelinePanel, UsagePanel, VerificationPanel } from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
 import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsModal";
 import { SessionPicker } from "../ui/SessionPicker";
@@ -177,7 +177,7 @@ import {
   wordHoldPill,
   wordTaskListSub,
 } from "../view/tasks";
-import { countTabTasks, type TaskTab } from "../view/taskTabs";
+import { countPipeline, countTabTasks, filterTab, type TaskTab } from "../view/taskTabs";
 import {
   pickTheme,
   readThemeChoice,
@@ -1189,7 +1189,7 @@ function Window({
  * The sidebar, in the right panel's column: its header, switching between the Work, Reviews and
  * Checks tabs as told to `dispatch`, saying what the session viewed in `state` has spent and
  * running its tasks through `controllers`, then, in its body, which scrolls, the tab's cards in
- * order: the task list on Work or Reviews, the verification steps, headed with the run's title, a
+ * order: the pipeline row on Work, counting its tasks by stage, the task list on Work or Reviews, the verification steps, headed with the run's title, a
  * running one timed by `clock`, selected by a click told to `dispatch`, the agents, the usage
  * limits once reported, whose head opens the breakdown by role where `u` does, and the holds on
  * merges with the work waiting to merge.
@@ -1210,7 +1210,13 @@ function Sidebar({
     () => dispatch({ kind: "windowSelected", window: "steps" }),
     [dispatch],
   );
+  const { tasks: listed } = state.conversation;
+  const stages = useMemo(
+    () => countPipeline(filterTab(listed, "work"), state.waitingToMerge),
+    [listed, state.waitingToMerge],
+  );
   const cards: Readonly<Record<PanelCard, ReactNode>> = {
+    pipeline: <PipelinePanel stages={stages} />,
     tasks: <TaskListBox state={state} tasks={tasks} />,
     steps: (
       <VerificationPanel

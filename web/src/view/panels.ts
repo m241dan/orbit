@@ -19,8 +19,8 @@ export const VERIFICATION_HEAD = "Verification";
 /** What the verification panel says while no steps are configured, as `orbit.wording` has it. */
 export const NO_STEPS_NOTE = "No verification steps — work with the planner to set them up.";
 /**
- * What the right panel shows: `work`, the Work tab's tasks over the verification steps, the agents
- * and the usage; `reviews`, the review tasks; or `checks`, the verification steps over the holds
+ * What the right panel shows: `work`, the pipeline row and the Work tab's tasks over the
+ * verification steps, the agents and the usage; `reviews`, the review tasks; or `checks`, the verification steps over the holds
  * on merges.
  */
 export type PanelView = "work" | "reviews" | "checks";
@@ -52,29 +52,34 @@ export function stepPanelView(view: PanelView, by: 1 | -1): PanelView {
 }
 
 /** A card of the right panel. */
-export type PanelCard = "tasks" | "steps" | "usage" | "agents" | "holds";
+export type PanelCard = "pipeline" | "tasks" | "steps" | "usage" | "agents" | "holds";
 
 /** The right panel's cards in each view, in order. */
 const VIEW_CARDS: Readonly<Record<PanelView, readonly PanelCard[]>> = {
-  work: ["tasks", "steps", "agents", "usage"],
+  work: ["pipeline", "tasks", "steps", "agents", "usage"],
   reviews: ["tasks"],
   checks: ["steps", "holds"],
 };
 
 /**
- * The right panel's cards in `view`, in order: the task list, the verification steps, the agents
- * and the usage on Work; the task list alone on Reviews; the steps, then the holds on merges, on
+ * The right panel's cards in `view`, in order: the pipeline row, the task list, the verification
+ * steps, the agents and the usage on Work; the task list alone on Reviews; the steps, then the holds on merges, on
  * Checks.
  */
 export function listPanelCards(view: PanelView): readonly PanelCard[] {
   return VIEW_CARDS[view];
 }
 
+/** The cards that are windows, which `h`/`j`/`k`/`l` may reach. */
+const SIDEBAR_WINDOWS: ReadonlySet<PanelCard> = new Set<SidebarWindow>([
+  "tasks",
+  "steps",
+  "agents",
+]);
+
 /** The sidebar's windows `view` shows, which `h`/`j`/`k`/`l` may reach. */
 export function listPanelWindows(view: PanelView): readonly SidebarWindow[] {
-  return VIEW_CARDS[view].filter(
-    (card): card is SidebarWindow => card !== "usage" && card !== "holds",
-  );
+  return VIEW_CARDS[view].filter((card): card is SidebarWindow => SIDEBAR_WINDOWS.has(card));
 }
 
 /** The title of the card listing the holds on merges and the work waiting to merge. */

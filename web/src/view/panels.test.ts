@@ -104,7 +104,7 @@ test("a failed set's output shows its last lines", () => {
 });
 
 test("Work lists the task list, steps, agents and usage; Reviews the task list; Checks the steps and holds", () => {
-  expect(listPanelCards("work")).toEqual(["tasks", "steps", "agents", "usage"]);
+  expect(listPanelCards("work")).toEqual(["pipeline", "tasks", "steps", "agents", "usage"]);
   expect(listPanelCards("reviews")).toEqual(["tasks"]);
   expect(listPanelCards("checks")).toEqual(["steps", "holds"]);
 });

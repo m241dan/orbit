@@ -22,7 +22,8 @@ The panel header's tabs, Work, Reviews and Checks, choose the cards the sidebar 
 session viewed, each a card as `orbit.css` draws the right panel's (`.card`, headed by its title)
 (`listPanelCards` in `web/src/view/panels.ts`):
 
-- **Work**: the [task list](task-list.md)'s Work rows, then the verification steps, the
+- **Work**: the [pipeline row](task-list.md#the-pipeline-row), then the
+  [task list](task-list.md)'s Work rows, then the verification steps, the
   [agents pane](agents-pane.md), with the review status in its head, and the usage limits.
 - **Reviews**: the task list's review rows alone.
 - **Checks**: the verification steps first, then the [merge holds card](#merge-holds).

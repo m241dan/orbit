@@ -527,6 +527,17 @@ aside.panel > .panel-body > .card {
   padding-right: 0;
 }
 
+/* The pipeline row's stages, a list, stack their count over their label, as the mockup's do. */
+.pipeline {
+  list-style: none;
+  margin: 0;
+}
+
+.pipe-stage .n,
+.pipe-stage .l {
+  display: block;
+}
+
 .panel-note {
   margin: 0 var(--space-2);
 }

@@ -1,10 +1,11 @@
 /**
  * The task list's tabs, Work and Reviews: which tasks each shows, by how orbit queued them, and
- * which of their rows indent as fixes under the task they fix.
+ * which of their rows indent as fixes under the task they fix, and how many stand at each stage of
+ * Work's pipeline.
  */
 
 import type { TaskState } from "../protocol";
-import { buildTaskRows, type RowContext, type TaskRow } from "./tasks";
+import { buildTaskRows, findStatus, type RowContext, type TaskRow, type TaskStatus } from "./tasks";
 
 /** A tab of the right panel that shows the task list: Work, or Reviews. */
 export type TaskTab = "work" | "reviews";
@@ -65,4 +66,54 @@ function listTabRows(rows: readonly ListedRow[], tab: TaskTab): TaskRow[] {
   return listed.map(({ task, row }) =>
     row.fix && !ids.has(task.fixes as string) ? { ...row, fix: false } : row,
   );
+}
+
+/** A stage of Work's pipeline, as its row labels it. */
+export type PipelineStage = "Draft" | "Queued" | "Coding" | "Verifying" | "Held" | "Landed";
+
+/**
+ * A stage of the pipeline row: its `label`, how many tasks stand there, its `count`, and whether
+ * it holds a task now, accented, which only Coding, Verifying and Held do.
+ */
+export interface StageCount {
+  readonly label: PipelineStage;
+  readonly count: number;
+  readonly now: boolean;
+}
+
+/** The pipeline's stages in order, each with whether a task in it is there now. */
+const PIPELINE_STAGES: readonly { readonly label: PipelineStage; readonly current: boolean }[] = [
+  { label: "Draft", current: false },
+  { label: "Queued", current: false },
+  { label: "Coding", current: true },
+  { label: "Verifying", current: true },
+  { label: "Held", current: true },
+  { label: "Landed", current: false },
+];
+
+/** The stage each status stands at, if any; Held comes from waiting to merge instead. */
+const STATUS_STAGES: Readonly<Partial<Record<TaskStatus, PipelineStage>>> = {
+  draft: "Draft",
+  pending: "Queued",
+  running: "Coding",
+  verifying: "Verifying",
+  completed: "Landed",
+};
+
+/**
+ * Each stage of the pipeline row over Work's `tasks`, in order, with how many of them stand
+ * there: those `waitingToMerge` as Held, the rest by status; a task that gave up, failed, stopped
+ * or went unverified stands at none.
+ */
+export function countPipeline(
+  tasks: readonly TaskState[],
+  waitingToMerge: readonly string[],
+): StageCount[] {
+  const stages = tasks.map((task) =>
+    waitingToMerge.includes(task.id) ? "Held" : STATUS_STAGES[findStatus(task)],
+  );
+  return PIPELINE_STAGES.map(({ label, current }) => {
+    const count = stages.filter((stage) => stage === label).length;
+    return { label, count, now: current && count > 0 };
+  });
 }

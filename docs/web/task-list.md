@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
@@ -43,6 +43,18 @@ shows at the top level when it isn't. The list's keys and clicks act on the rows
 the highlight moves among them, the list follows the running task among them, `enter`, `a`, `x`
 and `f` act on the highlighted one, and `L` narrows by the lanes of the tab's tasks. The card's
 region keeps its `Task list…` name on both tabs.
+
+## The pipeline row
+
+Atop the Work tab, over its task list, a card named `Pipeline` counts Work's tasks by stage
+(`countPipeline` in `web/src/view/taskTabs.ts`, drawn by `PipelinePanel` in
+`web/src/ui/Panels.tsx` as `alt.css`'s `.pipeline`): Draft (drafts), Queued (pending tasks),
+Coding (running ones), Verifying, Held (those waiting to merge, counted there and not under
+Landed) and Landed (completed ones), in that order with a chevron between each and the next. A
+task that gave up, failed, stopped or went unverified stands at no stage, and review tasks, on
+Reviews, never count. Each stage shows its count over its label and reads `1 Coding`; Coding,
+Verifying and Held, the stages that hold a task now, show their count in the running colour
+while it isn't zero (`.pipe-stage.active`). Reviews and Checks show no pipeline row.
 
 ## Rows
 

@@ -218,17 +218,52 @@ function pickView(label: string): void {
 /** Usage limits as the control plane reports them. */
 const LIMITS = { type: "usage_changed", limits: [{ label: "Session", percent: 42 }] };
 
-test("Work lists the task list, verification, agents and usage; Reviews the task list; Checks the steps and holds", () => {
+test("Work lists the pipeline, task list, verification, agents and usage; Reviews the task list; Checks the steps and holds", () => {
   const { socket } = viewing();
   receive(socket, LIMITS, null);
-  expect(listRegions()).toEqual(["Task list", "Verification steps", "Agents", "Usage"]);
+  expect(listRegions()).toEqual(["Pipeline", "Task list", "Verification steps", "Agents", "Usage"]);
 
   pickView("Reviews");
   expect(listRegions()).toEqual(["Task list"]);
   pickView("Checks");
   expect(listRegions()).toEqual(["Verification steps", "Merge holds"]);
   pickView("Work");
-  expect(listRegions()[0]).toBe("Task list");
+  expect(listRegions()[0]).toBe("Pipeline");
+});
+
+/** Each stage the pipeline row shows, as it reads, `1 Coding`, `*` after one accented. */
+function listStages(): string[] {
+  return within(panel("Pipeline"))
+    .getAllByRole("listitem")
+    .map((stage) => `${stage.textContent}${stage.classList.contains("active") ? " *" : ""}`);
+}
+
+test("Work's pipeline row counts its tasks by stage, a review task in none", () => {
+  viewing({
+    tasks: [
+      { id: "1", status: "running", task: { prompt: "Wire it" } },
+      { id: "2", status: "running", queued_as: "review", task: { prompt: "Review it" } },
+    ],
+  });
+
+  expect(listStages()).toEqual([
+    "0 Draft",
+    "0 Queued",
+    "1 Coding *",
+    "0 Verifying",
+    "0 Held",
+    "0 Landed",
+  ]);
+});
+
+test("a completed task waiting to merge stands as Held on the pipeline row", () => {
+  viewing({
+    tasks: [{ id: "1", status: "completed", task: { prompt: "Wire it" } }],
+    waiting_to_merge: ["1"],
+  });
+
+  expect(listStages()).toContain("1 Held *");
+  expect(listStages()).toContain("0 Landed");
 });
 
 test("Reviews heads the task list with the review line", () => {

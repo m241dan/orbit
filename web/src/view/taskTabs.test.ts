@@ -1,7 +1,9 @@
 /** The task list's tabs: which rows Work and Reviews show, and which indent as fixes. */
 
 import type { TaskState } from "../protocol";
+import type { TaskStatus } from "./tasks";
 import {
+  countPipeline,
   countTabTasks,
   filterTab,
   findTaskTab,
@@ -81,4 +83,61 @@ test("each tab counts the tasks it shows", () => {
     work: 2,
     reviews: 1,
   });
+});
+
+/** Task `id` of `status`. */
+function buildTask(id: string, status: TaskStatus): TaskState {
+  return { id, task: { prompt: `Task ${id}` }, status };
+}
+
+/** Each stage of the pipeline of `tasks`, `waiting` to merge, as `1 Coding`, `*` if it's now. */
+function listStages(tasks: readonly TaskState[], waiting: readonly string[] = []): string[] {
+  return countPipeline(tasks, waiting).map(
+    ({ label, count, now }) => `${count} ${label}${now ? " *" : ""}`,
+  );
+}
+
+test.each<[string, TaskState[], string[], string[]]>([
+  [
+    "one task of each status counts once in its stage, and those in no stage nowhere",
+    [
+      "draft",
+      "pending",
+      "running",
+      "verifying",
+      "completed",
+      "gave_up",
+      "error",
+      "cancelled",
+      "unverified",
+    ].map((status, index) => buildTask(String(index), status as TaskStatus)),
+    [],
+    ["1 Draft", "1 Queued", "1 Coding *", "1 Verifying *", "0 Held", "1 Landed"],
+  ],
+  [
+    "a completed task waiting to merge counts as held and not landed",
+    [buildTask("1", "completed")],
+    ["1"],
+    ["0 Draft", "0 Queued", "0 Coding", "0 Verifying", "1 Held *", "0 Landed"],
+  ],
+  [
+    "no tasks count nothing, with no stage now",
+    [],
+    [],
+    ["0 Draft", "0 Queued", "0 Coding", "0 Verifying", "0 Held", "0 Landed"],
+  ],
+  [
+    "one running task makes Coding alone now",
+    [buildTask("1", "running")],
+    [],
+    ["0 Draft", "0 Queued", "1 Coding *", "0 Verifying", "0 Held", "0 Landed"],
+  ],
+  [
+    "a task that doesn't say its status counts as queued",
+    [task("1")],
+    [],
+    ["0 Draft", "1 Queued", "0 Coding", "0 Verifying", "0 Held", "0 Landed"],
+  ],
+])("%s", (_name, tasks, waiting, expected) => {
+  expect(listStages(tasks, waiting)).toEqual(expected);
 });

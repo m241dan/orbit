@@ -17,6 +17,7 @@ import {
   type WaitingLine,
 } from "../view/panels";
 import { OPEN_SPENDING_LABEL } from "../view/spend";
+import type { StageCount } from "../view/taskTabs";
 import { Kbd, wordKeyedTitle } from "./Kbd";
 import { StatusIcon } from "./StatusIcon";
 
@@ -68,6 +69,25 @@ export function VerificationPanel({
         </pre>
       )}
     </Panel>
+  );
+}
+
+/**
+ * The pipeline row atop the Work tab, named `Pipeline`: each of the `stages` in order, its count
+ * over its label, so it reads `1 Coding`, accented while it holds a task now, with a chevron drawn
+ * between each and the next.
+ */
+export function PipelinePanel({ stages }: { readonly stages: readonly StageCount[] }) {
+  return (
+    <section className="card" aria-label="Pipeline">
+      <ul className="pipeline">
+        {stages.map(({ label, count, now }) => (
+          <li key={label} className={`pipe-stage${now ? " active" : ""}`}>
+            <span className="n">{count}</span> <span className="l">{label}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
