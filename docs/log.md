@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web wording contract in `tests/test_contracts.py` takes a `{…}` child as a literal only when it is one whole string or template literal ending at its own closing quote, so `<span>{" " + label}</span>` is no longer flagged and no longer swallows the elements after it; its table now pins words in nested elements, in an element given as an attribute's `{…}` value, and after a nested element's closing tag ([Web frontend](development/web-frontend.md)).
+
 - `orbit certs list` moves its workflow into `list_certificate_lines` in `orbit.agent.application.certificate_issuing`, through a new `listed()` on the `CertificateFiles` port that the fake passes the contract tests for, and `orbit certs init` builds its suggested `[server]` table from `TlsSettings` with `suggest_mtls_settings` and `suggest_ca_setting`. Every message, exit status and printed line is unchanged ([Certificates](serving/certificates.md#where-the-code-is)).
 
 - The web frontend's confirmations to delete a session, a report or a batch, and to stop a batch now, are built by `noticeConfirm` in `web/src/view/confirm.ts`, which now takes only a title, message and what `y` does, so the rule of cancelling first and focused with `y`'s choice primary has one owner; `wordKeyedTitle`'s doc covers a confirmation's message ending with its whole hint as well as a keyed title ([Web frontend](development/web-frontend.md)).

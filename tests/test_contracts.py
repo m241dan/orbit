@@ -780,8 +780,11 @@ UI_ATTRIBUTE_LITERAL = re.compile(
 UI_TEXT_LITERAL = re.compile(r"[^<{]*")
 """A run of JSX text inside an element: everything up to the next tag, closing tag or ``{…}``
 child, brackets, quotes, semicolons and equals signs included."""
-UI_CHILD_LITERAL = re.compile(r"""\{\s*(["'`])(?P<text>.*?)\1\s*\}""", re.DOTALL)
-"""A ``{…}`` child that is only a string or template literal, which shows its text as JSX text."""
+UI_CHILD_LITERAL = re.compile(
+    r"""\{\s*(?P<text>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)\s*\}"""
+)
+"""A ``{…}`` child that is only one whole string or template literal, which shows its text as
+JSX text; the literal ends at its own closing quote."""
 TEMPLATE_PLACEHOLDER = re.compile(r"\$\{[^}]*\}")
 """A template literal's ``${…}`` placeholder."""
 LETTER = re.compile(r"[A-Za-z]")
@@ -958,8 +961,34 @@ def test_words_spelled_in_a_web_widget_are_found_however_they_are_written() -> N
         '<p>Run "orbit serve" first</p>\n'
         "<p>Retrying; please wait</p>\n"
         "<i>{' '}&nbsp;{`${a}`}</i>\n"
+        '<span>{" " + label}</span>\n'
+        '<p>{"Gone"}</p>\n'
+        "<div>\n"
+        "<p>Gone</p>\n"
+        "</div>\n"
+        "<div>{failed && <p>Failed</p>}</div>\n"
+        "<Card header={<b>New</b>} />\n"
+        "<p><b>{n}</b> more</p>\n"
     )
-    assert _find_ui_literals(source) == [1, 2, 3, 4, 5, 6, 15, 16, 17, 18, 19, 20]
+    assert _find_ui_literals(source) == [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        23,
+        25,
+        27,
+        28,
+        29,
+    ]
 
 
 def test_a_widget_source_cut_short_is_still_scanned_to_its_end() -> None:

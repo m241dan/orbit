@@ -81,8 +81,9 @@ The code types are those of the `application` skill (see [Code types](code-types
   `src/view/panels.ts`, `TRIGGERS_LABEL` in `src/view/triggers.ts`, …). A contract test in
   `tests/test_contracts.py` fails on a string or template literal with words in an
   `aria-label`, `title` or `placeholder` attribute, or on JSX text with words (beside
-  `{…}` children, brackets, quotes and semicolons included) or a `{"…"}` child with words, in
-  a `src/ui/*.tsx` component other than a test. Their line icons all come from `Icon` in `src/ui/Icon.tsx`, by a name
+  `{…}` children, brackets, quotes and semicolons included) or a `{"…"}` child that is one
+  whole string or template literal with words, in nested elements and elements given as an
+  attribute's `{…}` value too, in a `src/ui/*.tsx` component other than a test. Their line icons all come from `Icon` in `src/ui/Icon.tsx`, by a name
   in its one table of paths (`ICON_PATHS`), so no component draws its own `<svg>` or keeps a path.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
 
