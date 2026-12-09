@@ -2,7 +2,13 @@ import { memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } fr
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
 import { isSameStrip } from "../view/lensStrip";
-import { findGroupStatus, type ReviewGroup, wordReviewGroup } from "../view/reviews";
+import {
+  findGroupStatus,
+  type GroupFinding,
+  listGroupFindings,
+  type ReviewGroup,
+  wordReviewGroup,
+} from "../view/reviews";
 import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
 import { describeTab, TAB_HEADS, type TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
@@ -43,7 +49,7 @@ export interface TaskListActions {
 /**
  * The task list on `tab`, a card headed `Work` or `Reviews` with `sub` muted beside it, if any,
  * its region named `title`, showing `rows`, in `groups` when there are, as on Reviews, each a card
- * headed by its status, origin and state, then, on Work, the `New task` row, and `note` under
+ * headed by its status, title and state, then, on Work, the `New task` row, and `note` under
  * them, if any; the row
  * `highlighted` marked while it's `active`, outlined while it's `selected`, more so while it's
  * `active`. The card grows with its rows, and the panel body it's in scrolls: it keeps in view the
@@ -133,7 +139,7 @@ function TaskListBody({
     return (
       <div className="card-body review-groups" ref={list as RefObject<HTMLDivElement>}>
         {groups.map((group) => (
-          <ReviewGroupCard key={group.origin} group={group} shown={shown} />
+          <ReviewGroupCard key={group.key} group={group} shown={shown} />
         ))}
       </div>
     );
@@ -180,8 +186,9 @@ function TaskRowViews({
 }
 
 /**
- * The card of the Reviews tab's `group`: its status icon, its origin in words, its state muted
- * beside it, then its rows, as `shown` says.
+ * The card of the Reviews tab's `group`: its status icon, its title, `Review of #7` or its origin
+ * in words, the short commit it reviewed, if any, its state muted beside it, its lens strip and
+ * findings, if it reviewed tasks, then its rows, as `shown` says.
  */
 function ReviewGroupCard({
   group,
@@ -190,18 +197,43 @@ function ReviewGroupCard({
   readonly group: ReviewGroup;
   readonly shown: RowsShown;
 }) {
-  const { title, state } = wordReviewGroup(group);
+  const { title, commit, state } = wordReviewGroup(group);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset groups form fields, and a labelled section would be a landmark beside the page's own.
     <div className="card review-group" role="group" aria-label={title}>
       <div className="card-head">
         <StatusIcon status={findGroupStatus(group)} />
         <span className="group-title">{title}</span>
+        {commit === "" ? null : <span className="mono group-commit">{commit}</span>}
         <span className="sub">{state}</span>
       </div>
+      {group.strip === null ? null : <LensStrip strip={group.strip} />}
+      <GroupFindings findings={listGroupFindings(group)} />
       <ol className="task-rows">
         <TaskRowViews rows={group.rows} shown={shown} />
       </ol>
+    </div>
+  );
+}
+
+/**
+ * The `findings` of a review group, out of the rows' list so the rows alone are its items, each with its id, `F1`, its title, a `blocking` tag if it
+ * blocks, and its lens and outcome muted under them, `security · filed as #14`; nothing for none.
+ */
+function GroupFindings({ findings }: { readonly findings: readonly GroupFinding[] }) {
+  if (findings.length === 0) {
+    return null;
+  }
+  return (
+    <div className="group-findings">
+      {findings.map((finding) => (
+        <div key={finding.id} className="finding">
+          <span className="fid">{finding.id}</span>
+          <span>{finding.title}</span>
+          {finding.blocking ? <span className="sev-block">blocking</span> : <span />}
+          <span className="fmeta">{`${finding.lens} · ${finding.outcome}`}</span>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by origin, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
@@ -37,7 +37,8 @@ tasks' order (`web/src/view/taskTabs.ts`):
   as older peers' don't (`listWorkRows`), then the `New task` row. Its head reads `Work`, and
   the verification steps, agents pane and usage limits follow it.
 - **Reviews** shows the tasks orbit queued as reviews (`queued_as` `review`, `listReviewRows`),
-  with no `New task` row, grouped by origin (see [Review groups](#review-groups)). Its head
+  with no `New task` row, grouped by the tasks they reviewed, else by origin (see
+  [Review groups](#review-groups)). Its head
   reads `Reviews`, with the review line beside it in place of the following note
   (`review: active · 2 open`, as the agents pane's head says).
 - **Checks** shows no task list.
@@ -50,7 +51,7 @@ region keeps its `Task list…` name on both tabs.
 
 What sets Work and Reviews apart is described once per tab (`describeTab` in
 `web/src/view/taskTabs.ts`): whether it ends with the `New task` row, which rows it lists, in
-the order it draws them, the groups it draws them in, none on Work and one per origin on Reviews,
+the order it draws them, the groups it draws them in, none on Work and one per review or origin on Reviews,
 and whether the line under its head is the following note or the review line. The highlight's
 keys, the drawn rows and groups and the card's head all read that description, and the card draws
 the `New task` row only where it says so, so the `New task` row the highlight can land on is
@@ -66,16 +67,38 @@ agents pane, while it's selected leaves it and selects the conversation.
 
 ## Review groups
 
-Until the review data arrives to group reviews by the commit they review, the Reviews tab groups
-its rows by their task's `origin` (`listReviewGroups` in `web/src/view/reviews.ts`): `fit-review`,
-`bugs-review`, `merge-pass` and the like, a task naming none grouping as `review`. Each group is a
-card inside the task list's card, as `alt-a-reviews.html` lays out its reviews: its status icon,
-its origin in words (`Fit review`, `Super fix review`), and its state muted beside it
-(`wordReviewGroup`), then its rows, drawn as on Work. The group runs while any of its tasks runs
-or verifies (`2 of 6 running`), else has `failed` if any errored or gave up, else is `done` once
-all completed, and is otherwise `waiting`; its icon shows the same (`findGroupStatus`). A group's
-rows keep the list's order, and the groups go newest first, by where their newest task stands in
-the list. A fix indents under the task it fixes only when that task is in its group.
+The Reviews tab groups its rows by the tasks their review tasks reviewed (`listReviewGroups` in
+`web/src/view/reviews.ts`): the tasks whose `reviewed` names the same ids, in the same order, form
+one group, a merge pass with its review, as it carries its review's `reviewed`. A task whose
+`reviewed` is empty (a super review, a set report, or a review from before orbit filled
+`reviewed`) groups by its `origin` instead: `fit-review`, `super-review` and the like, a task
+naming none grouping as `review`. Each group is a card inside the task list's card, as
+`alt-a-reviews.html` lays out its reviews, headed by its status icon, its title and its state
+muted beside it (`wordReviewGroup`):
+
+- A reviewed group's title is `Review of #7`, with the reviewed task's short commit faint beside
+  it when it reviewed one task that landed (`8e41c2a`, from the session's tasks), or
+  `Review of #6, #7` for several. Its state reads `2 of 6 running` while any of its lenses runs
+  or verifies, counting its lens tasks; else `merge pass running` while its merge pass runs;
+  `merge pass done` once that completed; `clean · no merge pass` when every lens completed with
+  no finding and there's no merge pass; and otherwise as a group by origin reads, `failed` when a
+  lens failed and nothing runs.
+- A group by origin's title is its origin in words (`Fit review`, `Super fix review`). It runs
+  while any of its tasks runs or verifies (`2 of 6 running`), else has `failed` if any errored or
+  gave up, else is `done` once all completed, and is otherwise `waiting`.
+
+The icon shows how far the group has got by its rows (`findGroupStatus`). Under a reviewed
+group's head come its lens strip, the one Work draws (see [The lens strip](#the-lens-strip)),
+built from the group's own tasks for its first reviewed task, then its findings
+(`listGroupFindings`): every finding its review tasks reported, by id (`F2` before `F10`), each
+with its id, its title, a `blocking` tag in red (`.sev-block`) when it's blocking, and a muted
+line of its lens in words and its outcome, `security · filed as #14`. The outcomes read
+`filed as #14`, `merged into #15`, `dismissed: <reason>` (`dismissed` with none), `undecided`
+(also when a finding names none), `unanswered`, `fixed` and `given up`, and an outcome orbit adds
+later as itself. The findings are no list items, so the group's rows stay its only ones. Then
+come its rows, drawn as on Work. A group's rows keep the list's order, and the groups go newest
+first, by where their newest task stands in the list. A fix indents under the task it fixes only
+when that task is in its group.
 
 The groups sit inside the task list card's region, so its name and keys stay as they are: the
 keys move through every row across the groups in the order they're drawn (`listShownTasks` in

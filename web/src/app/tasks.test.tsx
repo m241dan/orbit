@@ -851,3 +851,47 @@ test("a reviewed row is drawn again when its strip changes, and not when another
   expect(completedIcons()).toBe(drawn + 1);
   expect(listSquares("7")[0]).toBe("Fit: failed");
 });
+
+test("Reviews groups by the task reviewed, its card showing its head, strip and findings", () => {
+  viewing([
+    ...REVIEWED,
+    task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
+  ]);
+
+  fireEvent.click(findPanelTab("Reviews 5"));
+  const groups = within(taskList() as HTMLElement).getAllByRole("group");
+  expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual([
+    "Super review",
+    "Review of #7",
+  ]);
+  const card = groups[1] as HTMLElement;
+  expect(card.querySelector(".card-head")?.textContent).toBe("Review of #78e41c2amerge pass done");
+  expect(card.querySelectorAll(".review-strip .lens")).toHaveLength(4);
+  const findings = [...card.querySelectorAll(".finding")].map((each) => each.textContent);
+  expect(findings).toEqual([
+    "F1Clock skewblockingsecurity · filed as #14",
+    "F2Refill edgebugs · merged into #15",
+    "F3Namingsecurity · dismissed: style",
+  ]);
+  expect(groups[0]?.querySelector(".finding")).toBeNull();
+  expect(groups[0]?.querySelector(".review-strip")).toBeNull();
+});
+
+test("j moves across the rows of every Reviews group in the order drawn", () => {
+  viewing([
+    ...REVIEWED,
+    task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
+  ]);
+  fireEvent.click(findPanelTab("Reviews 5"));
+  press("l");
+  press("Enter");
+  const first = highlighted();
+
+  const seen = ["r1", "r2", "r3", "m1"].map(() => {
+    press("j");
+    return highlighted();
+  });
+
+  expect(rows().map((each) => each.dataset.task)).toEqual(["s1", "r1", "r2", "r3", "m1"]);
+  expect([first, ...seen]).toEqual(["s1", "r1", "r2", "r3", "m1"]);
+});

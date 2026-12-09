@@ -98,9 +98,13 @@ test.each<[TaskTab, "row" | "none", typeof listWorkRows, "following" | "review"]
 test("Work draws its rows ungrouped and Reviews groups them by origin", () => {
   const listed = rows(task("1", "task"), { ...task("2", "review"), origin: "fit-review" });
 
-  expect(describeTab("work").listGroups(listed)).toBeNull();
-  expect(describeTab("reviews").listGroups(listed)).toEqual(listGroupedReviews(listed));
-  expect(listGroupedReviews(listed).map((group) => group.origin)).toEqual(["fit-review"]);
+  const tasks = listed.map((each) => each.task);
+
+  expect(describeTab("work").listGroups(listed, tasks)).toBeNull();
+  expect(describeTab("reviews").listGroups(listed, tasks)).toEqual(
+    listGroupedReviews(listed, tasks),
+  );
+  expect(listGroupedReviews(listed, tasks).map((group) => group.origin)).toEqual(["fit-review"]);
 });
 
 test("a tab's keys move through its tasks in the order its groups draw their rows", () => {
@@ -112,7 +116,10 @@ test("a tab's keys move through its tasks in the order its groups draw their row
     task("5", "review"),
     task("6", "task"),
   );
-  const groups = listGroupedReviews(listed);
+  const groups = listGroupedReviews(
+    listed,
+    listed.map((each) => each.task),
+  );
   const drawn = groups.flatMap((group) => group.rows.map((row) => row.id));
 
   expect(drawn).toEqual(["5", "1", "4", "2", "3"]);

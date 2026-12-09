@@ -1,11 +1,12 @@
 /**
- * The Reviews tab's groups: its rows by the origin of their tasks, how far each group has got, and
- * the words its head shows, until the review data arrives to group them by the commit reviewed.
+ * The Reviews tab's groups: its rows by the tasks their review tasks reviewed, or by their origin
+ * when they name none, how far each group has got, the words its head shows, and its findings.
  */
 
-import type { TaskState } from "../protocol";
+import type { FindingState, TaskState } from "../protocol";
+import { buildLensStrip, type LensStrip, listIds, MERGE_PASS_ORIGIN } from "./lensStrip";
 import type { ShownStatus } from "./status";
-import { fitFixIndents, type ListedRow, type TaskRow, type TaskStatus } from "./tasks";
+import { findStatus, fitFixIndents, type ListedRow, type TaskRow, type TaskStatus } from "./tasks";
 
 /** The origin a review task that names none groups under. */
 export const DEFAULT_REVIEW_ORIGIN = "review";
@@ -14,15 +15,23 @@ export const DEFAULT_REVIEW_ORIGIN = "review";
 export type ReviewGroupState = "running" | "failed" | "done" | "pending";
 
 /**
- * A group of the Reviews tab: its tasks' `origin`, its `rows` in the list's order, how many there
- * are, its `count`, how many of them run, `running`, and how far it has got, its `state`.
+ * A group of the Reviews tab: its `key`, unique among the groups, its first task's `origin`, the
+ * ids of the tasks it `reviewed`, empty for a group by origin, the `commit` of the task it
+ * reviewed when it reviewed one task that landed, its `tasks` and their `rows` in the list's
+ * order, how many there are, its `count`, how many of them run, `running`, how far it has got, its
+ * `state`, and the lens `strip` of its first reviewed task, none for a group by origin.
  */
 export interface ReviewGroup {
+  readonly key: string;
   readonly origin: string;
+  readonly reviewed: readonly string[];
+  readonly commit: string | null;
+  readonly tasks: readonly TaskState[];
   readonly rows: readonly TaskRow[];
   readonly count: number;
   readonly running: number;
   readonly state: ReviewGroupState;
+  readonly strip: LensStrip | null;
 }
 
 /** The statuses a running task stands at. */
@@ -44,15 +53,21 @@ function findOrigin(task: TaskState): string {
   return task.origin ?? DEFAULT_REVIEW_ORIGIN;
 }
 
+/** The key of the group `task` joins: the tasks it reviewed, else its origin. */
+function findGroupKey(task: TaskState): string {
+  const reviewed = task.reviewed ?? [];
+  return reviewed.length > 0 ? `reviewed:${reviewed.join(",")}` : `origin:${findOrigin(task)}`;
+}
+
 /**
- * The origins of the tasks of `rows`, each with those of `rows` of it, in their order; the origin
+ * The group keys of the tasks of `rows`, each with those of `rows` of it, in their order; the key
  * whose newest task comes latest in `rows` first.
  */
-function splitByOrigin(rows: readonly ListedRow[]): (readonly [string, ListedRow[]])[] {
-  const origins = rows.map(({ task }) => findOrigin(task));
-  return [...new Set(origins)]
-    .toSorted((first, second) => origins.lastIndexOf(second) - origins.lastIndexOf(first))
-    .map((origin) => [origin, rows.filter((_row, index) => origins[index] === origin)] as const);
+function splitByKey(rows: readonly ListedRow[]): (readonly [string, ListedRow[]])[] {
+  const keys = rows.map(({ task }) => findGroupKey(task));
+  return [...new Set(keys)]
+    .toSorted((first, second) => keys.lastIndexOf(second) - keys.lastIndexOf(first))
+    .map((key) => [key, rows.filter((_row, index) => keys[index] === key)] as const);
 }
 
 /** How far a group of `rows` has got. */
@@ -66,30 +81,67 @@ function findGroupState(rows: readonly TaskRow[]): ReviewGroupState {
   return rows.every((row) => row.status === "completed") ? "done" : "pending";
 }
 
-/** The group of `listed`, all of one origin, a fix indented only under a task among them. */
-function buildGroup(origin: string, listed: readonly ListedRow[]): ReviewGroup {
-  const rows = fitFixIndents(listed).map(({ row }) => row);
+/** The commit of the one task `reviewed` names among `tasks`; none for several, or none landed. */
+function findReviewedCommit(
+  reviewed: readonly string[],
+  tasks: readonly TaskState[],
+): string | null {
+  const [only] = reviewed;
+  if (only === undefined || reviewed.length > 1) {
+    return null;
+  }
+  return tasks.find((task) => task.id === only)?.commit ?? null;
+}
+
+/**
+ * The group `key` of `listed`, a fix indented only under a task among them, its commit found among
+ * `tasks`, the session's.
+ */
+function buildGroup(
+  key: string,
+  listed: readonly ListedRow[],
+  tasks: readonly TaskState[],
+): ReviewGroup {
+  const fitted = fitFixIndents(listed);
+  const members = fitted.map(({ task }) => task);
+  const rows = fitted.map(({ row }) => row);
+  const [first] = members as [TaskState];
+  const reviewed = first.reviewed ?? [];
+  const [shown] = reviewed;
   return {
-    origin,
+    key,
+    origin: findOrigin(first),
+    reviewed,
+    commit: findReviewedCommit(reviewed, tasks),
+    tasks: members,
     rows,
     count: rows.length,
     running: rows.filter((row) => RUNNING.has(row.status)).length,
     state: findGroupState(rows),
+    strip: shown === undefined ? null : buildLensStrip(shown, members),
   };
 }
 
 /**
- * The groups of the Reviews tab's `rows`, by their task's origin, a task naming none grouping as
- * `review`, each group's rows in their order; the group whose newest task comes latest in the
- * list first.
+ * The groups of the Reviews tab's `rows`: those whose task names the tasks it `reviewed` by that
+ * list, a merge pass with its review, and the rest by their task's origin, a task naming none
+ * grouping as `review`; each group's rows in their order, the commit of the task it reviewed found
+ * among `tasks`, the session's; the group whose newest task comes latest in the list first.
  */
-export function listReviewGroups(rows: readonly ListedRow[]): ReviewGroup[] {
-  return splitByOrigin(rows).map(([origin, members]) => buildGroup(origin, members));
+export function listReviewGroups(
+  rows: readonly ListedRow[],
+  tasks: readonly TaskState[],
+): ReviewGroup[] {
+  return splitByKey(rows).map(([key, members]) => buildGroup(key, members, tasks));
 }
 
-/** The head of `group`: its origin in words, `Fit review`, and its state muted beside it. */
+/**
+ * The head of `group`: its `title`, `Review of #7` or its origin in words, `Fit review`, the
+ * short `commit` of the task it reviewed, if any, else empty, and its `state` muted beside it.
+ */
 export interface ReviewGroupHead {
   readonly title: string;
+  readonly commit: string;
   readonly state: string;
 }
 
@@ -107,16 +159,116 @@ function wordGroupState(group: ReviewGroup): string {
   }
 }
 
-/** The head of `group`: `super-fix-review` as `Super fix review`, and `2 of 6 running`. */
+/** Whether `task` is a merge pass. */
+function isMergePass(task: TaskState): boolean {
+  return task.origin === MERGE_PASS_ORIGIN;
+}
+
+/** Whether the lens task `task` completed and reported no finding. */
+function isClean(task: TaskState): boolean {
+  return findStatus(task) === "completed" && (task.findings ?? []).length === 0;
+}
+
+/** The words of how far the merge pass `task` has got, if it runs or is done; else none. */
+function wordMergePass(task: TaskState | undefined): string | null {
+  const status = task === undefined ? null : findStatus(task);
+  if (status !== null && RUNNING.has(status)) {
+    return "merge pass running";
+  }
+  return status === "completed" ? "merge pass done" : null;
+}
+
+/**
+ * The words of how far the reviewed `group` has got: its lenses running, `2 of 6 running`; its
+ * merge pass running or done; `clean · no merge pass`; else as a group by origin words it.
+ */
+function wordReviewedState(group: ReviewGroup): string {
+  const lenses = group.tasks.filter((task) => !isMergePass(task));
+  const running = lenses.filter((task) => RUNNING.has(findStatus(task))).length;
+  if (running > 0) {
+    return `${running} of ${lenses.length} running`;
+  }
+  const merge = group.tasks.findLast(isMergePass);
+  const mergeWords = wordMergePass(merge);
+  if (mergeWords !== null) {
+    return mergeWords;
+  }
+  return merge === undefined && lenses.every(isClean)
+    ? "clean · no merge pass"
+    : wordGroupState(group);
+}
+
+/** `origin` in words: `super-fix-review` as `Super fix review`. */
+function wordOrigin(origin: string): string {
+  const words = origin.replaceAll("-", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * The head of `group`: `Review of #7` with `8e41c2a`, the commit it reviewed, and `merge pass
+ * done`, for a reviewed group; `super-fix-review` as `Super fix review`, and `2 of 6 running`,
+ * for a group by origin.
+ */
 export function wordReviewGroup(group: ReviewGroup): ReviewGroupHead {
-  const words = group.origin.replaceAll("-", " ");
+  if (group.reviewed.length === 0) {
+    return { title: wordOrigin(group.origin), commit: "", state: wordGroupState(group) };
+  }
   return {
-    title: words.charAt(0).toUpperCase() + words.slice(1),
-    state: wordGroupState(group),
+    title: `Review of ${listIds(group.reviewed)}`,
+    commit: group.commit?.slice(0, 7) ?? "",
+    state: wordReviewedState(group),
   };
 }
 
 /** The status `group`'s icon shows, as far as it has got. */
 export function findGroupStatus(group: ReviewGroup): ShownStatus {
   return GROUP_STATUSES[group.state];
+}
+
+/**
+ * A finding of a group as its card shows it: its `id`, `F1`, its `title`, whether it's
+ * `blocking`, its `lens` in words, `security`, and its `outcome` in words, `filed as #14`.
+ */
+export interface GroupFinding {
+  readonly id: string;
+  readonly title: string;
+  readonly blocking: boolean;
+  readonly lens: string;
+  readonly outcome: string;
+}
+
+/** The words of each outcome a finding words other than by its own name. */
+const OUTCOME_WORDS: ReadonlyMap<string, (finding: FindingState) => string> = new Map([
+  ["filed", (finding: FindingState) => `filed as #${finding.task}`],
+  ["merged", (finding: FindingState) => `merged into #${finding.task}`],
+  [
+    "dismissed",
+    (finding: FindingState) => (finding.reason ? `dismissed: ${finding.reason}` : "dismissed"),
+  ],
+  ["given_up", () => "given up"],
+]);
+
+/** The outcome of `finding` in words: `filed as #14`, `dismissed: <reason>`, else its name. */
+function wordOutcome(finding: FindingState): string {
+  const outcome = finding.outcome ?? "undecided";
+  return OUTCOME_WORDS.get(outcome)?.(finding) ?? outcome;
+}
+
+/** `finding` as a group's card shows it, its lens `security-reviewer` as `security`. */
+function showFinding(finding: FindingState): GroupFinding {
+  return {
+    id: finding.id,
+    title: finding.title,
+    blocking: finding.blocking === true,
+    lens: finding.lens.replace(/-reviewer$/, ""),
+    outcome: wordOutcome(finding),
+  };
+}
+
+/** Every finding the review tasks of `group` reported, by id, `F2` before `F10`. */
+export function listGroupFindings(group: ReviewGroup): GroupFinding[] {
+  return group.tasks
+    .flatMap((task) => task.findings ?? [])
+    .toSorted((first, second) => first.id.localeCompare(second.id, "en", { numeric: true }))
+    .map(showFinding);
 }

@@ -60,15 +60,22 @@ export function listWorkRows(rows: readonly ListedRow[]): TaskRow[] {
  * group at the top level.
  */
 export function listReviewRows(rows: readonly ListedRow[]): TaskRow[] {
-  return listGroupedReviews(rows).flatMap((group) => group.rows);
+  return listGroupedReviews(
+    rows,
+    rows.map(({ task }) => task),
+  ).flatMap((group) => group.rows);
 }
 
 /**
- * The groups of the Reviews tab's rows of `rows`, by their task's origin, as `listReviewGroups`
- * orders them, a fix indented only under a task in its group.
+ * The groups of the Reviews tab's rows of `rows`, by the tasks they reviewed or their task's
+ * origin, as `listReviewGroups` orders them, a fix indented only under a task in its group, the
+ * commits they reviewed found among `tasks`, the session's.
  */
-export function listGroupedReviews(rows: readonly ListedRow[]): ReviewGroup[] {
-  return listReviewGroups(filterTabRows(rows, "reviews"));
+export function listGroupedReviews(
+  rows: readonly ListedRow[],
+  tasks: readonly TaskState[],
+): ReviewGroup[] {
+  return listReviewGroups(filterTabRows(rows, "reviews"), tasks);
 }
 
 /** No groups: the rows of a tab that draws them ungrouped. */
@@ -82,19 +89,22 @@ export type TabSub = "following" | "review";
 /**
  * What sets a tab of the task list apart: whether it ends with the `New task` row, `newTask`,
  * the rows it lists of the listed rows, in the order it draws them, `listRows`, the groups it
- * draws them in, `null` if it draws them ungrouped, `listGroups`, and the line under its head,
+ * draws them in, `null` if it draws them ungrouped, `listGroups`, given the session's tasks too, and the line under its head,
  * `sub`.
  */
 export interface TabDescription {
   readonly newTask: "row" | "none";
   readonly listRows: (rows: readonly ListedRow[]) => TaskRow[];
-  readonly listGroups: (rows: readonly ListedRow[]) => ReviewGroup[] | null;
+  readonly listGroups: (
+    rows: readonly ListedRow[],
+    tasks: readonly TaskState[],
+  ) => ReviewGroup[] | null;
   readonly sub: TabSub;
 }
 
 /**
  * Each tab's description: Work adds tasks, draws its rows ungrouped and says what it follows;
- * Reviews groups its rows by origin and has the review line.
+ * Reviews groups its rows by the tasks they reviewed, else by origin, and has the review line.
  */
 const TAB_DESCRIPTIONS: Readonly<Record<TaskTab, TabDescription>> = {
   work: { newTask: "row", listRows: listWorkRows, listGroups: listNoGroups, sub: "following" },

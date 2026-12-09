@@ -441,7 +441,7 @@ aside.panel > .panel-body > .card {
   overflow-wrap: anywhere;
 }
 
-/* The Reviews tab's groups, a card per origin inside the task list's card, as alt-a-reviews.html
+/* The Reviews tab's groups, a card per review or origin inside the task list's card, as alt-a-reviews.html
    lays out its reviews. */
 .review-groups {
   display: flex;
@@ -460,6 +460,25 @@ aside.panel > .panel-body > .card {
 .review-group > .task-rows {
   margin: 0;
   padding: 0 var(--space-1) var(--space-1);
+}
+
+/* The short commit a group reviewed, faint beside its title, as the mockup's head has it. */
+.review-group .group-commit {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fg-faint);
+}
+
+.review-group > .review-strip {
+  margin: var(--space-1) var(--space-2) 0;
+}
+
+.review-group > .group-findings {
+  padding: var(--space-1) var(--space-1) 0;
+}
+
+.review-group .finding .sev-block {
+  font-size: 11px;
 }
 
 /* Why a task ended, cut to the list's width with an ellipsis; f shows it whole. */

@@ -54,7 +54,7 @@ const LENSES: readonly { readonly role: string; readonly letter: string; readonl
   ];
 
 /** The origin of a merge pass's task. */
-const MERGE_PASS_ORIGIN = "merge-pass";
+export const MERGE_PASS_ORIGIN = "merge-pass";
 
 /** The outcomes of a finding the strip sets apart: not yet decided, and dismissed. */
 const UNDECIDED = "undecided";
@@ -240,7 +240,7 @@ export function findFiledFrom(taskId: string, tasks: readonly TaskState[]): File
 }
 
 /** Task `ids` as the strip and rows name them: `#14, #15`. */
-function listIds(ids: readonly string[]): string {
+export function listIds(ids: readonly string[]): string {
   return ids.map((id) => `#${id}`).join(", ");
 }
 

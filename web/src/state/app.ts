@@ -2534,7 +2534,7 @@ export function buildShownTaskList(state: TaskRowsState): ShownTaskList {
   const description = describeTab(tab);
   return {
     rows: description.listRows(listed),
-    groups: description.listGroups(listed),
+    groups: description.listGroups(listed, state.conversation.tasks),
     follows: findFollowed(state.taskList.following, orderTabTasks(listed, tab)),
   };
 }

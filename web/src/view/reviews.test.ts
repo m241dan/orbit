@@ -1,8 +1,12 @@
-/** The Reviews tab's groups: by origin, how far each has got, and the words of their heads. */
+/**
+ * The Reviews tab's groups: by the tasks reviewed or by origin, how far each has got, the words of
+ * their heads, and their findings.
+ */
 
-import type { TaskState } from "../protocol";
+import type { FindingState, TaskState } from "../protocol";
 import {
   findGroupStatus,
+  listGroupFindings,
   listReviewGroups,
   type ReviewGroup,
   type ReviewGroupState,
@@ -33,6 +37,11 @@ function review(
 /** The rows of `tasks`, each with its task. */
 function rows(...tasks: TaskState[]): ListedRow[] {
   return listRows(tasks, CONTEXT);
+}
+
+/** The groups of `tasks`, the session's, by the Reviews tab's rules. */
+function groupTasks(...tasks: TaskState[]): ReviewGroup[] {
+  return listReviewGroups(rows(...tasks), tasks);
 }
 
 /** Each group's origin, its rows' ids, its count, how many run and its state. */
@@ -110,16 +119,14 @@ test.each<[string, TaskState[], ReturnType<typeof describeGroups>]>([
   ],
   ["no rows give no groups", [], []],
 ])("%s", (_name, tasks, expected) => {
-  expect(describeGroups(listReviewGroups(rows(...tasks)))).toEqual(expected);
+  expect(describeGroups(groupTasks(...tasks))).toEqual(expected);
 });
 
 test("a fix indents under the task it fixes only in that task's group", () => {
-  const groups = listReviewGroups(
-    rows(
-      review("1", "fit-review"),
-      review("2", "fit-review", "pending", "1"),
-      review("3", "merge-pass", "pending", "1"),
-    ),
+  const groups = groupTasks(
+    review("1", "fit-review"),
+    review("2", "fit-review", "pending", "1"),
+    review("3", "merge-pass", "pending", "1"),
   );
 
   expect(groups.map((group) => group.rows.map((row) => row.fix))).toEqual([[false], [false, true]]);
@@ -131,7 +138,7 @@ test.each<[string, string]>([
   ["super-fix-review", "Super fix review"],
   ["review", "Review"],
 ])("wordReviewGroup words the origin %s as %s", (origin, title) => {
-  const [group] = listReviewGroups(rows(review("1", origin)));
+  const [group] = groupTasks(review("1", origin));
 
   expect(wordReviewGroup(group as ReviewGroup).title).toBe(title);
 });
@@ -146,8 +153,8 @@ test.each<[string, TaskStatus[], string]>([
   ["one failed", ["completed", "gave_up"], "failed"],
   ["none started", ["pending", "completed"], "waiting"],
 ])("wordReviewGroup words a group with %s", (_name, statuses, state) => {
-  const [group] = listReviewGroups(
-    rows(...statuses.map((status, index) => review(`${index}`, "fit-review", status))),
+  const [group] = groupTasks(
+    ...statuses.map((status, index) => review(`${index}`, "fit-review", status)),
   );
 
   expect(wordReviewGroup(group as ReviewGroup).state).toBe(state);
@@ -159,8 +166,239 @@ test.each<[TaskStatus, ReviewGroupState, string]>([
   ["completed", "done", "completed"],
   ["pending", "pending", "pending"],
 ])("a group of a task %s is %s, its icon %s", (status, state, icon) => {
-  const [group] = listReviewGroups(rows(review("1", "fit-review", status)));
+  const [group] = groupTasks(review("1", "fit-review", status));
 
   expect(group?.state).toBe(state);
   expect(findGroupStatus(group as ReviewGroup)).toBe(icon);
+});
+
+/** Lens review task `id` of `role` at `status`, reviewing `reviewed`, reporting `findings`. */
+function makeLens(
+  id: string,
+  role: string,
+  status: TaskStatus,
+  reviewed: string[],
+  findings?: FindingState[],
+): TaskState {
+  const origin = `${role.split("-")[0]}-review`;
+  return {
+    ...review(id, origin, status),
+    task: { prompt: `Review ${id}`, role },
+    reviewed,
+    findings: findings ?? [],
+  };
+}
+
+/** The merge pass `id` at `status` of the review of `reviewed`. */
+function makeMergePass(id: string, status: TaskStatus, reviewed: string[]): TaskState {
+  return { ...review(id, "merge-pass", status), reviewed };
+}
+
+/** The six lens roles, in the strip's order. */
+const ROLES = [
+  "fit-reviewer",
+  "bugs-reviewer",
+  "tests-reviewer",
+  "logic-reviewer",
+  "security-reviewer",
+  "performance-reviewer",
+];
+
+/** Six lens tasks reviewing `reviewed`, numbered from `first`, at `statuses` in turn. */
+function makeSixLenses(first: number, reviewed: string[], statuses: TaskStatus[]): TaskState[] {
+  return ROLES.map((role, index) =>
+    makeLens(`${first + index}`, role, statuses[index] ?? "completed", reviewed),
+  );
+}
+
+/** Each group's key and its rows' ids. */
+function describeKeys(groups: readonly ReviewGroup[]) {
+  return groups.map(({ key, rows }) => ({ key, ids: rows.map((row) => row.id) }));
+}
+
+test.each<[string, TaskState[], ReturnType<typeof describeKeys>]>([
+  [
+    "six lens tasks and a merge pass reviewing #7 form one group",
+    [...makeSixLenses(10, ["7"], []), makeMergePass("16", "pending", ["7"])],
+    [{ key: "reviewed:7", ids: ["10", "11", "12", "13", "14", "15", "16"] }],
+  ],
+  [
+    "tasks reviewing #6 and #7 form another group, the newest first",
+    [
+      makeLens("10", "fit-reviewer", "pending", ["7"]),
+      makeLens("11", "fit-reviewer", "pending", ["6", "7"]),
+    ],
+    [
+      { key: "reviewed:6,7", ids: ["11"] },
+      { key: "reviewed:7", ids: ["10"] },
+    ],
+  ],
+  [
+    "a super review reviewing none groups by origin",
+    [
+      { ...review("1", "super-review"), reviewed: [] },
+      makeLens("2", "fit-reviewer", "pending", ["7"]),
+    ],
+    [
+      { key: "reviewed:7", ids: ["2"] },
+      { key: "origin:super-review", ids: ["1"] },
+    ],
+  ],
+  [
+    "a review from before the upgrade, naming no reviewed, groups by origin",
+    [review("1", "fit-review"), makeLens("2", "fit-reviewer", "pending", ["7"])],
+    [
+      { key: "reviewed:7", ids: ["2"] },
+      { key: "origin:fit-review", ids: ["1"] },
+    ],
+  ],
+])("%s", (_name, tasks, expected) => {
+  expect(describeKeys(groupTasks(...tasks))).toEqual(expected);
+});
+
+test.each<[string, TaskState[], string]>([
+  [
+    "two of six running",
+    makeSixLenses(10, ["7"], ["running", "verifying", "pending", "pending"]),
+    "2 of 6 running",
+  ],
+  ["every lens clean and no merge pass", makeSixLenses(10, ["7"], []), "clean · no merge pass"],
+  [
+    "a completed lens naming no findings, as older peers' don't",
+    [{ ...review("10", "fit-review", "completed"), reviewed: ["7"] }],
+    "clean · no merge pass",
+  ],
+  [
+    "the merge pass running",
+    [...makeSixLenses(10, ["7"], []), makeMergePass("16", "running", ["7"])],
+    "merge pass running",
+  ],
+  [
+    "the merge pass completed",
+    [...makeSixLenses(10, ["7"], []), makeMergePass("16", "completed", ["7"])],
+    "merge pass done",
+  ],
+  ["a lens failed and nothing runs", makeSixLenses(10, ["7"], ["gave_up"]), "failed"],
+  [
+    "a lens with findings and the merge pass waiting",
+    [
+      makeLens("10", "fit-reviewer", "completed", ["7"], [makeFinding({ id: "F1" })]),
+      makeMergePass("11", "pending", ["7"]),
+    ],
+    "waiting",
+  ],
+  [
+    "a lens with findings and no merge pass yet",
+    [makeLens("10", "fit-reviewer", "completed", ["7"], [makeFinding({ id: "F1" })])],
+    "done",
+  ],
+])("wordReviewGroup words a reviewed group with %s", (_name, tasks, state) => {
+  const [group] = groupTasks(...tasks);
+
+  expect(wordReviewGroup(group as ReviewGroup).state).toBe(state);
+});
+
+test("a group reviewing one landed task is headed by it and its short commit", () => {
+  const landed: TaskState = { id: "7", task: { prompt: "Limit" }, commit: "8e41c2a9f0b1d2" };
+  const [group] = groupTasks(landed, ...makeSixLenses(10, ["7"], []));
+
+  expect(wordReviewGroup(group as ReviewGroup)).toMatchObject({
+    title: "Review of #7",
+    commit: "8e41c2a",
+  });
+});
+
+test("a group reviewing several tasks names them all and no commit", () => {
+  const landed: TaskState = { id: "7", task: { prompt: "Limit" }, commit: "8e41c2a9f0b1d2" };
+  const [group] = groupTasks(landed, makeLens("10", "fit-reviewer", "pending", ["6", "7"]));
+
+  expect(wordReviewGroup(group as ReviewGroup)).toMatchObject({
+    title: "Review of #6, #7",
+    commit: "",
+  });
+});
+
+test("a group reviewing a task not yet landed shows no commit", () => {
+  const [group] = groupTasks(makeLens("10", "fit-reviewer", "pending", ["7"]));
+
+  expect(wordReviewGroup(group as ReviewGroup).commit).toBe("");
+});
+
+test("a reviewed group's strip is its first reviewed task's, and an origin group has none", () => {
+  const [reviewed, origin] = groupTasks(
+    review("1", "super-review"),
+    ...makeSixLenses(10, ["7"], ["running"]),
+  );
+
+  expect(reviewed?.strip?.squares.map((square) => square.look)).toEqual([
+    "run",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+  ]);
+  expect(origin?.strip).toBeNull();
+});
+
+/** A finding with the fields of `fields`, the rest a non-blocking, undecided security one. */
+function makeFinding(fields: Partial<FindingState>): FindingState {
+  return { id: "F1", title: "Bucket refills backwards", lens: "security-reviewer", ...fields };
+}
+
+test.each<[string, Partial<FindingState>, string]>([
+  ["filed into 14", { outcome: "filed", task: "14" }, "filed as #14"],
+  ["merged into 15", { outcome: "merged", task: "15" }, "merged into #15"],
+  [
+    "dismissed with a reason",
+    { outcome: "dismissed", reason: "covered by task 12" },
+    "dismissed: covered by task 12",
+  ],
+  ["dismissed without a reason", { outcome: "dismissed" }, "dismissed"],
+  ["undecided", { outcome: "undecided" }, "undecided"],
+  ["naming no outcome", {}, "undecided"],
+  ["unanswered", { outcome: "unanswered" }, "unanswered"],
+  ["fixed", { outcome: "fixed" }, "fixed"],
+  ["given up", { outcome: "given_up" }, "given up"],
+  ["an outcome unknown to it", { outcome: "proven" }, "proven"],
+])("listGroupFindings words a finding %s", (_name, fields, outcome) => {
+  const [group] = groupTasks(
+    makeLens("10", "security-reviewer", "completed", ["7"], [makeFinding(fields)]),
+  );
+
+  expect(listGroupFindings(group as ReviewGroup)[0]?.outcome).toBe(outcome);
+});
+
+test("listGroupFindings lists every review task's findings by id, with lens and blocking", () => {
+  const [group] = groupTasks(
+    makeLens(
+      "10",
+      "bugs-reviewer",
+      "completed",
+      ["7"],
+      [
+        makeFinding({ id: "F10", lens: "bugs-reviewer", title: "Off by one" }),
+        makeFinding({ id: "F2", lens: "bugs-reviewer", title: "No boundary test" }),
+      ],
+    ),
+    makeLens("11", "security-reviewer", "completed", ["7"], [makeFinding({ blocking: true })]),
+  );
+
+  expect(listGroupFindings(group as ReviewGroup)).toEqual([
+    {
+      id: "F1",
+      title: "Bucket refills backwards",
+      blocking: true,
+      lens: "security",
+      outcome: "undecided",
+    },
+    { id: "F2", title: "No boundary test", blocking: false, lens: "bugs", outcome: "undecided" },
+    { id: "F10", title: "Off by one", blocking: false, lens: "bugs", outcome: "undecided" },
+  ]);
+});
+
+test("listGroupFindings gives none for a group whose tasks name no findings", () => {
+  const [group] = groupTasks(review("1", "super-review"));
+
+  expect(listGroupFindings(group as ReviewGroup)).toEqual([]);
 });

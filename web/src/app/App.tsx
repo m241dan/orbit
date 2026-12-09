@@ -1301,7 +1301,7 @@ function AgentsBox({
 /**
  * The task list of the session viewed in `state`, moved through by `tasks`, named as merges are
  * held and as it's held and narrowed, its head noting the task it follows, following the active
- * task while it isn't held, its rows grouped by origin on Reviews. Its rows are built again
+ * task while it isn't held, its rows grouped by review or origin on Reviews. Its rows are built again
  * only when the parts of `state` they come from change, the conversation's tasks but not its
  * transcript.
  */
