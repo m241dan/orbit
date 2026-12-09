@@ -152,6 +152,8 @@ Run each with `npm --prefix web run <script>`:
 - `bench`: the benchmarks, `vitest bench --run --reporter=verbose` (see [Benchmarks](#benchmarks)).
 - `e2e:stack`: the full-stack test, `playwright test -c playwright.stack.config.ts` (see
   [The full-stack test](#the-full-stack-test)).
+- `screens`: the screen captures, `playwright test -c playwright.screens.config.ts` (see
+  [Screen captures](#screen-captures)).
 
 ## Setup and checks
 
@@ -162,7 +164,8 @@ changes; Chromium is cached in `~/.cache/ms-playwright`, so only the first workt
 five task checks, run when a task changes `web/` or `schema/`: `Web lint (Biome)`,
 `Web types (tsc)`, `Web protocol types`, `Web tests with 100% coverage` and
 `Web browser tests (Playwright)`; Biome and tsc cover
-`e2e/`, `e2e-stack/`, `bench/` and both Playwright configs too, and the Lizard step also holds `web/src`,
+`e2e/`, `e2e-stack/`, `e2e-screens/`, `bench/` and all three Playwright configs
+(`playwright.config.ts`, `playwright.stack.config.ts` and `playwright.screens.config.ts`) too, and the Lizard step also holds `web/src`,
 but `generated.ts`, `web/e2e` and `web/e2e-stack` to its limits (see
 [Verification steps](../verification/steps.md#orbits-own-steps)). The full-stack test is no task
 check but the `stack` set (see below). A `[[skills]]` entry gives agents working in `web` the
@@ -230,6 +233,7 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 `page.clock.runFor`. The journeys so far, a spec each:
 
 - `picking`: pick a workspace and its session, by keys and by clicks;
+- `sidebar`: pick a session and a workspace from the nav's lists, by clicks;
 - `conversation`: render a reply as markdown and a tool call finishing in place;
 - `tabs`: show a coder's message under its tab, hide thinking, and go back a tab with
   `shift+tab`, focus left where it was;

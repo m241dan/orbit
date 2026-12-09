@@ -103,7 +103,13 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `orbit.protocol`'s `has_bundle`, and exits. `overview_run` is Application: `write_overview`
   carries those decisions out over a `Connection` port, a session's `send` and `events`, which
   the CLI gives it and the tests fake. It imports neither the backend, the TUI, the CLI nor
-  `orbit.client`.
+  `orbit.client`. The same package runs `orbit batch`: `batch_status` is Domain, what `orbit
+  batch status` says of the batches; `batch_progress` is Domain too, what `orbit batch` makes of
+  the control plane's answers while it greets it and starts, stops, resumes or deletes a batch,
+  reads the batches or follows one; and `batch_run` is Application, carrying those out over the
+  same `Connection` port. `orbit overview`'s bootstrapping of the docs bundle has its own Domain
+  rules too: `bundle_progress`, how `orbit overview` bootstraps the docs bundle, and
+  `task_landing`, when a task `orbit overview` follows has settled.
 - `orbit.cli`: the composition root, and the only place the two sides are wired together: it
   plugs the external adapters into a `WorkspaceHost`, builds a `ControlPlane` around it and
   hands that to the TUI, with the telemetry both trace with. It runs the backend on its own
@@ -113,7 +119,9 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   backend: it hands the TUI an `orbit.client.WebSocketSession`, which runs on the TUI's own event
   loop, and telemetry of its own; neither does a chat that `discover_control_plane` finds a
   running `orbit serve` for.
-  It's a module per command (`chat`, `serve`, `status`, `overview`, `init`, `certs`, `config` for `orbit config show`, and
+  It's a module per command (`chat`, `web` for `orbit web` through `web.start_web`, `serve`,
+  `status`, `overview`, `init`, `certs`, `config` for `orbit config show`, `batch` for the `orbit
+  batch` subcommands `init`, `check`, `start`, `status`, `stop`, `resume` and `delete`, and
   `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for both chat
   and serve, `status_report` what `orbit status` reports and how it prints it, `config_text` how
   `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how
