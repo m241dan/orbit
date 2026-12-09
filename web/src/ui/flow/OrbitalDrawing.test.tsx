@@ -37,6 +37,10 @@ function findColour(container: HTMLElement, id: string): string {
   return line.style.stroke;
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 const FIX_FILED: TaskState[] = [
   { id: "7", status: "completed", task: { prompt: "token bucket" } },
   {
@@ -122,10 +126,12 @@ const FIXES_FOLDED: TaskState[] = [
 ];
 
 test("two fixes from 7 folded into the landed spoke each draw their own arc", () => {
+  const warned = vi.spyOn(console, "error");
   const arcs = [...draw(buildFor(FIXES_FOLDED)).querySelectorAll(".orbital-arc")];
 
   expect(arcs.map((arc) => arc.getAttribute("data-fix"))).toEqual(["20", "21"]);
   expect(arcs.map((arc) => arc.getAttribute("data-to"))).toEqual(["landed", "landed"]);
+  expect(warned).not.toHaveBeenCalled();
 });
 
 const LONG = "x".repeat(300);
