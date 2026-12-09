@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web wording contract in `tests/test_contracts.py` scans each `src/ui/*.tsx` widget's JSX elements rather than matching text between a `>` and the next `<` that holds no braces, brackets, quotes, semicolons or equals signs: it now finds words beside a `{…}` child (`<p>Review of {id}</p>`), words holding brackets, quotes or semicolons, and a string literal given as a child (`{"Delete"}`), while generics, comparisons, entities and `{" "}` stay unflagged ([Web frontend](development/web-frontend.md)).
+
 - The web frontend's screen captures concept describes the Work and Reviews scene as `WORK_SCENE` serves it, #5–#7 landed with their commits, #7's lens reviews, findings and fixes #14 and #15, #6's review running and #5's clean, and the capture's checks of #7's strip and its `Review of #7` card, rather than lens strips, finding counts and commits still to come ([Web frontend](development/web-frontend.md#screen-captures)).
 
 - The web Reviews tab groups its rows in one pass: `web/src/view/reviews.ts`' `splitByKey` groups the rows by key with `groupByKey`, now exported from `lensStrip.ts`, and orders the groups by each one's last index, and `listReviewGroups` looks up each group's reviewed commit in a map of the session's tasks by id, rather than scanning the rows and tasks once per group. A new benchmark, `web/bench/reviewGroups.bench.ts`, times `listGroupedReviews` over 1,800 tasks in 200 reviewed groups: 1.6 ms a call, down from 5.1 ms. The groups and their order are unchanged ([Web frontend](development/web-frontend.md#benchmarks)).

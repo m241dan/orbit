@@ -777,11 +777,33 @@ UI_ATTRIBUTE_LITERAL = re.compile(
     r"""(?:"[^"]*"|'[^']*'|\{\s*(?:"[^"]*"|'[^']*'|`(?P<template>[^`]*)`)\s*\})"""
 )
 """An ``aria-label``, ``title`` or ``placeholder`` attribute given a string or template literal."""
-UI_TEXT_LITERAL = re.compile(r"(?<![=\-])>(?P<text>[^<>{}();=\"`]*)<")
-"""Text between a JSX tag's end and the next tag, which code around generics and comparisons
-leaves out by holding braces, parentheses, semicolons, equals signs or quotes."""
+UI_TEXT_LITERAL = re.compile(r"[^<{]*")
+"""A run of JSX text inside an element: everything up to the next tag, closing tag or ``{…}``
+child, brackets, quotes, semicolons and equals signs included."""
+UI_CHILD_LITERAL = re.compile(r"""\{\s*(["'`])(?P<text>.*?)\1\s*\}""", re.DOTALL)
+"""A ``{…}`` child that is only a string or template literal, which shows its text as JSX text."""
 TEMPLATE_PLACEHOLDER = re.compile(r"\$\{[^}]*\}")
+"""A template literal's ``${…}`` placeholder."""
 LETTER = re.compile(r"[A-Za-z]")
+"""A letter, which makes a literal or a run of text hold words."""
+HTML_ENTITY = re.compile(r"&#?\w+;")
+"""An HTML entity such as ``&nbsp;``, whose letters are no words."""
+CODE_TOKEN = re.compile(
+    r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[{}]"""
+    r"""|(?<![\w.$\])])<(?=[A-Za-z>])""",
+    re.DOTALL,
+)
+"""What TSX code is scanned by: comments and string literals, skipped whole, braces, and a
+``<`` that may start a JSX element, which a generic's ``<`` after a name never does."""
+TAG_NAME = re.compile(r"<(?:[A-Za-z][\w.:-]*)?")
+"""The start of a JSX tag, up to its name, or ``<`` alone for a fragment."""
+ATTRIBUTE_PART = re.compile(r"""\s+|[\w:.-]+=?|"[^"]*"|'[^']*'""")
+"""A piece of a JSX tag's attributes besides a ``{…}`` value: spaces, a name, or a string."""
+TAG_END = re.compile(r"\s*(?P<closing>/?)>")
+"""The end of a JSX tag, ``/>`` for one that closes itself."""
+
+type Scanned = tuple[int, list[int]]
+"""Where a scan ended in a TSX source, and the offsets of the words it found there."""
 
 
 def _has_literal_words(template: str | None) -> bool:
@@ -790,18 +812,114 @@ def _has_literal_words(template: str | None) -> bool:
     return template is None or LETTER.search(TEMPLATE_PLACEHOLDER.sub("", template)) is not None
 
 
-def _ui_literals(source: str) -> list[int]:
+def _has_text_words(text: str) -> bool:
+    """Whether JSX ``text`` holds a letter once its entities and placeholders are taken out."""
+    return LETTER.search(TEMPLATE_PLACEHOLDER.sub("", HTML_ENTITY.sub("", text))) is not None
+
+
+def _scan_code(source: str, start: int) -> Scanned:
+    """Scan the TSX ``source``'s code from ``start`` up to its first unmatched ``}``, and the
+    words in the JSX elements it holds."""
+    found: list[int] = []
+    position = start
+    while token := CODE_TOKEN.search(source, position):
+        if token.group() == "}":
+            return token.end(), found
+        position, inner = _scan_token(source, token)
+        found.extend(inner)
+    return len(source), found
+
+
+def _scan_token(source: str, token: re.Match[str]) -> Scanned:
+    """Scan past a token of code: a ``{…}`` block, a JSX element, or a comment or string."""
+    if token.group() == "{":
+        return _scan_code(source, token.end())
+    if token.group() == "<":
+        return _scan_element(source, token.start())
+    return token.end(), []
+
+
+def _scan_tag(source: str, start: int) -> tuple[int, list[int], re.Match[str] | None]:
+    """Scan the JSX tag at ``start``: where its attributes end, the words in elements its
+    ``{…}`` values hold, and its end, or ``None`` when it is no tag."""
+    found: list[int] = []
+    name = TAG_NAME.match(source, start)
+    assert name is not None
+    position = name.end()
+    while source.startswith("{", position) or ATTRIBUTE_PART.match(source, position):
+        part = ATTRIBUTE_PART.match(source, position)
+        position, inner = (part.end(), []) if part else _scan_code(source, position + 1)
+        found.extend(inner)
+    return position, found, TAG_END.match(source, position)
+
+
+def _scan_element(source: str, start: int) -> Scanned:
+    """Scan the JSX element at ``start`` and the words in it, or step past a ``<`` that starts
+    no element."""
+    position, found, end = _scan_tag(source, start)
+    if end is None:
+        return position, found
+    if end["closing"]:
+        return end.end(), found
+    children_end, children = _scan_children(source, end.end())
+    return children_end, found + children
+
+
+def _scan_children(source: str, start: int) -> Scanned:
+    """Scan an element's children from ``start`` up to and past its closing tag, and the words
+    in their text, literal children and elements."""
+    found: list[int] = []
+    position = start
+    while position < len(source):
+        text = UI_TEXT_LITERAL.match(source, position)
+        assert text is not None
+        found.extend([text.start()] if _has_text_words(text.group()) else [])
+        if source.startswith("</", text.end()):
+            return _skip_closing_tag(source, text.end()), found
+        position, inner = _scan_child(source, text.end())
+        found.extend(inner)
+    return position, found
+
+
+def _skip_closing_tag(source: str, start: int) -> int:
+    """Where the closing tag at ``start`` ends, or the source's end when it never does."""
+    end = source.find(">", start)
+    return len(source) if end < 0 else end + 1
+
+
+def _scan_child(source: str, start: int) -> Scanned:
+    """Scan the ``{…}`` child or element at ``start``, a literal child with words being found."""
+    if start >= len(source):
+        return start, []
+    if source[start] == "<":
+        return _scan_element(source, start)
+    literal = UI_CHILD_LITERAL.match(source, start)
+    if literal:
+        return literal.end(), [start] if _has_text_words(literal["text"]) else []
+    return _scan_code(source, start + 1)
+
+
+def _find_jsx_words(source: str) -> list[int]:
+    """The offsets in the TSX ``source`` of JSX text and literal children with words in them."""
+    found: list[int] = []
+    position = 0
+    while position < len(source):
+        position, inner = _scan_code(source, position)
+        found.extend(inner)
+    return found
+
+
+def _find_ui_literals(source: str) -> list[int]:
     """The lines of the TSX ``source`` that give an ``aria-label``, ``title`` or ``placeholder``
-    a literal with words in it, or hold JSX text with words in it."""
+    a literal with words in it, or hold JSX text or a literal child with words in it."""
     attributes = [
         match.start()
         for match in UI_ATTRIBUTE_LITERAL.finditer(source)
         if _has_literal_words(match["template"])
     ]
-    texts = [
-        match.start() for match in UI_TEXT_LITERAL.finditer(source) if LETTER.search(match["text"])
-    ]
-    return sorted(source.count("\n", 0, start) + 1 for start in attributes + texts)
+    return sorted(
+        source.count("\n", 0, start) + 1 for start in attributes + _find_jsx_words(source)
+    )
 
 
 def test_no_web_widget_spells_its_own_words() -> None:
@@ -809,7 +927,7 @@ def test_no_web_widget_spells_its_own_words() -> None:
         f"{path.relative_to(WEB)}:{line}"
         for path in sorted(WEB_UI.glob("*.tsx"))
         if not path.name.endswith(".test.tsx")
-        for line in _ui_literals(path.read_text())
+        for line in _find_ui_literals(path.read_text())
     ]
     assert not spelled, (
         f"{', '.join(spelled)} spell words in a widget; move them into the screen's module in "
@@ -819,22 +937,35 @@ def test_no_web_widget_spells_its_own_words() -> None:
 
 def test_words_spelled_in_a_web_widget_are_found_however_they_are_written() -> None:
     source = (
-        '<ul aria-label="X">\n'
-        "<p title='Why'>\n"
+        '<ul aria-label="X"></ul>\n'
+        "<p title='Why'></p>\n"
         '<input placeholder={"Filter"} />\n'
-        "<button aria-label={`Cancel ${id}`}>\n"
+        "<button aria-label={`Cancel ${id}`}></button>\n"
         "<p>Disconnected from the control plane.</p>\n"
         "<h1>\n"
         "  Orbit\n"
         "</h1>\n"
-        "<ul aria-label={WORKING_LABEL}>\n"
+        "<ul aria-label={WORKING_LABEL} />\n"
         "<b aria-label={`${key} ${label}`}>{BLOCKING_NOTE}</b>\n"
         "const ref = useRef<HTMLDivElement>(null);\n"
         "items.map((item) => <li>{item}</li>);\n"
         "const fits = top > 0 : Math.ceil(top) + height < bottom;\n"
         "<span> · </span>\n"
+        "<p>Review of {id}</p>\n"
+        "<b>{count} running</b>\n"
+        '<span>{"Delete"}</span>\n'
+        "<p>Run (ctrl+r)</p>\n"
+        '<p>Run "orbit serve" first</p>\n'
+        "<p>Retrying; please wait</p>\n"
+        "<i>{' '}&nbsp;{`${a}`}</i>\n"
     )
-    assert _ui_literals(source) == [1, 2, 3, 4, 5, 6]
+    assert _find_ui_literals(source) == [1, 2, 3, 4, 5, 6, 15, 16, 17, 18, 19, 20]
+
+
+def test_a_widget_source_cut_short_is_still_scanned_to_its_end() -> None:
+    source = "}\nconst pick = <T,>(item: T) => item;\n<p>Gone</p"
+    assert _find_ui_literals(source) == [3]
+    assert _find_ui_literals("<p>Cut") == [1]
 
 
 TELEMETRY_VOCABULARY = "tracing/names.py"
