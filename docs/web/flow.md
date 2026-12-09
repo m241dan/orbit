@@ -111,7 +111,8 @@ builds it for `j`/`k`.
   letters under Lenses, `F B T L S P`, and under Merge pass `2 findings → 2 fixes` when its review
   reported findings. A failure's reason sits beside those notes, or on a tier of its own below
   them when one shares its column (`tier`, `below` for a failure at Lenses, or at Merge pass with
-  findings), so no two notes share a place.
+  findings), so no two notes share a place. Rows sit far enough apart, even on a packed map, that
+  a reason on the lower tier stays clear of the next row's nodes.
 - **Branches**: a fix filed from a reviewed task's finding (`findIndexedFiledFrom`) branches,
   dashed, from that task's Merge pass, labelled with its findings, `fix F1`; any other fix
   (`fixes` set) branches from its fixed task's Checks, labelled `fix of checks`. A fix whose

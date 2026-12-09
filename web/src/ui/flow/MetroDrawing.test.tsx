@@ -317,3 +317,51 @@ test("a line failed at Code draws its reason under Code, beside the other notes"
   expect(x).toBe(findStationX(container, "code"));
   expect(Number(y)).toBe(Number(node.getAttribute("cy")) + 26);
 });
+
+test("a packed map keeps a lower-tier reason clear of the next line's ring", () => {
+  const fillers: TaskState[] = Array.from({ length: 20 }, (_, n) => ({
+    id: `filler-${n}`,
+    status: "running",
+    task: { prompt: `Task ${n}` },
+  }));
+  const container = draw(
+    map([
+      { id: "1", status: "completed", task: { prompt: "Failed at Lenses" } },
+      {
+        id: "2",
+        status: "error",
+        reason: "agent crashed",
+        queued_as: "review",
+        reviewed: ["1"],
+        task: { prompt: "Review", role: "bugs-reviewer" },
+      },
+      { id: "3", status: "completed", task: { prompt: "At Lenses" } },
+      {
+        id: "4",
+        status: "running",
+        queued_as: "review",
+        reviewed: ["3"],
+        task: { prompt: "Review", role: "bugs-reviewer" },
+      },
+      ...fillers,
+    ]),
+  );
+  const reasonY = Number(findNoteAt(container, "1", "agent crashed").split(",")[1]);
+  const ring = findLine(container, "3").querySelector(".metro-reached .ring") as Element;
+
+  expect(reasonY + 4).toBeLessThan(Number(ring.getAttribute("cy")) - 12);
+});
+
+test("a map with room to spare keeps its lines at the widest gap", () => {
+  const container = draw(
+    map([
+      { id: "1", status: "running", task: { prompt: "First" } },
+      { id: "2", status: "running", task: { prompt: "Second" } },
+    ]),
+  );
+  const nodeY = (id: string) =>
+    Number(findLine(container, id).querySelector(".metro-reached circle")?.getAttribute("cy"));
+
+  expect(nodeY("2") - nodeY("1")).toBe(84);
+  expect(container.querySelector("svg")?.getAttribute("height")).toBe("540");
+});

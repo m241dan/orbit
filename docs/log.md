@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Metro keeps rows far enough apart for a lower-tier reason: `MetroDrawing`'s least row gap (`MIN_ROW_GAP` in `web/src/ui/flow/MetroDrawing.tsx`) now covers the notes' drop, the tier gap, the glyphs' descent and the `here` ring, so on a packed map a reason dropped below the lens letters no longer runs across the next line ([Flow](web/flow.md#metro)).
+
 - The web Flow view's Trace axis puts its ticks on the clock of the time zone they're worded in: `listTicks` and `buildAxis` in `web/src/view/flow/trace.ts` count steps from that zone's wall time, so day ticks read `Dec 10 00:00` and hour ticks fall on round hours in New York or Kolkata too, not at UTC midnight ([Flow](web/flow.md#trace)).
 
 - The web Flow view's Metro keeps a failure's reason clear of the lens letters and the merge note: `placeReason` in `web/src/view/flow/metro.ts` puts it on a `below` tier when another note shares its column, a failure at Lenses or at Merge pass with findings, and `MetroDrawing` draws that tier under the others ([Flow](web/flow.md#metro)).

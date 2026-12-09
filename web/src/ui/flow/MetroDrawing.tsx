@@ -15,10 +15,6 @@ const RIGHT = 64;
 const TOP = 72;
 const BOTTOM = 64;
 
-/** The gap between lines: as wide as fits, within these bounds. */
-const MIN_ROW_GAP = 48;
-const MAX_ROW_GAP = 84;
-
 /** About how wide a character of a line's label is, and how many columns its label may span. */
 const CHAR_WIDTH = 7;
 const LABEL_COLUMNS = 3;
@@ -26,6 +22,20 @@ const LABEL_COLUMNS = 3;
 /** How far under a row's node its notes sit, and how far apart their tiers are. */
 const NOTE_DROP = 26;
 const TIER_GAP = 14;
+
+/** How far a note's glyphs reach below its baseline, and the clear space kept under them. */
+const NOTE_DESCENT = 4;
+const NOTE_CLEARANCE = 8;
+
+/** The radius of the `here` ring, the largest of a row's nodes. */
+const RING_RADIUS = 12;
+
+/**
+ * The gap between lines: as wide as fits, within these bounds; at the least, room for a reason on
+ * the lower tier of notes above the next row's largest node.
+ */
+const MIN_ROW_GAP = NOTE_DROP + TIER_GAP + NOTE_DESCENT + NOTE_CLEARANCE + RING_RADIUS;
+const MAX_ROW_GAP = 84;
 
 /** How the abstract units of a map land on the drawing: each column's `x`, each row's `y`. */
 interface Scale {
@@ -252,7 +262,7 @@ function Reached({
     case "here":
       return (
         <g className="metro-reached here">
-          <circle className="ring" cx={x} cy={y} r={12} />
+          <circle className="ring" cx={x} cy={y} r={RING_RADIUS} />
           <circle cx={x} cy={y} r={7} />
         </g>
       );
