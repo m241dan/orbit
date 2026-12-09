@@ -1,17 +1,22 @@
 """Whether ``orbit serve`` can serve as its TLS settings say, checked before it starts."""
 
 import re
+import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import tomlkit
 
 from orbit.agent.domain.server import (
     CertificateDates,
     LocalTls,
     ServerSettings,
+    TlsSettings,
     certificate_dates,
     missing_tls_key,
+    suggest_ca_setting,
+    suggest_mtls_settings,
 )
 from orbit.agent.external.tls import LocalDiscoveryUnavailable, TlsError, local_tls, tls_warnings
 from tests.tls_certs import DAY, ServerFiles, make_ca, make_server, other_key
@@ -131,6 +136,23 @@ def test_where_now_falls_in_a_certificates_validity(
 def test_plaintext_needs_no_files() -> None:
     assert missing_tls_key(ServerSettings()) is None
     assert missing_tls_key(ServerSettings(tls="tls", cert="c", key="k")) is None
+
+
+def test_the_suggested_mtls_table_parses_as_mtls_settings_missing_no_key() -> None:
+    table = tomlkit.dumps(
+        {"server": suggest_mtls_settings("server.pem", "server-key.pem", "ca.pem")}
+    )
+    settings = TlsSettings.model_validate(tomllib.loads(table)["server"])
+
+    assert settings == TlsSettings(
+        tls="mtls", cert="server.pem", key="server-key.pem", client_ca="ca.pem"
+    )
+    assert missing_tls_key(settings) is None
+    assert list(tomllib.loads(table)["server"]) == ["tls", "cert", "key", "client_ca"]
+
+
+def test_the_suggested_ca_key_parses_as_the_settings_ca() -> None:
+    assert TlsSettings.model_validate(suggest_ca_setting("ca.pem")) == TlsSettings(ca="ca.pem")
 
 
 def test_a_local_client_trusts_the_ca_and_connects_by_a_name_the_certificate_gives(

@@ -118,3 +118,28 @@ def test_a_written_bundle_exists(files: AnyFiles, tmp_path: Path) -> None:
     bundle = tmp_path / "laptop.tar"
     files.write_client_bundle(bundle, "laptop", ca, client, "wss://box:9000")
     assert files.has_file(bundle)
+
+
+def test_new_files_list_no_certificates(files: AnyFiles) -> None:
+    assert files.listed() == ()
+
+
+def test_the_certificates_written_are_listed_but_not_those_set_aside(files: AnyFiles) -> None:
+    ca = _write_ca(files)
+    server = files.issue_server(ca, ["box"], "ed25519", 30)
+    files.write_pair(files.server, files.server_key, server)
+    client = files.issue_client(ca, "laptop", "ed25519", 30)
+    files.write_pair(files.client("laptop"), files.client_key("laptop"), client)
+    phone = files.issue_client(ca, "phone", "ed25519", 30)
+    files.write_pair(files.client("phone"), files.client_key("phone"), phone)
+    files.set_aside([files.client("phone"), files.client_key("phone")])
+
+    listed = files.listed()
+
+    assert [(entry.kind, entry.fingerprint) for entry in listed] == [
+        ("CA", files.fingerprint(ca)),
+        ("server", files.fingerprint(server)),
+        ("client", files.fingerprint(client)),
+    ]
+    assert listed[1].names == ("box", "localhost", "127.0.0.1")
+    assert listed[2].name == "laptop"

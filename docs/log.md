@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- `orbit certs list` moves its workflow into `list_certificate_lines` in `orbit.agent.application.certificate_issuing`, through a new `listed()` on the `CertificateFiles` port that the fake passes the contract tests for, and `orbit certs init` builds its suggested `[server]` table from `TlsSettings` with `suggest_mtls_settings` and `suggest_ca_setting`. Every message, exit status and printed line is unchanged ([Certificates](serving/certificates.md#where-the-code-is)).
+
 - The web frontend's confirmations to delete a session, a report or a batch, and to stop a batch now, are built by `noticeConfirm` in `web/src/view/confirm.ts`, which now takes only a title, message and what `y` does, so the rule of cancelling first and focused with `y`'s choice primary has one owner; `wordKeyedTitle`'s doc covers a confirmation's message ending with its whole hint as well as a keyed title ([Web frontend](development/web-frontend.md)).
 
 - The web wording contract in `tests/test_contracts.py` scans each `src/ui/*.tsx` widget's JSX elements rather than matching text between a `>` and the next `<` that holds no braces, brackets, quotes, semicolons or equals signs: it now finds words beside a `{…}` child (`<p>Review of {id}</p>`), words holding brackets, quotes or semicolons, and a string literal given as a child (`{"Delete"}`), while generics, comparisons, entities and `{" "}` stay unflagged ([Web frontend](development/web-frontend.md)).

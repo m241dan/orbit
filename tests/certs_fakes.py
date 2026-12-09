@@ -4,10 +4,18 @@ and writes, and the order it writes them in."""
 import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from orbit.agent.application.ports import CertificateError, KeyType
+from orbit.agent.domain.certificate_list import CertificateKind, ListedCertificate
 from orbit.agent.domain.certificate_names import list_server_names
+
+NOT_BEFORE = datetime(2026, 1, 1, tzinfo=UTC)
+"""When every certificate the fake issues becomes valid."""
+
+NOT_AFTER = datetime(2027, 1, 1, tzinfo=UTC)
+"""When every certificate the fake issues expires."""
 
 
 @dataclass(frozen=True)
@@ -83,6 +91,24 @@ class FakeCerts:
         if path not in self.files:
             raise CertificateError(f"There's nothing at {path}")
         return self.files[path]
+
+    def listed(self) -> tuple[ListedCertificate, ...]:
+        """The CA's, the server's and each client's certificate written, clients by name."""
+        found: list[tuple[CertificateKind, Path]] = [("CA", self.ca), ("server", self.server)]
+        found += [("client", path) for path in self._client_certificates()]
+        return tuple(self._listed(kind, path) for kind, path in found if path in self.files)
+
+    def _client_certificates(self) -> list[Path]:
+        """The client certificates written, by name, not their keys."""
+        clients = (path for path in self.files if path.parent == self.path / "clients")
+        return sorted(path for path in clients if not path.stem.endswith("-key"))
+
+    def _listed(self, kind: CertificateKind, path: Path) -> ListedCertificate:
+        """The certificate of ``kind`` at ``path``, a client's named by its file."""
+        pair = self.files[path]
+        name = path.stem if kind == "client" else pair.names[0]
+        names = pair.names if kind == "server" else ()
+        return ListedCertificate(kind, name, NOT_BEFORE, NOT_AFTER, pair.fingerprint, names)
 
     def make_ca(self, hostname: str, key_type: KeyType) -> FakePair:
         """A new CA of ``hostname``."""

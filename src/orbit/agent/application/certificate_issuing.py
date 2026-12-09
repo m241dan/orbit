@@ -1,12 +1,19 @@
 """The workflows of ``orbit certs``: making a CA and a server certificate, renewing the server
-certificate, and issuing a client's, each setting the old files aside before it writes the new
-ones, key before certificate, so a failure partway leaves the old ones set aside whole."""
+certificate and issuing a client's, each setting the old files aside before it writes the new
+ones, key before certificate, so a failure partway leaves the old ones set aside whole; and
+listing them."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
-from orbit.agent.application.ports import CertificateFiles, KeyType, ReadServerPort
+from orbit.agent.application.ports import (
+    CertificateFiles,
+    KeyType,
+    ReadRevokedPort,
+    ReadServerPort,
+)
 from orbit.agent.domain.bundle_target import (
     BundleExists,
     BundleTarget,
@@ -15,6 +22,7 @@ from orbit.agent.domain.bundle_target import (
     UrlWithoutBundle,
     choose_bundle_target,
 )
+from orbit.agent.domain.certificate_list import certificate_lines
 from orbit.agent.domain.certificate_names import list_server_names, merge_names
 from orbit.agent.domain.client_bundle import bundle_url
 
@@ -48,6 +56,11 @@ class NamesHeld:
 @dataclass(frozen=True)
 class ClientExists:
     """The client has a certificate already, and it wasn't to be replaced."""
+
+
+@dataclass(frozen=True)
+class NoCertificates:
+    """There are no certificates to list."""
 
 
 type ClientRefusal = ClientExists | UrlWithoutBundle | UrlNotWss | BundleExists[Path]
@@ -144,6 +157,18 @@ def issue_client_certificate[P](
     if isinstance(target, _Bundle):
         files.write_client_bundle(target.path, request.name, issuer, client, target.url)
     return Issued(written, old, (request.name,), files.fingerprint(client), replaced)
+
+
+def list_certificate_lines[P](
+    files: CertificateFiles[P], read_revoked: ReadRevokedPort, now: datetime
+) -> tuple[str, ...] | NoCertificates:
+    """A line for each certificate in ``files`` at ``now``, marking a client's among those
+    ``read_revoked`` reads, which is read only when there are certificates; the refusal if
+    there are none."""
+    listed = files.listed()
+    if not listed:
+        return NoCertificates()
+    return certificate_lines(listed, read_revoked(), now)
 
 
 @dataclass(frozen=True)

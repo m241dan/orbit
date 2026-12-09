@@ -25,16 +25,19 @@ from orbit.agent import (
     Issued,
     KeyType,
     NamesHeld,
+    NoCertificates,
     ServerRequest,
     UrlNotWss,
     UrlWithoutBundle,
     bundle_directory,
-    certificate_lines,
     init_certificates,
     issue_client_certificate,
+    list_certificate_lines,
     read_server,
     renew_server,
     resolve_config_dir,
+    suggest_ca_setting,
+    suggest_mtls_settings,
 )
 from orbit.cli.errors import _configured, _exit_on
 from orbit.cli.options import ConfigDirOption
@@ -235,12 +238,13 @@ def list_certificates(config_dir: ConfigDirOption = None) -> None:
     config = resolve_config_dir(config_dir, os.environ)
     certs = CertsDir(config)
     with _exit_on(CertificateError):
-        listed = certs.listed()
-    if not listed:
+        lines = list_certificate_lines(
+            certs, lambda: _configured(lambda: read_server(config)).revoked, datetime.now(UTC)
+        )
+    if isinstance(lines, NoCertificates):
         typer.echo(NO_CERTIFICATES.format(directory=certs.path))
         return
-    revoked = _configured(lambda: read_server(config)).revoked
-    for line in certificate_lines(listed, revoked, datetime.now(UTC)):
+    for line in lines:
         typer.echo(line)
 
 
@@ -269,14 +273,9 @@ def _init_note(certs: CertsDir, issued: Issued, config: Path) -> str:
     """What's said once ``certs`` holds the new CA and server certificate ``issued``: the
     files, and the lines of ``config`` that serve mutual TLS with them."""
     files = "".join(f"\n  {path}" for path in issued.files)
-    server = {
-        "tls": "mtls",
-        "cert": str(certs.server),
-        "key": str(certs.server_key),
-        "client_ca": str(certs.ca),
-    }
+    server = suggest_mtls_settings(str(certs.server), str(certs.server_key), str(certs.ca))
     table = tomlkit.dumps({"server": server})
-    ca = tomlkit.dumps({"ca": str(certs.ca)}).strip()
+    ca = tomlkit.dumps(suggest_ca_setting(str(certs.ca))).strip()
     return (
         f"Wrote a CA and a server certificate for {join_in_words(issued.names)}:{files}\n\n"
         f"To serve mutual TLS with them, put these lines in {config}, in its [server] table if"

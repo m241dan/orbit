@@ -1,5 +1,6 @@
-"""The workflows of ``orbit certs``: init, renewing the server certificate and issuing a client's,
-each setting the old files aside before writing the new ones, key before certificate."""
+"""The workflows of ``orbit certs``: init, renewing the server certificate, issuing a client's,
+each setting the old files aside before writing the new ones, key before certificate, and
+listing them."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -13,14 +14,17 @@ from orbit.agent.application.certificate_issuing import (
     InitRequest,
     Issued,
     NamesHeld,
+    NoCertificates,
     ServerRequest,
     init_certificates,
     issue_client_certificate,
+    list_certificate_lines,
     renew_server,
 )
 from orbit.agent.application.ports import CertificateError
 from orbit.agent.domain.bundle_target import BundleExists, UrlNotWss
-from tests.certs_fakes import FakeBundle, FakeCerts
+from orbit.agent.domain.certificate_list import certificate_lines
+from tests.certs_fakes import NOT_BEFORE, FakeBundle, FakeCerts
 
 CONFIG = Path("/config")
 LOCAL = ("localhost", "127.0.0.1")
@@ -181,3 +185,23 @@ def test_a_bundle_refusal_writes_nothing(certs: FakeCerts) -> None:
     bad = issue_client_certificate(certs, _client(bundle=Path("/x.tar"), url="ws://o"), _no_port)
     assert bad == UrlNotWss("ws://o")
     assert certs.writes == []
+
+
+def _no_revoked() -> tuple[str, ...]:
+    raise AssertionError("[server] isn't read without certificates")
+
+
+def test_listing_no_certificates_is_refused_without_reading_revoked() -> None:
+    assert list_certificate_lines(FakeCerts(CONFIG), _no_revoked, NOT_BEFORE) == NoCertificates()
+
+
+def test_listing_marks_a_revoked_client(certs: FakeCerts) -> None:
+    for name in ("laptop", "phone"):
+        issue_client_certificate(certs, _client(name), _no_port)
+    revoked = certs.read_fingerprint(certs.client("phone"))
+
+    lines = list_certificate_lines(certs, lambda: (revoked,), NOT_BEFORE)
+
+    assert lines == certificate_lines(certs.listed(), (revoked,), NOT_BEFORE)
+    assert isinstance(lines, tuple) and len(lines) == 4
+    assert "revoked" in lines[3] and "revoked" not in lines[2]

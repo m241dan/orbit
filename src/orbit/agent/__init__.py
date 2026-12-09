@@ -17,9 +17,11 @@ from orbit.agent.application.certificate_issuing import (
     InitRequest,
     Issued,
     NamesHeld,
+    NoCertificates,
     ServerRequest,
     init_certificates,
     issue_client_certificate,
+    list_certificate_lines,
     renew_server,
 )
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
@@ -99,7 +101,14 @@ from orbit.agent.domain.runtimes import (
     not_on_path,
     refuse_outdated,
 )
-from orbit.agent.domain.server import LocalTls, RunningServer, ServerSettings, TlsMode
+from orbit.agent.domain.server import (
+    LocalTls,
+    RunningServer,
+    ServerSettings,
+    TlsMode,
+    suggest_ca_setting,
+    suggest_mtls_settings,
+)
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.domain.workspaces import PathKind
@@ -264,6 +273,7 @@ __all__ = [
     "McpProxying",
     "MinimumVersion",
     "NamesHeld",
+    "NoCertificates",
     "OpenedStore",
     "OpenedWorkspace",
     "Opening",
@@ -353,6 +363,7 @@ __all__ = [
     "key_parts",
     "known_runtimes",
     "knows_runtime",
+    "list_certificate_lines",
     "list_changed_paths",
     "list_named_paths",
     "list_runtime_names",
@@ -387,6 +398,8 @@ __all__ = [
     "runtime_roles",
     "skill_map",
     "subtree",
+    "suggest_ca_setting",
+    "suggest_mtls_settings",
     "tls_warnings",
     "top_level",
     "update_config",

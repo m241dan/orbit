@@ -57,6 +57,19 @@ class TlsSettings(BaseModel):
     )
 
 
+def suggest_mtls_settings(cert: str, key: str, client_ca: str) -> dict[str, str]:
+    """The ``[server]`` keys, in :class:`TlsSettings`' order, that serve mutual TLS with the
+    server certificate ``cert``, its ``key`` and the ``client_ca`` that signs client
+    certificates."""
+    settings = TlsSettings(tls="mtls", cert=cert, key=key, client_ca=client_ca)
+    return settings.model_dump(exclude_none=True)
+
+
+def suggest_ca_setting(ca: str) -> dict[str, str]:
+    """The ``[server]`` key naming ``ca`` as the CA that signed the server certificate."""
+    return TlsSettings(ca=ca).model_dump(exclude_defaults=True)
+
+
 def missing_tls_key(settings: TlsSettings) -> str | None:
     """The first key ``settings``' mode needs that isn't set; ``None`` if none is missing."""
     return next((key for key in _NEEDED[settings.tls] if getattr(settings, key) is None), None)

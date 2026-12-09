@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.certificate_list import ListedCertificate
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
@@ -848,6 +849,9 @@ balancer in front that needs it."""
 ReadServerPort = Callable[[], int]
 """The port in the config's ``[server]``, that a bundle's remote connects to by default."""
 
+ReadRevokedPort = Callable[[], Collection[str]]
+"""The fingerprints of the client certificates the config's ``[server]`` revokes."""
+
 
 class CertificateFiles[P](Protocol):
     """The certificates and keys orbit keeps, the CA's, the server's and each client's, and
@@ -903,6 +907,11 @@ class CertificateFiles[P](Protocol):
 
     def read_fingerprint(self, path: Path) -> str:
         """The SHA-256 fingerprint of the certificate at ``path``."""
+        ...
+
+    def listed(self) -> tuple[ListedCertificate, ...]:
+        """The certificates there are, not those set aside: the CA's, the server's and each
+        client's by name."""
         ...
 
     def make_ca(self, hostname: str, key_type: KeyType) -> P:

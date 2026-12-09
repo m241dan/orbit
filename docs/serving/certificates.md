@@ -8,6 +8,7 @@ covers:
   - src/orbit/agent/external/certificates.py
   - src/orbit/agent/domain/certificate_list.py
   - src/orbit/agent/domain/certificate_names.py
+  - src/orbit/agent/domain/server.py
 ---
 
 # Certificates
@@ -110,7 +111,12 @@ key before its certificate, so a failure partway leaves the old files whole in
 and the fingerprint of a client certificate it replaced, or a refusal (`CaExists`, `NamesHeld`,
 `ClientExists`, or why a bundle can't be written, from `choose_bundle_target` in
 `orbit.agent.domain.bundle_target`) that the CLI words and exits with status 2 on, but for
-`NamesHeld`. The workflow tests run on a fake in `tests/certs_fakes.py`, which passes the same
+`NamesHeld`. A fourth, `list_certificate_lines`, takes the port's `listed()`, a reader of
+`[server]`'s `revoked`, read only when there are certificates, and the time now, and returns the
+lines `certificate_lines` words or `NoCertificates`; the CLI passes in `datetime.now(UTC)`. The
+`[server]` table `orbit certs init` suggests comes from `TlsSettings` itself, through
+`suggest_mtls_settings` and `suggest_ca_setting` beside it in `orbit.agent.domain.server`, so it
+names the keys `orbit serve` reads. The workflow tests run on a fake in `tests/certs_fakes.py`, which passes the same
 contract tests as `CertsDir` (`tests/test_certificate_files_contract.py`).
 
 The [orbit certs plan](../plans/00026-feature-orbit-certs.md) records the requirements.
