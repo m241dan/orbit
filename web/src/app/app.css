@@ -43,27 +43,34 @@
   color: var(--fg-muted);
 }
 
+/* The conversation window fills the centre column edge to edge, its tab strip under the top bar. */
 .conversation {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--border-strong);
-  padding: 0 1rem;
 }
 
-/* The window selected is outlined in the accent colour, as the TUI's is. */
+/* The window selected is outlined in the accent colour, as the TUI's is, along the column's edges. */
 .conversation.selected {
-  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.conversation h2 {
-  font-size: 1rem;
+/* The window's title names its region for assistive technology, and isn't drawn. */
+.conversation > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* What paging back says above the timeline: that a page loads, or why it was refused. */
 .paging {
-  margin: 0 0 0.5rem;
+  margin: var(--space-2) var(--space-5) 0;
   color: var(--fg-muted);
 }
 
@@ -171,19 +178,19 @@
   font-size: 12px;
 }
 
-/* A request to orbit inside a group is one of its lines, as a tool's is. */
-.tools .request {
-  margin: 0;
-  padding: 5px var(--space-3);
-  border-top: 1px solid var(--border);
+/* A group's requests to orbit sit under its box, outside its collapse, each a line marked as a tool's is. */
+.requests .request {
+  padding: 2px var(--space-2);
+  margin-left: 28px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
-.tools .request:hover {
+.requests .request:hover {
   background: var(--bg-hover);
 }
 
-.tools .request[aria-selected="true"] {
+.requests .request[aria-selected="true"] {
   background: var(--accent-soft);
 }
 
@@ -333,6 +340,18 @@
   white-space: nowrap;
 }
 
+/* The roles' tabs show their names capitalised, `Planner`, the names themselves left as they are. */
+.tab.role {
+  text-transform: capitalize;
+}
+
+/* The planner's tab carries its avatar, drawn small. */
+.tab .avatar {
+  width: 16px;
+  height: 16px;
+  font-size: 9px;
+}
+
 /* A tab's live dot pulses while its role is at work. */
 .tab .live {
   animation: live-pulse 1.6s var(--ease) infinite;
@@ -352,6 +371,11 @@
   min-width: 0;
   min-height: 0;
   padding: var(--space-3) var(--space-4) 0;
+}
+
+/* The conversation takes the centre column edge to edge, its tab strip right under the top bar. */
+.desk:has(> .conversation) {
+  padding: 0;
 }
 
 /* The right panel's cards, one under another: the task list takes the room the others leave. */
@@ -545,7 +569,7 @@ aside.panel > .card + .card {
 
 /* What the tab shown spent, in the conversation's lower right corner, as the TUI's border subtitle. */
 .corner {
-  margin: 0;
+  margin: 0 var(--space-5);
   text-align: right;
   color: var(--fg-muted);
 }

@@ -18,7 +18,10 @@ are ported from `orbit.tui.view.tabs` and `tab_strip` to `web/src/view/tabs.ts`.
 ## The strip
 
 The tabs are pills (`.tabs`, `role="tablist"`, each a `.tab` with `role="tab"` and
-`aria-selected`), the one shown filled.
+`aria-selected`), the one shown filled. The roles' tabs (`.tab.role`) show their names
+capitalised, `Planner`, `Coder`, through CSS, their text left as the names are; the triggers' and
+the temporary tabs show theirs as they are. The planner's tab carries the planner's avatar before
+its name, as the mockup's does.
 
 - **All**, showing everything.
 - A pinned tab for each built-in role, **planner**, **experimenter**, **coder** and **reviewer**,

@@ -1,7 +1,8 @@
 /**
  * Tool calls gathered into groups, as the conversation's reading column shows them: each run of
  * consecutive calls and requests to orbit by one agent, such as those after one of its messages,
- * is one group, summed up in its head; every other entry stands alone.
+ * is one group, its tool calls summed up in its head and its requests kept beside them, not
+ * counted; every other entry stands alone.
  */
 
 import type { ToolCall } from "./toolCalls";
@@ -22,13 +23,16 @@ export interface GroupSummary {
 
 /**
  * A run of calls by one agent: its `id`, its first call's entry's, the `ids` of its `entries`, in
- * order, its `summary`, and whether any call in it is `running`.
+ * order, those of them that are tool `calls` and those that are `requests` to orbit, its
+ * `summary` of the tool calls, and whether any call in it is `running`.
  */
 export interface ToolGroup<E extends Grouped> {
   readonly kind: "group";
   readonly id: number;
   readonly ids: readonly number[];
   readonly entries: readonly E[];
+  readonly calls: readonly E[];
+  readonly requests: readonly E[];
   readonly summary: GroupSummary;
   readonly running: boolean;
 }
@@ -45,6 +49,11 @@ export type TimelineRun<E extends Grouped> = ToolGroup<E> | LoneEntry<E>;
 /** Whether `entry` shows a call: a tool call or a request to orbit. */
 function isCall(entry: Grouped): boolean {
   return entry.call !== null;
+}
+
+/** Whether `entry` shows a request to orbit. */
+function isRequest(entry: Grouped): boolean {
+  return entry.call?.kind === "request";
 }
 
 /** Whether the call `entry` joins the group of `before`: a call by the same agent. */
@@ -69,14 +78,17 @@ function makeRun<E extends Grouped>(chunk: readonly E[]): TimelineRun<E> {
   if (!isCall(first)) {
     return { kind: "entry", entry: first };
   }
-  const calls = chunk.map((entry) => entry.call as ToolCall);
+  const calls = chunk.filter((entry) => !isRequest(entry));
+  const tools = calls.map((entry) => entry.call as ToolCall);
   return {
     kind: "group",
     id: first.id,
     ids: chunk.map((entry) => entry.id),
     entries: chunk,
-    summary: { calls: countNoun(calls.length, "tool call"), tools: countTools(calls) },
-    running: calls.some((call) => call.status === "running"),
+    calls,
+    requests: chunk.filter(isRequest),
+    summary: { calls: countNoun(tools.length, "tool call"), tools: countTools(tools) },
+    running: chunk.some((entry) => entry.call?.status === "running"),
   };
 }
 

@@ -12,11 +12,12 @@ function makeMessage(agent: string | null = "agent-3"): Grouped {
   return { id: nextId, agent, call: null };
 }
 
-/** A call to `name` by `agent`, as `status` says. */
+/** A call to `name` by `agent`, as `status` says, a tool call unless `kind` says it's a request. */
 function called(
   name: string,
   agent: string | null = "agent-3",
   status: ToolCall["status"] = "passed",
+  kind: ToolCall["kind"] = "tool",
 ): Grouped {
   nextId += 1;
   const call: ToolCall = {
@@ -26,9 +27,14 @@ function called(
     args: {},
     status,
     output: "",
-    kind: "tool",
+    kind,
   };
   return { id: nextId, agent, call };
+}
+
+/** A request to orbit's `name` by agent-3, as `status` says. */
+function asked(name: string, status: ToolCall["status"] = "running"): Grouped {
+  return called(name, "agent-3", status, "request");
 }
 
 /** What each run of `entries` shows: a group's head, or `entry` for an entry alone. */
@@ -58,6 +64,18 @@ test.each<[string, () => Grouped[], string[]]>([
     "a lone call with no message before it forms its own group",
     () => [called("Bash", null)],
     ["1 tool call: Bash"],
+  ],
+  [
+    "five calls and a request count the calls only",
+    () => [
+      called("Read"),
+      called("Edit"),
+      called("Write"),
+      called("Bash"),
+      called("Bash"),
+      asked("complete_task"),
+    ],
+    ["5 tool calls: Read · Edit · Write · Bash ×2"],
   ],
   ["an empty list gives none", () => [], []],
 ])("%s", (_, make, runs) => {
@@ -92,4 +110,22 @@ test("the group holding a call is found by the call's id, and none for an entry 
 
   expect(findHoldingGroup(runs, entries[2]?.id as number)?.id).toBe(entries[1]?.id);
   expect(findHoldingGroup(runs, entries[0]?.id as number)).toBeNull();
+});
+
+test("a group keeps its requests to orbit beside its calls, in order, not among them", () => {
+  const entries = [called("Read"), asked("complete_task"), called("Bash"), asked("get_task")];
+
+  const [group] = groupToolCalls(entries);
+
+  expect(group).toMatchObject({
+    ids: entries.map((entry) => entry.id),
+    calls: [entries[0], entries[2]],
+    requests: [entries[1], entries[3]],
+  });
+});
+
+test("a run of requests alone counts no calls", () => {
+  const [group] = groupToolCalls([asked("complete_task")]);
+
+  expect(group).toMatchObject({ calls: [], summary: { calls: "0 tool calls", tools: "" } });
 });

@@ -13,7 +13,7 @@ import type {
 } from "../protocol";
 import { CONFIRM_NO, type ConfirmNotice, confirmHint, joinInWords } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
-import { activeSession, coderPlace, findWait } from "./workspaces";
+import { activeSession, coderPlace, countNoun, findWait } from "./workspaces";
 
 export const SESSIONS_TITLE = "Sessions";
 export const NEW_SESSION_LABEL = "New session";
@@ -681,6 +681,15 @@ export function runningWords(sessions: readonly SessionSummary[]): string | null
     return null;
   }
   return stateWords(active.activity ?? []);
+}
+
+/**
+ * What the top bar's running pill says while the session viewed runs with `agents` agents:
+ * `Run in progress · 2 agents`, `· 1 agent`, or `Run in progress` alone while none runs.
+ */
+export function wordRunPill(agents: number): string {
+  const run = "Run in progress";
+  return agents === 0 ? run : `${run} · ${countNoun(agents, "agent")}`;
 }
 
 /**

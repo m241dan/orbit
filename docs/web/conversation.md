@@ -109,7 +109,8 @@ place. The timeline gathers each run of consecutive calls and requests by one ag
 after one of its messages, into a group (`groupToolCalls` in `web/src/view/toolGroups.ts`, drawn by
 `web/src/ui/ToolGroupView.tsx`), `orbit.css`'s `.tools`; a call with no message before it starts
 a group of its own, and calls by two agents interleaved split by agent. A group's head reads how
-many calls it holds and its tools by count (`4 tool calls`, `1 tool call`; `Read ×3 · Grep`).
+many tool calls it holds and its tools by count (`4 tool calls`, `1 tool call`; `Read ×3 · Grep`),
+counting its requests to orbit apart (decision 49): five calls and a request read `5 tool calls`.
 
 Each call is one `.tool` line: the tool's name, its main argument in monospace (`src/x.py`,
 `uv run pytest`, a search's pattern and where it searched), and what it did, without the TUI's
@@ -123,7 +124,9 @@ still running when its turn ends, or its agent exits, shows `no result`. The wor
 `readCallResult` in `web/src/view/toolCalls.ts`; the TUI's glyph line, `toolResultSummary`, is
 the same result with its marks.
 
-An agent's request to orbit is a `.request` line in its group, worded by `readRequestLine` in
+An agent's request to orbit is a `.request` line under its group's box, outside its collapse, so a
+request still waiting stays in view while the group is collapsed; a run of requests alone draws no
+box. Each is worded by `readRequestLine` in
 `timeline.ts`: the agent's avatar, `agent-3 asked orbit`, its asker named as headings name its
 speaker, so the planner's requests read `Planner asked orbit`, the tool as `.orbit-tool` (`complete_task`), then `waiting…` behind a running
 `StatusIcon` while the agent waits, and then the first line of orbit's reply, clipped to 60
@@ -189,7 +192,8 @@ entry still shown, the one before it first.
 The conversation window's title names the tab shown, unless it's All, then `thinking hidden`
 while thinking is hidden, and ends with the session's name, cut to 30 characters:
 `Conversation · coder · thinking hidden — auth rework`, then `· read-only` while the session is
-viewed read-only.
+viewed read-only. It isn't drawn (decision 51): it stays the region's accessible name, visually
+hidden, so the tab strip sits right under the top bar, as the mockup has it.
 
 ## Your prompts
 
@@ -200,7 +204,8 @@ lines has a caret turned down. Like any entry of several lines, it collapses and
 ## Moving through it
 
 The conversation is a window the app can select, outlined in the accent colour while it is, as
-the TUI outlines the window selected; clicking it selects it. It starts selected, and its
+the TUI outlines the window selected, the outline along the centre column's edges with no inset
+box around it; clicking it selects it. It starts selected, and its
 [detail pane](detail-pane.md) and the [prompt](prompt.md) are windows of their own, which
 `h`/`j`/`k`/`l` move between, with the sidebar's windows, the [task list](task-list.md), the
 [verification steps](panels.md#verification-steps) and the [agents pane](agents-pane.md), on

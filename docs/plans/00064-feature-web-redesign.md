@@ -206,6 +206,14 @@ workflow in 2D and 3D. Every command, refusal and key the web client has today k
     `design/web-redesign/screenshots/actual/` under its target's name, so the planner compares
     each pair by eye after each phase and plans fixes for the differences (over pixel diffs: fonts
     and invented data differ, so they'd fail on noise).
+48. While the batch page or the reports page shows, the right panel is hidden and the page takes its width; the panel comes back as it was when the page closes (over keeping the panel: the batch mockup has none, and a batch isn't about the session's tasks).
+49. A tool-call group's requests to orbit show as `.request` lines under the group's box, outside its collapse and its count, so a waiting request stays in view (over counting them as calls: the mockup counts calls only).
+50. A sidebar session row's meta is its age from `last_active`: `now` under a minute, then `12m`, `3h`, `2d` under a week, then `Nov 28`, with the year once it isn't this year.
+51. The running pill reads `Run in progress · N agents` (`· 1 agent`), and the visible window titles (`Conversation — …`, `Verification steps`) give way to the mockup's heads, staying the regions' accessible names.
+52. The panel head's segmented switch becomes Work · Reviews · Checks, each but Checks with its count, replacing Tasks / Run: Work holds the pipeline row and the Work list, then Verification, Agents and Usage; Reviews holds the review groups; Checks holds Verification first, then the merge holds and the work waiting to merge. Run stays in the panel head (over the work mockup's Run in the top bar: the session mockup keeps it in the head).
+53. The task list's keys (`j`/`k`, `enter`, `a`, `x`, `f`, `L`) act on the rows of the tab shown; tabs switch by click or the tablist's arrow keys, with no new app key, and the tab shown is kept across Snapshots. A fix whose fixed task isn't on the same tab shows at the top level.
+54. The pipeline row counts Work's tasks: Draft (draft), Queued (pending), Coding (running), Verifying (verifying), Held (waiting to merge), Landed (completed); a stage holding tasks now is accented.
+55. Until phase 3, Reviews groups review tasks by `origin`, each group headed by its origin's words, its count and how many run, newest group first.
 
 ## How it will be built
 
@@ -236,11 +244,14 @@ workflow in 2D and 3D. Every command, refusal and key the web client has today k
 12. Restyle the pickers as quick switchers, and the batch view and reports as centre pages.
 13. Add the `?` shortcut sheet, remove the footer, and delete `theme.css`.
 14. Capture the redesigned screens beside the mockups for review (`npm --prefix web run screens`).
+15. Match the session screen's centre column to its mockup.
+16. Match the panel cards and the sidebar to the session mockup.
+17. Match the batch page and the task editor to their mockups.
+18. Complete the capture scenes and capture again.
 
 ### Phase 2: the Work, Reviews and Checks tabs (no protocol change)
 
-The task card's three tabs, fix tasks indented under the task they fix, the pipeline row of
-counts, and reviews grouped by `origin` until phase 3.
+1. Split the task list into Work, Reviews and Checks tabs (`listWorkRows`, `listReviewRows` in `web/src/view/taskTabs.ts`). 2. Add the pipeline row (`countPipeline`). 3. Group the Reviews tab by origin (`listReviewGroups` in `web/src/view/reviews.ts`). 4. Capture the Work and Reviews screens.
 
 ### Phase 3: review data and lens strips
 

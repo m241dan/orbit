@@ -105,7 +105,7 @@ function catalog(sessions: object[]): AppEvent {
 
 const RUNNING = { state: "running", activity: [{ kind: "task_run" }] };
 
-test("the viewed session's running words show while it runs, and not another's", () => {
+test("the viewed session's running pill shows while it runs, and not another's", () => {
   const running = after(viewing(), catalog([{ id: "s1", name: "s1", active: true, ...RUNNING }]));
   const other = after(
     viewing(),
@@ -115,7 +115,7 @@ test("the viewed session's running words show while it runs, and not another's",
     ]),
   );
 
-  expect(findViewedRunning(running)).toBe("running a task");
+  expect(findViewedRunning(running)).toBe("Run in progress");
   expect(findViewedRunning(other)).toBeNull();
   expect(findViewedRunning(viewing())).toBeNull();
 });

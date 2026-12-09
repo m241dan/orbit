@@ -39,6 +39,7 @@ import {
   stateWords,
   taskCounts,
   viewingMark,
+  wordRunPill,
 } from "./sessions";
 
 const UTC = "UTC";
@@ -542,4 +543,12 @@ test("a locked session's row can't be opened, renamed or deleted", () => {
   expect(listed.openable).toBe(false);
   expect(listed.work).toBe(NO_WORK);
   expect(listed.changes).toEqual({ renamable: false, deletable: false });
+});
+
+test.each<[number, string]>([
+  [0, "Run in progress"],
+  [1, "Run in progress · 1 agent"],
+  [2, "Run in progress · 2 agents"],
+])("the running pill with %i agents reads %s", (agents, words) => {
+  expect(wordRunPill(agents)).toBe(words);
 });

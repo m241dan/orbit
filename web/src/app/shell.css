@@ -1,7 +1,17 @@
-/* shell.css: what the page's columns need beyond orbit.css, which is kept verbatim: the root's
-   height, the nav's buttons and brand, the page shown alone, the drawers below 1100px and
-   760px wide, the dialogs' and decision cards' few extras, the pickers as quick switchers, and
-   the batch view and the reports as pages filling the centre column. */
+/* shell.css: what the page's columns need beyond orbit.css, which is kept verbatim: a font stack
+   that finds a bold face, the root's height, the nav's buttons and brand, the page shown alone,
+   the drawers below 1100px and 760px wide, the dialogs' and decision cards' few extras, the
+   pickers as quick switchers, and the batch view and the reports as pages filling the centre
+   column. */
+
+/* orbit.css's stack falls through to system-ui where Inter isn't installed, which on Linux can be
+   a face with no bold, drawing every heading and label at the regular weight; the common faces
+   with real bold weights come before it here. */
+:root {
+  --font-sans:
+    "Inter", ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Liberation Sans", system-ui, sans-serif;
+}
 
 #root {
   height: 100%;
@@ -293,8 +303,15 @@ h2.nav-section {
 /* The top bar's actions, and the menus its Triggers and ⋯ buttons open under them. */
 .topbar-actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* On a narrow centre the merge-hold pill gives way, clipped, so the actions stay in the bar. */
+.topbar > .pill.warn {
+  min-width: 0;
+  overflow: hidden;
 }
 
 .dropdown {
@@ -465,6 +482,10 @@ aside.panel > .panel-head {
   font-weight: 600;
   line-height: 16px;
   text-align: center;
+}
+
+.decision h3 .ico {
+  color: var(--warn);
 }
 
 .decision .more {

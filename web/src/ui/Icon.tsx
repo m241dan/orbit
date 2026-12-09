@@ -21,6 +21,8 @@ export const ICON_PATHS = {
   WARNING: "M12 3l10 18H2zM12 10v5M12 18v.01",
   EYE: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   PAUSE: "M9 5v14M15 5v14",
+  BOLT: "M13 3L5 14h6l-1 7 8-11h-6z",
+  SHIELD: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
 } as const;
 
 /** The name of a line icon. */

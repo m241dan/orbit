@@ -7,6 +7,7 @@ import {
   nameHeld,
   wordMoreHeld,
 } from "../view/approvals";
+import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
 
 /**
@@ -22,7 +23,8 @@ export interface Decision {
 }
 
 /**
- * The card at the end of the timeline asking about the request `decision` holds: its title, its
+ * The card at the end of the timeline asking about the request `decision` holds: its title behind
+ * a shield in the warning colour, its
  * question, a call's arguments in a block, and a button for each of its choices, by its label and
  * its key's badge, deciding it as the key does; `+N more` while others wait. It's measured as each
  * request it asks about arrives.
@@ -37,7 +39,10 @@ export function DecisionCard({ decision }: { readonly decision: Decision }) {
   return (
     <li>
       <section className="decision" aria-labelledby={titleId} ref={card}>
-        <h3 id={titleId}>{nameHeld(request)}</h3>
+        <h3 id={titleId}>
+          <Icon name="SHIELD" />
+          {nameHeld(request)}
+        </h3>
         <p>{question}</p>
         {input === null ? null : <pre>{input}</pre>}
         <div className="actions">

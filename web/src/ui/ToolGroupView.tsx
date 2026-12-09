@@ -22,13 +22,17 @@ interface GroupProps {
   readonly onToggle: (id: number) => void;
 }
 
+/** The accessible name of the list of a group's requests to orbit. */
+export const REQUESTS_LABEL = "Requests to orbit";
+
 /**
- * A group of tool calls, `orbit.css`'s `.tools`: its head, a caret before how many calls it holds
- * and its tools by count, a click on which goes to `onToggle`; then, while it's expanded, one
- * line per call, the one marked by `mark` selected, a request to orbit naming its agent by its
- * role among `roles`. It renders again only when one of its entries is a new object, or its
- * collapse, its mark or another prop changes, so a call finishing re-renders only its group, and
- * of the group only that call's line.
+ * A group of tool calls, `orbit.css`'s `.tools`, left out while it holds none: its head, a caret
+ * before how many tool calls it holds and its tools by count, a click on which goes to
+ * `onToggle`; then, while it's expanded, one line per tool call, the one marked by `mark`
+ * selected. Its requests to orbit follow the box as `.request` lines, shown however it's
+ * collapsed, each naming its agent by its role among `roles`. It renders again only when one of
+ * its entries is a new object, or its collapse, its mark or another prop changes, so a call
+ * finishing re-renders only its group, and of the group only that call's line.
  */
 export const ToolGroupView = memo(function ToolGroupView({
   group,
@@ -38,31 +42,44 @@ export const ToolGroupView = memo(function ToolGroupView({
   onToggle,
 }: GroupProps) {
   const expanded = collapse === "expanded";
+  const lines = (entries: readonly Entry[]) =>
+    entries.map((entry) => (
+      <CallRow
+        key={entry.id}
+        entry={entry}
+        call={entry.call as ToolCall}
+        marked={entry.id === mark}
+        role={findHeadingRole(entry.agent, entry.speaker, roles)}
+      />
+    ));
   return (
-    <li className="tools">
-      <button
-        type="button"
-        className="tools-head"
-        aria-expanded={expanded}
-        onClick={() => onToggle(group.id)}
-      >
-        <Icon name="CARET" /> {group.summary.calls}{" "}
-        <span className="tools-names">{group.summary.tools}</span>
-      </button>
-      {expanded ? (
-        <div role="listbox" aria-label={group.summary.calls}>
-          {group.entries.map((entry) => (
-            <CallRow
-              key={entry.id}
-              entry={entry}
-              call={entry.call as ToolCall}
-              marked={entry.id === mark}
-              role={findHeadingRole(entry.agent, entry.speaker, roles)}
-            />
-          ))}
-        </div>
-      ) : null}
-    </li>
+    <>
+      {group.calls.length === 0 ? null : (
+        <li className="tools">
+          <button
+            type="button"
+            className="tools-head"
+            aria-expanded={expanded}
+            onClick={() => onToggle(group.id)}
+          >
+            <Icon name="CARET" /> {group.summary.calls}{" "}
+            <span className="tools-names">{group.summary.tools}</span>
+          </button>
+          {expanded ? (
+            <div role="listbox" aria-label={group.summary.calls}>
+              {lines(group.calls)}
+            </div>
+          ) : null}
+        </li>
+      )}
+      {group.requests.length === 0 ? null : (
+        <li className="requests">
+          <div role="listbox" aria-label={REQUESTS_LABEL}>
+            {lines(group.requests)}
+          </div>
+        </li>
+      )}
+    </>
   );
 }, isSameGroup);
 

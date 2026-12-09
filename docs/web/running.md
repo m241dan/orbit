@@ -58,6 +58,15 @@ cover over it, is one predicate, `isPageOpen` in `web/src/state/app.ts`, from wh
 `findBoundActions`, `isFiring` (the triggers) and `canOpenReports` all derive, so a new blocker
 holds back the run actions, the triggers and the reports alike.
 
+## The running pill
+
+While the session viewed runs, the top bar shows a running pill (see
+[The web app's shell](shell.md#the-top-bar-and-the-panel-header)) reading `Run in progress · 2
+agents`, or `· 1 agent`, counting the agents its agents pane lists, and `Run in progress` alone
+while none runs (`wordRunPill` in `web/src/view/sessions.ts`, from `findViewedRunning` in
+`web/src/state/app.ts`; decision 51). The Triggers button shows a bolt before its label and a
+chevron after it.
+
 ## The confirms
 
 Resetting and releasing ask first, so a stray key doesn't end a conversation or land held work, in

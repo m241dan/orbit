@@ -517,7 +517,18 @@ test("the strip draws pills: a live dot, an unread dot, separators and temporary
   expect(coder.title).toBe("coder: at work, unread output");
   expect(screen.getByRole("tab", { name: "All" }).hasAttribute("title")).toBe(false);
   expect(screen.getByRole("tab", { name: "checker" }).className).toBe("tab temporary");
-  expect(screen.getByRole("tab", { name: "review" }).className).toBe("tab");
+  expect(screen.getByRole("tab", { name: "review" }).className).toBe("tab trigger");
+  expect(coder.className).toBe("tab role");
+});
+
+test("the planner's tab carries its avatar, its name left as it is", () => {
+  const planner: Tab = { ...ALL_TAB, key: "planner", name: "planner" };
+  render(<Conversation name="today" entries={[]} tabs={[ALL_TAB, planner, CODER_TAB]} />);
+
+  const tab = screen.getByRole("tab", { name: "planner" });
+  expect(tab.textContent).toBe("planner");
+  expect(tab.querySelector(".avatar")?.getAttribute("data-initial")).toBe("P");
+  expect(screen.getByRole("tab", { name: "coder" }).querySelector(".avatar")).toBeNull();
 });
 
 /** Browsing that marks the entry `id` of All, active. */
@@ -871,4 +882,29 @@ test("the planner's request to orbit names the planner, as its heading does", ()
   render(<Conversation name="today" entries={[request]} browsing={browsing} />);
 
   expect(screen.getByRole("option").textContent).toBe("Planner asked orbit get_task no reply");
+});
+
+test("a collapsed group still shows its waiting request under its box, not counted in its head", () => {
+  const entries = [
+    ...[4, 5, 6, 7, 8].map((id) => callEntry(id, "Read", "passed")),
+    callEntry(9, "complete_task", "running", {}, "request"),
+  ];
+  const browsing = { ...NO_BROWSING, collapses: new Map([[4, "collapsed" as const]]) };
+
+  const { container } = render(<Conversation name="today" entries={entries} browsing={browsing} />);
+
+  expect(screen.getByRole("button", { name: "5 tool calls Read ×5" })).not.toBeNull();
+  const [request] = screen.getAllByRole("option");
+  expect(request?.textContent).toBe("agent-3 asked orbit complete_task waiting…");
+  expect(request?.closest(".tools")).toBeNull();
+  expect(container.querySelector(".tools + .requests")).not.toBeNull();
+});
+
+test("a run of requests alone draws no box of calls", () => {
+  const request = callEntry(4, "get_task", "running", {}, "request");
+
+  const { container } = render(<Conversation name="today" entries={[request]} />);
+
+  expect(container.querySelector(".tools")).toBeNull();
+  expect(screen.getByRole("listbox", { name: "Requests to orbit" })).not.toBeNull();
 });

@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The session screen's centre column follows its mockup (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 48 to 55 added): the font stack finds a face with real bold weights before `system-ui`, so headings and labels draw at `orbit.css`'s weights on Linux; the [conversation](web/conversation.md)'s title is visually hidden, staying its region's name, and the window fills the column with its outline on the edges; a tool-call group counts its tool calls only, its requests to orbit drawn under its box and shown while it's collapsed (`groupToolCalls`' `calls` and `requests`); the roles' [tabs](web/tabs.md) show capitalised names and the planner's its avatar; the [running pill](web/running.md#the-running-pill) reads `Run in progress · 2 agents`; Triggers has its bolt and chevron, and the decision card's heading a shield in the warning colour.
+
 - The composer's `Press ? for shortcuts` hint of [the shortcut sheet](web/keys.md#the-shortcut-sheet) leaves its `?` badge to assistive technology (`Kbd`'s new `reading="read"` in `web/src/ui/Kbd.tsx`), so NVDA and JAWS in browse mode read the whole sentence too; the hint is no longer a note named by `wordShortcutsHint`, which is gone, and every other badge stays hidden (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - `web/src/control/key-layers.test.ts` pins that the tabs' keys stay unbound on a workspace, and viewing a session, until the control plane welcomes the app, as `isWorkspaceShown` rules ([How keys are bound](web/keys.md), plan [Web redesign](plans/00064-feature-web-redesign.md)).

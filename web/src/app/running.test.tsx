@@ -207,14 +207,27 @@ test("a refused RunTasks shows its reason in the conversation", () => {
   expect(screen.getByRole("region", { name: /^Conversation/ }).textContent).toContain("No tasks");
 });
 
-test("the top bar shows the session's name, its running words and why merges are held", () => {
-  viewing({ merge_holds: [HOLD] }, { state: "running", activity: [{ kind: "task_run" }] });
+/** The agent `id` coding task `task`, as a Snapshot lists it running. */
+function makeCoder(id: string, task: string): object {
+  return { agent_id: id, role: "coder", task_id: task };
+}
+
+test("the top bar shows the session's name, its run and its agents, and why merges are held", () => {
+  const agents = [makeCoder("agent-3", "t8"), makeCoder("agent-4", "t10")];
+  viewing({ merge_holds: [HOLD], agents }, { state: "running", activity: [{ kind: "task_run" }] });
   const top = screen.getByRole("banner");
 
   expect(within(top).getByRole("heading", { level: 1 }).textContent).toBe("today");
-  expect(top.querySelector(".pill.running")?.textContent).toBe("running a task");
+  expect(top.querySelector(".pill.running")?.textContent).toBe("Run in progress · 2 agents");
   expect(top.querySelector(".pill.warn")?.textContent).toBe("Merges held: stress failed");
   expect(listMoreItems()).toEqual(["Stop turn", "Reset", "Release hold"]);
+});
+
+test("the running pill counts one agent in the singular", () => {
+  viewing({ agents: [makeCoder("agent-3", "t8")] }, { state: "running", activity: [] });
+
+  const pill = screen.getByRole("banner").querySelector(".pill.running");
+  expect(pill?.textContent).toBe("Run in progress · 1 agent");
 });
 
 test("without a hold the top bar shows no amber pill, and the ⋯ menu no Release hold", () => {

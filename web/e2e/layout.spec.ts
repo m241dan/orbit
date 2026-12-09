@@ -4,7 +4,9 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
 /** The box `locator` takes on the page, failing if it takes none. */
-async function boxOf(locator: Locator): Promise<{ x: number; width: number }> {
+async function boxOf(
+  locator: Locator,
+): Promise<{ x: number; y: number; width: number; height: number }> {
   const box = await locator.boundingBox();
   if (box === null) {
     throw new Error("The element takes no box on the page.");
@@ -47,6 +49,39 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(mainBox.x + mainBox.width).toBeCloseTo(sidebarBox.x, 0);
   });
 }
+
+/** The weight `locator`'s text is drawn at, as computed. */
+function weightOf(locator: Locator): Promise<number> {
+  return locator.evaluate((element) => Number(getComputedStyle(element).fontWeight));
+}
+
+test("at 1440×900 the headings and the tab selected are drawn bold, as orbit.css weighs them", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await viewSession(page);
+
+  expect(
+    await weightOf(page.locator("header.topbar").getByRole("heading", { level: 1 })),
+  ).toBeGreaterThanOrEqual(600);
+  expect(await weightOf(page.locator(".nav-brand"))).toBeGreaterThanOrEqual(600);
+  expect(await weightOf(page.getByRole("tab", { selected: true }))).toBeGreaterThanOrEqual(550);
+});
+
+test("at 1440×900 the conversation draws no title, and its tab strip sits right under the top bar", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await viewSession(page);
+  const conversation = page.getByRole("region", { name: "Conversation — auth rework" });
+
+  await expect(conversation).toBeVisible();
+  const title = conversation.getByRole("heading", { name: "Conversation — auth rework" });
+  expect((await boxOf(title)).height).toBeLessThanOrEqual(1);
+  const bar = await boxOf(page.locator("header.topbar"));
+  const strip = await boxOf(conversation.getByRole("tablist"));
+  expect(Math.abs(strip.y - (bar.y + bar.height))).toBeLessThanOrEqual(2);
+});
 
 test("at 1000px wide the sidebar is hidden until ctrl+b, then overlays the conversation", {
   tag: ["@key:enter", "@key:ctrl+b"],
