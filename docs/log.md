@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The screen capture (`npm --prefix web run screens`, [Screen captures](development/web-frontend.md#screen-captures)) captures the Flow tabs too: `11-flow-orbital-dark.png`, `12-flow-metro-light.png` and `14-flow-trace-light.png`, on the Work and Reviews scenes' tasks with #4 added and each run's times and tokens (`FLOW_SCENE` in `web/e2e-screens/support/scene.ts`), agents on #8 and #14, and #8 and #14 waiting while `stress` holds merges; the captures run in UTC, and all eleven are committed.
+
 - The web Flow view draws Orbital (decisions 31 and 71 of the [web redesign](plans/00064-feature-web-redesign.md), [Flow](web/flow.md#orbital)): `buildOrbital` in `web/src/view/flow/orbital.ts` lays out the plan's core, the Code, Verify, Lenses and Merge pass rings, a spoke per Work task reaching the ring its task reached, the running agents' dots and the arcs from a reviewed task's Merge pass to the fixes filed from its findings, and `OrbitalDrawing` draws it as an SVG with a legend. Metro and Orbital share one stage rule, `placeTask` in `web/src/view/flow/stages.ts`. Past 15 spokes the landed tasks fold into one `N landed` spoke; `enter` or a click on it shows a Landed card at the top of the right panel (`LandedCard`), a click on a row selecting that task and closing the card. Orbital's plain list, `orderFlowItems` and the `.flow-items` styles are gone.
 
 - The web Flow view's Trace axis keeps a day tick on the day's first instant where a change of clocks skips its midnight: `findUtc` in `web/src/view/flow/trace.ts` resolves a skipped wall time to the time it reads once the clock has jumped, so in Santiago Sep 6 ticks at `Sep 6 01:00`, not `Sep 5 23:00`, and an hour step in the gap never lands before it ([Flow](web/flow.md#trace)).

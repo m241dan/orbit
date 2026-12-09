@@ -19,6 +19,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     headless: true,
+    // The scenes' times are UTC, so Trace's axis reads 10:20 to 10:53 on every machine.
+    timezoneId: "UTC",
     trace: "retain-on-failure",
   },
   projects: [

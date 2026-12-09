@@ -10,7 +10,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ControlPlane } from "../e2e/support/controlPlane";
 import { callsOf, viewServed } from "../e2e/support/journey";
 import { THEME_KEY, type Theme } from "../src/view/theme";
-import { MOMENT, NIGHTLY_FINISHED, SCENE, WORK_SCENE } from "./support/scene";
+import { FLOW_SCENE, MOMENT, NIGHTLY_FINISHED, SCENE, WORK_SCENE } from "./support/scene";
 
 /** Where the captures go, beside the targets they're compared with. */
 const OUT = fileURLToPath(new URL("../../design/web-redesign/screenshots/actual", import.meta.url));
@@ -102,6 +102,20 @@ function panelTab(page: Page, name: string): Locator {
   return page
     .getByRole("tablist", { name: "Panel" })
     .getByRole("tab", { name: new RegExp(`^${name}`) });
+}
+
+/**
+ * Flow's drawing area, opened on the Flow scene in `theme` by `alt+v` and the key of its tab
+ * `tab`, which is checked to show.
+ */
+async function openFlow(page: Page, theme: Theme, tab: string, key: string): Promise<Locator> {
+  await openScene(page, theme, FLOW_SCENE);
+  const flow = page.getByRole("region", { name: "Flow" });
+  await page.keyboard.press("Alt+v");
+  await expect(flow).toBeVisible();
+  await page.keyboard.press(key);
+  await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
+  return flow;
 }
 
 /** Save the page as the capture `name`, once `shown` is visible. */
@@ -205,4 +219,35 @@ test("08 the Reviews tab, in the dark theme", async ({ page }) => {
   const f1 = reviewOf7.locator(".finding").filter({ hasText: "F1" });
   await expect(f1).toContainText("filed as #14");
   await capture(page, "08-alt-a-reviews-tab-dark", list);
+});
+
+test("11 Flow's Orbital tab, in the dark theme", async ({ page }) => {
+  const flow = await openFlow(page, "dark", "Orbital", "1");
+
+  await expect(flow.locator(".orbital-core-label")).toHaveText("Plan");
+  const spoke = flow.locator('.orbital-spoke[data-task="7"] .orbital-label');
+  await expect(spoke).toHaveText(/^#7 /);
+  await capture(page, "11-flow-orbital-dark", flow.getByRole("img", { name: "Orbital" }));
+});
+
+test("12 Flow's Metro tab, in the light theme", async ({ page }) => {
+  const flow = await openFlow(page, "light", "Metro", "2");
+  const line = (id: string) => flow.locator(`.metro-line[data-task="${id}"]`);
+
+  await expect(line("7").locator(".metro-label")).toHaveText(/^#7 /);
+  await expect(line("7").locator(".metro-reached.passed")).toHaveCount(1);
+  await expect(line("14").locator(".metro-note.branch")).toHaveText("fix F1");
+  await expect(line("15").locator(".metro-note.branch")).toHaveText("fix F2");
+  await capture(page, "12-flow-metro-light", flow.getByRole("img", { name: "Metro" }));
+});
+
+test("14 Flow's Trace tab, in the light theme", async ({ page }) => {
+  const flow = await openFlow(page, "light", "Trace", "3");
+
+  await expect(flow.getByRole("region", { name: "Why merges are held" })).toContainText(
+    "Merges are held by stress: stress failed. Waiting to merge: #8, #14.",
+  );
+  await expect(flow.locator('.trace-label[data-task="7"]').first()).toBeVisible();
+  await expect(flow.locator('.trace-label[data-task="6"]').first()).toBeVisible();
+  await capture(page, "14-flow-trace-light", flow.getByRole("img", { name: "Trace" }));
 });

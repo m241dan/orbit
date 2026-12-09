@@ -2,8 +2,9 @@
  * The mockups' moment, as the scripted control plane serves it: the workspace `auth-service`, its
  * session `auth rework` mid-run, agents running in `billing-worker`, the batch `bug-sweep`, and
  * the batch `nightly-docs` finishing, copied from the sample data of
- * `design/web-redesign/session.html` and `batch.html`; and the same moment with the work and the
- * reviews of `alt-a-work.html` and `alt-a-reviews.html`.
+ * `design/web-redesign/session.html` and `batch.html`; the same moment with the work and the
+ * reviews of `alt-a-work.html` and `alt-a-reviews.html`; and that work with its runs' times and
+ * tokens, for the Flow tabs of `flow-1-orbital.html`, `flow-2-metro.html` and `flow-4-trace.html`.
  */
 
 import type { Payload, Served } from "../../e2e/support/controlPlane";
@@ -650,4 +651,117 @@ export const SCENE: Served = {
 export const WORK_SCENE: Served = {
   ...SCENE,
   snapshots: { s1: { ...SNAPSHOT, tasks: WORK_TASKS } },
+};
+
+/** The time `clock`, `10:44`, on the mockups' day, as the wire carries it; none for none. */
+function atClock(clock: string | null): string | null {
+  return clock === null ? null : `2026-12-08T${clock}:00Z`;
+}
+
+/** When a task of the Flow scenes ran, by the clock, and the tokens it spent. */
+type Run = Pick<
+  TaskState,
+  "started_at" | "verify_started_at" | "verify_ended_at" | "ended_at" | "usage"
+>;
+
+/**
+ * A Work task's run: started at `started`, its checks from `verified` to `checked`, ended at
+ * `ended`, none of them yet where none is given, spending `tokens` in and a fortieth as many out.
+ */
+function worked(
+  tokens: number,
+  started: string,
+  verified: string | null = null,
+  checked: string | null = null,
+  ended: string | null = null,
+): Run {
+  return {
+    started_at: atClock(started),
+    verify_started_at: atClock(verified),
+    verify_ended_at: atClock(checked),
+    ended_at: atClock(ended),
+    usage: { input_tokens: tokens, output_tokens: Math.round(tokens / 40) },
+  };
+}
+
+/** A review task's run: from `started` to `ended`, still running without it, spending `tokens`. */
+function reviewed(tokens: number, started: string, ended: string | null = null): Run {
+  return worked(tokens, started, null, null, ended);
+}
+
+/** `run`, costing `cost` in dollars beside its tokens. */
+function costing(run: Run, cost: number): Run {
+  return { ...run, usage: { ...run.usage, cost_usd: cost } };
+}
+
+/**
+ * The runs of the Flow scenes' tasks, by their ids, between 10:20 and the mockups' moment, 10:53:
+ * #4 to #7 landed, #9 failing its checks, #8 verifying and #14 coding; #5's, #7's and #6's review
+ * tasks, #6's bugs and tests still running. The pending and the draft tasks haven't run.
+ */
+const RUNS: Readonly<Record<string, Run>> = {
+  "4": worked(180_000, "10:20", "10:24", "10:26", "10:26"),
+  "5": worked(210_000, "10:22", "10:27", "10:30", "10:30"),
+  "7": worked(640_000, "10:24", "10:32", "10:36", "10:36"),
+  "6": worked(260_000, "10:26", "10:34", "10:38", "10:38"),
+  "9": worked(520_000, "10:30", "10:37", "10:41", "10:41"),
+  "8": worked(1_100_000, "10:38", "10:50"),
+  "14": costing(worked(150_000, "10:47"), 0.04),
+  ...Object.fromEntries(
+    ["16", "17", "18", "19", "20", "21"].map((id) => [id, reviewed(40_000, "10:30", "10:35")]),
+  ),
+  ...Object.fromEntries(
+    ["22", "23", "24", "25", "26", "27"].map((id) => [id, reviewed(60_000, "10:36", "10:44")]),
+  ),
+  "28": reviewed(90_000, "10:44", "10:47"),
+  "29": reviewed(50_000, "10:38", "10:42"),
+  "10": reviewed(70_000, "10:40"),
+  "30": reviewed(45_000, "10:41"),
+};
+
+/** `task` with its run from `RUNS`, its cost kept beside the tokens; as it is without one. */
+function addRun(task: TaskState): TaskState {
+  const run = RUNS[task.id];
+  return run === undefined ? task : { ...task, ...run, usage: { ...task.usage, ...run.usage } };
+}
+
+/** #4, landed as `19be4c0` before #5, as `flow-4-trace.html` has it. */
+const TASK_4: TaskState = {
+  ...work("4", "Add the limiter's settings", "completed"),
+  commit: "19be4c0",
+  usage: { cost_usd: 0.05 },
+};
+
+/** The Work and Reviews scenes' tasks, #4 among them after #5, each with its run. */
+const FLOW_TASKS: TaskState[] = WORK_TASKS.flatMap((task) =>
+  task.id === "5" ? [task, TASK_4] : [task],
+).map(addRun);
+
+/** The agents of the Flow scenes: agent-3 verifying #8, agent-4 reviewing #6, agent-5 on #14. */
+const FLOW_AGENTS: AgentRef[] = [
+  ...AGENTS,
+  { agent_id: "agent-5", role: "coder", task_id: "14", workspace: "w1", session: "s1" },
+];
+
+/**
+ * What the control plane serves for the Flow scenes: the Work and Reviews scenes' tasks with
+ * their runs, #4 added, agent-5 coding #14, and #8 and #14 waiting to merge while `stress` holds
+ * merges. No call is held: its card is the conversation's, so over Flow its modal would cover the
+ * page, as the Flow mockups show none.
+ */
+export const FLOW_SCENE: Served = {
+  ...SCENE,
+  agents: FLOW_AGENTS,
+  snapshots: {
+    s1: {
+      ...SNAPSHOT,
+      tasks: FLOW_TASKS,
+      agents: [
+        ...(SNAPSHOT.agents ?? []),
+        { agent_id: "agent-5", role: "coder", task_id: "14", spent: { cost_usd: 0.04 } },
+      ],
+      waiting_to_merge: ["8", "14"],
+      tool_calls: [],
+    },
+  },
 };

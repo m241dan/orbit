@@ -375,7 +375,7 @@ Orbit runs it as the step `Web full-stack test (Playwright)` in the named set `s
 `npm --prefix web run screens` renders the redesigned screens beside the mockups in
 `design/web-redesign/`, for comparing by eye. `web/playwright.screens.config.ts` builds and serves
 the app as the browser journeys do and runs `web/e2e-screens/screens.spec.ts` in headless Chromium
-at 1440×900, on one worker with no retries. Each test serves, through
+at 1440×900, in the UTC time zone, on one worker with no retries. Each test serves, through
 [the scripted control plane](#the-scripted-control-plane), the mockups' moment
 (`e2e-screens/support/scene.ts`: the workspace `auth-service`, its session `auth rework` mid-run,
 with the planner's exchange, task 8's card, agent-3's five calls (an Edit of
@@ -390,7 +390,8 @@ opens its screen by the keys a user presses (or, for the panel's tabs, by clicki
 saves it to `design/web-redesign/screenshots/actual/` under its target's name:
 `01-session-light.png`, `02-session-dark.png`, `03-inspector-dark.png`,
 `04-task-editor-light.png`, `05-shortcuts-dark.png`, `06-batch-light.png`,
-`07-alt-a-work-list-light.png` and `08-alt-a-reviews-tab-dark.png`; the batch's capture shows the
+`07-alt-a-work-list-light.png`, `08-alt-a-reviews-tab-dark.png`, `11-flow-orbital-dark.png`,
+`12-flow-metro-light.png` and `14-flow-trace-light.png`; the batch's capture shows the
 toast of the batch `nightly-docs` finishing 12 of 12. The last two serve the same moment with the
 tasks of `alt-a-work.html` and `alt-a-reviews.html` (`WORK_SCENE`), queued as tasks: #5–#9 and
 #11, with #5, #6 and #7 landed as `a77d2b1`, `3c19f0e` and `8e41c2a`, and fixes #14 (running, and
@@ -400,12 +401,20 @@ lens roles (`fit-reviewer`, `bugs-reviewer`, `tests-reviewer`, `logic-reviewer`,
 done, its security review reporting F1 (blocking, filed as #14) and F3 (dismissed `covered by
 task 12`) and its bugs review F2 (merged into #15), and its `merge-pass` done; #6's with fit done,
 bugs and tests running and the other three pending; #5's six all clean with no merge pass; and a
-`super-review` task pending. A capture fails only when its scene can't be reached or its data
+`super-review` task pending. The three Flow captures, opened by `alt+v` and the tab's key (`1`
+Orbital, `2` Metro, `3` Trace), serve those tasks again (`FLOW_SCENE`) with #4 landed as
+`19be4c0`, each task that ran given its start, checks and end between 10:20 and the moment, 10:53,
+and its tokens; agent-3 on #8 and agent-5 on #14; #8 and #14 waiting to merge while `stress` holds
+merges; and no held call, whose modal would cover Flow. The pieces the Flow mockups show that the
+client defers (Hidden scenarios, Prove and its provers, #16, the rail, ETA chips) are absent.
+A capture fails only when its scene can't be reached or its data
 drifts from the mockup's, never on looks: the session's failed Bash line must read `exit 1` in the
 error tone, the Edit's `+14` and `−2`, and the panel head the spend; the inspector's diff must
 number the first removed and the first added line 23; the batch's count cards must match; the
 Work tab must show the pipeline row, #7's lens strip with `3 findings` and `→ fixes #14, #15`, and
-no review row, and the Reviews tab the group `Review of #7` with F1 reading `filed as #14`.
+no review row, and the Reviews tab the group `Review of #7` with F1 reading `filed as #14`; Orbital the `Plan` core and a
+spoke labelled `#7`, Metro #7's line reaching Done and the fix branches of #14 and #15, and Trace
+the sentence saying why merges are held and rows for #7 and #6.
 Pieces the client doesn't draw yet are simply
 absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 
