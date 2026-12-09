@@ -288,7 +288,7 @@ class SessionSwitcher:
             await self._stay_consultations()
             return opened
         record = drop_removed_tasks(opened.record)
-        tasks, count = interrupted(record.tasks)
+        tasks, count = interrupted(record.tasks, record.last_active)
         cancelled = reviews_cancelled_at_upgrade(record)
         stopped = [*_stopped(record.tasks, tasks), *cancelled]
         await self._switched(opened.left, stopped, record.last_active)
@@ -344,7 +344,7 @@ class SessionSwitcher:
         self._may_switch()
         self._leaving()
         record = drop_removed_tasks(saved)
-        tasks = interrupted(record.tasks)[0]
+        tasks = interrupted(record.tasks, record.last_active)[0]
         self.spent = record.spent
         self.spend = RoleSpend(record.role_spent, record.caused_spent)
         self._settings.resume(record.role_settings, record.planner_depth)

@@ -82,7 +82,8 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   `verify_started_at` and `verify_ended_at` say when the task and its verification started and
   ended, in UTC, a review's times being its review tasks' own: `started_at` as it starts running,
   `verify_started_at` as it starts verifying, `verify_ended_at` as it leaves verifying and
-  `ended_at` as it ends, however it ends; running afresh clears all but `started_at`, and
+  `ended_at` as it ends, however it ends, a task a crash cancelled ending when its session was
+  last active; running afresh clears all but `started_at`, and
   pending after an ending clears `ended_at` (see
   [When a task ran](../tasks/runs.md#when-a-task-ran)). They were
   added to version 4; a task without them reads as `[]`, `[]`, `null` and four `null`s, as does

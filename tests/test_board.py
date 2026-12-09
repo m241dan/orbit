@@ -734,13 +734,33 @@ def test_restore_keeps_non_numeric_ids_but_ignores_them_for_the_next_id() -> Non
 @pytest.mark.parametrize("status", ["running", "verifying"])
 def test_a_crash_cancels_tasks_that_were_running(status: TaskStatus) -> None:
     task = TaskState(id="1", task=ONE, status=status)
-    cancelled = task.model_copy(update={"status": "cancelled", "reason": INTERRUPTED})
-    assert interrupted((task,)) == ((cancelled,), 1)
+    (left,), changed = interrupted((task,), NOW)
+    assert (left.status, left.reason, changed) == ("cancelled", INTERRUPTED, 1)
+
+
+def test_a_crash_ends_a_running_task_then_keeping_when_it_started() -> None:
+    started = NOW - timedelta(minutes=5)
+    task = TaskState(id="1", task=ONE, status="running", started_at=started)
+    (left,), _ = interrupted((task,), NOW)
+    assert (left.started_at, left.ended_at) == (started, NOW)
+
+
+def test_a_crash_ends_a_verifying_task_and_its_verification_then() -> None:
+    started = NOW - timedelta(minutes=5)
+    task = TaskState(
+        id="1",
+        task=ONE,
+        status="verifying",
+        started_at=started,
+        verify_started_at=NOW - timedelta(minutes=1),
+    )
+    (left,), _ = interrupted((task,), NOW)
+    assert (left.started_at, left.verify_ended_at, left.ended_at) == (started, NOW, NOW)
 
 
 def test_a_crash_gives_its_reason_in_place_of_any_earlier_one() -> None:
     task = TaskState(id="1", task=ONE, status="running", reason="Old", reason_detail="Old detail")
-    (left,), _ = interrupted((task,))
+    (left,), _ = interrupted((task,), NOW)
     assert (left.reason, left.reason_detail) == (INTERRUPTED, "")
 
 
@@ -749,23 +769,32 @@ def test_a_crash_gives_its_reason_in_place_of_any_earlier_one() -> None:
     ["draft", "pending", "completed", "unverified", "gave_up", "cancelled", "error"],
 )
 def test_a_crash_leaves_tasks_that_were_not_running_alone(status: TaskStatus) -> None:
-    task = TaskState(id="1", task=ONE, status=status, reason="Lint failed", reason_detail="E501")
-    assert interrupted((task,)) == ((task,), 0)
+    earlier = NOW - timedelta(minutes=5)
+    task = TaskState(
+        id="1",
+        task=ONE,
+        status=status,
+        reason="Lint failed",
+        reason_detail="E501",
+        started_at=earlier,
+        ended_at=earlier if status in FINAL else None,
+    )
+    assert interrupted((task,), NOW) == ((task,), 0)
 
 
-def test_a_crash_keeps_everything_but_the_status_and_reason_and_counts_each_change() -> None:
+def test_a_crash_keeps_everything_but_the_status_reason_and_times_and_counts_each_change() -> None:
     usage = Usage(input_tokens=5)
     fixed = TaskState(id="1", task=ONE, status="unverified", origin="review", batch="b", round=2)
     fix = TaskState(
         id="2", task=FIX, status="running", fixes="1", attempt=1, max_attempts=3, usage=usage
     )
     other = TaskState(id="3", task=TWO, status="verifying")
-    tasks, changed = interrupted((fixed, fix, other))
-    cancelled = {"status": "cancelled", "reason": INTERRUPTED}
+    tasks, changed = interrupted((fixed, fix, other), NOW)
+    cancelled = {"status": "cancelled", "reason": INTERRUPTED, "ended_at": NOW}
     assert tasks == (
         fixed,
         fix.model_copy(update=cancelled),
-        other.model_copy(update=cancelled),
+        other.model_copy(update=cancelled | {"verify_ended_at": NOW}),
     )
     assert changed == 2
 

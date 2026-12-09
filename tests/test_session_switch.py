@@ -210,6 +210,18 @@ async def test_opening_a_session_restores_its_board_cancelling_what_was_running(
     await session.close()
 
 
+async def test_opening_a_session_ends_what_was_running_when_it_was_last_active() -> None:
+    running = state("1", "running").model_copy(update={"started_at": EARLIER})
+    store = store_with(saved("auth", running))
+    session, _ = switching(store)
+    events = await opened(session, ActivateSession(session="auth"))
+
+    (task,) = last_of(Snapshot, events).tasks
+    assert (task.started_at, task.ended_at) == (EARLIER, YESTERDAY)
+    assert store.last.tasks == (task,)
+    await session.close()
+
+
 async def test_opening_a_session_publishes_its_snapshot_then_the_resumed_notes() -> None:
     session, _ = switching(store_with(saved("auth", state("1", "running"))))
     # The snapshot after the Welcome, and the greeting's note that there are no steps.

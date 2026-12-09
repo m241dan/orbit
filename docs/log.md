@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- A task left running or verifying when orbit stopped now ends as its session opens again (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 21 and 22): cancelled, it gets an `ended_at`, and a verifying one a `verify_ended_at`, at the time the session was last active, keeping its `started_at`, so it no longer looks as if it never ended ([When a task ran](tasks/runs.md#when-a-task-ran), [Tasks](protocol/tasks.md)).
+
 - Orbit now fills a task's `reviewed` and `commit` (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 19 and 57): a review task booked for a commit or a batch names the tasks that landed what it reviews, in task order, and a merge pass its review's, while super, knowledge and set reviews name none ([Reviews orbit queued](reviews/booked-reviews.md#what-a-review-names)); a task that lands names the commit it landed as, its latest if it lands again, with each `TaskMerged` carrying one; both go through the board, so they're published and saved with the task, and tasks from before keep none ([Tasks](protocol/tasks.md)).
 
 - Orbit now fills a task's times (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 21, 22 and 57): `started_at` as it starts running, `verify_started_at` and `verify_ended_at` as its verification starts and ends, and `ended_at` as it ends, by the application's clock in UTC, the board taking the time as a value; a task run afresh is timed afresh, a fix after a failed verification keeping its run's start, and tasks saved before keep none ([When a task ran](tasks/runs.md#when-a-task-ran), [Tasks](protocol/tasks.md)).

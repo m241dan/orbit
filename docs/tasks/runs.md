@@ -40,7 +40,9 @@ times, so a task run again is timed afresh; a fix asked for after a failed verif
 with the same run, keeping its start. Moving to verifying sets `verify_started_at` and clears
 `verify_ended_at`, and leaving verifying for any other status sets `verify_ended_at`. Ending, as
 completed, unverified, given up, cancelled or in error, sets `ended_at`, keeping `started_at`: a
-task cancelled before it ran has an end and no start. Pending after an ending, as editing a task or
+task cancelled before it ran has an end and no start. A task left running or verifying when orbit
+stopped is cancelled as its session opens again, ending, and ending its verification, when the
+session was last active. Pending after an ending, as editing a task or
 a retry queues it, clears `ended_at`; drafts and pending change no other times. A review's times
 are its review tasks' own. Tasks saved before orbit kept times have none, and nothing fills them
 in.

@@ -44,15 +44,24 @@ _QUEUED: frozenset[TaskStatus] = frozenset({"pending", "draft"})
 _NO_REASON = {"reason": "", "reason_detail": ""}
 
 
-def interrupted(tasks: Sequence[TaskState]) -> tuple[tuple[TaskState, ...], int]:
+def interrupted(tasks: Sequence[TaskState], now: datetime) -> tuple[tuple[TaskState, ...], int]:
     """``tasks`` as a crash leaves them, and how many changed: those that were running are
-    cancelled, :data:`INTERRUPTED`, so the next run picks them up again."""
-    cancelled = {"status": "cancelled", "reason": INTERRUPTED, "reason_detail": ""}
+    cancelled, :data:`INTERRUPTED`, ending at ``now``, so the next run picks them up again."""
     left = tuple(
-        state.model_copy(update=cancelled) if state.status in ACTIVE_STATUSES else state
-        for state in tasks
+        _cancelled(state, now) if state.status in ACTIVE_STATUSES else state for state in tasks
     )
     return left, sum(state.status in ACTIVE_STATUSES for state in tasks)
+
+
+def _cancelled(state: TaskState, now: datetime) -> TaskState:
+    """``state`` cancelled at ``now`` by a crash, :data:`INTERRUPTED`."""
+    update: dict[str, object] = {
+        "status": "cancelled",
+        "reason": INTERRUPTED,
+        "reason_detail": "",
+        **retime(state, "cancelled", now),
+    }
+    return state.model_copy(update=update)
 
 
 def _in_roles(role: str, roles: Collection[str] | None, exclude: Collection[str]) -> bool:
