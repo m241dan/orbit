@@ -12,6 +12,9 @@ import type { Command, CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 import { HeldScroller } from "./scroller";
 
+/** The key opening the reports while a session is viewed. */
+export const OPEN_REPORTS_KEY = "ctrl+k";
+
 /** The key deleting the report highlighted in the list. */
 export const DELETE_REPORT_KEY = "x";
 
@@ -107,7 +110,7 @@ export class ReportsControl {
 
   /** The key opening the reports in `state`; the app binds it only while viewing a session. */
   keys(state: AppState): Binding[] {
-    return [{ key: "ctrl+k", run: () => this.open(state), description: "Reports" }];
+    return [{ key: OPEN_REPORTS_KEY, run: () => this.open(state), description: "Reports" }];
   }
 
   /**

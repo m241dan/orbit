@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import type { ApprovalDecision, HeldChoice } from "../view/approvals";
+import { Kbd } from "./Kbd";
 
 /**
  * The modal asking about a consultation or an agent's call held for approval, titled `title`,
@@ -43,9 +44,10 @@ export function ApprovalModal({
               key={key}
               type="button"
               className={index === 0 ? "btn btn-primary" : "btn"}
+              aria-label={`${key} ${label}`}
               onClick={() => onDecide(decision)}
             >
-              <kbd>{key}</kbd> {label}
+              <Kbd name={key} /> {label}
             </button>
           ))}
         </div>

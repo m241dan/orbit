@@ -30,6 +30,7 @@ covers:
   - web/src/control/shortcut-keys.ts
   - web/src/view/shortcuts.ts
   - web/src/ui/ShortcutSheet.tsx
+  - web/src/ui/badges.test.ts
 ---
 
 # The web app's keys
@@ -287,7 +288,8 @@ renames them too: `findActionKey` in `web/src/control/run-keys.ts` for the run a
 exported constants for the others, such as `SWITCH_WORKSPACE_KEY`, `SEARCH_SESSIONS_KEY` and
 `TOGGLE_SIDEBAR_KEY` in `web/src/control/app-keys.ts`, `COPY_DETAIL_KEY` and `CLOSE_DETAIL_KEY` in
 `web/src/control/detail-keys.ts`, `CANCEL_AGENT_KEY`, `ACCEPT_TASK_KEY`, `OPEN_SPENDING_KEY`,
-`BATCH_ACT_KEYS` and `BATCH_BACK_KEY`, the reports' `DELETE_REPORT_KEY`, `COPY_REPORT_KEY` and
+`BATCH_ACT_KEYS` and `BATCH_BACK_KEY`, the reports' `OPEN_REPORTS_KEY`, `DELETE_REPORT_KEY`, `COPY_REPORT_KEY` and
 `BACK_TO_REPORTS_KEY`, `CYCLE_CONVERSATIONS_KEY` and the prompt's `SEND_KEY`, each controller's
 tests pinning its constants among its bindings. A button's title ends with its key through
-`wordKeyedTitle`, and a badge draws it with `Kbd`, both in `web/src/ui/Kbd.tsx`.
+`wordKeyedTitle`, and a badge draws it with `Kbd`, both in `web/src/ui/Kbd.tsx`;
+`web/src/ui/badges.test.ts` fails on a raw `<kbd>` in any other component under `web/src/ui/`.

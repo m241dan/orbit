@@ -1,9 +1,11 @@
+import { OPEN_REPORTS_KEY } from "../control/report-keys";
 import { DISCONNECT, type LinkPill } from "../state/link";
 import { NAV_LABEL, type NavLists } from "../view/nav";
 import { REPORTS_TITLE } from "../view/reports";
-import { labelThemeChoice, type ThemeChoice } from "../view/theme";
+import { labelThemeChoice, THEME_LABEL, type ThemeChoice } from "../view/theme";
 import { Brand, NAV_ID } from "./Frame";
 import { Icon } from "./Icon";
+import { Kbd } from "./Kbd";
 import { type NavListActions, NavListing } from "./NavLists";
 
 /** What the nav's items do: open the reports, cycle the theme, and disconnect. */
@@ -49,17 +51,17 @@ export function Nav({
           type="button"
           className="nav-item"
           aria-label={REPORTS_TITLE}
-          title="ctrl+k"
+          title={OPEN_REPORTS_KEY}
           disabled={!reportsEnabled}
           onClick={actions.onReports}
         >
           <Icon name="DOCUMENT" />
           <span className="label">{REPORTS_TITLE}</span>
-          <kbd>ctrl+k</kbd>
+          <Kbd name={OPEN_REPORTS_KEY} />
         </button>
         <button type="button" className="nav-item" onClick={actions.onTheme}>
           <Icon name="MOON" />
-          <span className="label">Theme</span>
+          <span className="label">{THEME_LABEL}</span>
           <span className="meta">{labelThemeChoice(theme)}</span>
         </button>
         <button type="button" className="nav-item" onClick={actions.onDisconnect}>

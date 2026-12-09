@@ -8,6 +8,7 @@ import {
   BACK_TO_REPORTS_KEY,
   COPY_REPORT_KEY,
   DELETE_REPORT_KEY,
+  OPEN_REPORTS_KEY,
   ReportsControl,
 } from "./report-keys";
 
@@ -83,6 +84,14 @@ test("answering yes with no confirmation asked deletes nothing", () => {
   const { reports, sent } = control();
   reports.answer(EMPTY, true);
   expect(sent).toEqual([]);
+});
+
+test("the key the nav's Reports button names is the one opening the reports", () => {
+  const { reports } = control();
+
+  expect(reports.keys(VIEWING).map(({ key, description }) => [key, description])).toEqual([
+    [OPEN_REPORTS_KEY, "Reports"],
+  ]);
 });
 
 test("the keys the reports' Delete, Copy and Back buttons name are the ones the reports bind", () => {

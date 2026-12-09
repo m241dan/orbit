@@ -9,6 +9,9 @@ export type Theme = "light" | "dark";
 /** The key the theme choice is kept under in the browser's storage. */
 export const THEME_KEY = "orbit.theme";
 
+/** The label of the nav's button cycling the theme choice. */
+export const THEME_LABEL = "Theme";
+
 /** The theme choice `stored`, read from storage: `light` or `dark`, anything else `system`. */
 export function readThemeChoice(stored: string | null): ThemeChoice {
   return stored === "light" || stored === "dark" ? stored : "system";

@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The nav's Reports button reads its `ctrl+k` from `OPEN_REPORTS_KEY` in `web/src/control/report-keys.ts`, which binds it, and draws its badge with `Kbd`, as the approval modal's choice keys now do, keeping the buttons' accessible names; the Theme button's label is `THEME_LABEL` in `web/src/view/theme.ts`, and `web/src/ui/badges.test.ts` fails on a raw `<kbd>` outside `Kbd.tsx` ([How keys are bound](web/keys.md), plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - [The screen captures](development/web-frontend.md#screen-captures)' batch `bug-sweep` has 2 filler repositories running and 53 queued, where it had 3 and 52, so the batch page, counting `cloning` as running and `queued` as waiting, shows the mockup's 4 running and 55 waiting where it showed 5 and 54; the batch capture checks its count cards against `batch.html`'s, and `06-batch-light.png` is re-captured (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - The composer's `Press ? for shortcuts` hint of [the shortcut sheet](web/keys.md#the-shortcut-sheet) is a note named `Press ? for shortcuts` for assistive technology (`wordShortcutsHint` in `web/src/view/shortcuts.ts`), as its `?` badge is hidden from it and screen readers read `Press for shortcuts`; it looks as before (plan [Web redesign](plans/00064-feature-web-redesign.md)).
