@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- A web test pins the sidebar's tab counts and [pipeline row](web/task-list.md#the-pipeline-row) to tasks added (`tasks_changed`) and moved (`task_changed`) after the Snapshot, and shows an unrelated event leaves them as they were; what the sidebar shows is unchanged.
+
 - The Reviews tab groups its rows by their task's `origin` until the review data arrives, a card per group inside the task list's card with its status icon, its origin in words and its state, `2 of 6 running`, `failed`, `done` or `waiting` (`listReviewGroups` and `wordReviewGroup` in `web/src/view/reviews.ts`), the group with the newest task first; the keys move through the rows across the groups in the order drawn (see [Review groups](web/task-list.md#review-groups); plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 17 and 55).
 
 - The [merge holds card](web/panels.md#merge-holds)'s `Holds` and `Waiting to merge` words are view constants, `HOLDS_LABEL` and `WAITING_TO_MERGE_TITLE` in `web/src/view/panels.ts`, beside `MERGE_HOLDS_TITLE`; what the card shows is unchanged.

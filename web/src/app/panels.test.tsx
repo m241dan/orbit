@@ -326,6 +326,35 @@ test("the holds card shows only on Checks, and the tabs count their tasks on eve
   expect(listTabs()).toEqual(counts);
 });
 
+test("the tabs and pipeline row follow tasks changed after the Snapshot, and no other event", () => {
+  const wiring = { id: "1", status: "running", task: { prompt: "Wire it" } };
+  const { socket } = viewing({ tasks: [wiring] });
+  expect(listTabs()).toEqual(["Work 1", "Reviews 0", "Checks"]);
+  expect(listStages()).toContain("1 Coding *");
+
+  receive(socket, {
+    type: "tasks_changed",
+    tasks: [
+      wiring,
+      { id: "2", status: "running", queued_as: "review", task: { prompt: "Review it" } },
+      { id: "3", status: "running", task: { prompt: "Add login" } },
+    ],
+  });
+  receive(socket, {
+    type: "task_changed",
+    task: { ...wiring, status: "verifying" },
+  });
+  const tabs = listTabs();
+  const stages = listStages();
+  expect(tabs).toEqual(["Work 2", "Reviews 1", "Checks"]);
+  expect(stages).toContain("1 Coding *");
+  expect(stages).toContain("1 Verifying *");
+
+  receive(socket, { type: "review_status", paused: false, open_batches: 2 });
+  expect(listTabs()).toEqual(tabs);
+  expect(listStages()).toEqual(stages);
+});
+
 test("a hold for a blocking finding shows the finding under it", () => {
   const { socket } = viewing();
   const finding = {
