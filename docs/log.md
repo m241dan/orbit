@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web conversation benchmark times the real live-event path: `reduce` receiving a tool call's end inside its expanded group, on an app whose conversation is at its cap of 3,000 entries with headers of 300 tasks, so `followEvent` runs `keepEndedGroupsShown`, `followAnswering` and `followAgents` beside `applyToConversation` and `markOutput`; and the conversation window's per-event derivations, `filterTabEntries`, `nameHeadingsById` (moved from `web/src/ui/Conversation.tsx` to `web/src/view/timeline.ts`), `groupToolCalls` and `findHeadedTask`. The existing cases keep their names, now documented as the conversation alone ([Web frontend](development/web-frontend.md#benchmarks)).
+
 - The web app's pipeline row names a stage's accent with literal unions instead of bools: `web/src/view/taskTabs.ts`'s stage table gives each stage a `kind` of `current` or `settled`, and `StageCount` carries a `tone` of `active` or `idle`, from which `PipelinePanel` picks the `active` class; the same stages light up as before ([Task list](web/task-list.md#the-pipeline-row)).
 
 - The web app's reports page is named as a page, its file renamed `web/src/ui/ReportsPage.tsx` beside `BatchView.tsx`, and `ReportsList` and `ReportView` are documented as the page's list and report panes; behaviour is unchanged ([Reports](web/reports.md)).

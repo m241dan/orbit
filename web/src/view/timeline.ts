@@ -92,6 +92,14 @@ export function nameHeadings(entries: readonly Voiced[]): (string | null)[] {
   });
 }
 
+/** The heading over each of `entries` that has one, by the entry's id, as `nameHeadings` says. */
+export function nameHeadingsById(
+  entries: readonly (Voiced & { readonly id: number })[],
+): ReadonlyMap<number, string | null> {
+  const headings = nameHeadings(entries);
+  return new Map(entries.map((entry, index) => [entry.id, headings[index] ?? null]));
+}
+
 /**
  * A request to orbit as its line words it: who `asker` is, its `words`, `<asker> asked orbit`,
  * the `tool` it asks, and how orbit's `reply` stands.

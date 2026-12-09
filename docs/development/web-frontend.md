@@ -405,9 +405,14 @@ absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 ## Benchmarks
 
 `web/bench/` holds Vitest's benchmarks of the app's hot paths, as `*.bench.ts`.
-`conversation.bench.ts` times the work `followEvent` in `src/state/app.ts` does on every live event
-of the session viewed, `applyToConversation` and then `markOutput`, on a conversation filled with
-5,000 entries and so held at its cap of 3,000, for a tool call starting and then finishing, a turn
+`conversation.bench.ts` times the real path of a live event of the session viewed: `reduce` in
+`src/state/app.ts` receiving it, so `followEvent` runs `applyToConversation`, `markOutput`,
+`keepEndedGroupsShown`, `followAnswering` and `followAgents`, on an app whose conversation is at its
+cap of 3,000 entries with headers of 300 tasks, for a tool call finishing inside its expanded group
+of 4; and what `ConversationWindow` in `src/ui/Conversation.tsx` derives again from those entries
+on every event, without rendering: `filterTabEntries`, `nameHeadingsById`, `groupToolCalls` and
+`findHeadedTask` for each entry standing alone. It then times the conversation alone,
+`applyToConversation` and then `markOutput`, on a conversation filled with 5,000 entries and so held at its cap of 3,000, for a tool call starting and then finishing, a turn
 ending with 5 calls open, and a new text entry; and building the conversation, from a Snapshot's
 transcript of 3,000 events and of 15,000, and with a page of 500 earlier events at the cap, so
 building's cost, linear in the events, shows. `taskRows.bench.ts` times `buildTaskRows` in

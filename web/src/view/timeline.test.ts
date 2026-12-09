@@ -7,6 +7,7 @@ import {
   findHeadingRole,
   findLook,
   nameHeadings,
+  nameHeadingsById,
   readNotice,
   readRequestLine,
   readRule,
@@ -73,6 +74,20 @@ test("a message after your prompt or a note of nobody's is headed again", () => 
       said(null, "agent-1"),
     ]),
   ).toEqual(["Planner", null, "Planner", null, "Planner"]);
+});
+
+test("the headings by id key each entry's heading by its id, none where it has none", () => {
+  const entries = [
+    { ...said("agent-3"), id: 4 },
+    { ...said("agent-3"), id: 7 },
+    { ...said("agent-4"), id: 9 },
+  ];
+
+  expect([...nameHeadingsById(entries)]).toEqual([
+    [4, "agent-3"],
+    [7, null],
+    [9, "agent-4"],
+  ]);
 });
 
 test("a heading's role is its agent's, the speaker's while unknown, the planner's for no agent", () => {

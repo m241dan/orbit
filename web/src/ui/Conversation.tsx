@@ -11,7 +11,7 @@ import {
 } from "../view/browsing";
 import { isAtBottom, isAtTop, revealedTop } from "../view/following";
 import { filterTabEntries, findShownTab, type Tab, type Thinking } from "../view/tabs";
-import { findHeadedTask, findHeadingRole, nameHeadings } from "../view/timeline";
+import { findHeadedTask, findHeadingRole, nameHeadingsById } from "../view/timeline";
 import { groupToolCalls } from "../view/toolGroups";
 import { type Working, workingLineCount } from "../view/working";
 import { conversationTitle } from "../view/workspaces";
@@ -241,12 +241,6 @@ function Timeline({
       {decision === null ? null : <DecisionCard decision={decision} />}
     </ol>
   );
-}
-
-/** The heading over each of `entries` that has one, by the entry's id, as `nameHeadings` says. */
-function nameHeadingsById(entries: readonly Entry[]): ReadonlyMap<number, string | null> {
-  const headings = nameHeadings(entries);
-  return new Map(entries.map((entry, index) => [entry.id, headings[index] ?? null]));
 }
 
 /**
