@@ -251,3 +251,69 @@ test("the checks chip sits under Checks and the lens letters under Lenses", () =
   expect(chip.getAttribute("x")).toBe(findStationX(container, "checks"));
   expect(letters.getAttribute("x")).toBe(findStationX(container, "lenses"));
 });
+
+/** The `x` and `y` of the note reading `text` on the line of `id`. */
+function findNoteAt(container: HTMLElement, id: string, text: string): string {
+  const note = [...findLine(container, id).querySelectorAll(".metro-note")].find(
+    (each) => each.textContent === text,
+  ) as Element;
+  return `${note.getAttribute("x")},${note.getAttribute("y")}`;
+}
+
+test("a line failed at Lenses draws its reason apart from the lens letters", () => {
+  const container = draw(
+    map([
+      { id: "1", status: "completed", task: { prompt: "Landed" } },
+      {
+        id: "2",
+        status: "error",
+        reason: "agent crashed",
+        queued_as: "review",
+        reviewed: ["1"],
+        task: { prompt: "Review", role: "bugs-reviewer" },
+      },
+    ]),
+  );
+
+  expect(findNoteAt(container, "1", "agent crashed")).not.toBe(findNoteAt(container, "1", "B"));
+});
+
+test("a line failed at Merge pass with findings draws its reason apart from the merge note", () => {
+  const container = draw(
+    map([
+      { id: "1", status: "completed", task: { prompt: "Landed" } },
+      {
+        id: "2",
+        status: "completed",
+        queued_as: "review",
+        reviewed: ["1"],
+        task: { prompt: "Review", role: "fit-reviewer" },
+        findings: [{ id: "F1", lens: "fit", title: "Wrong layer" }],
+      },
+      {
+        id: "3",
+        status: "error",
+        reason: "rebase failed",
+        origin: "merge-pass",
+        queued_as: "review",
+        reviewed: ["1"],
+        task: { prompt: "Merge", role: "merger" },
+      },
+    ]),
+  );
+
+  expect(findNoteAt(container, "1", "rebase failed")).not.toBe(
+    findNoteAt(container, "1", "1 finding → 0 fixes"),
+  );
+});
+
+test("a line failed at Code draws its reason under Code, beside the other notes", () => {
+  const container = draw(
+    map([{ id: "1", status: "error", reason: "agent crashed", task: { prompt: "Broke" } }]),
+  );
+  const [x, y] = findNoteAt(container, "1", "agent crashed").split(",");
+  const node = findLine(container, "1").querySelector(".metro-reached circle") as Element;
+
+  expect(x).toBe(findStationX(container, "code"));
+  expect(Number(y)).toBe(Number(node.getAttribute("cy")) + 26);
+});

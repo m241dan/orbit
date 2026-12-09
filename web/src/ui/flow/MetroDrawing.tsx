@@ -23,6 +23,10 @@ const MAX_ROW_GAP = 84;
 const CHAR_WIDTH = 7;
 const LABEL_COLUMNS = 3;
 
+/** How far under a row's node its notes sit, and how far apart their tiers are. */
+const NOTE_DROP = 26;
+const TIER_GAP = 14;
+
 /** How the abstract units of a map land on the drawing: each column's `x`, each row's `y`. */
 interface Scale {
   readonly x: (column: number) => number;
@@ -269,21 +273,28 @@ function Reached({
 }
 
 /**
- * The notes under `line`'s stations: why it failed, under the station it failed at; the lens
- * letters under Lenses; the findings and fixes under Merge pass; and its branch's label.
+ * The notes under `line`'s stations: why it failed, under the station it failed at, a tier lower
+ * when another note shares its column; the lens letters under Lenses; the findings and fixes
+ * under Merge pass; and its branch's label.
  */
 function Notes({ line, scale }: { readonly line: MetroLine; readonly scale: Scale }) {
-  const y = scale.y(line.row) + 26;
+  const y = scale.y(line.row) + NOTE_DROP;
   const notes = [
-    { key: "reason", note: line.reason ? { text: line.reason, column: line.column } : null },
-    { key: "lenses", note: line.lenses },
-    { key: "merge", note: line.mergeNote },
+    { key: "reason", note: line.reason, y: line.reason?.tier === "below" ? y + TIER_GAP : y },
+    { key: "lenses", note: line.lenses, y },
+    { key: "merge", note: line.mergeNote, y },
   ];
   return (
     <>
-      {notes.map(({ key, note }) =>
+      {notes.map(({ key, note, y: at }) =>
         note?.text ? (
-          <text key={key} className="metro-note" x={scale.x(note.column)} y={y} textAnchor="middle">
+          <text
+            key={key}
+            className="metro-note"
+            x={scale.x(note.column)}
+            y={at}
+            textAnchor="middle"
+          >
             {note.text}
           </text>
         ) : null,

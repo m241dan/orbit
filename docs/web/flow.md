@@ -109,7 +109,9 @@ builds it for `j`/`k`.
 
   A line is solid up to its station and dotted beyond. A reviewed line carries its strip's lens
   letters under Lenses, `F B T L S P`, and under Merge pass `2 findings → 2 fixes` when its review
-  reported findings.
+  reported findings. A failure's reason sits beside those notes, or on a tier of its own below
+  them when one shares its column (`tier`, `below` for a failure at Lenses, or at Merge pass with
+  findings), so no two notes share a place.
 - **Branches**: a fix filed from a reviewed task's finding (`findIndexedFiledFrom`) branches,
   dashed, from that task's Merge pass, labelled with its findings, `fix F1`; any other fix
   (`fixes` set) branches from its fixed task's Checks, labelled `fix of checks`. A fix whose

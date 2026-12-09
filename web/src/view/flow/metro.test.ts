@@ -65,7 +65,7 @@ function findColumn(station: MetroStation): number {
 /** Where the line of `id` among `tasks` stands: its station, how it got there, its reason. */
 function findPlace(tasks: readonly TaskState[], id: string, context = NOTHING_HELD) {
   const { station, reach, reason, column } = findLine(tasks, id, context);
-  return { station, reach, reason, column };
+  return { station, reach, reason: reason?.text ?? null, column };
 }
 
 test.each<[string, TaskState[], FlowContext, object]>([
@@ -247,6 +247,32 @@ test.each<[string, TaskState[], FlowContext, object]>([
   ],
 ])("%s", (_name, tasks, context, expected) => {
   expect(findPlace(tasks, "1", context)).toEqual(expected);
+});
+
+test.each<[string, TaskState[], string | null]>([
+  ["a failure at Code sits beside the notes", [task("1", "error", { reason: "x" })], "beside"],
+  [
+    "a failure at Lenses sits below the lens letters",
+    [task("1", "completed"), review("2", "1", "bugs-reviewer", "error")],
+    "below",
+  ],
+  [
+    "a failure at Merge pass with findings sits below the merge note",
+    buildLensFailedWithFindings(review("4", "1", "merger", "error", { origin: "merge-pass" })),
+    "below",
+  ],
+  [
+    "a failure at Merge pass without findings sits beside the notes",
+    [
+      task("1", "completed"),
+      review("2", "1", "bugs-reviewer", "completed"),
+      review("3", "1", "merger", "error", { origin: "merge-pass" }),
+    ],
+    "beside",
+  ],
+  ["a line that didn't fail has no reason", [task("1", "running")], null],
+])("%s", (_name, tasks, tier) => {
+  expect(findLine(tasks, "1").reason?.tier ?? null).toBe(tier);
 });
 
 test("a line carries its id, its title's first line and a stable hue", () => {

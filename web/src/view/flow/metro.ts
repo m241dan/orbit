@@ -66,6 +66,17 @@ export interface MetroNote {
 }
 
 /**
+ * Which line of notes under a row a note sits on: `beside` the lens letters and the merge note,
+ * or `below` them, where a failure's reason goes when another note shares its column.
+ */
+export type MetroTier = "beside" | "below";
+
+/** Why a line failed: its `text`, under the station's `column` it failed at, on its `tier`. */
+export interface MetroReason extends MetroNote {
+  readonly tier: MetroTier;
+}
+
+/**
  * A task's line: its task's `id` and `title`, its `row`, its role `hue` from 1 to 6, the station
  * it reached, that station's `column`, how it reached it, the `reason` it failed, if it did, the
  * lens letters under Lenses, `F B T L S P`, and the note under Merge pass, `2 findings → 2 fixes`,
@@ -77,7 +88,7 @@ export interface MetroLine extends MetroPlace {
   readonly row: number;
   readonly hue: number;
   readonly column: number;
-  readonly reason: string | null;
+  readonly reason: MetroReason | null;
   readonly lenses: MetroNote | null;
   readonly mergeNote: MetroNote | null;
   readonly branch: MetroBranch | null;
@@ -293,6 +304,24 @@ function findBranch(
   return task.fixes ? buildBranch(task.fixes, "checks", FIX_OF_CHECKS, rows) : null;
 }
 
+/**
+ * Why `task`'s line at `place` failed, under its station, on its own tier below the `notes` when
+ * one of them shares its column, beside them otherwise; none for a line that didn't fail.
+ */
+function placeReason(
+  task: TaskState,
+  place: MetroPlace,
+  index: ReviewIndex,
+  notes: readonly (MetroNote | null)[],
+): MetroReason | null {
+  if (place.reach !== "failed") {
+    return null;
+  }
+  const column = COLUMNS[place.station];
+  const shared = notes.some((note) => note?.column === column);
+  return { text: findReason(task, place, index), column, tier: shared ? "below" : "beside" };
+}
+
 /** The line of `task` at `row`, as the session's review `index` and the work `waiting` have it. */
 function buildLine(
   task: TaskState,
@@ -303,6 +332,8 @@ function buildLine(
 ): MetroLine {
   const strip = buildIndexedStrip(task.id, index);
   const place = placeTask(task, strip, waiting);
+  const lenses = wordLenses(strip);
+  const mergeNote = wordMergeNote(strip);
   return {
     ...place,
     id: task.id,
@@ -310,9 +341,9 @@ function buildLine(
     row,
     hue: pickRoleHue(task.id),
     column: COLUMNS[place.station],
-    reason: place.reach === "failed" ? findReason(task, place, index) : null,
-    lenses: wordLenses(strip),
-    mergeNote: wordMergeNote(strip),
+    reason: placeReason(task, place, index, [lenses, mergeNote]),
+    lenses,
+    mergeNote,
     branch: findBranch(task, index, rows),
   };
 }
