@@ -362,6 +362,21 @@ test("on Reviews the keys move through the drawn groups' rows, group by group", 
   expect(walked).toEqual(drawn);
 });
 
+test("on Reviews the list follows the topmost active task in the drawn groups' order", () => {
+  const reviews = after(
+    viewing([
+      task("1", "running", "reviewer", { queued_as: "review", origin: "merge-pass" }),
+      task("2", "pending", "reviewer", { queued_as: "review", origin: "fit-review" }),
+      task("3", "running", "reviewer", { queued_as: "review" }),
+    ]),
+    REVIEWS,
+  );
+
+  expect(listTaskRows(reviews).map((row) => row.id)).toEqual(["3", "2", "1"]);
+  expect(findFollowedTask(reviews)).toBe("3");
+  expect(buildShownTaskList(reviews).follows).toBe("3");
+});
+
 test("Work draws its rows ungrouped, and Checks draws none", () => {
   const checks = after(viewing(TABBED), { kind: "panelViewShown", view: "checks" });
 
