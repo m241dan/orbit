@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's tests pin that an agent's call or spend, with Orbital's Landed card open, works out neither Flow's drawing nor the card again, while an agent starting on another task works out both, so memoising on the agents' rows directly in the sidebar or Flow no longer passes ([Flow](web/flow.md#orbital)).
+
 - The web Flow view's Orbital test of two fixes folded into the landed spoke fails on any React warning, such as a duplicate key, so keying arcs by their ends instead of their fix's task id no longer passes ([Flow](web/flow.md#orbital)).
 
 - The web Flow view's Metro tests pin a fix filed from several findings, labelled `fix F1, F2`, and that a filed finding's Merge pass branch wins over a `fixes` Checks branch ([Flow](web/flow.md#metro)).

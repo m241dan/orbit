@@ -78,6 +78,17 @@ function viewing(tasks: readonly TaskState[] = TASKS): Fakes {
   return fakes;
 }
 
+/** A turn of agent `agentId` finishing, adding to what it has spent and nothing else. */
+function spend(agentId: string): object {
+  return {
+    type: "turn_finished",
+    turn_id: "t1",
+    reason: "completed",
+    agent_id: agentId,
+    usage: { cost_usd: 0.25 },
+  };
+}
+
 /** Press `key` on the page, as the TUI names it, `alt` held if `alt`. */
 function press(key: string, alt = false): void {
   fireEvent.keyDown(document.body, { key, code: `Key${key.toUpperCase()}`, altKey: alt });
@@ -243,7 +254,7 @@ test("back in the conversation, task 8's header entry is marked", () => {
   expect(marked?.textContent).toContain("8");
 });
 
-test("a transcript event or an agent's call leaves Flow's tasks be, while a task change redoes them", () => {
+test("a transcript event or an agent's call or spend leaves Flow's tasks be, while a task change redoes them", () => {
   const fakes = viewing();
   receive(fakes, { type: "agent_started", agent_id: "a8", role: "coder", task_id: "8" });
   press("v", true);
@@ -257,6 +268,7 @@ test("a transcript event or an agent's call leaves Flow's tasks be, while a task
     tool: "get_task",
     arguments: {},
   });
+  receive(fakes, spend("a8"));
 
   expect(filterFlowTasks).not.toHaveBeenCalled();
   receive(fakes, { type: "agent_started", agent_id: "a9", role: "coder", task_id: "9" });
@@ -506,13 +518,19 @@ test("clicking the landed spoke shows the Landed card, and selecting a spoke clo
   expect(findHighlighted()).toBe("12");
 });
 
-test("while the Landed card is open, an agent's call leaves its tasks be, while a task change redoes them", () => {
+/** Orbital past 15 tasks, its Landed card open, agent a12 working on task 12, no filter counted. */
+function openLandedCard(): Fakes {
   const fakes = viewing([...listTasks(10, "completed"), ...listTasks(8, "running", 11)]);
   receive(fakes, { type: "agent_started", agent_id: "a12", role: "coder", task_id: "12" });
   press("v", true);
   press("1");
   fireEvent.click(findSpoke("landed"));
   vi.mocked(filterFlowTasks).mockClear();
+  return fakes;
+}
+
+test("while the Landed card is open, an agent's call or spend leaves its tasks be, while a task change redoes them", () => {
+  const fakes = openLandedCard();
 
   receive(fakes, {
     type: "agent_request",
@@ -521,6 +539,7 @@ test("while the Landed card is open, an agent's call leaves its tasks be, while 
     tool: "get_task",
     arguments: {},
   });
+  receive(fakes, spend("a12"));
 
   expect(filterFlowTasks).not.toHaveBeenCalled();
   receive(fakes, {
@@ -528,4 +547,13 @@ test("while the Landed card is open, an agent's call leaves its tasks be, while 
     task: { ...listTasks(1, "running", 12)[0], status: "completed" },
   });
   expect(within(findLandedCard() as HTMLElement).getAllByRole("button")).toHaveLength(11);
+});
+
+test("while the Landed card is open, an agent starting on another task redoes Flow's and the card's tasks", () => {
+  const fakes = openLandedCard();
+
+  receive(fakes, { type: "agent_started", agent_id: "a13", role: "coder", task_id: "13" });
+
+  expect(filterFlowTasks).toHaveBeenCalledTimes(2);
+  expect(within(findLandedCard() as HTMLElement).getAllByRole("button")).toHaveLength(10);
 });
