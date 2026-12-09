@@ -48,11 +48,11 @@ export function ReportsPage({
 }
 
 /**
- * The dialog listing the workspace's `reports`, newest first, the row `highlighted`, if any, or
- * saying there are none, with its hint, a button deleting the row highlighted, with its key, and
- * one closing it, through `actions`. It takes the focus as it opens, so its keys, bound on the
- * page, work; focus follows the highlight while a row has it. A click on a row shows its report,
- * calling `onShow` with its index, and focus moving to one calls `onHighlight`.
+ * The page's list pane, listing the workspace's `reports`, newest first, the row `highlighted`, if
+ * any, or saying there are none, with its hint, a button deleting the row highlighted, with its
+ * key, and one closing it, through `actions`. It takes the focus as it opens, so its keys, bound on
+ * the page, work; focus follows the highlight while a row has it. A click on a row shows its
+ * report, calling `onShow` with its index, and focus moving to one calls `onHighlight`.
  */
 export function ReportsList({
   reports,
@@ -146,11 +146,12 @@ function ListHead({
 }
 
 /**
- * The dialog showing a report beside the list, titled `title`, its `markdown` rendered, saying
- * `note`, if any, with its hint and buttons copying it, with its key, and going back to the list,
- * as `onCopy` and `onBack` hear; what scrolls it goes to `onPane`, and `null` once it's gone. It
- * takes the focus as it opens, so its keys, bound on the page, work. It renders again only when
- * one of these changes, so the report isn't parsed afresh on every event the app hears.
+ * The page's report pane, showing a report beside the list, titled `title`, its `markdown`
+ * rendered, saying `note`, if any, with its hint and buttons copying it, with its key, and going
+ * back to the list, as `onCopy` and `onBack` hear; what scrolls it goes to `onPane`, and `null`
+ * once it's gone. It takes the focus as it opens, so its keys, bound on the page, work. It renders
+ * again only when one of these changes, so the report isn't parsed afresh on every event the app
+ * hears.
  */
 export const ReportView = memo(function ReportView({
   title,

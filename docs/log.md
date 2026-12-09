@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web app's reports page is named as a page, its file renamed `web/src/ui/ReportsPage.tsx` beside `BatchView.tsx`, and `ReportsList` and `ReportView` are documented as the page's list and report panes; behaviour is unchanged ([Reports](web/reports.md)).
+
 - The web app's components keep no words of their own: the accessible names, button labels and text left in `web/src/ui` (`Pipeline`, `Steps`, `Panel`, `Tabs`, `Working`, `Workspaces`, `Notifications`, `Triggers`, the task editor's and agents pane's buttons, a task row's menu and `Actions for task …`, `blocking`, the brand and the disconnected page) move into the screen's module in `web/src/view`, and a contract test in `tests/test_contracts.py` fails on a literal in an `aria-label`, `title` or `placeholder`, or JSX text, in a ui component; every text reads as before ([Web frontend](development/web-frontend.md#where-the-code-types-live)).
 
 - The web app's keyed titles have one owner: `wordKeyedTitle` moves from `web/src/ui/Kbd.tsx` to `web/src/view/keys.ts`, with a unit test beside it, and the confirmations of `web/src/view/confirm.ts`, `sessions.ts`, `reports.ts` and `batches.ts` end their messages with their keys through it; every title and message reads as before ([shell](web/shell.md#the-top-bar-and-the-panel-header)).

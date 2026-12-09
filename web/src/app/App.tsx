@@ -108,7 +108,7 @@ import type { NavListActions } from "../ui/NavLists";
 import { PanelHead } from "../ui/PanelHead";
 import { MergeHoldsPanel, PipelinePanel, UsagePanel, VerificationPanel } from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
-import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsModal";
+import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsPage";
 import { SessionPicker } from "../ui/SessionPicker";
 import { SettingsPicker } from "../ui/SettingsPicker";
 import { ShortcutSheet } from "../ui/ShortcutSheet";

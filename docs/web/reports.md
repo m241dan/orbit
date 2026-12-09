@@ -6,7 +6,7 @@ covers:
   - web/src/view/reports.ts
   - web/src/state/reports.ts
   - web/src/control/report-keys.ts
-  - web/src/ui/ReportsModal.tsx
+  - web/src/ui/ReportsPage.tsx
 ---
 
 # Reports in the web app
@@ -57,7 +57,7 @@ A refusal, such as `unknown` for a report another frontend deleted, shows in the
 the TUI shows it in its transcript. While the reports are open, only their keys are bound (see
 [The web app's keys](keys.md)). The list, the report shown beside it and the confirm are the app's
 state's `reports` (`web/src/state/reports.ts`), which `ReportsControl` in
-`web/src/control/report-keys.ts` drives. `web/src/ui/ReportsModal.tsx` lays out the page
+`web/src/control/report-keys.ts` drives. `web/src/ui/ReportsPage.tsx` lays out the page
 (`ReportsPage`), the list (`ReportsList`) and the report (`ReportView`), the page passed to the
 shell's `Frame` to fill the centre column, while the delete's confirm stays a modal over it
 (`Reports`, `ReportAsking` in `web/src/app/App.tsx`).

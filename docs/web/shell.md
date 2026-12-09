@@ -174,7 +174,7 @@ panel's cards and the shortcut sheet's columns, scoped where a class of theirs i
 `<main>` after the window, which `shell.css`'s `.page` places over it; `Shell` in `App.tsx`
 passes `Page`, the batch view (`Batch`, while `findShownBatch` finds one, `Workspaces` then
 leaving the workspace picker out) or the reports (`Reports`, laying out `ReportsPage` from
-`web/src/ui/ReportsModal.tsx`).
+`web/src/ui/ReportsPage.tsx`).
 The theme is kept through the `Preferences` port (`web/src/link/preferences.ts`, with
 `browserPreferences` over `localStorage`), and the system's theme and the window's width are
 read and watched through the `Media` port (`web/src/link/media.ts`, with `browserMedia` over
