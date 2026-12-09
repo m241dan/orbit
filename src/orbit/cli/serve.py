@@ -40,8 +40,8 @@ from orbit.agent import (
     running_server,
     tls_warnings,
 )
-from orbit.cli.backend import _Backend, _workspace
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.backend import Backend, resolve_workspace
+from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.options import (
     AddOption,
     CertOption,
@@ -62,8 +62,8 @@ from orbit.cli.options import (
     WorktreeOption,
 )
 from orbit.cli.runtimes import given_runtime
-from orbit.cli.served import Added, _serving
-from orbit.cli.telemetry import _agent_collector, _telemetry
+from orbit.cli.served import Added, serve_workspaces
+from orbit.cli.telemetry import find_agent_collector, run_telemetry
 from orbit.profiling import profiled
 from orbit.protocol import looks_like_url
 from orbit.telemetry import TelemetryRun
@@ -117,13 +117,13 @@ def serve(
         token_file = TokenFile(user_config)
         token = _frontend_token(token_file, settings)
         runtime = given_runtime(runtime)
-        flags = _Backend(model, tools, web, worktree, review, usage, False, None, runtime)
+        flags = Backend(model, tools, web, worktree, review, usage, False, None, runtime)
         clone_dir = _clone_dir(settings, state)
         run = TelemetryRun("orbit-serve", user_config, state, os.environ)
-        collector = _agent_collector(run)
+        collector = find_agent_collector(run)
         with (
-            _telemetry(run) as telemetry,
-            _serving(
+            run_telemetry(run) as telemetry,
+            serve_workspaces(
                 replace(flags, telemetry=telemetry, gauges=telemetry.gauges, collector=collector),
                 added,
                 state,
@@ -169,7 +169,7 @@ def _added(text: str) -> Added:
 
     Exits with status 2 if it's a path that doesn't exist or isn't a directory.
     """
-    return text if looks_like_url(text) else _workspace(Path(text))
+    return text if looks_like_url(text) else resolve_workspace(Path(text))
 
 
 def _browsing(settings: ServerSettings) -> Browsing:
@@ -192,7 +192,7 @@ def _sole_serve(state: Path) -> Iterator[None]:
     Exits with status 2 if another is running on it, or the lock can't be taken.
     """
     lock = ServeLock(state)
-    with _exit_on(OSError, message=lambda exc: f"Can't take the serve lock {lock.path}: {exc}"):
+    with exit_on(OSError, message=lambda exc: f"Can't take the serve lock {lock.path}: {exc}"):
         taken = lock.take()
     try:
         _refuse_second(state, taken)
@@ -262,7 +262,7 @@ def _serve_until_stopped(parts: _ServeParts, profile: Path | None, user_config: 
             f" or with port in [server] in {config_file}."
         )
 
-    with _exit_on(ListenFailed, message=unable):
+    with exit_on(ListenFailed, message=unable):
         asyncio.run(_served(parts, profile))
 
 
@@ -278,9 +278,9 @@ def _server_settings(config_dir: Path, given: Mapping[str, object]) -> ServerSet
 
     Exits with status 2 if the file or a flag is invalid, or the server can't serve as they say.
     """
-    read = _configured(lambda: read_server(config_dir))
-    settings = _configured(lambda: read.with_flags(given))
-    with _exit_on(TlsError):
+    read = read_configured(lambda: read_server(config_dir))
+    settings = read_configured(lambda: read.with_flags(given))
+    with exit_on(TlsError):
         for warning in tls_warnings(settings):
             typer.echo(f"Warning: {warning}", err=True)
     return settings
@@ -322,7 +322,7 @@ def _token(token_file: TokenFile) -> str:
 
     Exits with status 2 if it can't be used.
     """
-    with _exit_on(TokenError):
+    with exit_on(TokenError):
         return token_file.token()
 
 
@@ -391,7 +391,7 @@ async def _served(parts: _ServeParts, profile: Path | None) -> None:
         server = ControlPlaneServer(plane, parts.token, parts.settings, typer.echo)
         server.revoked = parts.revoked
         try:
-            with _exit_on(StoreFailed, message=lambda exc: f"{CANT_OPEN}{exc}"):
+            with exit_on(StoreFailed, message=lambda exc: f"{CANT_OPEN}{exc}"):
                 await plane.start()
             url = await server.start()
         except BaseException:
@@ -449,7 +449,7 @@ def _write_run_file(run_file: RunFile, url: str, local: LocalTls | None) -> None
 
     Exits with status 2 if it can't.
     """
-    with _exit_on(OSError, message=lambda exc: f"Can't write the run file {run_file.path}: {exc}"):
+    with exit_on(OSError, message=lambda exc: f"Can't write the run file {run_file.path}: {exc}"):
         run_file.write(url, os.getpid(), local)
 
 
@@ -458,9 +458,7 @@ def _announce(lock: WorkspaceLock, url: str) -> None:
 
     Exits with status 2 if it can't.
     """
-    with _exit_on(
-        OSError, message=lambda exc: f"Can't write the workspace lock {lock.path}: {exc}"
-    ):
+    with exit_on(OSError, message=lambda exc: f"Can't write the workspace lock {lock.path}: {exc}"):
         lock.announce(url)
 
 

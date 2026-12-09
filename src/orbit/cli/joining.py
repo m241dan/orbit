@@ -17,7 +17,7 @@ from orbit.agent import (
     read_server,
     running_server,
 )
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.errors import exit_on, read_configured
 from orbit.client import (
     CaUnreadable,
     ClientCertUnusable,
@@ -107,7 +107,7 @@ def _find_remote(config_dir: Path, name: str) -> RemoteSettings:
 
     Exits with status 2 if the config is invalid, or names no such remote.
     """
-    remotes = _configured(lambda: read_remotes(config_dir))
+    remotes = read_configured(lambda: read_remotes(config_dir))
     if name in remotes:
         return remotes[name]
     typer.echo(_unknown_remote(name, sorted(remotes), config_dir / USER_CONFIG_FILE), err=True)
@@ -296,7 +296,7 @@ def check_joining(url: str, joining: Joining) -> ssl.SSLContext | None:
     Exits with status 2 if ``url`` is a ws:// one beyond loopback, or the token, the CA or the
     client certificate can't be read.
     """
-    with _exit_on(TokenUnreadable, CaUnreadable, ClientCertUnusable, PlaintextRefused):
+    with exit_on(TokenUnreadable, CaUnreadable, ClientCertUnusable, PlaintextRefused):
         refuse_plaintext(url)
         if joining.token_file is not None:
             read_token(joining.token_file)  # The frontend reads it again for each connection.

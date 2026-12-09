@@ -24,22 +24,29 @@ from orbit.agent import (
     WorkspaceUnavailable,
     read_available_memory,
 )
-from orbit.cli.backend import _Backend, _maker, _open, _usage_source, _user_config, _UserConfig
-from orbit.cli.errors import _exit_on
+from orbit.cli.backend import (
+    Backend,
+    UserConfig,
+    build_maker,
+    build_usage_source,
+    load_user_config,
+    open_store,
+)
+from orbit.cli.errors import exit_on
 
 
 def _workspaces(
     stack: ExitStack,
-    flags: _Backend,
+    flags: Backend,
     store: SqliteStore,
-    user: _UserConfig,
+    user: UserConfig,
     clone_dir: Path,
 ) -> ServedWorkspaces:
     """The workspaces ``orbit serve`` serves from the ``store``, each configured over the
     ``user`` config, with its host made as ``flags`` ask, keeping its sessions as the ``user``
     config says, and its lock held until it's removed or ``stack`` closes, those added by URL
     cloned into ``clone_dir`` and, unless they're kept, removed when ``stack`` closes."""
-    make = _maker(flags, user, pick_session=False)
+    make = build_maker(flags, user, pick_session=False)
     configuring = Configuring(user.directory, flags.worktree, flags.runtime)
     source = ServedWorkspaces(store, make, Cloner(clone_dir), configuring=configuring)
     stack.callback(source.drop_clones)
@@ -63,8 +70,8 @@ class _Serving:
 
 
 @contextmanager
-def _serving(
-    flags: _Backend, added: Sequence[Added], state: Path, user_config: Path, clone_dir: Path
+def serve_workspaces(
+    flags: Backend, added: Sequence[Added], state: Path, user_config: Path, clone_dir: Path
 ) -> Iterator[_Serving]:
     """Run the block serving the ``added`` workspaces, those added by URL cloned first into
     ``clone_dir`` and marked managed, flagged as served in the store in ``state`` once every one
@@ -79,10 +86,10 @@ def _serving(
     flagged, git has no identity for its repository with the coder committing there, or its
     configuration is invalid, leaving each flagged as it was and removing the clones it made.
     """
-    user = _user_config(user_config)
-    usage_source = _usage_source(flags)
+    user = load_user_config(user_config)
+    usage_source = build_usage_source(flags)
     with ExitStack() as stack:
-        store = _open(state)
+        store = open_store(state)
         stack.callback(lambda: asyncio.run(store.close()))
         source = _workspaces(stack, flags, store, user, clone_dir)
         # Those added are served first, so restoring flags them and doesn't serve them twice.
@@ -118,7 +125,7 @@ def _added(
         root, managed = added, False
     else:
         root, managed = _cloned(source, added), True
-    with _exit_on(WorkspaceUnavailable):
+    with exit_on(WorkspaceUnavailable):
         return source.served(root, managed=managed)
 
 
@@ -128,7 +135,7 @@ def _cloned(source: ServedWorkspaces, url: str) -> Path:
     Exits with status 2, with git's message, if the clone fails.
     """
     typer.echo(f"Cloning {url}…")
-    with _exit_on(CloneFailed):
+    with exit_on(CloneFailed):
         root = Path(source.cloned(url))
     typer.echo(f"Cloned {url} into {root}.")
     return root
@@ -143,7 +150,7 @@ def _restore_earlier(
 
     Exits with status 2 if the store fails as the flags are read or set.
     """
-    with _exit_on(WorkspaceUnavailable):
+    with exit_on(WorkspaceUnavailable):
         restored = source.flag_and_restore()
     for warning in restored.warnings:
         typer.echo(f"Warning: {warning}", err=True)

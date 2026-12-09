@@ -67,9 +67,42 @@ line-length = 100
 target-version = "py314"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PLC2701"]
+# PLC2701 (import-private-name) is still a preview rule; explicit-preview-rules keeps every other
+# preview rule off, so preview turns on only the ones `select` names.
+preview = true
+explicit-preview-rules = true
 # The prompt marker in front of the user's prompts in the conversation.
 allowed-confusables = ["❯", "–"]
+
+[tool.ruff.lint.per-file-ignores]
+# OpenTelemetry's logs signal, its OTLP log exporters and their encoder exist only under
+# underscored modules (`_logs`, `_log_exporter`, `_log_encoder`); there is no public path yet.
+"src/orbit/telemetry/{exporters,file_exporter,otel}.py" = ["PLC2701"]
+"tests/{telemetry_helpers,test_telemetry_flush_wait,test_telemetry_startup}.py" = ["PLC2701"]
+"benchmarks/test_stamp_board.py" = ["PLC2701"]
+# Textual exports FooterKey only from `textual.widgets._footer`; the key footer subclasses and
+# styles it, and its tests mount it.
+"src/orbit/tui/footer.py" = ["PLC2701"]
+"tests/{test_key_footer,test_conversation_keys,test_trigger_keys}.py" = ["PLC2701"]
+# Tests that deliberately reach into one module's private helpers, kept private because no
+# other module uses them:
+# the counting log processors, beside OpenTelemetry's underscored logs modules.
+"tests/{test_telemetry_logs,test_telemetry_log_lines,test_telemetry_export_counts}.py" = ["PLC2701"]
+# serve's workspace lists and the added workspaces' parsing, driven without a server.
+"tests/{serving,test_serve_workspaces,test_serve_purging}.py" = ["PLC2701"]
+# status's report gathering and its unreachable answer, driven without a CLI run.
+"tests/test_cli_status.py" = ["PLC2701"]
+# the redaction cut's edge search, pinned at its margins.
+"tests/test_bounded_redaction.py" = ["PLC2701"]
+# the control plane's event sequencing and a relay conversation, built alone.
+"tests/{test_content_trace,test_control_plane}.py" = ["PLC2701"]
+# the base of every wire message, to list each module's messages.
+"tests/test_protocol_modules.py" = ["PLC2701"]
+# the review ledger's mutable batch, checked field for field against its snapshot.
+"tests/test_reviews.py" = ["PLC2701"]
+# the domain's own status sets, checked against the protocol's.
+"tests/test_task_statuses.py" = ["PLC2701"]
 
 [tool.mypy]
 strict = true

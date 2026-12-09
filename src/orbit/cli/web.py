@@ -10,7 +10,7 @@ import typer
 import orbit.web
 from orbit import __version__
 from orbit.agent import resolve_config_dir, resolve_state_dir
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.joining import (
     LOCAL_ERRORS,
     ClientFiles,
@@ -120,10 +120,10 @@ def _discover_or_exit(state: Path, given: ClientFiles, config_dir: Path) -> Disc
     """
     refused = messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY.format(path=given.token_path(config_dir))
     with (
-        _exit_on(TokenRejected, message=lambda _: refused),
-        _exit_on(HandshakeRefused, *LOCAL_ERRORS),
+        exit_on(TokenRejected, message=lambda _: refused),
+        exit_on(HandshakeRefused, *LOCAL_ERRORS),
     ):
-        found = _configured(lambda: discover_control_plane(state, given, config_dir))
+        found = read_configured(lambda: discover_control_plane(state, given, config_dir))
     if found is None:
         typer.echo(NO_SERVE, err=True)
         raise typer.Exit(2)
@@ -153,5 +153,5 @@ def _serve(config: WebConfig, opener: UpstreamOpener, listen: str) -> None:
     def describe_unlistenable(error: OSError) -> str:
         return f"Can't listen on {listen}: {error.strerror or error}"
 
-    with _exit_on(OSError, message=describe_unlistenable), contextlib.suppress(KeyboardInterrupt):
+    with exit_on(OSError, message=describe_unlistenable), contextlib.suppress(KeyboardInterrupt):
         asyncio.run(serve_web(config, opener, announce))

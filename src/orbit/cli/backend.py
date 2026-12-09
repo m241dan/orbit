@@ -64,7 +64,7 @@ from orbit.agent import (
     top_level,
     write_workspace_tree,
 )
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.runtimes import build_runtimes
 from orbit.protocol import PLANNER, PlannerDepth, Settings, WorkspaceLevel
 from orbit.telemetry import AgentCollector
@@ -77,7 +77,7 @@ _LOCAL_SCHEDULES = ScheduleClock(zone=LocalZone())
 """How the schedules tell the time: the machine's, in its local time zone."""
 
 
-def _workspace(path: Path) -> Path:
+def resolve_workspace(path: Path) -> Path:
     """The project directory at ``path``: its git work tree's top level, if it's in one.
 
     Exits with status 2 if ``path`` doesn't exist or isn't a directory.
@@ -93,7 +93,7 @@ def _workspace(path: Path) -> Path:
 
 
 @dataclass(frozen=True)
-class _Backend:
+class Backend:
     """What the backend flags ask for: the planner's ``model``, new tasks' workspace level
     (``tools``) and ``web`` access, each if given, and
     whether to run tasks in a ``worktree``, ``review`` landed work and show the
@@ -125,7 +125,7 @@ class _Backend:
 
 
 @dataclass(frozen=True)
-class _Directories:
+class Directories:
     """Where a backend works: the workspace at ``root``, with the store in ``state`` and the
     user config in ``user_config``."""
 
@@ -135,7 +135,7 @@ class _Directories:
 
 
 @dataclass(frozen=True)
-class _UserConfig:
+class UserConfig:
     """The user config in ``directory``, with the ``storage`` settings it set at startup; the
     role fields it sets are read again as each workspace is configured."""
 
@@ -157,16 +157,16 @@ class _InProcess:
 
 
 class _MakeBackend(Protocol):
-    """What sets up the backend a chat asks for, as :func:`_backend` does."""
+    """What sets up the backend a chat asks for, as :func:`open_backend` does."""
 
     def __call__(
-        self, flags: _Backend, directories: _Directories, *, pick_session: bool
+        self, flags: Backend, directories: Directories, *, pick_session: bool
     ) -> _InProcess: ...
 
 
 @contextmanager
-def _in_process(
-    flags: _Backend, directories: _Directories, *, pick_session: bool, make: _MakeBackend
+def run_in_process(
+    flags: Backend, directories: Directories, *, pick_session: bool, make: _MakeBackend
 ) -> Iterator[_InProcess]:
     """Run the block with the backend ``flags`` ask for, set up by ``make`` in ``directories``,
     holding the workspace lock if no other orbit does, and listing the saved sessions to pick
@@ -187,17 +187,17 @@ def _in_process(
             backend.lock.close()
 
 
-def _backend(flags: _Backend, directories: _Directories, *, pick_session: bool) -> _InProcess:
+def open_backend(flags: Backend, directories: Directories, *, pick_session: bool) -> _InProcess:
     """The backend ``flags`` ask for over the workspace in ``directories``, opened as
     :func:`open_workspace` opens it, without checking git's identity, as only ``orbit serve``
     does, nor flagging it served, listing the saved sessions to pick from if ``pick_session``.
 
     Exits with status 2 if a configuration is invalid or the workspace can't be opened.
     """
-    user = _user_config(directories.user_config)
-    usage_source = _usage_source(flags)
-    make = _maker(flags, user, pick_session=pick_session)
-    store = _open(directories.state)
+    user = load_user_config(directories.user_config)
+    usage_source = build_usage_source(flags)
+    make = build_maker(flags, user, pick_session=pick_session)
+    store = open_store(directories.state)
     configuring = Configuring(user.directory, worktree=False, runtime=flags.runtime)
     try:
         opened = _opened(store, directories.root, make, configuring)
@@ -227,19 +227,19 @@ def _opened(
     Exits with status 2 if it can't be opened, as when a runtime its roles run on isn't on
     PATH.
     """
-    with _exit_on(WorkspaceUnavailable):
+    with exit_on(WorkspaceUnavailable):
         opening = Opening(configuring, flag=False)
         return asyncio.run(open_workspace(store, root, make, opening))
 
 
-def _maker(flags: _Backend, user: _UserConfig, *, pick_session: bool) -> HostMaker:
+def build_maker(flags: Backend, user: UserConfig, *, pick_session: bool) -> HostMaker:
     """What gives, for a served workspace and its configuration, what builds its host as
     ``flags`` ask, with the ``user`` config and the planner's depths orbit ships, listing the
     saved sessions to pick from if ``pick_session``.
 
     Exits with status 2 if a depth's file can't be read.
     """
-    depths = _configured(read_planner_depths)
+    depths = read_configured(read_planner_depths)
 
     def make(
         workspace: ServedWorkspace, config: OrbitConfig
@@ -252,10 +252,10 @@ def _maker(flags: _Backend, user: _UserConfig, *, pick_session: bool) -> HostMak
 
 def _host_maker(
     # #lizard forgives(parameter_count): Entry wires a host from each of these, read apart.
-    backend: _Backend,
+    backend: Backend,
     root: Path,
     config: OrbitConfig,
-    user: _UserConfig,
+    user: UserConfig,
     depths: Mapping[PlannerDepth, str],
     *,
     pick_session: bool,
@@ -300,25 +300,25 @@ def _host_maker(
     return make
 
 
-def _usage_source(flags: _Backend) -> UsageApi | None:
+def build_usage_source(flags: Backend) -> UsageApi | None:
     """What fetches the usage limits, if ``flags`` ask to show them."""
     return UsageApi() if flags.usage else None
 
 
-def _user_config(config_dir: Path) -> _UserConfig:
+def load_user_config(config_dir: Path) -> UserConfig:
     """The user config in ``config_dir``, with the storage settings it sets.
 
     Exits with status 2 if the file is invalid.
     """
-    return _UserConfig(config_dir, _configured(lambda: read_storage(config_dir)))
+    return UserConfig(config_dir, read_configured(lambda: read_storage(config_dir)))
 
 
-def _open(state: Path) -> SqliteStore:
+def open_store(state: Path) -> SqliteStore:
     """The store in the ``state`` directory.
 
     Exits with status 2 if it can't be opened.
     """
-    with _exit_on(StoreError):
+    with exit_on(StoreError):
         return asyncio.run(SqliteStore.open(state))
 
 
@@ -338,7 +338,7 @@ def _settings(
     return Settings.model_validate(given), list(given)
 
 
-def _agents(config: OrbitConfig, root: Path, backend: _Backend, config_dir: Path) -> Agents:
+def _agents(config: OrbitConfig, root: Path, backend: Backend, config_dir: Path) -> Agents:
     """The agents that run tasks as ``config`` says in the workspace at ``root``, on the
     runtimes its enabled roles run on, given the models those runtimes take, the skills and the
     checks as it says, in the coder tree if ``backend`` asks for a worktree and the workspace is a

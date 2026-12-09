@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- `orbit.cli`'s shared helpers have public names: `exit_on`, `read_configured`, `Backend`, `Directories`, `UserConfig`, `open_backend`, `run_in_process`, `resolve_workspace`, `build_maker`, `open_store`, `build_usage_source`, `load_user_config`, `find_agent_collector`, `run_telemetry`, `refuse_console`, `load_telemetry_settings`, `serve_workspaces` and `find_running_orbit`, in place of the underscored names its modules imported from each other. Ruff's `PLC2701` (import-private-name) is on, with per-file ignores only for third-party underscored modules and tests that reach in deliberately. Behaviour is unchanged ([Developing orbit](development/setup.md)).
+
 - The web's clock formatting has one owner: a new `web/src/view/clock.ts` builds one formatter per time zone and format, reads a time's parts, turns a zone's wall clock to UTC and back (`findOffset`, `findUtc`), and holds the shared words `localTime`, `clockTime` and `wordDate`, replacing the formatter caches of `sessions.ts`, `limits.ts` and Flow's Trace; `keptHighlight` moved from `sessions.ts` to `web/src/view/keptHighlight.ts`. Every label reads as before ([The web app's code](development/web-frontend.md)).
 
 - The web's counted nouns have one helper: `countNoun(count, singular, plural)` and `wordNoun` in a new `web/src/view/wording.ts`, with `joinInWords` moved there from `confirm.ts`, take an optional plural, replacing `batches.ts`' private `countNoun`, Metro's `countFixes`, Trace's `countLenses`, approvals' `countTimes` and the hand-written plurals of review tasks, matches, repositories and blocking findings. Every string reads as before ([The web app's code](development/web-frontend.md)).

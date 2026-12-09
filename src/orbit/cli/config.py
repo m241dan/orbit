@@ -19,9 +19,9 @@ from orbit.agent import (
     skill_map,
     subtree,
 )
-from orbit.cli.backend import _workspace
+from orbit.cli.backend import resolve_workspace
 from orbit.cli.config_text import config_json, config_text, skill_map_json, skill_map_text
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.options import (
     ConfigDirOption,
     ConfigJsonOption,
@@ -30,7 +30,7 @@ from orbit.cli.options import (
     SkillsOption,
     WorkspaceOption,
 )
-from orbit.cli.telemetry import _load
+from orbit.cli.telemetry import load_telemetry_settings
 from orbit.telemetry import TelemetrySettings
 
 SKILLS_ALONE = "--skills shows the whole map; it takes no key or --full."
@@ -66,14 +66,14 @@ def show(
     """
     if skills:
         _refuse_with_skills(key, full)
-    root = _workspace(workspace)
+    root = resolve_workspace(workspace)
     user_config = resolve_config_dir(config_dir, os.environ)
     if skills:
         _show_skills(root, user_config, as_json)
         return
-    report = _configured(lambda: _report(root, user_config))
+    report = read_configured(lambda: _report(root, user_config))
     if key is not None:
-        with _exit_on(UnknownKey):
+        with exit_on(UnknownKey):
             report = subtree(report, key)
     if as_json:
         typer.echo(config_json(report, full=full))
@@ -95,7 +95,7 @@ def _show_skills(root: Path, config_dir: Path, as_json: bool) -> None:
 
     Exits with status 2 if the configuration is invalid.
     """
-    skills = _configured(lambda: skill_map(read_config(str(root), config_dir)))
+    skills = read_configured(lambda: skill_map(read_config(str(root), config_dir)))
     typer.echo(skill_map_json(skills) if as_json else skill_map_text(skills))
 
 
@@ -109,6 +109,6 @@ def _report(root: Path, config_dir: Path) -> ConfigReport:
     tables = {
         "storage": read_storage(config_dir),
         "server": read_server(config_dir),
-        "telemetry": read_user_config(config_dir, _load, TelemetrySettings()),
+        "telemetry": read_user_config(config_dir, load_telemetry_settings, TelemetrySettings()),
     }
     return config_report(sources, tables)

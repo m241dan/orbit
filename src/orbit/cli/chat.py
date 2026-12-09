@@ -11,8 +11,8 @@ from urllib.parse import urlsplit
 import typer
 
 from orbit.agent import resolve_config_dir, resolve_state_dir
-from orbit.cli.backend import _Backend, _backend, _Directories, _in_process, _workspace
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
+from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.joining import (
     LOCAL_ERRORS,
     ClientFiles,
@@ -49,7 +49,7 @@ from orbit.cli.options import (
     WorktreeOption,
 )
 from orbit.cli.runtimes import given_runtime
-from orbit.cli.telemetry import _agent_collector, _refuse_console, _telemetry
+from orbit.cli.telemetry import find_agent_collector, refuse_console, run_telemetry
 from orbit.client import HandshakeRefused, TokenRejected, messages
 from orbit.execution.threads import ThreadedSession
 from orbit.profiling import profiled
@@ -102,9 +102,9 @@ def chat(
     and failures go back to it to fix.
     """
     user_config = resolve_config_dir(config_dir, os.environ)
-    _refuse_console(user_config)
+    refuse_console(user_config)
     given = ClientFiles(token_file, ca, cert, key)
-    flags = _Backend(model, tools, web, worktree, review, usage, new, name, given_runtime(runtime))
+    flags = Backend(model, tools, web, worktree, review, usage, new, name, given_runtime(runtime))
     target = named_target(connect, remote, user_config, given)
     state = resolve_state_dir(state, os.environ)
     run = TelemetryRun("orbit-chat", user_config, state, os.environ)
@@ -116,7 +116,7 @@ def chat(
         repository = _repository_for(target.url, workspace)
         _join(replace(joining, repository=repository), target.url, where, run)
         return
-    root = _workspace(workspace)
+    root = resolve_workspace(workspace)
     found = None if local else _discovered(state, given, user_config)
     if found is not None:
         joining = joining_for(ctx, found.files, user_config, _opening(flags))
@@ -130,13 +130,13 @@ def chat(
     # The only place the backend and frontend meet, and where the backend's external
     # adapters are plugged into its ports.
     profile = profile.expanduser().resolve() if profile else None
-    directories = _Directories(root, state, user_config)
+    directories = Directories(root, state, user_config)
     picking = not flags.fresh
     # The TUI captures the warnings logged while it runs; those as telemetry stops go to stderr.
-    with _telemetry(run) as telemetry:
-        collector = _agent_collector(run)
+    with run_telemetry(run) as telemetry:
+        collector = find_agent_collector(run)
         flags = replace(flags, telemetry=telemetry, gauges=telemetry.gauges, collector=collector)
-        with _in_process(flags, directories, pick_session=picking, make=_backend) as backend:
+        with run_in_process(flags, directories, pick_session=picking, make=open_backend) as backend:
             session = ThreadedSession[CommandEnvelope, EventEnvelope](
                 backend.build, _thread_context(profile)
             )
@@ -153,10 +153,10 @@ def on_this_machine(url: str) -> bool:
 def _repository_for(url: str, workspace: Path) -> str | None:
     """The repository at ``workspace`` for the workspace picker of the control plane at ``url``
     to offer; ``None`` unless it runs on this machine, where the path names the same one."""
-    return str(_workspace(workspace)) if on_this_machine(url) else None
+    return str(resolve_workspace(workspace)) if on_this_machine(url) else None
 
 
-def _opening(flags: _Backend) -> NewSession | None:
+def _opening(flags: Backend) -> NewSession | None:
     """The new session the backend ``flags`` ask a joining chat to open, if any."""
     return NewSession(name=flags.name) if flags.fresh else None
 
@@ -199,7 +199,7 @@ def _join(joining: Joining, url: str, where: str, run: TelemetryRun) -> None:
     """
     _refuse_serve_flags(joining.ctx, where)
     # The frontend user's own: the control plane's collector may be out of its reach.
-    with _telemetry(run) as telemetry:
+    with run_telemetry(run) as telemetry:
         _launch(_connected_app(url, joining, telemetry), None)
 
 
@@ -212,11 +212,11 @@ def _discovered(state: Path, given: ClientFiles, config_dir: Path) -> Discovered
     """
     refused = messages.LOCAL_TOKEN_REFUSED.format(path=given.token_path(config_dir))
     with (
-        _exit_on(TokenRejected, message=lambda _: refused),
-        _exit_on(HandshakeRefused, message=_offering_local),
-        _exit_on(*LOCAL_ERRORS),
+        exit_on(TokenRejected, message=lambda _: refused),
+        exit_on(HandshakeRefused, message=_offering_local),
+        exit_on(*LOCAL_ERRORS),
     ):
-        return _configured(lambda: discover_control_plane(state, given, config_dir))
+        return read_configured(lambda: discover_control_plane(state, given, config_dir))
 
 
 def _offering_local(refusal: HandshakeRefused) -> str:

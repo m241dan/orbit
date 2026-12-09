@@ -12,7 +12,7 @@ import typer
 
 from orbit import __version__
 from orbit.agent import resolve_config_dir, resolve_state_dir
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.joining import (
     LOCAL_ERRORS,
     ClientFiles,
@@ -107,7 +107,7 @@ def status(
         refuse_state_dir(ctx, target.flag)
         found = Discovered(target.url, target.files)
     client = joined_client(found.url, joining_for(ctx, found.files, user_config, None))
-    with _exit_on(_Unreachable):
+    with exit_on(_Unreachable):
         report = asyncio.run(_reported(client, found.url, STATUS_WAIT.total_seconds()))
     typer.echo(status_json(report) if as_json else status_text(report))
 
@@ -122,10 +122,10 @@ def _running(state: Path, given: ClientFiles, config_dir: Path) -> Discovered:
     """
     refused = messages.TOKEN_REFUSED.format(path=given.token_path(config_dir))
     with (
-        _exit_on(TokenRejected, message=lambda _: refused),
-        _exit_on(HandshakeRefused, *LOCAL_ERRORS),
+        exit_on(TokenRejected, message=lambda _: refused),
+        exit_on(HandshakeRefused, *LOCAL_ERRORS),
     ):
-        found = _configured(lambda: discover_control_plane(state, given, config_dir))
+        found = read_configured(lambda: discover_control_plane(state, given, config_dir))
     if found is None:
         typer.echo(NOT_RUNNING, err=True)
         raise typer.Exit(1)

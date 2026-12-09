@@ -56,8 +56,8 @@ from orbit.agent.domain.verification import CheckSet
 from orbit.agent.external.machine import read_machine
 from orbit.agent.external.sqlite_schema import MIGRATIONS
 from orbit.cli import app
-from orbit.cli.backend import _Backend, _backend, _Directories, _in_process
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.backend import Backend, Directories, open_backend, run_in_process
+from orbit.cli.errors import exit_on, read_configured
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     KNOWLEDGE_REVIEWERS,
@@ -101,7 +101,7 @@ def test_version() -> None:
 
 
 def test_exit_on_echoes_the_error_and_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(typer.Exit) as exited, _exit_on(KeyError, ValueError):
+    with pytest.raises(typer.Exit) as exited, exit_on(KeyError, ValueError):
         raise ValueError("no good")
     assert exited.value.exit_code == 2
     assert exited.value.__suppress_context__
@@ -111,13 +111,13 @@ def test_exit_on_echoes_the_error_and_exits_2(capsys: pytest.CaptureFixture[str]
 def test_exit_on_echoes_the_message_made_of_the_error(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    with pytest.raises(typer.Exit), _exit_on(ValueError, message=lambda exc: f"Bad: {exc}!"):
+    with pytest.raises(typer.Exit), exit_on(ValueError, message=lambda exc: f"Bad: {exc}!"):
         raise ValueError("no good")
     assert capsys.readouterr().err == "Bad: no good!\n"
 
 
 def test_configured_gives_what_was_read() -> None:
-    assert _configured(lambda: 3) == 3
+    assert read_configured(lambda: 3) == 3
 
 
 def test_configured_exits_2_saying_the_configuration_is_invalid(
@@ -127,19 +127,19 @@ def test_configured_exits_2_saying_the_configuration_is_invalid(
         raise ConfigError("no port")
 
     with pytest.raises(typer.Exit) as exited:
-        _configured(read)
+        read_configured(read)
     assert exited.value.exit_code == 2
     assert capsys.readouterr().err == "Invalid orbit configuration: no port\n"
 
 
 def test_exit_on_lets_other_errors_through(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(OSError, match="elsewhere"), _exit_on(ValueError):
+    with pytest.raises(OSError, match="elsewhere"), exit_on(ValueError):
         raise OSError("elsewhere")
     assert capsys.readouterr().err == ""
 
 
 def test_exit_on_does_nothing_without_an_error() -> None:
-    with _exit_on(ValueError):
+    with exit_on(ValueError):
         pass
 
 
@@ -1671,17 +1671,17 @@ def test_a_repository_that_cant_be_locked_stops_chat(
 
 
 @pytest.fixture
-def directories(tmp_path: Path) -> _Directories:
-    return _Directories(tmp_path, tmp_path / "state", tmp_path / "config")
+def directories(tmp_path: Path) -> Directories:
+    return Directories(tmp_path, tmp_path / "state", tmp_path / "config")
 
 
-FLAGS = _Backend("opus", None, None, True, True, True, False, None)
+FLAGS = Backend("opus", None, None, True, True, True, False, None)
 
 
 def test_the_in_process_setup_holds_the_workspace_lock_while_its_block_runs(
-    directories: _Directories,
+    directories: Directories,
 ) -> None:
-    with _in_process(FLAGS, directories, pick_session=True, make=_backend) as in_process:
+    with run_in_process(FLAGS, directories, pick_session=True, make=open_backend) as in_process:
         assert WorkspaceLock(directories.root / ".orbit").take() == WorkspaceOwner(pid=os.getpid())
         assert in_process.owner is None
         registry = WorkspaceRegistry(in_process.store)
@@ -1694,20 +1694,20 @@ def test_the_in_process_setup_holds_the_workspace_lock_while_its_block_runs(
 
 
 def test_the_in_process_setup_leaves_the_current_directory_alone(
-    directories: _Directories,
+    directories: Directories,
 ) -> None:
     before = Path.cwd()
-    with _in_process(FLAGS, directories, pick_session=True, make=_backend):
+    with run_in_process(FLAGS, directories, pick_session=True, make=open_backend):
         assert Path.cwd() == before != directories.root
     assert Path.cwd() == before
 
 
 def test_the_in_process_setup_lets_the_lock_go_and_closes_the_store_when_its_block_raises(
-    directories: _Directories,
+    directories: Directories,
 ) -> None:
     with (
         pytest.raises(RuntimeError, match="broken"),
-        _in_process(FLAGS, directories, pick_session=True, make=_backend) as in_process,
+        run_in_process(FLAGS, directories, pick_session=True, make=open_backend) as in_process,
     ):
         raise RuntimeError("broken")
     after = WorkspaceLock(directories.root / ".orbit")

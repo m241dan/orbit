@@ -16,7 +16,7 @@ from typer.testing import CliRunner
 
 from orbit.agent import RunFile, WorkspaceHost
 from orbit.cli import app
-from orbit.cli.backend import _Backend, _Directories, _in_process, _InProcess, _MakeBackend
+from orbit.cli.backend import Backend, Directories, _InProcess, _MakeBackend, run_in_process
 from orbit.client import TokenRejected, messages
 from orbit.headless.bundle_progress import Bundling
 from orbit.headless.overview_progress import Outcome, Written
@@ -107,7 +107,7 @@ def joined(monkeypatch: pytest.MonkeyPatch, project: Path, state: Path, token_fi
     fake = Joined(connection)
     monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
     monkeypatch.setattr("orbit.cli.overview.joined_client", fake.joined_client)
-    monkeypatch.setattr("orbit.cli.overview._backend", no_backend)
+    monkeypatch.setattr("orbit.cli.overview.open_backend", no_backend)
     RunFile(state).write(URL, os.getpid(), None)
     return fake
 
@@ -176,7 +176,7 @@ class Started:
     """The backends ``orbit overview`` ran here: the flags each was asked for, whether it was to
     pick a session, and the hosts built."""
 
-    flags: list[_Backend] = field(default_factory=list)
+    flags: list[Backend] = field(default_factory=list)
     picks: list[bool] = field(default_factory=list)
     hosts: list[WorkspaceHost] = field(default_factory=list)
 
@@ -204,18 +204,18 @@ def started(monkeypatch: pytest.MonkeyPatch) -> Started:
     seen = Started()
 
     def noted(
-        flags: _Backend, directories: _Directories, *, pick_session: bool, make: _MakeBackend
+        flags: Backend, directories: Directories, *, pick_session: bool, make: _MakeBackend
     ) -> Any:
         seen.flags.append(flags)
         seen.picks.append(pick_session)
-        return _in_process(flags, directories, pick_session=pick_session, make=make)
+        return run_in_process(flags, directories, pick_session=pick_session, make=make)
 
     def host(*args: Any, **kwargs: Any) -> WorkspaceHost:
         built = WorkspaceHost(*args, **kwargs)
         seen.hosts.append(built)
         return built
 
-    monkeypatch.setattr("orbit.cli.overview._in_process", noted)
+    monkeypatch.setattr("orbit.cli.overview.run_in_process", noted)
     monkeypatch.setattr("orbit.cli.backend.WorkspaceHost", host)
     return seen
 

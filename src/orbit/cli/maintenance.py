@@ -20,7 +20,7 @@ from orbit.agent import (
     resolve_config_dir,
     resolve_state_dir,
 )
-from orbit.cli.errors import _exit_on
+from orbit.cli.errors import exit_on
 from orbit.cli.options import ConfigDirOption, StateDirOption
 from orbit.wording import counted, join_in_words
 
@@ -40,7 +40,7 @@ def backup(
     if target.exists() and not force:
         typer.echo(f"{target} already exists; pass --force to replace it.", err=True)
         raise typer.Exit(2)
-    with _exit_on(StoreError):
+    with exit_on(StoreError):
         asyncio.run(_backed_up(resolve_state_dir(state, os.environ), target))
     typer.echo(f"Backed up orbit's database to {target}.")
 
@@ -63,7 +63,7 @@ def forget(
     """Delete everything orbit keeps of the workspace at PATH: its saved sessions and their
     events, its session locks and fallback files, and, for a clone orbit made, its directory."""
     state_dir = resolve_state_dir(state, os.environ)
-    with _exit_on(PurgeRefused, StoreError, OSError):
+    with exit_on(PurgeRefused, StoreError, OSError):
         purged = asyncio.run(_forgotten(state_dir, workspace))
     typer.echo(_forgotten_note(purged))
 
@@ -94,7 +94,7 @@ def rotate(config_dir: ConfigDirOption = None) -> None:
     """Replace the token in your config directory with a new one; frontends connecting need
     the new token at once, while those connected stay until orbit serve restarts."""
     token_file = TokenFile(resolve_config_dir(config_dir, os.environ))
-    with _exit_on(TokenError):
+    with exit_on(TokenError):
         token_file.rotate()
     typer.echo(
         f"Rotated the token in {token_file.path}; frontends connecting need the new token,"
@@ -106,7 +106,7 @@ def ensure(config_dir: ConfigDirOption = None) -> None:
     """Make the token in your config directory unless there's one, leaving one there as it is,
     so the file exists before anything mounts it."""
     token_file = TokenFile(resolve_config_dir(config_dir, os.environ))
-    with _exit_on(TokenError):
+    with exit_on(TokenError):
         outcome = token_file.ensure()
     typer.echo(_word_ensured(outcome, token_file.path))
 

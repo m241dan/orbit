@@ -6,15 +6,15 @@ from pathlib import Path
 
 from orbit.agent import ControlPlane, SqliteStore, StorageSettings
 from orbit.agent.application.connection import SessionConnection
-from orbit.cli.backend import _Backend, _UserConfig
+from orbit.cli.backend import Backend, UserConfig
 from orbit.cli.served import _workspaces
 from orbit.protocol import Event
 from tests.connection_helpers import taken
 from tests.plane_fakes import payloads
 from tests.waiting import eventually
 
-FLAGS = _Backend(None, None, None, False, False, False, new=False, name=None)
-NO_USER_CONFIG = _UserConfig(Path("/nonexistent/config"), StorageSettings())
+FLAGS = Backend(None, None, None, False, False, False, new=False, name=None)
+NO_USER_CONFIG = UserConfig(Path("/nonexistent/config"), StorageSettings())
 """The user config of a server without one."""
 
 

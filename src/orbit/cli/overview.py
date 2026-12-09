@@ -13,8 +13,8 @@ import typer
 
 from orbit import __version__
 from orbit.agent import list_tracked_files, resolve_config_dir, resolve_state_dir
-from orbit.cli.backend import _Backend, _backend, _Directories, _in_process, _workspace
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
+from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.joining import (
     LOCAL_ERRORS,
     ClientFiles,
@@ -111,13 +111,13 @@ def update(
         raise typer.Exit(2)
     user_config = resolve_config_dir(config_dir, os.environ)
     state = resolve_state_dir(state, os.environ)
-    root = _workspace(workspace)
+    root = resolve_workspace(workspace)
     committing: Committing = "no_commit" if no_commit else "commit"
     bundled = _is_bundled(root)
     asked = _Asked(committing, choose_bundling(bundled, no_bundle, convert_docs))
-    found = _find_running_orbit(state, user_config)
+    found = find_running_orbit(state, user_config)
     if found is None:
-        outcome = _run_here(_Directories(root, state, user_config), asked)
+        outcome = _run_here(Directories(root, state, user_config), asked)
     else:
         outcome = _write_handed_off(ctx, found, user_config, root, asked)
     raise typer.Exit(exit_code(outcome))
@@ -149,7 +149,7 @@ def _write_handed_off(
     return asyncio.run(_write_through(client, client, root, "leave", asked))
 
 
-def _find_running_orbit(state: Path, config_dir: Path) -> Discovered | None:
+def find_running_orbit(state: Path, config_dir: Path) -> Discovered | None:
     """The orbit serve running on the ``state`` directory, as :func:`discover_control_plane` finds
     it, shown what the config directory ``config_dir`` holds; none if there's none.
 
@@ -159,13 +159,13 @@ def _find_running_orbit(state: Path, config_dir: Path) -> Discovered | None:
     given = ClientFiles()
     refused = messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY.format(path=given.token_path(config_dir))
     with (
-        _exit_on(TokenRejected, message=lambda _: refused),
-        _exit_on(HandshakeRefused, *LOCAL_ERRORS),
+        exit_on(TokenRejected, message=lambda _: refused),
+        exit_on(HandshakeRefused, *LOCAL_ERRORS),
     ):
-        return _configured(lambda: discover_control_plane(state, given, config_dir))
+        return read_configured(lambda: discover_control_plane(state, given, config_dir))
 
 
-def _run_here(directories: _Directories, asked: _Asked) -> Outcome:
+def _run_here(directories: Directories, asked: _Asked) -> Outcome:
     """How writing the overview with orbit run here, over the workspace in ``directories``, in a
     new session named overview, ended, the docs bundle bootstrapped first as ``asked`` says, and
     its work, the bundle's included, kept as it says: without a worktree, so in the working tree
@@ -176,7 +176,7 @@ def _run_here(directories: _Directories, asked: _Asked) -> Outcome:
     # Only warnings, as orbit serve logs, between the lines the run prints.
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     # No reviews: they'd start as the work lands, and be cut short as the command exits.
-    flags = _Backend(
+    flags = Backend(
         model=None,
         tools=None,
         web=None,
@@ -186,7 +186,7 @@ def _run_here(directories: _Directories, asked: _Asked) -> Outcome:
         new=True,
         name=OVERVIEW_SESSION,
     )
-    with _in_process(flags, directories, pick_session=False, make=_backend) as backend:
+    with run_in_process(flags, directories, pick_session=False, make=open_backend) as backend:
         threaded = ThreadedSession[CommandEnvelope, EventEnvelope](backend.build)
         written = _write_through(threaded, None, directories.root, "start", asked)
         return asyncio.run(written)

@@ -36,6 +36,13 @@ uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 
 The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which
 `pytest` runs, rather than by Lizard.
 
+Ruff's `PLC2701` (import-private-name), a preview rule turned on alone through
+`explicit-preview-rules`, refuses `from module import _name`: a name another module imports is
+public, as `orbit.cli`'s shared helpers (`exit_on`, `read_configured`, `open_backend`,
+`Backend` and the rest) are. The only exceptions are the per-file ignores in `pyproject.toml`,
+each with its reason: OpenTelemetry's logs and Textual's `FooterKey`, which exist only under
+underscored modules, and tests that deliberately reach into one module's private helpers.
+
 Property-based tests use Hypothesis, at its default example count and with no example database
 (`settings(database=None)`), so a run never replays examples an earlier one saved.
 

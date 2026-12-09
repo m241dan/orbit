@@ -8,7 +8,7 @@ from typing import Any
 import typer
 
 from orbit.agent import ConfigError, read_user_config
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.errors import exit_on, read_configured
 from orbit.telemetry import (
     AgentCollector,
     HeadersFileError,
@@ -28,10 +28,12 @@ def _telemetry_settings(config_dir: Path) -> TelemetrySettings:
 
     Exits with status 2 if the file is invalid.
     """
-    return _configured(lambda: read_user_config(config_dir, _load, TelemetrySettings()))
+    return read_configured(
+        lambda: read_user_config(config_dir, load_telemetry_settings, TelemetrySettings())
+    )
 
 
-def _agent_collector(run: TelemetryRun) -> AgentCollector:
+def find_agent_collector(run: TelemetryRun) -> AgentCollector:
     """Where the agents of orbit running as ``run`` says send their telemetry, as the user
     config and the environment say.
 
@@ -40,7 +42,7 @@ def _agent_collector(run: TelemetryRun) -> AgentCollector:
     return agent_collector(_telemetry_settings(run.config_dir), run.environ)
 
 
-def _refuse_console(config_dir: Path) -> None:
+def refuse_console(config_dir: Path) -> None:
     """Exit with status 2 if the user config in ``config_dir`` sends spans to the console,
     which the TUI uses, or is invalid."""
     if _telemetry_settings(config_dir).exporter != "console":
@@ -53,7 +55,7 @@ def _refuse_console(config_dir: Path) -> None:
     raise typer.Exit(2)
 
 
-def _load(data: dict[str, Any]) -> TelemetrySettings:
+def load_telemetry_settings(data: dict[str, Any]) -> TelemetrySettings:
     """The telemetry settings in ``data``; raises :class:`ConfigError` if they're invalid."""
     try:
         return load_telemetry(data)
@@ -62,7 +64,7 @@ def _load(data: dict[str, Any]) -> TelemetrySettings:
 
 
 @contextmanager
-def _telemetry(run: TelemetryRun) -> Iterator[RunningTelemetry]:
+def run_telemetry(run: TelemetryRun) -> Iterator[RunningTelemetry]:
     """Run the block with the telemetry the user config asks for, for orbit running as ``run``
     says, then flush and stop it.
 
@@ -70,7 +72,7 @@ def _telemetry(run: TelemetryRun) -> Iterator[RunningTelemetry]:
     is configured without the extra that installs it.
     """
     settings = _telemetry_settings(run.config_dir)
-    with _exit_on(HeadersFileError, TelemetryNotInstalled):
+    with exit_on(HeadersFileError, TelemetryNotInstalled):
         telemetry = start_telemetry(settings, run)
     try:
         yield telemetry

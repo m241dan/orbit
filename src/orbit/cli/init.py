@@ -29,8 +29,8 @@ from orbit.agent import (
     update_config,
     update_user_config,
 )
-from orbit.cli.backend import _workspace
-from orbit.cli.errors import _exit_on
+from orbit.cli.backend import resolve_workspace
+from orbit.cli.errors import exit_on
 from orbit.cli.options import ConfigDirOption
 
 CONFIG_EXISTS = (
@@ -194,11 +194,11 @@ def _init_project(
 ) -> None:
     """Do what ``orbit init`` does to the workspace at ``workspace`` without ``--user``."""
     _refuse_with_force(force, update=update, roles=roles, skills=bool(skills))
-    root = _workspace(workspace)
+    root = resolve_workspace(workspace)
     with (
-        _exit_on(ConfigExists, message=lambda exc: CONFIG_EXISTS.format(path=exc.path)),
-        _exit_on(ConfigError, message=lambda exc: f"{INVALID_CONFIG}{exc}"),
-        _exit_on(UnknownSkill),
+        exit_on(ConfigExists, message=lambda exc: CONFIG_EXISTS.format(path=exc.path)),
+        exit_on(ConfigError, message=lambda exc: f"{INVALID_CONFIG}{exc}"),
+        exit_on(UnknownSkill),
     ):
         if update:
             _say(UPDATE_FAILED, lambda: _updated(update_config(root)))
@@ -233,13 +233,13 @@ def _init_user(config_dir: Path | None, update: bool, force: bool) -> None:
     _refuse_with_force(force, update=update, roles=False, skills=False)
     directory = resolve_config_dir(config_dir, os.environ)
     if update:
-        with _exit_on(ConfigError, message=lambda exc: f"{INVALID_CONFIG}{exc}"):
+        with exit_on(ConfigError, message=lambda exc: f"{INVALID_CONFIG}{exc}"):
             _say(
                 USER_UPDATE_FAILED,
                 lambda: _updated(update_user_config(directory), "orbit's user reference config"),
             )
         return
-    with _exit_on(ConfigExists, message=lambda exc: USER_CONFIG_EXISTS.format(path=exc.path)):
+    with exit_on(ConfigExists, message=lambda exc: USER_CONFIG_EXISTS.format(path=exc.path)):
         _say(
             USER_WRITE_FAILED,
             lambda: _written(
@@ -266,7 +266,7 @@ def _existing(force: bool) -> ExistingFile:
 def _say(failed: str, step: Callable[[], str]) -> None:
     """Say what ``step`` says once done, exiting with status 2 after ``failed`` and the error if
     it raises ``OSError``."""
-    with _exit_on(OSError, message=lambda exc: f"{failed}{exc}"):
+    with exit_on(OSError, message=lambda exc: f"{failed}{exc}"):
         said = step()
     typer.echo(said)
 

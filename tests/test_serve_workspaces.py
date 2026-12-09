@@ -36,13 +36,13 @@ from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external import served_workspaces
 from orbit.cli import backend, served
-from orbit.cli.backend import _Backend, _backend, _Directories, _UserConfig
+from orbit.cli.backend import Backend, Directories, UserConfig, open_backend
 from orbit.cli.served import _added, _workspaces
 from orbit.protocol import INTERNAL, INVALID, PLANNER, StartupChecked
 from tests.agent_fakes import agent_exited, events_until, logged_with_traceback
 from tests.waiting import eventually
 
-FLAGS = _Backend(None, None, None, False, False, False, new=False, name=None)
+FLAGS = Backend(None, None, None, False, False, False, new=False, name=None)
 CLONES = Path("/nonexistent/clones")
 """A clone directory for serving that clones nothing."""
 NO_USER_CONFIG = Path("/nonexistent/config")
@@ -52,10 +52,10 @@ NO_USER_CONFIG = Path("/nonexistent/config")
 def workspaces(
     stack: ExitStack,
     store: SqliteStore,
-    flags: _Backend = FLAGS,
+    flags: Backend = FLAGS,
     config_dir: Path = NO_USER_CONFIG,
 ) -> ServedWorkspaces:
-    user = _UserConfig(config_dir, StorageSettings())
+    user = UserConfig(config_dir, StorageSettings())
     return _workspaces(stack, flags, store, user, store.state_dir / "workspaces")
 
 
@@ -296,7 +296,7 @@ async def test_a_repository_git_has_no_identity_for_is_unavailable_with_a_worktr
     root = directory(tmp_path)
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     monkeypatch.setattr(served_workspaces, "has_git_identity", lambda path: False)
-    flags = _Backend(None, None, None, True, False, False, new=False, name=None)
+    flags = Backend(None, None, None, True, False, False, new=False, name=None)
 
     with pytest.raises(
         WorkspaceUnavailable, match=f"^{re.escape(f'Git has no identity for commits in {root}')}"
@@ -318,7 +318,7 @@ async def test_a_slow_identity_check_leaves_the_event_loop_running(
         return False
 
     monkeypatch.setattr(served_workspaces, "has_git_identity", waits)
-    flags = _Backend(None, None, None, True, False, False, new=False, name=None)
+    flags = Backend(None, None, None, True, False, False, new=False, name=None)
     opening = asyncio.create_task(workspaces(stack, store, flags).open(str(root)))
     # Let the identity check finish once it's under way, running meanwhile.
     await eventually(checking.is_set)
@@ -652,7 +652,9 @@ def test_serving_with_every_workspace_added_servable_flags_them_all(tmp_path: Pa
     first, second = directory(tmp_path, "first"), directory(tmp_path, "second")
     state = tmp_path / "state"
 
-    with served._serving(FLAGS, [first, second], state, tmp_path / "config", CLONES) as serving:
+    with served.serve_workspaces(
+        FLAGS, [first, second], state, tmp_path / "config", CLONES
+    ) as serving:
         roots = [workspace.root for workspace in serving.workspaces]
 
     assert roots == [first, second]
@@ -663,7 +665,7 @@ def test_serving_configures_the_workspaces_it_serves_with_its_user_config(tmp_pa
     first, second = directory(tmp_path, "first"), directory(tmp_path, "second")
     config_dir = user_config(tmp_path, '[roles.planner]\nmodel = "opus"\n')
 
-    with served._serving(FLAGS, [first], tmp_path / "state", config_dir, CLONES) as serving:
+    with served.serve_workspaces(FLAGS, [first], tmp_path / "state", config_dir, CLONES) as serving:
         roles = asyncio.run(roles_of(serving.served, second))
 
     assert roles[PLANNER].model == "opus"
@@ -677,7 +679,9 @@ def test_serving_stops_with_a_later_workspace_added_unservable_leaving_the_other
     state = tmp_path / "state"
 
     with pytest.raises(typer.Exit) as exited:
-        stack.enter_context(served._serving(FLAGS, [good, bad], state, tmp_path / "config", CLONES))
+        stack.enter_context(
+            served.serve_workspaces(FLAGS, [good, bad], state, tmp_path / "config", CLONES)
+        )
 
     assert exited.value.exit_code == 2
     assert flagged(state) == [] and free(good)
@@ -698,7 +702,7 @@ def test_serving_stops_if_the_workspaces_added_cant_be_flagged(
 
     with pytest.raises(typer.Exit) as exited:
         stack.enter_context(
-            served._serving(FLAGS, [root], tmp_path / "state", tmp_path / "config", CLONES)
+            served.serve_workspaces(FLAGS, [root], tmp_path / "state", tmp_path / "config", CLONES)
         )
 
     assert exited.value.exit_code == 2
@@ -737,7 +741,7 @@ def test_serving_stops_if_a_later_workspace_added_cant_be_flagged_unflagging_the
 
     with pytest.raises(typer.Exit) as exited:
         stack.enter_context(
-            served._serving(FLAGS, [first, second], state, tmp_path / "config", CLONES)
+            served.serve_workspaces(FLAGS, [first, second], state, tmp_path / "config", CLONES)
         )
 
     assert exited.value.exit_code == 2
@@ -760,7 +764,7 @@ def test_a_failure_unflagging_the_others_is_logged_and_the_flags_failure_reporte
 
     with pytest.raises(typer.Exit) as exited:
         stack.enter_context(
-            served._serving(FLAGS, [first, second], state, tmp_path / "config", CLONES)
+            served.serve_workspaces(FLAGS, [first, second], state, tmp_path / "config", CLONES)
         )
 
     assert exited.value.exit_code == 2
@@ -770,23 +774,23 @@ def test_a_failure_unflagging_the_others_is_logged_and_the_flags_failure_reporte
     assert flagged(state) == [str(first)]
 
 
-type Refusal = Callable[[Path, pytest.MonkeyPatch], _Backend]
+type Refusal = Callable[[Path, pytest.MonkeyPatch], Backend]
 """What makes the workspace at a root unservable, giving the flags it's served with."""
 
 
-def invalid_config(root: Path, monkeypatch: pytest.MonkeyPatch) -> _Backend:
+def invalid_config(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
     (root / ".orbit").mkdir()
     (root / ".orbit" / "config.toml").write_text("roles = 1\n")
     return FLAGS
 
 
-def missing_identity(root: Path, monkeypatch: pytest.MonkeyPatch) -> _Backend:
+def missing_identity(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     monkeypatch.setattr(served_workspaces, "has_git_identity", lambda path: False)
-    return _Backend(None, None, None, True, False, False, new=False, name=None)
+    return Backend(None, None, None, True, False, False, new=False, name=None)
 
 
-def unmakeable_lock(root: Path, monkeypatch: pytest.MonkeyPatch) -> _Backend:
+def unmakeable_lock(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
     (root / ".orbit").write_text("")
     return FLAGS
 
@@ -1114,7 +1118,7 @@ def refused_served(source: ServedWorkspaces, root: Path) -> None:
 def failing_with(failure: Exception) -> Refusal:
     """What has opening the workspace's view of the store fail with ``failure``."""
 
-    def failing(root: Path, monkeypatch: pytest.MonkeyPatch) -> _Backend:
+    def failing(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
         async def fails(store: SqliteStore, root: Path, *, owned: bool) -> None:
             raise failure
 
@@ -1129,8 +1133,8 @@ failing_import = failing_with(ImportBlocked("Couldn't import /sessions: it's unr
 failing_recovery = failing_with(RecoveryFailed("/parked.jsonl", "it's unreadable"))
 
 
-def chat_directories(tmp_path: Path, root: Path) -> _Directories:
-    return _Directories(root, tmp_path / "state", tmp_path / "config")
+def chat_directories(tmp_path: Path, root: Path) -> Directories:
+    return Directories(root, tmp_path / "state", tmp_path / "config")
 
 
 @pytest.mark.parametrize(
@@ -1145,7 +1149,7 @@ def test_chat_and_a_frontend_add_refuse_a_workspace_saying_the_same_and_let_the_
     root = directory(tmp_path)
     flags = refusal(root, monkeypatch)
     with pytest.raises(typer.Exit) as exited:
-        _backend(flags, chat_directories(tmp_path, root), pick_session=False)
+        open_backend(flags, chat_directories(tmp_path, root), pick_session=False)
     chat_free = refusal is unmakeable_lock or free(root)
     store = asyncio.run(SqliteStore.open(tmp_path / "state"))
     with ExitStack() as stack, pytest.raises(WorkspaceUnavailable) as refused:
@@ -1162,7 +1166,7 @@ def test_chat_opens_a_repository_git_has_no_identity_for_unflagged(
     root = directory(tmp_path)
     flags = missing_identity(root, monkeypatch)
 
-    chat = _backend(flags, chat_directories(tmp_path, root), pick_session=False)
+    chat = open_backend(flags, chat_directories(tmp_path, root), pick_session=False)
     try:
         held = not free(root)
         served = asyncio.run(WorkspaceRegistry(chat.store).served())

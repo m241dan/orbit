@@ -20,10 +20,10 @@ from orbit.agent import (
     resolve_config_dir,
     resolve_state_dir,
 )
-from orbit.cli.errors import _exit_on
+from orbit.cli.errors import exit_on
 from orbit.cli.joining import joined_client, joining_for
 from orbit.cli.options import ConfigDirOption, StateDirOption
-from orbit.cli.overview import _find_running_orbit
+from orbit.cli.overview import find_running_orbit
 from orbit.headless.batch_progress import DETACHED, Failed, Finished, word_accepted
 from orbit.headless.batch_run import (
     change_batch,
@@ -102,7 +102,7 @@ def init(file: BatchFileArgument) -> None:
         typer.echo(BATCH_EXISTS.format(path=file), err=True)
         raise typer.Exit(1)
     repos = file.parent / REPOS_FILE
-    with _exit_on(OSError):
+    with exit_on(OSError):
         file.write_text(BATCH_TEMPLATE)
         if not repos.exists():
             repos.write_text(REPOS_TEMPLATE)
@@ -310,10 +310,10 @@ def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _J
     flags in ``ctx`` and what the config directory ``config_dir`` holds.
 
     Exits with status 1 if none is running, and 2 if it can't be joined, as
-    :func:`_find_running_orbit` and :func:`joined_client` say.
+    :func:`find_running_orbit` and :func:`joined_client` say.
     """
     user_config = resolve_config_dir(config_dir, os.environ)
-    found = _find_running_orbit(resolve_state_dir(state, os.environ), user_config)
+    found = find_running_orbit(resolve_state_dir(state, os.environ), user_config)
     if found is None:
         _fail(NEEDS_SERVE)
     return joined_client(found.url, joining_for(ctx, found.files, user_config, None))

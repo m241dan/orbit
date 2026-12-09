@@ -134,7 +134,7 @@ def fakes(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("A connected chat builds no backend.")
 
     fake_tui(monkeypatch)
-    monkeypatch.setattr("orbit.cli.chat._backend", no_backend)
+    monkeypatch.setattr("orbit.cli.chat.open_backend", no_backend)
 
 
 class LocalApp:

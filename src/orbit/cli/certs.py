@@ -39,7 +39,7 @@ from orbit.agent import (
     suggest_ca_setting,
     suggest_mtls_settings,
 )
-from orbit.cli.errors import _configured, _exit_on
+from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.options import ConfigDirOption
 from orbit.wording import join_in_words
 
@@ -171,7 +171,7 @@ def init(
     certs = CertsDir(config)
     hostname = socket.gethostname()
     request = InitRequest(hostname, names or [hostname], key_type, days, force)
-    with _exit_on(CertificateError):
+    with exit_on(CertificateError):
         issued = init_certificates(certs, request)
     if isinstance(issued, CaExists):
         typer.echo(CA_EXISTS.format(directory=certs.path), err=True)
@@ -194,7 +194,7 @@ def server(
     names it holds and NAMES."""
     certs = CertsDir(resolve_config_dir(config_dir, os.environ))
     request = ServerRequest(names or [socket.gethostname()], keep, key_type, days, ca_key)
-    with _exit_on(CertificateError):
+    with exit_on(CertificateError):
         issued = renew_server(certs, request)
     if isinstance(issued, NamesHeld):
         typer.echo(KEPT.format(path=certs.server, names=join_in_words(issued.names)))
@@ -219,9 +219,9 @@ def client(
     config = resolve_config_dir(config_dir, os.environ)
     certs = CertsDir(config)
     request = ClientRequest(name, key_type, days, ca_key, force, bundle, url)
-    with _exit_on(CertificateError):
+    with exit_on(CertificateError):
         issued = issue_client_certificate(
-            certs, request, lambda: _configured(lambda: read_server(config)).port
+            certs, request, lambda: read_configured(lambda: read_server(config)).port
         )
     if not isinstance(issued, Issued):
         typer.echo(_word_client_refusal(issued, name), err=True)
@@ -237,9 +237,9 @@ def list_certificates(config_dir: ConfigDirOption = None) -> None:
     and fingerprint, marking those expired, expiring soon or, a client's, in [server] revoked."""
     config = resolve_config_dir(config_dir, os.environ)
     certs = CertsDir(config)
-    with _exit_on(CertificateError):
+    with exit_on(CertificateError):
         lines = list_certificate_lines(
-            certs, lambda: _configured(lambda: read_server(config)).revoked, datetime.now(UTC)
+            certs, lambda: read_configured(lambda: read_server(config)).revoked, datetime.now(UTC)
         )
     if isinstance(lines, NoCertificates):
         typer.echo(NO_CERTIFICATES.format(directory=certs.path))

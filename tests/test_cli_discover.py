@@ -80,7 +80,7 @@ def plane(monkeypatch: pytest.MonkeyPatch) -> Plane:
 @pytest.fixture
 def in_process(monkeypatch: pytest.MonkeyPatch) -> InProcess:
     fake = InProcess()
-    monkeypatch.setattr("orbit.cli.chat._backend", fake)
+    monkeypatch.setattr("orbit.cli.chat.open_backend", fake)
     fake_tui(monkeypatch)
     return fake
 
