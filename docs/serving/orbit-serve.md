@@ -61,8 +61,9 @@ In a git repository, unless `--no-worktree` is given, orbit commits the coder's 
 serve` checks as it starts that git has an identity for commits in each workspace's repository: `user.name` and
 `user.email` from the repository's, your global or the system git config, or the
 `GIT_AUTHOR_*` and `GIT_COMMITTER_*` environment variables. Without one it stops with status 2
-for a workspace added with `--add`, and skips one added earlier with a warning, saying to set them (`git config --global user.name "Your Name"` and `git config --global
-user.email you@example.com`) or, in a container, to mount your `~/.gitconfig` into it.
+for a workspace added with `--add`, and skips one added earlier with a warning, saying `Git has no identity for commits in <root>: set user.name and
+user.email (git config --global user.name "…"), or mount your ~/.gitconfig into the
+container.`
 
 Each workspace opens its most recently active saved session that no other orbit has open, or a
 new one when there's none; frontends pick another in their session picker. Once listening it
