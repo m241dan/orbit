@@ -113,13 +113,19 @@ runs, `Run in progress · 2 agents` (see [Running, stopping and resetting](runni
 run, the Triggers menu, a `⋯` menu of Stop turn, Reset and, while merges are held, Release hold,
 and the sidebar toggle, `Toggle sidebar`, which hides the sidebar or shows it again as `ctrl+b`
 does (see
-[Running, stopping and resetting](running.md)).
+[Running, stopping and resetting](running.md)). The pills never shrink: on a narrow centre the
+session's name gives way first, cut with an ellipsis, so `Merges held: stress failed` shows in
+full at 1440px (decision 56).
 
-The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`): the Work, Reviews and
-Checks tabs, Work and Reviews with their counts (see [The web app's panels](panels.md)), what the session has
-spent (see [The task list](task-list.md#what-the-session-has-spent)), and the accent Run button.
-Every button and menu item there shows its key as a `Kbd` badge (`web/src/ui/Kbd.tsx`), named as
-[the keys](keys.md) name it, and ends its tooltip with it, `Toggle sidebar (ctrl+b)`.
+The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`), fitting the
+sidebar's 360px: the Work, Reviews and Checks tabs on one line, Work and Reviews with their counts
+as small badges, `Work 7`, `Reviews 3` (see [The web app's panels](panels.md)), what the session
+has spent, cut with an ellipsis where the tabs and Run leave it no room, its tooltip saying it
+whole (see [The task list](task-list.md#what-the-session-has-spent)), and the accent Run button.
+Every button and menu item there ends its tooltip with its key, named as [the keys](keys.md) name
+it, `Toggle sidebar (ctrl+b)`, and those with a label show it as a `Kbd` badge too
+(`web/src/ui/Kbd.tsx`); the top bar's icon-only buttons, `⋯` and the sidebar toggle, show it in
+their tooltip only.
 
 ## Themes
 

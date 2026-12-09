@@ -182,7 +182,7 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.9em; }
   height: 56px; padding: 0 var(--space-5);
   border-bottom: 1px solid var(--border);
 }
-.topbar h1 { font-size: var(--text-lg); font-weight: 600; margin: 0; white-space: nowrap; }
+.topbar h1 { font-size: var(--text-lg); font-weight: 600; margin: 0; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .topbar .spacer { flex: 1; }
 
 .panel {

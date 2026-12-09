@@ -65,12 +65,6 @@ function describeVia(caused: Readonly<Record<string, Usage>>): string {
   return `via ${entries.map(([name, usage]) => `${name} ${wordCost(usage)}`).join(", ")}`;
 }
 
-/** The All tab's corner: the session's total, `usage`; empty when it spent nothing. */
-export function describeSessionCorner(usage: Usage): string {
-  const cost = costText(usage);
-  return cost ? `session ${cost}` : "";
-}
-
 /**
  * The breakdown by role: for each role with usage, what it spent itself and, a line each, what
  * it caused each consultant to spend; `Nothing spent yet.` while none has.

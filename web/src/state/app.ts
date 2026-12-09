@@ -105,7 +105,6 @@ import {
 import {
   type CausedSpent,
   describeRoleCorner,
-  describeSessionCorner,
   describeSpending,
   type RoleSpent,
 } from "../view/spend";
@@ -1316,15 +1315,15 @@ export function isConversationalShown(state: AppState): boolean {
 }
 
 /**
- * What the conversation's corner says of the tab shown in `state`: on All, what the session
- * spent; on a conversational role's tab, its own and caused spend; on another pinned role's, its
- * own; on an agent's, its task's cost, if its task is listed.
+ * What the conversation's corner says of the tab shown in `state`: on All nothing, as the right
+ * panel's header says what the session spent; on a conversational role's tab, its own and caused
+ * spend; on another pinned role's, its own; on an agent's, its task's cost, if its task is listed.
  */
 export function findCorner(state: AppState): string {
   const tab = findShownTab(listTabs(state), state.tabs.active);
   const key = tab.key;
   if (key === null) {
-    return describeSessionCorner(state.conversation.spent);
+    return "";
   }
   return tab.lane === null
     ? findTabCost(state, key)

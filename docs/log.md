@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web panel head and top bar fit 1440px (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 56, with phase 3's decisions 57 to 62 recorded): the panel head's tabs read `Work 7`, `Reviews 3`, `Checks` on one line, counts as small badges, and its spend drops `session:`, cut with an ellipsis where it has no room ([shell](web/shell.md#the-top-bar-and-the-panel-header), [task list](web/task-list.md#what-the-session-has-spent)); the top bar's `⋯` and sidebar toggle show their key in their tooltip only, and its pills never shrink, the session's name cutting first ([Running, stopping and resetting](web/running.md)); the conversation's corner says nothing on All ([What the session spent](web/panels.md#what-the-session-spent)); and the task list's last row reads `New task` beside its plus icon ([task list](web/task-list.md)).
+
 - A web test pins that on Reviews the task list follows the topmost running or verifying task in the order its groups are drawn, not the order the tasks arrived (`web/src/state/taskList.test.ts`); what the list follows is unchanged (see [Review groups](web/task-list.md#review-groups)).
 
 - The development docs now name what the code holds: Biome and tsc cover `e2e-screens/` and all three Playwright configs, the `screens` script is in the [Scripts](development/web-frontend.md#scripts) list and the `sidebar` journey among the journeys ([Web frontend](development/web-frontend.md)); the [architecture](development/architecture.md)'s `orbit.headless` names `batch_status`, `batch_progress`, `batch_run`, `bundle_progress` and `task_landing`, and the CLI's command modules include `web` and `batch`. The code is unchanged.

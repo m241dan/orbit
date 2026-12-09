@@ -42,8 +42,8 @@ test("the user reads the usage and the breakdown by role, then sees the run paus
   const usage = usagePanel(page);
   await expect(usage.locator(".usage-header")).toHaveText(["Session  42%", "Week  91%"]);
   await expect(usage.getByText("claude")).toHaveCount(0);
-  await expect(page.locator(".corner")).toHaveText("session $1.52");
-  await expect(page.locator(".panel-head .panel-spend")).toHaveText("session: 0 tok · $1.52");
+  await expect(page.locator(".corner")).toHaveCount(0);
+  await expect(page.locator(".panel-head .panel-spend")).toHaveText("0 tok · $1.52");
   const byRole = usage.getByRole("button", { name: "Usage by role" });
   await expect(byRole).toHaveCount(0);
 

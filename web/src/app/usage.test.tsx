@@ -163,10 +163,10 @@ test("the reset times read again each minute, as the day changes", () => {
   expect(listUsageLines()[0]).toBe("Session 50%  resets Fri 3:40pm");
 });
 
-test("the corner shows the session's total on All, and a role's spend on its tab", () => {
+test("the corner shows nothing on All, and a role's spend on its tab", () => {
   viewing(SPENT);
 
-  expect(corner()).toBe("session $2.00 · 0.50 credits");
+  expect(corner()).toBe("");
   showTab("planner");
   expect(corner()).toBe("planner $0.42 · via experimenter $1.10 · $1.52");
   showTab("experimenter");

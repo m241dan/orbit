@@ -116,9 +116,9 @@ function row(id: string): HTMLElement {
   return taskList().querySelector(`[data-task="${id}"]`) as HTMLElement;
 }
 
-/** The `+ new task` row's button. */
+/** The `New task` row's button. */
 function newTaskRow(): HTMLElement {
-  return within(taskList()).getByRole("button", { name: "+ new task" });
+  return within(taskList()).getByRole("button", { name: "New task" });
 }
 
 /** The commands of the type `type` the app sent on `socket`. */
@@ -229,7 +229,7 @@ test("x on task 7 sends RemoveTask for 7, with no confirm, and a refusal shows i
   expect(within(taskList()).queryByRole("status")).toBeNull();
 });
 
-test("the list ends with + new task, which j reaches and enter opens a new task's editor on", () => {
+test("the list ends with New task, which j reaches and enter opens a new task's editor on", () => {
   viewing();
   highlight("12");
   press("j");
@@ -526,7 +526,7 @@ test("an enter an input method composes with doesn't save", () => {
   expect(listSent(socket, "add_task")).toEqual([]);
 });
 
-test("a click on a row of the active list edits it, and on the + new task row a new task", () => {
+test("a click on a row of the active list edits it, and on the New task row a new task", () => {
   viewing();
   highlight("7");
   expect(editor()).toBeNull();

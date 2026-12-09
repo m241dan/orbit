@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by origin, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by origin, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
@@ -32,10 +32,10 @@ The panel header's tabs split the list (see [The web app's panels](panels.md)), 
 tasks' order (`web/src/view/taskTabs.ts`):
 
 - **Work** shows the tasks orbit queued as tasks (`queued_as` `task`), and those that don't say,
-  as older peers' don't (`listWorkRows`), then the `+ new task` row. Its head reads `Work`, and
+  as older peers' don't (`listWorkRows`), then the `New task` row. Its head reads `Work`, and
   the verification steps, agents pane and usage limits follow it.
 - **Reviews** shows the tasks orbit queued as reviews (`queued_as` `review`, `listReviewRows`),
-  with no `+ new task` row, grouped by origin (see [Review groups](#review-groups)). Its head
+  with no `New task` row, grouped by origin (see [Review groups](#review-groups)). Its head
   reads `Reviews`, with the review line beside it in place of the following note
   (`review: active · 2 open`, as the agents pane's head says).
 - **Checks** shows no task list.
@@ -47,18 +47,18 @@ and `f` act on the highlighted one, and `L` narrows by the lanes of the tab's ta
 region keeps its `Task list…` name on both tabs.
 
 What sets Work and Reviews apart is described once per tab (`describeTab` in
-`web/src/view/taskTabs.ts`): whether it ends with the `+ new task` row, which rows it lists, in
+`web/src/view/taskTabs.ts`): whether it ends with the `New task` row, which rows it lists, in
 the order it draws them, the groups it draws them in, none on Work and one per origin on Reviews,
 and whether the line under its head is the following note or the review line. The highlight's
 keys, the drawn rows and groups and the card's head all read that description, and the card draws
-the `+ new task` row only where it says so, so the `+ new task` row the highlight can land on is
+the `New task` row only where it says so, so the `New task` row the highlight can land on is
 always the one drawn. A tab's count shows on its button when the view
 shows a task list (`findViewCount` in `web/src/view/panels.ts`), so Checks has none.
 
 Switching tabs widens the list to every lane and puts its highlight on a row of the new tab, as
 entering the list would: the active task's, else the row it was on if the new tab shows it, else
 the first, else none (`fitTaskListToTab` in `web/src/state/taskList.ts`). The list stays active or
-left and keeps following or held, so a highlight on Work's `+ new task` row moves to a Reviews
+left and keeps following or held, so a highlight on Work's `New task` row moves to a Reviews
 task rather than opening the editor from Reviews. Switching to a tab that hides the list, or the
 agents pane, while it's selected leaves it and selects the conversation.
 
@@ -132,7 +132,8 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   `Remove` and `Edit`, each doing what `a`, `x` and `enter` do on it. One menu is open at a time.
 
 The highlighted row carries `aria-current="true"` and the accent tint. On Work, the list ends with
-a dim `+ new task` row, as the TUI's does, which no task's row is.
+a dim `New task` row beside its plus icon, as the TUI's ends with `+ new task`, which no task's
+row is.
 
 ## What the session has spent
 
@@ -146,8 +147,9 @@ each `TurnFinished` of the session that comes live with a usage (`spent` in
 and earlier pages replay are in the saved total already, so they add nothing, and attaching
 another session starts afresh from what that one saved. It's worded (`subtitleTaskList` in
 `web/src/view/tasks.ts`) as the TUI's border subtitle is (see
-[Spending](../tasks/spending.md#on-the-task-list)): `session: 1.2M tok · $0.84`, `session: 0.62
-credits` for credits alone with no tokens, or `session: 1.5k tok · $0.30 · 0.62 credits` for both.
+[Spending](../tasks/spending.md#on-the-task-list)), without its `session:`: `1.2M tok · $0.84`,
+`0.62 credits` for credits alone with no tokens, or `1.5k tok · $0.30 · 0.62 credits` for both,
+cut with an ellipsis where the header leaves it no room.
 A session that has spent nothing shows nothing there. It's the same whatever lane the list is
 narrowed to.
 
@@ -188,9 +190,9 @@ card's: a wheel over a card body that can still scroll its way isn't the user sc
 body. And
 clicking a row of a list that isn't active selects the list, activates and holds it, and
 highlights that row. A click on a row of the active list highlights it and edits its task, or adds
-one on the `+ new task` row, as a click on the TUI's active list does, so a double click edits
+one on the `New task` row, as a click on the TUI's active list does, so a double click edits
 too; a click on a row's `⋯` menu only highlights the row (`pickTaskRow` in `web/src/state/app.ts`). The highlight moves onto the
-`+ new task` row after the last task, and starts there on a list with no tasks. A new `Snapshot`
+`New task` row after the last task, and starts there on a list with no tasks. A new `Snapshot`
 follows again, with all the lanes shown (`web/src/state/taskList.ts`).
 
 ## On the active list
@@ -204,7 +206,7 @@ follows again, with all the lanes shown (`web/src/state/taskList.ts`).
   then shows them all again, the title naming the lane: `Task list · review`, or
   `Task list · held · review`.
 - `enter` opens the [task editor](task-editor.md) on the highlighted task, or on a new task on the
-  `+ new task` row. On a running or verifying task, or a review orbit queued, it opens nothing and
+  `New task` row. On a running or verifying task, or a review orbit queued, it opens nothing and
   says why under the list, as the backend would refuse it (`Task '12' can't be edited while it
   runs.`).
 - `a` accepts the highlighted task, sending `AcceptTask`, if it's a draft, and does nothing

@@ -40,9 +40,9 @@ its key would act: Run not while the run works, and none while a picker, modal o
 covers the page. The accent Run button, called `Run tasks`, sits in the right panel's header; Stop
 run in the top bar; Stop turn, Reset and Release hold in the top bar's `⋯` menu, Release hold
 listed only while merges are held. The `⋯` button is disabled while none of its items acts, and
-its menu closes once the page is covered. Each button and item shows its key as a badge, the
-`Kbd` of `web/src/ui/Kbd.tsx`, named as [the keys](keys.md) name it, and ends its tooltip with it:
-`Stop run (ctrl+s)`, `Reset conversation (alt+n)`. The Reports button, which opens the
+its menu closes once the page is covered. Each button and item ends its tooltip with its key,
+named as [the keys](keys.md) name it: `Stop run (ctrl+s)`, `Reset conversation (alt+n)`; each but
+the icon-only `⋯` and sidebar toggle shows it as a badge too, the `Kbd` of `web/src/ui/Kbd.tsx`. The Reports button, which opens the
 workspace's [reports](reports.md) as `ctrl+k` does, is at the foot of the nav (see [The web app's shell](shell.md#the-nav)), enabled exactly when that key binds: while
 a session is viewed with no picker or modal over it (`canOpenReports` in `web/src/state/app.ts`,
 which `ReportsControl.open` checks too).

@@ -75,10 +75,10 @@ test("the session viewed's state changes follow its spend, keeping what one does
   expect([cleared.roleSpent, cleared.causedSpent]).toEqual([ROLE_SPENT, {}]);
 });
 
-test("the corner shows the session's total on All", () => {
+test("the corner shows nothing on All, where the panel head shows the session's total", () => {
   const shown = viewing({ session: { id: "s1", name: "today", usage: { cost_usd: 3 } } });
 
-  expect(findCorner(shown)).toBe("session $3.00");
+  expect(findCorner(shown)).toBe("");
   expect(isConversationalShown(shown)).toBe(false);
 });
 

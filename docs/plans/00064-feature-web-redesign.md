@@ -214,6 +214,13 @@ workflow in 2D and 3D. Every command, refusal and key the web client has today k
 53. The task list's keys (`j`/`k`, `enter`, `a`, `x`, `f`, `L`) act on the rows of the tab shown; tabs switch by click or the tablist's arrow keys, with no new app key, and the tab shown is kept across Snapshots. A fix whose fixed task isn't on the same tab shows at the top level.
 54. The pipeline row counts Work's tasks: Draft (draft), Queued (pending), Coding (running), Verifying (verifying), Held (waiting to merge), Landed (completed); a stage holding tasks now is accented.
 55. Until phase 3, Reviews groups review tasks by `origin`, each group headed by its origin's words, its count and how many run, newest group first.
+56. The panel head fits 360px: the tabs read `Work 7`, `Reviews 3`, `Checks` on one line, counts as small badges; the spend drops `session:`; the top bar's icon-only buttons (`⋯`, the panel toggle) show their key in the tooltip only, and its pills never shrink, the session name cutting with an ellipsis first (over a badge on every button: they push the pills off the bar at 1440px).
+57. TaskState gains, each optional with a default: `reviewed` (the ids of the tasks a review task reviews; empty for other tasks and for super and set reviews; a merge pass carries its review's), `findings` (a list of `FindingState`, on the lens review task that reported them), `commit` (the commit the task landed as), and `started_at`, `ended_at`, `verify_started_at`, `verify_ended_at` (aware datetimes). A review's times are its review tasks' own (over a separate findings event: findings would leave frontends once their review batch closes and its group is forgotten).
+58. `FindingState` holds `id`, `title`, `lens` (the reporting role), `blocking` (a bool), `outcome` (an open `str` set whose known values, constants in `orbit.protocol`, are `FindingOutcome`'s: undecided, filed, merged, dismissed, unanswered, fixed, given_up), `task` (the task filed for it) and `reason` (a dismissal's). Every outcome change sends the reporting review task's `TaskChanged`.
+59. The session record's format version goes up by one with its fixture, the new fields defaulted; the protocol version stays 4.
+60. Lens strip: F B T L S P are the fit-, bugs-, tests-, logic-, security- and performance-reviewer review tasks whose `reviewed` holds the task; M is the merge pass (origin `merge-pass`) whose `reviewed` holds it. A square is `wait` while its review task is pending, `run` while it runs, then `block` if it reported a blocking finding whose outcome is neither undecided nor dismissed, `find` if it reported any finding not dismissed, else `ok`; a lens task that failed, gave up or was cancelled is `fail`, outlined in the error colour. M follows its merge pass's status. A lens with no review task (disabled, or a commit that changed no code) has no square.
+61. Work's landed rows show `landed <short commit>` and their spend, the strip, the count of findings its review reported (dismissed ones included, as the mockup counts them), and `→ fixes #14, #15` for the tasks filed; a filed fix shows `from review of #7`, with `blocking` in red when its finding blocks.
+62. Reviews groups review tasks by the tasks they reviewed (`Review of #7` with the short commit, `Review of #6, #7`), each with its strip, its state (`2 of 6 running`, `merge pass done`, `clean · no merge pass`) and its findings: id, title, a `blocking` tag, lens and outcome (`filed as #14`, `merged into #15`, `dismissed: <reason>`, `undecided`, `unanswered`, `fixed`, `given up`). Review tasks with no `reviewed` (super reviews, set reports, reviews from before the upgrade) group by origin as before.
 
 ## How it will be built
 
@@ -251,12 +258,11 @@ workflow in 2D and 3D. Every command, refusal and key the web client has today k
 
 ### Phase 2: the Work, Reviews and Checks tabs (no protocol change)
 
-1. Split the task list into Work, Reviews and Checks tabs (`listWorkRows`, `listReviewRows` in `web/src/view/taskTabs.ts`). 2. Add the pipeline row (`countPipeline`). 3. Group the Reviews tab by origin (`listReviewGroups` in `web/src/view/reviews.ts`). 4. Capture the Work and Reviews screens.
+1. Split the task list into Work, Reviews and Checks tabs (`listWorkRows`, `listReviewRows` in `web/src/view/taskTabs.ts`). 2. Add the pipeline row (`countPipeline`). 3. Group the Reviews tab by origin (`listReviewGroups` in `web/src/view/reviews.ts`). 4. Capture the Work and Reviews screens. 5. Fit the panel head and top bar at 1440px.
 
 ### Phase 3: review data and lens strips
 
-The protocol's additive fields for decisions 19 to 21, then the lens strips and the Reviews tab
-grouped by the task reviewed.
+1. Add the review and timing fields to the protocol (`FindingState`, the `TaskState` fields of decision 57). 2. Record when tasks and their verification start and end. 3. Name the tasks a review reviewed and the commit a task landed as. 4. Carry findings on the review tasks that reported them. 5. Draw lens strips on the Work tab (`buildLensStrip` in `web/src/view/lensStrip.ts`, `LensStrip` in `web/src/ui/LensStrip.tsx`). 6. Group the Reviews tab by the tasks reviewed, with findings (`listReviewGroups`). 7. Capture the Work and Reviews screens again.
 
 ### Phase 4: Flow in 2D
 

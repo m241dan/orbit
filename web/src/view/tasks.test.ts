@@ -350,21 +350,21 @@ test("the subtitle is empty for a session that has spent nothing", () => {
 
 test("the subtitle shows the tokens and dollars the session spent", () => {
   expect(subtitleTaskList({ input_tokens: 1_000, output_tokens: 500, cost_usd: 0.3 })).toBe(
-    "session: 1.5k tok · $0.30",
+    "1.5k tok · $0.30",
   );
 });
 
 test("the subtitle shows a cost without tokens", () => {
-  expect(subtitleTaskList({ cost_usd: 2.5 })).toBe("session: 0 tok · $2.50");
+  expect(subtitleTaskList({ cost_usd: 2.5 })).toBe("0 tok · $2.50");
 });
 
 test("the subtitle shows credits alone when only credits were spent", () => {
-  expect(subtitleTaskList({ credits: 0.62 })).toBe("session: 0.62 credits");
+  expect(subtitleTaskList({ credits: 0.62 })).toBe("0.62 credits");
 });
 
 test("the subtitle shows credits beside dollars", () => {
   expect(subtitleTaskList({ input_tokens: 1_500, cost_usd: 0.3, credits: 0.62 })).toBe(
-    "session: 1.5k tok · $0.30 · 0.62 credits",
+    "1.5k tok · $0.30 · 0.62 credits",
   );
 });
 

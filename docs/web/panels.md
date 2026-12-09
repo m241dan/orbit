@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's panels
-description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, and the merge holds card with the work waiting to merge on Checks; the session's spend in the conversation's corner and the viewing and paused banners over the composer; what each follows, and where they differ from the TUI.
+description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, and the merge holds card with the work waiting to merge on Checks; the spend of the tab shown in the conversation's corner, but All's, and the viewing and paused banners over the composer; what each follows, and where they differ from the TUI.
 covers:
   - web/src/view/panels.ts
   - web/src/view/limits.ts
@@ -102,8 +102,9 @@ one that says none of either keeping what's known (`web/src/view/spend.ts`,
 ## What the session spent
 
 The conversation's lower right corner says what the tab shown spent, as the TUI's transcript's
-corner does (`findCorner` in `web/src/state/app.ts`): on All the session's total, `session $2.00`,
-in dollars, credits (`session $2.00 · 0.50 credits`) or both; on a conversational role's tab what it
+corner does (`findCorner` in `web/src/state/app.ts`), but on All nothing, as the right panel's
+header says what the session spent (see
+[The task list](task-list.md#what-the-session-has-spent)); on a conversational role's tab what it
 spent itself, then what it caused each consultant to spend, named up to two and counted beyond, and
 the sum, `planner $0.42 · via experimenter $1.10 · $1.52`, or just its own figure when it caused
 nothing; on another pinned role's tab its own total; on an agent's tab what its task has cost. It

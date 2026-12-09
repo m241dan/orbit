@@ -22,7 +22,7 @@
 - [The web app's prompt](prompt.md): the composer at the foot, its chips, whom it talks to, its title and
   placeholder, how it takes text, sending with `enter`, what happens to text it can't send, and the banners over it.
 - [The web app's task list](task-list.md): the sidebar's task list, its rows by task id with fix
-  tasks indented and their details line, the `+ new task` row, following the running task,
+  tasks indented and their details line, the `New task` row, following the running task,
   holding and letting go, accepting, removing and editing tasks with `a`, `x`, `enter`, a double
   click or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with
   `ctrl+b`.

@@ -1,4 +1,4 @@
-/** The task list card's body: the `+ new task` row as the tab's description says. */
+/** The task list card's body: the `New task` row as the tab's description says. */
 
 import { render, screen } from "@testing-library/react";
 import type { TaskTab } from "../view/taskTabs";
@@ -38,8 +38,8 @@ function renderList(tab: TaskTab) {
 test.each<[TaskTab, number]>([
   ["work", 1],
   ["reviews", 0],
-])("the %s tab's ungrouped rows end with %i + new task rows", (tab, count) => {
+])("the %s tab's ungrouped rows end with %i New task rows", (tab, count) => {
   renderList(tab);
 
-  expect(screen.queryAllByRole("button", { name: "+ new task" })).toHaveLength(count);
+  expect(screen.queryAllByRole("button", { name: "New task" })).toHaveLength(count);
 });

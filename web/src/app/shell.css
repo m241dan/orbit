@@ -308,10 +308,9 @@ h2.nav-section {
   gap: var(--space-2);
 }
 
-/* On a narrow centre the merge-hold pill gives way, clipped, so the actions stay in the bar. */
-.topbar > .pill.warn {
-  min-width: 0;
-  overflow: hidden;
+/* The top bar's pills never shrink: on a narrow centre the session's name gives way first. */
+.topbar > .pill {
+  flex: none;
 }
 
 .dropdown {
@@ -330,6 +329,9 @@ aside.panel > .panel-head {
 
 .panel-spend {
   margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--text-xs);
   color: var(--fg-faint);
   white-space: nowrap;

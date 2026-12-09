@@ -100,9 +100,12 @@
 .review-strip > span { white-space: nowrap; }
 .flow svg.edges path.back { stroke-width: 1.8; }
 
-/* The right panel's tabs: Work and Reviews with their counts, then Checks */
+/* The right panel's tabs on one line: Work and Reviews with their counts as small badges, then Checks */
+.panel-head { padding: 0 var(--space-3); }
+.panel-head .segmented { flex: none; flex-wrap: nowrap; }
+.panel-head .segmented button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; font-size: var(--text-xs); white-space: nowrap; }
 .segmented button[aria-selected="true"] { background: var(--bg-surface); color: var(--fg); box-shadow: var(--shadow-sm); font-weight: 550; }
-.segmented button .count { color: var(--fg-faint); font-weight: 500; }
+.segmented button .count { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-full); background: var(--bg-hover); color: var(--fg-muted); font-size: 10px; font-weight: 600; line-height: 1; }
 
 /* The merge holds card on the Checks tab */
 .holds, .merging { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-sm); }

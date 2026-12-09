@@ -109,7 +109,7 @@ standing in for theirs.
 | `esc` | detail pane selected, not active | Close it, selecting the conversation |
 | `enter` | task list selected | Activate and hold the [task list](task-list.md), highlighting the running task |
 | `j`, `down` / `k`, `up` | task list, active | Move the highlight down or up |
-| `enter` | task list, active | Open the [task editor](task-editor.md) on the highlighted task, or a new task on `+ new task` |
+| `enter` | task list, active | Open the [task editor](task-editor.md) on the highlighted task, or a new task on `New task` |
 | `a` | task list, active | Accept the highlighted task, if it's a draft |
 | `x` | task list, active | Remove the highlighted task, without asking |
 | `f` | task list, active | Show why the highlighted task failed, gave up or stopped, in a modal |

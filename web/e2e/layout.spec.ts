@@ -1,7 +1,7 @@
 /** The page's columns: their widths at 1440×900 in both themes, the drawers below 1100px and 760px, and the theme following the system's. */
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { viewSession } from "./support/journey";
+import { servedWith, viewServed, viewSession } from "./support/journey";
 
 /** The box `locator` takes on the page, failing if it takes none. */
 async function boxOf(
@@ -158,4 +158,67 @@ test("the theme follows the system's until Theme picks one, kept across a reload
 
   await page.reload();
   await expect.poll(() => themeOf(page)).toBe("light");
+});
+
+/** Whether `locator`'s content is cut: wider than the box it's drawn in. */
+function isCut(locator: Locator): Promise<boolean> {
+  return locator.evaluate((element) => element.scrollWidth > element.clientWidth);
+}
+
+test("at 1440×900 the panel head fits its tabs, spend and Run, and the merge-hold pill shows in full", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const served = servedWith();
+  const plane = await viewServed(page, {
+    ...served,
+    snapshots: {
+      s1: {
+        session: {
+          id: "s1",
+          name: "auth rework",
+          active: true,
+          usage: { input_tokens: 1_200_000, cost_usd: 0.84 },
+        },
+      },
+    },
+  });
+  const tasks = Array.from({ length: 7 }, (_, index) => ({
+    id: String(index + 1),
+    task: { prompt: `Task ${index + 1}` },
+  }));
+  plane.push({ type: "tasks_changed", tasks });
+  plane.push({
+    type: "session_state_changed",
+    session: "s1",
+    active: true,
+    state: "running",
+    viewers: 1,
+    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
+  });
+  const sidebar = columnsOf(page).sidebar;
+  const head = sidebar.locator(".panel-head");
+  const tabs = head.getByRole("tab");
+  const pill = page.locator("header.topbar .pill.warn");
+
+  await expect(tabs.first()).toHaveText("Work 7");
+  await expect(pill).toHaveText("Merges held: stress failed");
+  await expect(head.locator(".panel-spend")).toHaveText("1.2M tok · $0.84");
+  const sidebarBox = await boxOf(sidebar);
+  const boxes = await Promise.all((await tabs.all()).map(boxOf));
+  expect(boxes).toHaveLength(3);
+  for (const box of boxes) {
+    expect(box.y).toBeCloseTo((boxes[0] as { y: number }).y, 0);
+    expect(box.x).toBeGreaterThanOrEqual(sidebarBox.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width);
+  }
+  expect(await isCut(pill)).toBe(false);
+  expect(await isCut(head)).toBe(false);
+  const headBox = await boxOf(head);
+  for (const part of await head.locator(":scope > *").all()) {
+    const box = await boxOf(part);
+    expect(box.x).toBeGreaterThanOrEqual(headBox.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(headBox.x + headBox.width + 0.5);
+  }
+  await expect(page.getByText(/session \$0\.84/)).toHaveCount(0);
 });

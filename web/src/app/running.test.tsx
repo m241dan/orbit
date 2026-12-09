@@ -261,7 +261,7 @@ test("the top bar's and panel header's buttons send what their keys send", () =>
   ]);
 });
 
-test("each button's title ends with its key, which it shows as a badge", () => {
+test("each button's title ends with its key, which it shows as a badge unless it's an icon alone", () => {
   viewing();
   const stopTurn = findMoreItem("Stop turn");
   const reset = within(screen.getByRole("menu", { name: "More actions" })).getByRole("menuitem", {
@@ -276,7 +276,7 @@ test("each button's title ends with its key, which it shows as a badge", () => {
     ["Stop run (ctrl+s)", "ctrl+s"],
     ["Stop turn (ctrl+x)", "ctrl+x"],
     ["Reset conversation (alt+n)", "alt+n"],
-    ["Toggle sidebar (ctrl+b)", "ctrl+b"],
+    ["Toggle sidebar (ctrl+b)", undefined],
   ]);
 });
 

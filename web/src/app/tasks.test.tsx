@@ -238,7 +238,7 @@ test("the panel header shows what the session saved it spent, and adds a turn's"
     ],
     { input_tokens: 2_000, cost_usd: 1 },
   );
-  expect(spend()).toBe("session: 2k tok · $1.00");
+  expect(spend()).toBe("2k tok · $1.00");
   expect(taskList()?.textContent).not.toContain("session:");
 
   receive(socket, {
@@ -249,7 +249,7 @@ test("the panel header shows what the session saved it spent, and adds a turn's"
     usage: { input_tokens: 500, cost_usd: 0.25 },
   });
 
-  expect(spend()).toBe("session: 2.5k tok · $1.25");
+  expect(spend()).toBe("2.5k tok · $1.25");
 });
 
 test("removing a task that has spent leaves the spend as it was", () => {
@@ -259,7 +259,7 @@ test("removing a task that has spent leaves the spend as it was", () => {
   receive(socket, { type: "tasks_changed", tasks: [task("12", "Fix the parser", "running")] });
 
   expect(rows()).toHaveLength(1);
-  expect(spend()).toBe("session: 0 tok · $1.00");
+  expect(spend()).toBe("0 tok · $1.00");
 });
 
 /** The task list's visible head: its title, then its note, if any. */
@@ -708,7 +708,7 @@ test("the panel head's tabs count Work's and Reviews' tasks, and Checks", () => 
   expect(tabs.map((each) => each.textContent)).toEqual(["Work 2", "Reviews 1", "Checks"]);
   expect(findPanelTab("Work 2").getAttribute("aria-selected")).toBe("true");
   expect(rows().map((each) => each.dataset.task)).toEqual(["7", "13"]);
-  expect(within(taskList() as HTMLElement).getByText("+ new task")).toBeTruthy();
+  expect(within(taskList() as HTMLElement).getByText("New task")).toBeTruthy();
 });
 
 test("Reviews by click shows only the review row, which j and enter act on", () => {

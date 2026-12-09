@@ -80,7 +80,7 @@ function listNoGroups(): null {
 export type TabSub = "following" | "review";
 
 /**
- * What sets a tab of the task list apart: whether it ends with the `+ new task` row, `newTask`,
+ * What sets a tab of the task list apart: whether it ends with the `New task` row, `newTask`,
  * the rows it lists of the listed rows, in the order it draws them, `listRows`, the groups it
  * draws them in, `null` if it draws them ungrouped, `listGroups`, and the line under its head,
  * `sub`.

@@ -195,7 +195,7 @@ test("the panel head's tabs switch by click to Reviews' rows, then Checks' steps
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
   await expect(list.getByRole("heading")).toHaveText("Reviews");
   await expect(list.getByRole("listitem")).toHaveText([/4 Review task 3/]);
-  await expect(list.getByText("+ new task")).toHaveCount(0);
+  await expect(list.getByText("New task")).toHaveCount(0);
 
   plane.push({
     type: "session_state_changed",

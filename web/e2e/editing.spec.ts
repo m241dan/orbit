@@ -22,7 +22,7 @@ test("a task added with the keyboard alone appears once sent, edits by a click, 
   });
   plane.push({ type: "tasks_changed", tasks: TASKS });
   const list = page.getByRole("region", { name: /^Task list/ });
-  const newTask = list.getByRole("button", { name: "+ new task" });
+  const newTask = list.getByRole("button", { name: "New task" });
   await expect(list.getByRole("listitem")).toHaveCount(2);
 
   await page.keyboard.press("l");

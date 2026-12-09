@@ -18,10 +18,8 @@ export type Following = "following" | "held";
 
 export const TASK_LIST_TITLE = "Task list";
 /** The task list's trailing row, to add a task. */
-export const NEW_TASK_LABEL = "+ new task";
+export const NEW_TASK_LABEL = "New task";
 export const HELD_NOTE = "held";
-/** What the task list's subtitle says before what the session has spent. */
-export const SESSION_PREFIX = "session: ";
 export const USAGE_UNKNOWN = "usage unknown";
 export const WAITING_TO_MERGE = "waiting to merge";
 /** A wait for a coder, in words, where nothing more is known about it. */
@@ -420,11 +418,11 @@ export function wordHoldPill(holds: readonly MergeHold[]): string | null {
 }
 
 /**
- * What the session has spent, its `usage` (`session: 1.2M tok · $0.84`), which the right panel's
- * header shows; empty when it has spent nothing.
+ * What the session has spent, its `usage` (`1.2M tok · $0.84`), which the right panel's header
+ * shows; empty when it has spent nothing.
  */
 export function subtitleTaskList(usage: Usage): string {
-  return isSpent(usage) ? `${SESSION_PREFIX}${usageLabel(usage)}` : "";
+  return isSpent(usage) ? usageLabel(usage) : "";
 }
 
 /**

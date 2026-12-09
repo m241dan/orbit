@@ -1,6 +1,6 @@
 /** What the session spent, by window: a role's corner, the session's, and the breakdown by role. */
 
-import { describeRoleCorner, describeSessionCorner, describeSpending, NO_SPENDING } from "./spend";
+import { describeRoleCorner, describeSpending, NO_SPENDING } from "./spend";
 
 const ROLE_SPENT = { planner: { cost_usd: 0.42 }, experimenter: { cost_usd: 1.1 } };
 const CAUSED_ONE = { planner: { experimenter: { cost_usd: 1.1 } } };
@@ -44,12 +44,6 @@ test("a role that spent nothing itself shows no cost beside what it caused", () 
 
 test("a role that spent nothing and caused nothing shows nothing", () => {
   expect(describeRoleCorner("planner", {}, {})).toBe("");
-});
-
-test("the session corner shows the total, credits included, or nothing", () => {
-  expect(describeSessionCorner({ cost_usd: 2 })).toBe("session $2.00");
-  expect(describeSessionCorner({ cost_usd: 2, credits: 0.5 })).toBe("session $2.00 · 0.50 credits");
-  expect(describeSessionCorner({})).toBe("");
 });
 
 test("the breakdown lists each role's own spend and what it caused", () => {

@@ -32,7 +32,8 @@ export interface TopBarActions {
 /**
  * The bar at the top of the centre: `lead`, such as the nav's menu button, the session's name and
  * its `status` pills, then the toolbar of `actions`: Stop run, `triggers`, the `⋯` menu of Stop
- * turn, Reset and, while merges are held, Release hold, and the sidebar toggle.
+ * turn, Reset and, while merges are held, Release hold, and the sidebar toggle, the last two icons
+ * whose keys only their titles say.
  */
 export function TopBar({
   lead,
@@ -81,7 +82,6 @@ export function TopBar({
           onClick={actions.onToggleSidebar}
         >
           <Icon name="PANEL" />
-          <Kbd name={TOGGLE_SIDEBAR_KEY} />
         </button>
       </div>
     </header>

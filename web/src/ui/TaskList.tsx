@@ -41,7 +41,7 @@ export interface TaskListActions {
 /**
  * The task list on `tab`, a card headed `Work` or `Reviews` with `sub` muted beside it, if any,
  * its region named `title`, showing `rows`, in `groups` when there are, as on Reviews, each a card
- * headed by its status, origin and state, then, on Work, the `+ new task` row, and `note` under
+ * headed by its status, origin and state, then, on Work, the `New task` row, and `note` under
  * them, if any; the row
  * `highlighted` marked while it's `active`, outlined while it's `selected`, more so while it's
  * `active`. The card grows with its rows, and the panel body it's in scrolls: it keeps in view the
@@ -110,7 +110,7 @@ export const TaskList = memo(function TaskList({
 });
 
 /**
- * The task list card's body on `tab`, `list`: `rows` as `shown` says, then the `+ new task` row
+ * The task list card's body on `tab`, `list`: `rows` as `shown` says, then the `New task` row
  * where `tab` ends with it, as Work does; or, when there are `groups`, as on Reviews, a card for
  * each.
  */

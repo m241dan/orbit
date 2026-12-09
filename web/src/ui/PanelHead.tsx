@@ -11,8 +11,9 @@ const TAB_STEPS: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowLeft: 
 /**
  * The right panel's header: the tabs Work, Reviews and Checks, the first two with how many tasks
  * each shows, of `counts`, `view` selected, a pick, by a click or the tablist's arrow keys, told
- * to `onView`; what the session has `spent`, if anything; and the accent Run button, called
- * `Run tasks`, enabled while `runOffered`, a click told to `onRun`.
+ * to `onView`; what the session has `spent`, if anything, cut with an ellipsis where the tabs and
+ * Run leave it no room, its title saying it whole; and the accent Run button, called `Run tasks`,
+ * enabled while `runOffered`, a click told to `onRun`.
  */
 export function PanelHead({
   view,
@@ -33,7 +34,9 @@ export function PanelHead({
   return (
     <div className="panel-head">
       <PanelTabs view={view} counts={counts} onView={onView} />
-      <span className="panel-spend">{spent}</span>
+      <span className="panel-spend" title={spent}>
+        {spent}
+      </span>
       <button
         type="button"
         className="btn btn-accent btn-sm"
