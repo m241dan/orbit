@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's code
-description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, its Playwright browser tests, full-stack test and screen captures, its benchmarks, and building it for orbit web.
+description: The web app's toolchain in web/, where its code types live, Three.js loaded lazily for Flow's 3D, its generated protocol types, its scripts and checks, its Playwright browser tests, the build's chunk check and how 3D is tested, its full-stack test and screen captures, its benchmarks, and building it for orbit web.
 covers:
   - web/**/*.ts
   - web/**/*.tsx
@@ -23,6 +23,11 @@ tested by Vitest with Testing Library under jsdom, and linted and formatted by B
 indent, lines of at most 100, cognitive complexity at most 6). Messages render as markdown with
 react-markdown, remark-gfm and rehype-highlight, the detail pane highlights code with lowlight,
 and batch files are read as TOML with smol-toml.
+Flow's 3D draws with Three.js (`three`, its types from `@types/three`), loaded lazily: only
+`loadThreeKit` in `src/ui/flow/three/load.ts` imports it, through a dynamic `import()` of
+`src/ui/flow/three/kit.ts`, so Vite puts it in a chunk of its own that the first page load
+doesn't fetch, and the rest of the app imports only its types (see
+[2D and 3D](../web/flow.md#2d-and-3d)).
 Every dependency is pinned exactly. Its look comes from the redesign's stylesheets,
 `web/src/app/orbit.css` and `alt.css`, copied verbatim from `design/web-redesign/` and left out of
 Biome's checks, then `shell.css`, the columns' drawers and the nav's buttons, then `app.css`,
@@ -147,8 +152,8 @@ Run each with `npm --prefix web run <script>`:
 - `dev`: Vite's dev server, proxying `/ws` and `/config.json` to an `orbit web` on
   `127.0.0.1:8433`; run it beside `orbit web` to work on the app with live reloading.
 - `build`: type-checks, then builds into `src/orbit/web/assets/` (git-ignored), the
-  directory `orbit web` serves, with hashed files under its `assets/`; `ORBIT_WEB_OUT` names
-  another directory.
+  directory `orbit web` serves, with hashed files under its `assets/` and Vite's manifest of its
+  chunks in `.vite/manifest.json`; `ORBIT_WEB_OUT` names another directory.
 - `lint`: `biome ci .`.
 - `typecheck`: `tsc --noEmit`.
 - `protocol`: regenerates `src/protocol/generated.ts`; `protocol:check` fails, saying to run
@@ -187,7 +192,21 @@ The browser tests are Playwright's (`@playwright/test`, pinned), in `web/e2e/`, 
 Chromium only. `web/playwright.config.ts` runs them on 2 workers, with no retries and `test.only`
 refused, keeping a trace and a screenshot of each failure under `web/test-results/`
 (git-ignored). Its `webServer` builds the app into `web/.e2e-dist/` (git-ignored, through
-`ORBIT_WEB_OUT`) and serves it with `vite preview` on `127.0.0.1:4873`.
+`ORBIT_WEB_OUT`) and serves it with `vite preview` on `127.0.0.1:4873`. `web/e2e/chunks.spec.ts`
+reads that build's manifest, failing when the entry chunk, or a chunk it imports statically,
+holds Three.js, or when the first page load fetches its chunk.
+
+### Testing 3D
+
+Flow's 3D is tested in three layers. `layoutMetro3d` has table tests of where each line's work,
+review and fix run, as plain data. The stage and its host (`stage.test.ts` and
+`FlowScene.test.tsx` in `src/ui/flow/three/`, and `src/app/flow3d.test.tsx` through the app)
+run the real Three.js code under jsdom, with the fakes of `src/testing/three.ts`: a
+`FakeRenderer` in place of the WebGL renderer, which jsdom can't give a context, counting its
+renders and keeping its sizes, `FakeFrames` run by hand at the times a test names, and a loader
+counting its imports; the app takes them as its `three` prop, and `webgl` saying whether the
+browser has WebGL. Last, a journey in `web/e2e/flow.spec.ts` switches Metro to 3D with `v` in
+Chromium, whose WebGL is real, and sees the canvas and a `#7` label.
 
 ### The scripted control plane
 

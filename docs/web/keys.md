@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, alt+v switching to Flow and Flow's 1/2/3, j/k and enter, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
+description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, alt+v switching to Flow and Flow's 1/2/3, j/k, enter and v, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -142,6 +142,7 @@ standing in for theirs.
 | `1` / `2` / `3` | Flow selected, not while typing | Show Flow's Orbital, Metro or Trace tab |
 | `j` / `k` | Flow selected, not while typing | Select the next or previous task of the tab shown, highlighting it in the task list, on its tab (see [Selection](flow.md#selection)) |
 | `enter` | Flow selected, not while typing | Show the right panel, if `ctrl+b` hid it, held on the selected task's row |
+| `v` | Flow selected, not while typing; unbound while the browser has no WebGL | Draw Flow in 3D, keeping the choice; again, in 2D (see [2D and 3D](flow.md#2d-and-3d)) |
 | `j`, `down` | workspace or session picker | Move the highlight down |
 | `k`, `up` | workspace or session picker | Move the highlight up |
 | `enter` | workspace picker | Open the highlighted workspace's session picker; on a batch's row, open its [batch view](batches.md#the-batch-view); on `Start a batch from a file…`, open the dialog [starting a batch](batches.md#starting-a-batch-from-files); on `Add a path or URL…`, open the [explorer](pickers.md#adding-workspaces); on a clone's row, nothing |

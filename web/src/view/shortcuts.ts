@@ -100,6 +100,7 @@ const GROUPS: readonly ShortcutGroup[] = [
       entry("3", "Trace"),
       entry("j k", "Step the selection"),
       entry("enter", "Show it in the side panel"),
+      entry("v", "2D / 3D"),
     ],
   },
   {

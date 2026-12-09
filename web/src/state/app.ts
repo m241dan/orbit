@@ -212,6 +212,7 @@ import {
 } from "./explorer";
 import {
   type Flow,
+  type FlowDimension,
   type FlowDrawing,
   type FoldShow,
   isFoldChosen,
@@ -722,6 +723,10 @@ export type AppEvent =
   | { readonly kind: "flowSelected"; readonly id: string }
   /** The user pressed `enter` on the Flow view. */
   | { readonly kind: "flowEntered" }
+  /** The user chose to draw Flow in `dimension`, by `v` or the tool row's switch. */
+  | { readonly kind: "flowDimensionChosen"; readonly dimension: FlowDimension }
+  /** The browser lost WebGL while Flow drew in 3D. */
+  | { readonly kind: "flowWebglLost" }
   /** The user pressed `enter` on the agents pane. */
   | { readonly kind: "agentsEntered" }
   /** The user pressed `esc` on the agents pane. */
@@ -2637,6 +2642,28 @@ function findTaskHeader(entries: readonly Entry[], id: string | null): number | 
   return id === null ? null : (entries.findLast((entry) => entry.task === id)?.id ?? null);
 }
 
+/** What the toast says when the browser loses WebGL while Flow draws in 3D. */
+export const WEBGL_LOST = "3D stopped: the browser lost WebGL.";
+
+/** `state` with Flow drawn in `dimension`; `state` itself for 3D without WebGL. */
+function chooseDimension(state: AppState, dimension: FlowDimension): AppState {
+  if (dimension === "3d" && state.flow.webgl === "missing") {
+    return state;
+  }
+  return { ...state, flow: { ...state.flow, dimension } };
+}
+
+/**
+ * `state` once the browser lost WebGL: Flow back in 2D, with a warning toast saying so, the
+ * choice kept in storage left as it was.
+ */
+function loseWebgl(state: AppState): AppState {
+  return {
+    ...chooseDimension(state, "2d"),
+    toasts: addToast(state.toasts, { message: WEBGL_LOST, severity: "warning" }),
+  };
+}
+
 /** What Flow's filter reads of a running agent: its id and the task it works on. */
 export type FlowAgent = Pick<AgentRow, "agentId" | "taskId">;
 
@@ -2903,7 +2930,11 @@ const HANDLERS: Handlers = {
   lostDue: startAskingLost,
   keptTrying: (state) => ({ ...state, asking: "nothing" }),
   disconnected: (state) => ({ ...state, page: "disconnected", asking: "nothing" }),
-  reconnected: (state) => ({ ...INITIAL_STATE, generation: state.generation + 1 }),
+  reconnected: (state) => ({
+    ...INITIAL_STATE,
+    generation: state.generation + 1,
+    flow: { ...NO_FLOW, dimension: state.flow.dimension, webgl: state.flow.webgl },
+  }),
   pickerOpened: openPicker,
   pickerMoved: (state, { by }) => movePicker(state, by),
   pickerHighlighted: (state, { index }) => highlightPicker(state, index),
@@ -2997,6 +3028,8 @@ const HANDLERS: Handlers = {
   flowMoved: (state, { by }) => moveFlowSelection(state, by),
   flowSelected: (state, { id }) => selectFlowItem(state, id),
   flowEntered: enterFlow,
+  flowDimensionChosen: (state, { dimension }) => chooseDimension(state, dimension),
+  flowWebglLost: loseWebgl,
   laneCycled: cycleLane,
   agentsEntered: (state) => ({ ...state, agentsPane: enterAgents(state.agentsPane) }),
   agentsEscaped: (state) => ({ ...state, agentsPane: leaveAgents(state.agentsPane) }),

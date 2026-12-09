@@ -16,6 +16,7 @@ import {
   listLandedCard,
   readFlowSource,
   reduce,
+  WEBGL_LOST,
 } from "./app";
 
 const TASKS: TaskState[] = [
@@ -155,6 +156,32 @@ test("stepping through a filter that keeps nothing changes nothing", () => {
 
   expect(state.flow.filter).toBe("attention");
   expect(reduce(state, { kind: "flowMoved", by: 1 })).toBe(state);
+});
+
+test("with WebGL, the dimension chosen is kept, and lost WebGL draws 2D with a warning", () => {
+  const start = viewing();
+  const able: AppState = { ...start, flow: { ...start.flow, webgl: "available" } };
+  const in3d = after(able, FLOW, { kind: "flowDimensionChosen", dimension: "3d" });
+  const lost = after(in3d, { kind: "flowWebglLost" });
+
+  expect(in3d.flow.dimension).toBe("3d");
+  expect(lost.flow.dimension).toBe("2d");
+  expect(lost.toasts.shown.at(-1)).toMatchObject({ message: WEBGL_LOST, severity: "warning" });
+});
+
+test("reconnecting keeps Flow's dimension and WebGL, starting the rest anew", () => {
+  const start = viewing();
+  const in3d: AppState = { ...start, flow: { ...start.flow, dimension: "3d", webgl: "available" } };
+
+  const again = reduce(in3d, { kind: "reconnected" });
+
+  expect(again.flow).toEqual({ ...INITIAL_STATE.flow, dimension: "3d", webgl: "available" });
+});
+
+test("without WebGL, choosing 3D changes nothing", () => {
+  const state = after(viewing(), FLOW);
+
+  expect(reduce(state, { kind: "flowDimensionChosen", dimension: "3d" })).toBe(state);
 });
 
 test("the tab picked is kept", () => {

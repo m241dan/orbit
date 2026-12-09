@@ -1,13 +1,14 @@
 ---
 type: concept
 title: The web app's Flow view
-description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs and the All, Work, Review and Needs attention filter chips, what each filter keeps, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and Landed card, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips and the 2D · 3D switch, what each filter keeps, 2D and 3D with v, the choice kept, WebGL missing or lost and reduced motion, Metro's time tunnel in 3D, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and Landed card, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k, enter and v, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
 covers:
   - web/src/view/flow/filters.ts
   - web/src/view/flow/words.ts
   - web/src/view/flow/stages.ts
   - web/src/view/flow/orbital.ts
   - web/src/view/flow/metro.ts
+  - web/src/view/flow/metro3d.ts
   - web/src/view/flow/trace.ts
   - web/src/state/flow.ts
   - web/src/ui/flow/FlowView.tsx
@@ -16,6 +17,10 @@ covers:
   - web/src/ui/flow/MetroDrawing.tsx
   - web/src/ui/flow/TraceDrawing.tsx
   - web/src/ui/flow/areaSize.ts
+  - web/src/ui/flow/three/*.ts
+  - web/src/ui/flow/three/*.tsx
+  - web/src/link/webgl.ts
+  - web/src/link/frames.ts
   - web/src/control/flow-keys.ts
   - web/e2e/flow.spec.ts
 ---
@@ -46,16 +51,67 @@ request held while Flow shows, or one whose card showed alone, is asked about in
 
 ## The tool row
 
-The tool row (`FlowView` in `web/src/ui/flow/FlowView.tsx`) holds the tabs, then the filter
-chips:
+The tool row (`FlowView` in `web/src/ui/flow/FlowView.tsx`) holds the tabs, the filter chips,
+then, at its end, the switch between 2D and 3D:
 
 - The tabs Orbital, Metro and Trace (`role="tablist"`, labelled `Flow tabs`), Metro the default,
   each tooltip naming its key, `Trace (3)`. Orbital draws its [rings and spokes](#orbital),
   Metro its [map](#metro) and Trace its [gates and waterfall](#trace).
 - The filter chips All, Work, Review and Needs attention (`aria-pressed`, labelled `Filters`), All
   the default.
+- The segmented `2D · 3D` switch (`fieldset.flow-dimensions`, labelled `Drawing`), 2D the default,
+  each tooltip naming `v`, `3D (v)`; see [2D and 3D](#2d-and-3d).
 
 The drawing area is a region labelled `Flow` (`section.flow`).
+
+## 2D and 3D
+
+Flow draws in 2D, as SVG, by default; `v` while Flow is selected, not while typing, or a click on
+the switch's `3D`, draws it in 3D with Three.js, and `v` or `2D` again goes back (decisions 25–28
+and 74–78 of [the web redesign](../plans/00064-feature-web-redesign.md)). The choice lives in the
+reducer, the `dimension` of `Flow` in `web/src/state/flow.ts`, and is kept in the browser's
+storage under `orbit.flow3d` (`FLOW_3D_KEY`) through the `Preferences` port, written by
+`FlowControl.chooseDimension`; the app reads it as it starts (`startFlow`), so a reload with `3d`
+kept opens Metro in 3D. Reconnecting keeps it. Metro is the tab drawn in 3D so far, as its
+[time tunnel](#metro-in-3d); Orbital and Trace stay in 2D while 3D is chosen, until their scenes
+come.
+
+- **Without WebGL** (`checkWebGL` in `web/src/link/webgl.ts`, asking a canvas for a `webgl2` or
+  `webgl` context as the app starts), the `3D` button is disabled with the tooltip
+  `3D needs WebGL`, `v` isn't bound, and a kept `3d` shows 2D, the choice left in storage.
+- **WebGL lost** mid-session (`webglcontextlost` on the canvas): the tab drops to 2D and a warning
+  toast says `3D stopped: the browser lost WebGL.`, the choice kept in storage untouched, so the
+  next visit tries 3D again. Three.js failing to load, or its renderer failing to start, falls
+  back the same way.
+- **Reduced motion** (`prefers-reduced-motion: reduce`, through the `Media` port): the scene
+  doesn't turn, and flying to an item jumps there at once.
+- **Lazy loading**: Three.js is pinned in `web/package.json` (`three`, with `@types/three`) and
+  imported only through `loadThreeKit` in `web/src/ui/flow/three/load.ts`, a dynamic `import()`
+  of `kit.ts` made once however often 3D is switched on, so Vite puts it in a chunk of its own
+  that the first page load doesn't fetch.
+
+### The 3D host
+
+`FlowScene` in `web/src/ui/flow/three/FlowScene.tsx` is the 3D host every tab's scene shares, a
+`figure` labelled for its tab, `Metro in 3D`, filling the drawing area. As it first shows it
+loads Three.js and opens a stage (`ThreeStage` in `web/src/ui/flow/three/stage.ts`, the adapter
+over Three.js), which puts in it a canvas and an HTML label layer over it (Three.js's
+`CSS2DRenderer`), each label pinned to a point in the scene:
+
+- The camera orbits under a drag and zooms on the wheel (Three.js's `OrbitControls`), and the
+  scene turns slowly on its own until the first pointer or wheel event on it, then stays still.
+- A double-click picks the item under it, by a raycast against each line's marker, and selects
+  it, as a click does in 2D; selecting an item, so `j`/`k` too, marks its label and flies the
+  camera to it over 600ms, keeping the angle it views from.
+- A resize draws at the new size, the camera keeping its target.
+- Its colours are read from the CSS variables (`--role-2`, `--warn`, `--error`, …) as it draws,
+  and again when the theme changes (`data-theme` on the page's root).
+- While the link is down it's dimmed with the rest of the drawing.
+- It disposes its objects, labels and renderer when it goes.
+
+It turns and flies on animation frames (the `Frames` port in `web/src/link/frames.ts`), asking
+for one only while it turns or flies, and its WebGL renderer comes from a factory the tests
+replace with a fake recording renders.
 
 ## Filters
 
@@ -185,6 +241,36 @@ to the three columns it may span, the whole in the line's `<title>` tooltip. The
 line is emphasised (`aria-current`), and a click on a line or one of its station nodes selects
 its task, as `j`/`k` do.
 
+### Metro in 3D
+
+Metro's time tunnel (decision 79): `layoutMetro3d(metro)` in `web/src/view/flow/metro3d.ts`,
+pure, lays out `buildMetro`'s model in scene units, every colour a CSS variable named, for the
+adapter to read. Time runs left to right along the scene's `x` axis, one step per station, Draft
+to Done, a fix's steps starting where it was filed:
+
+- **The trunk**, the accent's colour, runs along the time axis through the last step any line
+  reaches, with a ring and a station's name, `Checks`, at each of the seven stations' steps.
+- **Work**: each line leaves the trunk at its start and rides its own lane of the inner ring, the
+  lanes evenly around it in row order, to the station it reached; once landed it rejoins the
+  trunk at Land. A held line stays out at Land. Its colour is its hue, `--error` when it failed,
+  `--warn` when held.
+- **Review**: a reviewed, landed line's review leaves the trunk at Land for the same lane of the
+  outer ring, through Lenses to the station it reached, in `--role-4`.
+- **Fixes**: a fix starts on the line it fixes, where it was filed, at that line's Merge pass on
+  the outer ring for a fix filed from a finding, at its Checks on the inner ring for a fix of
+  failed checks, and runs amber (`--warn`) from there.
+- **Markers**: each line's head is marked: a red octahedron where a line failed, an amber box where
+  it's held, a glowing sphere at the head of work running now (at Code, Checks or Lenses), else
+  a plain sphere in its colour.
+- **Labels**: `#7 token bucket`, cut with an ellipsis, the whole in its tooltip, over each head,
+  red for a failed line and amber for a held one.
+
+The item order is Metro's `items`, so `j`/`k` step the same lines in 2D and 3D. The adapter
+(`drawMetroScene` in `web/src/ui/flow/three/metroScene.ts`) builds the tubes, markers, glow
+sprites and labels, and a legend card over the scene says `Time runs left to right`, how the
+tunnel reads, and each line kind in its colour: work, lens review, fix, failed, and an agent
+working now.
+
 ## Trace
 
 Trace draws what each landed task passed, why merges are held, and when the work ran (decisions
@@ -258,6 +344,7 @@ selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`)
   With nothing selected, either selects the first.
 - `enter` shows the selected task in the right panel, as [Selection](#selection) says, or, on
   Orbital's landed spoke, the [Landed card](#orbital).
+- `v` switches between 2D and 3D, while the browser has WebGL (see [2D and 3D](#2d-and-3d)).
 
 While Flow shows, the conversation's, the detail pane's, the prompt's and the tabs' keys aren't
 bound, since none of them shows.
@@ -286,7 +373,8 @@ Flow, the task list and the conversation share the selection (decision 67):
 ## State
 
 The centre's view (`conversation` or `flow`), Flow's tab (`orbital`, `metro` or `trace`), its
-filter (`all`, `work`, `review` or `attention`) and Orbital's landed spoke, if chosen (`fold`:
+filter (`all`, `work`, `review` or `attention`), its `dimension` (`2d` or `3d`), whether the
+browser has `webgl` (`available` or `missing`) and Orbital's landed spoke, if chosen (`fold`:
 `selected`, or `open` with its Landed card; `isFoldChosen`), cleared whenever the task list's
 highlight or the filter moves (`leaveFold`), live in the app's reducer, in the `flow` field
 of `web/src/state/app.ts` (`Flow` in `web/src/state/flow.ts`); the selected task is the task

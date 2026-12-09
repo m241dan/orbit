@@ -3,29 +3,36 @@
  * keys it binds while it's selected. It sends no commands, so it works the same read-only.
  */
 
+import type { Preferences } from "../link/preferences";
 import type { AppEvent, AppState } from "../state/app";
-import type { CentreView } from "../state/flow";
-import { switchCentreView } from "../state/flow";
+import type { CentreView, FlowDimension } from "../state/flow";
+import { FLOW_3D_KEY, switchCentreView, switchDimension } from "../state/flow";
 import { FLOW_TABS, type FlowFilter, type FlowTab } from "../view/flow/filters";
 import type { Binding } from "./bindings";
 
 /** The key switching the centre between the conversation and Flow. */
 export const SWITCH_VIEW_KEY = "alt+v";
 
-/** What the Flow view's controller reaches: the app's state. */
+/** The key switching Flow between 2D and 3D. */
+export const SWITCH_DIMENSION_KEY = "v";
+
+/** What the Flow view's controller reaches: the app's state, and the preferences kept. */
 export interface FlowDeps {
   readonly dispatch: (event: AppEvent) => void;
+  readonly preferences: Preferences;
 }
 
 /**
- * The Flow view through `deps`: the top bar's switch and `alt+v`, its tool row's tabs and filter
- * chips, a task or Flow itself clicked, and its keys.
+ * The Flow view through `deps`: the top bar's switch and `alt+v`, its tool row's tabs, filter
+ * chips and switch between 2D and 3D, a task or Flow itself clicked, WebGL lost, and its keys.
  */
 export class FlowControl {
   readonly #dispatch: (event: AppEvent) => void;
+  readonly #preferences: Preferences;
 
   constructor(deps: FlowDeps) {
     this.#dispatch = deps.dispatch;
+    this.#preferences = deps.preferences;
   }
 
   /** Show `view` in the centre, as the top bar's switch does. */
@@ -48,6 +55,17 @@ export class FlowControl {
     this.#dispatch({ kind: "flowSelected", id });
   };
 
+  /** Draw Flow in `dimension`, keeping the choice for the next visit, as its switch does. */
+  readonly chooseDimension = (dimension: FlowDimension): void => {
+    this.#preferences.write(FLOW_3D_KEY, dimension);
+    this.#dispatch({ kind: "flowDimensionChosen", dimension });
+  };
+
+  /** Draw Flow in 2D again, the choice kept as it was, once the browser lost WebGL. */
+  readonly loseWebgl = (): void => {
+    this.#dispatch({ kind: "flowWebglLost" });
+  };
+
   /** Select Flow as the window whose keys work, as a click on it does. */
   readonly selectWindow = (): void => {
     this.#dispatch({ kind: "windowSelected", window: "flow" });
@@ -56,7 +74,8 @@ export class FlowControl {
   /**
    * The keys bound in `state`, viewing a session: `alt+v` switches the centre between the
    * conversation and Flow; with Flow selected, `1`, `2` and `3` pick its tabs, `j`/`k` step its
-   * selection and `enter` shows the selected task in the right panel. None works while typing.
+   * selection, `enter` shows the selected task in the right panel and, while the browser has
+   * WebGL, `v` switches between 2D and 3D. None works while typing.
    */
   keys(state: AppState): Binding[] {
     const dispatch = this.#dispatch;
@@ -77,6 +96,15 @@ export class FlowControl {
       { key: "j", run: () => dispatch({ kind: "flowMoved", by: 1 }), description: "Next" },
       { key: "k", run: () => dispatch({ kind: "flowMoved", by: -1 }), description: "Previous" },
       { key: "enter", run: () => dispatch({ kind: "flowEntered" }), description: "Show" },
+      ...(state.flow.webgl === "available"
+        ? [
+            {
+              key: SWITCH_DIMENSION_KEY,
+              run: () => this.chooseDimension(switchDimension(state.flow.dimension)),
+              description: "2D / 3D",
+            },
+          ]
+        : []),
       switching,
     ];
   }

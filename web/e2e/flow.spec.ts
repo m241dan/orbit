@@ -172,3 +172,22 @@ test("with 18 tasks, enter on Orbital's landed spoke lists them; a click on one 
     page.getByRole("region", { name: /^Task list/ }).locator('li[data-task="3"]'),
   ).toHaveAttribute("aria-current", "true");
 });
+
+test("v switches Metro to 3D, drawing its canvas and a #7 label, and back to 2D", {
+  tag: ["@key:alt+v", "@key:v"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: [...TASKS] });
+  const flow = page.getByRole("region", { name: "Flow" });
+  const scene = flow.getByRole("figure", { name: "Metro in 3D" });
+
+  await page.keyboard.press("Alt+v");
+  await page.keyboard.press("v");
+
+  await expect(scene.locator("canvas")).toBeVisible();
+  await expect(scene.locator('[data-task="7"]')).toHaveText("#7 Add a flag");
+  await expect(page.getByRole("button", { name: "3D" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("v");
+  await expect(scene).toBeHidden();
+  await expect(flow.getByRole("img", { name: "Metro" })).toBeVisible();
+});

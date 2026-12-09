@@ -1,0 +1,112 @@
+import { memo, type ReactNode, useEffect, useRef, useState } from "react";
+import { useAreaSize } from "../areaSize";
+import {
+  type Motion,
+  REDUCED_MOTION_QUERY,
+  type Scene3d,
+  type SceneWiring,
+  type Stage,
+  type StageHooks,
+} from "./wiring";
+
+/**
+ * Flow's 3D host: `scene` drawn on a canvas filling the drawing area, with its labels over it and
+ * `children`, such as a legend, over both, the item `chosen` marked and flown to; Three.js loaded
+ * through `wiring` as it first shows, moving unless the user asks for reduced motion; an item
+ * double-clicked told to `onPick`, and WebGL lost, or the 3D code failing to load, to `onLost`;
+ * everything it made freed as it goes.
+ */
+export const FlowScene = memo(function FlowScene({
+  scene,
+  chosen,
+  label,
+  wiring,
+  onPick,
+  onLost,
+  children,
+}: {
+  readonly scene: Scene3d;
+  readonly chosen: string | null;
+  readonly label: string;
+  readonly wiring: SceneWiring;
+  readonly onPick: (id: string) => void;
+  readonly onLost: () => void;
+  readonly children?: ReactNode;
+}) {
+  const host = useRef<HTMLElement>(null);
+  const size = useAreaSize(host);
+  const motion = useMotion(wiring);
+  const stage = useStage(host, wiring, { onPick, onLost }, motion);
+  useEffect(() => stage?.show(scene), [stage, scene]);
+  useEffect(() => stage?.focus(chosen), [stage, chosen]);
+  useEffect(() => stage?.resize(size), [stage, size]);
+  useEffect(() => stage?.setMotion(motion), [stage, motion]);
+  return (
+    <figure className="flow-scene" ref={host} aria-label={label}>
+      {children}
+    </figure>
+  );
+});
+
+/** How the scene may move, as `wiring`'s media says of reduced motion, now and as it changes. */
+function useMotion(wiring: SceneWiring): Motion {
+  const [motion, setMotion] = useState<Motion>(() =>
+    wiring.media.matches(REDUCED_MOTION_QUERY) ? "reduced" : "full",
+  );
+  useEffect(
+    () =>
+      wiring.media.watch(REDUCED_MOTION_QUERY, (reduced) =>
+        setMotion(reduced ? "reduced" : "full"),
+      ),
+    [wiring],
+  );
+  return motion;
+}
+
+/**
+ * The stage open in the element `host` holds, once `wiring` has loaded Three.js, telling the
+ * latest `hooks`, moving as `motion` allows as it opens; none until then, and `onLost` told when
+ * loading or opening fails. It's disposed as the host goes.
+ */
+function useStage(
+  host: { readonly current: HTMLElement | null },
+  wiring: SceneWiring,
+  hooks: StageHooks,
+  motion: Motion,
+): Stage | null {
+  const [stage, setStage] = useState<Stage | null>(null);
+  const latest = useRef({ hooks, motion });
+  useEffect(() => {
+    latest.current = { hooks, motion };
+  });
+  useEffect(() => {
+    const told: StageHooks = {
+      onPick: (id) => latest.current.hooks.onPick(id),
+      onLost: () => latest.current.hooks.onLost(),
+    };
+    const opening = { stage: null as Stage | null, gone: false };
+    wiring
+      .load()
+      .then((kit) => {
+        if (!opening.gone) {
+          opening.stage = kit.openStage(
+            host.current as HTMLElement,
+            wiring.stage,
+            told,
+            latest.current.motion,
+          );
+          setStage(opening.stage);
+        }
+      })
+      .catch(() => {
+        if (!opening.gone) {
+          told.onLost();
+        }
+      });
+    return () => {
+      opening.gone = true;
+      opening.stage?.dispose();
+    };
+  }, [host, wiring]);
+  return stage;
+}

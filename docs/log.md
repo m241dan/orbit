@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view draws in 3D (decisions 74–79 of the [web redesign](plans/00064-feature-web-redesign.md), [Flow](web/flow.md#2d-and-3d)): a `2D · 3D` switch ends its tool row, `v` toggles it while Flow is selected, the choice kept under `orbit.flow3d`; without WebGL `3D` is disabled, saying `3D needs WebGL`, and WebGL lost drops to 2D with a toast. `FlowScene` hosts the scene, loading Three.js (`three` and `@types/three`, pinned) lazily in a chunk of its own, which `web/e2e/chunks.spec.ts` checks in the build's manifest; Metro draws as a time tunnel laid out by `layoutMetro3d` in `web/src/view/flow/metro3d.ts`. [The web app's code](development/web-frontend.md#testing-3d) says how 3D is tested.
+
 - The web Flow view's tests pin that an agent's call or spend, with Orbital's Landed card open, works out neither Flow's drawing nor the card again, while an agent starting on another task works out both, so memoising on the agents' rows directly in the sidebar or Flow no longer passes ([Flow](web/flow.md#orbital)).
 
 - The web Flow view's Orbital test of two fixes folded into the landed spoke fails on any React warning, such as a duplicate key, so keying arcs by their ends instead of their fix's task id no longer passes ([Flow](web/flow.md#orbital)).

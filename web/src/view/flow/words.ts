@@ -1,5 +1,6 @@
 /** What the Flow view and the top bar's switch call their parts, and what Flow says. */
 
+import type { FlowDimension } from "../../state/flow";
 import type { CentreView } from "../windows";
 
 /** The label of Flow's drawing area. */
@@ -27,3 +28,35 @@ export const CENTRE_VIEWS: readonly { readonly view: CentreView; readonly label:
 export function wordFlowItem(id: string, title: string): string {
   return `#${id} ${title}`;
 }
+
+/** The label of the tool row's switch between 2D and 3D. */
+export const DIMENSIONS_LABEL = "Drawing";
+
+/** The tool row's switch between 2D and 3D, each in order with its label. */
+export const FLOW_DIMENSIONS: readonly {
+  readonly dimension: FlowDimension;
+  readonly label: string;
+}[] = [
+  { dimension: "2d", label: "2D" },
+  { dimension: "3d", label: "3D" },
+];
+
+/** What the 3D switch's tooltip says while the browser has no WebGL. */
+export const NEEDS_WEBGL = "3D needs WebGL";
+
+/** The label of Metro's drawing in 3D. */
+export const METRO_SCENE_LABEL = "Metro in 3D";
+
+/** The title of Metro's legend in 3D, and what it says of the tunnel. */
+export const METRO_LEGEND_TITLE = "Time runs left to right";
+export const METRO_LEGEND_TEXT =
+  "Each task leaves the trunk, rides its own lane on the inner ring, and rejoins it when it lands; its review rides the outer ring, so reviews never crowd the work.";
+
+/** The line kinds Metro's legend in 3D lists, each with the colour variable it's drawn in. */
+export const METRO_LEGEND_KINDS: readonly { readonly token: string; readonly label: string }[] = [
+  { token: "--role-2", label: "work, in its task's colour" },
+  { token: "--role-4", label: "lens review" },
+  { token: "--warn", label: "fix, branching from where it was filed" },
+  { token: "--error", label: "failed" },
+  { token: "--running", label: "an agent working now" },
+];

@@ -46,6 +46,7 @@ import type { Clock } from "../link/clock";
 import { type MeasureInView, measureInBrowser } from "../link/inView";
 import { browserMedia, type Media } from "../link/media";
 import { browserPreferences, type Preferences } from "../link/preferences";
+import { checkWebGL, type WebGLSupport } from "../link/webgl";
 import type { BatchSummary, ReportShown } from "../protocol";
 import {
   type AppEvent,
@@ -83,7 +84,7 @@ import {
   type SessionsShown,
 } from "../state/app";
 import { listTabWorking } from "../state/conversation";
-import { findFlowLook } from "../state/flow";
+import { FLOW_3D_KEY, findFlowLook, startFlow } from "../state/flow";
 import {
   chooseEvent,
   computeLostDelay,
@@ -109,6 +110,8 @@ import { ExplorerModal } from "../ui/Explorer";
 import { Frame, LonePage, MenuButton } from "../ui/Frame";
 import { type FlowActions, FlowView } from "../ui/flow/FlowView";
 import { LandedCard } from "../ui/flow/LandedCard";
+import { browserThree } from "../ui/flow/three/browser";
+import type { SceneWiring, ThreeWiring } from "../ui/flow/three/wiring";
 import { HaltModal } from "../ui/HaltModal";
 import { Inspector, type InspectorActions } from "../ui/Inspector";
 import { Modal } from "../ui/Modal";
@@ -220,9 +223,10 @@ const TRACE_TICK_MS = 5_000;
 /**
  * The app, linked to the control plane by a link `startLink` starts, anew on each reconnect,
  * timing how long it's down by `clock`, its commands sent under ids `newId` makes, copying to
- * `clipboard`, keeping the theme chosen in `preferences`, following the system's theme and the
- * window's width through `media`, and measuring how much of a held request's card is in view
- * through `inView`.
+ * `clipboard`, keeping the theme chosen and Flow's 2D or 3D in `preferences`, following the
+ * system's theme, the window's width and reduced motion through `media`, measuring how much of a
+ * held request's card is in view through `inView`, and drawing Flow in 3D through `three` while
+ * the browser has `webgl`, as a canvas says when it's left out.
  */
 export function App({
   startLink,
@@ -232,6 +236,8 @@ export function App({
   preferences = browserPreferences,
   media = browserMedia,
   inView = measureInBrowser,
+  webgl,
+  three = browserThree,
 }: {
   readonly startLink: () => Link;
   readonly clock: Clock;
@@ -240,8 +246,13 @@ export function App({
   readonly preferences?: Preferences;
   readonly media?: Media;
   readonly inView?: MeasureInView;
+  readonly webgl?: WebGLSupport;
+  readonly three?: ThreeWiring;
 }) {
-  const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
+  const [state, dispatch] = useReducer(reduce, INITIAL_STATE, (initial) => ({
+    ...initial,
+    flow: startFlow(preferences.read(FLOW_3D_KEY), webgl ?? checkWebGL()),
+  }));
   const [theme, stepTheme] = useTheme(preferences, media);
   useNarrowPanel(media, state.generation, dispatch);
   const narrow = useMatches(media, NARROWEST_QUERY);
@@ -264,7 +275,8 @@ export function App({
   const [takeover] = useState(() => new TakeoverControl({ desk, dispatch }));
   const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard }));
   const [shortcuts] = useState(() => new ShortcutsControl({ dispatch }));
-  const [flow] = useState(() => new FlowControl({ dispatch }));
+  const [flow] = useState(() => new FlowControl({ dispatch, preferences }));
+  const [scene] = useState<SceneWiring>(() => ({ ...three, media }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
@@ -288,6 +300,7 @@ export function App({
     reports,
     shortcuts,
     flow,
+    scene,
   };
   useKeys(listKeyLayers(state, dispatch, controllers));
   if (state.page === "disconnected") {
@@ -1192,7 +1205,7 @@ function Window({
   if (state.flow.view === "flow") {
     return (
       <>
-        <FlowBox state={state} clock={clock} flow={controllers.flow} />
+        <FlowBox state={state} clock={clock} flow={controllers.flow} scene={controllers.scene} />
         <div className="banners">{banners}</div>
       </>
     );
@@ -1218,16 +1231,18 @@ function Window({
  * `flow`: its drawing of the tasks its filter keeps worked out again only when they or what the
  * filter reads change, not on each transcript event or agent's call, and, on Trace while a span
  * is open, each tick of `clock`, as its waterfall runs to now; its drawing dimmed while the link
- * is down.
+ * is down, and drawn in 3D through `scene` while Flow's dimension says so.
  */
 function FlowBox({
   state,
   clock,
   flow,
+  scene,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
   readonly flow: FlowControl;
+  readonly scene: SceneWiring;
 }) {
   const { flow: shown, waitingToMerge, mergeHolds, held } = state;
   const { tasks: listed } = state.conversation;
@@ -1246,8 +1261,14 @@ function FlowBox({
       onFilter: flow.filter,
       onTask: flow.selectTask,
       onSelect: flow.selectWindow,
+      onDimension: flow.chooseDimension,
+      onLost: flow.loseWebgl,
     }),
     [flow],
+  );
+  const drawn = useMemo(
+    () => ({ dimension: shown.dimension, webgl: shown.webgl, scene }),
+    [shown.dimension, shown.webgl, scene],
   );
   return (
     <FlowView
@@ -1258,6 +1279,7 @@ function FlowBox({
       chosen={findFlowItem(state)}
       selected={state.selected === "flow"}
       look={findFlowLook(state.link)}
+      drawn={drawn}
       actions={actions}
     />
   );
@@ -1669,6 +1691,7 @@ interface Controllers {
   readonly reports: ReportsControl;
   readonly shortcuts: ShortcutsControl;
   readonly flow: FlowControl;
+  readonly scene: SceneWiring;
 }
 
 /**

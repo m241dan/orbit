@@ -1276,3 +1276,122 @@ fieldset.views button {
   font-size: var(--text-xs);
   color: var(--fg-faint);
 }
+
+/* Flow's switch between 2D and 3D, at the end of its tool row. */
+.flow-dimensions {
+  margin: 0 0 0 auto;
+  min-width: 0;
+}
+
+.flow-tools .flow-dimensions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Flow in 3D: a canvas filling the drawing area, its labels pinned over it, a legend over both. */
+.flow-scene {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 50% 35%,
+    color-mix(in srgb, var(--accent) 7%, var(--bg-app)),
+    var(--bg-app) 70%
+  );
+}
+
+[data-theme="dark"] .flow-scene {
+  background: radial-gradient(ellipse at 50% 30%, #25233a, #141312 72%);
+}
+
+.flow-scene .flow-canvas,
+.flow-scene .flow-labels {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.flow-scene .flow-labels {
+  pointer-events: none;
+}
+
+.flow-scene .l3 {
+  white-space: nowrap;
+  font: 500 11px / 1.35 var(--font-sans);
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg-raised) 86%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+.flow-scene .l3.plain {
+  background: none;
+  border: 0;
+  color: var(--fg-muted);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+
+.flow-scene .l3.err {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.flow-scene .l3.warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.flow-scene .l3.sel {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.flow-legend {
+  position: absolute;
+  left: 20px;
+  top: 16px;
+  z-index: 3;
+  width: 300px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--bg-raised) 90%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+
+.flow-scene .flow-legend b {
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+
+.flow-scene .flow-legend p {
+  margin: 6px 0 8px;
+  line-height: 1.6;
+}
+
+.flow-scene .flow-legend ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.flow-scene .flow-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flow-scene .flow-legend .swatch {
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  flex: none;
+}

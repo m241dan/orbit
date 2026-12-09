@@ -1,27 +1,52 @@
-import { memo } from "react";
-import type { FlowDrawing, FlowLook } from "../../state/flow";
+import { memo, useMemo } from "react";
+import type { WebGLSupport } from "../../link/webgl";
+import type { FlowDimension, FlowDrawing, FlowLook } from "../../state/flow";
 import { FLOW_FILTERS, FLOW_TABS, type FlowFilter, type FlowTab } from "../../view/flow/filters";
+import type { Metro } from "../../view/flow/metro";
+import { layoutMetro3d } from "../../view/flow/metro3d";
 import {
+  DIMENSIONS_LABEL,
+  FLOW_DIMENSIONS,
   FLOW_FILTERS_LABEL,
   FLOW_LABEL,
   FLOW_TABS_LABEL,
+  METRO_LEGEND_KINDS,
+  METRO_LEGEND_TEXT,
+  METRO_LEGEND_TITLE,
+  METRO_SCENE_LABEL,
+  NEEDS_WEBGL,
   NO_FLOW_TASKS,
 } from "../../view/flow/words";
 import { wordKeyedTitle } from "../../view/keys";
 import { MetroDrawing } from "./MetroDrawing";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 import { TraceDrawing } from "./TraceDrawing";
+import { FlowScene } from "./three/FlowScene";
+import type { SceneWiring } from "./three/wiring";
+
+/** The key switching Flow between 2D and 3D, named in the switch's tooltips. */
+const DIMENSION_KEY = "v";
 
 /**
  * What the user does in Flow: picks a tab, `onTab`, presses a filter chip, `onFilter`, clicks a
- * task, or Orbital's landed spoke, `onTask`, or clicks anywhere in it, selecting it as a window,
- * `onSelect`.
+ * task, or Orbital's landed spoke, or double-clicks one in 3D, `onTask`, clicks anywhere in it,
+ * selecting it as a window, `onSelect`, or picks 2D or 3D, `onDimension`; and the browser losing
+ * WebGL in 3D, `onLost`.
  */
 export interface FlowActions {
   readonly onTab: (tab: FlowTab) => void;
   readonly onFilter: (filter: FlowFilter) => void;
   readonly onTask: (id: string) => void;
   readonly onSelect: () => void;
+  readonly onDimension: (dimension: FlowDimension) => void;
+  readonly onLost: () => void;
+}
+
+/** How Flow draws: in `dimension`, whether the browser has `webgl`, 3D wired through `scene`. */
+export interface FlowDrawn3d {
+  readonly dimension: FlowDimension;
+  readonly webgl: WebGLSupport;
+  readonly scene: SceneWiring;
 }
 
 /**
@@ -40,6 +65,7 @@ export const FlowView = memo(function FlowView({
   chosen,
   selected,
   look,
+  drawn,
   actions,
 }: {
   readonly tab: FlowTab;
@@ -49,6 +75,7 @@ export const FlowView = memo(function FlowView({
   readonly chosen: string | null;
   readonly selected: boolean;
   readonly look: FlowLook;
+  readonly drawn: FlowDrawn3d;
   readonly actions: FlowActions;
 }) {
   const dimmed = look === "dimmed";
@@ -59,6 +86,11 @@ export const FlowView = memo(function FlowView({
       <div className="flow-tools">
         <FlowTabs tab={tab} onTab={actions.onTab} />
         <FlowFilters filter={filter} onFilter={actions.onFilter} />
+        <FlowDimensions
+          dimension={drawn.dimension}
+          webgl={drawn.webgl}
+          onDimension={actions.onDimension}
+        />
       </div>
       <section
         className={`flow${dimmed ? " dimmed" : ""}`}
@@ -69,7 +101,7 @@ export const FlowView = memo(function FlowView({
         {empty ? (
           <p className="flow-empty">{NO_FLOW_TASKS}</p>
         ) : (
-          <FlowDrawn drawing={drawing} chosen={chosen} onTask={actions.onTask} />
+          <FlowDrawn drawing={drawing} chosen={chosen} drawn={drawn} actions={actions} />
         )}
       </section>
     </div>
@@ -127,22 +159,115 @@ function FlowFilters({
   );
 }
 
-/** The shown tab's `drawing`, the item `chosen` marked; a click on an item told to `onTask`. */
+/**
+ * The switch between 2D and 3D, `dimension` pressed, each tooltip naming `v`, 3D disabled with
+ * the tooltip `3D needs WebGL` while `webgl` is missing; a click told to `onDimension`.
+ */
+function FlowDimensions({
+  dimension,
+  webgl,
+  onDimension,
+}: {
+  readonly dimension: FlowDimension;
+  readonly webgl: WebGLSupport;
+  readonly onDimension: (dimension: FlowDimension) => void;
+}) {
+  const missing = webgl === "missing";
+  return (
+    <fieldset className="segmented flow-dimensions" aria-label={DIMENSIONS_LABEL}>
+      {FLOW_DIMENSIONS.map((each) => {
+        const needed = missing && each.dimension === "3d";
+        return (
+          <button
+            key={each.dimension}
+            type="button"
+            aria-pressed={each.dimension === dimension}
+            disabled={needed}
+            title={needed ? NEEDS_WEBGL : wordKeyedTitle(each.label, DIMENSION_KEY)}
+            onClick={() => onDimension(each.dimension)}
+          >
+            {each.label}
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/**
+ * The shown tab's `drawing`, the item `chosen` marked, Metro's as its tunnel while `drawn` says
+ * 3D; a click on an item, or a double-click in 3D, told to `actions`' `onTask`.
+ */
 function FlowDrawn({
   drawing,
   chosen,
-  onTask,
+  drawn,
+  actions,
 }: {
   readonly drawing: FlowDrawing;
   readonly chosen: string | null;
-  readonly onTask: (id: string) => void;
+  readonly drawn: FlowDrawn3d;
+  readonly actions: FlowActions;
 }) {
+  const { onTask } = actions;
   switch (drawing.tab) {
     case "orbital":
       return <OrbitalDrawing orbital={drawing.orbital} chosen={chosen} onTask={onTask} />;
     case "metro":
-      return <MetroDrawing metro={drawing.metro} chosen={chosen} onTask={onTask} />;
+      return drawn.dimension === "3d" ? (
+        <MetroScene metro={drawing.metro} chosen={chosen} drawn={drawn} actions={actions} />
+      ) : (
+        <MetroDrawing metro={drawing.metro} chosen={chosen} onTask={onTask} />
+      );
     case "trace":
       return <TraceDrawing trace={drawing.trace} chosen={chosen} onTask={onTask} />;
   }
+}
+
+/**
+ * Metro's tunnel of `metro` in 3D, wired as `drawn` says, the item `chosen` marked, with its
+ * legend; a double-click on an item told to `actions`' `onTask`, WebGL lost to its `onLost`.
+ */
+function MetroScene({
+  metro,
+  chosen,
+  drawn,
+  actions,
+}: {
+  readonly metro: Metro;
+  readonly chosen: string | null;
+  readonly drawn: FlowDrawn3d;
+  readonly actions: FlowActions;
+}) {
+  const scene = useMemo(() => ({ tab: "metro" as const, tunnel: layoutMetro3d(metro) }), [metro]);
+  return (
+    <FlowScene
+      scene={scene}
+      chosen={chosen}
+      label={METRO_SCENE_LABEL}
+      wiring={drawn.scene}
+      onPick={actions.onTask}
+      onLost={actions.onLost}
+    >
+      <MetroLegend />
+    </FlowScene>
+  );
+}
+
+/** Metro's legend in 3D: time runs left to right, and the line kinds, each in its colour. */
+function MetroLegend() {
+  return (
+    <aside className="flow-legend">
+      <b>{METRO_LEGEND_TITLE}</b>
+      <p>{METRO_LEGEND_TEXT}</p>
+      <ul>
+        {METRO_LEGEND_KINDS.map((kind) => (
+          <li key={kind.token}>
+            <span className="swatch" style={{ background: `var(${kind.token})` }} />
+            {kind.label}
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
 }

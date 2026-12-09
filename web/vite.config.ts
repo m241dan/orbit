@@ -24,6 +24,9 @@ export default defineConfig({
   build: {
     outDir: process.env.ORBIT_WEB_OUT ?? "../src/orbit/web/assets",
     emptyOutDir: true,
+    // `.vite/manifest.json`, naming each chunk and what it imports, which e2e/chunks.spec.ts reads
+    // to hold Three.js out of the chunk the page loads first.
+    manifest: true,
   },
   server: {
     fs: { deny: deniedFiles },

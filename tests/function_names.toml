@@ -178,6 +178,7 @@ verbs = [
     "land",
     "launch",
     "lay",
+    "layout",
     "learn",
     "leave",
     "let",
