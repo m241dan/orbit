@@ -33,6 +33,21 @@ function review(
   });
 }
 
+/** A landed task whose bugs lens erred and whose fit lens found two findings, then `rest`. */
+function buildLensFailedWithFindings(...rest: TaskState[]): TaskState[] {
+  return [
+    task("1", "completed"),
+    review("2", "1", "bugs-reviewer", "error", { reason: "agent crashed" }),
+    review("3", "1", "fit-reviewer", "completed", {
+      findings: [
+        { id: "F1", lens: "fit", title: "Wrong layer" },
+        { id: "F2", lens: "fit", title: "Stray helper" },
+      ],
+    }),
+    ...rest,
+  ];
+}
+
 /** The line of the task `id` in the map of `tasks` under `context`. */
 function findLine(
   tasks: readonly TaskState[],
@@ -203,6 +218,32 @@ test.each<[string, TaskState[], FlowContext, object]>([
     ],
     NOTHING_HELD,
     { station: "lenses", reach: "here", reason: null, column: 4 },
+  ],
+  [
+    "a landed task with a failed lens and findings waiting for a merge pass is at Merge pass",
+    buildLensFailedWithFindings(),
+    NOTHING_HELD,
+    { station: "merge", reach: "here", reason: null, column: 5 },
+  ],
+  [
+    "a landed task with a failed lens whose merge pass runs is at Merge pass",
+    buildLensFailedWithFindings(review("4", "1", "merger", "running", { origin: "merge-pass" })),
+    NOTHING_HELD,
+    { station: "merge", reach: "here", reason: null, column: 5 },
+  ],
+  [
+    "a landed task with a failed lens whose merge pass is done reaches Done",
+    buildLensFailedWithFindings(review("4", "1", "merger", "completed", { origin: "merge-pass" })),
+    NOTHING_HELD,
+    { station: "done", reach: "passed", reason: null, column: 6 },
+  ],
+  [
+    "a landed task with a failed lens whose merge pass erred fails at Merge pass",
+    buildLensFailedWithFindings(
+      review("4", "1", "merger", "error", { origin: "merge-pass", reason: "rebase failed" }),
+    ),
+    NOTHING_HELD,
+    { station: "merge", reach: "failed", reason: "rebase failed", column: 5 },
   ],
 ])("%s", (_name, tasks, context, expected) => {
   expect(findPlace(tasks, "1", context)).toEqual(expected);

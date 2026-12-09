@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Metro lets a merge pass decide a line whose lens failed: `placeReviewed` in `web/src/view/flow/metro.ts` puts it at Merge pass while its findings wait for or run a merge pass, at Done once that's done, failed at Merge pass if it failed, and fails it at Lenses only with no findings and no merge pass ([Flow](web/flow.md#metro)).
+
 - The web Flow view's Trace waterfall keeps the latest 30 tasks with times (`MAX_TRACE_TASKS` in `web/src/view/flow/trace.ts`), counting the earlier ones in a note, `2 earlier tasks aren't shown; the waterfall keeps the latest 30.`, so its cost and its bars' width no longer shrink with the session; and its five-second tick runs only while a span it draws is open (the Trace's `motion`, `isFlowMoving` in `web/src/state/app.ts`), not for a filtered-out, non-Work or long-stuck task ([Flow](web/flow.md#trace)).
 
 - The web Flow concept's Metro section says `orderFlow` in `web/src/state/app.ts`, not `drawFlow`, builds the map for `j`/`k`, agreeing with its Trace and Keys sections ([Flow](web/flow.md#metro)).

@@ -102,10 +102,10 @@ builds it for `j`/`k`.
   | failed, gave up, unverified or cancelled | failed, a red `!` at Code if it ended before `verify_started_at`, else at Checks, its `reason` under it |
   | completed and waiting to merge | held at Land |
   | landed with lenses running or waiting | at Lenses, here now |
-  | landed with a lens failed and none running or waiting | failed at Lenses, the failed lens task's `reason` under it, else `lens failed` |
+  | landed with a lens failed, none running or waiting, no findings and no merge pass | failed at Lenses, the failed lens task's `reason` under it, else `lens failed` |
   | landed with its merge pass failed | failed at Merge pass, the merge pass task's `reason` under it, else `merge pass failed` |
-  | landed with findings and its merge pass not done | at Merge pass, here now |
-  | landed with no review, a clean review, or its merge pass done | at Done, passed |
+  | landed with findings and its merge pass not done, queued or not, even with a lens failed | at Merge pass, here now |
+  | landed with no review, a clean review, or its merge pass done, even with a lens failed | at Done, passed |
 
   A line is solid up to its station and dotted beyond. A reviewed line carries its strip's lens
   letters under Lenses, `F B T L S P`, and under Merge pass `2 findings → 2 fixes` when its review

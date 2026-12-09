@@ -157,20 +157,28 @@ const MERGE_PLACES: Readonly<Record<LensLook, MetroPlace>> = {
 };
 
 /**
- * Where a reviewed, landed task stands by its `strip`: at Lenses while a lens runs or waits, or
- * failed there when one failed; at Merge pass, failed when its merge pass failed; else Done.
+ * Where a reviewed, landed task with no merge pass stands by its `strip`: at Merge pass when its
+ * lenses reported findings, as one is queued for them; else failed at Lenses when a lens failed;
+ * else Done.
+ */
+function placeUnmerged(strip: LensStrip): MetroPlace {
+  if (strip.count > 0) {
+    return AT_MERGE;
+  }
+  return strip.squares.some((square) => square.look === "fail")
+    ? { station: "lenses", reach: "failed" }
+    : DONE;
+}
+
+/**
+ * Where a reviewed, landed task stands by its `strip`: at Lenses while a lens runs or waits; as
+ * its merge pass has it when it has one; else as `placeUnmerged` has it.
  */
 function placeReviewed(strip: LensStrip): MetroPlace {
   if (strip.squares.some((square) => square.look === "run" || square.look === "wait")) {
     return { station: "lenses", reach: "here" };
   }
-  if (strip.squares.some((square) => square.look === "fail")) {
-    return { station: "lenses", reach: "failed" };
-  }
-  if (strip.merge === null) {
-    return strip.count > 0 ? AT_MERGE : DONE;
-  }
-  return MERGE_PLACES[strip.merge.look];
+  return strip.merge === null ? placeUnmerged(strip) : MERGE_PLACES[strip.merge.look];
 }
 
 /**
