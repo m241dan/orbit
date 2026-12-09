@@ -250,8 +250,9 @@ case (`filterShortcutGroups`), and says so when none does. Its text is app state
 over a picker too, but not while typing, so `?` typed in the prompt is just typed; while it shows,
 only its own key is bound: `esc`, or its Close button, closes it, and the rest of what you type
 goes to the filter box (`web/src/control/shortcut-keys.ts`). The composer's note says
-`Press ? for shortcuts`, its `?` a badge; as the badge is hidden from assistive technology, the
-hint is a note named with the whole sentence (`wordShortcutsHint` in `web/src/view/shortcuts.ts`).
+`Press ? for shortcuts`, its `?` a badge that, unlike the badges of buttons and menu items whose
+titles carry their keys, assistive technology reads (`Kbd`'s `reading="read"`), so every screen
+reader reads the whole sentence.
 
 ## How keys are bound
 

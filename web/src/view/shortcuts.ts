@@ -10,11 +10,6 @@ export const SHORTCUTS_NOTE =
 /** The composer note's hint at the sheet: the words `before` and `after` the `key` that opens it. */
 export const SHORTCUTS_HINT = { before: "Press", key: "?", after: "for shortcuts" } as const;
 
-/** The composer note's hint as one sentence, its key included, for assistive technology. */
-export function wordShortcutsHint(): string {
-  return `${SHORTCUTS_HINT.before} ${SHORTCUTS_HINT.key} ${SHORTCUTS_HINT.after}`;
-}
-
 /** The label of the sheet's filter box, and its placeholder. */
 export const SHORTCUTS_FILTER_LABEL = "Filter…";
 

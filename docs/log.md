@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The composer's `Press ? for shortcuts` hint of [the shortcut sheet](web/keys.md#the-shortcut-sheet) leaves its `?` badge to assistive technology (`Kbd`'s new `reading="read"` in `web/src/ui/Kbd.tsx`), so NVDA and JAWS in browse mode read the whole sentence too; the hint is no longer a note named by `wordShortcutsHint`, which is gone, and every other badge stays hidden (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - `web/src/control/key-layers.test.ts` pins that the tabs' keys stay unbound on a workspace, and viewing a session, until the control plane welcomes the app, as `isWorkspaceShown` rules ([How keys are bound](web/keys.md), plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - The nav's Reports button reads its `ctrl+k` from `OPEN_REPORTS_KEY` in `web/src/control/report-keys.ts`, which binds it, and draws its badge with `Kbd`, as the approval modal's choice keys now do, keeping the buttons' accessible names; the Theme button's label is `THEME_LABEL` in `web/src/view/theme.ts`, and `web/src/ui/badges.test.ts` fails on a raw `<kbd>` outside `Kbd.tsx` ([How keys are bound](web/keys.md), plan [Web redesign](plans/00064-feature-web-redesign.md)).

@@ -4,12 +4,7 @@
 import { bindAppKeys } from "../control/app-keys";
 import { type AppEvent, INITIAL_STATE } from "../state/app";
 import { listTableKeys, readFromRoot } from "../testing/keys-table";
-import {
-  filterShortcutGroups,
-  listShortcutGroups,
-  SHORTCUTS_HINT,
-  wordShortcutsHint,
-} from "./shortcuts";
+import { filterShortcutGroups, listShortcutGroups, SHORTCUTS_HINT } from "./shortcuts";
 
 /** The descriptions of the entries in `groups`, in order. */
 function listDescriptions(groups: ReturnType<typeof filterShortcutGroups>): string[] {
@@ -36,13 +31,6 @@ test("the shortcut groups list ? itself", () => {
 
 test("the composer's hint says to press ? for shortcuts", () => {
   expect(SHORTCUTS_HINT).toEqual({ before: "Press", key: "?", after: "for shortcuts" });
-});
-
-test("the composer's hint is worded as one sentence naming its key", () => {
-  expect(wordShortcutsHint()).toBe(
-    `${SHORTCUTS_HINT.before} ${SHORTCUTS_HINT.key} ${SHORTCUTS_HINT.after}`,
-  );
-  expect(wordShortcutsHint()).toBe("Press ? for shortcuts");
 });
 
 test("the composer's hint names the key the app binds to open the sheet", () => {

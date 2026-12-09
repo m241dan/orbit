@@ -722,11 +722,17 @@ test("typing ? in the prompt types it and opens nothing", () => {
 
 test("the composer's note says to press ? for shortcuts, and no footer of keys shows", () => {
   viewing();
+  const hint = document.querySelector(".composer-note .shortcuts-hint");
 
-  expect(document.querySelector(".composer-note .shortcuts-hint")?.textContent).toBe(
-    "Press ? for shortcuts",
-  );
-  expect(document.querySelector(".composer-note .shortcuts-hint kbd")?.textContent).toBe("?");
-  expect(screen.getByLabelText("Press ? for shortcuts").className).toBe("shortcuts-hint");
+  expect(hint?.textContent).toBe("Press ? for shortcuts");
+  expect(hint?.querySelector("kbd")?.textContent).toBe("?");
   expect(document.querySelector('[aria-label="Keys"]')).toBeNull();
+});
+
+test("the composer's note leaves the whole hint, its ? included, to assistive technology", () => {
+  viewing();
+  const hint = document.querySelector(".composer-note .shortcuts-hint");
+
+  expect(hint?.querySelector("kbd")?.closest('[aria-hidden="true"]')).toBeNull();
+  expect(hint?.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0);
 });
