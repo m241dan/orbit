@@ -158,6 +158,29 @@ test.each<[string, AppState, string[][]]>([
     { ...VIEWING, place: NOWHERE },
     [["run"], ["triggers"], APP],
   ],
+  [
+    "on a workspace before the welcome, the session's keys, the tabs', the breakdown's and the settings'",
+    { ...VIEWING, serverVersion: null, place: { ...NOWHERE, workspace: "w1" } },
+    [["run"], ["triggers"], APP],
+  ],
+  [
+    "viewing a session before the welcome, the tabs'",
+    { ...VIEWING, serverVersion: null },
+    [
+      ["detail"],
+      ["browsing"],
+      ["tasks"],
+      ["agents"],
+      ["prompt"],
+      ["spending"],
+      bindWindowKeys({ ...VIEWING, serverVersion: null }, () => {}).map(({ key }) => key),
+      ["run"],
+      ["triggers"],
+      ["settings"],
+      ["reports"],
+      APP,
+    ],
+  ],
 ])("%s are not bound", (_, state, layers) => {
   expect(keysIn(state)).toEqual(layers);
 });
