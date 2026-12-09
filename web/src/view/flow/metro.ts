@@ -9,7 +9,10 @@ import {
   buildIndexedStrip,
   buildReviewIndex,
   FAILED_STATUSES,
+  LENSES,
+  type LensLook,
   type LensStrip,
+  MERGE_PASS_ORIGIN,
   type ReviewIndex,
 } from "../lensStrip";
 import { pickRoleHue } from "../roles";
@@ -96,6 +99,16 @@ export interface Metro {
 export const CHECKS_BUSY = "checks busy";
 export const CHECKS_FREE = "checks free";
 
+/** What a line failed at Merge pass, or at Lenses, says when its review task gave no reason. */
+export const MERGE_PASS_FAILED = "merge pass failed";
+export const LENS_FAILED = "lens failed";
+
+/** What a line failed at each review station says without its review task's reason. */
+const REVIEW_FAILURES: Readonly<Partial<Record<MetroStation, string>>> = {
+  lenses: LENS_FAILED,
+  merge: MERGE_PASS_FAILED,
+};
+
 /** The label of a branch from a fixed task's failed checks. */
 export const FIX_OF_CHECKS = "fix of checks";
 
@@ -124,15 +137,31 @@ const DONE: MetroPlace = { station: "done", reach: "passed" };
 /** A line standing at the merge pass. */
 const AT_MERGE: MetroPlace = { station: "merge", reach: "here" };
 
-/** Where a reviewed, landed task stands by its `strip`: at Lenses, at Merge pass, or Done. */
+/** Where a line stands by its merge pass's look: Done once done, failed there, else there. */
+const MERGE_PLACES: Readonly<Record<LensLook, MetroPlace>> = {
+  ok: DONE,
+  find: AT_MERGE,
+  block: AT_MERGE,
+  run: AT_MERGE,
+  wait: AT_MERGE,
+  fail: { station: "merge", reach: "failed" },
+};
+
+/**
+ * Where a reviewed, landed task stands by its `strip`: at Lenses while a lens runs or waits, or
+ * failed there when one failed; at Merge pass, failed when its merge pass failed; else Done.
+ */
 function placeReviewed(strip: LensStrip): MetroPlace {
   if (strip.squares.some((square) => square.look === "run" || square.look === "wait")) {
     return { station: "lenses", reach: "here" };
   }
+  if (strip.squares.some((square) => square.look === "fail")) {
+    return { station: "lenses", reach: "failed" };
+  }
   if (strip.merge === null) {
     return strip.count > 0 ? AT_MERGE : DONE;
   }
-  return strip.merge.look === "ok" ? DONE : AT_MERGE;
+  return MERGE_PLACES[strip.merge.look];
 }
 
 /**
@@ -164,6 +193,35 @@ function placeTask(
     return { station: task.verify_started_at ? "checks" : "code", reach: "failed" };
   }
   return PLACES[status] as MetroPlace;
+}
+
+/** The review task among `reviews` a line failed at `station` failed by: its merge pass, or a lens. */
+function findFailedReview(
+  station: MetroStation,
+  reviews: readonly TaskState[],
+): TaskState | undefined {
+  if (station === "merge") {
+    return reviews.findLast((each) => each.origin === MERGE_PASS_ORIGIN);
+  }
+  return LENSES.map(({ role }) => reviews.findLast((each) => each.task.role === role)).find(
+    (each) => each !== undefined && FAILED_STATUSES.has(findStatus(each)),
+  );
+}
+
+/**
+ * Why `task`'s line failed at `place`: at Lenses or Merge pass, the failed review task's reason
+ * among `index`'s, else saying which failed; elsewhere, the task's own reason.
+ */
+function findReason(task: TaskState, place: MetroPlace, index: ReviewIndex): string {
+  const fallback = REVIEW_FAILURES[place.station];
+  if (fallback === undefined) {
+    return task.reason ?? "";
+  }
+  const failed = findFailedReview(
+    place.station,
+    index.reviews.get(task.id) as readonly TaskState[],
+  );
+  return failed?.reason || fallback;
 }
 
 /** How many fixes: `1 fix`, `2 fixes`. */
@@ -231,7 +289,7 @@ function buildLine(
     row,
     hue: pickRoleHue(task.id),
     column: COLUMNS[place.station],
-    reason: place.reach === "failed" ? (task.reason ?? "") : null,
+    reason: place.reach === "failed" ? findReason(task, place, index) : null,
     lenses: wordLenses(strip),
     mergeNote: wordMergeNote(strip),
     branch: findBranch(task, index, rows),

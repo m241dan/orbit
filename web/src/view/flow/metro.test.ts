@@ -152,6 +152,53 @@ test.each<[string, TaskState[], FlowContext, object]>([
     NOTHING_HELD,
     { station: "done", reach: "passed", reason: null, column: 6 },
   ],
+  [
+    "a landed task whose merge pass erred fails at Merge pass with its reason",
+    [
+      task("1", "completed"),
+      review("2", "1", "bugs-reviewer", "completed"),
+      review("3", "1", "merger", "error", { origin: "merge-pass", reason: "rebase failed" }),
+    ],
+    NOTHING_HELD,
+    { station: "merge", reach: "failed", reason: "rebase failed", column: 5 },
+  ],
+  [
+    "a landed task whose merge pass was cancelled fails at Merge pass, saying so",
+    [
+      task("1", "completed"),
+      review("2", "1", "bugs-reviewer", "completed"),
+      review("3", "1", "merger", "cancelled", { origin: "merge-pass" }),
+    ],
+    NOTHING_HELD,
+    { station: "merge", reach: "failed", reason: "merge pass failed", column: 5 },
+  ],
+  [
+    "a landed task with a failed lens and the rest clean fails at Lenses with its reason",
+    [
+      task("1", "completed"),
+      review("2", "1", "fit-reviewer", "completed"),
+      review("3", "1", "bugs-reviewer", "error", { reason: "agent crashed" }),
+      review("4", "1", "tests-reviewer", "completed"),
+    ],
+    NOTHING_HELD,
+    { station: "lenses", reach: "failed", reason: "agent crashed", column: 4 },
+  ],
+  [
+    "a landed task with a lens that gave up without a reason fails at Lenses, saying so",
+    [task("1", "completed"), review("2", "1", "bugs-reviewer", "gave_up")],
+    NOTHING_HELD,
+    { station: "lenses", reach: "failed", reason: "lens failed", column: 4 },
+  ],
+  [
+    "a landed task with one lens running and another failed is at Lenses",
+    [
+      task("1", "completed"),
+      review("2", "1", "fit-reviewer", "running"),
+      review("3", "1", "bugs-reviewer", "error"),
+    ],
+    NOTHING_HELD,
+    { station: "lenses", reach: "here", reason: null, column: 4 },
+  ],
 ])("%s", (_name, tasks, context, expected) => {
   expect(findPlace(tasks, "1", context)).toEqual(expected);
 });
