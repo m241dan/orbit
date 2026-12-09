@@ -4,16 +4,19 @@
  */
 
 import { drawMetroScene } from "./metroScene";
-import type { Palette, SceneContent } from "./stage";
+import type { Palette, SceneContent, StageAssets } from "./stage";
 import { ThreeStage } from "./stage";
 import { drawTraceScene } from "./traceScene";
 import type { Motion, Scene3d, Stage, StageHooks, StageWiring, ThreeKit } from "./wiring";
 
-/** The content of `scene` in the colours of `palette`: Metro's tunnel, or Trace's skyline. */
-function drawScene(scene: Scene3d, palette: Palette): SceneContent {
+/**
+ * The content of `scene` in the colours of `palette`, with the stage's `assets`: Metro's tunnel,
+ * or Trace's skyline.
+ */
+function drawScene(scene: Scene3d, palette: Palette, assets: StageAssets): SceneContent {
   switch (scene.tab) {
     case "metro":
-      return drawMetroScene(scene.tunnel, palette);
+      return drawMetroScene(scene.tunnel, palette, assets);
     case "trace":
       return drawTraceScene(scene.skyline, palette);
   }

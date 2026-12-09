@@ -7,12 +7,14 @@
 
 import {
   Color,
+  DataTexture,
   DirectionalLight,
   HemisphereLight,
   type Object3D,
   PerspectiveCamera,
   Raycaster,
   Scene,
+  type Texture,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -40,8 +42,16 @@ export interface SceneContent {
   readonly reach: number;
 }
 
-/** Builds the content of a scene in the colours of a palette. */
-export type SceneBuilder = (scene: Scene3d, palette: Palette) => SceneContent;
+/**
+ * What a stage makes once and lends each scene it builds, freeing it only as the stage goes: the
+ * texture glows are drawn with, `glow`.
+ */
+export interface StageAssets {
+  readonly glow: Texture;
+}
+
+/** Builds the content of a scene in the colours of a palette, with the stage's assets. */
+export type SceneBuilder = (scene: Scene3d, palette: Palette, assets: StageAssets) => SceneContent;
 
 /** How long the camera takes to fly to an item, in milliseconds. */
 export const FLY_MS = 600;
@@ -57,6 +67,25 @@ const SELECTED = "sel";
 
 /** Where the camera starts, from the scene's centre, in parts of its reach. */
 const CAMERA_START = new Vector3(-0.45, 0.55, 1.05);
+
+/** How many pixels the glow's texture has a side. */
+const GLOW_PIXELS = 32;
+
+/** A white dot fading out from its centre, the texture glows are drawn with. */
+export function makeGlowTexture(): DataTexture {
+  const half = GLOW_PIXELS / 2;
+  const alpha = (at: number) => {
+    const x = (at % GLOW_PIXELS) - half + 0.5;
+    const y = Math.floor(at / GLOW_PIXELS) - half + 0.5;
+    return Math.round(255 * Math.max(0, 1 - Math.hypot(x, y) / half) ** 2);
+  };
+  const pixels = Uint8Array.from({ length: GLOW_PIXELS * GLOW_PIXELS * 4 }, (_, at) =>
+    at % 4 === 3 ? alpha(Math.floor(at / 4)) : 255,
+  );
+  const texture = new DataTexture(pixels, GLOW_PIXELS, GLOW_PIXELS);
+  texture.needsUpdate = true;
+  return texture;
+}
 
 /** Three.js's WebGL renderer, drawing with antialiasing on a transparent canvas. */
 export function makeWebGLRenderer(): SceneRenderer {
@@ -98,17 +127,29 @@ type Held = Partial<{
   element: HTMLElement;
 }>;
 
-/** Free the geometries, materials and textures under `root`, and take its labels off the page. */
-function freeTree(root: Object3D): void {
+/** The geometries, materials and textures `held` names, each once. */
+function listHeld({ geometry, material }: Held): Disposable[] {
+  const materials = [material ?? []].flat() as (Disposable & { map?: Disposable | null })[];
+  return [geometry ?? [], ...materials.flatMap((one) => [one.map ?? [], one])].flat();
+}
+
+/**
+ * Free the geometries, materials and textures under `root`, each once however many objects share
+ * it, but those in `kept`, and take its labels off the page.
+ */
+function freeTree(root: Object3D, kept: ReadonlySet<Disposable>): void {
+  const found = new Set<Disposable>();
   root.traverse((each) => {
-    const { geometry, material, element } = each as Held;
-    geometry?.dispose();
-    for (const one of [material ?? []].flat() as (Disposable & { map?: Disposable | null })[]) {
-      one.map?.dispose();
+    for (const one of listHeld(each as Held)) {
+      found.add(one);
+    }
+    (each as Held).element?.remove();
+  });
+  for (const one of found) {
+    if (!kept.has(one)) {
       one.dispose();
     }
-    element?.remove();
-  });
+  }
 }
 
 /**
@@ -124,6 +165,7 @@ export class ThreeStage implements Stage {
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 0.1, 500);
   readonly #controls: OrbitControls;
+  readonly #assets: StageAssets = { glow: makeGlowTexture() };
   #size: Size = DEFAULT_SIZE;
   #motion: Motion;
   #touched = false;
@@ -173,7 +215,7 @@ export class ThreeStage implements Stage {
   show(scene: Scene3d): void {
     const first = this.#content === null;
     this.#clear();
-    const content = this.#build(scene, readPalette(this.#wiring.readToken));
+    const content = this.#build(scene, readPalette(this.#wiring.readToken), this.#assets);
     this.#shown = scene;
     this.#content = content;
     this.#scene.add(content.root);
@@ -220,6 +262,7 @@ export class ThreeStage implements Stage {
     this.#controls.removeEventListener("change", this.#render);
     this.#controls.dispose();
     this.#clear();
+    this.#assets.glow.dispose();
     this.#renderer.dispose();
     this.#renderer.domElement.remove();
     this.#labels.domElement.remove();
@@ -345,7 +388,7 @@ export class ThreeStage implements Stage {
       return;
     }
     this.#scene.remove(content.root);
-    freeTree(content.root);
+    freeTree(content.root, new Set(Object.values(this.#assets)));
     this.#content = null;
   }
 }

@@ -18,7 +18,7 @@ import {
 } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { drawMetroScene } from "./metroScene";
-import type { Palette } from "./stage";
+import { makeGlowTexture, type Palette, type StageAssets } from "./stage";
 
 /** Each token's own colour; any other grey. */
 const COLOURS: Readonly<Record<string, string>> = {
@@ -77,7 +77,9 @@ const METRO: Metro = {
 
 const TUNNEL = layoutMetro3d(METRO);
 
-const CONTENT = drawMetroScene(TUNNEL, PALETTE);
+const ASSETS: StageAssets = { glow: makeGlowTexture() };
+
+const CONTENT = drawMetroScene(TUNNEL, PALETTE, ASSETS);
 
 /** The hex colour of `object`'s material. */
 function readColour(object: Object3D | undefined): string {
@@ -132,4 +134,25 @@ test("only the running head glows, its sprite where its marker is", () => {
 
   expect(sprites).toHaveLength(1);
   expect(sprites[0]?.position).toEqual(findMarker("9").position);
+});
+
+test("the glow is drawn with the stage's texture", () => {
+  const sprite = CONTENT.root.children.find((child) => child instanceof Sprite) as Sprite;
+
+  expect(sprite.material.map).toBe(ASSETS.glow);
+});
+
+test("lines of one token share one material, and markers of one kind one geometry", () => {
+  const lines = ["20", "21", "22", "23"].map((id, row) => makeLine(id, row, "draft", "here"));
+  const tunnel = layoutMetro3d({ ...METRO, rows: lines.length, lines, items: ["20"] });
+  const content = drawMetroScene(tunnel, PALETTE, ASSETS);
+  const markers = content.picks as Mesh[];
+  const first = 1 + 2 * tunnel.ticks.length;
+  const tubes = content.root.children.slice(first, first + tunnel.paths.length);
+
+  expect(markers).toHaveLength(4);
+  expect(new Set(markers.map((marker) => marker.material)).size).toBe(1);
+  expect(new Set(markers.map((marker) => marker.geometry)).size).toBe(1);
+  expect(tubes.length).toBeGreaterThan(1);
+  expect(new Set(tubes.map((tube) => (tube as Mesh).material)).size).toBe(1);
 });

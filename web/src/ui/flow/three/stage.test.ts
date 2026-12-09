@@ -9,6 +9,7 @@ import {
   MeshStandardMaterial,
   Sprite,
   SpriteMaterial,
+  type Texture,
   Vector3,
 } from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
@@ -275,7 +276,7 @@ test("disposing frees the renderer, stops the frames and takes the canvas and la
   expect(host.children).toHaveLength(0);
 });
 
-/** A known tree, each disposable in it listed in `held`, its label `element`. */
+/** A known tree, each disposable in it listed in `held`, some shared, its label `element`. */
 function makeTree() {
   const geometry = new BoxGeometry();
   const materials = [new MeshBasicMaterial(), new MeshStandardMaterial()];
@@ -285,6 +286,8 @@ function makeTree() {
   element.className = "known";
   const root = new Group().add(
     new Mesh(geometry, materials),
+    new Mesh(geometry, materials[1]),
+    new Sprite(spriteMaterial),
     new Sprite(spriteMaterial),
     new CSS2DObject(element),
   );
@@ -300,7 +303,7 @@ function makeTree() {
   return { content, element, disposals: held.map((each) => vi.spyOn(each, "dispose")) };
 }
 
-test("showing a new scene, then disposing, frees each tree's geometries, materials, textures and labels", () => {
+test("showing a new scene, then disposing, frees each tree's geometries, materials, textures and labels once", () => {
   const host = document.body.appendChild(document.createElement("figure"));
   const trees = [makeTree(), makeTree()];
   const built = [...trees];
@@ -351,4 +354,47 @@ test("a held line's label reads as a warning", () => {
   const { host } = open();
 
   expect(host.querySelector('.l3[data-task="10"]')?.className).toBe("l3 warn");
+});
+
+/** The glow texture of the running head in the scene `renderer` last rendered. */
+function findGlow(renderer: FakeRenderer): Texture | null | undefined {
+  const sprites: Sprite[] = [];
+  renderer.scene?.traverse((each) => {
+    if (each instanceof Sprite) {
+      sprites.push(each);
+    }
+  });
+  return sprites[0]?.material.map;
+}
+
+test("the glow texture lasts across scenes and recolours, and goes with the stage", () => {
+  const { stage, renderer } = open("reduced");
+  const glow = findGlow(renderer) as Texture;
+  const disposal = vi.spyOn(glow, "dispose");
+
+  stage.show(SCENE);
+  stage.recolour();
+  expect(findGlow(renderer)).toBe(glow);
+  expect(disposal).not.toHaveBeenCalled();
+  stage.dispose();
+
+  expect(disposal).toHaveBeenCalledTimes(1);
+});
+
+test("a scene's shared materials and geometries are freed once as it's replaced", () => {
+  const { stage, renderer } = open("reduced");
+  const held = new Set<{ dispose(): void }>();
+  renderer.scene?.traverse((each) => {
+    const { geometry, material } = each as Partial<Mesh>;
+    for (const one of [geometry, material].flat()) {
+      if (one !== undefined) {
+        held.add(one);
+      }
+    }
+  });
+  const disposals = [...held].map((each) => vi.spyOn(each, "dispose"));
+
+  stage.show(SCENE);
+
+  expect(disposals.map((each) => each.mock.calls.length)).toEqual(disposals.map(() => 1));
 });

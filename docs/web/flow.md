@@ -111,7 +111,8 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
   prop, and a change has the stage `recolour`, drawing what it shows again with the colours read
   now, the camera kept where it is.
 - While the link is down it's dimmed with the rest of the drawing.
-- It disposes its objects, labels and renderer when it goes.
+- It disposes its objects, labels and renderer when it goes, and a scene's when the next one
+  shows, each shared material, geometry and texture once.
 
 It turns and flies on animation frames (the `Frames` port in `web/src/link/frames.ts`), asking
 for one only while it turns or flies, and its WebGL renderer comes from a factory the tests
@@ -271,7 +272,9 @@ to Done, a fix's steps starting where it was filed:
 
 The item order is Metro's `items`, so `j`/`k` step the same lines in 2D and 3D. The adapter
 (`drawMetroScene` in `web/src/ui/flow/three/metroScene.ts`) builds the tubes, markers, glow
-sprites and labels, and a legend card over the scene says `Time runs left to right`, how the
+sprites and labels, making one material per token for the tubes, one for the markers and one
+glow per token, and one geometry per marker kind, shared by every object using them, the glow's
+texture made once by the stage for every scene it shows; and a legend card over the scene says `Time runs left to right`, how the
 tunnel reads, and each line kind in its colour: work, lens review, fix, failed, and an agent
 working now.
 
