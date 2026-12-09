@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Reviews tab counts a cancelled or unverified review task as failed, as its lens strip draws it: a group whose lens or merge pass was cancelled reads `failed` rather than `waiting` forever. `web/src/view/lensStrip.ts` exports `FAILED_STATUSES`, derived from its square looks, and `web/src/view/reviews.ts` uses it ([Task list](web/task-list.md)).
+
 - `orbit certs init`, `server` and `client` move their workflows out of `src/orbit/cli/certs.py` into `orbit.agent.application.certificate_issuing`, against a `CertificateFiles` port in `application/ports.py` (beside `CertificateError` and `KeyType`, which move there) that `CertsDir` implements; whether and where `client --bundle` writes, or which refusal says why not, is the Domain rule `choose_bundle_target` in `orbit.agent.domain.bundle_target`. Every message and exit status is unchanged ([Certificates](serving/certificates.md#where-the-code-is)).
 
 - The web task list's shown-rows derivations (`buildShownTaskList`, `listShownTasks`, `findFollowedTask`, `findRowContext`, `listTaskRows` and `TaskRowsState`) move out of `web/src/state/app.ts` into `web/src/state/taskRows.ts`, which also gives `App.tsx` its tab and pipeline counts (`countTabs`, `countStages`); and `web/src/view/tabs.ts`' `describeTab` is renamed `wordTabDots`, so only the task list's `describeTab` keeps that name. What each tab shows is unchanged ([Task list](web/task-list.md)).

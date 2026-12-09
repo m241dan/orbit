@@ -163,6 +163,8 @@ test.each<[string, TaskStatus[], string]>([
 test.each<[TaskStatus, ReviewGroupState, string]>([
   ["running", "running", "running"],
   ["error", "failed", "failed"],
+  ["cancelled", "failed", "failed"],
+  ["unverified", "failed", "failed"],
   ["completed", "done", "completed"],
   ["pending", "pending", "pending"],
 ])("a group of a task %s is %s, its icon %s", (status, state, icon) => {
@@ -279,6 +281,13 @@ test.each<[string, TaskState[], string]>([
     "merge pass done",
   ],
   ["a lens failed and nothing runs", makeSixLenses(10, ["7"], ["gave_up"]), "failed"],
+  ["a lens cancelled and nothing runs", makeSixLenses(10, ["7"], ["cancelled"]), "failed"],
+  ["a lens unverified and nothing runs", makeSixLenses(10, ["7"], ["unverified"]), "failed"],
+  [
+    "the merge pass cancelled",
+    [...makeSixLenses(10, ["7"], []), makeMergePass("16", "cancelled", ["7"])],
+    "failed",
+  ],
   [
     "a lens with findings and the merge pass waiting",
     [
@@ -297,6 +306,16 @@ test.each<[string, TaskState[], string]>([
 
   expect(wordReviewGroup(group as ReviewGroup).state).toBe(state);
 });
+
+test.each<TaskStatus>(["cancelled", "unverified"])(
+  "a reviewed group with a lens %s and the rest completed is failed, its icon failed",
+  (status) => {
+    const [group] = groupTasks(...makeSixLenses(10, ["7"], [status]));
+
+    expect(group?.state).toBe("failed");
+    expect(findGroupStatus(group as ReviewGroup)).toBe("failed");
+  },
+);
 
 test("a group reviewing one landed task is headed by it and its short commit", () => {
   const landed: TaskState = { id: "7", task: { prompt: "Limit" }, commit: "8e41c2a9f0b1d2" };

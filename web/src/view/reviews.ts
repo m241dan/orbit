@@ -4,7 +4,13 @@
  */
 
 import type { FindingState, TaskState } from "../protocol";
-import { buildLensStrip, type LensStrip, listIds, MERGE_PASS_ORIGIN } from "./lensStrip";
+import {
+  buildLensStrip,
+  FAILED_STATUSES,
+  type LensStrip,
+  listIds,
+  MERGE_PASS_ORIGIN,
+} from "./lensStrip";
 import type { ShownStatus } from "./status";
 import { findStatus, fitFixIndents, type ListedRow, type TaskRow, type TaskStatus } from "./tasks";
 
@@ -36,9 +42,6 @@ export interface ReviewGroup {
 
 /** The statuses a running task stands at. */
 const RUNNING: ReadonlySet<TaskStatus> = new Set(["running", "verifying"]);
-
-/** The statuses a task that failed stands at. */
-const FAILED: ReadonlySet<TaskStatus> = new Set(["error", "gave_up"]);
 
 /** The status each group state's icon shows. */
 const GROUP_STATUSES: Readonly<Record<ReviewGroupState, ShownStatus>> = {
@@ -75,7 +78,7 @@ function findGroupState(rows: readonly TaskRow[]): ReviewGroupState {
   if (rows.some((row) => RUNNING.has(row.status))) {
     return "running";
   }
-  if (rows.some((row) => FAILED.has(row.status))) {
+  if (rows.some((row) => FAILED_STATUSES.has(row.status))) {
     return "failed";
   }
   return rows.every((row) => row.status === "completed") ? "done" : "pending";

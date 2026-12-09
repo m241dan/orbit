@@ -73,6 +73,13 @@ const STATUS_LOOKS: Readonly<Record<NonNullable<TaskState["status"]>, LensLook |
   error: "fail",
 };
 
+/** The statuses at which a task failed: those its square draws as failed. */
+export const FAILED_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set(
+  Object.entries(STATUS_LOOKS)
+    .filter(([, look]) => look === "fail")
+    .map(([status]) => status as NonNullable<TaskState["status"]>),
+);
+
 /** How a lens square looks, in words. */
 const LENS_WORDS: Readonly<Record<LensLook, string>> = {
   ok: "clean",

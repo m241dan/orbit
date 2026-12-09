@@ -83,10 +83,11 @@ muted beside it (`wordReviewGroup`):
   or verifies, counting its lens tasks; else `merge pass running` while its merge pass runs;
   `merge pass done` once that completed; `clean · no merge pass` when every lens completed with
   no finding and there's no merge pass; and otherwise as a group by origin reads, `failed` when a
-  lens failed and nothing runs.
+  lens or its merge pass failed and nothing runs.
 - A group by origin's title is its origin in words (`Fit review`, `Super fix review`). It runs
-  while any of its tasks runs or verifies (`2 of 6 running`), else has `failed` if any errored or
-  gave up, else is `done` once all completed, and is otherwise `waiting`.
+  while any of its tasks runs or verifies (`2 of 6 running`), else has `failed` if any errored,
+  gave up, was cancelled or went unverified, the statuses the lens strip draws as failed, else
+  is `done` once all completed, and is otherwise `waiting`.
 
 The icon shows how far the group has got by its rows (`findGroupStatus`). Under a reviewed
 group's head come its lens strip, the one Work draws (see [The lens strip](#the-lens-strip)),
