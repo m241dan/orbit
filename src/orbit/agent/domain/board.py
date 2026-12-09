@@ -8,7 +8,7 @@ from orbit.agent.domain.endings import INTERRUPTED
 from orbit.agent.domain.records import renumbered
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
-from orbit.agent.domain.task_times import requeue_times, retime
+from orbit.agent.domain.task_times import CUT_SHORT, requeue_times, retime
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
@@ -31,11 +31,6 @@ from orbit.protocol import (
 
 # Statuses a run leaves alone; any other task is worth (another) run.
 SETTLED: frozenset[TaskStatus] = ACTIVE_STATUSES | {"draft", "completed", "unverified", "gave_up"}
-# Statuses of a fix that stopped short, whose work is still in the tree: it runs before any other
-# task puts that work aside.
-CUT_SHORT: frozenset[TaskStatus] = frozenset({"error", "cancelled"})
-# Statuses of a task whose run has ended, however it ended: not one still to run, nor a draft.
-FINAL: frozenset[TaskStatus] = CUT_SHORT | {"completed", "unverified", "gave_up"}
 
 # Statuses of a task queued but yet to start: still to run, or a draft waiting to be accepted.
 _QUEUED: frozenset[TaskStatus] = frozenset({"pending", "draft"})

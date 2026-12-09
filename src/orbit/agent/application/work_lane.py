@@ -43,7 +43,7 @@ from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks, unchanged
 from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.verifier import Failure, Verifier
-from orbit.agent.domain.board import CUT_SHORT, TaskBoard
+from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import (
     CONFIG_PATH,
     ConfiguredChecks,
@@ -61,6 +61,7 @@ from orbit.agent.domain.endings import (
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedWaiting
+from orbit.agent.domain.task_times import CUT_SHORT
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
 from orbit.agent.domain.verification import (
     CheckSet,

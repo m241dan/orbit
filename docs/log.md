@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The statuses a task ends in are written once, as `FINAL` (and `CUT_SHORT`, the ending of a fix that stopped short) in `orbit.agent.domain.task_times`, which times a task's ending by them, in place of a copy kept beside board's; behaviour is unchanged ([When a task ran](tasks/runs.md#when-a-task-ran)).
+
 - A task left running or verifying when orbit stopped now ends as its session opens again (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 21 and 22): cancelled, it gets an `ended_at`, and a verifying one a `verify_ended_at`, at the time the session was last active, keeping its `started_at`, so it no longer looks as if it never ended ([When a task ran](tasks/runs.md#when-a-task-ran), [Tasks](protocol/tasks.md)).
 
 - Orbit now fills a task's `reviewed` and `commit` (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 19 and 57): a review task booked for a commit or a batch names the tasks that landed what it reviews, in task order, and a merge pass its review's, while super, knowledge and set reviews name none ([Reviews orbit queued](reviews/booked-reviews.md#what-a-review-names)); a task that lands names the commit it landed as, its latest if it lands again, with each `TaskMerged` carrying one; both go through the board, so they're published and saved with the task, and tasks from before keep none ([Tasks](protocol/tasks.md)).

@@ -15,10 +15,10 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
 
-from orbit.agent.domain.board import CUT_SHORT, FINAL
 from orbit.agent.domain.knowledge import Concept, sample_concepts
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.task_times import CUT_SHORT, FINAL
 from orbit.protocol import (
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,

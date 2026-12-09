@@ -10,8 +10,8 @@ from string import Formatter
 from typing import Literal
 
 from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats, is_same_entry
-from orbit.agent.domain.board import CUT_SHORT
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.task_times import CUT_SHORT
 from orbit.protocol import (
     AUTO_DONE,
     AUTO_NOTHING_LANDED,

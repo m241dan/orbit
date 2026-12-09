@@ -4,7 +4,6 @@ from datetime import timedelta
 import pytest
 
 from orbit.agent.domain.board import (
-    FINAL,
     SETTLED,
     TaskBoard,
     draft_line,
@@ -13,6 +12,7 @@ from orbit.agent.domain.board import (
 )
 from orbit.agent.domain.endings import INTERRUPTED
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.task_times import FINAL
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,

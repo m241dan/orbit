@@ -65,7 +65,7 @@ from orbit.agent.application.triggers import (
     TriggerHooks,
     note_triggers,
 )
-from orbit.agent.domain.board import FINAL, TaskBoard
+from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import BUILT_IN_LABELS
 from orbit.agent.domain.endings import REVIEW_STOPPED_BY_YOU
 from orbit.agent.domain.knowledge import (
@@ -135,6 +135,7 @@ from orbit.agent.domain.reviews import (
 )
 from orbit.agent.domain.role_lanes import review_lane, task_lanes
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
+from orbit.agent.domain.task_times import FINAL
 from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.triggers import (
     REVIEWS_FINISHED,
