@@ -418,7 +418,10 @@ transcript of 3,000 events and of 15,000, and with a page of 500 earlier events 
 building's cost, linear in the events, shows. `taskRows.bench.ts` times `buildTaskRows` in
 `src/view/tasks.ts`, which runs on every task change and task-list key, over a session of 200
 reviewed tasks, each with its six lens tasks, a merge pass and a filed fix, so 1,800 tasks: for
-Work's 400 rows and for all 1,800. Each is a test that takes `bench` from its context; Vitest runs them only under
+Work's 400 rows and for all 1,800; `reviewGroups.bench.ts` times `listGroupedReviews` in
+`src/view/taskTabs.ts`, which groups the Reviews tab's rows on every rebuild of the tab, over the
+same session, so 200 groups of seven review tasks. Both build that session with
+`reviewedSession.ts`. Each is a test that takes `bench` from its context; Vitest runs them only under
 `vitest bench`, in a project of their own, so `npm run test` neither runs them nor counts them in
 its coverage.
 

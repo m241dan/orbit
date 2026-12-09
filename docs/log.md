@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Reviews tab groups its rows in one pass: `web/src/view/reviews.ts`' `splitByKey` groups the rows by key with `groupByKey`, now exported from `lensStrip.ts`, and orders the groups by each one's last index, and `listReviewGroups` looks up each group's reviewed commit in a map of the session's tasks by id, rather than scanning the rows and tasks once per group. A new benchmark, `web/bench/reviewGroups.bench.ts`, times `listGroupedReviews` over 1,800 tasks in 200 reviewed groups: 1.6 ms a call, down from 5.1 ms. The groups and their order are unchanged ([Web frontend](development/web-frontend.md#benchmarks)).
+
 - The web Reviews tab counts a cancelled or unverified review task as failed, as its lens strip draws it: a group whose lens or merge pass was cancelled reads `failed` rather than `waiting` forever. `web/src/view/lensStrip.ts` exports `FAILED_STATUSES`, derived from its square looks, and `web/src/view/reviews.ts` uses it ([Task list](web/task-list.md)).
 
 - `orbit certs init`, `server` and `client` move their workflows out of `src/orbit/cli/certs.py` into `orbit.agent.application.certificate_issuing`, against a `CertificateFiles` port in `application/ports.py` (beside `CertificateError` and `KeyType`, which move there) that `CertsDir` implements; whether and where `client --bundle` writes, or which refusal says why not, is the Domain rule `choose_bundle_target` in `orbit.agent.domain.bundle_target`. Every message and exit status is unchanged ([Certificates](serving/certificates.md#where-the-code-is)).

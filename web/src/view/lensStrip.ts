@@ -168,7 +168,7 @@ export interface ReviewIndex {
 }
 
 /** The values of `pairs` grouped by their key, each group in the pairs' order. */
-function groupByKey<T>(pairs: readonly (readonly [string, T])[]): ReadonlyMap<string, T[]> {
+export function groupByKey<T>(pairs: readonly (readonly [string, T])[]): ReadonlyMap<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const [key, value] of pairs) {
     const group = groups.get(key);

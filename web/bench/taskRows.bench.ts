@@ -6,54 +6,10 @@
  * row of the session.
  */
 
-import type { TaskState } from "../src/protocol";
 import { buildTaskRows, type RowContext } from "../src/view/tasks";
+import { makeReviewedSession } from "./reviewedSession";
 
-const REVIEWED = 200;
-
-const LENS_ROLES: readonly string[] = [
-  "fit-reviewer",
-  "bugs-reviewer",
-  "tests-reviewer",
-  "logic-reviewer",
-  "security-reviewer",
-  "performance-reviewer",
-];
-
-/** The lens task `id` of `role`, reviewing `reviewed`, having filed a finding as `fix`. */
-function makeLens(id: string, role: string, reviewed: string, fix: string): TaskState {
-  return {
-    id,
-    status: "completed",
-    queued_as: "review",
-    reviewed: [reviewed],
-    findings: [
-      { id: `F${id}`, title: "t", lens: role, blocking: false, outcome: "filed", task: fix },
-    ],
-    task: { prompt: `Review as ${role}`, role },
-  };
-}
-
-/** The tasks of the reviewed task `index`: it, its lens tasks, its merge pass and its fix. */
-function makeReviewed(index: number): TaskState[] {
-  const id = `w${index}`;
-  const fix = `f${index}`;
-  return [
-    { id, status: "completed", commit: "8e41c2a9", task: { prompt: "Add" } },
-    ...LENS_ROLES.map((role, lens) => makeLens(`${id}-r${lens}`, role, id, fix)),
-    {
-      id: `${id}-m`,
-      status: "completed",
-      origin: "merge-pass",
-      queued_as: "review",
-      reviewed: [id],
-      task: { prompt: "Merge the findings", role: "reviewer" },
-    },
-    { id: fix, status: "pending", task: { prompt: "Fix" } },
-  ];
-}
-
-const tasks = Array.from({ length: REVIEWED }, (_, index) => makeReviewed(index)).flat();
+const tasks = makeReviewedSession();
 const work = tasks.filter((task) => task.queued_as !== "review");
 const context: RowContext = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [], tasks };
 

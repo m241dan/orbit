@@ -7,6 +7,7 @@ import type { FindingState, TaskState } from "../protocol";
 import {
   buildLensStrip,
   FAILED_STATUSES,
+  groupByKey,
   type LensStrip,
   listIds,
   MERGE_PASS_ORIGIN,
@@ -67,10 +68,17 @@ function findGroupKey(task: TaskState): string {
  * whose newest task comes latest in `rows` first.
  */
 function splitByKey(rows: readonly ListedRow[]): (readonly [string, ListedRow[]])[] {
-  const keys = rows.map(({ task }) => findGroupKey(task));
-  return [...new Set(keys)]
-    .toSorted((first, second) => keys.lastIndexOf(second) - keys.lastIndexOf(first))
-    .map((key) => [key, rows.filter((_row, index) => keys[index] === key)] as const);
+  const groups = groupByKey(
+    rows.map((row, index) => [findGroupKey(row.task), { row, index }] as const),
+  );
+  return [...groups]
+    .map(([key, members]) => ({
+      key,
+      rows: members.map(({ row }) => row),
+      last: members.reduce((last, { index }) => Math.max(last, index), 0),
+    }))
+    .toSorted((first, second) => second.last - first.last)
+    .map(({ key, rows: listed }) => [key, listed] as const);
 }
 
 /** How far a group of `rows` has got. */
@@ -84,26 +92,29 @@ function findGroupState(rows: readonly TaskRow[]): ReviewGroupState {
   return rows.every((row) => row.status === "completed") ? "done" : "pending";
 }
 
-/** The commit of the one task `reviewed` names among `tasks`; none for several, or none landed. */
+/**
+ * The commit of the one task `reviewed` names, found in `tasksById`; none for several, or none
+ * landed.
+ */
 function findReviewedCommit(
   reviewed: readonly string[],
-  tasks: readonly TaskState[],
+  tasksById: ReadonlyMap<string, TaskState>,
 ): string | null {
   const [only] = reviewed;
   if (only === undefined || reviewed.length > 1) {
     return null;
   }
-  return tasks.find((task) => task.id === only)?.commit ?? null;
+  return tasksById.get(only)?.commit ?? null;
 }
 
 /**
- * The group `key` of `listed`, a fix indented only under a task among them, its commit found among
- * `tasks`, the session's.
+ * The group `key` of `listed`, a fix indented only under a task among them, its commit found in
+ * `tasksById`, the session's tasks by id.
  */
 function buildGroup(
   key: string,
   listed: readonly ListedRow[],
-  tasks: readonly TaskState[],
+  tasksById: ReadonlyMap<string, TaskState>,
 ): ReviewGroup {
   const fitted = fitFixIndents(listed);
   const members = fitted.map(({ task }) => task);
@@ -115,7 +126,7 @@ function buildGroup(
     key,
     origin: findOrigin(first),
     reviewed,
-    commit: findReviewedCommit(reviewed, tasks),
+    commit: findReviewedCommit(reviewed, tasksById),
     tasks: members,
     rows,
     count: rows.length,
@@ -135,7 +146,8 @@ export function listReviewGroups(
   rows: readonly ListedRow[],
   tasks: readonly TaskState[],
 ): ReviewGroup[] {
-  return splitByKey(rows).map(([key, members]) => buildGroup(key, members, tasks));
+  const tasksById = new Map(tasks.map((task) => [task.id, task] as const));
+  return splitByKey(rows).map(([key, members]) => buildGroup(key, members, tasksById));
 }
 
 /**
