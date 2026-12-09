@@ -91,12 +91,14 @@ from tests.agent_fakes import (
     run,
     send,
     session_for,
+    snapshot_of,
     statuses,
     tasks_of,
     verified,
     verifier_of,
 )
 from tests.loop_quiet import quiet_within
+from tests.task_clocks import NOW
 
 
 async def idle(session: WorkspaceHost) -> list[Event]:
@@ -107,6 +109,30 @@ async def idle(session: WorkspaceHost) -> list[Event]:
         if event == BusyChanged(busy=False):
             return events
     raise AssertionError("unreachable")
+
+
+def untimed(state: TaskState) -> TaskState:
+    """``state`` without the times it started and ended at, and its verification did."""
+    return state.model_copy(
+        update={
+            "started_at": None,
+            "ended_at": None,
+            "verify_started_at": None,
+            "verify_ended_at": None,
+        }
+    )
+
+
+def untimed_change(events: list[Event], state: TaskState) -> TaskChanged:
+    """The first of ``events`` that changes a task to ``state``, whatever its times."""
+    return next(
+        event for event in events if isinstance(event, TaskChanged) and untimed(event.task) == state
+    )
+
+
+def timed_changes(events: list[Event]) -> list[TaskState]:
+    """The tasks ``events`` change one at a time, in order."""
+    return [event.task for event in events if isinstance(event, TaskChanged)]
 
 
 async def test_each_task_gets_its_own_agent_with_its_settings() -> None:
@@ -121,8 +147,8 @@ async def test_each_task_gets_its_own_agent_with_its_settings() -> None:
         ("agent-1", "1", first.settings),
         ("agent-2", "2", second.settings),
     ]
-    running = TaskChanged(task=TaskState(id="1", task=first, status="running"))
-    assert events.index(running) < events.index(TaskStarted(task_id="1"))
+    running = TaskState(id="1", task=first, status="running")
+    assert events.index(untimed_change(events, running)) < events.index(TaskStarted(task_id="1"))
     assert statuses(events) == ["completed", "completed"]
     assert session.settings == Settings()
 
@@ -287,7 +313,7 @@ async def test_verification_progress_is_reported_step_by_step() -> None:
             | VerificationFinished,
         )
     ]
-    assert shown == [
+    assert [untimed_event(event) for event in shown] == [
         TaskChanged(task=state("running")),
         steps("pending"),
         TaskStarted(task_id="1"),
@@ -298,6 +324,49 @@ async def test_verification_progress_is_reported_step_by_step() -> None:
         VerificationFinished(task_id="1", step=0, passed=True),
         TasksChanged(tasks=(state("completed"),)),
     ]
+
+
+def untimed_event(event: Event) -> Event:
+    """``event``, with the tasks it changes untimed."""
+    match event:
+        case TaskChanged(task=task):
+            return TaskChanged(task=untimed(task))
+        case TasksChanged(tasks=tasks):
+            return TasksChanged(tasks=tuple(untimed(task) for task in tasks))
+        case _:
+            return event
+
+
+async def test_a_task_run_to_completion_carries_when_it_and_its_verification_ran() -> None:
+    session, _, _ = session_for(claims_done, verification=verified(Steps(True)))
+    await send(session, AddTask(task=TaskSpec(prompt="one")))
+    await send(session, RunTasks())
+    events = await asyncio.wait_for(idle(session), 5)
+    snapshot = await snapshot_of(session)
+    await session.close()
+
+    running, verifying = timed_changes(events)[-2:]
+    completed = [e for e in events if isinstance(e, TasksChanged)][-1].tasks[-1]
+    started, verify_started, ended = (
+        running.started_at,
+        verifying.verify_started_at,
+        completed.ended_at,
+    )
+    assert started is not None and verify_started is not None and ended is not None
+    assert started < verify_started < ended
+    assert (running.status, running.ended_at, running.verify_started_at) == ("running", None, None)
+    assert (verifying.status, verifying.started_at, verifying.ended_at) == (
+        "verifying",
+        started,
+        None,
+    )
+    assert (completed.status, completed.started_at, completed.verify_started_at) == (
+        "completed",
+        started,
+        verify_started,
+    )
+    assert completed.verify_ended_at == ended
+    assert snapshot.tasks == (completed,)
 
 
 async def test_a_fallback_fix_runs_next_with_the_failed_tasks_settings() -> None:
@@ -575,7 +644,7 @@ async def test_usage_arriving_after_the_task_was_removed_is_skipped() -> None:
     async def claims_done_then_removed(call: Call) -> TurnEndReason:
         reason = await claims_done(call)
         # The task is completed now, so the user may remove it before the usage arrives.
-        tasks.set_status(task_id, "completed")
+        tasks.set_status(task_id, "completed", NOW)
         tasks.remove(task_id)
         return reason
 
@@ -605,7 +674,7 @@ async def test_usage_arriving_after_the_task_was_removed_is_saved_in_what_the_se
 
     async def claims_done_then_removed(call: Call) -> TurnEndReason:
         reason = await claims_done(call)
-        tasks.set_status("1", "completed")
+        tasks.set_status("1", "completed", NOW)
         tasks.remove("1")
         return reason
 

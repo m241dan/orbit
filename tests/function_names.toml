@@ -282,6 +282,7 @@ verbs = [
     "restart",
     "restore",
     "resume",
+    "retime",
     "retire",
     "retitle",
     "retry",

@@ -27,6 +27,7 @@ from orbit.protocol import (
     TaskStatus,
 )
 from tests.agent_fakes import ROLES, FakeHalt, FakeStore, FakeTree
+from tests.task_clocks import NOW
 
 STEP = VerificationStep("Stress tests", ("stress",), "stress")
 STRESS = CheckSet("stress", (STEP,), "holds_merges")
@@ -124,7 +125,7 @@ async def test_a_failure_while_its_fix_is_still_to_run_queues_no_other() -> None
 async def test_a_failure_after_its_fix_ran_queues_another() -> None:
     holds = Holds()
     await failed(holds)
-    holds.tasks.board.set_status(holds.tasks.board.tasks[0].id, "completed")
+    holds.tasks.board.set_status(holds.tasks.board.tasks[0].id, "completed", NOW)
     await failed(holds, "c5")
     assert len(holds.prompts()) == 2
     assert holds.holds.holds == (Hold("stress", "c5", "Stress tests", "2 failed", 2),)
@@ -134,7 +135,7 @@ async def test_a_failure_after_its_fix_ran_queues_another() -> None:
 async def test_a_failure_while_its_fix_is_cut_short_queues_no_other(cut_short: TaskStatus) -> None:
     holds = Holds()
     await failed(holds)
-    holds.tasks.board.set_status(holds.tasks.board.tasks[0].id, cut_short)
+    holds.tasks.board.set_status(holds.tasks.board.tasks[0].id, cut_short, NOW)
     await failed(holds, "c5")
     assert len(holds.prompts()) == 1
     assert holds.holds.holds == (Hold("stress", "c5", "Stress tests", "2 failed", 1),)
@@ -148,9 +149,9 @@ async def test_a_fix_ending_unlanded_while_another_is_cut_short_queues_no_other(
     board = holds.tasks.board
     await failed(holds)
     stopped = board.tasks[0].id
-    board.set_status(stopped, cut_short)
+    board.set_status(stopped, cut_short, NOW)
     other = board.add_first(TaskSpec(prompt=board.get(stopped).task.prompt), "nightly")
-    board.set_status(other, "gave_up")
+    board.set_status(other, "gave_up", NOW)
     await holds.holds.hear_unlanded_fix(board.get(other))
     assert len(holds.prompts()) == 2 and holds.holds.holds == (HELD,)
 
@@ -231,7 +232,7 @@ async def test_a_fix_ending_unlanded_queues_the_next_first_from_its_trigger() ->
     board = holds.tasks.board
     await failed(holds)
     fix = board.tasks[0].id
-    board.set_status(fix, "gave_up")
+    board.set_status(fix, "gave_up", NOW)
     await holds.holds.hear_unlanded_fix(board.get(fix))
 
     assert holds.holds.holds == (Hold("stress", "c4", "Stress tests", "2 failed", 2),)
@@ -247,7 +248,7 @@ async def test_a_fix_ending_unlanded_while_a_fix_carries_on_from_it_queues_no_ot
     board = holds.tasks.board
     await failed(holds)
     fix = board.tasks[0].id
-    board.set_status(fix, "unverified")
+    board.set_status(fix, "unverified", NOW)
     board.add(TaskSpec(prompt="Fix the failed verification step: Lint"), fixes=fix)
     await holds.holds.hear_unlanded_fix(board.get(fix))
     assert len(holds.prompts()) == 2 and holds.holds.holds == (HELD,)
@@ -258,7 +259,7 @@ async def test_a_fix_ending_unlanded_once_the_fixes_ran_out_asks_the_user_to_ste
     board = holds.tasks.board
     await failed(holds)
     fix = board.tasks[0].id
-    board.set_status(fix, "unverified")
+    board.set_status(fix, "unverified", NOW)
     await holds.holds.hear_unlanded_fix(board.get(fix))
     assert holds.prompts() == [board.get(fix).task.prompt] and holds.holds.holds == (HELD,)
     assert holds.notices()[-1] == (
@@ -285,7 +286,7 @@ async def test_a_fix_ending_unlanded_runs_its_set_again_if_its_step_is_gone() ->
     await holds.holds.restore()
     board = holds.tasks.board
     fix = board.add_first(TaskSpec(prompt="Fix the failing set: stress"), "nightly")
-    board.set_status(fix, "gave_up")
+    board.set_status(fix, "gave_up", NOW)
     await holds.holds.hear_unlanded_fix(board.get(fix))
     assert holds.reruns == [("stress", "nightly")] and len(holds.prompts()) == 1
 
@@ -602,7 +603,7 @@ async def test_a_set_that_comes_to_hold_merges_holds_them_as_it_next_fails() -> 
     assert holds.holds.holds == (HELD,)
 
     board = holds.tasks.board
-    board.set_status(board.tasks[0].id, "gave_up")
+    board.set_status(board.tasks[0].id, "gave_up", NOW)
     await holds.holds.hear_unlanded_fix(board.tasks[0])
     assert len(holds.prompts()) == 2 and holds.reruns == []
 

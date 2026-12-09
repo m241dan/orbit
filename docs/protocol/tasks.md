@@ -75,7 +75,11 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   `fixed` by its task landing and `given_up` by its task; a newer peer may send others, which
   decode as they are. Its `commit` is the commit the task landed as, and `started_at`, `ended_at`,
   `verify_started_at` and `verify_ended_at` say when the task and its verification started and
-  ended, a review's times being its review tasks' own. Orbit doesn't fill them yet. They were
+  ended, in UTC, a review's times being its review tasks' own: `started_at` as it starts running,
+  `verify_started_at` as it starts verifying, `verify_ended_at` as it leaves verifying and
+  `ended_at` as it ends, however it ends; running afresh clears all but `started_at`, and
+  pending after an ending clears `ended_at` (see
+  [When a task ran](../tasks/runs.md#when-a-task-ran)). They were
   added to version 4; a task without them reads as `[]`, `[]`, `null` and four `null`s, as does
   a task from before orbit kept them.
 - `AcceptTask(task_id)` makes the draft task `task_id`, one the planner proposed, a pending

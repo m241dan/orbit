@@ -423,7 +423,7 @@ class WorkspaceHost:
         self._usage.recorded = lambda: self.usage_recorded()
         self._count_loader = Background("review count", self._events.put)
         self._opening = Background("session start", self._events.put)
-        self._tasks = Tasks(TaskBoard(), self._events.put, self._save)
+        self._tasks = Tasks(TaskBoard(), self._events.put, self._save, parts.clock)
         self._board = self._tasks.board
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._desk = self._agent_desk(parts.agents, parts)

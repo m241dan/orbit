@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- Orbit now fills a task's times (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 21, 22 and 57): `started_at` as it starts running, `verify_started_at` and `verify_ended_at` as its verification starts and ends, and `ended_at` as it ends, by the application's clock in UTC, the board taking the time as a value; a task run afresh is timed afresh, a fix after a failed verification keeping its run's start, and tasks saved before keep none ([When a task ran](tasks/runs.md#when-a-task-ran), [Tasks](protocol/tasks.md)).
+
 - A browser test pins the 1440px cuts with long content (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 56): with a session name of over 200 characters and the most spend the head shows (`1.5M tok · $123.45 · 67.89 credits`), the top bar's name and the panel head's spend are cut with an ellipsis, the spend's title holding it whole, while the merge-hold pill, the tabs and Run show in full (`web/e2e/layout.spec.ts`); the layout is unchanged (see [shell](web/shell.md#the-top-bar-and-the-panel-header)).
 
 - A `TaskState` carries its review and timing fields (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 57 to 59): `reviewed`, `findings` (each a `FindingState`, whose `outcome` is an open set with its known values as constants in `orbit.protocol`), `commit`, `started_at`, `ended_at`, `verify_started_at` and `verify_ended_at`, all defaulted, so the protocol version stays 4; orbit doesn't fill them yet ([Tasks](protocol/tasks.md)). The session record's format is version 40, an older record's tasks reading as having none of them ([What a session holds](sessions/what-a-session-holds.md)).

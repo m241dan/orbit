@@ -17,6 +17,7 @@ from orbit.protocol import Settings, TaskSpec, Usage
 from tests.agent_fakes import FakeHalt, Ticks
 from tests.keeper_fakes import Published
 from tests.store_views import WHEN, Opener, OwnView, database, open_view
+from tests.task_clocks import NOW
 from tests.task_rows_helpers import held_fields
 
 SPEC = TaskSpec(prompt="Add the parser", settings=Settings(model="sonnet"))
@@ -98,7 +99,7 @@ async def test_a_turns_usage_is_written_with_the_next_change(
     keeper, board = await saved_board(store, 3)
     log_writes(state)
     board.add_usage("1", Usage(turns=1))
-    board.set_status("3", "running")
+    board.set_status("3", "running", NOW)
     await keeper.save(lambda: contents_of(board))
     assert sorted(written(state)) == ["1", "3"]
 
@@ -151,7 +152,7 @@ async def test_a_task_changed_and_moved_is_written_once_in_full(
     store = await open_store(workspace)
     keeper, board = await saved_board(store, 3)
     log_writes(state)
-    board.set_status("2", "running")
+    board.set_status("2", "running", NOW)
     board.add_first(SPEC)
     await keeper.save(lambda: contents_of(board))
     assert sorted(written(state)) == ["2", "4"]
@@ -181,7 +182,7 @@ async def test_a_failed_save_followed_by_a_retry_saves_the_change_pending(
     board.add(SPEC)
     await keeper.save(lambda: contents_of(board))
     fail_task_writes(state)
-    board.set_status("1", "running")
+    board.set_status("1", "running", NOW)
     await keeper.save(lambda: contents_of(board))
     with database(state) as connection:
         connection.execute("DELETE FROM failing")
@@ -216,7 +217,7 @@ async def test_a_failed_save_leaves_the_session_as_last_saved(
     before = await store.load("s1")
     fail_task_writes(state)
     board.remove("2")
-    board.set_status("1", "running")
+    board.set_status("1", "running", NOW)
     keeper.rename("renamed")
     await keeper.save(lambda: contents_of(board))
     assert await store.load("s1") == before
@@ -265,7 +266,7 @@ async def test_a_session_saved_in_the_previous_format_keeps_its_tasks_in_rows_on
     board = TaskBoard()
     keeper = keeper_of(store, new_id="s0")
     await keeper.open("s1", lambda record: board.restore(record.tasks, record.last_task))
-    board.set_status("2", "completed")
+    board.set_status("2", "completed", NOW)
     await keeper.save(lambda: contents_of(board))
     assert task_ids(state) == ["1", "2", "3"]
     reopened = await (await open_store(workspace)).load("s1")

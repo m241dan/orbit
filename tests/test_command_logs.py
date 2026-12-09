@@ -53,6 +53,7 @@ from tests.agent_fakes import (
 )
 from tests.connection_helpers import say
 from tests.plane_fakes import FakeSource, welcomed
+from tests.task_clocks import NOW
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -251,7 +252,7 @@ async def test_removing_a_running_task_is_a_warning_with_its_refusals_code() -> 
     plane = _plane(traced)
     board = board_of(host_of(plane))
     board.add_draft(TASK, "planner")
-    board.set_status("1", "running")
+    board.set_status("1", "running", NOW)
     await send(plane, RemoveTask(task_id="1"))
     await close(plane)
 

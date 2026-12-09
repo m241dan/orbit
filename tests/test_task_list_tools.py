@@ -28,6 +28,7 @@ from tests.agent_fakes import (
     session_for,
     with_orbit_tools,
 )
+from tests.task_clocks import NOW
 
 
 def finished(agent_id: str) -> Callable[[Event], bool]:
@@ -51,9 +52,9 @@ def board_with_three() -> TaskBoard:
     board = TaskBoard()
     board.add_draft(TaskSpec(prompt="Draft it\n\nThe draft's body."), PLANNER)
     running = board.add(TaskSpec(prompt="Run it\n\nThe running body."))
-    board.set_status(running, "running")
+    board.set_status(running, "running", NOW)
     done = board.add(TaskSpec(prompt="Done it\n\nThe done body."))
-    board.finish(done, "completed")
+    board.finish(done, "completed", NOW)
     return board
 
 

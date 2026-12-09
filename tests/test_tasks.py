@@ -2,6 +2,7 @@
 as the one task it changed, and acted on, but for a turn's usage."""
 
 import asyncio
+from datetime import UTC, timedelta, timezone
 
 import pytest
 
@@ -9,6 +10,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import Event, TaskChanged, TasksChanged, TaskSpec, Usage
+from tests.task_clocks import NOW
 
 
 def tasks_on(published: list[Event], acted: list[str] | None = None) -> Tasks:
@@ -61,6 +63,30 @@ async def test_finish_ends_the_task_and_publishes_it() -> None:
     assert tasks.board.get(task_id).status == "completed"
     assert published[-1] == TasksChanged(tasks=tasks.board.tasks)
     assert len(published) == 2
+
+
+async def test_start_and_finish_time_the_task_by_the_clock_in_utc() -> None:
+    times = iter((NOW.astimezone(timezone(timedelta(hours=2))), NOW + timedelta(minutes=5)))
+
+    async def publish(event: Event) -> None:
+        pass
+
+    tasks = Tasks(TaskBoard(), publish, clock=lambda: next(times))
+    task_id = tasks.board.add(TaskSpec(prompt="a"))
+
+    await tasks.start(task_id)
+    await tasks.finish(task_id, "completed")
+
+    state = tasks.board.get(task_id)
+    assert (state.started_at, state.ended_at) == (NOW, NOW + timedelta(minutes=5))
+    assert state.started_at is not None and state.started_at.tzinfo == UTC
+
+
+def test_tasks_tell_the_time_now_in_utc_unless_given_a_clock() -> None:
+    async def publish(event: Event) -> None:
+        pass
+
+    assert Tasks(TaskBoard(), publish).now().tzinfo == UTC
 
 
 async def test_finish_records_why_the_task_ended() -> None:
@@ -218,7 +244,7 @@ async def test_a_change_to_one_task_the_board_refuses_is_handed_to_refused_unpub
         return error.message
 
     def edits(board: TaskBoard) -> str:
-        board.set_status("missing", "running")
+        board.set_status("missing", "running", NOW)
         return "edited"
 
     assert await tasks.change_task("missing", edits, refused) == "No task with id 'missing'."

@@ -58,6 +58,7 @@ from orbit.protocol import (
     TaskStatus,
 )
 from tests.agent_fakes import ROLES, SHIPPED_TRIGGERS, TRIGGERS, FakeTree, desk_for
+from tests.task_clocks import NOW
 from tests.telemetry_helpers import Traced
 
 COMMIT = "c1abcdef99"
@@ -365,7 +366,7 @@ async def test_dedupe_skips_a_task_whose_first_line_a_waiting_task_has() -> None
     await engine.engine.landed(ended("1"), COMMIT)
     assert await engine.engine.landed(ended("2"), "c2") == ()
     assert len(engine.board.tasks) == 1
-    engine.board.finish(engine.board.tasks[0].id, "completed")
+    engine.board.finish(engine.board.tasks[0].id, "completed", NOW)
     await engine.engine.landed(ended("3"), "c3")
     assert [status for _, _, status, _ in engine.shown()] == ["completed", "pending"]
 
@@ -825,7 +826,7 @@ async def test_a_due_super_review_does_not_wait_for_a_reviewers_task_booked_as_n
 async def test_a_due_super_review_waits_while_a_project_triggers_suggestion_runs() -> None:
     engine = Engine(super_every(1))
     suggestion = engine.board.add_suggestion(TaskSpec(prompt="Tidy"), "batch-1", 1, "audit")
-    engine.board.set_status(suggestion, "running")
+    engine.board.set_status(suggestion, "running", NOW)
     counted = engine.engine.count(ended(), {})
     assert (counted.counts, counted.fires) == ({SUPER_REVIEW: 1}, [])
 

@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain import sessions
+from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import QUEUED_BEFORE_LENSES, QUEUED_FOR_RETIRED_ROLE
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import (
@@ -125,6 +126,19 @@ def test_a_record_round_trips_through_json() -> None:
         reviews=reviews,
     )
     assert reread(saved) == saved
+
+
+def test_a_record_round_trips_the_times_its_tasks_ran_at_through_json() -> None:
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="x"))
+    board.set_status(task_id, "running", CREATED)
+    board.set_status(task_id, "verifying", ACTIVE)
+    board.finish(task_id, "completed", ACTIVE + timedelta(minutes=1))
+    read = reread(record(tasks=board.tasks))
+    assert isinstance(read, SessionRecord)
+    assert [
+        (t.started_at, t.verify_started_at, t.verify_ended_at, t.ended_at) for t in read.tasks
+    ] == [(CREATED, ACTIVE, ACTIVE + timedelta(minutes=1), ACTIVE + timedelta(minutes=1))]
 
 
 def test_a_record_without_reviews_round_trips_through_json() -> None:

@@ -53,6 +53,7 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.loop_quiet import quiet_within
+from tests.task_clocks import NOW
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -436,7 +437,7 @@ def test_a_bug_escaping_a_task_is_recorded_once() -> None:
     tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session")
 
     with pytest.raises(RuntimeError), tracing.task(board, task_id, None):
-        board.finish(task_id, "error", "Orbit hit a bug.")
+        board.finish(task_id, "error", NOW, "Orbit hit a bug.")
         raise RuntimeError("broken")
 
     task = traced.task()

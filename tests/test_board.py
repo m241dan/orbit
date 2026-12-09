@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 
 import pytest
 
@@ -27,6 +28,7 @@ from orbit.protocol import (
     TaskStatus,
     Usage,
 )
+from tests.task_clocks import NOW
 
 ONE = TaskSpec(prompt="one")
 TWO = TaskSpec(prompt="two", settings=Settings(model="opus"))
@@ -64,8 +66,8 @@ def test_pending_counts_the_tasks_waiting_to_run_alone() -> None:
     board = TaskBoard()
     running, _, done = board.add(ONE), board.add(TWO), board.add(FIX)
     board.add_draft(ONE, "planner")
-    board.set_status(running, "running")
-    board.set_status(done, "completed")
+    board.set_status(running, "running", NOW)
+    board.set_status(done, "completed", NOW)
 
     assert board.pending == 1
 
@@ -75,9 +77,9 @@ def test_list_unsettled_gives_the_tasks_pending_running_or_verifying_in_order() 
     running, pending, verifying = board.add(ONE), board.add(TWO), board.add(FIX)
     done = board.add(ONE)
     board.add_draft(ONE, "planner")
-    board.set_status(running, "running")
-    board.set_status(verifying, "verifying")
-    board.set_status(done, "completed")
+    board.set_status(running, "running", NOW)
+    board.set_status(verifying, "verifying", NOW)
+    board.set_status(done, "completed", NOW)
 
     assert [state.id for state in board.list_unsettled()] == [running, pending, verifying]
 
@@ -95,7 +97,7 @@ def test_a_fix_goes_right_behind_the_task_it_fixes() -> None:
 def test_edit_replaces_the_task_and_resets_it_to_pending() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.set_status(first, "completed")
+    board.set_status(first, "completed", NOW)
     board.edit(first, TWO)
     assert board.tasks == (TaskState(id=first, task=TWO),)
 
@@ -104,9 +106,9 @@ def test_moving_records_renames_them_in_every_task_but_completed_ones() -> None:
     board = TaskBoard()
     old, new = "docs/00024-feature-metrics.md", "docs/00025-feature-metrics.md"
     done, draft, running, other = (board.add(TaskSpec(prompt=f"Plan: {old}")) for _ in range(4))
-    board.set_status(done, "completed")
-    board.set_status(draft, "draft")
-    board.set_status(running, "running")
+    board.set_status(done, "completed", NOW)
+    board.set_status(draft, "draft", NOW)
+    board.set_status(running, "running", NOW)
     board.edit(other, TWO)
     board.move_records({old: new})
     assert prompts(board) == [f"Plan: {old}", f"Plan: {new}", f"Plan: {new}", "two"]
@@ -118,7 +120,7 @@ def test_setting_a_prompt_rewords_the_task_and_leaves_the_rest_as_it_is() -> Non
     board = TaskBoard()
     board.add(ONE)
     review = board.add_triggered(TaskSpec(prompt="Review commit c1", role="reviewer"), "review")
-    board.set_status(review, "running")
+    board.set_status(review, "running", NOW)
     board.set_prompt(review, "Review commit c1\n\nLanded since")
     state = board.get(review)
     assert state.task == TaskSpec(prompt="Review commit c1\n\nLanded since", role="reviewer")
@@ -142,7 +144,7 @@ def test_edit_rejects_unknown_and_running_tasks() -> None:
         board.edit("nope", TWO)
     assert unknown.value.code == UNKNOWN
     for status in ("running", "verifying"):
-        board.set_status(first, status)
+        board.set_status(first, status, NOW)
         with pytest.raises(Refused, match="can't be edited while it runs") as running:
             board.edit(first, TWO)
         assert running.value.code == BUSY
@@ -153,7 +155,7 @@ def test_edit_refuses_a_review_orbit_queued_but_not_one_the_user_added() -> None
     board = TaskBoard()
     review = TaskSpec(prompt="Review commit abc", role="reviewer")
     queued, added = board.add_triggered(review, REVIEW_ORIGIN, "review"), board.add(review)
-    board.set_status(queued, "completed")
+    board.set_status(queued, "completed", NOW)
     with pytest.raises(Refused, match="Reviews can't be edited") as refused:
         board.edit(queued, TWO)
     assert refused.value.code == INVALID
@@ -198,7 +200,7 @@ def test_next_runnable_skips_done_running_and_already_tried_tasks() -> None:
         "cancelled",
     ]
     for task_id, status in zip(ids, statuses, strict=True):
-        board.set_status(task_id, status)  # type: ignore[arg-type]
+        board.set_status(task_id, status, NOW)  # type: ignore[arg-type]
     # Tasks that ended badly are worth another run; finished or running ones aren't.
     assert board.next_runnable() == ids[4]
     assert board.next_runnable(skip={ids[4]}) == ids[5]
@@ -208,11 +210,11 @@ def test_next_runnable_skips_done_running_and_already_tried_tasks() -> None:
 def test_next_runnable_takes_first_before_board_order_while_it_is_runnable() -> None:
     board = TaskBoard()
     ids = [board.add(TaskSpec(prompt=str(i))) for i in range(3)]
-    board.set_status(ids[0], "error")
-    board.set_status(ids[2], "error")
+    board.set_status(ids[0], "error", NOW)
+    board.set_status(ids[2], "error", NOW)
     assert board.next_runnable(first=ids[2]) == ids[2]
     assert board.next_runnable(skip={ids[2]}, first=ids[2]) == ids[0]
-    board.set_status(ids[2], "completed")
+    board.set_status(ids[2], "completed", NOW)
     assert board.next_runnable(first=ids[2]) == ids[0]
     assert board.next_runnable(first="gone") == ids[0]
 
@@ -223,10 +225,10 @@ def fix_after_an_error(fix_status: TaskStatus) -> tuple[TaskBoard, str, str]:
     board = TaskBoard()
     first = board.add(ONE)
     second = board.add(TWO)
-    board.finish(first, "error", "Crashed")
-    board.finish(second, "unverified", "Lint failed")
+    board.finish(first, "error", NOW, "Crashed")
+    board.finish(second, "unverified", NOW, "Lint failed")
     fix = board.add(FIX, fixes=second)
-    board.finish(fix, fix_status, "Crashed")
+    board.finish(fix, fix_status, NOW, "Crashed")
     return board, first, fix
 
 
@@ -259,14 +261,14 @@ def test_a_passing_fix_completes_the_tasks_it_fixed() -> None:
     board = TaskBoard()
     first = board.add(ONE)
     other = board.add(TWO)
-    board.set_status(first, "unverified")
-    board.set_status(other, "unverified")
+    board.set_status(first, "unverified", NOW)
+    board.set_status(other, "unverified", NOW)
     # The first fix failed too, so a second one fixes it.
     fix = board.add(FIX, fixes=first)
-    board.set_status(fix, "unverified")
+    board.set_status(fix, "unverified", NOW)
     fix_of_fix = board.add(FIX, fixes=fix)
 
-    board.set_status(fix_of_fix, "completed")
+    board.set_status(fix_of_fix, "completed", NOW)
     board.mark_fixed(fix_of_fix)
     assert [t.status for t in board.tasks] == ["completed", "completed", "completed", "unverified"]
 
@@ -274,13 +276,13 @@ def test_a_passing_fix_completes_the_tasks_it_fixed() -> None:
 def test_marking_fixed_leaves_tasks_that_changed_since_alone() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.set_status(first, "unverified")
+    board.set_status(first, "unverified", NOW)
     fix = board.add(FIX, fixes=first)
     board.edit(first, TWO)  # pending again, to be run as edited
     board.edit(fix, FIX)  # still the fix for that task
     assert board.get(fix).fixes == first
 
-    board.set_status(fix, "completed")
+    board.set_status(fix, "completed", NOW)
     board.mark_fixed(fix)
     assert [t.status for t in board.tasks] == ["pending", "completed"]
     # A task nobody queued a fix for has nothing to mark.
@@ -291,11 +293,11 @@ def test_marking_fixed_leaves_tasks_that_changed_since_alone() -> None:
 def test_finishing_a_fix_completes_what_it_fixed_but_other_endings_do_not() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "unverified")
+    board.finish(first, "unverified", NOW)
     fix = board.add(FIX, fixes=first)
-    board.finish(fix, "error")
+    board.finish(fix, "error", NOW)
     assert [t.status for t in board.tasks] == ["unverified", "error"]
-    board.finish(fix, "completed")
+    board.finish(fix, "completed", NOW)
     assert [t.status for t in board.tasks] == ["completed", "completed"]
 
 
@@ -306,7 +308,7 @@ def reasons(board: TaskBoard) -> list[tuple[str, str]]:
 def test_finishing_with_a_reason_records_it() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "unverified", "Unit tests failed", "2 failed, 5 passed")
+    board.finish(first, "unverified", NOW, "Unit tests failed", "2 failed, 5 passed")
     assert board.get(first).status == "unverified"
     assert reasons(board) == [("Unit tests failed", "2 failed, 5 passed")]
 
@@ -314,31 +316,59 @@ def test_finishing_with_a_reason_records_it() -> None:
 def test_finishing_as_completed_leaves_no_reason() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "error", "Crashed", "Traceback")
-    board.finish(first, "completed")
+    board.finish(first, "error", NOW, "Crashed", "Traceback")
+    board.finish(first, "completed", NOW)
     assert reasons(board) == [("", "")]
 
 
 def test_running_again_clears_the_reason() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "error", "Crashed", "Traceback")
-    board.set_status(first, "running")
+    board.finish(first, "error", NOW, "Crashed", "Traceback")
+    board.set_status(first, "running", NOW)
     assert reasons(board) == [("", "")]
 
 
 def test_other_status_changes_keep_the_reason() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "error", "Crashed", "Traceback")
-    board.set_status(first, "cancelled")
+    board.finish(first, "error", NOW, "Crashed", "Traceback")
+    board.set_status(first, "cancelled", NOW)
     assert reasons(board) == [("Crashed", "Traceback")]
+
+
+def test_a_status_change_times_the_task_at_the_time_given() -> None:
+    board = TaskBoard()
+    first = board.add(ONE)
+    board.set_status(first, "running", NOW)
+    board.set_status(first, "verifying", NOW + timedelta(minutes=1))
+    board.finish(first, "unverified", NOW + timedelta(minutes=2), "Lint failed")
+    state = board.get(first)
+    assert (state.started_at, state.verify_started_at) == (NOW, NOW + timedelta(minutes=1))
+    assert (state.verify_ended_at, state.ended_at) == (NOW + timedelta(minutes=2),) * 2
+
+
+def test_editing_an_ended_task_forgets_when_it_ended_but_not_when_it_started() -> None:
+    board = TaskBoard()
+    first = board.add(ONE)
+    board.set_status(first, "running", NOW)
+    board.finish(first, "error", NOW + timedelta(minutes=1), "Crashed")
+    board.edit(first, TWO)
+    assert (board.get(first).started_at, board.get(first).ended_at) == (NOW, None)
+
+
+def test_accepting_a_draft_leaves_it_untimed() -> None:
+    board = TaskBoard()
+    draft = board.add_draft(ONE, "planner")
+    board.accept(draft)
+    state = board.get(draft)
+    assert (state.status, state.started_at, state.ended_at) == ("pending", None, None)
 
 
 def test_editing_clears_the_reason() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "gave_up", "Gave up", "It contradicts itself")
+    board.finish(first, "gave_up", NOW, "Gave up", "It contradicts itself")
     board.edit(first, TWO)
     assert reasons(board) == [("", "")]
 
@@ -346,11 +376,11 @@ def test_editing_clears_the_reason() -> None:
 def test_a_passing_fix_clears_the_reasons_of_the_tasks_it_completes() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "unverified", "Unit tests failed", "1 failed")
+    board.finish(first, "unverified", NOW, "Unit tests failed", "1 failed")
     fix = board.add(FIX, fixes=first)
-    board.finish(fix, "unverified", "Lint failed", "E501")
+    board.finish(fix, "unverified", NOW, "Lint failed", "E501")
     fix_of_fix = board.add(FIX, fixes=fix)
-    board.finish(fix_of_fix, "completed")
+    board.finish(fix_of_fix, "completed", NOW)
     assert [t.status for t in board.tasks] == ["completed"] * 3
     assert reasons(board) == [("", "")] * 3
 
@@ -358,9 +388,9 @@ def test_a_passing_fix_clears_the_reasons_of_the_tasks_it_completes() -> None:
 def test_a_failing_fix_leaves_the_reason_of_what_it_fixed() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "unverified", "Unit tests failed", "1 failed")
+    board.finish(first, "unverified", NOW, "Unit tests failed", "1 failed")
     fix = board.add(FIX, fixes=first)
-    board.finish(fix, "error", "Crashed", "Traceback")
+    board.finish(fix, "error", NOW, "Crashed", "Traceback")
     assert reasons(board) == [("Unit tests failed", "1 failed"), ("Crashed", "Traceback")]
 
 
@@ -377,7 +407,7 @@ def test_next_runnable_can_be_limited_to_roles_or_exclude_them() -> None:
 def test_tasks_given_up_on_are_not_run_again() -> None:
     board = TaskBoard()
     task_id = board.add(ONE)
-    board.set_status(task_id, "gave_up")
+    board.set_status(task_id, "gave_up", NOW)
     assert board.next_runnable() is None
 
 
@@ -423,7 +453,7 @@ def suggest_next(board: TaskBoard, prompt: str) -> str:
 def test_suggestions_added_next_go_right_after_the_running_task_in_the_order_filed() -> None:
     board = TaskBoard()
     running = board.add(ONE)
-    board.set_status(running, "running")
+    board.set_status(running, "running", NOW)
     board.add(TaskSpec(prompt="plan two"))
     board.add(TaskSpec(prompt="plan three"))
     suggest_next(board, "F1")
@@ -446,7 +476,7 @@ def test_a_suggestion_added_next_runs_in_its_batch_from_its_origin() -> None:
 def test_a_suggestion_added_next_goes_behind_the_suggestions_queued_at_the_front() -> None:
     board = TaskBoard()
     running = board.add(ONE)
-    board.set_status(running, "running")
+    board.set_status(running, "running", NOW)
     board.add(TaskSpec(prompt="plan two"))
     suggest_next(board, "F1")
     suggest_next(board, "F2")
@@ -467,7 +497,7 @@ def test_a_suggestion_added_next_goes_behind_the_fixes_queued_after_a_running_fi
     board.add(TaskSpec(prompt="plan one"))
     running = suggest_next(board, "F0")
     suggest_next(board, "F1")
-    board.set_status(running, "running")
+    board.set_status(running, "running", NOW)
     suggest_next(board, "F2")
     assert prompts(board) == ["F0", "F1", "F2", "plan one"]
 
@@ -475,7 +505,7 @@ def test_a_suggestion_added_next_goes_behind_the_fixes_queued_after_a_running_fi
 def test_a_suggestion_added_next_goes_ahead_of_drafts() -> None:
     board = TaskBoard()
     running = board.add(ONE)
-    board.set_status(running, "running")
+    board.set_status(running, "running", NOW)
     board.add_draft(TaskSpec(prompt="draft"), "planner")
     board.add(TaskSpec(prompt="plan two"))
     suggest_next(board, "F1")
@@ -485,7 +515,7 @@ def test_a_suggestion_added_next_goes_ahead_of_drafts() -> None:
 def test_a_suggestion_added_next_goes_ahead_of_the_first_task_with_a_fix_behind_it() -> None:
     board = TaskBoard()
     running = board.add(ONE)
-    board.set_status(running, "running")
+    board.set_status(running, "running", NOW)
     board.add(TaskSpec(prompt="plan two"))
     board.add(TaskSpec(prompt="plan three"))
     # F1 sits behind the plan's tasks, as when the user moved it to the end.
@@ -497,7 +527,7 @@ def test_a_suggestion_added_next_goes_ahead_of_the_first_task_with_a_fix_behind_
 def test_a_suggestion_added_next_with_no_pending_task_goes_at_the_end() -> None:
     board = TaskBoard()
     done = board.add(ONE)
-    board.finish(done, "completed")
+    board.finish(done, "completed", NOW)
     suggest_next(board, "F1")
     assert prompts(board) == ["one", "F1"]
 
@@ -505,7 +535,7 @@ def test_a_suggestion_added_next_with_no_pending_task_goes_at_the_end() -> None:
 def test_editing_a_suggestion_keeps_where_it_came_from() -> None:
     board = TaskBoard()
     suggestion = board.add_suggestion(TaskSpec(prompt="tidy"), batch="batch-1", round=1)
-    board.set_status(suggestion, "error")
+    board.set_status(suggestion, "error", NOW)
     board.set_attempt(suggestion, 2, 5)
     board.edit(suggestion, TaskSpec(prompt="tidy more"))
     state = board.get(suggestion)
@@ -536,7 +566,7 @@ def test_tasks_can_be_removed_unless_they_run() -> None:
     first, second = board.add(ONE), board.add(TWO)
     board.remove(first)
     assert [t.id for t in board.tasks] == [second]
-    board.set_status(second, "running")
+    board.set_status(second, "running", NOW)
     with pytest.raises(ValueError, match="while it runs") as refused:
         board.remove(second)
     assert isinstance(refused.value, Refused)
@@ -557,23 +587,23 @@ def test_removing_a_task_makes_its_fixes_top_level_where_they_were() -> None:
 def test_removing_the_middle_of_a_chain_keeps_the_chain() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "unverified")
+    board.finish(first, "unverified", NOW)
     fix = board.add(FIX, fixes=first)
-    board.finish(fix, "unverified")
+    board.finish(fix, "unverified", NOW)
     fix_of_fix = board.add(FIX, fixes=fix)
     board.remove(fix)
     assert board.get(fix_of_fix).fixes == first
-    board.finish(fix_of_fix, "completed")
+    board.finish(fix_of_fix, "completed", NOW)
     assert [t.status for t in board.tasks] == ["completed", "completed"]
 
 
 def test_a_fix_whose_fixed_task_was_removed_still_completes() -> None:
     board = TaskBoard()
     first = board.add(ONE)
-    board.finish(first, "unverified")
+    board.finish(first, "unverified", NOW)
     fix = board.add(FIX, fixes=first)
     board.remove(first)
-    board.finish(fix, "completed")
+    board.finish(fix, "completed", NOW)
     assert [(t.id, t.status) for t in board.tasks] == [(fix, "completed")]
 
 

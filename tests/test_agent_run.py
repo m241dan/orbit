@@ -82,6 +82,7 @@ from tests.agent_fakes import (
     session_for,
     verified,
 )
+from tests.task_clocks import NOW
 from tests.waiting import eventually
 
 
@@ -1102,7 +1103,7 @@ def started_task() -> tuple[Tasks, str]:
 
     tasks = Tasks(TaskBoard(), publish)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
-    tasks.board.set_status(task_id, "running")
+    tasks.board.set_status(task_id, "running", NOW)
     return tasks, task_id
 
 
@@ -1148,7 +1149,7 @@ async def test_see_to_end_records_the_default_when_cancelled() -> None:
 
 async def test_see_to_end_leaves_a_task_it_never_started_as_it_was() -> None:
     tasks, task_id = started_task()
-    tasks.board.set_status(task_id, "pending")
+    tasks.board.set_status(task_id, "pending", NOW)
 
     async def unstarted() -> Outcome:
         return Outcome("completed")

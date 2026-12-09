@@ -44,6 +44,7 @@ from tests.agent_fakes import (
     suggests,
     super_every,
 )
+from tests.task_clocks import NOW
 from tests.telemetry_helpers import Traced, linked_to, trace_id
 from tests.waiting import eventually
 
@@ -338,7 +339,7 @@ def test_a_review_that_ends_in_error_has_the_error_status() -> None:
     tracing, board, task_id = unit_tracing(traced)
 
     with tracing.review(board, task_id, None):
-        board.finish(task_id, "error", "The reviewer failed.")
+        board.finish(task_id, "error", NOW, "The reviewer failed.")
 
     [review] = traced.spans(SpanName.REVIEW)
     assert review.status.status_code is StatusCode.ERROR
@@ -351,7 +352,7 @@ def test_a_review_broken_by_a_bug_records_the_bug_once() -> None:
     tracing, board, task_id = unit_tracing(traced)
 
     with pytest.raises(RuntimeError), tracing.review(board, task_id, None):
-        board.finish(task_id, "error", "Orbit hit a bug.")
+        board.finish(task_id, "error", NOW, "Orbit hit a bug.")
         raise RuntimeError("broken")
 
     [review] = traced.spans(SpanName.REVIEW)

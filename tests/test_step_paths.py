@@ -44,6 +44,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
+from tests.task_clocks import NOW
 
 A = VerificationStep("A", ("a",))
 B = VerificationStep("B", ("b",), paths=("docs/**",))
@@ -354,7 +355,7 @@ async def test_a_fix_of_a_fix_the_session_never_recorded_runs_every_step() -> No
     # The session opens with the user's task done and a fix of it pending, so it never
     # recorded where that fix's chain started.
     first = board_of(session).add(TaskSpec(prompt="Add a flag."))
-    board_of(session).set_status(first, "completed")
+    board_of(session).set_status(first, "completed", NOW)
     fix = board_of(session).add(TaskSpec(prompt="Fix it."), fixes=first)
     await send(session, RunTasks())
     events = await asyncio.wait_for(

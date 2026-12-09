@@ -6,6 +6,8 @@ covers:
   - src/orbit/agent/application/work_lane.py
   - src/orbit/agent/application/work_turns.py
   - src/orbit/agent/domain/board.py
+  - src/orbit/agent/domain/task_times.py
+  - src/orbit/agent/application/tasks.py
 ---
 
 # Running the task list
@@ -29,6 +31,19 @@ or reopening orbit, starts with a fix that ended in error or was cancelled.
 Running again skips tasks that completed, failed verification or were given up on, and editing a
 task makes it pending again. Tasks added while a run is going join it; the running task can't be
 edited.
+
+## When a task ran
+
+As a task's status changes, orbit notes when, by its clock in UTC, on the task (see
+[Tasks](../protocol/tasks.md)). Moving to running sets `started_at` and clears the other three
+times, so a task run again is timed afresh; a fix asked for after a failed verification goes on
+with the same run, keeping its start. Moving to verifying sets `verify_started_at` and clears
+`verify_ended_at`, and leaving verifying for any other status sets `verify_ended_at`. Ending, as
+completed, unverified, given up, cancelled or in error, sets `ended_at`, keeping `started_at`: a
+task cancelled before it ran has an end and no start. Pending after an ending, as editing a task or
+a retry queues it, clears `ended_at`; drafts and pending change no other times. A review's times
+are its review tasks' own. Tasks saved before orbit kept times have none, and nothing fills them
+in.
 
 While the session's run waits for a coder, it stays running (see [Taking turns](taking-turns.md)).
 While it waits to start again after a usage limit or an outage, `ctrl+r` starts it at once and

@@ -41,6 +41,7 @@ from orbit.protocol import (
 )
 from tests.autopilot_fakes import autopilot_parts
 from tests.loop_quiet import quiet_within
+from tests.task_clocks import NOW
 
 LIMITED = RuntimeStop("claude", Failure("usage_limit"), "Claude")
 
@@ -104,7 +105,7 @@ class Phases:
     def finish(self, *task_ids: str, status: TaskStatus = "completed", reason: str = "") -> None:
         """End the tasks ``task_ids`` at ``status`` for ``reason``."""
         for task_id in task_ids:
-            self.board.finish(task_id, status, reason)
+            self.board.finish(task_id, status, NOW, reason)
 
     async def run_phase(self, status: TaskStatus = "completed") -> None:
         """Have a completed planner turn propose a new draft, end its task at ``status``, and

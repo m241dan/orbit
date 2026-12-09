@@ -275,7 +275,9 @@ class Verifier:
             await self._publish(VerificationSkipped(task_id=task_id, reason=reason))
             current_span().set_attributes({AttributeKey.VERIFY_RESULT: "skipped"})
             return None
-        await self._tasks.change_task(task_id, lambda board: board.set_status(task_id, "verifying"))
+        await self._tasks.change_task(
+            task_id, lambda board: board.set_status(task_id, "verifying", self._tasks.now())
+        )
         runner = self._runner(request)
         async with self.seat.hold(task_id):
             failure = await self._tidily(self._verify(task_id, picked.steps, root, runner))

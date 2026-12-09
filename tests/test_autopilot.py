@@ -40,6 +40,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from tests.autopilot_fakes import autopilot_parts
+from tests.task_clocks import NOW
 
 PROPOSED = ("4", "5")
 """The drafts the turn proposed; draft 3 is from an earlier turn."""
@@ -688,7 +689,7 @@ async def test_a_carry_on_dropped_from_the_line_by_a_halt_lets_idle_wake_the_pla
     pilot = piloted()
     await halt_with_carry_on_queued(pilot)
     pilot.seat.drop_waiting()
-    pilot.board.finish("1", "completed", "")
+    pilot.board.finish("1", "completed", NOW, "")
     pilot.autopilot.note_idle()
     assert pilot.carried_on[-1].startswith("Phase 1 has finished. Landed: Do 1.")
 
@@ -696,7 +697,7 @@ async def test_a_carry_on_dropped_from_the_line_by_a_halt_lets_idle_wake_the_pla
 async def test_a_carry_on_waiting_in_the_line_holds_idle() -> None:
     pilot = piloted()
     await halt_with_carry_on_queued(pilot)
-    pilot.board.finish("1", "completed", "")
+    pilot.board.finish("1", "completed", NOW, "")
     pilot.autopilot.note_idle()
     assert pilot.carried_on == [LIMIT_NOTE]
 

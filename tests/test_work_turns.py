@@ -49,6 +49,7 @@ from tests.agent_fakes import (
     verified,
     verifier_of,
 )
+from tests.task_clocks import NOW
 
 TASK = TaskSpec(prompt="Add a flag.", settings=Settings(model="opus"))
 
@@ -322,7 +323,7 @@ async def test_a_hold_keeps_a_wake_from_starting_work(lane: Lane) -> None:
 async def test_a_run_for_the_user_lifts_a_hold(lane: Lane) -> None:
     await stopped(lane)
     [stopped_task] = lane.tasks.board.tasks
-    await lane.tasks.change(lambda board: board.finish(stopped_task.id, "completed"))
+    await lane.tasks.change(lambda board: board.finish(stopped_task.id, "completed", NOW))
     await lane.turns.run_tasks()
     assert not lane.turns.running
     await add(lane)

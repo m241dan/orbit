@@ -392,7 +392,7 @@ class AgentRun:
     def _retry(self, board: TaskBoard) -> None:
         """Have the task running again on ``board``, on its next attempt."""
         board.set_attempt(self._task_id, self._work.attempt, self._work.limits.max_attempts)
-        board.set_status(self._task_id, "running")
+        board.set_status(self._task_id, "running", self._tasks.now())
 
     # Tools
 

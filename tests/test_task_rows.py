@@ -9,6 +9,7 @@ import pytest
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.task_rows import NO_ROWS, TaskRow, TaskRows, merge_rows
 from orbit.protocol import TaskSpec, TaskState, Usage
+from tests.task_clocks import NOW
 from tests.task_rows_helpers import rows_applied
 
 ONE = TaskSpec(prompt="one")
@@ -47,11 +48,11 @@ OPERATIONS: dict[str, Operation] = {
     "add first": lambda board: board.add_first(ONE),
     "add a fix of the first": lambda board: board.add(ONE, fixes="1"),
     "append": lambda board: board.append(board.tasks[1]),
-    "set a status": lambda board: board.set_status("2", "running"),
+    "set a status": lambda board: board.set_status("2", "running", NOW),
     "set a prompt": lambda board: board.set_prompt("2", "two"),
     "set an attempt": lambda board: board.set_attempt("2", 1, 3),
     "add usage": lambda board: board.add_usage("2", Usage(turns=1)),
-    "finish": lambda board: board.finish("3", "completed"),
+    "finish": lambda board: board.finish("3", "completed", NOW),
     "edit": lambda board: board.edit("2", TaskSpec(prompt="new")),
     "move records": lambda board: board.move_records({"one": "uno"}),
     "remove the first": lambda board: board.remove("1"),
@@ -81,7 +82,7 @@ def test_a_change_to_one_task_writes_that_tasks_row_alone() -> None:
 
 def test_changes_once_taken_are_not_taken_again() -> None:
     board = three_tasks()
-    board.set_status("1", "running")
+    board.set_status("1", "running", NOW)
     board.take_changes()
     assert board.take_changes() == NO_ROWS
 
@@ -183,7 +184,7 @@ def test_changes_taken_now_and_then_keep_the_rows_in_step_through_random_changes
 def test_changes_merged_are_the_changes_made_one_after_the_other() -> None:
     board = three_tasks()
     before = board.tasks
-    board.set_status("1", "running")
+    board.set_status("1", "running", NOW)
     board.add(ONE)
     earlier = board.take_changes()
     board.remove("4")

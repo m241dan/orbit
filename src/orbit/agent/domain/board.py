@@ -1,12 +1,14 @@
 """The task list: plain state the session publishes as snapshots."""
 
 from collections.abc import Collection, Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 from orbit.agent.domain.endings import INTERRUPTED
 from orbit.agent.domain.records import renumbered
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
+from orbit.agent.domain.task_times import requeue_times, retime
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
@@ -179,21 +181,21 @@ class TaskBoard:
         )
 
     def edit(self, task_id: str, task: TaskSpec) -> None:
-        """Replace a task and make it pending again, without a reason for how it last ended.
-        Raises ``Refused`` if it can't be: while it runs, or for a task orbit queued as a
+        """Replace a task and make it pending again, without a reason for how it last ended, or
+        when. Raises ``Refused`` if it can't be: while it runs, or for a task orbit queued as a
         review, whose batch is spent."""
         current = self.get(task_id)
         refusal = edit_refusal(current)
         if refusal is not None:
             raise Refused(refusal.code, refusal.message)
-        fresh = {
+        fresh: dict[str, object] = {
             "task": task,
             "status": "pending",
             "attempt": 0,
             "max_attempts": 0,
             "edited": False,
         }
-        fresh |= _NO_REASON
+        fresh |= {**_NO_REASON, **requeue_times(current)}
         self._put(self.position(task_id), current.model_copy(update=fresh))
 
     def move_records(self, moves: Mapping[str, str]) -> None:
@@ -215,9 +217,10 @@ class TaskBoard:
             raise Refused(UNKNOWN, f"No task with id {task_id!r}.")
         return index
 
-    def set_status(self, task_id: str, status: TaskStatus) -> None:
-        """Set task ``task_id``'s ``status``; one running again loses its last reason."""
-        update: dict[str, str] = {"status": status}
+    def set_status(self, task_id: str, status: TaskStatus, now: datetime) -> None:
+        """Set task ``task_id``'s ``status`` at ``now``, timing it as :func:`retime` says; one
+        running again loses its last reason."""
+        update: dict[str, object] = {"status": status, **retime(self.get(task_id), status, now)}
         if status == "running":
             update |= _NO_REASON
         self._update(task_id, update)
@@ -244,10 +247,15 @@ class TaskBoard:
         total = self._tasks[index].usage + usage
         self._put(index, self._tasks[index].model_copy(update={"usage": total}))
 
-    def finish(self, task_id: str, status: TaskStatus, reason: str = "", detail: str = "") -> None:
-        """Record how task ``task_id`` ended, and why: ``reason`` in a line, ``detail`` in full.
-        A completed fix also completes what it fixed."""
-        self._update(task_id, {"status": status, "reason": reason, "reason_detail": detail})
+    def finish(
+        self, task_id: str, status: TaskStatus, now: datetime, reason: str = "", detail: str = ""
+    ) -> None:
+        """Record how task ``task_id`` ended, at ``now``, and why: ``reason`` in a line,
+        ``detail`` in full. A completed fix also completes what it fixed."""
+        timed = retime(self.get(task_id), status, now)
+        self._update(
+            task_id, {"status": status, "reason": reason, "reason_detail": detail, **timed}
+        )
         if status == "completed":
             self.mark_fixed(task_id)
 
@@ -367,13 +375,11 @@ class TaskBoard:
         self._insert(index, state)
 
     def accept(self, task_id: str) -> None:
-        """Make draft ``task_id`` pending, no longer marked edited. Raises ``Refused`` if it
-        isn't a draft."""
+        """Make draft ``task_id`` pending, no longer marked edited, its times as they were: a
+        draft has none. Raises ``Refused`` if it isn't a draft."""
         if self.get(task_id).status != "draft":
             raise Refused(INVALID, f"Task {task_id!r} isn't a draft.")
-        self.set_status(task_id, "pending")
-        index = self.position(task_id)
-        self._put(index, self._tasks[index].model_copy(update={"edited": False}))
+        self._update(task_id, {"status": "pending", "edited": False})
 
     def remove(self, task_id: str) -> None:
         """Take ``task_id`` off the list. Raises ``Refused`` if it can't be.
@@ -449,7 +455,7 @@ class TaskBoard:
         self._index.update(shifted)
         self._moved.update(task_id for task_id, _ in shifted)
 
-    def _update(self, task_id: str, update: dict[str, str]) -> None:
+    def _update(self, task_id: str, update: Mapping[str, object]) -> None:
         """Change task ``task_id``'s fields as ``update`` says."""
         index = self.position(task_id)
         self._put(index, self._tasks[index].model_copy(update=update))

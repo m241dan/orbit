@@ -3,6 +3,7 @@ one task changed, so the frontend never shows it stale."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from functools import partial
 
 from orbit.agent.application.ports import Publish
@@ -12,6 +13,11 @@ from orbit.protocol import Event, TaskChanged, TaskMerged, TasksChanged, TaskSta
 
 Changed = Callable[[], Awaitable[None]]
 """Called after a change, to act on it."""
+
+
+def read_utc_clock() -> datetime:
+    """The time now, in UTC."""
+    return datetime.now(UTC)
 
 
 async def unchanged() -> None:
@@ -25,17 +31,28 @@ async def ignore_refusal(error: Refused) -> None:
 class Tasks:
     """``board``, with each change made through it published with ``publish``, and then
     ``changed`` called, but for a turn's usage, which waits for the next change to be acted
-    on."""
+    on. ``clock`` tells the time tasks start and end at, now unless given."""
 
-    def __init__(self, board: TaskBoard, publish: Publish, changed: Changed = unchanged) -> None:
+    def __init__(
+        self,
+        board: TaskBoard,
+        publish: Publish,
+        changed: Changed = unchanged,
+        clock: Callable[[], datetime] = read_utc_clock,
+    ) -> None:
         self._board = board
         self._publish = publish
         self._changed = changed
+        self._clock = clock
         self._moved = asyncio.Event()  # Set, then replaced, as the board is published.
 
     @property
     def board(self) -> TaskBoard:
         return self._board
+
+    def now(self) -> datetime:
+        """The time now by the clock, in UTC, to change a task's status at."""
+        return self._clock().astimezone(UTC)
 
     async def change[T](
         self,
@@ -117,7 +134,9 @@ class Tasks:
 
     async def start(self, task_id: str) -> None:
         """Mark task ``task_id`` running and publish it."""
-        await self.change_task(task_id, lambda board: board.set_status(task_id, "running"))
+        await self.change_task(
+            task_id, lambda board: board.set_status(task_id, "running", self.now())
+        )
 
     async def note_merge(self, merge: TaskMerged) -> None:
         """Note on its task what came of ``merge`` and publish that task; nothing for a task
@@ -132,4 +151,4 @@ class Tasks:
     ) -> None:
         """Record that task ``task_id`` ended as ``status``, for ``reason`` (``detail`` in full),
         and publish the board whole, as a completed fix also completes what it fixed."""
-        await self.change(lambda board: board.finish(task_id, status, reason, detail))
+        await self.change(lambda board: board.finish(task_id, status, self.now(), reason, detail))
