@@ -5,6 +5,7 @@
 
 import type { ReportShown, ReportSummary } from "../protocol";
 import { CONFIRM_NO, type ConfirmNotice, confirmHint } from "./confirm";
+import { wordKeyedTitle } from "./keys";
 
 /** The title of the list of reports. */
 export const REPORTS_TITLE = "Reports";
@@ -52,7 +53,7 @@ export function confirmDeleteReport(report: ReportSummary): ConfirmNotice {
   const message = `Delete the report '${report.title}'? This can't be undone.`;
   return {
     title: DELETE_REPORT_TITLE,
-    message: `${message} (${confirmHint(DELETE_REPORT_YES)})`,
+    message: wordKeyedTitle(message, confirmHint(DELETE_REPORT_YES)),
     choices: [CONFIRM_NO, DELETE_REPORT_YES],
     primary: DELETE_REPORT_YES,
   };

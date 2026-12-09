@@ -12,6 +12,7 @@ import type {
   TaskState,
 } from "../protocol";
 import { CONFIRM_NO, type ConfirmNotice, confirmHint, joinInWords } from "./confirm";
+import { wordKeyedTitle } from "./keys";
 import { isSpent, usageLabel } from "./usage";
 import { activeSession, coderPlace, countNoun, findWait } from "./workspaces";
 
@@ -361,7 +362,7 @@ export function confirmDelete(name: string): ConfirmNotice {
   const message = `Delete "${name}"? Its tasks and review state are gone for good.`;
   return {
     title: DELETE_TITLE,
-    message: `${message} (${confirmHint(DELETE_YES)})`,
+    message: wordKeyedTitle(message, confirmHint(DELETE_YES)),
     choices: [CONFIRM_NO, DELETE_YES],
     primary: DELETE_YES,
   };

@@ -13,9 +13,10 @@ import {
   type Row,
   type Span,
 } from "../view/detail";
+import { wordKeyedTitle } from "../view/keys";
 import { Avatar } from "./EntryView";
 import { Icon } from "./Icon";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { Kbd } from "./Kbd";
 import { bindScroller } from "./scrolling";
 
 /** What a diff line's marker column shows for each kind of line. */

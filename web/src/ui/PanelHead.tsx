@@ -1,9 +1,10 @@
 import { type KeyboardEvent, useRef } from "react";
 import { findActionKey } from "../control/run-keys";
+import { wordKeyedTitle } from "../view/keys";
 import { findViewCount, PANEL_VIEWS, type PanelView, stepPanelView } from "../view/panels";
 import type { TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { Kbd } from "./Kbd";
 
 /** How far each arrow key moves along the panel header's tabs. */
 const TAB_STEPS: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowLeft: -1 };

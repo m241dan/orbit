@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { wordKeyedTitle } from "../view/keys";
+import { Kbd } from "./Kbd";
 
 /**
  * An item of a dropdown: its `id`, what it says, its key, if any, shown as a badge and in its

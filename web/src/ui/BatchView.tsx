@@ -23,9 +23,10 @@ import {
   wordRepoDetail,
   wordStage,
 } from "../view/batches";
+import { wordKeyedTitle } from "../view/keys";
 import { listBatchParts } from "../view/nav";
 import { Icon } from "./Icon";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { Kbd } from "./Kbd";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { StatusIcon } from "./StatusIcon";
 

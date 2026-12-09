@@ -2,6 +2,7 @@ import { memo, type ReactNode, useCallback, useEffect, useId, useRef } from "rea
 import { BACK_TO_REPORTS_KEY, COPY_REPORT_KEY, DELETE_REPORT_KEY } from "../control/report-keys";
 import type { PaneScroller } from "../control/scroller";
 import type { ReportSummary } from "../protocol";
+import { wordKeyedTitle } from "../view/keys";
 import {
   BACK_LABEL,
   CLOSE_REPORTS_LABEL,
@@ -14,7 +15,7 @@ import {
   reportRow,
 } from "../view/reports";
 import { Icon } from "./Icon";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { Kbd } from "./Kbd";
 import { Markdown } from "./Markdown";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { bindScroller } from "./scrolling";

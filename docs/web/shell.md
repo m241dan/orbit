@@ -12,6 +12,7 @@ covers:
   - web/src/ui/TopBar.tsx
   - web/src/ui/PanelHead.tsx
   - web/src/ui/Kbd.tsx
+  - web/src/view/keys.ts
   - web/src/ui/Nav.tsx
   - web/src/ui/NavLists.tsx
   - web/src/app/nav.ts
@@ -123,8 +124,9 @@ as small badges, `Work 7`, `Reviews 3` (see [The web app's panels](panels.md)), 
 has spent, cut with an ellipsis where the tabs and Run leave it no room, its tooltip saying it
 whole (see [The task list](task-list.md#what-the-session-has-spent)), and the accent Run button.
 Every button and menu item there ends its tooltip with its key, named as [the keys](keys.md) name
-it, `Toggle sidebar (ctrl+b)`, and those with a label show it as a `Kbd` badge too
-(`web/src/ui/Kbd.tsx`); the top bar's icon-only buttons, `⋯` and the sidebar toggle, show it in
+it, `Toggle sidebar (ctrl+b)` (worded by `wordKeyedTitle` in `web/src/view/keys.ts`, which
+confirmations' messages also end with their keys through), and those with a label show it as a
+`Kbd` badge too (`web/src/ui/Kbd.tsx`); the top bar's icon-only buttons, `⋯` and the sidebar toggle, show it in
 their tooltip only.
 
 ## Themes

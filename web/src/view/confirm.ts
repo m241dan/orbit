@@ -4,6 +4,7 @@
  */
 
 import type { MergeHold, ReleaseHold, ResetConversation } from "../protocol";
+import { wordKeyedTitle } from "./keys";
 import { PLANNER } from "./transcript";
 
 /** What `y` does in the reset's confirmation. */
@@ -132,7 +133,7 @@ export function confirmHint(yes: string, no: string = CONFIRM_NO): string {
 export function noticeConfirm(confirm: Confirm): ConfirmNotice {
   return {
     title: confirm.title,
-    message: `${confirm.message} (${confirmHint(confirm.yes)})`,
+    message: wordKeyedTitle(confirm.message, confirmHint(confirm.yes)),
     choices: [CONFIRM_NO, confirm.yes],
     primary: confirm.yes,
   };
@@ -158,7 +159,7 @@ export const TAKE_OVER_NO = "stay read-only";
  */
 export const TAKE_OVER_NOTICE: ConfirmNotice = {
   title: TAKE_OVER_TITLE,
-  message: `${TAKE_OVER_MESSAGE} (${confirmHint(TAKE_OVER_YES, TAKE_OVER_NO)})`,
+  message: wordKeyedTitle(TAKE_OVER_MESSAGE, confirmHint(TAKE_OVER_YES, TAKE_OVER_NO)),
   choices: [TAKE_OVER_NO, TAKE_OVER_YES],
   primary: TAKE_OVER_YES,
 };

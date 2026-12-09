@@ -8,6 +8,7 @@
 
 import type { Attach, BatchFinished, BatchSummary, RepoProgress, StageSpec } from "../protocol";
 import { CONFIRM_NO, type ConfirmNotice, confirmHint } from "./confirm";
+import { wordKeyedTitle } from "./keys";
 import type { StatusLook, StatusShown } from "./status";
 import { findAddedWorkspace } from "./workspaces";
 
@@ -305,7 +306,7 @@ export function wordDelete(name: string): string {
 export function confirmStopNow(batch: BatchSummary): ConfirmNotice {
   return {
     title: STOP_NOW_TITLE,
-    message: `${wordStopNow(batch)} (${confirmHint(STOP_NOW_YES)})`,
+    message: wordKeyedTitle(wordStopNow(batch), confirmHint(STOP_NOW_YES)),
     choices: [CONFIRM_NO, STOP_NOW_YES],
     primary: STOP_NOW_YES,
   };
@@ -315,7 +316,7 @@ export function confirmStopNow(batch: BatchSummary): ConfirmNotice {
 export function confirmDeleteBatch(name: string): ConfirmNotice {
   return {
     title: DELETE_BATCH_TITLE,
-    message: `${wordDelete(name)} (${confirmHint(DELETE_BATCH_YES)})`,
+    message: wordKeyedTitle(wordDelete(name), confirmHint(DELETE_BATCH_YES)),
     choices: [CONFIRM_NO, DELETE_BATCH_YES],
     primary: DELETE_BATCH_YES,
   };

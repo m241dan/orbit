@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { TOGGLE_SIDEBAR_KEY } from "../control/app-keys";
 import { findActionKey } from "../control/run-keys";
 import type { MoreActions, RunAction } from "../state/running";
+import { wordKeyedTitle } from "../view/keys";
 import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_SIDEBAR_LABEL } from "../view/topBar";
 import { Dropdown, type DropdownItem } from "./Dropdown";
 import { Icon } from "./Icon";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { Kbd } from "./Kbd";
 
 /**
  * What the top bar says of the session viewed: its `name`, what it's doing while it `running`, and

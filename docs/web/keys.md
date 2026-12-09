@@ -303,6 +303,6 @@ exported constants for the others, such as `SWITCH_WORKSPACE_KEY`, `SEARCH_SESSI
 `BATCH_ACT_KEYS` and `BATCH_BACK_KEY`, the reports' `OPEN_REPORTS_KEY`, `DELETE_REPORT_KEY`, `COPY_REPORT_KEY` and
 `BACK_TO_REPORTS_KEY`, `CYCLE_CONVERSATIONS_KEY` and the prompt's `SEND_KEY`, each controller's
 tests pinning its constants among its bindings. A button's title ends with its key through
-`wordKeyedTitle`, but for the nav's Reports button, whose title is its key alone
-(`OPEN_REPORTS_KEY`) and whose accessible name is `Reports`, and a badge draws it with `Kbd`, both in `web/src/ui/Kbd.tsx`;
+`wordKeyedTitle` in `web/src/view/keys.ts`, but for the nav's Reports button, whose title is its key alone
+(`OPEN_REPORTS_KEY`) and whose accessible name is `Reports`, and a badge draws it with `Kbd`, in `web/src/ui/Kbd.tsx`;
 `web/src/ui/badges.test.ts` fails on a raw `<kbd>` in any other component under `web/src/ui/`.

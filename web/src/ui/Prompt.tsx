@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useId } from "react";
 import { type PromptFocus, SEND_KEY } from "../control/prompt-keys";
 import { CYCLE_CONVERSATIONS_KEY } from "../control/tab-keys";
+import { wordKeyedTitle } from "../view/keys";
 import type { Seat } from "../view/prompt";
 import { promptRows, RECIPIENT_LABEL, SEND_LABEL } from "../view/prompt";
 import {
@@ -12,7 +13,7 @@ import {
 import { SHORTCUTS_HINT } from "../view/shortcuts";
 import { Avatar } from "./EntryView";
 import { Icon } from "./Icon";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { Kbd } from "./Kbd";
 
 /** What focuses `box`, its cursor at the end, and lets it go. */
 function bindFocus(box: HTMLTextAreaElement): PromptFocus {

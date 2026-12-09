@@ -1,6 +1,7 @@
 import { type ReactNode, useId, useState } from "react";
 import { SEARCH_SESSIONS_KEY, SWITCH_WORKSPACE_KEY } from "../control/app-keys";
 import type { Clock } from "../link/clock";
+import { wordKeyedTitle } from "../view/keys";
 import {
   ACTIVE_LABEL,
   BATCHES_TITLE,
@@ -26,7 +27,7 @@ import {
 } from "../view/sessions";
 import { ADD_PATH_LABEL, REMOVE_LABEL, WORKSPACES_TITLE } from "../view/workspaces";
 import { Icon } from "./Icon";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { Kbd } from "./Kbd";
 
 /** What the nav's lists do: each opens what the pickers' rows and keys open. */
 export interface NavListActions {

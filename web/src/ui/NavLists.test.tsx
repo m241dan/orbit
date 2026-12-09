@@ -3,8 +3,8 @@
 import { render, screen } from "@testing-library/react";
 import { SWITCH_WORKSPACE_KEY } from "../control/app-keys";
 import { FakeClock } from "../testing/fakes";
+import { wordKeyedTitle } from "../view/keys";
 import { type NavLists, SEARCH_LABEL, SWITCH_LABEL } from "../view/nav";
-import { wordKeyedTitle } from "./Kbd";
 import { type NavListActions, NavListing } from "./NavLists";
 
 const IGNORED = () => {};

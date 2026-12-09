@@ -1,6 +1,7 @@
 import { memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
+import { wordKeyedTitle } from "../view/keys";
 import { isSameStrip } from "../view/lensStrip";
 import {
   findGroupStatus,
@@ -12,7 +13,6 @@ import {
 import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
 import { describeTab, TAB_HEADS, type TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
-import { wordKeyedTitle } from "./Kbd";
 import { LensStrip } from "./LensStrip";
 import { StatusIcon } from "./StatusIcon";
 

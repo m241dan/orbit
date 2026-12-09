@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { OPEN_SPENDING_KEY } from "../control/spending-keys";
 import type { Clock } from "../link/clock";
 import type { UsageChanged } from "../protocol";
+import { wordKeyedTitle } from "../view/keys";
 import { type LimitRow, readUsage, USAGE_TITLE, type UsageColour } from "../view/limits";
 import {
   HOLDS_LABEL,
@@ -20,7 +21,7 @@ import {
 } from "../view/panels";
 import { OPEN_SPENDING_LABEL } from "../view/spend";
 import type { StageCount } from "../view/taskTabs";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { Kbd } from "./Kbd";
 import { StatusIcon } from "./StatusIcon";
 
 /** How often a running step's clock moves on. */

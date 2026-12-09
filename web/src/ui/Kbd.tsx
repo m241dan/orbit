@@ -17,8 +17,3 @@ export function Kbd({
 }) {
   return <kbd aria-hidden={reading === "hidden" ? "true" : undefined}>{name}</kbd>;
 }
-
-/** The title of a button or menu item that does `what`, ending with its `key`: `Stop run (ctrl+s)`. */
-export function wordKeyedTitle(what: string, key: string): string {
-  return `${what} (${key})`;
-}

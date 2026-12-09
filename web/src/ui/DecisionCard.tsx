@@ -7,8 +7,9 @@ import {
   nameHeld,
   wordMoreHeld,
 } from "../view/approvals";
+import { wordKeyedTitle } from "../view/keys";
 import { Icon } from "./Icon";
-import { Kbd, wordKeyedTitle } from "./Kbd";
+import { Kbd } from "./Kbd";
 
 /**
  * The request held for approval that a card asks about, how many wait after it, `waiting`,
