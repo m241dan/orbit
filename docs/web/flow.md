@@ -153,9 +153,10 @@ and the time now it builds three parts, and the `items` `j`/`k` step through. `d
   `fix of #7`. Each span carries its task's total tokens, a review's the sum of its tasks', for
   the 3D renderer. The axis runs from the earliest start to now, with ticks at round minutes, as
   many as six. The spans of tasks waiting to merge and of open fixes filed for blocking findings
-  are marked as the path to the hold lifting. Tasks with no `started_at` are left out, counted:
-  `2 earlier tasks have no times and aren't shown.`; the prover and hidden-scenario spans and the
-  ETA chips wait for their features.
+  are marked as the path to the hold lifting. Tasks with no `started_at` are left out, and those
+  that ran without times, from before the upgrade, are counted: `2 earlier tasks have no times
+  and aren't shown.`; queued tasks (`draft`, `pending`) aren't counted, as they will get times.
+  The prover and hidden-scenario spans and the ETA chips wait for their features.
 
 `TraceDrawing` in `web/src/ui/flow/TraceDrawing.tsx` draws the Gates card, a grid of coloured
 cells with its legend, each cell's tooltip naming its gate and look (`Security: blocking`), the

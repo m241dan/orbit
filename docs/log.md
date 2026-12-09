@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Trace note counts only the tasks that ran without times: `buildTrace` in `web/src/view/flow/trace.ts` leaves queued (`draft`, `pending`) tasks out of `2 earlier tasks have no times and aren't shown.`, as they are later and will get times; a new test pins that an open fix of a finding that isn't blocking stays off the path ([Flow](web/flow.md#trace)).
+
 - The web Flow view's Metro view model carries the column of each capacity chip and of each line's lens letters and Merge pass note (`MetroNote` in `web/src/view/flow/metro.ts`), and `MetroDrawing` reads them rather than repeating the columns, so they follow the stations when the deferred ones join; new drawing tests pin a line solid up to its station and dotted beyond ([Flow](web/flow.md#metro)).
 
 - The web Flow view's Metro map shows a failed review as failed: a landed task whose merge pass task failed, gave up, went unverified or was cancelled stands failed at Merge pass rather than here now, and one with a failed lens and none running or waiting stands failed at Lenses rather than Done; each line carries the failed review task's reason, else `merge pass failed` or `lens failed` (`placeReviewed` in `web/src/view/flow/metro.ts`, [Flow](web/flow.md#metro)).

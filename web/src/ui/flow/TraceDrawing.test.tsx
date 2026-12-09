@@ -42,7 +42,7 @@ const TASKS: TaskState[] = [
     findings: [{ id: "F1", lens: "security", title: "Leak", blocking: true, outcome: "filed" }],
   },
   { id: "8", status: "running", started_at: writeTime(12), task: { prompt: "wire limiter" } },
-  { id: "3", status: "pending", task: { prompt: "later" } },
+  { id: "3", status: "completed", task: { prompt: "earlier" } },
 ];
 
 /** The Trace of `TASKS` under `context`, at 10:30. */

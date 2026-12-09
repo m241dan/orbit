@@ -266,11 +266,24 @@ test("a fix is its own group, noting what it fixes", () => {
 });
 
 test("two tasks without times give the note, and leave the waterfall out", () => {
-  const result = trace([task("1", "pending"), task("2", "draft")]);
+  const result = trace([task("1", "completed"), task("2", "gave_up")]);
 
   expect(result.untimed).toBe("2 earlier tasks have no times and aren't shown.");
   expect(result.groups).toEqual([]);
   expect(result.axis).toBeNull();
+});
+
+test("queued tasks without times are not counted, ended ones are", () => {
+  const ran = [makeLanded("1", 0, 10)];
+
+  expect(trace([...ran, task("2", "pending")]).untimed).toBeNull();
+  expect(trace([...ran, task("2", "draft")]).untimed).toBeNull();
+  expect(trace([...ran, task("2", "pending"), task("3", "completed")]).untimed).toBe(
+    "1 earlier task has no times and isn't shown.",
+  );
+  expect(trace([...ran, task("2", "gave_up")]).untimed).toBe(
+    "1 earlier task has no times and isn't shown.",
+  );
 });
 
 test("the note reads singular for one, and is absent for none", () => {
@@ -301,6 +314,23 @@ test("an open fix filed for a blocking finding is marked on the path, a landed o
 
   expect(findGroup(tasks, "task-14").head.mark).toBe("path");
   expect(findGroup(tasks, "task-15").head.mark).toBe("none");
+});
+
+test("an open fix filed for a finding that isn't blocking is not marked on the path", () => {
+  const tasks = [
+    makeLanded("7", 0, 10),
+    review("r7", "7", "security-reviewer", "completed", {
+      findings: [
+        { id: "F1", lens: "s", title: "Leak", blocking: true, task: "15" },
+        { id: "F2", lens: "s", title: "Style", blocking: false, task: "16" },
+      ],
+    }),
+    task("15", "running", { started_at: writeTime(11) }),
+    task("16", "running", { started_at: writeTime(11) }),
+  ];
+
+  expect(findGroup(tasks, "task-16").head.mark).toBe("none");
+  expect(findGroup(tasks, "task-15").head.mark).toBe("path");
 });
 
 test("each span carries its task's tokens, a review's the sum of its tasks'", () => {

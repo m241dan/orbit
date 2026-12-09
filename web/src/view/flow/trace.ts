@@ -126,6 +126,17 @@ const OPEN_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set([
   "verifying",
 ]);
 
+/** The statuses at which a task is still queued: not yet started, so it will get times. */
+const QUEUED_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set([
+  "draft",
+  "pending",
+]);
+
+/** Whether `task` ran without times: it has no `started_at`, yet isn't still queued. */
+function isUntimed(task: TaskState): boolean {
+  return readTime(task.started_at) === null && !QUEUED_STATUSES.has(findStatus(task));
+}
+
 /** How a lens square's look reads as a gate's. */
 const LENS_GATES: Readonly<Record<LensLook, GateLook>> = {
   ok: "clean",
@@ -382,7 +393,8 @@ function listItems(groups: readonly TraceGroup[]): string[] {
  * under `context` that landed, newest landing first; why merges are held; and, of those tasks
  * with times, in task order, the groups of their spans, their reviews' and their verifies', on an
  * axis from the earliest start to now, the spans of the tasks waiting to merge and of the open
- * fixes of blocking findings marked as the path to the hold lifting.
+ * fixes of blocking findings marked as the path to the hold lifting; and the note on the tasks
+ * that ran without times, queued ones left out of its count.
  */
 export function buildTrace(
   tasks: readonly TaskState[],
@@ -399,7 +411,7 @@ export function buildTrace(
     why: wordWhyHeld(context.mergeHolds, context.waitingToMerge),
     groups,
     axis: buildAxis(groups, now),
-    untimed: wordUntimed(shown.filter((task) => readTime(task.started_at) === null).length),
+    untimed: wordUntimed(shown.filter(isUntimed).length),
     items: listItems(groups),
   };
 }
