@@ -16,7 +16,10 @@ import {
   listLanesPresent,
   mapRoleLanes,
   NO_NOTES,
+  OPEN_STATUSES,
+  QUEUED_STATUSES,
   type RowNotes,
+  RUNNING_STATUSES,
   stepLane,
   subtitleTaskList,
   type TaskStatus,
@@ -305,6 +308,12 @@ test("the active task is the topmost running or verifying one", () => {
     task("3", "y", { status: "running" }),
   ];
   expect(findActiveTask(tasks)).toBe(1);
+});
+
+test("running is running and verifying, queued is draft and pending, and open is both", () => {
+  expect([...RUNNING_STATUSES].sort()).toEqual(["running", "verifying"]);
+  expect([...QUEUED_STATUSES].sort()).toEqual(["draft", "pending"]);
+  expect([...OPEN_STATUSES].sort()).toEqual([...QUEUED_STATUSES, ...RUNNING_STATUSES].sort());
 });
 
 test("the title says when the list is held and the lane it's narrowed to", () => {

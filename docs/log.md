@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web's groupings of task statuses have one owner: `web/src/view/tasks.ts` exports `RUNNING_STATUSES` (running, verifying), `QUEUED_STATUSES` (draft, pending) and `OPEN_STATUSES`, their union, which the task list, edits, reviews and Flow's Metro, filters and Trace import in place of their own copies. Every set's members are unchanged ([The web app's code](development/web-frontend.md)).
+
 - The backend's groupings of task statuses have one owner: `FINAL_STATUSES` and `CUT_SHORT_STATUSES` moved from `task_times` (as `FINAL` and `CUT_SHORT`) to `orbit.protocol`, beside `ACTIVE_STATUSES` and `UNSETTLED_STATUSES`, and `board.SETTLED` and `batches._FAILED` are derived from them rather than listed by hand. Every set's members are unchanged ([Running the task list](tasks/runs.md), [The backend's code](development/backend.md)).
 
 - The web Flow view's Metro draws at most the latest 30 Work tasks (`MAX_METRO_LINES` in `web/src/view/flow/metro.ts`), its `earlier` note saying how many are left out, over the 2D map and on the 3D tunnel; and Flow's 3D stage shows a scene as keyed parts, keeping each part whose sign is unchanged and freeing only those changed or gone, ref-counting their shared materials and geometries, so a task's change redraws only its Metro line: in a new `web/bench/flowScene.bench.ts`, showing the tunnel with one line changed takes 1.84 ms, against 45.4 ms drawing every part afresh ([Flow](web/flow.md#metro), [The web app's code](development/web-frontend.md#benchmarks)).

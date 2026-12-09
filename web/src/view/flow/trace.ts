@@ -16,7 +16,7 @@ import {
   type ReviewIndex,
 } from "../lensStrip";
 import { clockTime, localTime } from "../sessions";
-import { extractTitle, findStatus } from "../tasks";
+import { extractTitle, findStatus, OPEN_STATUSES, QUEUED_STATUSES } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
 import { countNoun } from "../workspaces";
@@ -167,20 +167,6 @@ const DAY_MS = 1440 * MINUTE_MS;
  */
 const TICK_MINUTES: readonly number[] = [1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 1440];
 const MAX_TICKS = 6;
-
-/** The statuses at which a task is still open: not yet ended. */
-const OPEN_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set([
-  "draft",
-  "pending",
-  "running",
-  "verifying",
-]);
-
-/** The statuses at which a task is still queued: not yet started, so it will get times. */
-const QUEUED_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set([
-  "draft",
-  "pending",
-]);
 
 /** Whether `task` ran without times: it has no `started_at`, yet isn't still queued. */
 function isUntimed(task: TaskState): boolean {

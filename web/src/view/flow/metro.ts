@@ -14,7 +14,7 @@ import {
   type ReviewIndex,
 } from "../lensStrip";
 import { pickRoleHue } from "../roles";
-import { extractTitle, findStatus } from "../tasks";
+import { extractTitle, findStatus, RUNNING_STATUSES } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../workspaces";
 import type { FlowContext, FlowTasks } from "./filters";
@@ -140,12 +140,6 @@ export const FIX_OF_CHECKS = "fix of checks";
 const COLUMNS: Readonly<Record<MetroStation, number>> = Object.fromEntries(
   METRO_STATIONS.map(({ station }, column) => [station, column]),
 ) as Record<MetroStation, number>;
-
-/** The statuses at which a task runs. */
-const RUNNING_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set([
-  "running",
-  "verifying",
-]);
 
 /** The review task among `reviews` a line failed at `station` failed by: its merge pass, or a lens. */
 function findFailedReview(

@@ -59,8 +59,17 @@ const WAITS_FOR_CHECKS: readonly TaskStatus[] = ["running", "verifying"];
 /** The statuses a task stands at while a run of it waits for free memory. */
 const WAITS_FOR_MEMORY: readonly TaskStatus[] = [...WAITS_FOR_CODER, ...WAITS_FOR_CHECKS];
 
-/** The statuses of the task a list follows. */
-const ACTIVE_STATUSES: readonly TaskStatus[] = ["running", "verifying"];
+/** The statuses at which a task runs: an agent works on it, or orbit verifies it. */
+export const RUNNING_STATUSES: ReadonlySet<TaskStatus> = new Set(["running", "verifying"]);
+
+/** The statuses at which a task is still queued: not yet started. */
+export const QUEUED_STATUSES: ReadonlySet<TaskStatus> = new Set(["draft", "pending"]);
+
+/** The statuses at which a task is still open: not yet ended, so queued or running. */
+export const OPEN_STATUSES: ReadonlySet<TaskStatus> = new Set([
+  ...QUEUED_STATUSES,
+  ...RUNNING_STATUSES,
+]);
 
 /**
  * The task `taskId` waiting, and what its row says of it, `note`, while the task stands at one
@@ -399,7 +408,7 @@ export function stepLane(lane: string | null, present: readonly string[]): strin
 
 /** The index of the topmost of `tasks` that's running or verifying; `null` if none is. */
 export function findActiveTask(tasks: readonly TaskState[]): number | null {
-  const index = tasks.findIndex((state) => ACTIVE_STATUSES.includes(findStatus(state)));
+  const index = tasks.findIndex((state) => RUNNING_STATUSES.has(findStatus(state)));
   return index === -1 ? null : index;
 }
 
