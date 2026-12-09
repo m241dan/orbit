@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { TaskState } from "../../protocol";
-import type { FlowLook } from "../../state/flow";
+import type { FlowDrawing, FlowLook } from "../../state/flow";
 import { FLOW_FILTERS, FLOW_TABS, type FlowFilter, type FlowTab } from "../../view/flow/filters";
 import {
   FLOW_FILTERS_LABEL,
@@ -11,6 +11,7 @@ import {
 } from "../../view/flow/words";
 import { wordKeyedTitle } from "../../view/keys";
 import { extractTitle } from "../../view/tasks";
+import { MetroDrawing } from "./MetroDrawing";
 
 /**
  * What the user does in Flow: picks a tab, `onTab`, presses a filter chip, `onFilter`, clicks a
@@ -27,14 +28,15 @@ export interface FlowActions {
  * The Flow view in the conversation's place: its tool row of the tabs, `tab` selected, each
  * tooltip naming its key, and the filter chips, `filter` pressed; then its drawing area, which
  * says `No tasks yet. Ask the planner for some.` while the session has no tasks, `empty`, and
- * else holds the shown tab's drawing of `tasks`, those the filter keeps, the task `chosen`
- * marked, until each tab draws them a plain list. It's outlined while `selected`, and its
+ * else holds the shown tab's `drawing`, the task `chosen` marked: Metro's map, or the tasks the
+ * filter keeps as a plain list on a tab that doesn't draw its own yet. It's outlined while
+ * `selected`, and its
  * drawing, keeping the last state, dimmed and busy while the `look` says the link is down.
  */
 export const FlowView = memo(function FlowView({
   tab,
   filter,
-  tasks,
+  drawing,
   empty,
   chosen,
   selected,
@@ -43,7 +45,7 @@ export const FlowView = memo(function FlowView({
 }: {
   readonly tab: FlowTab;
   readonly filter: FlowFilter;
-  readonly tasks: readonly TaskState[];
+  readonly drawing: FlowDrawing;
   readonly empty: boolean;
   readonly chosen: string | null;
   readonly selected: boolean;
@@ -68,7 +70,7 @@ export const FlowView = memo(function FlowView({
         {empty ? (
           <p className="flow-empty">{NO_FLOW_TASKS}</p>
         ) : (
-          <FlowItems tasks={tasks} chosen={chosen} onTask={actions.onTask} />
+          <FlowDrawn drawing={drawing} chosen={chosen} onTask={actions.onTask} />
         )}
       </section>
     </div>
@@ -123,6 +125,23 @@ function FlowFilters({
         </button>
       ))}
     </fieldset>
+  );
+}
+
+/** The shown tab's `drawing`, the task `chosen` marked; a click on a task told to `onTask`. */
+function FlowDrawn({
+  drawing,
+  chosen,
+  onTask,
+}: {
+  readonly drawing: FlowDrawing;
+  readonly chosen: string | null;
+  readonly onTask: (id: string) => void;
+}) {
+  return drawing.tab === "metro" ? (
+    <MetroDrawing metro={drawing.metro} chosen={chosen} onTask={onTask} />
+  ) : (
+    <FlowItems tasks={drawing.tasks} chosen={chosen} onTask={onTask} />
   );
 }
 

@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Metro tab draws its map (decision 69 of the [web redesign](plans/00064-feature-web-redesign.md)): `buildMetro` in `web/src/view/flow/metro.ts` lays out a line per Work task the filter keeps through Draft, Code, Checks, Land, Lenses, Merge pass and Done, where each stands and how (here now, passed, failed with its reason, held), the lens letters and findings under its stations, fix lines branching from the Merge pass or Checks that filed them, and the `checks busy`/`checks free` and `N reviews running` chips; `MetroDrawing` in `web/src/ui/flow/MetroDrawing.tsx` draws it as an SVG scaled to its area and redrawn on resize, labels cut with an ellipsis and whole in their tooltip, and a click on a line selects its task. `j`/`k` on Metro follow its lines (`drawFlow`, `listFlowItems`), so review tasks, which draw no line, are stepped over ([Flow](web/flow.md#metro)).
+
 - A web Reviews group clicked closed stays closed when the task list is left and activated again with its highlight where it was: `followGroupMark` in `web/src/view/reviews.ts` ignores the list marking no row while inactive, so only the highlight's moving opens a group ([Task list](web/task-list.md#review-groups)).
 
 - The web redesign's record adds decision 73: the top bar's `Conversation · Flow` switch shows its icons alone, over the mockups' visible labels, because with them the bar runs over at 1440px beside both pills and Triggers; [Flow](web/flow.md#the-switch), [Shell](web/shell.md#the-top-bar-and-the-panel-header) and `web/src/app/app.css` now cite it rather than decision 63, which moves only Stop run's and Triggers' keys into their tooltips.

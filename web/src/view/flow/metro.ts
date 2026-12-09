@@ -1,0 +1,278 @@
+/**
+ * The Metro tab's view model: a line per Work task through the stations Draft, Code, Checks,
+ * Land, Lenses, Merge pass and Done, where each line stands and how it got there, the fix lines'
+ * branches, and the capacity chips, laid out in abstract units for its renderer to scale.
+ */
+
+import type { TaskState } from "../../protocol";
+import {
+  buildIndexedStrip,
+  buildReviewIndex,
+  FAILED_STATUSES,
+  type LensStrip,
+  type ReviewIndex,
+} from "../lensStrip";
+import { pickRoleHue } from "../roles";
+import { extractTitle, findStatus } from "../tasks";
+import { filterTab } from "../taskTabs";
+import { countNoun } from "../workspaces";
+import { type FlowContext, type FlowFilter, filterFlowTasks } from "./filters";
+
+/** A station of the Metro map, a column of its own. */
+export type MetroStation = "draft" | "code" | "checks" | "land" | "lenses" | "merge" | "done";
+
+/** The stations in their columns' order, each with its head's label. */
+export const METRO_STATIONS: readonly { readonly station: MetroStation; readonly label: string }[] =
+  [
+    { station: "draft", label: "Draft" },
+    { station: "code", label: "Code" },
+    { station: "checks", label: "Checks" },
+    { station: "land", label: "Land" },
+    { station: "lenses", label: "Lenses" },
+    { station: "merge", label: "Merge pass" },
+    { station: "done", label: "Done" },
+  ];
+
+/**
+ * How a line reached its station: `passed` it, done; stands there `here` now; `failed` there; or
+ * `held` there, waiting to merge.
+ */
+export type MetroReach = "passed" | "here" | "failed" | "held";
+
+/** Where a line stands: its `station`, and how it reached it. */
+export interface MetroPlace {
+  readonly station: MetroStation;
+  readonly reach: MetroReach;
+}
+
+/**
+ * Where a fix line branches from: the line of the task `from`, at `row`, at the station `column`,
+ * with its `label`, `fix F1` or `fix of checks`.
+ */
+export interface MetroBranch {
+  readonly from: string;
+  readonly row: number;
+  readonly column: number;
+  readonly label: string;
+}
+
+/**
+ * A task's line: its task's `id` and `title`, its `row`, its role `hue` from 1 to 6, the station
+ * it reached, that station's `column`, how it reached it, the `reason` it failed, if it did, the
+ * lens letters under Lenses, `F B T L S P`, and the note under Merge pass, `2 findings → 2 fixes`,
+ * if it was reviewed and reported findings, and where it branches from, if it's a fix.
+ */
+export interface MetroLine extends MetroPlace {
+  readonly id: string;
+  readonly title: string;
+  readonly row: number;
+  readonly hue: number;
+  readonly column: number;
+  readonly reason: string | null;
+  readonly lenses: string | null;
+  readonly mergeNote: string | null;
+  readonly branch: MetroBranch | null;
+}
+
+/** The capacity chips: whether the checks are busy, `checks busy`, and `2 reviews running`. */
+export interface MetroChips {
+  readonly checks: string;
+  readonly reviews: string;
+}
+
+/**
+ * The Metro map: its `columns`, a station each, its `rows`, a line each, the `lines` top to
+ * bottom, the `items` `j`/`k` step through, their tasks' ids in line order, and its `chips`.
+ */
+export interface Metro {
+  readonly columns: number;
+  readonly rows: number;
+  readonly lines: readonly MetroLine[];
+  readonly items: readonly string[];
+  readonly chips: MetroChips;
+}
+
+/** What the chips say of the checks while a task verifies, and while none does. */
+export const CHECKS_BUSY = "checks busy";
+export const CHECKS_FREE = "checks free";
+
+/** The label of a branch from a fixed task's failed checks. */
+export const FIX_OF_CHECKS = "fix of checks";
+
+/** The column of each station. */
+const COLUMNS: Readonly<Record<MetroStation, number>> = Object.fromEntries(
+  METRO_STATIONS.map(({ station }, column) => [station, column]),
+) as Record<MetroStation, number>;
+
+/** Where a task at each status that neither failed nor completed stands. */
+const PLACES: Readonly<Partial<Record<NonNullable<TaskState["status"]>, MetroPlace>>> = {
+  draft: { station: "draft", reach: "here" },
+  pending: { station: "draft", reach: "here" },
+  running: { station: "code", reach: "here" },
+  verifying: { station: "checks", reach: "here" },
+};
+
+/** The statuses at which a task runs. */
+const RUNNING_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set([
+  "running",
+  "verifying",
+]);
+
+/** A landed line at Done. */
+const DONE: MetroPlace = { station: "done", reach: "passed" };
+
+/** A line standing at the merge pass. */
+const AT_MERGE: MetroPlace = { station: "merge", reach: "here" };
+
+/** Where a reviewed, landed task stands by its `strip`: at Lenses, at Merge pass, or Done. */
+function placeReviewed(strip: LensStrip): MetroPlace {
+  if (strip.squares.some((square) => square.look === "run" || square.look === "wait")) {
+    return { station: "lenses", reach: "here" };
+  }
+  if (strip.merge === null) {
+    return strip.count > 0 ? AT_MERGE : DONE;
+  }
+  return strip.merge.look === "ok" ? DONE : AT_MERGE;
+}
+
+/**
+ * Where a completed `task` stands: held at Land while `waiting` to merge, else Done once landed
+ * with no review, else as its review's `strip` has it.
+ */
+function placeCompleted(
+  task: TaskState,
+  strip: LensStrip | null,
+  waiting: readonly string[],
+): MetroPlace {
+  if (waiting.includes(task.id)) {
+    return { station: "land", reach: "held" };
+  }
+  return strip === null ? DONE : placeReviewed(strip);
+}
+
+/** Where `task` stands, its review's `strip` and the tasks `waiting` to merge read. */
+function placeTask(
+  task: TaskState,
+  strip: LensStrip | null,
+  waiting: readonly string[],
+): MetroPlace {
+  const status = findStatus(task);
+  if (status === "completed") {
+    return placeCompleted(task, strip, waiting);
+  }
+  if (FAILED_STATUSES.has(status)) {
+    return { station: task.verify_started_at ? "checks" : "code", reach: "failed" };
+  }
+  return PLACES[status] as MetroPlace;
+}
+
+/** How many fixes: `1 fix`, `2 fixes`. */
+function countFixes(count: number): string {
+  return `${count} ${count === 1 ? "fix" : "fixes"}`;
+}
+
+/** The note under Merge pass of a reviewed task's `strip`: `2 findings → 2 fixes`; none for none. */
+function wordMergeNote(strip: LensStrip | null): string | null {
+  if (strip === null || strip.count === 0) {
+    return null;
+  }
+  return `${countNoun(strip.count, "finding")} → ${countFixes(strip.fixes.length)}`;
+}
+
+/** The lens letters under Lenses of a reviewed task's `strip`, `F B T L S P`; none unreviewed. */
+function wordLenses(strip: LensStrip | null): string | null {
+  return strip === null ? null : strip.squares.map((square) => square.letter).join(" ");
+}
+
+/** A branch from the line of `from`, at `station`, labelled `label`; none while it isn't drawn. */
+function buildBranch(
+  from: string,
+  station: MetroStation,
+  label: string,
+  rows: ReadonlyMap<string, number>,
+): MetroBranch | null {
+  const row = rows.get(from);
+  return row === undefined ? null : { from, row, column: COLUMNS[station], label };
+}
+
+/**
+ * Where `task`'s line branches from, its `rows` the lines drawn: a fix filed from a reviewed
+ * task's finding from that task's Merge pass, labelled with its findings, `fix F1`; another fix
+ * from its fixed task's Checks; none for a task that fixes nothing.
+ */
+function findBranch(
+  task: TaskState,
+  index: ReviewIndex,
+  rows: ReadonlyMap<string, number>,
+): MetroBranch | null {
+  const filed = index.filed.get(task.id) ?? [];
+  const reviewed = filed.flatMap((each) => each.reviewed);
+  if (reviewed.length > 0) {
+    const label = `fix ${filed.map(({ finding }) => finding.id).join(", ")}`;
+    return buildBranch(reviewed[0] as string, "merge", label, rows);
+  }
+  return task.fixes ? buildBranch(task.fixes, "checks", FIX_OF_CHECKS, rows) : null;
+}
+
+/** The line of `task` at `row`, as the session's review `index` and the work `waiting` have it. */
+function buildLine(
+  task: TaskState,
+  row: number,
+  index: ReviewIndex,
+  waiting: readonly string[],
+  rows: ReadonlyMap<string, number>,
+): MetroLine {
+  const strip = buildIndexedStrip(task.id, index);
+  const place = placeTask(task, strip, waiting);
+  return {
+    ...place,
+    id: task.id,
+    title: extractTitle(task.task.prompt),
+    row,
+    hue: pickRoleHue(task.id),
+    column: COLUMNS[place.station],
+    reason: place.reach === "failed" ? (task.reason ?? "") : null,
+    lenses: wordLenses(strip),
+    mergeNote: wordMergeNote(strip),
+    branch: findBranch(task, index, rows),
+  };
+}
+
+/** The capacity chips of `tasks`, the session's: the checks busy or free, the reviews running. */
+function buildChips(tasks: readonly TaskState[]): MetroChips {
+  const reviews = filterTab(tasks, "reviews").filter((task) =>
+    RUNNING_STATUSES.has(findStatus(task)),
+  );
+  return {
+    checks: tasks.some((task) => findStatus(task) === "verifying") ? CHECKS_BUSY : CHECKS_FREE,
+    reviews: `${countNoun(reviews.length, "review")} running`,
+  };
+}
+
+/**
+ * The Metro map of `tasks`, the session's: a line per Work task `filter` keeps under `context`,
+ * in task order, review tasks drawing none, each standing where it reached, a fix branching from
+ * the line that filed it, and the capacity chips.
+ */
+export function buildMetro(
+  tasks: readonly TaskState[],
+  filter: FlowFilter,
+  context: FlowContext,
+): Metro {
+  const shown = filterTab(filterFlowTasks(tasks, filter, context), "work");
+  const index = buildReviewIndex(tasks);
+  const rows = new Map(shown.map((task, row) => [task.id, row]));
+  const lines = shown.map((task, row) => buildLine(task, row, index, context.waitingToMerge, rows));
+  return {
+    columns: METRO_STATIONS.length,
+    rows: lines.length,
+    lines,
+    items: lines.map((line) => line.id),
+    chips: buildChips(tasks),
+  };
+}
+
+/** `label` cut to `chars` characters, the last an ellipsis, when it's longer. */
+export function cutLabel(label: string, chars: number): string {
+  return label.length <= chars ? label : `${label.slice(0, Math.max(0, chars - 1))}…`;
+}

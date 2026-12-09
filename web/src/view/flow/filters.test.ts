@@ -125,7 +125,7 @@ test.each<[string, TaskState[], FlowFilter, FlowContext, string[]]>([
   expect(listKept(tasks, filter, context)).toEqual(expected);
 });
 
-test.each(["orbital", "metro", "trace"] as const)(
+test.each(["orbital", "trace"] as const)(
   "the %s tab steps through the tasks its filter keeps in task order",
   (tab) => {
     expect(orderFlowItems(tab, [task("3", "running"), task("1", "draft")])).toEqual(["3", "1"]);

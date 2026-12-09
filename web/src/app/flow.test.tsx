@@ -98,6 +98,17 @@ function findHighlighted(): string | null {
   return list.querySelector<HTMLElement>('li[aria-current="true"]')?.dataset.task ?? null;
 }
 
+/** The ids of the tasks whose lines Metro draws, top to bottom. */
+function listLines(): (string | null)[] {
+  const lines = (findFlow() as HTMLElement).querySelectorAll(".metro-line");
+  return [...lines].map((line) => line.getAttribute("data-task"));
+}
+
+/** Metro's line of the task `id`. */
+function findLine(id: string): Element {
+  return (findFlow() as HTMLElement).querySelector(`.metro-line[data-task="${id}"]`) as Element;
+}
+
 test("alt+v shows Flow in place of the composer, and again brings the conversation back", () => {
   viewing();
 
@@ -167,7 +178,7 @@ test("clicking Needs attention presses it, keeping only the tasks needing attent
 
   expect(chip.getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("false");
-  expect(within(findFlow() as HTMLElement).queryAllByRole("listitem")).toHaveLength(0);
+  expect(listLines()).toEqual([]);
 });
 
 test("a session with no tasks says to ask the planner for some", () => {
@@ -183,7 +194,7 @@ test("while the link reconnects Flow keeps its state, dimmed, and undims on reco
 
   act(() => fakes.sockets.last.closeWith(1006));
   expect((findFlow() as HTMLElement).getAttribute("aria-busy")).toBe("true");
-  expect(within(findFlow() as HTMLElement).getAllByRole("listitem")).toHaveLength(3);
+  expect(listLines()).toEqual(["7", "8"]);
   act(() => fakes.clock.runNext());
   greetLink(fakes);
 
@@ -198,11 +209,8 @@ test("j selects task 8, highlighting its row on Work; a review task's on Reviews
   press("j");
 
   expect(findHighlighted()).toBe("8");
-  expect(
-    within(findFlow() as HTMLElement)
-      .getByRole("button", { name: "#8 Fix the parser" })
-      .getAttribute("aria-current"),
-  ).toBe("true");
+  expect(findLine("8").getAttribute("aria-current")).toBe("true");
+  press("1");
   fireEvent.click(within(findFlow() as HTMLElement).getByRole("button", { name: "#9 Review #7" }));
   expect(screen.getByRole("tab", { name: /^Reviews/ }).getAttribute("aria-selected")).toBe("true");
   expect(findHighlighted()).toBe("9");
@@ -258,7 +266,29 @@ test("a transcript event or an agent's call leaves Flow's tasks be, while a task
   expect(filterFlowTasks).toHaveBeenCalledTimes(1);
   receive(fakes, { type: "task_changed", task: { ...TASKS[1], status: "error" } });
   expect(filterFlowTasks).toHaveBeenCalledTimes(2);
-  expect(within(findFlow() as HTMLElement).getAllByRole("listitem")).toHaveLength(3);
+  expect(listLines()).toEqual(["7", "8"]);
+});
+
+test("clicking task 8's line on Metro selects task 8, highlighting its row", () => {
+  viewing();
+  press("v", true);
+
+  fireEvent.click(findLine("8"));
+
+  expect(findHighlighted()).toBe("8");
+  expect(findLine("8").getAttribute("aria-current")).toBe("true");
+  expect(findLine("7").getAttribute("aria-current")).toBeNull();
+});
+
+test("on Metro, j steps through its lines, review tasks drawing none", () => {
+  viewing();
+  press("v", true);
+
+  press("j");
+  press("j");
+  press("j");
+
+  expect(findHighlighted()).toBe("8");
 });
 
 /** Tasks 1 to 8, each running, more than the task list shows at once. */

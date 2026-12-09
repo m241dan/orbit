@@ -1,0 +1,296 @@
+/** The Metro tab's view model: where each line stands, its branches, the chips and the order. */
+
+import type { TaskState } from "../../protocol";
+import type { TaskStatus } from "../tasks";
+import type { FlowContext } from "./filters";
+import { buildMetro, cutLabel, type MetroLine } from "./metro";
+
+const NOTHING_HELD: FlowContext = {
+  waitingToMerge: [],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map(),
+};
+
+/** Task `id` at `status`, with `extra` fields. */
+function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
+  return { id, status, task: { prompt: `Task ${id}\nmore` }, ...extra };
+}
+
+/** A review task `id` of the task `reviewed` in `role`, at `status`, with `extra` fields. */
+function review(
+  id: string,
+  reviewed: string,
+  role: string,
+  status: TaskStatus,
+  extra: Partial<TaskState> = {},
+): TaskState {
+  return task(id, status, {
+    queued_as: "review",
+    reviewed: [reviewed],
+    task: { prompt: "Review", role },
+    ...extra,
+  });
+}
+
+/** The line of the task `id` in the map of `tasks` under `context`. */
+function findLine(
+  tasks: readonly TaskState[],
+  id: string,
+  context: FlowContext = NOTHING_HELD,
+): MetroLine {
+  return buildMetro(tasks, "all", context).lines.find((line) => line.id === id) as MetroLine;
+}
+
+/** Where the line of `id` among `tasks` stands: its station, how it got there, its reason. */
+function findPlace(tasks: readonly TaskState[], id: string, context = NOTHING_HELD) {
+  const { station, reach, reason, column } = findLine(tasks, id, context);
+  return { station, reach, reason, column };
+}
+
+test.each<[string, TaskState[], FlowContext, object]>([
+  [
+    "a draft task sits at Draft, its line solid there and dotted beyond",
+    [task("1", "draft")],
+    NOTHING_HELD,
+    { station: "draft", reach: "here", reason: null, column: 0 },
+  ],
+  [
+    "a queued task waits at Draft",
+    [task("1", "pending")],
+    NOTHING_HELD,
+    { station: "draft", reach: "here", reason: null, column: 0 },
+  ],
+  [
+    "a running task is at Code",
+    [task("1", "running")],
+    NOTHING_HELD,
+    { station: "code", reach: "here", reason: null, column: 1 },
+  ],
+  [
+    "a verifying task is at Checks",
+    [task("1", "verifying")],
+    NOTHING_HELD,
+    { station: "checks", reach: "here", reason: null, column: 2 },
+  ],
+  [
+    "an error before verifying fails at Code with its reason",
+    [task("1", "error", { reason: "agent crashed" })],
+    NOTHING_HELD,
+    { station: "code", reach: "failed", reason: "agent crashed", column: 1 },
+  ],
+  [
+    "an error after verifying started fails at Checks with its reason",
+    [task("1", "error", { reason: "unit tests failed", verify_started_at: "2026-12-09T10:00" })],
+    NOTHING_HELD,
+    { station: "checks", reach: "failed", reason: "unit tests failed", column: 2 },
+  ],
+  [
+    "a task that gave up without a reason fails at Code with an empty reason",
+    [task("1", "gave_up")],
+    NOTHING_HELD,
+    { station: "code", reach: "failed", reason: "", column: 1 },
+  ],
+  [
+    "a completed task waiting to merge is held at Land",
+    [task("1", "completed")],
+    { ...NOTHING_HELD, waitingToMerge: ["1"] },
+    { station: "land", reach: "held", reason: null, column: 3 },
+  ],
+  [
+    "a landed task with no review reaches Done",
+    [task("1", "completed")],
+    NOTHING_HELD,
+    { station: "done", reach: "passed", reason: null, column: 6 },
+  ],
+  [
+    "a landed task with running lenses is at Lenses",
+    [task("1", "completed"), review("2", "1", "bugs-reviewer", "running")],
+    NOTHING_HELD,
+    { station: "lenses", reach: "here", reason: null, column: 4 },
+  ],
+  [
+    "a landed task with a lens waiting is at Lenses",
+    [task("1", "completed"), review("2", "1", "bugs-reviewer", "pending")],
+    NOTHING_HELD,
+    { station: "lenses", reach: "here", reason: null, column: 4 },
+  ],
+  [
+    "a landed task whose clean review ended reaches Done",
+    [task("1", "completed"), review("2", "1", "bugs-reviewer", "completed")],
+    NOTHING_HELD,
+    { station: "done", reach: "passed", reason: null, column: 6 },
+  ],
+  [
+    "a landed task whose findings wait for a merge pass is at Merge pass",
+    [
+      task("1", "completed"),
+      review("2", "1", "bugs-reviewer", "completed", {
+        findings: [{ id: "F1", lens: "bugs", title: "Off by one" }],
+      }),
+    ],
+    NOTHING_HELD,
+    { station: "merge", reach: "here", reason: null, column: 5 },
+  ],
+  [
+    "a landed task whose merge pass runs is at Merge pass",
+    [
+      task("1", "completed"),
+      review("2", "1", "bugs-reviewer", "completed"),
+      review("3", "1", "merger", "running", { origin: "merge-pass" }),
+    ],
+    NOTHING_HELD,
+    { station: "merge", reach: "here", reason: null, column: 5 },
+  ],
+  [
+    "a landed task whose merge pass is done reaches Done",
+    [
+      task("1", "completed"),
+      review("2", "1", "bugs-reviewer", "completed"),
+      review("3", "1", "merger", "completed", { origin: "merge-pass" }),
+    ],
+    NOTHING_HELD,
+    { station: "done", reach: "passed", reason: null, column: 6 },
+  ],
+])("%s", (_name, tasks, context, expected) => {
+  expect(findPlace(tasks, "1", context)).toEqual(expected);
+});
+
+test("a line carries its id, its title's first line and a stable hue", () => {
+  const line = findLine([task("7", "running")], "7");
+
+  expect(line.title).toBe("Task 7");
+  expect(line.hue).toBe(findLine([task("7", "draft")], "7").hue);
+  expect(line.hue).toBeGreaterThanOrEqual(1);
+  expect(line.hue).toBeLessThanOrEqual(6);
+});
+
+const REVIEWED: TaskState[] = [
+  task("7", "completed"),
+  task("8", "running"),
+  review("20", "7", "fit-reviewer", "completed"),
+  review("21", "7", "bugs-reviewer", "running", {
+    findings: [
+      { id: "F1", lens: "bugs", title: "Off by one", task: "14" },
+      { id: "F2", lens: "bugs", title: "Edge", task: "15" },
+    ],
+  }),
+  task("14", "pending"),
+  task("15", "running"),
+];
+
+test("a landed task with running lenses carries the strip's letters under Lenses", () => {
+  expect(findLine(REVIEWED, "7").lenses).toBe("F B");
+  expect(findLine(REVIEWED, "8").lenses).toBeNull();
+});
+
+test("Merge pass says how many findings its review reported and the fixes filed", () => {
+  expect(findLine(REVIEWED, "7").mergeNote).toBe("2 findings → 2 fixes");
+  expect(findLine(REVIEWED, "8").mergeNote).toBeNull();
+});
+
+test("one finding and one fix read in the singular", () => {
+  const tasks = [
+    task("7", "completed"),
+    review("21", "7", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "14" }],
+    }),
+  ];
+
+  expect(findLine(tasks, "7").mergeNote).toBe("1 finding → 1 fix");
+});
+
+test("a clean review has no Merge pass note", () => {
+  const tasks = [task("7", "completed"), review("21", "7", "bugs-reviewer", "completed")];
+
+  expect(findLine(tasks, "7").mergeNote).toBeNull();
+});
+
+test("a fix filed from task 7's finding branches from 7's Merge pass, labelled with it", () => {
+  expect(findLine(REVIEWED, "14").branch).toEqual({
+    from: "7",
+    row: 0,
+    column: 5,
+    label: "fix F1",
+  });
+});
+
+test("a fix of task 9's checks branches from 9's Checks", () => {
+  const tasks = [task("8", "running"), task("9", "error"), task("12", "running", { fixes: "9" })];
+
+  expect(findLine(tasks, "12").branch).toEqual({
+    from: "9",
+    row: 1,
+    column: 2,
+    label: "fix of checks",
+  });
+});
+
+test("a fix of a task not drawn has no branch, and a task fixing nothing none", () => {
+  const tasks = [task("9", "completed"), task("12", "running", { fixes: "9" })];
+
+  expect(buildMetro(tasks, "work", NOTHING_HELD).lines[0]?.branch).toBeNull();
+  expect(findLine(tasks, "9").branch).toBeNull();
+});
+
+test("a fix filed from a task not drawn has no branch", () => {
+  expect(buildMetro(REVIEWED, "work", NOTHING_HELD).lines.map((line) => line.branch)).toEqual([
+    null,
+    null,
+    null,
+  ]);
+});
+
+test("review tasks get no line", () => {
+  expect(buildMetro(REVIEWED, "all", NOTHING_HELD).lines.map((line) => line.id)).toEqual([
+    "7",
+    "8",
+    "14",
+    "15",
+  ]);
+});
+
+test("the Work filter drops landed lines", () => {
+  expect(buildMetro(REVIEWED, "work", NOTHING_HELD).items).toEqual(["8", "14", "15"]);
+});
+
+test("items list the lines' ids top to bottom, each line's row its place", () => {
+  const metro = buildMetro(REVIEWED, "all", NOTHING_HELD);
+
+  expect(metro.items).toEqual(["7", "8", "14", "15"]);
+  expect(metro.lines.map((line) => line.row)).toEqual([0, 1, 2, 3]);
+  expect(metro).toMatchObject({ columns: 7, rows: 4 });
+});
+
+test("one verifying task makes the checks busy", () => {
+  expect(buildMetro([task("1", "verifying")], "all", NOTHING_HELD).chips.checks).toBe(
+    "checks busy",
+  );
+});
+
+test("with no task verifying the checks are free and no reviews run", () => {
+  expect(buildMetro([task("1", "running")], "all", NOTHING_HELD).chips).toEqual({
+    checks: "checks free",
+    reviews: "0 reviews running",
+  });
+});
+
+test("two running review tasks make 2 reviews running", () => {
+  const tasks = [
+    task("1", "completed"),
+    review("2", "1", "bugs-reviewer", "running"),
+    review("3", "1", "fit-reviewer", "verifying"),
+    review("4", "1", "tests-reviewer", "completed"),
+  ];
+
+  expect(buildMetro(tasks, "all", NOTHING_HELD).chips.reviews).toBe("2 reviews running");
+});
+
+test.each<[string, number, string]>([
+  ["#7 token bucket", 20, "#7 token bucket"],
+  ["#7 token bucket", 15, "#7 token bucket"],
+  ["#7 token bucket", 8, "#7 toke…"],
+  ["#7 token bucket", 0, "…"],
+])("%s cut to %s characters reads %s", (label, chars, expected) => {
+  expect(cutLabel(label, chars)).toBe(expected);
+});

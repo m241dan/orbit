@@ -1,6 +1,6 @@
 /**
  * The Flow view's filters, All, Work, Review and Needs attention: which of the session's tasks
- * each keeps, and the order `j`/`k` step through on each Flow tab.
+ * each keeps, and the order `j`/`k` step through on the Flow tabs that list them.
  */
 
 import type { MergeHold, TaskState } from "../../protocol";
@@ -104,19 +104,24 @@ export function filterFlowTasks(
   }
 }
 
+/** A tab that draws the tasks its filter keeps as a plain list, until it draws its own. */
+export type ListedFlowTab = Exclude<FlowTab, "metro">;
+
 /** The ids of `tasks` in their order, which a tab steps through until it draws its own. */
 function listTaskOrder(tasks: readonly TaskState[]): string[] {
   return tasks.map((task) => task.id);
 }
 
-/** The order of each tab's items, of the tasks its filter keeps. */
-const TAB_ORDERS: Readonly<Record<FlowTab, (tasks: readonly TaskState[]) => string[]>> = {
+/** The order of each listing tab's items, of the tasks its filter keeps. */
+const TAB_ORDERS: Readonly<Record<ListedFlowTab, (tasks: readonly TaskState[]) => string[]>> = {
   orbital: listTaskOrder,
-  metro: listTaskOrder,
   trace: listTaskOrder,
 };
 
-/** The ids of the items `tab` shows of the `tasks` its filter keeps, in the order `j`/`k` step. */
-export function orderFlowItems(tab: FlowTab, tasks: readonly TaskState[]): string[] {
+/**
+ * The ids of the items the listing `tab` shows of the `tasks` its filter keeps, in the order
+ * `j`/`k` step; Metro's are its map's `items`.
+ */
+export function orderFlowItems(tab: ListedFlowTab, tasks: readonly TaskState[]): string[] {
   return TAB_ORDERS[tab](tasks);
 }

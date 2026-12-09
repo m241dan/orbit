@@ -1,12 +1,14 @@
 ---
 type: concept
 title: The web app's Flow view
-description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs and the All, Work, Review and Needs attention filter chips, what each filter keeps, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs and the All, Work, Review and Needs attention filter chips, what each filter keeps, Metro's map of stations, lines, branches and capacity chips, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
 covers:
   - web/src/view/flow/filters.ts
   - web/src/view/flow/words.ts
+  - web/src/view/flow/metro.ts
   - web/src/state/flow.ts
   - web/src/ui/flow/FlowView.tsx
+  - web/src/ui/flow/MetroDrawing.tsx
   - web/src/control/flow-keys.ts
   - web/e2e/flow.spec.ts
 ---
@@ -41,9 +43,9 @@ The tool row (`FlowView` in `web/src/ui/flow/FlowView.tsx`) holds the tabs, then
 chips:
 
 - The tabs Orbital, Metro and Trace (`role="tablist"`, labelled `Flow tabs`), Metro the default,
-  each tooltip naming its key, `Trace (3)`. Each tab's drawing is a slot the tabs' own drawings
-  will fill; until then each shows the tasks its filter keeps as a plain list, `#8 Fix the
-  parser`, the selected one outlined.
+  each tooltip naming its key, `Trace (3)`. Metro draws its [map](#metro); Orbital's and Trace's
+  drawings are slots their own drawings will fill, until then each showing the tasks its filter
+  keeps as a plain list, `#8 Fix the parser`, the selected one outlined.
 - The filter chips All, Work, Review and Needs attention (`aria-pressed`, labelled `Filters`), All
   the default.
 
@@ -72,6 +74,51 @@ event, or an agent opening a call or spending more, leaves the list and Flow's d
 are: `FlowBox` in `web/src/app/App.tsx` keeps the agents' rows it had while `isSameFlowAgents`
 says each agent still works on the same task.
 
+## Metro
+
+Metro draws the work as a metro map (decisions 24, 25, 32, 69 and 72). Its view model,
+`buildMetro(tasks, filter, context)` in `web/src/view/flow/metro.ts`, is pure: from the session's
+tasks, the filter and the filter's context, it lays the map out in abstract units, a column per
+station and a row per line, with the `items` `j`/`k` step through, the lines' task ids top to
+bottom. `drawFlow` in `web/src/state/app.ts` builds it for the drawing area and for `j`/`k`
+alike.
+
+- **Stations**: Draft, Code, Checks, Land, Lenses, Merge pass and Done, a column each. Hidden
+  scenarios and Prove, in the mockup, wait for the features they draw.
+- **Lines**: one per Work task the filter keeps (fixes included, review tasks drawing none), in
+  task order, as the task list orders them, so a fix comes after the task it fixes. Each carries
+  its task's id and title, the station it reached and how:
+
+  | Task | Stands |
+  |---|---|
+  | a draft, or queued | at Draft, here now |
+  | running | at Code, here now |
+  | verifying | at Checks, here now |
+  | failed, gave up, unverified or cancelled | failed, a red `!` at Code if it ended before `verify_started_at`, else at Checks, its `reason` under it |
+  | completed and waiting to merge | held at Land |
+  | landed with lenses running or waiting | at Lenses, here now |
+  | landed with findings and its merge pass not done | at Merge pass, here now |
+  | landed with no review, a clean review, or its merge pass done | at Done, passed |
+
+  A line is solid up to its station and dotted beyond. A reviewed line carries its strip's lens
+  letters under Lenses, `F B T L S P`, and under Merge pass `2 findings → 2 fixes` when its review
+  reported findings.
+- **Branches**: a fix filed from a reviewed task's finding (`findIndexedFiledFrom`) branches,
+  dashed, from that task's Merge pass, labelled with its findings, `fix F1`; any other fix
+  (`fixes` set) branches from its fixed task's Checks, labelled `fix of checks`. A fix whose
+  source line the filter drops has no branch.
+- **Capacity chips**: `checks busy` while any task verifies, else `checks free`, under Checks;
+  `2 reviews running`, the review tasks running or verifying, under Lenses.
+
+`MetroDrawing` in `web/src/ui/flow/MetroDrawing.tsx` draws the map as an SVG (`img`, labelled
+`Metro`) scaled to the drawing area's size, and redraws it when the area is resized (a
+`ResizeObserver`); it grows taller and scrolls when its lines need more room. Its colours come
+from the CSS variables: each line a stable per-task role hue (`--role-1` to `--role-6`), a failed
+one `--error`, a held one `--warn`. Each line's label, `#7 token bucket`, is cut with an ellipsis
+to the three columns it may span, the whole in the line's `<title>` tooltip. The selected task's
+line is emphasised (`aria-current`), and a click on a line or one of its station nodes selects
+its task, as `j`/`k` do.
+
 ## Keys
 
 Flow is a window in the conversation's place for `h`/`j`/`k`/`l` (`web/src/view/windows.ts`): `l`
@@ -81,7 +128,8 @@ selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`)
 
 - `1`, `2` and `3` show Orbital, Metro and Trace.
 - `j` and `k` step the selection through the shown tab's items, in the order the tab gives
-  (`orderFlowItems`); until each tab draws its own, the tasks its filter keeps, in task order.
+  (`listFlowItems` in `web/src/state/flow.ts`): on Metro its map's lines, top to bottom; on a tab
+  that doesn't draw its own yet, the tasks its filter keeps, in task order (`orderFlowItems`).
   With nothing selected, either selects the first.
 - `enter` shows the selected task in the right panel, as [Selection](#selection) says.
 

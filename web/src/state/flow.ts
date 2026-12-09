@@ -5,7 +5,14 @@
  */
 
 import type { LinkState } from "../link/state";
-import type { FlowFilter, FlowTab } from "../view/flow/filters";
+import type { TaskState } from "../protocol";
+import {
+  type FlowFilter,
+  type FlowTab,
+  type ListedFlowTab,
+  orderFlowItems,
+} from "../view/flow/filters";
+import type { Metro } from "../view/flow/metro";
 import type { CentreView } from "../view/windows";
 
 export type { CentreView } from "../view/windows";
@@ -37,6 +44,19 @@ export function stepFlowItem(
   const at = order.indexOf(selected ?? "");
   const index = at === -1 ? 0 : Math.max(0, Math.min(at + by, order.length - 1));
   return order[index] ?? null;
+}
+
+/**
+ * What Flow's drawing area draws: Metro's map, or, on a tab that doesn't draw its own yet, the
+ * `tasks` its filter keeps as a plain list.
+ */
+export type FlowDrawing =
+  | { readonly tab: "metro"; readonly metro: Metro }
+  | { readonly tab: ListedFlowTab; readonly tasks: readonly TaskState[] };
+
+/** The ids of the items `drawing` shows, in the order `j`/`k` step through them. */
+export function listFlowItems(drawing: FlowDrawing): readonly string[] {
+  return drawing.tab === "metro" ? drawing.metro.items : orderFlowItems(drawing.tab, drawing.tasks);
 }
 
 /** How the Flow view's drawing looks: `live`, or `dimmed` while the link is down. */

@@ -821,3 +821,120 @@ fieldset.views button {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* Metro: the map scales to the drawing area, scrolling when its lines need more height. */
+.metro {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.metro-map {
+  display: block;
+}
+
+.metro-guide {
+  stroke: var(--border);
+  stroke-dasharray: 2 6;
+}
+
+.metro-head {
+  font: 600 11px var(--font-sans);
+  fill: var(--fg-faint);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.metro-chip rect {
+  fill: var(--bg-raised);
+  stroke: var(--border);
+}
+
+.metro-chip text {
+  font: 400 10.5px var(--font-sans);
+  fill: var(--fg-muted);
+}
+
+.metro-line {
+  cursor: pointer;
+}
+
+.metro-track {
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.metro-ahead {
+  stroke-width: 3;
+  stroke-opacity: 0.35;
+  stroke-dasharray: 1 9;
+  stroke-linecap: round;
+}
+
+.metro-node {
+  fill: var(--bg-surface);
+  stroke-width: 3;
+}
+
+.metro-label {
+  font: 600 12px var(--font-sans);
+  fill: var(--fg);
+}
+
+.metro-note {
+  font: 400 10.5px var(--font-sans);
+  fill: var(--fg-muted);
+}
+
+.metro-note.branch {
+  fill: var(--warn);
+}
+
+.metro-line.chosen .metro-track {
+  stroke-width: 10;
+}
+
+.metro-line.chosen .metro-label {
+  fill: var(--accent);
+}
+
+.metro-reached.passed circle {
+  fill: var(--ok);
+}
+
+.metro-reached.passed path {
+  stroke: #fff;
+  stroke-width: 2;
+  fill: none;
+}
+
+.metro-reached.here circle {
+  fill: var(--running);
+}
+
+.metro-reached.here .ring {
+  fill: none;
+  stroke: var(--running);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.metro-reached.failed circle {
+  fill: var(--error);
+}
+
+.metro-reached.failed text {
+  font: 800 12px var(--font-sans);
+  fill: #fff;
+}
+
+.metro-reached.held {
+  fill: var(--bg-surface);
+  stroke-width: 3;
+}
+
+.metro-branch {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 5;
+}

@@ -71,8 +71,8 @@ import {
   type FlowFilter,
   type FlowTab,
   filterFlowTasks,
-  orderFlowItems,
 } from "../view/flow/filters";
+import { buildMetro } from "../view/flow/metro";
 import {
   askEarlier,
   NO_PAGING,
@@ -208,7 +208,7 @@ import {
   toggleHidden,
   writeField,
 } from "./explorer";
-import { type Flow, NO_FLOW, stepFlowItem } from "./flow";
+import { type Flow, type FlowDrawing, listFlowItems, NO_FLOW, stepFlowItem } from "./flow";
 import {
   closeHaltModal,
   findHaltModal,
@@ -2667,9 +2667,21 @@ export function listFlowTasks(source: FlowSource): readonly TaskState[] {
   return filterFlowTasks(source.tasks, source.flow.filter, findFlowContext(source));
 }
 
+/**
+ * What Flow's drawing area draws of `source` on the shown tab: Metro's map of the session's
+ * tasks, or the tasks the filter keeps, listed.
+ */
+export function drawFlow(source: FlowSource): FlowDrawing {
+  const { tab, filter } = source.flow;
+  if (tab === "metro") {
+    return { tab, metro: buildMetro(source.tasks, filter, findFlowContext(source)) };
+  }
+  return { tab, tasks: listFlowTasks(source) };
+}
+
 /** `state` with Flow's selection stepped `by` items through the shown tab's order. */
 function moveFlowSelection(state: AppState, by: 1 | -1): AppState {
-  const order = orderFlowItems(state.flow.tab, listFlowTasks(readFlowSource(state)));
+  const order = listFlowItems(drawFlow(readFlowSource(state)));
   const id = stepFlowItem(order, findFlowSelection(state), by);
   return id === null ? state : selectFlowTask(state, id);
 }

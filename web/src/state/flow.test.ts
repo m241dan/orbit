@@ -1,6 +1,6 @@
 /** The centre's view and the Flow view's own state: switching it and stepping its selection. */
 
-import { findFlowLook, NO_FLOW, stepFlowItem, switchCentreView } from "./flow";
+import { findFlowLook, listFlowItems, NO_FLOW, stepFlowItem, switchCentreView } from "./flow";
 
 test("alt+v switches the conversation to Flow, and back", () => {
   expect(switchCentreView("conversation")).toBe("flow");
@@ -31,3 +31,16 @@ test("the drawing dims while the link is down, and is live connected or before a
   expect(findFlowLook({ kind: "connected", url: "wss://cp/" })).toBe("live");
   expect(findFlowLook(null)).toBe("live");
 });
+
+test("Metro's items are its map's, and a listing tab's the tasks it lists, in order", () => {
+  const metro = { columns: 7, rows: 0, lines: [], items: ["8", "14"], chips: CHIPS };
+  const tasks = [
+    { id: "3", task: { prompt: "Three" } },
+    { id: "1", task: { prompt: "One" } },
+  ];
+
+  expect(listFlowItems({ tab: "metro", metro })).toEqual(["8", "14"]);
+  expect(listFlowItems({ tab: "trace", tasks })).toEqual(["3", "1"]);
+});
+
+const CHIPS = { checks: "checks free", reviews: "0 reviews running" };

@@ -52,6 +52,7 @@ import {
   type AppState,
   canOpenReports,
   type DetailPane,
+  drawFlow,
   findBanners,
   findCorner,
   findFlowSelection,
@@ -72,7 +73,6 @@ import {
   isViewedReadOnly,
   isWorkspaceReadOnly,
   isWorkspaceShown,
-  listFlowTasks,
   listTabs,
   listUnbatched,
   listWorkspaceAgents,
@@ -1203,15 +1203,15 @@ function Window({
 
 /**
  * The Flow view of the session viewed in `state`, in the conversation's place, working through
- * `flow`: the tasks its filter keeps worked out again only when they or what the filter reads
+ * `flow`: its drawing of the tasks its filter keeps worked out again only when they or what the filter reads
  * change, not on each transcript event or agent's call, its drawing dimmed while the link is down.
  */
 function FlowBox({ state, flow }: { readonly state: AppState; readonly flow: FlowControl }) {
   const { flow: shown, waitingToMerge, mergeHolds, held } = state;
   const { tasks: listed } = state.conversation;
   const agents = useSteady(state.agentsPane.rows, isSameFlowAgents);
-  const tasks = useMemo(
-    () => listFlowTasks({ tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, agents }),
+  const drawing = useMemo(
+    () => drawFlow({ tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, agents }),
     [listed, shown, waitingToMerge, mergeHolds, held, agents],
   );
   const actions = useMemo<FlowActions>(
@@ -1227,7 +1227,7 @@ function FlowBox({ state, flow }: { readonly state: AppState; readonly flow: Flo
     <FlowView
       tab={shown.tab}
       filter={shown.filter}
-      tasks={tasks}
+      drawing={drawing}
       empty={listed.length === 0}
       chosen={findFlowSelection(state)}
       selected={state.selected === "flow"}

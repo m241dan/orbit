@@ -64,3 +64,23 @@ test("j and k select a task in Flow, highlighting its row; enter shows the hidde
   await page.keyboard.press("Alt+v");
   await expect(page.locator('.timeline [aria-current="true"]')).toContainText("8");
 });
+
+test("Flow opens on Metro, drawing a line per task, and j selects the first line", {
+  tag: ["@key:alt+v", "@key:j"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: [...TASKS] });
+  const flow = page.getByRole("region", { name: "Flow" });
+  const line = (id: string) => flow.locator(`.metro-line[data-task="${id}"]`);
+
+  await page.keyboard.press("Alt+v");
+  await expect(page.getByRole("tab", { name: "Metro" })).toHaveAttribute("aria-selected", "true");
+  await expect(flow.getByRole("img", { name: "Metro" })).toBeVisible();
+  await expect(line("8").locator(".metro-label")).toHaveText("#8 Fix the parser");
+
+  await page.keyboard.press("j");
+  await expect(line("7")).toHaveAttribute("aria-current", "true");
+  await expect(
+    page.getByRole("region", { name: /^Task list/ }).locator('li[data-task="7"]'),
+  ).toHaveAttribute("aria-current", "true");
+});
