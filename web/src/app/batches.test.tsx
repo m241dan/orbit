@@ -730,6 +730,45 @@ test("the batch page hides the sidebar, and esc back to the picker and closing i
   expect(findSidebar()).not.toBeNull();
 });
 
+/** The detail pane, if it's open. */
+function findInspector(): HTMLElement | null {
+  return screen.queryByRole("region", { name: /^Detail/ });
+}
+
+test("the batch page hides the open inspector and closing it shows the inspector again", () => {
+  const socket = serveViewingMine();
+  seq += 1;
+  act(() =>
+    socket().receive({
+      seq,
+      session: "m1",
+      workspace: "w0",
+      payload: {
+        type: "tool_call_started",
+        agent_id: "agent-3",
+        turn_id: "u1",
+        call_id: "k1",
+        name: "Read",
+        arguments: { file_path: "a.py" },
+      },
+    }),
+  );
+  press({ key: "Enter" });
+  press({ key: "Enter" });
+  expect(findInspector()).not.toBeNull();
+
+  openBatchFromSession();
+  expect(findBatchView()).toBeTruthy();
+  expect(findInspector()).toBeNull();
+  expect(document.querySelector(".app")?.getAttribute("data-panel")).toBe("closed");
+
+  press({ key: "Escape" });
+  press({ key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Workspaces" })).toBeNull();
+  expect(findInspector()).not.toBeNull();
+  expect(document.querySelector(".app")?.getAttribute("data-panel")).toBe("open");
+});
+
 test("a sidebar ctrl+b hid before the batch page opened stays hidden once it closes", () => {
   serveViewingMine();
   press({ key: "b", ctrlKey: true, code: "KeyB" });

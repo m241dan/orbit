@@ -420,6 +420,36 @@ test("the reports page hides the sidebar, taking its width, and closing it shows
   expect(findSidebar()).not.toBeNull();
 });
 
+/** The detail pane, if it's open. */
+function findInspector(): HTMLElement | null {
+  return screen.queryByRole("region", { name: /^Detail/ });
+}
+
+test("the reports page hides the open inspector and closing it shows the inspector again", () => {
+  const socket = viewing();
+  receive(socket, {
+    type: "tool_call_started",
+    agent_id: "agent-3",
+    turn_id: "u1",
+    call_id: "k1",
+    name: "Read",
+    arguments: { file_path: "a.py" },
+  });
+  press("Enter");
+  press("Enter");
+  expect(findInspector()).not.toBeNull();
+
+  press("k", true);
+  receive(socket, { type: "reports_listed", reports: [TIMINGS] });
+  expect(findInspector()).toBeNull();
+  expect(document.querySelector(".app")?.getAttribute("data-panel")).toBe("closed");
+
+  press("Escape");
+  expect(findList()).toBeNull();
+  expect(findInspector()).not.toBeNull();
+  expect(document.querySelector(".app")?.getAttribute("data-panel")).toBe("open");
+});
+
 test("a sidebar ctrl+b hid before the reports opened stays hidden once they close", () => {
   viewing();
   fireEvent.keyDown(document.body, { key: "b", ctrlKey: true, code: "KeyB" });
