@@ -115,8 +115,8 @@ Coding (running ones), Verifying, Held (those waiting to merge, counted there an
 Landed) and Landed (completed ones), in that order with a chevron between each and the next. A
 task that gave up, failed, stopped or went unverified stands at no stage, and review tasks, on
 Reviews, never count. Each stage shows its count over its label and reads `1 Coding`; Coding,
-Verifying and Held, the stages that hold a task now, show their count in the running colour
-while it isn't zero (`.pipe-stage.active`). Reviews and Checks show no pipeline row.
+Verifying and Held, the stages of kind `current`, take the tone `active` while their count isn't
+zero and show it in the running colour (`.pipe-stage.active`); every other stage is `idle`. Reviews and Checks show no pipeline row.
 
 ## Rows
 

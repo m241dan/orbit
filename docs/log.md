@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web app's pipeline row names a stage's accent with literal unions instead of bools: `web/src/view/taskTabs.ts`'s stage table gives each stage a `kind` of `current` or `settled`, and `StageCount` carries a `tone` of `active` or `idle`, from which `PipelinePanel` picks the `active` class; the same stages light up as before ([Task list](web/task-list.md#the-pipeline-row)).
+
 - The web app's reports page is named as a page, its file renamed `web/src/ui/ReportsPage.tsx` beside `BatchView.tsx`, and `ReportsList` and `ReportView` are documented as the page's list and report panes; behaviour is unchanged ([Reports](web/reports.md)).
 
 - The web app's components keep no words of their own: the accessible names, button labels and text left in `web/src/ui` (`Pipeline`, `Steps`, `Panel`, `Tabs`, `Working`, `Workspaces`, `Notifications`, `Triggers`, the task editor's and agents pane's buttons, a task row's menu and `Actions for task …`, `blocking`, the brand and the disconnected page) move into the screen's module in `web/src/view`, and a contract test in `tests/test_contracts.py` fails on a literal in an `aria-label`, `title` or `placeholder`, or JSX text, in a ui component; every text reads as before ([Web frontend](development/web-frontend.md#where-the-code-types-live)).

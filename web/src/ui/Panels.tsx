@@ -79,15 +79,15 @@ export function VerificationPanel({
 
 /**
  * The pipeline row atop the Work tab, named `Pipeline`: each of the `stages` in order, its count
- * over its label, so it reads `1 Coding`, accented while it holds a task now, with a chevron drawn
+ * over its label, so it reads `1 Coding`, accented while its tone is `active`, with a chevron drawn
  * between each and the next.
  */
 export function PipelinePanel({ stages }: { readonly stages: readonly StageCount[] }) {
   return (
     <section className="card" aria-label={PIPELINE_LABEL}>
       <ul className="pipeline">
-        {stages.map(({ label, count, now }) => (
-          <li key={label} className={`pipe-stage${now ? " active" : ""}`}>
+        {stages.map(({ label, count, tone }) => (
+          <li key={label} className={`pipe-stage${tone === "active" ? " active" : ""}`}>
             <span className="n">{count}</span> <span className="l">{label}</span>
           </li>
         ))}

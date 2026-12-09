@@ -133,12 +133,39 @@ function buildTask(id: string, status: TaskStatus): TaskState {
   return { id, task: { prompt: `Task ${id}` }, status };
 }
 
-/** Each stage of the pipeline of `tasks`, `waiting` to merge, as `1 Coding`, `*` if it's now. */
+/** Each stage of the pipeline of `tasks`, `waiting` to merge, as `1 Coding`, `*` if active. */
 function listStages(tasks: readonly TaskState[], waiting: readonly string[] = []): string[] {
   return countPipeline(tasks, waiting).map(
-    ({ label, count, now }) => `${count} ${label}${now ? " *" : ""}`,
+    ({ label, count, tone }) => `${count} ${label}${tone === "active" ? " *" : ""}`,
   );
 }
+
+/** The tone of each stage of the pipeline of `tasks`, `waiting` to merge, by its label. */
+function listTones(
+  tasks: readonly TaskState[],
+  waiting: readonly string[] = [],
+): Record<string, string> {
+  return Object.fromEntries(countPipeline(tasks, waiting).map(({ label, tone }) => [label, tone]));
+}
+
+test("Coding, Verifying and Held are active with a task in them, and every other stage idle", () => {
+  const tasks = ["draft", "pending", "running", "verifying", "completed", "completed"].map(
+    (status, index) => buildTask(String(index), status as TaskStatus),
+  );
+
+  expect(listTones(tasks, ["5"])).toEqual({
+    Draft: "idle",
+    Queued: "idle",
+    Coding: "active",
+    Verifying: "active",
+    Held: "active",
+    Landed: "idle",
+  });
+});
+
+test("every stage is idle with no task in it", () => {
+  expect(Object.values(listTones([]))).toEqual(Array(6).fill("idle"));
+});
 
 test.each<[string, TaskState[], string[], string[]]>([
   [

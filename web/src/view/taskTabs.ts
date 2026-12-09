@@ -141,23 +141,35 @@ function filterTabRows(rows: readonly ListedRow[], tab: TaskTab): ListedRow[] {
 export type PipelineStage = "Draft" | "Queued" | "Coding" | "Verifying" | "Held" | "Landed";
 
 /**
- * A stage of the pipeline row: its `label`, how many tasks stand there, its `count`, and whether
- * it holds a task now, accented, which only Coding, Verifying and Held do.
+ * How a stage of the pipeline row is drawn: `active`, accented, while a task is in a current
+ * stage, else `idle`.
+ */
+export type StageTone = "active" | "idle";
+
+/**
+ * A stage of the pipeline row: its `label`, how many tasks stand there, its `count`, and its
+ * `tone`, `active` only for Coding, Verifying and Held while they hold a task.
  */
 export interface StageCount {
   readonly label: PipelineStage;
   readonly count: number;
-  readonly now: boolean;
+  readonly tone: StageTone;
 }
 
-/** The pipeline's stages in order, each with whether a task in it is there now. */
-const PIPELINE_STAGES: readonly { readonly label: PipelineStage; readonly current: boolean }[] = [
-  { label: "Draft", current: false },
-  { label: "Queued", current: false },
-  { label: "Coding", current: true },
-  { label: "Verifying", current: true },
-  { label: "Held", current: true },
-  { label: "Landed", current: false },
+/**
+ * The pipeline's stages in order, each of a `kind`: `current` where a task is being worked on or
+ * held now, else `settled`.
+ */
+const PIPELINE_STAGES: readonly {
+  readonly label: PipelineStage;
+  readonly kind: "current" | "settled";
+}[] = [
+  { label: "Draft", kind: "settled" },
+  { label: "Queued", kind: "settled" },
+  { label: "Coding", kind: "current" },
+  { label: "Verifying", kind: "current" },
+  { label: "Held", kind: "current" },
+  { label: "Landed", kind: "settled" },
 ];
 
 /** The stage each status stands at, if any; Held comes from waiting to merge instead. */
@@ -181,8 +193,8 @@ export function countPipeline(
   const stages = tasks.map((task) =>
     waitingToMerge.includes(task.id) ? "Held" : STATUS_STAGES[findStatus(task)],
   );
-  return PIPELINE_STAGES.map(({ label, current }) => {
+  return PIPELINE_STAGES.map(({ label, kind }) => {
     const count = stages.filter((stage) => stage === label).length;
-    return { label, count, now: current && count > 0 };
+    return { label, count, tone: kind === "current" && count > 0 ? "active" : "idle" };
   });
 }
