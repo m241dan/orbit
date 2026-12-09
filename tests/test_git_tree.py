@@ -16,7 +16,9 @@ import pytest
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.commits import Commit, commit_message, has_commit_of
+from orbit.agent.external import clone_loss as clone_loss_module
 from orbit.agent.external import git_tree, whole_files
+from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.git import GitResult, GitUnavailable
 from orbit.agent.external.git import git as run_git
 from orbit.agent.external.git_tree import GitCoderTree
@@ -1412,6 +1414,30 @@ async def test_a_drop_waits_for_an_add_held_on_the_same_repository(
         await asyncio.gather(taking, dropping)
     assert not Path(dropped).exists()
     assert dropped not in git(repo, "worktree", "list", "--porcelain")
+
+
+async def test_a_clone_loss_worktree_list_waits_for_an_add_held_on_the_same_repository(
+    monkeypatch: pytest.MonkeyPatch, repo: Path
+) -> None:
+    listed: list[tuple[str, ...]] = []
+
+    async def recording_git(cwd: Path | str, *args: str) -> GitResult:
+        if args[:2] == ("worktree", "list"):
+            listed.append(args)
+        return await run_git(cwd, *args)
+
+    monkeypatch.setattr(clone_loss_module, "git", recording_git)
+    held = held_add(monkeypatch)
+    taking = asyncio.ensure_future(GitCoderTree(str(repo)).snapshot("HEAD"))
+    await eventually(held.holding.is_set)
+    checking = asyncio.ensure_future(clone_loss(repo))
+    await quiet_within(0.5)
+    assert listed == [] and not checking.done()
+
+    held.release()
+    async with asyncio.timeout(10):
+        await asyncio.gather(taking, checking)
+    assert len(listed) == 1
 
 
 async def test_trees_of_different_repositories_dont_wait_on_each_other(

@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- A test in `tests/test_git_tree.py` holds a snapshot's `git worktree add` and checks the purge's `worktree list` in `clone_loss.py` waits for it on the same repository's [worktree](tasks/worktree.md) lock, so dropping that lock or keying it on anything but the shared git directory fails the suite.
+
 - The [task list](web/task-list.md) is held on a scroll event of the right panel's body itself (`useHeldByScroll` in `web/src/ui/TaskList.tsx`), not on any wheel or press under it, so wheeling inside a long Verification or Agents card's own body no longer holds it, and touch or keyboard scrolls of the panel body do; `useKeptInView` notes in a ref the two hooks share where each follow scroll left the panel body, so the follow's own scrolls hold nothing (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - Orbit runs every `git worktree` command that lists or changes a repository's [worktrees](tasks/worktree.md) one at a time, under one lock per shared git directory (`find_worktree_lock` in `src/orbit/agent/external/worktree_locks.py`): removes, prunes and the purge's `worktree list` in `clone_loss.py` as well as adds, so dropping one review's snapshot while another is being added no longer fails on `failed to read .git/worktrees/…/commondir` and leaves the snapshot behind. Tests hold an add mid-flight and check a second snapshot or a drop on the same repository waits, and one on another repository doesn't.
