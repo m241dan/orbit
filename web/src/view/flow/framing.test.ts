@@ -101,30 +101,38 @@ function computeDot(first: Point3, second: Point3): number {
   return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
 }
 
-/**
- * Where each corner of `bounds` lands on the view `framing` gives, from -1 to 1 across and up,
- * under `view`, as a camera looking at the target with the scene's up would see it.
- */
-function mapCorners(bounds: Bounds3, framing: Framing, view: FrameView): readonly Point3[] {
+/** The camera's axes as `framing` places it: towards it from the target, `back`, its `right` and its `up`. */
+function findCameraAxes(framing: Framing) {
   const forward = normalise(computeDifference(framing.target, framing.position));
   const right = normalise(computeCross(forward, [0, 1, 0]));
-  const up = computeCross(right, forward);
+  return { back: computeDifference([0, 0, 0], forward), right, up: computeCross(right, forward) };
+}
+
+/**
+ * Where each of `points` lands on the view `framing` gives, from -1 to 1 across and up, under
+ * `view`, as a camera looking at the target with the scene's up would see it.
+ */
+function mapPoints(
+  points: readonly Point3[],
+  framing: Framing,
+  view: FrameView,
+): readonly Point3[] {
+  const { back, right, up } = findCameraAxes(framing);
   const spread = Math.tan((view.fov * Math.PI) / 360);
-  const { min, max } = bounds;
-  return [0, 1, 2, 3, 4, 5, 6, 7].map((at) => {
-    const corner: Point3 = [
-      at & 1 ? max[0] : min[0],
-      at & 2 ? max[1] : min[1],
-      at & 4 ? max[2] : min[2],
-    ];
-    const offset = computeDifference(corner, framing.position);
-    const depth = computeDot(offset, forward);
+  return points.map((point) => {
+    const offset = computeDifference(point, framing.position);
+    const depth = -computeDot(offset, back);
     return [
       computeDot(offset, right) / (depth * spread * view.aspect),
       computeDot(offset, up) / (depth * spread),
       depth,
     ];
   });
+}
+
+/** Where each corner of `bounds` lands on the view `framing` gives, as `mapPoints` says. */
+function mapCorners(bounds: Bounds3, framing: Framing, view: FrameView): readonly Point3[] {
+  return mapPoints(listCorners(bounds), framing, view);
 }
 
 /** The furthest any corner of `bounds` lands from the view's middle, across, `x`, and up, `y`. */
@@ -329,6 +337,69 @@ test("a city of thousands of points fits as just its binding points do", () => {
 
   expect(binding.length).toBeLessThan(city.length / 20);
   checkSameFraming(fitScene(binding, view), fitScene(city, view));
+});
+
+test("a city's binding points reach as far as the whole city along every slant of the camera's axes", () => {
+  const city = makeCity();
+  const view = makeView(16 / 9);
+  const { back, right, up } = findCameraAxes(fitScene(city, view));
+  const binding = listBindingPoints(city, view.angle);
+  const reach = (points: readonly Point3[], side: Point3, slant: number) => {
+    const measures = points.map(
+      (point) => computeDot(point, side) + slant * computeDot(point, back),
+    );
+    return [Math.max(...measures), Math.min(...measures)];
+  };
+
+  for (const side of [right, up]) {
+    for (const slant of [-2, -1, -0.5, -0.25, 0, 0.25, 0.5, 1, 2]) {
+      expect(reach(binding, side, slant)).toEqual(reach(city, side, slant));
+    }
+  }
+});
+
+/**
+ * A wide low slab with a tall post at its left end, and points inside their hull, between each two
+ * of their corners pulled a little towards the middle: the inner points bind no fit, and the ones
+ * between the post's top and the slab's far end fill the corner the hull cuts across.
+ */
+function makeSlabAndPost(): readonly Point3[] {
+  const corners = [
+    ...listCorners({ min: [-6, 0, -1], max: [6, 1, 1] }),
+    ...listCorners({ min: [-6, 0, -1], max: [-4.5, 6, 1] }),
+  ];
+  const inner = corners.flatMap((first, at) =>
+    corners
+      .slice(at + 1)
+      .flatMap((second) =>
+        [0.2, 0.4, 0.6, 0.8].map((share) =>
+          findBetween(findBetween(first, second, share), [0, 1, 0], 0.01),
+        ),
+      ),
+  );
+  return [...corners, ...inner];
+}
+
+/** The point `share` of the way from `from` to `to`. */
+function findBetween(from: Point3, to: Point3, share: number): Point3 {
+  return [
+    from[0] + (to[0] - from[0]) * share,
+    from[1] + (to[1] - from[1]) * share,
+    from[2] + (to[2] - from[2]) * share,
+  ];
+}
+
+test("a card covering part of the band keeps every point of the outline out from under it, not just its hull's", () => {
+  const card: CardArea = { corner: "top-right", width: 0.3, height: 0.4 };
+  const view = makeView(1.5, [card]);
+  const outline = makeSlabAndPost();
+  const covered = mapPoints(outline, fitScene(outline, view), view).filter(
+    (point) =>
+      point[0] >= 1 - 2 * (card.width + FRAME_MARGIN) &&
+      point[1] >= 1 - 2 * (card.height + FRAME_MARGIN),
+  );
+
+  expect(covered).toEqual([]);
 });
 
 test("a card forcing a partial reserve frames the scene where the band's least clear share does", () => {
