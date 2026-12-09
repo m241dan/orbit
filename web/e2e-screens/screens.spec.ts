@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ControlPlane } from "../e2e/support/controlPlane";
 import { callsOf, viewServed } from "../e2e/support/journey";
+import { FLOW_3D_KEY } from "../src/state/flow";
 import { THEME_KEY, type Theme } from "../src/view/theme";
 import { FLOW_SCENE, MOMENT, NIGHTLY_FINISHED, SCENE, WORK_SCENE } from "./support/scene";
 
@@ -116,6 +117,21 @@ async function openFlow(page: Page, theme: Theme, tab: string, key: string): Pro
   await page.keyboard.press(key);
   await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
   return flow;
+}
+
+/**
+ * Flow's 3D scene of the tab `tab`, opened as `openFlow` opens it in the dark theme, with 3D the
+ * stored choice and reduced motion asked for, so the camera holds still; checked to have rendered
+ * its first frame.
+ */
+async function openFlow3d(page: Page, tab: string, key: string): Promise<Locator> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript((storageKey) => localStorage.setItem(storageKey, "3d"), FLOW_3D_KEY);
+  const flow = await openFlow(page, "dark", tab, key);
+  const scene = flow.getByRole("figure", { name: `${tab} in 3D` });
+  await expect(scene.locator("canvas")).toBeVisible();
+  await expect(scene).toHaveAttribute("data-drawn", "true");
+  return scene;
 }
 
 /** Save the page as the capture `name`, once `shown` is visible. */
@@ -250,4 +266,26 @@ test("14 Flow's Trace tab, in the light theme", async ({ page }) => {
   await expect(flow.locator('.trace-label[data-task="7"]').first()).toBeVisible();
   await expect(flow.locator('.trace-label[data-task="6"]').first()).toBeVisible();
   await capture(page, "14-flow-trace-light", flow.getByRole("img", { name: "Trace" }));
+});
+
+test("18 Flow's Orbital in 3D, its orrery, in the dark theme", async ({ page }) => {
+  const scene = await openFlow3d(page, "Orbital", "1");
+
+  await expect(scene.locator(".l3.core")).toHaveText(/^Plan/);
+  await expect(scene.locator('[data-task="7"]')).toHaveText(/^#7/);
+  await capture(page, "18-3d-1-orrery", scene);
+});
+
+test("19 Flow's Metro in 3D, its tunnel, in the dark theme", async ({ page }) => {
+  const scene = await openFlow3d(page, "Metro", "2");
+
+  await expect(scene.locator('[data-task="7"]').first()).toHaveText(/^#7/);
+  await capture(page, "19-3d-2-tunnel", scene);
+});
+
+test("21 Flow's Trace in 3D, its skyline, in the dark theme", async ({ page }) => {
+  const scene = await openFlow3d(page, "Trace", "3");
+
+  await expect(scene.locator('[data-task="7"]').first()).toHaveText(/^#7/);
+  await capture(page, "21-3d-4-skyline", scene);
 });

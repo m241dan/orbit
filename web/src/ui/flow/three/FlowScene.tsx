@@ -16,7 +16,8 @@ import {
  * the `theme` shown, drawn again in the new theme's as it changes; Three.js loaded
  * through `wiring` as it first shows, moving unless the user asks for reduced motion; an item
  * double-clicked told to `onPick`, and WebGL lost, or the 3D code failing to load, to `onLost`;
- * everything it made freed as it goes.
+ * marked `data-drawn` once the stage has rendered its first frame; everything it made freed as
+ * it goes.
  */
 export const FlowScene = memo(function FlowScene({
   scene,
@@ -41,17 +42,37 @@ export const FlowScene = memo(function FlowScene({
   const size = useAreaSize(host);
   const motion = useMotion(wiring);
   const stage = useStage(host, wiring, { onPick, onLost }, motion);
-  useEffect(() => stage?.show(scene), [stage, scene]);
+  const drawn = useShown(stage, scene);
   useEffect(() => stage?.focus(chosen), [stage, chosen]);
   useEffect(() => stage?.resize(size), [stage, size]);
   useEffect(() => stage?.setMotion(motion), [stage, motion]);
   useRecolour(stage, theme);
   return (
-    <figure className="flow-scene" ref={host} aria-label={label}>
+    <figure
+      className="flow-scene"
+      ref={host}
+      aria-label={label}
+      data-drawn={drawn === "drawn" ? "true" : undefined}
+    >
       {children}
     </figure>
   );
 });
+
+/** Whether a stage has rendered a frame: `drawn` once it has, `waiting` before. */
+type Drawn = "waiting" | "drawn";
+
+/** Have `stage`, once open, show `scene` as it changes; whether it has rendered a frame yet. */
+function useShown(stage: Stage | null, scene: Scene3d): Drawn {
+  const [drawn, setDrawn] = useState<Drawn>("waiting");
+  useEffect(() => {
+    if (stage !== null) {
+      stage.show(scene);
+      setDrawn("drawn");
+    }
+  }, [stage, scene]);
+  return drawn;
+}
 
 /**
  * Have `stage` draw what it shows again as `theme` changes from the theme it was drawn in; a

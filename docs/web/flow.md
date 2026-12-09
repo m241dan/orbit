@@ -111,6 +111,8 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
   and again when the theme changes: the app passes the theme it shows down to `FlowScene` as a
   prop, and a change has the stage `recolour`, drawing what it shows again with the colours read
   now, the camera kept where it is.
+- Once the stage has rendered its first frame the `figure` carries `data-drawn="true"`, which the
+  screen captures wait for.
 - While the link is down it's dimmed with the rest of the drawing.
 - It disposes its objects, labels and renderer when it goes, and a scene's when the next one
   shows, each shared material, geometry and texture once.

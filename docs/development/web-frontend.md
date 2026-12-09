@@ -421,7 +421,8 @@ saves it to `design/web-redesign/screenshots/actual/` under its target's name:
 `01-session-light.png`, `02-session-dark.png`, `03-inspector-dark.png`,
 `04-task-editor-light.png`, `05-shortcuts-dark.png`, `06-batch-light.png`,
 `07-alt-a-work-list-light.png`, `08-alt-a-reviews-tab-dark.png`, `11-flow-orbital-dark.png`,
-`12-flow-metro-light.png` and `14-flow-trace-light.png`; the batch's capture shows the
+`12-flow-metro-light.png`, `14-flow-trace-light.png`, `18-3d-1-orrery.png`,
+`19-3d-2-tunnel.png` and `21-3d-4-skyline.png`; the batch's capture shows the
 toast of the batch `nightly-docs` finishing 12 of 12. The last two serve the same moment with the
 tasks of `alt-a-work.html` and `alt-a-reviews.html` (`WORK_SCENE`), queued as tasks: #5–#9 and
 #11, with #5, #6 and #7 landed as `a77d2b1`, `3c19f0e` and `8e41c2a`, and fixes #14 (running, and
@@ -435,7 +436,11 @@ bugs and tests running and the other three pending; #5's six all clean with no m
 Orbital, `2` Metro, `3` Trace), serve those tasks again (`FLOW_SCENE`) with #4 landed as
 `19be4c0`, each task that ran given its start, checks and end between 10:20 and the moment, 10:53,
 and its tokens; agent-3 on #8 and agent-5 on #14; #8 and #14 waiting to merge while `stress` holds
-merges; and no held call, whose modal would cover Flow. The pieces the Flow mockups show that the
+merges; and no held call, whose modal would cover Flow. The three 3D captures serve the same
+scene in the dark theme with `orbit.flow3d` stored as `3d` and `prefers-reduced-motion: reduce`
+emulated, so the camera holds still and the frames repeat, open Orbital, Metro and Trace by their
+keys, and wait for the 3D host's `data-drawn`, which it sets once the stage has rendered its first
+frame; Chromium's headless WebGL draws them with no launch flag. The pieces the Flow mockups show that the
 client defers (Hidden scenarios, Prove and its provers, #16, the rail, ETA chips) are absent.
 A capture fails only when its scene can't be reached or its data
 drifts from the mockup's, never on looks: the session's failed Bash line must read `exit 1` in the
@@ -444,7 +449,8 @@ number the first removed and the first added line 23; the batch's count cards mu
 Work tab must show the pipeline row, #7's lens strip with `3 findings` and `→ fixes #14, #15`, and
 no review row, and the Reviews tab the group `Review of #7` with F1 reading `filed as #14`; Orbital the `Plan` core and a
 spoke labelled `#7`, Metro #7's line reaching Done and the fix branches of #14 and #15, and Trace
-the sentence saying why merges are held and rows for #7 and #6.
+the sentence saying why merges are held and rows for #7 and #6. Each 3D scene must show its
+canvas, drawn, and a label: the orrery its `Plan` core and `#7`, the tunnel and the skyline `#7`.
 Pieces the client doesn't draw yet are simply
 absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 

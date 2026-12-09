@@ -91,6 +91,18 @@ test("drawn, it loads Three.js, puts a canvas in the drawing area and renders th
   expect(imports.count).toBe(1);
 });
 
+test("it marks the drawing area drawn only once the stage has rendered the scene", async () => {
+  const { wiring, renderers } = makeWiring();
+
+  draw(wiring);
+  const figure = screen.getByRole("figure", { name: "Metro in 3D" });
+  expect(figure.hasAttribute("data-drawn")).toBe(false);
+  await settle(wiring);
+
+  expect(figure.getAttribute("data-drawn")).toBe("true");
+  expect(renderers[0]?.renders).toBeGreaterThan(0);
+});
+
 test("drawn again after going, it doesn't import Three.js again", async () => {
   const { wiring, renderers, imports } = makeWiring();
 
