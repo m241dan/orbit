@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group's rows folded under a disclosure unless it runs or holds the highlight, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group's rows folded under a disclosure unless it runs or the highlight enters it, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
@@ -100,10 +100,13 @@ line of its lens in words and its outcome, `security · filed as #14`. The outco
 later as itself. The findings are no list items, so the group's rows stay its only ones. Then
 come its rows, drawn as on Work, under a disclosure button counting them, `6 review tasks`
 (`1 review task` for one; `wordGroupDisclosure`), so a group leads with its strip and findings, as
-`alt-a-reviews.html` shows it (decision 64). Whether the rows show is `findGroupDisclosure`: open
-while the row highlighted on the active list is one of them, else as a click on the disclosure
-last left it, else open while the group runs and closed otherwise. A click on the disclosure
-toggles it, its chevron pointing down while open (`aria-expanded`). A group's rows keep the
+`alt-a-reviews.html` shows it (decision 64). Whether the rows show is `findGroupDisclosure`: as the
+group's opening was last set, else open while the group runs and closed otherwise. The highlight
+moving onto one of the group's rows opens it (`followGroupMark`), so `j`/`k` open the group they
+enter, and a click on the disclosure toggles it (`toggleGroupDisclosure`), its chevron pointing
+down while open (`aria-expanded`). The click wins over the highlight: it closes a group holding
+the highlighted row, whose row stays highlighted though hidden, and the next `j` or `k` opens the
+group again whichever row it lands on in it, so the keys still reach every row. A group's rows keep the
 list's order, and the groups go newest first, by where their newest task stands in the list. A
 fix indents under the task it fixes only when that task is in its group.
 

@@ -154,19 +154,40 @@ export function listReviewGroups(
 export type GroupDisclosure = "open" | "closed";
 
 /**
- * Whether `group`'s rows show: open while the row `highlighted` is one of them, so `j`/`k` open the
- * group they enter; else as the user `chosen`, by its disclosure, if they did; else open while it
- * runs.
+ * How a group's disclosure was last set: as the user `chosen`, by a click on it or by the
+ * highlight entering the group, if either did, and the row `marked` as highlighted when it was.
  */
-export function findGroupDisclosure(
+export interface GroupOpening {
+  readonly chosen: GroupDisclosure | undefined;
+  readonly marked: string | null;
+}
+
+/**
+ * The opening of `group` once the highlight is on the row `marked`, from `opening`: open when the
+ * highlight moved onto one of its rows, so `j`/`k` open the group they enter and reach each row of
+ * one closed with the highlight in it; else as it was.
+ */
+export function followGroupMark(
   group: ReviewGroup,
-  highlighted: string | null,
-  chosen: GroupDisclosure | undefined,
-): GroupDisclosure {
-  if (group.rows.some((row) => row.id === highlighted)) {
-    return "open";
+  opening: GroupOpening,
+  marked: string | null,
+): GroupOpening {
+  if (marked === opening.marked) {
+    return opening;
   }
-  return chosen ?? (group.state === "running" ? "open" : "closed");
+  const entered = group.rows.some((row) => row.id === marked);
+  return { chosen: entered ? "open" : opening.chosen, marked };
+}
+
+/** The opening of `group` once a click on its disclosure toggles it, from `opening`. */
+export function toggleGroupDisclosure(group: ReviewGroup, opening: GroupOpening): GroupOpening {
+  const disclosure = findGroupDisclosure(group, opening);
+  return { ...opening, chosen: disclosure === "open" ? "closed" : "open" };
+}
+
+/** Whether `group`'s rows show: as `opening` last set it, if anything did; else open while it runs. */
+export function findGroupDisclosure(group: ReviewGroup, opening: GroupOpening): GroupDisclosure {
+  return opening.chosen ?? (group.state === "running" ? "open" : "closed");
 }
 
 /** The words of `group`'s disclosure: `6 review tasks`, `1 review task`. */

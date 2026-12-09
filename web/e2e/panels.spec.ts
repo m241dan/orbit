@@ -344,6 +344,43 @@ test("a done Reviews group shows its strip and findings over its folded rows, a 
   await expect(done.getByRole("listitem")).toHaveCount(6);
 });
 
+test("on Reviews, a click closes a done group holding the highlight, and j/k reopen it on entry", {
+  tag: ["@key:j", "@key:k"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: REVIEWED_TASKS });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  await page.getByRole("tablist", { name: "Panel" }).getByRole("tab").nth(1).click();
+  const running = list.getByRole("group", { name: "Review of #6" });
+  const done = list.getByRole("group", { name: "Review of #7" });
+  const disclosure = done.getByRole("button", { name: "6 review tasks" });
+  await running.getByRole("listitem").last().click();
+  await page.keyboard.press("j");
+  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+
+  await disclosure.click();
+
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  await expect(done.getByRole("listitem")).toHaveCount(0);
+
+  await disclosure.click();
+
+  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  await expect(done.getByRole("listitem")).toHaveCount(6);
+
+  await disclosure.click();
+  await expect(done.getByRole("listitem")).toHaveCount(0);
+  await page.keyboard.press("k");
+  await expect(running.getByRole("listitem").last()).toHaveAttribute("aria-current", "true");
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("j");
+
+  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  await expect(done.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("j");
+  await expect(done.getByRole("listitem").nth(1)).toHaveAttribute("aria-current", "true");
+});
+
 test("on Reviews, j from the last row of an open group moves into the next group, opening it", {
   tag: ["@key:j"],
 }, async ({ page }) => {

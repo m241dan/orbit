@@ -884,7 +884,7 @@ test("Reviews groups by the task reviewed, its card showing its head, strip and 
   expect(groups[0]?.querySelector(".review-strip")).toBeNull();
 });
 
-test("j moves across the rows of every Reviews group in the order drawn, opening the group it enters", () => {
+test("j moves across the rows of every Reviews group in the order drawn, opening the group it enters and leaving it open", () => {
   viewing([
     ...REVIEWED,
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
@@ -901,6 +901,6 @@ test("j moves across the rows of every Reviews group in the order drawn, opening
     return highlighted();
   });
 
-  expect(rows().map((each) => each.dataset.task)).toEqual(["r1", "r2", "r3", "m1"]);
+  expect(rows().map((each) => each.dataset.task)).toEqual(["s1", "r1", "r2", "r3", "m1"]);
   expect([first, ...seen]).toEqual(["s1", "r1", "r2", "r3", "m1"]);
 });

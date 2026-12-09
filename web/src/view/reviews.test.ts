@@ -7,11 +7,14 @@ import type { FindingState, TaskState } from "../protocol";
 import {
   findGroupDisclosure,
   findGroupStatus,
+  followGroupMark,
   type GroupDisclosure,
+  type GroupOpening,
   listGroupFindings,
   listReviewGroups,
   type ReviewGroup,
   type ReviewGroupState,
+  toggleGroupDisclosure,
   wordGroupDisclosure,
   wordReviewGroup,
 } from "./reviews";
@@ -425,21 +428,97 @@ test("listGroupFindings gives none for a group whose tasks name no findings", ()
   expect(listGroupFindings(group as ReviewGroup)).toEqual([]);
 });
 
-test.each<[string, TaskStatus, string | null, GroupDisclosure | undefined, GroupDisclosure]>([
-  ["a done group with nothing chosen", "completed", null, undefined, "closed"],
-  ["a running group with nothing chosen", "running", null, undefined, "open"],
-  ["a done group the user opened", "completed", null, "open", "open"],
-  ["a running group the user closed", "running", null, "closed", "closed"],
-  ["a done group holding the highlighted row", "completed", "2", undefined, "open"],
-  ["a closed group the highlight enters", "running", "2", "closed", "open"],
-  ["a done group the highlight is outside of", "completed", "9", undefined, "closed"],
-])("findGroupDisclosure: %s is %s", (_name, status, highlighted, chosen, expected) => {
+/** A group of two fit-review tasks, `1` done and `2` at `status`. */
+function groupOfTwo(status: TaskStatus): ReviewGroup {
   const [group] = groupTasks(
     review("1", "fit-review", "completed"),
     review("2", "fit-review", status),
   ) as [ReviewGroup];
+  return group;
+}
 
-  expect(findGroupDisclosure(group, highlighted, chosen)).toBe(expected);
+test.each<[string, TaskStatus, GroupDisclosure | undefined, GroupDisclosure]>([
+  ["a done group with nothing chosen", "completed", undefined, "closed"],
+  ["a running group with nothing chosen", "running", undefined, "open"],
+  ["a done group the user opened", "completed", "open", "open"],
+  ["a running group the user closed", "running", "closed", "closed"],
+])("findGroupDisclosure: %s is %s", (_name, status, chosen, expected) => {
+  expect(findGroupDisclosure(groupOfTwo(status), { chosen, marked: null })).toBe(expected);
+});
+
+test.each<[string, GroupOpening, string | null, GroupOpening]>([
+  [
+    "the highlight entering a closed group opens it",
+    { chosen: "closed", marked: "9" },
+    "2",
+    { chosen: "open", marked: "2" },
+  ],
+  [
+    "the highlight entering a group nothing set opens it",
+    { chosen: undefined, marked: null },
+    "1",
+    { chosen: "open", marked: "1" },
+  ],
+  [
+    "the highlight moving within a group closed around it opens it",
+    { chosen: "closed", marked: "1" },
+    "2",
+    { chosen: "open", marked: "2" },
+  ],
+  [
+    "the highlight leaving a group keeps what was chosen",
+    { chosen: "open", marked: "2" },
+    "9",
+    { chosen: "open", marked: "9" },
+  ],
+  [
+    "the highlight moving outside a group keeps nothing chosen",
+    { chosen: undefined, marked: "8" },
+    "9",
+    { chosen: undefined, marked: "9" },
+  ],
+])("followGroupMark: %s", (_name, opening, marked, expected) => {
+  expect(followGroupMark(groupOfTwo("completed"), opening, marked)).toEqual(expected);
+});
+
+test("followGroupMark keeps a group closed around the highlight while the highlight stays", () => {
+  const opening: GroupOpening = { chosen: "closed", marked: "2" };
+
+  expect(followGroupMark(groupOfTwo("completed"), opening, "2")).toBe(opening);
+});
+
+test.each<[string, TaskStatus, GroupOpening, GroupDisclosure]>([
+  [
+    "a click closes a group the highlight opened",
+    "completed",
+    { chosen: "open", marked: "2" },
+    "closed",
+  ],
+  [
+    "a click opens a group closed around the highlight",
+    "completed",
+    { chosen: "closed", marked: "2" },
+    "open",
+  ],
+  [
+    "a click opens a done group the highlight is outside of",
+    "completed",
+    { chosen: undefined, marked: "9" },
+    "open",
+  ],
+  [
+    "a click closes a running group the highlight is outside of",
+    "running",
+    { chosen: undefined, marked: "9" },
+    "closed",
+  ],
+])("toggleGroupDisclosure: %s", (_name, status, opening, expected) => {
+  const group = groupOfTwo(status);
+
+  const toggled = toggleGroupDisclosure(group, opening);
+
+  expect(findGroupDisclosure(group, toggled)).toBe(expected);
+  expect(toggled.marked).toBe(opening.marked);
 });
 
 test.each<[number, string]>([

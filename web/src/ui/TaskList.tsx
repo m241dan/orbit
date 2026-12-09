@@ -6,10 +6,12 @@ import { isSameStrip } from "../view/lensStrip";
 import {
   findGroupDisclosure,
   findGroupStatus,
-  type GroupDisclosure,
+  followGroupMark,
   type GroupFinding,
+  type GroupOpening,
   listGroupFindings,
   type ReviewGroup,
+  toggleGroupDisclosure,
   wordGroupDisclosure,
   wordReviewGroup,
 } from "../view/reviews";
@@ -195,7 +197,8 @@ function TaskRowViews({
  * The card of the Reviews tab's `group`: its status icon, its title, `Review of #7` or its origin
  * in words, the short commit it reviewed, if any, its state muted beside it, its lens strip and
  * findings, if it reviewed tasks, then its rows, as `shown` says, under a `6 review tasks`
- * disclosure, open while the group runs or holds the row marked, a click on it toggling it.
+ * disclosure, open while the group runs until the user chooses otherwise, a click on it toggling
+ * it and the highlight moving onto one of its rows opening it.
  */
 function ReviewGroupCard({
   group,
@@ -205,8 +208,16 @@ function ReviewGroupCard({
   readonly shown: RowsShown;
 }) {
   const { title, commit, state } = wordReviewGroup(group);
-  const [chosen, setChosen] = useState<GroupDisclosure | undefined>(undefined);
-  const disclosure = findGroupDisclosure(group, shown.marked, chosen);
+  const [opening, setOpening] = useState<GroupOpening>(() =>
+    followGroupMark(group, { chosen: undefined, marked: null }, shown.marked),
+  );
+  // Following the highlight as it renders, not in an effect, draws the rows it opens before the
+  // list keeps the highlighted row in view.
+  const followed = followGroupMark(group, opening, shown.marked);
+  if (followed !== opening) {
+    setOpening(followed);
+  }
+  const disclosure = findGroupDisclosure(group, followed);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset groups form fields, and a labelled section would be a landmark beside the page's own.
     <div className="card review-group" role="group" aria-label={title}>
@@ -223,7 +234,7 @@ function ReviewGroupCard({
         tabIndex={-1}
         className="group-disclosure"
         aria-expanded={disclosure === "open"}
-        onClick={() => setChosen(disclosure === "open" ? "closed" : "open")}
+        onClick={() => setOpening(toggleGroupDisclosure(group, followed))}
       >
         <Icon name="CHEVRON_DOWN" />
         {wordGroupDisclosure(group)}
