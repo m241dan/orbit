@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's shell
-description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre under the top bar of the session's name, its running and merge-hold pills and its actions, and the sidebar on the right under its header of the Tasks / Run switch, the spend and Run, or the open detail pane in its place; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
+description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre under the top bar of the session's name, its running and merge-hold pills and its actions, and the sidebar on the right under its header of the Tasks / Run switch, the spend and Run, or the open detail pane in its place, the panel hidden while the batch or reports page shows; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
 covers:
   - web/src/app/orbit.css
   - web/src/app/alt.css
@@ -34,6 +34,8 @@ wide, on the left; the centre; and the right panel, 360px wide, on the right. Th
 the sidebar, or, while the [detail pane](detail-pane.md) is open, its inspector in the sidebar's
 place. `ctrl+b` hides the sidebar, the centre taking its width (see
 [Hiding the sidebar](task-list.md#hiding-the-sidebar)), but the open detail pane shows even then.
+While the batch page or the reports page shows, the right panel is hidden, sidebar or inspector,
+the page taking its width (decision 48).
 The [disconnected page](connection.md#differences-from-the-tui) shows alone, centred under the
 brand, without the columns, as the page does before `/config.json` is read.
 
@@ -89,13 +91,17 @@ and the composer, with the banners over it; the composer's note says `Press ? fo
 (see [The shortcut sheet](keys.md#the-shortcut-sheet)). Two pages fill the centre column over
 what it shows while they're open, the nav kept beside them (decision 39): the
 [batch view](batches.md#the-batch-view), the workspace picker hiding while it shows, and
-[the reports](reports.md), their list with the report shown beside it. The sidebar
+[the reports](reports.md), their list with the report shown beside it. Each takes the right
+panel's width too: while one shows, the right panel is hidden, the sidebar or the inspector, and
+closing it puts the panel back as it was, the sidebar shown or hidden as `ctrl+b` left it, or the
+inspector (decision 48). A page leaves the `sidebar` state `ctrl+b` toggles alone; it only hides
+the column. The sidebar
 (`<aside aria-label="Sidebar">`) holds its header, the [task list](task-list.md), the
 [panels](panels.md) and the [agents pane](agents-pane.md), and shows only while a session's
 workspace is open. The open [detail pane](detail-pane.md) takes the sidebar's column in its place
 (`RightPanel` in `App.tsx`), even while `ctrl+b` hides the sidebar, and closing it shows again
-what the column showed before. While neither shows, the columns' `data-panel` is `closed`
-(`isRightPanelShown`).
+what the column showed before. While neither shows, or while a page shows, the columns'
+`data-panel` is `closed` (`isRightPanelShown`, with `isPageShown`).
 
 ## The top bar and the panel header
 
