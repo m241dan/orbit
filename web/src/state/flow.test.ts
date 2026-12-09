@@ -39,18 +39,12 @@ test("the drawing dims while the link is down, and is live connected or before a
   expect(findFlowLook(null)).toBe("live");
 });
 
-test.each<[string, Partial<Flow>, string | null, boolean]>([
-  ["chosen over the highlight on Orbital", {}, "7", true],
-  ["not chosen once the highlight moves", {}, "8", false],
-  ["not chosen on another tab", { tab: "metro" }, "7", false],
-  ["not chosen with no fold", { fold: null }, "7", false],
-])("the landed spoke is %s", (_, change, highlighted, chosen) => {
-  const flow: Flow = {
-    ...NO_FLOW,
-    tab: "orbital",
-    fold: { show: "selected", over: "7" },
-    ...change,
-  };
+test.each<[string, Partial<Flow>, boolean]>([
+  ["chosen on Orbital", {}, true],
+  ["not chosen on another tab", { tab: "metro" }, false],
+  ["not chosen with no fold", { fold: null }, false],
+])("the landed spoke is %s", (_, change, chosen) => {
+  const flow: Flow = { ...NO_FLOW, tab: "orbital", fold: "selected", ...change };
 
-  expect(isFoldChosen(flow, highlighted)).toBe(chosen);
+  expect(isFoldChosen(flow)).toBe(chosen);
 });

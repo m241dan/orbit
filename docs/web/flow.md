@@ -127,7 +127,8 @@ on it, or a click on it, shows the Landed card (`LandedCard` in `web/src/ui/flow
 a region labelled `Landed`) at the top of the right panel, showing the panel if `ctrl+b` hid it,
 listing the folded tasks by id and title (`listLandedCard` in `web/src/state/app.ts`). A click on
 one selects it, highlighting it in the task list, and closes the card; selecting anything else,
-in Flow or the task list, or another tab, closes it too.
+in Flow or the task list, moving the task list's highlight, another filter or another tab closes
+it too, and it stays closed when the highlight or the filter comes back.
 
 ## Metro
 
@@ -283,8 +284,8 @@ Flow, the task list and the conversation share the selection (decision 67):
 
 The centre's view (`conversation` or `flow`), Flow's tab (`orbital`, `metro` or `trace`), its
 filter (`all`, `work`, `review` or `attention`) and Orbital's landed spoke, if chosen (`fold`:
-`selected`, or `open` with its Landed card, and the task list's highlight it was chosen over, so
-it stays chosen only while the highlight stays there; `isFoldChosen`) live in the app's reducer, in the `flow` field
+`selected`, or `open` with its Landed card; `isFoldChosen`), cleared whenever the task list's
+highlight or the filter moves (`leaveFold`), live in the app's reducer, in the `flow` field
 of `web/src/state/app.ts` (`Flow` in `web/src/state/flow.ts`); the selected task is the task
 list's highlight, in its `taskList` field. A new Snapshot keeps them, and the highlight on a task
 it still lists (`keepTaskList` in `web/src/state/taskList.ts`), dropping it otherwise.

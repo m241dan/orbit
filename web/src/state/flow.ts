@@ -17,32 +17,23 @@ export type { CentreView } from "../view/windows";
 export type FoldShow = "selected" | "open";
 
 /**
- * Orbital's landed spoke chosen: how it `show`s, and the task list's highlight it was chosen
- * `over`. Selecting a task moves the highlight, so the spoke stays chosen only while the
- * highlight is still the one it was chosen over.
- */
-export interface FoldChoice {
-  readonly show: FoldShow;
-  readonly over: string | null;
-}
-
-/**
- * The centre's `view`, and the Flow view as the user has it: its `tab`, its `filter`, and
- * Orbital's landed spoke, if chosen, `fold`.
+ * The centre's `view`, and the Flow view as the user has it: its `tab`, its `filter`, and how
+ * Orbital's landed spoke shows, if chosen, `fold`; moving the task list's highlight, or the
+ * filter, or showing another tab clears it.
  */
 export interface Flow {
   readonly view: CentreView;
   readonly tab: FlowTab;
   readonly filter: FlowFilter;
-  readonly fold: FoldChoice | null;
+  readonly fold: FoldShow | null;
 }
 
 /** The centre as the app starts: the conversation, Flow on Metro, filtering nothing. */
 export const NO_FLOW: Flow = { view: "conversation", tab: "metro", filter: "all", fold: null };
 
-/** Whether `flow` has Orbital's landed spoke chosen, the task list's highlight `highlighted`. */
-export function isFoldChosen(flow: Flow, highlighted: string | null): boolean {
-  return flow.tab === "orbital" && flow.fold !== null && flow.fold.over === highlighted;
+/** Whether `flow` has Orbital's landed spoke chosen. */
+export function isFoldChosen(flow: Flow): boolean {
+  return flow.tab === "orbital" && flow.fold !== null;
 }
 
 /** The view `alt+v` switches the centre to from `view`. */

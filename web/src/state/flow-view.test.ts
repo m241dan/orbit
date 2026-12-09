@@ -326,7 +326,7 @@ function openCrowded(...events: AppEvent[]): AppState {
 
 /** The ids of the tasks the Landed card lists in `state`, or none while it's closed. */
 function listCard(state: AppState): string[] | null {
-  const card = listLandedCard(readFlowSource(state), state.taskList.highlighted);
+  const card = listLandedCard(readFlowSource(state));
   return card === null ? null : card.map((task) => task.id);
 }
 
@@ -375,12 +375,71 @@ test("the task list's highlight moving closes the Landed card", () => {
   expect(listCard(state)).toBeNull();
 });
 
+test("with the panel hidden, a click on the landed spoke shows it with the Landed card", () => {
+  const state = openCrowded({ kind: "sidebarToggled" }, LANDED);
+
+  expect(state.sidebar).toBe("shown");
+  expect(listCard(state)).toHaveLength(10);
+});
+
+test("the task list's highlight moving away and back leaves the Landed card closed", () => {
+  const opened = openCrowded(
+    { kind: "windowSelected", window: "tasks" },
+    { kind: "taskListEntered" },
+    { kind: "taskMoved", by: 1 },
+    LANDED,
+  );
+  const state = after(
+    opened,
+    { kind: "taskMoved", by: 1 },
+    { kind: "taskMoved", by: -1 },
+    { kind: "taskListEscaped" },
+  );
+
+  expect(opened.taskList.highlighted).toBe("12");
+  expect(listCard(opened)).toHaveLength(10);
+  expect(state.taskList.highlighted).toBe("12");
+  expect(listCard(state)).toBeNull();
+  expect(findFlowItem(state)).toBe("12");
+  expect(findMarkedTaskRow(state)).toBe("12");
+});
+
+test("a click on another row and back leaves the Landed card closed", () => {
+  const state = openCrowded(
+    { kind: "flowSelected", id: "12" },
+    LANDED,
+    { kind: "taskClicked", id: "13" },
+    { kind: "taskClicked", id: "12" },
+  );
+
+  expect(listCard(state)).toBeNull();
+  expect(findFlowItem(state)).toBe("12");
+});
+
+test("changing the filter away and back leaves the Landed card closed", () => {
+  const state = openCrowded(
+    LANDED,
+    { kind: "flowFiltered", filter: "review" },
+    { kind: "flowFiltered", filter: "all" },
+  );
+
+  expect(listCard(state)).toBeNull();
+  expect(findFlowItem(state)).not.toBe("landed");
+});
+
 test("another tab, or the conversation, shows no Landed card", () => {
   expect(listCard(openCrowded(LANDED, { kind: "flowTabShown", tab: "metro" }))).toBeNull();
   expect(listCard(openCrowded(LANDED, { kind: "flowTabShown", tab: "orbital" }))).toBeNull();
   expect(listCard(openCrowded(LANDED, CONVERSATION))).toBeNull();
 });
 
-test("a filter that folds nothing shows no Landed card", () => {
+test("another filter closes the Landed card", () => {
   expect(listCard(openCrowded(LANDED, { kind: "flowFiltered", filter: "work" }))).toBeNull();
+});
+
+test("a Snapshot leaving too few tasks to fold shows no Landed card", () => {
+  const state = openCrowded(LANDED, snapshot({ tasks: CROWDED.slice(0, 15) }));
+
+  expect(state.flow.fold).toBe("open");
+  expect(listCard(state)).toBeNull();
 });

@@ -1299,14 +1299,10 @@ function Sidebar({
   const counts = useMemo(() => countTabs(listed), [listed]);
   const { flow, waitingToMerge, mergeHolds, held } = state;
   const { rows: agentRows } = state.agentsPane;
-  const { highlighted } = state.taskList;
   const landed = useMemo(
     () =>
-      listLandedCard(
-        { tasks: listed, flow, waitingToMerge, mergeHolds, held, agents: agentRows },
-        highlighted,
-      ),
-    [listed, flow, waitingToMerge, mergeHolds, held, agentRows, highlighted],
+      listLandedCard({ tasks: listed, flow, waitingToMerge, mergeHolds, held, agents: agentRows }),
+    [listed, flow, waitingToMerge, mergeHolds, held, agentRows],
   );
   const holds = useMemo(() => listHoldLines(state.mergeHolds), [state.mergeHolds]);
   const waiting = useMemo(

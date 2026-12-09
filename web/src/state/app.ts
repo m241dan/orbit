@@ -2595,9 +2595,7 @@ export function findFlowSelection(
 export function findFlowItem(
   state: Pick<SelectionSource, "conversation" | "taskList" | "flow">,
 ): string | null {
-  return isFoldChosen(state.flow, state.taskList.highlighted)
-    ? LANDED_SPOKE
-    : findFlowSelection(state);
+  return isFoldChosen(state.flow) ? LANDED_SPOKE : findFlowSelection(state);
 }
 
 /**
@@ -2707,15 +2705,12 @@ export function drawFlow(source: FlowSource, now: number): FlowDrawing {
 }
 
 /**
- * The tasks the Landed card lists of `source`, the task list's highlight `highlighted`: those
- * folded into Orbital's landed spoke, while it's chosen and open in Flow; none otherwise.
+ * The tasks the Landed card lists of `source`: those folded into Orbital's landed spoke, while
+ * it's chosen and open in Flow; none otherwise.
  */
-export function listLandedCard(
-  source: FlowSource,
-  highlighted: string | null,
-): readonly OrbitalTask[] | null {
+export function listLandedCard(source: FlowSource): readonly OrbitalTask[] | null {
   const { flow } = source;
-  if (flow.view !== "flow" || flow.fold?.show !== "open" || !isFoldChosen(flow, highlighted)) {
+  if (flow.view !== "flow" || !isFoldChosen(flow) || flow.fold !== "open") {
     return null;
   }
   const { folded } = buildOrbital(source.tasks, flow.filter, findFlowContext(source));
@@ -2757,17 +2752,20 @@ function moveFlowSelection(state: AppState, by: 1 | -1): AppState {
   return id === null ? state : selectFlowTask(state, id);
 }
 
-/** `state` with Orbital's landed spoke chosen over the task list's highlight, shown as `show`. */
+/** `state` with Orbital's landed spoke chosen, shown as `show`. */
 function chooseFold(state: AppState, show: FoldShow): AppState {
-  return { ...state, flow: { ...state.flow, fold: { show, over: state.taskList.highlighted } } };
+  return { ...state, flow: { ...state.flow, fold: show } };
 }
 
 /**
  * `state` with the item `id` selected in Flow, as a click does: Orbital's landed spoke, its
- * Landed card open; else the task, as `selectFlowTask` selects it.
+ * Landed card open and the right panel shown, if `ctrl+b` hid it; else the task, as
+ * `selectFlowTask` selects it.
  */
 function selectFlowItem(state: AppState, id: string): AppState {
-  return id === LANDED_SPOKE ? chooseFold(state, "open") : selectFlowTask(state, id);
+  return id === LANDED_SPOKE
+    ? chooseFold({ ...state, sidebar: "shown" }, "open")
+    : selectFlowTask(state, id);
 }
 
 /**
@@ -3096,7 +3094,18 @@ const HANDLERS: Handlers = {
  */
 export function reduce(state: AppState, event: AppEvent): AppState {
   const handle = HANDLERS[event.kind] as (state: AppState, event: AppEvent) => AppState;
-  return placeUnseen(leaveNavNote(state, handle(state, event)));
+  return placeUnseen(leaveNavNote(state, leaveFold(state, handle(state, event))));
+}
+
+/**
+ * `next`, with Orbital's landed spoke no longer chosen once the task list's highlight or Flow's
+ * filter differs from `state`'s, as selecting anything else closes the Landed card.
+ */
+function leaveFold(state: AppState, next: AppState): AppState {
+  const moved =
+    next.taskList.highlighted !== state.taskList.highlighted ||
+    next.flow.filter !== state.flow.filter;
+  return moved && next.flow.fold !== null ? { ...next, flow: { ...next.flow, fold: null } } : next;
 }
 
 /**
