@@ -346,3 +346,75 @@ test("while the link reconnects Flow shows the reconnecting banner beside it", (
   expect(findFlow()).not.toBeNull();
   expect(screen.getByRole("status").textContent).toBe("Reconnecting to wss://cp/…");
 });
+
+/** Tasks 7 and 8 with times, 7 landed and reviewed by 9, and 3 without. */
+const TIMED: TaskState[] = [
+  {
+    id: "7",
+    status: "completed",
+    commit: "8e41c2a99",
+    started_at: "2026-12-09T10:00:00Z",
+    ended_at: "2026-12-09T10:10:00Z",
+    task: { prompt: "Add a flag" },
+  },
+  { id: "3", status: "pending", task: { prompt: "Later" } },
+  {
+    id: "8",
+    status: "running",
+    started_at: "2026-12-09T10:05:00Z",
+    task: { prompt: "Fix the parser" },
+  },
+  {
+    id: "9",
+    status: "completed",
+    queued_as: "review",
+    reviewed: ["7"],
+    started_at: "2026-12-09T10:11:00Z",
+    ended_at: "2026-12-09T10:12:00Z",
+    task: { prompt: "Review #7", role: "bugs-reviewer" },
+  },
+];
+
+test("on Trace, j steps through the waterfall's order and a click on a bar selects its task", () => {
+  viewing(TIMED);
+  press("v", true);
+  press("3");
+
+  press("j");
+  press("j");
+  expect(findHighlighted()).toBe("9");
+  press("j");
+  expect(findHighlighted()).toBe("8");
+  fireEvent.click(
+    (findFlow() as HTMLElement).querySelector('.trace-bar[data-task="7"]') as Element,
+  );
+  expect(findHighlighted()).toBe("7");
+});
+
+test("while a span is open, Trace's waterfall runs on to now with the clock", () => {
+  const fakes = viewing(TIMED);
+  fakes.clock.time = Date.parse("2026-12-09T10:20:00Z");
+  press("v", true);
+  press("3");
+  const width = () =>
+    (findFlow() as HTMLElement)
+      .querySelector('.trace-bar[data-task="7"] .trace-span')
+      ?.getAttribute("width");
+  const before = width();
+
+  act(() => fakes.clock.advance(60 * 60_000));
+
+  expect(width()).not.toBe(before);
+});
+
+test("on Orbital, j steps through the tasks its filter keeps, review tasks included", () => {
+  viewing();
+  press("v", true);
+  press("1");
+
+  press("j");
+  press("j");
+  press("j");
+
+  expect(findHighlighted()).toBe("9");
+});

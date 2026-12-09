@@ -112,7 +112,13 @@ import { Modal } from "../ui/Modal";
 import { Nav } from "../ui/Nav";
 import type { NavListActions } from "../ui/NavLists";
 import { PanelHead } from "../ui/PanelHead";
-import { MergeHoldsPanel, PipelinePanel, UsagePanel, VerificationPanel } from "../ui/Panels";
+import {
+  MergeHoldsPanel,
+  PipelinePanel,
+  UsagePanel,
+  useTicking,
+  VerificationPanel,
+} from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
 import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsPage";
 import { SessionPicker } from "../ui/SessionPicker";
@@ -147,6 +153,7 @@ import {
   readDetailHead,
   wordDetailMaker,
 } from "../view/detail";
+import { isTraceOpen } from "../view/flow/trace";
 import { pagingNote } from "../view/history";
 import { describeNavLists } from "../view/nav";
 import {
@@ -204,6 +211,9 @@ const NARROW_QUERY = "(width < 1100px)";
 
 /** The windows below 760px wide, where the nav is a drawer too, opened by the menu button. */
 const NARROWEST_QUERY = "(width < 760px)";
+
+/** How often Trace's waterfall runs on to now while a span is open. */
+const TRACE_TICK_MS = 5_000;
 
 /**
  * The app, linked to the control plane by a link `startLink` starts, anew on each reconnect,
@@ -1180,7 +1190,7 @@ function Window({
   if (state.flow.view === "flow") {
     return (
       <>
-        <FlowBox state={state} flow={controllers.flow} />
+        <FlowBox state={state} clock={clock} flow={controllers.flow} />
         <div className="banners">{banners}</div>
       </>
     );
@@ -1203,16 +1213,32 @@ function Window({
 
 /**
  * The Flow view of the session viewed in `state`, in the conversation's place, working through
- * `flow`: its drawing of the tasks its filter keeps worked out again only when they or what the filter reads
- * change, not on each transcript event or agent's call, its drawing dimmed while the link is down.
+ * `flow`: its drawing of the tasks its filter keeps worked out again only when they or what the
+ * filter reads change, not on each transcript event or agent's call, and, on Trace while a span
+ * is open, each tick of `clock`, as its waterfall runs to now; its drawing dimmed while the link
+ * is down.
  */
-function FlowBox({ state, flow }: { readonly state: AppState; readonly flow: FlowControl }) {
+function FlowBox({
+  state,
+  clock,
+  flow,
+}: {
+  readonly state: AppState;
+  readonly clock: Clock;
+  readonly flow: FlowControl;
+}) {
   const { flow: shown, waitingToMerge, mergeHolds, held } = state;
   const { tasks: listed } = state.conversation;
   const agents = useSteady(state.agentsPane.rows, isSameFlowAgents);
+  const tick = useTicking(clock, shown.tab === "trace" && isTraceOpen(listed), TRACE_TICK_MS);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each tick reads the clock again.
   const drawing = useMemo(
-    () => drawFlow({ tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, agents }),
-    [listed, shown, waitingToMerge, mergeHolds, held, agents],
+    () =>
+      drawFlow(
+        { tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, agents },
+        clock.now(),
+      ),
+    [listed, shown, waitingToMerge, mergeHolds, held, agents, clock, tick],
   );
   const actions = useMemo<FlowActions>(
     () => ({

@@ -147,8 +147,8 @@ function WaitingLines({ waiting }: { readonly waiting: readonly WaitingLine[] })
   );
 }
 
-/** Render again every `periodMs`, as `clock` tells, while `running`. */
-function useTicking(clock: Clock, running: boolean, periodMs: number): void {
+/** Render again every `periodMs`, as `clock` tells, while `running`; the ticks so far. */
+export function useTicking(clock: Clock, running: boolean, periodMs: number): number {
   const [tick, setTick] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each tick arms the next.
   useEffect(() => {
@@ -158,6 +158,7 @@ function useTicking(clock: Clock, running: boolean, periodMs: number): void {
     const timer = clock.after(periodMs, () => setTick((count) => count + 1));
     return () => timer.cancel();
   }, [clock, running, periodMs, tick]);
+  return tick;
 }
 
 /**

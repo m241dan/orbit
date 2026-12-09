@@ -1,14 +1,17 @@
 ---
 type: concept
 title: The web app's Flow view
-description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs and the All, Work, Review and Needs attention filter chips, what each filter keeps, Metro's map of stations, lines, branches and capacity chips, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs and the All, Work, Review and Needs attention filter chips, what each filter keeps, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
 covers:
   - web/src/view/flow/filters.ts
   - web/src/view/flow/words.ts
   - web/src/view/flow/metro.ts
+  - web/src/view/flow/trace.ts
   - web/src/state/flow.ts
   - web/src/ui/flow/FlowView.tsx
   - web/src/ui/flow/MetroDrawing.tsx
+  - web/src/ui/flow/TraceDrawing.tsx
+  - web/src/ui/flow/areaSize.ts
   - web/src/control/flow-keys.ts
   - web/e2e/flow.spec.ts
 ---
@@ -43,9 +46,10 @@ The tool row (`FlowView` in `web/src/ui/flow/FlowView.tsx`) holds the tabs, then
 chips:
 
 - The tabs Orbital, Metro and Trace (`role="tablist"`, labelled `Flow tabs`), Metro the default,
-  each tooltip naming its key, `Trace (3)`. Metro draws its [map](#metro); Orbital's and Trace's
-  drawings are slots their own drawings will fill, until then each showing the tasks its filter
-  keeps as a plain list, `#8 Fix the parser`, the selected one outlined.
+  each tooltip naming its key, `Trace (3)`. Metro draws its [map](#metro) and Trace its
+  [gates and waterfall](#trace); Orbital's drawing is a slot its own drawing will fill, until then
+  showing the tasks its filter keeps as a plain list, `#8 Fix the parser`, the selected one
+  outlined.
 - The filter chips All, Work, Review and Needs attention (`aria-pressed`, labelled `Filters`), All
   the default.
 
@@ -119,6 +123,48 @@ to the three columns it may span, the whole in the line's `<title>` tooltip. The
 line is emphasised (`aria-current`), and a click on a line or one of its station nodes selects
 its task, as `j`/`k` do.
 
+## Trace
+
+Trace draws what each landed task passed, why merges are held, and when the work ran (decisions
+22, 24, 25, 33, 70 and 72). Its view model, `buildTrace(tasks, filter, context, now)` in
+`web/src/view/flow/trace.ts`, is pure: from the session's tasks, the filter, the filter's context
+and the time now it builds three parts, and the `items` `j`/`k` step through. `drawFlow` in
+`web/src/state/app.ts` builds it with the clock's time; `j`/`k` take the same order from
+`orderTrace`, which reads no clock.
+
+- **Gates by landing**: one row per Work task the filter keeps that has a `commit`, newest landing
+  first (by `ended_at`, a later task first without one), with its id and its commit's first seven
+  characters, then a cell per gate: Checks, passed, failed, running or pending by the task's
+  status; F, B, T, L, S and P, each lens's square of its [lens strip](task-list.md), clean, finding,
+  blocking, running, waiting or failed, or none when that lens didn't review it; and Merge, the
+  merge pass's, passed once done. The mockup's Scen. and Prove columns wait for their features.
+- **Why merges are held**: absent while nothing holds merges; else one sentence naming each hold's
+  set and reason and the tasks waiting to merge, `Merges are held by stress: stress failed.
+  Waiting to merge: #8, #14.`
+- **The waterfall**: for each of those tasks with a `started_at`, in task order, a group: its own
+  span, from `started_at` to `ended_at`, or to now while it runs, with its `verify` span under it
+  when `verify_started_at` is set; then, when its review tasks started, a `review of #7` group,
+  from their earliest start to their latest end, or to now while one runs, noted `6 lenses · 2
+  findings`, each lens task under it labelled by its role and the merge pass as `merge pass`, each
+  noted with its findings, `F1 blocking`. A fix, being a Work task, is a group of its own, noted
+  `fix of #7`. Each span carries its task's total tokens, a review's the sum of its tasks', for
+  the 3D renderer. The axis runs from the earliest start to now, with ticks at round minutes, as
+  many as six. The spans of tasks waiting to merge and of open fixes filed for blocking findings
+  are marked as the path to the hold lifting. Tasks with no `started_at` are left out, counted:
+  `2 earlier tasks have no times and aren't shown.`; the prover and hidden-scenario spans and the
+  ETA chips wait for their features.
+
+`TraceDrawing` in `web/src/ui/flow/TraceDrawing.tsx` draws the Gates card, a grid of coloured
+cells with its legend, each cell's tooltip naming its gate and look (`Security: blocking`), the
+Why card beside it while merges are held, and the waterfall card below: a label per row,
+cut with an ellipsis and whole in its tooltip, beside an SVG of bars on the time axis scaled to
+the area's width and redrawn when it's resized (`useAreaSize` in `web/src/ui/flow/areaSize.ts`,
+which Metro shares). Each group's caret closes and opens its rows without selecting its task. Bar
+colours come from the CSS variables, code `--role-2`, checks `--role-3`, review `--role-4`, the
+path's outlined in `--warn`. The selected task's rows are marked, and a click on a row or a bar
+selects its task. While a span is open the waterfall runs on to now, `FlowBox` in
+`web/src/app/App.tsx` reading the clock again every five seconds.
+
 ## Keys
 
 Flow is a window in the conversation's place for `h`/`j`/`k`/`l` (`web/src/view/windows.ts`): `l`
@@ -128,8 +174,9 @@ selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`)
 
 - `1`, `2` and `3` show Orbital, Metro and Trace.
 - `j` and `k` step the selection through the shown tab's items, in the order the tab gives
-  (`listFlowItems` in `web/src/state/flow.ts`): on Metro its map's lines, top to bottom; on a tab
-  that doesn't draw its own yet, the tasks its filter keeps, in task order (`orderFlowItems`).
+  (`orderFlow` in `web/src/state/app.ts`): on Metro its map's lines, top to bottom; on Trace the
+  waterfall's tasks, top to bottom, each once; on a tab that doesn't draw its own yet, the tasks
+  its filter keeps, in task order (`orderFlowItems`).
   With nothing selected, either selects the first.
 - `enter` shows the selected task in the right panel, as [Selection](#selection) says.
 

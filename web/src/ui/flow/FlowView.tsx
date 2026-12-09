@@ -12,6 +12,7 @@ import {
 import { wordKeyedTitle } from "../../view/keys";
 import { extractTitle } from "../../view/tasks";
 import { MetroDrawing } from "./MetroDrawing";
+import { TraceDrawing } from "./TraceDrawing";
 
 /**
  * What the user does in Flow: picks a tab, `onTab`, presses a filter chip, `onFilter`, clicks a
@@ -28,8 +29,8 @@ export interface FlowActions {
  * The Flow view in the conversation's place: its tool row of the tabs, `tab` selected, each
  * tooltip naming its key, and the filter chips, `filter` pressed; then its drawing area, which
  * says `No tasks yet. Ask the planner for some.` while the session has no tasks, `empty`, and
- * else holds the shown tab's `drawing`, the task `chosen` marked: Metro's map, or the tasks the
- * filter keeps as a plain list on a tab that doesn't draw its own yet. It's outlined while
+ * else holds the shown tab's `drawing`, the task `chosen` marked: Metro's map, Trace's gates and
+ * waterfall, or the tasks the filter keeps as a plain list on a tab that doesn't draw its own yet. It's outlined while
  * `selected`, and its
  * drawing, keeping the last state, dimmed and busy while the `look` says the link is down.
  */
@@ -138,11 +139,14 @@ function FlowDrawn({
   readonly chosen: string | null;
   readonly onTask: (id: string) => void;
 }) {
-  return drawing.tab === "metro" ? (
-    <MetroDrawing metro={drawing.metro} chosen={chosen} onTask={onTask} />
-  ) : (
-    <FlowItems tasks={drawing.tasks} chosen={chosen} onTask={onTask} />
-  );
+  switch (drawing.tab) {
+    case "metro":
+      return <MetroDrawing metro={drawing.metro} chosen={chosen} onTask={onTask} />;
+    case "trace":
+      return <TraceDrawing trace={drawing.trace} chosen={chosen} onTask={onTask} />;
+    default:
+      return <FlowItems tasks={drawing.tasks} chosen={chosen} onTask={onTask} />;
+  }
 }
 
 /** The slot a tab draws `tasks` in, until it does: a list, the task `chosen` marked. */

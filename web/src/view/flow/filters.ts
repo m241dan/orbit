@@ -105,7 +105,7 @@ export function filterFlowTasks(
 }
 
 /** A tab that draws the tasks its filter keeps as a plain list, until it draws its own. */
-export type ListedFlowTab = Exclude<FlowTab, "metro">;
+export type ListedFlowTab = Exclude<FlowTab, "metro" | "trace">;
 
 /** The ids of `tasks` in their order, which a tab steps through until it draws its own. */
 function listTaskOrder(tasks: readonly TaskState[]): string[] {
@@ -115,12 +115,11 @@ function listTaskOrder(tasks: readonly TaskState[]): string[] {
 /** The order of each listing tab's items, of the tasks its filter keeps. */
 const TAB_ORDERS: Readonly<Record<ListedFlowTab, (tasks: readonly TaskState[]) => string[]>> = {
   orbital: listTaskOrder,
-  trace: listTaskOrder,
 };
 
 /**
  * The ids of the items the listing `tab` shows of the `tasks` its filter keeps, in the order
- * `j`/`k` step; Metro's are its map's `items`.
+ * `j`/`k` step; Metro's and Trace's are their drawings' `items`.
  */
 export function orderFlowItems(tab: ListedFlowTab, tasks: readonly TaskState[]): string[] {
   return TAB_ORDERS[tab](tasks);

@@ -1,0 +1,449 @@
+/**
+ * The Trace tab's view model: the gates each landed task passed, newest landing first, the
+ * sentence saying why merges are held, and the waterfall of the tasks' spans on one time axis,
+ * the path to the hold lifting marked, for its renderer to scale.
+ */
+
+import type { FindingState, MergeHold, TaskState } from "../../protocol";
+import {
+  buildIndexedStrip,
+  buildReviewIndex,
+  FAILED_STATUSES,
+  LENSES,
+  type LensLook,
+  type LensStrip,
+  listIds,
+  MERGE_PASS_ORIGIN,
+  type ReviewIndex,
+} from "../lensStrip";
+import { extractTitle, findStatus } from "../tasks";
+import { filterTab } from "../taskTabs";
+import { totalTokens } from "../usage";
+import { countNoun } from "../workspaces";
+import { type FlowContext, type FlowFilter, filterFlowTasks } from "./filters";
+import { wordFlowItem } from "./words";
+
+/**
+ * How a gate's cell looks: checks passed, failed, running or pending; a lens clean, with a
+ * finding, blocking, running, waiting or failed; the merge pass passed; or `none`, no such gate.
+ */
+export type GateLook =
+  | "passed"
+  | "clean"
+  | "finding"
+  | "blocking"
+  | "running"
+  | "waiting"
+  | "pending"
+  | "failed"
+  | "none";
+
+/** A cell of the gates' grid: how it `look`s, and its tooltip, `Security: blocking`. */
+export interface GateCell {
+  readonly look: GateLook;
+  readonly label: string;
+}
+
+/** A landed task's row of gates: its `id`, its short `commit`, and its `cells` by column. */
+export interface GateRow {
+  readonly id: string;
+  readonly commit: string;
+  readonly cells: readonly GateCell[];
+}
+
+/** The gates' columns in order: Checks, the lenses' letters, then Merge. */
+export const GATE_COLUMNS: readonly string[] = [
+  "Checks",
+  ...LENSES.map(({ letter }) => letter),
+  "Merge",
+];
+
+/** What a span draws: a task's `code`, its `checks`, or its `review`. */
+export type SpanKind = "code" | "checks" | "review";
+
+/** Whether a span is on the path to the hold lifting, outlined, or not. */
+export type SpanMark = "path" | "none";
+
+/**
+ * A bar of the waterfall: the `task` a click selects, its `label` and the `note` beside it, what
+ * it draws, its `start` and `end` in milliseconds since the epoch, its task's total `tokens`,
+ * and its `mark`.
+ */
+export interface TraceSpan {
+  readonly task: string;
+  readonly label: string;
+  readonly note: string;
+  readonly kind: SpanKind;
+  readonly start: number;
+  readonly end: number;
+  readonly tokens: number;
+  readonly mark: SpanMark;
+}
+
+/** A collapsible group of the waterfall: its `key`, its `head` span and the spans under it. */
+export interface TraceGroup {
+  readonly key: string;
+  readonly head: TraceSpan;
+  readonly children: readonly TraceSpan[];
+}
+
+/** The waterfall's time axis, from `start` to `end`, now, with `ticks` at round minutes. */
+export interface TraceAxis {
+  readonly start: number;
+  readonly end: number;
+  readonly ticks: readonly number[];
+}
+
+/**
+ * The Trace tab: the `gates` by landing, the sentence saying `why` merges are held, if they are,
+ * the waterfall's `groups` on its `axis` (none while no span has times), the note on the tasks
+ * left out for want of times, if any, `untimed`, and the `items` `j`/`k` step through.
+ */
+export interface Trace {
+  readonly gates: readonly GateRow[];
+  readonly why: string | null;
+  readonly groups: readonly TraceGroup[];
+  readonly axis: TraceAxis | null;
+  readonly untimed: string | null;
+  readonly items: readonly string[];
+}
+
+/** How many characters of a commit the gates show. */
+const SHORT_COMMIT = 7;
+
+/** A minute, in milliseconds. */
+const MINUTE_MS = 60_000;
+
+/** The steps between the axis's ticks, in minutes, the smallest giving at most `MAX_TICKS`. */
+const TICK_MINUTES: readonly number[] = [1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 1440];
+const MAX_TICKS = 6;
+
+/** The statuses at which a task is still open: not yet ended. */
+const OPEN_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set([
+  "draft",
+  "pending",
+  "running",
+  "verifying",
+]);
+
+/** How a lens square's look reads as a gate's. */
+const LENS_GATES: Readonly<Record<LensLook, GateLook>> = {
+  ok: "clean",
+  find: "finding",
+  block: "blocking",
+  run: "running",
+  wait: "waiting",
+  fail: "failed",
+};
+
+/** How the merge pass's square's look reads as a gate's. */
+const MERGE_GATES: Readonly<Record<LensLook, GateLook>> = { ...LENS_GATES, ok: "passed" };
+
+/** The milliseconds since the epoch `time` names; none when there's no time. */
+function readTime(time: string | null | undefined): number | null {
+  return time ? Date.parse(time) : null;
+}
+
+/** How a landed `task`'s checks look, by its status. */
+function lookChecks(task: TaskState): GateLook {
+  const status = findStatus(task);
+  if (status === "completed") {
+    return "passed";
+  }
+  if (FAILED_STATUSES.has(status)) {
+    return "failed";
+  }
+  return status === "verifying" ? "running" : "pending";
+}
+
+/** The lens cells of a landed task's `strip`, `none` for a lens that didn't review it. */
+function buildLensCells(strip: LensStrip | null): GateCell[] {
+  return LENSES.map(({ letter, name }) => {
+    const square = strip?.squares.find((each) => each.letter === letter);
+    return square === undefined
+      ? { look: "none", label: `${name}: none` }
+      : { look: LENS_GATES[square.look], label: square.label };
+  });
+}
+
+/** The merge pass's cell of a landed task's `strip`; `none` without a merge pass. */
+function buildMergeCell(strip: LensStrip | null): GateCell {
+  const merge = strip?.merge ?? null;
+  return merge === null
+    ? { look: "none", label: "Merge pass: none" }
+    : { look: MERGE_GATES[merge.look], label: merge.label };
+}
+
+/** The row of gates of the landed `task`, its review read from `index`. */
+function buildGateRow(task: TaskState, commit: string, index: ReviewIndex): GateRow {
+  const strip = buildIndexedStrip(task.id, index);
+  const checks = lookChecks(task);
+  return {
+    id: task.id,
+    commit: commit.slice(0, SHORT_COMMIT),
+    cells: [
+      { look: checks, label: `Checks: ${checks}` },
+      ...buildLensCells(strip),
+      buildMergeCell(strip),
+    ],
+  };
+}
+
+/** `tasks` newest landing first: by when each ended, the later in task order first on a tie. */
+function orderLandings(tasks: readonly TaskState[]): TaskState[] {
+  const ended = (task: TaskState) => readTime(task.ended_at) ?? Number.NEGATIVE_INFINITY;
+  return [...tasks].reverse().sort((first, second) => ended(second) - ended(first));
+}
+
+/** The rows of gates of the landed tasks among `shown`, newest landing first. */
+function buildGates(shown: readonly TaskState[], index: ReviewIndex): GateRow[] {
+  return orderLandings(shown).flatMap((task) =>
+    task.commit ? [buildGateRow(task, task.commit, index)] : [],
+  );
+}
+
+/**
+ * Why merges are held, by `holds`, with the work `waiting` to merge: `Merges are held by stress:
+ * stress failed. Waiting to merge: #8, #14.`; none while nothing holds them.
+ */
+export function wordWhyHeld(
+  holds: readonly MergeHold[],
+  waiting: readonly string[],
+): string | null {
+  if (holds.length === 0) {
+    return null;
+  }
+  const held = `Merges are held by ${holds.map(({ set, reason }) => `${set}: ${reason}`).join("; ")}.`;
+  return waiting.length === 0 ? held : `${held} Waiting to merge: ${listIds(waiting)}.`;
+}
+
+/** The tasks left out for want of times, `count` of them: none for none. */
+export function wordUntimed(count: number): string | null {
+  if (count === 0) {
+    return null;
+  }
+  const verbs = count === 1 ? "has no times and isn't" : "have no times and aren't";
+  return `${countNoun(count, "earlier task")} ${verbs} shown.`;
+}
+
+/** The findings a review child's note names: `F1 blocking, F2`. */
+function wordFindings(findings: readonly FindingState[]): string {
+  return findings
+    .map((finding) => (finding.blocking === true ? `${finding.id} blocking` : finding.id))
+    .join(", ");
+}
+
+/** How many lenses, `1 lens`, `6 lenses`. */
+function countLenses(count: number): string {
+  return `${count} ${count === 1 ? "lens" : "lenses"}`;
+}
+
+/** The ids of the open tasks filed for blocking findings, as `index` has them. */
+function listOpenBlockingFixes(tasks: readonly TaskState[], index: ReviewIndex): string[] {
+  return tasks
+    .filter((task) => OPEN_STATUSES.has(findStatus(task)))
+    .filter((task) => (index.filed.get(task.id) ?? []).some(({ finding }) => finding.blocking))
+    .map((task) => task.id);
+}
+
+/** What the spans of the waterfall read beyond their tasks: now, and the path's task ids. */
+interface SpanContext {
+  readonly now: number;
+  readonly path: ReadonlySet<string>;
+}
+
+/** The parts of a span its task gives: its task, tokens and mark. */
+function readSpanTask(task: TaskState, context: SpanContext) {
+  return {
+    task: task.id,
+    tokens: totalTokens(task.usage ?? {}),
+    mark: context.path.has(task.id) ? ("path" as const) : ("none" as const),
+  };
+}
+
+/** The review tasks of `task` in `index` that started, in session order. */
+function listTimedReviews(task: TaskState, index: ReviewIndex): readonly TaskState[] {
+  return (index.reviews.get(task.id) ?? []).filter(
+    (review) => readTime(review.started_at) !== null,
+  );
+}
+
+/** The span of the review task `review`, labelled by its role, or as the merge pass. */
+function buildReviewChild(review: TaskState, context: SpanContext): TraceSpan {
+  const label = review.origin === MERGE_PASS_ORIGIN ? "merge pass" : (review.task.role ?? "review");
+  return {
+    ...readSpanTask(review, context),
+    label,
+    note: wordFindings(review.findings ?? []),
+    kind: "review",
+    start: readTime(review.started_at) as number,
+    end: readTime(review.ended_at) ?? context.now,
+  };
+}
+
+/** The note on a review's head span: `6 lenses · 2 findings`. */
+function wordReviewNote(reviews: readonly TaskState[]): string {
+  const lenses = reviews.filter((review) => review.origin !== MERGE_PASS_ORIGIN).length;
+  const findings = reviews.flatMap((review) => review.findings ?? []).length;
+  const counted = countLenses(lenses);
+  return findings === 0 ? counted : `${counted} · ${countNoun(findings, "finding")}`;
+}
+
+/**
+ * The group of the review of `task`, its timed review tasks `reviews`: a `review of #7` span from
+ * their earliest start to their latest end, or now while one runs, each of them under it.
+ */
+function buildReviewGroup(
+  task: TaskState,
+  reviews: readonly TaskState[],
+  context: SpanContext,
+): TraceGroup {
+  const children = reviews.map((review) => buildReviewChild(review, context));
+  const open = reviews.some((review) => readTime(review.ended_at) === null);
+  return {
+    key: `review-${task.id}`,
+    head: {
+      ...readSpanTask(task, context),
+      label: `review of #${task.id}`,
+      note: wordReviewNote(reviews),
+      kind: "review",
+      start: Math.min(...children.map((child) => child.start)),
+      end: open ? context.now : Math.max(...children.map((child) => child.end)),
+      tokens: children.reduce((total, child) => total + child.tokens, 0),
+    },
+    children,
+  };
+}
+
+/** The verify span of `task`, while it's timed. */
+function buildVerifySpan(task: TaskState, context: SpanContext): TraceSpan[] {
+  const start = readTime(task.verify_started_at);
+  if (start === null) {
+    return [];
+  }
+  const end = readTime(task.verify_ended_at) ?? readTime(task.ended_at) ?? context.now;
+  return [
+    { ...readSpanTask(task, context), label: "verify", note: "", kind: "checks", start, end },
+  ];
+}
+
+/** The group of the timed `task`: its own span, from `start`, its verify span under it. */
+function buildTaskGroup(task: TaskState, start: number, context: SpanContext): TraceGroup {
+  return {
+    key: `task-${task.id}`,
+    head: {
+      ...readSpanTask(task, context),
+      label: wordFlowItem(task.id, extractTitle(task.task.prompt)),
+      note: task.fixes ? `fix of #${task.fixes}` : "",
+      kind: "code",
+      start,
+      end: readTime(task.ended_at) ?? context.now,
+    },
+    children: buildVerifySpan(task, context),
+  };
+}
+
+/** The groups of the timed `task`: its own, then its review's, when it was reviewed. */
+function buildTaskGroups(task: TaskState, index: ReviewIndex, context: SpanContext): TraceGroup[] {
+  const start = readTime(task.started_at);
+  if (start === null) {
+    return [];
+  }
+  const reviews = listTimedReviews(task, index);
+  const own = buildTaskGroup(task, start, context);
+  return reviews.length === 0 ? [own] : [own, buildReviewGroup(task, reviews, context)];
+}
+
+/** The round minutes from `start` to `end`, as many as `MAX_TICKS` at most. */
+export function listTicks(start: number, end: number): number[] {
+  const minutes = TICK_MINUTES.find((each) => (end - start) / (each * MINUTE_MS) <= MAX_TICKS);
+  const step = (minutes ?? (TICK_MINUTES.at(-1) as number)) * MINUTE_MS;
+  const first = Math.ceil(start / step) * step;
+  return Array.from({ length: Math.floor((end - first) / step) + 1 }, (_, n) => first + n * step);
+}
+
+/** The axis of `groups`, from their earliest start to `now`; none while there are none. */
+function buildAxis(groups: readonly TraceGroup[], now: number): TraceAxis | null {
+  if (groups.length === 0) {
+    return null;
+  }
+  const start = Math.min(...groups.map((group) => group.head.start));
+  return { start, end: now, ticks: listTicks(start, now) };
+}
+
+/** The ids of the tasks of `groups`, each once, in the waterfall's order. */
+function listItems(groups: readonly TraceGroup[]): string[] {
+  const ids = groups.flatMap((group) => [group.head, ...group.children].map((span) => span.task));
+  return [...new Set(ids)];
+}
+
+/**
+ * The Trace of `tasks`, the session's, at `now`: the gates of the Work tasks `filter` keeps
+ * under `context` that landed, newest landing first; why merges are held; and, of those tasks
+ * with times, in task order, the groups of their spans, their reviews' and their verifies', on an
+ * axis from the earliest start to now, the spans of the tasks waiting to merge and of the open
+ * fixes of blocking findings marked as the path to the hold lifting.
+ */
+export function buildTrace(
+  tasks: readonly TaskState[],
+  filter: FlowFilter,
+  context: FlowContext,
+  now: number,
+): Trace {
+  const shown = filterTab(filterFlowTasks(tasks, filter, context), "work");
+  const index = buildReviewIndex(tasks);
+  const path = new Set([...context.waitingToMerge, ...listOpenBlockingFixes(tasks, index)]);
+  const groups = shown.flatMap((task) => buildTaskGroups(task, index, { now, path }));
+  return {
+    gates: buildGates(shown, index),
+    why: wordWhyHeld(context.mergeHolds, context.waitingToMerge),
+    groups,
+    axis: buildAxis(groups, now),
+    untimed: wordUntimed(shown.filter((task) => readTime(task.started_at) === null).length),
+    items: listItems(groups),
+  };
+}
+
+/**
+ * The ids `j`/`k` step through on Trace, of `tasks` under `filter` and `context`, as
+ * `buildTrace`'s `items` order them; the order reads no clock.
+ */
+export function orderTrace(
+  tasks: readonly TaskState[],
+  filter: FlowFilter,
+  context: FlowContext,
+): readonly string[] {
+  return buildTrace(tasks, filter, context, 0).items;
+}
+
+/** Whether a span of `tasks` is still open, so the waterfall's end moves with the clock. */
+export function isTraceOpen(tasks: readonly TaskState[]): boolean {
+  return tasks.some((task) => task.started_at && !task.ended_at);
+}
+
+/**
+ * A row of the waterfall: its `key`, its `span`, its `depth`, 0 for a group's head and 1 under
+ * it, and the key of the group a head's caret opens and closes, `group`, when it has children.
+ */
+export interface TraceRow {
+  readonly key: string;
+  readonly span: TraceSpan;
+  readonly depth: 0 | 1;
+  readonly group: string | null;
+}
+
+/** The rows of `groups` as drawn, those under a group whose key is `collapsed` left out. */
+export function listTraceRows(
+  groups: readonly TraceGroup[],
+  collapsed: ReadonlySet<string>,
+): TraceRow[] {
+  return groups.flatMap(({ key, head, children }) => [
+    { key, span: head, depth: 0 as const, group: children.length > 0 ? key : null },
+    ...(collapsed.has(key) ? [] : children).map((span, index) => ({
+      key: `${key}-${index}`,
+      span,
+      depth: 1 as const,
+      group: null,
+    })),
+  ]);
+}

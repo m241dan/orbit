@@ -43,15 +43,18 @@ export interface FiledFrom {
 }
 
 /** Each lens in the strip's order: its review task's role, its letter and its name. */
-const LENSES: readonly { readonly role: string; readonly letter: string; readonly name: string }[] =
-  [
-    { role: "fit-reviewer", letter: "F", name: "Fit" },
-    { role: "bugs-reviewer", letter: "B", name: "Bugs" },
-    { role: "tests-reviewer", letter: "T", name: "Tests" },
-    { role: "logic-reviewer", letter: "L", name: "Logic" },
-    { role: "security-reviewer", letter: "S", name: "Security" },
-    { role: "performance-reviewer", letter: "P", name: "Performance" },
-  ];
+export const LENSES: readonly {
+  readonly role: string;
+  readonly letter: string;
+  readonly name: string;
+}[] = [
+  { role: "fit-reviewer", letter: "F", name: "Fit" },
+  { role: "bugs-reviewer", letter: "B", name: "Bugs" },
+  { role: "tests-reviewer", letter: "T", name: "Tests" },
+  { role: "logic-reviewer", letter: "L", name: "Logic" },
+  { role: "security-reviewer", letter: "S", name: "Security" },
+  { role: "performance-reviewer", letter: "P", name: "Performance" },
+];
 
 /** The origin of a merge pass's task. */
 export const MERGE_PASS_ORIGIN = "merge-pass";

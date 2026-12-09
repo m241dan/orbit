@@ -84,3 +84,42 @@ test("Flow opens on Metro, drawing a line per task, and j selects the first line
     page.getByRole("region", { name: /^Task list/ }).locator('li[data-task="7"]'),
   ).toHaveAttribute("aria-current", "true");
 });
+
+test("3 opens Trace, whose Why card reads the sentence saying why merges are held", {
+  tag: ["@key:alt+v", "@key:3"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: [
+      {
+        id: "7",
+        status: "completed",
+        commit: "8e41c2a99",
+        started_at: "2026-12-09T10:00:00Z",
+        ended_at: "2026-12-09T10:10:00Z",
+        task: { prompt: "Add a flag" },
+      },
+      { id: "8", status: "completed", task: { prompt: "Fix the parser" } },
+    ],
+  });
+  plane.push({
+    type: "session_state_changed",
+    session: "s1",
+    active: true,
+    state: "idle",
+    viewers: 1,
+    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "stress failed" }],
+    waiting_to_merge: ["8"],
+  });
+  const flow = page.getByRole("region", { name: "Flow" });
+
+  await page.keyboard.press("Alt+v");
+  await page.keyboard.press("3");
+  await expect(page.getByRole("tab", { name: "Trace" })).toHaveAttribute("aria-selected", "true");
+  await expect(flow.getByRole("region", { name: "Why merges are held" })).toContainText(
+    "Merges are held by stress: stress failed. Waiting to merge: #8.",
+  );
+  await expect(flow.locator('.trace-gates tr[data-task="7"]')).toContainText("8e41c2a");
+  await expect(flow.locator('.trace-label[data-task="7"] b')).toHaveText("#7 Add a flag");
+});

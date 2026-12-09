@@ -1,0 +1,167 @@
+/** Trace's drawing: the gates, the Why card only with a hold, the waterfall's bars and carets. */
+
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { TaskState } from "../../protocol";
+import type { FlowContext } from "../../view/flow/filters";
+import { buildTrace, type Trace } from "../../view/flow/trace";
+import { TraceDrawing } from "./TraceDrawing";
+
+const NOTHING_HELD: FlowContext = {
+  waitingToMerge: [],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map(),
+};
+
+const T0 = Date.parse("2026-12-09T10:00:00Z");
+
+/** `minutes` after 10:00, as the protocol writes times. */
+function writeTime(minutes: number): string {
+  return new Date(T0 + minutes * 60_000).toISOString();
+}
+
+const TASKS: TaskState[] = [
+  {
+    id: "7",
+    status: "completed",
+    commit: "8e41c2a99",
+    started_at: writeTime(0),
+    ended_at: writeTime(10),
+    verify_started_at: writeTime(8),
+    verify_ended_at: writeTime(10),
+    task: { prompt: "token bucket" },
+  },
+  {
+    id: "9",
+    status: "completed",
+    queued_as: "review",
+    reviewed: ["7"],
+    started_at: writeTime(11),
+    ended_at: writeTime(15),
+    task: { prompt: "Review", role: "security-reviewer" },
+    findings: [{ id: "F1", lens: "security", title: "Leak", blocking: true, outcome: "filed" }],
+  },
+  { id: "8", status: "running", started_at: writeTime(12), task: { prompt: "wire limiter" } },
+  { id: "3", status: "pending", task: { prompt: "later" } },
+];
+
+/** The Trace of `TASKS` under `context`, at 10:30. */
+function buildSampleTrace(context: FlowContext = NOTHING_HELD): Trace {
+  return buildTrace(TASKS, "all", context, T0 + 30 * 60_000);
+}
+
+/** Trace's drawing of `trace`, task `chosen` marked, clicks told to `onTask`. */
+function draw(trace: Trace, chosen: string | null = null, onTask = (_id: string) => undefined) {
+  return render(<TraceDrawing trace={trace} chosen={chosen} onTask={onTask} />).container;
+}
+
+test("the gates show a row per landed task with its short commit and coloured cells", () => {
+  const container = draw(buildSampleTrace());
+  const row = container.querySelector('.trace-gates tr[data-task="7"]') as Element;
+
+  expect(row.textContent).toContain("#7");
+  expect(row.textContent).toContain("8e41c2a");
+  expect(row.querySelector('[title="Security: blocking"]')?.getAttribute("data-look")).toBe(
+    "blocking",
+  );
+  expect(
+    [...container.querySelectorAll(".trace-gates thead th")].map((th) => th.textContent),
+  ).toEqual(["", "", "Checks", "F", "B", "T", "L", "S", "P", "Merge"]);
+});
+
+test("the Why card shows only while merges are held", () => {
+  draw(buildSampleTrace());
+  expect(screen.queryByRole("region", { name: "Why merges are held" })).toBeNull();
+
+  draw(
+    buildSampleTrace({
+      ...NOTHING_HELD,
+      mergeHolds: [{ commit: "c", set: "stress", reason: "stress failed" }],
+      waitingToMerge: ["8"],
+    }),
+  );
+  expect(screen.getByRole("region", { name: "Why merges are held" }).textContent).toContain(
+    "Merges are held by stress: stress failed. Waiting to merge: #8.",
+  );
+});
+
+test("clicking task 7's bar selects task 7, and clicking a row selects its task", () => {
+  const chosen: string[] = [];
+  const container = draw(buildSampleTrace(), null, (id) => {
+    chosen.push(id);
+  });
+
+  fireEvent.click(container.querySelector('.trace-bar[data-task="7"]') as Element);
+  fireEvent.click(container.querySelector('.trace-label[data-task="9"]') as Element);
+
+  expect(chosen).toEqual(["7", "9"]);
+});
+
+test("the waterfall labels each row, notes findings, and says what it leaves out", () => {
+  const container = draw(buildSampleTrace());
+  const labels = [...container.querySelectorAll(".trace-label b")].map((b) => b.textContent);
+
+  expect(labels).toEqual([
+    "#7 token bucket",
+    "verify",
+    "review of #7",
+    "security-reviewer",
+    "#8 wire limiter",
+  ]);
+  expect(container.querySelector('.trace-label b[title="#7 token bucket"]')).not.toBeNull();
+  expect(container.textContent).toContain("F1 blocking");
+  expect(container.textContent).toContain("1 earlier task has no times and isn't shown.");
+});
+
+test("a group's caret closes and opens its rows, without selecting its task", () => {
+  const chosen: string[] = [];
+  const container = draw(buildSampleTrace(), null, (id) => {
+    chosen.push(id);
+  });
+  const caret = screen.getByRole("button", { name: "Close review of #7" });
+
+  fireEvent.click(caret);
+  expect(container.querySelector('.trace-label[data-task="9"]')).toBeNull();
+  expect(caret.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: "Open review of #7" }));
+  expect(container.querySelector('.trace-label[data-task="9"]')).not.toBeNull();
+  expect(chosen).toEqual([]);
+});
+
+test("the path's spans are outlined, the chosen task's rows marked, and each bar its tokens", () => {
+  const container = draw(buildSampleTrace({ ...NOTHING_HELD, waitingToMerge: ["8"] }), "7");
+  const bar = container.querySelector('.trace-bar[data-task="8"]') as Element;
+
+  expect(bar.getAttribute("class")).toBe("trace-bar code path");
+  expect(bar.getAttribute("data-tokens")).toBe("0");
+  expect(bar.querySelector("title")?.textContent).toBe("#8 wire limiter · 0 tokens");
+  expect(container.querySelector('.trace-label[data-task="7"]')?.getAttribute("aria-current")).toBe(
+    "true",
+  );
+  expect(container.querySelector('.trace-bar[data-task="7"]')?.getAttribute("class")).toBe(
+    "trace-bar code chosen",
+  );
+});
+
+test("the bars span the area's width, the axis ending at now", () => {
+  const container = draw(buildSampleTrace());
+  const span = container.querySelector('.trace-bar[data-task="7"] .trace-span') as Element;
+
+  expect(Number(span.getAttribute("x"))).toBe(8);
+  expect(Number(span.getAttribute("width"))).toBeCloseTo((944 * 10) / 30);
+  expect(container.querySelector(".trace-ticks")?.textContent).toContain("now");
+  expect(container.querySelectorAll(".trace-ticks text")).toHaveLength(8);
+});
+
+test("with no times at all there are no bars and no axis", () => {
+  const container = draw(buildTrace([TASKS[3] as TaskState], "all", NOTHING_HELD, T0));
+
+  expect(container.querySelectorAll(".trace-bar")).toHaveLength(0);
+  expect(container.querySelector(".trace-ticks")).toBeNull();
+});
+
+test("with every task timed there's no note on tasks left out", () => {
+  const container = draw(buildTrace(TASKS.slice(0, 3), "all", NOTHING_HELD, T0));
+
+  expect(container.querySelector(".trace-untimed")).toBeNull();
+});

@@ -1,0 +1,393 @@
+/** The Trace tab's view model: gates by landing, why merges are held, and the waterfall. */
+
+import type { TaskState } from "../../protocol";
+import type { TaskStatus } from "../tasks";
+import type { FlowContext } from "./filters";
+import {
+  buildTrace,
+  isTraceOpen,
+  listTicks,
+  listTraceRows,
+  orderTrace,
+  type Trace,
+  type TraceGroup,
+  wordUntimed,
+} from "./trace";
+
+const NOTHING_HELD: FlowContext = {
+  waitingToMerge: [],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map(),
+};
+
+/** 10:00 on the day the tasks run, and `minutes` after it, as the protocol writes times. */
+const T0 = Date.parse("2026-12-09T10:00:00Z");
+function writeTime(minutes: number): string {
+  return new Date(T0 + minutes * 60_000).toISOString();
+}
+
+const NOW = T0 + 60 * 60_000;
+
+/** Task `id` at `status`, with `extra` fields. */
+function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
+  return { id, status, task: { prompt: `Task ${id}\nmore` }, ...extra };
+}
+
+/** A landed task `id` that ran from `start` to `end` minutes, its commit named by its id. */
+function makeLanded(id: string, start: number, end: number, extra: Partial<TaskState> = {}) {
+  return task(id, "completed", {
+    commit: `${id}abcdef0123`,
+    started_at: writeTime(start),
+    ended_at: writeTime(end),
+    ...extra,
+  });
+}
+
+/** A review task `id` of the task `reviewed` in `role`, at `status`, with `extra` fields. */
+function review(
+  id: string,
+  reviewed: string,
+  role: string,
+  status: TaskStatus,
+  extra: Partial<TaskState> = {},
+): TaskState {
+  return task(id, status, {
+    queued_as: "review",
+    reviewed: [reviewed],
+    task: { prompt: "Review", role },
+    ...extra,
+  });
+}
+
+/** The Trace of `tasks` under `context` at `NOW`. */
+function trace(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Trace {
+  return buildTrace(tasks, "all", context, NOW);
+}
+
+/** The group of `tasks`' Trace keyed `key`. */
+function findGroup(tasks: readonly TaskState[], key: string, context = NOTHING_HELD): TraceGroup {
+  return trace(tasks, context).groups.find((group) => group.key === key) as TraceGroup;
+}
+
+const LENS_ROLES = [
+  "fit-reviewer",
+  "bugs-reviewer",
+  "tests-reviewer",
+  "logic-reviewer",
+  "security-reviewer",
+  "performance-reviewer",
+];
+
+/** Task 7 landed, reviewed by the six lenses, its security lens blocking, and its merge pass. */
+const REVIEWED: TaskState[] = [
+  makeLanded("7", 0, 10),
+  ...LENS_ROLES.map((role, n) =>
+    review(`${20 + n}`, "7", role, "completed", {
+      started_at: writeTime(12 + n),
+      ended_at: writeTime(20 + n),
+      findings:
+        role === "security-reviewer"
+          ? [{ id: "F1", lens: "security", title: "Leak", blocking: true, outcome: "filed" }]
+          : [],
+    }),
+  ),
+  review("30", "7", "merge", "running", { origin: "merge-pass", started_at: writeTime(30) }),
+];
+
+test("landed tasks 7, the newest, and 5 make rows 7 then 5 with their short commits", () => {
+  const { gates } = trace([makeLanded("5", 0, 5), task("6", "running"), makeLanded("7", 6, 12)]);
+
+  expect(gates.map(({ id, commit }) => ({ id, commit }))).toEqual([
+    { id: "7", commit: "7abcdef" },
+    { id: "5", commit: "5abcdef" },
+  ]);
+});
+
+test("a landing without an end time sorts after timed ones, later tasks first", () => {
+  const { gates } = trace([
+    task("1", "completed", { commit: "aaa" }),
+    task("2", "completed", { commit: "bbb" }),
+    makeLanded("3", 0, 5),
+  ]);
+
+  expect(gates.map((row) => row.id)).toEqual(["3", "2", "1"]);
+});
+
+test.each<[string, TaskState, string]>([
+  ["a completed task's checks passed", makeLanded("1", 0, 1), "passed"],
+  ["a verifying task's checks run", task("1", "verifying", { commit: "c" }), "running"],
+  ["an unverified task's checks failed", task("1", "unverified", { commit: "c" }), "failed"],
+  ["a running task's checks are pending", task("1", "running", { commit: "c" }), "pending"],
+])("%s", (_name, landedTask, look) => {
+  expect(trace([landedTask]).gates[0]?.cells[0]).toEqual({ look, label: `Checks: ${look}` });
+});
+
+test("a security lens with a blocking filed finding makes S blocking, the merge pass running", () => {
+  const looks = trace(REVIEWED).gates[0]?.cells.map((cell) => cell.look);
+
+  expect(looks).toEqual([
+    "passed",
+    "clean",
+    "clean",
+    "clean",
+    "clean",
+    "blocking",
+    "clean",
+    "running",
+  ]);
+});
+
+test("an unreviewed landed task's lenses and merge show none", () => {
+  const cells = trace([makeLanded("1", 0, 1)]).gates[0]?.cells ?? [];
+
+  expect(cells.slice(1).map((cell) => cell.look)).toEqual(Array(7).fill("none"));
+  expect(cells[5]?.label).toBe("Security: none");
+  expect(cells[7]?.label).toBe("Merge pass: none");
+});
+
+test("a merge pass done reads passed", () => {
+  const tasks = [
+    makeLanded("7", 0, 1),
+    review("8", "7", "merge", "completed", { origin: "merge-pass" }),
+  ];
+
+  expect(trace(tasks).gates[0]?.cells[7]).toEqual({ look: "passed", label: "Merge pass: done" });
+});
+
+test("no hold gives no sentence", () => {
+  expect(trace([makeLanded("1", 0, 1)], { ...NOTHING_HELD, waitingToMerge: ["8"] }).why).toBeNull();
+});
+
+test("a hold by stress with 8 and 14 waiting says so, exactly", () => {
+  const context = {
+    ...NOTHING_HELD,
+    mergeHolds: [{ commit: "abc", set: "stress", reason: "stress failed" }],
+    waitingToMerge: ["8", "14"],
+  };
+
+  expect(trace([], context).why).toBe(
+    "Merges are held by stress: stress failed. Waiting to merge: #8, #14.",
+  );
+});
+
+test("two holds with nothing waiting name each, and nothing waiting", () => {
+  const context = {
+    ...NOTHING_HELD,
+    mergeHolds: [
+      { commit: "abc", set: "stress", reason: "stress failed" },
+      { commit: "abc", set: "fuzz", reason: "a crash" },
+    ],
+  };
+
+  expect(trace([], context).why).toBe("Merges are held by stress: stress failed; fuzz: a crash.");
+});
+
+test("a running task's span ends at now, its verify span when timed", () => {
+  const group = findGroup(
+    [task("1", "verifying", { started_at: writeTime(0), verify_started_at: writeTime(5) })],
+    "task-1",
+  );
+
+  expect(group.head).toMatchObject({ label: "#1 Task 1", kind: "code", start: T0, end: NOW });
+  expect(group.children).toMatchObject([{ label: "verify", kind: "checks", end: NOW }]);
+});
+
+test("a finished verify ends at its own end, else at the task's", () => {
+  const timed = makeLanded("1", 0, 10, {
+    verify_started_at: writeTime(5),
+    verify_ended_at: writeTime(8),
+  });
+  const untimedEnd = makeLanded("2", 0, 10, { verify_started_at: writeTime(5) });
+
+  expect(findGroup([timed], "task-1").children[0]?.end).toBe(Date.parse(writeTime(8)));
+  expect(findGroup([untimedEnd], "task-2").children[0]?.end).toBe(Date.parse(writeTime(10)));
+});
+
+test("a task reviewed by six lenses and a merge pass gets a review of #7 span covering them", () => {
+  const group = findGroup(REVIEWED, "review-7");
+
+  expect(group.head).toMatchObject({
+    task: "7",
+    label: "review of #7",
+    note: "6 lenses · 1 finding",
+    kind: "review",
+    start: Date.parse(writeTime(12)),
+    end: NOW,
+  });
+  expect(group.children.map((child) => child.label)).toEqual([...LENS_ROLES, "merge pass"]);
+  expect(group.children[4]?.note).toBe("F1 blocking");
+});
+
+test("a finished review ends at its latest end, its findings' notes naming each", () => {
+  const tasks = [
+    makeLanded("7", 0, 10),
+    review("8", "7", "bugs-reviewer", "completed", {
+      started_at: writeTime(11),
+      ended_at: writeTime(15),
+      findings: [{ id: "F2", lens: "bugs", title: "Off" }],
+    }),
+    review("9", "7", "fit-reviewer", "completed", {
+      started_at: writeTime(12),
+      ended_at: writeTime(18),
+    }),
+    review("10", "7", "tests-reviewer", "pending"),
+  ];
+  const group = findGroup(tasks, "review-7");
+
+  expect(group.head).toMatchObject({
+    end: Date.parse(writeTime(18)),
+    note: "2 lenses · 1 finding",
+  });
+  expect(group.children.map((child) => child.note)).toEqual(["F2", ""]);
+});
+
+test("a single lens with no findings reads 1 lens, and a roleless review task review", () => {
+  const tasks = [
+    makeLanded("7", 0, 10),
+    {
+      ...review("8", "7", "x", "running", { started_at: writeTime(11) }),
+      task: { prompt: "Review" },
+    },
+  ];
+
+  expect(findGroup(tasks, "review-7").head.note).toBe("1 lens");
+  expect(findGroup(tasks, "review-7").children[0]?.label).toBe("review");
+});
+
+test("a fix is its own group, noting what it fixes", () => {
+  const tasks = [
+    makeLanded("7", 0, 10),
+    task("8", "running", { fixes: "7", started_at: writeTime(11) }),
+  ];
+
+  expect(trace(tasks).groups.map((group) => group.key)).toEqual(["task-7", "task-8"]);
+  expect(findGroup(tasks, "task-8").head.note).toBe("fix of #7");
+});
+
+test("two tasks without times give the note, and leave the waterfall out", () => {
+  const result = trace([task("1", "pending"), task("2", "draft")]);
+
+  expect(result.untimed).toBe("2 earlier tasks have no times and aren't shown.");
+  expect(result.groups).toEqual([]);
+  expect(result.axis).toBeNull();
+});
+
+test("the note reads singular for one, and is absent for none", () => {
+  expect(wordUntimed(1)).toBe("1 earlier task has no times and isn't shown.");
+  expect(trace([makeLanded("1", 0, 1)]).untimed).toBeNull();
+});
+
+test("a task waiting to merge is marked on the path, others not", () => {
+  const tasks = [makeLanded("7", 0, 10), makeLanded("8", 0, 12)];
+  const context = { ...NOTHING_HELD, waitingToMerge: ["8"] };
+
+  expect(findGroup(tasks, "task-8", context).head.mark).toBe("path");
+  expect(findGroup(tasks, "task-7", context).head.mark).toBe("none");
+});
+
+test("an open fix filed for a blocking finding is marked on the path, a landed one not", () => {
+  const filing = (fix: string): TaskState =>
+    review(`r${fix}`, "7", "security-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "s", title: "Leak", blocking: true, task: fix }],
+    });
+  const tasks = [
+    makeLanded("7", 0, 10),
+    filing("14"),
+    filing("15"),
+    task("14", "running", { started_at: writeTime(11) }),
+    makeLanded("15", 11, 12),
+  ];
+
+  expect(findGroup(tasks, "task-14").head.mark).toBe("path");
+  expect(findGroup(tasks, "task-15").head.mark).toBe("none");
+});
+
+test("each span carries its task's tokens, a review's the sum of its tasks'", () => {
+  const usage = (tokens: number) => ({ input_tokens: tokens, output_tokens: 1 });
+  const tasks = [
+    makeLanded("7", 0, 10, { usage: usage(99), verify_started_at: writeTime(5) }),
+    review("8", "7", "bugs-reviewer", "completed", {
+      started_at: writeTime(11),
+      ended_at: writeTime(12),
+      usage: usage(9),
+    }),
+    review("9", "7", "fit-reviewer", "running", { started_at: writeTime(11) }),
+  ];
+  const own = findGroup(tasks, "task-7");
+  const reviewed = findGroup(tasks, "review-7");
+
+  expect([own.head.tokens, own.children[0]?.tokens]).toEqual([100, 100]);
+  expect(reviewed.children.map((child) => child.tokens)).toEqual([10, 0]);
+  expect(reviewed.head.tokens).toBe(10);
+});
+
+test("items follow the waterfall's order, each task once", () => {
+  const tasks = [
+    makeLanded("7", 0, 10, { verify_started_at: writeTime(5) }),
+    review("9", "7", "bugs-reviewer", "completed", {
+      started_at: writeTime(11),
+      ended_at: writeTime(12),
+    }),
+    task("3", "pending"),
+    makeLanded("5", 1, 3),
+  ];
+
+  expect(trace(tasks).items).toEqual(["7", "9", "5"]);
+  expect(orderTrace(tasks, "all", NOTHING_HELD)).toEqual(["7", "9", "5"]);
+});
+
+test("the filter keeps its tasks' rows and groups, review tasks drawing no group of their own", () => {
+  const tasks = [makeLanded("7", 0, 10), task("8", "running", { started_at: writeTime(1) })];
+  const result = buildTrace(tasks, "work", NOTHING_HELD, NOW);
+
+  expect(result.gates).toEqual([]);
+  expect(result.groups.map((group) => group.key)).toEqual(["task-8"]);
+});
+
+test("the axis runs from the earliest start to now, with ticks at round minutes", () => {
+  const axis = trace([makeLanded("1", 3, 10)]).axis;
+
+  expect(axis?.start).toBe(Date.parse(writeTime(3)));
+  expect(axis?.end).toBe(NOW);
+  expect(axis?.ticks.map((tick) => (tick - T0) / 60_000)).toEqual([10, 20, 30, 40, 50, 60]);
+});
+
+test.each<[string, number, number, number[]]>([
+  ["a few minutes tick each minute", 0.5, 3, [1, 2, 3]],
+  ["two days tick every eight hours", 0, 2 * 1440, [360, 840, 1320, 1800, 2280, 2760]],
+  [
+    "ten days tick daily, the widest step",
+    0,
+    10 * 1440,
+    Array.from({ length: 10 }, (_, n) => 840 + n * 1440),
+  ],
+])("%s", (_name, start, end, minutes) => {
+  const ticks = listTicks(T0 + start * 60_000, T0 + end * 60_000);
+
+  expect(ticks.map((tick) => (tick - T0) / 60_000)).toEqual(minutes);
+});
+
+test("Trace is open while a task started and hasn't ended", () => {
+  expect(isTraceOpen([makeLanded("1", 0, 1), task("2", "pending")])).toBe(false);
+  expect(isTraceOpen([task("2", "running", { started_at: writeTime(0) })])).toBe(true);
+});
+
+test("a group's rows hold its head and children, a collapsed group its head alone", () => {
+  const { groups } = trace([
+    makeLanded("1", 0, 10, { verify_started_at: writeTime(5) }),
+    makeLanded("2", 0, 1),
+  ]);
+
+  expect(
+    listTraceRows(groups, new Set()).map(({ key, depth, group }) => [key, depth, group]),
+  ).toEqual([
+    ["task-1", 0, "task-1"],
+    ["task-1-0", 1, null],
+    ["task-2", 0, null],
+  ]);
+  expect(listTraceRows(groups, new Set(["task-1"])).map((row) => row.key)).toEqual([
+    "task-1",
+    "task-2",
+  ]);
+});

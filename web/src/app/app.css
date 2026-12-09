@@ -938,3 +938,235 @@ fieldset.views button {
   stroke-width: 2.5;
   stroke-dasharray: 6 5;
 }
+
+/* Trace: the gates and why merges are held side by side, the waterfall below, scrolling. */
+.trace {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: var(--space-4) var(--space-5);
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+
+.trace-cards {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.trace-card {
+  padding: var(--space-3) var(--space-4);
+}
+
+.trace-card .card-head {
+  padding: 0 0 var(--space-2);
+}
+
+.trace-gates table {
+  border-collapse: separate;
+  border-spacing: 4px;
+  font-size: 11.5px;
+}
+
+.trace-gates th {
+  font-weight: 600;
+  color: var(--fg-faint);
+  padding: 0 2px;
+}
+
+.trace-gates th[scope="row"] {
+  color: var(--fg);
+  text-align: left;
+  padding-right: 6px;
+}
+
+.trace-commit {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg-faint);
+  padding-right: 8px;
+}
+
+.trace-gate,
+.trace-swatch {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.trace-gate {
+  width: 44px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+.trace-gate[data-look="passed"],
+.trace-gate[data-look="clean"],
+.trace-swatch[data-look="passed"] {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.trace-gate[data-look="finding"],
+.trace-swatch[data-look="finding"] {
+  background: var(--warn);
+  border-color: var(--warn);
+}
+
+.trace-gate[data-look="blocking"],
+.trace-gate[data-look="failed"],
+.trace-swatch[data-look="failed"] {
+  background: var(--error);
+  border-color: var(--error);
+}
+
+.trace-gate[data-look="running"],
+.trace-swatch[data-look="running"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.trace-gate[data-look="waiting"],
+.trace-gate[data-look="pending"],
+.trace-swatch[data-look="pending"] {
+  background: var(--idle-soft);
+}
+
+.trace .legend {
+  margin-top: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.trace-why p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--fg-muted);
+}
+
+.trace-waterfall .card-head .legend {
+  margin: 0 0 0 var(--space-4);
+}
+
+.trace-untimed {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+
+.trace-rows {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+
+.trace-labels {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trace-label {
+  height: 27px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.trace-label.depth-1 {
+  padding-left: 32px;
+}
+
+.trace-label b,
+.trace-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trace-label b {
+  font-weight: 600;
+  flex: none;
+  max-width: 70%;
+}
+
+.trace-label.depth-1 b {
+  font-weight: 500;
+}
+
+.trace-label span {
+  color: var(--fg-faint);
+  font-size: 11px;
+}
+
+.trace-label[aria-current="true"] b {
+  color: var(--accent);
+}
+
+.trace-caret {
+  border: 0;
+  background: none;
+  padding: 0;
+  width: 16px;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.trace-label.depth-0:not(:has(.trace-caret)) {
+  padding-left: 22px;
+}
+
+.trace-bars {
+  min-width: 0;
+}
+
+.trace-svg {
+  display: block;
+}
+
+.trace-bar {
+  cursor: pointer;
+}
+
+.trace-lane {
+  fill: var(--bg-subtle);
+}
+
+.trace-span,
+.trace-swatch.code {
+  fill: var(--role-2);
+  background: var(--role-2);
+  border-color: var(--role-2);
+}
+
+.trace-bar.checks .trace-span,
+.trace-swatch.checks {
+  fill: var(--role-3);
+  background: var(--role-3);
+  border-color: var(--role-3);
+}
+
+.trace-bar.review .trace-span,
+.trace-swatch.review {
+  fill: var(--role-4);
+  background: var(--role-4);
+  border-color: var(--role-4);
+}
+
+.trace-bar.path .trace-span {
+  stroke: var(--warn);
+  stroke-width: 2;
+}
+
+.trace-bar.chosen .trace-lane {
+  fill: var(--accent-soft);
+}
+
+.trace-tick {
+  font: 500 10.5px var(--font-mono);
+  fill: var(--fg-muted);
+}
