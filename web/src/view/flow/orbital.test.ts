@@ -235,6 +235,22 @@ test("18 tasks with 10 landed give 8 spokes plus one `10 landed`, at the top", (
   expect(orbital.count).toBe(18);
 });
 
+test("400 tasks with 350 landed among them fold exactly the landed ones, in task order", () => {
+  const tasks = Array.from({ length: 400 }, (_, at) =>
+    task(String(at + 1), at % 8 === 0 ? "running" : "completed"),
+  );
+  const landed = tasks.filter((each) => each.status === "completed").map((each) => each.id);
+
+  const orbital = draw(tasks);
+
+  expect(landed).toHaveLength(350);
+  expect(orbital.folded.map((each) => each.id)).toEqual(landed);
+  expect(orbital.spokes[0]?.label).toBe("350 landed");
+  expect(orbital.items.slice(1)).toEqual(
+    tasks.filter((each) => each.status === "running").map((each) => each.id),
+  );
+});
+
 test("15 tasks give 15 spokes, none folded", () => {
   const orbital = draw([...listTasks(10, "completed"), ...listTasks(5, "running", 11)]);
 

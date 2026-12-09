@@ -126,7 +126,8 @@ rings' colours and the dashed arc's meaning. The selected item's spoke is emphas
 Selecting the landed spoke, with `j`/`k`, marks it alone, the task list marking no row; `enter`
 on it, or a click on it, shows the Landed card (`LandedCard` in `web/src/ui/flow/LandedCard.tsx`,
 a region labelled `Landed`) at the top of the right panel, showing the panel if `ctrl+b` hid it,
-listing the folded tasks by id and title (`listLandedCard` in `web/src/state/app.ts`). A click on
+listing the folded tasks by id and title (`listLandedCard` in `web/src/state/app.ts`), worked
+out again when the tasks or the agents' tasks change, not on each agent's call or spend. A click on
 one selects it, highlighting it in the task list, and closes the card; selecting anything else,
 in Flow or the task list, moving the task list's highlight, another filter or another tab closes
 it too, and it stays closed when the highlight or the filter comes back.

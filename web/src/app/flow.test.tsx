@@ -505,3 +505,27 @@ test("clicking the landed spoke shows the Landed card, and selecting a spoke clo
   expect(findLandedCard()).toBeNull();
   expect(findHighlighted()).toBe("12");
 });
+
+test("while the Landed card is open, an agent's call leaves its tasks be, while a task change redoes them", () => {
+  const fakes = viewing([...listTasks(10, "completed"), ...listTasks(8, "running", 11)]);
+  receive(fakes, { type: "agent_started", agent_id: "a12", role: "coder", task_id: "12" });
+  press("v", true);
+  press("1");
+  fireEvent.click(findSpoke("landed"));
+  vi.mocked(filterFlowTasks).mockClear();
+
+  receive(fakes, {
+    type: "agent_request",
+    agent_id: "a12",
+    request_id: "r1",
+    tool: "get_task",
+    arguments: {},
+  });
+
+  expect(filterFlowTasks).not.toHaveBeenCalled();
+  receive(fakes, {
+    type: "task_changed",
+    task: { ...listTasks(1, "running", 12)[0], status: "completed" },
+  });
+  expect(within(findLandedCard() as HTMLElement).getAllByRole("button")).toHaveLength(11);
+});

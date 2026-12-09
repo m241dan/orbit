@@ -200,14 +200,14 @@ function placeAround(spokes: readonly Unplaced[]): OrbitalSpoke[] {
   return spokes.map((spoke, at) => ({ ...spoke, angle: (at * 360) / spokes.length }));
 }
 
-/** The spokes of `placed`: the landed spoke first, if any folded, then a spoke per other task. */
+/** The spokes of `placed`: the landed spoke first, if any `folded`, then a spoke per other task. */
 function buildSpokes(
   placed: readonly Placed[],
-  folded: readonly Placed[],
+  folded: ReadonlySet<Placed>,
   index: ReviewIndex,
 ): OrbitalSpoke[] {
-  const kept = placed.filter((each) => !folded.includes(each));
-  const landed = folded.length > 0 ? [buildLandedSpoke(folded.length)] : [];
+  const kept = placed.filter((each) => !folded.has(each));
+  const landed = folded.size > 0 ? [buildLandedSpoke(folded.size)] : [];
   return placeAround([...landed, ...kept.map((each) => buildTaskSpoke(each, index))]);
 }
 
@@ -217,12 +217,12 @@ type SpokeOf = (id: string | undefined) => OrbitalSpoke | undefined;
 /** Where each task of `placed` is drawn among `spokes`: its own, or the landed spoke if `folded`. */
 function mapSpokes(
   placed: readonly Placed[],
-  folded: readonly Placed[],
+  folded: ReadonlySet<Placed>,
   spokes: readonly OrbitalSpoke[],
 ): SpokeOf {
   const byId = new Map(spokes.map((spoke) => [spoke.id, spoke]));
   const drawn = new Map(
-    placed.map((each) => [each.task.id, folded.includes(each) ? LANDED_SPOKE : each.task.id]),
+    placed.map((each) => [each.task.id, folded.has(each) ? LANDED_SPOKE : each.task.id]),
   );
   return (id) => byId.get(drawn.get(id ?? "") ?? "");
 }
@@ -314,8 +314,10 @@ export function buildOrbital(
     place: placeTask(task, buildIndexedStrip(task.id, index), context.waitingToMerge),
   }));
   const folded = listFolded(placed);
-  const spokes = buildSpokes(placed, folded, index);
-  const spokeOf = mapSpokes(placed, folded, spokes);
+  // A set, so telling kept from folded stays linear past MAX_SPOKES with most tasks landed.
+  const foldedSet = new Set(folded);
+  const spokes = buildSpokes(placed, foldedSet, index);
+  const spokeOf = mapSpokes(placed, foldedSet, spokes);
   return {
     count: shown.length,
     spokes,

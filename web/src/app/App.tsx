@@ -1298,7 +1298,7 @@ function Sidebar({
   );
   const counts = useMemo(() => countTabs(listed), [listed]);
   const { flow, waitingToMerge, mergeHolds, held } = state;
-  const { rows: agentRows } = state.agentsPane;
+  const agentRows = useSteady(state.agentsPane.rows, isSameFlowAgents);
   const landed = useMemo(
     () =>
       listLandedCard({ tasks: listed, flow, waitingToMerge, mergeHolds, held, agents: agentRows }),
