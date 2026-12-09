@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's Flow view
-description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips and the 2D · 3D switch, what each filter keeps, 2D and 3D with v, the choice kept, WebGL missing or lost and reduced motion, Metro's time tunnel in 3D, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and Landed card, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k, enter and v, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips and the 2D · 3D switch, what each filter keeps, 2D and 3D with v, the choice kept, WebGL missing or lost and reduced motion, Metro's time tunnel and Trace's skyline in 3D, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and Landed card, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k, enter and v, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
 covers:
   - web/src/view/flow/filters.ts
   - web/src/view/flow/words.ts
@@ -10,6 +10,7 @@ covers:
   - web/src/view/flow/metro.ts
   - web/src/view/flow/metro3d.ts
   - web/src/view/flow/trace.ts
+  - web/src/view/flow/trace3d.ts
   - web/src/state/flow.ts
   - web/src/ui/flow/FlowView.tsx
   - web/src/ui/flow/OrbitalDrawing.tsx
@@ -72,9 +73,9 @@ and 74–78 of [the web redesign](../plans/00064-feature-web-redesign.md)). The 
 reducer, the `dimension` of `Flow` in `web/src/state/flow.ts`, and is kept in the browser's
 storage under `orbit.flow3d` (`FLOW_3D_KEY`) through the `Preferences` port, written by
 `FlowControl.chooseDimension`; the app reads it as it starts (`startFlow`), so a reload with `3d`
-kept opens Metro in 3D. Reconnecting keeps it. Metro is the tab drawn in 3D so far, as its
-[time tunnel](#metro-in-3d); Orbital and Trace stay in 2D while 3D is chosen, until their scenes
-come.
+kept opens Metro in 3D. Reconnecting keeps it. Metro draws in 3D as its
+[time tunnel](#metro-in-3d) and Trace as its [skyline](#trace-in-3d); Orbital stays in 2D while
+3D is chosen, until its scene comes.
 
 - **Without WebGL** (`checkWebGL` in `web/src/link/webgl.ts`, asking a canvas for a `webgl2` or
   `webgl` context as the app starts), the `3D` button is disabled with the tooltip
@@ -93,14 +94,14 @@ come.
 ### The 3D host
 
 `FlowScene` in `web/src/ui/flow/three/FlowScene.tsx` is the 3D host every tab's scene shares, a
-`figure` labelled for its tab, `Metro in 3D`, filling the drawing area. As it first shows it
+`figure` labelled for its tab, `Metro in 3D` or `Trace in 3D`, filling the drawing area. As it first shows it
 loads Three.js and opens a stage (`ThreeStage` in `web/src/ui/flow/three/stage.ts`, the adapter
 over Three.js), which puts in it a canvas and an HTML label layer over it (Three.js's
 `CSS2DRenderer`), each label pinned to a point in the scene:
 
 - The camera orbits under a drag and zooms on the wheel (Three.js's `OrbitControls`), and the
   scene turns slowly on its own until the first pointer or wheel event on it, then stays still.
-- A double-click picks the item under it, by a raycast against each line's marker, and selects
+- A double-click picks the item under it, by a raycast against each line's marker in Metro and each span's block in Trace, and selects
   it, as a click does in 2D; selecting an item, so `j`/`k` too, marks its label and flies the
   camera to it over 600ms, keeping the angle it views from.
 - A resize draws at the new size, the camera keeping its target.
@@ -328,6 +329,34 @@ selects its task. While a span the waterfall draws is open (the Trace's `motion`
 five seconds; `isFlowMoving` in `web/src/state/app.ts` decides it without the clock, so a task
 the filter drops, a task that isn't Work, or one older than the waterfall keeps, left without an
 `ended_at`, doesn't keep the clock ticking.
+
+### Trace in 3D
+
+Trace's skyline (decisions 33 and 79, the mockup's `flow3d-4-skyline.html` without its scenarios,
+provers and replay bar): `layoutTrace3d(trace)` in `web/src/view/flow/trace3d.ts`, pure, lays out
+`buildTrace`'s model in scene units, every colour a CSS variable named:
+
+- **Blocks**: each row of the waterfall, every group open, is a block placed along the time axis,
+  `x`, by its span's start, from the axis's start to now over a fixed length, as long as its
+  wall time (a span of no time still shows a sliver) and as tall as its task's tokens by square
+  root, the most tokens of any span the tallest, a span of none at a floor height so it still
+  shows; the rows run back in depth, each task's group then its children, a child's block
+  thinner than its head's. Code is `--role-2`, checks `--role-3` and review `--role-4`, as in 2D.
+- **The path**: the blocks of the spans marked as the path to the hold lifting are outlined, and
+  a glowing wire in `--accent` runs across the roofs of the marked groups' heads, in time order.
+- **Ticks and now**: a line across the rows at each of the 2D axis's ticks, labelled as there,
+  `10:40`, and a see-through `now` plane at the axis's end.
+- **Labels**: `#7` over each task group's head block, its title in the tooltip; while merges are
+  held, `merges held` in amber over each task group on the path.
+- **Where the tokens went**: a card over the scene, `Height is tokens, length is wall time.`, then
+  each kind's share of the tokens the group heads carry, `code 60%`, `lens reviews 40%`, in its
+  colour, whole percents summing to 100 (largest remainders rounded up); a verify span carries
+  its task's tokens, so it isn't counted again.
+
+The note on tasks left out for want of times shows over the scene, as in 2D. A trace with no
+timed tasks draws an empty scene. The item order is Trace's `items`, so `j`/`k` step the same
+tasks in 2D and 3D. The adapter (`drawTraceScene` in `web/src/ui/flow/three/traceScene.ts`)
+builds the blocks, wire, ticks, plane and labels.
 
 ## Keys
 

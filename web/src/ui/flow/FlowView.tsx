@@ -4,6 +4,8 @@ import type { FlowDimension, FlowDrawing, FlowLook } from "../../state/flow";
 import { FLOW_FILTERS, FLOW_TABS, type FlowFilter, type FlowTab } from "../../view/flow/filters";
 import type { Metro } from "../../view/flow/metro";
 import { layoutMetro3d } from "../../view/flow/metro3d";
+import type { Trace } from "../../view/flow/trace";
+import { layoutTrace3d, type Trace3dShare } from "../../view/flow/trace3d";
 import {
   DIMENSIONS_LABEL,
   FLOW_DIMENSIONS,
@@ -16,6 +18,9 @@ import {
   METRO_SCENE_LABEL,
   NEEDS_WEBGL,
   NO_FLOW_TASKS,
+  TRACE_CARD_TEXT,
+  TRACE_CARD_TITLE,
+  TRACE_SCENE_LABEL,
 } from "../../view/flow/words";
 import { wordKeyedTitle } from "../../view/keys";
 import { MetroDrawing } from "./MetroDrawing";
@@ -195,8 +200,8 @@ function FlowDimensions({
 }
 
 /**
- * The shown tab's `drawing`, the item `chosen` marked, Metro's as its tunnel while `drawn` says
- * 3D; a click on an item, or a double-click in 3D, told to `actions`' `onTask`.
+ * The shown tab's `drawing`, the item `chosen` marked, Metro's as its tunnel and Trace's as its
+ * skyline while `drawn` says 3D; a click on an item, or a double-click in 3D, told to `actions`' `onTask`.
  */
 function FlowDrawn({
   drawing,
@@ -220,7 +225,11 @@ function FlowDrawn({
         <MetroDrawing metro={drawing.metro} chosen={chosen} onTask={onTask} />
       );
     case "trace":
-      return <TraceDrawing trace={drawing.trace} chosen={chosen} onTask={onTask} />;
+      return drawn.dimension === "3d" ? (
+        <TraceScene trace={drawing.trace} chosen={chosen} drawn={drawn} actions={actions} />
+      ) : (
+        <TraceDrawing trace={drawing.trace} chosen={chosen} onTask={onTask} />
+      );
   }
 }
 
@@ -265,6 +274,62 @@ function MetroLegend() {
           <li key={kind.token}>
             <span className="swatch" style={{ background: `var(${kind.token})` }} />
             {kind.label}
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}
+
+/**
+ * Trace's skyline of `trace` in 3D, wired as `drawn` says, the item `chosen` marked, with its card
+ * of where the tokens went and the note on the tasks left out for want of times; a double-click
+ * on a block told to `actions`' `onTask`, WebGL lost to its `onLost`.
+ */
+function TraceScene({
+  trace,
+  chosen,
+  drawn,
+  actions,
+}: {
+  readonly trace: Trace;
+  readonly chosen: string | null;
+  readonly drawn: FlowDrawn3d;
+  readonly actions: FlowActions;
+}) {
+  const scene = useMemo(() => ({ tab: "trace" as const, skyline: layoutTrace3d(trace) }), [trace]);
+  return (
+    <FlowScene
+      scene={scene}
+      chosen={chosen}
+      label={TRACE_SCENE_LABEL}
+      wiring={drawn.scene}
+      onPick={actions.onTask}
+      onLost={actions.onLost}
+    >
+      <TokensCard shares={scene.skyline.shares} />
+      {trace.untimed === null ? null : <p className="flow-note">{trace.untimed}</p>}
+    </FlowScene>
+  );
+}
+
+/** Trace's card in 3D: where the tokens went, each kind's share, `code 61%`, in its colour. */
+function TokensCard({ shares }: { readonly shares: readonly Trace3dShare[] }) {
+  return (
+    <aside className="flow-legend flow-tokens">
+      <b>{TRACE_CARD_TITLE}</b>
+      <p>{TRACE_CARD_TEXT}</p>
+      <ul>
+        {shares.map((share) => (
+          <li key={share.kind}>
+            <span
+              className="swatch"
+              style={{
+                background: `var(${share.token})`,
+                width: `${Math.max(4, share.percent)}px`,
+              }}
+            />
+            {share.label} {share.percent}%
           </li>
         ))}
       </ul>

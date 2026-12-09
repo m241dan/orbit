@@ -199,7 +199,8 @@ holds Three.js, or when the first page load fetches its chunk.
 ### Testing 3D
 
 Flow's 3D is tested in three layers. `layoutMetro3d` has table tests of where each line's work,
-review and fix run, as plain data. The stage and its host (`stage.test.ts` and
+review and fix run, and `layoutTrace3d` of each span's block, the path and the token shares, as
+plain data. The stage and its host (`stage.test.ts` and
 `FlowScene.test.tsx` in `src/ui/flow/three/`, and `src/app/flow3d.test.tsx` through the app)
 run the real Three.js code under jsdom, with the fakes of `src/testing/three.ts`: a
 `FakeRenderer` in place of the WebGL renderer, which jsdom can't give a context, counting its

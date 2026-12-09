@@ -1395,3 +1395,20 @@ fieldset.views button {
   border-radius: 2px;
   flex: none;
 }
+
+/* Trace's card in 3D sits right, its swatches as wide as their shares; its note bottom left. */
+.flow-scene .flow-tokens {
+  left: auto;
+  right: 20px;
+  width: 250px;
+}
+
+.flow-scene .flow-note {
+  position: absolute;
+  left: 20px;
+  bottom: 16px;
+  z-index: 3;
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}

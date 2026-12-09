@@ -191,3 +191,34 @@ test("v switches Metro to 3D, drawing its canvas and a #7 label, and back to 2D"
   await expect(scene).toBeHidden();
   await expect(flow.getByRole("img", { name: "Metro" })).toBeVisible();
 });
+
+test("Trace in 3D draws its skyline, a #7 label and where the tokens went", {
+  tag: ["@key:alt+v", "@key:3", "@key:v"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: [
+      {
+        id: "7",
+        status: "completed",
+        commit: "8e41c2a99",
+        started_at: "2026-12-09T10:00:00Z",
+        ended_at: "2026-12-09T10:10:00Z",
+        task: { prompt: "Add a flag" },
+        usage: { input_tokens: 600_000 },
+      },
+    ],
+  });
+  const flow = page.getByRole("region", { name: "Flow" });
+  const scene = flow.getByRole("figure", { name: "Trace in 3D" });
+
+  await page.keyboard.press("Alt+v");
+  await page.keyboard.press("3");
+  await page.keyboard.press("v");
+
+  await expect(scene.locator("canvas")).toBeVisible();
+  await expect(scene.getByText("Where the tokens went")).toBeVisible();
+  await expect(scene).toContainText("code 100%");
+  await expect(scene.locator('[data-task="7"]')).toHaveText("#7");
+});

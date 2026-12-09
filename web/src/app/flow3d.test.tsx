@@ -59,7 +59,7 @@ function viewing(preferences = new FakePreferences(), webgl: WebGLSupport = "ava
   fireEvent.keyDown(document.body, { key: "Enter" });
   fireEvent.keyDown(document.body, { key: "Enter" });
   receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks: TASKS });
-  return { ...fake, preferences };
+  return { ...fake, preferences, receive };
 }
 
 /** Press `key` on the page, `alt` held if `alt`. */
@@ -160,7 +160,7 @@ test("WebGL lost shows 2D and a toast, the choice still kept as 3d", async () =>
   expect(preferences.read(FLOW_3D_KEY)).toBe("3d");
 });
 
-test("Orbital and Trace stay drawn in 2D while 3D is chosen", async () => {
+test("Orbital stays drawn in 2D while 3D is chosen", async () => {
   const { three } = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d" }));
   press("v", true);
   await settle(three.load);
@@ -169,4 +169,69 @@ test("Orbital and Trace stay drawn in 2D while 3D is chosen", async () => {
 
   expect(findScene()).toBeNull();
   expect(screen.getByRole("img", { name: "Orbital" })).not.toBeNull();
+});
+
+/** #7 without times, and #8 running since the epoch, on the path while it waits to merge. */
+const TIMED: TaskState[] = [
+  TASKS[0] as TaskState,
+  {
+    id: "8",
+    status: "running",
+    task: { prompt: "wire limiter" },
+    started_at: "1970-01-01T00:00:00Z",
+    usage: { input_tokens: 600_000 },
+  },
+];
+
+/** The app on Trace in 3D over `tasks`, merges held on #8 if `held`, Three.js loaded. */
+async function openTrace3d(held: boolean, tasks: TaskState[] = TIMED) {
+  const view = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d" }));
+  view.receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks });
+  if (held) {
+    view.receive({
+      type: "session_state_changed",
+      session: "s1",
+      active: true,
+      state: "idle",
+      viewers: 1,
+      merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "stress failed" }],
+      waiting_to_merge: ["8"],
+    });
+  }
+  press("v", true);
+  press("3");
+  await settle(view.three.load);
+  return { ...view, scene: screen.getByRole("figure", { name: "Trace in 3D" }) };
+}
+
+test("Trace in 3D draws its skyline with where the tokens went and the untimed note", async () => {
+  const { scene, renderers } = await openTrace3d(false);
+
+  expect(scene.querySelector("canvas")).toBe(renderers[0]?.domElement);
+  expect(scene.textContent).toContain("Where the tokens went");
+  expect(scene.textContent).toContain("Height is tokens, length is wall time.");
+  expect(scene.textContent).toContain("code 100%");
+  expect(scene.textContent).toContain("1 earlier task has no times and isn't shown.");
+  expect(scene.querySelector('[data-task="8"]')?.textContent).toBe("#8");
+  expect(scene.textContent).not.toContain("merges held");
+});
+
+test("under a hold, Trace in 3D marks the waiting task merges held", async () => {
+  const { scene } = await openTrace3d(true, TIMED.slice(1));
+
+  expect(scene.textContent).toContain("merges held");
+  expect(scene.textContent).not.toContain("no times");
+});
+
+test("double-clicking a block in Trace's skyline selects its task", async () => {
+  const { scene, renderers } = await openTrace3d(false);
+  expect(scene.querySelector('[data-task="8"]')?.classList.contains("sel")).toBe(false);
+
+  act(() => {
+    renderers[0]?.domElement.dispatchEvent(
+      new MouseEvent("dblclick", { clientX: 480, clientY: 270 }),
+    );
+  });
+
+  expect(scene.querySelector('[data-task="8"]')?.classList.contains("sel")).toBe(true);
 });

@@ -7,6 +7,7 @@ import type { Camera, Scene } from "three";
 import type { Frames } from "../../../link/frames";
 import type { Media } from "../../../link/media";
 import type { Metro3d } from "../../../view/flow/metro3d";
+import type { Trace3d } from "../../../view/flow/trace3d";
 import type { Size } from "../areaSize";
 
 /** What the scene draws through: Three.js's WebGL renderer, or a test's fake recording renders. */
@@ -24,11 +25,10 @@ export type RendererFactory = () => SceneRenderer;
 /** Whether the scene may move: `full`, or `reduced`, as `prefers-reduced-motion` asks. */
 export type Motion = "full" | "reduced";
 
-/** What a scene draws: Metro's tunnel. */
-export interface Scene3d {
-  readonly tab: "metro";
-  readonly tunnel: Metro3d;
-}
+/** What a scene draws: Metro's tunnel, or Trace's skyline. */
+export type Scene3d =
+  | { readonly tab: "metro"; readonly tunnel: Metro3d }
+  | { readonly tab: "trace"; readonly skyline: Trace3d };
 
 /** What the scene tells its host: an item double-clicked, `onPick`, or WebGL lost, `onLost`. */
 export interface StageHooks {

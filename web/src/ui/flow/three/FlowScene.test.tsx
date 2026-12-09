@@ -5,6 +5,8 @@ import { FakeMedia } from "../../../testing/fakes";
 import { makeFakeThree } from "../../../testing/three";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
+import { buildTrace } from "../../../view/flow/trace";
+import { layoutTrace3d } from "../../../view/flow/trace3d";
 import { browserThree, readCssToken } from "./browser";
 import { FlowScene } from "./FlowScene";
 import { loadThreeKit, makeLoader } from "./load";
@@ -39,11 +41,11 @@ async function settle(wiring: SceneWiring): Promise<void> {
 }
 
 /** The host drawing `scene` through `wiring`, `chosen` marked, picks and losses recorded. */
-function draw(wiring: SceneWiring, chosen: string | null = null) {
+function draw(wiring: SceneWiring, chosen: string | null = null, scene: Scene3d = SCENE) {
   const picked: string[] = [];
   const lost: number[] = [];
   const props = {
-    scene: SCENE,
+    scene,
     label: "Metro in 3D",
     wiring,
     onPick: (id: string) => picked.push(id),
@@ -194,4 +196,21 @@ test("double-clicking an item tells the host to select it", async () => {
   );
 
   expect(picked).toEqual(["8"]);
+});
+
+test("a skyline of no timed tasks draws no labels, and no now plane", async () => {
+  const { wiring, renderers } = makeWiring();
+  const context = { waitingToMerge: [], mergeHolds: [], heldAgents: [], agentTasks: new Map() };
+  const empty = buildTrace(
+    [{ id: "7", status: "completed", task: { prompt: "old" } }],
+    "all",
+    context,
+    0,
+  );
+
+  draw(wiring, null, { tab: "trace", skyline: layoutTrace3d(empty) });
+  await settle(wiring);
+
+  expect(renderers[0]?.renders).toBeGreaterThan(0);
+  expect(document.querySelectorAll(".l3")).toHaveLength(0);
 });

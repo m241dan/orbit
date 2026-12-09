@@ -60,3 +60,16 @@ export const METRO_LEGEND_KINDS: readonly { readonly token: string; readonly lab
   { token: "--error", label: "failed" },
   { token: "--running", label: "an agent working now" },
 ];
+
+/** The label of Trace's drawing in 3D. */
+export const TRACE_SCENE_LABEL = "Trace in 3D";
+
+/** The title of Trace's card in 3D, and what it says of the skyline. */
+export const TRACE_CARD_TITLE = "Where the tokens went";
+export const TRACE_CARD_TEXT = "Height is tokens, length is wall time.";
+
+/** The label of the `now` plane in Trace's skyline. */
+export const NOW_LABEL = "now";
+
+/** The marker over the tasks merges wait on, in Trace's skyline, while merges are held. */
+export const MERGES_HELD = "merges held";
