@@ -74,6 +74,12 @@ token it checks, read afresh for each frontend, and rotates it, `tls_warnings` (
 the server's TLS settings, key and certificate before it listens, with the messages in
 `tls_messages`, `RunFile` (in `run_file`) says where it listens, both written through
 `whole_files`, and `user_config` reads `[storage]`, `[server]`, `[remotes]` and `[roles]`.
+`certificates` is orbit's own private CA, the server and client certificates it signs and the
+bundles that carry a client's to it, and `CertsDir` (also there) is the `CertificateFiles`
+port's adapter, the files in `certs` in the config directory. `worktree_locks` holds one
+in-memory lock per repository's shared git directory (`find_worktree_lock`), which
+`git_tree` and `clone_loss` take around the `git worktree` commands that list or change its
+worktrees, so the sessions one orbit runs never run two at once.
 
 ## Application
 
@@ -169,14 +175,18 @@ ones, which keep the given), and the models they may choose from; `outcome` and
 `ReportedOnce` (in `failures`) turn a failing call to the store into its error and report a
 failing save once, until a save works again; `Handshake` (in `handshake`) opens every stream:
 it refuses commands until `Hello`, answers it with `Welcome` and publishes what the frontend
-needs to show the session, then starts the background work. `ports` defines what it needs
+needs to show the session, then starts the background work. `certificate_issuing` holds the workflows of `orbit certs`:
+making the CA and a server certificate (`init_certificates`), renewing the server certificate
+(`renew_server`), issuing a client's (`issue_client_certificate`), each setting the old files
+aside before it writes the new ones, and listing them (`list_certificate_lines`). `ports` defines what it needs
 from outside (`AgentHost`, `AgentLauncher`, `CoderTree`, `StepRunner`, `Workspace`,
-`ReadChecks`, `UsageSource`, `SessionStore`).
+`ReadChecks`, `UsageSource`, `SessionStore`, `CertificateFiles`).
 
 ## Domain
 
 The rules, with no I/O: the `TaskBoard` (in `board`: task order, statuses, fix
-chains) and what a crash leaves of its tasks (`interrupted`), `endings` (why a task ended
+chains), `task_times` (the statuses a task's run ends in, `FINAL` and `CUT_SHORT`, and when a
+task and its verification started and ended as its status changes) and what a crash leaves of its tasks (`interrupted`), `endings` (why a task ended
 other than completed: a line for the board and the full text), `refusals` (`Refused`, a
 command the rules won't carry out, and why), `command_targets` (which task, agent, trigger, consultation or tool call a
 command targets, and the decision it makes, as its span records them), `verification` (`StepProgress`, each
@@ -190,7 +200,7 @@ what orbit replies to an agent, and when its work is verified), the `AgentRegist
 given their instructions, which of a role's fields go together, and the tasks orbit queues in
 them), `config` (`OrbitConfig`: the
 limits, roles, verification steps, setup and skills by path a project file sets over the built-in defaults, and the skills in effect), `skills` (`Skill`, `SkillFile` and `SkillLibrary`, a skill built from its folder's files with its `SKILL.md`'s front matter, `parse_front_matter`, checked as Claude Code checks skills, and the library of the package's skill folders with the project's laid over them file by file, `load_skill_library`; `check_role_skills`, which checks the skills a role names against the library; and `SkillMapping`, a `[[skills]]` entry, whose paths and skills `check_skill_mappings` checks against the paths in the project and the library), `layers` (the layers a setting comes from, the user config's role fields and personal roles, and each role resolved across them field by field), `config_report` (what `orbit config show` reports: each setting in effect by its dotted key with the layer it came from, and a key's settings; and the skill map, `skill_map`, where each role's agents get each skill), `config_update` (what `orbit init --update` adds to a project file from the reference config: the keys a table it has doesn't mention, after the table's last line, and the tables it lacks, at the end, never changing a line of it; and the lines `orbit init --roles` adds, pointing each built-in role at its copy of its instructions; and the checks an accepted proposal writes, in place of a file's steps and setup without changing its other lines, or of the reference config's examples of them) and `config_errors` (`ConfigError`,
-and what's wrong with an invalid file), `server` (`ServerSettings`, the user config's `[server]` with its `TlsSettings`, which files each TLS mode needs, where now falls in a certificate's validity, and which hosts are loopback), `certificate_list` (what `orbit certs list` shows of each certificate: its expiry, days left, fingerprint and marks), `client_bundle` (what `orbit certs client --bundle` puts in a client's bundle: the CA, its certificate and key, and the `[remotes.<name>]` lines naming them where it's unpacked, which connect to a `wss://` URL alone), `remotes` (`RemoteSettings`, a `[remotes.<name>]` table, and which credentials go together), `ownership` (`WorkspaceOwner`, who a workspace lock names, and the read-only note), `checks` (the verification steps, the
+and what's wrong with an invalid file), `server` (`ServerSettings`, the user config's `[server]` with its `TlsSettings`, which files each TLS mode needs, where now falls in a certificate's validity, and which hosts are loopback), `certificate_names` (which names a server certificate holds: those it's made for, then the local names, and with `orbit certs server --keep` those it held), `bundle_target` (where `orbit certs client` writes a client's bundle, from its `--bundle`, `--url` and `--force`, or why it refuses to), `certificate_list` (what `orbit certs list` shows of each certificate: its expiry, days left, fingerprint and marks), `client_bundle` (what `orbit certs client --bundle` puts in a client's bundle: the CA, its certificate and key, and the `[remotes.<name>]` lines naming them where it's unpacked, which connect to a `wss://` URL alone), `remotes` (`RemoteSettings`, a `[remotes.<name>]` table, and which credentials go together), `ownership` (`WorkspaceOwner`, who a workspace lock names, and the read-only note), `checks` (the verification steps, the
 setup step that makes a fresh worktree ready, and the checks a config sets as a landing
 reloads them),
 the `Catalog` (in `catalog`: the workspace and its sessions, the agents' roles, the triggers and

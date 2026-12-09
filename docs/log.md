@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- [The backend's code](development/backend.md) maps the certificate workflows (`certificate_issuing`), the `CertificateFiles` port, the `certificates` adapter (`CertsDir`), `worktree_locks`, and the domain's `task_times`, `bundle_target` and `certificate_names`; [Where tasks run](tasks/worktree.md) says `git worktree` commands run one at a time within one orbit, as the lock is in that orbit's process and a second orbit doesn't share it.
+
 - [The handshake](protocol/handshake.md) names protocol version 4, as `PROTOCOL_VERSION` has it: its example `Hello` carries `"protocol_version":4`, and its history says version 4 replaced `BatchesChanged` with `BatchChanged` and `BatchDeleted`; [the protocol overview](protocol/overview.md) links the [batches](plans/00059-feature-batches.md) plan beside it.
 
 - The screen capture (`npm --prefix web run screens`, [Screen captures](development/web-frontend.md#screen-captures)) captures the Flow tabs too: `11-flow-orbital-dark.png`, `12-flow-metro-light.png` and `14-flow-trace-light.png`, on the Work and Reviews scenes' tasks with #4 added and each run's times and tokens (`FLOW_SCENE` in `web/e2e-screens/support/scene.ts`), agents on #8 and #14, and #8 and #14 waiting while `stress` holds merges; the captures run in UTC, and all eleven are committed.

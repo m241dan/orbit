@@ -21,7 +21,8 @@ temporary directory or in your checkout, read in place (see
 snapshot worktrees reviews, the startup check, the sets' runs and roles working on a `snapshot` run
 in are all orbit keeps under `.git/orbit`. It adds, removes, prunes and lists a repository's
 worktrees one command at a time, as git fails on one while another is registering or removing a
-worktree, however many sessions share the repository; saved sessions live in the store (see
+worktree, across all the sessions one orbit runs (the lock lives in that orbit's process, so a
+second orbit on the repository, such as a read-only one, doesn't share it); saved sessions live in the store (see
 [Saving sessions](../sessions/saving.md)).
 
 ## The base and the setup command
