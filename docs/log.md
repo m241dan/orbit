@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The screen capture (`npm --prefix web run screens`) also saves the Work tab in the light theme and the Reviews tab in the dark, as `07-alt-a-work-list-light.png` and `08-alt-a-reviews-tab-dark.png`, from the session's moment with the work and reviews of `alt-a-work.html` and `alt-a-reviews.html`; all eight captures are committed (see [Screen captures](development/web-frontend.md#screen-captures); plan [Web redesign](plans/00064-feature-web-redesign.md), decision 47).
+
 - Browser tests pin the Reviews tab's scrolling across its groups: `j` down into the last group, and following a running task there, each bring the row into the panel body's view (`web/e2e/tasks.spec.ts`), so a row's top measured without its group's list's offset fails them; what the list does is unchanged (see [Review groups](web/task-list.md#review-groups)).
 
 - The web task list's tab description (`describeTab`) now also gives the groups a tab draws its rows in, and the keys move through the tasks of the rows it lists (`orderTabTasks`), so the Reviews keys follow its drawn groups by construction; the card draws the `+ new task` row from the description too, and a fix's indent rule is written once (`fitFixIndents`). What the list shows is unchanged (see [Review groups](web/task-list.md#review-groups)).

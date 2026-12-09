@@ -374,14 +374,21 @@ from line 21, a Write of 41 lines, a Bash exiting with code 1 and one passing), 
 as `batch.html` does: 4 running, 55 waiting, 2 stuck and 2 failed, each opened one served with
 its batch session), with the page's clock fixed at that moment (`page.clock.setFixedTime`) so the
 sessions' ages read `2d`, `5d` and `Nov 28`, sets the theme by the stored `orbit.theme` choice,
-opens its screen by the keys a user presses, and saves it to
-`design/web-redesign/screenshots/actual/` under its target's name: `01-session-light.png`,
-`02-session-dark.png`, `03-inspector-dark.png`, `04-task-editor-light.png`,
-`05-shortcuts-dark.png` and `06-batch-light.png`; the batch's capture shows the toast of the batch
-`nightly-docs` finishing 12 of 12. A capture fails only when its scene can't be reached or its
-data drifts from the mockup's, never on looks: the session's failed Bash line must read `exit 1`
-in the error tone, the Edit's `+14` and `−2`, and the panel head the spend; the inspector's diff
-must number the first removed and the first added line 23; the batch's count cards must match.
+opens its screen by the keys a user presses (or, for the panel's tabs, by clicking them), and
+saves it to `design/web-redesign/screenshots/actual/` under its target's name:
+`01-session-light.png`, `02-session-dark.png`, `03-inspector-dark.png`,
+`04-task-editor-light.png`, `05-shortcuts-dark.png`, `06-batch-light.png`,
+`07-alt-a-work-list-light.png` and `08-alt-a-reviews-tab-dark.png`; the batch's capture shows the
+toast of the batch `nightly-docs` finishing 12 of 12. The last two serve the same moment with the
+tasks of `alt-a-work.html` and `alt-a-reviews.html` (`WORK_SCENE`): tasks #6–#9 and #11 and
+fixes #14 and #15 of #7 queued as tasks, review tasks of #5, #6 and #7 from `fit-review`,
+`bugs-review`, `security-review` and `merge-pass`, two of them running, and a `super-review` task
+pending; the lens strips, finding counts and landed commits those mockups show are absent until
+the protocol carries them. A capture fails only when its scene can't be reached or its data
+drifts from the mockup's, never on looks: the session's failed Bash line must read `exit 1` in the
+error tone, the Edit's `+14` and `−2`, and the panel head the spend; the inspector's diff must
+number the first removed and the first added line 23; the batch's count cards must match; the
+Work tab must show the pipeline row and no review row, and the Reviews tab at least two groups.
 Pieces the client doesn't draw yet are simply
 absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 

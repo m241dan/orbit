@@ -10,7 +10,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ControlPlane } from "../e2e/support/controlPlane";
 import { callsOf, viewServed } from "../e2e/support/journey";
 import { THEME_KEY, type Theme } from "../src/view/theme";
-import { MOMENT, NIGHTLY_FINISHED, SCENE } from "./support/scene";
+import { MOMENT, NIGHTLY_FINISHED, SCENE, WORK_SCENE } from "./support/scene";
 
 /** Where the captures go, beside the targets they're compared with. */
 const OUT = fileURLToPath(new URL("../../design/web-redesign/screenshots/actual", import.meta.url));
@@ -28,12 +28,13 @@ async function chooseTheme(page: Page, theme: Theme): Promise<void> {
 
 /**
  * The page on `auth rework`, in `theme`, which the page's `<html>` is checked to show, its clock
- * fixed at the mockups' moment; the control plane serving it.
+ * fixed at the mockups' moment, as `served` (the session scene unless given); the control plane
+ * serving it.
  */
-async function openScene(page: Page, theme: Theme): Promise<ControlPlane> {
+async function openScene(page: Page, theme: Theme, served = SCENE): Promise<ControlPlane> {
   await chooseTheme(page, theme);
   await page.clock.setFixedTime(MOMENT);
-  const plane = await viewServed(page, SCENE);
+  const plane = await viewServed(page, served);
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   return plane;
 }
@@ -94,6 +95,13 @@ async function expectMockupCounts(batch: Locator): Promise<void> {
     const card = batch.locator("li.batch-count").filter({ hasText: label });
     await expect(card.locator(".count-value")).toHaveText(count);
   }
+}
+
+/** The panel head's tab whose name starts `name`. */
+function panelTab(page: Page, name: string): Locator {
+  return page
+    .getByRole("tablist", { name: "Panel" })
+    .getByRole("tab", { name: new RegExp(`^${name}`) });
 }
 
 /** Save the page as the capture `name`, once `shown` is visible. */
@@ -173,4 +181,26 @@ test("06 the batch bug-sweep, in the light theme", async ({ page }) => {
     page.getByRole("button", { name: /^Batch nightly-docs finished: 12 done/ }),
   ).toBeVisible();
   await capture(page, "06-batch-light", batch);
+});
+
+test("07 the Work tab, in the light theme", async ({ page }) => {
+  await openScene(page, "light", WORK_SCENE);
+  const list = page.getByRole("region", { name: /^Task list/ });
+
+  await panelTab(page, "Work").click();
+  await expect(page.getByRole("region", { name: "Pipeline" })).toBeVisible();
+  await expect(list.locator('[data-task="7"]')).toBeVisible();
+  await expect(list.getByText(/^(Review|Super review)\b/)).toHaveCount(0);
+  await capture(page, "07-alt-a-work-list-light", list);
+});
+
+test("08 the Reviews tab, in the dark theme", async ({ page }) => {
+  await openScene(page, "dark", WORK_SCENE);
+  const list = page.getByRole("region", { name: /^Task list/ });
+
+  await panelTab(page, "Reviews").click();
+  const groups = list.getByRole("group");
+  await expect(groups.nth(1)).toBeVisible();
+  expect(await groups.count()).toBeGreaterThanOrEqual(2);
+  await capture(page, "08-alt-a-reviews-tab-dark", list);
 });

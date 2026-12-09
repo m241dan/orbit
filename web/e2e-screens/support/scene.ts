@@ -2,7 +2,8 @@
  * The mockups' moment, as the scripted control plane serves it: the workspace `auth-service`, its
  * session `auth rework` mid-run, agents running in `billing-worker`, the batch `bug-sweep`, and
  * the batch `nightly-docs` finishing, copied from the sample data of
- * `design/web-redesign/session.html` and `batch.html`.
+ * `design/web-redesign/session.html` and `batch.html`; and the same moment with the work and the
+ * reviews of `alt-a-work.html` and `alt-a-reviews.html`.
  */
 
 import type { Payload, Served } from "../../e2e/support/controlPlane";
@@ -478,6 +479,63 @@ const SWEEP_WORKSPACES: WorkspaceEntry[] = SWEEP.repos.flatMap(({ repo, workspac
       ],
 );
 
+/** A task of the Work tab: `id`, titled `prompt`, in `status`, for the coder. */
+function work(id: string, prompt: string, status: NonNullable<TaskState["status"]>): TaskState {
+  return { id, status, queued_as: "task", task: { prompt, role: "coder" } };
+}
+
+/** The session scene's task `id`, queued as a task. */
+function queueAsWork(id: string): TaskState {
+  const state = TASKS.find((each) => each.id === id);
+  if (state === undefined) {
+    throw new Error(`no task ${id} in the session scene`);
+  }
+  return { ...state, queued_as: "task" };
+}
+
+/** A review task: `id`, from `origin`, reviewing `commit`, in `status`. */
+function review(
+  id: string,
+  origin: string,
+  commit: string,
+  status: NonNullable<TaskState["status"]>,
+): TaskState {
+  return { id, status, origin, queued_as: "review", task: { prompt: `Review ${commit}` } };
+}
+
+/**
+ * The work of `alt-a-work.html`: tasks #6–#9 and #11, and fixes #14 and #15 of #7, queued as
+ * tasks; then the reviews of `alt-a-reviews.html`: those of #5 (`a77d2b1`) and #7 (`8e41c2a`)
+ * done, #7's merge pass among them, those of #6 (`3c19f0e`) running two, agent-4's #10 one of
+ * them, and the super review pending.
+ */
+const WORK_TASKS: TaskState[] = [
+  queueAsWork("7"),
+  { ...work("14", "Guard the bucket against clock skew", "running"), fixes: "7" },
+  { ...work("15", "Test refill at the boundary", "pending"), fixes: "7" },
+  queueAsWork("8"),
+  { ...work("6", "Extract client_ip helper", "completed"), usage: { cost_usd: 0.09 } },
+  queueAsWork("9"),
+  queueAsWork("11"),
+  review("16", "fit-review", "a77d2b1", "completed"),
+  review("17", "bugs-review", "a77d2b1", "completed"),
+  review("18", "security-review", "a77d2b1", "completed"),
+  review("19", "fit-review", "8e41c2a", "completed"),
+  review("20", "bugs-review", "8e41c2a", "completed"),
+  review("21", "security-review", "8e41c2a", "completed"),
+  review("22", "merge-pass", "8e41c2a", "completed"),
+  review("23", "fit-review", "3c19f0e", "completed"),
+  { ...review("10", "bugs-review", "3c19f0e", "running"), usage: { cost_usd: 0.06 } },
+  review("24", "security-review", "3c19f0e", "running"),
+  {
+    id: "25",
+    status: "pending",
+    origin: "super-review",
+    queued_as: "review",
+    task: { prompt: "Super review" },
+  },
+];
+
 /** What the control plane serves for every scene. */
 export const SCENE: Served = {
   workspaces: [...WORKSPACES, ...SWEEP_WORKSPACES],
@@ -494,4 +552,10 @@ export const SCENE: Served = {
     ],
   },
   batches: [SWEEP],
+};
+
+/** What the control plane serves for the Work and Reviews scenes: the session with their tasks. */
+export const WORK_SCENE: Served = {
+  ...SCENE,
+  snapshots: { s1: { ...SNAPSHOT, tasks: WORK_TASKS } },
 };
