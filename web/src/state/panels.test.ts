@@ -135,3 +135,21 @@ test("the viewed session's running pill shows while it runs, and not another's",
   expect(findViewedRunning(other)).toBeNull();
   expect(findViewedRunning(viewing())).toBeNull();
 });
+
+test("switching to a tab that hides the active agents pane leaves it, selecting the conversation", () => {
+  const entered = after(
+    viewing(),
+    { kind: "windowSelected", window: "agents" },
+    {
+      kind: "agentsEntered",
+    },
+  );
+  const reviews = after(entered, { kind: "panelViewShown", view: "reviews" });
+  const checks = after(entered, { kind: "panelViewShown", view: "checks" });
+
+  expect(entered.agentsPane.focus).toBe("active");
+  expect(reviews.selected).toBe("conversation");
+  expect(reviews.agentsPane.focus).toBe("left");
+  expect(checks.selected).toBe("conversation");
+  expect(checks.agentsPane.focus).toBe("left");
+});

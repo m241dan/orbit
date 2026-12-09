@@ -352,3 +352,41 @@ test("Checks shows no task list, so its keys find no row", () => {
   expect(listTaskRows(checks)).toEqual([]);
   expect(after(checks, "taskListEntered", DOWN).taskList.highlighted).toBeNull();
 });
+
+test("switching tabs puts the active list's highlight on a row of the new tab", () => {
+  const onNew = after(viewing(TABBED), SELECT_TASKS, "taskListEntered", DOWN, DOWN, DOWN);
+  const reviews = after(onNew, REVIEWS);
+
+  expect(onNew.taskList.highlighted).toBe(NEW_TASK_ROW);
+  expect(reviews.taskList).toMatchObject({ focus: "active", highlighted: "2" });
+  expect(after(reviews, { kind: "panelViewShown", view: "work" }).taskList.highlighted).toBe("1");
+});
+
+test("switching tabs widens the list to every lane", () => {
+  const narrowed = after(viewing(TABBED), "laneCycled");
+  const reviews = after(narrowed, REVIEWS);
+
+  expect(narrowed.taskList.lane).toBe("work");
+  expect(reviews.taskList.lane).toBeNull();
+  expect(listShownTasks(reviews).map((each) => each.id)).toEqual(["2", "3"]);
+});
+
+test("switching tabs with the list left keeps it following", () => {
+  expect(after(viewing(TABBED), REVIEWS).taskList.following).toBe("following");
+});
+
+test("showing the tab shown again changes nothing", () => {
+  const work = viewing(TABBED);
+
+  expect(after(work, { kind: "panelViewShown", view: "work" })).toBe(work);
+});
+
+test("switching to Checks leaves the active list, selecting the conversation", () => {
+  const checks = after(viewing(), SELECT_TASKS, "taskListEntered", {
+    kind: "panelViewShown",
+    view: "checks",
+  });
+
+  expect(checks.selected).toBe("conversation");
+  expect(checks.taskList.focus).toBe("left");
+});

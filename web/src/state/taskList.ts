@@ -56,6 +56,19 @@ export function enterTaskList(
 }
 
 /**
+ * `list` once the tab shown changes to `tab`, over its `visible` tasks: the highlight on the row
+ * of `tab` entering it would put it on, the active task's, else where it was, else the first.
+ */
+export function fitTaskListToTab(
+  list: TaskList,
+  visible: readonly TaskState[],
+  tab: TaskTab | null,
+): TaskList {
+  const highlighted = findEntryRow(list, visible, listRowKeys(visible, tab));
+  return { ...list, highlighted };
+}
+
+/**
  * The key of the row of `keys` over the `visible` tasks that entering `list` highlights: the
  * active task's, else where it was, if still there, else the first; none while there are none.
  */

@@ -289,6 +289,7 @@ import {
   clickTask,
   enterTaskList,
   escapeTaskList,
+  fitTaskListToTab,
   holdTaskList,
   leaveTaskList,
   moveTaskHighlight,
@@ -2492,11 +2493,16 @@ function listTasks(
 }
 
 /**
- * `state` with the right panel showing `view`, the conversation selected in place of a window of
- * the sidebar it doesn't show, which is left.
+ * `state` with the right panel showing `view`, the task list widened and its highlight on a row
+ * of the new tab, and the conversation selected in place of a window of the sidebar it doesn't
+ * show, which is left; `state` itself if it shows `view` already.
  */
 function showPanelView(state: AppState, view: PanelView): AppState {
-  const shown = { ...state, panelView: view };
+  if (view === state.panelView) {
+    return state;
+  }
+  const widened = { ...state, panelView: view, taskList: narrowTaskList(state.taskList, null) };
+  const shown = listTasks(widened, fitTaskListToTab);
   const hidden =
     isSidebarWindow(state.selected) && !listPanelWindows(view).includes(state.selected);
   if (!hidden) {
@@ -2505,7 +2511,7 @@ function showPanelView(state: AppState, view: PanelView): AppState {
   return {
     ...shown,
     selected: "conversation",
-    taskList: leaveTaskList(state.taskList),
+    taskList: leaveTaskList(shown.taskList),
     agentsPane: leaveAgents(state.agentsPane),
   };
 }

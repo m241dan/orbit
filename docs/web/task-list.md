@@ -44,6 +44,13 @@ the highlight moves among them, the list follows the running task among them, `e
 and `f` act on the highlighted one, and `L` narrows by the lanes of the tab's tasks. The card's
 region keeps its `Task list…` name on both tabs.
 
+Switching tabs widens the list to every lane and puts its highlight on a row of the new tab, as
+entering the list would: the active task's, else the row it was on if the new tab shows it, else
+the first, else none (`fitTaskListToTab` in `web/src/state/taskList.ts`). The list stays active or
+left and keeps following or held, so a highlight on Work's `+ new task` row moves to a Reviews
+task rather than opening the editor from Reviews. Switching to a tab that hides the list, or the
+agents pane, while it's selected leaves it and selects the conversation.
+
 ## The pipeline row
 
 Atop the Work tab, over its task list, a card named `Pipeline` counts Work's tasks by stage
