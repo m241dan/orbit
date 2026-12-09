@@ -4,8 +4,7 @@
  */
 
 import type { ReportShown, ReportSummary } from "../protocol";
-import { CONFIRM_NO, type ConfirmNotice, confirmHint } from "./confirm";
-import { wordKeyedTitle } from "./keys";
+import { type ConfirmNotice, noticeConfirm } from "./confirm";
 
 /** The title of the list of reports. */
 export const REPORTS_TITLE = "Reports";
@@ -51,12 +50,7 @@ export function reportMarkdown(report: ReportShown): string {
 /** The modal asking before deleting `report`, cancelling first, so `esc` and a stray `enter` keep it. */
 export function confirmDeleteReport(report: ReportSummary): ConfirmNotice {
   const message = `Delete the report '${report.title}'? This can't be undone.`;
-  return {
-    title: DELETE_REPORT_TITLE,
-    message: wordKeyedTitle(message, confirmHint(DELETE_REPORT_YES)),
-    choices: [CONFIRM_NO, DELETE_REPORT_YES],
-    primary: DELETE_REPORT_YES,
-  };
+  return noticeConfirm({ title: DELETE_REPORT_TITLE, message, yes: DELETE_REPORT_YES });
 }
 
 /**

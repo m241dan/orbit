@@ -27,6 +27,9 @@ export interface Confirm {
   readonly command: ResetConversation | ReleaseHold;
 }
 
+/** What a confirmation's modal shows: its `title` and `message`, and what `y` does (`yes`). */
+export type ConfirmAsked = Pick<Confirm, "title" | "message" | "yes">;
+
 /** The title asking before resetting the conversational `role`: `Reset the planner?`. */
 export function resetTitle(role: string): string {
   return `Reset the ${role}?`;
@@ -130,7 +133,7 @@ export function confirmHint(yes: string, no: string = CONFIRM_NO): string {
  * The modal `confirm` shows as: its title, its message with the keys it takes, and its choices,
  * cancelling first and focused, so `esc` and a stray `enter` cancel, what `y` does the primary one.
  */
-export function noticeConfirm(confirm: Confirm): ConfirmNotice {
+export function noticeConfirm(confirm: ConfirmAsked): ConfirmNotice {
   return {
     title: confirm.title,
     message: wordKeyedTitle(confirm.message, confirmHint(confirm.yes)),

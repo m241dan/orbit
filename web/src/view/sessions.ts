@@ -11,8 +11,7 @@ import type {
   SessionSummary,
   TaskState,
 } from "../protocol";
-import { CONFIRM_NO, type ConfirmNotice, confirmHint, joinInWords } from "./confirm";
-import { wordKeyedTitle } from "./keys";
+import { type ConfirmNotice, joinInWords, noticeConfirm } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
 import { activeSession, coderPlace, countNoun, findWait } from "./workspaces";
 
@@ -360,12 +359,7 @@ function wordLocked(name: string, action: string): string {
  */
 export function confirmDelete(name: string): ConfirmNotice {
   const message = `Delete "${name}"? Its tasks and review state are gone for good.`;
-  return {
-    title: DELETE_TITLE,
-    message: wordKeyedTitle(message, confirmHint(DELETE_YES)),
-    choices: [CONFIRM_NO, DELETE_YES],
-    primary: DELETE_YES,
-  };
+  return noticeConfirm({ title: DELETE_TITLE, message, yes: DELETE_YES });
 }
 
 /** What the row says after the name, of a session the app views if `attached`. */

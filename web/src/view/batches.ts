@@ -7,8 +7,7 @@
  */
 
 import type { Attach, BatchFinished, BatchSummary, RepoProgress, StageSpec } from "../protocol";
-import { CONFIRM_NO, type ConfirmNotice, confirmHint } from "./confirm";
-import { wordKeyedTitle } from "./keys";
+import { type ConfirmNotice, noticeConfirm } from "./confirm";
 import type { StatusLook, StatusShown } from "./status";
 import { findAddedWorkspace } from "./workspaces";
 
@@ -304,22 +303,16 @@ export function wordDelete(name: string): string {
 
 /** The modal asking before stopping `batch` now, cancelling first, so `esc` and a stray `enter` don't. */
 export function confirmStopNow(batch: BatchSummary): ConfirmNotice {
-  return {
-    title: STOP_NOW_TITLE,
-    message: wordKeyedTitle(wordStopNow(batch), confirmHint(STOP_NOW_YES)),
-    choices: [CONFIRM_NO, STOP_NOW_YES],
-    primary: STOP_NOW_YES,
-  };
+  return noticeConfirm({ title: STOP_NOW_TITLE, message: wordStopNow(batch), yes: STOP_NOW_YES });
 }
 
 /** The modal asking before deleting the batch `name`, cancelling first. */
 export function confirmDeleteBatch(name: string): ConfirmNotice {
-  return {
+  return noticeConfirm({
     title: DELETE_BATCH_TITLE,
-    message: wordKeyedTitle(wordDelete(name), confirmHint(DELETE_BATCH_YES)),
-    choices: [CONFIRM_NO, DELETE_BATCH_YES],
-    primary: DELETE_BATCH_YES,
-  };
+    message: wordDelete(name),
+    yes: DELETE_BATCH_YES,
+  });
 }
 
 /** How a toast shows: as news, or as a warning. */
