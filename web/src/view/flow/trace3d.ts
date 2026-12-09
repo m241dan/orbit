@@ -4,6 +4,7 @@
  * its rows running back in depth, `z`. Colours are CSS variables, named, for the renderer to read.
  */
 
+import { type Bounds3, measureBounds } from "./framing";
 import type { Point3 } from "./metro3d";
 import {
   listTraceRows,
@@ -18,8 +19,11 @@ import {
 /** How long the time axis is in scene units, from its start to now. */
 export const SKYLINE_LENGTH = 32;
 
-/** How tall the block of the most tokens stands, and how tall one of none still shows. */
-export const MAX_HEIGHT = 4;
+/**
+ * How tall the block of the most tokens stands, an eighth of the time axis, under the sixth that
+ * keeps the skyline low enough to frame whole, and how tall one of none still shows.
+ */
+export const MAX_HEIGHT = SKYLINE_LENGTH / 8;
 export const MIN_HEIGHT = 0.12;
 
 /** How far apart two rows sit in depth. */
@@ -41,6 +45,9 @@ const HELD_RISE = 0.85;
 
 /** How far past the last row the ticks' labels sit. */
 const TICK_SPACE = 1;
+
+/** How far before the axis's start each row's label sits. */
+const ROW_LABEL_SPACE = 1.5;
 
 /** How far past the first and last rows a tick's line runs. */
 const TICK_OVERHANG = 0.75;
@@ -85,6 +92,13 @@ export interface Trace3dLabel {
   readonly at: Point3;
 }
 
+/** The label of the task group of `id`'s row, `#7`, pinned `at` the left edge, before the axis. */
+export interface Trace3dRowLabel {
+  readonly id: string;
+  readonly text: string;
+  readonly at: Point3;
+}
+
 /**
  * A time tick: a line across the rows between its two `ends`, overhanging the first and last
  * rows, labelled with the 2D axis's `label` pinned `at` past the last row.
@@ -117,22 +131,23 @@ export interface Trace3dShare {
 }
 
 /**
- * Trace's skyline: a block per span, the marked `path` across its roofs, a label per task group,
- * the time `ticks`, the `now` plane, the `held` markers while merges are held, the token
- * `shares`, where a selection of each task flies, its `anchors`, the scene's `centre` and how far
- * it `reach`es, and the `items` `j`/`k` step through, Trace's own.
+ * Trace's skyline: a block per span, the marked `path` across its roofs, a label per task group
+ * over its roof and another, `rows`, at its row's left edge, the time `ticks`, the `now` plane,
+ * the `held` markers while merges are held, the token `shares`, where a selection of each task
+ * flies, its `anchors`, the box holding everything it draws, `bounds`, and the `items` `j`/`k`
+ * step through, Trace's own.
  */
 export interface Trace3d {
   readonly blocks: readonly Trace3dBlock[];
   readonly path: readonly Point3[];
   readonly labels: readonly Trace3dLabel[];
+  readonly rows: readonly Trace3dRowLabel[];
   readonly ticks: readonly Trace3dTick[];
   readonly now: Trace3dNow | null;
   readonly held: readonly Trace3dHeld[];
   readonly shares: readonly Trace3dShare[];
   readonly anchors: ReadonlyMap<string, Point3>;
-  readonly centre: Point3;
-  readonly reach: number;
+  readonly bounds: Bounds3;
   readonly items: readonly string[];
 }
 
@@ -212,6 +227,47 @@ function layLabels(rows: readonly TraceRow[], blocks: readonly Trace3dBlock[]): 
   );
 }
 
+/** The label at the left edge of each task group's row of `rows`, in `blocks`. */
+function layRowLabels(
+  rows: readonly TraceRow[],
+  blocks: readonly Trace3dBlock[],
+): Trace3dRowLabel[] {
+  return rows.flatMap((row, index) =>
+    isTaskHead(row)
+      ? [
+          {
+            id: row.span.task,
+            text: `#${row.span.task}`,
+            at: [-ROW_LABEL_SPACE, 0, (blocks[index] as Trace3dBlock).centre[2]] as Point3,
+          },
+        ]
+      : [],
+  );
+}
+
+/** The corners of `block` at its floor and its roof's far and near edges. */
+function listCorners(block: Trace3dBlock): Point3[] {
+  const [x, , z] = block.centre;
+  const [length, height, depth] = block.size;
+  return [
+    [x - length / 2, 0, z - depth / 2],
+    [x + length / 2, height, z + depth / 2],
+  ];
+}
+
+/** The box holding every block, label and tick of `skyline`, and its `now` plane. */
+function measureSkyline(skyline: Omit<Trace3d, "bounds">, now: Trace3dNow): Bounds3 {
+  return measureBounds([
+    ...skyline.blocks.flatMap(listCorners),
+    ...skyline.labels.map((label) => label.at),
+    ...skyline.rows.map((row) => row.at),
+    ...skyline.ticks.flatMap((tick) => [tick.at, ...tick.ends]),
+    ...skyline.held.map((held) => held.at),
+    [now.at[0], now.height, now.at[2] - now.width / 2],
+    [now.at[0], 0, now.at[2] + now.width / 2],
+  ]);
+}
+
 /** The `merges held` marker over each task group of `rows` on the path, in `blocks`. */
 function layHeld(rows: readonly TraceRow[], blocks: readonly Trace3dBlock[]): Trace3dHeld[] {
   return rows.flatMap((row, index) =>
@@ -281,13 +337,13 @@ function layEmpty(items: readonly string[]): Trace3d {
     blocks: [],
     path: [],
     labels: [],
+    rows: [],
     ticks: [],
     now: null,
     held: [],
     shares: [],
     anchors: new Map(),
-    centre: [SKYLINE_LENGTH / 2, 0, 0],
-    reach: SKYLINE_LENGTH,
+    bounds: { min: [0, 0, 0], max: [SKYLINE_LENGTH, 0, 0] },
     items,
   };
 }
@@ -296,7 +352,7 @@ function layEmpty(items: readonly string[]): Trace3d {
  * Trace's skyline of `trace`, Trace's model: per waterfall row, every group open, a block placed
  * along the time axis by its span's start, as long as its wall time and as tall as its tokens by
  * square root, the rows back in depth; the path across the roofs of the marked groups' heads in
- * time order; a label per task group; a tick at each of the 2D axis's and the `now` plane at its
+ * time order; a label per task group over its roof and at its row's left edge; a tick at each of the 2D axis's and the `now` plane at its
  * end; the `merges held` marker over the path's task groups while merges are held; the token
  * shares by kind; each task's anchor at its head block; and Trace's own item order. A trace with no timed tasks draws nothing.
  */
@@ -310,21 +366,22 @@ export function layoutTrace3d(trace: Trace): Trace3d {
   const blocks = rows.map((row, index) => layBlock(row, index, axis, most));
   const depth = placeRow(rows.length - 1);
   const tallest = Math.max(...blocks.map((block) => block.size[1]));
-  return {
+  const now: Trace3dNow = {
+    at: [SKYLINE_LENGTH, 0, depth / 2],
+    width: depth + 2 * ROW_GAP,
+    height: tallest + NOW_HEADROOM,
+  };
+  const skyline: Omit<Trace3d, "bounds"> = {
     blocks,
     path: layPath(rows, blocks),
     labels: layLabels(rows, blocks),
+    rows: layRowLabels(rows, blocks),
     ticks: axis.ticks.map(({ at, label }) => layTick(placeTime(axis, at), label, depth)),
-    now: {
-      at: [SKYLINE_LENGTH, 0, depth / 2],
-      width: depth + 2 * ROW_GAP,
-      height: tallest + NOW_HEADROOM,
-    },
+    now,
     held: trace.why === null ? [] : layHeld(rows, blocks),
     shares: splitShares(rows),
     anchors: placeAnchors(blocks),
-    centre: [SKYLINE_LENGTH / 2, 0, depth / 2],
-    reach: SKYLINE_LENGTH,
     items: trace.items,
   };
+  return { ...skyline, bounds: measureSkyline(skyline, now) };
 }

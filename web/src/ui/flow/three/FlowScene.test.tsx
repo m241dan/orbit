@@ -1,11 +1,18 @@
 /** Flow's 3D host: loading Three.js once, drawing, moving, picking and freeing what it made. */
 
 import { act, render, screen } from "@testing-library/react";
-import { Mesh } from "three";
+import { Mesh, Vector3 } from "three";
 import type { TaskState } from "../../../protocol";
 import { FakeMedia } from "../../../testing/fakes";
 import { type FakeRenderer, listMeshColours, makeFakeThree } from "../../../testing/three";
 import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
+import {
+  type Bounds3,
+  fitScene,
+  measureMargin,
+  type Tab3d,
+  VIEW_ANGLES,
+} from "../../../view/flow/framing";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { buildOrbital } from "../../../view/flow/orbital";
@@ -80,6 +87,7 @@ function draw(wiring: SceneWiring, chosen: string | null = null, scene: Scene3d 
     picked,
     lost,
     choose: (id: string | null) => redraw({ chosen: id }),
+    reshow: (shown: Scene3d) => redraw({ scene: shown }),
     retheme: (theme: Theme) => redraw({ theme }),
   };
 }
@@ -190,6 +198,104 @@ test("a theme change before Three.js loads draws in the new theme once it has", 
   await settle(wiring);
 
   expect(listMeshColours(renderers[0])).toContain("112233");
+});
+
+/** Where the camera stands fitting `bounds` of `tab` to the default drawing area, with no cards. */
+function fitAt(tab: Tab3d, bounds: Bounds3): Vector3 {
+  const framing = fitScene(bounds, {
+    aspect: 960 / 540,
+    fov: 40,
+    angle: VIEW_ANGLES[tab],
+    margin: measureMargin(tab, 960, 540),
+    cards: [],
+  });
+  return new Vector3(...framing.position);
+}
+
+/** Where the camera `renderer` last rendered through stands. */
+function findCamera(renderer: FakeRenderer | undefined): Vector3 {
+  return renderer?.camera?.position.clone() ?? new Vector3(Number.NaN);
+}
+
+/** `SCENE` with its bounds twice as long along time. */
+const LONGER: Scene3d = {
+  ...SCENE,
+  tunnel: {
+    ...SCENE.tunnel,
+    bounds: {
+      min: SCENE.tunnel.bounds.min,
+      max: [
+        2 * SCENE.tunnel.bounds.max[0] - SCENE.tunnel.bounds.min[0],
+        SCENE.tunnel.bounds.max[1],
+        SCENE.tunnel.bounds.max[2],
+      ],
+    },
+  },
+};
+
+test("building a scene fits the camera to its bounds from its tab's angle", async () => {
+  const { wiring, renderers } = makeWiring(new FakeMedia({ [REDUCED_MOTION_QUERY]: true }));
+  draw(wiring);
+  await settle(wiring);
+
+  expect(findCamera(renderers[0]).distanceTo(fitAt("metro", SCENE.tunnel.bounds))).toBeLessThan(
+    1e-6,
+  );
+});
+
+test("a layout much changed while the camera stays where fitted fits it again", async () => {
+  const { wiring, renderers } = makeWiring(new FakeMedia({ [REDUCED_MOTION_QUERY]: true }));
+  const { reshow } = draw(wiring);
+  await settle(wiring);
+
+  reshow(LONGER);
+
+  expect(findCamera(renderers[0]).distanceTo(fitAt("metro", LONGER.tunnel.bounds))).toBeLessThan(
+    1e-6,
+  );
+});
+
+test("after a pointer drag, a new layout leaves the camera where the user put it", async () => {
+  const { wiring, renderers } = makeWiring(new FakeMedia({ [REDUCED_MOTION_QUERY]: true }));
+  const { reshow } = draw(wiring);
+  await settle(wiring);
+  const fitted = findCamera(renderers[0]);
+
+  renderers[0]?.domElement.dispatchEvent(new Event("pointerdown"));
+  reshow(LONGER);
+
+  expect(findCamera(renderers[0])).toEqual(fitted);
+});
+
+test("after a pointer drag, switching tabs fits the camera to the new tab's scene", async () => {
+  const { wiring, renderers } = makeWiring(new FakeMedia({ [REDUCED_MOTION_QUERY]: true }));
+  const { reshow } = draw(wiring);
+  await settle(wiring);
+  const skyline = layoutTrace3d(
+    buildTrace(
+      selectFlowTasks(
+        [
+          {
+            id: "7",
+            status: "completed",
+            task: { prompt: "token bucket" },
+            started_at: "2026-12-09T10:00:00Z",
+            ended_at: "2026-12-09T10:20:00Z",
+          },
+        ],
+        "all",
+        NOTHING_HELD,
+      ),
+      NOTHING_HELD,
+      Date.parse("2026-12-09T10:30:00Z"),
+      "UTC",
+    ),
+  );
+
+  renderers[0]?.domElement.dispatchEvent(new Event("pointerdown"));
+  reshow({ tab: "trace", skyline });
+
+  expect(findCamera(renderers[0]).distanceTo(fitAt("trace", skyline.bounds))).toBeLessThan(1e-6);
 });
 
 test("a webglcontextlost event tells the host", async () => {

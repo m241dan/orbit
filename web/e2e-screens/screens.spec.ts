@@ -134,6 +134,40 @@ async function openFlow3d(page: Page, tab: string, key: string): Promise<Locator
   return scene;
 }
 
+/** The boxes on the page of the elements `labels` finds, each its edges in pixels. */
+async function measureBoxes(labels: Locator) {
+  return labels.evaluateAll((elements) =>
+    elements.map((element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        text: element.textContent ?? "",
+        left: box.left,
+        top: box.top,
+        right: box.right,
+        bottom: box.bottom,
+      };
+    }),
+  );
+}
+
+/**
+ * Check that every label `labels` finds in the 3D `scene`, at least `least` of them, lies whole
+ * inside its drawing area, the camera having framed the whole scene.
+ */
+async function expectInside(scene: Locator, labels: Locator, least = 1): Promise<void> {
+  const area = await scene.boundingBox();
+  const boxes = await measureBoxes(labels);
+  expect(area).not.toBeNull();
+  expect(boxes.length).toBeGreaterThanOrEqual(least);
+  const { x, y, width, height } = area ?? { x: 0, y: 0, width: 0, height: 0 };
+  for (const box of boxes) {
+    expect(box.left, `${box.text} past the left edge`).toBeGreaterThanOrEqual(x);
+    expect(box.top, `${box.text} past the top edge`).toBeGreaterThanOrEqual(y);
+    expect(box.right, `${box.text} past the right edge`).toBeLessThanOrEqual(x + width);
+    expect(box.bottom, `${box.text} past the bottom edge`).toBeLessThanOrEqual(y + height);
+  }
+}
+
 /** Save the page as the capture `name`, once `shown` is visible. */
 async function capture(page: Page, name: string, shown: Locator): Promise<void> {
   await expect(shown).toBeVisible();
@@ -273,6 +307,7 @@ test("18 Flow's Orbital in 3D, its orrery, in the dark theme", async ({ page }) 
 
   await expect(scene.locator(".l3.core")).toHaveText(/^Plan/);
   await expect(scene.locator('[data-task="7"]')).toHaveText(/^#7/);
+  await expectInside(scene, scene.locator("[data-task]"));
   await capture(page, "18-3d-1-orrery", scene);
 });
 
@@ -280,6 +315,7 @@ test("19 Flow's Metro in 3D, its tunnel, in the dark theme", async ({ page }) =>
   const scene = await openFlow3d(page, "Metro", "2");
 
   await expect(scene.locator('[data-task="7"]').first()).toHaveText(/^#7/);
+  await expectInside(scene, scene.locator("[data-task]"));
   await capture(page, "19-3d-2-tunnel", scene);
 });
 
@@ -287,5 +323,7 @@ test("21 Flow's Trace in 3D, its skyline, in the dark theme", async ({ page }) =
   const scene = await openFlow3d(page, "Trace", "3");
 
   await expect(scene.locator('[data-task="7"]').first()).toHaveText(/^#7/);
+  await expectInside(scene, scene.locator("[data-task]"));
+  await expectInside(scene, scene.locator(".l3.tick"), 2);
   await capture(page, "21-3d-4-skyline", scene);
 });

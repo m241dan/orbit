@@ -12,6 +12,7 @@ covers:
   - web/src/view/flow/metro3d.ts
   - web/src/view/flow/trace.ts
   - web/src/view/flow/trace3d.ts
+  - web/src/view/flow/framing.ts
   - web/src/state/flow.ts
   - web/src/ui/flow/FlowView.tsx
   - web/src/ui/flow/OrbitalDrawing.tsx
@@ -101,6 +102,20 @@ loads Three.js and opens a stage (`ThreeStage` in `web/src/ui/flow/three/stage.t
 over Three.js), which puts in it a canvas and an HTML label layer over it (Three.js's
 `CSS2DRenderer`), each label pinned to a point in the scene:
 
+- The camera frames the scene itself (decision 81): as a scene builds, as the tab changes, and as
+  the layout's bounds change by more than a tenth while the camera is still where it was last
+  fitted, it stands where the whole of the layout's `bounds` fits the view with a margin, 8% of
+  each side plus room for the labels at the edges (`measureMargin`), viewed from its tab's angle
+  (`VIEW_ANGLES`: the tunnel from a little above and to the side of its start, the skyline from
+  above at 35°, the orrery at 50°). It's `fitScene` in `web/src/view/flow/framing.ts`, pure,
+  fitting every corner of the bounds from the view's aspect and field of view. The cards over the
+  scene (each `.flow-legend`: Metro's legend at the top left, Trace's tokens card at the top right,
+  Orbital's legend at the bottom left and its selected task's card at the top right) are measured
+  as the camera fits, and the scene fits beside them or above or below them, whichever lets it
+  come nearer, the target shifted towards the cards so the scene's image moves clear of them.
+  Once the user moves the camera, by a drag, the wheel or flying to an item, a new layout leaves
+  it where it is until the tab changes. The host is sized before it first shows, so the first fit
+  is for the drawing area's own shape.
 - The camera orbits under a drag and zooms on the wheel (Three.js's `OrbitControls`), and the
   scene turns slowly on its own until the first pointer or wheel event on it, then stays still.
 - A double-click picks the item under it, by a raycast against each spoke and lens block in Orbital, each line's marker in Metro and each span's block in Trace, and selects
@@ -221,9 +236,10 @@ review index, which `drawFlow` adds
 to the drawing as `strips`), flat on the ground plane in scene units, every colour a CSS variable
 named:
 
-- **The core** at the origin, a glowing sphere labelled `Plan · 3 tasks`.
+- **The core** at the origin, a small glowing ring lying flat, at most half the Code ring's size,
+  labelled `Plan · 3 tasks` just above it.
 - **Rings**: Code, Verify, Lenses and Merge pass as flat circles at the 2D radii, in their 2D
-  colours, each labelled on the far side.
+  colours, each labelled just outside it on the far side, clear of the core.
 - **Spokes**: each a tube from the core to the ring its task reached, at its 2D angle, coloured
   by its task's state: `--running` running, `--ok` landed, `--error` failed a gate, `--warn` held
   by a blocking finding (an open task whose strip blocks), and `--fg-faint` waiting before Code.
@@ -409,22 +425,25 @@ provers and replay bar): `layoutTrace3d(trace)` in `web/src/view/flow/trace3d.ts
 - **Blocks**: each row of the waterfall, every group open, is a block placed along the time axis,
   `x`, by its span's start, from the axis's start to now over a fixed length, as long as its
   wall time (a span of no time still shows a sliver) and as tall as its task's tokens by square
-  root, the most tokens of any span the tallest, a span of none at a floor height so it still
+  root, the most tokens of any span the tallest, an eighth of the time axis (at most a sixth, so
+  the skyline stays low enough to frame whole), a span of none at a floor height so it still
   shows; the rows run back in depth, each task's group then its children, a child's block
   thinner than its head's. Code is `--role-2`, checks `--role-3` and review `--role-4`, as in 2D.
 - **The path**: the blocks of the spans marked as the path to the hold lifting are outlined, and
   a glowing wire in `--accent` runs across the roofs of the marked groups' heads, in time order.
 - **Ticks and now**: a line across the rows at each of the 2D axis's ticks, labelled as there,
   `10:40`, and a see-through `now` plane at the axis's end.
-- **Labels**: `#7` over each task group's head block, its title in the tooltip; while merges are
-  held, `merges held` in amber over each task group on the path.
+- **Labels**: `#7` over each task group's head block, its title in the tooltip, and again at its
+  row's left edge, before the axis's start (`rows`); while merges are held, `merges held` in amber
+  over each task group on the path.
 - **Where the tokens went**: a card over the scene, `Height is tokens, length is wall time.`, then
   each kind's share of the tokens the group heads carry, `code 60%`, `lens reviews 40%`, in its
   colour, whole percents summing to 100 (largest remainders rounded up); a verify span carries
   its task's tokens, so it isn't counted again.
 
 The note on tasks left out for want of times shows over the scene, as in 2D. A trace with no
-timed tasks draws an empty scene. The item order is Trace's `items`, so `j`/`k` step the same
+timed tasks draws an empty scene. Each 3D layout gives the box holding all it draws, its
+`bounds`, which the camera fits. The item order is Trace's `items`, so `j`/`k` step the same
 tasks in 2D and 3D. The layout also says where selecting each task flies, its `anchors`, at the
 task's first block, its head's, and gives each tick its line's two ends, overhanging the first
 and last rows. The adapter (`drawTraceScene` in `web/src/ui/flow/three/traceScene.ts`) only maps

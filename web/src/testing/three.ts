@@ -1,20 +1,21 @@
 /** Hand-written fakes of Flow's 3D: a renderer recording what it's told, and frames run by hand. */
 
-import { Mesh, type MeshStandardMaterial, type Scene } from "three";
+import { type Camera, Mesh, type MeshStandardMaterial, type Scene } from "three";
 import type { Timer } from "../link/clock";
 import type { Frames } from "../link/frames";
 import { makeLoader } from "../ui/flow/three/load";
 import type { SceneRenderer, ThreeKit, ThreeWiring } from "../ui/flow/three/wiring";
 
 /**
- * A renderer drawing nothing, counting its renders and keeping its sizes and the scene it last
- * rendered, its canvas a real one.
+ * A renderer drawing nothing, counting its renders and keeping its sizes and the scene and camera
+ * it last rendered, its canvas a real one.
  */
 export class FakeRenderer implements SceneRenderer {
   readonly domElement = document.createElement("canvas");
   readonly sizes: { width: number; height: number }[] = [];
   renders = 0;
   scene: Scene | null = null;
+  camera: Camera | null = null;
   disposed = false;
 
   constructor() {
@@ -29,9 +30,10 @@ export class FakeRenderer implements SceneRenderer {
     this.sizes.push({ width, height });
   }
 
-  render(scene: Scene): void {
+  render(scene: Scene, camera: Camera): void {
     this.renders += 1;
     this.scene = scene;
+    this.camera = camera;
   }
 
   dispose(): void {

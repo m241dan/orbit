@@ -7,6 +7,7 @@
  * read.
  */
 
+import { type Bounds3, measureBounds } from "./framing";
 import { cutLabel, METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
 import { wordFlowItem } from "./words";
 
@@ -77,8 +78,8 @@ export interface Metro3dTick {
 
 /**
  * Metro's tunnel: the `trunk` from `from` to `to`, a path per line's work and review, a marker and
- * a label per line, the time `ticks`, the scene's `centre`, and the `items` `j`/`k` step through,
- * Metro's own.
+ * a label per line, the time `ticks`, the box holding the tunnel's rings and labels, `bounds`,
+ * and the `items` `j`/`k` step through, Metro's own.
  */
 export interface Metro3d {
   readonly trunk: { readonly from: Point3; readonly to: Point3 };
@@ -86,7 +87,7 @@ export interface Metro3d {
   readonly markers: readonly Metro3dMarker[];
   readonly labels: readonly Metro3dLabel[];
   readonly ticks: readonly Metro3dTick[];
-  readonly centre: Point3;
+  readonly bounds: Bounds3;
   readonly items: readonly string[];
 }
 
@@ -283,6 +284,18 @@ function layLine(line: MetroLine, lane: Lane, lanes: ReadonlyMap<string, Lane>) 
 }
 
 /**
+ * The box holding the ticks' rings from `from` to `to` along the trunk, and every one of
+ * `labels`.
+ */
+function measureTunnel(from: Point3, to: Point3, labels: readonly Metro3dLabel[]): Bounds3 {
+  return measureBounds([
+    [from[0], -TICK_RADIUS, -TICK_RADIUS],
+    [to[0], TICK_RADIUS, TICK_RADIUS],
+    ...labels.map((label) => label.at),
+  ]);
+}
+
+/**
  * Metro's tunnel of `metro`, Metro's map: the trunk along the time axis, through the last step any
  * line reaches; per line its work on the inner ring, its review on the outer, its marker and its
  * label; a tick per station; and Metro's own item order.
@@ -294,13 +307,15 @@ export function layoutMetro3d(metro: Metro): Metro3d {
     METRO_STATIONS.length - 1,
     ...metro.lines.map((line) => (lanes.get(line.id) as Lane).origin + line.column),
   );
+  const trunk = { from: placeOnTrunk(-0.5), to: placeOnTrunk(last + 0.5) };
+  const labels = laid.map((each) => each.label);
   return {
-    trunk: { from: placeOnTrunk(-0.5), to: placeOnTrunk(last + 0.5) },
+    trunk,
     paths: laid.flatMap((each) => each.paths),
     markers: laid.map((each) => each.marker),
-    labels: laid.map((each) => each.label),
+    labels,
     ticks: METRO_STATIONS.map(({ label }, step) => ({ label, at: placeOnTrunk(step) })),
-    centre: placeOnTrunk(last / 2),
+    bounds: measureTunnel(trunk.from, trunk.to, labels),
     items: metro.items,
   };
 }

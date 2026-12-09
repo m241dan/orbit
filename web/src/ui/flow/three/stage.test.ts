@@ -18,6 +18,7 @@ import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { TaskState } from "../../../protocol";
 import { FakeFrames, FakeRenderer, listMeshColours } from "../../../testing/three";
 import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
+import { fitScene, measureMargin, VIEW_ANGLES } from "../../../view/flow/framing";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { kit } from "./kit";
@@ -80,6 +81,27 @@ function open(motion: Motion = "full"): Opened {
 
 afterEach(() => {
   document.body.replaceChildren();
+});
+
+test("a card over the scene, measured as the camera fits, shifts the target towards its side", () => {
+  const host = document.body.appendChild(document.createElement("figure"));
+  const card = host.appendChild(document.createElement("aside"));
+  card.className = "flow-legend";
+  card.getBoundingClientRect = () => new DOMRect(700, 0, 260, 540);
+  const renderer = new FakeRenderer();
+  const wiring = { makeRenderer: () => renderer, frames: new FakeFrames(), readToken: () => "" };
+  const stage = kit.openStage(host, wiring, { onPick: () => {}, onLost: () => {} }, "reduced");
+
+  stage.show(SCENE);
+
+  const fitted = fitScene(SCENE.tunnel.bounds, {
+    aspect: 960 / 540,
+    fov: 40,
+    angle: VIEW_ANGLES.metro,
+    margin: measureMargin("metro", 960, 540),
+    cards: [{ corner: "top-right", width: 260 / 960, height: 1 }],
+  });
+  expect((stage as ThreeStage).target.distanceTo(new Vector3(...fitted.target))).toBeLessThan(1e-6);
 });
 
 test("a stage puts its canvas and labels in the host, and draws the scene", () => {
@@ -313,7 +335,7 @@ function makeTree() {
     anchors: new Map(),
     labels: new Map([["1", element]]),
   };
-  const content: SceneContent = makeWhole("tree", part, new Vector3(), 1);
+  const content: SceneContent = makeWhole("tree", part, { min: [0, 0, 0], max: [1, 1, 1] });
   return { content, element, disposals: held.map((each) => vi.spyOn(each, "dispose")) };
 }
 
@@ -513,7 +535,7 @@ test("a line that left the scene is taken out and freed, its label off the page"
   expect(host.querySelector('.l3[data-task="12"]')).toBeNull();
 });
 
-test("a double-click picks a line drawn on a later show, the camera aimed only on the first", () => {
+test("a double-click picks a line drawn on a later show, the camera flown to it", () => {
   const { stage, renderer, picked } = open("reduced");
   stage.resize({ width: 800, height: 600 });
   const target = stage.target;

@@ -16,7 +16,7 @@ function fitSize(rect: Size): Size {
     : DEFAULT_SIZE;
 }
 
-/** The size of the element `ref` holds, measured again each time it's resized. */
+/** The size of the element `ref` holds, measured at once and again each time it's resized. */
 export function useAreaSize(ref: RefObject<HTMLElement | null>): Size {
   const [size, setSize] = useState(DEFAULT_SIZE);
   useEffect(() => {
@@ -24,6 +24,7 @@ export function useAreaSize(ref: RefObject<HTMLElement | null>): Size {
     if (area === null || typeof ResizeObserver === "undefined") {
       return;
     }
+    setSize(fitSize(area.getBoundingClientRect()));
     const observer = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
       setSize(rect === undefined ? DEFAULT_SIZE : fitSize(rect));

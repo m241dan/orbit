@@ -14,6 +14,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   SphereGeometry,
+  TorusGeometry,
   TubeGeometry,
   Vector3,
 } from "three";
@@ -31,6 +32,9 @@ import { makeWhole, type Palette, type SceneContent } from "./stage";
 /** The radius of a spoke's tube, and of a fix's arc. */
 const SPOKE_RADIUS = 0.09;
 const ARC_RADIUS = 0.05;
+
+/** How thick the core's ring is, from its middle to its edge. */
+const CORE_THICKNESS = 0.14;
 
 /** The radius of an agent's dot. */
 const DOT_RADIUS = 0.3;
@@ -150,12 +154,14 @@ function drawArcs(orrery: Orbital3d, palette: Palette): Mesh[] {
   });
 }
 
-/** The core of `orrery`, a glowing sphere at the origin, in the accent's colour of `palette`. */
+/** The core of `orrery`, a glowing ring lying flat round the origin, in the accent's colour of `palette`. */
 function drawCore(orrery: Orbital3d, palette: Palette): Mesh {
-  return new Mesh(
-    new SphereGeometry(orrery.core.radius, 24, 16),
+  const ring = new Mesh(
+    new TorusGeometry(orrery.core.radius, CORE_THICKNESS, 12, 48),
     makeMaterial(palette("--accent"), 0.6),
   );
+  ring.rotation.x = Math.PI / 2;
+  return ring;
 }
 
 /**
@@ -192,7 +198,6 @@ export function drawOrbitalScene(orrery: Orbital3d, palette: Palette): SceneCont
       anchors: new Map([...orrery.anchors].map(([id, anchor]) => [id, placeVector(anchor)])),
       labels: new Map(labels.map((label, at) => [orrery.labels[at]?.id as string, label.element])),
     },
-    placeVector(orrery.centre),
-    orrery.reach,
+    orrery.bounds,
   );
 }

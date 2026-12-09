@@ -130,7 +130,32 @@ test("the rings lie flat at the 2D radii, labelled, and the core reads Plan and 
   ]);
   expect(orrery.rings.every((ring) => ring.at[1] === 0)).toBe(true);
   expect(orrery.core.label).toBe("Plan · 2 tasks");
-  expect(orrery.centre).toEqual([0, 0, 0]);
+});
+
+test("the core is at most half the Code ring's size, every ring's label outside it", () => {
+  const orrery = lay([task("1", "running"), task("2", "pending")]);
+  const code = orrery.rings.find((ring) => ring.ring === "code");
+
+  expect(orrery.core.radius).toBeLessThanOrEqual((code?.radius ?? 0) / 2);
+  for (const ring of orrery.rings) {
+    expect(Math.hypot(ring.at[0], ring.at[2])).toBeGreaterThan(ring.radius);
+    expect(Math.hypot(ring.at[0], ring.at[2])).toBeGreaterThan(orrery.core.radius);
+  }
+});
+
+test("the bounds hold the outer ring, every label and the tallest tower", () => {
+  const orrery = lay([task("1", "running"), task("2", "completed")]);
+  const outer = Math.max(...orrery.rings.map((ring) => ring.radius));
+  const points = [...orrery.labels.map((label) => label.at), orrery.core.at];
+
+  expect(orrery.bounds.min[0]).toBeLessThanOrEqual(-outer);
+  expect(orrery.bounds.max[2]).toBeGreaterThanOrEqual(outer);
+  for (const point of points) {
+    for (const axis of [0, 1, 2] as const) {
+      expect(point[axis]).toBeGreaterThanOrEqual(orrery.bounds.min[axis]);
+      expect(point[axis]).toBeLessThanOrEqual(orrery.bounds.max[axis]);
+    }
+  }
 });
 
 test.each<[string, TaskState[], FlowContext, string, string]>([

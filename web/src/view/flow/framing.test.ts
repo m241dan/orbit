@@ -1,0 +1,248 @@
+/** Framing Flow's 3D scenes: the camera fitting a scene's bounds, clear of its cards. */
+
+import {
+  type Bounds3,
+  type CardArea,
+  FRAME_MARGIN,
+  type FrameView,
+  type Framing,
+  findCentre,
+  fitScene,
+  isMuchChanged,
+  measureBounds,
+  measureMargin,
+  readCardArea,
+  type Tab3d,
+  VIEW_ANGLES,
+} from "./framing";
+import type { Point3 } from "./metro3d";
+
+/** A box `width` along time, `height` up and `depth` towards the viewer, centred on the origin. */
+function makeBox(width: number, height: number, depth: number): Bounds3 {
+  return {
+    min: [-width / 2, -height / 2, -depth / 2],
+    max: [width / 2, height / 2, depth / 2],
+  };
+}
+
+/** A view of `aspect`, viewing the skyline's way, 8% clear each side, with `cards` over it. */
+function makeView(aspect: number, cards: readonly CardArea[] = []): FrameView {
+  return {
+    aspect,
+    fov: 40,
+    angle: VIEW_ANGLES.trace,
+    margin: { x: FRAME_MARGIN, y: FRAME_MARGIN },
+    cards,
+  };
+}
+
+/** A vector's length. */
+function measureLength(vector: readonly number[]): number {
+  return Math.hypot(...vector);
+}
+
+/** `first` less `second`. */
+function computeDifference(first: Point3, second: Point3): Point3 {
+  return [first[0] - second[0], first[1] - second[1], first[2] - second[2]];
+}
+
+/** The cross product of `first` and `second`. */
+function computeCross(first: Point3, second: Point3): Point3 {
+  return [
+    first[1] * second[2] - first[2] * second[1],
+    first[2] * second[0] - first[0] * second[2],
+    first[0] * second[1] - first[1] * second[0],
+  ];
+}
+
+/** `vector` at unit length. */
+function normalise(vector: Point3): Point3 {
+  const length = measureLength(vector);
+  return [vector[0] / length, vector[1] / length, vector[2] / length];
+}
+
+/** The dot product of `first` and `second`. */
+function computeDot(first: Point3, second: Point3): number {
+  return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
+}
+
+/**
+ * Where each corner of `bounds` lands on the view `framing` gives, from -1 to 1 across and up,
+ * under `view`, as a camera looking at the target with the scene's up would see it.
+ */
+function mapCorners(bounds: Bounds3, framing: Framing, view: FrameView): readonly Point3[] {
+  const forward = normalise(computeDifference(framing.target, framing.position));
+  const right = normalise(computeCross(forward, [0, 1, 0]));
+  const up = computeCross(right, forward);
+  const spread = Math.tan((view.fov * Math.PI) / 360);
+  const { min, max } = bounds;
+  return [0, 1, 2, 3, 4, 5, 6, 7].map((at) => {
+    const corner: Point3 = [
+      at & 1 ? max[0] : min[0],
+      at & 2 ? max[1] : min[1],
+      at & 4 ? max[2] : min[2],
+    ];
+    const offset = computeDifference(corner, framing.position);
+    const depth = computeDot(offset, forward);
+    return [
+      computeDot(offset, right) / (depth * spread * view.aspect),
+      computeDot(offset, up) / (depth * spread),
+      depth,
+    ];
+  });
+}
+
+/** The furthest any corner of `bounds` lands from the view's middle, across, `x`, and up, `y`. */
+function measureSpan(bounds: Bounds3, framing: Framing, view: FrameView) {
+  const points = mapCorners(bounds, framing, view);
+  return {
+    x: Math.max(...points.map((point) => Math.abs(point[0]))),
+    y: Math.max(...points.map((point) => Math.abs(point[1]))),
+  };
+}
+
+/** How far a view of `framing` stands from its target. */
+function measureDistance(framing: Framing): number {
+  return measureLength(computeDifference(framing.position, framing.target));
+}
+
+/** The furthest from the middle, from -1 to 1, a corner may land inside the margin. */
+const INSIDE = 1 - 2 * FRAME_MARGIN;
+
+test("a scene twice as wide moves the camera back so its width still fits within the margin", () => {
+  const view = makeView(16 / 9);
+  const narrow = fitScene(makeBox(20, 2, 4), view);
+  const wide = fitScene(makeBox(40, 2, 4), view);
+
+  expect(measureDistance(wide)).toBeGreaterThan(measureDistance(narrow));
+  for (const [bounds, framing] of [
+    [makeBox(20, 2, 4), narrow],
+    [makeBox(40, 2, 4), wide],
+  ] as const) {
+    const span = measureSpan(bounds, framing, view);
+    expect(span.x).toBeLessThanOrEqual(INSIDE + 1e-9);
+    expect(span.x).toBeGreaterThan(INSIDE - 1e-6);
+  }
+});
+
+test("a scene in a taller view fits by its height, its width left room", () => {
+  const view = makeView(0.6);
+  const bounds = makeBox(4, 12, 4);
+  const span = measureSpan(bounds, fitScene(bounds, view), view);
+
+  expect(span.y).toBeCloseTo(INSIDE, 6);
+  expect(span.x).toBeLessThan(INSIDE);
+});
+
+test("with no cards the camera looks at the bounds' centre, from the view's angle", () => {
+  const bounds: Bounds3 = { min: [0, 0, 0], max: [32, 4, 12] };
+  const framing = fitScene(bounds, makeView(1.5));
+  const back = normalise(computeDifference(framing.position, framing.target));
+
+  expect(framing.target).toEqual(findCentre(bounds));
+  expect(back[1]).toBeCloseTo(Math.sin((35 * Math.PI) / 180), 9);
+  expect(back[0]).toBeLessThan(0);
+});
+
+test.each<[string, CardArea["corner"], "x" | "y", number]>([
+  ["top right, tall: the scene moves left", "top-right", "x", -1],
+  ["top left, tall: the scene moves right", "top-left", "x", 1],
+  ["bottom left, wide: the scene moves up", "bottom-left", "y", 1],
+  ["top right, wide: the scene moves down", "top-right", "y", -1],
+])("a card %s, the target the centre shifted to the card's side", (_, corner, axis, sign) => {
+  const tall = axis === "x";
+  const card: CardArea = { corner, width: tall ? 0.3 : 0.9, height: tall ? 0.9 : 0.3 };
+  const view = makeView(1.5, [card]);
+  const bounds = makeBox(10, 2, 6);
+  const framing = fitScene(bounds, view);
+  const points = mapCorners(bounds, framing, view);
+  const middle = (at: 0 | 1) =>
+    (Math.max(...points.map((point) => point[at])) +
+      Math.min(...points.map((point) => point[at]))) /
+    2;
+  const centre = mapCorners({ min: [0, 0, 0], max: [0, 0, 0] }, framing, view)[0] as Point3;
+
+  expect(framing.target).not.toEqual(findCentre(bounds));
+  expect(Math.sign(centre[axis === "x" ? 0 : 1])).toBe(sign);
+  expect(Math.sign(middle(axis === "x" ? 0 : 1))).toBe(sign);
+});
+
+test("a card beside the scene leaves its share of the view clear of every corner", () => {
+  const card: CardArea = { corner: "top-right", width: 0.3, height: 0.9 };
+  const view = makeView(1.5, [card]);
+  const bounds = makeBox(10, 2, 6);
+  const points = mapCorners(bounds, fitScene(bounds, view), view);
+
+  const rightmost = Math.max(...points.map((point) => point[0]));
+  expect(rightmost).toBeLessThanOrEqual(1 - 2 * card.width - 2 * FRAME_MARGIN + 1e-9);
+});
+
+test("cards on both sides are cleared by the widest on each", () => {
+  const cards: CardArea[] = [
+    { corner: "bottom-left", width: 0.2, height: 0.95 },
+    { corner: "top-right", width: 0.3, height: 0.95 },
+  ];
+  const view = makeView(1.5, cards);
+  const bounds = makeBox(10, 2, 6);
+  const points = mapCorners(bounds, fitScene(bounds, view), view);
+
+  expect(Math.min(...points.map((point) => point[0]))).toBeGreaterThan(-1 + 2 * 0.2);
+  expect(Math.max(...points.map((point) => point[0]))).toBeLessThan(1 - 2 * 0.3);
+});
+
+test("the bounds of points hold them all; of none, a point at the origin", () => {
+  expect(
+    measureBounds([
+      [1, 5, -2],
+      [-3, 0, 4],
+    ]),
+  ).toEqual({ min: [-3, 0, -2], max: [1, 5, 4] });
+  expect(measureBounds([])).toEqual({ min: [0, 0, 0], max: [0, 0, 0] });
+});
+
+test.each<[string, Tab3d, number]>([
+  ["the tunnel's long labels", "metro", 0.064],
+  ["the orrery's long labels", "orbital", 0.064],
+  ["the skyline's short edge labels", "trace", 0.024],
+])("the margin keeps 8%% each side and room for %s", (_, tab, room) => {
+  const margin = measureMargin(tab, 1000, 700);
+
+  expect(margin.x).toBeCloseTo(FRAME_MARGIN + room, 9);
+  expect(margin.y).toBeCloseTo(FRAME_MARGIN + 0.02, 9);
+});
+
+test("the margin never takes more than 30% of a side", () => {
+  expect(measureMargin("metro", 100, 10)).toEqual({ x: 0.3, y: 0.3 });
+});
+
+test.each<[string, Parameters<typeof readCardArea>[0], CardArea | null]>([
+  [
+    "top left",
+    { left: 20, top: 16, right: 320, bottom: 266 },
+    { corner: "top-left", width: 0.4, height: 0.3325 },
+  ],
+  [
+    "bottom right",
+    { left: 550, top: 560, right: 780, bottom: 784 },
+    { corner: "bottom-right", width: 0.3125, height: 0.3 },
+  ],
+  ["nowhere, covering nothing,", { left: 0, top: 0, right: 0, bottom: 0 }, null],
+])("a card's box at the %s reads as its corner and its cover", (_, box, area) => {
+  expect(readCardArea(box, 800, 800)).toEqual(area);
+});
+
+test.each<[string, Bounds3, boolean]>([
+  ["unchanged", makeBox(10, 2, 4), false],
+  ["a twentieth wider", makeBox(10.5, 2, 4), false],
+  ["two fifths wider", makeBox(14, 2, 4), true],
+  ["moved a fifth along", { min: [-3, -1, -2], max: [7, 1, 2] }, true],
+])("bounds %s are much changed: %s", (_, to, changed) => {
+  expect(isMuchChanged(makeBox(10, 2, 4), to)).toBe(changed);
+});
+
+test("bounds of a single point change much once they move at all", () => {
+  const point: Bounds3 = { min: [1, 1, 1], max: [1, 1, 1] };
+
+  expect(isMuchChanged(point, point)).toBe(false);
+  expect(isMuchChanged(point, { min: [1, 1, 1], max: [2, 1, 1] })).toBe(true);
+});

@@ -12,6 +12,7 @@ import {
   OUTER_RADIUS,
   type Point3,
   STEP,
+  TICK_RADIUS,
 } from "./metro3d";
 
 /** The column of `station`. */
@@ -251,13 +252,15 @@ test("a held or failed line's work takes its warning or error colour, else its h
   expect(tunnel.paths.map((path) => path.token)).toEqual(["--warn", "--error", "--role-5"]);
 });
 
-test("the trunk runs along the time axis through Done, a tick per station, centred", () => {
+test("the trunk runs along the time axis through Done, a tick per station, inside the bounds", () => {
   const tunnel = layoutMetro3d(makeMetro());
 
   expect(tunnel.trunk).toEqual({ from: [-0.5 * STEP, 0, 0], to: [6.5 * STEP, 0, 0] });
   expect(tunnel.ticks.map((tick) => tick.label)).toEqual(METRO_STATIONS.map((each) => each.label));
   expect(tunnel.ticks[2]?.at).toEqual([2 * STEP, 0, 0]);
-  expect(tunnel.centre).toEqual([3 * STEP, 0, 0]);
+  expect(tunnel.bounds.min).toEqual([-0.5 * STEP, -TICK_RADIUS, -TICK_RADIUS]);
+  expect(tunnel.bounds.max[0]).toBe(6.5 * STEP);
+  expect(tunnel.bounds.max[1]).toBeGreaterThanOrEqual(TICK_RADIUS);
 });
 
 const NOTHING_HELD: FlowContext = {

@@ -13,6 +13,7 @@ import {
   type LensStrip,
   type ReviewIndex,
 } from "../lensStrip";
+import { type Bounds3, measureBounds } from "./framing";
 import { cutLabel } from "./metro";
 import type { Point3 } from "./metro3d";
 import {
@@ -42,8 +43,11 @@ export const ARC_LIFT = 1.6;
 /** How far above a spoke's end, or its tower's top, its label sits. */
 const LABEL_RISE = 0.5;
 
-/** How far above the core its label sits. */
-const CORE_RISE = 1.9;
+/** How far above the core its label sits, the core a flat ring on the ground. */
+const CORE_RISE = 0.3;
+
+/** How far outside its circle a ring's label sits, clear of the core and the ring inside. */
+const RING_LABEL_SPACE = 0.4;
 
 /** How many characters of a spoke's label show before it's cut with an ellipsis. */
 const LABEL_CHARS = 26;
@@ -100,7 +104,10 @@ const LOOK_TOKENS: Readonly<Record<LensLook, string>> = {
   fail: "--error",
 };
 
-/** The core: its label, `Plan · 3 tasks`, pinned `at` above it, and its `radius`. */
+/**
+ * The core, a flat ring on the ground: its label, `Plan · 3 tasks`, pinned `at` above it, and its
+ * `radius`, at most half the Code ring's.
+ */
 export interface Orbital3dCore {
   readonly label: string;
   readonly at: Point3;
@@ -178,7 +185,7 @@ export interface Orbital3dCard {
 /**
  * Orbital's orrery: the `core`, the `rings`, a tube per spoke, a `label` per spoke, the agents'
  * `dots`, the fixes' `arcs`, the reviewed tasks' `towers`, each task spoke's `cards`, where a
- * selection of each spoke flies, its `anchors`, the scene's `centre` and how far it `reach`es,
+ * selection of each spoke flies, its `anchors`, the box holding everything it draws, `bounds`,
  * and the `items` `j`/`k` step through, Orbital's own.
  */
 export interface Orbital3d {
@@ -191,16 +198,16 @@ export interface Orbital3d {
   readonly towers: readonly Orbital3dTower[];
   readonly cards: ReadonlyMap<string, Orbital3dCard>;
   readonly anchors: ReadonlyMap<string, Point3>;
-  readonly centre: Point3;
-  readonly reach: number;
+  readonly bounds: Bounds3;
   readonly items: readonly string[];
 }
 
 /** Each spoke's lens strip, by its task's id. */
 export type OrbitalStrips = ReadonlyMap<string, LensStrip>;
 
-/** The radius of the outer ring. */
+/** The radius of the outer ring, and of the Code ring. */
 const OUTER_RADIUS = Math.max(...ORBITAL_RINGS.map(({ radius }) => radius));
+const CODE_RADIUS = Math.min(...ORBITAL_RINGS.map(({ radius }) => radius));
 
 /** Where `point` lands on the ground, `height` above it: angle 0 away from the viewer. */
 function placePoint(point: OrbitalPoint, height = 0): Point3 {
@@ -288,15 +295,33 @@ function layArc(fix: string, start: OrbitalPoint, end: OrbitalPoint): Orbital3dA
   };
 }
 
-/** The ring `ring`, labelled on the far side of the core. */
+/** The ring `ring`, labelled just outside it on the far side of the core. */
 function layRing({ ring, label, radius }: (typeof ORBITAL_RINGS)[number]): Orbital3dRing {
   return {
     ring,
     label,
     radius: radius * ORRERY_SCALE,
     token: RING_TOKENS[ring],
-    at: placePoint({ angle: 0, radius }),
+    at: placePoint({ angle: 0, radius: radius + RING_LABEL_SPACE / ORRERY_SCALE }),
   };
+}
+
+/** The box holding the outer ring and every label, tower, dot and arc of `orrery`. */
+function measureOrrery(orrery: Omit<Orbital3d, "bounds">): Bounds3 {
+  const outer = OUTER_RADIUS * ORRERY_SCALE;
+  const tops = orrery.towers.flatMap((tower) =>
+    tower.blocks.map(({ centre }) => [centre[0], centre[1] + BLOCK_SIZE / 2, centre[2]] as Point3),
+  );
+  return measureBounds([
+    [-outer, 0, -outer],
+    [outer, 0, outer],
+    orrery.core.at,
+    ...orrery.rings.map((ring) => ring.at),
+    ...orrery.labels.map((label) => label.at),
+    ...orrery.dots.map((dot) => dot.at),
+    ...orrery.arcs.flatMap((arc) => arc.points),
+    ...tops,
+  ]);
 }
 
 /** A spoke of `orbital` with its task's strip of `strips` and the state they make. */
@@ -325,8 +350,8 @@ function listCards(read: readonly Read[]): ReadonlyMap<string, Orbital3dCard> {
 
 /**
  * Orbital's orrery of `orbital`, Orbital's model, with each spoke's lens strip of `strips`: the
- * core at the origin labelled `Plan` and its count; the rings flat on the ground at the 2D radii,
- * labelled; a tube per spoke from the core to the ring its task reached, at its 2D angle,
+ * core at the origin, a flat ring at most half the Code ring's size, labelled `Plan` and its
+ * count; the rings flat on the ground at the 2D radii, labelled just outside them; a tube per spoke from the core to the ring its task reached, at its 2D angle,
  * coloured by its task's state; a pulsing dot per agent; each fix's arc lifting off the ground
  * from Merge pass to the fix's Code; a tower of lens blocks, bottom to top in the strip's order,
  * on each reviewed task's spoke end; a label and an anchor per spoke; and Orbital's own item
@@ -336,11 +361,11 @@ export function layoutOrbital3d(orbital: Orbital, strips: OrbitalStrips): Orbita
   const read = readSpokes(orbital, strips);
   const towers = read.flatMap(({ spoke, strip }) => layTower(spoke, strip) ?? []);
   const heights = new Map(towers.map((tower) => [tower.id, tower.blocks.length]));
-  return {
+  const orrery: Omit<Orbital3d, "bounds"> = {
     core: {
       label: `${CORE_LABEL} · ${wordCoreCount(orbital.count)}`,
       at: [0, CORE_RISE, 0],
-      radius: CORE_RADIUS * ORRERY_SCALE,
+      radius: Math.min(CORE_RADIUS, CODE_RADIUS / 2) * ORRERY_SCALE,
     },
     rings: ORBITAL_RINGS.map(layRing),
     spokes: read.map(({ spoke, state }) => laySpoke(spoke, state)),
@@ -350,10 +375,9 @@ export function layoutOrbital3d(orbital: Orbital, strips: OrbitalStrips): Orbita
     towers,
     cards: listCards(read),
     anchors: new Map(read.map(({ spoke }) => [spoke.id, placePoint(spoke)])),
-    centre: [0, 0, 0],
-    reach: 2 * OUTER_RADIUS * ORRERY_SCALE,
     items: orbital.items,
   };
+  return { ...orrery, bounds: measureOrrery(orrery) };
 }
 
 /** The lens strip of each spoke of `orbital` drawn for a task reviewed in `index`, by its id. */

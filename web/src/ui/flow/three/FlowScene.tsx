@@ -12,7 +12,7 @@ import {
 
 /**
  * Flow's 3D host: `scene` drawn on a canvas filling the drawing area, with its labels over it and
- * `children`, such as a legend, over both, the item `chosen` marked and flown to, in the colours of
+ * `children`, such as a legend, over both, the camera fitting the scene clear of them as it builds, the item `chosen` marked and flown to, in the colours of
  * the `theme` shown, drawn again in the new theme's as it changes; Three.js loaded
  * through `wiring` as it first shows, moving unless the user asks for reduced motion; an item
  * double-clicked told to `onPick`, and WebGL lost, or the 3D code failing to load, to `onLost`;
@@ -42,9 +42,10 @@ export const FlowScene = memo(function FlowScene({
   const size = useAreaSize(host);
   const motion = useMotion(wiring);
   const stage = useStage(host, wiring, { onPick, onLost }, motion);
+  // Sized before it first shows, so the camera's first fit is for the area's own shape.
+  useEffect(() => stage?.resize(size), [stage, size]);
   const drawn = useShown(stage, scene);
   useEffect(() => stage?.focus(chosen), [stage, chosen]);
-  useEffect(() => stage?.resize(size), [stage, size]);
   useEffect(() => stage?.setMotion(motion), [stage, motion]);
   useRecolour(stage, theme);
   return (

@@ -244,7 +244,6 @@ export function drawMetroScene(
     sign: JSON.stringify(line),
     draw: () => drawLine(line, shelf),
   }));
-  const trunkLength = tunnel.trunk.to[0] - tunnel.trunk.from[0];
   return {
     parts: [
       {
@@ -255,7 +254,6 @@ export function drawMetroScene(
       { key: "ticks", sign: JSON.stringify(tunnel.ticks), draw: () => drawTicks(tunnel, palette) },
       ...lines,
     ],
-    centre: placeVector(tunnel.centre),
-    reach: trunkLength,
+    bounds: tunnel.bounds,
   };
 }

@@ -1,7 +1,7 @@
 /**
  * Trace's skyline in Three.js: a block per span, outlined on the path to the hold lifting, the
- * path's glowing wire across their roofs, the time ticks, the `now` plane, the task groups' labels
- * and the `merges held` markers, from `layoutTrace3d`'s layout.
+ * path's glowing wire across their roofs, the time ticks, the `now` plane, the task groups' labels,
+ * their rows' and the `merges held` markers, from `layoutTrace3d`'s layout.
  */
 
 import {
@@ -129,7 +129,7 @@ function drawNowParts(now: Trace3dNow | null, colour: Color): Object3D[] {
 /**
  * Trace's skyline of `skyline` in the colours of `palette`: a block per span, picked by
  * double-clicks, the path's wire, the ticks, the `now` plane, and the labels of each task group,
- * tick and `merges held` marker.
+ * over its roof and at its row's left edge, tick and `merges held` marker.
  */
 export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent {
   const blocks = skyline.blocks.map((block) => drawBlock(block, palette, palette("--fg")));
@@ -139,7 +139,8 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
     ...blocks,
     ...drawWire(skyline.path, palette("--accent")),
     ...skyline.ticks.map((tick) => drawTick(tick, tickColour)),
-    ...skyline.ticks.map((tick) => pinLabel(tick.label, tick.at, "l3 plain")),
+    ...skyline.ticks.map((tick) => pinLabel(tick.label, tick.at, "l3 plain tick")),
+    ...skyline.rows.map((row) => pinLabel(row.text, row.at, "l3 plain row")),
     ...drawNowParts(skyline.now, palette("--accent")),
     ...labels,
     ...skyline.held.map((held) => pinLabel(MERGES_HELD, held.at, "l3 warn")),
@@ -155,7 +156,6 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
       ),
       labels: new Map(labels.map((label, at) => [skyline.labels[at]?.id as string, label.element])),
     },
-    placeVector(skyline.centre),
-    skyline.reach,
+    skyline.bounds,
   );
 }

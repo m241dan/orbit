@@ -108,6 +108,13 @@ test("a span of no tokens still shows, at the floor height", () => {
   expect(findSize(scene, "task-7")[1]).toBe(MIN_HEIGHT);
 });
 
+test("the tallest block stands at most a sixth of the time axis", () => {
+  const scene = layoutSkyline([makeLanded("7", 0, 1, 9_000_000), makeLanded("8", 1, 60, 10)]);
+  const tallest = Math.max(...scene.blocks.map((block) => block.size[1]));
+
+  expect(tallest).toBeLessThanOrEqual(SKYLINE_LENGTH / 6);
+});
+
 test("blocks are placed along the time axis by their start, rows back in depth", () => {
   const scene = layoutSkyline([makeLanded("7", 0, 30, 10), makeLanded("8", 30, 60, 10)]);
 
@@ -203,6 +210,32 @@ test("each task group is labelled #7 over its roof, review groups not", () => {
   expect(scene.labels[0]?.at[1]).toBeGreaterThan(findSize(scene, "task-7")[1] as number);
 });
 
+test("each task group's row is labelled #7 at the left edge, before the axis, review rows not", () => {
+  const scene = layoutSkyline([makeLanded("7", 0, 10, 10), makeReview("9", "7", 12, 20, 10)]);
+
+  expect(scene.rows.map((row) => [row.id, row.text])).toEqual([["7", "#7"]]);
+  expect(scene.rows[0]?.at[0]).toBeLessThan(0);
+  expect(scene.rows[0]?.at[2]).toBe(scene.blocks[0]?.centre[2]);
+});
+
+test("the bounds hold every block, label, tick and the now plane", () => {
+  const scene = layoutSkyline([makeLanded("7", 0, 10, 100), makeLanded("8", 10, 20, 400)]);
+  const points = [
+    ...scene.labels.map((label) => label.at),
+    ...scene.rows.map((row) => row.at),
+    ...scene.ticks.map((tick) => tick.at),
+  ];
+
+  for (const point of points) {
+    for (const axis of [0, 1, 2] as const) {
+      expect(point[axis]).toBeGreaterThanOrEqual(scene.bounds.min[axis]);
+      expect(point[axis]).toBeLessThanOrEqual(scene.bounds.max[axis]);
+    }
+  }
+  expect(scene.bounds.max[0]).toBe(SKYLINE_LENGTH);
+  expect(scene.bounds.max[1]).toBe(scene.now?.height);
+});
+
 test("labels and held markers follow a group's kind, not its key", () => {
   const model = trace([makeLanded("7", 0, 10, 10), makeReview("9", "7", 12, 20, 10)], {
     ...NOTHING_HELD,
@@ -274,13 +307,14 @@ test("merges held mark the path's task groups, and nothing marks them while none
   expect(layoutSkyline(tasks, waiting).held).toEqual([]);
 });
 
-test("no timed tasks give no blocks, path, labels, ticks, now or shares", () => {
+test("no timed tasks give no blocks, path, labels, rows, ticks, now or shares", () => {
   const scene = layoutSkyline([{ id: "7", status: "completed", task: { prompt: "Old" } }]);
 
   expect(scene).toMatchObject({
     blocks: [],
     path: [],
     labels: [],
+    rows: [],
     ticks: [],
     now: null,
     held: [],

@@ -17,12 +17,22 @@ import {
   Scene,
   type Texture,
   Vector2,
-  Vector3,
+  type Vector3,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Timer } from "../../../link/clock";
+import {
+  type Bounds3,
+  type CardArea,
+  fitScene,
+  isMuchChanged,
+  measureMargin,
+  readCardArea,
+  type Tab3d,
+  VIEW_ANGLES,
+} from "../../../view/flow/framing";
 import { DEFAULT_SIZE, type Size } from "../areaSize";
 import type { Motion, Scene3d, SceneRenderer, Stage, StageHooks, StageWiring } from "./wiring";
 
@@ -53,11 +63,10 @@ export interface PlannedPart {
   readonly draw: () => ScenePart;
 }
 
-/** What a scene's builder makes: its `parts`, in order, the scene's `centre`, and how far it reaches from it, `reach`. */
+/** What a scene's builder makes: its `parts`, in order, and the box holding all they draw, `bounds`. */
 export interface SceneContent {
   readonly parts: readonly PlannedPart[];
-  readonly centre: Vector3;
-  readonly reach: number;
+  readonly bounds: Bounds3;
 }
 
 /**
@@ -69,16 +78,11 @@ export interface StageAssets {
 }
 
 /**
- * The content of a scene drawn whole as `part`, named `key`, drawn afresh on every show, around
- * `centre`, reaching `reach` from it.
+ * The content of a scene drawn whole as `part`, named `key`, drawn afresh on every show, inside
+ * `bounds`.
  */
-export function makeWhole(
-  key: string,
-  part: ScenePart,
-  centre: Vector3,
-  reach: number,
-): SceneContent {
-  return { parts: [{ key, sign: null, draw: () => part }], centre, reach };
+export function makeWhole(key: string, part: ScenePart, bounds: Bounds3): SceneContent {
+  return { parts: [{ key, sign: null, draw: () => part }], bounds };
 }
 
 /** Builds the content of a scene in the colours of a palette, with the stage's assets. */
@@ -100,8 +104,8 @@ const FALLBACK_COLOUR = "#888888";
 /** The class marking a label's item selected. */
 const SELECTED = "sel";
 
-/** Where the camera starts, from the scene's centre, in parts of its reach. */
-const CAMERA_START = new Vector3(-0.45, 0.55, 1.05);
+/** The cards over the scene, which the camera's fit keeps the scene clear of. */
+const CARDS = ".flow-legend";
 
 /** How many pixels the glow's texture has a side. */
 const GLOW_PIXELS = 32;
@@ -138,6 +142,48 @@ interface Flight {
   readonly to: Vector3;
   readonly offset: Vector3;
   start: number | null;
+}
+
+/**
+ * Whether the camera is where the stage last fitted it, `fitted`, or the user has moved it since,
+ * by the pointer, the wheel or flying to an item, `moved`.
+ */
+type Hold = "fitted" | "moved";
+
+/** What the camera was last fitted to: the scene's `tab` and its `bounds`. */
+interface Framed {
+  readonly tab: Tab3d;
+  readonly bounds: Bounds3;
+}
+
+/**
+ * Whether a scene of `tab` within `bounds` is fitted again: nothing fitted yet, the tab changed,
+ * or the bounds much changed from those `framed` while the camera, by `hold`, stayed where fitted.
+ */
+function isDueFit(framed: Framed | null, hold: Hold, tab: Tab3d, bounds: Bounds3): boolean {
+  if (framed === null || framed.tab !== tab) {
+    return true;
+  }
+  return hold === "fitted" && isMuchChanged(framed.bounds, bounds);
+}
+
+/** The cards over `host`, each as the share of the view of `size` it covers from its corner. */
+function readCards(host: HTMLElement, size: Size): readonly CardArea[] {
+  const view = host.getBoundingClientRect();
+  return [...host.querySelectorAll(CARDS)].flatMap((card) => {
+    const box = card.getBoundingClientRect();
+    const area = readCardArea(
+      {
+        left: box.left - view.left,
+        top: box.top - view.top,
+        right: box.right - view.left,
+        bottom: box.bottom - view.top,
+      },
+      size.width,
+      size.height,
+    );
+    return area === null ? [] : [area];
+  });
 }
 
 /** Whether `touched`, the scene turns under `motion`. */
@@ -226,6 +272,7 @@ function collectShown(parts: readonly ScenePart[]): Shown {
  * `motion` allows, its scenes built by `build`.
  */
 export class ThreeStage implements Stage {
+  readonly #host: HTMLElement;
   readonly #wiring: StageWiring;
   readonly #hooks: StageHooks;
   readonly #build: SceneBuilder;
@@ -238,6 +285,8 @@ export class ThreeStage implements Stage {
   #size: Size = DEFAULT_SIZE;
   #motion: Motion;
   #touched = false;
+  #hold: Hold = "fitted";
+  #framed: Framed | null = null;
   readonly #root = new Group();
   readonly #holders = new Map<Disposable, number>();
   #shown: Scene3d | null = null;
@@ -253,6 +302,7 @@ export class ThreeStage implements Stage {
     hooks: StageHooks,
     options: { readonly motion: Motion; readonly build: SceneBuilder },
   ) {
+    this.#host = host;
     this.#wiring = wiring;
     this.#hooks = hooks;
     this.#build = options.build;
@@ -286,12 +336,11 @@ export class ThreeStage implements Stage {
   }
 
   show(scene: Scene3d): void {
-    const first = this.#shown === null;
     const content = this.#build(scene, readPalette(this.#wiring.readToken), this.#assets);
     this.#shown = scene;
     this.#place(content.parts);
-    if (first) {
-      this.#aim(content);
+    if (isDueFit(this.#framed, this.#hold, scene.tab, content.bounds)) {
+      this.#fit(scene.tab, content.bounds);
     }
     this.#mark();
     this.#render();
@@ -310,6 +359,7 @@ export class ThreeStage implements Stage {
     this.#mark();
     const anchor = id === null ? undefined : this.#view?.anchors.get(id);
     if (anchor !== undefined) {
+      this.#hold = "moved";
       this.#fly(anchor);
     }
   }
@@ -356,9 +406,13 @@ export class ThreeStage implements Stage {
     this.#labels.render(this.#scene, this.#camera);
   };
 
-  /** Stop turning for good, the scene first touched by the pointer or the wheel. */
+  /**
+   * Stop turning for good, the scene first touched by the pointer or the wheel, and keep the
+   * camera where the user moves it.
+   */
   readonly #touch = (): void => {
     this.#touched = true;
+    this.#hold = "moved";
     this.#turn();
   };
 
@@ -385,11 +439,24 @@ export class ThreeStage implements Stage {
     this.#hooks.onLost();
   };
 
-  /** Point the camera at `content`'s centre, from far enough to see all of it. */
-  #aim(content: SceneContent): void {
-    this.#controls.target.copy(content.centre);
-    this.#camera.position.copy(CAMERA_START).multiplyScalar(content.reach).add(content.centre);
+  /**
+   * Fit the camera to `bounds` from `tab`'s viewing angle, clear of the cards over the scene,
+   * ending any flight.
+   */
+  #fit(tab: Tab3d, bounds: Bounds3): void {
+    const framing = fitScene(bounds, {
+      aspect: this.#camera.aspect,
+      fov: this.#camera.fov,
+      angle: VIEW_ANGLES[tab],
+      margin: measureMargin(tab, this.#size.width, this.#size.height),
+      cards: readCards(this.#host, this.#size),
+    });
+    this.#flight = null;
+    this.#controls.target.set(...framing.target);
+    this.#camera.position.set(...framing.position);
     this.#controls.update();
+    this.#framed = { tab, bounds };
+    this.#hold = "fitted";
   }
 
   /** Mark the focused item's label selected, and no other. */
