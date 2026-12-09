@@ -2,6 +2,10 @@
 
 ## 2026-12-09
 
+- Orbit adds its [worktrees](tasks/worktree.md) to a repository one at a time (`_add_worktree` in `src/orbit/agent/external/git_tree.py`), so two snapshots taken at once no longer fail on `failed to read .git/worktrees/…/commondir`, read from the other's half-registered worktree.
+
+- The `layout` [browser test](development/web-frontend.md#browser-tests) of bold headings also checks that the top bar's heading and the nav's brand list `Liberation Sans` before `system-ui` in their computed font stack, so it fails when `shell.css`'s `--font-sans` override is dropped or reordered, which the weight alone, read from `orbit.css`, didn't (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - `j`/`k` move the [conversation](web/conversation.md)'s mark in the order entries are drawn (`orderAsDrawn` in `web/src/view/toolGroups.ts`, `listBrowsedEntries` in `web/src/state/app.ts`): a group's tool calls, then its requests below the box, so the mark no longer bounces between the box and the requests under it; the mark landing on a request leaves a collapsed group collapsed, as a click does (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 49).
 
 - The session screen's right panel and sidebar follow their mockup (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 50 and 51): the Tasks view's cards are the task list, verification, agents, then usage ([panels](web/panels.md)); the [task list](web/task-list.md)'s card is headed `Tasks` with a note of the task it follows (`following #8`), `held` or its lane (`wordTaskListSub`), keeping `Task list · …` as its region's name, its ids bare (`7`, the rows' `head` gone), and it grows with its rows while the panel body scrolls; the verification card is headed `Verification` with the run's title beside it (`task 8`, `wordRunTitle`), staying named `Verification steps`; the nav's session rows end with their age, `12m`, `3h`, `2d`, `Nov 28` (`wordAge` in `web/src/view/sessions.ts`, [pickers](web/pickers.md#in-the-nav)), the active session its pill. The screen captures are re-taken, the session scene sending no `steps_title`, as a task's run doesn't.

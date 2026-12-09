@@ -55,16 +55,30 @@ function weightOf(locator: Locator): Promise<number> {
   return locator.evaluate((element) => Number(getComputedStyle(element).fontWeight));
 }
 
+/** The faces `locator`'s text may be drawn in that come before `system-ui`, as computed. */
+async function facesBeforeSystemUiOf(locator: Locator): Promise<string[]> {
+  const families = await locator.evaluate((element) =>
+    getComputedStyle(element)
+      .fontFamily.split(",")
+      .map((family) => family.trim().replace(/^["']|["']$/g, "")),
+  );
+  const systemUi = families.indexOf("system-ui");
+  return systemUi === -1 ? families : families.slice(0, systemUi);
+}
+
 test("at 1440×900 the headings and the tab selected are drawn bold, as orbit.css weighs them", {
   tag: ["@key:enter"],
 }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await viewSession(page);
+  const heading = page.locator("header.topbar").getByRole("heading", { level: 1 });
+  const brand = page.locator(".nav-brand");
 
-  expect(
-    await weightOf(page.locator("header.topbar").getByRole("heading", { level: 1 })),
-  ).toBeGreaterThanOrEqual(600);
-  expect(await weightOf(page.locator(".nav-brand"))).toBeGreaterThanOrEqual(600);
+  expect(await weightOf(heading)).toBeGreaterThanOrEqual(600);
+  expect(await weightOf(brand)).toBeGreaterThanOrEqual(600);
+  // system-ui can be a face with no bold on Linux, so a face with real bold weights comes first.
+  expect(await facesBeforeSystemUiOf(heading)).toContain("Liberation Sans");
+  expect(await facesBeforeSystemUiOf(brand)).toContain("Liberation Sans");
   expect(await weightOf(page.getByRole("tab", { selected: true }))).toBeGreaterThanOrEqual(550);
 });
 

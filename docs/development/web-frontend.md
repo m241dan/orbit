@@ -268,8 +268,9 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 - `starting`: start a batch from a batch file and its list, and see a relative entry refused;
 - `shortcuts`: open the shortcut sheet with `?`, narrow it to `ctrl+r` in its filter box, and
   close it with `esc`;
-- `layout`: measure the nav, the conversation and the sidebar at 1440×900 in both themes, the
-  sidebar's drawer at 1000px and the nav's at 700px, and the theme following the system's until
+- `layout`: measure the nav, the conversation and the sidebar at 1440×900 in both themes, check
+  the headings' bold weight and that their font stack lists `Liberation Sans` before
+  `system-ui`, as `shell.css` puts it, the sidebar's drawer at 1000px and the nav's at 700px, and the theme following the system's until
   the Theme button picks one.
 
 Each later task brings journeys for what it builds.

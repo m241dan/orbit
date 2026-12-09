@@ -18,7 +18,8 @@ too. Other roles' agents work where their `workspace` says: in a snapshot of the
 temporary directory or in your checkout, read in place (see
 [Where a role works](../configuration/role-workspaces.md)). That worktree and the
 snapshot worktrees reviews, the startup check, the sets' runs and roles working on a `snapshot` run
-in are all orbit keeps under `.git/orbit`; saved sessions live in the store (see
+in are all orbit keeps under `.git/orbit`, adding them to the repository one at a time, as git
+can't add two at once; saved sessions live in the store (see
 [Saving sessions](../sessions/saving.md)).
 
 ## The base and the setup command

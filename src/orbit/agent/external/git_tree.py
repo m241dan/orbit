@@ -36,6 +36,10 @@ from orbit.execution.cancelling import shielded
 
 BRANCH = "orbit/coder"
 STASH_MESSAGE = "orbit: unverified work"
+# One per repository's shared git directory: git can't add two worktrees to one repository at
+# once, as each ``git worktree add`` reads every registered worktree, and fails on one another
+# is halfway through registering ("failed to read .git/worktrees/…/commondir").
+_WORKTREE_ADDS: dict[Path, asyncio.Lock] = {}
 IGNORE_HEADER = "# Created by orbit's verification checks:"
 # Snapshot directories in ``.git/orbit``: ``snapshot-…`` now, ``review-…`` from older versions.
 SNAPSHOT_PREFIXES = ("snapshot-", "review-")
@@ -248,7 +252,7 @@ class GitCoderTree:
         )
         self._snapshots.add(path)
         try:
-            await self._git(self._root, "worktree", "add", "-q", "--detach", str(path), sha)
+            await self._add_worktree("--detach", str(path), sha)
         except BaseException:  # Cancellation too: the caller never gets the path to drop.
             await self._discard_snapshot(path)
             raise
@@ -261,7 +265,7 @@ class GitCoderTree:
         )
         self._copies.add(path)
         try:
-            await self._git(self._root, "worktree", "add", "-q", "--detach", str(path), sha)
+            await self._add_worktree("--detach", str(path), sha)
             await self._set_up_copy(path)
         except BaseException:  # Cancellation too: the caller never gets the path to drop.
             await self._discard_snapshot(path)
@@ -363,10 +367,10 @@ class GitCoderTree:
             return path
         await self._git(self._root, "worktree", "prune")
         if await self._exists(BRANCH):
-            await self._git(self._root, "worktree", "add", "-q", str(path), BRANCH)
+            await self._add_worktree(str(path), BRANCH)
         else:
             start = self._base or "HEAD"
-            await self._git(self._root, "worktree", "add", "-q", "-b", BRANCH, str(path), start)
+            await self._add_worktree("-b", BRANCH, str(path), start)
         return path
 
     async def _put_aside(self, path: Path) -> None:
@@ -501,6 +505,15 @@ class GitCoderTree:
         return result
 
     # Paths
+
+    async def _add_worktree(self, *args: str) -> None:
+        """Add a worktree with ``git worktree add -q args``, one at a time per repository.
+
+        Raises ``TreeFailed`` with git's message when it fails.
+        """
+        lock = _WORKTREE_ADDS.setdefault(await self._common_dir(), asyncio.Lock())
+        async with lock:
+            await self._git(self._root, "worktree", "add", "-q", *args)
 
     async def _common_dir(self) -> Path:
         """The repository's shared git directory, found once."""
