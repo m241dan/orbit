@@ -2,41 +2,39 @@
 
 import os
 import socket
-from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, assert_never
 
 import tomlkit
 import typer
-from cryptography import x509
 
 from orbit.agent import (
     CA_DAYS,
     CERTIFICATE_DAYS,
     REMOTE_FILE,
     USER_CONFIG_FILE,
+    BundleExists,
+    CaExists,
     CertificateError,
     CertsDir,
+    ClientExists,
+    ClientRefusal,
+    ClientRequest,
+    InitRequest,
+    Issued,
     KeyType,
-    PrivateKey,
+    NamesHeld,
+    ServerRequest,
+    UrlNotWss,
+    UrlWithoutBundle,
     bundle_directory,
-    bundle_url,
     certificate_lines,
-    certificate_pem,
-    client_bundle,
-    fingerprint,
-    is_bundle_url,
-    issue_client,
-    issue_server,
-    key_pem,
-    list_server_names,
-    make_ca,
-    merge_names,
-    read_certificate,
+    init_certificates,
+    issue_client_certificate,
     read_server,
+    renew_server,
     resolve_config_dir,
-    write_bundle,
 )
 from orbit.cli.errors import _configured, _exit_on
 from orbit.cli.options import ConfigDirOption
@@ -168,15 +166,15 @@ def init(
     and print the config.toml lines that serve mutual TLS with them."""
     config = resolve_config_dir(config_dir, os.environ)
     certs = CertsDir(config)
-    if certs.ca.exists() and not force:
+    hostname = socket.gethostname()
+    request = InitRequest(hostname, names or [hostname], key_type, days, force)
+    with _exit_on(CertificateError):
+        issued = init_certificates(certs, request)
+    if isinstance(issued, CaExists):
         typer.echo(CA_EXISTS.format(directory=certs.path), err=True)
         raise typer.Exit(2)
-    hostname = socket.gethostname()
-    names = names or [hostname]
-    with _exit_on(CertificateError):
-        old = _initialized(certs, hostname, names, key_type, days)
-    _say_moved(old)
-    typer.echo(_init_note(certs, config / USER_CONFIG_FILE, list_server_names(names)))
+    _say_moved(issued.set_aside)
+    typer.echo(_init_note(certs, issued, config / USER_CONFIG_FILE))
 
 
 def server(
@@ -192,20 +190,14 @@ def server(
     write a new one the CA signs, which orbit serve uses once restarted; with --keep, for the
     names it holds and NAMES."""
     certs = CertsDir(resolve_config_dir(config_dir, os.environ))
-    given = names or [socket.gethostname()]
+    request = ServerRequest(names or [socket.gethostname()], keep, key_type, days, ca_key)
     with _exit_on(CertificateError):
-        chosen = merge_names(certs.read_server_names(), given) if keep else tuple(given)
-    if chosen is None:
-        typer.echo(KEPT.format(path=certs.server, names=join_in_words(given)))
+        issued = renew_server(certs, request)
+    if isinstance(issued, NamesHeld):
+        typer.echo(KEPT.format(path=certs.server, names=join_in_words(issued.names)))
         return
-    with _exit_on(CertificateError):
-        ca, signer = certs.issuer(ca_key)
-        certificate, key = issue_server(ca, signer, chosen, key_type, days)
-        old = _set_aside(certs, (certs.server, certs.server_key))
-        certs.write_key(certs.server_key, key)
-        certs.write(certs.server, certificate)
-    _say_moved(old)
-    typer.echo(_server_note(certs, list_server_names(chosen)))
+    _say_moved(issued.set_aside)
+    typer.echo(_server_note(issued))
 
 
 def client(
@@ -223,23 +215,18 @@ def client(
     directory, and print its fingerprint; with --bundle, bundle it for the client too."""
     config = resolve_config_dir(config_dir, os.environ)
     certs = CertsDir(config)
+    request = ClientRequest(name, key_type, days, ca_key, force, bundle, url)
     with _exit_on(CertificateError):
-        pair = (certs.client(name), certs.client_key(name))
-        if pair[0].exists() and not force:
-            typer.echo(CLIENT_EXISTS.format(name=name), err=True)
-            raise typer.Exit(2)
-        target = _bundle_target(certs, config, bundle, url, force)
-        ca, signer = certs.issuer(ca_key)
-        certificate, key = issue_client(ca, signer, name, key_type, days)
-        replaced = read_certificate(pair[0]) if pair[0].exists() else None
-        old = _set_aside(certs, pair)
-        certs.write_key(pair[1], key)
-        certs.write(pair[0], certificate)
-        _write_bundle(target, name, ca, certificate, key)
-    _say_moved(old)
-    typer.echo(_client_note(certs, name, fingerprint(certificate), bundle))
-    if replaced is not None:
-        typer.echo("\n" + REVOKE_OLD.format(fingerprint=fingerprint(replaced)))
+        issued = issue_client_certificate(
+            certs, request, lambda: _configured(lambda: read_server(config)).port
+        )
+    if not isinstance(issued, Issued):
+        typer.echo(_word_client_refusal(issued, name), err=True)
+        raise typer.Exit(2)
+    _say_moved(issued.set_aside)
+    typer.echo(_client_note(certs, issued, bundle))
+    if issued.replaced is not None:
+        typer.echo("\n" + REVOKE_OLD.format(fingerprint=issued.replaced))
 
 
 def list_certificates(config_dir: ConfigDirOption = None) -> None:
@@ -257,101 +244,19 @@ def list_certificates(config_dir: ConfigDirOption = None) -> None:
         typer.echo(line)
 
 
-def _initialized(
-    certs: CertsDir, hostname: str, names: list[str], key_type: KeyType, days: int
-) -> Path | None:
-    """Write a CA of the machine ``hostname`` and a server certificate it signs for ``names``,
-    valid for ``days``, with ``key_type`` keys, to ``certs``, setting aside the files of any
-    there first; the directory they're set aside in, if any.
-
-    Raises :class:`CertificateError` if a name is neither a hostname nor an IP address, or the
-    files can't be set aside or written.
-    """
-    ca, ca_key = make_ca(hostname, key_type)
-    server, server_key = issue_server(ca, ca_key, names, key_type, days)
-    old = _set_aside(certs, _init_files(certs))
-    certs.write_key(certs.ca_key, ca_key)
-    certs.write(certs.ca, ca)
-    certs.write_key(certs.server_key, server_key)
-    certs.write(certs.server, server)
-    return old
-
-
-def _bundle_target(
-    certs: CertsDir, config: Path, bundle: Path | None, url: str | None, force: bool
-) -> tuple[Path, str] | None:
-    """Where the bundle goes, ``bundle``, if anywhere, and the URL its remote connects to:
-    ``url``, else the first name of the server certificate in ``certs`` on the port in
-    ``config``'s ``[server]``.
-
-    Exits with status 2 if ``url`` is given without ``bundle``, ``bundle`` exists and isn't to
-    be replaced by ``force``, ``url`` isn't a ``wss://`` one, or the config is invalid; raises
-    :class:`CertificateError` if the server certificate is needed and missing or can't be read.
-    """
-    if bundle is None:
-        if url is not None:
-            typer.echo(URL_WITHOUT_BUNDLE, err=True)
-            raise typer.Exit(2)
-        return None
-    if bundle.exists() and not force:
-        typer.echo(BUNDLE_EXISTS.format(path=bundle), err=True)
-        raise typer.Exit(2)
-    return bundle, _bundle_url(certs, config, url)
-
-
-def _bundle_url(certs: CertsDir, config: Path, url: str | None) -> str:
-    """The URL the bundle's remote connects to: ``url``, else the first name of the server
-    certificate in ``certs`` on the port in ``config``'s ``[server]``.
-
-    Exits with status 2 if ``url`` isn't a ``wss://`` one, or the config is invalid; raises
-    :class:`CertificateError` if the server certificate is needed and missing or can't be read.
-    """
-    if url is None:
-        return _server_url(certs, config)
-    if not is_bundle_url(url):
-        typer.echo(URL_NOT_WSS.format(url=url), err=True)
-        raise typer.Exit(2)
-    return url
-
-
-def _server_url(certs: CertsDir, config: Path) -> str:
-    """The URL of the server by the first name of the server certificate in ``certs``, on the
-    port in ``config``'s ``[server]``.
-
-    Exits with status 2 if the config is invalid; raises :class:`CertificateError` if the
-    server certificate is missing or can't be read.
-    """
-    name = certs.read_server_name()
-    return bundle_url(name, _configured(lambda: read_server(config)).port)
-
-
-def _write_bundle(
-    target: tuple[Path, str] | None,
-    name: str,
-    ca: x509.Certificate,
-    certificate: x509.Certificate,
-    key: PrivateKey,
-) -> None:
-    """Write the bundle of the client ``name``, its ``certificate`` and ``key`` with the CA's
-    certificate ``ca``, to the path of ``target`` with a remote connecting to its URL, if
-    there's a ``target``.
-
-    Raises :class:`CertificateError` if it can't be written.
-    """
-    if target is None:
-        return
-    path, url = target
-    pems = (certificate_pem(ca), certificate_pem(certificate), key_pem(key))
-    write_bundle(path, client_bundle(name, *pems, url))
-
-
-def _set_aside(certs: CertsDir, paths: Sequence[Path]) -> Path | None:
-    """The directory in ``certs`` the ones of ``paths`` that exist are set aside in, if any do.
-
-    Raises :class:`CertificateError` if they can't be set aside.
-    """
-    there = [path for path in paths if path.exists()]
-    return certs.set_aside(there) if there else None
+def _word_client_refusal(refusal: ClientRefusal, name: str) -> str:
+    """What's said when the certificate of the client ``name`` is refused for ``refusal``."""
+    match refusal:
+        case ClientExists():
+            return CLIENT_EXISTS.format(name=name)
+        case UrlWithoutBundle():
+            return URL_WITHOUT_BUNDLE
+        case UrlNotWss(url=url):
+            return URL_NOT_WSS.format(url=url)
+        case BundleExists(path=path):
+            return BUNDLE_EXISTS.format(path=path)
+        case _:
+            assert_never(refusal)
 
 
 def _say_moved(old: Path | None) -> None:
@@ -360,15 +265,10 @@ def _say_moved(old: Path | None) -> None:
         typer.echo(f"Moved the old files to {old}.")
 
 
-def _init_files(certs: CertsDir) -> tuple[Path, ...]:
-    """The files in ``certs`` that init writes."""
-    return (certs.ca, certs.ca_key, certs.server, certs.server_key)
-
-
-def _init_note(certs: CertsDir, config: Path, names: tuple[str, ...]) -> str:
-    """What's said once ``certs`` holds a new CA and a server certificate for ``names``: the
+def _init_note(certs: CertsDir, issued: Issued, config: Path) -> str:
+    """What's said once ``certs`` holds the new CA and server certificate ``issued``: the
     files, and the lines of ``config`` that serve mutual TLS with them."""
-    files = "".join(f"\n  {path}" for path in _init_files(certs))
+    files = "".join(f"\n  {path}" for path in issued.files)
     server = {
         "tls": "mtls",
         "cert": str(certs.server),
@@ -378,28 +278,30 @@ def _init_note(certs: CertsDir, config: Path, names: tuple[str, ...]) -> str:
     table = tomlkit.dumps({"server": server})
     ca = tomlkit.dumps({"ca": str(certs.ca)}).strip()
     return (
-        f"Wrote a CA and a server certificate for {join_in_words(names)}:{files}\n\n"
+        f"Wrote a CA and a server certificate for {join_in_words(issued.names)}:{files}\n\n"
         f"To serve mutual TLS with them, put these lines in {config}, in its [server] table if"
         f" it has one:\n\n{table}\n"
         f'For TLS without client certificates, use tls = "tls", with {ca} in place of client_ca.'
     )
 
 
-def _server_note(certs: CertsDir, names: tuple[str, ...]) -> str:
-    """What's said once ``certs`` holds a new server certificate for ``names``."""
+def _server_note(issued: Issued) -> str:
+    """What's said once the new server certificate ``issued`` is written."""
+    files = "".join(f"\n  {path}" for path in issued.files)
     return (
-        f"Wrote a server certificate for {join_in_words(names)}:\n"
-        f"  {certs.server}\n  {certs.server_key}\n\n"
+        f"Wrote a server certificate for {join_in_words(issued.names)}:{files}\n\n"
         "Restart orbit serve for it to use them."
     )
 
 
-def _client_note(certs: CertsDir, name: str, shown: str, bundle: Path | None) -> str:
-    """What's said once ``certs`` holds a new certificate for the client ``name``, with the
-    fingerprint ``shown``, and it's bundled in ``bundle`` if that's given."""
+def _client_note(certs: CertsDir, issued: Issued, bundle: Path | None) -> str:
+    """What's said once ``certs`` holds the new client certificate ``issued``, and it's bundled
+    in ``bundle`` if that's given."""
+    [name] = issued.names
+    files = "".join(f"\n  {path}" for path in issued.files)
     wrote = (
-        f"Wrote a certificate for the client {name}, with the SHA-256 fingerprint {shown}:\n"
-        f"  {certs.client(name)}\n  {certs.client_key(name)}\n\n"
+        f"Wrote a certificate for the client {name}, with the SHA-256 fingerprint"
+        f" {issued.fingerprint}:{files}\n\n"
     )
     if bundle is not None:
         return wrote + _bundle_note(certs, name, bundle)

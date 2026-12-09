@@ -9,24 +9,23 @@ import tarfile
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Literal
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
+from orbit.agent.application.ports import CertificateError, KeyType
 from orbit.agent.domain.certificate_list import CertificateKind, ListedCertificate
 from orbit.agent.domain.certificate_names import list_server_names
-from orbit.agent.domain.client_bundle import BundledFile
+from orbit.agent.domain.client_bundle import BundledFile, client_bundle
 from orbit.agent.domain.server import client_fingerprint
 from orbit.agent.external.whole_files import PRIVATE, replacing, write_whole
 
-KeyType = Literal["ed25519", "p256"]
-"""The kind of key a certificate is made for: Ed25519, or ECDSA on P-256 for a browser or load
-balancer in front that needs it."""
-
 type PrivateKey = ed25519.Ed25519PrivateKey | ec.EllipticCurvePrivateKey
+
+type IssuedPair = tuple[x509.Certificate, PrivateKey]
+"""A certificate and its key."""
 
 CA_DAYS = 3650
 """How long a CA is valid for: 10 years."""
@@ -112,10 +111,6 @@ _SIGNING_USAGE = x509.KeyUsage(
     encipher_only=False,
     decipher_only=False,
 )
-
-
-class CertificateError(Exception):
-    """A certificate can't be made or its files written; the message says why and the fix."""
 
 
 def make_ca(
@@ -383,7 +378,8 @@ def _leaf(
 
 class CertsDir:
     """The certificates and keys in ``certs`` in the config directory ``config_dir``: the CA's,
-    the server's and each client's, in PEM."""
+    the server's and each client's, in PEM; the :class:`CertificateFiles` of
+    :class:`IssuedPair`."""
 
     def __init__(self, config_dir: Path) -> None:
         self.path = config_dir / "certs"
@@ -458,7 +454,59 @@ class CertsDir:
             raise CertificateError(missing.format(path=self.server))
         return read_certificate(self.server)
 
-    def issuer(self, key: Path | None = None) -> tuple[x509.Certificate, PrivateKey]:
+    def has_file(self, path: Path) -> bool:
+        """Whether there's a file at ``path``."""
+        return path.exists()
+
+    def read_fingerprint(self, path: Path) -> str:
+        """The SHA-256 fingerprint of the certificate at ``path``.
+
+        Raises :class:`CertificateError` if it can't be read or isn't a certificate in PEM.
+        """
+        return fingerprint(read_certificate(path))
+
+    def make_ca(self, hostname: str, key_type: KeyType) -> IssuedPair:
+        """A new CA of the machine ``hostname``, with a ``key_type`` key, and its key."""
+        return make_ca(hostname, key_type)
+
+    def issue_server(
+        self, issuer: IssuedPair, names: Sequence[str], key_type: KeyType, days: int
+    ) -> IssuedPair:
+        """A new server certificate for ``names`` that ``issuer`` signs, as
+        :func:`issue_server` makes it, and its key."""
+        return issue_server(*issuer, names, key_type, days)
+
+    def issue_client(
+        self, issuer: IssuedPair, name: str, key_type: KeyType, days: int
+    ) -> IssuedPair:
+        """A new certificate for the client ``name`` that ``issuer`` signs, as
+        :func:`issue_client` makes it, and its key."""
+        return issue_client(*issuer, name, key_type, days)
+
+    def fingerprint(self, issued: IssuedPair) -> str:
+        """The SHA-256 fingerprint of the certificate of ``issued``."""
+        return fingerprint(issued[0])
+
+    def write_pair(self, certificate: Path, key: Path, issued: IssuedPair) -> None:
+        """Write the key of ``issued`` to ``key``, then its certificate to ``certificate``.
+
+        Raises :class:`CertificateError` if either can't be written.
+        """
+        self.write_key(key, issued[1])
+        self.write(certificate, issued[0])
+
+    def write_client_bundle(
+        self, path: Path, name: str, issuer: IssuedPair, issued: IssuedPair, url: str
+    ) -> None:
+        """Write to ``path`` the bundle of the client ``name``: ``issued``, the certificate of
+        ``issuer`` and a remote connecting to ``url`` with them.
+
+        Raises :class:`CertificateError` if it can't be written.
+        """
+        pems = (certificate_pem(issuer[0]), certificate_pem(issued[0]), key_pem(issued[1]))
+        write_bundle(path, client_bundle(name, *pems, url))
+
+    def issuer(self, key: Path | None = None) -> IssuedPair:
         """The CA in ``certs`` and its key, read from ``key`` (default: ``ca-key.pem`` in
         ``certs``), which may start with ``~``.
 

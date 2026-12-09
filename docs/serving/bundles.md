@@ -5,6 +5,7 @@ description: The one tar orbit certs client --bundle writes with all a client ma
 covers:
   - src/orbit/cli/certs.py
   - src/orbit/agent/domain/client_bundle.py
+  - src/orbit/agent/domain/bundle_target.py
 ---
 
 # Bundles

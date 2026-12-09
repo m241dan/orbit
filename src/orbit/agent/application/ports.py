@@ -6,7 +6,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapp
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol
+from pathlib import Path
+from typing import Any, Literal, Protocol
 
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
@@ -834,3 +835,108 @@ Credentials = Callable[[str], str | None]
 """The value of the variable named, for a server's environment or headers; ``None`` when it isn't
 set.
 Raises :class:`CredentialsUnreadable` when they can't be read."""
+
+
+class CertificateError(Exception):
+    """A certificate can't be made or its files written; the message says why and the fix."""
+
+
+KeyType = Literal["ed25519", "p256"]
+"""The kind of key a certificate is made for: Ed25519, or ECDSA on P-256 for a browser or load
+balancer in front that needs it."""
+
+ReadServerPort = Callable[[], int]
+"""The port in the config's ``[server]``, that a bundle's remote connects to by default."""
+
+
+class CertificateFiles[P](Protocol):
+    """The certificates and keys orbit keeps, the CA's, the server's and each client's, and
+    what issues them, each certificate issued with its key as a ``P``. Every method raises
+    :class:`CertificateError` when a certificate can't be made, read, set aside or written."""
+
+    @property
+    def path(self) -> Path:
+        """The directory the files are in."""
+        ...
+
+    @property
+    def ca(self) -> Path:
+        """Where the CA's certificate is."""
+        ...
+
+    @property
+    def ca_key(self) -> Path:
+        """Where the CA's key is."""
+        ...
+
+    @property
+    def server(self) -> Path:
+        """Where the server's certificate is."""
+        ...
+
+    @property
+    def server_key(self) -> Path:
+        """Where the server's key is."""
+        ...
+
+    def client(self, name: str) -> Path:
+        """Where the certificate of the client ``name`` is; raises if ``name`` isn't a safe
+        file name."""
+        ...
+
+    def client_key(self, name: str) -> Path:
+        """Where the key of the client ``name`` is; raises if ``name`` isn't a safe file
+        name."""
+        ...
+
+    def has_file(self, path: Path) -> bool:
+        """Whether there's a file at ``path``."""
+        ...
+
+    def read_server_name(self) -> str:
+        """The first name the server's certificate was made for; raises if there's none."""
+        ...
+
+    def read_server_names(self) -> tuple[str, ...]:
+        """The names the server's certificate holds, in order; raises if there's none."""
+        ...
+
+    def read_fingerprint(self, path: Path) -> str:
+        """The SHA-256 fingerprint of the certificate at ``path``."""
+        ...
+
+    def make_ca(self, hostname: str, key_type: KeyType) -> P:
+        """A new CA of the machine ``hostname``, with a ``key_type`` key."""
+        ...
+
+    def issuer(self, key: Path | None) -> P:
+        """The CA there is, with its key read from ``key`` (default: :attr:`ca_key`); raises
+        if either is missing or the key isn't the CA's."""
+        ...
+
+    def issue_server(self, issuer: P, names: Sequence[str], key_type: KeyType, days: int) -> P:
+        """A new server certificate for ``names`` that ``issuer`` signs, with a ``key_type``
+        key, valid for ``days``; raises if a name is neither a hostname nor an IP address."""
+        ...
+
+    def issue_client(self, issuer: P, name: str, key_type: KeyType, days: int) -> P:
+        """A new certificate for the client ``name`` that ``issuer`` signs, with a
+        ``key_type`` key, valid for ``days``."""
+        ...
+
+    def fingerprint(self, issued: P) -> str:
+        """The SHA-256 fingerprint of the certificate of ``issued``."""
+        ...
+
+    def set_aside(self, paths: Sequence[Path]) -> Path:
+        """The new directory the files at ``paths`` are moved to."""
+        ...
+
+    def write_pair(self, certificate: Path, key: Path, issued: P) -> None:
+        """Write the key of ``issued`` to ``key``, then its certificate to ``certificate``."""
+        ...
+
+    def write_client_bundle(self, path: Path, name: str, issuer: P, issued: P, url: str) -> None:
+        """Write to ``path`` the bundle of the client ``name``: ``issued``, the certificate of
+        ``issuer`` and a remote connecting to ``url`` with them."""
+        ...

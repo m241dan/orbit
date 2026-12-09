@@ -4,6 +4,7 @@ title: Certificates
 description: The private CA and server certificate orbit certs init makes, renewing it with orbit certs server, and orbit certs list.
 covers:
   - src/orbit/cli/certs.py
+  - src/orbit/agent/application/certificate_issuing.py
   - src/orbit/agent/external/certificates.py
   - src/orbit/agent/domain/certificate_list.py
   - src/orbit/agent/domain/certificate_names.py
@@ -96,5 +97,20 @@ client  phone                            2026-11-04  10 days left, expires soon 
 
 Without `certs/` it says there are no certificates, pointing to `orbit certs init`. A file there
 that isn't a certificate in PEM, or an invalid `config.toml`, stops it with status 2.
+
+## Where the code is
+
+The `orbit certs` commands in `src/orbit/cli/certs.py` parse their options, call a workflow and
+print what it returns. The workflows, `init_certificates`, `renew_server` and
+`issue_client_certificate` in `orbit.agent.application.certificate_issuing`, decide and sequence
+the work against the `CertificateFiles` port in `application/ports.py`, which `CertsDir` in
+`orbit.agent.external.certificates` implements: each sets the old files aside, then writes each
+key before its certificate, so a failure partway leaves the old files whole in
+`certs/old-<UTC timestamp>/`. Each returns the files written, the directory set aside, if any,
+and the fingerprint of a client certificate it replaced, or a refusal (`CaExists`, `NamesHeld`,
+`ClientExists`, or why a bundle can't be written, from `choose_bundle_target` in
+`orbit.agent.domain.bundle_target`) that the CLI words and exits with status 2 on, but for
+`NamesHeld`. The workflow tests run on a fake in `tests/certs_fakes.py`, which passes the same
+contract tests as `CertsDir` (`tests/test_certificate_files_contract.py`).
 
 The [orbit certs plan](../plans/00026-feature-orbit-certs.md) records the requirements.

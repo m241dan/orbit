@@ -9,13 +9,28 @@ Layered, outermost first; each layer may import only the ones below it:
 """
 
 from orbit.agent.application.browsing import Browsing
+from orbit.agent.application.certificate_issuing import (
+    CaExists,
+    ClientExists,
+    ClientRefusal,
+    ClientRequest,
+    InitRequest,
+    Issued,
+    NamesHeld,
+    ServerRequest,
+    init_certificates,
+    issue_client_certificate,
+    renew_server,
+)
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.credentials import LayeredCredentials
 from orbit.agent.application.desk import Agents
 from orbit.agent.application.ports import (
     AgentLauncher,
+    CertificateError,
     ChangedPaths,
     CloneFailed,
+    KeyType,
     SessionStore,
     StepFailed,
     StepKilled,
@@ -41,15 +56,13 @@ from orbit.agent.domain.batch_file import (
     drop_repeats,
     list_named_paths,
 )
+from orbit.agent.domain.bundle_target import BundleExists, UrlNotWss, UrlWithoutBundle
 from orbit.agent.domain.certificate_list import certificate_lines
-from orbit.agent.domain.certificate_names import list_server_names, merge_names
+from orbit.agent.domain.certificate_names import list_server_names
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.client_bundle import (
     REMOTE_FILE,
     bundle_directory,
-    bundle_url,
-    client_bundle,
-    is_bundle_url,
 )
 from orbit.agent.domain.config import LIMIT_KEYS, OrbitConfig
 from orbit.agent.domain.config_errors import INVALID_CONFIG, ConfigError
@@ -97,18 +110,7 @@ from orbit.agent.external.built_in_roles import read_planner_depths
 from orbit.agent.external.certificates import (
     CA_DAYS,
     CERTIFICATE_DAYS,
-    CertificateError,
     CertsDir,
-    KeyType,
-    PrivateKey,
-    certificate_pem,
-    fingerprint,
-    issue_client,
-    issue_server,
-    key_pem,
-    make_ca,
-    read_certificate,
-    write_bundle,
 )
 from orbit.agent.external.checks import run_step
 from orbit.agent.external.claude_cli import ClaudeCliRunner
@@ -216,10 +218,15 @@ __all__ = [
     "AgentLauncher",
     "Agents",
     "Browsing",
+    "BundleExists",
+    "CaExists",
     "CertificateError",
     "CertsDir",
     "ChangedPaths",
     "ClaudeCliRunner",
+    "ClientExists",
+    "ClientRefusal",
+    "ClientRequest",
     "CloneFailed",
     "Cloner",
     "ConfigError",
@@ -239,9 +246,11 @@ __all__ = [
     "HostParts",
     "HttpConnector",
     "ImportBlocked",
+    "InitRequest",
     "InitResult",
     "InstructionLines",
     "Instructions",
+    "Issued",
     "KeyType",
     "KiroAcpRunner",
     "Layer",
@@ -254,6 +263,7 @@ __all__ = [
     "McpHost",
     "McpProxying",
     "MinimumVersion",
+    "NamesHeld",
     "OpenedStore",
     "OpenedWorkspace",
     "Opening",
@@ -261,7 +271,6 @@ __all__ = [
     "PathFacts",
     "PathKind",
     "PlaneParts",
-    "PrivateKey",
     "PurgeRefused",
     "Purged",
     "RecoveryFailed",
@@ -277,6 +286,7 @@ __all__ = [
     "ServeLock",
     "ServedWorkspace",
     "ServedWorkspaces",
+    "ServerRequest",
     "ServerSettings",
     "SessionStore",
     "Setting",
@@ -307,6 +317,8 @@ __all__ = [
     "UnknownKey",
     "UnknownSkill",
     "UpdateResult",
+    "UrlNotWss",
+    "UrlWithoutBundle",
     "UsageApi",
     "Verification",
     "VerificationStep",
@@ -321,30 +333,24 @@ __all__ = [
     "add_roles",
     "add_skills",
     "bundle_directory",
-    "bundle_url",
     "certificate_lines",
-    "certificate_pem",
     "check_batch",
-    "client_bundle",
     "config_report",
     "copies_folder",
     "create_user_config",
     "drop_repeats",
     "file_names",
     "find_mcp_folder",
-    "fingerprint",
     "forget_workspace",
     "git_top_level",
     "has_git_identity",
     "in_git_work_tree",
+    "init_certificates",
     "init_config",
     "init_user_config",
     "instructions_setting",
-    "is_bundle_url",
-    "issue_client",
-    "issue_server",
+    "issue_client_certificate",
     "key_parts",
-    "key_pem",
     "known_runtimes",
     "knows_runtime",
     "list_changed_paths",
@@ -353,8 +359,6 @@ __all__ = [
     "list_server_names",
     "list_tracked_files",
     "local_tls",
-    "make_ca",
-    "merge_names",
     "not_on_path",
     "open_workspace",
     "open_workspace_store",
@@ -362,7 +366,6 @@ __all__ = [
     "purge",
     "purge_workspace",
     "read_available_memory",
-    "read_certificate",
     "read_checks",
     "read_config",
     "read_config_sources",
@@ -376,6 +379,7 @@ __all__ = [
     "read_user_config",
     "read_version",
     "refuse_outdated",
+    "renew_server",
     "resolve_config_dir",
     "resolve_state_dir",
     "run_step",
@@ -387,6 +391,5 @@ __all__ = [
     "top_level",
     "update_config",
     "update_user_config",
-    "write_bundle",
     "write_workspace_tree",
 ]
