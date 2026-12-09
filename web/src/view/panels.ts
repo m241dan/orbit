@@ -98,6 +98,10 @@ export function listPanelWindows(view: PanelView): readonly SidebarWindow[] {
 export const MERGE_HOLDS_TITLE = "Merge holds";
 /** What the merge holds card says while nothing holds merges. */
 export const NO_HOLDS_NOTE = "No merges held.";
+/** The name of the merge holds card's list of holds. */
+export const HOLDS_LABEL = "Holds";
+/** The heading and name of the merge holds card's list of the work waiting to merge. */
+export const WAITING_TO_MERGE_TITLE = "Waiting to merge";
 
 /**
  * A hold on merges as the merge holds card lists it: the `set` holding them, the `reason`, the

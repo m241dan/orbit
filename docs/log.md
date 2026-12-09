@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The [merge holds card](web/panels.md#merge-holds)'s `Holds` and `Waiting to merge` words are view constants, `HOLDS_LABEL` and `WAITING_TO_MERGE_TITLE` in `web/src/view/panels.ts`, beside `MERGE_HOLDS_TITLE`; what the card shows is unchanged.
+
 - The web sidebar builds only the cards its tab shows, and works out the tab counts and the [merge holds card](web/panels.md#merge-holds)'s lines again only when the tasks, holds or waiting work change, not on each transcript event; `listWaitingLines` finds tasks by id through a `Map`. What each tab shows is unchanged.
 
 - Each task list tab is described once (`describeTab` in `web/src/view/taskTabs.ts`): whether it ends with the `+ new task` row, its row lister and the sub under its head, which the highlight's keys, the drawn rows, `listTaskRows` and the card head read in place of their own checks of the tab; a panel tab's count comes from `findViewCount` in `web/src/view/panels.ts`, none on Checks. What the [task list](web/task-list.md#tabs) shows is unchanged (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 14, 15, 52 and 53).

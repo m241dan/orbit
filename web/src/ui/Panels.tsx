@@ -4,6 +4,7 @@ import type { Clock } from "../link/clock";
 import type { UsageChanged } from "../protocol";
 import { type LimitRow, readUsage, USAGE_TITLE, type UsageColour } from "../view/limits";
 import {
+  HOLDS_LABEL,
   type HoldLine,
   listStepLines,
   MERGE_HOLDS_TITLE,
@@ -14,6 +15,7 @@ import {
   VERIFICATION_HEAD,
   VERIFICATION_TITLE,
   type Verification,
+  WAITING_TO_MERGE_TITLE,
   type WaitingLine,
 } from "../view/panels";
 import { OPEN_SPENDING_LABEL } from "../view/spend";
@@ -108,7 +110,7 @@ export function MergeHoldsPanel({
       {holds.length === 0 ? (
         <p className="panel-note">{NO_HOLDS_NOTE}</p>
       ) : (
-        <ul className="holds" aria-label="Holds">
+        <ul className="holds" aria-label={HOLDS_LABEL}>
           {holds.map((hold) => (
             <li key={`${hold.set}:${hold.finding ?? ""}`} className="hold">
               <span className="hold-set">{hold.set}</span> {hold.reason}{" "}
@@ -130,8 +132,8 @@ function WaitingLines({ waiting }: { readonly waiting: readonly WaitingLine[] })
   }
   return (
     <>
-      <h3 className="merging-head">Waiting to merge</h3>
-      <ol className="merging" aria-label="Waiting to merge">
+      <h3 className="merging-head">{WAITING_TO_MERGE_TITLE}</h3>
+      <ol className="merging" aria-label={WAITING_TO_MERGE_TITLE}>
         {waiting.map((line) => (
           <li key={line.id}>
             <span className="tid">{line.id}</span> {line.title}
