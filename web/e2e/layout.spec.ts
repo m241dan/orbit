@@ -167,7 +167,7 @@ function isCut(locator: Locator): Promise<boolean> {
   return locator.evaluate((element) => element.scrollWidth > element.clientWidth);
 }
 
-test("at 1440×900 the panel head fits its tabs, spend and Run, and the merge-hold pill shows in full", {
+test("at 1440×900 the panel head fits its tabs, Checks with no count, spend and Run, and the merge-hold pill shows in full", {
   tag: ["@key:enter"],
 }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -204,6 +204,8 @@ test("at 1440×900 the panel head fits its tabs, spend and Run, and the merge-ho
   const pill = page.locator("header.topbar .pill.warn");
 
   await expect(tabs.first()).toHaveText("Work 7");
+  await expect(tabs).toHaveText([/^Work \d+$/, /^Reviews \d+$/, "Checks"]);
+  await expect(tabs.last().locator(".count")).toHaveCount(0);
   await expect(pill).toHaveText("Merges held: stress failed");
   await expect(head.locator(".panel-spend")).toHaveText("1.2M tok · $0.84");
   const sidebarBox = await boxOf(sidebar);

@@ -96,7 +96,7 @@ test("a card over the scene, measured as the camera fits, shifts the target towa
 
   stage.show(SCENE);
 
-  const fitted = fitScene(SCENE.tunnel.bounds, {
+  const fitted = fitScene(SCENE.tunnel.outline, {
     aspect: 960 / 540,
     fov: 40,
     angle: VIEW_ANGLES.metro,
@@ -152,7 +152,7 @@ test("the scene turns on each frame until a pointer touches it, then stops for g
 
   expect(stage.turning).toBe(false);
   expect(frames.waiting.size).toBe(0);
-  expect(stage.target).toEqual(target);
+  expect(stage.target.distanceTo(target)).toBeLessThan(1e-9);
 });
 
 test("the wheel stops the turn too", () => {
@@ -360,7 +360,10 @@ function makeTree() {
     anchors: new Map(),
     labels: new Map([["1", element]]),
   };
-  const content: SceneContent = makeWhole("tree", part, { min: [0, 0, 0], max: [1, 1, 1] });
+  const content: SceneContent = makeWhole("tree", part, [
+    [0, 0, 0],
+    [1, 1, 1],
+  ]);
   return { content, element, disposals: held.map((each) => vi.spyOn(each, "dispose")) };
 }
 

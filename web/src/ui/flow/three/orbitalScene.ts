@@ -198,6 +198,6 @@ export function drawOrbitalScene(orrery: Orbital3d, palette: Palette): SceneCont
       anchors: new Map([...orrery.anchors].map(([id, anchor]) => [id, placeVector(anchor)])),
       labels: new Map(labels.map((label, at) => [orrery.labels[at]?.id as string, label.element])),
     },
-    orrery.bounds,
+    orrery.outline,
   );
 }

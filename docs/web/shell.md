@@ -132,14 +132,14 @@ The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`), f
 sidebar's 360px: the Work, Reviews and Checks tabs on one line, Work and Reviews with their counts
 as small badges, `Work 7`, `Reviews 3` (see [The web app's panels](panels.md)), what the session
 has spent, cut with an ellipsis where the tabs and Run leave it no room, its tooltip saying it
-whole (see [The task list](task-list.md#what-the-session-has-spent)), and the accent Run button.
+whole (see [The task list](task-list.md#what-the-session-has-spent)), and the accent Run button,
+its key in its tooltip only, so the spend shows whole beside the tabs at 360px.
 The top bar's Stop run and sidebar toggle end their tooltips with their keys, named as
 [the keys](keys.md) name them, `Stop run (ctrl+s)`, `Toggle sidebar (ctrl+b)` (worded by
 `wordKeyedTitle` in `web/src/view/keys.ts`, which confirmations' messages also end with their
 keys through), showing them in the tooltip only; Triggers' tooltip is just `Triggers`, and `⋯`'s
 `More: stop turn, reset, release hold`. The items inside those two menus end their tooltips with
-their keys and show them as a `Kbd` badge too (`web/src/ui/Dropdown.tsx`, `web/src/ui/Kbd.tsx`),
-as the panel header's Run does.
+their keys and show them as a `Kbd` badge too (`web/src/ui/Dropdown.tsx`, `web/src/ui/Kbd.tsx`).
 
 ## Themes
 

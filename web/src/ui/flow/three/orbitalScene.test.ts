@@ -101,7 +101,10 @@ const ORRERY: Orbital3d = {
   ],
   cards: new Map(),
   anchors: new Map([["3", [4, 0, 2] as Point3]]),
-  bounds: { min: [-10, 0, -10], max: [10, 2, 10] },
+  outline: [
+    [-10, 0, -10],
+    [10, 2, 10],
+  ],
   items: SPOKES.map((spoke) => spoke.id),
 };
 

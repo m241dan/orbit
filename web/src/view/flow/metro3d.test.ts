@@ -2,6 +2,7 @@
 
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "./filters";
+import { measureBounds } from "./framing";
 import { buildMetro, METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
 import {
   INNER_RADIUS,
@@ -252,15 +253,21 @@ test("a held or failed line's work takes its warning or error colour, else its h
   expect(tunnel.paths.map((path) => path.token)).toEqual(["--warn", "--error", "--role-5"]);
 });
 
-test("the trunk runs along the time axis through Done, a tick per station, inside the bounds", () => {
+test("the trunk runs along the time axis through Done, a tick per station, its rings the outline", () => {
   const tunnel = layoutMetro3d(makeMetro());
 
   expect(tunnel.trunk).toEqual({ from: [-0.5 * STEP, 0, 0], to: [6.5 * STEP, 0, 0] });
   expect(tunnel.ticks.map((tick) => tick.label)).toEqual(METRO_STATIONS.map((each) => each.label));
   expect(tunnel.ticks[2]?.at).toEqual([2 * STEP, 0, 0]);
-  expect(tunnel.bounds.min).toEqual([-0.5 * STEP, -TICK_RADIUS, -TICK_RADIUS]);
-  expect(tunnel.bounds.max[0]).toBe(6.5 * STEP);
-  expect(tunnel.bounds.max[1]).toBeGreaterThanOrEqual(TICK_RADIUS);
+  const bounds = measureBounds(tunnel.outline);
+  expect(bounds.min[0]).toBe(-0.5 * STEP);
+  expect(bounds.max[0]).toBe(6.5 * STEP);
+  for (const [, y, z] of tunnel.outline) {
+    expect(Math.hypot(y, z)).toBeCloseTo(TICK_RADIUS, 9);
+  }
+  for (const label of tunnel.labels) {
+    expect(label.at[1]).toBeLessThan(bounds.max[1]);
+  }
 });
 
 const NOTHING_HELD: FlowContext = {

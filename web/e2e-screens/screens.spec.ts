@@ -168,6 +168,48 @@ async function expectInside(scene: Locator, labels: Locator, least = 1): Promise
   }
 }
 
+/** The least share of the drawing's width or height the 3D scene's task labels span together. */
+const LEAST_SPAN = 0.6;
+
+/**
+ * Check that the task labels of the 3D `scene`, those `labels` finds, span together at least
+ * `LEAST_SPAN` of its drawing area's width or height, the camera having fitted the scene to fill
+ * it, and lie inside it.
+ */
+async function expectFilled(scene: Locator, labels = scene.locator("[data-task]")): Promise<void> {
+  await expectInside(scene, labels);
+  const area = (await scene.boundingBox()) ?? { x: 0, y: 0, width: 1, height: 1 };
+  const boxes = await measureBoxes(labels);
+  const width =
+    Math.max(...boxes.map((box) => box.right)) - Math.min(...boxes.map((box) => box.left));
+  const height =
+    Math.max(...boxes.map((box) => box.bottom)) - Math.min(...boxes.map((box) => box.top));
+  expect(
+    Math.max(width / area.width, height / area.height),
+    "the task labels' span of the drawing",
+  ).toBeGreaterThanOrEqual(LEAST_SPAN);
+}
+
+/**
+ * Check the panel head shows its tabs, `Work N`, `Reviews N` and `Checks` with no count, and after
+ * them only the spend, whole, and Run.
+ */
+async function expectPanelHead(page: Page): Promise<void> {
+  const head = page.locator(".panel-head");
+  const tabs = head.getByRole("tab");
+  await expect(tabs).toHaveText([/^Work \d+$/, /^Reviews \d+$/, "Checks"]);
+  const after = await head.locator(":scope > :not([role=tablist])").evaluateAll((elements) =>
+    elements.map((element) => ({
+      text: (element.textContent ?? "").trim(),
+      cut: element.scrollWidth > element.clientWidth,
+    })),
+  );
+  expect(after).toEqual([
+    { text: SPEND, cut: false },
+    { text: "Run", cut: false },
+  ]);
+}
+
 /** Save the page as the capture `name`, once `shown` is visible. */
 async function capture(page: Page, name: string, shown: Locator): Promise<void> {
   await expect(shown).toBeVisible();
@@ -177,6 +219,7 @@ async function capture(page: Page, name: string, shown: Locator): Promise<void> 
 test("01 the session in the light theme", async ({ page }) => {
   await openScene(page, "light");
   await expectMockupSession(page);
+  await expectPanelHead(page);
   await capture(
     page,
     "01-session-light",
@@ -307,7 +350,7 @@ test("18 Flow's Orbital in 3D, its orrery, in the dark theme", async ({ page }) 
 
   await expect(scene.locator(".l3.core")).toHaveText(/^Plan/);
   await expect(scene.locator('[data-task="7"]')).toHaveText(/^#7/);
-  await expectInside(scene, scene.locator("[data-task]"));
+  await expectFilled(scene);
   await capture(page, "18-3d-1-orrery", scene);
 });
 
@@ -315,7 +358,7 @@ test("19 Flow's Metro in 3D, its tunnel, in the dark theme", async ({ page }) =>
   const scene = await openFlow3d(page, "Metro", "2");
 
   await expect(scene.locator('[data-task="7"]').first()).toHaveText(/^#7/);
-  await expectInside(scene, scene.locator("[data-task]"));
+  await expectFilled(scene);
   await capture(page, "19-3d-2-tunnel", scene);
 });
 
@@ -323,7 +366,7 @@ test("21 Flow's Trace in 3D, its skyline, in the dark theme", async ({ page }) =
   const scene = await openFlow3d(page, "Trace", "3");
 
   await expect(scene.locator('[data-task="7"]').first()).toHaveText(/^#7/);
-  await expectInside(scene, scene.locator("[data-task]"));
+  await expectFilled(scene, scene.locator("[data-task], .l3.row"));
   await expectInside(scene, scene.locator(".l3.tick"), 2);
   await expectInside(scene, scene.locator(".l3.row"));
   await capture(page, "21-3d-4-skyline", scene);

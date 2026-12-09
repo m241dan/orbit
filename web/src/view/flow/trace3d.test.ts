@@ -2,6 +2,7 @@
 
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "./filters";
+import { measureBounds } from "./framing";
 import { buildTrace, type Trace } from "./trace";
 import {
   layoutTrace3d,
@@ -218,22 +219,22 @@ test("each task group's row is labelled #7 at the left edge, before the axis, re
   expect(scene.rows[0]?.at[2]).toBe(scene.blocks[0]?.centre[2]);
 });
 
-test("the bounds hold every block, label, tick and the now plane", () => {
+test("the outline holds every block and the axis's labels, leaving out the roofs' labels and the now plane", () => {
   const scene = layoutSkyline([makeLanded("7", 0, 10, 100), makeLanded("8", 10, 20, 400)]);
-  const points = [
-    ...scene.labels.map((label) => label.at),
-    ...scene.rows.map((row) => row.at),
-    ...scene.ticks.map((tick) => tick.at),
-  ];
+  const bounds = measureBounds(scene.outline);
 
-  for (const point of points) {
-    for (const axis of [0, 1, 2] as const) {
-      expect(point[axis]).toBeGreaterThanOrEqual(scene.bounds.min[axis]);
-      expect(point[axis]).toBeLessThanOrEqual(scene.bounds.max[axis]);
-    }
-  }
-  expect(scene.bounds.max[0]).toBe(SKYLINE_LENGTH);
-  expect(scene.bounds.max[1]).toBe(scene.now?.height);
+  expect(scene.outline).toEqual(
+    expect.arrayContaining([
+      ...scene.ticks.map((tick) => tick.at),
+      ...scene.rows.map((row) => row.at),
+    ]),
+  );
+  expect(scene.outline).toHaveLength(
+    8 * scene.blocks.length + scene.ticks.length + scene.rows.length,
+  );
+  expect(bounds.max[1]).toBe(Math.max(...scene.blocks.map((block) => block.size[1])));
+  expect(bounds.max[1]).toBeLessThan(scene.now?.height ?? 0);
+  expect(bounds.max[1]).toBeLessThan(Math.max(...scene.labels.map((label) => label.at[1])));
 });
 
 test("labels and held markers follow a group's kind, not its key", () => {

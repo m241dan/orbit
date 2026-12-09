@@ -4,6 +4,7 @@ import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, selectFlowTasks } from "./filters";
+import { measureBounds } from "./framing";
 import type { Point3 } from "./metro3d";
 import { buildOrbital, type Orbital } from "./orbital";
 import {
@@ -143,19 +144,39 @@ test("the core is at most half the Code ring's size, every ring's label outside 
   }
 });
 
-test("the bounds hold the outer ring, every label and the tallest tower", () => {
+test("the outline traces the outer ring, leaving out the labels over it", () => {
   const orrery = lay([task("1", "running"), task("2", "completed")]);
   const outer = Math.max(...orrery.rings.map((ring) => ring.radius));
-  const points = [...orrery.labels.map((label) => label.at), orrery.core.at];
+  const bounds = measureBounds(orrery.outline);
 
-  expect(orrery.bounds.min[0]).toBeLessThanOrEqual(-outer);
-  expect(orrery.bounds.max[2]).toBeGreaterThanOrEqual(outer);
-  for (const point of points) {
-    for (const axis of [0, 1, 2] as const) {
-      expect(point[axis]).toBeGreaterThanOrEqual(orrery.bounds.min[axis]);
-      expect(point[axis]).toBeLessThanOrEqual(orrery.bounds.max[axis]);
-    }
+  expect(bounds.min[0]).toBeCloseTo(-outer, 9);
+  expect(bounds.max[2]).toBeCloseTo(outer, 9);
+  expect(bounds.max[1]).toBe(0);
+  expect(orrery.core.at[1]).toBeGreaterThan(bounds.max[1]);
+});
+
+test("the outline holds the top of a tower", () => {
+  const orrery = lay([task("7", "completed"), ...listLenses("7")]);
+  const bounds = measureBounds(orrery.outline);
+  const blocks = orrery.towers.flatMap((tower) => tower.blocks);
+
+  expect(blocks).toHaveLength(6);
+  expect(bounds.max[1]).toBeGreaterThan(Math.max(...blocks.map((block) => block.centre[1])));
+});
+
+test("each spoke's label sits beyond its spoke's end, outward from the core", () => {
+  const orrery = lay([task("1", "running"), task("2", "completed"), task("3", "pending")]);
+
+  for (const spoke of orrery.spokes) {
+    const label = orrery.labels.find((each) => each.id === spoke.id);
+    const end = Math.hypot(spoke.to[0], spoke.to[2]);
+    const at = label?.at ?? [0, 0, 0];
+
+    expect(Math.hypot(at[0], at[2])).toBeGreaterThan(end);
+    expect(at[0] * spoke.to[0] + at[2] * spoke.to[2]).toBeGreaterThan(0);
+    expect(Math.abs(at[0] * spoke.to[2] - at[2] * spoke.to[0])).toBeLessThan(1e-9);
   }
+  expect(orrery.core.at).toEqual([0, expect.any(Number), 0]);
 });
 
 test.each<[string, TaskState[], FlowContext, string, string]>([

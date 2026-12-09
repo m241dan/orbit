@@ -10,7 +10,6 @@ import {
 } from "../view/panels";
 import type { TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
-import { Kbd } from "./Kbd";
 
 /** How far each arrow key moves along the panel header's tabs. */
 const TAB_STEPS: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowLeft: -1 };
@@ -20,7 +19,8 @@ const TAB_STEPS: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowLeft: 
  * each shows, of `counts`, `view` selected, a pick, by a click or the tablist's arrow keys, told
  * to `onView`; what the session has `spent`, if anything, cut with an ellipsis where the tabs and
  * Run leave it no room, its title saying it whole; and the accent Run button, called `Run tasks`,
- * enabled while `runOffered`, a click told to `onRun`.
+ * its key in its tooltip only so the spend has room, enabled while `runOffered`, a click told to
+ * `onRun`.
  */
 export function PanelHead({
   view,
@@ -54,7 +54,6 @@ export function PanelHead({
       >
         <Icon name="PLAY" />
         {run.label}
-        <Kbd name={run.key} />
       </button>
     </div>
   );

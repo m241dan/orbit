@@ -156,6 +156,6 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
       ),
       labels: new Map(labels.map((label, at) => [skyline.labels[at]?.id as string, label.element])),
     },
-    skyline.bounds,
+    skyline.outline,
   );
 }

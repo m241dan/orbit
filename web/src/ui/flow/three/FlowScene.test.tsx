@@ -6,15 +6,9 @@ import type { TaskState } from "../../../protocol";
 import { FakeMedia } from "../../../testing/fakes";
 import { FakeRenderer, listMeshColours, makeFakeThree } from "../../../testing/three";
 import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
-import {
-  type Bounds3,
-  fitScene,
-  measureMargin,
-  type Tab3d,
-  VIEW_ANGLES,
-} from "../../../view/flow/framing";
+import { fitScene, measureMargin, type Tab3d, VIEW_ANGLES } from "../../../view/flow/framing";
 import { buildMetro } from "../../../view/flow/metro";
-import { layoutMetro3d } from "../../../view/flow/metro3d";
+import { layoutMetro3d, type Point3 } from "../../../view/flow/metro3d";
 import { buildOrbital } from "../../../view/flow/orbital";
 import { layoutOrbital3d, listOrbitalStrips } from "../../../view/flow/orbital3d";
 import { buildTrace } from "../../../view/flow/trace";
@@ -205,9 +199,9 @@ test("a theme change before Three.js loads draws in the new theme once it has", 
   expect(listMeshColours(renderers[0])).toContain("112233");
 });
 
-/** Where the camera stands fitting `bounds` of `tab` to the default drawing area, with no cards. */
-function fitAt(tab: Tab3d, bounds: Bounds3): Vector3 {
-  const framing = fitScene(bounds, {
+/** Where the camera stands fitting `outline` of `tab` to the default drawing area, with no cards. */
+function fitAt(tab: Tab3d, outline: readonly Point3[]): Vector3 {
+  const framing = fitScene(outline, {
     aspect: 960 / 540,
     fov: 40,
     angle: VIEW_ANGLES[tab],
@@ -222,28 +216,21 @@ function findCamera(renderer: FakeRenderer | undefined): Vector3 {
   return renderer?.camera?.position.clone() ?? new Vector3(Number.NaN);
 }
 
-/** `SCENE` with its bounds twice as long along time. */
+/** `SCENE` with its outline twice as long along time. */
 const LONGER: Scene3d = {
   ...SCENE,
   tunnel: {
     ...SCENE.tunnel,
-    bounds: {
-      min: SCENE.tunnel.bounds.min,
-      max: [
-        2 * SCENE.tunnel.bounds.max[0] - SCENE.tunnel.bounds.min[0],
-        SCENE.tunnel.bounds.max[1],
-        SCENE.tunnel.bounds.max[2],
-      ],
-    },
+    outline: SCENE.tunnel.outline.map(([x, y, z]) => [2 * x, y, z] as const),
   },
 };
 
-test("building a scene fits the camera to its bounds from its tab's angle", async () => {
+test("building a scene fits the camera to its outline from its tab's angle", async () => {
   const { wiring, renderers } = makeWiring(new FakeMedia({ [REDUCED_MOTION_QUERY]: true }));
   draw(wiring);
   await settle(wiring);
 
-  expect(findCamera(renderers[0]).distanceTo(fitAt("metro", SCENE.tunnel.bounds))).toBeLessThan(
+  expect(findCamera(renderers[0]).distanceTo(fitAt("metro", SCENE.tunnel.outline))).toBeLessThan(
     1e-6,
   );
 });
@@ -292,7 +279,7 @@ test("the stage is sized to the area's first measure before the camera first fit
   draw(sized);
   await settle(sized);
 
-  const fitted = fitScene(SCENE.tunnel.bounds, {
+  const fitted = fitScene(SCENE.tunnel.outline, {
     aspect: 600 / 800,
     fov: 40,
     angle: VIEW_ANGLES.metro,
@@ -312,7 +299,7 @@ test("a layout much changed while the camera stays where fitted fits it again", 
 
   reshow(LONGER);
 
-  expect(findCamera(renderers[0]).distanceTo(fitAt("metro", LONGER.tunnel.bounds))).toBeLessThan(
+  expect(findCamera(renderers[0]).distanceTo(fitAt("metro", LONGER.tunnel.outline))).toBeLessThan(
     1e-6,
   );
 });
@@ -357,7 +344,7 @@ test("after a pointer drag, switching tabs fits the camera to the new tab's scen
   renderers[0]?.domElement.dispatchEvent(new Event("pointerdown"));
   reshow({ tab: "trace", skyline });
 
-  expect(findCamera(renderers[0]).distanceTo(fitAt("trace", skyline.bounds))).toBeLessThan(1e-6);
+  expect(findCamera(renderers[0]).distanceTo(fitAt("trace", skyline.outline))).toBeLessThan(1e-6);
 });
 
 test("a webglcontextlost event tells the host", async () => {

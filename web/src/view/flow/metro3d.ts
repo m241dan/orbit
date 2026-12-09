@@ -7,7 +7,7 @@
  * read.
  */
 
-import { type Bounds3, measureBounds } from "./framing";
+import { sampleCircle } from "./framing";
 import { cutLabel, METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
 import { wordFlowItem } from "./words";
 
@@ -78,7 +78,7 @@ export interface Metro3dTick {
 
 /**
  * Metro's tunnel: the `trunk` from `from` to `to`, a path per line's work and review, a marker and
- * a label per line, the time `ticks`, the box holding the tunnel's rings and labels, `bounds`,
+ * a label per line, the time `ticks`, the points outlining the tunnel's rings, `outline`,
  * and the `items` `j`/`k` step through, Metro's own.
  */
 export interface Metro3d {
@@ -87,7 +87,7 @@ export interface Metro3d {
   readonly markers: readonly Metro3dMarker[];
   readonly labels: readonly Metro3dLabel[];
   readonly ticks: readonly Metro3dTick[];
-  readonly bounds: Bounds3;
+  readonly outline: readonly Point3[];
   readonly items: readonly string[];
 }
 
@@ -284,15 +284,11 @@ function layLine(line: MetroLine, lane: Lane, lanes: ReadonlyMap<string, Lane>) 
 }
 
 /**
- * The box holding the ticks' rings from `from` to `to` along the trunk, and every one of
- * `labels`.
+ * The points outlining the tunnel from `from` to `to` along the trunk: the ticks' rings at its
+ * ends, every lane inside them; the labels over the lines are left out.
  */
-function measureTunnel(from: Point3, to: Point3, labels: readonly Metro3dLabel[]): Bounds3 {
-  return measureBounds([
-    [from[0], -TICK_RADIUS, -TICK_RADIUS],
-    [to[0], TICK_RADIUS, TICK_RADIUS],
-    ...labels.map((label) => label.at),
-  ]);
+function traceTunnel(from: Point3, to: Point3): readonly Point3[] {
+  return [...sampleCircle(from, TICK_RADIUS, 0), ...sampleCircle(to, TICK_RADIUS, 0)];
 }
 
 /**
@@ -315,7 +311,7 @@ export function layoutMetro3d(metro: Metro): Metro3d {
     markers: laid.map((each) => each.marker),
     labels,
     ticks: METRO_STATIONS.map(({ label }, step) => ({ label, at: placeOnTrunk(step) })),
-    bounds: measureTunnel(trunk.from, trunk.to, labels),
+    outline: traceTunnel(trunk.from, trunk.to),
     items: metro.items,
   };
 }

@@ -4,7 +4,7 @@
  * its rows running back in depth, `z`. Colours are CSS variables, named, for the renderer to read.
  */
 
-import { type Bounds3, measureBounds } from "./framing";
+import { listCorners } from "./framing";
 import type { Point3 } from "./metro3d";
 import {
   listTraceRows,
@@ -134,7 +134,7 @@ export interface Trace3dShare {
  * Trace's skyline: a block per span, the marked `path` across its roofs, a label per task group
  * over its roof and another, `rows`, at its row's left edge, the time `ticks`, the `now` plane,
  * the `held` markers while merges are held, the token `shares`, where a selection of each task
- * flies, its `anchors`, the box holding everything it draws, `bounds`, and the `items` `j`/`k`
+ * flies, its `anchors`, the points outlining its content, `outline`, and the `items` `j`/`k`
  * step through, Trace's own.
  */
 export interface Trace3d {
@@ -147,7 +147,7 @@ export interface Trace3d {
   readonly held: readonly Trace3dHeld[];
   readonly shares: readonly Trace3dShare[];
   readonly anchors: ReadonlyMap<string, Point3>;
-  readonly bounds: Bounds3;
+  readonly outline: readonly Point3[];
   readonly items: readonly string[];
 }
 
@@ -245,27 +245,27 @@ function layRowLabels(
   );
 }
 
-/** The corners of `block` at its floor and its roof's far and near edges. */
-function listCorners(block: Trace3dBlock): Point3[] {
+/** The eight corners of `block`, its floor on the ground. */
+function listBlockCorners(block: Trace3dBlock): readonly Point3[] {
   const [x, , z] = block.centre;
   const [length, height, depth] = block.size;
-  return [
-    [x - length / 2, 0, z - depth / 2],
-    [x + length / 2, height, z + depth / 2],
-  ];
+  return listCorners({
+    min: [x - length / 2, 0, z - depth / 2],
+    max: [x + length / 2, height, z + depth / 2],
+  });
 }
 
-/** The box holding every block, label and tick of `skyline`, and its `now` plane. */
-function measureSkyline(skyline: Omit<Trace3d, "bounds">, now: Trace3dNow): Bounds3 {
-  return measureBounds([
-    ...skyline.blocks.flatMap(listCorners),
-    ...skyline.labels.map((label) => label.at),
+/**
+ * The points outlining what `skyline` draws: every block's corners, and where its axis's labels,
+ * the times and the rows' `#7`s, are pinned on the ground, so the axis shows whole; the labels
+ * over the roofs, the markers and the `now` plane left out.
+ */
+export function traceSkyline(skyline: Omit<Trace3d, "outline">): readonly Point3[] {
+  return [
+    ...skyline.blocks.flatMap(listBlockCorners),
+    ...skyline.ticks.map((tick) => tick.at),
     ...skyline.rows.map((row) => row.at),
-    ...skyline.ticks.flatMap((tick) => [tick.at, ...tick.ends]),
-    ...skyline.held.map((held) => held.at),
-    [now.at[0], now.height, now.at[2] - now.width / 2],
-    [now.at[0], 0, now.at[2] + now.width / 2],
-  ]);
+  ];
 }
 
 /** The `merges held` marker over each task group of `rows` on the path, in `blocks`. */
@@ -343,7 +343,10 @@ function layEmpty(items: readonly string[]): Trace3d {
     held: [],
     shares: [],
     anchors: new Map(),
-    bounds: { min: [0, 0, 0], max: [SKYLINE_LENGTH, 0, 0] },
+    outline: [
+      [0, 0, 0],
+      [SKYLINE_LENGTH, 0, 0],
+    ],
     items,
   };
 }
@@ -371,7 +374,7 @@ export function layoutTrace3d(trace: Trace): Trace3d {
     width: depth + 2 * ROW_GAP,
     height: tallest + NOW_HEADROOM,
   };
-  const skyline: Omit<Trace3d, "bounds"> = {
+  const skyline: Omit<Trace3d, "outline"> = {
     blocks,
     path: layPath(rows, blocks),
     labels: layLabels(rows, blocks),
@@ -383,5 +386,5 @@ export function layoutTrace3d(trace: Trace): Trace3d {
     anchors: placeAnchors(blocks),
     items: trace.items,
   };
-  return { ...skyline, bounds: measureSkyline(skyline, now) };
+  return { ...skyline, outline: traceSkyline(skyline) };
 }

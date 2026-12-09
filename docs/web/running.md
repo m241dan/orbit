@@ -43,8 +43,9 @@ and said in its tooltip; Stop turn, Reset and Release hold in the top bar's `⋯
 listed only while merges are held. The `⋯` button is disabled while none of its items acts, and
 its menu closes once the page is covered. Stop run, the sidebar toggle, Run and the menus' items
 end their tooltips with their keys, named as [the keys](keys.md) name them: `Stop run (ctrl+s)`,
-`Reset conversation (alt+n)`; the panel header's Run and the `⋯` menu's items show it as a badge
-too, the `Kbd` of `web/src/ui/Kbd.tsx`. Triggers' tooltip is just `Triggers` and `⋯`'s
+`Reset conversation (alt+n)`; the `⋯` menu's items show it as a badge too, the `Kbd` of
+`web/src/ui/Kbd.tsx`, and the panel header's Run says it in its tooltip only, leaving the spend
+beside it room. Triggers' tooltip is just `Triggers` and `⋯`'s
 `More: stop turn, reset, release hold`. The top bar's buttons show no key badges, Stop run and the
 sidebar toggle saying theirs in their tooltips only, so the session's name shows whole at 1440px
 beside the running and merge-hold pills (decision 63). The Reports button, which opens the

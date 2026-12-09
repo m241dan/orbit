@@ -30,11 +30,13 @@ import {
   type Framed,
   fitScene,
   type Hold,
+  measureBounds,
   measureMargin,
   readCardArea,
   type Tab3d,
   VIEW_ANGLES,
 } from "../../../view/flow/framing";
+import type { Point3 } from "../../../view/flow/metro3d";
 import { DEFAULT_SIZE, type Size } from "../areaSize";
 import type { Motion, Scene3d, SceneRenderer, Stage, StageHooks, StageWiring } from "./wiring";
 
@@ -65,10 +67,13 @@ export interface PlannedPart {
   readonly draw: () => ScenePart;
 }
 
-/** What a scene's builder makes: its `parts`, in order, and the box holding all they draw, `bounds`. */
+/**
+ * What a scene's builder makes: its `parts`, in order, and the points outlining their content,
+ * `outline`, which the camera fits.
+ */
 export interface SceneContent {
   readonly parts: readonly PlannedPart[];
-  readonly bounds: Bounds3;
+  readonly outline: readonly Point3[];
 }
 
 /**
@@ -80,11 +85,11 @@ export interface StageAssets {
 }
 
 /**
- * The content of a scene drawn whole as `part`, named `key`, drawn afresh on every show, inside
- * `bounds`.
+ * The content of a scene drawn whole as `part`, named `key`, drawn afresh on every show, its
+ * content outlined by `outline`.
  */
-export function makeWhole(key: string, part: ScenePart, bounds: Bounds3): SceneContent {
-  return { parts: [{ key, sign: null, draw: () => part }], bounds };
+export function makeWhole(key: string, part: ScenePart, outline: readonly Point3[]): SceneContent {
+  return { parts: [{ key, sign: null, draw: () => part }], outline };
 }
 
 /** Builds the content of a scene in the colours of a palette, with the stage's assets. */
@@ -318,8 +323,9 @@ export class ThreeStage implements Stage {
     const content = this.#build(scene, readPalette(this.#wiring.readToken), this.#assets);
     this.#shown = scene;
     this.#place(content.parts);
-    if (decideRefit(this.#framed, this.#hold, scene.tab, content.bounds) === "refit") {
-      this.#fit(scene.tab, content.bounds);
+    const bounds = measureBounds(content.outline);
+    if (decideRefit(this.#framed, this.#hold, scene.tab, bounds) === "refit") {
+      this.#fit(scene.tab, content.outline, bounds);
     }
     this.#mark();
     this.#render();
@@ -419,11 +425,11 @@ export class ThreeStage implements Stage {
   };
 
   /**
-   * Fit the camera to `bounds` from `tab`'s viewing angle, clear of the cards over the scene,
-   * ending any flight.
+   * Fit the camera to `outline`, within `bounds`, from `tab`'s viewing angle, clear of the cards
+   * over the scene, ending any flight.
    */
-  #fit(tab: Tab3d, bounds: Bounds3): void {
-    const framing = fitScene(bounds, {
+  #fit(tab: Tab3d, outline: readonly Point3[], bounds: Bounds3): void {
+    const framing = fitScene(outline, {
       aspect: this.#camera.aspect,
       fov: this.#camera.fov,
       angle: VIEW_ANGLES[tab],

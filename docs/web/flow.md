@@ -103,17 +103,23 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
 `CSS2DRenderer`), each label pinned to a point in the scene:
 
 - The camera frames the scene itself (decision 81): as a scene builds, as the tab changes, and as
-  the layout's bounds change by more than a tenth while the camera is still where it was last
-  fitted (`decideRefit` in `web/src/view/flow/framing.ts`, which the stage asks with what it
-  last fitted and whether the camera has moved since), it stands where the whole of the layout's
-  `bounds` fits the view with a margin, 8% of each side plus room for the labels at the edges
-  (`measureMargin`), viewed from its tab's angle (`VIEW_ANGLES`: the tunnel from a little above and to the side of its start, the skyline from
-  above at 35°, the orrery at 50°). It's `fitScene` in `web/src/view/flow/framing.ts`, pure,
-  fitting every corner of the bounds from the view's aspect and field of view. The cards over the
+  the bounds of the layout's outline change by more than a tenth while the camera is still where
+  it was last fitted (`decideRefit` in `web/src/view/flow/framing.ts`, which the stage asks with
+  what it last fitted and whether the camera has moved since), it stands where the layout's
+  `outline`, the points of its content, projected from its tab's angle (`VIEW_ANGLES`: the tunnel
+  from a little above and to the side of its start, the skyline from above at 35°, the orrery at
+  50°), fills the view inside a margin of 6% each side, and the orrery's another 72px across and
+  24px up for its spoke labels past its rings (`measureMargin`). It's `fitScene` in
+  `web/src/view/flow/framing.ts`, pure: from the view's aspect and field of view it finds the
+  nearest distance at which every point's projection fits, then slides the camera across and up
+  so the projected content sits in the middle, so a scene seen in perspective fills the view
+  rather than its bounding box. What isn't content stays out of the outline: the `now` plane's
+  height, the labels over roofs, spokes and lines, and the cards. The cards over the
   scene (each `.flow-legend`: Metro's legend at the top left, Trace's tokens card at the top right,
   Orbital's legend at the bottom left and its selected task's card at the top right) are measured
   as the camera fits, and the scene fits beside them or above or below them, whichever lets it
-  come nearer, the target shifted towards the cards so the scene's image moves clear of them.
+  come nearer, keeping clear only as much of the band they cover as leaves every point of the
+  outline out from under them, so a scene whose corner is free of a card may reach past its edge.
   Once the user moves the camera, by a drag, the wheel or flying to an item, a new layout leaves
   it where it is until the tab changes. The host is sized before it first shows, so the first fit
   is for the drawing area's own shape.
@@ -247,8 +253,8 @@ named:
 - **Spokes**: each a tube from the core to the ring its task reached, at its 2D angle, coloured
   by its task's state: `--running` running, `--ok` landed, `--error` failed a gate, `--warn` held
   by a blocking finding (an open task whose strip blocks), and `--fg-faint` waiting before Code.
-  Its label, `#7 token bucket` cut with an ellipsis, the whole in its tooltip, sits over its end,
-  red when failed and amber when held.
+  Its label, `#7 token bucket` cut with an ellipsis, the whole in its tooltip, sits just past its
+  end, pushed outward along it, so the labels clear the core; red when failed and amber when held.
 - **Agents**: a dot per running agent on its spoke at its stage's ring, which pulses.
 - **Arcs**: each fix's arc, an amber tube from its reviewed task's spoke at Merge pass, lifting
   off the ground through the 2D arc's bend, down to the fix's spoke at Code.
@@ -446,8 +452,10 @@ provers and replay bar): `layoutTrace3d(trace)` in `web/src/view/flow/trace3d.ts
   its task's tokens, so it isn't counted again.
 
 The note on tasks left out for want of times shows over the scene, as in 2D. A trace with no
-timed tasks draws an empty scene. Each 3D layout gives the box holding all it draws, its
-`bounds`, which the camera fits. The item order is Trace's `items`, so `j`/`k` step the same
+timed tasks draws an empty scene. Each 3D layout gives the points outlining its content, its
+`outline`, which the camera fits: the tunnel's the ticks' rings at its ends, the orrery's its
+outer ring, towers, dots and arcs, the skyline's its blocks' corners and where its axis's labels,
+the times and the rows' `#7`s, are pinned on the ground, so they show whole. The item order is Trace's `items`, so `j`/`k` step the same
 tasks in 2D and 3D. The layout also says where selecting each task flies, its `anchors`, at the
 task's first block, its head's, and gives each tick its line's two ends, overhanging the first
 and last rows. The adapter (`drawTraceScene` in `web/src/ui/flow/three/traceScene.ts`) only maps

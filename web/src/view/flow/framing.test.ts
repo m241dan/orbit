@@ -1,5 +1,7 @@
 /** Framing Flow's 3D scenes: the camera fitting a scene's bounds, clear of its cards. */
 
+import type { TaskState } from "../../protocol";
+import { type FlowContext, selectFlowTasks } from "./filters";
 import {
   type Bounds3,
   type CardArea,
@@ -12,6 +14,7 @@ import {
   fitScene,
   type Hold,
   isMuchChanged,
+  listCorners,
   measureBounds,
   measureMargin,
   type Refit,
@@ -20,6 +23,33 @@ import {
   VIEW_ANGLES,
 } from "./framing";
 import type { Point3 } from "./metro3d";
+import { buildOrbital } from "./orbital";
+import { layoutOrbital3d, traceOrrery } from "./orbital3d";
+import { buildTrace } from "./trace";
+import { layoutTrace3d, type Trace3dNow, traceSkyline } from "./trace3d";
+
+const NOTHING_HELD: FlowContext = {
+  waitingToMerge: [],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map(),
+};
+
+/** 10:00 on the day the tasks run. */
+const T0 = Date.parse("2026-12-09T10:00:00Z");
+
+/** A landed task `id` that ran from `start` to `end` minutes after `T0`, spending `tokens`. */
+function makeLanded(id: string, start: number, end: number, tokens: number): TaskState {
+  return {
+    id,
+    status: "completed",
+    task: { prompt: `Task ${id}` },
+    commit: `${id}abcdef`,
+    started_at: new Date(T0 + start * 60_000).toISOString(),
+    ended_at: new Date(T0 + end * 60_000).toISOString(),
+    usage: { input_tokens: tokens },
+  };
+}
 
 /** A box `width` along time, `height` up and `depth` towards the viewer, centred on the origin. */
 function makeBox(width: number, height: number, depth: number): Bounds3 {
@@ -115,8 +145,8 @@ const INSIDE = 1 - 2 * FRAME_MARGIN;
 
 test("a scene twice as wide moves the camera back so its width still fits within the margin", () => {
   const view = makeView(16 / 9);
-  const narrow = fitScene(makeBox(20, 2, 4), view);
-  const wide = fitScene(makeBox(40, 2, 4), view);
+  const narrow = fitScene(listCorners(makeBox(20, 2, 4)), view);
+  const wide = fitScene(listCorners(makeBox(40, 2, 4)), view);
 
   expect(measureDistance(wide)).toBeGreaterThan(measureDistance(narrow));
   for (const [bounds, framing] of [
@@ -132,20 +162,74 @@ test("a scene twice as wide moves the camera back so its width still fits within
 test("a scene in a taller view fits by its height, its width left room", () => {
   const view = makeView(0.6);
   const bounds = makeBox(4, 12, 4);
-  const span = measureSpan(bounds, fitScene(bounds, view), view);
+  const span = measureSpan(bounds, fitScene(listCorners(bounds), view), view);
 
   expect(span.y).toBeCloseTo(INSIDE, 6);
   expect(span.x).toBeLessThan(INSIDE);
 });
 
-test("with no cards the camera looks at the bounds' centre, from the view's angle", () => {
+test("with no cards the projected scene sits in the view's middle, viewed from its angle", () => {
   const bounds: Bounds3 = { min: [0, 0, 0], max: [32, 4, 12] };
-  const framing = fitScene(bounds, makeView(1.5));
+  const view = makeView(1.5);
+  const framing = fitScene(listCorners(bounds), view);
   const back = normalise(computeDifference(framing.position, framing.target));
+  const points = mapCorners(bounds, framing, view);
+  const middle = (at: 0 | 1) =>
+    Math.max(...points.map((point) => point[at])) + Math.min(...points.map((point) => point[at]));
 
-  expect(framing.target).toEqual(findCentre(bounds));
+  expect(middle(0)).toBeCloseTo(0, 9);
+  expect(middle(1)).toBeCloseTo(0, 9);
   expect(back[1]).toBeCloseTo(Math.sin((35 * Math.PI) / 180), 9);
   expect(back[0]).toBeLessThan(0);
+});
+
+test("content whose projected width binds spans 70% to 90% of the view's width", () => {
+  const view = makeView(16 / 9);
+  const bounds: Bounds3 = { min: [0, 0, 0], max: [32, 3, 10] };
+  const points = mapCorners(bounds, fitScene(listCorners(bounds), view), view);
+  const span = (at: 0 | 1) =>
+    (Math.max(...points.map((point) => point[at])) -
+      Math.min(...points.map((point) => point[at]))) /
+    2;
+
+  expect(span(0)).toBeGreaterThanOrEqual(0.7);
+  expect(span(0)).toBeLessThanOrEqual(0.9);
+  expect(span(1)).toBeLessThan(span(0));
+});
+
+test("a tall now plane doesn't change the skyline's fit", () => {
+  const skyline = layoutTrace3d(
+    buildTrace(
+      selectFlowTasks(
+        [makeLanded("7", 0, 10, 100), makeLanded("8", 10, 20, 400)],
+        "all",
+        NOTHING_HELD,
+      ),
+      NOTHING_HELD,
+      T0 + 30 * 60_000,
+      "UTC",
+    ),
+  );
+  const now = skyline.now as Trace3dNow;
+  const tall = traceSkyline({ ...skyline, now: { ...now, height: now.height * 10 } });
+  const view = makeView(1.5);
+
+  expect(fitScene(tall, view)).toEqual(fitScene(traceSkyline(skyline), view));
+});
+
+test("a label offset doesn't change the orrery's fit", () => {
+  const orrery = layoutOrbital3d(
+    buildOrbital(selectFlowTasks([makeLanded("7", 0, 10, 100)], "all", NOTHING_HELD), NOTHING_HELD),
+    new Map(),
+  );
+  const raised = traceOrrery({
+    ...orrery,
+    core: { ...orrery.core, at: [0, 20, 0] },
+    labels: orrery.labels.map((label) => ({ ...label, at: [40, 20, 40] as const })),
+  });
+  const view = makeView(1.5);
+
+  expect(fitScene(raised, view)).toEqual(fitScene(traceOrrery(orrery), view));
 });
 
 test.each<[string, CardArea["corner"], "x" | "y", number]>([
@@ -158,7 +242,7 @@ test.each<[string, CardArea["corner"], "x" | "y", number]>([
   const card: CardArea = { corner, width: tall ? 0.3 : 0.9, height: tall ? 0.9 : 0.3 };
   const view = makeView(1.5, [card]);
   const bounds = makeBox(10, 2, 6);
-  const framing = fitScene(bounds, view);
+  const framing = fitScene(listCorners(bounds), view);
   const points = mapCorners(bounds, framing, view);
   const middle = (at: 0 | 1) =>
     (Math.max(...points.map((point) => point[at])) +
@@ -175,7 +259,7 @@ test("a card beside the scene leaves its share of the view clear of every corner
   const card: CardArea = { corner: "top-right", width: 0.3, height: 0.9 };
   const view = makeView(1.5, [card]);
   const bounds = makeBox(10, 2, 6);
-  const points = mapCorners(bounds, fitScene(bounds, view), view);
+  const points = mapCorners(bounds, fitScene(listCorners(bounds), view), view);
 
   const rightmost = Math.max(...points.map((point) => point[0]));
   expect(rightmost).toBeLessThanOrEqual(1 - 2 * card.width - 2 * FRAME_MARGIN + 1e-9);
@@ -188,7 +272,7 @@ test("cards on both sides are cleared by the widest on each", () => {
   ];
   const view = makeView(1.5, cards);
   const bounds = makeBox(10, 2, 6);
-  const points = mapCorners(bounds, fitScene(bounds, view), view);
+  const points = mapCorners(bounds, fitScene(listCorners(bounds), view), view);
 
   expect(Math.min(...points.map((point) => point[0]))).toBeGreaterThan(-1 + 2 * 0.2);
   expect(Math.max(...points.map((point) => point[0]))).toBeLessThan(1 - 2 * 0.3);
@@ -204,19 +288,15 @@ test("the bounds of points hold them all; of none, a point at the origin", () =>
   expect(measureBounds([])).toEqual({ min: [0, 0, 0], max: [0, 0, 0] });
 });
 
-test.each<[string, Tab3d, number]>([
-  ["the tunnel's long labels", "metro", 0.064],
-  ["the orrery's long labels", "orbital", 0.064],
-  ["the skyline's short edge labels", "trace", 0.024],
-])("the margin keeps 8%% each side and room for %s", (_, tab, room) => {
-  const margin = measureMargin(tab, 1000, 700);
+test.each<[string, Tab3d, number, number]>([
+  ["the tunnel keeps only the frame's", "metro", 0, 0],
+  ["the skyline keeps only the frame's", "trace", 0, 0],
+  ["the orrery keeps room for its labels past its rings, besides", "orbital", 0.072, 0.024],
+])("the margin: %s", (_, tab, across, up) => {
+  const margin = measureMargin(tab, 1000, 1000);
 
-  expect(margin.x).toBeCloseTo(FRAME_MARGIN + room, 9);
-  expect(margin.y).toBeCloseTo(FRAME_MARGIN + 0.02, 9);
-});
-
-test("the margin never takes more than 30% of a side", () => {
-  expect(measureMargin("metro", 100, 10)).toEqual({ x: 0.3, y: 0.3 });
+  expect(margin.x).toBeCloseTo(FRAME_MARGIN + across, 9);
+  expect(margin.y).toBeCloseTo(FRAME_MARGIN + up, 9);
 });
 
 test.each<[string, Parameters<typeof readCardArea>[0], CardArea | null]>([

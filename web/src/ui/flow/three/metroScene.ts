@@ -254,6 +254,6 @@ export function drawMetroScene(
       { key: "ticks", sign: JSON.stringify(tunnel.ticks), draw: () => drawTicks(tunnel, palette) },
       ...lines,
     ],
-    bounds: tunnel.bounds,
+    outline: tunnel.outline,
   };
 }

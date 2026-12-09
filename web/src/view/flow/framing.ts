@@ -1,6 +1,7 @@
 /**
- * Framing Flow's 3D scenes: where the camera stands and what it looks at so that a scene's bounds
- * fit the view with a margin, from each tab's viewing angle, clear of the cards over the scene.
+ * Framing Flow's 3D scenes: where the camera stands and what it looks at so that a scene's content,
+ * its outline's points projected, fits the view with a margin, from each tab's viewing angle,
+ * clear of the cards over the scene.
  */
 
 import type { Point3 } from "./metro3d";
@@ -33,22 +34,22 @@ export const VIEW_ANGLES: Readonly<Record<Tab3d, ViewAngle>> = {
   orbital: { azimuth: 0, elevation: 50 },
 };
 
-/** The share of the view's width and height left clear on each side of a fitted scene. */
-export const FRAME_MARGIN = 0.08;
+/**
+ * The share of the view's width and height left clear on each side of a fitted scene: what the
+ * scene draws past its content, labels and the like, reaches into it.
+ */
+export const FRAME_MARGIN = 0.06;
 
 /**
- * How far, in pixels, a label at the edge of each tab's scene may reach past the point it's
- * pinned to, across and up: the tunnel's and the orrery's name their tasks, the skyline's edges
- * carry only `#7`, the times and `now`.
+ * How far, in pixels, a label at the edge of each tab's scene reaches past its content, across
+ * and up: the orrery's name their tasks past its spokes' ends, its outer ones past the outer ring;
+ * the tunnel's sit inside its rings and the skyline's axis labels are pinned inside its outline.
  */
 const LABEL_REACHES: Readonly<Record<Tab3d, Margin>> = {
-  metro: { x: 64, y: 14 },
-  orbital: { x: 64, y: 14 },
-  trace: { x: 24, y: 14 },
+  metro: { x: 0, y: 0 },
+  orbital: { x: 72, y: 24 },
+  trace: { x: 0, y: 0 },
 };
-
-/** The most of the view's width or height a margin takes. */
-const MOST_MARGIN = 0.3;
 
 /** The least share of the view a scene is fitted into, however much the cards cover. */
 const LEAST_WINDOW = 0.1;
@@ -120,14 +121,14 @@ export function findCentre({ min, max }: Bounds3): Point3 {
 }
 
 /**
- * The margin a view of `tab`'s scene `width` by `height` pixels keeps: 8% each side, and room for
- * the labels at its edges.
+ * The margin a view of `tab`'s scene `width` by `height` pixels keeps: `FRAME_MARGIN` each side,
+ * and room for the labels reaching past its content.
  */
 export function measureMargin(tab: Tab3d, width: number, height: number): Margin {
   const reach = LABEL_REACHES[tab];
   return {
-    x: Math.min(MOST_MARGIN, FRAME_MARGIN + reach.x / Math.max(1, width)),
-    y: Math.min(MOST_MARGIN, FRAME_MARGIN + reach.y / Math.max(1, height)),
+    x: FRAME_MARGIN + reach.x / Math.max(1, width),
+    y: FRAME_MARGIN + reach.y / Math.max(1, height),
   };
 }
 
@@ -236,12 +237,29 @@ function findAxes(angle: ViewAngle): Axes {
 }
 
 /** The eight corners of `bounds`. */
-function listCorners(bounds: Bounds3): readonly Point3[] {
+export function listCorners(bounds: Bounds3): readonly Point3[] {
   const { min, max } = bounds;
   return [0, 1, 2, 3, 4, 5, 6, 7].map(
     (at) =>
       [at & 1 ? max[0] : min[0], at & 2 ? max[1] : min[1], at & 4 ? max[2] : min[2]] as Point3,
   );
+}
+
+/** How many points outline a circle, each a twenty-fourth of a turn from the next. */
+const CIRCLE_POINTS = 24;
+
+/**
+ * Points around the circle of `radius` about `centre`, square to the scene's axis `normal`: `0`
+ * for a circle across the time axis, `1` for one on the ground.
+ */
+export function sampleCircle(centre: Point3, radius: number, normal: 0 | 1): readonly Point3[] {
+  return Array.from({ length: CIRCLE_POINTS }, (_, at) => {
+    const turn = (2 * Math.PI * at) / CIRCLE_POINTS;
+    const [first, second] = [Math.cos(turn) * radius, Math.sin(turn) * radius];
+    return normal === 0
+      ? ([centre[0], centre[1] + first, centre[2] + second] as Point3)
+      : ([centre[0] + first, centre[1], centre[2] + second] as Point3);
+  });
 }
 
 /**
@@ -270,15 +288,30 @@ function reserveSides(cards: readonly CardArea[]) {
 }
 
 /**
- * The two windows clear of `cards`: beside them, the view's height kept and its width narrowed,
- * and above or below them, its width kept and its height narrowed.
+ * Which way a window keeps clear of the cards: `beside` them, the view's height kept and its
+ * width narrowed, or `below` them (or above), its width kept and its height narrowed.
  */
-function listWindows(cards: readonly CardArea[]): readonly Window[] {
+type Side = "beside" | "below";
+
+/**
+ * The window keeping clear `share` of the band `cards` cover on `side`: none of it the whole view,
+ * all of it a window the cards don't reach.
+ */
+function makeWindow(cards: readonly CardArea[], side: Side, share: number): Window {
   const { left, right, top, bottom } = reserveSides(cards);
-  return [
-    { x: left - right, y: 0, width: Math.max(LEAST_WINDOW, 1 - left - right), height: 1 },
-    { x: 0, y: bottom - top, width: 1, height: Math.max(LEAST_WINDOW, 1 - top - bottom) },
-  ];
+  return side === "beside"
+    ? {
+        x: (left - right) * share,
+        y: 0,
+        width: Math.max(LEAST_WINDOW, 1 - (left + right) * share),
+        height: 1,
+      }
+    : {
+        x: 0,
+        y: (bottom - top) * share,
+        width: 1,
+        height: Math.max(LEAST_WINDOW, 1 - (top + bottom) * share),
+      };
 }
 
 /** The tangents of half the view's field across, `x`, and up, `y`. */
@@ -288,51 +321,204 @@ function measureSpread(view: FrameView): { readonly x: number; readonly y: numbe
 }
 
 /**
- * How far back from `centre` along `axes` the camera stands for `corners` to fit `window` of
- * `view`, inside its margin.
+ * Where a point sits from the outline's centre along the camera's axes: `back` towards the camera,
+ * `right` and `up`.
  */
-function measureDistance(
-  corners: readonly Point3[],
-  centre: Point3,
-  axes: Axes,
-  window: Window,
-  view: FrameView,
+interface Placed {
+  readonly back: number;
+  readonly right: number;
+  readonly up: number;
+}
+
+/** Each of `points` placed from `centre` along `axes`. */
+function placePoints(points: readonly Point3[], centre: Point3, axes: Axes): readonly Placed[] {
+  return points.map((point) => {
+    const offset: Vector = [point[0] - centre[0], point[1] - centre[1], point[2] - centre[2]];
+    return {
+      back: computeDot(offset, axes.back),
+      right: computeDot(offset, axes.right),
+      up: computeDot(offset, axes.up),
+    };
+  });
+}
+
+/**
+ * The slice of the view, across or up, a scene's image may fill: its edges `low` and `high` as
+ * tangents of the angle from the camera's axis.
+ */
+interface Slice {
+  readonly low: number;
+  readonly high: number;
+}
+
+/**
+ * The slice across a view's half-field `spread` that a window centred `middle` and `size` wide,
+ * both in shares of the half-field, leaves inside the `margin`.
+ */
+function measureSlice(spread: number, middle: number, size: number, margin: number): Slice {
+  const half = Math.max(LEAST_WINDOW, size - 2 * margin);
+  return { low: spread * (middle - half), high: spread * (middle + half) };
+}
+
+/**
+ * How far back the camera stands for every point's `side`, `right` or `up`, of `placed` to
+ * project into `slice`, the camera free to slide along that side: the nearest distance at which
+ * the point reaching furthest towards the slice's high edge and the one reaching furthest towards
+ * its low edge both fit.
+ */
+function measureSideDistance(
+  placed: readonly Placed[],
+  side: "right" | "up",
+  slice: Slice,
 ): number {
-  const spread = measureSpread(view);
-  const across = spread.x * Math.max(LEAST_WINDOW, window.width - 2 * view.margin.x);
-  const upward = spread.y * Math.max(LEAST_WINDOW, window.height - 2 * view.margin.y);
-  return Math.max(
-    ...corners.map((corner) => {
-      const offset: Vector = [corner[0] - centre[0], corner[1] - centre[1], corner[2] - centre[2]];
-      const reach = Math.max(
-        Math.abs(computeDot(offset, axes.right)) / across,
-        Math.abs(computeDot(offset, axes.up)) / upward,
-      );
-      return computeDot(offset, axes.back) + reach;
-    }),
+  const high = Math.max(...placed.map((each) => each[side] + slice.high * each.back));
+  const low = Math.min(...placed.map((each) => each[side] + slice.low * each.back));
+  return (high - low) / (slice.high - slice.low);
+}
+
+/** How many halvings find the slide centring a scene's image, to well under a pixel. */
+const SLIDE_HALVINGS = 48;
+
+/**
+ * How far along `side` the camera slides, standing `distance` back, to centre the image of
+ * `placed` in `slice`: halving the slides that keep every point inside it, from `least` to
+ * `most`, `halvings` times, towards the one whose image's edges sit as far from the slice's.
+ */
+function findCentredSlide(
+  placed: readonly Placed[],
+  side: "right" | "up",
+  slice: Slice,
+  distance: number,
+  range: { readonly least: number; readonly most: number; readonly halvings: number },
+): number {
+  const slide = (range.least + range.most) / 2;
+  if (range.halvings === 0) {
+    return slide;
+  }
+  const seen = placed.map((each) => (each[side] - slide) / (distance - each.back));
+  const lean = Math.max(...seen) + Math.min(...seen) - slice.low - slice.high;
+  const halvings = range.halvings - 1;
+  return findCentredSlide(
+    placed,
+    side,
+    slice,
+    distance,
+    lean > 0 ? { least: slide, most: range.most, halvings } : { ...range, most: slide, halvings },
   );
 }
 
 /**
- * The camera fitting `bounds` to `view`: viewing from its angle, from as near as lets every corner
- * of the bounds show inside the margin, in whichever window clear of its cards lets it come
- * nearer. The target is the bounds' centre, shifted towards the cards' side by as much as the
- * scene's image must move away from them.
+ * How far along `side` the camera slides, standing `distance` back, to centre the image of
+ * `placed` in `slice`, among the slides that keep every point inside it.
  */
-export function fitScene(bounds: Bounds3, view: FrameView): Framing {
-  const axes = findAxes(view.angle);
-  const centre = findCentre(bounds);
-  const corners = listCorners(bounds);
-  const fits = listWindows(view.cards).map((window) => ({
-    window,
-    distance: measureDistance(corners, centre, axes, window, view),
-  }));
-  const best = fits.reduce((first, second) => (second.distance < first.distance ? second : first));
+function measureSlide(
+  placed: readonly Placed[],
+  side: "right" | "up",
+  slice: Slice,
+  distance: number,
+): number {
+  const least = Math.max(...placed.map((each) => each[side] - slice.high * (distance - each.back)));
+  const most = Math.min(...placed.map((each) => each[side] - slice.low * (distance - each.back)));
+  return findCentredSlide(placed, side, slice, distance, { least, most, halvings: SLIDE_HALVINGS });
+}
+
+/** Where the camera stands fitting `placed` to `window` of `view`: its distance back and slides. */
+interface Fit {
+  readonly distance: number;
+  readonly right: number;
+  readonly up: number;
+}
+
+/**
+ * The fit of `placed` into `window` of `view`, inside its margin: the camera as near as lets every
+ * point's projection show in the window, slid so the image sits in its middle.
+ */
+function fitWindow(placed: readonly Placed[], window: Window, view: FrameView): Fit {
   const spread = measureSpread(view);
-  const target = move(
-    move(centre, axes.right, -best.window.x * best.distance * spread.x),
-    axes.up,
-    -best.window.y * best.distance * spread.y,
+  const across = measureSlice(spread.x, window.x, window.width, view.margin.x);
+  const upward = measureSlice(spread.y, window.y, window.height, view.margin.y);
+  const distance = Math.max(
+    measureSideDistance(placed, "right", across),
+    measureSideDistance(placed, "up", upward),
   );
+  return {
+    distance,
+    right: measureSlide(placed, "right", across, distance),
+    up: measureSlide(placed, "up", upward, distance),
+  };
+}
+
+/**
+ * Whether `card` covers the point at `x` across and `y` up the view, each from -1 to 1, its edge
+ * pushed out by `margin`.
+ */
+function isCovered(card: CardArea, x: number, y: number, margin: Margin): boolean {
+  const across = card.corner.endsWith("left")
+    ? x <= -1 + 2 * (card.width + margin.x)
+    : x >= 1 - 2 * (card.width + margin.x);
+  const upward = card.corner.startsWith("top")
+    ? y >= 1 - 2 * (card.height + margin.y)
+    : y <= -1 + 2 * (card.height + margin.y);
+  return across && upward;
+}
+
+/** Whether, the camera standing as `fit` says, no point of `placed` shows under `view`'s cards. */
+function isClear(placed: readonly Placed[], fit: Fit, view: FrameView): boolean {
+  const spread = measureSpread(view);
+  return placed.every((each) => {
+    const depth = fit.distance - each.back;
+    const x = (each.right - fit.right) / (depth * spread.x);
+    const y = (each.up - fit.up) / (depth * spread.y);
+    return !view.cards.some((card) => isCovered(card, x, y, view.margin));
+  });
+}
+
+/** How many halvings find how much of the cards' band a window keeps clear. */
+const RESERVE_HALVINGS = 10;
+
+/**
+ * The fit of `placed` to `view` on `side` of its cards, keeping clear as little of their band as
+ * leaves every point out from under them: the whole view if that does, else halving the shares
+ * between `least`, which doesn't, and `most`, which does, `halvings` times.
+ */
+function fitClear(
+  placed: readonly Placed[],
+  view: FrameView,
+  side: Side,
+  range = { least: 0, most: 1, halvings: RESERVE_HALVINGS },
+): Fit {
+  const fitShare = (share: number) => fitWindow(placed, makeWindow(view.cards, side, share), view);
+  if (range.least === 0 && isClear(placed, fitShare(0), view)) {
+    return fitShare(0);
+  }
+  if (range.halvings === 0) {
+    return fitShare(range.most);
+  }
+  const share = (range.least + range.most) / 2;
+  const halvings = range.halvings - 1;
+  return fitClear(
+    placed,
+    view,
+    side,
+    isClear(placed, fitShare(share), view)
+      ? { least: range.least, most: share, halvings }
+      : { least: share, most: range.most, halvings },
+  );
+}
+
+/**
+ * The camera fitting `outline`, the points of a scene's content, to `view`: viewing from its
+ * angle, from as near as lets every point's projection show inside the margin and out from under
+ * its cards, beside them or below them, whichever lets it come nearer, and slid across and up so
+ * the projected scene sits in its window's middle.
+ */
+export function fitScene(outline: readonly Point3[], view: FrameView): Framing {
+  const axes = findAxes(view.angle);
+  const centre = findCentre(measureBounds(outline));
+  const placed = placePoints(outline, centre, axes);
+  const best = (["beside", "below"] as const)
+    .map((side) => fitClear(placed, view, side))
+    .reduce((first, second) => (second.distance < first.distance ? second : first));
+  const target = move(move(centre, axes.right, best.right), axes.up, best.up);
   return { position: move(target, axes.back, best.distance), target };
 }
