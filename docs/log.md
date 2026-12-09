@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The nav's session ages take a dated row's year from the formatter `timeParts` caches per time zone (`wordDate` in `web/src/view/sessions.ts`), rather than building a year formatter for each week-old row on every nav render; a test pins the year at a boundary in a non-UTC zone (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 50).
+
 - Scrolling the right panel's body yourself, with the wheel anywhere in it or by pressing its scrollbar, holds the [task list](web/task-list.md) (`useHeldByScroll` in `web/src/ui/TaskList.tsx`), as the wheel over its rows did, so a card scrolled to no longer jumps back to the followed task's row on every task event (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - Orbit adds its [worktrees](tasks/worktree.md) to a repository one at a time (`_add_worktree` in `src/orbit/agent/external/git_tree.py`), so two snapshots taken at once no longer fail on `failed to read .git/worktrees/…/commondir`, read from the other's half-registered worktree.

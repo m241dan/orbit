@@ -469,13 +469,14 @@ function pausedReason(summary: SessionSummary): string {
 /** The formatters `timeParts` built, by time zone (`undefined` for the local one), to reuse. */
 const TIME_FORMATS = new Map<string | undefined, Intl.DateTimeFormat>();
 
-/** The formatter of month, day, hour and minute in `timeZone`, built once per zone. */
+/** The formatter of year, month, day, hour and minute in `timeZone`, built once per zone. */
 function timeFormat(timeZone: string | undefined): Intl.DateTimeFormat {
   const cached = TIME_FORMATS.get(timeZone);
   if (cached !== undefined) {
     return cached;
   }
   const format = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -535,14 +536,8 @@ export function wordAge(
 /** The date `when` in `timeZone`, `Nov 28`, with its year when it isn't `now`'s: `Nov 28, 2025`. */
 function wordDate(when: number, now: number, timeZone?: string): string {
   const parts = timeParts(new Date(when).toISOString(), timeZone);
-  const year = new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    ...(timeZone === undefined ? {} : { timeZone }),
-  });
-  const thisYear = year.format(now) === year.format(when);
-  return thisYear
-    ? `${parts.month} ${parts.day}`
-    : `${parts.month} ${parts.day}, ${year.format(when)}`;
+  const thisYear = timeParts(new Date(now).toISOString(), timeZone).year === parts.year;
+  return thisYear ? `${parts.month} ${parts.day}` : `${parts.month} ${parts.day}, ${parts.year}`;
 }
 
 /** The time of day of `when` in `timeZone`, the local one by default, such as `18:02`. */

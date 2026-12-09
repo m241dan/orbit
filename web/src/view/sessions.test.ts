@@ -576,6 +576,14 @@ test("a session with no time it was last active, or one that can't be read, has 
   expect(wordAge("bogus", NOON, UTC)).toBeNull();
 });
 
+/** Noon UTC on January 10th, 2027, a few days into a new year. */
+const NEW_YEAR_NOON = Date.parse("2027-01-10T12:00:00Z");
+
+test("a session's date takes its year from the time zone, not from UTC, at a year boundary", () => {
+  expect(wordAge("2027-01-01T03:00:00Z", NEW_YEAR_NOON, "America/New_York")).toBe("Dec 31, 2026");
+  expect(wordAge("2026-12-31T20:00:00Z", NEW_YEAR_NOON, "Asia/Tokyo")).toBe("Jan 1");
+});
+
 test("a session's date is read in the local time zone by default", () => {
   expect(wordAge("2025-06-15T12:00:00Z", NOON)).toMatch(/^Jun 1[456], 2025$/);
 });
