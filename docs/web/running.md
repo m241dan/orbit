@@ -41,12 +41,13 @@ covers the page. The accent Run button, called `Run tasks`, sits in the right pa
 run in the top bar, an icon alone as the mockups draw it, its label read by assistive technology
 and said in its tooltip; Stop turn, Reset and Release hold in the top bar's `⋯` menu, Release hold
 listed only while merges are held. The `⋯` button is disabled while none of its items acts, and
-its menu closes once the page is covered. Each button and item ends its tooltip with its key,
-named as [the keys](keys.md) name it: `Stop run (ctrl+s)`, `Reset conversation (alt+n)`; the
-panel header's Run and the `⋯` menu's items show it as a badge too, the `Kbd` of
-`web/src/ui/Kbd.tsx`. The top bar's buttons, Stop run, Triggers, `⋯` and the sidebar toggle, say
-their keys in their tooltips only, so the session's name shows whole at 1440px beside the running
-and merge-hold pills (decision 63). The Reports button, which opens the
+its menu closes once the page is covered. Stop run, the sidebar toggle, Run and the menus' items
+end their tooltips with their keys, named as [the keys](keys.md) name them: `Stop run (ctrl+s)`,
+`Reset conversation (alt+n)`; the panel header's Run and the `⋯` menu's items show it as a badge
+too, the `Kbd` of `web/src/ui/Kbd.tsx`. Triggers' tooltip is just `Triggers` and `⋯`'s
+`More: stop turn, reset, release hold`. The top bar's buttons show no key badges, Stop run and the
+sidebar toggle saying theirs in their tooltips only, so the session's name shows whole at 1440px
+beside the running and merge-hold pills (decision 63). The Reports button, which opens the
 workspace's [reports](reports.md) as `ctrl+k` does, is at the foot of the nav (see [The web app's shell](shell.md#the-nav)), enabled exactly when that key binds: while
 a session is viewed with no picker or modal over it (`canOpenReports` in `web/src/state/app.ts`,
 which `ReportsControl.open` checks too).

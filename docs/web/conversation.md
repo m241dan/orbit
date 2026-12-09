@@ -114,8 +114,10 @@ many tool calls it holds and its tools by count (`4 tool calls`, `1 tool call`; 
 counting its requests to orbit apart (decision 49): five calls and a request read `5 tool calls`.
 
 Each call is one `.tool` line: the tool's name, its main argument in monospace (`src/x.py`,
-`uv run pytest`, a search's pattern and where it searched), and what it did, without the TUI's
-`✓` and `✗`: a read's lines (`88 lines`), an edit's lines added and removed leaving out unchanged
+`uv run pytest`, a search's pattern and where it searched), and what it did, marked `✓` when the
+call succeeded and `✗` when it failed (`✓ 88 lines`, `✗ exit 1`; the tones `ok` and `err` of
+`web/src/view/toolCalls.ts`, drawn by `web/src/app/orbit.css`), a result without a tone unmarked:
+a read's lines (`88 lines`), an edit's lines added and removed leaving out unchanged
 ones (`+14 −2`, in the diff colours, summed over a MultiEdit, counted as the TUI's `difflib` diff
 counts them, in `web/src/view/diffs.ts`), a write's lines (`+41`), a search's matches
 (`4 matches`, `1 match`, `0 matches`), and otherwise the output's lines; a failed command's exit

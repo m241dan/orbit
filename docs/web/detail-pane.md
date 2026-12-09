@@ -101,9 +101,11 @@ heavier while it's active.
   selected again.
 
 `web/src/control/detail-keys.ts` binds these keys, ahead of the conversation's and the tabs', and
-scrolls the pane through the `PaneScroller` port it declares, asking it for a line down or up. The
-widget, `web/src/ui/Inspector.tsx`, implements it over the inspector's body, scrolling a line of
-the element's own height at a time, or 16px when that height isn't known.
+scrolls the pane through the `PaneScroller` port, declared in `web/src/control/scroller.ts`,
+asking it for a line down or up. `bindScroller` in `web/src/ui/scrolling.ts` implements it over an
+element, scrolling a line of the element's own height at a time, or 16px (`FALLBACK_LINE`) when
+that height isn't known; the widget, `web/src/ui/Inspector.tsx`, binds it over the inspector's
+body.
 
 ## Copying
 

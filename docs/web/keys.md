@@ -303,7 +303,7 @@ settings pickers' and `ctrl+k`, then the app's. Only
 `listKeyLayers` decides that a picker, the place or a window active shuts a layer out; each controller checks only
 its own condition, such as its window being selected. The pickers, lists and panes moving with
 `j`/`k` take their moves from `bindMoves` in `web/src/control/moves.ts`, with `down`/`up` beside
-them, but for the active detail pane and the usage breakdown, which take only `j`/`k`. What covers the page, and which cover wins, is
+them, but for the active detail pane, the usage breakdown and a report shown, which take only `j`/`k`. What covers the page, and which cover wins, is
 `findCover` in `web/src/state/app.ts`, which the run actions and the triggers also follow. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them
