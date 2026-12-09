@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { Entry } from "../state/conversation";
 import type { Collapse } from "../view/browsing";
-import { findHeadingRole, readRequestLine } from "../view/timeline";
+import { findHeadingRole, REQUESTS_LABEL, readRequestLine } from "../view/timeline";
 import {
   type CallResult,
   describeCallArgument,
@@ -21,9 +21,6 @@ interface GroupProps {
   readonly roles: Readonly<Record<string, string>>;
   readonly onToggle: (id: number) => void;
 }
-
-/** The accessible name of the list of a group's requests to orbit. */
-export const REQUESTS_LABEL = "Requests to orbit";
 
 /**
  * A group of tool calls, `orbit.css`'s `.tools`, left out while it holds none: its head, a caret

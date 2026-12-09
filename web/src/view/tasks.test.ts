@@ -25,7 +25,9 @@ import {
   titleTaskList,
   wordHoldPill,
   wordMergesHeld,
+  wordTaskActions,
   wordTaskListSub,
+  wordTaskMenu,
 } from "./tasks";
 
 /** Task `id` of `prompt`, as `extra` says beyond. */
@@ -492,4 +494,9 @@ test("a blocking fix that landed no longer says it blocks", () => {
   const [landed] = buildTaskRows([task("14", "go", { commit: "1234567" })], context);
 
   expect([landed?.details, landed?.blocking]).toEqual(["landed 1234567", false]);
+});
+
+test("a task's actions button and menu are named for its id", () => {
+  expect(wordTaskActions("t7")).toBe("Actions for task t7");
+  expect(wordTaskMenu("t7")).toBe("Task t7");
 });

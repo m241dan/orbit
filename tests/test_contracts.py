@@ -770,6 +770,73 @@ def test_a_noun_named_web_function_the_web_baseline_lists_passes() -> None:
     assert misnamed == ["1 detailTitle", "2 pagingNote", "3 prettyJson", "12 _bodyText"]
 
 
+WEB_UI = WEB / "src" / "ui"
+"""The web app's widgets, whose words live in ``src/view`` instead."""
+UI_ATTRIBUTE_LITERAL = re.compile(
+    r"""\b(?:aria-label|title|placeholder)="""
+    r"""(?:"[^"]*"|'[^']*'|\{\s*(?:"[^"]*"|'[^']*'|`(?P<template>[^`]*)`)\s*\})"""
+)
+"""An ``aria-label``, ``title`` or ``placeholder`` attribute given a string or template literal."""
+UI_TEXT_LITERAL = re.compile(r"(?<![=\-])>(?P<text>[^<>{}();=\"`]*)<")
+"""Text between a JSX tag's end and the next tag, which code around generics and comparisons
+leaves out by holding braces, parentheses, semicolons, equals signs or quotes."""
+TEMPLATE_PLACEHOLDER = re.compile(r"\$\{[^}]*\}")
+LETTER = re.compile(r"[A-Za-z]")
+
+
+def _has_literal_words(template: str | None) -> bool:
+    """Whether an attribute's literal holds words of its own: always for a string, and for a
+    ``template`` when a letter is left once its placeholders are taken out."""
+    return template is None or LETTER.search(TEMPLATE_PLACEHOLDER.sub("", template)) is not None
+
+
+def _ui_literals(source: str) -> list[int]:
+    """The lines of the TSX ``source`` that give an ``aria-label``, ``title`` or ``placeholder``
+    a literal with words in it, or hold JSX text with words in it."""
+    attributes = [
+        match.start()
+        for match in UI_ATTRIBUTE_LITERAL.finditer(source)
+        if _has_literal_words(match["template"])
+    ]
+    texts = [
+        match.start() for match in UI_TEXT_LITERAL.finditer(source) if LETTER.search(match["text"])
+    ]
+    return sorted(source.count("\n", 0, start) + 1 for start in attributes + texts)
+
+
+def test_no_web_widget_spells_its_own_words() -> None:
+    spelled = [
+        f"{path.relative_to(WEB)}:{line}"
+        for path in sorted(WEB_UI.glob("*.tsx"))
+        if not path.name.endswith(".test.tsx")
+        for line in _ui_literals(path.read_text())
+    ]
+    assert not spelled, (
+        f"{', '.join(spelled)} spell words in a widget; move them into the screen's module in "
+        "src/view and import them from there"
+    )
+
+
+def test_words_spelled_in_a_web_widget_are_found_however_they_are_written() -> None:
+    source = (
+        '<ul aria-label="X">\n'
+        "<p title='Why'>\n"
+        '<input placeholder={"Filter"} />\n'
+        "<button aria-label={`Cancel ${id}`}>\n"
+        "<p>Disconnected from the control plane.</p>\n"
+        "<h1>\n"
+        "  Orbit\n"
+        "</h1>\n"
+        "<ul aria-label={WORKING_LABEL}>\n"
+        "<b aria-label={`${key} ${label}`}>{BLOCKING_NOTE}</b>\n"
+        "const ref = useRef<HTMLDivElement>(null);\n"
+        "items.map((item) => <li>{item}</li>);\n"
+        "const fits = top > 0 : Math.ceil(top) + height < bottom;\n"
+        "<span> · </span>\n"
+    )
+    assert _ui_literals(source) == [1, 2, 3, 4, 5, 6]
+
+
 TELEMETRY_VOCABULARY = "tracing/names.py"
 """The module that writes telemetry's span names, record and event names and attribute keys,
 which every other module takes from it."""

@@ -75,7 +75,13 @@ The code types are those of the `application` skill (see [Code types](code-types
   (`pressKey` in `src/app/keys.ts`) and carrying out each choice, and their scenario and table
   tests run against a fake link and dispatch without rendering React.
 - **External**: the React components in `src/ui/` (with the page frame in `src/app/`), and the
-  browser's WebSocket. Their line icons all come from `Icon` in `src/ui/Icon.tsx`, by a name
+  browser's WebSocket. The components spell no words of their own: every label, title,
+  placeholder and line of text they show comes from the screen's module in `src/view/`
+  (`ACCEPT_LABEL` and `wordTaskActions` in `src/view/tasks.ts`, `PIPELINE_LABEL` in
+  `src/view/panels.ts`, `TRIGGERS_LABEL` in `src/view/triggers.ts`, …). A contract test in
+  `tests/test_contracts.py` fails on a string or template literal with words in an
+  `aria-label`, `title` or `placeholder` attribute, or on JSX text with words, in a
+  `src/ui/*.tsx` component other than a test. Their line icons all come from `Icon` in `src/ui/Icon.tsx`, by a name
   in its one table of paths (`ICON_PATHS`), so no component draws its own `<svg>` or keeps a path.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
 

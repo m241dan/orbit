@@ -1,10 +1,8 @@
 import type { TriggerEntry } from "../protocol";
 import { findTriggerKeyName } from "../state/triggers";
+import { TRIGGERS_LABEL } from "../view/triggers";
 import { Dropdown } from "./Dropdown";
 import { Icon } from "./Icon";
-
-/** The label of the top bar's Triggers button and of the menu it opens. */
-export const TRIGGERS_LABEL = "Triggers";
 
 /**
  * The top bar's Triggers button, its bolt and chevron about its label, left out while there are

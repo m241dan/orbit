@@ -36,6 +36,17 @@ export const CODER_WAIT = "waiting for a coder";
 /** The hint of the modal saying why a task ended. */
 export const REASON_HINT = "j/k scroll · y copy · esc close";
 
+/** The label of the modal's close button. */
+export const CLOSE_WHY_LABEL = "Close";
+
+/** The labels of a row's menu's items. */
+export const ACCEPT_LABEL = "Accept";
+export const REMOVE_LABEL = "Remove";
+export const EDIT_LABEL = "Edit";
+
+/** What marks a blocking finding, and a fix filed for one until it lands. */
+export const BLOCKING_NOTE = "blocking";
+
 const WORK_LANE = "work";
 /** The role a task takes when it names none. */
 export const DEFAULT_ROLE = "coder";
@@ -502,4 +513,14 @@ export function titleReason(state: TaskState): string {
 export function describeReason(state: TaskState): string {
   const reason = state.reason ?? "";
   return state.reason_detail ? `${reason}\n\n${state.reason_detail}` : reason;
+}
+
+/** The accessible name of the button opening the menu of actions on the task `id`. */
+export function wordTaskActions(id: string): string {
+  return `Actions for task ${id}`;
+}
+
+/** The accessible name of the menu of actions on the task `id`. */
+export function wordTaskMenu(id: string): string {
+  return `Task ${id}`;
 }

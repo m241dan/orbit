@@ -3,14 +3,11 @@ import type { TaskState } from "../protocol";
 import type { Entry } from "../state/conversation";
 import type { Collapse } from "../view/browsing";
 import { findRoleInitial, pickRoleHue } from "../view/roles";
-import { findLook, readNotice, readRule, readTaskCard } from "../view/timeline";
+import { COLLAPSE_LABEL, findLook, readNotice, readRule, readTaskCard } from "../view/timeline";
 import { collapsedLabel } from "../view/transcript";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 import { StatusIcon } from "./StatusIcon";
-
-/** The name of the caret button of an entry expanded, which collapses it. */
-export const COLLAPSE_LABEL = "Collapse";
 
 /** What each look of entry is drawn with. */
 interface Drawn {

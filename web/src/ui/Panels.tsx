@@ -12,6 +12,8 @@ import {
   NO_HOLDS_NOTE,
   NO_STEPS_NOTE,
   outputTail,
+  PIPELINE_LABEL,
+  STEPS_LABEL,
   type StepLine,
   VERIFICATION_HEAD,
   VERIFICATION_TITLE,
@@ -82,7 +84,7 @@ export function VerificationPanel({
  */
 export function PipelinePanel({ stages }: { readonly stages: readonly StageCount[] }) {
   return (
-    <section className="card" aria-label="Pipeline">
+    <section className="card" aria-label={PIPELINE_LABEL}>
       <ul className="pipeline">
         {stages.map(({ label, count, now }) => (
           <li key={label} className={`pipe-stage${now ? " active" : ""}`}>
@@ -238,7 +240,7 @@ function StepLines({ lines }: { readonly lines: readonly StepLine[] }) {
     return null;
   }
   return (
-    <ul className="steps" aria-label="Steps">
+    <ul className="steps" aria-label={STEPS_LABEL}>
       {lines.map((line, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: steps are told apart by their place.
         <li key={index} className="step">

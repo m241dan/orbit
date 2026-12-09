@@ -10,6 +10,8 @@ import { addUsage } from "./usage";
 /** What the agents pane says while no agents run. */
 export const NO_AGENTS_LABEL = "No agents running";
 export const AGENTS_TITLE = "Agents";
+/** What a row's cancel button does, as `c` does. */
+export const CANCEL_LABEL = "Cancel";
 /** The task id of the startup check and of planning, as `orbit.protocol` has them. */
 export const STARTUP_TASK = "startup";
 export const PLAN_TASK = "plan";
@@ -142,4 +144,9 @@ export function reviewLine(status: ReviewStatus | null): string {
     return "review: paused";
   }
   return `review: active${status.open_batches ? ` · ${status.open_batches} open` : ""}`;
+}
+
+/** The accessible name of the button cancelling the agent `agentId`. */
+export function wordCancelAgent(agentId: string): string {
+  return `${CANCEL_LABEL} ${agentId}`;
 }

@@ -3,6 +3,9 @@
 /** The title of the sheet `?` opens. */
 export const SHORTCUTS_TITLE = "Keyboard shortcuts";
 
+/** The label of the sheet's close button. */
+export const CLOSE_SHORTCUTS_LABEL = "Close";
+
 /** What the sheet says under its title. */
 export const SHORTCUTS_NOTE =
   "Every TUI key works here. Keys browsers keep use alt instead of ctrl.";

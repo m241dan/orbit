@@ -10,6 +10,7 @@ import {
   reviewLine,
   STARTUP_TASK,
   trackAgents,
+  wordCancelAgent,
 } from "./agents";
 import { costText } from "./usage";
 
@@ -185,4 +186,8 @@ test.each<[string, Parameters<typeof reviewLine>[0], string]>([
   ["paused review", { type: "review_status", paused: true, open_batches: 1 }, "review: paused"],
 ])("the review line says so for %s", (_, status, line) => {
   expect(reviewLine(status)).toBe(line);
+});
+
+test("a row's cancel button is named for its agent", () => {
+  expect(wordCancelAgent("agent-3")).toBe("Cancel agent-3");
 });

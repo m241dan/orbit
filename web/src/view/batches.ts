@@ -348,3 +348,6 @@ export function wordBatchFinish(event: BatchFinished): Toast {
     severity: stuck || failed ? "warning" : "information",
   };
 }
+
+/** The label of the region holding the toasts. */
+export const TOASTS_LABEL = "Notifications";

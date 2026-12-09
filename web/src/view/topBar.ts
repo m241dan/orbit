@@ -14,3 +14,6 @@ export const TOGGLE_SIDEBAR_LABEL = "Toggle sidebar";
 
 /** The label of the menu button opening the nav on a narrow window. */
 export const MENU_LABEL = "Menu";
+
+/** The name beside orbit's logo. */
+export const BRAND_NAME = "Orbit";

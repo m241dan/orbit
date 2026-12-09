@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Clock } from "../link/clock";
-import { type Working, workingRow } from "../view/working";
+import { WORKING_LABEL, type Working, workingRow } from "../view/working";
 import { StatusIcon } from "./StatusIcon";
 
 /** How often the working row's clocks move on. */
@@ -35,7 +35,7 @@ export function WorkingRow({
   }
   const { lines, more } = workingRow(working, roles, clock.now());
   return (
-    <ul className="working" aria-label="Working">
+    <ul className="working" aria-label={WORKING_LABEL}>
       {lines.map((line, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the lines are redrawn whole.
         <li key={index} className="working-row">

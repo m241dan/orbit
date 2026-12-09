@@ -1,13 +1,17 @@
 import { memo, useId } from "react";
 import { CANCEL_AGENT_KEY } from "../control/agent-keys";
-import { AGENTS_TITLE, type AgentRow, describeAgentWork, NO_AGENTS_LABEL } from "../view/agents";
+import {
+  AGENTS_TITLE,
+  type AgentRow,
+  CANCEL_LABEL,
+  describeAgentWork,
+  NO_AGENTS_LABEL,
+  wordCancelAgent,
+} from "../view/agents";
 import { wordKeyedTitle } from "../view/keys";
 import { findRoleInitial, pickRoleHue } from "../view/roles";
 import { costText } from "../view/usage";
 import { Icon } from "./Icon";
-
-/** What a row's cancel button does, as `c` does. */
-const CANCEL_LABEL = "Cancel";
 
 /** What the user does to the agents pane, each told to its listener. */
 export interface AgentsActions {
@@ -109,7 +113,7 @@ function AgentRowView({
         type="button"
         tabIndex={-1}
         className="btn btn-ghost btn-icon btn-sm agent-cancel"
-        aria-label={`Cancel ${row.agentId}`}
+        aria-label={wordCancelAgent(row.agentId)}
         title={wordKeyedTitle(CANCEL_LABEL, CANCEL_AGENT_KEY)}
         onClick={() => onCancel(row.agentId)}
       >

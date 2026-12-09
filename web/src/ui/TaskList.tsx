@@ -10,16 +10,21 @@ import {
   type ReviewGroup,
   wordReviewGroup,
 } from "../view/reviews";
-import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
+import {
+  ACCEPT_LABEL,
+  BLOCKING_NOTE,
+  EDIT_LABEL,
+  followTop,
+  NEW_TASK_LABEL,
+  REMOVE_LABEL,
+  type TaskRow,
+  wordTaskActions,
+  wordTaskMenu,
+} from "../view/tasks";
 import { describeTab, TAB_HEADS, type TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 import { LensStrip } from "./LensStrip";
 import { StatusIcon } from "./StatusIcon";
-
-/** The labels of a row's menu's items. */
-export const ACCEPT_LABEL = "Accept";
-export const REMOVE_LABEL = "Remove";
-export const EDIT_LABEL = "Edit";
 
 /** What the user does to the task list, each told to its listener. */
 export interface TaskListActions {
@@ -230,7 +235,7 @@ function GroupFindings({ findings }: { readonly findings: readonly GroupFinding[
         <div key={finding.id} className="finding">
           <span className="fid">{finding.id}</span>
           <span>{finding.title}</span>
-          {finding.blocking ? <span className="sev-block">blocking</span> : <span />}
+          {finding.blocking ? <span className="sev-block">{BLOCKING_NOTE}</span> : <span />}
           <span className="fmeta">{`${finding.lens} · ${finding.outcome}`}</span>
         </div>
       ))}
@@ -604,7 +609,7 @@ const TaskRowView = memo(function TaskRowView({
         {blocking ? (
           <>
             {" · "}
-            <span className="sev-block">blocking</span>
+            <span className="sev-block">{BLOCKING_NOTE}</span>
           </>
         ) : null}
       </div>
@@ -654,7 +659,7 @@ function RowMenu({
         type="button"
         tabIndex={-1}
         className="btn btn-ghost btn-icon btn-sm menu"
-        aria-label={`Actions for task ${id}`}
+        aria-label={wordTaskActions(id)}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => onMenu(open ? null : id)}
@@ -662,7 +667,7 @@ function RowMenu({
         ⋯
       </button>
       {open ? (
-        <div className="menu-pop" role="menu" aria-label={`Task ${id}`}>
+        <div className="menu-pop" role="menu" aria-label={wordTaskMenu(id)}>
           {items.map((item) => (
             <button
               key={item.label}

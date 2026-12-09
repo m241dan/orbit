@@ -17,6 +17,8 @@ import type {
 
 export const WORKSPACES_TITLE = "Workspaces";
 export const READ_ONLY_NOTE = "read-only";
+/** What the list of workspaces says while the control plane serves none. */
+export const NO_WORKSPACES_NOTE = "No workspaces are served.";
 /** The picker's hint while `esc` closes it. */
 export const LIST_HINT = "j/k move · enter open · x remove · esc close";
 /** The picker's hint while the app is on no workspace, so `esc` does nothing. */

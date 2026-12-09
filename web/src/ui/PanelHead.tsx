@@ -1,7 +1,13 @@
 import { type KeyboardEvent, useRef } from "react";
 import { findActionKey } from "../control/run-keys";
 import { wordKeyedTitle } from "../view/keys";
-import { findViewCount, PANEL_VIEWS, type PanelView, stepPanelView } from "../view/panels";
+import {
+  findViewCount,
+  PANEL_LABEL,
+  PANEL_VIEWS,
+  type PanelView,
+  stepPanelView,
+} from "../view/panels";
 import type { TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
@@ -83,7 +89,13 @@ function PanelTabs({
     (tab as HTMLElement).focus();
   };
   return (
-    <div className="segmented" role="tablist" aria-label="Panel" ref={list} onKeyDown={pressed}>
+    <div
+      className="segmented"
+      role="tablist"
+      aria-label={PANEL_LABEL}
+      ref={list}
+      onKeyDown={pressed}
+    >
       {PANEL_VIEWS.map((each) => (
         <button
           key={each.view}

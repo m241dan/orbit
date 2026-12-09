@@ -1,10 +1,7 @@
 import { useCallback, useId } from "react";
 import type { PaneScroller } from "../control/scroller";
-import { REASON_HINT } from "../view/tasks";
+import { CLOSE_WHY_LABEL, REASON_HINT } from "../view/tasks";
 import { bindScroller } from "./scrolling";
-
-/** The label of the modal's close button. */
-export const CLOSE_WHY_LABEL = "Close";
 
 /**
  * The modal saying why a task ended, titled `title`, showing `text` in full, with its hint and a

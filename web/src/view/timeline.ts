@@ -206,3 +206,9 @@ export function findHeadedTask(
 ): TaskState | null {
   return entry.task === null ? null : (tasks.find((each) => each.id === entry.task) ?? null);
 }
+
+/** The name of the caret button of an entry expanded, which collapses it. */
+export const COLLAPSE_LABEL = "Collapse";
+
+/** The accessible name of the list of a group's requests to orbit. */
+export const REQUESTS_LABEL = "Requests to orbit";

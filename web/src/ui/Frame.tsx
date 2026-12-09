@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MENU_LABEL } from "../view/topBar";
+import { BRAND_NAME, MENU_LABEL } from "../view/topBar";
 import { Icon } from "./Icon";
 
 /** The id of the nav, which the menu button opens as a drawer on a narrow window. */
@@ -115,7 +115,7 @@ export function Brand() {
   return (
     <h1 className="brand">
       <span className="logo" aria-hidden="true" />
-      Orbit
+      {BRAND_NAME}
     </h1>
   );
 }

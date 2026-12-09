@@ -7,6 +7,9 @@
 
 import type { AgentEntry, Settings } from "../protocol";
 
+/** The labels of the editor's buttons. */
+export const CANCEL_LABEL = "Cancel";
+export const SAVE_LABEL = "Save";
 export const NEW_TASK_TITLE = "New task";
 export const EDIT_TASK_TITLE = "Edit task";
 export const TASK_TITLE_TITLE = "Title";

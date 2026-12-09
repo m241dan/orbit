@@ -172,3 +172,6 @@ export function workingLineCount(working: Working): number {
   const shown = Math.min(working.length, WORKING_LINES_SHOWN);
   return working.length > shown ? shown + 1 : shown;
 }
+
+/** The accessible name of the working row. */
+export const WORKING_LABEL = "Working";

@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web app's components keep no words of their own: the accessible names, button labels and text left in `web/src/ui` (`Pipeline`, `Steps`, `Panel`, `Tabs`, `Working`, `Workspaces`, `Notifications`, `Triggers`, the task editor's and agents pane's buttons, a task row's menu and `Actions for task …`, `blocking`, the brand and the disconnected page) move into the screen's module in `web/src/view`, and a contract test in `tests/test_contracts.py` fails on a literal in an `aria-label`, `title` or `placeholder`, or JSX text, in a ui component; every text reads as before ([Web frontend](development/web-frontend.md#where-the-code-types-live)).
+
 - The web app's keyed titles have one owner: `wordKeyedTitle` moves from `web/src/ui/Kbd.tsx` to `web/src/view/keys.ts`, with a unit test beside it, and the confirmations of `web/src/view/confirm.ts`, `sessions.ts`, `reports.ts` and `batches.ts` end their messages with their keys through it; every title and message reads as before ([shell](web/shell.md#the-top-bar-and-the-panel-header)).
 
 - The screen capture's Work and Reviews scenes carry the mockups' review data (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 47): #5, #6 and #7 landed with their commits, #7's six lens reviews done with findings F1 (filed as #14), F2 (merged into #15) and F3 (dismissed) and its merge pass done, #6's review running two lenses, #5's all clean, and the review tasks on their lens roles; the capture checks #7's strip and its `Review of #7` card before saving them.

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import {
+  CLOSE_SHORTCUTS_LABEL,
   NO_SHORTCUTS,
   SHORTCUTS_FILTER_LABEL,
   SHORTCUTS_NOTE,
@@ -8,9 +9,6 @@ import {
   type ShortcutGroup,
 } from "../view/shortcuts";
 import { Kbd } from "./Kbd";
-
-/** The label of the sheet's close button. */
-export const CLOSE_SHORTCUTS_LABEL = "Close";
 
 /**
  * The sheet of keyboard shortcuts, listing `groups`, already narrowed by `filter`, in three

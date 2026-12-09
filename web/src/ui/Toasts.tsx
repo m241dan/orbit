@@ -1,10 +1,7 @@
 import { useEffect } from "react";
 import type { Clock } from "../link/clock";
 import type { ShownToast } from "../state/toasts";
-import { TOAST_LOOKS, TOAST_TIMEOUT_MS } from "../view/batches";
-
-/** The label of the region holding the toasts. */
-const TOASTS_LABEL = "Notifications";
+import { TOAST_LOOKS, TOAST_TIMEOUT_MS, TOASTS_LABEL } from "../view/batches";
 
 /**
  * The toasts `shown`, oldest first, in the page's corner, each going once it's clicked or its

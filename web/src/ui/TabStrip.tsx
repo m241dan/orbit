@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { describeTab, isGroupStart, type Tab, type TabGroup } from "../view/tabs";
+import { describeTab, isGroupStart, TABS_LABEL, type Tab, type TabGroup } from "../view/tabs";
 import { PLANNER } from "../view/transcript";
 import { Avatar } from "./EntryView";
 
@@ -23,7 +23,7 @@ export function TabStrip({
   readonly onTab: (key: string | null) => void;
 }) {
   return (
-    <div className="tabs" role="tablist" aria-label="Tabs">
+    <div className="tabs" role="tablist" aria-label={TABS_LABEL}>
       {tabs.map((tab, index) => (
         <Fragment key={tab.key ?? ""}>
           {isGroupStart(tabs, index) ? <span className="tab-sep" aria-hidden="true" /> : null}

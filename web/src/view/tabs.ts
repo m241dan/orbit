@@ -456,3 +456,6 @@ export function filterTabEntries<Entry extends Filed>(
     (entry) => (key === null || entry.tab === key) && (thinking === "shown" || entry.turn === null),
   );
 }
+
+/** The accessible name of the strip of tabs. */
+export const TABS_LABEL = "Tabs";

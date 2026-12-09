@@ -36,3 +36,6 @@ export function listBanners(texts: Readonly<Record<BannerKind, string | null>>):
     return text === null ? [] : [{ kind, text }];
   });
 }
+
+/** What the page shown once the user disconnected says. */
+export const DISCONNECTED_NOTE = "Disconnected from the control plane.";

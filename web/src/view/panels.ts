@@ -241,3 +241,12 @@ export function wordRunTitle(verification: Verification, tasks: readonly TaskSta
 export function outputTail(output: string): string[] {
   return textLines(output).slice(-OUTPUT_TAIL_LINES);
 }
+
+/** The accessible name of the panel's tabs. */
+export const PANEL_LABEL = "Panel";
+
+/** The accessible name of the card counting the tasks at each stage. */
+export const PIPELINE_LABEL = "Pipeline";
+
+/** The accessible name of the list of verification steps. */
+export const STEPS_LABEL = "Steps";

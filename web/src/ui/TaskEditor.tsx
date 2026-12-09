@@ -10,6 +10,7 @@ import {
 import type { AgentEntry } from "../protocol";
 import type { TaskEditor as Editor, SettingPick, TextField } from "../state/taskEditor";
 import {
+  CANCEL_LABEL,
   EFFORT_OPTIONS,
   EFFORT_TITLE,
   type Effort,
@@ -21,6 +22,7 @@ import {
   listRoleOptions,
   MODEL_TITLE,
   ROLE_TITLE,
+  SAVE_LABEL,
   TASK_EDITOR_HINT,
   TASK_PROMPT_TITLE,
   TASK_SKILLS_HELP,
@@ -33,10 +35,6 @@ import {
   type WorkspaceLevel,
 } from "../view/taskEditor";
 import { Kbd } from "./Kbd";
-
-/** The labels of the editor's buttons. */
-export const CANCEL_LABEL = "Cancel";
-export const SAVE_LABEL = "Save";
 
 /** What the user does in the task editor, each told to its listener. */
 export interface EditorActions {
