@@ -432,6 +432,52 @@ function buildTaskGroups(
   return reviews.length === 0 ? [own] : [own, buildReviewGroup(task, reviews, context)];
 }
 
+/** The formatters `findOffset` built, by time zone (`undefined` for the local one), to reuse. */
+const OFFSET_FORMATS = new Map<string | undefined, Intl.DateTimeFormat>();
+
+/** The formatter of the numeric date and time of day in `timeZone`, built once per zone. */
+function buildOffsetFormat(timeZone: string | undefined): Intl.DateTimeFormat {
+  const cached = OFFSET_FORMATS.get(timeZone);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const format = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+    hourCycle: "h23",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  });
+  OFFSET_FORMATS.set(timeZone, format);
+  return format;
+}
+
+/** How far `timeZone`'s clock runs ahead of UTC at `at`, in milliseconds. */
+function findOffset(at: number, timeZone: string | undefined): number {
+  const parts = Object.fromEntries(
+    buildOffsetFormat(timeZone)
+      .formatToParts(new Date(at))
+      .map((part) => [part.type, Number(part.value)]),
+  ) as Readonly<Record<"year" | "month" | "day" | "hour" | "minute" | "second", number>>;
+  const wall = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second,
+  );
+  return wall - (at - (((at % 1000) + 1000) % 1000));
+}
+
+/** The time `wall` reads on `timeZone`'s clock, as milliseconds since the epoch. */
+function findUtc(wall: number, timeZone: string | undefined): number {
+  return wall - findOffset(wall - findOffset(wall, timeZone), timeZone);
+}
+
 /** How many multiples of `step` there are from `start` to `end`. */
 function countTicks(start: number, end: number, step: number): number {
   return Math.floor(end / step) - Math.ceil(start / step) + 1;
@@ -450,15 +496,34 @@ function findTickStep(start: number, end: number): number {
     : minutes * MINUTE_MS;
 }
 
-/** The multiples of `step` from `start` to `end`. */
-function placeTicks(start: number, end: number, step: number): number[] {
+/**
+ * The times `timeZone`'s clock reads multiples of `step` at, from `start` to `end`, both as that
+ * clock reads them.
+ */
+function placeTicks(
+  start: number,
+  end: number,
+  step: number,
+  timeZone: string | undefined,
+): number[] {
   const first = Math.ceil(start / step) * step;
-  return Array.from({ length: countTicks(start, end, step) }, (_, n) => first + n * step);
+  return Array.from({ length: countTicks(start, end, step) }, (_, n) =>
+    findUtc(first + n * step, timeZone),
+  );
 }
 
-/** The round minutes from `start` to `end`, as many as `MAX_TICKS` at most. */
-export function listTicks(start: number, end: number): number[] {
-  return placeTicks(start, end, findTickStep(start, end));
+/** What `timeZone`'s clock reads at `start` and at `end`, as milliseconds since the epoch. */
+function readWalls(start: number, end: number, timeZone: string | undefined): [number, number] {
+  return [start + findOffset(start, timeZone), end + findOffset(end, timeZone)];
+}
+
+/**
+ * The round minutes from `start` to `end` on `timeZone`'s clock, the local one by default, as
+ * many as `MAX_TICKS` at most: from an hour's step, round hours, and from a day's, midnights.
+ */
+export function listTicks(start: number, end: number, timeZone?: string): number[] {
+  const [wallStart, wallEnd] = readWalls(start, end, timeZone);
+  return placeTicks(wallStart, wallEnd, findTickStep(wallStart, wallEnd), timeZone);
 }
 
 /**
@@ -492,8 +557,11 @@ function buildAxis(
   }
   const start = Math.min(...groups.map((group) => group.head.start));
   const end = Math.max(now, findLatest(groups));
-  const step = findTickStep(start, end);
-  const ticks = placeTicks(start, end, step).map((at) => wordTick(at, step, timeZone));
+  const [wallStart, wallEnd] = readWalls(start, end, timeZone);
+  const step = findTickStep(wallStart, wallEnd);
+  const ticks = placeTicks(wallStart, wallEnd, step, timeZone).map((at) =>
+    wordTick(at, step, timeZone),
+  );
   return { start, end, ticks };
 }
 

@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Trace axis puts its ticks on the clock of the time zone they're worded in: `listTicks` and `buildAxis` in `web/src/view/flow/trace.ts` count steps from that zone's wall time, so day ticks read `Dec 10 00:00` and hour ticks fall on round hours in New York or Kolkata too, not at UTC midnight ([Flow](web/flow.md#trace)).
+
 - The web Flow view's Metro keeps a failure's reason clear of the lens letters and the merge note: `placeReason` in `web/src/view/flow/metro.ts` puts it on a `below` tier when another note shares its column, a failure at Lenses or at Merge pass with findings, and `MetroDrawing` draws that tier under the others ([Flow](web/flow.md#metro)).
 
 - The web Flow view's Metro lets a merge pass decide a line whose lens failed: `placeReviewed` in `web/src/view/flow/metro.ts` puts it at Merge pass while its findings wait for or run a merge pass, at Done once that's done, failed at Merge pass if it failed, and fails it at Lenses only with no findings and no merge pass ([Flow](web/flow.md#metro)).

@@ -489,13 +489,55 @@ test.each<[string, number, number, number[]]>([
     Array.from({ length: 5 }, (_, n) => 840 + 1440 + n * 2 * 1440),
   ],
 ])("%s", (_name, start, end, minutes) => {
-  const ticks = listTicks(T0 + start * 60_000, T0 + end * 60_000);
+  const ticks = listTicks(T0 + start * 60_000, T0 + end * 60_000, "UTC");
 
   expect(ticks.map((tick) => (tick - T0) / 60_000)).toEqual(minutes);
 });
 
 test.each([30, 365])("%i days tick at most six times", (days) => {
   expect(listTicks(T0 - days * 1440 * 60_000, T0).length).toBeLessThanOrEqual(6);
+});
+
+test.each(["America/New_York", "Asia/Kolkata"])(
+  "the axis's day ticks fall on midnight in %s, the labels' time zone",
+  (timeZone) => {
+    const tasks = [makeLanded("1", -10 * 1440, 10)];
+    const axis = buildTrace(tasks, "all", NOTHING_HELD, NOW, timeZone).axis;
+    const labels = axis?.ticks.map((tick) => tick.label) ?? [];
+
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.every((label) => label.endsWith(" 00:00"))).toBe(true);
+  },
+);
+
+test("the axis's hour ticks fall on round hours in a half-hour time zone", () => {
+  const tasks = [makeLanded("1", -12 * 60, 10)];
+  const axis = buildTrace(tasks, "all", NOTHING_HELD, NOW, "Asia/Kolkata").axis;
+  const labels = axis?.ticks.map((tick) => tick.label) ?? [];
+
+  expect(labels.length).toBeGreaterThan(0);
+  expect(labels.every((label) => label.endsWith(":00"))).toBe(true);
+});
+
+test.each(["America/New_York", "Asia/Kolkata", "Asia/Kathmandu"])(
+  "30 and 365 days tick at most six times in %s",
+  (timeZone) => {
+    const counts = [30, 365].map(
+      (days) => listTicks(T0 - days * 1440 * 60_000, T0, timeZone).length,
+    );
+
+    expect(counts.every((count) => count <= 6)).toBe(true);
+  },
+);
+
+test("ticks across a change of clocks stay on midnight", () => {
+  const start = Date.parse("2026-10-25T00:00:00Z");
+  const ticks = listTicks(start, start + 10 * 1440 * 60_000, "America/New_York");
+  const hours = ticks.map((tick) =>
+    new Date(tick).toLocaleTimeString("en-US", { timeZone: "America/New_York", hourCycle: "h23" }),
+  );
+
+  expect(hours.every((hour) => hour.startsWith("00:00"))).toBe(true);
 });
 
 /** Whether the Trace of `tasks` under `filter` is open, nothing held. */

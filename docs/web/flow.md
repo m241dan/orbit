@@ -155,7 +155,9 @@ and the time now it builds three parts, and the `items` `j`/`k` step through. `d
   `fix of #7`. Each span carries its task's total tokens, a review's the sum of its tasks', for
   the 3D renderer. The axis runs from the earliest start to now, or to the latest span's start or end when the
   control plane's clock runs ahead of the browser's, so it's never inverted and every span fits, with ticks at round minutes, as
-  many as six: steps of 1 minute to a day, then of as many whole days as keep them to six. Each
+  many as six: steps of 1 minute to a day, then of as many whole days as keep them to six,
+  counted on the clock of the time zone the ticks are worded in, so hour steps fall on its round
+  hours and day steps on its midnights, across a change of clocks too. Each
   tick is worded in the view, `10:40` under a day's step and `Dec 10 00:00`, with its date, from
   a day's, in the time zone `buildTrace` is given, the browser's by default. The spans of tasks waiting to merge and of open fixes filed for blocking findings
   are marked as the path to the hold lifting. Tasks with no `started_at` are left out, and those
