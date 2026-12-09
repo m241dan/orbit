@@ -66,6 +66,13 @@ import {
 import type { Confirm } from "../view/confirm";
 import { findEditRefusal } from "../view/edits";
 import {
+  type FlowContext,
+  type FlowFilter,
+  type FlowTab,
+  filterFlowTasks,
+  orderFlowItems,
+} from "../view/flow/filters";
+import {
   askEarlier,
   NO_PAGING,
   type Paging,
@@ -118,12 +125,13 @@ import {
   type Tab,
 } from "../view/tabs";
 import { isAcceptable, listLanesPresent, stepLane } from "../view/tasks";
-import type { TaskTab } from "../view/taskTabs";
+import { findTaskTab, type TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
 import { PLANNER } from "../view/transcript";
 import { costText } from "../view/usage";
 import {
+  type CentreView,
   isSidebarWindow,
   type Sidebar,
   type SidebarWindow,
@@ -199,6 +207,7 @@ import {
   toggleHidden,
   writeField,
 } from "./explorer";
+import { type Flow, keepFlowSelection, NO_FLOW, stepFlowItem } from "./flow";
 import {
   closeHaltModal,
   findHaltModal,
@@ -469,6 +478,8 @@ export interface AppState {
   readonly panelView: PanelView;
   /** How the user holds and moves through the task list of the session viewed. */
   readonly taskList: TaskList;
+  /** What the centre shows, and the Flow view's tab, filter and selection, kept across Snapshots. */
+  readonly flow: Flow;
   /** The agents running in the session viewed, and how the user moves through their pane. */
   readonly agentsPane: AgentsPane;
   /** The task whose "why it ended" modal shows, as it was when opened; none while it's closed. */
@@ -688,6 +699,18 @@ export type AppEvent =
   | { readonly kind: "taskPicked"; readonly id: string }
   /** The user scrolled the task list, which holds it. */
   | { readonly kind: "taskListHeld" }
+  /** The user switched the centre to `view`, by `alt+v` or the top bar's switch. */
+  | { readonly kind: "centreShown"; readonly view: CentreView }
+  /** The user picked the Flow tab `tab`, by its key or a click. */
+  | { readonly kind: "flowTabShown"; readonly tab: FlowTab }
+  /** The user pressed the Flow filter chip `filter`. */
+  | { readonly kind: "flowFiltered"; readonly filter: FlowFilter }
+  /** The user stepped the Flow view's selection `by` items. */
+  | { readonly kind: "flowMoved"; readonly by: 1 | -1 }
+  /** The user selected the task `id` in the Flow view, as a click does. */
+  | { readonly kind: "flowSelected"; readonly id: string }
+  /** The user pressed `enter` on the Flow view. */
+  | { readonly kind: "flowEntered" }
   /** The user pressed `enter` on the agents pane. */
   | { readonly kind: "agentsEntered" }
   /** The user pressed `esc` on the agents pane. */
@@ -852,6 +875,7 @@ export const INITIAL_STATE: AppState = {
   sidebar: "shown",
   panelView: "work",
   taskList: NO_TASK_LIST,
+  flow: NO_FLOW,
   agentsPane: NO_AGENTS_PANE,
   why: null,
   waitingToMerge: [],
@@ -1244,13 +1268,13 @@ export function isWorkspaceShown(state: AppState): boolean {
 
 /**
  * Whether the centre shows the conversation of the session viewed in `state`, a held request's
- * card at the end of its timeline: welcomed, with no picker open and nothing but the modal asking
- * about a held request over it.
+ * card at the end of its timeline: welcomed, the conversation in the centre rather than Flow,
+ * with no picker open and nothing but the modal asking about a held request over it.
  */
 export function isConversationOpen(state: AppState): boolean {
   const viewing = state.serverVersion !== null && state.place.session !== null;
   const covered = COVERS.some(([cover, covers]) => cover !== "approval" && covers(state));
-  return viewing && !isPicking(state) && !covered;
+  return viewing && state.flow.view === "conversation" && !isPicking(state) && !covered;
 }
 
 /** Whether anything covers the page in `state`. */
@@ -1550,10 +1574,14 @@ function selectSidebarWindow(state: AppState, window: SidebarWindow): AppState {
 }
 
 /**
- * `state` with `window` selected: the conversation, the detail pane left; the detail pane, if
- * it's open, the conversation left, holding its mark; or the prompt, both left.
+ * `state` with `window` selected: Flow, while it shows; the conversation, the detail pane left;
+ * the detail pane, if it's open, the conversation left, holding its mark; or the prompt, both
+ * left.
  */
 function selectMainWindow(state: AppState, window: Exclude<WindowName, SidebarWindow>): AppState {
+  if (window === "flow") {
+    return state.flow.view === "flow" ? { ...state, selected: window } : state;
+  }
   if (window === "conversation") {
     return { ...state, selected: window, detail: focusDetail(state.detail, "left") };
   }
@@ -2163,7 +2191,8 @@ function claimWorkspace(state: AppState): AppState {
 /**
  * `state` once `snapshot` comes `at`, for `workspace` if its envelope names one: viewing its
  * session, its conversation showing the snapshot's transcript, its tabs laid out for that
- * workspace and nothing unread, with the pickers closed once the snapshot answers the `Attach`
+ * workspace and nothing unread, the Flow view kept but for a selected task that's gone, with
+ * the pickers closed once the snapshot answers the `Attach`
  * or `NewSession` it sent, and the held request's placement kept only for the same session.
  */
 function viewing(
@@ -2187,6 +2216,7 @@ function viewing(
     selected: withoutDetail(state.selected),
     prompt: { ...state.prompt, answering: {} },
     taskList: NO_TASK_LIST,
+    flow: keepFlowSelection(state.flow, conversation.tasks),
     agentsPane: readAgentsPane(snapshot.agents),
     why: null,
     ...readHolds(snapshot),
@@ -2412,7 +2442,7 @@ function listTasks(
 /**
  * `state` with the right panel showing `view`, the task list widened and its highlight on a row
  * of the new tab, and the conversation selected in place of a window of the sidebar it doesn't
- * show, which is left; `state` itself if it shows `view` already.
+ * show, which is left, or Flow while it shows; `state` itself if it shows `view` already.
  */
 function showPanelView(state: AppState, view: PanelView): AppState {
   if (view === state.panelView) {
@@ -2427,7 +2457,7 @@ function showPanelView(state: AppState, view: PanelView): AppState {
   }
   return {
     ...shown,
-    selected: "conversation",
+    selected: findCentreWindow(state),
     taskList: leaveTaskList(shown.taskList),
     agentsPane: leaveAgents(state.agentsPane),
   };
@@ -2442,14 +2472,14 @@ function toggleSidebar(state: AppState): AppState {
 }
 
 /**
- * `state` with the sidebar hidden, the task list left and the conversation selected in its place
- * if it was; `state` itself if the sidebar is already hidden.
+ * `state` with the sidebar hidden, the task list left and the conversation, or Flow while it
+ * shows, selected in its place if it was; `state` itself if the sidebar is already hidden.
  */
 function hideSidebar(state: AppState): AppState {
   if (state.sidebar === "hidden") {
     return state;
   }
-  const selected = isSidebarWindow(state.selected) ? "conversation" : state.selected;
+  const selected = isSidebarWindow(state.selected) ? findCentreWindow(state) : state.selected;
   return {
     ...state,
     sidebar: "hidden",
@@ -2498,6 +2528,131 @@ function cycleLane(state: AppState): AppState {
     ...state,
     taskList: narrowTaskList(state.taskList, stepLane(state.taskList.lane, present)),
   };
+}
+
+/** The window in the centre in `state`: Flow while it shows, else the conversation. */
+function findCentreWindow(state: AppState): WindowName {
+  return state.flow.view === "flow" ? "flow" : "conversation";
+}
+
+/**
+ * `state` with the centre showing `view`: Flow, as `openFlow` opens it, or the conversation
+ * again, as `closeFlow` brings it back; `state` itself if it shows `view` already.
+ */
+function showCentre(state: AppState, view: CentreView): AppState {
+  if (view === state.flow.view) {
+    return state;
+  }
+  return view === "flow" ? openFlow(state) : closeFlow(state);
+}
+
+/**
+ * `state` with Flow in the conversation's place: the detail pane closed, the conversation left,
+ * Flow selected in place of the conversation or the prompt, the task list's highlight its
+ * selection, if it's on a task, and a held request's card, no longer in view, asked about in the
+ * modal too.
+ */
+function openFlow(state: AppState): AppState {
+  const closed = closeDetail(state);
+  const highlighted = state.taskList.highlighted;
+  const listed = state.conversation.tasks.some((task) => task.id === highlighted);
+  return {
+    ...closed,
+    selected: isSidebarWindow(closed.selected) ? closed.selected : "flow",
+    browsing: leave(closed.browsing),
+    flow: { ...state.flow, view: "flow", selected: listed ? highlighted : state.flow.selected },
+    heldPlace: showCardModal(state.heldPlace),
+  };
+}
+
+/** `place`, a held request's card shown alone, shown with the modal too, as it can't be seen. */
+function showCardModal(place: HeldPlace | null): HeldPlace | null {
+  return place?.show === "card" ? { ...place, show: "card and modal" } : place;
+}
+
+/**
+ * `state` with the conversation back in the centre, selected in place of Flow, marking the header
+ * of Flow's selected task in the tab shown, when it shows one.
+ */
+function closeFlow(state: AppState): AppState {
+  const shown = {
+    ...state,
+    flow: { ...state.flow, view: "conversation" as const },
+    selected: state.selected === "flow" ? "conversation" : state.selected,
+  } satisfies AppState;
+  const header = findTaskHeader(listShownEntries(shown), state.flow.selected);
+  return header === null
+    ? shown
+    : { ...shown, browsing: markEntry(shown.browsing, findShownKey(shown), header) };
+}
+
+/** The id of the latest of `entries` heading the task `id`; none for no task, or no header. */
+function findTaskHeader(entries: readonly Entry[], id: string | null): number | null {
+  return id === null ? null : (entries.findLast((entry) => entry.task === id)?.id ?? null);
+}
+
+/** The parts of the app's state the tasks Flow shows come from. */
+export type FlowSource = Pick<
+  AppState,
+  "conversation" | "flow" | "waitingToMerge" | "mergeHolds" | "held" | "agentsPane"
+>;
+
+/**
+ * What Flow's Needs attention reads in `state`: the work waiting to merge, the holds on merges,
+ * the agents with a call held for approval and the task each running agent works on.
+ */
+export function findFlowContext(state: FlowSource): FlowContext {
+  return {
+    waitingToMerge: state.waitingToMerge,
+    mergeHolds: state.mergeHolds,
+    heldAgents: state.held.flatMap((request) =>
+      request.type === "tool_call_held" ? [request.agent_id] : [],
+    ),
+    agentTasks: new Map(state.agentsPane.rows.map((row) => [row.agentId, row.taskId])),
+  };
+}
+
+/** The tasks of the session viewed in `state` that the Flow view's filter keeps, in task order. */
+export function listFlowTasks(state: FlowSource): readonly TaskState[] {
+  return filterFlowTasks(state.conversation.tasks, state.flow.filter, findFlowContext(state));
+}
+
+/** `state` with Flow's selection stepped `by` items through the shown tab's order. */
+function moveFlowSelection(state: AppState, by: 1 | -1): AppState {
+  const order = orderFlowItems(state.flow.tab, listFlowTasks(state));
+  const id = stepFlowItem(order, state.flow.selected, by);
+  return id === null ? state : selectFlowTask(state, id);
+}
+
+/**
+ * `state` with the task `id` selected in Flow and highlighted in the task list, the right panel
+ * switched to the tab holding it; `state` itself if the session has no such task.
+ */
+function selectFlowTask(state: AppState, id: string): AppState {
+  const task = state.conversation.tasks.find((each) => each.id === id);
+  if (task === undefined) {
+    return state;
+  }
+  const shown = showPanelView(state, findTaskTab(task));
+  return {
+    ...shown,
+    taskList: { ...shown.taskList, highlighted: id },
+    flow: { ...shown.flow, selected: id },
+  };
+}
+
+/**
+ * `state` once the user presses `enter` on Flow: the right panel shown, if `ctrl+b` hid it, on
+ * the tab holding the selected task, the task list held on its row; `state` itself while nothing
+ * is selected.
+ */
+function enterFlow(state: AppState): AppState {
+  const id = state.flow.selected;
+  if (id === null) {
+    return state;
+  }
+  const selected = selectFlowTask({ ...state, sidebar: "shown" }, id);
+  return { ...selected, taskList: holdTaskList(selected.taskList) };
 }
 
 /** `state` showing why the highlighted task ended, if it has a reason. */
@@ -2686,6 +2841,12 @@ const HANDLERS: Handlers = {
   taskClicked: (state, { id }) => clickTaskRow(state, id),
   taskPicked: (state, { id }) => pickTaskRow(state, id),
   taskListHeld: holdList,
+  centreShown: (state, { view }) => showCentre(state, view),
+  flowTabShown: (state, { tab }) => ({ ...state, flow: { ...state.flow, tab } }),
+  flowFiltered: (state, { filter }) => ({ ...state, flow: { ...state.flow, filter } }),
+  flowMoved: (state, { by }) => moveFlowSelection(state, by),
+  flowSelected: (state, { id }) => selectFlowTask(state, id),
+  flowEntered: enterFlow,
   laneCycled: cycleLane,
   agentsEntered: (state) => ({ ...state, agentsPane: enterAgents(state.agentsPane) }),
   agentsEscaped: (state) => ({ ...state, agentsPane: leaveAgents(state.agentsPane) }),

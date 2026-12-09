@@ -50,6 +50,7 @@ test("the shortcut groups come in the sheet's order", () => {
     "Running",
     "Settings and lists",
     "Conversation",
+    "Flow",
     "Detail pane",
     "Task list",
     "Agents",

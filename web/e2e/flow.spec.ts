@@ -1,0 +1,66 @@
+/** The Flow view: switching to it, its tabs and filters, and the selection it shares. */
+
+import { expect, test } from "@playwright/test";
+import { viewSession } from "./support/journey";
+
+const TASKS = [
+  { id: "7", status: "completed", task: { prompt: "Add a flag" } },
+  { id: "8", status: "running", task: { prompt: "Fix the parser" } },
+] as const;
+
+test("alt+v shows Flow in place of the composer, 3, 1 and 2 pick its tabs, alt+v goes back", {
+  tag: ["@key:enter", "@key:alt+v", "@key:1", "@key:2", "@key:3"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: [...TASKS] });
+  const flow = page.getByRole("region", { name: "Flow" });
+  const prompt = page.getByRole("textbox", { name: /^Prompt/ });
+
+  await page.keyboard.press("Alt+v");
+  await expect(flow).toBeVisible();
+  await expect(prompt).toBeHidden();
+  await expect(page.getByRole("tab", { name: "Metro" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("3");
+  await expect(page.getByRole("tab", { name: "Trace" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("1");
+  await expect(page.getByRole("tab", { name: "Orbital" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("2");
+  await expect(page.getByRole("tab", { name: "Metro" })).toHaveAttribute("aria-selected", "true");
+  const attention = page.getByRole("button", { name: "Needs attention" });
+  await attention.click();
+  await expect(attention).toHaveAttribute("aria-pressed", "true");
+
+  await page.keyboard.press("Alt+v");
+  await expect(flow).toBeHidden();
+  await expect(prompt).toBeVisible();
+  await prompt.click();
+  await page.keyboard.press("Alt+v");
+  await expect(flow).toBeHidden();
+});
+
+test("j and k select a task in Flow, highlighting its row; enter shows the hidden panel on it", {
+  tag: ["@key:enter", "@key:alt+v", "@key:j", "@key:k", "@key:ctrl+b"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: [...TASKS] });
+  plane.push({ type: "task_started", task_id: "8" });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  const row = (id: string) => list.locator(`li[data-task="${id}"]`);
+
+  await page.keyboard.press("Alt+v");
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+  await expect(row("7")).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("j");
+  await expect(row("8")).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Control+b");
+  await expect(list).toBeHidden();
+
+  await page.keyboard.press("Enter");
+  await expect(list).toHaveAccessibleName("Task list · held");
+  await expect(row("8")).toHaveAttribute("aria-current", "true");
+
+  await page.keyboard.press("Alt+v");
+  await expect(page.locator('.timeline [aria-current="true"]')).toContainText("8");
+});

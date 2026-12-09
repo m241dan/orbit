@@ -23,6 +23,7 @@ export const ICON_PATHS = {
   PAUSE: "M9 5v14M15 5v14",
   BOLT: "M13 3L5 14h6l-1 7 8-11h-6z",
   SHIELD: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
+  FLOW: "M5 10a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM19 4a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM7 12h4l6-6M11 12l6 6",
 } as const;
 
 /** The name of a line icon. */

@@ -38,7 +38,8 @@ and `ctrl+s` doesn't save it. While you're typing in the prompt, `ctrl+r`, `ctrl
 The buttons and menu items send the same commands, through `RunControl.act`, each enabled while
 its key would act: Run not while the run works, and none while a picker, modal or the task editor
 covers the page. The accent Run button, called `Run tasks`, sits in the right panel's header; Stop
-run in the top bar; Stop turn, Reset and Release hold in the top bar's `⋯` menu, Release hold
+run in the top bar, an icon alone as the mockups draw it, its label read by assistive technology
+and said in its tooltip; Stop turn, Reset and Release hold in the top bar's `⋯` menu, Release hold
 listed only while merges are held. The `⋯` button is disabled while none of its items acts, and
 its menu closes once the page is covered. Each button and item ends its tooltip with its key,
 named as [the keys](keys.md) name it: `Stop run (ctrl+s)`, `Reset conversation (alt+n)`; the

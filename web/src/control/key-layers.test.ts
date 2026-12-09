@@ -52,6 +52,7 @@ const CONTROLLERS: KeyControllers = {
   takeover: marker("takeover"),
   reports: { ...marker("reports"), openKeys: () => [{ key: "shelf", run: () => {} }] },
   shortcuts: marker("shortcuts"),
+  flow: marker("flow"),
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -73,6 +74,7 @@ test("with no picker open, the detail pane's keys come first and the app's last"
     ["tasks"],
     ["agents"],
     ["prompt"],
+    ["flow"],
     TABS,
     ["spending"],
     bindWindowKeys(VIEWING, () => {}).map(({ key }) => key),
@@ -113,6 +115,7 @@ test.each<[string, AppState, string[]]>([
       ["tasks"],
       ["agents"],
       ["prompt"],
+      ["flow"],
       tabs,
       ["run"],
       ["triggers"],
@@ -129,8 +132,25 @@ test("with the detail pane active, as the TUI's, only alt+t of the tabs' keys is
     selected: "detail",
     detail: { kind: "open", focus: "active", note: null },
   };
-  expect(keysIn(state)[5]).toEqual(["alt+t"]);
-  expect(keysIn(state)).toHaveLength(11);
+  expect(keysIn(state)[6]).toEqual(["alt+t"]);
+  expect(keysIn(state)).toHaveLength(12);
+});
+
+test("showing Flow, its keys come first, then the sidebar's, and the conversation's tabs aren't bound", () => {
+  const state: AppState = { ...VIEWING, selected: "flow", flow: { ...VIEWING.flow, view: "flow" } };
+
+  expect(keysIn(state)).toEqual([
+    ["flow"],
+    ["tasks"],
+    ["agents"],
+    ["spending"],
+    bindWindowKeys(state, () => {}).map(({ key }) => key),
+    ["run"],
+    ["triggers"],
+    ["settings"],
+    ["reports"],
+    APP,
+  ]);
 });
 
 test("with the session picker open, only its keys and the app's are bound", () => {
@@ -172,6 +192,7 @@ test.each<[string, AppState, string[][]]>([
       ["tasks"],
       ["agents"],
       ["prompt"],
+      ["flow"],
       ["spending"],
       bindWindowKeys({ ...VIEWING, serverVersion: null }, () => {}).map(({ key }) => key),
       ["run"],

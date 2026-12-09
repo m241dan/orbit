@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
+description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, alt+v switching to Flow and Flow's 1/2/3, j/k and enter, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -28,6 +28,7 @@ covers:
   - web/src/view/windows.ts
   - web/src/control/app-keys.ts
   - web/src/control/shortcut-keys.ts
+  - web/src/control/flow-keys.ts
   - web/src/view/shortcuts.ts
   - web/src/ui/ShortcutSheet.tsx
   - web/src/ui/badges.test.ts
@@ -137,6 +138,10 @@ standing in for theirs.
 | `shift+enter` | prompt selected, even while typing | Nothing: newlines can't be typed, only pasted |
 | `esc` | prompt selected, even while typing | Stop typing |
 | `h` `j` `k` `l` | viewing a session, no picker open, no window active, not while typing | Move between windows (see [Moving between windows](#moving-between-windows)) |
+| `alt+v` | viewing a session, no modal or picker open, not while typing | Show [Flow](flow.md) in the conversation's place; again, the conversation |
+| `1` / `2` / `3` | Flow selected, not while typing | Show Flow's Orbital, Metro or Trace tab |
+| `j` / `k` | Flow selected, not while typing | Select the next or previous task of the tab shown, highlighting it in the task list, on its tab (see [Selection](flow.md#selection)) |
+| `enter` | Flow selected, not while typing | Show the right panel, if `ctrl+b` hid it, held on the selected task's row |
 | `j`, `down` | workspace or session picker | Move the highlight down |
 | `k`, `up` | workspace or session picker | Move the highlight up |
 | `enter` | workspace picker | Open the highlighted workspace's session picker; on a batch's row, open its [batch view](batches.md#the-batch-view); on `Start a batch from a file…`, open the dialog [starting a batch](batches.md#starting-a-batch-from-files); on `Add a path or URL…`, open the [explorer](pickers.md#adding-workspaces); on a clone's row, nothing |
@@ -235,6 +240,14 @@ scroll the active pane and move the active list's and the active agents pane's h
 `esc` leaves first (`findActiveWindow` in `web/src/state/app.ts`). A new Snapshot keeps the window selected, but for the detail pane, which
 closes, selecting the conversation.
 
+While [Flow](flow.md) shows, it's a window in the conversation's place: a move to the
+conversation, its detail pane or the prompt reaches Flow, so `l` from Flow selects the task list
+and `h` from the task list, the verification steps or the agents pane comes back to Flow, and
+hiding the sidebar, or a tab hiding the window selected, selects Flow. With Flow selected, its own
+`j`/`k` step its selection rather than move between windows; `h` and `l` still move. The
+conversation's, the detail pane's, the prompt's and the tabs' keys aren't bound while Flow shows,
+since none of them shows (`listViewingLayers` in `web/src/control/key-layers.ts`).
+
 ## Differences from the TUI
 
 Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
@@ -245,8 +258,8 @@ Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
 ## The shortcut sheet
 
 `?` opens a dialog, Keyboard shortcuts, listing every key of the table above by group, in three
-columns, each key as a badge: Moving, Running, Settings and lists, Conversation, Detail pane, Task
-list, Agents, Pickers, Batches, Reports and Dialogs (`listShortcutGroups` in
+columns, each key as a badge: Moving, Running, Settings and lists, Conversation, Flow, Detail
+pane, Task list, Agents, Pickers, Batches, Reports and Dialogs (`listShortcutGroups` in
 `web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). A test holds it to the
 table, failing on any key the table lists that the sheet lacks. Its filter box, focused as it
 opens, narrows the list to the keys whose name or description holds what's typed, whatever its

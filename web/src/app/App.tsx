@@ -25,6 +25,7 @@ import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
 import { DetailPaneControl } from "../control/detail-keys";
 import type { ExplorerControl } from "../control/explorer";
+import { FlowControl } from "../control/flow-keys";
 import { HaltControl } from "../control/halt-keys";
 import { listKeyLayers } from "../control/key-layers";
 import { WorkspacePicking } from "../control/picker";
@@ -68,6 +69,7 @@ import {
   isViewedReadOnly,
   isWorkspaceReadOnly,
   isWorkspaceShown,
+  listFlowTasks,
   listTabs,
   listUnbatched,
   listWorkspaceAgents,
@@ -76,6 +78,7 @@ import {
   type SessionsShown,
 } from "../state/app";
 import { listTabWorking } from "../state/conversation";
+import { findFlowLook } from "../state/flow";
 import {
   chooseEvent,
   computeLostDelay,
@@ -99,6 +102,7 @@ import type { Decision } from "../ui/DecisionCard";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { ExplorerModal } from "../ui/Explorer";
 import { Frame, LonePage, MenuButton } from "../ui/Frame";
+import { type FlowActions, FlowView } from "../ui/flow/FlowView";
 import { HaltModal } from "../ui/HaltModal";
 import { Inspector, type InspectorActions } from "../ui/Inspector";
 import { Modal } from "../ui/Modal";
@@ -245,6 +249,7 @@ export function App({
   const [takeover] = useState(() => new TakeoverControl({ desk, dispatch }));
   const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard }));
   const [shortcuts] = useState(() => new ShortcutsControl({ dispatch }));
+  const [flow] = useState(() => new FlowControl({ dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
@@ -267,6 +272,7 @@ export function App({
     takeover,
     reports,
     shortcuts,
+    flow,
   };
   useKeys(listKeyLayers(state, dispatch, controllers));
   if (state.page === "disconnected") {
@@ -561,8 +567,8 @@ function isSidebarShown(state: AppState): boolean {
 }
 
 /**
- * The top bar of the session viewed in `state`, after `lead`: its name, whether it runs and why
- * merges are held, then Stop run, the Triggers menu, the `⋯` menu and the sidebar toggle, working
+ * The top bar of the session viewed in `state`, after `lead`: its name, the switch between the
+ * conversation and Flow, whether it runs and why merges are held, then Stop run, the Triggers menu, the `⋯` menu and the sidebar toggle, working
  * through `controllers`, the toggle told to `dispatch` as `ctrl+b` is.
  */
 function TopBarBox({
@@ -573,10 +579,10 @@ function TopBarBox({
 }: {
   readonly state: AppState;
   readonly lead: ReactNode;
-  readonly controllers: Pick<Controllers, "run" | "triggers">;
+  readonly controllers: Pick<Controllers, "run" | "triggers" | "flow">;
   readonly dispatch: Dispatch;
 }) {
-  const { run, triggers } = controllers;
+  const { run, triggers, flow } = controllers;
   const status = {
     name: viewedName(state.place, state.workspaces),
     running: findViewedRunning(state),
@@ -594,6 +600,7 @@ function TopBarBox({
     <TopBar
       lead={lead}
       status={status}
+      views={{ shown: state.flow.view, onView: flow.show }}
       actions={actions}
       triggers={
         <TriggerMenu
@@ -1136,7 +1143,7 @@ function Sessions({
  * The window the centre shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, each over the banners, then the conversation of
  * the session it views, as `ConversationBox` shows it, and the composer under it, with the
- * banners over it, each working through `controllers`.
+ * banners over it, or Flow in their place, over the banners, each working through `controllers`.
  */
 function Window({
   state,
@@ -1167,6 +1174,14 @@ function Window({
       </>
     );
   }
+  if (state.flow.view === "flow") {
+    return (
+      <>
+        <FlowBox state={state} flow={controllers.flow} />
+        <div className="banners">{banners}</div>
+      </>
+    );
+  }
   const readOnly = isViewedReadOnly(state);
   return (
     <>
@@ -1180,6 +1195,41 @@ function Window({
       />
       <PromptBox state={state} banners={banners} controllers={controllers} dispatch={dispatch} />
     </>
+  );
+}
+
+/**
+ * The Flow view of the session viewed in `state`, in the conversation's place, working through
+ * `flow`: the tasks its filter keeps worked out again only when they or what the filter reads
+ * change, its drawing dimmed while the link is down.
+ */
+function FlowBox({ state, flow }: { readonly state: AppState; readonly flow: FlowControl }) {
+  const { conversation, flow: shown, waitingToMerge, mergeHolds, held, agentsPane } = state;
+  const tasks = useMemo(
+    () =>
+      listFlowTasks({ conversation, flow: shown, waitingToMerge, mergeHolds, held, agentsPane }),
+    [conversation, shown, waitingToMerge, mergeHolds, held, agentsPane],
+  );
+  const actions = useMemo<FlowActions>(
+    () => ({
+      onTab: flow.pickTab,
+      onFilter: flow.filter,
+      onTask: flow.selectTask,
+      onSelect: flow.selectWindow,
+    }),
+    [flow],
+  );
+  return (
+    <FlowView
+      tab={shown.tab}
+      filter={shown.filter}
+      tasks={tasks}
+      empty={conversation.tasks.length === 0}
+      chosen={shown.selected}
+      selected={state.selected === "flow"}
+      look={findFlowLook(state.link)}
+      actions={actions}
+    />
   );
 }
 
@@ -1348,6 +1398,7 @@ function TaskListBox({
       groups={groups}
       note={taskList.note}
       highlighted={taskList.highlighted}
+      flowSelection={state.flow.view === "flow" ? state.flow.selected : null}
       follows={follows}
       selected={state.selected === "tasks"}
       active={state.selected === "tasks" && taskList.focus === "active"}
@@ -1579,6 +1630,7 @@ interface Controllers {
   readonly takeover: TakeoverControl;
   readonly reports: ReportsControl;
   readonly shortcuts: ShortcutsControl;
+  readonly flow: FlowControl;
 }
 
 /**

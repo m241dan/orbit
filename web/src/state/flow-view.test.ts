@@ -1,0 +1,248 @@
+/** The Flow view in the app's state: switching to it and back, its selection shared with the task list. */
+
+import type { TaskState } from "../protocol";
+import { findMark } from "../view/browsing";
+import {
+  type AppEvent,
+  type AppState,
+  findFlowContext,
+  INITIAL_STATE,
+  isConversationOpen,
+  listFlowTasks,
+  reduce,
+} from "./app";
+
+const TASKS: TaskState[] = [
+  { id: "7", status: "completed", task: { prompt: "Add a flag" } },
+  { id: "8", status: "running", task: { prompt: "Fix the parser" } },
+  {
+    id: "9",
+    status: "running",
+    queued_as: "review",
+    reviewed: ["7"],
+    task: { prompt: "Review #7", role: "bugs-reviewer" },
+  },
+];
+
+/** The event of `payload` of s1 on w1. */
+function received(payload: object): AppEvent {
+  return {
+    kind: "received",
+    envelope: { seq: 1, workspace: "w1", session: "s1", payload },
+    at: 0,
+  } as AppEvent;
+}
+
+/** `state` once each of `events` happened. */
+function after(state: AppState, ...events: AppEvent[]): AppState {
+  return events.reduce<AppState>(reduce, state);
+}
+
+/** The Snapshot of s1 with `extra` fields. */
+function snapshot(extra: object = {}): AppEvent {
+  return received({ type: "snapshot", session: { id: "s1", name: "s1" }, tasks: TASKS, ...extra });
+}
+
+/** The app viewing s1 on w1, its Snapshot with `extra` fields, welcomed and connected. */
+function viewing(extra: object = {}): AppState {
+  return after(
+    { ...INITIAL_STATE, serverVersion: "1.0", link: { kind: "connected", url: "wss://cp/" } },
+    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
+    snapshot(extra),
+  );
+}
+
+const FLOW: AppEvent = { kind: "centreShown", view: "flow" };
+const CONVERSATION: AppEvent = { kind: "centreShown", view: "conversation" };
+
+test("showing Flow selects it in the conversation's place, and the conversation no longer shows", () => {
+  const state = after(viewing(), FLOW);
+
+  expect(state.flow.view).toBe("flow");
+  expect(state.selected).toBe("flow");
+  expect(isConversationOpen(state)).toBe(false);
+});
+
+test("showing the view already shown changes nothing", () => {
+  const state = viewing();
+
+  expect(reduce(state, CONVERSATION)).toBe(state);
+});
+
+test("showing Flow closes the detail pane and keeps a sidebar window selected", () => {
+  const open = after(viewing(), { kind: "windowSelected", window: "tasks" }, FLOW);
+  const detail = after(
+    { ...viewing(), detail: { kind: "open", focus: "active", note: null }, selected: "detail" },
+    FLOW,
+  );
+
+  expect(open.selected).toBe("tasks");
+  expect(detail.detail.kind).toBe("closed");
+  expect(detail.selected).toBe("flow");
+});
+
+test("entering Flow takes the task list's highlight as its selection, not the new task row", () => {
+  const highlighted = after(viewing(), { kind: "taskClicked", id: "8" }, FLOW);
+  const newRow = after(viewing(), { kind: "taskClicked", id: "+" }, FLOW);
+
+  expect(highlighted.flow.selected).toBe("8");
+  expect(newRow.flow.selected).toBeNull();
+});
+
+test("a held request's card shown alone is asked about in the modal too once Flow shows", () => {
+  const call = {
+    type: "tool_call_held",
+    call: 1,
+    agent_id: "a1",
+    role: "coder",
+    server: "github",
+    tool: "github__create_issue",
+    arguments: {},
+  };
+  const placed = after(viewing(), received(call), {
+    kind: "heldPlaced",
+    key: "tool_call 1",
+    ratio: 1,
+  });
+
+  expect(placed.heldPlace?.show).toBe("card");
+  expect(after(placed, FLOW).heldPlace?.show).toBe("card and modal");
+  expect(after(viewing(), FLOW).heldPlace).toBeNull();
+});
+
+test("a request arriving while Flow shows is asked about in the modal at once", () => {
+  const call = { ...{ type: "tool_call_held", call: 2, agent_id: "a1", role: "coder" } };
+  const state = after(
+    viewing(),
+    FLOW,
+    received({ ...call, server: "s", tool: "t", arguments: {} }),
+  );
+
+  expect(state.heldPlace?.show).toBe("card and modal");
+});
+
+test("j selects the first task, highlighting its row on Work, and k stays on it", () => {
+  const state = after(viewing(), FLOW, { kind: "flowMoved", by: 1 });
+  const back = after(state, { kind: "flowMoved", by: -1 });
+
+  expect(state.flow.selected).toBe("7");
+  expect(state.taskList.highlighted).toBe("7");
+  expect(state.panelView).toBe("work");
+  expect(back.flow.selected).toBe("7");
+});
+
+test("selecting a review task switches the panel to Reviews, highlighting its row", () => {
+  const state = after(viewing(), FLOW, { kind: "flowSelected", id: "9" });
+
+  expect(state.panelView).toBe("reviews");
+  expect(state.taskList.highlighted).toBe("9");
+});
+
+test("selecting a task the session hasn't changes nothing", () => {
+  const state = after(viewing(), FLOW);
+
+  expect(reduce(state, { kind: "flowSelected", id: "99" })).toBe(state);
+});
+
+test("stepping through a filter that keeps nothing changes nothing", () => {
+  const state = after(viewing(), FLOW, { kind: "flowFiltered", filter: "attention" });
+
+  expect(state.flow.filter).toBe("attention");
+  expect(reduce(state, { kind: "flowMoved", by: 1 })).toBe(state);
+});
+
+test("the tab picked is kept", () => {
+  expect(after(viewing(), FLOW, { kind: "flowTabShown", tab: "trace" }).flow.tab).toBe("trace");
+});
+
+test("enter shows the hidden panel on the selected task's tab, holding the list on its row", () => {
+  const state = after(
+    viewing(),
+    FLOW,
+    { kind: "flowSelected", id: "8" },
+    { kind: "sidebarToggled" },
+    { kind: "panelViewShown", view: "checks" },
+    { kind: "flowEntered" },
+  );
+
+  expect(state.sidebar).toBe("shown");
+  expect(state.panelView).toBe("work");
+  expect(state.taskList).toMatchObject({ highlighted: "8", following: "held" });
+});
+
+test("enter with nothing selected changes nothing", () => {
+  const state = after(viewing(), FLOW);
+
+  expect(reduce(state, { kind: "flowEntered" })).toBe(state);
+});
+
+test("hiding the sidebar or its tab's window selects Flow in place of a sidebar window", () => {
+  const selected = after(viewing(), FLOW, { kind: "windowSelected", window: "agents" });
+
+  expect(after(selected, { kind: "sidebarToggled" }).selected).toBe("flow");
+  expect(after(selected, { kind: "panelViewShown", view: "reviews" }).selected).toBe("flow");
+});
+
+test("Flow can't be selected while the conversation shows", () => {
+  const state = viewing();
+
+  expect(reduce(state, { kind: "windowSelected", window: "flow" })).toBe(state);
+});
+
+test("a Snapshot keeps the Flow view and its selection, dropping a task that's gone", () => {
+  const selected = after(viewing(), FLOW, { kind: "flowSelected", id: "8" });
+  const kept = after(selected, snapshot());
+  const dropped = after(selected, snapshot({ tasks: [TASKS[0]] }));
+
+  expect(kept.flow).toEqual(selected.flow);
+  expect(dropped.flow).toEqual({ ...selected.flow, selected: null });
+});
+
+test("back in the conversation, Flow's selected task's header is marked in the tab shown", () => {
+  const started = after(viewing(), received({ type: "task_started", task_id: "8" }));
+  const header = started.conversation.entries.findLast((entry) => entry.task === "8");
+  const state = after(started, FLOW, { kind: "flowSelected", id: "8" }, CONVERSATION);
+
+  expect(state.selected).toBe("conversation");
+  expect(findMark(state.browsing, null)).toBe(header?.id);
+});
+
+test("back in the conversation with no header or nothing selected, nothing is marked", () => {
+  const headless = after(viewing(), FLOW, { kind: "flowSelected", id: "8" }, CONVERSATION);
+  const unselected = after(viewing(), FLOW, CONVERSATION);
+
+  expect(findMark(headless.browsing, null)).toBeNull();
+  expect(findMark(unselected.browsing, null)).toBeNull();
+  expect(
+    after(viewing(), FLOW, { kind: "windowSelected", window: "tasks" }, CONVERSATION).selected,
+  ).toBe("tasks");
+});
+
+test("Needs attention reads the held agents' tasks from the agents running", () => {
+  const call = {
+    type: "tool_call_held",
+    call: 1,
+    agent_id: "a8",
+    role: "coder",
+    server: "github",
+    tool: "github__create_issue",
+    arguments: {},
+  };
+  const consultation = {
+    type: "approval_requested",
+    consultation: 1,
+    asker: "planner",
+    consultant: "researcher",
+    asked: 1,
+    title: "Look",
+  };
+  const state = after(
+    viewing({ agents: [{ agent_id: "a8", role: "coder", task_id: "8" }] }),
+    received(call),
+    received(consultation),
+    { kind: "flowFiltered", filter: "attention" },
+  );
+
+  expect(findFlowContext(state)).toMatchObject({ heldAgents: ["a8"] });
+  expect(listFlowTasks(state).map((task) => task.id)).toEqual(["8"]);
+});

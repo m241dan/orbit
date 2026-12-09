@@ -92,6 +92,17 @@ const GROUPS: readonly ShortcutGroup[] = [
     ],
   },
   {
+    title: "Flow",
+    entries: [
+      entry("alt+v", "Conversation / Flow"),
+      entry("1", "Orbital"),
+      entry("2", "Metro"),
+      entry("3", "Trace"),
+      entry("j k", "Step the selection"),
+      entry("enter", "Show it in the side panel"),
+    ],
+  },
+  {
     title: "Detail pane",
     entries: [
       entry("J K", "Scroll it from the conversation"),
@@ -169,8 +180,8 @@ const GROUPS: readonly ShortcutGroup[] = [
 ];
 
 /**
- * The groups of the shortcut sheet: Moving, Running, Settings and lists, Conversation, Detail
- * pane, Task list, Agents, Pickers, Batches, Reports and Dialogs, each key of
+ * The groups of the shortcut sheet: Moving, Running, Settings and lists, Conversation, Flow,
+ * Detail pane, Task list, Agents, Pickers, Batches, Reports and Dialogs, each key of
  * `docs/web/keys.md`'s table among them, and `?` itself.
  */
 export function listShortcutGroups(): readonly ShortcutGroup[] {

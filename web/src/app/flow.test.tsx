@@ -1,0 +1,232 @@
+/** The Flow view in the app: the switch, the tool row, the empty state, dimming and shared selection. */
+
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { TaskState } from "../protocol";
+import { type FakeClock, type FakeSockets, fakeDeps } from "../testing/fakes";
+import { WORKSPACE_ROLES } from "../testing/tabs";
+import { App } from "./App";
+import { startLink } from "./connect";
+
+let seq = 0;
+
+/** The app's sockets and clock. */
+interface Fakes {
+  readonly sockets: FakeSockets;
+  readonly clock: FakeClock;
+}
+
+/** Have the last socket of `fakes` receive `payload`, an event of `session` on w1, or of none. */
+function receive(fakes: Fakes, payload: object, session: string | null = "s1"): void {
+  seq += 1;
+  act(() => fakes.sockets.last.receive({ seq, session, workspace: session && "w1", payload }));
+}
+
+/** Have the last socket of `fakes` open, and the control plane welcome it. */
+function greetLink(fakes: Fakes): void {
+  act(() => fakes.sockets.last.open());
+  receive(fakes, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
+}
+
+const TASKS: TaskState[] = [
+  { id: "7", status: "completed", task: { prompt: "Add a flag" } },
+  { id: "8", status: "running", task: { prompt: "Fix the parser" } },
+  {
+    id: "9",
+    status: "running",
+    queued_as: "review",
+    reviewed: ["7"],
+    task: { prompt: "Review #7", role: "bugs-reviewer" },
+  },
+];
+
+/** The app over fake sockets and a fake clock, viewing s1 on w1, its Snapshot listing `tasks`. */
+function viewing(tasks: readonly TaskState[] = TASKS): Fakes {
+  const fakes = fakeDeps();
+  const start = () =>
+    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
+  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} />);
+  greetLink(fakes);
+  receive(
+    fakes,
+    {
+      type: "catalog",
+      agents: [],
+      lanes: [],
+      triggers: [],
+      workspaces: [
+        {
+          id: "w1",
+          label: "mine",
+          sessions: [{ id: "s1", name: "today", active: true }],
+          agents: WORKSPACE_ROLES,
+        },
+      ],
+    },
+    null,
+  );
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  receive(fakes, { type: "snapshot", session: { id: "s1", name: "today" }, tasks });
+  return fakes;
+}
+
+/** Press `key` on the page, as the TUI names it, `alt` held if `alt`. */
+function press(key: string, alt = false): void {
+  fireEvent.keyDown(document.body, { key, code: `Key${key.toUpperCase()}`, altKey: alt });
+}
+
+/** Flow's drawing area, if it shows. */
+function findFlow(): HTMLElement | null {
+  return screen.queryByRole("region", { name: "Flow" });
+}
+
+/** The prompt's box, if it shows. */
+function findPrompt(): HTMLElement | null {
+  return screen.queryByRole("textbox", { name: /^Prompt/ });
+}
+
+/** The id of the task whose row the task list highlights, if any. */
+function findHighlighted(): string | null {
+  const list = screen.getByRole("region", { name: /^Task list/ });
+  return list.querySelector<HTMLElement>('li[aria-current="true"]')?.dataset.task ?? null;
+}
+
+test("alt+v shows Flow in place of the composer, and again brings the conversation back", () => {
+  viewing();
+
+  press("v", true);
+
+  expect(findFlow()).not.toBeNull();
+  expect(findPrompt()).toBeNull();
+  expect(screen.getByRole("button", { name: "Flow" }).getAttribute("aria-pressed")).toBe("true");
+  press("v", true);
+  expect(findFlow()).toBeNull();
+  expect(findPrompt()).not.toBeNull();
+});
+
+test("the top bar's switch names alt+v and shows each view on a click", () => {
+  viewing();
+  const flow = screen.getByRole("button", { name: "Flow" });
+
+  expect(flow.title).toBe("Flow (alt+v)");
+  fireEvent.click(flow);
+  expect(findFlow()).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Conversation" }));
+  expect(findFlow()).toBeNull();
+});
+
+test("alt+v while typing in the prompt switches nothing", () => {
+  viewing();
+  const prompt = findPrompt() as HTMLElement;
+
+  fireEvent.keyDown(prompt, { key: "v", code: "KeyV", altKey: true });
+
+  expect(findFlow()).toBeNull();
+});
+
+test("l selects the task list from Flow, and h comes back to it", () => {
+  viewing();
+  press("v", true);
+  const flow = () => (findFlow() as HTMLElement).parentElement as HTMLElement;
+
+  expect(flow().className).toBe("flow-view selected");
+  press("l");
+  expect(flow().className).toBe("flow-view");
+  press("h");
+  expect(flow().className).toBe("flow-view selected");
+});
+
+test("in Flow, 3 picks Trace and 1 Orbital, Metro first, each tab naming its key", () => {
+  viewing();
+  press("v", true);
+  const tab = (name: string) => screen.getByRole("tab", { name });
+
+  expect(tab("Metro").getAttribute("aria-selected")).toBe("true");
+  expect(tab("Trace").title).toBe("Trace (3)");
+  press("3");
+  expect(tab("Trace").getAttribute("aria-selected")).toBe("true");
+  press("1");
+  expect(tab("Orbital").getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(tab("Metro"));
+  expect(tab("Metro").getAttribute("aria-selected")).toBe("true");
+});
+
+test("clicking Needs attention presses it, keeping only the tasks needing attention", () => {
+  viewing();
+  press("v", true);
+  const chip = screen.getByRole("button", { name: "Needs attention" });
+
+  fireEvent.click(chip);
+
+  expect(chip.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("false");
+  expect(within(findFlow() as HTMLElement).queryAllByRole("listitem")).toHaveLength(0);
+});
+
+test("a session with no tasks says to ask the planner for some", () => {
+  viewing([]);
+  press("v", true);
+
+  expect((findFlow() as HTMLElement).textContent).toBe("No tasks yet. Ask the planner for some.");
+});
+
+test("while the link reconnects Flow keeps its state, dimmed, and undims on reconnect", () => {
+  const fakes = viewing();
+  press("v", true);
+
+  act(() => fakes.sockets.last.closeWith(1006));
+  expect((findFlow() as HTMLElement).getAttribute("aria-busy")).toBe("true");
+  expect(within(findFlow() as HTMLElement).getAllByRole("listitem")).toHaveLength(3);
+  act(() => fakes.clock.runNext());
+  greetLink(fakes);
+
+  expect((findFlow() as HTMLElement).getAttribute("aria-busy")).toBe("false");
+});
+
+test("j selects task 8, highlighting its row on Work; a review task's on Reviews", () => {
+  viewing();
+  press("v", true);
+
+  press("j");
+  press("j");
+
+  expect(findHighlighted()).toBe("8");
+  expect(
+    within(findFlow() as HTMLElement)
+      .getByRole("button", { name: "#8 Fix the parser" })
+      .getAttribute("aria-current"),
+  ).toBe("true");
+  fireEvent.click(within(findFlow() as HTMLElement).getByRole("button", { name: "#9 Review #7" }));
+  expect(screen.getByRole("tab", { name: /^Reviews/ }).getAttribute("aria-selected")).toBe("true");
+  expect(findHighlighted()).toBe("9");
+});
+
+test("enter with the panel hidden by ctrl+b shows it on task 8's row", () => {
+  viewing();
+  press("v", true);
+  press("j");
+  press("j");
+  fireEvent.keyDown(document.body, { key: "b", code: "KeyB", ctrlKey: true });
+  expect(screen.queryByRole("region", { name: /^Task list/ })).toBeNull();
+
+  press("Enter");
+
+  expect(screen.getByRole("region", { name: /^Task list/ }).getAttribute("aria-label")).toBe(
+    "Task list · held",
+  );
+  expect(findHighlighted()).toBe("8");
+});
+
+test("back in the conversation, task 8's header entry is marked", () => {
+  const fakes = viewing();
+  receive(fakes, { type: "task_started", task_id: "8" });
+  press("v", true);
+  fireEvent.click(screen.getByRole("region", { name: "Flow" }));
+  press("j");
+  press("j");
+
+  press("v", true);
+
+  const marked = document.querySelector('.timeline [aria-current="true"]');
+  expect(marked?.textContent).toContain("8");
+});

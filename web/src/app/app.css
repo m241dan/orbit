@@ -707,3 +707,117 @@ aside.panel > .panel-body > .card {
 .composer-note .shortcuts-hint {
   margin-left: auto;
 }
+
+/* The top bar's switch between the conversation and Flow: a fieldset, so no legend or margins,
+   that never shrinks. Its buttons, and Stop run, show their icons alone, as the mockups draw Stop
+   run, so the session's name still shows whole beside both pills at 1440px (decision 63); their
+   labels are read by assistive technology and said in their tooltips. */
+fieldset.views {
+  flex: none;
+  margin: 0;
+  min-width: 0;
+}
+
+fieldset.views button {
+  padding: 4px;
+}
+
+.unseen-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Flow takes the conversation's place edge to edge: its tool row over its drawing area. */
+.desk:has(> .flow-view) {
+  padding: 0;
+}
+
+.flow-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.flow-view.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The tool row: the tabs, then the filter chips. */
+.flow-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.flow-filters {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.flow-filters .chip {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--fg-muted);
+  border-radius: var(--radius-full);
+  padding: 2px 10px;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.flow-filters .chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--fg);
+  font-weight: 550;
+}
+
+/* The drawing keeps its last state while the link is down, dimmed until it reconnects. */
+.flow.dimmed {
+  opacity: 0.5;
+}
+
+.flow-empty {
+  margin: 0;
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+  color: var(--fg-muted);
+}
+
+/* The slot each tab draws in: a plain list of the tasks shown until the tab draws them. */
+.flow-items {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+  overflow: auto;
+  max-height: 100%;
+}
+
+.flow-items > li > button {
+  border: 0;
+  background: none;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+}
+
+.flow-items > li > button[aria-current="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

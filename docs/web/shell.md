@@ -89,7 +89,9 @@ to the pickers' controllers, and `NavListing` in `web/src/ui/NavLists.tsx` lays 
 The centre (`<main>`) holds what the window shows: `Connecting…` until the control plane
 welcomes the app, then the workspaces served until one is open, then the session's conversation
 and the composer, with the banners over it; the composer's note says `Press ? for shortcuts`
-(see [The shortcut sheet](keys.md#the-shortcut-sheet)). Two pages fill the centre column over
+(see [The shortcut sheet](keys.md#the-shortcut-sheet)). `alt+v`, or the top bar's switch, puts
+[Flow](flow.md) in place of the conversation's tabs, timeline, working row and composer, the
+banners still showing under it, and the nav and the right panel staying as they are (decision 65). Two pages fill the centre column over
 what it shows while they're open, the nav kept beside them (decision 39): the
 [batch view](batches.md#the-batch-view), the workspace picker hiding while it shows, and
 [the reports](reports.md), their list with the report shown beside it. Each takes the right
@@ -108,16 +110,20 @@ what the column showed before. While neither shows, or while a page shows, the c
 
 While a workspace is open, the centre starts with a 56px top bar (`header.topbar`,
 `web/src/ui/TopBar.tsx`), above the conversation's tabs: on a narrow window the nav's menu button
-at its left, then the session's name as the page's `h1`, a running pill while the session viewed
+at its left, then the session's name as the page's `h1`, the segmented switch between
+`Conversation` and `Flow` (`fieldset.views`, labelled `View`), each an icon, the view shown
+pressed, each tooltip naming `alt+v` (see [Flow](flow.md#the-switch)), a running pill while the session viewed
 runs, `Run in progress · 2 agents` (see [Running, stopping and resetting](running.md#the-running-pill)), and an amber `Merges held: stress failed` pill while merges are held
 (`wordHoldPill` in `web/src/view/tasks.ts`). At its right, in a toolbar labelled `Actions`: Stop
-run, the Triggers menu, a `⋯` menu of Stop turn, Reset and, while merges are held, Release hold,
+run, an icon alone, the Triggers menu, a `⋯` menu of Stop turn, Reset and, while merges are held, Release hold,
 and the sidebar toggle, `Toggle sidebar`, which hides the sidebar or shows it again as `ctrl+b`
 does (see
 [Running, stopping and resetting](running.md)). The pills never shrink: on a narrow centre the
 session's name gives way first, cut with an ellipsis, so `Merges held: stress failed` shows in
 full at 1440px (decision 56). The toolbar's buttons carry no key badges, their keys said in their
-tooltips, so a name such as `auth rework` shows whole there beside both pills (decision 63).
+tooltips, and the view switch's buttons and Stop run show their icons alone, their labels read by
+assistive technology and said in their tooltips, so a name such as `auth rework` shows whole
+there beside both pills and the switch (decision 63).
 
 The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`), fitting the
 sidebar's 360px: the Work, Reviews and Checks tabs on one line, Work and Reviews with their counts

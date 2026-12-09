@@ -1,0 +1,111 @@
+---
+type: concept
+title: The web app's Flow view
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs and the All, Work, Review and Needs attention filter chips, what each filter keeps, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+covers:
+  - web/src/view/flow/filters.ts
+  - web/src/view/flow/words.ts
+  - web/src/state/flow.ts
+  - web/src/ui/flow/FlowView.tsx
+  - web/src/control/flow-keys.ts
+  - web/e2e/flow.spec.ts
+---
+
+# The web app's Flow view
+
+Flow draws the session's tasks as they move through orbit, in the centre in place of the
+conversation (see [the web redesign](../plans/00064-feature-web-redesign.md), decisions 23 and
+65–68). It keeps the shell: the nav and the right panel stay as they are, and the
+[banners](prompt.md) still show, under it.
+
+## The switch
+
+The top bar's segmented switch, `Conversation · Flow` (`fieldset.views`, labelled `View`, in
+`web/src/ui/TopBar.tsx`), shows the view the centre shows pressed, each button an icon, its label
+read by assistive technology and said in its tooltip with `alt+v`, `Flow (alt+v)`, so the
+session's name still shows whole at 1440px beside the pills (decision 63). A click shows its view; `alt+v` switches between them, anywhere no modal
+or picker is open, viewing a session, but not while typing, so `alt+v` in the prompt switches
+nothing. In Flow, the centre shows Flow's tool row and drawing in place of the conversation's tab
+strip, timeline, working row and composer.
+
+Showing Flow closes the [detail pane](detail-pane.md), whose inspector is about a conversation
+entry, and selects Flow in place of the conversation or the prompt, a window of the sidebar
+staying selected. A held request's card, at the end of the timeline, can't be seen in Flow, so a
+request held while Flow shows, or one whose card showed alone, is asked about in the
+[approval modal](approvals.md) too.
+
+## The tool row
+
+The tool row (`FlowView` in `web/src/ui/flow/FlowView.tsx`) holds the tabs, then the filter
+chips:
+
+- The tabs Orbital, Metro and Trace (`role="tablist"`, labelled `Flow tabs`), Metro the default,
+  each tooltip naming its key, `Trace (3)`. Each tab's drawing is a slot the tabs' own drawings
+  will fill; until then each shows the tasks its filter keeps as a plain list, `#8 Fix the
+  parser`, the selected one outlined.
+- The filter chips All, Work, Review and Needs attention (`aria-pressed`, labelled `Filters`), All
+  the default.
+
+The drawing area is a region labelled `Flow` (`section.flow`).
+
+## Filters
+
+`filterFlowTasks(tasks, filter, context)` in `web/src/view/flow/filters.ts` decides which of the
+session's tasks a filter keeps, in their order (decision 68):
+
+| Filter | Keeps |
+|---|---|
+| All | every task |
+| Work | the tasks not yet landed: every one but those completed |
+| Review | the tasks a review task reviewed that runs, or that reported findings; not a task never reviewed, nor one whose reviews ended clean |
+| Needs attention | the tasks that failed (`error`), gave up, went unverified or are drafts waiting to be accepted; those waiting to merge while merges are held; and those whose agent has a call held for approval |
+
+Needs attention reads its `context` from the app's state (`findFlowContext` in
+`web/src/state/app.ts`): the work waiting to merge, the holds on merges, the agents with a call
+held for approval and the task each running agent works on, from the agents pane.
+
+## Keys
+
+Flow is a window in the conversation's place for `h`/`j`/`k`/`l` (`web/src/view/windows.ts`): `l`
+from Flow selects the task list, and `h` from the sidebar's windows comes back to Flow (see
+[Moving between windows](keys.md#moving-between-windows)). A click on Flow selects it. While it's
+selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`):
+
+- `1`, `2` and `3` show Orbital, Metro and Trace.
+- `j` and `k` step the selection through the shown tab's items, in the order the tab gives
+  (`orderFlowItems`); until each tab draws its own, the tasks its filter keeps, in task order.
+  With nothing selected, either selects the first.
+- `enter` shows the selected task in the right panel, as [Selection](#selection) says.
+
+While Flow shows, the conversation's, the detail pane's, the prompt's and the tabs' keys aren't
+bound, since none of them shows.
+
+## Selection
+
+Flow, the task list and the conversation share the selection (decision 67):
+
+- Selecting a task in Flow, with `j`/`k` or a click, highlights its row in the
+  [task list](task-list.md), switching the right panel to the tab holding it, Work or Reviews;
+  the list shows that highlight while Flow shows, keeping its row in view, without being
+  activated.
+- Showing Flow takes the task list's highlight as Flow's selection, when it's on a task.
+- `enter` shows the right panel, if `ctrl+b` hid it, and holds the task list on the selected
+  task's row.
+- Going back to the conversation marks the selected task's header entry, its latest, in the tab
+  shown, when the tab shows one, as a click on it would.
+
+## State
+
+The centre's view (`conversation` or `flow`), Flow's tab (`orbital`, `metro` or `trace`), its
+filter (`all`, `work`, `review` or `attention`) and the selected task's id live in the app's
+reducer, in the `flow` field of `web/src/state/app.ts` (`Flow` in `web/src/state/flow.ts`). A new
+Snapshot keeps them, dropping the selected task if it's gone.
+
+## Empty, disconnected and read-only
+
+- With no tasks in the session, the drawing area says `No tasks yet. Ask the planner for some.`.
+- While the link is down, the drawing keeps its last state, dimmed and `aria-busy`, and undims on
+  reconnect (`findFlowLook`), the banners saying the link is down as ever (see
+  [Connecting the web app](connection.md)).
+- Flow sends no commands, so it works the same on a session viewed
+  [read-only](read-only.md).

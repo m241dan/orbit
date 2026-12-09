@@ -59,9 +59,10 @@ export interface TaskListActions {
  * its region named `title`, showing `rows`, in `groups` when there are, as on Reviews, each a card
  * headed by its status, title and state, then, on Work, the `New task` row, and `note` under
  * them, if any; the row
- * `highlighted` marked while it's `active`, outlined while it's `selected`, more so while it's
+ * `highlighted` marked while it's `active`, else the row of the task selected in Flow,
+ * `flowSelection`, if any, outlined while it's `selected`, more so while it's
  * `active`. The card grows with its rows, and the panel body it's in scrolls: it keeps in view the
- * highlighted row while it's active, as the highlight moves, else the row of the task it
+ * highlighted row while it's active, or Flow's, as the highlight moves, else the row of the task it
  * `follows`, if any, as the rows change, scrolling the panel body as little as it takes; the user
  * scrolling the panel body holds it, and scrolling a card's own body doesn't. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
  */
@@ -73,6 +74,7 @@ export const TaskList = memo(function TaskList({
   groups,
   note,
   highlighted,
+  flowSelection = null,
   follows,
   selected,
   active,
@@ -85,6 +87,7 @@ export const TaskList = memo(function TaskList({
   readonly groups: readonly ReviewGroup[] | null;
   readonly note: string | null;
   readonly highlighted: string | null;
+  readonly flowSelection?: string | null;
   readonly follows: string | null;
   readonly selected: boolean;
   readonly active: boolean;
@@ -94,13 +97,8 @@ export const TaskList = memo(function TaskList({
   const followed = useRef<number | null>(null);
   const intent = useRef<ScrollIntent>(NO_INTENT);
   const [menu, setMenu] = useState<string | null>(null);
-  const marked = active ? highlighted : null;
-  useKeptInView(
-    list,
-    followed,
-    rows,
-    active ? { target: highlighted, on: "target" } : { target: follows, on: "rows" },
-  );
+  const marked = active ? highlighted : flowSelection;
+  useKeptInView(list, followed, rows, findKeptInView(marked, active, flowSelection, follows));
   useScrollIntent(list, intent, actions.onHold);
   useHeldByScroll(list, followed, intent, actions.onHold);
   const clicked = (event: { readonly target: EventTarget }) => tellClick(event.target, actions);
@@ -309,6 +307,21 @@ function NewTaskRow({ highlighted }: { readonly highlighted: boolean }) {
 interface KeptInView {
   readonly target: string | null;
   readonly on: "target" | "rows";
+}
+
+/**
+ * What the list keeps in view: the row `marked`, as it moves, while the list is `active` or Flow
+ * selects a task, `flowSelection`; else the row of the task it `follows`, as the rows change.
+ */
+function findKeptInView(
+  marked: string | null,
+  active: boolean,
+  flowSelection: string | null,
+  follows: string | null,
+): KeptInView {
+  return active || flowSelection !== null
+    ? { target: marked, on: "target" }
+    : { target: follows, on: "rows" };
 }
 
 /**

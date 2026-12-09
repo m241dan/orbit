@@ -41,6 +41,7 @@ export interface KeyControllers {
   readonly takeover: { keys(): readonly Binding[] };
   readonly reports: StateKeys & { openKeys(state: AppState): readonly Binding[] };
   readonly shortcuts: { keys(): readonly Binding[] };
+  readonly flow: StateKeys;
 }
 
 /**
@@ -76,11 +77,11 @@ export function listKeyLayers(
 
 /**
  * The page's keys in `state`, no picker open, told to `dispatch`: while a request is held for
- * approval, the keys of its card, over those sharing them; viewing a session, the detail
- * pane's, the conversation's, the task list's, the agents pane's and the prompt's; on a workspace, the tabs',
- * those the window active leaves; viewing a session with no window active, the breakdown's and
- * moving between windows; then running and stopping and firing triggers; and viewing a session,
- * the settings pickers' and opening the reports.
+ * approval, the keys of its card, over those sharing them; viewing a session, the centre's and
+ * the sidebar's, as `listViewingLayers` has them; on a workspace showing the conversation, the
+ * tabs', those the window active leaves; viewing a session with no window active, the
+ * breakdown's and moving between windows; then running and stopping and firing triggers; and
+ * viewing a session, the settings pickers' and opening the reports.
  */
 function listPageLayers(
   state: AppState,
@@ -89,24 +90,45 @@ function listPageLayers(
 ): Layers {
   const viewing = state.place.session !== null;
   const active = findActiveWindow(state);
+  const tabs = isTabStripShown(state);
   return [
     ...(findHeld(state) === null ? [] : [controllers.approvals.keys(state)]),
-    ...(viewing
-      ? [
-          controllers.detail.keys(state),
-          controllers.browsing.keys(state),
-          controllers.tasks.keys(state),
-          controllers.agents.keys(state),
-          controllers.prompt.keys(state),
-        ]
-      : []),
-    ...(isWorkspaceShown(state) ? [bindTabKeys(dispatch, active)] : []),
+    ...(viewing ? listViewingLayers(state, controllers) : []),
+    ...(tabs ? [bindTabKeys(dispatch, active)] : []),
     ...(viewing && active === null
       ? [controllers.spending.keys(state), bindWindowKeys(state, dispatch)]
       : []),
     controllers.run.keys(state),
     controllers.triggers.keys(state),
     ...(viewing ? [controllers.settings.keys(state), controllers.reports.keys(state)] : []),
+  ];
+}
+
+/** Whether the conversation's strip of tabs shows in `state`: on a workspace, Flow not shown. */
+function isTabStripShown(state: AppState): boolean {
+  return isWorkspaceShown(state) && state.flow.view === "conversation";
+}
+
+/**
+ * The keys of the session viewed in `state`, through `controllers`: showing the conversation, the
+ * detail pane's, the conversation's, the task list's, the agents pane's, the prompt's and Flow's
+ * switch; showing Flow, Flow's, the task list's and the agents pane's.
+ */
+function listViewingLayers(state: AppState, controllers: KeyControllers): Layers {
+  if (state.flow.view === "flow") {
+    return [
+      controllers.flow.keys(state),
+      controllers.tasks.keys(state),
+      controllers.agents.keys(state),
+    ];
+  }
+  return [
+    controllers.detail.keys(state),
+    controllers.browsing.keys(state),
+    controllers.tasks.keys(state),
+    controllers.agents.keys(state),
+    controllers.prompt.keys(state),
+    controllers.flow.keys(state),
   ];
 }
 

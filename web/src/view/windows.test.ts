@@ -40,3 +40,18 @@ test.each([
 ] as const)("on Checks, from the %s the keys skip the task list", (selected, moves) => {
   expect(neighbors(selected, false, "shown", ["steps"])).toEqual(moves);
 });
+
+test.each([
+  ["flow", "shown", ["tasks", "steps", "agents"], { l: "tasks" }],
+  ["flow", "hidden", ["tasks", "steps", "agents"], {}],
+  ["tasks", "shown", ["tasks", "steps", "agents"], { h: "flow", j: "steps" }],
+  ["steps", "shown", ["tasks", "steps", "agents"], { h: "flow", k: "tasks", j: "agents" }],
+  ["agents", "shown", ["tasks", "steps", "agents"], { h: "flow", k: "steps" }],
+  ["steps", "shown", ["steps"], { h: "flow", j: "flow" }],
+  ["flow", "shown", ["steps"], { l: "steps" }],
+] as const)(
+  "with Flow shown, from the %s, the sidebar %s, Flow takes the conversation's and prompt's place",
+  (selected, sidebar, shown, moves) => {
+    expect(neighbors(selected, false, sidebar, shown, "flow")).toEqual(moves);
+  },
+);

@@ -1,11 +1,26 @@
 import type { ReactNode } from "react";
 import { TOGGLE_SIDEBAR_KEY } from "../control/app-keys";
+import { SWITCH_VIEW_KEY } from "../control/flow-keys";
 import { findActionKey } from "../control/run-keys";
+import type { CentreView } from "../state/flow";
 import type { MoreActions, RunAction } from "../state/running";
+import { CENTRE_VIEWS, VIEWS_LABEL } from "../view/flow/words";
 import { wordKeyedTitle } from "../view/keys";
 import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_SIDEBAR_LABEL } from "../view/topBar";
 import { Dropdown, type DropdownItem } from "./Dropdown";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
+
+/** Each view's icon in the top bar's switch. */
+const VIEW_ICONS: Readonly<Record<CentreView, IconName>> = {
+  conversation: "SESSION",
+  flow: "FLOW",
+};
+
+/** The view the centre shows, `shown`, and what a click on another in the switch does, `onView`. */
+export interface TopBarViews {
+  readonly shown: CentreView;
+  readonly onView: (view: CentreView) => void;
+}
 
 /**
  * What the top bar says of the session viewed: its `name`, what it's doing while it `running`, and
@@ -30,19 +45,22 @@ export interface TopBarActions {
 }
 
 /**
- * The bar at the top of the centre: `lead`, such as the nav's menu button, the session's name and
- * its `status` pills, then the toolbar of `actions`: Stop run, `triggers`, the `⋯` menu of Stop
+ * The bar at the top of the centre: `lead`, such as the nav's menu button, the session's name,
+ * the switch between the conversation and Flow, `views`, and its `status` pills, then the toolbar
+ * of `actions`: Stop run, `triggers`, the `⋯` menu of Stop
  * turn, Reset and, while merges are held, Release hold, and the sidebar toggle, each button's key
  * said only in its title, so the session's name has the room to show whole.
  */
 export function TopBar({
   lead,
   status,
+  views,
   actions,
   triggers,
 }: {
   readonly lead: ReactNode;
   readonly status: TopBarStatus;
+  readonly views: TopBarViews;
   readonly actions: TopBarActions;
   readonly triggers: ReactNode;
 }) {
@@ -51,6 +69,7 @@ export function TopBar({
     <header className="topbar">
       {lead}
       <h1>{status.name}</h1>
+      <ViewSwitch views={views} />
       {status.running === null ? null : (
         <span className="pill running">
           <span className="dot" />
@@ -61,13 +80,13 @@ export function TopBar({
       <div className="topbar-actions" role="toolbar" aria-label={ACTIONS_LABEL}>
         <button
           type="button"
-          className="btn"
+          className="btn btn-icon"
           title={wordKeyedTitle(stopRun.description, stopRun.key)}
           disabled={!actions.offered.has("stopRun")}
           onClick={() => actions.onAct("stopRun")}
         >
           <Icon name="STOP" />
-          {stopRun.label}
+          <span className="unseen-label">{stopRun.label}</span>
         </button>
         {triggers}
         <MoreMenu actions={actions} />
@@ -83,6 +102,30 @@ export function TopBar({
         </button>
       </div>
     </header>
+  );
+}
+
+/**
+ * The segmented switch between the conversation and Flow, each an icon, its label read by
+ * assistive technology and said in its tooltip with `alt+v`, the view `views.shown` pressed; a
+ * click told to `views.onView`.
+ */
+function ViewSwitch({ views }: { readonly views: TopBarViews }) {
+  return (
+    <fieldset className="views" aria-label={VIEWS_LABEL}>
+      {CENTRE_VIEWS.map(({ view, label }) => (
+        <button
+          key={view}
+          type="button"
+          aria-pressed={view === views.shown}
+          title={wordKeyedTitle(label, SWITCH_VIEW_KEY)}
+          onClick={() => views.onView(view)}
+        >
+          <Icon name={VIEW_ICONS[view]} />
+          <span className="unseen-label">{label}</span>
+        </button>
+      ))}
+    </fieldset>
   );
 }
 
