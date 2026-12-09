@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web drops its leftover copies beside their shared owners: `WAITS_FOR_CHECKS` in `web/src/view/tasks.ts` derives from `RUNNING_STATUSES`; `sessions.ts` no longer re-exports `clockTime`, `localTime` and `keptHighlight`; the per-call `findRowNotes` and `findFiledFrom` are gone, their tests run through `buildTaskRows` and `findIndexedFiledFrom`; and `useTicking` is private to `Panels.tsx`. Every note, origin and label reads as before ([The web app's code](development/web-frontend.md)).
+
 - The web Flow view's cached build has tests pinning that Needs attention rebuilds when only a held call, the holds on merges or the work waiting to merge changes, the session's tasks unchanged, in `web/src/state/flow-view.test.ts` ([Flow](web/flow.md)).
 
 - The web Flow view's Orbital 3D legend takes its swatches from its spokes' colours: `STATE_TOKENS` in `web/src/view/flow/orbital3d.ts` is their one owner, and `listLegendKinds` joins it to the legend's words, `ORBITAL_LEGEND_STATES`, now in `web/src/view/flow/words.ts` with the card's `STATE_WORDS`. The legend reads and looks as before ([Flow](web/flow.md#orbital-in-3d)).

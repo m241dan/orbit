@@ -244,11 +244,6 @@ export function findIndexedFiledFrom(taskId: string, index: ReviewIndex): FiledF
   return { reviewed, blocking: filed.some(({ finding }) => finding.blocking === true) };
 }
 
-/** Where the task `taskId` came from among `tasks`, as `findIndexedFiledFrom` has it. */
-export function findFiledFrom(taskId: string, tasks: readonly TaskState[]): FiledFrom | null {
-  return findIndexedFiledFrom(taskId, buildReviewIndex(tasks));
-}
-
 /** Task `ids` as the strip and rows name them: `#14, #15`. */
 export function listIds(ids: readonly string[]): string {
   return ids.map((id) => `#${id}`).join(", ");

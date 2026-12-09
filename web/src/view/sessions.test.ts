@@ -1,12 +1,13 @@
 /** What the session picker lists, what its rows say, and what picking one sends. */
 
 import type { Activity, SessionSummary } from "../protocol";
+import { clockTime, localTime } from "./clock";
+import { keptHighlight } from "./keptHighlight";
 import {
   ACTIVATE_CHOICE,
   ACTIVATION_TITLE,
   activityWords,
   canOpen,
-  clockTime,
   confirmDelete,
   describeListedRow,
   describeWait,
@@ -19,9 +20,7 @@ import {
   isReadOnly,
   isViewedOnly,
   JUST_LOOK_CHOICE,
-  keptHighlight,
   labelNameBox,
-  localTime,
   NEW_SESSION_ROW,
   NO_WORK,
   offerActivation,

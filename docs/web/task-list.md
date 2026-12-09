@@ -169,7 +169,7 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   spent, alone (`landed 8e41c2a · $0.22`). A fix filed for findings, or one they were merged into,
   reads where it came from in place of its model and tools (`from review of #7`, or
   `from review of #6, #7` from a batch review), ending `blocking` in red (`.sev-block`) when one of
-  its findings blocks, until it lands (`findFiledFrom` in `web/src/view/lensStrip.ts`).
+  its findings blocks, until it lands (`findIndexedFiledFrom` in `web/src/view/lensStrip.ts`).
 - Under a reviewed task's details, its lens strip (see [The lens strip](#the-lens-strip)).
 - Under a task that failed, gave up or stopped, why, in red (`↳ Unit tests failed`), cut to the
   list's width with an ellipsis.

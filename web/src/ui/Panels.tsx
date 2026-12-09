@@ -172,7 +172,7 @@ function useNextTick(
 }
 
 /** Render again every `periodMs`, as `clock` tells, while `running`; the ticks so far. */
-export function useTicking(clock: Clock, running: boolean, periodMs: number): number {
+function useTicking(clock: Clock, running: boolean, periodMs: number): number {
   const ticks = useState(0);
   useNextTick(clock, running, periodMs, ticks);
   return ticks[0];

@@ -17,9 +17,6 @@ import { isSpent, usageLabel } from "./usage";
 import { countNoun, joinInWords } from "./wording";
 import { activeSession, coderPlace, findWait } from "./workspaces";
 
-export { clockTime, localTime } from "./clock";
-export { keptHighlight } from "./keptHighlight";
-
 export const SESSIONS_TITLE = "Sessions";
 export const NEW_SESSION_LABEL = "New session";
 export const RESUME_PREFIX = "Resume ";

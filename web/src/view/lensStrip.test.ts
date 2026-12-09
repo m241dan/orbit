@@ -5,7 +5,6 @@ import {
   buildIndexedStrip,
   buildLensStrip,
   buildReviewIndex,
-  findFiledFrom,
   findIndexedFiledFrom,
   isSameStrip,
   type LensLook,
@@ -299,8 +298,14 @@ test("a task filed from a blocking finding of 7's review came from 7, blocking",
     lens("r2", "bugs-reviewer", "completed", [makeFinding("F2", false, "merged", "15")]),
   ];
 
-  expect(findFiledFrom("14", tasks)).toEqual({ reviewed: ["7"], blocking: true });
-  expect(findFiledFrom("15", tasks)).toEqual({ reviewed: ["7"], blocking: false });
+  expect(findIndexedFiledFrom("14", buildReviewIndex(tasks))).toEqual({
+    reviewed: ["7"],
+    blocking: true,
+  });
+  expect(findIndexedFiledFrom("15", buildReviewIndex(tasks))).toEqual({
+    reviewed: ["7"],
+    blocking: false,
+  });
 });
 
 test("a task filed from findings of a batch review came from each task it reviewed, once", () => {
@@ -309,7 +314,10 @@ test("a task filed from findings of a batch review came from each task it review
     lens("r2", "tests-reviewer", "completed", [makeFinding("F2", false, "merged", "14")], ["7"]),
   ];
 
-  expect(findFiledFrom("14", tasks)).toEqual({ reviewed: ["6", "7"], blocking: false });
+  expect(findIndexedFiledFrom("14", buildReviewIndex(tasks))).toEqual({
+    reviewed: ["6", "7"],
+    blocking: false,
+  });
 });
 
 test("a task filed from a review task naming no task it reviewed came from no review", () => {
@@ -319,7 +327,7 @@ test("a task filed from a review task naming no task it reviewed came from no re
     task: { prompt: "Review", role: "bugs-reviewer" },
   };
 
-  expect(findFiledFrom("14", [older])).toBeNull();
+  expect(findIndexedFiledFrom("14", buildReviewIndex([older]))).toBeNull();
 });
 
 test("lens and merge pass tasks saying no status wait", () => {
@@ -332,7 +340,9 @@ test("lens and merge pass tasks saying no status wait", () => {
 });
 
 test("a task no finding was filed for came from no review", () => {
-  expect(findFiledFrom("8", [TASK_7, lens("r1", "bugs-reviewer")])).toBeNull();
+  expect(
+    findIndexedFiledFrom("8", buildReviewIndex([TASK_7, lens("r1", "bugs-reviewer")])),
+  ).toBeNull();
 });
 
 test.each<[number, string]>([

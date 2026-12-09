@@ -54,13 +54,14 @@ const DEFAULT_LEVEL = "read";
 
 /** The statuses a task stands at while it waits for a coder: it hasn't started. */
 const WAITS_FOR_CODER: readonly TaskStatus[] = ["pending"];
-/** The statuses a task stands at while its checks wait for a slot: as it runs, or verifies. */
-const WAITS_FOR_CHECKS: readonly TaskStatus[] = ["running", "verifying"];
-/** The statuses a task stands at while a run of it waits for free memory. */
-const WAITS_FOR_MEMORY: readonly TaskStatus[] = [...WAITS_FOR_CODER, ...WAITS_FOR_CHECKS];
 
 /** The statuses at which a task runs: an agent works on it, or orbit verifies it. */
 export const RUNNING_STATUSES: ReadonlySet<TaskStatus> = new Set(["running", "verifying"]);
+
+/** The statuses a task stands at while its checks wait for a slot: as it runs, or verifies. */
+const WAITS_FOR_CHECKS: readonly TaskStatus[] = [...RUNNING_STATUSES];
+/** The statuses a task stands at while a run of it waits for free memory. */
+const WAITS_FOR_MEMORY: readonly TaskStatus[] = [...WAITS_FOR_CODER, ...WAITS_FOR_CHECKS];
 
 /** The statuses at which a task is still queued: not yet started. */
 export const QUEUED_STATUSES: ReadonlySet<TaskStatus> = new Set(["draft", "pending"]);
@@ -318,11 +319,6 @@ function describeCoderWait(busy: number | null | undefined): string {
   return busy === null || busy === undefined
     ? CODER_WAIT
     : `waiting: ${countNoun(busy, "coder")} busy`;
-}
-
-/** What `state`'s row says beyond its task, as `context` has it. */
-export function findRowNotes(state: TaskState, context: RowContext): RowNotes {
-  return noteRow(state, context, buildReviewIndex(context.tasks));
 }
 
 /** What `state`'s row says beyond its task, as `context` has it, its review tasks by `index`. */

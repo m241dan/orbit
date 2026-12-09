@@ -9,7 +9,6 @@ import {
   extractTitle,
   filterLane,
   findActiveTask,
-  findRowNotes,
   findWaitRows,
   followTop,
   isAcceptable,
@@ -249,7 +248,9 @@ test("a row's notes come from the catalog's role, the waits and the merges", () 
     tasks: [],
   };
   const review: TaskState = { id: "t1", task: { prompt: "r", role: "reviewer" } };
-  expect(findRowNotes(review, context)).toEqual({
+  const coded = task("t2");
+  const gone = task("t3", "x", { task: { prompt: "x", role: "gone" } });
+  const reviewNotes: RowNotes = {
     waiting: "waiting: 2 coders busy",
     waitsWhile: ["pending"],
     lane: "review",
@@ -259,13 +260,14 @@ test("a row's notes come from the catalog's role, the waits and the merges", () 
     mappedSkills: ["layers"],
     strip: null,
     filedFrom: null,
-  });
-  expect(findRowNotes(task("t2"), context)).toMatchObject({ lane: "work", waiting: null });
-  expect(findRowNotes(task("t3", "x", { task: { prompt: "x", role: "gone" } }), context)).toEqual({
-    ...NO_NOTES,
-    mappedSkills: ["layers"],
-  });
-  expect(buildTaskRows([review], context)[0]?.tag).toBe("reviewer · review");
+  };
+  const rows = buildTaskRows([review, coded, gone], context);
+  expect(rows).toEqual([
+    buildTaskRow(review, reviewNotes),
+    buildTaskRow(coded, { ...NO_NOTES, lane: "work", mappedSkills: ["layers"] }),
+    buildTaskRow(gone, { ...NO_NOTES, mappedSkills: ["layers"] }),
+  ]);
+  expect(rows[0]?.tag).toBe("reviewer · review");
 });
 
 test("a title is a prompt's first line that isn't blank", () => {
