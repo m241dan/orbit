@@ -8,6 +8,7 @@ from orbit.agent.application.ports import StepFailed, StepKilled, StepPassed
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.checks import run_step
 from tests.agent_fakes import python_step
+from tests.process_checks import DETACHED, gone
 from tests.waiting import eventually
 
 
@@ -87,3 +88,8 @@ async def test_a_step_killed_without_output_says_so_with_the_exit_status() -> No
 async def test_false_fails_and_true_passes() -> None:
     assert isinstance(await run_step(VerificationStep("f", ("false",)), "."), StepFailed)
     assert await run_step(VerificationStep("t", ("true",)), ".") == StepPassed("")
+
+
+async def test_a_step_leaves_nothing_it_started_running() -> None:
+    outcome = await run_step(python_step(DETACHED), ".")
+    assert await gone(int(outcome.output))

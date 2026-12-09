@@ -1,5 +1,6 @@
 import asyncio
 import os
+import signal
 import subprocess
 import sys
 from datetime import timedelta
@@ -9,8 +10,14 @@ from typing import Any
 import pytest
 
 from orbit.agent.external import processes
-from orbit.agent.external.processes import process_alive, run_process, spawned, start_failure
-from tests.process_checks import gone
+from orbit.agent.external.processes import (
+    Reach,
+    process_alive,
+    run_process,
+    spawned,
+    start_failure,
+)
+from tests.process_checks import DETACHED, gone
 from tests.waiting import eventually
 
 
@@ -436,3 +443,111 @@ async def test_a_program_that_cant_be_run_raises_its_error(tmp_path: Path) -> No
     assert start_failure((str(program),), tmp_path, raised.value) == (
         f"Could not start {str(program)!r} in {tmp_path}: Permission denied."
     )
+
+
+# Stopping everything a program started, what left its process group included
+
+
+async def test_stopping_the_group_leaves_what_left_it(tmp_path: Path) -> None:
+    _, output = await run_process((sys.executable, "-c", DETACHED), tmp_path)
+    sleeper = int(output)
+    try:
+        assert process_alive(sleeper)
+    finally:
+        os.kill(sleeper, signal.SIGKILL)
+
+
+async def test_stopping_everything_started_stops_what_left_the_group(tmp_path: Path) -> None:
+    command = (sys.executable, "-c", DETACHED)
+    _, output = await run_process(command, tmp_path, reach=Reach.EVERYTHING_STARTED)
+    assert await gone(int(output))
+
+
+async def test_cancelling_with_everything_started_stops_what_left_the_group(
+    tmp_path: Path,
+) -> None:
+    pid_file = tmp_path / "pid"
+    code = (
+        f"{DETACHED}; open({str(pid_file)!r}, 'w').write(f'{{sleeper.pid}}\\n'); sys.stdin.read()"
+    )
+    task = asyncio.create_task(
+        run_process((sys.executable, "-c", code), tmp_path, reach=Reach.EVERYTHING_STARTED)
+    )
+    sleeper = int(await recorded_line(pid_file))
+    task.cancel()
+    await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=5)
+    assert task.cancelled()
+    assert await gone(sleeper)
+
+
+async def test_a_program_started_under_tags_keeps_them_beside_its_own(tmp_path: Path) -> None:
+    code = f"import os; print(os.environ[{processes.TAGS_VARIABLE!r}])"
+    env = {**os.environ, processes.TAGS_VARIABLE: "outer"}
+    _, output = await run_process(
+        (sys.executable, "-c", code), tmp_path, env=env, reach=Reach.EVERYTHING_STARTED
+    )
+    outer, own = output.decode().split()
+    assert (outer, len(own)) == ("outer", 32)
+
+
+async def test_a_program_started_under_no_tags_carries_only_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(processes.TAGS_VARIABLE, raising=False)
+    code = f"import os; print(os.environ[{processes.TAGS_VARIABLE!r}])"
+    _, output = await run_process(
+        (sys.executable, "-c", code), tmp_path, reach=Reach.EVERYTHING_STARTED
+    )
+    assert len(output.decode().split()) == 1
+
+
+async def test_stopping_the_group_tags_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(processes.TAGS_VARIABLE, raising=False)
+    code = f"import os; print(os.environ.get({processes.TAGS_VARIABLE!r}))"
+    assert await run_process((sys.executable, "-c", code), tmp_path) == (0, b"None\n")
+
+
+async def test_without_proc_everything_started_still_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(processes, "PROC", tmp_path / "no-proc")
+    result = await run_process(("echo", "ran"), tmp_path, reach=Reach.EVERYTHING_STARTED)
+    assert result == (0, b"ran\n")
+
+
+def write_environ(proc: Path, pid: int, environ: bytes | None) -> None:
+    """Show process ``pid`` under ``proc``, with ``environ`` as its environment, or with none
+    to read when it's ``None``, as for another user's process."""
+    (proc / str(pid)).mkdir(parents=True)
+    if environ is not None:
+        (proc / str(pid) / "environ").write_bytes(environ)
+
+
+def test_only_processes_carrying_the_tag_itself_are_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_environ(tmp_path, 11, b"A=1\0ORBIT_PROCESS_TAGS=outer mine\0B=2\0")
+    write_environ(tmp_path, 12, b"ORBIT_PROCESS_TAGS=minefield other\0")
+    write_environ(tmp_path, 13, None)
+    write_environ(tmp_path, 14, b"A=mine\0")
+    (tmp_path / "self").mkdir()
+    monkeypatch.setattr(processes, "PROC", tmp_path)
+    assert processes.find_tagged("mine") == frozenset({11})
+
+
+def test_killing_what_carries_a_tag_stops_looking_after_its_rounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    exited = subprocess.Popen([sys.executable, "-c", ""])
+    exited.wait()
+    looks: list[str] = []
+
+    def always_found(tag: str) -> frozenset[int]:
+        looks.append(tag)
+        return frozenset({exited.pid})
+
+    monkeypatch.setattr(processes, "find_tagged", always_found)
+    processes.kill_tagged("mine")
+    assert looks == ["mine"] * processes.SWEEP_ROUNDS

@@ -5,8 +5,10 @@ import contextlib
 import os
 import signal
 import sys
+import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import timedelta
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,23 @@ PROC = Path("/proc")
 
 # The highest score adjustment, making a process the OOM killer's first choice.
 FIRST_TO_KILL = 1000
+
+# The environment variable holding the tags of the programs a process descends from, space
+# separated: every process inherits it, whatever session or parent it ends up in.
+TAGS_VARIABLE = "ORBIT_PROCESS_TAGS"
+
+# Passes a sweep makes at most, each killing what the last pass's victims started meanwhile.
+SWEEP_ROUNDS = 10
+
+
+class Reach(Enum):
+    """How far stopping a program reaches: its process ``GROUP``, which holds what it starts
+    unless that starts a session of its own, as an agent's shell tool does for each command;
+    or ``EVERYTHING_STARTED``, which also kills every process carrying the program's tag."""
+
+    GROUP = "group"
+    EVERYTHING_STARTED = "everything started"
+
 
 # Run by the interpreter orbit runs on, in the child, in place of each program: it makes itself
 # the OOM killer's first choice, so nothing the program starts can escape the score, then execs
@@ -52,25 +71,81 @@ except OSError as error:
 
 @contextlib.asynccontextmanager
 async def spawned(
-    command: Sequence[str], **options: Any
+    command: Sequence[str], *, reach: Reach = Reach.GROUP, **options: Any
 ) -> AsyncIterator[asyncio.subprocess.Process]:
     """Start ``command`` in a session of its own, passing ``options`` to
     ``asyncio.create_subprocess_exec``, and yield it. If the block raises (is cancelled, say),
     its whole process group is stopped, even if the program itself has exited and only what it
     started is left, and the program is reaped before this exits. If the block ends normally
-    with the program still running, the same happens.
+    with the program still running, the same happens. With ``reach`` of
+    ``Reach.EVERYTHING_STARTED``, whatever the program started that is still running then is
+    killed too, however the block ends.
 
     Raises ``OSError`` (such as ``FileNotFoundError``) when the program can't be started.
     """
-    process = await _started(command, options)
+    tag = uuid.uuid4().hex if reach is Reach.EVERYTHING_STARTED else None
     try:
-        yield process
-    except BaseException:
-        # The program may have exited while what it started lives on, holding its pipes open.
-        await _stop_group(process)
-        raise
-    if process.returncode is None:
-        await _stop_group(process)
+        process = await _started(command, _add_tag(options, tag))
+        try:
+            yield process
+        except BaseException:
+            # The program may have exited while what it started lives on, holding its pipes open.
+            await _stop_group(process)
+            raise
+        if process.returncode is None:
+            await _stop_group(process)
+    finally:
+        # A program killed outright, by the OOM killer say, leaves what it started running.
+        if tag is not None:
+            await asyncio.to_thread(kill_tagged, tag)
+
+
+def _add_tag(options: Mapping[str, Any], tag: str | None) -> Mapping[str, Any]:
+    """``options`` with ``tag`` added to the tags in their environment (this process's when
+    they give none), or ``options`` as they are when ``tag`` is ``None``."""
+    if tag is None:
+        return options
+    env = os.environ if options.get("env") is None else options["env"]
+    tags = " ".join([*env.get(TAGS_VARIABLE, "").split(), tag])
+    return {**options, "env": {**env, TAGS_VARIABLE: tags}}
+
+
+def kill_tagged(tag: str) -> None:
+    """Kill every process carrying ``tag``, looking again after each pass for what its victims
+    started meanwhile, for up to ``SWEEP_ROUNDS`` passes. The group stop has given the program
+    its grace already, so what is left gets none."""
+    for _ in range(SWEEP_ROUNDS):
+        found = find_tagged(tag)
+        if not found:
+            return
+        for pid in found:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(pid, signal.SIGKILL)
+
+
+def find_tagged(tag: str) -> frozenset[int]:
+    """The processes whose environment carries ``tag``; none where /proc can't be listed."""
+    try:
+        names = os.listdir(PROC)
+    except OSError:
+        return frozenset()
+    return frozenset(
+        int(name) for name in names if name.isdigit() and tag in _read_tags(PROC / name)
+    )
+
+
+def _read_tags(process: Path) -> tuple[str, ...]:
+    """The tags in the environment of the process /proc shows at ``process``; none when it
+    can't be read, as when the process is gone or another user's."""
+    try:
+        environ = (process / "environ").read_bytes()
+    except OSError:
+        return ()
+    prefix = f"{TAGS_VARIABLE}=".encode()
+    values = [
+        entry.removeprefix(prefix) for entry in environ.split(b"\0") if entry.startswith(prefix)
+    ]
+    return tuple(b" ".join(values).decode(errors="replace").split())
 
 
 async def _started(
@@ -171,15 +246,17 @@ async def run_process(
     *,
     stderr: int = asyncio.subprocess.STDOUT,
     env: Mapping[str, str] | None = None,
+    reach: Reach = Reach.GROUP,
 ) -> tuple[int, bytes]:
     """Run ``command`` in ``cwd`` with no input, in this process's environment or ``env``;
     returns its exit status and its stdout (with stderr, by default). If cancelled, the
-    process and those it started are stopped before this returns.
+    process and those it started are stopped before this returns, as far as ``reach`` goes.
 
     Raises ``OSError`` (such as ``FileNotFoundError``) when the program can't be started.
     """
     async with spawned(
         command,
+        reach=reach,
         cwd=cwd,
         env=env,
         stdin=asyncio.subprocess.DEVNULL,

@@ -59,6 +59,14 @@ score is left as it was, and where the score can't be set (not Linux) the progra
 before. With `max_checks` and `min_free_memory_gb` holding back check runs and coders, this
 keeps a server from running out of memory.
 
+The process the OOM killer picks is usually an agent's CLI, the largest of those carrying the
+score, but the commands its shell tool ran don't die with it: each runs in a session of its own,
+out of the reach of the agent's process group. So when an agent's turn or a verification step
+ends, however it ends, orbit also kills every process left that descends from it, whatever
+session or parent it now has. It finds them by a tag in their environment: each agent CLI and
+each step starts with a fresh one added to `ORBIT_PROCESS_TAGS`, which everything they start
+inherits. Where there's no `/proc` to look in, nothing more is killed.
+
 ## Browsing
 
 Frontends can list the directories on the server's host, as its account sees

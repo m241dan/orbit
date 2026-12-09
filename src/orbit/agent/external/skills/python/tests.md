@@ -26,6 +26,10 @@
 - **Async tests** run under pytest-asyncio's auto mode. Every wait is bounded
   (`asyncio.wait_for(..., 5)`); an operation is held mid-flight with a gate, and a test waits for
   quiet rather than for a fixed time.
+- **Running them**: run one pytest at a time. A suite spread with `-n auto` already gives every
+  core a worker, so each run beside it adds a worker per core again, and their memory with them.
+  Repeat a flaky test one run after another, on one worker:
+  `for i in $(seq 20); do uv run pytest -n 0 -q tests/test_x.py -k name || break; done`.
 - **Asserting**: plain `assert`. Error messages are pinned with `pytest.raises(X, match=...)`,
   given an escaped or raw pattern.
 - **Benchmarks** use pytest-benchmark and live in `benchmarks/`, so the gate never collects them.

@@ -25,3 +25,13 @@ async def gone(pid: int) -> bool:
             return True
         await asyncio.sleep(0.05)
     return False
+
+
+DETACHED = (
+    "import subprocess, sys; "
+    "sleeper = subprocess.Popen(['sleep', '30'], start_new_session=True, "
+    "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); "
+    "print(sleeper.pid, flush=True)"
+)
+"""Python that starts a sleep in a session of its own, as an agent's shell tool starts each
+command, prints the sleep's pid and goes on: what stopping a process group can't reach."""

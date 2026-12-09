@@ -22,6 +22,7 @@ from orbit.agent.external.cli_turns import (
     started,
 )
 from orbit.protocol import AssistantMessage, Event, TurnFinished
+from tests.process_checks import DETACHED, gone
 
 HINT = "Is the CLI installed?"
 END = "end"
@@ -226,6 +227,20 @@ async def test_a_finished_turn_stops_reading_a_stderr_its_cli_left_open(tmp_path
     events = await turn(python(tmp_path, code))
     assert events == [TurnFinished(turn_id="t", reason="completed")]
     assert asyncio.all_tasks() == before
+
+
+async def test_a_cli_killed_mid_turn_leaves_nothing_it_started_running(tmp_path: Path) -> None:
+    # As when the OOM killer picks the CLI while its shell tool runs a command.
+    code = f"{DETACHED}; import os, signal; os.kill(os.getpid(), signal.SIGKILL)"
+    events: list[Event] = []
+    with pytest.raises(Crashed):
+        async with contextlib.AsyncExitStack() as stack:
+            process = await started(stack, python(tmp_path, code), asyncio.subprocess.DEVNULL)
+            async for event in followed(process, said, crash):
+                events.append(event)
+    [sleeper] = events
+    assert isinstance(sleeper, AssistantMessage)
+    assert await gone(int(sleeper.text))
 
 
 # Conversations

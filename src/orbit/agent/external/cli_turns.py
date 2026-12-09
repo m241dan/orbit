@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from orbit.agent.external.processes import spawned, start_failure
+from orbit.agent.external.processes import Reach, spawned, start_failure
 from orbit.protocol import Event, TurnFinished
 
 # Tool results (e.g. whole files) arrive as single JSON lines; allow large ones.
@@ -111,6 +111,8 @@ async def started(
         return await stack.enter_async_context(
             spawned(
                 command.args,
+                # An agent's shell tool starts each command in a session of its own.
+                reach=Reach.EVERYTHING_STARTED,
                 env=command.env,
                 cwd=command.cwd,
                 stdin=stdin,
