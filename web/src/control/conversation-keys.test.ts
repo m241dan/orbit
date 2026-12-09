@@ -5,24 +5,47 @@ import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { type Entry, NO_CONVERSATION } from "../state/conversation";
 import { NOWHERE } from "../state/place";
 import { markEntry, NO_BROWSING } from "../view/browsing";
+import type { CallKind } from "../view/toolCalls";
 import type { Binding } from "./bindings";
 import { ConversationBrowsing } from "./conversation-keys";
 import { CommandDesk } from "./desk";
 
+const FIELDS = {
+  seq: null,
+  parts: null,
+  agent: null,
+  turn: null,
+  speaker: null,
+  spinner: null,
+  call: null,
+  tab: null,
+  task: null,
+};
+
 /** An entry `id` saying `text`. */
 function entry(id: number, text: string): Entry {
-  const fields = {
-    seq: null,
-    parts: null,
-    agent: null,
-    turn: null,
-    speaker: null,
-    spinner: null,
-    call: null,
-    tab: null,
-    task: null,
+  return { id, text, kind: "agent", action: "toggle", ...FIELDS };
+}
+
+/** An entry `id` showing agent-3's finished call of `name`, a tool's or a request to orbit. */
+function called(id: number, name: string, kind: CallKind): Entry {
+  const call = {
+    callId: `k${id}`,
+    name,
+    summary: "",
+    args: {},
+    status: "passed",
+    output: "ok",
+    kind,
+  } as const;
+  const shown = { ...FIELDS, agent: "agent-3", call };
+  return {
+    id,
+    text: name,
+    kind: kind === "tool" ? "tool" : "request",
+    action: "inspect",
+    ...shown,
   };
-  return { id, text, kind: "agent", action: "toggle", ...fields };
 }
 
 const VIEWING: AppState = {
@@ -105,6 +128,23 @@ test("k on the first entry asks for the page before the oldest event shown", () 
   const { browsing, sent, events } = browsingOver();
 
   press(browsing.keys(marking(1)), "k");
+
+  expect(events).toEqual([{ kind: "earlierAsked" }]);
+  expect(sent.map((envelope) => envelope.payload)).toEqual([
+    { type: "history", session: "s1", before_seq: 101, limit: 200 },
+  ]);
+});
+
+test("k on a group's first drawn call asks for earlier entries when a request opens the group", () => {
+  const { browsing, sent, events } = browsingOver();
+  const entries = [called(1, "report_progress", "request"), called(2, "Read", "tool")];
+  const state = {
+    ...VIEWING,
+    conversation: { ...NO_CONVERSATION, entries },
+    browsing: markEntry(NO_BROWSING, null, 2),
+  };
+
+  press(browsing.keys(state), "k");
 
   expect(events).toEqual([{ kind: "earlierAsked" }]);
   expect(sent.map((envelope) => envelope.payload)).toEqual([
