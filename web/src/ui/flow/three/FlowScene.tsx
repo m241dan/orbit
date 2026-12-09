@@ -1,4 +1,5 @@
 import { memo, type ReactNode, useEffect, useRef, useState } from "react";
+import type { Theme } from "../../../view/theme";
 import { useAreaSize } from "../areaSize";
 import {
   type Motion,
@@ -11,7 +12,8 @@ import {
 
 /**
  * Flow's 3D host: `scene` drawn on a canvas filling the drawing area, with its labels over it and
- * `children`, such as a legend, over both, the item `chosen` marked and flown to; Three.js loaded
+ * `children`, such as a legend, over both, the item `chosen` marked and flown to, in the colours of
+ * the `theme` shown, drawn again in the new theme's as it changes; Three.js loaded
  * through `wiring` as it first shows, moving unless the user asks for reduced motion; an item
  * double-clicked told to `onPick`, and WebGL lost, or the 3D code failing to load, to `onLost`;
  * everything it made freed as it goes.
@@ -20,6 +22,7 @@ export const FlowScene = memo(function FlowScene({
   scene,
   chosen,
   label,
+  theme,
   wiring,
   onPick,
   onLost,
@@ -28,6 +31,7 @@ export const FlowScene = memo(function FlowScene({
   readonly scene: Scene3d;
   readonly chosen: string | null;
   readonly label: string;
+  readonly theme: Theme;
   readonly wiring: SceneWiring;
   readonly onPick: (id: string) => void;
   readonly onLost: () => void;
@@ -41,12 +45,27 @@ export const FlowScene = memo(function FlowScene({
   useEffect(() => stage?.focus(chosen), [stage, chosen]);
   useEffect(() => stage?.resize(size), [stage, size]);
   useEffect(() => stage?.setMotion(motion), [stage, motion]);
+  useRecolour(stage, theme);
   return (
     <figure className="flow-scene" ref={host} aria-label={label}>
       {children}
     </figure>
   );
 });
+
+/**
+ * Have `stage` draw what it shows again as `theme` changes from the theme it was drawn in; a
+ * stage opening after a change reads the new colours as it first shows.
+ */
+function useRecolour(stage: Stage | null, theme: Theme): void {
+  const drawnIn = useRef(theme);
+  useEffect(() => {
+    if (drawnIn.current !== theme) {
+      drawnIn.current = theme;
+      stage?.recolour();
+    }
+  }, [stage, theme]);
+}
 
 /** How the scene may move, as `wiring`'s media says of reduced motion, now and as it changes. */
 function useMotion(wiring: SceneWiring): Motion {

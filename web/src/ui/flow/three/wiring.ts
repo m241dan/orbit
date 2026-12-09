@@ -50,6 +50,8 @@ export interface StageWiring {
 export interface Stage {
   /** Draw `scene`, in place of what it drew. */
   show(scene: Scene3d): void;
+  /** Draw what it shows again, in the colours read now, keeping the camera; nothing if nothing. */
+  recolour(): void;
   /** Mark the item `id`, if any, and fly the camera to it. */
   focus(id: string | null): void;
   /** Draw at `size`, keeping the camera's target. */

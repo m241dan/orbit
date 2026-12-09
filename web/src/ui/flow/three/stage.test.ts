@@ -13,7 +13,7 @@ import {
 } from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { TaskState } from "../../../protocol";
-import { FakeFrames, FakeRenderer } from "../../../testing/three";
+import { FakeFrames, FakeRenderer, listMeshColours } from "../../../testing/three";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { kit } from "./kit";
@@ -224,18 +224,30 @@ test("showing a scene again draws it in place of the last, keeping the camera", 
   expect(stage.target).toEqual(target);
 });
 
-test("a theme change draws the scene again in the new colours", async () => {
-  const { renderer } = open();
-  const before = renderer.renders;
+test("recolouring draws the scene again in the colours read now, keeping the camera", () => {
+  const host = document.body.appendChild(document.createElement("figure"));
+  const renderer = new FakeRenderer();
+  const colour = { now: "#445566" };
+  const wiring = {
+    makeRenderer: () => renderer,
+    frames: new FakeFrames(),
+    readToken: () => colour.now,
+  };
+  const stage = kit.openStage(host, wiring, { onPick: () => {}, onLost: () => {} }, "reduced");
+  stage.show(SCENE);
+  stage.focus("8");
+  const target = (stage as ThreeStage).target;
 
-  document.documentElement.dataset.theme = "dark";
-  await new Promise((settled) => setTimeout(settled, 0));
+  colour.now = "#112233";
+  stage.recolour();
 
-  expect(renderer.renders).toBeGreaterThan(before);
-  delete document.documentElement.dataset.theme;
+  const colours = listMeshColours(renderer);
+  expect(colours).toContain("112233");
+  expect(colours).not.toContain("445566");
+  expect((stage as ThreeStage).target).toEqual(target);
 });
 
-test("before anything is shown, a theme change, a focus or a double-click does nothing", async () => {
+test("before anything is shown, a recolour, a focus or a double-click does nothing", () => {
   const host = document.body.appendChild(document.createElement("figure"));
   const renderer = new FakeRenderer();
   const wiring = { makeRenderer: () => renderer, frames: new FakeFrames(), readToken: () => "" };
@@ -246,12 +258,10 @@ test("before anything is shown, a theme change, a focus or a double-click does n
 
   stage.focus("8");
   renderer.domElement.dispatchEvent(new MouseEvent("dblclick", { clientX: 480, clientY: 270 }));
-  document.documentElement.dataset.theme = "light";
-  await new Promise((settled) => setTimeout(settled, 0));
+  stage.recolour();
 
   expect(renderer.renders).toBe(before);
   expect(picked).toEqual([]);
-  delete document.documentElement.dataset.theme;
 });
 
 test("disposing frees the renderer, stops the frames and takes the canvas and labels away", () => {

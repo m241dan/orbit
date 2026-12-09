@@ -107,7 +107,9 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
   camera to it over 600ms, keeping the angle it views from.
 - A resize draws at the new size, the camera keeping its target.
 - Its colours are read from the CSS variables (`--role-2`, `--warn`, `--error`, …) as it draws,
-  and again when the theme changes (`data-theme` on the page's root).
+  and again when the theme changes: the app passes the theme it shows down to `FlowScene` as a
+  prop, and a change has the stage `recolour`, drawing what it shows again with the colours read
+  now, the camera kept where it is.
 - While the link is down it's dimmed with the rest of the drawing.
 - It disposes its objects, labels and renderer when it goes.
 

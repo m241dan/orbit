@@ -124,7 +124,6 @@ export class ThreeStage implements Stage {
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 0.1, 500);
   readonly #controls: OrbitControls;
-  readonly #observer: MutationObserver;
   #size: Size = DEFAULT_SIZE;
   #motion: Motion;
   #touched = false;
@@ -157,8 +156,6 @@ export class ThreeStage implements Stage {
     this.#controls.autoRotateSpeed = TURN_SPEED;
     this.#controls.addEventListener("change", this.#render);
     this.#listen("addEventListener");
-    this.#observer = new MutationObserver(this.#redraw);
-    this.#observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     this.resize(this.#size);
     this.#turn();
   }
@@ -187,6 +184,12 @@ export class ThreeStage implements Stage {
     this.#render();
   }
 
+  recolour(): void {
+    if (this.#shown !== null) {
+      this.show(this.#shown);
+    }
+  }
+
   focus(id: string | null): void {
     this.#focused = id;
     this.#mark();
@@ -213,7 +216,6 @@ export class ThreeStage implements Stage {
   dispose(): void {
     this.#timer?.cancel();
     this.#timer = null;
-    this.#observer.disconnect();
     this.#listen("removeEventListener");
     this.#controls.removeEventListener("change", this.#render);
     this.#controls.dispose();
@@ -236,13 +238,6 @@ export class ThreeStage implements Stage {
   readonly #render = (): void => {
     this.#renderer.render(this.#scene, this.#camera);
     this.#labels.render(this.#scene, this.#camera);
-  };
-
-  /** Draw what's shown again, in the colours the theme has now. */
-  readonly #redraw = (): void => {
-    if (this.#shown !== null) {
-      this.show(this.#shown);
-    }
   };
 
   /** Stop turning for good, the scene first touched by the pointer or the wheel. */

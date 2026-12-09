@@ -108,7 +108,7 @@ import type { Decision } from "../ui/DecisionCard";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { ExplorerModal } from "../ui/Explorer";
 import { Frame, LonePage, MenuButton } from "../ui/Frame";
-import { type FlowActions, FlowView } from "../ui/flow/FlowView";
+import { type FlowActions, type FlowDrawn3d, FlowView } from "../ui/flow/FlowView";
 import { LandedCard } from "../ui/flow/LandedCard";
 import { browserThree } from "../ui/flow/three/browser";
 import type { SceneWiring, ThreeWiring } from "../ui/flow/three/wiring";
@@ -201,6 +201,7 @@ import {
   SYSTEM_DARK_QUERY,
   stepThemeChoice,
   THEME_KEY,
+  type Theme,
   type ThemeChoice,
 } from "../view/theme";
 import type { ToolCall } from "../view/toolCalls";
@@ -253,7 +254,7 @@ export function App({
     ...initial,
     flow: startFlow(preferences.read(FLOW_3D_KEY), webgl ?? checkWebGL()),
   }));
-  const [theme, stepTheme] = useTheme(preferences, media);
+  const theme = useTheme(preferences, media);
   useNarrowPanel(media, state.generation, dispatch);
   const narrow = useMatches(media, NARROWEST_QUERY);
   const link = useRef<Link | null>(null);
@@ -323,7 +324,7 @@ export function App({
       clock={clock}
       notice={notice}
       onChoose={choose}
-      theme={{ choice: theme, onStep: stepTheme }}
+      theme={theme}
       narrow={narrow}
       controllers={controllers}
       dispatch={dispatch}
@@ -420,9 +421,10 @@ function Live({
   );
 }
 
-/** The theme chosen, and what steps it on to the next choice. */
+/** The theme chosen, the theme the page shows for it, and what steps it on to the next choice. */
 interface ThemeStep {
   readonly choice: ThemeChoice;
+  readonly shown: Theme;
   readonly onStep: () => void;
 }
 
@@ -506,7 +508,13 @@ function Shell({
       drawer={drawer}
     >
       <div className="desk">
-        <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
+        <Window
+          state={state}
+          clock={clock}
+          theme={nav.theme.shown}
+          controllers={controllers}
+          dispatch={dispatch}
+        />
       </div>
     </Frame>
   );
@@ -1171,16 +1179,19 @@ function Sessions({
  * The window the centre shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, each over the banners, then the conversation of
  * the session it views, as `ConversationBox` shows it, and the composer under it, with the
- * banners over it, or Flow in their place, over the banners, each working through `controllers`.
+ * banners over it, or Flow in their place, over the banners, its 3D coloured for the `theme` the
+ * page shows, each working through `controllers`.
  */
 function Window({
   state,
   clock,
+  theme,
   controllers,
   dispatch,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
+  readonly theme: Theme;
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
@@ -1205,7 +1216,12 @@ function Window({
   if (state.flow.view === "flow") {
     return (
       <>
-        <FlowBox state={state} clock={clock} flow={controllers.flow} scene={controllers.scene} />
+        <FlowBox
+          state={state}
+          clock={clock}
+          flow={controllers.flow}
+          drawn={{ scene: controllers.scene, theme }}
+        />
         <div className="banners">{banners}</div>
       </>
     );
@@ -1231,18 +1247,19 @@ function Window({
  * `flow`: its drawing of the tasks its filter keeps worked out again only when they or what the
  * filter reads change, not on each transcript event or agent's call, and, on Trace while a span
  * is open, each tick of `clock`, as its waterfall runs to now; its drawing dimmed while the link
- * is down, and drawn in 3D through `scene` while Flow's dimension says so.
+ * is down, and drawn in 3D through `drawn`'s `scene`, in the colours of its `theme`, while Flow's
+ * dimension says so.
  */
 function FlowBox({
   state,
   clock,
   flow,
-  scene,
+  drawn: { scene, theme },
 }: {
   readonly state: AppState;
   readonly clock: Clock;
   readonly flow: FlowControl;
-  readonly scene: SceneWiring;
+  readonly drawn: Pick<FlowDrawn3d, "scene" | "theme">;
 }) {
   const { flow: shown, waitingToMerge, mergeHolds, held } = state;
   const { tasks: listed } = state.conversation;
@@ -1267,8 +1284,8 @@ function FlowBox({
     [flow],
   );
   const drawn = useMemo(
-    () => ({ dimension: shown.dimension, webgl: shown.webgl, scene }),
-    [shown.dimension, shown.webgl, scene],
+    () => ({ dimension: shown.dimension, webgl: shown.webgl, scene, theme }),
+    [shown.dimension, shown.webgl, scene, theme],
   );
   return (
     <FlowView
@@ -1773,11 +1790,11 @@ function useLostTimer(since: number | null, clock: Clock, dispatch: Dispatch): v
 }
 
 /**
- * The theme chosen, read from `preferences` at start, and what steps it on, keeping the next
- * choice there; the page's `data-theme` says the theme it shows, following the system's through
- * `media` while the choice is `system`.
+ * The theme chosen, read from `preferences` at start, the theme the page shows for it, and what
+ * steps it on, keeping the next choice there; the page's `data-theme` says the theme it shows,
+ * following the system's through `media` while the choice is `system`.
  */
-function useTheme(preferences: Preferences, media: Media): readonly [ThemeChoice, () => void] {
+function useTheme(preferences: Preferences, media: Media): ThemeStep {
   const [choice, setChoice] = useState(() => readThemeChoice(preferences.read(THEME_KEY)));
   const [systemDark, setSystemDark] = useState(() => media.matches(SYSTEM_DARK_QUERY));
   const following = choice === "system";
@@ -1785,15 +1802,16 @@ function useTheme(preferences: Preferences, media: Media): readonly [ThemeChoice
     () => (following ? media.watch(SYSTEM_DARK_QUERY, setSystemDark) : undefined),
     [following, media],
   );
+  const shown = pickTheme(choice, systemDark);
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = pickTheme(choice, systemDark);
-  }, [choice, systemDark]);
+    document.documentElement.dataset.theme = shown;
+  }, [shown]);
   const step = () => {
     const next = stepThemeChoice(choice);
     preferences.write(THEME_KEY, next);
     setChoice(next);
   };
-  return [choice, step];
+  return { choice, shown, onStep: step };
 }
 
 /**

@@ -1,15 +1,20 @@
 /** Hand-written fakes of Flow's 3D: a renderer recording what it's told, and frames run by hand. */
 
+import { Mesh, type MeshStandardMaterial, type Scene } from "three";
 import type { Timer } from "../link/clock";
 import type { Frames } from "../link/frames";
 import { makeLoader } from "../ui/flow/three/load";
 import type { SceneRenderer, ThreeKit, ThreeWiring } from "../ui/flow/three/wiring";
 
-/** A renderer drawing nothing, counting its renders and keeping its sizes, its canvas a real one. */
+/**
+ * A renderer drawing nothing, counting its renders and keeping its sizes and the scene it last
+ * rendered, its canvas a real one.
+ */
 export class FakeRenderer implements SceneRenderer {
   readonly domElement = document.createElement("canvas");
   readonly sizes: { width: number; height: number }[] = [];
   renders = 0;
+  scene: Scene | null = null;
   disposed = false;
 
   constructor() {
@@ -24,13 +29,25 @@ export class FakeRenderer implements SceneRenderer {
     this.sizes.push({ width, height });
   }
 
-  render(): void {
+  render(scene: Scene): void {
     this.renders += 1;
+    this.scene = scene;
   }
 
   dispose(): void {
     this.disposed = true;
   }
+}
+
+/** The colours of the meshes in the scene `renderer`, if any, last rendered, as hex. */
+export function listMeshColours(renderer: FakeRenderer | undefined): string[] {
+  const meshes: Mesh[] = [];
+  renderer?.scene?.traverse((each) => {
+    if (each instanceof Mesh) {
+      meshes.push(each);
+    }
+  });
+  return meshes.map((mesh) => (mesh.material as MeshStandardMaterial).color.getHexString());
 }
 
 /** Animation frames the test runs by hand, each at the time it says. */
@@ -57,9 +74,10 @@ export class FakeFrames implements Frames {
 
 /**
  * Flow's 3D over the real Three.js code, imported through a loader counting its imports in
- * `imports`, drawing through `renderers`, made one per stage, on `frames`, every colour grey.
+ * `imports`, drawing through `renderers`, made one per stage, on `frames`, each colour read
+ * through `readToken`, every colour grey when it's left out.
  */
-export function makeFakeThree(): {
+export function makeFakeThree(readToken: (name: string) => string = () => ""): {
   three: ThreeWiring;
   renderers: FakeRenderer[];
   frames: FakeFrames;
@@ -78,7 +96,7 @@ export function makeFakeThree(): {
     return renderer;
   };
   return {
-    three: { load, stage: { makeRenderer, frames, readToken: () => "" } },
+    three: { load, stage: { makeRenderer, frames, readToken } },
     renderers,
     frames,
     imports,

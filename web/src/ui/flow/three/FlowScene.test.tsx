@@ -2,15 +2,16 @@
 
 import { act, render, screen } from "@testing-library/react";
 import { FakeMedia } from "../../../testing/fakes";
-import { makeFakeThree } from "../../../testing/three";
+import { listMeshColours, makeFakeThree } from "../../../testing/three";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { buildTrace } from "../../../view/flow/trace";
 import { layoutTrace3d } from "../../../view/flow/trace3d";
+import type { Theme } from "../../../view/theme";
 import { browserThree, readCssToken } from "./browser";
 import { FlowScene } from "./FlowScene";
 import { loadThreeKit, makeLoader } from "./load";
-import { REDUCED_MOTION_QUERY, type Scene3d, type SceneWiring } from "./wiring";
+import { REDUCED_MOTION_QUERY, type Scene3d, type SceneWiring, type StageWiring } from "./wiring";
 
 const SCENE: Scene3d = {
   tab: "metro",
@@ -26,9 +27,9 @@ const SCENE: Scene3d = {
   ),
 };
 
-/** Flow's 3D faked, its media as `media` says. */
-function makeWiring(media = new FakeMedia()) {
-  const fake = makeFakeThree();
+/** Flow's 3D faked, its media as `media` says, each colour read through `readToken`. */
+function makeWiring(media = new FakeMedia(), readToken?: StageWiring["readToken"]) {
+  const fake = makeFakeThree(readToken);
   const wiring: SceneWiring = { ...fake.three, media };
   return { ...fake, wiring };
 }
@@ -40,24 +41,37 @@ async function settle(wiring: SceneWiring): Promise<void> {
   });
 }
 
-/** The host drawing `scene` through `wiring`, `chosen` marked, picks and losses recorded. */
+/**
+ * The host drawing `scene` through `wiring` in the light theme, `chosen` marked, picks and losses
+ * recorded.
+ */
 function draw(wiring: SceneWiring, chosen: string | null = null, scene: Scene3d = SCENE) {
   const picked: string[] = [];
   const lost: number[] = [];
   const props = {
     scene,
+    chosen,
     label: "Metro in 3D",
+    theme: "light" as Theme,
     wiring,
     onPick: (id: string) => picked.push(id),
     onLost: () => lost.push(1),
   };
-  const view = render(<FlowScene {...props} chosen={chosen} />);
+  const view = render(<FlowScene {...props} />);
+  const redraw = (changed: Partial<typeof props>) =>
+    view.rerender(<FlowScene {...props} {...changed} />);
   return {
     ...view,
     picked,
     lost,
-    choose: (id: string | null) => view.rerender(<FlowScene {...props} chosen={id} />),
+    choose: (id: string | null) => redraw({ chosen: id }),
+    retheme: (theme: Theme) => redraw({ theme }),
   };
+}
+
+/** Colours read as `theme` says: one for the dark theme, another for the light. */
+function readThemed(theme: { readonly shown: Theme }): StageWiring["readToken"] {
+  return () => (theme.shown === "dark" ? "#112233" : "#445566");
 }
 
 test("drawn, it loads Three.js, puts a canvas in the drawing area and renders the scene", async () => {
@@ -121,6 +135,34 @@ test("choosing an item, as j and k do, flies the camera to it and marks its labe
   act(() => media.set(REDUCED_MOTION_QUERY, false));
   choose("7");
   expect(frames.waiting.size).toBe(1);
+});
+
+test("a theme change draws the scene again in the new theme's colours", async () => {
+  const theme = { shown: "light" as Theme };
+  const reduced = new FakeMedia({ [REDUCED_MOTION_QUERY]: true });
+  const { wiring, renderers } = makeWiring(reduced, readThemed(theme));
+  const { retheme } = draw(wiring);
+  await settle(wiring);
+  expect(listMeshColours(renderers[0])).toContain("445566");
+
+  theme.shown = "dark";
+  retheme("dark");
+
+  const colours = listMeshColours(renderers[0]);
+  expect(colours).toContain("112233");
+  expect(colours).not.toContain("445566");
+});
+
+test("a theme change before Three.js loads draws in the new theme once it has", async () => {
+  const theme = { shown: "light" as Theme };
+  const { wiring, renderers } = makeWiring(new FakeMedia(), readThemed(theme));
+  const { retheme } = draw(wiring);
+
+  theme.shown = "dark";
+  retheme("dark");
+  await settle(wiring);
+
+  expect(listMeshColours(renderers[0])).toContain("112233");
 });
 
 test("a webglcontextlost event tells the host", async () => {

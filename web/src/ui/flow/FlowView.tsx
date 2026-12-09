@@ -23,6 +23,7 @@ import {
   TRACE_SCENE_LABEL,
 } from "../../view/flow/words";
 import { wordKeyedTitle } from "../../view/keys";
+import type { Theme } from "../../view/theme";
 import { MetroDrawing } from "./MetroDrawing";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 import { TraceDrawing } from "./TraceDrawing";
@@ -47,11 +48,15 @@ export interface FlowActions {
   readonly onLost: () => void;
 }
 
-/** How Flow draws: in `dimension`, whether the browser has `webgl`, 3D wired through `scene`. */
+/**
+ * How Flow draws: in `dimension`, whether the browser has `webgl`, 3D wired through `scene` and
+ * coloured for the `theme` the page shows.
+ */
 export interface FlowDrawn3d {
   readonly dimension: FlowDimension;
   readonly webgl: WebGLSupport;
   readonly scene: SceneWiring;
+  readonly theme: Theme;
 }
 
 /**
@@ -254,6 +259,7 @@ function MetroScene({
       scene={scene}
       chosen={chosen}
       label={METRO_SCENE_LABEL}
+      theme={drawn.theme}
       wiring={drawn.scene}
       onPick={actions.onTask}
       onLost={actions.onLost}
@@ -303,6 +309,7 @@ function TraceScene({
       scene={scene}
       chosen={chosen}
       label={TRACE_SCENE_LABEL}
+      theme={drawn.theme}
       wiring={drawn.scene}
       onPick={actions.onTask}
       onLost={actions.onLost}
