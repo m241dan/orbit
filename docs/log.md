@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The [web app's](web/index.md) and [development](development/index.md) area indexes now mention Flow's `2D · 3D` switch, `v`, Metro's time tunnel and Trace's skyline in 3D, and the web app's lazily loaded Three.js and how 3D is tested, as their concepts do.
+
 - The web Flow view's Metro 3D shares one material per token among its tubes, one among its markers and one glow per token, and one geometry per marker kind, in place of one per object; the stage makes the glow's texture once and frees it as it goes, and frees each shared resource of a replaced scene once ([Flow](web/flow.md#metro-in-3d), [The web app's code](development/web-frontend.md#testing-3d)).
 
 - The web Flow view's 3D follows the theme through a `theme` prop on `FlowScene`, passed down from `useTheme` in `web/src/app/App.tsx`, and the stage's new `recolour`, in place of the stage watching `data-theme` on the page's root with a `MutationObserver` (decision 76 of the [web redesign](plans/00064-feature-web-redesign.md), [Flow](web/flow.md#2d-and-3d)).
