@@ -3,14 +3,18 @@
 import {
   type Bounds3,
   type CardArea,
+  decideRefit,
   FRAME_MARGIN,
+  type Framed,
   type FrameView,
   type Framing,
   findCentre,
   fitScene,
+  type Hold,
   isMuchChanged,
   measureBounds,
   measureMargin,
+  type Refit,
   readCardArea,
   type Tab3d,
   VIEW_ANGLES,
@@ -245,4 +249,58 @@ test("bounds of a single point change much once they move at all", () => {
 
   expect(isMuchChanged(point, point)).toBe(false);
   expect(isMuchChanged(point, { min: [1, 1, 1], max: [2, 1, 1] })).toBe(true);
+});
+
+test.each<[string, Framed | null, Hold, Tab3d, Bounds3, Refit]>([
+  ["nothing framed yet", null, "fitted", "trace", makeBox(10, 2, 4), "refit"],
+  [
+    "the tab changed, the camera fitted",
+    { tab: "metro", bounds: makeBox(10, 2, 4) },
+    "fitted",
+    "trace",
+    makeBox(10, 2, 4),
+    "refit",
+  ],
+  [
+    "the tab changed, the camera moved",
+    { tab: "metro", bounds: makeBox(10, 2, 4) },
+    "moved",
+    "trace",
+    makeBox(10, 2, 4),
+    "refit",
+  ],
+  [
+    "the same tab, fitted, the bounds much changed",
+    { tab: "trace", bounds: makeBox(10, 2, 4) },
+    "fitted",
+    "trace",
+    makeBox(14, 2, 4),
+    "refit",
+  ],
+  [
+    "the same tab, fitted, the bounds barely changed",
+    { tab: "trace", bounds: makeBox(10, 2, 4) },
+    "fitted",
+    "trace",
+    makeBox(10.5, 2, 4),
+    "keep",
+  ],
+  [
+    "the same tab, moved, the bounds much changed",
+    { tab: "trace", bounds: makeBox(10, 2, 4) },
+    "moved",
+    "trace",
+    makeBox(14, 2, 4),
+    "keep",
+  ],
+  [
+    "the framed tab shown again after a move",
+    { tab: "trace", bounds: makeBox(10, 2, 4) },
+    "moved",
+    "trace",
+    makeBox(10, 2, 4),
+    "keep",
+  ],
+])("with %s, the camera does: %s", (_, framed, hold, tab, bounds, refit) => {
+  expect(decideRefit(framed, hold, tab, bounds)).toBe(refit);
 });

@@ -104,9 +104,10 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
 
 - The camera frames the scene itself (decision 81): as a scene builds, as the tab changes, and as
   the layout's bounds change by more than a tenth while the camera is still where it was last
-  fitted, it stands where the whole of the layout's `bounds` fits the view with a margin, 8% of
-  each side plus room for the labels at the edges (`measureMargin`), viewed from its tab's angle
-  (`VIEW_ANGLES`: the tunnel from a little above and to the side of its start, the skyline from
+  fitted (`decideRefit` in `web/src/view/flow/framing.ts`, which the stage asks with what it
+  last fitted and whether the camera has moved since), it stands where the whole of the layout's
+  `bounds` fits the view with a margin, 8% of each side plus room for the labels at the edges
+  (`measureMargin`), viewed from its tab's angle (`VIEW_ANGLES`: the tunnel from a little above and to the side of its start, the skyline from
   above at 35°, the orrery at 50°). It's `fitScene` in `web/src/view/flow/framing.ts`, pure,
   fitting every corner of the bounds from the view's aspect and field of view. The cards over the
   scene (each `.flow-legend`: Metro's legend at the top left, Trace's tokens card at the top right,

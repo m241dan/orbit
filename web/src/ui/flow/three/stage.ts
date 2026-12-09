@@ -26,8 +26,10 @@ import type { Timer } from "../../../link/clock";
 import {
   type Bounds3,
   type CardArea,
+  decideRefit,
+  type Framed,
   fitScene,
-  isMuchChanged,
+  type Hold,
   measureMargin,
   readCardArea,
   type Tab3d,
@@ -142,29 +144,6 @@ interface Flight {
   readonly to: Vector3;
   readonly offset: Vector3;
   start: number | null;
-}
-
-/**
- * Whether the camera is where the stage last fitted it, `fitted`, or the user has moved it since,
- * by the pointer, the wheel or flying to an item, `moved`.
- */
-type Hold = "fitted" | "moved";
-
-/** What the camera was last fitted to: the scene's `tab` and its `bounds`. */
-interface Framed {
-  readonly tab: Tab3d;
-  readonly bounds: Bounds3;
-}
-
-/**
- * Whether a scene of `tab` within `bounds` is fitted again: nothing fitted yet, the tab changed,
- * or the bounds much changed from those `framed` while the camera, by `hold`, stayed where fitted.
- */
-function isDueFit(framed: Framed | null, hold: Hold, tab: Tab3d, bounds: Bounds3): boolean {
-  if (framed === null || framed.tab !== tab) {
-    return true;
-  }
-  return hold === "fitted" && isMuchChanged(framed.bounds, bounds);
 }
 
 /** The cards over `host`, each as the share of the view of `size` it covers from its corner. */
@@ -339,7 +318,7 @@ export class ThreeStage implements Stage {
     const content = this.#build(scene, readPalette(this.#wiring.readToken), this.#assets);
     this.#shown = scene;
     this.#place(content.parts);
-    if (isDueFit(this.#framed, this.#hold, scene.tab, content.bounds)) {
+    if (decideRefit(this.#framed, this.#hold, scene.tab, content.bounds) === "refit") {
       this.#fit(scene.tab, content.bounds);
     }
     this.#mark();

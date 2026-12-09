@@ -2,6 +2,7 @@
 
 ## 2026-12-09
 
+- The rule for when the 3D camera fits a scene again moved from the stage into `framing.ts` as `decideRefit`, with `Hold` and `Framed` beside it, tested with a table of cases; the stage keeps the state and asks it ([Flow](web/flow.md#the-3d-host)).
 - The 3D host's first fit is pinned by a test: with the drawing area measuring 600×800 and a `ResizeObserver` that never reports, `FlowScene.test.tsx` expects the scene's first render at 600×800 with the camera where `fitScene` stands it for that shape, so dropping `useAreaSize`'s immediate measure, or showing the stage before resizing it, fails ([Flow](web/flow.md#the-3d-host)).
 
 - The skyline's `#7` row labels are pinned by tests: a stage unit test draws a one-task skyline and expects one `l3 plain row` label reading `#7`, and the skyline screen capture checks the row labels lie inside the drawing area ([Flow](web/flow.md#the-3d-host)).

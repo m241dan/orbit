@@ -170,6 +170,33 @@ export function isMuchChanged(from: Bounds3, to: Bounds3): boolean {
   return moved > REFIT_SHARE * Math.max(size, Number.EPSILON);
 }
 
+/**
+ * Whether the camera is where the stage last fitted it, `fitted`, or the user has moved it since,
+ * by the pointer, the wheel or flying to an item, `moved`.
+ */
+export type Hold = "fitted" | "moved";
+
+/** What the camera was last fitted to: the scene's `tab` and its `bounds`. */
+export interface Framed {
+  readonly tab: Tab3d;
+  readonly bounds: Bounds3;
+}
+
+/** What the camera does as a scene shows: fits it again, `refit`, or stays where it is, `keep`. */
+export type Refit = "refit" | "keep";
+
+/**
+ * Whether a scene of `tab` within `bounds` is fitted again: when nothing was fitted yet, the tab
+ * changed, or the bounds much changed from those `framed` while the camera, by `hold`, stayed
+ * where fitted.
+ */
+export function decideRefit(framed: Framed | null, hold: Hold, tab: Tab3d, bounds: Bounds3): Refit {
+  if (framed === null || framed.tab !== tab) {
+    return "refit";
+  }
+  return hold === "fitted" && isMuchChanged(framed.bounds, bounds) ? "refit" : "keep";
+}
+
 /** A direction in the scene. */
 type Vector = readonly [number, number, number];
 
