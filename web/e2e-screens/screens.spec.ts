@@ -189,7 +189,9 @@ test("07 the Work tab, in the light theme", async ({ page }) => {
 
   await panelTab(page, "Work").click();
   await expect(page.getByRole("region", { name: "Pipeline" })).toBeVisible();
-  await expect(list.locator('[data-task="7"]')).toBeVisible();
+  const strip = list.locator('[data-task="7"] .review-strip');
+  await expect(strip).toContainText("3 findings");
+  await expect(strip).toContainText("→ fixes #14, #15");
   await expect(list.getByText(/^(Review|Super review)\b/)).toHaveCount(0);
   await capture(page, "07-alt-a-work-list-light", list);
 });
@@ -199,8 +201,8 @@ test("08 the Reviews tab, in the dark theme", async ({ page }) => {
   const list = page.getByRole("region", { name: /^Task list/ });
 
   await panelTab(page, "Reviews").click();
-  const groups = list.getByRole("group");
-  await expect(groups.nth(1)).toBeVisible();
-  expect(await groups.count()).toBeGreaterThanOrEqual(2);
+  const reviewOf7 = list.getByRole("group", { name: "Review of #7" });
+  const f1 = reviewOf7.locator(".finding").filter({ hasText: "F1" });
+  await expect(f1).toContainText("filed as #14");
   await capture(page, "08-alt-a-reviews-tab-dark", list);
 });

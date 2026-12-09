@@ -11,6 +11,7 @@ import type {
   AgentEntry,
   AgentRef,
   BatchSummary,
+  FindingState,
   RepoProgress,
   Snapshot,
   TaskState,
@@ -493,47 +494,138 @@ function queueAsWork(id: string): TaskState {
   return { ...state, queued_as: "task" };
 }
 
-/** A review task: `id`, from `origin`, reviewing `commit`, in `status`. */
-function review(
-  id: string,
-  origin: string,
-  commit: string,
-  status: NonNullable<TaskState["status"]>,
-): TaskState {
-  return { id, status, origin, queued_as: "review", task: { prompt: `Review ${commit}` } };
+/** What a review task reviewed: the task `reviewed`, landed as `commit`. */
+interface Reviewed {
+  readonly reviewed: string;
+  readonly commit: string;
 }
 
 /**
- * The work of `alt-a-work.html`: tasks #6–#9 and #11, and fixes #14 and #15 of #7, queued as
- * tasks; then the reviews of `alt-a-reviews.html`: those of #5 (`a77d2b1`) and #7 (`8e41c2a`)
- * done, #7's merge pass among them, those of #6 (`3c19f0e`) running two, agent-4's #10 one of
- * them, and the super review pending.
+ * A lens review task: `id`, for `role`, from the trigger named for its lens (`security-review`),
+ * reviewing `of`, in `status`, reporting `findings`.
+ */
+function lens(
+  id: string,
+  role: string,
+  of: Reviewed,
+  status: NonNullable<TaskState["status"]>,
+  findings: FindingState[] = [],
+): TaskState {
+  return {
+    id,
+    status,
+    origin: role.replace(/-reviewer$/, "-review"),
+    queued_as: "review",
+    reviewed: [of.reviewed],
+    findings,
+    task: { prompt: `Review ${of.commit}`, role },
+  };
+}
+
+/** The six lenses' review tasks of `of`, all clean, from `firstId` on, in `status`. */
+function cleanLenses(firstId: number, of: Reviewed): TaskState[] {
+  const roles = ["fit", "bugs", "tests", "logic", "security", "performance"];
+  return roles.map((role, index) =>
+    lens(String(firstId + index), `${role}-reviewer`, of, "completed"),
+  );
+}
+
+/** #5, landed as `a77d2b1`. */
+const OF_5: Reviewed = { reviewed: "5", commit: "a77d2b1" };
+
+/** #6, landed as `3c19f0e`. */
+const OF_6: Reviewed = { reviewed: "6", commit: "3c19f0e" };
+
+/** #7, landed as `8e41c2a`. */
+const OF_7: Reviewed = { reviewed: "7", commit: "8e41c2a" };
+
+/** The findings #7's security review reported: F1 filed as #14, F3 dismissed. */
+const SECURITY_FINDINGS: FindingState[] = [
+  {
+    id: "F1",
+    title: "Bucket refills backwards if the clock steps back",
+    lens: "security-reviewer",
+    blocking: true,
+    outcome: "filed",
+    task: "14",
+  },
+  {
+    id: "F3",
+    title: "Bucket map grows without bound",
+    lens: "security-reviewer",
+    outcome: "dismissed",
+    reason: "covered by task 12",
+  },
+];
+
+/** The finding #7's bugs review reported: F2, merged into #15. */
+const BUGS_FINDINGS: FindingState[] = [
+  {
+    id: "F2",
+    title: "No test at exactly the refill boundary",
+    lens: "bugs-reviewer",
+    outcome: "merged",
+    task: "15",
+  },
+];
+
+/**
+ * #7's review: its six lenses done, security first so the strip names #14 before #15, then its
+ * merge pass, done.
+ */
+const REVIEW_OF_7: TaskState[] = [
+  lens("26", "security-reviewer", OF_7, "completed", SECURITY_FINDINGS),
+  lens("22", "fit-reviewer", OF_7, "completed"),
+  lens("23", "bugs-reviewer", OF_7, "completed", BUGS_FINDINGS),
+  lens("24", "tests-reviewer", OF_7, "completed"),
+  lens("25", "logic-reviewer", OF_7, "completed"),
+  lens("27", "performance-reviewer", OF_7, "completed"),
+  { ...lens("28", "reviewer", OF_7, "completed"), origin: "merge-pass" },
+];
+
+/** #6's review: fit done, bugs (agent-4's #10) and tests running, the rest waiting. */
+const REVIEW_OF_6: TaskState[] = [
+  lens("29", "fit-reviewer", OF_6, "completed"),
+  { ...lens("10", "bugs-reviewer", OF_6, "running"), usage: { cost_usd: 0.06 } },
+  lens("30", "tests-reviewer", OF_6, "running"),
+  lens("31", "logic-reviewer", OF_6, "pending"),
+  lens("32", "security-reviewer", OF_6, "pending"),
+  lens("33", "performance-reviewer", OF_6, "pending"),
+];
+
+/**
+ * The work of `alt-a-work.html`: tasks #5–#9 and #11, #5–#7 landed, and fixes #14 (blocking,
+ * running) and #15 of #7, queued as tasks; then the reviews of `alt-a-reviews.html`, in the order
+ * that puts the newest group first as the mockup does: the super review pending, #5's all clean
+ * with no merge pass, #7's done with its merge pass, and #6's running two.
  */
 const WORK_TASKS: TaskState[] = [
-  queueAsWork("7"),
+  { ...queueAsWork("7"), commit: OF_7.commit },
   { ...work("14", "Guard the bucket against clock skew", "running"), fixes: "7" },
   { ...work("15", "Test refill at the boundary", "pending"), fixes: "7" },
   queueAsWork("8"),
-  { ...work("6", "Extract client_ip helper", "completed"), usage: { cost_usd: 0.09 } },
+  {
+    ...work("6", "Extract client_ip helper", "completed"),
+    commit: OF_6.commit,
+    usage: { cost_usd: 0.09 },
+  },
+  {
+    ...work("5", "Read the limiter's settings", "completed"),
+    commit: OF_5.commit,
+    usage: { cost_usd: 0.07 },
+  },
   queueAsWork("9"),
   queueAsWork("11"),
-  review("16", "fit-review", "a77d2b1", "completed"),
-  review("17", "bugs-review", "a77d2b1", "completed"),
-  review("18", "security-review", "a77d2b1", "completed"),
-  review("19", "fit-review", "8e41c2a", "completed"),
-  review("20", "bugs-review", "8e41c2a", "completed"),
-  review("21", "security-review", "8e41c2a", "completed"),
-  review("22", "merge-pass", "8e41c2a", "completed"),
-  review("23", "fit-review", "3c19f0e", "completed"),
-  { ...review("10", "bugs-review", "3c19f0e", "running"), usage: { cost_usd: 0.06 } },
-  review("24", "security-review", "3c19f0e", "running"),
   {
-    id: "25",
+    id: "34",
     status: "pending",
     origin: "super-review",
     queued_as: "review",
-    task: { prompt: "Super review" },
+    task: { prompt: "Super review", role: "style-reviewer" },
   },
+  ...cleanLenses(16, OF_5),
+  ...REVIEW_OF_7,
+  ...REVIEW_OF_6,
 ];
 
 /** What the control plane serves for every scene. */
