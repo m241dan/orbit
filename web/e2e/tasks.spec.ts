@@ -1,6 +1,6 @@
 /** The task list: its rows, held and moved through, why a task failed, and hiding the sidebar. */
 
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import type { TaskState } from "../src/protocol";
 import { viewSession } from "./support/journey";
 
@@ -221,6 +221,71 @@ test("in the Run view the panel body follows a running task near the bottom into
   const view = (await body.boundingBox()) as Box;
   expect(row.y).toBeGreaterThanOrEqual(view.y);
   expect(row.y + row.height).toBeLessThanOrEqual(view.y + view.height);
+});
+
+/** The panel body as the Run view lays it out, following task 12 of twelve, scrolled to its end. */
+async function followAtEnd(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const plane = await viewSession(page);
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  plane.push({ type: "tasks_changed", tasks: twelveTasks(12) });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  await expect(list.locator(".card-head .sub")).toHaveText("following #12");
+  const body = page.locator("aside.panel > .panel-body");
+  await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() =>
+      body.evaluate((element) => element.scrollTop + element.clientHeight - element.scrollHeight),
+    )
+    .toBeGreaterThanOrEqual(-1);
+  return { plane, list, body };
+}
+
+/** Wait two frames of `page`, for the scroll events a layout fires to land. */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))),
+  );
+}
+
+test("the panel body clamped as fewer tasks leave it shorter leaves the task list following", async ({
+  page,
+}) => {
+  const { plane, list, body } = await followAtEnd(page);
+  const scrolled = await body.evaluate((element) => element.scrollTop);
+
+  plane.push({ type: "tasks_changed", tasks: twelveTasks(12).slice(8) });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeLessThan(scrolled);
+  await settle(page);
+
+  await expect(list).toHaveAccessibleName("Task list");
+});
+
+test("the window resized under a panel body scrolled to its end leaves the task list following", async ({
+  page,
+}) => {
+  const { list, body } = await followAtEnd(page);
+  const scrolled = await body.evaluate((element) => element.scrollTop);
+
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await settle(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeLessThan(scrolled);
+  await settle(page);
+
+  await expect(list).toHaveAccessibleName("Task list");
+});
+
+test("the panel body anchors no scroll, the task list placing the row it follows", async ({
+  page,
+}) => {
+  await viewSession(page);
+  const body = page.locator("aside.panel > .panel-body");
+
+  expect(await body.evaluate((element) => getComputedStyle(element).overflowAnchor)).toBe("none");
 });
 
 /** A box on the page, as Playwright measures it. */

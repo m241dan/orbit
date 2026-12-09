@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The [task list](web/task-list.md) holds on a scroll of the right panel's body only when the user is behind it, a wheel over it that no card body takes, a press on its scrollbar, a touch or a scrolling key shortly before or just after (`useScrollIntent` and `useHeldByScroll` in `web/src/ui/TaskList.tsx`, sharing the intent in a ref), so the browser clamping the panel body as tasks leave or the window grows no longer holds the list; the panel body sets `overflow-anchor: none`, the list placing its followed row itself (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - A test in `tests/test_git_tree.py` holds a snapshot's `git worktree add` and checks the purge's `worktree list` in `clone_loss.py` waits for it on the same repository's [worktree](tasks/worktree.md) lock, so dropping that lock or keying it on anything but the shared git directory fails the suite.
 
 - The [task list](web/task-list.md) is held on a scroll event of the right panel's body itself (`useHeldByScroll` in `web/src/ui/TaskList.tsx`), not on any wheel or press under it, so wheeling inside a long Verification or Agents card's own body no longer holds it, and touch or keyboard scrolls of the panel body do; `useKeptInView` notes in a ref the two hooks share where each follow scroll left the panel body, so the follow's own scrolls hold nothing (plan [Web redesign](plans/00064-feature-web-redesign.md)).

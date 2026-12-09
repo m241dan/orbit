@@ -23,8 +23,9 @@ export interface TaskListActions {
    */
   readonly onPick: (id: string) => void;
   /**
-   * The panel body the list is in scrolled by the user, by the wheel, its scrollbar or any other
-   * way, which holds the list; a card's own body scrolling inside it isn't the panel body scrolling.
+   * The panel body the list is in scrolled by the user, by the wheel, its scrollbar, touch or the
+   * keyboard, which holds the list; a card's own body scrolling inside it isn't the panel body
+   * scrolling, nor is the browser clamping or anchoring the panel body as its content changes.
    */
   readonly onHold: () => void;
   /** A row's menu's `Edit` picked, by its task's id. */
@@ -67,6 +68,7 @@ export const TaskList = memo(function TaskList({
 }) {
   const list = useRef<HTMLOListElement>(null);
   const followed = useRef<number | null>(null);
+  const intent = useRef<ScrollIntent>(NO_INTENT);
   const [menu, setMenu] = useState<string | null>(null);
   const marked = active ? highlighted : null;
   useKeptInView(
@@ -75,7 +77,8 @@ export const TaskList = memo(function TaskList({
     rows,
     active ? { target: highlighted, on: "target" } : { target: follows, on: "rows" },
   );
-  useHeldByScroll(list, followed, actions.onHold);
+  useScrollIntent(list, intent, actions.onHold);
+  useHeldByScroll(list, followed, intent, actions.onHold);
   const clicked = (event: { readonly target: EventTarget }) => tellClick(event.target, actions);
   const outline = active ? " active" : selected ? " selected" : "";
   return (
@@ -205,22 +208,180 @@ function scrollFollowing(view: HTMLElement, top: number, followed: { current: nu
 }
 
 /**
- * Tell `onHold` of each scroll the user makes of the panel body `list` is in, by the wheel, its
- * scrollbar or any other way: each scroll event of the panel body itself, which a card's own body
- * scrolling doesn't fire, as scroll events don't bubble. A scroll event landing where the list's
- * own scroll to keep a row in view left the panel body, as `followed` says, tells nothing.
+ * What the user last did that may scroll the panel body: nothing yet; a pointer held down on its
+ * scrollbar, or a touch on it; or, `at` an event's `timeStamp`, a wheel or a scrolling key over it, or the pointer
+ * or touch let go. Or that the panel body scrolled `at` a `timeStamp` with nothing the user did
+ * behind it yet, as the browser may fire a wheel's scroll before the wheel.
  */
-function useHeldByScroll(
+type ScrollIntent =
+  | { readonly kind: "none" }
+  | { readonly kind: "held" }
+  | { readonly kind: "recent"; readonly at: number }
+  | { readonly kind: "unbacked"; readonly at: number };
+
+const NO_INTENT: ScrollIntent = { kind: "none" };
+const HELD: ScrollIntent = { kind: "held" };
+
+/** How long after a wheel, a scrolling key or a release the panel body's scrolls are the user's. */
+const INTENT_LASTS_MS = 1000;
+
+/** How long after a scroll of the panel body a wheel, key, pointer or touch can still be behind it. */
+const INTENT_TRAILS_MS = 250;
+
+/** The keys that scroll the element with focus, as the browser binds them. */
+const SCROLL_KEYS: ReadonlySet<string> = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+]);
+
+/** Whether a scroll of the panel body `at` an event's `timeStamp` is the user's, as `intent` says. */
+function isUserScroll(intent: ScrollIntent, at: number): boolean {
+  switch (intent.kind) {
+    case "none":
+    case "unbacked":
+      return false;
+    case "held":
+      return true;
+    case "recent":
+      return at - intent.at <= INTENT_LASTS_MS;
+  }
+}
+
+/**
+ * Whether what the user did `at` an event's `timeStamp` is behind a scroll of the panel body that
+ * fired just before, as `intent` says.
+ */
+function isLateIntent(intent: ScrollIntent, at: number): boolean {
+  return intent.kind === "unbacked" && at - intent.at <= INTENT_TRAILS_MS;
+}
+
+/**
+ * Whose a scroll of the panel body `view` `at` an event's `timeStamp` is: the list's own, landing
+ * where its scroll to keep a row in view left it, `followed`; the user's, as `intent` says; or
+ * nobody's yet, `"unbacked"`.
+ */
+function classifyScroll(
+  intent: ScrollIntent,
+  at: number,
+  followed: number | null,
+  view: HTMLElement,
+): "own" | "user" | "unbacked" {
+  if (followed === view.scrollTop) {
+    return "own";
+  }
+  return isUserScroll(intent, at) ? "user" : "unbacked";
+}
+
+/**
+ * Whether the wheel `event` scrolls a card's own body inside the panel body rather than the panel
+ * body: the card body it's over can still scroll the way it turns.
+ */
+function isCardBodyWheel(event: WheelEvent): boolean {
+  const body = (event.target as Element).closest(".card-body");
+  if (body === null) {
+    return false;
+  }
+  const { scrollTop, clientHeight, scrollHeight } = body;
+  return event.deltaY < 0 ? scrollTop > 0 : Math.ceil(scrollTop) + clientHeight < scrollHeight;
+}
+
+/**
+ * Keep in `intent` what the user does that may scroll the panel body `list` is in: a pointer held
+ * down on its scrollbar, or a touch on it, until it's let go anywhere; a wheel over it, but not one a card's own body
+ * takes; and a key that scrolls it. Each of these, but a release, coming just after a scroll of
+ * the panel body nothing backed tells `onHold` of it.
+ */
+function useScrollIntent(
   list: { readonly current: HTMLOListElement | null },
-  followed: { current: number | null },
+  intent: { current: ScrollIntent },
   onHold: () => void,
 ): void {
   useEffect(() => {
     const view = (list.current as HTMLOListElement).closest(".panel-body") as HTMLElement;
-    const scrolled = () => {
-      const own = followed.current === view.scrollTop;
+    const told = (event: Event, next: ScrollIntent) => {
+      if (isLateIntent(intent.current, event.timeStamp)) {
+        onHold();
+      }
+      intent.current = next;
+    };
+    const noted = (event: Event) => told(event, { kind: "recent", at: event.timeStamp });
+    const held = (event: Event) => told(event, HELD);
+    // A pointer down on the panel body itself, not a card in it, is on its scrollbar.
+    const grabbed = (event: Event) => {
+      if (event.target === view) {
+        held(event);
+      }
+    };
+    const released = (event: Event) => {
+      if (intent.current.kind === "held") {
+        intent.current = { kind: "recent", at: event.timeStamp };
+      }
+    };
+    const wheeled = (event: WheelEvent) => {
+      if (!isCardBodyWheel(event)) {
+        noted(event);
+      }
+    };
+    const pressed = (event: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(event.key)) {
+        noted(event);
+      }
+    };
+    const onView = [
+      ["pointerdown", grabbed],
+      ["touchstart", held],
+      ["touchmove", held],
+      ["wheel", wheeled],
+      ["keydown", pressed],
+    ] as const;
+    const onWindow = ["pointerup", "pointercancel", "touchend", "touchcancel"] as const;
+    for (const [type, listener] of onView) {
+      view.addEventListener(type, listener as EventListener, { passive: true });
+    }
+    for (const type of onWindow) {
+      window.addEventListener(type, released, { passive: true });
+    }
+    return () => {
+      for (const [type, listener] of onView) {
+        view.removeEventListener(type, listener as EventListener);
+      }
+      for (const type of onWindow) {
+        window.removeEventListener(type, released);
+      }
+    };
+  }, [list, intent, onHold]);
+}
+
+/**
+ * Tell `onHold` of each scroll the user makes of the panel body `list` is in, by the wheel, its
+ * scrollbar, touch or the keyboard: each scroll event of the panel body itself, which a card's own
+ * body scrolling doesn't fire, as scroll events don't bubble, that what the user did backs, as
+ * `intent` says. The browser scrolls the panel body by itself too, clamping it as its content
+ * shrinks or it grows taller; such a scroll, with nothing the user did shortly before, tells
+ * nothing, and is left in `intent`, for what the user did just after to back. Nor does a scroll
+ * event landing where the list's own scroll to keep a row in view left the panel body, as
+ * `followed` says.
+ */
+function useHeldByScroll(
+  list: { readonly current: HTMLOListElement | null },
+  followed: { current: number | null },
+  intent: { current: ScrollIntent },
+  onHold: () => void,
+): void {
+  useEffect(() => {
+    const view = (list.current as HTMLOListElement).closest(".panel-body") as HTMLElement;
+    const scrolled = (event: Event) => {
+      const scroll = classifyScroll(intent.current, event.timeStamp, followed.current, view);
       followed.current = null;
-      if (!own) {
+      if (scroll === "unbacked") {
+        intent.current = { kind: "unbacked", at: event.timeStamp };
+      }
+      if (scroll === "user") {
         onHold();
       }
     };
@@ -228,7 +389,7 @@ function useHeldByScroll(
     return () => {
       view.removeEventListener("scroll", scrolled);
     };
-  }, [list, followed, onHold]);
+  }, [list, followed, intent, onHold]);
 }
 
 /**

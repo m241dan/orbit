@@ -106,10 +106,17 @@ however the tasks change: while it's active, it scrolls only to bring the highli
 the highlight moves, so a list scrolled away from its highlight stays where it is. `esc` again, with nothing active, lets go: the list follows again,
 scrolling to the active task at once. Scrolling the right panel's body yourself holds it too, by the mouse wheel over the task list or
 any card that doesn't scroll on its own, its scrollbar, touch or the keyboard, so a card scrolled
-to stays put as the tasks change: the list holds on each scroll of the panel body itself. The
-list's own scrolls to keep a row in view don't hold it, as it notes where each left the panel
-body; nor does scrolling inside a card's own body, such as a long Verification or Agents card's,
-which leaves the panel body where it is. And
+to stays put as the tasks change: the list holds on each scroll of the panel body itself that
+something the user did backs, a wheel over the panel body, a press on its scrollbar, a touch on
+it or a key that scrolls it, within a second before (or while the press or touch lasts), or a
+quarter of a second after, as Chrome may fire a wheel's scroll before the wheel. The scrolls the
+browser makes by itself, clamping the panel body as its cards get shorter (tasks leave the list,
+a view switch swaps cards) or as it grows taller while scrolled to its end, hold nothing, and the
+panel body anchors no scroll (`overflow-anchor: none`), since the list places the row it follows
+itself. The list's own scrolls to keep a row in view don't hold it, as it notes where each left
+the panel body; nor does scrolling inside a card's own body, such as a long Verification or Agents
+card's: a wheel over a card body that can still scroll its way isn't the user scrolling the panel
+body. And
 clicking a row of a list that isn't active selects the list, activates and holds it, and
 highlights that row. A click on a row of the active list highlights it and edits its task, or adds
 one on the `+ new task` row, as a click on the TUI's active list does, so a double click edits

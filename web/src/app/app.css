@@ -379,11 +379,13 @@
 }
 
 /* The right panel's cards, one under another in its body, which scrolls while the cards, the task
-   list growing with its rows, are taller than it; the rows are laid out from its top. */
+   list growing with its rows, are taller than it; the rows are laid out from its top. The task
+   list places the row it follows itself, so the browser anchors nothing as the cards change. */
 aside.panel > .panel-body {
   flex: 1;
   min-height: 0;
   position: relative;
+  overflow-anchor: none;
 }
 
 .card {
