@@ -20,6 +20,9 @@ function writeTime(minutes: number): string {
 
 const NOW = T0 + 60 * 60_000;
 
+/** A merge hold by the stress set. */
+const HOLD = { set: "stress", reason: "stress failed", commit: "abc" };
+
 /** A landed task `id` that ran from `start` to `end` minutes, spending `tokens`. */
 function makeLanded(id: string, start: number, end: number, tokens: number): TaskState {
   return {
@@ -193,6 +196,23 @@ test("each task group is labelled #7 over its roof, review groups not", () => {
   expect(scene.labels[0]?.at[1]).toBeGreaterThan(findSize(scene, "task-7")[1] as number);
 });
 
+test("labels and held markers follow a group's kind, not its key", () => {
+  const model = trace([makeLanded("7", 0, 10, 10), makeReview("9", "7", 12, 20, 10)], {
+    ...NOTHING_HELD,
+    waitingToMerge: ["7"],
+    mergeHolds: [HOLD],
+  });
+  const renamed = {
+    ...model,
+    groups: model.groups.map((group, index) => ({ ...group, key: `group-${index}` })),
+  };
+
+  const scene = layoutTrace3d(renamed);
+
+  expect(scene.labels.map((label) => label.id)).toEqual(["7"]);
+  expect(scene.held.map((marker) => marker.id)).toEqual(["7"]);
+});
+
 test("ticks sit at the 2D axis's times and now stands at its end", () => {
   const model = trace([makeLanded("7", 0, 10, 10)]);
   const scene = layoutTrace3d(model);
@@ -205,10 +225,7 @@ test("ticks sit at the 2D axis's times and now stands at its end", () => {
 test("merges held mark the path's task groups, and nothing marks them while none are held", () => {
   const tasks = [makeLanded("7", 0, 10, 10), makeLanded("8", 10, 20, 10)];
   const waiting = { ...NOTHING_HELD, waitingToMerge: ["8"] };
-  const held = {
-    ...waiting,
-    mergeHolds: [{ set: "stress", reason: "stress failed", commit: "abc" }],
-  };
+  const held = { ...waiting, mergeHolds: [HOLD] };
 
   expect(layoutSkyline(tasks, held).held.map((marker) => marker.id)).toEqual(["8"]);
   expect(layoutSkyline(tasks, waiting).held).toEqual([]);

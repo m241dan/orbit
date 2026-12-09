@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Trace groups name their kind, `task` or `review` (`TraceGroup.kind` in `web/src/view/flow/trace.ts`, carried on head rows as `TraceRow.heads`), and Trace 3D places its `#7` labels and `merges held` markers by it in place of parsing the group key's `task-` prefix ([Flow](web/flow.md#trace-in-3d)).
+
 - The web Flow view's Trace 3D tests pin that the path's wire runs only over a marked group's head, not its verify block under it, that a verify block is shallower than its task's head, and that a span of no time still draws with some length ([Flow](web/flow.md#trace-in-3d)).
 
 - The [web app's](web/index.md) and [development](development/index.md) area indexes now mention Flow's `2D · 3D` switch, `v`, Metro's time tunnel and Trace's skyline in 3D, and the web app's lazily loaded Three.js and how 3D is tested, as their concepts do.

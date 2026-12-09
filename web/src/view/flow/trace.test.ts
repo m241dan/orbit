@@ -191,6 +191,7 @@ test("a running task's span ends at now, its verify span when timed", () => {
     "task-1",
   );
 
+  expect(group.kind).toBe("task");
   expect(group.head).toMatchObject({ label: "#1 Task 1", kind: "code", start: T0, end: NOW });
   expect(group.children).toMatchObject([{ label: "verify", kind: "checks", end: NOW }]);
 });
@@ -209,6 +210,7 @@ test("a finished verify ends at its own end, else at the task's", () => {
 test("a task reviewed by six lenses and a merge pass gets a review of #7 span covering them", () => {
   const group = findGroup(REVIEWED, "review-7");
 
+  expect(group.kind).toBe("review");
   expect(group.head).toMatchObject({
     task: "7",
     label: "review of #7",

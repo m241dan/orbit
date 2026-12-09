@@ -185,7 +185,7 @@ function layPath(rows: readonly TraceRow[], blocks: readonly Trace3dBlock[]): Po
 
 /** Whether the row `row` heads a task's own group, not its review's. */
 function isTaskHead(row: TraceRow): boolean {
-  return row.depth === 0 && row.key.startsWith("task-");
+  return row.heads === "task";
 }
 
 /** The label of each task group of `rows`, over its head's block in `blocks`. */

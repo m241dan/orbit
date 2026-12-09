@@ -97,9 +97,16 @@ export interface TraceSpan {
   readonly mark: SpanMark;
 }
 
-/** A collapsible group of the waterfall: its `key`, its `head` span and the spans under it. */
+/** Whether a group of the waterfall is a task's own or the review of one. */
+export type TraceGroupKind = "task" | "review";
+
+/**
+ * A collapsible group of the waterfall: its `key`, its `kind`, its `head` span and the spans
+ * under it.
+ */
 export interface TraceGroup {
   readonly key: string;
+  readonly kind: TraceGroupKind;
   readonly head: TraceSpan;
   readonly children: readonly TraceSpan[];
 }
@@ -366,6 +373,7 @@ function buildReviewGroup(
   const open = reviews.some((review) => readTime(review.ended_at) === null);
   return {
     key: `review-${task.id}`,
+    kind: "review",
     head: {
       ...readSpanTask(task, context),
       label: `review of #${task.id}`,
@@ -395,6 +403,7 @@ function buildVerifySpan(task: TaskState, context: SpanContext): TraceSpan[] {
 function buildTaskGroup(task: TaskState, start: number, context: SpanContext): TraceGroup {
   return {
     key: `task-${task.id}`,
+    kind: "task",
     head: {
       ...readSpanTask(task, context),
       label: wordFlowItem(task.id, extractTitle(task.task.prompt)),
@@ -649,13 +658,15 @@ export function isTraceOpen(
 
 /**
  * A row of the waterfall: its `key`, its `span`, its `depth`, 0 for a group's head and 1 under
- * it, and the key of the group a head's caret opens and closes, `group`, when it has children.
+ * it, the key of the group a head's caret opens and closes, `group`, when it has children, and
+ * the kind of the group a head heads, `heads`, none under it.
  */
 export interface TraceRow {
   readonly key: string;
   readonly span: TraceSpan;
   readonly depth: 0 | 1;
   readonly group: string | null;
+  readonly heads: TraceGroupKind | null;
 }
 
 /** The rows of `groups` as drawn, those under a group whose key is `collapsed` left out. */
@@ -663,13 +674,14 @@ export function listTraceRows(
   groups: readonly TraceGroup[],
   collapsed: ReadonlySet<string>,
 ): TraceRow[] {
-  return groups.flatMap(({ key, head, children }) => [
-    { key, span: head, depth: 0 as const, group: children.length > 0 ? key : null },
+  return groups.flatMap(({ key, kind, head, children }) => [
+    { key, span: head, depth: 0 as const, group: children.length > 0 ? key : null, heads: kind },
     ...(collapsed.has(key) ? [] : children).map((span, index) => ({
       key: `${key}-${index}`,
       span,
       depth: 1 as const,
       group: null,
+      heads: null,
     })),
   ]);
 }
