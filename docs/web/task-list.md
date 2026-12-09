@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group's rows folded under a disclosure unless it runs or holds the highlight, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
@@ -98,15 +98,22 @@ line of its lens in words and its outcome, `security · filed as #14`. The outco
 `filed as #14`, `merged into #15`, `dismissed: <reason>` (`dismissed` with none), `undecided`
 (also when a finding names none), `unanswered`, `fixed` and `given up`, and an outcome orbit adds
 later as itself. The findings are no list items, so the group's rows stay its only ones. Then
-come its rows, drawn as on Work. A group's rows keep the list's order, and the groups go newest
-first, by where their newest task stands in the list. A fix indents under the task it fixes only
-when that task is in its group.
+come its rows, drawn as on Work, under a disclosure button counting them, `6 review tasks`
+(`1 review task` for one; `wordGroupDisclosure`), so a group leads with its strip and findings, as
+`alt-a-reviews.html` shows it (decision 64). Whether the rows show is `findGroupDisclosure`: open
+while the row highlighted on the active list is one of them, else as a click on the disclosure
+last left it, else open while the group runs and closed otherwise. A click on the disclosure
+toggles it, its chevron pointing down while open (`aria-expanded`). A group's rows keep the
+list's order, and the groups go newest first, by where their newest task stands in the list. A
+fix indents under the task it fixes only when that task is in its group.
 
 The groups sit inside the task list card's region, so its name and keys stay as they are: the
 keys move through every row across the groups in the order they're drawn (`listShownTasks` in
 `web/src/state/taskRows.ts` takes the tasks of the rows the tab lists, with `orderTabTasks`, and on
-Reviews those are its groups' rows flattened), `j` from a group's last row landing on the next
-group's first, and act on the highlighted row as before.
+Reviews those are its groups' rows flattened, closed groups' included), `j` from a group's last
+row landing on the next group's first, opening that group's disclosure, and act on the
+highlighted row as before. Keeping the highlighted or followed row in view finds it among the rows
+drawn by its task; a followed row in a closed group isn't scrolled to.
 
 ## The pipeline row
 

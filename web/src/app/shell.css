@@ -300,12 +300,20 @@ h2.nav-section {
   background: var(--error);
 }
 
+/* The top bar's parts sit closer than the mockup's, its actions pushed right by their margin
+   rather than a spacer and its gaps, so the session's name shows whole beside both pills at
+   1440px (decision 63). */
+.topbar {
+  gap: var(--space-2);
+}
+
 /* The top bar's actions, and the menus its Triggers and ⋯ buttons open under them. */
 .topbar-actions {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--space-2);
+  margin-left: auto;
 }
 
 /* The top bar's pills never shrink: on a narrow centre the session's name gives way first. */

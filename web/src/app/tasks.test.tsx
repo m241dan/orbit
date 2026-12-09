@@ -715,11 +715,12 @@ test("Reviews by click shows only the review row, which j and enter act on", () 
   viewing(QUEUED);
 
   fireEvent.click(findPanelTab("Reviews 1"));
-  expect(rows().map((each) => each.dataset.task)).toEqual(["9"]);
+  expect(within(taskList() as HTMLElement).queryAllByRole("listitem")).toEqual([]);
   expect(findHead()[0]).toBe("Reviews");
   press("l");
   press("Enter");
   press("j");
+  expect(rows().map((each) => each.dataset.task)).toEqual(["9"]);
   expect(highlighted()).toBe("9");
   press("Enter");
 
@@ -852,7 +853,7 @@ test("a reviewed row is drawn again when its strip changes, and not when another
   expect(listSquares("7")[0]).toBe("Fit: failed");
 });
 
-test("Reviews groups by the task reviewed, its card showing its head, strip and findings", () => {
+test("Reviews groups by the task reviewed, its card showing its head, strip and findings, its rows folded", () => {
   viewing([
     ...REVIEWED,
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
@@ -873,11 +874,17 @@ test("Reviews groups by the task reviewed, its card showing its head, strip and 
     "F2Refill edgebugs · merged into #15",
     "F3Namingsecurity · dismissed: style",
   ]);
+  const disclosure = card.querySelector(".group-disclosure") as HTMLElement;
+  expect([disclosure.textContent, disclosure.getAttribute("aria-expanded")]).toEqual([
+    "4 review tasks",
+    "false",
+  ]);
+  expect(card.querySelectorAll("li")).toHaveLength(0);
   expect(groups[0]?.querySelector(".finding")).toBeNull();
   expect(groups[0]?.querySelector(".review-strip")).toBeNull();
 });
 
-test("j moves across the rows of every Reviews group in the order drawn", () => {
+test("j moves across the rows of every Reviews group in the order drawn, opening the group it enters", () => {
   viewing([
     ...REVIEWED,
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
@@ -887,11 +894,13 @@ test("j moves across the rows of every Reviews group in the order drawn", () => 
   press("Enter");
   const first = highlighted();
 
+  expect(rows().map((each) => each.dataset.task)).toEqual(["s1"]);
+
   const seen = ["r1", "r2", "r3", "m1"].map(() => {
     press("j");
     return highlighted();
   });
 
-  expect(rows().map((each) => each.dataset.task)).toEqual(["s1", "r1", "r2", "r3", "m1"]);
+  expect(rows().map((each) => each.dataset.task)).toEqual(["r1", "r2", "r3", "m1"]);
   expect([first, ...seen]).toEqual(["s1", "r1", "r2", "r3", "m1"]);
 });

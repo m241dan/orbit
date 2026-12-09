@@ -261,7 +261,7 @@ test("the top bar's and panel header's buttons send what their keys send", () =>
   ]);
 });
 
-test("each button's title ends with its key, which it shows as a badge unless it's an icon alone", () => {
+test("each button's title ends with its key, which only the panel's Run and the menu items show as a badge", () => {
   viewing();
   const stopTurn = findMoreItem("Stop turn");
   const reset = within(screen.getByRole("menu", { name: "More actions" })).getByRole("menuitem", {
@@ -273,7 +273,7 @@ test("each button's title ends with its key, which it shows as a badge unless it
 
   expect(shown).toEqual([
     ["Run tasks (ctrl+r)", "ctrl+r"],
-    ["Stop run (ctrl+s)", "ctrl+s"],
+    ["Stop run (ctrl+s)", undefined],
     ["Stop turn (ctrl+x)", "ctrl+x"],
     ["Reset conversation (alt+n)", "alt+n"],
     ["Toggle sidebar (ctrl+b)", undefined],

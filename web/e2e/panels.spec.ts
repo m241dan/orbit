@@ -1,7 +1,7 @@
 /**
  * The sidebar following a task's verification, a set's failed run, a merge hold in the task
- * list's title, the review line under the agents, the Work, Reviews and Checks tabs, and a
- * reviewed task's lens strip on Work.
+ * list's title, the review line under the agents, the Work, Reviews and Checks tabs, Reviews'
+ * groups folding their rows, and a reviewed task's lens strip on Work.
  */
 
 import { expect, type Page, test } from "@playwright/test";
@@ -136,6 +136,8 @@ test("the Reviews tab, picked by click, draws its tasks in a card per origin, ne
     "Fit review1 of 1 running",
   ]);
   await expect(groups.nth(1).getByRole("img").first()).toHaveAccessibleName("running");
+  await expect(groups.nth(0).getByRole("listitem")).toHaveCount(0);
+  await groups.nth(0).getByRole("button", { name: "2 review tasks" }).click();
   await expect(groups.nth(0).getByRole("listitem")).toHaveText([/^1 Review 1/, /^3 Review 3/]);
 
   await groups.nth(0).getByRole("listitem").last().click();
@@ -245,6 +247,7 @@ test("the panel head's tabs switch by click to Reviews' rows, then Checks' steps
   await tabs.nth(1).click();
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
   await expect(list.getByRole("heading")).toHaveText("Reviews");
+  await list.getByRole("button", { name: "1 review task" }).click();
   await expect(list.getByRole("listitem")).toHaveText([/4 Review task 3/]);
   await expect(list.getByText("New task")).toHaveCount(0);
 
@@ -267,4 +270,98 @@ test("the panel head's tabs switch by click to Reviews' rows, then Checks' steps
   await expect(
     holds.getByRole("list", { name: "Waiting to merge" }).getByRole("listitem"),
   ).toHaveText(["5 Fix the parser", "3 Add login"]);
+});
+
+/** Lens task `id` of a review of `reviewed`, as `role`, at `status`. */
+function lensOf(
+  reviewed: string,
+  id: string,
+  role: string,
+  status: "running" | "completed",
+): TaskState {
+  return {
+    id,
+    status,
+    queued_as: "review",
+    reviewed: [reviewed],
+    task: { prompt: `Review ${reviewed} as ${role}`, role },
+  };
+}
+
+/** The six lenses that reviewed #7, all done, the security one having filed F1 as #14. */
+const REVIEW_OF_7: TaskState[] = ["fit", "bugs", "tests", "logic", "security", "performance"].map(
+  (lens, index) => ({
+    ...lensOf("7", `r${index + 1}`, `${lens}-reviewer`, "completed"),
+    ...(lens === "security"
+      ? {
+          findings: [
+            {
+              id: "F1",
+              title: "Clock skew",
+              lens: "security-reviewer",
+              blocking: true,
+              outcome: "filed",
+              task: "14",
+            },
+          ],
+        }
+      : {}),
+  }),
+);
+
+/** The session's tasks: #6 and #7 landed, #7's review done, #6's two lenses still running. */
+const REVIEWED_TASKS: TaskState[] = [
+  { id: "6", status: "completed", commit: "5d0c3b19aa", task: { prompt: "Add a limit" } },
+  { id: "7", status: "completed", commit: "8e41c2a9d0", task: { prompt: "Add a bucket" } },
+  { id: "14", status: "pending", fixes: "7", task: { prompt: "Guard the bucket" } },
+  ...REVIEW_OF_7,
+  lensOf("6", "q1", "fit-reviewer", "running"),
+  lensOf("6", "q2", "bugs-reviewer", "running"),
+];
+
+test("a done Reviews group shows its strip and findings over its folded rows, a running one its rows", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: REVIEWED_TASKS });
+  const list = page.getByRole("region", { name: /^Task list/ });
+
+  await page.getByRole("tablist", { name: "Panel" }).getByRole("tab").nth(1).click();
+  const done = list.getByRole("group", { name: "Review of #7" });
+  const running = list.getByRole("group", { name: "Review of #6" });
+  const disclosure = done.getByRole("button", { name: "6 review tasks" });
+  await expect(done.locator(".review-strip").getByRole("img")).toHaveCount(6);
+  await expect(done.locator(".finding")).toHaveText([
+    "F1Clock skewblockingsecurity · filed as #14",
+  ]);
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  await expect(done.getByRole("listitem")).toHaveCount(0);
+  await expect(running.getByRole("listitem")).toHaveText([/^q1 /, /^q2 /]);
+
+  await disclosure.click();
+
+  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  await expect(done.getByRole("listitem")).toHaveCount(6);
+});
+
+test("on Reviews, j from the last row of an open group moves into the next group, opening it", {
+  tag: ["@key:j"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: REVIEWED_TASKS });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  await page.getByRole("tablist", { name: "Panel" }).getByRole("tab").nth(1).click();
+  const running = list.getByRole("group", { name: "Review of #6" });
+  const done = list.getByRole("group", { name: "Review of #7" });
+  await expect(list.getByRole("group").first()).toHaveAccessibleName("Review of #6");
+  await expect(done.getByRole("listitem")).toHaveCount(0);
+
+  await running.getByRole("listitem").last().click();
+  await page.keyboard.press("j");
+
+  await expect(done.getByRole("button", { name: "6 review tasks" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(done.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
 });

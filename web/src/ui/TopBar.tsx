@@ -6,7 +6,6 @@ import { wordKeyedTitle } from "../view/keys";
 import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_SIDEBAR_LABEL } from "../view/topBar";
 import { Dropdown, type DropdownItem } from "./Dropdown";
 import { Icon } from "./Icon";
-import { Kbd } from "./Kbd";
 
 /**
  * What the top bar says of the session viewed: its `name`, what it's doing while it `running`, and
@@ -33,8 +32,8 @@ export interface TopBarActions {
 /**
  * The bar at the top of the centre: `lead`, such as the nav's menu button, the session's name and
  * its `status` pills, then the toolbar of `actions`: Stop run, `triggers`, the `⋯` menu of Stop
- * turn, Reset and, while merges are held, Release hold, and the sidebar toggle, the last two icons
- * whose keys only their titles say.
+ * turn, Reset and, while merges are held, Release hold, and the sidebar toggle, each button's key
+ * said only in its title, so the session's name has the room to show whole.
  */
 export function TopBar({
   lead,
@@ -59,7 +58,6 @@ export function TopBar({
         </span>
       )}
       {status.held === null ? null : <span className="pill warn">{status.held}</span>}
-      <span className="spacer" />
       <div className="topbar-actions" role="toolbar" aria-label={ACTIONS_LABEL}>
         <button
           type="button"
@@ -70,7 +68,6 @@ export function TopBar({
         >
           <Icon name="STOP" />
           {stopRun.label}
-          <Kbd name={stopRun.key} />
         </button>
         {triggers}
         <MoreMenu actions={actions} />

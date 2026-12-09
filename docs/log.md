@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web top bar shows the session's name whole at 1440px beside the running and merge-hold pills: Stop run drops its `ctrl+s` badge, its key said in its tooltip only, and the bar's parts sit closer, its toolbar pushed right by its margin rather than a spacer (decision 63, [Running](web/running.md), [Shell](web/shell.md#the-top-bar-and-the-panel-header)). A Reviews group folds its review task rows under a `6 review tasks` disclosure, open while the group runs or holds the highlighted row, a click toggling it, so `j`/`k` still reach every row and open the group they enter (`findGroupDisclosure`, `wordGroupDisclosure` in `web/src/view/reviews.ts`; decision 64, [Task list](web/task-list.md#review-groups)). The web redesign's record adds decisions 63 to 72, for these and the Flow view, and lays out phase 4's tasks.
+
 - The web wording contract in `tests/test_contracts.py` takes a `{…}` child as a literal only when it is one whole string or template literal ending at its own closing quote, so `<span>{" " + label}</span>` is no longer flagged and no longer swallows the elements after it; its table now pins words in nested elements, in an element given as an attribute's `{…}` value, and after a nested element's closing tag ([Web frontend](development/web-frontend.md)).
 
 - `orbit certs list` moves its workflow into `list_certificate_lines` in `orbit.agent.application.certificate_issuing`, through a new `listed()` on the `CertificateFiles` port that the fake passes the contract tests for, and `orbit certs init` builds its suggested `[server]` table from `TlsSettings` with `suggest_mtls_settings` and `suggest_ca_setting`. Every message, exit status and printed line is unchanged ([Certificates](serving/certificates.md#where-the-code-is)).

@@ -4,10 +4,13 @@ import { NEW_TASK_ROW } from "../state/taskList";
 import { wordKeyedTitle } from "../view/keys";
 import { isSameStrip } from "../view/lensStrip";
 import {
+  findGroupDisclosure,
   findGroupStatus,
+  type GroupDisclosure,
   type GroupFinding,
   listGroupFindings,
   type ReviewGroup,
+  wordGroupDisclosure,
   wordReviewGroup,
 } from "../view/reviews";
 import {
@@ -193,7 +196,8 @@ function TaskRowViews({
 /**
  * The card of the Reviews tab's `group`: its status icon, its title, `Review of #7` or its origin
  * in words, the short commit it reviewed, if any, its state muted beside it, its lens strip and
- * findings, if it reviewed tasks, then its rows, as `shown` says.
+ * findings, if it reviewed tasks, then its rows, as `shown` says, under a `6 review tasks`
+ * disclosure, open while the group runs or holds the row marked, a click on it toggling it.
  */
 function ReviewGroupCard({
   group,
@@ -203,6 +207,8 @@ function ReviewGroupCard({
   readonly shown: RowsShown;
 }) {
   const { title, commit, state } = wordReviewGroup(group);
+  const [chosen, setChosen] = useState<GroupDisclosure | undefined>(undefined);
+  const disclosure = findGroupDisclosure(group, shown.marked, chosen);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset groups form fields, and a labelled section would be a landmark beside the page's own.
     <div className="card review-group" role="group" aria-label={title}>
@@ -214,9 +220,21 @@ function ReviewGroupCard({
       </div>
       {group.strip === null ? null : <LensStrip strip={group.strip} />}
       <GroupFindings findings={listGroupFindings(group)} />
-      <ol className="task-rows">
-        <TaskRowViews rows={group.rows} shown={shown} />
-      </ol>
+      <button
+        type="button"
+        tabIndex={-1}
+        className="group-disclosure"
+        aria-expanded={disclosure === "open"}
+        onClick={() => setChosen(disclosure === "open" ? "closed" : "open")}
+      >
+        <Icon name="CHEVRON_DOWN" />
+        {wordGroupDisclosure(group)}
+      </button>
+      {disclosure === "open" ? (
+        <ol className="task-rows">
+          <TaskRowViews rows={group.rows} shown={shown} />
+        </ol>
+      ) : null}
     </div>
   );
 }
@@ -296,8 +314,9 @@ interface KeptInView {
 /**
  * Keep the row of the task `kept.target` of `list` in view in the panel body it's in, as
  * `kept.on` says, with the row above it where there's room, scrolling the panel body only when
- * the row is out of its view; nothing for no target. The rows are the items of `list`'s task rows,
- * one list of them or one per group, and their tops are their own list's, which the panel body
+ * the row is out of its view; nothing for no target, or one not drawn, as in a closed review
+ * group. The rows are the items of `list`'s task rows drawn, one list of them or one per open
+ * group, found by their task, and their tops are their own list's, which the panel body
  * places, plus their own within it. Each scroll it makes leaves in `followed` the
  * panel body's `scrollTop` it scrolled to, for the scroll event it fires, so that event holds
  * nothing.
@@ -309,20 +328,16 @@ function useKeptInView(
   kept: KeptInView,
 ): void {
   const { target, on } = kept;
-  const latest = useRef(rows);
-  latest.current = rows;
   const moved = on === "rows" ? rows : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows changing scroll only a list that follows.
   useLayoutEffect(() => {
     const element = list.current as HTMLElement;
-    const current = latest.current;
-    const index =
-      target === NEW_TASK_ROW ? current.length : current.findIndex((row) => row.id === target);
+    const items = [...element.querySelectorAll<HTMLElement>(".task-rows > li")];
+    const index = items.findIndex((item) => item.dataset.task === target);
     if (index === -1) {
       return;
     }
     const view = element.closest(".panel-body") as HTMLElement;
-    const items = [...element.querySelectorAll<HTMLElement>(".task-rows > li")];
     const lines = items.map(
       (item) =>
         [

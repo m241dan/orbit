@@ -5,11 +5,14 @@
 
 import type { FindingState, TaskState } from "../protocol";
 import {
+  findGroupDisclosure,
   findGroupStatus,
+  type GroupDisclosure,
   listGroupFindings,
   listReviewGroups,
   type ReviewGroup,
   type ReviewGroupState,
+  wordGroupDisclosure,
   wordReviewGroup,
 } from "./reviews";
 import type { ListedRow, TaskStatus } from "./tasks";
@@ -420,4 +423,31 @@ test("listGroupFindings gives none for a group whose tasks name no findings", ()
   const [group] = groupTasks(review("1", "super-review"));
 
   expect(listGroupFindings(group as ReviewGroup)).toEqual([]);
+});
+
+test.each<[string, TaskStatus, string | null, GroupDisclosure | undefined, GroupDisclosure]>([
+  ["a done group with nothing chosen", "completed", null, undefined, "closed"],
+  ["a running group with nothing chosen", "running", null, undefined, "open"],
+  ["a done group the user opened", "completed", null, "open", "open"],
+  ["a running group the user closed", "running", null, "closed", "closed"],
+  ["a done group holding the highlighted row", "completed", "2", undefined, "open"],
+  ["a closed group the highlight enters", "running", "2", "closed", "open"],
+  ["a done group the highlight is outside of", "completed", "9", undefined, "closed"],
+])("findGroupDisclosure: %s is %s", (_name, status, highlighted, chosen, expected) => {
+  const [group] = groupTasks(
+    review("1", "fit-review", "completed"),
+    review("2", "fit-review", status),
+  ) as [ReviewGroup];
+
+  expect(findGroupDisclosure(group, highlighted, chosen)).toBe(expected);
+});
+
+test.each<[number, string]>([
+  [1, "1 review task"],
+  [6, "6 review tasks"],
+])("wordGroupDisclosure words a group of %i rows as %s", (count, expected) => {
+  const tasks = Array.from({ length: count }, (_, index) => review(`${index + 1}`, "fit-review"));
+  const [group] = groupTasks(...tasks) as [ReviewGroup];
+
+  expect(wordGroupDisclosure(group)).toBe(expected);
 });

@@ -116,7 +116,8 @@ and the sidebar toggle, `Toggle sidebar`, which hides the sidebar or shows it ag
 does (see
 [Running, stopping and resetting](running.md)). The pills never shrink: on a narrow centre the
 session's name gives way first, cut with an ellipsis, so `Merges held: stress failed` shows in
-full at 1440px (decision 56).
+full at 1440px (decision 56). The toolbar's buttons carry no key badges, their keys said in their
+tooltips, so a name such as `auth rework` shows whole there beside both pills (decision 63).
 
 The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`), fitting the
 sidebar's 360px: the Work, Reviews and Checks tabs on one line, Work and Reviews with their counts

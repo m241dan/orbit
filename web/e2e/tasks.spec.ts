@@ -236,7 +236,10 @@ function reviewTasks(running: number): TaskState[] {
   }));
 }
 
-/** The Reviews tab chosen at a short window, its `tasks` pushed, the panel body overflowing. */
+/**
+ * The Reviews tab chosen at a short window, its `tasks` pushed, every group's rows shown by a click
+ * on its disclosure, the panel body overflowing.
+ */
 async function viewReviews(page: Page, tasks: TaskState[]) {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
@@ -246,9 +249,13 @@ async function viewReviews(page: Page, tasks: TaskState[]) {
   const groups = list.getByRole("group");
   await expect(groups).toHaveCount(3);
   await expect(groups.last()).toHaveAccessibleName("Fit review");
+  for (const disclosure of await list.locator(".group-disclosure").all()) {
+    await disclosure.click();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  }
   const body = page.locator("aside.panel > .panel-body");
   expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
-  return { list, groups, body };
+  return { plane, list, groups, body };
 }
 
 /** Expect the row `row` to lie within the visible rect of the panel body `body`. */
@@ -263,7 +270,10 @@ test("j down the Reviews tab into its last group scrolls the panel body to the h
   tag: ["@key:j"],
 }, async ({ page }) => {
   const { groups, body } = await viewReviews(page, reviewTasks(0));
-  expect(await body.evaluate((element) => element.scrollTop)).toBe(0);
+  await body.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0);
 
   await groups.first().getByRole("listitem").first().click();
   for (let step = 0; step < 15; step += 1) {
@@ -277,7 +287,8 @@ test("j down the Reviews tab into its last group scrolls the panel body to the h
 });
 
 test("the Reviews tab follows a running task in its last group into view", async ({ page }) => {
-  const { list, groups, body } = await viewReviews(page, reviewTasks(5));
+  const { plane, list, groups, body } = await viewReviews(page, reviewTasks(0));
+  plane.push({ type: "tasks_changed", tasks: reviewTasks(5) });
   await expect(list).toHaveAccessibleName("Task list");
   const row = groups.last().locator('[data-task="5"]');
   await expect(row.locator(".status")).toHaveAccessibleName("running");

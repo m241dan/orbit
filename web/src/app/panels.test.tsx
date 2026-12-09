@@ -431,14 +431,20 @@ const REVIEWS = [
   },
 ];
 
-/** Each group of the task list, as its head reads, then its rows' ids. */
+/** Each group of the task list, as its head reads, its disclosure, then its rows' ids, if shown. */
 function listGroups(): string[][] {
   return within(panel("Task list"))
     .getAllByRole("group")
     .map((group) => [
       ...findGroupHead(group),
+      findDisclosure(group).textContent ?? "",
       ...[...group.querySelectorAll("li")].map((row) => row.getAttribute("data-task") ?? ""),
     ]);
+}
+
+/** The disclosure of `group`'s rows. */
+function findDisclosure(group: HTMLElement): HTMLElement {
+  return group.querySelector(".group-disclosure") as HTMLElement;
 }
 
 /** The head of `group`: its icon's name, then each of its words. */
@@ -455,9 +461,26 @@ test("Reviews groups its rows by origin, the group with the newest task first", 
   pickView("Reviews");
 
   expect(listGroups()).toEqual([
-    ["pending", "Merge pass", "waiting", "1", "3"],
-    ["running", "Fit review", "1 of 1 running", "2"],
+    ["pending", "Merge pass", "waiting", "2 review tasks"],
+    ["running", "Fit review", "1 of 1 running", "1 review task", "2"],
   ]);
+});
+
+test("on Reviews, a click on a group's disclosure shows its rows, and another hides them", () => {
+  viewing({ tasks: REVIEWS });
+  pickView("Reviews");
+  const [waiting, running] = within(panel("Task list")).getAllByRole("group") as [
+    HTMLElement,
+    HTMLElement,
+  ];
+  expect(findDisclosure(waiting).getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.click(findDisclosure(waiting));
+  expect(findDisclosure(waiting).getAttribute("aria-expanded")).toBe("true");
+  expect(listGroups()[0]).toEqual(["pending", "Merge pass", "waiting", "2 review tasks", "1", "3"]);
+  fireEvent.click(findDisclosure(running));
+
+  expect(listGroups()[1]).toEqual(["running", "Fit review", "1 of 1 running", "1 review task"]);
 });
 
 test("on Reviews, j from the last row of the first group highlights the first of the second", () => {

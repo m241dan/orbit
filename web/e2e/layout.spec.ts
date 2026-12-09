@@ -302,3 +302,33 @@ test("at 1440×900 a long session name and the most spend are cut, the pill, tab
     expect(box.x + box.width).toBeLessThanOrEqual(headBox.x + headBox.width + 0.5);
   }
 });
+
+test("at 1440×900 the session name shows whole beside the running and merge-hold pills", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const triggers = [
+    { name: "super-review", label: "Super review", manual: true, roles: [], tab: null },
+  ];
+  const plane = await viewServed(page, { ...servedWith(), triggers });
+  plane.push({ type: "agent_started", agent_id: "agent-1", role: "coder", task_id: "7" });
+  plane.push({ type: "agent_started", agent_id: "agent-2", role: "reviewer", task_id: "8" });
+  plane.push({
+    type: "session_state_changed",
+    session: "s1",
+    active: true,
+    state: "running",
+    viewers: 1,
+    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
+  });
+  const bar = page.locator("header.topbar");
+  const heading = bar.locator("h1");
+
+  await expect(bar.locator(".pill.running")).toHaveText(/2 agents/);
+  await expect(bar.getByRole("button", { name: /^Triggers/ })).toBeVisible();
+  await expect(bar.locator(".pill.warn")).toHaveText("Merges held: stress failed");
+  await expect(heading).toHaveText("auth rework");
+  const widths = await heading.evaluate((element) => [element.scrollWidth, element.clientWidth]);
+  expect(widths[0]).toBe(widths[1]);
+  await expect(bar.getByRole("button", { name: /^Stop run/ }).locator("kbd")).toHaveCount(0);
+});

@@ -481,6 +481,30 @@ aside.panel > .panel-body > .card {
   font-size: 11px;
 }
 
+/* A group's review task rows fold under a disclosure, so the strip and findings lead, as the
+   reviews mockup shows them; its chevron points down while open. */
+.review-group > .group-disclosure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) var(--space-2) var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.review-group > .group-disclosure[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.review-group > .group-disclosure[aria-expanded="true"] {
+  margin-bottom: 0;
+}
+
 /* Why a task ended, cut to the list's width with an ellipsis; f shows it whole. */
 .task-row .t-reason {
   white-space: nowrap;

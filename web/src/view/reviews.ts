@@ -150,6 +150,30 @@ export function listReviewGroups(
   return splitByKey(rows).map(([key, members]) => buildGroup(key, members, tasksById));
 }
 
+/** Whether a group's review task rows show under its disclosure, `open`, or not, `closed`. */
+export type GroupDisclosure = "open" | "closed";
+
+/**
+ * Whether `group`'s rows show: open while the row `highlighted` is one of them, so `j`/`k` open the
+ * group they enter; else as the user `chosen`, by its disclosure, if they did; else open while it
+ * runs.
+ */
+export function findGroupDisclosure(
+  group: ReviewGroup,
+  highlighted: string | null,
+  chosen: GroupDisclosure | undefined,
+): GroupDisclosure {
+  if (group.rows.some((row) => row.id === highlighted)) {
+    return "open";
+  }
+  return chosen ?? (group.state === "running" ? "open" : "closed");
+}
+
+/** The words of `group`'s disclosure: `6 review tasks`, `1 review task`. */
+export function wordGroupDisclosure(group: ReviewGroup): string {
+  return `${group.count} review ${group.count === 1 ? "task" : "tasks"}`;
+}
+
 /**
  * The head of `group`: its `title`, `Review of #7` or its origin in words, `Fit review`, the
  * short `commit` of the task it reviewed, if any, else empty, and its `state` muted beside it.
