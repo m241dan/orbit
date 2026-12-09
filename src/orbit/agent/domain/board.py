@@ -18,6 +18,7 @@ from orbit.protocol import (
     REVIEW_ORIGIN,
     UNKNOWN,
     UNSETTLED_STATUSES,
+    FindingState,
     MergeResult,
     QueuedAs,
     TaskOrigin,
@@ -250,6 +251,10 @@ class TaskBoard:
     def set_reviewed(self, task_id: str, reviewed: tuple[str, ...]) -> None:
         """Note that task ``task_id``, a review, reviews the tasks ``reviewed``, by id."""
         self._update(task_id, {"reviewed": reviewed})
+
+    def set_findings(self, task_id: str, findings: tuple[FindingState, ...]) -> None:
+        """Note ``findings`` as those task ``task_id``, a review, reported, as they stand."""
+        self._update(task_id, {"findings": findings})
 
     def add_usage(self, task_id: str, usage: Usage) -> None:
         """Count ``usage``, what a turn run for task ``task_id`` cost, towards its total."""

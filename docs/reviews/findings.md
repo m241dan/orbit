@@ -17,7 +17,8 @@ tasks, as the shipped lens reviewers do (see [Lens reviews](lens-reviews.md)).
 a task orbit booked into a review (`Only reviews orbit queued itself can report findings.`; see
 [Reviews orbit queued](booked-reviews.md)), and records the finding against that review under an id
 numbered within it, `F1`, `F2` and so on, with the reporting task's role, its title (kept to one
-line), body and severity; the reply names it (`Recorded as F3.`).
+line), body and severity, and the review task it was reported in; the reply names it (`Recorded as
+F3.`).
 
 Only a role with `blocking_findings = true` may report a blocking finding (`Only a role with
 blocking_findings = true may report a blocking finding; report it as normal.`), and one lens may
@@ -56,3 +57,13 @@ blocking finding's batch of its own (see [Blocking findings](blocking-findings.m
 reviewed, closed or dropped, then forgets them, so the saved session doesn't grow. The outcomes are
 counted on spans (see [Task spans](../telemetry/task-spans.md) and
 [Review spans](../telemetry/review-spans.md)).
+
+## On the review task that reported them
+
+Findings reach frontends on the review task that reported them, as its `TaskState`'s `findings`
+(see [Tasks](../protocol/tasks.md)): each with its id, title, lens, whether it blocks, its outcome,
+the task filed for it and a dismissal's reason, but not its body. Whenever a finding is reported or
+its outcome changes, orbit sets that task's findings through the board, so its `TaskChanged` goes
+out, the next `Snapshot` carries them, and they're saved with the task. They stay there once the
+review forgets its findings, so frontends keep the history. A finding saved before orbit kept the
+task it was reported in (session format 41) shows on no task.

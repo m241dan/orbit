@@ -5,6 +5,7 @@ the review's batch, the reviews of two landings fanning in apart as they run sid
 session as it runs, and in one read back from a save."""
 
 import asyncio
+import itertools
 import re
 from collections.abc import Mapping
 from dataclasses import replace
@@ -45,10 +46,12 @@ from orbit.protocol import (
     AddTask,
     CancelTurn,
     Event,
+    FindingState,
     RemoveTask,
     ReviewStatus,
     RunTasks,
     Snapshot,
+    TaskChanged,
     TasksChanged,
     TaskSpec,
     TaskState,
@@ -76,6 +79,7 @@ from tests.agent_fakes import (
     send,
     session_for,
     settle,
+    snapshot_of,
     start,
     with_orbit_tools,
 )
@@ -1375,3 +1379,139 @@ async def test_a_review_saved_after_its_batch_stopped_filling_is_left_as_saved_o
     assert len(last_of(Snapshot, events).tasks) == 3
     assert reviews_of(store).groups["batch-1"] == lane.groups["batch-1"]
     assert launcher.launches == []
+
+
+# Findings on the review tasks that reported them
+
+
+def list_finding_states(
+    tasks: tuple[TaskState, ...],
+) -> dict[str, list[tuple[str, str, str | None]]]:
+    """Each of ``tasks``' findings, by the task's id, as its id, outcome and task filed for it;
+    tasks with no findings are left out."""
+    return {t.id: [(f.id, f.outcome, f.task) for f in t.findings] for t in tasks if t.findings}
+
+
+def list_findings_shown(events: list[Event], task_id: str) -> list[tuple[FindingState, ...]]:
+    """The findings ``TaskChanged`` events for task ``task_id`` showed in ``events``, in order,
+    each once as it changed, once there were any."""
+    shown = (
+        event.task.findings
+        for event in events
+        if isinstance(event, TaskChanged) and event.task.id == task_id
+    )
+    return [findings for findings, _ in itertools.groupby(shown) if findings]
+
+
+async def test_a_lens_reporting_a_finding_shows_it_undecided_on_its_task() -> None:
+    session = lensing(claims_done, reports(("Bucket refills backwards", "blocking")), reports())
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    reported = FindingState(id="F1", title="Bucket refills backwards", lens=BUGS, blocking=True)
+    assert (reported,) in list_findings_shown(events, "2")
+    assert board(events)[1].findings == (reported,)
+    assert board(events)[2].findings == ()
+
+
+async def test_a_merge_pass_filing_and_dismissing_shows_each_outcome_on_its_reporting_task() -> (
+    None
+):
+    merge = merges(("Fix the crash", ("F1", "F3")), ("dismiss", ("F2",)))
+    session = merging(claims_done, reports(), reports(), merge=merge)
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    bugs = [
+        [(f.id, f.outcome, f.task) for f in found] for found in list_findings_shown(events, "2")
+    ]
+    tests = [
+        [(f.outcome, f.task, f.reason) for f in found] for found in list_findings_shown(events, "3")
+    ]
+    assert bugs == [[("F1", "undecided", None)], [("F1", "filed", "5")], [("F1", "fixed", "5")]]
+    assert tests == [
+        [("undecided", None, None)],
+        [("undecided", None, None), ("undecided", None, None)],
+        [("undecided", None, None), ("merged", "5", None)],
+        [("dismissed", None, "Not worth a task."), ("merged", "5", None)],
+        [("dismissed", None, "Not worth a task."), ("fixed", "5", None)],
+    ]
+    assert [(f.lens, f.blocking) for f in board(events)[1].findings] == [(BUGS, True)]
+
+
+async def test_a_filed_task_landing_or_giving_up_shows_fixed_or_given_up_after_its_group_goes() -> (
+    None
+):
+    store = FakeStore()
+    merge = merges(("Fix the crash", ("F1", "F3")), ("Add a test", ("F2",)))
+    session = merging(claims_done, gives_up, reports(), reports(), merge=merge, store=store)
+    await start(session)
+    await asyncio.wait_for(settle(session), 10)
+    snapshot = await snapshot_of(session)
+    await session.close()
+
+    assert reviews_of(store).groups == {}
+    assert list_finding_states(snapshot.tasks) == {
+        "2": [("F1", "fixed", "5")],
+        "3": [("F2", "given_up", "6"), ("F3", "fixed", "5")],
+    }
+    assert list_finding_states(store.last.tasks) == list_finding_states(snapshot.tasks)
+
+
+async def test_a_merge_pass_giving_up_shows_the_findings_it_left_unanswered() -> None:
+    async def files_then_gives_up(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("suggest_task", title="Fix the crash", prompt="", findings=["F1"])
+        await call("give_up", reason="Too much to merge.")
+        return "completed"
+
+    session = merging(gives_up, reports(), reports(), merge=files_then_gives_up)
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    assert list_finding_states(board(events)) == {
+        "2": [("F1", "given_up", "5")],
+        "3": [("F2", "unanswered", None), ("F3", "unanswered", None)],
+    }
+
+
+def merge_interrupted() -> tuple[tuple[TaskState, ...], LaneSnapshot]:
+    """A board and review lane saved as the merge pass of the review of task 1's commit, task 4,
+    ran, its bugs lens, task 2, having found :data:`FOUND`, undecided, and shown it."""
+    tasks, lane = lenses_ended("merging")
+    found = replace(FOUND, reported_in="2")
+    shown_found = (FindingState(id="F1", title=FOUND.title, lens=BUGS, blocking=True),)
+    merge = TaskState(
+        id="4",
+        task=TaskSpec(prompt="Merge.", role=REVIEWER),
+        status="running",
+        origin="merge",
+        queued_as="review",
+    )
+    lens = tasks[1].model_copy(update={"findings": shown_found})
+    group = replace(lane.groups["batch-1"], findings=(found,), merges=("4",))
+    saved_lane = lane.model_copy(
+        update={
+            "jobs": {**lane.jobs, "4": JOB},
+            "batches": {**lane.batches, "4": "batch-1"},
+            "groups": {"batch-1": group},
+        }
+    )
+    return (tasks[0], lens, tasks[2], merge), saved_lane
+
+
+async def test_a_merge_pass_interrupted_shows_its_findings_unanswered_in_the_snapshot_on_load() -> (
+    None
+):
+    tasks, lane = merge_interrupted()
+    store = store_with(saved("auth", *tasks, reviews=lane))
+    session, _ = reopening(store, triggers=lens_triggers(merge=MERGE))
+    events = await opened(session, ActivateSession(session="auth"))
+    await session.close()
+
+    snapshot = last_of(Snapshot, events)
+    assert list_finding_states(snapshot.tasks) == {"2": [("F1", "unanswered", None)]}
+    assert not any(isinstance(event, TaskChanged) for event in events)

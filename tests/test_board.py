@@ -22,6 +22,7 @@ from orbit.protocol import (
     SUPER_REVIEW,
     UNKNOWN,
     UNSETTLED_STATUSES,
+    FindingState,
     Settings,
     TaskSpec,
     TaskState,
@@ -215,6 +216,17 @@ def test_setting_what_a_task_reviewed_records_the_ids_in_their_order() -> None:
     board.take_changes()
     board.set_reviewed(review, ("6", "7"))
     assert board.get(review).reviewed == ("6", "7")
+    assert review in board.take_changes().written
+
+
+def test_setting_a_reviews_findings_replaces_those_it_had() -> None:
+    board = TaskBoard()
+    review = board.add_triggered(TaskSpec(prompt="Look", role="bugs-reviewer"), "bugs", "review")
+    board.set_findings(review, (FindingState(id="F1", title="Crash", lens="bugs-reviewer"),))
+    board.take_changes()
+    fixed = FindingState(id="F1", title="Crash", lens="bugs-reviewer", outcome="fixed", task="5")
+    board.set_findings(review, (fixed,))
+    assert board.get(review).findings == (fixed,)
     assert review in board.take_changes().written
 
 

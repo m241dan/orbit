@@ -35,7 +35,8 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   whose report a job reviews, if it reviews one (version 27; an older record's review none), and,
   for each review with more than one task or a finding role's, while its batch is open, which of
   its tasks are lenses, which are merge passes and which have ended, the findings they reported
-  with their outcomes and whether `reviews_finished` was raised for it, so it fans in once after a
+  with their outcomes and the task each was reported in (version 41; an older record's were
+  reported in none), and whether `reviews_finished` was raised for it, so it fans in once after a
   restart, with the severity each task a merge pass filed was filed at;
 - the verified work waiting in the coder's worktree while merges are held, in the order it lands:
   each task as it ended and how many commits it made, with their subjects, which find its commits

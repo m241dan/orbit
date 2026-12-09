@@ -26,6 +26,7 @@ from orbit.protocol import (
     REVIEW_ROLES,
     SUPER_REVIEW,
     UNSETTLED_STATUSES,
+    FindingState,
     TaskOrigin,
     TaskState,
     TaskStatus,
@@ -202,8 +203,9 @@ BLOCKING_REFUSED = (
 class Finding:
     """A finding a lens reported in a review: ``id``, ``F1``, ``F2``, … within the review, the
     ``role`` of the task that reported it, its ``title``, ``body`` and ``severity``, its
-    ``outcome``, the ``task`` it was filed in, if any, and the ``reason`` given for its
-    outcome, if any."""
+    ``outcome``, the ``task`` it was filed in, if any, the ``reason`` given for its outcome, if
+    any, and the review task it was ``reported_in``, none for one reported before orbit kept
+    it."""
 
     id: str
     role: str
@@ -213,6 +215,7 @@ class Finding:
     outcome: FindingOutcome = "undecided"
     task: str | None = None
     reason: str | None = None
+    reported_in: str | None = None
 
 
 @dataclass(frozen=True)
@@ -292,18 +295,43 @@ def finding_refusal(
 
 
 def with_finding(
-    group: ReviewGroup, reporter: str, report: FindingReport
+    group: ReviewGroup, reporter: str, report: FindingReport, task_id: str
 ) -> tuple[ReviewGroup, Finding]:
-    """``group`` with ``report``, from a task of the role ``reporter``, among its findings, and
-    the finding it became, numbered after the others."""
+    """``group`` with ``report``, from task ``task_id`` of the role ``reporter``, among its
+    findings, and the finding it became, numbered after the others."""
     finding = Finding(
         id=f"F{len(group.findings) + 1}",
         role=reporter,
         title=report.title,
         body=report.body,
         severity=report.severity,
+        reported_in=task_id,
     )
     return replace(group, findings=(*group.findings, finding)), finding
+
+
+def list_findings_by_task(group: ReviewGroup) -> dict[str, tuple[FindingState, ...]]:
+    """The findings of ``group`` as frontends see them, by the review task that reported them,
+    in id order; those reported in no known task are left out."""
+    tasks = dict.fromkeys(f.reported_in for f in group.findings if f.reported_in is not None)
+    return {
+        task_id: tuple(show_finding(f) for f in group.findings if f.reported_in == task_id)
+        for task_id in tasks
+    }
+
+
+def show_finding(finding: Finding) -> FindingState:
+    """``finding`` as frontends see it: its lens, whether it blocks, and what became of it,
+    without its body."""
+    return FindingState(
+        id=finding.id,
+        title=finding.title,
+        lens=finding.role,
+        blocking=finding.severity == "blocking",
+        outcome=finding.outcome,
+        task=finding.task,
+        reason=finding.reason,
+    )
 
 
 def blocking_roles(group: ReviewGroup) -> frozenset[str]:

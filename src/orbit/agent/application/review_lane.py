@@ -117,6 +117,7 @@ from orbit.agent.domain.reviews import (
     finished_values,
     kept_bookings,
     kept_groups,
+    list_findings_by_task,
     pause_notice,
     pending_titles,
     quote_diff,
@@ -159,6 +160,7 @@ from orbit.protocol import (
     SUPER_REVIEW,
     ErrorOccurred,
     Event,
+    FindingState,
     Notice,
     ReviewStatus,
     TaskOrigin,
@@ -384,6 +386,7 @@ class ReviewLane:
         restored = replace(group, stage="reviewing") if again else group
         self._groups[batch] = restored
         if not (fan_in_due(restored) or review_over(restored, self._members(batch))):
+            await self._show_findings((restored,), "quiet")
             return
         await self._settle(batch, restored, "quiet")
         await self._hooks.changed()
@@ -426,7 +429,7 @@ class ReviewLane:
         reports it, or a :class:`~orbit.tracing.NoSpan` for work that landed after waiting, as
         the span current then is another task's or none. The task isn't looked up: it may have
         been removed since it finished, and its work is reviewed all the same."""
-        self._end_filed(state, "fixed", span)
+        await self._end_filed(state, "fixed", span)
         job = self.planner.landed(state, commit)
         # Counted before the commit's own review is queued, which would hold a due super review;
         # one due is taken at once, so the count saved as that review is queued has its commit.
@@ -553,15 +556,16 @@ class ReviewLane:
         up; those of a task that ended otherwise stay filed. The task isn't looked up: it may
         have been removed since it finished."""
         if stop is None and state.status == "gave_up":
-            self._end_filed(state, "given_up", current_span())
+            await self._end_filed(state, "given_up", current_span())
         job = self.planner.ended(state)
         await self._queue(job)
         if stop is None:
             await self._ended(state.id)
 
-    def _end_filed(self, state: TaskState, ending: TaskEnding, span: Span) -> None:
+    async def _end_filed(self, state: TaskState, ending: TaskEnding, span: Span) -> None:
         """Mark the findings filed in the task that ended as ``state``, or in a task it fixes,
-        as ``ending`` says, counting them on ``span``, the task's."""
+        as ``ending`` says, counting them on ``span``, the task's, and show them on the review
+        tasks that reported them."""
         fixed = self._board.list_fixed(state)
         count = sum(len(find_filed_in(group, fixed)) for group in self._groups.values())
         if not count:
@@ -570,6 +574,34 @@ class ReviewLane:
             batch: mark_task_ended(group, fixed, ending) for batch, group in self._groups.items()
         }
         span.set_attributes({_ENDED_FINDINGS[ending]: count})
+        await self._show_findings(self._groups.values())
+
+    async def _show_findings(
+        self, groups: Iterable[ReviewGroup], publishing: Publishing = "published"
+    ) -> None:
+        """Set on each review task on the board that reported one of ``groups``' findings
+        those it reported, as they stand, where they changed, showing each task changed as
+        ``publishing`` says. Findings reported in no known task change none."""
+        shown = (
+            (task_id, findings)
+            for group in groups
+            for task_id, findings in list_findings_by_task(group).items()
+        )
+        for task_id, findings in shown:
+            await self._set_findings(task_id, findings, publishing)
+
+    async def _set_findings(
+        self, task_id: str, findings: tuple[FindingState, ...], publishing: Publishing
+    ) -> None:
+        """Set ``findings`` on review task ``task_id``, unless it has them already or was taken
+        off the board, publishing it as ``publishing`` says."""
+        state = self._board.find(task_id)
+        if state is None or state.findings == findings:
+            return
+        if publishing == "quiet":
+            self._board.set_findings(task_id, findings)
+            return
+        await self._tasks.change_task(task_id, lambda board: board.set_findings(task_id, findings))
 
     def _prune(self) -> None:
         """Forget the groups of the batches that closed, reviewed or not, unless they filed a
@@ -697,7 +729,10 @@ class ReviewLane:
             self._file(batch, suggestion.findings, new_id, severity)
             return new_id, placed
 
-        return await self._tasks.change(add)
+        added = await self._tasks.change(add)
+        group = self._groups.get(batch)
+        await self._show_findings(() if group is None else (group,))
+        return added
 
     def _placing(
         self, board: TaskBoard, origin: TaskOrigin
@@ -762,6 +797,7 @@ class ReviewLane:
         if refusal is not None:
             return Reply(refusal, is_error=True)
         self._groups[batch] = mark_dismissed(group, dismissed)
+        await self._show_findings((self._groups[batch],))
         await self._hooks.changed()
         return Reply(f"Dismissed {dismissed.finding}.")
 
@@ -793,7 +829,8 @@ class ReviewLane:
         refusal = finding_refusal(group, reporter, role, report, limit)
         if refusal is not None:
             return Reply(refusal, is_error=True)
-        self._groups[batch], finding = with_finding(group, reporter, report)
+        self._groups[batch], finding = with_finding(group, reporter, report, task_id)
+        await self._show_findings((self._groups[batch],))
         tally = self._tallies.get(task_id)
         if tally is not None:
             tally.found()
@@ -1233,13 +1270,16 @@ class ReviewLane:
     async def _settle(self, batch: str, group: ReviewGroup, publishing: Publishing) -> None:
         """Keep ``group`` as the review behind ``batch``, one of its tasks having just ended,
         raise ``reviews_finished`` for it once its lenses have all ended, and end it once it's
-        over, showing what that queues as ``publishing`` says."""
+        over, showing what that queues as ``publishing`` says. Its findings are shown on the
+        review tasks that reported them last, as they stand then: as ``group`` left them if the
+        group was forgotten as its review closed."""
         self._groups[batch] = group
         if fan_in_due(group) and batch not in self._fanning:
             await self._fan_in(batch, group, publishing)
         settled = self._groups[batch]
         if batch not in self._fanning and review_over(settled, self._members(batch)):
             await self._close_review(batch, publishing)
+        await self._show_findings((self._groups.get(batch, group),), publishing)
 
     async def _fan_in(self, batch: str, group: ReviewGroup, publishing: Publishing) -> None:
         """Raise ``reviews_finished`` once for ``group``, the review behind ``batch``, each task

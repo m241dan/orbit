@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- Findings now reach frontends on the review task that reported them (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 20, 57 and 58): a finding remembers the task it was reported in, and whenever one is reported or its outcome changes (filed, merged, dismissed, unanswered, fixed or given up) orbit sets that task's `findings` through the board, so its `TaskChanged` goes out and the `Snapshot` carries them, kept once the review forgets its findings ([Findings](reviews/findings.md#on-the-review-task-that-reported-them), [Tasks](protocol/tasks.md)). The session record's format is version 41, an older record's findings reported in no task ([What a session holds](sessions/what-a-session-holds.md)).
+
 - Tests pin that a merge that didn't land names no commit on its task (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 19 and 57): released work that conflicts ends with `commit` unset, and a task that landed keeps its commit when a later merge conflicts (`tests/test_merge_hold_landing.py`, `tests/test_task_runs.py`); behaviour is unchanged ([Tasks](protocol/tasks.md)).
 
 - The statuses a task ends in are written once, as `FINAL` (and `CUT_SHORT`, the ending of a fix that stopped short) in `orbit.agent.domain.task_times`, which times a task's ending by them, in place of a copy kept beside board's; behaviour is unchanged ([When a task ran](tasks/runs.md#when-a-task-ran)).

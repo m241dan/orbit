@@ -2,6 +2,7 @@
 one is refused, how findings are numbered, when ``reviews_finished`` is due and a review is over,
 and the fields and variables ``reviews_finished`` gives."""
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -20,6 +21,7 @@ from orbit.agent.domain.reviews import (
     finding_report,
     finished_fields,
     finished_values,
+    list_findings_by_task,
     quotes_messages,
     review_over,
     set_review,
@@ -28,6 +30,7 @@ from orbit.agent.domain.reviews import (
     with_lens,
 )
 from orbit.agent.domain.roles import Role
+from orbit.protocol import FindingState
 
 COMMIT = ReviewJob(commits=("1a2b3c4d",), round=0, batch=None, reviewed=("1",))
 BATCH = ReviewJob(commits=("c1", "c2", "9f8e7d6c"), round=1, batch="batch-2")
@@ -39,12 +42,13 @@ BLOCKER = LENS.model_copy(update={"blocking_findings": True})
 
 NORMAL = FindingReport("Off by one", "parse() stops early.", "normal")
 BLOCKING = FindingReport("Crash on empty input", "parse('') raises.", "blocking")
+BUCKET = FindingReport("Bucket refills backwards", "refill() subtracts.", "blocking")
 
 
 def reported(group: ReviewGroup, reporter: str, *reports: FindingReport) -> ReviewGroup:
-    """``group`` with each of ``reports`` from a task of ``reporter`` among its findings."""
+    """``group`` with each of ``reports`` from task 2, of ``reporter``, among its findings."""
     for report in reports:
-        group, _ = with_finding(group, reporter, report)
+        group, _ = with_finding(group, reporter, report, "2")
     return group
 
 
@@ -124,10 +128,15 @@ def test_another_lenses_findings_dont_count_toward_a_lenses_limit() -> None:
 
 
 def test_findings_are_numbered_within_their_review_in_the_order_reported() -> None:
-    group, first = with_finding(ReviewGroup(COMMIT), "bugs-reviewer", BLOCKING)
-    group, second = with_finding(group, "tests-reviewer", NORMAL)
+    group, first = with_finding(ReviewGroup(COMMIT), "bugs-reviewer", BLOCKING, "2")
+    group, second = with_finding(group, "tests-reviewer", NORMAL, "3")
     assert first == Finding(
-        "F1", "bugs-reviewer", "Crash on empty input", "parse('') raises.", "blocking"
+        "F1",
+        "bugs-reviewer",
+        "Crash on empty input",
+        "parse('') raises.",
+        "blocking",
+        reported_in="2",
     )
     assert (second.id, second.role, second.outcome, second.task, second.reason) == (
         "F2",
@@ -137,6 +146,39 @@ def test_findings_are_numbered_within_their_review_in_the_order_reported() -> No
         None,
     )
     assert group.findings == (first, second)
+
+
+# Findings as frontends see them
+
+
+def test_findings_are_listed_on_the_review_task_that_reported_each_without_their_body() -> None:
+    group, _ = with_finding(ReviewGroup(COMMIT), "security-reviewer", BUCKET, "2")
+    group, _ = with_finding(group, "tests-reviewer", NORMAL, "3")
+    group, _ = with_finding(group, "security-reviewer", NORMAL, "2")
+    assert list_findings_by_task(group) == {
+        "2": (
+            FindingState(
+                id="F1", title="Bucket refills backwards", lens="security-reviewer", blocking=True
+            ),
+            FindingState(id="F3", title="Off by one", lens="security-reviewer"),
+        ),
+        "3": (FindingState(id="F2", title="Off by one", lens="tests-reviewer"),),
+    }
+
+
+def test_a_listed_finding_carries_its_outcome_the_task_filed_for_it_and_its_reason() -> None:
+    filed = Finding("F1", "bugs-reviewer", "Crash", "", "normal", "filed", "14", None, "2")
+    dismissed = replace(filed, id="F2", outcome="dismissed", task=None, reason="Not worth it.")
+    states = list_findings_by_task(replace(ReviewGroup(COMMIT), findings=(filed, dismissed)))
+    assert [(s.outcome, s.task, s.reason) for s in states["2"]] == [
+        ("filed", "14", None),
+        ("dismissed", None, "Not worth it."),
+    ]
+
+
+def test_findings_reported_before_orbit_kept_their_task_are_listed_on_none() -> None:
+    old = Finding("F1", "bugs-reviewer", "Crash", "", "normal")
+    assert list_findings_by_task(replace(ReviewGroup(COMMIT), findings=(old,))) == {}
 
 
 # Fan-in and the end of a review

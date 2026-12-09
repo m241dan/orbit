@@ -87,9 +87,11 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   pending after an ending clears `ended_at` (see
   [When a task ran](../tasks/runs.md#when-a-task-ran)). They were
   added to version 4; a task without them reads as `[]`, `[]`, `null` and four `null`s, as does
-  a task from before orbit kept them: nothing fills them in afterwards. Orbit sets `reviewed` and
-  `commit` through the board, so the task's `TaskChanged` and the next `Snapshot` carry them, and
-  they're saved with the task.
+  a task from before orbit kept them: nothing fills them in afterwards. Orbit sets `reviewed`,
+  `findings` and `commit` through the board, so the task's `TaskChanged` and the next `Snapshot`
+  carry them, and they're saved with the task: a lens review task's `findings` as each is
+  reported and whenever one's outcome changes, kept once its review has forgotten them (see
+  [Findings](../reviews/findings.md#on-the-review-task-that-reported-them)).
 - `AcceptTask(task_id)` makes the draft task `task_id`, one the planner proposed, a pending
   task, to be run. It's refused with `not_configured` for a draft in a disabled role, as `AddTask`
   and `EditTask` are, leaving it a draft, and with `invalid` for a task that isn't a draft: `Task
