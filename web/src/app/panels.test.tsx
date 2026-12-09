@@ -299,6 +299,33 @@ test("Checks shows the steps, then the hold and the tasks waiting to merge in la
   ).toEqual(["5 Fix the parser", "3 Add login"]);
 });
 
+/** The text of each of the panel header's tabs, in order. */
+function listTabs(): string[] {
+  const tabs = screen.getByRole("tablist", { name: "Panel" });
+  return within(tabs)
+    .getAllByRole("tab")
+    .map((tab) => tab.textContent ?? "");
+}
+
+test("the holds card shows only on Checks, and the tabs count their tasks on every tab", () => {
+  const { socket } = viewing({
+    tasks: [...WAITING, { id: "7", status: "running", queued_as: "review", task: { prompt: "x" } }],
+  });
+  receive(socket, HOLDING);
+  const counts = listTabs();
+  expect(counts).toEqual(["Work 2", "Reviews 1", "Checks"]);
+
+  pickView("Reviews");
+  expect(screen.queryByRole("region", { name: "Merge holds" })).toBeNull();
+  expect(listTabs()).toEqual(counts);
+  pickView("Checks");
+  expect(panel("Merge holds")).toBeTruthy();
+  expect(listTabs()).toEqual(counts);
+  pickView("Work");
+  expect(screen.queryByRole("region", { name: "Merge holds" })).toBeNull();
+  expect(listTabs()).toEqual(counts);
+});
+
 test("a hold for a blocking finding shows the finding under it", () => {
   const { socket } = viewing();
   const finding = {

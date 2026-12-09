@@ -1198,7 +1198,9 @@ function Window({
  * order: the pipeline row on Work, counting its tasks by stage, the task list on Work or Reviews, the verification steps, headed with the run's title, a
  * running one timed by `clock`, selected by a click told to `dispatch`, the agents, the usage
  * limits once reported, whose head opens the breakdown by role where `u` does, and the holds on
- * merges with the work waiting to merge.
+ * merges with the work waiting to merge. Only the tab's cards are built, and the tab counts and
+ * the holds' lines are worked out again only when the tasks, holds or waiting work change, not on
+ * each transcript event.
  */
 function Sidebar({
   state,
@@ -1221,38 +1223,39 @@ function Sidebar({
     () => countPipeline(filterTab(listed, "work"), state.waitingToMerge),
     [listed, state.waitingToMerge],
   );
-  const cards: Readonly<Record<PanelCard, ReactNode>> = {
-    pipeline: <PipelinePanel stages={stages} />,
-    tasks: <TaskListBox state={state} tasks={tasks} />,
-    steps: (
+  const counts = useMemo(() => countTabTasks(listed), [listed]);
+  const holds = useMemo(() => listHoldLines(state.mergeHolds), [state.mergeHolds]);
+  const waiting = useMemo(
+    () => listWaitingLines(state.waitingToMerge, listed),
+    [state.waitingToMerge, listed],
+  );
+  const cards: Readonly<Record<PanelCard, () => ReactNode>> = {
+    pipeline: () => <PipelinePanel stages={stages} />,
+    tasks: () => <TaskListBox state={state} tasks={tasks} />,
+    steps: () => (
       <VerificationPanel
         verification={state.conversation.verification}
-        run={wordRunTitle(state.conversation.verification, state.conversation.tasks)}
+        run={wordRunTitle(state.conversation.verification, listed)}
         clock={clock}
         selected={state.selected === "steps"}
         onSelect={selectSteps}
       />
     ),
-    usage: (
+    usage: () => (
       <UsagePanel
         report={state.usage}
         clock={clock}
         onSpending={isConversationalShown(state) ? spending.open : null}
       />
     ),
-    agents: <AgentsBox state={state} agents={agents} />,
-    holds: (
-      <MergeHoldsPanel
-        holds={listHoldLines(state.mergeHolds)}
-        waiting={listWaitingLines(state.waitingToMerge, state.conversation.tasks)}
-      />
-    ),
+    agents: () => <AgentsBox state={state} agents={agents} />,
+    holds: () => <MergeHoldsPanel holds={holds} waiting={waiting} />,
   };
   return (
     <aside className="panel" aria-label="Sidebar">
       <PanelHead
         view={state.panelView}
-        counts={countTabTasks(state.conversation.tasks)}
+        counts={counts}
         onView={(view) => dispatch({ kind: "panelViewShown", view })}
         spent={subtitleTaskList(state.conversation.spent)}
         runOffered={run.offers(state).has("run")}
@@ -1260,7 +1263,7 @@ function Sidebar({
       />
       <div className="panel-body">
         {listPanelCards(state.panelView).map((card) => (
-          <Fragment key={card}>{cards[card]}</Fragment>
+          <Fragment key={card}>{cards[card]()}</Fragment>
         ))}
       </div>
     </aside>

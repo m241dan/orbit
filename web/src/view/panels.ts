@@ -137,8 +137,9 @@ export function listWaitingLines(
   waiting: readonly string[],
   tasks: readonly TaskState[],
 ): WaitingLine[] {
+  const byId = new Map(tasks.map((each) => [each.id, each]));
   return waiting.map((id) => {
-    const task = tasks.find((each) => each.id === id);
+    const task = byId.get(id);
     return { id, title: task === undefined ? "" : extractTitle(task.task.prompt) };
   });
 }
