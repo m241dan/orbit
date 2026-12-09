@@ -9,7 +9,7 @@ import {
   PICKER_NAMES,
   type PickerKind,
 } from "../view/settings";
-import { SHORTCUTS_HINT } from "../view/shortcuts";
+import { SHORTCUTS_HINT, wordShortcutsHint } from "../view/shortcuts";
 import { Avatar } from "./EntryView";
 import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
@@ -128,7 +128,7 @@ export function Prompt({
             {note}
           </span>
         )}
-        <span className="shortcuts-hint">
+        <span className="shortcuts-hint" role="note" aria-label={wordShortcutsHint()}>
           {SHORTCUTS_HINT.before} <Kbd name={SHORTCUTS_HINT.key} /> {SHORTCUTS_HINT.after}
         </span>
       </div>

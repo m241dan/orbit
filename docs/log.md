@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The composer's `Press ? for shortcuts` hint of [the shortcut sheet](web/keys.md#the-shortcut-sheet) is a note named `Press ? for shortcuts` for assistive technology (`wordShortcutsHint` in `web/src/view/shortcuts.ts`), as its `?` badge is hidden from it and screen readers read `Press for shortcuts`; it looks as before (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - [The token](serving/token.md): `TokenFile`'s `_settle` is `_read_or_create`, `_write_new` returns nothing, and `_check_directory`'s doc says a directory not made yet passes, where it said one was made owner-only; [certificates](serving/certificates.md)' `server_names` is `list_server_names`, in `orbit.agent` too. Behaviour is unchanged.
 
 - The top bar's `ctrl+b` button of [the web app's shell](web/shell.md) is called `Toggle sidebar`, its tooltip `Toggle sidebar (ctrl+b)`, where it was `Toggle panel`, wording it with the binding's noun (`TOGGLE_SIDEBAR_LABEL` in `web/src/view/topBar.ts`, with `TopBar`'s props `sidebarShown` and `onToggleSidebar`); the nav on the left is `Nav` in `web/src/ui/Nav.tsx`, was `NavSidebar` (plan [Web redesign](plans/00064-feature-web-redesign.md)).

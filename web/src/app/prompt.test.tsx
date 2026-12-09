@@ -727,5 +727,6 @@ test("the composer's note says to press ? for shortcuts, and no footer of keys s
     "Press ? for shortcuts",
   );
   expect(document.querySelector(".composer-note .shortcuts-hint kbd")?.textContent).toBe("?");
+  expect(screen.getByLabelText("Press ? for shortcuts").className).toBe("shortcuts-hint");
   expect(document.querySelector('[aria-label="Keys"]')).toBeNull();
 });
