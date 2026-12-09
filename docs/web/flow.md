@@ -159,6 +159,11 @@ and the time now it builds three parts, and the `items` `j`/`k` step through. `d
   are marked as the path to the hold lifting. Tasks with no `started_at` are left out, and those
   that ran without times, from before the upgrade, are counted: `2 earlier tasks have no times
   and aren't shown.`; queued tasks (`draft`, `pending`) aren't counted, as they will get times.
+  The waterfall keeps the latest 30 of those tasks with times (`MAX_TRACE_TASKS`), in task
+  order, each with its verify and review, so redrawing it each tick stays cheap however long the
+  session runs and the axis starts at the earliest span it keeps; the earlier ones are counted
+  in a note, `2 earlier tasks aren't shown; the waterfall keeps the latest 30.`, and drop out of
+  the `items` too. The gates keep a row for every landed task.
   The prover and hidden-scenario spans and the ETA chips wait for their features.
 
 `TraceDrawing` in `web/src/ui/flow/TraceDrawing.tsx` draws the Gates card, a grid of coloured
@@ -169,8 +174,11 @@ the area's width and redrawn when it's resized (`useAreaSize` in `web/src/ui/flo
 which Metro shares). Each group's caret closes and opens its rows without selecting its task. Bar
 colours come from the CSS variables, code `--role-2`, checks `--role-3`, review `--role-4`, the
 path's outlined in `--warn`. The selected task's rows are marked, and a click on a row or a bar
-selects its task. While a span is open the waterfall runs on to now, `FlowBox` in
-`web/src/app/App.tsx` reading the clock again every five seconds.
+selects its task. While a span the waterfall draws is open (the Trace's `motion` is
+`running`), it runs on to now, `FlowBox` in `web/src/app/App.tsx` reading the clock again every
+five seconds; `isFlowMoving` in `web/src/state/app.ts` decides it without the clock, so a task
+the filter drops, a task that isn't Work, or one older than the waterfall keeps, left without an
+`ended_at`, doesn't keep the clock ticking.
 
 ## Keys
 

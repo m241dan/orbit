@@ -68,6 +68,7 @@ import {
   findViewedRunning,
   INITIAL_STATE,
   isConversationalShown,
+  isFlowMoving,
   isSameFlowAgents,
   isSeatBusy,
   isViewedReadOnly,
@@ -153,7 +154,6 @@ import {
   readDetailHead,
   wordDetailMaker,
 } from "../view/detail";
-import { isTraceOpen } from "../view/flow/trace";
 import { pagingNote } from "../view/history";
 import { describeNavLists } from "../view/nav";
 import {
@@ -1230,16 +1230,14 @@ function FlowBox({
   const { flow: shown, waitingToMerge, mergeHolds, held } = state;
   const { tasks: listed } = state.conversation;
   const agents = useSteady(state.agentsPane.rows, isSameFlowAgents);
-  const tick = useTicking(clock, shown.tab === "trace" && isTraceOpen(listed), TRACE_TICK_MS);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each tick reads the clock again.
-  const drawing = useMemo(
-    () =>
-      drawFlow(
-        { tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, agents },
-        clock.now(),
-      ),
-    [listed, shown, waitingToMerge, mergeHolds, held, agents, clock, tick],
+  const source = useMemo(
+    () => ({ tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, agents }),
+    [listed, shown, waitingToMerge, mergeHolds, held, agents],
   );
+  const moving = useMemo(() => isFlowMoving(source), [source]);
+  const tick = useTicking(clock, moving, TRACE_TICK_MS);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each tick reads the clock again.
+  const drawing = useMemo(() => drawFlow(source, clock.now()), [source, clock, tick]);
   const actions = useMemo<FlowActions>(
     () => ({
       onTab: flow.pickTab,

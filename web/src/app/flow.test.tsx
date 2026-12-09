@@ -407,6 +407,35 @@ test("while a span is open, Trace's waterfall runs on to now with the clock", ()
   expect(width()).not.toBe(before);
 });
 
+test("while the only open task draws no span, Trace's waterfall stands still", () => {
+  const ended = TIMED.map((each) =>
+    each.id === "8"
+      ? { ...each, status: "completed" as const, ended_at: "2026-12-09T10:15:00Z" }
+      : each,
+  );
+  const stray: TaskState = {
+    id: "12",
+    status: "running",
+    queued_as: "review",
+    reviewed: ["99"],
+    started_at: "2026-12-09T10:16:00Z",
+    task: { prompt: "Review #99", role: "bugs-reviewer" },
+  };
+  const fakes = viewing([...ended, stray]);
+  fakes.clock.time = Date.parse("2026-12-09T10:20:00Z");
+  press("v", true);
+  press("3");
+  const width = () =>
+    (findFlow() as HTMLElement)
+      .querySelector('.trace-bar[data-task="7"] .trace-span')
+      ?.getAttribute("width");
+  const before = width();
+
+  act(() => fakes.clock.advance(60 * 60_000));
+
+  expect(width()).toBe(before);
+});
+
 test("on Orbital, j steps through the tasks its filter keeps, review tasks included", () => {
   viewing();
   press("v", true);

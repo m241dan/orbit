@@ -107,9 +107,9 @@ function toggleKey(collapsed: ReadonlySet<string>, key: string): ReadonlySet<str
 }
 
 /**
- * The waterfall card: the note on tasks left out for want of times, then a label and a bar per
- * row, the groups whose caret was clicked closed, the task `chosen` marked; a click on a row or
- * bar told to `onTask`.
+ * The waterfall card: the notes on earlier tasks left out past its limit and on tasks left out
+ * for want of times, then a label and a bar per row, the groups whose caret was clicked closed,
+ * the task `chosen` marked; a click on a row or bar told to `onTask`.
  */
 function Waterfall({
   trace,
@@ -136,6 +136,7 @@ function Waterfall({
           ))}
         </span>
       </div>
+      {trace.earlier === null ? null : <p className="trace-earlier">{trace.earlier}</p>}
       {trace.untimed === null ? null : <p className="trace-untimed">{trace.untimed}</p>}
       <div className="trace-rows">
         <ol className="trace-labels">

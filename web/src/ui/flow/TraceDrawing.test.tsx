@@ -3,7 +3,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import type { FlowContext } from "../../view/flow/filters";
-import { buildTrace, type Trace } from "../../view/flow/trace";
+import { buildTrace, MAX_TRACE_TASKS, type Trace } from "../../view/flow/trace";
 import { TraceDrawing } from "./TraceDrawing";
 
 const NOTHING_HELD: FlowContext = {
@@ -164,4 +164,21 @@ test("with every task timed there's no note on tasks left out", () => {
   const container = draw(buildTrace(TASKS.slice(0, 3), "all", NOTHING_HELD, T0));
 
   expect(container.querySelector(".trace-untimed")).toBeNull();
+  expect(container.querySelector(".trace-earlier")).toBeNull();
+});
+
+test("past the waterfall's limit its note says how many earlier tasks are left out", () => {
+  const many = Array.from({ length: MAX_TRACE_TASKS + 1 }, (_, n) => ({
+    id: String(n + 1),
+    status: "completed" as const,
+    started_at: writeTime(n),
+    ended_at: writeTime(n + 1),
+    task: { prompt: `task ${n + 1}` },
+  }));
+  const container = draw(buildTrace(many, "all", NOTHING_HELD, T0 + 60 * 60_000));
+
+  expect(container.querySelector(".trace-earlier")?.textContent).toBe(
+    `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
+  );
+  expect(container.querySelector('.trace-label[data-task="1"]')).toBeNull();
 });

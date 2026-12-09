@@ -74,7 +74,7 @@ import {
   orderFlowItems,
 } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
-import { buildTrace, orderTrace } from "../view/flow/trace";
+import { buildTrace, isTraceOpen, orderTrace } from "../view/flow/trace";
 import {
   askEarlier,
   NO_PAGING,
@@ -2683,6 +2683,15 @@ export function drawFlow(source: FlowSource, now: number): FlowDrawing {
     case "orbital":
       return { tab, tasks: listFlowTasks(source) };
   }
+}
+
+/**
+ * Whether Flow's drawing of `source` moves with the clock: on Trace, while a span its waterfall
+ * draws is open; it reads no clock.
+ */
+export function isFlowMoving(source: FlowSource): boolean {
+  const { tab, filter } = source.flow;
+  return tab === "trace" && isTraceOpen(source.tasks, filter, findFlowContext(source));
 }
 
 /**

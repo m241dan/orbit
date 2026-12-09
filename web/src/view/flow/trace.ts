@@ -120,19 +120,33 @@ export interface TraceAxis {
   readonly ticks: readonly TraceTick[];
 }
 
+/** Whether the waterfall runs on to now, a span it shows being open, or stands `still`. */
+export type TraceMotion = "running" | "still";
+
 /**
  * The Trace tab: the `gates` by landing, the sentence saying `why` merges are held, if they are,
- * the waterfall's `groups` on its `axis` (none while no span has times), the note on the tasks
- * left out for want of times, if any, `untimed`, and the `items` `j`/`k` step through.
+ * the waterfall's `groups` on its `axis` (none while no span has times), the note on the earlier
+ * tasks left out past the waterfall's limit, if any, `earlier`, the note on the tasks left out
+ * for want of times, if any, `untimed`, the `items` `j`/`k` step through, and whether the
+ * waterfall is in `motion`.
  */
 export interface Trace {
   readonly gates: readonly GateRow[];
   readonly why: string | null;
   readonly groups: readonly TraceGroup[];
   readonly axis: TraceAxis | null;
+  readonly earlier: string | null;
   readonly untimed: string | null;
   readonly items: readonly string[];
+  readonly motion: TraceMotion;
 }
+
+/**
+ * How many tasks with times the waterfall draws at most, the latest in task order, each with its
+ * verify and review: enough for a working stretch, few enough that redrawing it each tick stays
+ * cheap and its bars stay wide.
+ */
+export const MAX_TRACE_TASKS = 30;
 
 /** How many characters of a commit the gates show. */
 const SHORT_COMMIT = 7;
@@ -267,6 +281,15 @@ export function wordUntimed(count: number): string | null {
   return `${countNoun(count, "earlier task")} ${verbs} shown.`;
 }
 
+/** The earlier tasks left out past the waterfall's limit, `count` of them: none for none. */
+export function wordEarlier(count: number): string | null {
+  if (count === 0) {
+    return null;
+  }
+  const verb = count === 1 ? "isn't" : "aren't";
+  return `${countNoun(count, "earlier task")} ${verb} shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`;
+}
+
 /** The findings a review child's note names: `F1 blocking, F2`. */
 function wordFindings(findings: readonly FindingState[]): string {
   return findings
@@ -384,12 +407,26 @@ function buildTaskGroup(task: TaskState, start: number, context: SpanContext): T
   };
 }
 
+/** A task with times, and when it started. */
+interface TimedTask {
+  readonly task: TaskState;
+  readonly start: number;
+}
+
+/** The tasks of `tasks` with times, in their order, each with when it started. */
+function listTimedTasks(tasks: readonly TaskState[]): TimedTask[] {
+  return tasks.flatMap((task) => {
+    const start = readTime(task.started_at);
+    return start === null ? [] : [{ task, start }];
+  });
+}
+
 /** The groups of the timed `task`: its own, then its review's, when it was reviewed. */
-function buildTaskGroups(task: TaskState, index: ReviewIndex, context: SpanContext): TraceGroup[] {
-  const start = readTime(task.started_at);
-  if (start === null) {
-    return [];
-  }
+function buildTaskGroups(
+  { task, start }: TimedTask,
+  index: ReviewIndex,
+  context: SpanContext,
+): TraceGroup[] {
   const reviews = listTimedReviews(task, index);
   const own = buildTaskGroup(task, start, context);
   return reviews.length === 0 ? [own] : [own, buildReviewGroup(task, reviews, context)];
@@ -466,14 +503,22 @@ function listItems(groups: readonly TraceGroup[]): string[] {
   return [...new Set(ids)];
 }
 
+/** Whether a task of `tasks` drawn on the waterfall as one of `items` started and hasn't ended. */
+function findMotion(tasks: readonly TaskState[], items: readonly string[]): TraceMotion {
+  const drawn = new Set(items);
+  const open = tasks.some((task) => drawn.has(task.id) && task.started_at && !task.ended_at);
+  return open ? "running" : "still";
+}
+
 /**
  * The Trace of `tasks`, the session's, at `now`: the gates of the Work tasks `filter` keeps
- * under `context` that landed, newest landing first; why merges are held; and, of those tasks
- * with times, in task order, the groups of their spans, their reviews' and their verifies', on an
- * axis from the earliest start to now, the spans of the tasks waiting to merge and of the open
- * fixes of blocking findings marked as the path to the hold lifting; and the note on the tasks
- * that ran without times, queued ones left out of its count. The axis's ticks read in
- * `timeZone`, the local one by default.
+ * under `context` that landed, newest landing first; why merges are held; and, of the latest
+ * `MAX_TRACE_TASKS` of those tasks with times, in task order, the groups of their spans, their
+ * reviews' and their verifies', on an axis from the earliest start to now, the spans of the tasks
+ * waiting to merge and of the open fixes of blocking findings marked as the path to the hold
+ * lifting; the note on the earlier tasks with times left out; the note on the tasks that ran
+ * without times, queued ones left out of its count; and whether a drawn span is open. The axis's
+ * ticks read in `timeZone`, the local one by default.
  */
 export function buildTrace(
   tasks: readonly TaskState[],
@@ -485,14 +530,19 @@ export function buildTrace(
   const shown = filterTab(filterFlowTasks(tasks, filter, context), "work");
   const index = buildReviewIndex(tasks);
   const path = new Set([...context.waitingToMerge, ...listOpenBlockingFixes(tasks, index)]);
-  const groups = shown.flatMap((task) => buildTaskGroups(task, index, { now, path }));
+  const timed = listTimedTasks(shown);
+  const latest = timed.slice(-MAX_TRACE_TASKS);
+  const groups = latest.flatMap((each) => buildTaskGroups(each, index, { now, path }));
+  const items = listItems(groups);
   return {
     gates: buildGates(shown, index),
     why: wordWhyHeld(context.mergeHolds, context.waitingToMerge),
     groups,
     axis: buildAxis(groups, now, timeZone),
+    earlier: wordEarlier(timed.length - latest.length),
     untimed: wordUntimed(shown.filter(isUntimed).length),
-    items: listItems(groups),
+    items,
+    motion: findMotion(tasks, items),
   };
 }
 
@@ -508,9 +558,16 @@ export function orderTrace(
   return buildTrace(tasks, filter, context, 0).items;
 }
 
-/** Whether a span of `tasks` is still open, so the waterfall's end moves with the clock. */
-export function isTraceOpen(tasks: readonly TaskState[]): boolean {
-  return tasks.some((task) => task.started_at && !task.ended_at);
+/**
+ * Whether a span Trace draws of `tasks` under `filter` and `context` is still open, so the
+ * waterfall's end moves with the clock; it reads no clock.
+ */
+export function isTraceOpen(
+  tasks: readonly TaskState[],
+  filter: FlowFilter,
+  context: FlowContext,
+): boolean {
+  return buildTrace(tasks, filter, context, 0).motion === "running";
 }
 
 /**

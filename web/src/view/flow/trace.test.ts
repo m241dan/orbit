@@ -2,15 +2,17 @@
 
 import type { TaskState } from "../../protocol";
 import type { TaskStatus } from "../tasks";
-import type { FlowContext } from "./filters";
+import type { FlowContext, FlowFilter } from "./filters";
 import {
   buildTrace,
   isTraceOpen,
   listTicks,
   listTraceRows,
+  MAX_TRACE_TASKS,
   orderTrace,
   type Trace,
   type TraceGroup,
+  wordEarlier,
   wordUntimed,
 } from "./trace";
 
@@ -291,6 +293,48 @@ test("the note reads singular for one, and is absent for none", () => {
   expect(trace([makeLanded("1", 0, 1)]).untimed).toBeNull();
 });
 
+test("past the limit the waterfall keeps the latest tasks, noting those left out", () => {
+  const tasks = Array.from({ length: MAX_TRACE_TASKS + 2 }, (_, n) =>
+    makeLanded(String(n + 1), n, n + 1),
+  );
+  const result = trace(tasks);
+  const kept = tasks.slice(2).map((each) => `task-${each.id}`);
+
+  expect(result.groups.map((group) => group.key)).toEqual(kept);
+  expect(result.earlier).toBe(
+    `2 earlier tasks aren't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
+  );
+  expect(result.axis?.start).toBe(Date.parse(writeTime(2)));
+  expect(result.items).toEqual(tasks.slice(2).map((each) => each.id));
+  expect(orderTrace(tasks, "all", NOTHING_HELD)).toEqual(result.items);
+  expect(result.gates).toHaveLength(MAX_TRACE_TASKS + 2);
+});
+
+test("a task left out keeps its review out too, and untimed tasks don't count toward the limit", () => {
+  const tasks = [
+    makeLanded("1", 0, 1),
+    review("r1", "1", "bugs-reviewer", "completed", {
+      started_at: writeTime(1),
+      ended_at: writeTime(2),
+    }),
+    task("u", "completed"),
+    ...Array.from({ length: MAX_TRACE_TASKS }, (_, n) => makeLanded(String(n + 2), n + 2, n + 3)),
+  ];
+  const result = trace(tasks);
+
+  expect(result.groups.some((group) => group.key === "review-1")).toBe(false);
+  expect(result.items).not.toContain("r1");
+  expect(result.earlier).toBe(
+    `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
+  );
+  expect(result.untimed).toBe("1 earlier task has no times and isn't shown.");
+});
+
+test("within the limit there's no note on tasks left out", () => {
+  expect(wordEarlier(0)).toBeNull();
+  expect(trace([makeLanded("1", 0, 1)]).earlier).toBeNull();
+});
+
 test("a task waiting to merge is marked on the path, others not", () => {
   const tasks = [makeLanded("7", 0, 10), makeLanded("8", 0, 12)];
   const context = { ...NOTHING_HELD, waitingToMerge: ["8"] };
@@ -454,9 +498,46 @@ test.each([30, 365])("%i days tick at most six times", (days) => {
   expect(listTicks(T0 - days * 1440 * 60_000, T0).length).toBeLessThanOrEqual(6);
 });
 
-test("Trace is open while a task started and hasn't ended", () => {
-  expect(isTraceOpen([makeLanded("1", 0, 1), task("2", "pending")])).toBe(false);
-  expect(isTraceOpen([task("2", "running", { started_at: writeTime(0) })])).toBe(true);
+/** Whether the Trace of `tasks` under `filter` is open, nothing held. */
+function isOpen(tasks: readonly TaskState[], filter: FlowFilter = "all"): boolean {
+  return isTraceOpen(tasks, filter, NOTHING_HELD);
+}
+
+test("Trace is open while a shown task started and hasn't ended", () => {
+  expect(isOpen([makeLanded("1", 0, 1), task("2", "pending")])).toBe(false);
+  expect(isOpen([task("2", "running", { started_at: writeTime(0) })])).toBe(true);
+  expect(trace([task("2", "running", { started_at: writeTime(0) })]).motion).toBe("running");
+  expect(trace([makeLanded("1", 0, 1)]).motion).toBe("still");
+});
+
+test("Trace is open while a shown review runs, though the task it reviews ended", () => {
+  const tasks = [
+    makeLanded("7", 0, 10),
+    review("9", "7", "bugs-reviewer", "running", { started_at: writeTime(11) }),
+  ];
+
+  expect(isOpen(tasks)).toBe(true);
+});
+
+test("Trace is still when the only open span's task is dropped by the filter", () => {
+  const open = task("8", "running", { started_at: writeTime(1) });
+
+  expect(isOpen([makeLanded("7", 0, 10), open], "review")).toBe(false);
+});
+
+test("Trace is still when the only open task isn't Work and draws no span", () => {
+  const stray = review("9", "99", "bugs-reviewer", "running", { started_at: writeTime(1) });
+
+  expect(isOpen([makeLanded("7", 0, 10), stray])).toBe(false);
+});
+
+test("Trace is still when the only open task is older than the waterfall keeps", () => {
+  const stuck = task("0", "running", { started_at: writeTime(0) });
+  const landed = Array.from({ length: MAX_TRACE_TASKS }, (_, n) =>
+    makeLanded(String(n + 1), n + 1, n + 2),
+  );
+
+  expect(isOpen([stuck, ...landed])).toBe(false);
 });
 
 test("a group's rows hold its head and children, a collapsed group its head alone", () => {
