@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- Tests pin that a merge that didn't land names no commit on its task (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 19 and 57): released work that conflicts ends with `commit` unset, and a task that landed keeps its commit when a later merge conflicts (`tests/test_merge_hold_landing.py`, `tests/test_task_runs.py`); behaviour is unchanged ([Tasks](protocol/tasks.md)).
+
 - The statuses a task ends in are written once, as `FINAL` (and `CUT_SHORT`, the ending of a fix that stopped short) in `orbit.agent.domain.task_times`, which times a task's ending by them, in place of a copy kept beside board's; behaviour is unchanged ([When a task ran](tasks/runs.md#when-a-task-ran)).
 
 - A task left running or verifying when orbit stopped now ends as its session opens again (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 21 and 22): cancelled, it gets an `ended_at`, and a verifying one a `verify_ended_at`, at the time the session was last active, keeping its `started_at`, so it no longer looks as if it never ended ([When a task ran](tasks/runs.md#when-a-task-ran), [Tasks](protocol/tasks.md)).

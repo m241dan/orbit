@@ -210,6 +210,20 @@ async def test_released_work_that_conflicts_says_so_on_its_task() -> None:
     assert [task.merge for task in shown.tasks] == ["conflict"]
 
 
+async def test_released_work_that_conflicts_names_no_commit_on_its_task() -> None:
+    conflict = Merge("conflict", "The work on orbit/coder conflicts with main: a.txt.")
+    session, _, seen = restored(tree=LandingTree(conflict))
+    await waiting_in(session)
+    sets, _ = parts_of(session)
+    sets.run("stress", "nightly")
+    await eventually(lambda: board_of(session).get("1").merge is not None)
+    shown = await snapshot_of(session)
+    seen.close()
+    await session.close()
+
+    assert [(task.merge, task.commit) for task in shown.tasks] == [("conflict", None)]
+
+
 async def test_released_work_failing_its_recheck_after_a_rebase_landed_nothing() -> None:
     session, steps, seen = restored(tree=LandingTree(Merge("rebased")))
     steps.task_results = [True, False]

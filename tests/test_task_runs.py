@@ -615,6 +615,21 @@ async def test_a_task_whose_work_merged_names_the_commit_it_landed_as() -> None:
     assert (task.commit, merged) == ("c1", ["c1"])
 
 
+async def test_a_task_that_landed_keeps_its_commit_when_a_later_merge_conflicts() -> None:
+    events: list[Event] = []
+
+    async def publish(event: Event) -> None:
+        events.append(event)
+
+    tasks = Tasks(TaskBoard(), publish)
+    task_id = tasks.board.add(TaskSpec(prompt="a"))
+    await tasks.note_merge(TaskMerged(task_id=task_id, result="merged", commit="c1"))
+    await tasks.note_merge(TaskMerged(task_id=task_id, result="conflict", detail="it clashes"))
+
+    published = timed_changes(events)[-1]
+    assert (published.merge, published.commit) == ("conflict", "c1")
+
+
 async def test_a_task_cancelled_before_landing_names_no_commit() -> None:
     fetched = asyncio.Event()
 
