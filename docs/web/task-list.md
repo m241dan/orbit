@@ -61,7 +61,8 @@ shows a task list (`findViewCount` in `web/src/view/panels.ts`), so Checks has n
 
 Switching tabs widens the list to every lane and puts its highlight on a row of the new tab, as
 entering the list would: the active task's, else the row it was on if the new tab shows it, else
-the first, else none (`fitTaskListToTab` in `web/src/state/taskList.ts`). The list stays active or
+the first, else none (`fitTaskListToTab` in `web/src/state/taskList.ts`); Checks, which shows no
+list, leaves the highlight where it was. The list stays active or
 left and keeps following or held, so a highlight on Work's `New task` row moves to a Reviews
 task rather than opening the editor from Reviews. Switching to a tab that hides the list, or the
 agents pane, while it's selected leaves it and selects the conversation.
@@ -271,7 +272,9 @@ highlights that row. A click on a row of the active list highlights it and edits
 one on the `New task` row, as a click on the TUI's active list does, so a double click edits
 too; a click on a row's `⋯` menu only highlights the row (`pickTaskRow` in `web/src/state/app.ts`). The highlight moves onto the
 `New task` row after the last task, and starts there on a list with no tasks. A new `Snapshot`
-follows again, with all the lanes shown (`web/src/state/taskList.ts`).
+follows again, with all the lanes shown, keeping the highlight only on a task it still lists, as
+the highlight is also [Flow](flow.md#selection)'s selection (`keepTaskList` in
+`web/src/state/taskList.ts`).
 
 ## On the active list
 

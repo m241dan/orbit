@@ -6,6 +6,8 @@ import {
   type AppEvent,
   type AppState,
   findFlowContext,
+  findFlowSelection,
+  findMarkedTaskRow,
   INITIAL_STATE,
   isConversationOpen,
   listFlowTasks,
@@ -85,8 +87,8 @@ test("entering Flow takes the task list's highlight as its selection, not the ne
   const highlighted = after(viewing(), { kind: "taskClicked", id: "8" }, FLOW);
   const newRow = after(viewing(), { kind: "taskClicked", id: "+" }, FLOW);
 
-  expect(highlighted.flow.selected).toBe("8");
-  expect(newRow.flow.selected).toBeNull();
+  expect(findFlowSelection(highlighted)).toBe("8");
+  expect(findFlowSelection(newRow)).toBeNull();
 });
 
 test("a held request's card shown alone is asked about in the modal too once Flow shows", () => {
@@ -125,10 +127,10 @@ test("j selects the first task, highlighting its row on Work, and k stays on it"
   const state = after(viewing(), FLOW, { kind: "flowMoved", by: 1 });
   const back = after(state, { kind: "flowMoved", by: -1 });
 
-  expect(state.flow.selected).toBe("7");
+  expect(findFlowSelection(state)).toBe("7");
   expect(state.taskList.highlighted).toBe("7");
   expect(state.panelView).toBe("work");
-  expect(back.flow.selected).toBe("7");
+  expect(findFlowSelection(back)).toBe("7");
 });
 
 test("selecting a review task switches the panel to Reviews, highlighting its row", () => {
@@ -195,7 +197,51 @@ test("a Snapshot keeps the Flow view and its selection, dropping a task that's g
   const dropped = after(selected, snapshot({ tasks: [TASKS[0]] }));
 
   expect(kept.flow).toEqual(selected.flow);
-  expect(dropped.flow).toEqual({ ...selected.flow, selected: null });
+  expect(findFlowSelection(kept)).toBe("8");
+  expect(dropped.flow).toEqual(selected.flow);
+  expect(findFlowSelection(dropped)).toBeNull();
+});
+
+test("the task list's highlight moved while Flow shows is Flow's selection, j stepping from it", () => {
+  const moved = after(
+    viewing(),
+    FLOW,
+    { kind: "flowSelected", id: "8" },
+    { kind: "windowSelected", window: "tasks" },
+    { kind: "taskListEntered" },
+    { kind: "taskMoved", by: -1 },
+    { kind: "windowSelected", window: "flow" },
+  );
+  const stepped = after(moved, { kind: "flowMoved", by: 1 });
+
+  expect(moved.taskList.highlighted).toBe("7");
+  expect(findFlowSelection(moved)).toBe("7");
+  expect(findFlowSelection(stepped)).toBe("8");
+});
+
+test("the active task list marks its highlight, the new task row included", () => {
+  const state = after(viewing(), FLOW, { kind: "taskClicked", id: "+" });
+
+  expect(findMarkedTaskRow(state)).toBe("+");
+});
+
+test("while Flow shows and the list isn't active, the list marks Flow's selection alone", () => {
+  const selected = after(viewing(), FLOW, { kind: "flowSelected", id: "8" });
+  const newRow = after(
+    viewing(),
+    FLOW,
+    { kind: "taskClicked", id: "+" },
+    { kind: "windowSelected", window: "flow" },
+  );
+
+  expect(findMarkedTaskRow(selected)).toBe("8");
+  expect(findMarkedTaskRow(newRow)).toBeNull();
+});
+
+test("with the list left and the conversation shown, the list marks no row", () => {
+  const state = after(viewing(), FLOW, { kind: "flowSelected", id: "8" }, CONVERSATION);
+
+  expect(findMarkedTaskRow(state)).toBeNull();
 });
 
 test("back in the conversation, Flow's selected task's header is marked in the tab shown", () => {

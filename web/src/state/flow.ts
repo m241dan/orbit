@@ -1,40 +1,28 @@
 /**
- * The centre's view, Conversation or Flow, and how the user has the Flow view: its tab, its
- * filter and the task selected, kept across Snapshots.
+ * The centre's view, Conversation or Flow, and how the user has the Flow view: its tab and its
+ * filter, kept across Snapshots. The task selected in Flow is the task list's highlight, as
+ * `findFlowSelection` in `app.ts` reads it.
  */
 
 import type { LinkState } from "../link/state";
-import type { TaskState } from "../protocol";
 import type { FlowFilter, FlowTab } from "../view/flow/filters";
 import type { CentreView } from "../view/windows";
 
 export type { CentreView } from "../view/windows";
 
-/**
- * The centre's `view`, and the Flow view as the user has it: its `tab`, its `filter` and the id
- * of the task `selected`, if any.
- */
+/** The centre's `view`, and the Flow view as the user has it: its `tab` and its `filter`. */
 export interface Flow {
   readonly view: CentreView;
   readonly tab: FlowTab;
   readonly filter: FlowFilter;
-  readonly selected: string | null;
 }
 
-/** The centre as the app starts: the conversation, Flow on Metro, filtering nothing, nothing selected. */
-export const NO_FLOW: Flow = { view: "conversation", tab: "metro", filter: "all", selected: null };
+/** The centre as the app starts: the conversation, Flow on Metro, filtering nothing. */
+export const NO_FLOW: Flow = { view: "conversation", tab: "metro", filter: "all" };
 
 /** The view `alt+v` switches the centre to from `view`. */
 export function switchCentreView(view: CentreView): CentreView {
   return view === "conversation" ? "flow" : "conversation";
-}
-
-/** `flow` with its selection dropped if it's none of `tasks`; the very same otherwise. */
-export function keepFlowSelection(flow: Flow, tasks: readonly TaskState[]): Flow {
-  const selected = flow.selected;
-  return selected === null || tasks.some((task) => task.id === selected)
-    ? flow
-    : { ...flow, selected: null };
 }
 
 /**

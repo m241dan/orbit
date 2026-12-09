@@ -35,6 +35,17 @@ export const NO_TASK_LIST: TaskList = {
 };
 
 /**
+ * The task list of a session a Snapshot just showed, over its `tasks`: following, left, all of
+ * them shown, still highlighting the task `list` highlighted if it's one of them, so Flow, whose
+ * selection the highlight is, keeps it.
+ */
+export function keepTaskList(list: TaskList, tasks: readonly TaskState[]): TaskList {
+  const highlighted = list.highlighted;
+  const kept = tasks.some((task) => task.id === highlighted) ? highlighted : null;
+  return { ...NO_TASK_LIST, highlighted: kept };
+}
+
+/**
  * The keys of the list's rows over the `visible` tasks of `tab`: their ids, then, on a tab with
  * the `+ new task` row, its.
  */
@@ -58,13 +69,17 @@ export function enterTaskList(
 
 /**
  * `list` once the tab shown changes to `tab`, over its `visible` tasks: the highlight on the row
- * of `tab` entering it would put it on, the active task's, else where it was, else the first.
+ * of `tab` entering it would put it on, the active task's, else where it was, else the first;
+ * the very same on a view with no task list, such as Checks, so Flow keeps its selection there.
  */
 export function fitTaskListToTab(
   list: TaskList,
   visible: readonly TaskState[],
   tab: TaskTab | null,
 ): TaskList {
+  if (tab === null) {
+    return list;
+  }
   const highlighted = findEntryRow(list, visible, listRowKeys(visible, tab));
   return { ...list, highlighted };
 }

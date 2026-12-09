@@ -54,10 +54,12 @@ import {
   type DetailPane,
   findBanners,
   findCorner,
+  findFlowSelection,
   findHaltExplanation,
   findHeld,
   findHeldShow,
   findLostSince,
+  findMarkedTaskRow,
   findPromptSeat,
   findSettingsLine,
   findSettingsMenu,
@@ -1225,7 +1227,7 @@ function FlowBox({ state, flow }: { readonly state: AppState; readonly flow: Flo
       filter={shown.filter}
       tasks={tasks}
       empty={conversation.tasks.length === 0}
-      chosen={shown.selected}
+      chosen={findFlowSelection(state)}
       selected={state.selected === "flow"}
       look={findFlowLook(state.link)}
       actions={actions}
@@ -1397,8 +1399,7 @@ function TaskListBox({
       rows={rows}
       groups={groups}
       note={taskList.note}
-      highlighted={taskList.highlighted}
-      flowSelection={state.flow.view === "flow" ? state.flow.selected : null}
+      marked={findMarkedTaskRow(state)}
       follows={follows}
       selected={state.selected === "tasks"}
       active={state.selected === "tasks" && taskList.focus === "active"}

@@ -25,7 +25,7 @@ function renderList(tab: TaskTab) {
         rows={[]}
         groups={null}
         note={null}
-        highlighted={null}
+        marked={null}
         follows={null}
         selected={false}
         active={false}

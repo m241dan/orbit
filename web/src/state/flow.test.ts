@@ -1,28 +1,14 @@
-/** The centre's view and the Flow view's own state: switching, keeping and stepping its selection. */
+/** The centre's view and the Flow view's own state: switching it and stepping its selection. */
 
-import type { TaskState } from "../protocol";
-import { findFlowLook, keepFlowSelection, NO_FLOW, stepFlowItem, switchCentreView } from "./flow";
-
-const TASKS: TaskState[] = [{ id: "8", task: { prompt: "Eight" } }];
+import { findFlowLook, NO_FLOW, stepFlowItem, switchCentreView } from "./flow";
 
 test("alt+v switches the conversation to Flow, and back", () => {
   expect(switchCentreView("conversation")).toBe("flow");
   expect(switchCentreView("flow")).toBe("conversation");
 });
 
-test("the Flow view starts on Metro, filtering nothing, with nothing selected", () => {
-  expect(NO_FLOW).toEqual({ view: "conversation", tab: "metro", filter: "all", selected: null });
-});
-
-test("a selected task still listed is kept, the very same Flow", () => {
-  const flow = { ...NO_FLOW, selected: "8" };
-
-  expect(keepFlowSelection(flow, TASKS)).toBe(flow);
-  expect(keepFlowSelection(NO_FLOW, TASKS)).toBe(NO_FLOW);
-});
-
-test("a selected task that's gone is dropped", () => {
-  expect(keepFlowSelection({ ...NO_FLOW, selected: "9" }, TASKS).selected).toBeNull();
+test("the Flow view starts on Metro, filtering nothing", () => {
+  expect(NO_FLOW).toEqual({ view: "conversation", tab: "metro", filter: "all" });
 });
 
 test.each<[string | null, 1 | -1, string | null]>([

@@ -256,6 +256,36 @@ test("a new Snapshot follows again, all lanes shown, nothing held or explained",
   expect([again.why, again.conversation.tasks, again.waitingToMerge]).toEqual([null, [], []]);
 });
 
+test("selecting in Flow a task the narrowed lane leaves out widens the list to show it", () => {
+  const narrowed = after(viewing(), "laneCycled", { kind: "centreShown", view: "flow" });
+  const selected = after(narrowed, { kind: "flowSelected", id: "40" });
+  expect(narrowed.taskList.lane).toBe("work");
+  expect(selected.taskList).toMatchObject({ lane: null, highlighted: "40" });
+  expect(listShownTasks(selected).map((each) => each.id)).toContain("40");
+  const kept = after(narrowed, { kind: "flowSelected", id: "12" });
+  expect(kept.taskList).toMatchObject({ lane: "work", highlighted: "12" });
+});
+
+test("enter on Flow's task the narrowed lane leaves out widens the list and holds it there", () => {
+  const selected = after(
+    viewing(),
+    { kind: "taskClicked", id: "40" },
+    "laneCycled",
+    { kind: "centreShown", view: "flow" },
+    "flowEntered",
+  );
+  expect(selected.taskList).toMatchObject({ lane: null, highlighted: "40", following: "held" });
+  expect(listShownTasks(selected).map((each) => each.id)).toContain("40");
+});
+
+test("a new Snapshot keeps the highlight on a task it still lists, and drops any other", () => {
+  const snapshot = { type: "snapshot", session: { id: "s1", name: "s1" }, tasks: TASKS };
+  const kept = after(viewing(), { kind: "taskClicked", id: "40" }, received(snapshot));
+  expect(kept.taskList).toMatchObject({ following: "following", focus: "left", highlighted: "40" });
+  const newRow = after(viewing(), { kind: "taskClicked", id: NEW_TASK_ROW }, received(snapshot));
+  expect(newRow.taskList.highlighted).toBeNull();
+});
+
 test.each<[string, AppState, string | null]>([
   ["no tasks", viewing([]), null],
   ["no active task", viewing([task("1", "completed"), task("2")]), null],

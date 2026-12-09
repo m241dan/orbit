@@ -207,7 +207,7 @@ import {
   toggleHidden,
   writeField,
 } from "./explorer";
-import { type Flow, keepFlowSelection, NO_FLOW, stepFlowItem } from "./flow";
+import { type Flow, NO_FLOW, stepFlowItem } from "./flow";
 import {
   closeHaltModal,
   findHaltModal,
@@ -289,6 +289,7 @@ import {
   escapeTaskList,
   fitTaskListToTab,
   holdTaskList,
+  keepTaskList,
   leaveTaskList,
   moveTaskHighlight,
   NEW_TASK_ROW,
@@ -2215,8 +2216,8 @@ function viewing(
     detail: DETAIL_CLOSED,
     selected: withoutDetail(state.selected),
     prompt: { ...state.prompt, answering: {} },
-    taskList: NO_TASK_LIST,
-    flow: keepFlowSelection(state.flow, conversation.tasks),
+    taskList: keepTaskList(state.taskList, conversation.tasks),
+    flow: state.flow,
     agentsPane: readAgentsPane(snapshot.agents),
     why: null,
     ...readHolds(snapshot),
@@ -2548,21 +2549,44 @@ function showCentre(state: AppState, view: CentreView): AppState {
 
 /**
  * `state` with Flow in the conversation's place: the detail pane closed, the conversation left,
- * Flow selected in place of the conversation or the prompt, the task list's highlight its
- * selection, if it's on a task, and a held request's card, no longer in view, asked about in the
- * modal too.
+ * Flow selected in place of the conversation or the prompt, and a held request's card, no longer
+ * in view, asked about in the modal too. Flow's selection is the task list's highlight, as
+ * `findFlowSelection` reads it.
  */
 function openFlow(state: AppState): AppState {
   const closed = closeDetail(state);
-  const highlighted = state.taskList.highlighted;
-  const listed = state.conversation.tasks.some((task) => task.id === highlighted);
   return {
     ...closed,
     selected: isSidebarWindow(closed.selected) ? closed.selected : "flow",
     browsing: leave(closed.browsing),
-    flow: { ...state.flow, view: "flow", selected: listed ? highlighted : state.flow.selected },
+    flow: { ...state.flow, view: "flow" },
     heldPlace: showCardModal(state.heldPlace),
   };
+}
+
+/** The parts of the app's state Flow's selection, and the task list row marked, come from. */
+export type SelectionSource = Pick<AppState, "conversation" | "taskList" | "flow" | "selected">;
+
+/**
+ * The id of the task selected in Flow in `state`: the task list's highlight, the one owner of
+ * the selection, while it's on a task of the session; none otherwise.
+ */
+export function findFlowSelection(
+  state: Pick<SelectionSource, "conversation" | "taskList">,
+): string | null {
+  const highlighted = state.taskList.highlighted;
+  return state.conversation.tasks.some((task) => task.id === highlighted) ? highlighted : null;
+}
+
+/**
+ * The key of the task list's row marked in `state`: its highlight while the list is active, else
+ * Flow's selection while Flow shows; none otherwise.
+ */
+export function findMarkedTaskRow(state: SelectionSource): string | null {
+  if (state.selected === "tasks" && state.taskList.focus === "active") {
+    return state.taskList.highlighted;
+  }
+  return state.flow.view === "flow" ? findFlowSelection(state) : null;
 }
 
 /** `place`, a held request's card shown alone, shown with the modal too, as it can't be seen. */
@@ -2580,7 +2604,7 @@ function closeFlow(state: AppState): AppState {
     flow: { ...state.flow, view: "conversation" as const },
     selected: state.selected === "flow" ? "conversation" : state.selected,
   } satisfies AppState;
-  const header = findTaskHeader(listShownEntries(shown), state.flow.selected);
+  const header = findTaskHeader(listShownEntries(shown), findFlowSelection(state));
   return header === null
     ? shown
     : { ...shown, browsing: markEntry(shown.browsing, findShownKey(shown), header) };
@@ -2620,13 +2644,14 @@ export function listFlowTasks(state: FlowSource): readonly TaskState[] {
 /** `state` with Flow's selection stepped `by` items through the shown tab's order. */
 function moveFlowSelection(state: AppState, by: 1 | -1): AppState {
   const order = orderFlowItems(state.flow.tab, listFlowTasks(state));
-  const id = stepFlowItem(order, state.flow.selected, by);
+  const id = stepFlowItem(order, findFlowSelection(state), by);
   return id === null ? state : selectFlowTask(state, id);
 }
 
 /**
- * `state` with the task `id` selected in Flow and highlighted in the task list, the right panel
- * switched to the tab holding it; `state` itself if the session has no such task.
+ * `state` with the task `id` selected in Flow, highlighted in the task list, the right panel
+ * switched to the tab holding it and the list widened to every lane if its lane left the task
+ * out; `state` itself if the session has no such task.
  */
 function selectFlowTask(state: AppState, id: string): AppState {
   const task = state.conversation.tasks.find((each) => each.id === id);
@@ -2634,11 +2659,9 @@ function selectFlowTask(state: AppState, id: string): AppState {
     return state;
   }
   const shown = showPanelView(state, findTaskTab(task));
-  return {
-    ...shown,
-    taskList: { ...shown.taskList, highlighted: id },
-    flow: { ...shown.flow, selected: id },
-  };
+  const listed = listShownTasks(shown).some((each) => each.id === id);
+  const taskList = listed ? shown.taskList : narrowTaskList(shown.taskList, null);
+  return { ...shown, taskList: { ...taskList, highlighted: id } };
 }
 
 /**
@@ -2647,7 +2670,7 @@ function selectFlowTask(state: AppState, id: string): AppState {
  * is selected.
  */
 function enterFlow(state: AppState): AppState {
-  const id = state.flow.selected;
+  const id = findFlowSelection(state);
   if (id === null) {
     return state;
   }

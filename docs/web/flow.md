@@ -84,11 +84,18 @@ bound, since none of them shows.
 
 Flow, the task list and the conversation share the selection (decision 67):
 
+- Flow's selection is the task list's highlight, while it's on a task: the highlight is the one
+  owner of the selected task, and `findFlowSelection` in `web/src/state/app.ts` reads it. So
+  showing Flow takes the list's highlight as its selection, and moving the highlight in the list,
+  as `l`, `j`/`k` and `h` back to Flow do, moves Flow's selection and the task its `j`/`k` step
+  from. A tab with rows of its own moves the highlight onto one, as for the list; Checks, which
+  has no task list, leaves it, and Flow's selection, where it was.
 - Selecting a task in Flow, with `j`/`k` or a click, highlights its row in the
-  [task list](task-list.md), switching the right panel to the tab holding it, Work or Reviews;
-  the list shows that highlight while Flow shows, keeping its row in view, without being
-  activated.
-- Showing Flow takes the task list's highlight as Flow's selection, when it's on a task.
+  [task list](task-list.md), switching the right panel to the tab holding it, Work or Reviews,
+  and widening the list to every lane if the lane it's narrowed to leaves the task out; the list
+  shows that highlight while Flow shows, keeping its row in view, without being activated.
+  `findMarkedTaskRow` decides the row the list marks: its highlight while it's active, else
+  Flow's selection while Flow shows, else none.
 - `enter` shows the right panel, if `ctrl+b` hid it, and holds the task list on the selected
   task's row.
 - Going back to the conversation marks the selected task's header entry, its latest, in the tab
@@ -97,9 +104,10 @@ Flow, the task list and the conversation share the selection (decision 67):
 ## State
 
 The centre's view (`conversation` or `flow`), Flow's tab (`orbital`, `metro` or `trace`), its
-filter (`all`, `work`, `review` or `attention`) and the selected task's id live in the app's
-reducer, in the `flow` field of `web/src/state/app.ts` (`Flow` in `web/src/state/flow.ts`). A new
-Snapshot keeps them, dropping the selected task if it's gone.
+filter (`all`, `work`, `review` or `attention`) live in the app's reducer, in the `flow` field
+of `web/src/state/app.ts` (`Flow` in `web/src/state/flow.ts`); the selected task is the task
+list's highlight, in its `taskList` field. A new Snapshot keeps them, and the highlight on a task
+it still lists (`keepTaskList` in `web/src/state/taskList.ts`), dropping it otherwise.
 
 ## Empty, disconnected and read-only
 
