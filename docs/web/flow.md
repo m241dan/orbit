@@ -152,7 +152,9 @@ and the time now it builds three parts, and the `items` `j`/`k` step through. `d
   noted with its findings, `F1 blocking`. A fix, being a Work task, is a group of its own, noted
   `fix of #7`. Each span carries its task's total tokens, a review's the sum of its tasks', for
   the 3D renderer. The axis runs from the earliest start to now, with ticks at round minutes, as
-  many as six. The spans of tasks waiting to merge and of open fixes filed for blocking findings
+  many as six: steps of 1 minute to a day, then of as many whole days as keep them to six. Each
+  tick is worded in the view, `10:40` under a day's step and `Dec 10 00:00`, with its date, from
+  a day's, in the time zone `buildTrace` is given, the browser's by default. The spans of tasks waiting to merge and of open fixes filed for blocking findings
   are marked as the path to the hold lifting. Tasks with no `started_at` are left out, and those
   that ran without times, from before the upgrade, are counted: `2 earlier tasks have no times
   and aren't shown.`; queued tasks (`draft`, `pending`) aren't counted, as they will get times.

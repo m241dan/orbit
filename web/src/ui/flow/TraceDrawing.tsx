@@ -1,8 +1,10 @@
 import { useRef, useState } from "react";
 import {
   GATE_COLUMNS,
+  GATE_LEGEND,
   type GateRow,
   listTraceRows,
+  SPAN_LEGEND,
   type Trace,
   type TraceAxis,
   type TraceRow,
@@ -19,22 +21,6 @@ const AXIS_HEIGHT = 22;
 /** The room kept at either end of the time axis, and the narrowest a bar draws. */
 const PAD = 8;
 const MIN_BAR = 3;
-
-/** What the gates' legend names, each with the look its swatch takes. */
-const GATE_LEGEND: readonly { readonly look: string; readonly label: string }[] = [
-  { look: "passed", label: "passed / clean" },
-  { look: "finding", label: "finding" },
-  { look: "failed", label: "blocking / failed" },
-  { look: "running", label: "running" },
-  { look: "pending", label: "waiting" },
-];
-
-/** What the waterfall's legend names, each with the kind its swatch takes. */
-const SPAN_LEGEND: readonly { readonly kind: string; readonly label: string }[] = [
-  { kind: "code", label: "code" },
-  { kind: "checks", label: "checks" },
-  { kind: "review", label: "review" },
-];
 
 /**
  * The Trace tab's drawing of `trace`: the Gates by landing card, the Why merges are held card
@@ -244,13 +230,6 @@ function placeTime(axis: TraceAxis, width: number, time: number): number {
   return PAD + ((time - axis.start) / length) * (width - 2 * PAD);
 }
 
-/** The time `at` as the axis's labels read it, `10:44`, in the browser's time zone. */
-function wordTick(at: number): string {
-  const time = new Date(at);
-  const pad = (part: number) => String(part).padStart(2, "0");
-  return `${pad(time.getHours())}:${pad(time.getMinutes())}`;
-}
-
 /**
  * The bars of `rows` on `axis`, an SVG as wide as its area and redrawn on resize, with the
  * axis's ticks under them, the task `chosen` marked; a click on a bar told to `onTask`.
@@ -299,7 +278,7 @@ function Bars({
   );
 }
 
-/** The axis's ticks at round minutes along `width`, at `y`, and `now` at its end. */
+/** The axis's worded ticks along `width`, at `y`, and `now` at its end. */
 function Ticks({
   axis,
   width,
@@ -311,7 +290,7 @@ function Ticks({
 }) {
   return (
     <g className="trace-ticks">
-      {axis.ticks.map((at) => (
+      {axis.ticks.map(({ at, label }) => (
         <text
           key={at}
           className="trace-tick"
@@ -319,7 +298,7 @@ function Ticks({
           y={y}
           textAnchor="middle"
         >
-          {wordTick(at)}
+          {label}
         </text>
       ))}
       <text className="trace-tick" x={width - PAD} y={y} textAnchor="end">

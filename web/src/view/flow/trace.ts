@@ -16,6 +16,7 @@ import {
   MERGE_PASS_ORIGIN,
   type ReviewIndex,
 } from "../lensStrip";
+import { clockTime, localTime } from "../sessions";
 import { extractTitle, findStatus } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
@@ -58,8 +59,24 @@ export const GATE_COLUMNS: readonly string[] = [
   "Merge",
 ];
 
+/** What the gates' legend names, each with the look its swatch takes. */
+export const GATE_LEGEND: readonly { readonly look: GateLook; readonly label: string }[] = [
+  { look: "passed", label: "passed / clean" },
+  { look: "finding", label: "finding" },
+  { look: "failed", label: "blocking / failed" },
+  { look: "running", label: "running" },
+  { look: "pending", label: "waiting" },
+];
+
 /** What a span draws: a task's `code`, its `checks`, or its `review`. */
 export type SpanKind = "code" | "checks" | "review";
+
+/** What the waterfall's legend names, each with the kind its swatch takes. */
+export const SPAN_LEGEND: readonly { readonly kind: SpanKind; readonly label: string }[] = [
+  { kind: "code", label: "code" },
+  { kind: "checks", label: "checks" },
+  { kind: "review", label: "review" },
+];
 
 /** Whether a span is on the path to the hold lifting, outlined, or not. */
 export type SpanMark = "path" | "none";
@@ -87,11 +104,17 @@ export interface TraceGroup {
   readonly children: readonly TraceSpan[];
 }
 
+/** A tick of the time axis: the time it's `at`, in milliseconds since the epoch, and its `label`. */
+export interface TraceTick {
+  readonly at: number;
+  readonly label: string;
+}
+
 /** The waterfall's time axis, from `start` to `end`, now, with `ticks` at round minutes. */
 export interface TraceAxis {
   readonly start: number;
   readonly end: number;
-  readonly ticks: readonly number[];
+  readonly ticks: readonly TraceTick[];
 }
 
 /**
@@ -111,10 +134,14 @@ export interface Trace {
 /** How many characters of a commit the gates show. */
 const SHORT_COMMIT = 7;
 
-/** A minute, in milliseconds. */
+/** A minute and a day, in milliseconds. */
 const MINUTE_MS = 60_000;
+const DAY_MS = 1440 * MINUTE_MS;
 
-/** The steps between the axis's ticks, in minutes, the smallest giving at most `MAX_TICKS`. */
+/**
+ * The steps between the axis's ticks, in minutes, the smallest giving at most `MAX_TICKS`; past
+ * the day, a whole number of days.
+ */
 const TICK_MINUTES: readonly number[] = [1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 1440];
 const MAX_TICKS = 6;
 
@@ -365,21 +392,61 @@ function buildTaskGroups(task: TaskState, index: ReviewIndex, context: SpanConte
   return reviews.length === 0 ? [own] : [own, buildReviewGroup(task, reviews, context)];
 }
 
-/** The round minutes from `start` to `end`, as many as `MAX_TICKS` at most. */
-export function listTicks(start: number, end: number): number[] {
-  const minutes = TICK_MINUTES.find((each) => (end - start) / (each * MINUTE_MS) <= MAX_TICKS);
-  const step = (minutes ?? (TICK_MINUTES.at(-1) as number)) * MINUTE_MS;
-  const first = Math.ceil(start / step) * step;
-  return Array.from({ length: Math.floor((end - first) / step) + 1 }, (_, n) => first + n * step);
+/** How many multiples of `step` there are from `start` to `end`. */
+function countTicks(start: number, end: number, step: number): number {
+  return Math.floor(end / step) - Math.ceil(start / step) + 1;
 }
 
-/** The axis of `groups`, from their earliest start to `now`; none while there are none. */
-function buildAxis(groups: readonly TraceGroup[], now: number): TraceAxis | null {
+/**
+ * The step between the axis's ticks from `start` to `end`, in milliseconds: the smallest of
+ * `TICK_MINUTES` giving at most `MAX_TICKS`, else the fewest whole days that do.
+ */
+function findTickStep(start: number, end: number): number {
+  const minutes = TICK_MINUTES.find(
+    (each) => countTicks(start, end, each * MINUTE_MS) <= MAX_TICKS,
+  );
+  return minutes === undefined
+    ? Math.ceil((end - start) / (DAY_MS * (MAX_TICKS - 1))) * DAY_MS
+    : minutes * MINUTE_MS;
+}
+
+/** The multiples of `step` from `start` to `end`. */
+function placeTicks(start: number, end: number, step: number): number[] {
+  const first = Math.ceil(start / step) * step;
+  return Array.from({ length: countTicks(start, end, step) }, (_, n) => first + n * step);
+}
+
+/** The round minutes from `start` to `end`, as many as `MAX_TICKS` at most. */
+export function listTicks(start: number, end: number): number[] {
+  return placeTicks(start, end, findTickStep(start, end));
+}
+
+/**
+ * The tick `at`, `step` from the next, labelled in `timeZone`, the local one by default: its time
+ * of day, `10:40`, under a day's step, and its date too, `Dec 10 00:00`, from a day's.
+ */
+function wordTick(at: number, step: number, timeZone?: string): TraceTick {
+  const when = new Date(at).toISOString();
+  const label = step >= DAY_MS ? localTime(when, timeZone) : clockTime(when, timeZone);
+  return { at, label };
+}
+
+/**
+ * The axis of `groups`, from their earliest start to `now`, its ticks labelled in `timeZone`;
+ * none while there are none.
+ */
+function buildAxis(
+  groups: readonly TraceGroup[],
+  now: number,
+  timeZone?: string,
+): TraceAxis | null {
   if (groups.length === 0) {
     return null;
   }
   const start = Math.min(...groups.map((group) => group.head.start));
-  return { start, end: now, ticks: listTicks(start, now) };
+  const step = findTickStep(start, now);
+  const ticks = placeTicks(start, now, step).map((at) => wordTick(at, step, timeZone));
+  return { start, end: now, ticks };
 }
 
 /** The ids of the tasks of `groups`, each once, in the waterfall's order. */
@@ -394,13 +461,15 @@ function listItems(groups: readonly TraceGroup[]): string[] {
  * with times, in task order, the groups of their spans, their reviews' and their verifies', on an
  * axis from the earliest start to now, the spans of the tasks waiting to merge and of the open
  * fixes of blocking findings marked as the path to the hold lifting; and the note on the tasks
- * that ran without times, queued ones left out of its count.
+ * that ran without times, queued ones left out of its count. The axis's ticks read in
+ * `timeZone`, the local one by default.
  */
 export function buildTrace(
   tasks: readonly TaskState[],
   filter: FlowFilter,
   context: FlowContext,
   now: number,
+  timeZone?: string,
 ): Trace {
   const shown = filterTab(filterFlowTasks(tasks, filter, context), "work");
   const index = buildReviewIndex(tasks);
@@ -410,7 +479,7 @@ export function buildTrace(
     gates: buildGates(shown, index),
     why: wordWhyHeld(context.mergeHolds, context.waitingToMerge),
     groups,
-    axis: buildAxis(groups, now),
+    axis: buildAxis(groups, now, timeZone),
     untimed: wordUntimed(shown.filter(isUntimed).length),
     items: listItems(groups),
   };

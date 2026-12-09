@@ -380,22 +380,54 @@ test("the axis runs from the earliest start to now, with ticks at round minutes"
 
   expect(axis?.start).toBe(Date.parse(writeTime(3)));
   expect(axis?.end).toBe(NOW);
-  expect(axis?.ticks.map((tick) => (tick - T0) / 60_000)).toEqual([10, 20, 30, 40, 50, 60]);
+  expect(axis?.ticks.map((tick) => (tick.at - T0) / 60_000)).toEqual([10, 20, 30, 40, 50, 60]);
+});
+
+test("the axis's ticks under a day apart read their time of day in the time zone given", () => {
+  const tasks = [makeLanded("1", 3, 10)];
+  const axis = buildTrace(tasks, "all", NOTHING_HELD, NOW, "America/New_York").axis;
+
+  expect(axis?.ticks.map((tick) => tick.label)).toEqual([
+    "05:10",
+    "05:20",
+    "05:30",
+    "05:40",
+    "05:50",
+    "06:00",
+  ]);
+});
+
+test("the axis's ticks a day or more apart read their date too in the time zone given", () => {
+  const tasks = [makeLanded("1", -10 * 1440, 10)];
+  const axis = buildTrace(tasks, "all", NOTHING_HELD, NOW, "UTC").axis;
+
+  expect(axis?.ticks.map((tick) => tick.label)).toEqual([
+    "Nov 30 00:00",
+    "Dec 3 00:00",
+    "Dec 6 00:00",
+    "Dec 9 00:00",
+  ]);
 });
 
 test.each<[string, number, number, number[]]>([
   ["a few minutes tick each minute", 0.5, 3, [1, 2, 3]],
+  ["an hour from a round minute ticks every quarter", 0, 60, [0, 15, 30, 45, 60]],
   ["two days tick every eight hours", 0, 2 * 1440, [360, 840, 1320, 1800, 2280, 2760]],
+  ["five days tick daily", 0, 5 * 1440, Array.from({ length: 5 }, (_, n) => 840 + n * 1440)],
   [
-    "ten days tick daily, the widest step",
+    "ten days tick every second day",
     0,
     10 * 1440,
-    Array.from({ length: 10 }, (_, n) => 840 + n * 1440),
+    Array.from({ length: 5 }, (_, n) => 840 + 1440 + n * 2 * 1440),
   ],
 ])("%s", (_name, start, end, minutes) => {
   const ticks = listTicks(T0 + start * 60_000, T0 + end * 60_000);
 
   expect(ticks.map((tick) => (tick - T0) / 60_000)).toEqual(minutes);
+});
+
+test.each([30, 365])("%i days tick at most six times", (days) => {
+  expect(listTicks(T0 - days * 1440 * 60_000, T0).length).toBeLessThanOrEqual(6);
 });
 
 test("Trace is open while a task started and hasn't ended", () => {

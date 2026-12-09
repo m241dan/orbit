@@ -150,7 +150,7 @@ test("the bars span the area's width, the axis ending at now", () => {
   expect(Number(span.getAttribute("x"))).toBe(8);
   expect(Number(span.getAttribute("width"))).toBeCloseTo((944 * 10) / 30);
   expect(container.querySelector(".trace-ticks")?.textContent).toContain("now");
-  expect(container.querySelectorAll(".trace-ticks text")).toHaveLength(8);
+  expect(container.querySelectorAll(".trace-ticks text")).toHaveLength(5);
 });
 
 test("with no times at all there are no bars and no axis", () => {
