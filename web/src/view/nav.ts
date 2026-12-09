@@ -26,6 +26,28 @@ import {
   workspaceLabel,
 } from "./workspaces";
 
+/** What the workspace switcher says before a workspace is open. */
+export const CHOOSE_WORKSPACE = "Choose a workspace";
+/** What the workspace switcher does, which its title names with its key. */
+export const SWITCH_LABEL = "Switch workspace";
+/** The label of the button searching the sessions, as `ctrl+p` does. */
+export const SEARCH_LABEL = "Search sessions";
+/** The title of the nav's batches. */
+export const BATCHES_TITLE = "Batches";
+/** What the nav's Batches say while there are none. */
+export const NO_BATCHES = "No batches yet.";
+/** What the status dot of a workspace with agents running in it says. */
+export const RUNNING_LABEL = "Agents running";
+/** What the pill marking the workspace's active session says. */
+export const ACTIVE_LABEL = "active";
+/** The label of the nav, holding the workspaces and sessions. */
+export const NAV_LABEL = "Workspaces and sessions";
+
+/** The label of the `⋯` button opening the menu of the row named `name`. */
+export function wordActionsFor(name: string): string {
+  return `Actions for ${name}`;
+}
+
 /** What a part of a batch's progress bar shows: its repositories done, running, held or failed. */
 export type BatchTone = "ok" | "running" | "warn" | "error";
 

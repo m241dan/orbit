@@ -2,21 +2,10 @@ import type { ReactNode } from "react";
 import { TOGGLE_SIDEBAR_KEY } from "../control/app-keys";
 import { findActionKey } from "../control/run-keys";
 import type { MoreActions, RunAction } from "../state/running";
+import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_PANEL_LABEL } from "../view/topBar";
 import { Dropdown, type DropdownItem } from "./Dropdown";
 import { Kbd, wordKeyedTitle } from "./Kbd";
 import { Icon } from "./NavLists";
-
-/** The label of the top bar's toolbar, holding its actions. */
-export const ACTIONS_LABEL = "Actions";
-
-/** The label of the `⋯` button and of the menu it opens. */
-export const MORE_LABEL = "More actions";
-
-/** The tooltip of the `⋯` button, naming what its menu may hold. */
-export const MORE_TITLE = "More: stop turn, reset, release hold";
-
-/** The label of the button hiding the right panel, or showing it again, as `ctrl+b` does. */
-export const TOGGLE_PANEL_LABEL = "Toggle panel";
 
 const STOP_PATH = "M6 6h12v12H6z";
 const PANEL_PATH = "M3 5h18v14H3zM15 5v14";

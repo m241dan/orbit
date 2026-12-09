@@ -1,29 +1,24 @@
 import { type ReactNode, useId, useState } from "react";
 import { SEARCH_SESSIONS_KEY, SWITCH_WORKSPACE_KEY } from "../control/app-keys";
-import type {
-  NavBatch,
-  NavCurrent,
-  NavLists,
-  NavSession,
-  NavSessions,
-  NavWorkspace,
+import {
+  ACTIVE_LABEL,
+  BATCHES_TITLE,
+  CHOOSE_WORKSPACE,
+  type NavBatch,
+  type NavCurrent,
+  type NavLists,
+  type NavSession,
+  type NavSessions,
+  type NavWorkspace,
+  NO_BATCHES,
+  RUNNING_LABEL,
+  SEARCH_LABEL,
+  SWITCH_LABEL,
+  wordActionsFor,
 } from "../view/nav";
 import { DELETE_LABEL, NEW_SESSION_LABEL, RENAME_LABEL, SESSIONS_TITLE } from "../view/sessions";
 import { ADD_PATH_LABEL, REMOVE_LABEL, WORKSPACES_TITLE } from "../view/workspaces";
 import { Kbd, wordKeyedTitle } from "./Kbd";
-
-/** What the workspace switcher says before a workspace is open. */
-export const CHOOSE_WORKSPACE = "Choose a workspace";
-/** The workspace switcher's title, with the key doing what it does. */
-export const SWITCH_TITLE = wordKeyedTitle("Switch workspace", SWITCH_WORKSPACE_KEY);
-/** The label of the button searching the sessions, as `ctrl+p` does. */
-export const SEARCH_LABEL = "Search sessions";
-/** The title of the nav's batches. */
-export const BATCHES_TITLE = "Batches";
-/** What the nav's Batches say while there are none. */
-export const NO_BATCHES = "No batches yet.";
-/** What the status dot of a workspace with agents running in it says. */
-export const RUNNING_LABEL = "Agents running";
 
 /** What the nav's lists do: each opens what the pickers' rows and keys open. */
 export interface NavListActions {
@@ -87,7 +82,12 @@ function Switcher({
   readonly onSwitch: () => void;
 }) {
   return (
-    <button type="button" className="workspace-switch" title={SWITCH_TITLE} onClick={onSwitch}>
+    <button
+      type="button"
+      className="workspace-switch"
+      title={wordKeyedTitle(SWITCH_LABEL, SWITCH_WORKSPACE_KEY)}
+      onClick={onSwitch}
+    >
       <span className="ws-icon" aria-hidden="true">
         {current?.initials ?? "+"}
       </span>
@@ -214,7 +214,7 @@ function ActivePill() {
   return (
     <span className="pill running">
       <span className="dot" />
-      active
+      {ACTIVE_LABEL}
     </span>
   );
 }
@@ -362,7 +362,7 @@ function RowMenu({
       <button
         type="button"
         className="nav-more"
-        aria-label={`Actions for ${name}`}
+        aria-label={wordActionsFor(name)}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => menus.onMenu(open ? null : menuKey)}

@@ -2,14 +2,21 @@ import { type CSSProperties, memo, useCallback, useLayoutEffect, useRef } from "
 import { CLOSE_DETAIL_KEY, COPY_DETAIL_KEY } from "../control/detail-keys";
 import type { PaneScroller } from "../control/scroller";
 import type { Attribute, Ink } from "../view/ansi";
-import type { DetailDiff, DetailHead, DiffLine, Row, Span } from "../view/detail";
+import {
+  CLOSE_LABEL,
+  CLOSE_TITLE,
+  COPY_LABEL,
+  COPY_OUTPUT_LABEL,
+  type DetailDiff,
+  type DetailHead,
+  type DiffLine,
+  type Row,
+  type Span,
+} from "../view/detail";
 import { Avatar } from "./EntryView";
 import { Kbd, wordKeyedTitle } from "./Kbd";
 import { Icon } from "./NavLists";
 import { bindScroller } from "./scrolling";
-
-/** The label of the inspector's close button. */
-export const CLOSE_LABEL = "Close the detail pane";
 
 const CLOSE_PATH = "M6 6l12 12M18 6L6 18";
 
@@ -121,19 +128,19 @@ function InspectorHead({
       <button
         type="button"
         className="btn btn-sm"
-        title={wordKeyedTitle("Copy the call's whole output", COPY_DETAIL_KEY)}
+        title={wordKeyedTitle(COPY_OUTPUT_LABEL, COPY_DETAIL_KEY)}
         onClick={(event) => {
           event.stopPropagation();
           onCopy();
         }}
       >
-        Copy <Kbd name={COPY_DETAIL_KEY} />
+        {COPY_LABEL} <Kbd name={COPY_DETAIL_KEY} />
       </button>
       <button
         type="button"
         className="btn btn-icon btn-ghost btn-sm"
         aria-label={CLOSE_LABEL}
-        title={wordKeyedTitle("Close", CLOSE_DETAIL_KEY)}
+        title={wordKeyedTitle(CLOSE_TITLE, CLOSE_DETAIL_KEY)}
         onClick={(event) => {
           event.stopPropagation();
           onClose();

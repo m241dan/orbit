@@ -1,7 +1,13 @@
 import { useId } from "react";
 import type { AgentRef, BatchSummary, WorkspaceCloning } from "../protocol";
 import type { Workspace } from "../state/app";
-import { type DescribedRow, describeRow, type RowIcon, type RowLead } from "../view/nav";
+import {
+  type DescribedRow,
+  describeRow,
+  type RowIcon,
+  type RowLead,
+  RUNNING_LABEL,
+} from "../view/nav";
 import {
   LIST_HINT,
   listWorkspaceRows,
@@ -9,7 +15,7 @@ import {
   REMOVE_LABEL,
   WORKSPACES_TITLE,
 } from "../view/workspaces";
-import { Icon, RUNNING_LABEL } from "./NavLists";
+import { Icon } from "./NavLists";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
 /** The paths of the icons leading the rows that aren't workspaces or clones. */

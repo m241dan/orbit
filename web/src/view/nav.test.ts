@@ -13,6 +13,7 @@ import {
   findInitials,
   isRunningIn,
   listBatchParts,
+  wordActionsFor,
 } from "./nav";
 import { ROLE_HUES } from "./roles";
 import { ADD_PATH_LABEL, type WorkspaceRow } from "./workspaces";
@@ -284,3 +285,7 @@ test.each<[string, WorkspaceRow<Workspace>, string, object, string]>([
     expect(row).toEqual({ key, lead, label, running: false, removable: false });
   },
 );
+
+test("a row's menu button is labelled with the actions for the row's name", () => {
+  expect(wordActionsFor("main")).toBe("Actions for main");
+});

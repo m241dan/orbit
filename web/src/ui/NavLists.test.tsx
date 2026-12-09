@@ -1,8 +1,10 @@
 /** The nav's lists laid out: what shows of the sessions before a session is viewed. */
 
 import { render, screen } from "@testing-library/react";
-import type { NavLists } from "../view/nav";
-import { type NavListActions, NavListing, SEARCH_LABEL, SWITCH_TITLE } from "./NavLists";
+import { SWITCH_WORKSPACE_KEY } from "../control/app-keys";
+import { type NavLists, SEARCH_LABEL, SWITCH_LABEL } from "../view/nav";
+import { wordKeyedTitle } from "./Kbd";
+import { type NavListActions, NavListing } from "./NavLists";
 
 const IGNORED = () => {};
 
@@ -61,7 +63,8 @@ test("the switcher's and the search button's titles end with the keys bound to t
     sessions: { rows: [], note: null, searchable: true },
   };
   render(<NavListing lists={searchable} actions={ACTIONS} />);
-  expect(SWITCH_TITLE).toBe("Switch workspace (alt+w)");
+  expect(screen.getByTitle(wordKeyedTitle(SWITCH_LABEL, SWITCH_WORKSPACE_KEY))).toBeTruthy();
+  expect(wordKeyedTitle(SWITCH_LABEL, SWITCH_WORKSPACE_KEY)).toBe("Switch workspace (alt+w)");
   expect(screen.getByLabelText(SEARCH_LABEL).getAttribute("title")).toBe(
     "Search sessions (ctrl+p)",
   );

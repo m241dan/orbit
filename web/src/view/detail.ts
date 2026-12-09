@@ -30,6 +30,14 @@ export const COPY_ALL_HINT = "y copies all";
 export const NO_DETAILS = "No details for this entry";
 export const WAITING = "waiting for output…";
 export const EMPTY_DIFF = "no lines changed";
+/** What the inspector's copy button says. */
+export const COPY_LABEL = "Copy";
+/** What the inspector's copy button does, which its title names with its key. */
+export const COPY_OUTPUT_LABEL = "Copy the call's whole output";
+/** The label of the inspector's close button. */
+export const CLOSE_LABEL = "Close the detail pane";
+/** What the inspector's close button does, which its title names with its key. */
+export const CLOSE_TITLE = "Close";
 
 /** How a piece of the detail pane's text is drawn. */
 export type Tone = "plain" | "header" | "dim" | "error";

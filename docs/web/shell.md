@@ -16,6 +16,7 @@ covers:
   - web/src/ui/NavLists.tsx
   - web/src/app/nav.ts
   - web/src/view/nav.ts
+  - web/src/view/topBar.ts
   - web/src/view/theme.ts
   - web/src/app/theme.ts
   - web/src/link/preferences.ts

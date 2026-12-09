@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
+import { MENU_LABEL } from "../view/topBar";
 
 /** The id of the nav, which the menu button opens as a drawer on a narrow window. */
 export const NAV_ID = "nav";
-
-/** The label of the menu button opening the nav on a narrow window. */
-export const MENU_LABEL = "Menu";
 
 /**
  * Whether the window is narrow, the nav a drawer, and whether that drawer is open, and what
