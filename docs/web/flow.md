@@ -169,8 +169,9 @@ builds it for `j`/`k`.
   findings), so no two notes share a place. Rows sit far enough apart, even on a packed map, that
   a reason on the lower tier stays clear of the next row's nodes.
 - **Branches**: a fix filed from a reviewed task's finding (`findIndexedFiledFrom`) branches,
-  dashed, from that task's Merge pass, labelled with its findings, `fix F1`; any other fix
-  (`fixes` set) branches from its fixed task's Checks, labelled `fix of checks`. A fix whose
+  dashed, from that task's Merge pass, labelled with its findings, `fix F1`, or `fix F1, F2` for
+  a fix filed from several, even when it also has `fixes` set; any other fix (`fixes` set)
+  branches from its fixed task's Checks, labelled `fix of checks`. A fix whose
   source line the filter drops has no branch.
 - **Capacity chips**: `checks busy` while any task verifies, else `checks free`, under Checks;
   `2 reviews running`, the review tasks running or verifying, under Lenses.

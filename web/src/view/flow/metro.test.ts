@@ -337,6 +337,44 @@ test("a fix filed from task 7's finding branches from 7's Merge pass, labelled w
   });
 });
 
+test("a fix filed from two of task 7's findings branches from 7's Merge pass, labelled with both", () => {
+  const tasks = [
+    task("7", "completed"),
+    review("21", "7", "bugs-reviewer", "completed", {
+      findings: [
+        { id: "F1", lens: "bugs", title: "Off by one", task: "14" },
+        { id: "F2", lens: "bugs", title: "Edge", task: "14" },
+      ],
+    }),
+    task("14", "pending"),
+  ];
+
+  expect(findLine(tasks, "14").branch).toEqual({
+    from: "7",
+    row: 0,
+    column: findColumn("merge"),
+    label: "fix F1, F2",
+  });
+});
+
+test("a fix of task 9's checks also filed from task 7's finding branches from 7's Merge pass", () => {
+  const tasks = [
+    task("7", "completed"),
+    task("9", "error"),
+    review("21", "7", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "14" }],
+    }),
+    task("14", "pending", { fixes: "9" }),
+  ];
+
+  expect(findLine(tasks, "14").branch).toEqual({
+    from: "7",
+    row: 0,
+    column: findColumn("merge"),
+    label: "fix F1",
+  });
+});
+
 test("a fix of task 9's checks branches from 9's Checks", () => {
   const tasks = [task("8", "running"), task("9", "error"), task("12", "running", { fixes: "9" })];
 

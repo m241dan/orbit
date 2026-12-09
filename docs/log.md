@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Metro tests pin a fix filed from several findings, labelled `fix F1, F2`, and that a filed finding's Merge pass branch wins over a `fixes` Checks branch ([Flow](web/flow.md#metro)).
+
 - The web Flow view's Orbital keeps its arc bend rule (`findBend`, the shorter way round, its angle from 0 up to 360) and its legend wording in `web/src/view/flow/orbital.ts`, with table tests of the bend; the drawing is unchanged ([Flow](web/flow.md#orbital)).
 
 - The web Flow view's Orbital tells folded tasks from kept ones with a set, so its build stays linear past 15 spokes with most tasks landed, and the Landed card is worked out again only when the tasks or the agents' tasks change, not on each agent's call or spend, as Flow's drawing is ([Flow](web/flow.md#orbital)).
