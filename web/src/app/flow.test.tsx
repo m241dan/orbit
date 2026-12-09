@@ -260,3 +260,59 @@ test("a transcript event or an agent's call leaves Flow's tasks be, while a task
   expect(filterFlowTasks).toHaveBeenCalledTimes(2);
   expect(within(findFlow() as HTMLElement).getAllByRole("listitem")).toHaveLength(3);
 });
+
+/** Tasks 1 to 8, each running, more than the task list shows at once. */
+const MANY: TaskState[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+  id: `${n}`,
+  status: "running",
+  task: { prompt: `Task ${n}` },
+}));
+
+/**
+ * The panel body the task list scrolls in, laid out 80px tall, with each row 40px tall at 40px
+ * per row down its list, and the list 40px down the panel body.
+ */
+function layOut(): HTMLElement {
+  const list = screen.getByRole("region", { name: /^Task list/ });
+  const body = list.closest(".panel-body") as HTMLElement;
+  Object.defineProperty(body, "clientHeight", { configurable: true, value: 80 });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const lists = { LI: [...(this.parentElement?.children ?? [])].indexOf(this) * 40, OL: 40 };
+    return lists[this.tagName as keyof typeof lists] ?? 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(40);
+  return body;
+}
+
+test("j and k in Flow scroll the task list to the selected row, leaving the list inactive", () => {
+  viewing(MANY);
+  const body = layOut();
+  press("v", true);
+
+  for (const _ of MANY) {
+    press("j");
+  }
+  expect(findHighlighted()).toBe("8");
+  expect(body.scrollTop).toBe(280);
+  for (const _ of MANY) {
+    press("k");
+  }
+
+  expect(findHighlighted()).toBe("1");
+  expect(body.scrollTop).toBe(40);
+  expect(screen.getByRole("region", { name: /^Task list/ }).getAttribute("aria-label")).toBe(
+    "Task list",
+  );
+});
+
+test("while the link reconnects Flow shows the reconnecting banner beside it", () => {
+  const fakes = viewing();
+  press("v", true);
+
+  act(() => fakes.sockets.last.closeWith(1006));
+
+  expect(findFlow()).not.toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("Reconnecting to wss://cp/…");
+});

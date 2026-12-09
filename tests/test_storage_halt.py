@@ -77,6 +77,7 @@ from tests.agent_fakes import (
     frontend,
     gated_planner,
     greet,
+    greeted,
     halt_of,
     idle,
     install_retry,
@@ -114,9 +115,10 @@ def halted(event: Event | EventEnvelope) -> bool:
 async def envelopes_until(
     session: WorkspaceHost, done: Callable[[list[EventEnvelope]], bool], timeout: float = 5
 ) -> list[EventEnvelope]:
-    """The session's envelopes, from its Welcome on, up to the first that makes ``done`` hold
-    of those so far."""
-    await greet(session)
+    """The session's envelopes not yet read, greeting it if it hasn't been, up to the first that
+    makes ``done`` hold of those so far. A session greeted again would send another Snapshot,
+    which could come after the last of these and ahead of what the test reads next."""
+    await greeted(session)
     sent: list[EventEnvelope] = []
 
     async def collect() -> None:
