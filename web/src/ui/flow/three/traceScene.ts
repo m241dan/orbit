@@ -31,7 +31,7 @@ import type {
   Trace3dTick,
 } from "../../../view/flow/trace3d";
 import { MERGES_HELD, NOW_LABEL } from "../../../view/flow/words";
-import type { Palette, SceneContent } from "./stage";
+import { makeWhole, type Palette, type SceneContent } from "./stage";
 
 /** The radius of the path's wire. */
 const WIRE_RADIUS = 0.05;
@@ -144,15 +144,18 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
     ...labels,
     ...skyline.held.map((held) => pinLabel(MERGES_HELD, held.at, "l3 warn")),
   );
-  return {
-    root,
-    picks: blocks,
-    pulses: [],
-    anchors: new Map(
-      [...skyline.anchors].map(([id, anchor]) => [id, placeVector(anchor)] as const),
-    ),
-    labels: new Map(labels.map((label, at) => [skyline.labels[at]?.id as string, label.element])),
-    centre: placeVector(skyline.centre),
-    reach: skyline.reach,
-  };
+  return makeWhole(
+    "trace",
+    {
+      root,
+      picks: blocks,
+      pulses: [],
+      anchors: new Map(
+        [...skyline.anchors].map(([id, anchor]) => [id, placeVector(anchor)] as const),
+      ),
+      labels: new Map(labels.map((label, at) => [skyline.labels[at]?.id as string, label.element])),
+    },
+    placeVector(skyline.centre),
+    skyline.reach,
+  );
 }

@@ -4,7 +4,14 @@ import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
-import { buildMetro, cutLabel, METRO_STATIONS, type MetroLine, type MetroStation } from "./metro";
+import {
+  buildMetro,
+  cutLabel,
+  MAX_METRO_LINES,
+  METRO_STATIONS,
+  type MetroLine,
+  type MetroStation,
+} from "./metro";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -428,6 +435,40 @@ test("items list the lines' ids top to bottom, each line's row its place", () =>
   expect(metro.items).toEqual(["7", "8", "14", "15"]);
   expect(metro.lines.map((line) => line.row)).toEqual([0, 1, 2, 3]);
   expect(metro).toMatchObject({ columns: 7, rows: 4 });
+});
+
+test("with no more lines than the limit nothing is left out", () => {
+  const tasks = Array.from({ length: MAX_METRO_LINES }, (_, n) => task(`${n + 1}`, "running"));
+  const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
+
+  expect(metro.lines).toHaveLength(MAX_METRO_LINES);
+  expect(metro.earlier).toBeNull();
+});
+
+test("past the limit the map keeps the latest lines, rows from 0, and says how many are left out", () => {
+  const tasks = Array.from({ length: MAX_METRO_LINES + 2 }, (_, n) => task(`${n + 1}`, "running"));
+  const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
+
+  expect(metro.items).toEqual(tasks.slice(2).map((each) => each.id));
+  expect(metro.lines.map((line) => line.row)).toEqual(tasks.slice(2).map((_, row) => row));
+  expect(metro.rows).toBe(MAX_METRO_LINES);
+  expect(metro.earlier).toBe(
+    `2 earlier tasks aren't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
+  );
+});
+
+test("one earlier task left out reads in the singular, and a fix of it has no branch", () => {
+  const tasks = [
+    task("1", "error"),
+    ...Array.from({ length: MAX_METRO_LINES - 1 }, (_, n) => task(`${n + 2}`, "running")),
+    task("99", "running", { fixes: "1" }),
+  ];
+  const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
+
+  expect(metro.earlier).toBe(
+    `1 earlier task isn't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
+  );
+  expect(metro.lines.at(-1)?.branch).toBeNull();
 });
 
 test("one verifying task makes the checks busy", () => {

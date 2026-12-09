@@ -101,7 +101,8 @@ export interface MetroChips {
 
 /**
  * The Metro map: its `columns`, a station each, its `rows`, a line each, the `lines` top to
- * bottom, the `items` `j`/`k` step through, their tasks' ids in line order, and its `chips`.
+ * bottom, the `items` `j`/`k` step through, their tasks' ids in line order, its `chips`, and the
+ * note on the earlier tasks left out past its limit, if any, `earlier`.
  */
 export interface Metro {
   readonly columns: number;
@@ -109,7 +110,14 @@ export interface Metro {
   readonly lines: readonly MetroLine[];
   readonly items: readonly string[];
   readonly chips: MetroChips;
+  readonly earlier: string | null;
 }
+
+/**
+ * How many lines the map draws at most, the latest Work tasks in task order: enough for a working
+ * stretch, few enough that the 3D tunnel's lanes, spread around one ring, stay apart.
+ */
+export const MAX_METRO_LINES = 30;
 
 /** What the chips say of the checks while a task verifies, and while none does. */
 export const CHECKS_BUSY = "checks busy";
@@ -276,13 +284,24 @@ function buildChips(tasks: readonly TaskState[]): MetroChips {
   };
 }
 
+/** The earlier tasks left out past the map's limit, `count` of them: none for none. */
+export function wordMetroEarlier(count: number): string | null {
+  if (count === 0) {
+    return null;
+  }
+  const verb = count === 1 ? "isn't" : "aren't";
+  return `${countNoun(count, "earlier task")} ${verb} shown; Metro keeps the latest ${MAX_METRO_LINES}.`;
+}
+
 /**
- * The Metro map of `flow`'s tasks, the session's: a line per Work task its filter kept, in task
- * order, review tasks drawing none, each standing where it reached, as `flow`'s review index and
- * `context` have it, a fix branching from the line that filed it, and the capacity chips.
+ * The Metro map of `flow`'s tasks, the session's: a line per Work task its filter kept, the latest
+ * `MAX_METRO_LINES` in task order, review tasks drawing none, each standing where it reached, as
+ * `flow`'s review index and `context` have it, a fix branching from the line that filed it, the
+ * capacity chips, and the note on the earlier tasks left out.
  */
 export function buildMetro({ tasks, kept, index }: FlowTasks, context: FlowContext): Metro {
-  const shown = filterTab(kept, "work");
+  const work = filterTab(kept, "work");
+  const shown = work.slice(-MAX_METRO_LINES);
   const rows = new Map(shown.map((task, row) => [task.id, row]));
   const lines = shown.map((task, row) => buildLine(task, row, index, context.waitingToMerge, rows));
   return {
@@ -291,6 +310,7 @@ export function buildMetro({ tasks, kept, index }: FlowTasks, context: FlowConte
     lines,
     items: lines.map((line) => line.id),
     chips: buildChips(tasks),
+    earlier: wordMetroEarlier(work.length - shown.length),
   };
 }
 

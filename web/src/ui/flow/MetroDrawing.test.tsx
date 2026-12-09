@@ -3,7 +3,13 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
-import { buildMetro, METRO_STATIONS, type Metro, type MetroStation } from "../../view/flow/metro";
+import {
+  buildMetro,
+  MAX_METRO_LINES,
+  METRO_STATIONS,
+  type Metro,
+  type MetroStation,
+} from "../../view/flow/metro";
 import { MetroDrawing } from "./MetroDrawing";
 
 const NOTHING_HELD: FlowContext = {
@@ -365,4 +371,27 @@ test("a map with room to spare keeps its lines at the widest gap", () => {
 
   expect(nodeY("2") - nodeY("1")).toBe(84);
   expect(container.querySelector("svg")?.getAttribute("height")).toBe("540");
+});
+
+test("past the map's limit its note says how many earlier tasks are left out", () => {
+  const many = Array.from({ length: MAX_METRO_LINES + 1 }, (_, n) => ({
+    id: `${n + 1}`,
+    status: "running" as const,
+    task: { prompt: `Task ${n + 1}` },
+  }));
+
+  const container = draw(map(many));
+
+  expect(container.querySelectorAll(".metro-line")).toHaveLength(MAX_METRO_LINES);
+  expect(container.querySelector(".metro-earlier")?.textContent).toBe(
+    `1 earlier task isn't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
+  );
+});
+
+test("within the map's limit there's no note on tasks left out", () => {
+  expect(
+    draw(map([{ id: "7", status: "running", task: { prompt: "x" } }])).querySelector(
+      ".metro-earlier",
+    ),
+  ).toBeNull();
 });

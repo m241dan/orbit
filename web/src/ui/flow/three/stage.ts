@@ -9,6 +9,7 @@ import {
   Color,
   DataTexture,
   DirectionalLight,
+  Group,
   HemisphereLight,
   type Object3D,
   PerspectiveCamera,
@@ -29,17 +30,32 @@ import type { Motion, Scene3d, SceneRenderer, Stage, StageHooks, StageWiring } f
 export type Palette = (token: string) => Color;
 
 /**
- * What a scene's builder makes: its `root`, the objects a double-click `picks`, each naming its
- * item in `userData.item`, the objects that pulse while the scene may move, `pulses`, where each
- * item sits, `anchors`, each item's label element, `labels`, the scene's `centre`, and how far it
- * reaches from it, `reach`.
+ * What a part of a scene draws: its objects under `root`, those a double-click `picks`, each
+ * naming its item in `userData.item`, those that pulse while the scene may move, `pulses`, where
+ * each of its items sits, `anchors`, and each of its items' label elements, `labels`.
  */
-export interface SceneContent {
+export interface ScenePart {
   readonly root: Object3D;
   readonly picks: readonly Object3D[];
   readonly pulses: readonly Object3D[];
   readonly anchors: ReadonlyMap<string, Vector3>;
   readonly labels: ReadonlyMap<string, HTMLElement>;
+}
+
+/**
+ * A part of a scene to draw, `key` naming it in its scene, `draw` drawing it. The stage keeps a
+ * part it shows while its `sign`, saying all the part draws, stays the same; a part signed `null`
+ * is drawn afresh on every show.
+ */
+export interface PlannedPart {
+  readonly key: string;
+  readonly sign: string | null;
+  readonly draw: () => ScenePart;
+}
+
+/** What a scene's builder makes: its `parts`, in order, the scene's `centre`, and how far it reaches from it, `reach`. */
+export interface SceneContent {
+  readonly parts: readonly PlannedPart[];
   readonly centre: Vector3;
   readonly reach: number;
 }
@@ -50,6 +66,19 @@ export interface SceneContent {
  */
 export interface StageAssets {
   readonly glow: Texture;
+}
+
+/**
+ * The content of a scene drawn whole as `part`, named `key`, drawn afresh on every show, around
+ * `centre`, reaching `reach` from it.
+ */
+export function makeWhole(
+  key: string,
+  part: ScenePart,
+  centre: Vector3,
+  reach: number,
+): SceneContent {
+  return { parts: [{ key, sign: null, draw: () => part }], centre, reach };
 }
 
 /** Builds the content of a scene in the colours of a palette, with the stage's assets. */
@@ -144,23 +173,52 @@ function listHeld({ geometry, material }: Held): Disposable[] {
   return [geometry ?? [], ...materials.flatMap((one) => [one.map ?? [], one])].flat();
 }
 
-/**
- * Free the geometries, materials and textures under `root`, each once however many objects share
- * it, but those in `kept`, and take its labels off the page.
- */
-function freeTree(root: Object3D, kept: ReadonlySet<Disposable>): void {
+/** The geometries, materials and textures under `root`, each once, but those in `kept`. */
+function listTree(root: Object3D, kept: ReadonlySet<Disposable>): readonly Disposable[] {
   const found = new Set<Disposable>();
   root.traverse((each) => {
     for (const one of listHeld(each as Held)) {
       found.add(one);
     }
+  });
+  return [...found].filter((one) => !kept.has(one));
+}
+
+/** Take the labels under `root` off the page. */
+function removeLabels(root: Object3D): void {
+  root.traverse((each) => {
     (each as Held).element?.remove();
   });
-  for (const one of found) {
-    if (!kept.has(one)) {
-      one.dispose();
-    }
-  }
+}
+
+/** A part the stage shows: what it was drawn from, `sign`, the part drawn, and what it `holds`. */
+interface ShownPart {
+  readonly sign: string | null;
+  readonly part: ScenePart;
+  readonly holds: readonly Disposable[];
+}
+
+/** Whether `shown` can stay for `planned`: it's planned again, signed, and its sign unchanged. */
+function isKept(shown: ShownPart, planned: PlannedPart | undefined): boolean {
+  return planned !== undefined && shown.sign !== null && planned.sign === shown.sign;
+}
+
+/** What the stage shows, gathered from its parts: what a double-click picks, the pulses, the anchors and labels, its centre and reach. */
+interface Shown {
+  readonly picks: readonly Object3D[];
+  readonly pulses: readonly Object3D[];
+  readonly anchors: ReadonlyMap<string, Vector3>;
+  readonly labels: ReadonlyMap<string, HTMLElement>;
+}
+
+/** What `parts`, in order, show together. */
+function collectShown(parts: readonly ScenePart[]): Shown {
+  return {
+    picks: parts.flatMap((part) => part.picks),
+    pulses: parts.flatMap((part) => part.pulses),
+    anchors: new Map(parts.flatMap((part) => [...part.anchors])),
+    labels: new Map(parts.flatMap((part) => [...part.labels])),
+  };
 }
 
 /**
@@ -180,8 +238,11 @@ export class ThreeStage implements Stage {
   #size: Size = DEFAULT_SIZE;
   #motion: Motion;
   #touched = false;
+  readonly #root = new Group();
+  readonly #holders = new Map<Disposable, number>();
   #shown: Scene3d | null = null;
-  #content: SceneContent | null = null;
+  #parts: ReadonlyMap<string, ShownPart> = new Map();
+  #view: Shown | null = null;
   #focused: string | null = null;
   #flight: Flight | null = null;
   #timer: Timer | null = null;
@@ -204,6 +265,7 @@ export class ThreeStage implements Stage {
     this.#scene.add(
       new HemisphereLight(0xffffff, 0x808080, 2),
       new DirectionalLight(0xffffff, 1.4),
+      this.#root,
     );
     this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement);
     this.#controls.autoRotateSpeed = TURN_SPEED;
@@ -224,12 +286,10 @@ export class ThreeStage implements Stage {
   }
 
   show(scene: Scene3d): void {
-    const first = this.#content === null;
-    this.#clear();
+    const first = this.#shown === null;
     const content = this.#build(scene, readPalette(this.#wiring.readToken), this.#assets);
     this.#shown = scene;
-    this.#content = content;
-    this.#scene.add(content.root);
+    this.#place(content.parts);
     if (first) {
       this.#aim(content);
     }
@@ -240,6 +300,7 @@ export class ThreeStage implements Stage {
 
   recolour(): void {
     if (this.#shown !== null) {
+      this.#clear();
       this.show(this.#shown);
     }
   }
@@ -247,7 +308,7 @@ export class ThreeStage implements Stage {
   focus(id: string | null): void {
     this.#focused = id;
     this.#mark();
-    const anchor = id === null ? undefined : this.#content?.anchors.get(id);
+    const anchor = id === null ? undefined : this.#view?.anchors.get(id);
     if (anchor !== undefined) {
       this.#fly(anchor);
     }
@@ -311,7 +372,7 @@ export class ThreeStage implements Stage {
     );
     const raycaster = new Raycaster();
     raycaster.setFromCamera(pointer, this.#camera);
-    const [hit] = raycaster.intersectObjects([...(this.#content?.picks ?? [])], false);
+    const [hit] = raycaster.intersectObjects([...(this.#view?.picks ?? [])], false);
     const item: unknown = hit?.object.userData.item;
     if (typeof item === "string") {
       this.#hooks.onPick(item);
@@ -333,7 +394,7 @@ export class ThreeStage implements Stage {
 
   /** Mark the focused item's label selected, and no other. */
   #mark(): void {
-    for (const [id, label] of this.#content?.labels ?? []) {
+    for (const [id, label] of this.#view?.labels ?? []) {
       label.classList.toggle(SELECTED, id === this.#focused);
     }
   }
@@ -359,7 +420,7 @@ export class ThreeStage implements Stage {
 
   /** The objects what it shows pulses, if anything. */
   get #pulses(): readonly Object3D[] {
-    return this.#content?.pulses ?? [];
+    return this.#view?.pulses ?? [];
   }
 
   /**
@@ -436,14 +497,61 @@ export class ThreeStage implements Stage {
     }
   }
 
-  /** Take the content shown out of the scene, freeing it and its labels. */
-  #clear(): void {
-    const content = this.#content;
-    if (content === null) {
-      return;
+  /**
+   * Show `planned` in place of the parts shown: keep each part whose sign is unchanged, draw the
+   * new and changed ones, and free those changed or gone.
+   */
+  #place(planned: readonly PlannedPart[]): void {
+    const plans = new Map(planned.map((plan) => [plan.key, plan]));
+    const shown = this.#parts;
+    const kept = new Map([...shown].filter(([key, part]) => isKept(part, plans.get(key))));
+    const parts = new Map(
+      planned.map((plan) => [plan.key, kept.get(plan.key) ?? this.#draw(plan)] as const),
+    );
+    for (const [key, part] of shown) {
+      if (parts.get(key) !== part) {
+        this.#free(part);
+      }
     }
-    this.#scene.remove(content.root);
-    freeTree(content.root, new Set(Object.values(this.#assets)));
-    this.#content = null;
+    this.#parts = parts;
+    this.#view = collectShown([...parts.values()].map((each) => each.part));
+  }
+
+  /** Draw `plan` into the scene, counting what it holds. */
+  #draw(plan: PlannedPart): ShownPart {
+    const part = plan.draw();
+    const holds = listTree(part.root, new Set(Object.values(this.#assets)));
+    for (const one of holds) {
+      this.#holders.set(one, (this.#holders.get(one) ?? 0) + 1);
+    }
+    this.#root.add(part.root);
+    return { sign: plan.sign, part, holds };
+  }
+
+  /**
+   * Take `shown` out of the scene and its labels off the page, freeing each geometry, material
+   * and texture it holds that no part left shown holds.
+   */
+  #free(shown: ShownPart): void {
+    this.#root.remove(shown.part.root);
+    removeLabels(shown.part.root);
+    for (const one of shown.holds) {
+      const left = (this.#holders.get(one) as number) - 1;
+      if (left > 0) {
+        this.#holders.set(one, left);
+      } else {
+        this.#holders.delete(one);
+        one.dispose();
+      }
+    }
+  }
+
+  /** Take every part shown out of the scene, freeing them and their labels. */
+  #clear(): void {
+    for (const part of this.#parts.values()) {
+      this.#free(part);
+    }
+    this.#parts = new Map();
+    this.#view = null;
   }
 }

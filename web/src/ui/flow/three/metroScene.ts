@@ -33,7 +33,7 @@ import {
   type Point3,
   TICK_RADIUS,
 } from "../../../view/flow/metro3d";
-import type { Palette, SceneContent, StageAssets } from "./stage";
+import type { Palette, SceneContent, ScenePart, StageAssets } from "./stage";
 
 /** The radius of the trunk, of a work or fix tube, and of a review tube. */
 const TRUNK_RADIUS = 0.14;
@@ -78,42 +78,43 @@ function makeMaterial(colour: Color, glow = 0.35): MeshStandardMaterial {
 }
 
 /**
- * What a scene's objects share, each made once however many objects use it: the material of each
- * token's tubes, `tubes`, and of its markers, `markers`, the glow of each token, `glows`, and the
- * geometry of each kind of marker, `shapes`.
+ * What a scene's objects share, each made once on first use however many objects use it: the
+ * material of each token's tubes, `tube`, and of its markers, `marker`, the glow of each token,
+ * `glow`, and the geometry of each kind of marker, `shape`.
  */
 interface Shelf {
-  readonly tubes: ReadonlyMap<string, MeshStandardMaterial>;
-  readonly markers: ReadonlyMap<string, MeshStandardMaterial>;
-  readonly glows: ReadonlyMap<string, SpriteMaterial>;
-  readonly shapes: ReadonlyMap<Metro3dMarkerKind, BufferGeometry>;
+  readonly tube: (token: string) => MeshStandardMaterial;
+  readonly marker: (token: string) => MeshStandardMaterial;
+  readonly glow: (token: string) => SpriteMaterial;
+  readonly shape: (kind: Metro3dMarkerKind) => BufferGeometry;
 }
 
-/** What `make` makes of each of `keys`, once a key, by its key. */
-function makeEach<K, V>(keys: readonly K[], make: (key: K) => V): ReadonlyMap<K, V> {
-  return new Map([...new Set(keys)].map((key) => [key, make(key)]));
+/** `make`, making what it makes of each key once, on first asking, and handing that out after. */
+function makeOnce<K, V>(make: (key: K) => V): (key: K) => V {
+  const made = new Map<K, V>();
+  return (key) => {
+    const found = made.get(key);
+    if (found !== undefined) {
+      return found;
+    }
+    const value = make(key);
+    made.set(key, value);
+    return value;
+  };
 }
 
-/** The shelf of `tunnel`'s objects in the colours of `palette`, its glows drawn with `glow`. */
-function makeShelf(tunnel: Metro3d, palette: Palette, glow: Texture): Shelf {
-  const heads = tunnel.markers.filter((marker) => marker.kind === "head");
+/**
+ * The shelf of a scene's objects in the colours of `palette`, its glows drawn with `glow`, each
+ * made only once an object uses it, so the parts the stage keeps leave nothing made unused.
+ */
+function makeShelf(palette: Palette, glow: Texture): Shelf {
   return {
-    tubes: makeEach(
-      tunnel.paths.map((path) => path.token),
-      (token) => makeMaterial(palette(token)),
-    ),
-    markers: makeEach(
-      tunnel.markers.map((marker) => marker.token),
-      (token) => makeMaterial(palette(token), 0.7),
-    ),
-    glows: makeEach(
-      heads.map((marker) => marker.token),
+    tube: makeOnce((token) => makeMaterial(palette(token))),
+    marker: makeOnce((token) => makeMaterial(palette(token), 0.7)),
+    glow: makeOnce(
       (token) => new SpriteMaterial({ map: glow, color: palette(token), depthWrite: false }),
     ),
-    shapes: makeEach(
-      tunnel.markers.map((marker) => marker.kind),
-      (kind) => MARKER_GEOMETRY[kind](),
-    ),
+    shape: makeOnce((kind) => MARKER_GEOMETRY[kind]()),
   };
 }
 
@@ -122,24 +123,18 @@ function drawPath(path: Metro3dPath, shelf: Shelf): Mesh {
   const curve = new CatmullRomCurve3(path.points.map(placeVector), false, "catmullrom", 0.2);
   const radius = path.kind === "review" ? REVIEW_RADIUS : WORK_RADIUS;
   const segments = Math.max(24, path.points.length * 24);
-  return new Mesh(
-    new TubeGeometry(curve, segments, radius, 10),
-    shelf.tubes.get(path.token) as MeshStandardMaterial,
-  );
+  return new Mesh(new TubeGeometry(curve, segments, radius, 10), shelf.tube(path.token));
 }
 
 /** The marker of `marker`, naming its item for picking, with a glow where work runs now. */
 function drawMarker(marker: Metro3dMarker, shelf: Shelf): Object3D[] {
-  const mesh = new Mesh(
-    shelf.shapes.get(marker.kind) as BufferGeometry,
-    shelf.markers.get(marker.token) as MeshStandardMaterial,
-  );
+  const mesh = new Mesh(shelf.shape(marker.kind), shelf.marker(marker.token));
   mesh.position.set(...marker.at);
   mesh.userData.item = marker.id;
   if (marker.kind !== "head") {
     return [mesh];
   }
-  const sprite = new Sprite(shelf.glows.get(marker.token) as SpriteMaterial);
+  const sprite = new Sprite(shelf.glow(marker.token));
   sprite.position.set(...marker.at);
   sprite.scale.set(GLOW_SIZE, GLOW_SIZE, 1);
   return [mesh, sprite];
@@ -175,46 +170,91 @@ function pinLineLabel(label: Metro3dLabel): CSS2DObject {
 }
 
 /** The trunk of `tunnel`, along the time axis, in the accent's colour from `palette`. */
-function drawTrunk(tunnel: Metro3d, palette: Palette): Mesh {
+function drawTrunk(tunnel: Metro3d, palette: Palette): ScenePart {
   const curve = new LineCurve3(placeVector(tunnel.trunk.from), placeVector(tunnel.trunk.to));
-  return new Mesh(
+  const trunk = new Mesh(
     new TubeGeometry(curve, 8, TRUNK_RADIUS, 12),
     makeMaterial(palette("--accent"), 0.5),
   );
+  return { root: trunk, picks: [], pulses: [], anchors: new Map(), labels: new Map() };
+}
+
+/** The time ticks of `tunnel`, each a ring around both lanes and its station's name, in the strong border's colour from `palette`. */
+function drawTicks(tunnel: Metro3d, palette: Palette): ScenePart {
+  const material = new LineBasicMaterial({ color: palette("--border-strong") });
+  const root = new Group().add(
+    ...tunnel.ticks.map((tick) => drawTick(tick.at, material)),
+    ...tunnel.ticks.map((tick) =>
+      pinLabel(tick.label, [tick.at[0], TICK_RADIUS + 0.3, 0], "l3 plain"),
+    ),
+  );
+  return { root, picks: [], pulses: [], anchors: new Map(), labels: new Map() };
+}
+
+/** What the tunnel draws of one line: its `paths`, its `marker` and its `label`. */
+interface LaidLine {
+  readonly paths: readonly Metro3dPath[];
+  readonly marker: Metro3dMarker;
+  readonly label: Metro3dLabel;
+}
+
+/** What `tunnel` draws of each of its lines, in its markers' order. */
+function collectLines(tunnel: Metro3d): readonly LaidLine[] {
+  const labels = new Map(tunnel.labels.map((label) => [label.id, label]));
+  return tunnel.markers.map((marker) => ({
+    paths: tunnel.paths.filter((path) => path.id === marker.id),
+    marker,
+    label: labels.get(marker.id) as Metro3dLabel,
+  }));
+}
+
+/** The tubes, marker, glow and label of `line`, its marker picked, from `shelf`. */
+function drawLine(line: LaidLine, shelf: Shelf): ScenePart {
+  const marker = drawMarker(line.marker, shelf);
+  const label = pinLineLabel(line.label);
+  const root = new Group().add(
+    ...line.paths.map((path) => drawPath(path, shelf)),
+    ...marker,
+    label,
+  );
+  return {
+    root,
+    picks: marker.slice(0, 1),
+    pulses: [],
+    anchors: new Map([[line.marker.id, placeVector(line.marker.at)]]),
+    labels: new Map([[line.label.id, label.element]]),
+  };
 }
 
 /**
- * Metro's tunnel of `tunnel` in the colours of `palette`: the trunk, the ticks, a tube per path, a
- * marker per line, picked by double-clicks, and a label per line and tick, its glows drawn with
- * `assets`' texture. Each token's materials, and each kind of marker's geometry, are made once and
- * shared by every object using them.
+ * Metro's tunnel of `tunnel` in the colours of `palette`, in parts the stage keeps while they
+ * don't change: the trunk, the ticks with their labels, and each line's tubes, marker, picked by
+ * double-clicks, and label, keyed by its id and signed by what it draws, so one line's change
+ * redraws only that line. Its glows are drawn with `assets`' texture. Each token's materials, and
+ * each kind of marker's geometry, are made once a show and shared by every object using them.
  */
 export function drawMetroScene(
   tunnel: Metro3d,
   palette: Palette,
   assets: StageAssets,
 ): SceneContent {
-  const shelf = makeShelf(tunnel, palette, assets.glow);
-  const markers = tunnel.markers.map((marker) => drawMarker(marker, shelf));
-  const labels = tunnel.labels.map(pinLineLabel);
-  const tickMaterial = new LineBasicMaterial({ color: palette("--border-strong") });
-  const root = new Group().add(
-    drawTrunk(tunnel, palette),
-    ...tunnel.ticks.map((tick) => drawTick(tick.at, tickMaterial)),
-    ...tunnel.ticks.map((tick) =>
-      pinLabel(tick.label, [tick.at[0], TICK_RADIUS + 0.3, 0], "l3 plain"),
-    ),
-    ...tunnel.paths.map((path) => drawPath(path, shelf)),
-    ...markers.flat(),
-    ...labels,
-  );
+  const shelf = makeShelf(palette, assets.glow);
+  const lines = collectLines(tunnel).map((line) => ({
+    key: `line:${line.marker.id}`,
+    sign: JSON.stringify(line),
+    draw: () => drawLine(line, shelf),
+  }));
   const trunkLength = tunnel.trunk.to[0] - tunnel.trunk.from[0];
   return {
-    root,
-    picks: markers.map(([mesh]) => mesh as Object3D),
-    pulses: [],
-    anchors: new Map(tunnel.markers.map((marker) => [marker.id, placeVector(marker.at)])),
-    labels: new Map(labels.map((label, at) => [tunnel.labels[at]?.id as string, label.element])),
+    parts: [
+      {
+        key: "trunk",
+        sign: JSON.stringify(tunnel.trunk),
+        draw: () => drawTrunk(tunnel, palette),
+      },
+      { key: "ticks", sign: JSON.stringify(tunnel.ticks), draw: () => drawTicks(tunnel, palette) },
+      ...lines,
+    ],
     centre: placeVector(tunnel.centre),
     reach: trunkLength,
   };

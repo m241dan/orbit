@@ -356,7 +356,7 @@ function SpokeCard({ card }: { readonly card: Orbital3dCard }) {
 
 /**
  * Metro's tunnel of `metro` in 3D, wired as `drawn` says, the item `chosen` marked, with its
- * legend; a double-click on an item told to `actions`' `onTask`, WebGL lost to its `onLost`.
+ * legend and the note on the earlier tasks left out past Metro's limit; a double-click on an item told to `actions`' `onTask`, WebGL lost to its `onLost`.
  */
 function MetroScene({
   metro,
@@ -381,6 +381,7 @@ function MetroScene({
       onLost={actions.onLost}
     >
       <MetroLegend />
+      {metro.earlier === null ? null : <p className="flow-note">{metro.earlier}</p>}
     </FlowScene>
   );
 }

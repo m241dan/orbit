@@ -70,8 +70,8 @@ function pickLineColour(line: MetroLine): string {
 
 /**
  * The Metro tab's drawing of `metro`, an SVG scaled to its area's size and redrawn on resize: the
- * station heads, a line per task, the task `chosen` emphasised, and the capacity chips; a click on
- * a line or its nodes told to `onTask`.
+ * station heads, a line per task, the task `chosen` emphasised, the capacity chips, and over them
+ * the note on the earlier tasks left out, if any; a click on a line or its nodes told to `onTask`.
  */
 export function MetroDrawing({
   metro,
@@ -86,6 +86,7 @@ export function MetroDrawing({
   const scale = layMetro(metro, useAreaSize(area));
   return (
     <div className="metro" ref={area}>
+      {metro.earlier === null ? null : <p className="metro-earlier">{metro.earlier}</p>}
       <svg
         className="metro-map"
         width={scale.width}

@@ -7,6 +7,7 @@ import { FLOW_3D_KEY } from "../state/flow";
 import { FakePreferences, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { listMeshColours, makeFakeThree } from "../testing/three";
+import { MAX_METRO_LINES } from "../view/flow/metro";
 import { App } from "./App";
 import { startLink } from "./connect";
 
@@ -132,6 +133,27 @@ test("reloading with 3d kept opens Metro in 3D, with its legend and a #7 label",
   const scene = findScene() as HTMLElement;
   expect(scene.textContent).toContain("Time runs left to right");
   expect(scene.querySelector('[data-task="7"]')?.textContent).toBe("#7 token bucket");
+});
+
+test("past Metro's limit its tunnel draws only the latest lines, with the note on those left out", async () => {
+  const many: TaskState[] = Array.from({ length: MAX_METRO_LINES + 5 }, (_, n) => ({
+    id: `${n + 1}`,
+    status: "running",
+    task: { prompt: `Task ${n + 1}` },
+  }));
+  const view = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d" }));
+  view.receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks: many });
+
+  press("v", true);
+  await settle(view.three.load);
+
+  const scene = findScene() as HTMLElement;
+  expect(scene.querySelectorAll(".l3[data-task]")).toHaveLength(MAX_METRO_LINES);
+  expect(scene.querySelector('.l3[data-task="5"]')).toBeNull();
+  expect(scene.querySelector('.l3[data-task="6"]')).not.toBeNull();
+  expect(scene.querySelector(".flow-note")?.textContent).toBe(
+    `5 earlier tasks aren't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
+  );
 });
 
 /** Every colour as the page's `data-theme` selects it: one for dark, another for the rest. */

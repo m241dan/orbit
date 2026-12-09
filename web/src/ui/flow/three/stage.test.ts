@@ -2,11 +2,13 @@
 
 import {
   BoxGeometry,
+  type BufferGeometry,
   DataTexture,
   Group,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  type Object3D,
   Sprite,
   SpriteMaterial,
   type Texture,
@@ -19,7 +21,7 @@ import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { kit } from "./kit";
-import { FLY_MS, readPalette, type SceneContent, ThreeStage } from "./stage";
+import { FLY_MS, makeWhole, readPalette, type SceneContent, ThreeStage } from "./stage";
 import type { Motion, Scene3d, StageHooks } from "./wiring";
 
 const TASKS: TaskState[] = [
@@ -220,7 +222,18 @@ test("showing a scene again draws it in place of the last, keeping the camera", 
   stage.focus("8");
   const target = stage.target;
 
-  stage.show({ ...SCENE, tunnel: { ...SCENE.tunnel, labels: SCENE.tunnel.labels.slice(0, 1) } });
+  const { tunnel } = SCENE;
+  const first = <T extends { readonly id: string }>(each: readonly T[]) =>
+    each.filter((one) => one.id === "7");
+  stage.show({
+    ...SCENE,
+    tunnel: {
+      ...tunnel,
+      paths: first(tunnel.paths),
+      markers: first(tunnel.markers),
+      labels: first(tunnel.labels),
+    },
+  });
 
   expect(host.querySelectorAll(".l3[data-task]")).toHaveLength(1);
   expect(stage.target).toEqual(target);
@@ -293,15 +306,14 @@ function makeTree() {
     new CSS2DObject(element),
   );
   const held = [geometry, ...materials, map, spriteMaterial];
-  const content: SceneContent = {
+  const part = {
     root,
     picks: [],
     pulses: [],
     anchors: new Map(),
     labels: new Map([["1", element]]),
-    centre: new Vector3(),
-    reach: 1,
   };
+  const content: SceneContent = makeWhole("tree", part, new Vector3(), 1);
   return { content, element, disposals: held.map((each) => vi.spyOn(each, "dispose")) };
 }
 
@@ -383,10 +395,10 @@ test("the glow texture lasts across scenes and recolours, and goes with the stag
   expect(disposal).toHaveBeenCalledTimes(1);
 });
 
-test("a scene's shared materials and geometries are freed once as it's replaced", () => {
-  const { stage, renderer } = open("reduced");
+/** The geometries and materials under `root`, each once. */
+function listHeld(root: Object3D | null | undefined): Set<{ dispose(): void }> {
   const held = new Set<{ dispose(): void }>();
-  renderer.scene?.traverse((each) => {
+  root?.traverse((each) => {
     const { geometry, material } = each as Partial<Mesh>;
     for (const one of [geometry, material].flat()) {
       if (one !== undefined) {
@@ -394,9 +406,124 @@ test("a scene's shared materials and geometries are freed once as it's replaced"
       }
     }
   });
-  const disposals = [...held].map((each) => vi.spyOn(each, "dispose"));
+  return held;
+}
 
-  stage.show(SCENE);
+test("a scene's shared materials and geometries are freed once as a recolour replaces it", () => {
+  const { stage, renderer } = open("reduced");
+  const disposals = [...listHeld(renderer.scene)].map((each) => vi.spyOn(each, "dispose"));
+
+  stage.recolour();
 
   expect(disposals.map((each) => each.mock.calls.length)).toEqual(disposals.map(() => 1));
+});
+
+test("showing the same scene again keeps every object and frees nothing", () => {
+  const { stage, renderer } = open("reduced");
+  const disposals = [...listHeld(renderer.scene)].map((each) => vi.spyOn(each, "dispose"));
+  const marker = findMarker(renderer, "7");
+
+  stage.show({
+    ...SCENE,
+    tunnel: layoutMetro3d(buildMetro(selectFlowTasks(TASKS, "all", CONTEXT), CONTEXT)),
+  });
+
+  expect(findMarker(renderer, "7")).toBe(marker);
+  expect(disposals.filter((each) => each.mock.calls.length > 0)).toEqual([]);
+});
+
+/** The marker of the line `id` in the scene `renderer` last rendered. */
+function findMarker(renderer: FakeRenderer, id: string): Object3D | undefined {
+  return renderer.scene
+    ?.getObjectsByProperty("type", "Mesh")
+    .find((each) => each.userData.item === id);
+}
+
+/** The geometry of the line `id`'s first tube, in its part beside its marker. */
+function findTube(renderer: FakeRenderer, id: string): BufferGeometry {
+  const line = findMarker(renderer, id)?.parent as Object3D;
+  return (line.children[0] as Mesh).geometry;
+}
+
+/** Metro's tunnel of `TASKS` with the task `id` running. */
+function startTask(id: string): Scene3d {
+  const tasks = TASKS.map((task) =>
+    task.id === id ? { ...task, status: "running" as const } : task,
+  );
+  return {
+    tab: "metro",
+    tunnel: layoutMetro3d(buildMetro(selectFlowTasks(tasks, "all", CONTEXT), CONTEXT)),
+  };
+}
+
+test("showing a scene with one line changed keeps the other lines' objects and frees only the changed line's", () => {
+  const { stage, host, renderer } = open("reduced");
+  const others = ["7", "8", "9", "10", "11"];
+  const markers = others.map((id) => findMarker(renderer, id));
+  const labels = others.map((id) => host.querySelector(`.l3[data-task="${id}"]`));
+  const changed = listHeld(findMarker(renderer, "12")?.parent);
+  const kept = new Set(others.flatMap((id) => [...listHeld(findMarker(renderer, id)?.parent)]));
+  const tube = findTube(renderer, "12");
+  const freed = [...changed].filter((one) => !kept.has(one)).map((one) => vi.spyOn(one, "dispose"));
+  const untouched = [...kept].map((one) => vi.spyOn(one, "dispose"));
+  const oldLabel = host.querySelector('.l3[data-task="12"]');
+
+  stage.show(startTask("12"));
+
+  expect(others.map((id) => findMarker(renderer, id))).toEqual(markers);
+  expect(markers.every((marker, at) => marker === findMarker(renderer, others[at] as string))).toBe(
+    true,
+  );
+  expect(others.map((id) => host.querySelector(`.l3[data-task="${id}"]`))).toEqual(labels);
+  expect(
+    labels.every((label, at) => label === host.querySelector(`.l3[data-task="${others[at]}"]`)),
+  ).toBe(true);
+  expect(freed.map((each) => each.mock.calls.length)).toEqual(freed.map(() => 1));
+  expect(freed.length).toBeGreaterThan(0);
+  expect(changed.has(tube)).toBe(true);
+  expect(untouched.filter((each) => each.mock.calls.length > 0)).toEqual([]);
+  expect(oldLabel?.isConnected).toBe(false);
+  expect(host.querySelectorAll('.l3[data-task="12"]')).toHaveLength(1);
+});
+
+test("a line that left the scene is taken out and freed, its label off the page", () => {
+  const { stage, host, renderer } = open("reduced");
+  const tunnel = SCENE.tunnel;
+  const marker = findMarker(renderer, "12");
+  const tube = findTube(renderer, "12");
+  const disposal = vi.spyOn(tube, "dispose");
+  const kept = findMarker(renderer, "7");
+  const without = <T extends { readonly id: string }>(each: readonly T[]) =>
+    each.filter((one) => one.id !== "12");
+
+  stage.show({
+    tab: "metro",
+    tunnel: {
+      ...tunnel,
+      paths: without(tunnel.paths),
+      markers: without(tunnel.markers),
+      labels: without(tunnel.labels),
+    },
+  });
+
+  expect(disposal).toHaveBeenCalledTimes(1);
+  expect(findMarker(renderer, "12")).toBeUndefined();
+  expect(marker?.parent?.parent).toBeNull();
+  expect(findMarker(renderer, "7")).toBe(kept);
+  expect(host.querySelector('.l3[data-task="12"]')).toBeNull();
+});
+
+test("a double-click picks a line drawn on a later show, the camera aimed only on the first", () => {
+  const { stage, renderer, picked } = open("reduced");
+  stage.resize({ width: 800, height: 600 });
+  const target = stage.target;
+
+  stage.show(startTask("12"));
+  stage.focus("12");
+  renderer.domElement.dispatchEvent(
+    new MouseEvent("dblclick", { clientX: 400, clientY: 300, bubbles: true }),
+  );
+
+  expect(picked).toEqual(["12"]);
+  expect(stage.target).not.toEqual(target);
 });

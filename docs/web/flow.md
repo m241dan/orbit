@@ -114,8 +114,14 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
 - Once the stage has rendered its first frame the `figure` carries `data-drawn="true"`, which the
   screen captures wait for.
 - While the link is down it's dimmed with the rest of the drawing.
-- It disposes its objects, labels and renderer when it goes, and a scene's when the next one
-  shows, each shared material, geometry and texture once.
+- It shows a scene as keyed parts (`PlannedPart` in `stage.ts`, each with a `sign` saying all it
+  draws) and updates by key: showing the next scene keeps each part whose sign is unchanged, its
+  objects and labels the same instances, draws the new and changed ones, and frees those changed
+  or gone. Metro's parts are its trunk, its ticks and each line; Orbital and Trace are drawn whole,
+  afresh on every show (`makeWhole`). Recolouring draws every part afresh.
+- It counts which parts hold each geometry, material and texture, and frees one once no part
+  shown holds it, so a part dropped frees what only it used, each once; it disposes everything,
+  labels and renderer included, when it goes, the glow's texture last.
 
 It turns, flies and pulses on animation frames (the `Frames` port in `web/src/link/frames.ts`),
 asking for one only while it turns, flies, or shows objects that pulse (a scene's `pulses`, such
@@ -254,7 +260,11 @@ reads that map's `items` for `j`/`k`.
 - **Stations**: Draft, Code, Checks, Land, Lenses, Merge pass and Done, a column each. Hidden
   scenarios and Prove, in the mockup, wait for the features they draw.
 - **Lines**: one per Work task the filter keeps (fixes included, review tasks drawing none), in
-  task order, as the task list orders them, so a fix comes after the task it fixes. Each carries
+  task order, as the task list orders them, so a fix comes after the task it fixes; at most the
+  latest 30 (`MAX_METRO_LINES`), as Trace keeps its latest 30, so the 3D tunnel's lanes stay apart.
+  Past that, the map's `earlier` note says how many are left out, `2 earlier tasks aren't shown;
+  Metro keeps the latest 30.`, over the 2D map and at the bottom left of the 3D tunnel, and a fix
+  of a task left out has no branch. 2D and 3D draw, and `j`/`k` step through, the same lines. Each carries
   its task's id and title, the station it reached and how (`placeTask` in
   `web/src/view/flow/stages.ts`, the rule Orbital's spokes share):
 
@@ -318,11 +328,14 @@ to Done, a fix's steps starting where it was filed:
 - **Labels**: `#7 token bucket`, cut with an ellipsis, the whole in its tooltip, over each head,
   red for a failed line and amber for a held one.
 
-The item order is Metro's `items`, so `j`/`k` step the same lines in 2D and 3D. The adapter
-(`drawMetroScene` in `web/src/ui/flow/three/metroScene.ts`) builds the tubes, markers, glow
-sprites and labels, making one material per token for the tubes, one for the markers and one
-glow per token, and one geometry per marker kind, shared by every object using them, the glow's
-texture made once by the stage for every scene it shows; and a legend card over the scene says `Time runs left to right`, how the
+The item order is Metro's `items`, so `j`/`k` step the same lines in 2D and 3D, at most Metro's
+latest 30. The adapter (`drawMetroScene` in `web/src/ui/flow/three/metroScene.ts`) builds the
+tubes, markers, glow sprites and labels in parts the stage keeps by key: the trunk, the ticks,
+and each line's tubes, marker and label, keyed `line:7` and signed by its layout, so a task
+changing redraws only its own line, while a line added or left respaces the lanes and so redraws
+the lines that moved. It makes one material per token for the tubes, one for the markers and one
+glow per token, and one geometry per marker kind, each on first use in a show and shared by every
+object using them, the glow's texture made once by the stage for every scene it shows; and a legend card over the scene says `Time runs left to right`, how the
 tunnel reads, and each line kind in its colour: work, lens review, fix, failed, and an agent
 working now.
 

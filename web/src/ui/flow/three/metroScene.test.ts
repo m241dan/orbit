@@ -18,7 +18,13 @@ import {
 } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { drawMetroScene } from "./metroScene";
-import { makeGlowTexture, type Palette, type StageAssets } from "./stage";
+import {
+  makeGlowTexture,
+  type Palette,
+  type SceneContent,
+  type ScenePart,
+  type StageAssets,
+} from "./stage";
 
 /** Each token's own colour; any other grey. */
 const COLOURS: Readonly<Record<string, string>> = {
@@ -73,13 +79,21 @@ const METRO: Metro = {
   lines: LINES,
   items: LINES.map((each) => each.id),
   chips: { checks: { text: "", column: 2 }, reviews: { text: "", column: 4 } },
+  earlier: null,
 };
 
 const TUNNEL = layoutMetro3d(METRO);
 
 const ASSETS: StageAssets = { glow: makeGlowTexture() };
 
+/** The parts `content` plans, each drawn, by key. */
+function drawParts(content: SceneContent): ReadonlyMap<string, ScenePart> {
+  return new Map(content.parts.map((part) => [part.key, part.draw()]));
+}
+
 const CONTENT = drawMetroScene(TUNNEL, PALETTE, ASSETS);
+
+const PARTS = drawParts(CONTENT);
 
 /** The hex colour of `object`'s material. */
 function readColour(object: Object3D | undefined): string {
@@ -88,12 +102,25 @@ function readColour(object: Object3D | undefined): string {
 
 /** The marker naming the item `id`. */
 function findMarker(id: string): Mesh {
-  return CONTENT.picks.find((pick) => pick.userData.item === id) as Mesh;
+  return PARTS.get(`line:${id}`)?.picks[0] as Mesh;
 }
 
-/** The tube of the path at `at` in the tunnel's paths, drawn after the trunk and the ticks. */
-function findTube(at: number): Object3D | undefined {
-  return CONTENT.root.children[1 + 2 * TUNNEL.ticks.length + at];
+/** The tube of the line `id`'s work, drawn first in its part. */
+function findTube(id: string): Object3D | undefined {
+  return PARTS.get(`line:${id}`)?.root.children[0];
+}
+
+/** The glows among `parts`. */
+function listGlows(parts: ReadonlyMap<string, ScenePart>): Sprite[] {
+  const sprites: Sprite[] = [];
+  for (const part of parts.values()) {
+    part.root.traverse((each) => {
+      if (each instanceof Sprite) {
+        sprites.push(each);
+      }
+    });
+  }
+  return sprites;
 }
 
 test("a failed marker is an octahedron in the error's colour", () => {
@@ -118,41 +145,60 @@ test("a running head and a plain node are spheres, the head in the running colou
 });
 
 test("a fix tube is the warning's colour, a work tube its line's hue", () => {
-  const fix = TUNNEL.paths.findIndex((path) => path.kind === "fix");
-  const work = TUNNEL.paths.findIndex((path) => path.id === "10");
-
-  expect(readColour(findTube(fix))).toBe(COLOURS["--warn"]);
-  expect(readColour(findTube(work))).toBe(COLOURS["--role-2"]);
+  expect(TUNNEL.paths.find((path) => path.id === "11")?.kind).toBe("fix");
+  expect(readColour(findTube("11"))).toBe(COLOURS["--warn"]);
+  expect(readColour(findTube("10"))).toBe(COLOURS["--role-2"]);
 });
 
 test("the trunk is the accent's colour", () => {
-  expect(readColour(CONTENT.root.children[0])).toBe(COLOURS["--accent"]);
+  expect(readColour(PARTS.get("trunk")?.root)).toBe(COLOURS["--accent"]);
 });
 
 test("only the running head glows, its sprite where its marker is", () => {
-  const sprites = CONTENT.root.children.filter((child) => child instanceof Sprite);
+  const sprites = listGlows(PARTS);
 
   expect(sprites).toHaveLength(1);
   expect(sprites[0]?.position).toEqual(findMarker("9").position);
 });
 
 test("the glow is drawn with the stage's texture", () => {
-  const sprite = CONTENT.root.children.find((child) => child instanceof Sprite) as Sprite;
-
-  expect(sprite.material.map).toBe(ASSETS.glow);
+  expect(listGlows(PARTS)[0]?.material.map).toBe(ASSETS.glow);
 });
 
 test("lines of one token share one material, and markers of one kind one geometry", () => {
   const lines = ["20", "21", "22", "23"].map((id, row) => makeLine(id, row, "draft", "here"));
   const tunnel = layoutMetro3d({ ...METRO, rows: lines.length, lines, items: ["20"] });
-  const content = drawMetroScene(tunnel, PALETTE, ASSETS);
-  const markers = content.picks as Mesh[];
-  const first = 1 + 2 * tunnel.ticks.length;
-  const tubes = content.root.children.slice(first, first + tunnel.paths.length);
+  const parts = [...drawParts(drawMetroScene(tunnel, PALETTE, ASSETS)).values()];
+  const markers = parts.flatMap((part) => part.picks) as Mesh[];
+  const tubes = parts.slice(2).map((part) => part.root.children[0]);
 
   expect(markers).toHaveLength(4);
   expect(new Set(markers.map((marker) => marker.material)).size).toBe(1);
   expect(new Set(markers.map((marker) => marker.geometry)).size).toBe(1);
   expect(tubes.length).toBeGreaterThan(1);
   expect(new Set(tubes.map((tube) => (tube as Mesh).material)).size).toBe(1);
+});
+
+test("the trunk, the ticks and each line are parts of their own, a line keyed by its id", () => {
+  expect(CONTENT.parts.map((part) => part.key)).toEqual([
+    "trunk",
+    "ticks",
+    ...TUNNEL.markers.map((marker) => `line:${marker.id}`),
+  ]);
+  const ticks = PARTS.get("ticks") as ScenePart;
+  const line = PARTS.get("line:9") as ScenePart;
+  expect(ticks.root.children).toHaveLength(2 * TUNNEL.ticks.length);
+  expect([...line.anchors.keys()]).toEqual(["9"]);
+  expect((line.labels.get("9") as HTMLElement).textContent).toBe("#9 Task 9");
+});
+
+test("a line's sign changes with what it draws, and another line's stays the same", () => {
+  const moved = LINES.map((line) => (line.id === "10" ? makeLine("10", 3, "code", "here") : line));
+  const after = drawMetroScene(layoutMetro3d({ ...METRO, lines: moved }), PALETTE, ASSETS);
+  const sign = (content: SceneContent, key: string) =>
+    content.parts.find((part) => part.key === key)?.sign;
+
+  expect(sign(after, "line:10")).not.toBe(sign(CONTENT, "line:10"));
+  expect(sign(after, "line:9")).toBe(sign(CONTENT, "line:9"));
+  expect(sign(after, "trunk")).toBe(sign(CONTENT, "trunk"));
 });

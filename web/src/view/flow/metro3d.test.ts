@@ -51,6 +51,7 @@ function makeMetro(...lines: MetroLine[]): Metro {
     lines,
     items: lines.map((each) => each.id),
     chips: { checks: { text: "checks free", column: 2 }, reviews: { text: "", column: 4 } },
+    earlier: null,
   };
 }
 

@@ -26,7 +26,7 @@ import {
   type Orbital3dRing,
   type Orbital3dSpoke,
 } from "../../../view/flow/orbital3d";
-import type { Palette, SceneContent } from "./stage";
+import { makeWhole, type Palette, type SceneContent } from "./stage";
 
 /** The radius of a spoke's tube, and of a fix's arc. */
 const SPOKE_RADIUS = 0.09;
@@ -183,13 +183,16 @@ export function drawOrbitalScene(orrery: Orbital3d, palette: Palette): SceneCont
     ...drawArcs(orrery, palette),
     ...labels,
   );
-  return {
-    root,
-    picks: [...spokes, ...towers],
-    pulses: dots,
-    anchors: new Map([...orrery.anchors].map(([id, anchor]) => [id, placeVector(anchor)])),
-    labels: new Map(labels.map((label, at) => [orrery.labels[at]?.id as string, label.element])),
-    centre: placeVector(orrery.centre),
-    reach: orrery.reach,
-  };
+  return makeWhole(
+    "orbital",
+    {
+      root,
+      picks: [...spokes, ...towers],
+      pulses: dots,
+      anchors: new Map([...orrery.anchors].map(([id, anchor]) => [id, placeVector(anchor)])),
+      labels: new Map(labels.map((label, at) => [orrery.labels[at]?.id as string, label.element])),
+    },
+    placeVector(orrery.centre),
+    orrery.reach,
+  );
 }

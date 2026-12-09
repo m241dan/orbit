@@ -806,6 +806,12 @@ fieldset.views button {
   display: block;
 }
 
+.metro-earlier {
+  margin: var(--space-2) var(--space-4) 0;
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+
 .metro-guide {
   stroke: var(--border);
   stroke-dasharray: 2 6;
