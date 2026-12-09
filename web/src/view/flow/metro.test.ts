@@ -1,8 +1,9 @@
 /** The Metro tab's view model: where each line stands, its branches, the chips and the order. */
 
 import type { TaskState } from "../../protocol";
+import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
-import type { FlowContext } from "./filters";
+import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import { buildMetro, cutLabel, METRO_STATIONS, type MetroLine, type MetroStation } from "./metro";
 
 const NOTHING_HELD: FlowContext = {
@@ -54,7 +55,9 @@ function findLine(
   id: string,
   context: FlowContext = NOTHING_HELD,
 ): MetroLine {
-  return buildMetro(tasks, "all", context).lines.find((line) => line.id === id) as MetroLine;
+  return buildMetro(selectFlowTasks(tasks, "all", context), context).lines.find(
+    (line) => line.id === id,
+  ) as MetroLine;
 }
 
 /** The column of `station`, its index among the stations. */
@@ -389,33 +392,38 @@ test("a fix of task 9's checks branches from 9's Checks", () => {
 test("a fix of a task not drawn has no branch, and a task fixing nothing none", () => {
   const tasks = [task("9", "completed"), task("12", "running", { fixes: "9" })];
 
-  expect(buildMetro(tasks, "work", NOTHING_HELD).lines[0]?.branch).toBeNull();
+  expect(
+    buildMetro(selectFlowTasks(tasks, "work", NOTHING_HELD), NOTHING_HELD).lines[0]?.branch,
+  ).toBeNull();
   expect(findLine(tasks, "9").branch).toBeNull();
 });
 
 test("a fix filed from a task not drawn has no branch", () => {
-  expect(buildMetro(REVIEWED, "work", NOTHING_HELD).lines.map((line) => line.branch)).toEqual([
-    null,
-    null,
-    null,
-  ]);
+  expect(
+    buildMetro(selectFlowTasks(REVIEWED, "work", NOTHING_HELD), NOTHING_HELD).lines.map(
+      (line) => line.branch,
+    ),
+  ).toEqual([null, null, null]);
 });
 
 test("review tasks get no line", () => {
-  expect(buildMetro(REVIEWED, "all", NOTHING_HELD).lines.map((line) => line.id)).toEqual([
-    "7",
+  expect(
+    buildMetro(selectFlowTasks(REVIEWED, "all", NOTHING_HELD), NOTHING_HELD).lines.map(
+      (line) => line.id,
+    ),
+  ).toEqual(["7", "8", "14", "15"]);
+});
+
+test("the Work filter drops landed lines", () => {
+  expect(buildMetro(selectFlowTasks(REVIEWED, "work", NOTHING_HELD), NOTHING_HELD).items).toEqual([
     "8",
     "14",
     "15",
   ]);
 });
 
-test("the Work filter drops landed lines", () => {
-  expect(buildMetro(REVIEWED, "work", NOTHING_HELD).items).toEqual(["8", "14", "15"]);
-});
-
 test("items list the lines' ids top to bottom, each line's row its place", () => {
-  const metro = buildMetro(REVIEWED, "all", NOTHING_HELD);
+  const metro = buildMetro(selectFlowTasks(REVIEWED, "all", NOTHING_HELD), NOTHING_HELD);
 
   expect(metro.items).toEqual(["7", "8", "14", "15"]);
   expect(metro.lines.map((line) => line.row)).toEqual([0, 1, 2, 3]);
@@ -423,13 +431,16 @@ test("items list the lines' ids top to bottom, each line's row its place", () =>
 });
 
 test("one verifying task makes the checks busy", () => {
-  expect(buildMetro([task("1", "verifying")], "all", NOTHING_HELD).chips.checks.text).toBe(
-    "checks busy",
-  );
+  expect(
+    buildMetro(selectFlowTasks([task("1", "verifying")], "all", NOTHING_HELD), NOTHING_HELD).chips
+      .checks.text,
+  ).toBe("checks busy");
 });
 
 test("with no task verifying the checks are free and no reviews run", () => {
-  expect(buildMetro([task("1", "running")], "all", NOTHING_HELD).chips).toEqual({
+  expect(
+    buildMetro(selectFlowTasks([task("1", "running")], "all", NOTHING_HELD), NOTHING_HELD).chips,
+  ).toEqual({
     checks: { text: "checks free", column: findColumn("checks") },
     reviews: { text: "0 reviews running", column: findColumn("lenses") },
   });
@@ -443,7 +454,9 @@ test("two running review tasks make 2 reviews running", () => {
     review("4", "1", "tests-reviewer", "completed"),
   ];
 
-  expect(buildMetro(tasks, "all", NOTHING_HELD).chips.reviews.text).toBe("2 reviews running");
+  expect(
+    buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD).chips.reviews.text,
+  ).toBe("2 reviews running");
 });
 
 test.each<[string, number, string]>([
@@ -454,3 +467,14 @@ test.each<[string, number, string]>([
 ])("%s cut to %s characters reads %s", (label, chars, expected) => {
   expect(cutLabel(label, chars)).toBe(expected);
 });
+
+test.each<FlowFilter>(["all", "review"])(
+  "Metro under %s is the same with the session's review index passed in as with its own",
+  (filter) => {
+    const index = buildReviewIndex(REVIEWED);
+
+    expect(
+      buildMetro(selectFlowTasks(REVIEWED, filter, NOTHING_HELD, index), NOTHING_HELD),
+    ).toEqual(buildMetro(selectFlowTasks(REVIEWED, filter, NOTHING_HELD), NOTHING_HELD));
+  },
+);

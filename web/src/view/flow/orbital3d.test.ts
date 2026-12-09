@@ -1,8 +1,9 @@
 /** Orbital in 3D: the orrery's spokes, rings, towers, arcs, dots, labels, cards and item order. */
 
 import type { TaskState } from "../../protocol";
+import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
-import type { FlowContext } from "./filters";
+import { type FlowContext, selectFlowTasks } from "./filters";
 import type { Point3 } from "./metro3d";
 import { buildOrbital, type Orbital } from "./orbital";
 import {
@@ -59,13 +60,13 @@ function mergePass(
 
 /** Orbital's model of `tasks` under `context`, filtering nothing. */
 function draw(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Orbital {
-  return buildOrbital(tasks, "all", context);
+  return buildOrbital(selectFlowTasks(tasks, "all", context), context);
 }
 
 /** The orrery of `tasks` under `context`. */
 function lay(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Orbital3d {
   const orbital = draw(tasks, context);
-  return layoutOrbital3d(orbital, listOrbitalStrips(orbital, tasks));
+  return layoutOrbital3d(orbital, listOrbitalStrips(orbital, buildReviewIndex(tasks)));
 }
 
 /** How far `point` lies from the up axis through the core, along the ground. */

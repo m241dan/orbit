@@ -125,8 +125,9 @@ replace with a fake recording renders.
 
 ## Filters
 
-`filterFlowTasks(tasks, filter, context)` in `web/src/view/flow/filters.ts` decides which of the
-session's tasks a filter keeps, in their order (decision 68):
+`filterFlowTasks(tasks, filter, context, index)` in `web/src/view/flow/filters.ts` decides which
+of the session's tasks a filter keeps, in their order, Review reading the reviews from the
+session's review index (decision 68):
 
 | Filter | Keeps |
 |---|---|
@@ -139,9 +140,14 @@ Needs attention reads its `context` from the app's state (`findFlowContext` in
 `web/src/state/app.ts`): the work waiting to merge, the holds on merges, the agents with a call
 held for approval and the task each running agent works on, from the agents pane.
 
-The app works out the tasks Flow shows (`listFlowTasks`, from a `FlowSource` of the session's
-tasks rather than its whole conversation) again only when the tasks, Flow's state, the merge
-holds, the work waiting to merge, the held requests or the agents' tasks change. A transcript
+Every tab builds from the same `FlowTasks` (`selectFlowTasks` in `filters.ts`): the session's
+tasks, those the filter keeps, and the session's review index (`buildReviewIndex`), built once
+and passed to the filter and the tab's builder, which build no index of their own. The app works
+out the tasks Flow shows (`listFlowTasks`, from a `FlowSource` of the session's tasks rather than
+its whole conversation) again only when the tasks, Flow's filter, the merge holds, the work
+waiting to merge, the held requests or the agents' tasks change: `web/src/state/app.ts`
+remembers the last `FlowTasks` it built, and each tab's last drawing, Trace's with its time, so
+the drawing area, the Landed card and `j`/`k`'s order of one source share a single build. A transcript
 event, or an agent opening a call or spending more, leaves the list and Flow's drawing as they
 are: `FlowBox` in `web/src/app/App.tsx` keeps the agents' rows it had while `isSameFlowAgents`
 says each agent still works on the same task.
@@ -149,11 +155,12 @@ says each agent still works on the same task.
 ## Orbital
 
 Orbital draws the work as spokes around the plan (decisions 24, 25, 31, 71 and 72). Its view
-model, `buildOrbital(tasks, filter, context)` in `web/src/view/flow/orbital.ts`, is pure: from the
-session's tasks, the filter and the filter's context, it lays the drawing out in unit polar
+model, `buildOrbital(tasks, context)` in `web/src/view/flow/orbital.ts`, is pure: from the
+session's Flow tasks and the filter's context, it lays the drawing out in unit polar
 coordinates, each point an angle in degrees clockwise from the top and a radius from 0 to 1, with
 the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawFlow` in
-`web/src/state/app.ts` builds it for the drawing area, and `orderFlow` builds it for `j`/`k`.
+`web/src/state/app.ts` builds it for the drawing area, and `orderFlow` reads that drawing's
+`items` for `j`/`k`.
 
 - **The core** reads `Plan` and the count of tasks the filter keeps, `3 tasks`.
 - **Rings**: Code, Verify, Lenses and Merge pass, at fixed radii outward. Hidden scenarios and
@@ -192,8 +199,8 @@ rings' colours and the dashed arc's meaning. The selected item's spoke is emphas
 Selecting the landed spoke, with `j`/`k`, marks it alone, the task list marking no row; `enter`
 on it, or a click on it, shows the Landed card (`LandedCard` in `web/src/ui/flow/LandedCard.tsx`,
 a region labelled `Landed`) at the top of the right panel, showing the panel if `ctrl+b` hid it,
-listing the folded tasks by id and title (`listLandedCard` in `web/src/state/app.ts`), worked
-out again when the tasks or the agents' tasks change, not on each agent's call or spend. A click on
+listing the folded tasks by id and title (`listLandedCard` in `web/src/state/app.ts`, reading
+the `folded` of the Orbital drawing `drawFlow` built), worked out again when the tasks or the agents' tasks change, not on each agent's call or spend. A click on
 one selects it, highlighting it in the task list, and closes the card; selecting anything else,
 in Flow or the task list, moving the task list's highlight, another filter or another tab closes
 it too, and it stays closed when the highlight or the filter comes back.
@@ -203,7 +210,8 @@ it too, and it stays closed when the highlight or the filter comes back.
 Orbital's orrery (decisions 24, 25, 31, 60, 71 and 76–79, the mockup's `flow3d-1-orrery.html`
 without its Prove and Hidden scenarios rings, provers, proven finding, phase arcs and replay bar):
 `layoutOrbital3d(orbital, strips)` in `web/src/view/flow/orbital3d.ts`, pure, lays out
-`buildOrbital`'s model, with each spoke's lens strip (`listOrbitalStrips`, which `drawFlow` adds
+`buildOrbital`'s model, with each spoke's lens strip (`listOrbitalStrips`, from the Flow tasks'
+review index, which `drawFlow` adds
 to the drawing as `strips`), flat on the ground plane in scene units, every colour a CSS variable
 named:
 
@@ -236,12 +244,12 @@ the spokes and towers picked by double-clicks and the dots handed to the stage a
 ## Metro
 
 Metro draws the work as a metro map (decisions 24, 25, 32, 69 and 72). Its view model,
-`buildMetro(tasks, filter, context)` in `web/src/view/flow/metro.ts`, is pure: from the session's
-tasks, the filter and the filter's context, it lays the map out in abstract units, a column per
+`buildMetro(tasks, context)` in `web/src/view/flow/metro.ts`, is pure: from the session's Flow
+tasks and the filter's context, it lays the map out in abstract units, a column per
 station and a row per line, with the `items` `j`/`k` step through, the lines' task ids top to
 bottom. It places every mark by its station's column, the notes and chips included, so the
 drawing repeats no column of its own. `drawFlow` in `web/src/state/app.ts` builds it for the drawing area, and `orderFlow`
-builds it for `j`/`k`.
+reads that map's `items` for `j`/`k`.
 
 - **Stations**: Draft, Code, Checks, Land, Lenses, Merge pass and Done, a column each. Hidden
   scenarios and Prove, in the mockup, wait for the features they draw.
@@ -321,11 +329,11 @@ working now.
 ## Trace
 
 Trace draws what each landed task passed, why merges are held, and when the work ran (decisions
-22, 24, 25, 33, 70 and 72). Its view model, `buildTrace(tasks, filter, context, now)` in
-`web/src/view/flow/trace.ts`, is pure: from the session's tasks, the filter, the filter's context
-and the time now it builds three parts, and the `items` `j`/`k` step through. `drawFlow` in
-`web/src/state/app.ts` builds it with the clock's time; `j`/`k` take the same order from
-`orderTrace`, which reads no clock.
+22, 24, 25, 33, 70 and 72). Its view model, `buildTrace(tasks, context, now)` in
+`web/src/view/flow/trace.ts`, is pure: from the session's Flow tasks, the filter's context and
+the time now it builds three parts, and the `items` `j`/`k` step through. `drawFlow` in
+`web/src/state/app.ts` builds it with the clock's time; `j`/`k` take the same order from the
+Trace last drawn, as its `items` read no clock.
 
 - **Gates by landing**: one row per Work task the filter keeps that has a `commit`, newest landing
   first (by `ended_at`, a later task first without one), with its id and its commit's first seven
@@ -372,7 +380,9 @@ colours come from the CSS variables, code `--role-2`, checks `--role-3`, review 
 path's outlined in `--warn`. The selected task's rows are marked, and a click on a row or a bar
 selects its task. While a span the waterfall draws is open (the Trace's `motion` is
 `running`), it runs on to now, `FlowBox` in `web/src/app/App.tsx` reading the clock again every
-five seconds; `isFlowMoving` in `web/src/state/app.ts` decides it without the clock, so a task
+five seconds (`useClockedDrawing` in `web/src/ui/Panels.tsx`); `isFlowMoving` in
+`web/src/state/app.ts` reads it from the drawn Trace's `motion`, without the clock or a second
+build, so a task
 the filter drops, a task that isn't Work, or one older than the waterfall keeps, left without an
 `ended_at`, doesn't keep the clock ticking.
 

@@ -1,15 +1,14 @@
 /** The Trace tab's view model: gates by landing, why merges are held, and the waterfall. */
 
 import type { TaskState } from "../../protocol";
+import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
-import type { FlowContext, FlowFilter } from "./filters";
+import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import {
   buildTrace,
-  isTraceOpen,
   listTicks,
   listTraceRows,
   MAX_TRACE_TASKS,
-  orderTrace,
   type Trace,
   type TraceGroup,
   wordEarlier,
@@ -64,7 +63,12 @@ function review(
 
 /** The Trace of `tasks` under `context` at `NOW`. */
 function trace(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Trace {
-  return buildTrace(tasks, "all", context, NOW);
+  return buildTrace(selectFlowTasks(tasks, "all", context), context, NOW);
+}
+
+/** The Trace of `tasks` under `filter`, nothing held, at `now`. */
+function traceAt(tasks: readonly TaskState[], filter: FlowFilter, now: number): Trace {
+  return buildTrace(selectFlowTasks(tasks, filter, NOTHING_HELD), NOTHING_HELD, now);
 }
 
 /** The group of `tasks`' Trace keyed `key`. */
@@ -308,7 +312,7 @@ test("past the limit the waterfall keeps the latest tasks, noting those left out
   );
   expect(result.axis?.start).toBe(Date.parse(writeTime(2)));
   expect(result.items).toEqual(tasks.slice(2).map((each) => each.id));
-  expect(orderTrace(tasks, "all", NOTHING_HELD)).toEqual(result.items);
+  expect(traceAt(tasks, "all", 0).items).toEqual(result.items);
   expect(result.gates).toHaveLength(MAX_TRACE_TASKS + 2);
 });
 
@@ -410,12 +414,12 @@ test("items follow the waterfall's order, each task once", () => {
   ];
 
   expect(trace(tasks).items).toEqual(["7", "9", "5"]);
-  expect(orderTrace(tasks, "all", NOTHING_HELD)).toEqual(["7", "9", "5"]);
+  expect(traceAt(tasks, "all", 0).items).toEqual(["7", "9", "5"]);
 });
 
 test("the filter keeps its tasks' rows and groups, review tasks drawing no group of their own", () => {
   const tasks = [makeLanded("7", 0, 10), task("8", "running", { started_at: writeTime(1) })];
-  const result = buildTrace(tasks, "work", NOTHING_HELD, NOW);
+  const result = buildTrace(selectFlowTasks(tasks, "work", NOTHING_HELD), NOTHING_HELD, NOW);
 
   expect(result.gates).toEqual([]);
   expect(result.groups.map((group) => group.key)).toEqual(["task-8"]);
@@ -435,7 +439,7 @@ test("the axis ends at the latest span when the server's times run ahead of now"
     task("1", "running", { started_at: new Date(T0 - 2_000).toISOString() }),
     makeLanded("2", -30, 5),
   ];
-  const result = buildTrace(tasks, "all", NOTHING_HELD, behind);
+  const result = buildTrace(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, behind);
   const spans = result.groups.flatMap((group) => [group.head, ...group.children]);
 
   expect(result.axis?.start).toBe(Date.parse(writeTime(-30)));
@@ -447,7 +451,11 @@ test("the axis ends at the latest span when the server's times run ahead of now"
 test("a lone task started after now gets an axis that isn't inverted", () => {
   const started = T0 - 2_000;
   const tasks = [task("1", "running", { started_at: new Date(started).toISOString() })];
-  const axis = buildTrace(tasks, "all", NOTHING_HELD, T0 - 3_000).axis;
+  const axis = buildTrace(
+    selectFlowTasks(tasks, "all", NOTHING_HELD),
+    NOTHING_HELD,
+    T0 - 3_000,
+  ).axis;
 
   expect(axis?.start).toBe(started);
   expect(axis?.end).toBe(started);
@@ -455,7 +463,12 @@ test("a lone task started after now gets an axis that isn't inverted", () => {
 
 test("the axis's ticks under a day apart read their time of day in the time zone given", () => {
   const tasks = [makeLanded("1", 3, 10)];
-  const axis = buildTrace(tasks, "all", NOTHING_HELD, NOW, "America/New_York").axis;
+  const axis = buildTrace(
+    selectFlowTasks(tasks, "all", NOTHING_HELD),
+    NOTHING_HELD,
+    NOW,
+    "America/New_York",
+  ).axis;
 
   expect(axis?.ticks.map((tick) => tick.label)).toEqual([
     "05:10",
@@ -469,7 +482,12 @@ test("the axis's ticks under a day apart read their time of day in the time zone
 
 test("the axis's ticks a day or more apart read their date too in the time zone given", () => {
   const tasks = [makeLanded("1", -10 * 1440, 10)];
-  const axis = buildTrace(tasks, "all", NOTHING_HELD, NOW, "UTC").axis;
+  const axis = buildTrace(
+    selectFlowTasks(tasks, "all", NOTHING_HELD),
+    NOTHING_HELD,
+    NOW,
+    "UTC",
+  ).axis;
 
   expect(axis?.ticks.map((tick) => tick.label)).toEqual([
     "Nov 30 00:00",
@@ -504,7 +522,12 @@ test.each(["America/New_York", "Asia/Kolkata"])(
   "the axis's day ticks fall on midnight in %s, the labels' time zone",
   (timeZone) => {
     const tasks = [makeLanded("1", -10 * 1440, 10)];
-    const axis = buildTrace(tasks, "all", NOTHING_HELD, NOW, timeZone).axis;
+    const axis = buildTrace(
+      selectFlowTasks(tasks, "all", NOTHING_HELD),
+      NOTHING_HELD,
+      NOW,
+      timeZone,
+    ).axis;
     const labels = axis?.ticks.map((tick) => tick.label) ?? [];
 
     expect(labels.length).toBeGreaterThan(0);
@@ -514,7 +537,12 @@ test.each(["America/New_York", "Asia/Kolkata"])(
 
 test("the axis's hour ticks fall on round hours in a half-hour time zone", () => {
   const tasks = [makeLanded("1", -12 * 60, 10)];
-  const axis = buildTrace(tasks, "all", NOTHING_HELD, NOW, "Asia/Kolkata").axis;
+  const axis = buildTrace(
+    selectFlowTasks(tasks, "all", NOTHING_HELD),
+    NOTHING_HELD,
+    NOW,
+    "Asia/Kolkata",
+  ).axis;
   const labels = axis?.ticks.map((tick) => tick.label) ?? [];
 
   expect(labels.length).toBeGreaterThan(0);
@@ -579,9 +607,9 @@ test("an hour a change of clocks skips ticks once the clock has jumped, never be
   expect(hours).toEqual(["01:00:00", "03:00:00", "03:00:00", "04:00:00", "05:00:00", "06:00:00"]);
 });
 
-/** Whether the Trace of `tasks` under `filter` is open, nothing held. */
+/** Whether the Trace of `tasks` under `filter` is open, nothing held, drawn at the epoch. */
 function isOpen(tasks: readonly TaskState[], filter: FlowFilter = "all"): boolean {
-  return isTraceOpen(tasks, filter, NOTHING_HELD);
+  return traceAt(tasks, filter, 0).motion === "running";
 }
 
 test("Trace is open while a shown task started and hasn't ended", () => {
@@ -639,3 +667,13 @@ test("a group's rows hold its head and children, a collapsed group its head alon
     "task-2",
   ]);
 });
+
+test.each<FlowFilter>(["all", "review"])(
+  "Trace under %s is the same with the session's review index passed in as with its own",
+  (filter) => {
+    const index = buildReviewIndex(REVIEWED);
+    const passed = selectFlowTasks(REVIEWED, filter, NOTHING_HELD, index);
+
+    expect(buildTrace(passed, NOTHING_HELD, NOW)).toEqual(traceAt(REVIEWED, filter, NOW));
+  },
+);

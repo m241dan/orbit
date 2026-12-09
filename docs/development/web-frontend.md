@@ -472,7 +472,11 @@ building's cost, linear in the events, shows. `taskRows.bench.ts` times `buildTa
 reviewed tasks, each with its six lens tasks, a merge pass and a filed fix, so 1,800 tasks: for
 Work's 400 rows and for all 1,800; `reviewGroups.bench.ts` times `listGroupedReviews` in
 `src/view/taskTabs.ts`, which groups the Reviews tab's rows on every rebuild of the tab, over the
-same session, so 200 groups of seven review tasks. Both build that session with
+same session, so 200 groups of seven review tasks. `flow.bench.ts` times Flow on a task event
+over the same session, its tasks timed: `drawFlow` in `src/state/app.ts` on each tab, Trace's
+moving state with its drawing, as `FlowBox` works them out, Orbital's drawing with its open
+Landed card, and `layoutMetro3d` over Metro's map; each run hands Flow a fresh copy of the tasks,
+so nothing remembered from the last build is reused. All three build that session with
 `reviewedSession.ts`. Each is a test that takes `bench` from its context; Vitest runs them only under
 `vitest bench`, in a project of their own, so `npm run test` neither runs them nor counts them in
 its coverage.

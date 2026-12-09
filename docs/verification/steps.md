@@ -138,7 +138,7 @@ Three more belong to named check sets, so no task runs them (see [Check sets](ch
 - Web benchmarks, `npm --prefix web run bench`, runs Vitest's benchmarks in `web/bench/`, in the
   `bench` check set too: a live event across the whole app and the conversation's timeline
   derivations, the conversation alone over 5,000 entries, building the task list's rows over 1,800
-  tasks and grouping the Reviews tab (see
+  tasks, grouping the Reviews tab and Flow's drawings on a task event (see
   [The web app's code](../development/web-frontend.md#benchmarks)).
 - Web full-stack test (Playwright), `npm --prefix web run e2e:stack`, runs the web app against a
   real `orbit web` and `orbit serve`, in the `stack` check set, which the `stack` trigger runs

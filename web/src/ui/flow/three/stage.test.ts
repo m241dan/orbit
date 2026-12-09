@@ -15,6 +15,7 @@ import {
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { TaskState } from "../../../protocol";
 import { FakeFrames, FakeRenderer, listMeshColours } from "../../../testing/three";
+import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { kit } from "./kit";
@@ -36,16 +37,16 @@ const TASKS: TaskState[] = [
   },
 ];
 
+const CONTEXT: FlowContext = {
+  waitingToMerge: ["10"],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map(),
+};
+
 const SCENE: Scene3d = {
   tab: "metro",
-  tunnel: layoutMetro3d(
-    buildMetro(TASKS, "all", {
-      waitingToMerge: ["10"],
-      mergeHolds: [],
-      heldAgents: [],
-      agentTasks: new Map(),
-    }),
-  ),
+  tunnel: layoutMetro3d(buildMetro(selectFlowTasks(TASKS, "all", CONTEXT), CONTEXT)),
 };
 
 /** What a stage told its host, and the renderer and frames it drew with. */

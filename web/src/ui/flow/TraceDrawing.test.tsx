@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
-import type { FlowContext } from "../../view/flow/filters";
+import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
 import { buildTrace, MAX_TRACE_TASKS, type Trace } from "../../view/flow/trace";
 import { TraceDrawing } from "./TraceDrawing";
 
@@ -47,7 +47,7 @@ const TASKS: TaskState[] = [
 
 /** The Trace of `TASKS` under `context`, at 10:30. */
 function buildSampleTrace(context: FlowContext = NOTHING_HELD): Trace {
-  return buildTrace(TASKS, "all", context, T0 + 30 * 60_000);
+  return buildTrace(selectFlowTasks(TASKS, "all", context), context, T0 + 30 * 60_000);
 }
 
 /** Trace's drawing of `trace`, task `chosen` marked, clicks told to `onTask`. */
@@ -154,14 +154,18 @@ test("the bars span the area's width, the axis ending at now", () => {
 });
 
 test("with no times at all there are no bars and no axis", () => {
-  const container = draw(buildTrace([TASKS[3] as TaskState], "all", NOTHING_HELD, T0));
+  const container = draw(
+    buildTrace(selectFlowTasks([TASKS[3] as TaskState], "all", NOTHING_HELD), NOTHING_HELD, T0),
+  );
 
   expect(container.querySelectorAll(".trace-bar")).toHaveLength(0);
   expect(container.querySelector(".trace-ticks")).toBeNull();
 });
 
 test("with every task timed there's no note on tasks left out", () => {
-  const container = draw(buildTrace(TASKS.slice(0, 3), "all", NOTHING_HELD, T0));
+  const container = draw(
+    buildTrace(selectFlowTasks(TASKS.slice(0, 3), "all", NOTHING_HELD), NOTHING_HELD, T0),
+  );
 
   expect(container.querySelector(".trace-untimed")).toBeNull();
   expect(container.querySelector(".trace-earlier")).toBeNull();
@@ -175,7 +179,9 @@ test("past the waterfall's limit its note says how many earlier tasks are left o
     ended_at: writeTime(n + 1),
     task: { prompt: `task ${n + 1}` },
   }));
-  const container = draw(buildTrace(many, "all", NOTHING_HELD, T0 + 60 * 60_000));
+  const container = draw(
+    buildTrace(selectFlowTasks(many, "all", NOTHING_HELD), NOTHING_HELD, T0 + 60 * 60_000),
+  );
 
   expect(container.querySelector(".trace-earlier")?.textContent).toBe(
     `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,

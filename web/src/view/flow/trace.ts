@@ -7,7 +7,6 @@
 import type { FindingState, MergeHold, TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
-  buildReviewIndex,
   FAILED_STATUSES,
   LENSES,
   type LensLook,
@@ -21,7 +20,7 @@ import { extractTitle, findStatus } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
 import { countNoun } from "../workspaces";
-import { type FlowContext, type FlowFilter, filterFlowTasks } from "./filters";
+import type { FlowContext, FlowTasks } from "./filters";
 import { wordFlowItem } from "./words";
 
 /**
@@ -597,8 +596,9 @@ function findMotion(tasks: readonly TaskState[], items: readonly string[]): Trac
 }
 
 /**
- * The Trace of `tasks`, the session's, at `now`: the gates of the Work tasks `filter` keeps
- * under `context` that landed, newest landing first; why merges are held; and, of the latest
+ * The Trace of `flow`'s tasks, the session's, at `now`: the gates of the Work tasks its filter
+ * kept that landed, newest landing first, their reviews read from `flow`'s review index; why
+ * merges are held, as `context` says; and, of the latest
  * `MAX_TRACE_TASKS` of those tasks with times, in task order, the groups of their spans, their
  * reviews' and their verifies', on an axis from the earliest start to now, the spans of the tasks
  * waiting to merge and of the open fixes of blocking findings marked as the path to the hold
@@ -607,14 +607,12 @@ function findMotion(tasks: readonly TaskState[], items: readonly string[]): Trac
  * ticks read in `timeZone`, the local one by default.
  */
 export function buildTrace(
-  tasks: readonly TaskState[],
-  filter: FlowFilter,
+  { tasks, kept, index }: FlowTasks,
   context: FlowContext,
   now: number,
   timeZone?: string,
 ): Trace {
-  const shown = filterTab(filterFlowTasks(tasks, filter, context), "work");
-  const index = buildReviewIndex(tasks);
+  const shown = filterTab(kept, "work");
   const path = new Set([...context.waitingToMerge, ...listOpenBlockingFixes(tasks, index)]);
   const timed = listTimedTasks(shown);
   const latest = timed.slice(-MAX_TRACE_TASKS);
@@ -630,30 +628,6 @@ export function buildTrace(
     items,
     motion: findMotion(tasks, items),
   };
-}
-
-/**
- * The ids `j`/`k` step through on Trace, of `tasks` under `filter` and `context`, as
- * `buildTrace`'s `items` order them; the order reads no clock.
- */
-export function orderTrace(
-  tasks: readonly TaskState[],
-  filter: FlowFilter,
-  context: FlowContext,
-): readonly string[] {
-  return buildTrace(tasks, filter, context, 0).items;
-}
-
-/**
- * Whether a span Trace draws of `tasks` under `filter` and `context` is still open, so the
- * waterfall's end moves with the clock; it reads no clock.
- */
-export function isTraceOpen(
-  tasks: readonly TaskState[],
-  filter: FlowFilter,
-  context: FlowContext,
-): boolean {
-  return buildTrace(tasks, filter, context, 0).motion === "running";
 }
 
 /**

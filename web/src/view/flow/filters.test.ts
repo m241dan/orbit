@@ -1,8 +1,9 @@
 /** The Flow view's filters and the order its tabs step through. */
 
 import type { TaskState } from "../../protocol";
+import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
-import { type FlowContext, type FlowFilter, filterFlowTasks } from "./filters";
+import { type FlowContext, type FlowFilter, filterFlowTasks, selectFlowTasks } from "./filters";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -39,7 +40,7 @@ function listKept(
   filter: FlowFilter,
   context: FlowContext = NOTHING_HELD,
 ): string[] {
-  return filterFlowTasks(tasks, filter, context).map((each) => each.id);
+  return filterFlowTasks(tasks, filter, context, buildReviewIndex(tasks)).map((each) => each.id);
 }
 
 const FINDING = { id: "f1", lens: "bugs", title: "Off by one" };
@@ -123,4 +124,17 @@ test.each<[string, TaskState[], FlowFilter, FlowContext, string[]]>([
   ],
 ])("%s", (_name, tasks, filter, context, expected) => {
   expect(listKept(tasks, filter, context)).toEqual(expected);
+});
+
+test("Flow's tasks keep the review index passed in, and build the session's without one", () => {
+  const tasks = [task("1", "completed"), review("2", "1", "running"), task("3", "running")];
+  const index = buildReviewIndex(tasks);
+  const passed = selectFlowTasks(tasks, "review", NOTHING_HELD, index);
+  const built = selectFlowTasks(tasks, "review", NOTHING_HELD);
+
+  expect(passed.index).toBe(index);
+  expect(built.index).toEqual(index);
+  expect(passed.kept.map((each) => each.id)).toEqual(["1"]);
+  expect(built.kept).toEqual(passed.kept);
+  expect(built.tasks).toBe(tasks);
 });

@@ -4,7 +4,7 @@
  */
 
 import type { MergeHold, TaskState } from "../../protocol";
-import { buildReviewIndex } from "../lensStrip";
+import { buildReviewIndex, type ReviewIndex } from "../lensStrip";
 
 /** A filter chip of Flow's tool row. */
 export type FlowFilter = "all" | "work" | "review" | "attention";
@@ -59,10 +59,9 @@ function isReviewShowing(review: TaskState): boolean {
   return RUNNING_STATUSES.has(review.status) || (review.findings ?? []).length > 0;
 }
 
-/** Those of `tasks` whose review runs or reported findings. */
-function filterReviewed(tasks: readonly TaskState[]): readonly TaskState[] {
-  const { reviews } = buildReviewIndex(tasks);
-  return tasks.filter((task) => (reviews.get(task.id) ?? []).some(isReviewShowing));
+/** Those of `tasks` whose review runs or reported findings, as their review `index` has it. */
+function filterReviewed(tasks: readonly TaskState[], index: ReviewIndex): readonly TaskState[] {
+  return tasks.filter((task) => (index.reviews.get(task.id) ?? []).some(isReviewShowing));
 }
 
 /** The ids of the tasks `context` says wait on the user: held merges and held agents' calls. */
@@ -86,11 +85,13 @@ function filterAttention(tasks: readonly TaskState[], context: FlowContext): rea
  * landed; Review those whose review runs or reported findings; Needs attention those that
  * failed, gave up, went unverified or wait to be accepted as drafts, those waiting to merge
  * while merges are held, and those whose agent has a call held for approval, as `context` says.
+ * Review reads the reviews from `index`, the session's review index.
  */
 export function filterFlowTasks(
   tasks: readonly TaskState[],
   filter: FlowFilter,
   context: FlowContext,
+  index: ReviewIndex,
 ): readonly TaskState[] {
   switch (filter) {
     case "all":
@@ -98,8 +99,31 @@ export function filterFlowTasks(
     case "work":
       return tasks.filter((task) => task.status !== "completed");
     case "review":
-      return filterReviewed(tasks);
+      return filterReviewed(tasks, index);
     case "attention":
       return filterAttention(tasks, context);
   }
+}
+
+/**
+ * What every Flow tab builds from: the session's `tasks`, those Flow's filter keeps of them,
+ * `kept`, in task order, and the session's review `index`, built once for them all.
+ */
+export interface FlowTasks {
+  readonly tasks: readonly TaskState[];
+  readonly kept: readonly TaskState[];
+  readonly index: ReviewIndex;
+}
+
+/**
+ * The Flow tasks of `tasks`, the session's: those `filter` keeps under `context`, read through
+ * `index`, the session's review index, built here unless it's passed in.
+ */
+export function selectFlowTasks(
+  tasks: readonly TaskState[],
+  filter: FlowFilter,
+  context: FlowContext,
+  index: ReviewIndex = buildReviewIndex(tasks),
+): FlowTasks {
+  return { tasks, kept: filterFlowTasks(tasks, filter, context, index), index };
 }

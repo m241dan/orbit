@@ -2,9 +2,14 @@
 
 import type { TaskState } from "../protocol";
 import { findMark } from "../view/browsing";
+import { type FlowTab, selectFlowTasks } from "../view/flow/filters";
+import { buildMetro } from "../view/flow/metro";
+import { buildOrbital } from "../view/flow/orbital";
+import { buildTrace } from "../view/flow/trace";
 import {
   type AppEvent,
   type AppState,
+  drawFlow,
   findFlowContext,
   findFlowItem,
   findFlowSelection,
@@ -358,6 +363,57 @@ function listCard(state: AppState): string[] | null {
 }
 
 const LANDED: AppEvent = { kind: "flowSelected", id: "landed" };
+
+test("the Landed card lists the folded tasks Orbital builds of the session, as Flow draws them", () => {
+  const source = readFlowSource(openCrowded(LANDED));
+  const context = findFlowContext(source);
+  const { folded } = buildOrbital(selectFlowTasks(source.tasks, "all", context), context);
+  const drawing = drawFlow(source, 0);
+
+  expect(listLandedCard(source)).toEqual(folded);
+  expect(drawing.tab === "orbital" ? drawing.orbital.folded : null).toEqual(folded);
+});
+
+/** `CROWDED` with times, each task starting a minute after the one before, the landed ended. */
+const TIMED_CROWDED: TaskState[] = CROWDED.map((task, at) => ({
+  ...task,
+  started_at: new Date(Date.UTC(2026, 11, 9, 10, at)).toISOString(),
+  ...(task.status === "completed"
+    ? { ended_at: new Date(Date.UTC(2026, 11, 9, 10, at, 30)).toISOString() }
+    : {}),
+}));
+
+/** The ids of the items each builder draws of `TIMED_CROWDED` on `tab`, filtering nothing. */
+function buildItems(tab: FlowTab, state: AppState): readonly string[] {
+  const context = findFlowContext(readFlowSource(state));
+  const tasks = selectFlowTasks(TIMED_CROWDED, "all", context);
+  const items = {
+    orbital: () => buildOrbital(tasks, context).items,
+    metro: () => buildMetro(tasks, context).items,
+    trace: () => buildTrace(tasks, context, 0).items,
+  };
+  return items[tab]();
+}
+
+/** The items `j` selects in turn from the start of `state`'s shown tab, `count` of them. */
+function stepItems(state: AppState, count: number): (string | null)[] {
+  const steps = Array.from({ length: count }).reduce<AppState[]>(
+    (states) => [...states, after(states.at(-1) ?? state, { kind: "flowMoved", by: 1 })],
+    [],
+  );
+  return steps.map(findFlowItem);
+}
+
+test.each<FlowTab>(["orbital", "metro", "trace"])(
+  "j steps through %s's items in the order its builder draws them",
+  (tab) => {
+    const state = after(viewing({ tasks: TIMED_CROWDED }), FLOW, { kind: "flowTabShown", tab });
+    const items = buildItems(tab, state);
+
+    expect(items.length).toBeGreaterThan(1);
+    expect(stepItems(state, items.length)).toEqual(items);
+  },
+);
 
 test("j onto Orbital's landed spoke selects it, the list marking no row, the card closed", () => {
   const state = openCrowded({ kind: "flowMoved", by: 1 });

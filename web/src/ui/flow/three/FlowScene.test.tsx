@@ -5,6 +5,7 @@ import { Mesh } from "three";
 import type { TaskState } from "../../../protocol";
 import { FakeMedia } from "../../../testing/fakes";
 import { type FakeRenderer, listMeshColours, makeFakeThree } from "../../../testing/three";
+import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { buildOrbital } from "../../../view/flow/orbital";
@@ -17,16 +18,26 @@ import { FlowScene } from "./FlowScene";
 import { loadThreeKit, makeLoader } from "./load";
 import { REDUCED_MOTION_QUERY, type Scene3d, type SceneWiring, type StageWiring } from "./wiring";
 
+const NOTHING_HELD: FlowContext = {
+  waitingToMerge: [],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map(),
+};
+
 const SCENE: Scene3d = {
   tab: "metro",
   tunnel: layoutMetro3d(
     buildMetro(
-      [
-        { id: "7", status: "completed", task: { prompt: "token bucket" } },
-        { id: "8", status: "running", task: { prompt: "wire limiter" } },
-      ],
-      "all",
-      { waitingToMerge: [], mergeHolds: [], heldAgents: [], agentTasks: new Map() },
+      selectFlowTasks(
+        [
+          { id: "7", status: "completed", task: { prompt: "token bucket" } },
+          { id: "8", status: "running", task: { prompt: "wire limiter" } },
+        ],
+        "all",
+        NOTHING_HELD,
+      ),
+      NOTHING_HELD,
     ),
   ),
 };
@@ -258,13 +269,8 @@ test("double-clicking an item tells the host to select it", async () => {
 
 test("a skyline of no timed tasks draws no labels, and no now plane", async () => {
   const { wiring, renderers } = makeWiring();
-  const context = { waitingToMerge: [], mergeHolds: [], heldAgents: [], agentTasks: new Map() };
-  const empty = buildTrace(
-    [{ id: "7", status: "completed", task: { prompt: "old" } }],
-    "all",
-    context,
-    0,
-  );
+  const tasks: TaskState[] = [{ id: "7", status: "completed", task: { prompt: "old" } }];
+  const empty = buildTrace(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, 0);
 
   draw(wiring, null, { tab: "trace", skyline: layoutTrace3d(empty) });
   await settle(wiring);
@@ -289,16 +295,15 @@ const ORBITAL_TASKS: TaskState[] = [
   { id: "9", status: "running", task: { prompt: "off by one" } },
 ];
 
-const ORBITAL = buildOrbital(ORBITAL_TASKS, "all", {
-  waitingToMerge: [],
-  mergeHolds: [],
-  heldAgents: [],
-  agentTasks: new Map([["agent-1", "8"]]),
-});
+const ORBITAL_CONTEXT: FlowContext = { ...NOTHING_HELD, agentTasks: new Map([["agent-1", "8"]]) };
+
+const ORBITAL_FLOW = selectFlowTasks(ORBITAL_TASKS, "all", ORBITAL_CONTEXT);
+
+const ORBITAL = buildOrbital(ORBITAL_FLOW, ORBITAL_CONTEXT);
 
 const ORRERY: Scene3d = {
   tab: "orbital",
-  orrery: layoutOrbital3d(ORBITAL, listOrbitalStrips(ORBITAL, ORBITAL_TASKS)),
+  orrery: layoutOrbital3d(ORBITAL, listOrbitalStrips(ORBITAL, ORBITAL_FLOW.index)),
 };
 
 /** The scales of the meshes in the scene `renderer` last rendered, along `x`. */

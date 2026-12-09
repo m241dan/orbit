@@ -1,8 +1,9 @@
 /** The Orbital tab's view model: its spokes, the rings they reach, agents, arcs and the fold. */
 
 import type { TaskState } from "../../protocol";
+import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
-import type { FlowContext } from "./filters";
+import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import {
   ARC_BULGE,
   buildOrbital,
@@ -44,7 +45,7 @@ function review(
 
 /** The Orbital drawing of `tasks` under `context`, filtering nothing. */
 function draw(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Orbital {
-  return buildOrbital(tasks, "all", context);
+  return buildOrbital(selectFlowTasks(tasks, "all", context), context);
 }
 
 /** The spoke of `id` in the drawing of `tasks` under `context`. */
@@ -214,7 +215,7 @@ test("a fix whose reviewed task the filter drops draws no arc", () => {
     task("14", "running"),
   ];
 
-  expect(buildOrbital(tasks, "work", NOTHING_HELD).arcs).toEqual([]);
+  expect(buildOrbital(selectFlowTasks(tasks, "work", NOTHING_HELD), NOTHING_HELD).arcs).toEqual([]);
 });
 
 test("18 tasks with 10 landed give 8 spokes plus one `10 landed`, at the top", () => {
@@ -345,3 +346,21 @@ test("an arc bends past the midpoint of its two rings by the bulge", () => {
     0.6 + ARC_BULGE,
   );
 });
+
+test.each<FlowFilter>(["all", "review"])(
+  "Orbital under %s is the same with the session's review index passed in as with its own",
+  (filter) => {
+    const tasks = [
+      task("7", "completed"),
+      review("20", "7", "bugs-reviewer", "running", {
+        findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "9" }],
+      }),
+      task("9", "running"),
+    ];
+    const index = buildReviewIndex(tasks);
+
+    expect(buildOrbital(selectFlowTasks(tasks, filter, NOTHING_HELD, index), NOTHING_HELD)).toEqual(
+      buildOrbital(selectFlowTasks(tasks, filter, NOTHING_HELD), NOTHING_HELD),
+    );
+  },
+);

@@ -1,7 +1,7 @@
 /** Metro's tunnel: where each line's work and review run, its marker, label, ticks and order. */
 
 import type { TaskState } from "../../protocol";
-import type { FlowContext } from "./filters";
+import { type FlowContext, selectFlowTasks } from "./filters";
 import { buildMetro, METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
 import {
   INNER_RADIUS,
@@ -272,7 +272,7 @@ test("the item order equals Metro's", () => {
     { id: "8", status: "running", task: { prompt: "wire limiter" } },
     { id: "9", status: "error", task: { prompt: "burst tests" }, fixes: "8" },
   ];
-  const built = buildMetro(tasks, "all", NOTHING_HELD);
+  const built = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
 
   expect(layoutMetro3d(built).items).toEqual(built.items);
 });

@@ -7,7 +7,6 @@
 import type { TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
-  buildReviewIndex,
   FAILED_STATUSES,
   LENSES,
   type LensStrip,
@@ -18,7 +17,7 @@ import { pickRoleHue } from "../roles";
 import { extractTitle, findStatus } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../workspaces";
-import { type FlowContext, type FlowFilter, filterFlowTasks } from "./filters";
+import type { FlowContext, FlowTasks } from "./filters";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
 
 /** A station of the Metro map, a column of its own. */
@@ -278,17 +277,12 @@ function buildChips(tasks: readonly TaskState[]): MetroChips {
 }
 
 /**
- * The Metro map of `tasks`, the session's: a line per Work task `filter` keeps under `context`,
- * in task order, review tasks drawing none, each standing where it reached, a fix branching from
- * the line that filed it, and the capacity chips.
+ * The Metro map of `flow`'s tasks, the session's: a line per Work task its filter kept, in task
+ * order, review tasks drawing none, each standing where it reached, as `flow`'s review index and
+ * `context` have it, a fix branching from the line that filed it, and the capacity chips.
  */
-export function buildMetro(
-  tasks: readonly TaskState[],
-  filter: FlowFilter,
-  context: FlowContext,
-): Metro {
-  const shown = filterTab(filterFlowTasks(tasks, filter, context), "work");
-  const index = buildReviewIndex(tasks);
+export function buildMetro({ tasks, kept, index }: FlowTasks, context: FlowContext): Metro {
+  const shown = filterTab(kept, "work");
   const rows = new Map(shown.map((task, row) => [task.id, row]));
   const lines = shown.map((task, row) => buildLine(task, row, index, context.waitingToMerge, rows));
   return {

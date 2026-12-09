@@ -1,7 +1,7 @@
 /** Trace's skyline: each span's block, the marked path, labels, ticks, now, held and shares. */
 
 import type { TaskState } from "../../protocol";
-import type { FlowContext } from "./filters";
+import { type FlowContext, selectFlowTasks } from "./filters";
 import { buildTrace, type Trace } from "./trace";
 import {
   layoutTrace3d,
@@ -65,7 +65,7 @@ function makeReview(
 
 /** The Trace of `tasks` under `context` at `NOW`. */
 function trace(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Trace {
-  return buildTrace(tasks, "all", context, NOW, "UTC");
+  return buildTrace(selectFlowTasks(tasks, "all", context), context, NOW, "UTC");
 }
 
 /** The skyline of `tasks` under `context`. */

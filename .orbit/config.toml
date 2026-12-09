@@ -107,8 +107,8 @@ command = [
 set = "bench"
 
 # The web app's benchmarks, in web/bench/: Vitest's, of a live event across the app and its
-# timeline derivations, the conversation alone, the task list's rows and the Reviews tab's
-# groups, reporting their timings; Vitest's test run leaves them out.
+# timeline derivations, the conversation alone, the task list's rows, the Reviews tab's
+# groups and Flow's drawings, reporting their timings; Vitest's test run leaves them out.
 [[verification.steps]]
 name = "Web benchmarks"
 command = ["npm", "--prefix", "web", "run", "bench"]

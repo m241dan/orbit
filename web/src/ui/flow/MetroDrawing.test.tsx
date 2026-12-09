@@ -2,7 +2,7 @@
 
 import { act, fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
-import type { FlowContext } from "../../view/flow/filters";
+import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
 import { buildMetro, METRO_STATIONS, type Metro, type MetroStation } from "../../view/flow/metro";
 import { MetroDrawing } from "./MetroDrawing";
 
@@ -15,7 +15,8 @@ const NOTHING_HELD: FlowContext = {
 
 /** The map of `tasks` with nothing held but the work `waiting` to merge. */
 function map(tasks: readonly TaskState[], waiting: readonly string[] = []): Metro {
-  return buildMetro(tasks, "all", { ...NOTHING_HELD, waitingToMerge: waiting });
+  const context = { ...NOTHING_HELD, waitingToMerge: waiting };
+  return buildMetro(selectFlowTasks(tasks, "all", context), context);
 }
 
 /** Metro's drawing of `metro`, task `chosen` marked, clicks told to `onTask`. */

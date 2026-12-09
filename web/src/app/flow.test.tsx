@@ -4,15 +4,15 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskState } from "../protocol";
 import { type FakeClock, type FakeSockets, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { filterFlowTasks } from "../view/flow/filters";
+import { selectFlowTasks } from "../view/flow/filters";
 import type { TaskStatus } from "../view/tasks";
 import { App } from "./App";
 import { startLink } from "./connect";
 
-// Flow's filter as it is, wrapped in a spy so tests can count the times Flow's tasks are worked out.
+// Flow's tasks built as they are, wrapped in a spy so tests can count the times they're worked out.
 vi.mock("../view/flow/filters", async (importActual) => {
   const actual = await importActual<typeof import("../view/flow/filters")>();
-  return { ...actual, filterFlowTasks: vi.fn(actual.filterFlowTasks) };
+  return { ...actual, selectFlowTasks: vi.fn(actual.selectFlowTasks) };
 });
 
 let seq = 0;
@@ -258,7 +258,7 @@ test("a transcript event or an agent's call or spend leaves Flow's tasks be, whi
   const fakes = viewing();
   receive(fakes, { type: "agent_started", agent_id: "a8", role: "coder", task_id: "8" });
   press("v", true);
-  vi.mocked(filterFlowTasks).mockClear();
+  vi.mocked(selectFlowTasks).mockClear();
 
   receive(fakes, { type: "assistant_message", agent_id: "a8", turn_id: "t1", text: "hm" });
   receive(fakes, {
@@ -270,11 +270,11 @@ test("a transcript event or an agent's call or spend leaves Flow's tasks be, whi
   });
   receive(fakes, spend("a8"));
 
-  expect(filterFlowTasks).not.toHaveBeenCalled();
+  expect(selectFlowTasks).not.toHaveBeenCalled();
   receive(fakes, { type: "agent_started", agent_id: "a9", role: "coder", task_id: "9" });
-  expect(filterFlowTasks).toHaveBeenCalledTimes(1);
+  expect(selectFlowTasks).toHaveBeenCalledTimes(1);
   receive(fakes, { type: "task_changed", task: { ...TASKS[1], status: "error" } });
-  expect(filterFlowTasks).toHaveBeenCalledTimes(2);
+  expect(selectFlowTasks).toHaveBeenCalledTimes(2);
   expect(listLines()).toEqual(["7", "8"]);
 });
 
@@ -416,6 +416,32 @@ test("while a span is open, Trace's waterfall runs on to now with the clock", ()
   expect(width()).not.toBe(before);
 });
 
+/** How many of `fakes`' clock calls wait on Trace's 5 s tick. */
+function countTraceTicks(fakes: Fakes): number {
+  return fakes.clock.pendingDelays().filter((delay) => delay === 5_000).length;
+}
+
+test("Trace ticks only while its drawing has a span open, building Flow's tasks once a change", () => {
+  const fakes = viewing(TIMED);
+  press("v", true);
+  press("3");
+  expect(countTraceTicks(fakes)).toBe(1);
+  vi.mocked(selectFlowTasks).mockClear();
+
+  receive(fakes, {
+    type: "task_changed",
+    task: { ...TIMED[2], status: "completed", ended_at: "2026-12-09T10:15:00Z" },
+  });
+
+  expect(selectFlowTasks).toHaveBeenCalledTimes(1);
+  expect(countTraceTicks(fakes)).toBe(0);
+  press("2");
+  receive(fakes, { type: "task_changed", task: TIMED[2] });
+  expect(countTraceTicks(fakes)).toBe(0);
+  press("3");
+  expect(countTraceTicks(fakes)).toBe(1);
+});
+
 test("while the only open task draws no span, Trace's waterfall stands still", () => {
   const ended = TIMED.map((each) =>
     each.id === "8"
@@ -525,7 +551,7 @@ function openLandedCard(): Fakes {
   press("v", true);
   press("1");
   fireEvent.click(findSpoke("landed"));
-  vi.mocked(filterFlowTasks).mockClear();
+  vi.mocked(selectFlowTasks).mockClear();
   return fakes;
 }
 
@@ -541,7 +567,7 @@ test("while the Landed card is open, an agent's call or spend leaves its tasks b
   });
   receive(fakes, spend("a12"));
 
-  expect(filterFlowTasks).not.toHaveBeenCalled();
+  expect(selectFlowTasks).not.toHaveBeenCalled();
   receive(fakes, {
     type: "task_changed",
     task: { ...listTasks(1, "running", 12)[0], status: "completed" },
@@ -549,11 +575,11 @@ test("while the Landed card is open, an agent's call or spend leaves its tasks b
   expect(within(findLandedCard() as HTMLElement).getAllByRole("button")).toHaveLength(11);
 });
 
-test("while the Landed card is open, an agent starting on another task redoes Flow's and the card's tasks", () => {
+test("while the Landed card is open, an agent starting on another task redoes Flow's tasks once for the drawing and the card", () => {
   const fakes = openLandedCard();
 
   receive(fakes, { type: "agent_started", agent_id: "a13", role: "coder", task_id: "13" });
 
-  expect(filterFlowTasks).toHaveBeenCalledTimes(2);
+  expect(selectFlowTasks).toHaveBeenCalledTimes(1);
   expect(within(findLandedCard() as HTMLElement).getAllByRole("button")).toHaveLength(10);
 });

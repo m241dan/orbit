@@ -6,13 +6,12 @@
  * to read.
  */
 
-import type { TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
-  buildReviewIndex,
   type LensLook,
   type LensSquare,
   type LensStrip,
+  type ReviewIndex,
 } from "../lensStrip";
 import { cutLabel } from "./metro";
 import type { Point3 } from "./metro3d";
@@ -346,9 +345,8 @@ export function layoutOrbital3d(orbital: Orbital, strips: OrbitalStrips): Orbita
   };
 }
 
-/** The lens strip of each spoke of `orbital` drawn for a reviewed task of `tasks`, by its id. */
-export function listOrbitalStrips(orbital: Orbital, tasks: readonly TaskState[]): OrbitalStrips {
-  const index = buildReviewIndex(tasks);
+/** The lens strip of each spoke of `orbital` drawn for a task reviewed in `index`, by its id. */
+export function listOrbitalStrips(orbital: Orbital, index: ReviewIndex): OrbitalStrips {
   return new Map(
     orbital.spokes.flatMap((spoke) => {
       const strip = buildIndexedStrip(spoke.id, index);

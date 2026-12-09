@@ -2,7 +2,7 @@
 
 import { act, fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
-import type { FlowContext } from "../../view/flow/filters";
+import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
 import { ARC_LEGEND, buildOrbital, ORBITAL_LEGEND, type Orbital } from "../../view/flow/orbital";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 
@@ -18,7 +18,8 @@ function buildFor(
   tasks: readonly TaskState[],
   agentTasks: ReadonlyMap<string, string> = new Map(),
 ): Orbital {
-  return buildOrbital(tasks, "all", { ...NOTHING_HELD, agentTasks });
+  const context = { ...NOTHING_HELD, agentTasks };
+  return buildOrbital(selectFlowTasks(tasks, "all", context), context);
 }
 
 /** Orbital's drawing of `orbital`, item `chosen` marked, clicks told to `onTask`. */

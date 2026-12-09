@@ -122,7 +122,7 @@ import {
   MergeHoldsPanel,
   PipelinePanel,
   UsagePanel,
-  useTicking,
+  useClockedDrawing,
   VerificationPanel,
 } from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
@@ -1268,10 +1268,8 @@ function FlowBox({
     () => ({ tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, agents }),
     [listed, shown, waitingToMerge, mergeHolds, held, agents],
   );
-  const moving = useMemo(() => isFlowMoving(source), [source]);
-  const tick = useTicking(clock, moving, TRACE_TICK_MS);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each tick reads the clock again.
-  const drawing = useMemo(() => drawFlow(source, clock.now()), [source, clock, tick]);
+  const draw = useCallback((now: number) => drawFlow(source, now), [source]);
+  const drawing = useClockedDrawing(clock, draw, isFlowMoving, TRACE_TICK_MS);
   const actions = useMemo<FlowActions>(
     () => ({
       onTab: flow.pickTab,

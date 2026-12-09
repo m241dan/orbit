@@ -8,7 +8,6 @@
 import type { TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
-  buildReviewIndex,
   findIndexedFiledFrom,
   MERGE_PASS_ORIGIN,
   type ReviewIndex,
@@ -16,7 +15,7 @@ import {
 import { extractTitle } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../workspaces";
-import { type FlowContext, type FlowFilter, filterFlowTasks } from "./filters";
+import type { FlowContext, FlowTasks } from "./filters";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import { wordFlowItem } from "./words";
 
@@ -316,19 +315,14 @@ function buildArc(task: TaskState, index: ReviewIndex, spokeOf: SpokeOf): Orbita
 }
 
 /**
- * The Orbital drawing of `tasks`, the session's: a spoke per Work task `filter` keeps under
- * `context`, in task order evenly around, review tasks drawing none, each reaching the ring of the
- * stage its task reached, as Metro places it; past `MAX_SPOKES`, the landed ones folded into one
- * spoke at the top; a dot per running agent on its task's spoke; and an arc per fix filed from a
- * finding.
+ * The Orbital drawing of `flow`'s tasks, the session's: a spoke per Work task its filter kept, in
+ * task order evenly around, review tasks drawing none, each reaching the ring of the stage its
+ * task reached, as Metro places it from `flow`'s review index and `context`; past `MAX_SPOKES`,
+ * the landed ones folded into one spoke at the top; a dot per running agent on its task's spoke;
+ * and an arc per fix filed from a finding.
  */
-export function buildOrbital(
-  tasks: readonly TaskState[],
-  filter: FlowFilter,
-  context: FlowContext,
-): Orbital {
-  const shown = filterTab(filterFlowTasks(tasks, filter, context), "work");
-  const index = buildReviewIndex(tasks);
+export function buildOrbital({ tasks, kept, index }: FlowTasks, context: FlowContext): Orbital {
+  const shown = filterTab(kept, "work");
   const placed = shown.map((task) => ({
     task,
     place: placeTask(task, buildIndexedStrip(task.id, index), context.waitingToMerge),

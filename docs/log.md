@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view builds its filtered tasks and the session's review index once per source (`selectFlowTasks` in `web/src/view/flow/filters.ts`), passing them to `buildOrbital`, `buildMetro`, `buildTrace`, `listOrbitalStrips` and the Review filter; `web/src/state/app.ts` remembers the last build and each tab's drawing, so the Landed card and `j`/`k` read the drawing's `folded` and `items`, and Trace's ticking reads the drawn Trace's `motion` rather than building it twice. A new `web/bench/flow.bench.ts` times Flow on a task event: Trace's moving state with its drawing went from 4.28 ms to 2.13 ms, and Orbital with its Landed card from 3.43 ms to 1.46 ms ([Flow](web/flow.md#filters), [The web app's code](development/web-frontend.md#benchmarks)).
+
 - The screen capture (`npm --prefix web run screens`) now also renders Flow's Orbital, Metro and Trace in 3D in the dark theme, under reduced motion, as `18-3d-1-orrery.png`, `19-3d-2-tunnel.png` and `21-3d-4-skyline.png`, waiting for the 3D host's new `data-drawn` attribute, set once the stage has rendered its first frame ([web frontend](development/web-frontend.md#screen-captures), [Flow](web/flow.md#the-3d-host)).
 
 - The web app's Flow view draws Orbital in 3D as its orrery: `layoutOrbital3d` in `web/src/view/flow/orbital3d.ts` lays out the core, the rings on the ground, a tube per spoke coloured by its task's state, pulsing agent dots, fix arcs lifting off the ground and a lens tower per reviewed task, and `FlowScene` shows it with a legend and the selected task's card with its strip; the stage pulses a scene's `pulses` while motion is allowed ([Flow](web/flow.md#orbital-in-3d)).
