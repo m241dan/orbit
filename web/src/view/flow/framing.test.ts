@@ -278,6 +278,29 @@ test("cards on both sides are cleared by the widest on each", () => {
   expect(Math.max(...points.map((point) => point[0]))).toBeLessThan(1 - 2 * 0.3);
 });
 
+test("a small card in a corner the projected scene doesn't reach leaves the fit as with no cards", () => {
+  const card: CardArea = { corner: "top-right", width: 0.2, height: 0.1 };
+  const outline = listCorners(makeBox(10, 1, 6));
+
+  expect(fitScene(outline, makeView(1.5, [card]))).toEqual(fitScene(outline, makeView(1.5)));
+});
+
+test("a card covering part of the band keeps clear only as much as the scene needs", () => {
+  const card: CardArea = { corner: "top-right", width: 0.3, height: 0.4 };
+  const view = makeView(1.5, [card]);
+  const bounds = makeBox(10, 2, 6);
+  const framing = fitScene(listCorners(bounds), view);
+  const tall = fitScene(listCorners(bounds), makeView(1.5, [{ ...card, height: 0.95 }]));
+  const covered = mapCorners(bounds, framing, view).filter(
+    (point) =>
+      point[0] >= 1 - 2 * (card.width + FRAME_MARGIN) &&
+      point[1] >= 1 - 2 * (card.height + FRAME_MARGIN),
+  );
+
+  expect(measureDistance(framing)).toBeLessThan(measureDistance(tall));
+  expect(covered).toEqual([]);
+});
+
 test("the bounds of points hold them all; of none, a point at the origin", () => {
   expect(
     measureBounds([
