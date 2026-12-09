@@ -43,6 +43,7 @@ from orbit.protocol import (
     INVALID,
     EditRefusal,
     Effort,
+    FindingState,
     Settings,
     TaskSpec,
     TaskState,
@@ -62,8 +63,8 @@ BUMP = (
     "and a test that the old fixture migrates to it."
 )
 
-# Never edit these for a format change: they're what orbits at versions 1 to 39 wrote, and
-# they still need to read. A new version gets its own fixture (session-v40.json) and a
+# Never edit these for a format change: they're what orbits at versions 1 to 40 wrote, and
+# they still need to read. A new version gets its own fixture (session-v41.json) and a
 # migration test from the last one. From version 34 on, a fixture holds the ``record`` and its
 # ``tasks``' rows apart, as they're saved.
 SESSION_V1 = FIXTURES / "session-v1.json"
@@ -105,6 +106,7 @@ SESSION_V36 = FIXTURES / "session-v36.json"
 SESSION_V37 = FIXTURES / "session-v37.json"
 SESSION_V38 = FIXTURES / "session-v38.json"
 SESSION_V39 = FIXTURES / "session-v39.json"
+SESSION_V40 = FIXTURES / "session-v40.json"
 
 COUNT_CHANGED = (
     "The saved review count format changed. Don't edit REVIEW_COUNT_V1: the counts orbits "
@@ -219,7 +221,7 @@ def expected(
     lane: LaneSnapshot | None = None,
 ) -> SessionRecord:
     return SessionRecord(
-        version=39,
+        version=40,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -840,7 +842,7 @@ def test_a_version_33_session_file_migrates_to_the_same_record_its_tasks_held_in
     assert parse_record(SESSION_V33.read_text(encoding="utf-8")) == picking_depth()
 
 
-def golden_rows(fixture: Path = SESSION_V39) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V40) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """The ``fixture``, of version 34 on, by default the latest: the record, and its tasks'
     rows."""
     golden = json.loads(fixture.read_text(encoding="utf-8"))
@@ -1025,14 +1027,57 @@ def landing_work() -> SessionRecord:
 
 
 def test_a_version_39_session_reads_as_its_record_with_its_tasks_merges() -> None:
-    record, _ = golden_rows()
+    record, _ = golden_rows(SESSION_V39)
     assert read_golden(SESSION_V39, record) == landing_work()
 
 
-def test_a_session_record_is_written_in_the_version_39_format_its_tasks_in_rows() -> None:
+def test_a_version_39_sessions_tasks_migrate_to_no_reviews_findings_commit_or_times() -> None:
+    record, _ = golden_rows(SESSION_V39)
+    read = read_golden(SESSION_V39, record)
+    assert isinstance(read, SessionRecord)
+    assert {(t.reviewed, t.findings, t.commit) for t in read.tasks} == {((), (), None)}
+    assert {
+        (t.started_at, t.ended_at, t.verify_started_at, t.verify_ended_at) for t in read.tasks
+    } == {(None, None, None, None)}
+
+
+def reviewing_work() -> SessionRecord:
+    """The golden record as version 40 keeps it, as version 39 does but with its completed task
+    reviewing two others, holding a filed blocking finding and a dismissed one, landed as a
+    commit, and timed."""
     record = landing_work()
+    findings = (
+        FindingState(
+            id="f1", title="Fix the crash", lens="bugs-reviewer", blocking=True, outcome="filed"
+        ),
+        FindingState(
+            id="f2", title="Rename it", lens="bugs-reviewer", outcome="dismissed", reason="Fine"
+        ),
+    )
+    update = {
+        "reviewed": ("2", "3"),
+        "findings": findings,
+        "commit": "1a2b3c4d",
+        "started_at": datetime(2026, 12, 9, 9, 0, tzinfo=UTC),
+        "ended_at": datetime(2026, 12, 9, 9, 10, tzinfo=UTC),
+        "verify_started_at": datetime(2026, 12, 9, 9, 5, tzinfo=UTC),
+        "verify_ended_at": datetime(2026, 12, 9, 9, 8, tzinfo=UTC),
+    }
+    states = tuple(
+        state.model_copy(update=update) if state.id == "1" else state for state in record.tasks
+    )
+    return record.model_copy(update={"tasks": states})
+
+
+def test_a_version_40_session_reads_as_its_record_with_its_tasks_reviews_and_times() -> None:
+    record, _ = golden_rows()
+    assert read_golden(SESSION_V40, record) == reviewing_work()
+
+
+def test_a_session_record_is_written_in_the_version_40_format_its_tasks_in_rows() -> None:
+    record = reviewing_work()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V39.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V40.name)
 
 
 def test_a_version_34_record_holds_the_tasks_of_its_rows_not_its_own() -> None:

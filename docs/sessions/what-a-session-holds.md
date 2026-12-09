@@ -24,8 +24,10 @@ carries on across sessions and restarts.
 A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`):
 
 - its id, its name, and when it was created and last active;
-- the task list, each task with its status, settings and usage, and what came of merging its
-  work last it was merged, its `merge` (version 39; an older record's tasks say none), and the
+- the task list, each task with its status, settings and usage, what came of merging its
+  work last it was merged, its `merge` (version 39; an older record's tasks say none), the tasks
+  a review task reviewed, the findings it reported, the commit it landed as and when it and its
+  verification started and ended (version 40; an older record's tasks say none), and the
   highest id handed out to a task, so that the id of a task removed, or dropped as the session
   opens, isn't handed out again (version 32; an older record's is the highest among its saved
   tasks);

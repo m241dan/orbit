@@ -55,7 +55,7 @@ from orbit.protocol import (
 )
 from orbit.wording import noun
 
-FORMAT_VERSION = 39
+FORMAT_VERSION = 40
 """The version of the record format this orbit writes, and the newest it reads."""
 
 ROWS_VERSION = 34
@@ -460,6 +460,7 @@ _MIGRATIONS: dict[int, Migration] = {
     36: _unchanged,
     37: _unchanged,
     38: _unchanged,
+    39: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."

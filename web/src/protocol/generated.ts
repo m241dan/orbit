@@ -50,6 +50,7 @@ export interface ProtocolMessages {
   EditTask?: EditTask;
   ErrorOccurred?: ErrorOccurred;
   EventEnvelope?: EventEnvelope;
+  FindingState?: FindingState;
   FireTrigger?: FireTrigger;
   HandoffCounts?: HandoffCounts;
   Hello?: Hello;
@@ -1189,11 +1190,22 @@ export interface TasksChanged {
  * a ``review`` of its own, booked into its review lane, which can't be edited (see
  * :data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its
  * latest ``TaskMerged`` says; none before it ever was.
+ *
+ * ``reviewed`` holds the ids of the tasks a review task reviews: empty for other tasks and for
+ * super and set reviews, while a merge pass carries its review's. ``findings`` are those the
+ * lens review task reported (see :class:`FindingState`). ``commit`` is the commit the task
+ * landed as, none before it did. ``started_at`` and ``ended_at`` say when the task started and
+ * ended, and ``verify_started_at`` and ``verify_ended_at`` when its verification did; a
+ * review's times are its review tasks' own. Each is none until known, as for a task from
+ * before they were kept.
  */
 export interface TaskState {
   attempt?: number;
   batch?: string | null;
+  commit?: string | null;
   edited?: boolean;
+  ended_at?: string | null;
+  findings?: FindingState[];
   fixes?: string | null;
   id: string;
   max_attempts?: number;
@@ -1203,7 +1215,9 @@ export interface TaskState {
   queued_as?: "task" | "review";
   reason?: string;
   reason_detail?: string;
+  reviewed?: string[];
   round?: number;
+  started_at?: string | null;
   status?:
     | "draft"
     | "pending"
@@ -1216,6 +1230,22 @@ export interface TaskState {
     | "error";
   task: TaskSpec;
   usage?: Usage;
+  verify_ended_at?: string | null;
+  verify_started_at?: string | null;
+}
+/**
+ * A finding a lens review task reported: its ``id``, its ``title``, the ``lens``, the role
+ * that reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),
+ * the ``task`` filed for it, if any, and the ``reason`` it was dismissed, if it was.
+ */
+export interface FindingState {
+  blocking?: boolean;
+  id: string;
+  lens: string;
+  outcome?: string;
+  reason?: string | null;
+  task?: string | null;
+  title: string;
 }
 /**
  * One ``task`` of the task list as it is now, sent after a change to it alone, such as to its

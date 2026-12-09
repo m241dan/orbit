@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- A `TaskState` carries its review and timing fields (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 57 to 59): `reviewed`, `findings` (each a `FindingState`, whose `outcome` is an open set with its known values as constants in `orbit.protocol`), `commit`, `started_at`, `ended_at`, `verify_started_at` and `verify_ended_at`, all defaulted, so the protocol version stays 4; orbit doesn't fill them yet ([Tasks](protocol/tasks.md)). The session record's format is version 40, an older record's tasks reading as having none of them ([What a session holds](sessions/what-a-session-holds.md)).
+
 - The web panel head and top bar fit 1440px (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 56, with phase 3's decisions 57 to 62 recorded): the panel head's tabs read `Work 7`, `Reviews 3`, `Checks` on one line, counts as small badges, and its spend drops `session:`, cut with an ellipsis where it has no room ([shell](web/shell.md#the-top-bar-and-the-panel-header), [task list](web/task-list.md#what-the-session-has-spent)); the top bar's `⋯` and sidebar toggle show their key in their tooltip only, and its pills never shrink, the session's name cutting first ([Running, stopping and resetting](web/running.md)); the conversation's corner says nothing on All ([What the session spent](web/panels.md#what-the-session-spent)); and the task list's last row reads `New task` beside its plus icon ([task list](web/task-list.md)).
 
 - A web test pins that on Reviews the task list follows the topmost running or verifying task in the order its groups are drawn, not the order the tasks arrived (`web/src/state/taskList.test.ts`); what the list follows is unchanged (see [Review groups](web/task-list.md#review-groups)).

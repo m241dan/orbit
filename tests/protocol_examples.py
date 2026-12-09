@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from orbit.protocol import (
     CONTROL_PLANE_STREAM,
+    FILED_OUTCOME,
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_USAGE_LIMIT,
     PLANNER,
@@ -52,6 +53,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     EventEnvelope,
+    FindingState,
     FireTrigger,
     Hello,
     History,
@@ -202,6 +204,28 @@ TASK = TaskState(
     proposed_by="planner",
     edited=True,
 )
+REVIEWED_TASK = TaskState(
+    id="t2",
+    task=SPEC,
+    status="completed",
+    reviewed=("t1",),
+    findings=(
+        FindingState(
+            id="f1",
+            title="Fix the crash",
+            lens="bugs-reviewer",
+            blocking=True,
+            outcome=FILED_OUTCOME,
+            task="t3",
+            reason="Out of scope",
+        ),
+    ),
+    commit="1a2b3c4d",
+    started_at=WHEN,
+    ended_at=WHEN,
+    verify_started_at=WHEN,
+    verify_ended_at=WHEN,
+)
 SUMMARY = SessionSummary(
     id="s1",
     name="Morning",
@@ -332,6 +356,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(BusyChanged(busy=True, lane=PLANNER_LANE)),
     event(TasksChanged(tasks=(TASK,))),
     event(TaskChanged(task=TASK)),
+    event(TaskChanged(task=REVIEWED_TASK)),
     event(TaskStarted(task_id="t1")),
     event(VerificationChanged(steps=(STEP,), title="Startup check")),
     event(VerificationChanged(steps=(STEP,), title="mutation", output="3 mutants survived")),

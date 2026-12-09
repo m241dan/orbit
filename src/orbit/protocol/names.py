@@ -1,6 +1,6 @@
 """The protocol's names: its version, the default runtime, and the lanes, task checks, triggers,
-roles, task origins, pause reasons, dispositions, auto outcomes and pseudo-tasks both sides refer
-to."""
+roles, task origins, finding outcomes, pause reasons, dispositions, auto outcomes and
+pseudo-tasks both sides refer to."""
 
 PROTOCOL_VERSION = 4
 """The protocol's major version, which a ``Hello`` must name to be welcomed."""
@@ -108,6 +108,21 @@ PLANNER_ORIGIN = "planner"
 REVIEW_ORIGIN = "review"
 """The task origins' names: the user, the planner and a batch's review, which no one task
 causes, as its landing is raised; the super review's is its trigger's, :data:`SUPER_REVIEW`."""
+
+
+FindingOutcome = str
+"""What became of a finding: ``undecided``, none yet; ``filed`` as a task; ``merged`` into
+another finding's task; ``dismissed``; ``unanswered``, left undecided by a merge pass that ended;
+``fixed`` by its task landing; or ``given_up`` on by its task. A peer may send others."""
+
+UNDECIDED_OUTCOME = "undecided"
+FILED_OUTCOME = "filed"
+MERGED_OUTCOME = "merged"
+DISMISSED_OUTCOME = "dismissed"
+UNANSWERED_OUTCOME = "unanswered"
+FIXED_OUTCOME = "fixed"
+GIVEN_UP_OUTCOME = "given_up"
+"""The finding outcomes' names."""
 
 
 PauseReason = str

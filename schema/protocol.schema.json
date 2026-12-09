@@ -2029,6 +2029,64 @@
       "title": "EventEnvelope",
       "type": "object"
     },
+    "FindingState": {
+      "description": "A finding a lens review task reported: its ``id``, its ``title``, the ``lens``, the role\nthat reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),\nthe ``task`` filed for it, if any, and the ``reason`` it was dismissed, if it was.",
+      "properties": {
+        "blocking": {
+          "default": false,
+          "title": "Blocking",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "lens": {
+          "title": "Lens",
+          "type": "string"
+        },
+        "outcome": {
+          "default": "undecided",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "lens"
+      ],
+      "title": "FindingState",
+      "type": "object"
+    },
     "FireTrigger": {
       "description": "Fire the manual trigger named ``trigger`` with ``input`` as its template values.",
       "properties": {
@@ -4043,7 +4101,7 @@
       "type": "object"
     },
     "TaskState": {
-      "description": "One entry of the task list. ``id`` stays the same while the list changes around it.\n\n``fixes`` is the id of the task this one was added to fix, if any; it comes right\nafter that task. ``attempt`` counts the fixes asked of the agent working on it, out\nof ``max_attempts``; both are 0 until verification first fails. A task a review\nsuggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).\n``usage`` adds up what every turn run for the task cost. A task that ended badly says why\nin ``reason``, one line such as ``Unit tests failed``, with the full text in\n``reason_detail``; both are empty otherwise. ``proposed_by`` is the conversational role\nthat proposed a draft, such as ``planner``; none for every other task. ``edited`` says\nthat role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as\na ``review`` of its own, booked into its review lane, which can't be edited (see\n:data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its\nlatest ``TaskMerged`` says; none before it ever was.",
+      "description": "One entry of the task list. ``id`` stays the same while the list changes around it.\n\n``fixes`` is the id of the task this one was added to fix, if any; it comes right\nafter that task. ``attempt`` counts the fixes asked of the agent working on it, out\nof ``max_attempts``; both are 0 until verification first fails. A task a review\nsuggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).\n``usage`` adds up what every turn run for the task cost. A task that ended badly says why\nin ``reason``, one line such as ``Unit tests failed``, with the full text in\n``reason_detail``; both are empty otherwise. ``proposed_by`` is the conversational role\nthat proposed a draft, such as ``planner``; none for every other task. ``edited`` says\nthat role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as\na ``review`` of its own, booked into its review lane, which can't be edited (see\n:data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its\nlatest ``TaskMerged`` says; none before it ever was.\n\n``reviewed`` holds the ids of the tasks a review task reviews: empty for other tasks and for\nsuper and set reviews, while a merge pass carries its review's. ``findings`` are those the\nlens review task reported (see :class:`FindingState`). ``commit`` is the commit the task\nlanded as, none before it did. ``started_at`` and ``ended_at`` say when the task started and\nended, and ``verify_started_at`` and ``verify_ended_at`` when its verification did; a\nreview's times are its review tasks' own. Each is none until known, as for a task from\nbefore they were kept.",
       "properties": {
         "attempt": {
           "default": 0,
@@ -4063,10 +4121,43 @@
           "default": null,
           "title": "Batch"
         },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
         "edited": {
           "default": false,
           "title": "Edited",
           "type": "boolean"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ended At"
+        },
+        "findings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FindingState"
+          },
+          "title": "Findings",
+          "type": "array"
         },
         "fixes": {
           "anyOf": [
@@ -4145,11 +4236,32 @@
           "title": "Reason Detail",
           "type": "string"
         },
+        "reviewed": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Reviewed",
+          "type": "array"
+        },
         "round": {
           "default": 0,
           "minimum": 0,
           "title": "Round",
           "type": "integer"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
         },
         "status": {
           "default": "pending",
@@ -4182,6 +4294,32 @@
             "output_tokens": 0,
             "turns": 0
           }
+        },
+        "verify_ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verify Ended At"
+        },
+        "verify_started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verify Started At"
         }
       },
       "required": [

@@ -13,7 +13,14 @@ from pydantic import (
     model_validator,
 )
 
-from orbit.protocol.names import CODER, MANUAL_ORIGIN, PauseReason, TaskOrigin
+from orbit.protocol.names import (
+    CODER,
+    MANUAL_ORIGIN,
+    UNDECIDED_OUTCOME,
+    FindingOutcome,
+    PauseReason,
+    TaskOrigin,
+)
 
 
 class WireTolerant(BaseModel):
@@ -285,6 +292,20 @@ has changes in the way. ``detached``: there's no base branch to merge into.
 """
 
 
+class FindingState(_Message):
+    """A finding a lens review task reported: its ``id``, its ``title``, the ``lens``, the role
+    that reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),
+    the ``task`` filed for it, if any, and the ``reason`` it was dismissed, if it was."""
+
+    id: str
+    title: str
+    lens: str
+    blocking: bool = False
+    outcome: FindingOutcome = UNDECIDED_OUTCOME
+    task: str | None = None
+    reason: str | None = None
+
+
 class TaskState(_Message):
     """One entry of the task list. ``id`` stays the same while the list changes around it.
 
@@ -300,6 +321,14 @@ class TaskState(_Message):
     a ``review`` of its own, booked into its review lane, which can't be edited (see
     :data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its
     latest ``TaskMerged`` says; none before it ever was.
+
+    ``reviewed`` holds the ids of the tasks a review task reviews: empty for other tasks and for
+    super and set reviews, while a merge pass carries its review's. ``findings`` are those the
+    lens review task reported (see :class:`FindingState`). ``commit`` is the commit the task
+    landed as, none before it did. ``started_at`` and ``ended_at`` say when the task started and
+    ended, and ``verify_started_at`` and ``verify_ended_at`` when its verification did; a
+    review's times are its review tasks' own. Each is none until known, as for a task from
+    before they were kept.
     """
 
     id: str
@@ -318,6 +347,13 @@ class TaskState(_Message):
     edited: bool = False
     queued_as: QueuedAs = "task"
     merge: MergeResult | None = None
+    reviewed: tuple[str, ...] = ()
+    findings: tuple[FindingState, ...] = ()
+    commit: str | None = None
+    started_at: AwareDatetime | None = None
+    ended_at: AwareDatetime | None = None
+    verify_started_at: AwareDatetime | None = None
+    verify_ended_at: AwareDatetime | None = None
 
 
 SessionState = Literal["running", "idle"]

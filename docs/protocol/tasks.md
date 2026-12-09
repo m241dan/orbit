@@ -65,6 +65,19 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   was ever merged, or for a task whose role doesn't work in the coder's tree. Orbit publishes the
   task with it right after each `TaskMerged`. It was added to version 3; a task without it reads
   as `null`.
+- A `TaskState`'s `reviewed` holds the ids of the tasks a review task reviews: empty for every
+  other task and for super and set reviews, while a merge pass carries its review's. Its
+  `findings` are those a lens review task reported, each a `FindingState`: its `id`, `title`,
+  `lens` (the role that reported it), whether it's `blocking`, its `outcome`, the `task` filed
+  for it and, for a dismissed one, the `reason`. An `outcome` is an open set whose known values
+  are constants in `orbit.protocol`: `undecided` (none yet), `filed` as a task, `merged` into
+  another finding's task, `dismissed`, `unanswered` (left undecided by a merge pass that ended),
+  `fixed` by its task landing and `given_up` by its task; a newer peer may send others, which
+  decode as they are. Its `commit` is the commit the task landed as, and `started_at`, `ended_at`,
+  `verify_started_at` and `verify_ended_at` say when the task and its verification started and
+  ended, a review's times being its review tasks' own. Orbit doesn't fill them yet. They were
+  added to version 4; a task without them reads as `[]`, `[]`, `null` and four `null`s, as does
+  a task from before orbit kept them.
 - `AcceptTask(task_id)` makes the draft task `task_id`, one the planner proposed, a pending
   task, to be run. It's refused with `not_configured` for a draft in a disabled role, as `AddTask`
   and `EditTask` are, leaving it a draft, and with `invalid` for a task that isn't a draft: `Task
