@@ -59,6 +59,12 @@ export interface MetroBranch {
   readonly label: string;
 }
 
+/** Words under a station: their `text`, and the `column` of the station they sit under. */
+export interface MetroNote {
+  readonly text: string;
+  readonly column: number;
+}
+
 /**
  * A task's line: its task's `id` and `title`, its `row`, its role `hue` from 1 to 6, the station
  * it reached, that station's `column`, how it reached it, the `reason` it failed, if it did, the
@@ -72,15 +78,18 @@ export interface MetroLine extends MetroPlace {
   readonly hue: number;
   readonly column: number;
   readonly reason: string | null;
-  readonly lenses: string | null;
-  readonly mergeNote: string | null;
+  readonly lenses: MetroNote | null;
+  readonly mergeNote: MetroNote | null;
   readonly branch: MetroBranch | null;
 }
 
-/** The capacity chips: whether the checks are busy, `checks busy`, and `2 reviews running`. */
+/**
+ * The capacity chips: whether the checks are busy, `checks busy`, under Checks, and
+ * `2 reviews running`, under Lenses.
+ */
 export interface MetroChips {
-  readonly checks: string;
-  readonly reviews: string;
+  readonly checks: MetroNote;
+  readonly reviews: MetroNote;
 }
 
 /**
@@ -230,16 +239,20 @@ function countFixes(count: number): string {
 }
 
 /** The note under Merge pass of a reviewed task's `strip`: `2 findings → 2 fixes`; none for none. */
-function wordMergeNote(strip: LensStrip | null): string | null {
+function wordMergeNote(strip: LensStrip | null): MetroNote | null {
   if (strip === null || strip.count === 0) {
     return null;
   }
-  return `${countNoun(strip.count, "finding")} → ${countFixes(strip.fixes.length)}`;
+  const text = `${countNoun(strip.count, "finding")} → ${countFixes(strip.fixes.length)}`;
+  return { text, column: COLUMNS.merge };
 }
 
 /** The lens letters under Lenses of a reviewed task's `strip`, `F B T L S P`; none unreviewed. */
-function wordLenses(strip: LensStrip | null): string | null {
-  return strip === null ? null : strip.squares.map((square) => square.letter).join(" ");
+function wordLenses(strip: LensStrip | null): MetroNote | null {
+  if (strip === null) {
+    return null;
+  }
+  return { text: strip.squares.map((square) => square.letter).join(" "), column: COLUMNS.lenses };
 }
 
 /** A branch from the line of `from`, at `station`, labelled `label`; none while it isn't drawn. */
@@ -301,9 +314,10 @@ function buildChips(tasks: readonly TaskState[]): MetroChips {
   const reviews = filterTab(tasks, "reviews").filter((task) =>
     RUNNING_STATUSES.has(findStatus(task)),
   );
+  const busy = tasks.some((task) => findStatus(task) === "verifying");
   return {
-    checks: tasks.some((task) => findStatus(task) === "verifying") ? CHECKS_BUSY : CHECKS_FREE,
-    reviews: `${countNoun(reviews.length, "review")} running`,
+    checks: { text: busy ? CHECKS_BUSY : CHECKS_FREE, column: COLUMNS.checks },
+    reviews: { text: `${countNoun(reviews.length, "review")} running`, column: COLUMNS.lenses },
   };
 }
 

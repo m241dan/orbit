@@ -1,5 +1,11 @@
 import { useRef } from "react";
-import { cutLabel, METRO_STATIONS, type Metro, type MetroLine } from "../../view/flow/metro";
+import {
+  cutLabel,
+  METRO_STATIONS,
+  type Metro,
+  type MetroLine,
+  type MetroNote,
+} from "../../view/flow/metro";
 import { wordFlowItem } from "../../view/flow/words";
 import { type Size, useAreaSize } from "./areaSize";
 
@@ -87,8 +93,8 @@ export function MetroDrawing({
             onTask={onTask}
           />
         ))}
-        <Chip x={scale.x(2)} y={scale.height - 36} text={metro.chips.checks} />
-        <Chip x={scale.x(4)} y={scale.height - 36} text={metro.chips.reviews} />
+        <Chip chip={metro.chips.checks} scale={scale} />
+        <Chip chip={metro.chips.reviews} scale={scale} />
       </svg>
     </div>
   );
@@ -269,16 +275,16 @@ function Reached({
 function Notes({ line, scale }: { readonly line: MetroLine; readonly scale: Scale }) {
   const y = scale.y(line.row) + 26;
   const notes = [
-    { key: "reason", column: line.column, text: line.reason },
-    { key: "lenses", column: 4, text: line.lenses },
-    { key: "merge", column: 5, text: line.mergeNote },
+    { key: "reason", note: line.reason ? { text: line.reason, column: line.column } : null },
+    { key: "lenses", note: line.lenses },
+    { key: "merge", note: line.mergeNote },
   ];
   return (
     <>
-      {notes.map(({ key, column, text }) =>
-        text ? (
-          <text key={key} className="metro-note" x={scale.x(column)} y={y} textAnchor="middle">
-            {text}
+      {notes.map(({ key, note }) =>
+        note?.text ? (
+          <text key={key} className="metro-note" x={scale.x(note.column)} y={y} textAnchor="middle">
+            {note.text}
           </text>
         ) : null,
       )}
@@ -291,13 +297,15 @@ function Notes({ line, scale }: { readonly line: MetroLine; readonly scale: Scal
   );
 }
 
-/** A capacity chip centred at `x`, `y`, saying `text`. */
-function Chip({ x, y, text }: { readonly x: number; readonly y: number; readonly text: string }) {
+/** A capacity `chip`, centred under its station's column near the foot of the map. */
+function Chip({ chip, scale }: { readonly chip: MetroNote; readonly scale: Scale }) {
+  const x = scale.x(chip.column);
+  const y = scale.height - 36;
   return (
     <g className="metro-chip">
       <rect x={x - 62} y={y - 13} width={124} height={26} rx={13} />
       <text x={x} y={y + 4} textAnchor="middle">
-        {text}
+        {chip.text}
       </text>
     </g>
   );

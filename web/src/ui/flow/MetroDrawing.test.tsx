@@ -3,7 +3,7 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import type { FlowContext } from "../../view/flow/filters";
-import { buildMetro, type Metro } from "../../view/flow/metro";
+import { buildMetro, METRO_STATIONS, type Metro, type MetroStation } from "../../view/flow/metro";
 import { MetroDrawing } from "./MetroDrawing";
 
 const NOTHING_HELD: FlowContext = {
@@ -194,4 +194,60 @@ test("many lines grow the map taller than its area", () => {
   const container = draw(map(tasks));
 
   expect(Number(container.querySelector("svg")?.getAttribute("height"))).toBeGreaterThan(540);
+});
+
+/** The x of `station`'s column in `container`, where its head is centred. */
+function findStationX(container: HTMLElement, station: MetroStation): string {
+  const column = METRO_STATIONS.findIndex((each) => each.station === station);
+  return container.querySelectorAll(".metro-head")[column]?.getAttribute("x") ?? "";
+}
+
+/** The stroke of `line`'s node at `x`, a station's column it hasn't reached. */
+function findNodeStroke(line: Element, x: string): string {
+  return (line.querySelector(`.metro-node[cx="${x}"]`) as SVGElement).style.stroke;
+}
+
+test("a running line is solid up to Code and dotted from there to Done", () => {
+  const container = draw(map([{ id: "1", status: "running", task: { prompt: "Coding" } }]));
+  const line = findLine(container, "1");
+  const track = line.querySelector(".metro-track") as Element;
+  const ahead = line.querySelector(".metro-ahead") as Element;
+  const reached = line.querySelector(".metro-reached circle") as Element;
+
+  expect(track.getAttribute("x2")).toBe(findStationX(container, "code"));
+  expect(track.getAttribute("x2")).toBe(ahead.getAttribute("x1"));
+  expect(track.getAttribute("x2")).toBe(reached.getAttribute("cx"));
+  expect(ahead.getAttribute("x2")).toBe(findStationX(container, "done"));
+});
+
+test("a running line's passed node takes its colour and the nodes ahead the border's", () => {
+  const container = draw(map([{ id: "1", status: "running", task: { prompt: "Coding" } }]));
+  const line = findLine(container, "1");
+  const colour = (line.querySelector(".metro-track") as SVGElement).style.stroke;
+
+  expect(findNodeStroke(line, findStationX(container, "draft"))).toBe(colour);
+  expect(findNodeStroke(line, findStationX(container, "checks"))).toBe("var(--border-strong)");
+});
+
+test("the checks chip sits under Checks and the lens letters under Lenses", () => {
+  const container = draw(
+    map([
+      { id: "7", status: "completed", task: { prompt: "Bucket" } },
+      {
+        id: "8",
+        status: "running",
+        queued_as: "review",
+        reviewed: ["7"],
+        task: { prompt: "Review", role: "bugs-reviewer" },
+      },
+    ]),
+  );
+  const chip = container.querySelector(".metro-chip text") as Element;
+  const letters = [...findLine(container, "7").querySelectorAll(".metro-note")].find(
+    (note) => note.textContent === "B",
+  ) as Element;
+
+  expect(chip.textContent).toBe("checks free");
+  expect(chip.getAttribute("x")).toBe(findStationX(container, "checks"));
+  expect(letters.getAttribute("x")).toBe(findStationX(container, "lenses"));
 });

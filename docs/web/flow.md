@@ -84,7 +84,8 @@ Metro draws the work as a metro map (decisions 24, 25, 32, 69 and 72). Its view 
 `buildMetro(tasks, filter, context)` in `web/src/view/flow/metro.ts`, is pure: from the session's
 tasks, the filter and the filter's context, it lays the map out in abstract units, a column per
 station and a row per line, with the `items` `j`/`k` step through, the lines' task ids top to
-bottom. `drawFlow` in `web/src/state/app.ts` builds it for the drawing area and for `j`/`k`
+bottom. It places every mark by its station's column, the notes and chips included, so the
+drawing repeats no column of its own. `drawFlow` in `web/src/state/app.ts` builds it for the drawing area and for `j`/`k`
 alike.
 
 - **Stations**: Draft, Code, Checks, Land, Lenses, Merge pass and Done, a column each. Hidden

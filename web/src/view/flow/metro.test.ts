@@ -3,7 +3,7 @@
 import type { TaskState } from "../../protocol";
 import type { TaskStatus } from "../tasks";
 import type { FlowContext } from "./filters";
-import { buildMetro, cutLabel, type MetroLine } from "./metro";
+import { buildMetro, cutLabel, METRO_STATIONS, type MetroLine, type MetroStation } from "./metro";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -40,6 +40,11 @@ function findLine(
   context: FlowContext = NOTHING_HELD,
 ): MetroLine {
   return buildMetro(tasks, "all", context).lines.find((line) => line.id === id) as MetroLine;
+}
+
+/** The column of `station`, its index among the stations. */
+function findColumn(station: MetroStation): number {
+  return METRO_STATIONS.findIndex((each) => each.station === station);
 }
 
 /** Where the line of `id` among `tasks` stands: its station, how it got there, its reason. */
@@ -227,12 +232,15 @@ const REVIEWED: TaskState[] = [
 ];
 
 test("a landed task with running lenses carries the strip's letters under Lenses", () => {
-  expect(findLine(REVIEWED, "7").lenses).toBe("F B");
+  expect(findLine(REVIEWED, "7").lenses).toEqual({ text: "F B", column: findColumn("lenses") });
   expect(findLine(REVIEWED, "8").lenses).toBeNull();
 });
 
 test("Merge pass says how many findings its review reported and the fixes filed", () => {
-  expect(findLine(REVIEWED, "7").mergeNote).toBe("2 findings → 2 fixes");
+  expect(findLine(REVIEWED, "7").mergeNote).toEqual({
+    text: "2 findings → 2 fixes",
+    column: findColumn("merge"),
+  });
   expect(findLine(REVIEWED, "8").mergeNote).toBeNull();
 });
 
@@ -244,7 +252,7 @@ test("one finding and one fix read in the singular", () => {
     }),
   ];
 
-  expect(findLine(tasks, "7").mergeNote).toBe("1 finding → 1 fix");
+  expect(findLine(tasks, "7").mergeNote?.text).toBe("1 finding → 1 fix");
 });
 
 test("a clean review has no Merge pass note", () => {
@@ -310,15 +318,15 @@ test("items list the lines' ids top to bottom, each line's row its place", () =>
 });
 
 test("one verifying task makes the checks busy", () => {
-  expect(buildMetro([task("1", "verifying")], "all", NOTHING_HELD).chips.checks).toBe(
+  expect(buildMetro([task("1", "verifying")], "all", NOTHING_HELD).chips.checks.text).toBe(
     "checks busy",
   );
 });
 
 test("with no task verifying the checks are free and no reviews run", () => {
   expect(buildMetro([task("1", "running")], "all", NOTHING_HELD).chips).toEqual({
-    checks: "checks free",
-    reviews: "0 reviews running",
+    checks: { text: "checks free", column: findColumn("checks") },
+    reviews: { text: "0 reviews running", column: findColumn("lenses") },
   });
 });
 
@@ -330,7 +338,7 @@ test("two running review tasks make 2 reviews running", () => {
     review("4", "1", "tests-reviewer", "completed"),
   ];
 
-  expect(buildMetro(tasks, "all", NOTHING_HELD).chips.reviews).toBe("2 reviews running");
+  expect(buildMetro(tasks, "all", NOTHING_HELD).chips.reviews.text).toBe("2 reviews running");
 });
 
 test.each<[string, number, string]>([
