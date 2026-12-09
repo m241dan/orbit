@@ -1,10 +1,11 @@
 /** The app's state as a reducer of what happens to it. */
 
 import type { LinkState } from "../link/state";
-import type { DirectoryListing, EventEnvelope } from "../protocol";
+import type { DirectoryListing, EventEnvelope, TaskState } from "../protocol";
 import { role, SHIPPED_TRIGGERS } from "../testing/tabs";
 import { findMark } from "../view/browsing";
 import { confirmReset } from "../view/confirm";
+import type { FlowFilter, FlowTab } from "../view/flow/filters";
 import { pickerRows } from "../view/sessions";
 import {
   type AppEvent,
@@ -16,6 +17,7 @@ import {
   findLostSince,
   findViewingMark,
   INITIAL_STATE,
+  isFlowMoving,
   isPageOpen,
   isPicking,
   isWorkspaceShown,
@@ -23,6 +25,7 @@ import {
   listSessions,
   listTabs,
   PICKER_OPENED,
+  readFlowSource,
   reduce,
 } from "./app";
 import { openBatchView } from "./batches";
@@ -1276,4 +1279,42 @@ test("filtering the closed shortcut sheet leaves it closed", () => {
   expect(after({ kind: "shortcutsFiltered", filter: "esc" }).shortcuts).toEqual({
     kind: "closed",
   });
+});
+
+/** A Work task that agent a1 started and hasn't ended. */
+const RUNNING_WORK: TaskState = {
+  id: "7",
+  status: "running",
+  task: { prompt: "Work" },
+  started_at: "2026-12-09T10:00:00Z",
+};
+
+/** Flow's source with `held` asked about, showing `tab` with `filter`, while a1 runs task 7. */
+function readFlowOn(tab: FlowTab, filter: FlowFilter, held: AppState["held"] = []) {
+  const state = after({ kind: "flowTabShown", tab }, { kind: "flowFiltered", filter });
+  return {
+    ...readFlowSource({ ...state, held }),
+    tasks: [RUNNING_WORK],
+    agents: [{ agentId: "a1", taskId: "7" }],
+  };
+}
+
+test("Flow moves on the Trace tab while a task it shows runs", () => {
+  expect(isFlowMoving(readFlowOn("trace", "all"))).toBe(true);
+});
+
+test.each<FlowTab>(["metro", "orbital"])("Flow stands still on the %s tab", (tab) => {
+  expect(isFlowMoving(readFlowOn(tab, "all"))).toBe(false);
+});
+
+test("Flow stands still on the Trace tab when its filter drops the running task", () => {
+  expect(isFlowMoving(readFlowOn("trace", "review"))).toBe(false);
+});
+
+test("Flow moves on Trace's Needs attention when the running task's agent has a call held", () => {
+  expect(isFlowMoving(readFlowOn("trace", "attention", [holdCall(1)]))).toBe(true);
+});
+
+test("Flow stands still on Trace's Needs attention with nothing held", () => {
+  expect(isFlowMoving(readFlowOn("trace", "attention"))).toBe(false);
 });
