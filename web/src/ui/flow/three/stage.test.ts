@@ -21,6 +21,8 @@ import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
 import { fitScene, measureMargin, VIEW_ANGLES } from "../../../view/flow/framing";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
+import { buildTrace } from "../../../view/flow/trace";
+import { layoutTrace3d } from "../../../view/flow/trace3d";
 import { kit } from "./kit";
 import { FLY_MS, makeWhole, readPalette, type SceneContent, ThreeStage } from "./stage";
 import type { Motion, Scene3d, StageHooks } from "./wiring";
@@ -111,6 +113,29 @@ test("a stage puts its canvas and labels in the host, and draws the scene", () =
   expect(host.querySelector('.l3[data-task="7"]')?.textContent).toBe("#7 token bucket");
   expect(host.querySelector('.l3[data-task="9"]')?.className).toBe("l3 err");
   expect(renderer.renders).toBeGreaterThan(0);
+});
+
+test("a skyline labels each task group's row at its left edge", () => {
+  const { stage, host } = open();
+  const nothingHeld: FlowContext = { ...CONTEXT, waitingToMerge: [] };
+  const landed: TaskState = {
+    id: "7",
+    status: "completed",
+    task: { prompt: "token bucket" },
+    started_at: "2026-12-09T10:00:00Z",
+    ended_at: "2026-12-09T10:20:00Z",
+  };
+  const trace = buildTrace(
+    selectFlowTasks([landed], "all", nothingHeld),
+    nothingHeld,
+    Date.parse("2026-12-09T10:30:00Z"),
+    "UTC",
+  );
+
+  stage.show({ tab: "trace", skyline: layoutTrace3d(trace) });
+
+  const rows = [...host.querySelectorAll(".l3.row")];
+  expect(rows.map((row) => [row.className, row.textContent])).toEqual([["l3 plain row", "#7"]]);
 });
 
 test("the scene turns on each frame until a pointer touches it, then stops for good", () => {

@@ -325,5 +325,6 @@ test("21 Flow's Trace in 3D, its skyline, in the dark theme", async ({ page }) =
   await expect(scene.locator('[data-task="7"]').first()).toHaveText(/^#7/);
   await expectInside(scene, scene.locator("[data-task]"));
   await expectInside(scene, scene.locator(".l3.tick"), 2);
+  await expectInside(scene, scene.locator(".l3.row"));
   await capture(page, "21-3d-4-skyline", scene);
 });

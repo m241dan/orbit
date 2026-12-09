@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The skyline's `#7` row labels are pinned by tests: a stage unit test draws a one-task skyline and expects one `l3 plain row` label reading `#7`, and the skyline screen capture checks the row labels lie inside the drawing area ([Flow](web/flow.md#the-3d-host)).
+
 - The TUI's span concept lists every `orbit.action` value, `knowledge_review`, `knowledge_sweep`, `update_overview` and the four batch actions included, and `orbit serve`'s concept quotes the no-git-identity message as it reads, one example and the `~/.gitconfig` advice always given ([The TUI's spans](telemetry/tui-spans.md), [orbit serve](serving/orbit-serve.md)).
 
 - The web concepts say what the code does: only Stop run and the sidebar toggle carry their keys in the top bar's tooltips, Triggers' reading `Triggers` and `⋯`'s `More: stop turn, reset, release hold`; a report shown takes only `j`/`k`; `PaneScroller` is declared in `scroller.ts` and implemented by `bindScroller`; finished tool calls are marked `✓` and `✗`; and the `flow` journey is listed ([Shell](web/shell.md), [Running](web/running.md), [Keys](web/keys.md), [The detail pane](web/detail-pane.md), [The conversation](web/conversation.md), [The web app's code](development/web-frontend.md)).
