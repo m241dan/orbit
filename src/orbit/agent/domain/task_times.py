@@ -2,16 +2,10 @@
 
 from datetime import datetime
 
-from orbit.protocol import TaskState, TaskStatus
+from orbit.protocol import FINAL_STATUSES, TaskState, TaskStatus
 
 TimeUpdate = dict[str, datetime | None]
 """Changes to a task's time fields, by field name; none clears a field."""
-
-# Statuses of a fix that stopped short, whose work is still in the tree: it runs before any other
-# task puts that work aside.
-CUT_SHORT: frozenset[TaskStatus] = frozenset({"error", "cancelled"})
-# Statuses of a task whose run has ended, however it ended: not one still to run, nor a draft.
-FINAL: frozenset[TaskStatus] = CUT_SHORT | {"completed", "unverified", "gave_up"}
 
 # What a task run afresh loses: when it last ended, and its last verification.
 _AFRESH: TimeUpdate = {"ended_at": None, "verify_started_at": None, "verify_ended_at": None}
@@ -48,7 +42,7 @@ def _start(state: TaskState, now: datetime) -> TimeUpdate:
 def requeue_times(state: TaskState) -> TimeUpdate:
     """The changes to ``state``'s times as it's queued to run again: when it ended is
     forgotten, if it had ended."""
-    return {"ended_at": None} if state.status in FINAL else {}
+    return {"ended_at": None} if state.status in FINAL_STATUSES else {}
 
 
 def _leave_verifying(state: TaskState, status: TaskStatus, now: datetime) -> TimeUpdate:

@@ -185,8 +185,10 @@ from outside (`AgentHost`, `AgentLauncher`, `CoderTree`, `StepRunner`, `Workspac
 ## Domain
 
 The rules, with no I/O: the `TaskBoard` (in `board`: task order, statuses, fix
-chains), `task_times` (the statuses a task's run ends in, `FINAL` and `CUT_SHORT`, and when a
-task and its verification started and ended as its status changes) and what a crash leaves of its tasks (`interrupted`), `endings` (why a task ended
+chains), `task_times` (when a task and its verification started and ended as its status
+changes, ending in one of `FINAL_STATUSES`, which, with `CUT_SHORT_STATUSES`, `ACTIVE_STATUSES` and
+`UNSETTLED_STATUSES`, `orbit.protocol` defines once; `board.SETTLED`, `reviews._DONE` and
+`batches._FAILED` are derived from them) and what a crash leaves of its tasks (`interrupted`), `endings` (why a task ended
 other than completed: a line for the board and the full text), `refusals` (`Refused`, a
 command the rules won't carry out, and why), `command_targets` (which task, agent, trigger, consultation or tool call a
 command targets, and the decision it makes, as its span records them), `verification` (`StepProgress`, each

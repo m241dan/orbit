@@ -11,13 +11,14 @@ from typing import Literal
 
 from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats, is_same_entry
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.task_times import CUT_SHORT
 from orbit.protocol import (
     AUTO_DONE,
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
     BUSY,
+    CUT_SHORT_STATUSES,
+    FINAL_STATUSES,
     INVALID,
     PLANNER,
     UNKNOWN,
@@ -100,7 +101,7 @@ type HandoffOutcome = Literal["landed", "failed"]
 type HubOpening = Literal["opened", "unopened"]
 """Whether a batch's hub session has been opened since the runner started, or not."""
 
-_FAILED: frozenset[TaskStatus] = frozenset({"gave_up", "unverified", "error", "cancelled"})
+_FAILED: frozenset[TaskStatus] = FINAL_STATUSES - {"completed"}
 """The statuses of a task that ended without its work done."""
 
 _OUTCOMES: Mapping[AutoOutcome, str] = {
@@ -846,7 +847,7 @@ def choose_carry(carry: Carry, tasks: Sequence[TaskState]) -> RunTasks | SendMes
 
 def _is_to_run(task: TaskState) -> bool:
     """Whether ``task`` is one a run would run: unsettled, or cut short."""
-    return task.status in UNSETTLED_STATUSES or task.status in CUT_SHORT
+    return task.status in UNSETTLED_STATUSES or task.status in CUT_SHORT_STATUSES
 
 
 def check_deletable(batch: BatchSummary) -> None:

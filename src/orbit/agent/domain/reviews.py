@@ -18,8 +18,9 @@ from pydantic import BaseModel, ConfigDict
 from orbit.agent.domain.knowledge import Concept, sample_concepts
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.task_times import CUT_SHORT, FINAL
 from orbit.protocol import (
+    CUT_SHORT_STATUSES,
+    FINAL_STATUSES,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
     REVIEW_ORIGIN,
@@ -41,7 +42,7 @@ MESSAGES_LIMIT = 30000
 # Roles of the tasks orbit queues for itself, which no reviewer would suggest.
 _ORBITS_ROLES = REVIEW_ROLES
 # Statuses of a booked task done for good: it can't run again, so the lane need not remember it.
-_DONE: frozenset[TaskStatus] = FINAL - CUT_SHORT
+_DONE: frozenset[TaskStatus] = FINAL_STATUSES - CUT_SHORT_STATUSES
 # Queued tasks named in a review task, so the reviewer doesn't suggest them; the rest are counted.
 PENDING_LIMIT = 40
 # Commits landed since the reviewed one named in a review task, so the reviewer can check its

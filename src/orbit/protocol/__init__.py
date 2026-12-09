@@ -183,7 +183,9 @@ from orbit.protocol.link import (
 )
 from orbit.protocol.models import (
     ACTIVE_STATUSES,
+    CUT_SHORT_STATUSES,
     DEFAULT_PLANNER_DEPTH,
+    FINAL_STATUSES,
     LEVEL_OF_TOOL_ACCESS,
     TOOL_ACCESS_OF_LEVEL,
     UNSETTLED_STATUSES,
@@ -308,6 +310,7 @@ __all__ = [
     "CONNECTION_EVENTS",
     "CONTROL_PLANE_EVENTS",
     "CONTROL_PLANE_STREAM",
+    "CUT_SHORT_STATUSES",
     "DEFAULT_MAX_MESSAGE_MB",
     "DEFAULT_PLANNER_DEPTH",
     "DEFAULT_RUNTIME",
@@ -317,6 +320,7 @@ __all__ = [
     "ERROR_CODES",
     "EXPERIMENTER",
     "FILED_OUTCOME",
+    "FINAL_STATUSES",
     "FIT_REVIEWER",
     "FIXED_OUTCOME",
     "FORBIDDEN",

@@ -136,7 +136,6 @@ from orbit.agent.domain.reviews import (
 )
 from orbit.agent.domain.role_lanes import review_lane, task_lanes
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
-from orbit.agent.domain.task_times import FINAL
 from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.triggers import (
     REVIEWS_FINISHED,
@@ -155,6 +154,7 @@ from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.execution.cancelling import cancelling
 from orbit.protocol import (
     CODER,
+    FINAL_STATUSES,
     GIT_FAILED,
     REVIEW_ROLES,
     SUPER_REVIEW,
@@ -408,7 +408,7 @@ class ReviewLane:
         """Whether task ``task_id`` has finished, as :meth:`_with_finished` says: its status is
         final, or it was taken off the board."""
         state = self._board.find(task_id)
-        return state is None or state.status in FINAL
+        return state is None or state.status in FINAL_STATUSES
 
     async def _end_quietly(self, task_id: str, batch: str) -> None:
         """End task ``task_id``, booked into the review behind open ``batch``, as a crash

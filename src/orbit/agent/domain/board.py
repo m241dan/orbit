@@ -8,10 +8,12 @@ from orbit.agent.domain.endings import INTERRUPTED
 from orbit.agent.domain.records import renumbered
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
-from orbit.agent.domain.task_times import CUT_SHORT, requeue_times, retime
+from orbit.agent.domain.task_times import requeue_times, retime
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
+    CUT_SHORT_STATUSES,
+    FINAL_STATUSES,
     INVALID,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
@@ -31,7 +33,9 @@ from orbit.protocol import (
 )
 
 # Statuses a run leaves alone; any other task is worth (another) run.
-SETTLED: frozenset[TaskStatus] = ACTIVE_STATUSES | {"draft", "completed", "unverified", "gave_up"}
+SETTLED: frozenset[TaskStatus] = (
+    ACTIVE_STATUSES | frozenset[TaskStatus]({"draft"}) | (FINAL_STATUSES - CUT_SHORT_STATUSES)
+)
 
 # Statuses of a task queued but yet to start: still to run, or a draft waiting to be accepted.
 _QUEUED: frozenset[TaskStatus] = frozenset({"pending", "draft"})
@@ -65,7 +69,7 @@ def _in_roles(role: str, roles: Collection[str] | None, exclude: Collection[str]
 
 
 def _cut_short(state: TaskState) -> bool:
-    return state.fixes is not None and state.status in CUT_SHORT
+    return state.fixes is not None and state.status in CUT_SHORT_STATUSES
 
 
 class TaskBoard:

@@ -61,7 +61,6 @@ from orbit.agent.domain.endings import (
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedWaiting
-from orbit.agent.domain.task_times import CUT_SHORT
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -73,6 +72,7 @@ from orbit.execution.cancelling import stop, waited_out
 from orbit.execution.racing import Interrupted, run_unless
 from orbit.protocol import (
     CHECKS_EXHAUSTED,
+    CUT_SHORT_STATUSES,
     GIT_FAILED,
     INVALID,
     ErrorOccurred,
@@ -547,7 +547,7 @@ class WorkLane:
         """Tell the holds, if any, that the task that ended as ``state`` ended without its work
         merging, in case it's a fix for a set held; not if it was cancelled or ended in error,
         either of which leaves it to run again."""
-        if self._holds is not None and state.status not in CUT_SHORT:
+        if self._holds is not None and state.status not in CUT_SHORT_STATUSES:
             await self._holds.hear_unlanded_fix(state)
 
     async def _report_end(

@@ -12,10 +12,10 @@ from orbit.agent.domain.board import (
 )
 from orbit.agent.domain.endings import INTERRUPTED
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.task_times import FINAL
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
+    FINAL_STATUSES,
     INVALID,
     PLANNER_ORIGIN,
     REVIEW_ORIGIN,
@@ -46,8 +46,8 @@ def test_active_tasks_are_unsettled_and_settled() -> None:
 
 
 def test_final_statuses_are_the_ends_of_a_run_alone() -> None:
-    assert {"completed", "unverified", "gave_up", "cancelled", "error"} == FINAL
-    assert not FINAL & (UNSETTLED_STATUSES | {"draft"})
+    assert {"completed", "unverified", "gave_up", "cancelled", "error"} == FINAL_STATUSES
+    assert not FINAL_STATUSES & (UNSETTLED_STATUSES | {"draft"})
 
 
 def test_starts_empty() -> None:
@@ -789,7 +789,7 @@ def test_a_crash_leaves_tasks_that_were_not_running_alone(status: TaskStatus) ->
         reason="Lint failed",
         reason_detail="E501",
         started_at=earlier,
-        ended_at=earlier if status in FINAL else None,
+        ended_at=earlier if status in FINAL_STATUSES else None,
     )
     assert interrupted((task,), NOW) == ((task,), 0)
 

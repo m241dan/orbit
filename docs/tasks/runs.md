@@ -28,7 +28,9 @@ or reopening orbit, starts with a fix that ended in error or was cancelled.
 ## Stopping, rerunning and editing
 
 `ctrl+s` cancels the running task (stopping its agent) and skips the remaining ones, on any tab.
-Running again skips tasks that completed, failed verification or were given up on, and editing a
+Running again skips tasks that completed, failed verification or were given up on (the
+ending statuses, `FINAL_STATUSES` in `orbit.protocol`, but for those cut short, in error or
+cancelled: `CUT_SHORT_STATUSES`), and editing a
 task makes it pending again. Tasks added while a run is going join it; the running task can't be
 edited.
 

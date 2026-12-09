@@ -276,6 +276,16 @@ UNSETTLED_STATUSES: frozenset[TaskStatus] = ACTIVE_STATUSES | frozenset[TaskStat
 """Statuses of a task that hasn't settled yet: still to run, running or being verified. Drafts
 aren't among them; a caller counting drafts adds ``draft``."""
 
+CUT_SHORT_STATUSES: frozenset[TaskStatus] = frozenset({"error", "cancelled"})
+"""Statuses of a task that stopped short: of a fix, its work is still in the tree, and it runs
+before any other task puts that work aside."""
+
+FINAL_STATUSES: frozenset[TaskStatus] = CUT_SHORT_STATUSES | frozenset[TaskStatus](
+    {"completed", "unverified", "gave_up"}
+)
+"""Statuses of a task whose run has ended, however it ended: not one still to run, nor a
+draft."""
+
 QueuedAs = Literal["task", "review"]
 """What orbit queued a task as: a ``review`` it booked into its review lane, reviewing work it
 picked (the commits that landed, or the codebase at one) and suggesting into a batch of its own,
