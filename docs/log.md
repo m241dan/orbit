@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Trace axis never inverts when the control plane's times run ahead of the browser's now: `buildAxis` in `web/src/view/flow/trace.ts` ends it at the later of now and the latest span start or end, so every span fits and ticks are placed ([Flow](web/flow.md#trace)).
+
 - The web Flow view's Trace axis keeps to six ticks however long the session, widening its step past a day to whole days, and `buildTrace` in `web/src/view/flow/trace.ts` words each tick in a given time zone, `10:40`, or `Dec 10 00:00` for steps of a day or more, so `TraceDrawing` only places them; the gates' and waterfall's legends moved into the view beside `GATE_COLUMNS` ([Flow](web/flow.md#trace)).
 
 - The web Flow view's Trace note counts only the tasks that ran without times: `buildTrace` in `web/src/view/flow/trace.ts` leaves queued (`draft`, `pending`) tasks out of `2 earlier tasks have no times and aren't shown.`, as they are later and will get times; a new test pins that an open fix of a finding that isn't blocking stays off the path ([Flow](web/flow.md#trace)).

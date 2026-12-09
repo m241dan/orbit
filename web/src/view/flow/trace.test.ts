@@ -383,6 +383,30 @@ test("the axis runs from the earliest start to now, with ticks at round minutes"
   expect(axis?.ticks.map((tick) => (tick.at - T0) / 60_000)).toEqual([10, 20, 30, 40, 50, 60]);
 });
 
+test("the axis ends at the latest span when the server's times run ahead of now", () => {
+  const behind = T0 - 3_000;
+  const tasks = [
+    task("1", "running", { started_at: new Date(T0 - 2_000).toISOString() }),
+    makeLanded("2", -30, 5),
+  ];
+  const result = buildTrace(tasks, "all", NOTHING_HELD, behind);
+  const spans = result.groups.flatMap((group) => [group.head, ...group.children]);
+
+  expect(result.axis?.start).toBe(Date.parse(writeTime(-30)));
+  expect(result.axis?.end).toBe(Date.parse(writeTime(5)));
+  expect(spans.every((span) => span.end <= (result.axis?.end ?? 0))).toBe(true);
+  expect(result.axis?.ticks.length).toBeGreaterThan(0);
+});
+
+test("a lone task started after now gets an axis that isn't inverted", () => {
+  const started = T0 - 2_000;
+  const tasks = [task("1", "running", { started_at: new Date(started).toISOString() })];
+  const axis = buildTrace(tasks, "all", NOTHING_HELD, T0 - 3_000).axis;
+
+  expect(axis?.start).toBe(started);
+  expect(axis?.end).toBe(started);
+});
+
 test("the axis's ticks under a day apart read their time of day in the time zone given", () => {
   const tasks = [makeLanded("1", 3, 10)];
   const axis = buildTrace(tasks, "all", NOTHING_HELD, NOW, "America/New_York").axis;

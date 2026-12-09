@@ -110,7 +110,10 @@ export interface TraceTick {
   readonly label: string;
 }
 
-/** The waterfall's time axis, from `start` to `end`, now, with `ticks` at round minutes. */
+/**
+ * The waterfall's time axis, from `start` to `end`, now or the latest span's time if later, with
+ * `ticks` at round minutes.
+ */
 export interface TraceAxis {
   readonly start: number;
   readonly end: number;
@@ -431,9 +434,16 @@ function wordTick(at: number, step: number, timeZone?: string): TraceTick {
   return { at, label };
 }
 
+/** The latest time a span of `groups` starts or ends at. */
+function findLatest(groups: readonly TraceGroup[]): number {
+  const spans = groups.flatMap((group) => [group.head, ...group.children]);
+  return Math.max(...spans.flatMap((span) => [span.start, span.end]));
+}
+
 /**
- * The axis of `groups`, from their earliest start to `now`, its ticks labelled in `timeZone`;
- * none while there are none.
+ * The axis of `groups`, from their earliest start to `now`, or to their latest start or end when
+ * the control plane's clock runs ahead of `now`, so it's never inverted and every span fits; its
+ * ticks labelled in `timeZone`; none while there are none.
  */
 function buildAxis(
   groups: readonly TraceGroup[],
@@ -444,9 +454,10 @@ function buildAxis(
     return null;
   }
   const start = Math.min(...groups.map((group) => group.head.start));
-  const step = findTickStep(start, now);
-  const ticks = placeTicks(start, now, step).map((at) => wordTick(at, step, timeZone));
-  return { start, end: now, ticks };
+  const end = Math.max(now, findLatest(groups));
+  const step = findTickStep(start, end);
+  const ticks = placeTicks(start, end, step).map((at) => wordTick(at, step, timeZone));
+  return { start, end, ticks };
 }
 
 /** The ids of the tasks of `groups`, each once, in the waterfall's order. */
