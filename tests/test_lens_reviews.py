@@ -1515,3 +1515,25 @@ async def test_a_merge_pass_interrupted_shows_its_findings_unanswered_in_the_sna
     snapshot = last_of(Snapshot, events)
     assert list_finding_states(snapshot.tasks) == {"2": [("F1", "unanswered", None)]}
     assert not any(isinstance(event, TaskChanged) for event in events)
+
+
+def reported_unshown() -> tuple[tuple[TaskState, ...], LaneSnapshot]:
+    """A board and review lane saved as the review of task 1's commit went on, its tests lens,
+    task 3, still pending: its bugs lens, task 2, ended having found :data:`FOUND`, which the
+    lane recorded before the board was saved showing it."""
+    tasks, lane = mid_review("pending")
+    group = replace(lane.groups["batch-1"], findings=(replace(FOUND, reported_in="2"),))
+    return tasks, lane.model_copy(update={"groups": {"batch-1": group}})
+
+
+async def test_a_review_still_reviewing_shows_its_unshown_findings_quietly_on_load() -> None:
+    tasks, lane = reported_unshown()
+    store = store_with(saved("auth", *tasks, reviews=lane))
+    session, _ = reopening(store, triggers=lens_triggers(merge=MERGE))
+    events = await opened(session, ActivateSession(session="auth"))
+    await session.close()
+
+    snapshot = last_of(Snapshot, events)
+    assert tasks[1].findings == ()
+    assert list_finding_states(snapshot.tasks) == {"2": [("F1", "undecided", None)]}
+    assert not any(isinstance(event, TaskChanged) for event in events)
