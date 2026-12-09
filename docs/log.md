@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow concept's Metro section says `orderFlow` in `web/src/state/app.ts`, not `drawFlow`, builds the map for `j`/`k`, agreeing with its Trace and Keys sections ([Flow](web/flow.md#metro)).
+
 - The web Flow view's Trace axis never inverts when the control plane's times run ahead of the browser's now: `buildAxis` in `web/src/view/flow/trace.ts` ends it at the later of now and the latest span start or end, so every span fits and ticks are placed ([Flow](web/flow.md#trace)).
 
 - The web Flow view's Trace axis keeps to six ticks however long the session, widening its step past a day to whole days, and `buildTrace` in `web/src/view/flow/trace.ts` words each tick in a given time zone, `10:40`, or `Dec 10 00:00` for steps of a day or more, so `TraceDrawing` only places them; the gates' and waterfall's legends moved into the view beside `GATE_COLUMNS` ([Flow](web/flow.md#trace)).
