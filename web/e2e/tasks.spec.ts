@@ -170,7 +170,6 @@ test("wheeling inside the verification card's own body leaves the task list foll
 }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
-  await page.getByRole("button", { name: "Run", exact: true }).click();
   plane.push({
     type: "verification_changed",
     steps: Array.from({ length: 30 }, (_, index) => ({
@@ -178,22 +177,23 @@ test("wheeling inside the verification card's own body leaves the task list foll
       status: "pending" as const,
     })),
   });
-  plane.push({ type: "tasks_changed", tasks: twelveTasks(0) });
+  plane.push({ type: "tasks_changed", tasks: twelveTasks(0).slice(0, 2) });
   const list = page.getByRole("region", { name: /^Task list/ });
-  await expect(list.getByRole("listitem")).toHaveCount(12);
+  await expect(list.getByRole("listitem")).toHaveCount(2);
   const steps = page.locator("aside.panel .card.verification .card-body");
   await expect(steps).toContainText("Step 30");
   expect(await steps.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   const body = page.locator("aside.panel > .panel-body");
 
   await steps.hover();
+  const before = await body.evaluate((element) => element.scrollTop);
   await page.mouse.wheel(0, 100);
   await expect.poll(() => steps.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  expect(await body.evaluate((element) => element.scrollTop)).toBe(0);
+  expect(await body.evaluate((element) => element.scrollTop)).toBe(before);
   await expect(list).toHaveAccessibleName("Task list");
 
   plane.push({ type: "tasks_changed", tasks: twelveTasks(11) });
-  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(list.getByRole("listitem")).toHaveCount(12);
   await body.evaluate(
     () => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))),
   );
@@ -201,15 +201,13 @@ test("wheeling inside the verification card's own body leaves the task list foll
   await expect(list.locator(".card-head .sub")).toHaveText("following #11");
   const row = (await list.locator('[data-task="11"]').boundingBox()) as Box;
   const view = (await body.boundingBox()) as Box;
+  expect(row.y).toBeGreaterThanOrEqual(view.y);
   expect(row.y + row.height).toBeLessThanOrEqual(view.y + view.height);
 });
 
-test("in the Run view the panel body follows a running task near the bottom into view", async ({
-  page,
-}) => {
+test("the panel body follows a running task near the bottom into view", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
-  await page.getByRole("button", { name: "Run", exact: true }).click();
   plane.push({ type: "tasks_changed", tasks: twelveTasks(11) });
   const list = page.getByRole("region", { name: /^Task list/ });
   await expect(list.getByRole("listitem")).toHaveCount(12);
@@ -223,11 +221,10 @@ test("in the Run view the panel body follows a running task near the bottom into
   expect(row.y + row.height).toBeLessThanOrEqual(view.y + view.height);
 });
 
-/** The panel body as the Run view lays it out, following task 12 of twelve, scrolled to its end. */
+/** The panel body as Work lays it out, following task 12 of twelve, scrolled to its end. */
 async function followAtEnd(page: Page) {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
-  await page.getByRole("button", { name: "Run", exact: true }).click();
   plane.push({ type: "tasks_changed", tasks: twelveTasks(12) });
   const list = page.getByRole("region", { name: /^Task list/ });
   await expect(list.locator(".card-head .sub")).toHaveText("following #12");

@@ -1,21 +1,29 @@
+import { type KeyboardEvent, useRef } from "react";
 import { findActionKey } from "../control/run-keys";
-import { PANEL_VIEWS, type PanelView } from "../view/panels";
+import { PANEL_VIEWS, type PanelView, stepPanelView } from "../view/panels";
+import type { TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
 
+/** How far each arrow key moves along the panel header's tabs. */
+const TAB_STEPS: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowLeft: -1 };
+
 /**
- * The right panel's header: the switch between the Tasks and Run views, `view` pressed, a pick
- * told to `onView`; what the session has `spent`, if anything; and the accent Run button, called
+ * The right panel's header: the tabs Work, Reviews and Checks, the first two with how many tasks
+ * each shows, of `counts`, `view` selected, a pick, by a click or the tablist's arrow keys, told
+ * to `onView`; what the session has `spent`, if anything; and the accent Run button, called
  * `Run tasks`, enabled while `runOffered`, a click told to `onRun`.
  */
 export function PanelHead({
   view,
+  counts,
   onView,
   spent,
   runOffered,
   onRun,
 }: {
   readonly view: PanelView;
+  readonly counts: Readonly<Record<TaskTab, number>>;
   readonly onView: (view: PanelView) => void;
   readonly spent: string;
   readonly runOffered: boolean;
@@ -24,18 +32,7 @@ export function PanelHead({
   const run = findActionKey("run");
   return (
     <div className="panel-head">
-      <div className="segmented">
-        {PANEL_VIEWS.map((each) => (
-          <button
-            key={each.view}
-            type="button"
-            aria-pressed={each.view === view}
-            onClick={() => onView(each.view)}
-          >
-            {each.label}
-          </button>
-        ))}
-      </div>
+      <PanelTabs view={view} counts={counts} onView={onView} />
       <span className="panel-spend">{spent}</span>
       <button
         type="button"
@@ -49,6 +46,59 @@ export function PanelHead({
         {run.label}
         <Kbd name={run.key} />
       </button>
+    </div>
+  );
+}
+
+/**
+ * The panel header's tablist, `view` selected and alone in the tab order, Work and Reviews with
+ * their `counts`; a click on a tab, or an arrow key moving along them, which focuses the tab it
+ * reaches, told to `onView`. The arrow keys stay in the tablist, so the page's keys don't hear
+ * them.
+ */
+function PanelTabs({
+  view,
+  counts,
+  onView,
+}: {
+  readonly view: PanelView;
+  readonly counts: Readonly<Record<TaskTab, number>>;
+  readonly onView: (view: PanelView) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const pressed = (event: KeyboardEvent) => {
+    const by = TAB_STEPS[event.key];
+    if (by === undefined) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const next = stepPanelView(view, by);
+    onView(next);
+    const tab = (list.current as HTMLDivElement).querySelector(`[data-view="${next}"]`);
+    (tab as HTMLElement).focus();
+  };
+  return (
+    <div className="segmented" role="tablist" aria-label="Panel" ref={list} onKeyDown={pressed}>
+      {PANEL_VIEWS.map((each) => (
+        <button
+          key={each.view}
+          type="button"
+          role="tab"
+          data-view={each.view}
+          aria-selected={each.view === view}
+          tabIndex={each.view === view ? 0 : -1}
+          onClick={() => onView(each.view)}
+        >
+          {each.label}
+          {each.view === "checks" ? null : (
+            <>
+              {" "}
+              <span className="count">{counts[each.view]}</span>
+            </>
+          )}
+        </button>
+      ))}
     </div>
   );
 }

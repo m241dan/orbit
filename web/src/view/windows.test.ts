@@ -24,3 +24,19 @@ test.each([
 ] as const)("with the sidebar hidden, from the %s the keys skip it", (selected, open, moves) => {
   expect(neighbors(selected, open, "hidden")).toEqual(moves);
 });
+
+test.each([
+  ["tasks", { h: "conversation", j: "prompt" }],
+  ["prompt", { k: "conversation" }],
+  ["conversation", { j: "prompt", l: "tasks" }],
+] as const)("on Reviews, from the %s the keys skip the steps and agents", (selected, moves) => {
+  expect(neighbors(selected, false, "shown", ["tasks"])).toEqual(moves);
+});
+
+test.each([
+  ["conversation", { j: "prompt", l: "steps" }],
+  ["steps", { h: "prompt", j: "prompt" }],
+  ["prompt", { k: "conversation", l: "steps" }],
+] as const)("on Checks, from the %s the keys skip the task list", (selected, moves) => {
+  expect(neighbors(selected, false, "shown", ["steps"])).toEqual(moves);
+});

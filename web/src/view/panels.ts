@@ -1,11 +1,14 @@
 /**
- * The verification panel's rules, ported from `orbit.tui.view.panels`: the verification steps and
- * how each fared.
+ * The right panel's rules: its tabs and the cards each shows; the verification steps and how
+ * each fared, ported from `orbit.tui.view.panels`; and the holds on merges.
  */
 
-import type { StepState, TaskState } from "../protocol";
+import type { MergeHold, StepState, TaskState } from "../protocol";
 import { durationText } from "./rules";
+import { extractTitle } from "./tasks";
+import { TAB_HEADS, type TaskTab } from "./taskTabs";
 import { textLines } from "./transcript";
+import type { SidebarWindow } from "./windows";
 
 /** Where a step stands, pending when its `StepState` says nothing. */
 export type StepStatus = NonNullable<StepState["status"]>;
@@ -16,29 +19,111 @@ export const VERIFICATION_HEAD = "Verification";
 /** What the verification panel says while no steps are configured, as `orbit.wording` has it. */
 export const NO_STEPS_NOTE = "No verification steps — work with the planner to set them up.";
 /**
- * What the right panel shows: `tasks`, the task list first, or `run`, the verification steps
- * first, for long check runs.
+ * What the right panel shows: `work`, the Work tab's tasks over the verification steps, the agents
+ * and the usage; `reviews`, the review tasks; or `checks`, the verification steps over the holds
+ * on merges.
  */
-export type PanelView = "tasks" | "run";
+export type PanelView = "work" | "reviews" | "checks";
 
-/** The panel header's switch between its views, each by its label, in order. */
+/** The panel header's tabs, each by its view and its label, in order. */
 export const PANEL_VIEWS: readonly { readonly view: PanelView; readonly label: string }[] = [
-  { view: "tasks", label: "Tasks" },
-  { view: "run", label: "Run" },
+  { view: "work", label: TAB_HEADS.work },
+  { view: "reviews", label: TAB_HEADS.reviews },
+  { view: "checks", label: "Checks" },
 ];
 
+/** The tab of the task list each view shows; none for Checks, which shows no task list. */
+const VIEW_TABS: Readonly<Record<PanelView, TaskTab | null>> = {
+  work: "work",
+  reviews: "reviews",
+  checks: null,
+};
+
+/** The tab of the task list `view` shows, if it shows one. */
+export function findViewTab(view: PanelView): TaskTab | null {
+  return VIEW_TABS[view];
+}
+
+/** The view `by` tabs on from `view` in the panel header, round from the last to the first. */
+export function stepPanelView(view: PanelView, by: 1 | -1): PanelView {
+  const index = PANEL_VIEWS.findIndex((each) => each.view === view);
+  const count = PANEL_VIEWS.length;
+  return (PANEL_VIEWS[(index + by + count) % count] as (typeof PANEL_VIEWS)[number]).view;
+}
+
 /** A card of the right panel. */
-export type PanelCard = "tasks" | "steps" | "usage" | "agents";
+export type PanelCard = "tasks" | "steps" | "usage" | "agents" | "holds";
+
+/** The right panel's cards in each view, in order. */
+const VIEW_CARDS: Readonly<Record<PanelView, readonly PanelCard[]>> = {
+  work: ["tasks", "steps", "agents", "usage"],
+  reviews: ["tasks"],
+  checks: ["steps", "holds"],
+};
 
 /**
  * The right panel's cards in `view`, in order: the task list, the verification steps, the agents
- * and the usage in the Tasks view; the steps, the task list, the usage and the agents in the Run
- * view, for long check runs.
+ * and the usage on Work; the task list alone on Reviews; the steps, then the holds on merges, on
+ * Checks.
  */
 export function listPanelCards(view: PanelView): readonly PanelCard[] {
-  return view === "run"
-    ? ["steps", "tasks", "usage", "agents"]
-    : ["tasks", "steps", "agents", "usage"];
+  return VIEW_CARDS[view];
+}
+
+/** The sidebar's windows `view` shows, which `h`/`j`/`k`/`l` may reach. */
+export function listPanelWindows(view: PanelView): readonly SidebarWindow[] {
+  return VIEW_CARDS[view].filter(
+    (card): card is SidebarWindow => card !== "usage" && card !== "holds",
+  );
+}
+
+/** The title of the card listing the holds on merges and the work waiting to merge. */
+export const MERGE_HOLDS_TITLE = "Merge holds";
+/** What the merge holds card says while nothing holds merges. */
+export const NO_HOLDS_NOTE = "No merges held.";
+
+/**
+ * A hold on merges as the merge holds card lists it: the `set` holding them, the `reason`, the
+ * short `commit` it ran on, and the blocking `finding`, if it's one.
+ */
+export interface HoldLine {
+  readonly set: string;
+  readonly reason: string;
+  readonly commit: string;
+  readonly finding: string | null;
+}
+
+/** How many of a commit's hash's characters the merge holds card shows. */
+const SHORT_COMMIT = 7;
+
+/** The lines of `holds`, in order. */
+export function listHoldLines(holds: readonly MergeHold[]): HoldLine[] {
+  return holds.map((hold) => ({
+    set: hold.set,
+    reason: hold.reason,
+    commit: hold.commit.slice(0, SHORT_COMMIT),
+    finding: hold.finding ?? null,
+  }));
+}
+
+/** A task waiting to merge, by its `id` and `title`. */
+export interface WaitingLine {
+  readonly id: string;
+  readonly title: string;
+}
+
+/**
+ * The tasks `waiting` to merge, in the order they land, each by its id and its title among
+ * `tasks`; a task not among them by its id alone.
+ */
+export function listWaitingLines(
+  waiting: readonly string[],
+  tasks: readonly TaskState[],
+): WaitingLine[] {
+  return waiting.map((id) => {
+    const task = tasks.find((each) => each.id === id);
+    return { id, title: task === undefined ? "" : extractTitle(task.task.prompt) };
+  });
 }
 
 /** How many of a failed set's output's last lines the panel shows, as `orbit.protocol` has it. */

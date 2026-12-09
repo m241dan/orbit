@@ -269,7 +269,8 @@ test("tab shows no other tab while the conversation is active, as the TUI's", ()
   press("Tab");
   press("k");
 
-  expect(screen.getByRole("tab", { selected: true }).textContent).toBe("All");
+  const strip = screen.getByRole("tablist", { name: "Tabs" });
+  expect(within(strip).getByRole("tab", { selected: true }).textContent).toBe("All");
   expect(findMarked()).toBe("one");
 });
 

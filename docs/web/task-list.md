@@ -1,9 +1,10 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
+  - web/src/view/taskTabs.ts
   - web/src/state/taskList.ts
   - web/src/control/task-keys.ts
   - web/src/ui/TaskList.tsx
@@ -24,10 +25,29 @@ usage limits. While
 the [detail pane](detail-pane.md) is open, its inspector covers the sidebar, the task list with
 it, until it closes (see [The web app's shell](shell.md#the-centre-and-the-sidebar)).
 
+## Tabs
+
+The panel header's tabs split the list (see [The web app's panels](panels.md)), each keeping the
+tasks' order (`web/src/view/taskTabs.ts`):
+
+- **Work** shows the tasks orbit queued as tasks (`queued_as` `task`), and those that don't say,
+  as older peers' don't (`listWorkRows`), then the `+ new task` row. Its head reads `Work`, and
+  the verification steps, agents pane and usage limits follow it.
+- **Reviews** shows the tasks orbit queued as reviews (`queued_as` `review`, `listReviewRows`),
+  with no `+ new task` row. Its head reads `Reviews`, with the review line beside it in place of
+  the following note (`review: active · 2 open`, as the agents pane's head says).
+- **Checks** shows no task list.
+
+A fix task indents under the task its `fixes` field names when that task is on the same tab, and
+shows at the top level when it isn't. The list's keys and clicks act on the rows of the tab shown:
+the highlight moves among them, the list follows the running task among them, `enter`, `a`, `x`
+and `f` act on the highlighted one, and `L` narrows by the lanes of the tab's tasks. The card's
+region keeps its `Task list…` name on both tabs.
+
 ## Rows
 
-The list is a card, as `orbit.css` draws the right panel's cards (`.card`), headed `Tasks` with a
-muted note beside it (`.sub`) saying what the list's title adds: the task it follows,
+The list is a card, as `orbit.css` draws the right panel's cards (`.card`), headed `Work` or
+`Reviews` with a muted note beside it (`.sub`) saying what the list's title adds: the task it follows,
 `following #8`, or `held`, then the lane it's narrowed to, `held · review` (`wordTaskListSub` in
 `web/src/view/tasks.ts`); nothing while it follows no task and isn't narrowed. The card's region
 keeps the list's title as its accessible name (`Task list · merges held: stress failed`, from
@@ -48,7 +68,7 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   so status never relies on colour alone. A running icon turns by CSS alone, so nothing redraws
   its row to animate it, and `prefers-reduced-motion` stops it.
 - A fix task sits under the task it fixes on a tree line (`.task-row.fix`), showing its own id
-  (`13 Fix failing check: Unit tests`).
+  (`13 Fix failing check: Unit tests`), when the task it fixes is on the same tab.
 - Under the title, a role tag naming its role, then its lane when that isn't `work`
   (`reviewer · review`), then a dim details line: the task's model and tools, `fix 1/5` while its agent
   fixes a failed check, what it spent or `usage unknown`, that it waits for a coder, for its
@@ -62,12 +82,12 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   then a `⋯` button opening the row's menu, for the mouse: `Accept` (only on a draft), `Remove`
   and `Edit`, each doing what `a`, `x` and `enter` do on it. One menu is open at a time.
 
-The highlighted row carries `aria-current="true"` and the accent tint. The list ends with a dim
-`+ new task` row, as the TUI's does, which no task's row is.
+The highlighted row carries `aria-current="true"` and the accent tint. On Work, the list ends with
+a dim `+ new task` row, as the TUI's does, which no task's row is.
 
 ## What the session has spent
 
-In the right panel's header, between its Tasks / Run switch and its Run button, a dim line says
+In the right panel's header, between its tabs and its Run button, a dim line says
 what the open session has spent (see
 [The web app's shell](shell.md#the-top-bar-and-the-panel-header)), everything its
 agents have spent, the planner's turns and tasks since removed included, as the TUI's does. The
@@ -111,7 +131,7 @@ something the user did backs, a wheel over the panel body, a press on its scroll
 it or a key that scrolls it, within a second before (or while the press or touch lasts), or a
 quarter of a second after, as Chrome may fire a wheel's scroll before the wheel. The scrolls the
 browser makes by itself, clamping the panel body as its cards get shorter (tasks leave the list,
-a view switch swaps cards) or as it grows taller while scrolled to its end, hold nothing, and the
+a tab switch swaps cards) or as it grows taller while scrolled to its end, hold nothing, and the
 panel body anchors no scroll (`overflow-anchor: none`), since the list places the row it follows
 itself. The list's own scrolls to keep a row in view don't hold it, as it notes where each left
 the panel body; nor does scrolling inside a card's own body, such as a long Verification or Agents
@@ -131,7 +151,7 @@ follows again, with all the lanes shown (`web/src/state/taskList.ts`).
   It shows the task as it was when opened; `j`/`k` scroll it, `y` copies its reason and details
   to the clipboard, as the TUI's does, a toast saying `Copied 3 lines` or why it couldn't, and
   `esc` or its `Close` button closes it. While it shows, only its keys are bound.
-- `L` narrows the list to each lane its tasks run in, in the order the catalog lists the roles,
+- `L` narrows the list to each lane the tasks on its tab run in, in the order the catalog lists the roles,
   then shows them all again, the title naming the lane: `Task list · review`, or
   `Task list · held · review`.
 - `enter` opens the [task editor](task-editor.md) on the highlighted task, or on a new task on the
@@ -166,3 +186,4 @@ selected selects the conversation.
   Braille spinner.
 - A click on a row of a list that isn't active activates and holds it, as `enter` does, on that
   row, where the TUI's inactive list ignores clicks: a mouse affordance beside the TUI's key.
+- The list splits into the Work and Reviews tabs, where the TUI's shows every task in one list.

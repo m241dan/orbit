@@ -17,8 +17,6 @@ export type TaskStatus = NonNullable<TaskState["status"]>;
 export type Following = "following" | "held";
 
 export const TASK_LIST_TITLE = "Task list";
-/** The task list card's visible head, its region named by `titleTaskList`. */
-export const TASKS_HEAD = "Tasks";
 /** The task list's trailing row, to add a task. */
 export const NEW_TASK_LABEL = "+ new task";
 export const HELD_NOTE = "held";

@@ -107,7 +107,7 @@ import { Modal } from "../ui/Modal";
 import { Nav } from "../ui/Nav";
 import type { NavListActions } from "../ui/NavLists";
 import { PanelHead } from "../ui/PanelHead";
-import { UsagePanel, VerificationPanel } from "../ui/Panels";
+import { MergeHoldsPanel, UsagePanel, VerificationPanel } from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
 import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsModal";
 import { SessionPicker } from "../ui/SessionPicker";
@@ -144,7 +144,14 @@ import {
 } from "../view/detail";
 import { pagingNote } from "../view/history";
 import { describeNavLists } from "../view/nav";
-import { listPanelCards, type PanelCard, wordRunTitle } from "../view/panels";
+import {
+  findViewTab,
+  listHoldLines,
+  listPanelCards,
+  listWaitingLines,
+  type PanelCard,
+  wordRunTitle,
+} from "../view/panels";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
   confirmDeleteReport,
@@ -170,6 +177,7 @@ import {
   wordHoldPill,
   wordTaskListSub,
 } from "../view/tasks";
+import { countTabTasks, type TaskTab } from "../view/taskTabs";
 import {
   pickTheme,
   readThemeChoice,
@@ -1178,12 +1186,13 @@ function Window({
 }
 
 /**
- * The sidebar, in the right panel's column: its header, switching between the Tasks and Run views as told to
- * `dispatch`, saying what the session viewed in `state` has spent and running its tasks through
- * `controllers`, then, in its body, which scrolls, its cards in the view's order: the task list,
- * the verification steps, headed with the run's title, a running one timed by `clock`, selected
- * by a click told to `dispatch`, the agents, and the usage limits once reported, whose head opens
- * the breakdown by role where `u` does.
+ * The sidebar, in the right panel's column: its header, switching between the Work, Reviews and
+ * Checks tabs as told to `dispatch`, saying what the session viewed in `state` has spent and
+ * running its tasks through `controllers`, then, in its body, which scrolls, the tab's cards in
+ * order: the task list on Work or Reviews, the verification steps, headed with the run's title, a
+ * running one timed by `clock`, selected by a click told to `dispatch`, the agents, the usage
+ * limits once reported, whose head opens the breakdown by role where `u` does, and the holds on
+ * merges with the work waiting to merge.
  */
 function Sidebar({
   state,
@@ -1220,11 +1229,18 @@ function Sidebar({
       />
     ),
     agents: <AgentsBox state={state} agents={agents} />,
+    holds: (
+      <MergeHoldsPanel
+        holds={listHoldLines(state.mergeHolds)}
+        waiting={listWaitingLines(state.waitingToMerge, state.conversation.tasks)}
+      />
+    ),
   };
   return (
     <aside className="panel" aria-label="Sidebar">
       <PanelHead
         view={state.panelView}
+        counts={countTabTasks(state.conversation.tasks)}
         onView={(view) => dispatch({ kind: "panelViewShown", view })}
         spent={subtitleTaskList(state.conversation.spent)}
         runOffered={run.offers(state).has("run")}
@@ -1281,7 +1297,7 @@ function TaskListBox({
   readonly state: AppState;
   readonly tasks: TaskListControl;
 }) {
-  const { workspaces, place, triggers, taskList, waitingToMerge } = state;
+  const { workspaces, place, triggers, taskList, waitingToMerge, panelView } = state;
   const { tasks: listed } = state.conversation;
   const rowsState = useMemo<TaskRowsState>(
     () => ({
@@ -1291,8 +1307,9 @@ function TaskListBox({
       conversation: { tasks: listed },
       taskList,
       waitingToMerge,
+      panelView,
     }),
-    [workspaces, place, triggers, listed, taskList, waitingToMerge],
+    [workspaces, place, triggers, listed, taskList, waitingToMerge, panelView],
   );
   const rows = useMemo(() => listTaskRows(rowsState), [rowsState]);
   const follows = useMemo(() => findFollowedTask(rowsState), [rowsState]);
@@ -1310,10 +1327,16 @@ function TaskListBox({
     }),
     [tasks],
   );
+  const tab = findViewTab(panelView) as TaskTab;
   return (
     <TaskList
+      tab={tab}
       title={titleTaskList(taskList.following, taskList.lane, state.mergeHolds)}
-      sub={wordTaskListSub(taskList.following, follows, taskList.lane)}
+      sub={
+        tab === "reviews"
+          ? reviewLine(state.review)
+          : wordTaskListSub(taskList.following, follows, taskList.lane)
+      }
       rows={rows}
       note={taskList.note}
       highlighted={taskList.highlighted}

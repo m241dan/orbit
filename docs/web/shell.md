@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's shell
-description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre under the top bar of the session's name, its running and merge-hold pills and its actions, and the sidebar on the right under its header of the Tasks / Run switch, the spend and Run, or the open detail pane in its place, the panel hidden while the batch or reports page shows; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
+description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre under the top bar of the session's name, its running and merge-hold pills and its actions, and the sidebar on the right under its header of the Work, Reviews and Checks tabs, the spend and Run, or the open detail pane in its place, the panel hidden while the batch or reports page shows; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
 covers:
   - web/src/app/orbit.css
   - web/src/app/alt.css
@@ -115,8 +115,8 @@ and the sidebar toggle, `Toggle sidebar`, which hides the sidebar or shows it ag
 does (see
 [Running, stopping and resetting](running.md)).
 
-The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`): a segmented switch
-between the Tasks and Run views (see [The web app's panels](panels.md)), what the session has
+The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`): the Work, Reviews and
+Checks tabs, Work and Reviews with their counts (see [The web app's panels](panels.md)), what the session has
 spent (see [The task list](task-list.md#what-the-session-has-spent)), and the accent Run button.
 Every button and menu item there shows its key as a `Kbd` badge (`web/src/ui/Kbd.tsx`), named as
 [the keys](keys.md) name it, and ends its tooltip with it, `Toggle sidebar (ctrl+b)`.

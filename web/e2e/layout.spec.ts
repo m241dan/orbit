@@ -79,7 +79,8 @@ test("at 1440×900 the headings and the tab selected are drawn bold, as orbit.cs
   // system-ui can be a face with no bold on Linux, so a face with real bold weights comes first.
   expect(await facesBeforeSystemUiOf(heading)).toContain("Liberation Sans");
   expect(await facesBeforeSystemUiOf(brand)).toContain("Liberation Sans");
-  expect(await weightOf(page.getByRole("tab", { selected: true }))).toBeGreaterThanOrEqual(550);
+  const strip = page.getByRole("tablist", { name: "Tabs" });
+  expect(await weightOf(strip.getByRole("tab", { selected: true }))).toBeGreaterThanOrEqual(550);
 });
 
 test("at 1440×900 the conversation draws no title, and its tab strip sits right under the top bar", {

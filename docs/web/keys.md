@@ -221,7 +221,13 @@ back and `h` selects the prompt. The verification steps, selected, bind no keys 
 one of them selected selects the conversation. They skip them too while the detail pane is open,
 since its inspector covers them, so `l` from the conversation, the pane or the prompt is an edge,
 and the sidebar's keys, such as the task list's `enter`, `x` and `a`, can't act unseen; the pane
-opens only from the conversation, so none of them is selected as it opens. While a window is active, the conversation, its
+opens only from the conversation, so none of them is selected as it opens. The right panel's tab
+shown leaves out the sidebar's windows it doesn't show, as the hidden sidebar's are: Reviews shows
+no verification steps or agents pane, so `j` from the task list skips them to the prompt; Checks
+shows no task list, so `l` from the conversation selects the verification steps. A move to a
+window the tab doesn't show goes on to the next one down the sidebar, then the prompt, and is an
+edge if that's where it started; switching to a tab that hides the window selected selects the
+conversation (see [The web app's panels](panels.md)). While a window is active, the conversation, its
 detail pane, the task list or the agents pane, its own keys take over, as the TUI's focused window
 does: `h`/`j`/`k`/`l` don't move between windows, `tab`, `shift+tab` and `u` aren't bound, and nor
 is `t` but in the active conversation, so `j` and `k` move the mark in the active conversation,

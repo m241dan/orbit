@@ -4,13 +4,17 @@ import type { Clock } from "../link/clock";
 import type { UsageChanged } from "../protocol";
 import { type LimitRow, readUsage, USAGE_TITLE, type UsageColour } from "../view/limits";
 import {
+  type HoldLine,
   listStepLines,
+  MERGE_HOLDS_TITLE,
+  NO_HOLDS_NOTE,
   NO_STEPS_NOTE,
   outputTail,
   type StepLine,
   VERIFICATION_HEAD,
   VERIFICATION_TITLE,
   type Verification,
+  type WaitingLine,
 } from "../view/panels";
 import { OPEN_SPENDING_LABEL } from "../view/spend";
 import { Kbd, wordKeyedTitle } from "./Kbd";
@@ -64,6 +68,57 @@ export function VerificationPanel({
         </pre>
       )}
     </Panel>
+  );
+}
+
+/**
+ * The merge holds card on the Checks tab: each of the `holds` on merges, its set and reason, the
+ * commit it ran on and the blocking finding, if it's one, or that nothing holds merges; then the
+ * tasks `waiting` to merge, in the order they land, each by its id and title.
+ */
+export function MergeHoldsPanel({
+  holds,
+  waiting,
+}: {
+  readonly holds: readonly HoldLine[];
+  readonly waiting: readonly WaitingLine[];
+}) {
+  return (
+    <Panel title={MERGE_HOLDS_TITLE} className="merge-holds">
+      {holds.length === 0 ? (
+        <p className="panel-note">{NO_HOLDS_NOTE}</p>
+      ) : (
+        <ul className="holds" aria-label="Holds">
+          {holds.map((hold) => (
+            <li key={`${hold.set}:${hold.finding ?? ""}`} className="hold">
+              <span className="hold-set">{hold.set}</span> {hold.reason}{" "}
+              <span className="hold-commit">{hold.commit}</span>
+              {hold.finding === null ? null : <div className="hold-finding">{hold.finding}</div>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <WaitingLines waiting={waiting} />
+    </Panel>
+  );
+}
+
+/** The tasks `waiting` to merge, each by its id and title, under their heading; nothing for none. */
+function WaitingLines({ waiting }: { readonly waiting: readonly WaitingLine[] }) {
+  if (waiting.length === 0) {
+    return null;
+  }
+  return (
+    <>
+      <h3 className="merging-head">Waiting to merge</h3>
+      <ol className="merging" aria-label="Waiting to merge">
+        {waiting.map((line) => (
+          <li key={line.id}>
+            <span className="tid">{line.id}</span> {line.title}
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 

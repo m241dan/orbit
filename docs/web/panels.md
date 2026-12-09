@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's panels
-description: The cards in the web app's sidebar beside the task list, in the order of the panel header's Tasks or Run view, the verification steps with their status icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, and the review status under the agents pane; the session's spend in the conversation's corner and the viewing and paused banners over the composer; what each follows, and where they differ from the TUI.
+description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, and the merge holds card with the work waiting to merge on Checks; the session's spend in the conversation's corner and the viewing and paused banners over the composer; what each follows, and where they differ from the TUI.
 covers:
   - web/src/view/panels.ts
   - web/src/view/limits.ts
@@ -18,22 +18,33 @@ covers:
 
 # The web app's panels
 
-Under the [task list](task-list.md), the sidebar shows the panels of the session viewed, each a
-card as `orbit.css` draws the right panel's (`.card`, headed by its title), in the order of the
-redesign's mockup: the verification steps, the [agents pane](agents-pane.md), with the review
-status in its head, then the usage limits. That's the Tasks view; the panel header's switch also
-offers Run, which puts the verification steps first, above the task list, then the usage limits
-and the agents pane, for long check runs (`listPanelCards` in `web/src/view/panels.ts`). The cards
-sit in the right panel's body (`.panel-body`), which scrolls when they're taller than it. The switch is the app's `panelView`, Tasks until
-the user picks Run, and kept across each `Snapshot` (see
-[The web app's shell](shell.md#the-top-bar-and-the-panel-header)). The merge holds show in the task list's title, as the TUI's
-do (see [Merge holds](#merge-holds)). Each follows the session's events and starts afresh from
-each `Snapshot`; `ctrl+b` hides them with the sidebar.
+The panel header's tabs, Work, Reviews and Checks, choose the cards the sidebar shows of the
+session viewed, each a card as `orbit.css` draws the right panel's (`.card`, headed by its title)
+(`listPanelCards` in `web/src/view/panels.ts`):
+
+- **Work**: the [task list](task-list.md)'s Work rows, then the verification steps, the
+  [agents pane](agents-pane.md), with the review status in its head, and the usage limits.
+- **Reviews**: the task list's review rows alone.
+- **Checks**: the verification steps first, then the [merge holds card](#merge-holds).
+
+Work and Reviews show how many tasks each holds, `Work 2`, `Reviews 1`; Checks no count. The tabs
+are a `tablist`, the tab shown selected and alone in the tab order; a click picks one, and with a
+tab focused the left and right arrows move along them, round from the last to the first, without
+the page's keys hearing them, so no app key switches tabs. The cards sit in the right panel's body
+(`.panel-body`), which scrolls when they're taller than it. The tab is the app's `panelView`, Work
+until the user picks another, and kept across each `Snapshot` (see
+[The web app's shell](shell.md#the-top-bar-and-the-panel-header)). On Work and Reviews the merge
+holds show in the task list's title, as the TUI's do (see [Merge holds](#merge-holds)). Each card
+follows the session's events and starts afresh from each `Snapshot`; `ctrl+b` hides them with the
+sidebar.
 The verification steps are a window, as the TUI's are, between the task list and the agents pane:
 `h`/`j`/`k`/`l` reach them and a click selects them, outlining them in the accent colour, though
 they have no keys of their own (see [Moving between windows](keys.md#moving-between-windows)). The
-other panels aren't windows: `h`/`j`/`k`/`l` don't move to them and a click doesn't select them. The rules are `web/src/view/panels.ts`, ported from
-`orbit.tui.view.panels`, and the panels `web/src/ui/Panels.tsx`.
+other panels aren't windows: `h`/`j`/`k`/`l` don't move to them and a click doesn't select them.
+A tab that doesn't show a window leaves it out of the moves, and switching to such a tab while
+it's selected selects the conversation (`listPanelWindows`). The rules are
+`web/src/view/panels.ts`, the steps' ported from `orbit.tui.view.panels`, and the panels
+`web/src/ui/Panels.tsx`.
 
 ## Verification steps
 
@@ -143,10 +154,18 @@ from `orbit.tui.view.tasks`' `task_list_title` and `merges_held`), and each task
 says `waiting to merge` on its row. Both go once the holds lift and the work lands; releasing a
 hold by hand is [`ctrl+f`](running.md), whose confirmation names the sets and findings.
 
+On Checks, under the verification steps, the `Merge holds` card lists each hold: its set, its
+reason and the first seven characters of the commit it ran on, with the blocking finding under
+it, if it's one (`listHoldLines`); with no hold it says `No merges held.`. Under the holds,
+`Waiting to merge` lists the tasks whose work waits, in the order they'll land, each by its id
+and title (`listWaitingLines`), a task the list no longer has by its id alone.
+
 ## Where they differ from the TUI
 
 - The usage panel's head has a `Usage by role` button, doing what `u` does, shown on a
   conversational role's tab where `u` works: a mouse affordance beside the TUI's key.
-- The panel header's Tasks / Run switch reorders the panels, where the TUI's are fixed.
+- The panel header's Work, Reviews and Checks tabs choose the panels, where the TUI's are fixed,
+  and Checks lists the merge holds in a card of their own, where the TUI names them only in the
+  task list's title.
 - Steps show as `orbit.css`'s status icons named by a word, and limits as meters, where the TUI
   shows emoji, the Braille spinner and bars of characters.

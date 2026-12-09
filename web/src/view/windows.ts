@@ -36,24 +36,58 @@ const OPEN_DETAIL_NEIGHBORS: Moves = { j: "detail" };
  * The windows in the sidebar, which `h`/`j`/`k`/`l` skip while `ctrl+b` hides it, or the detail
  * pane's inspector covers it.
  */
-const SIDEBAR_WINDOWS: readonly WindowName[] = ["tasks", "steps", "agents"];
+const SIDEBAR_WINDOWS: readonly SidebarWindow[] = ["tasks", "steps", "agents"];
 
 /** Whether `window` is in the sidebar, which `ctrl+b` hides. */
 export function isSidebarWindow(window: WindowName): window is SidebarWindow {
-  return SIDEBAR_WINDOWS.includes(window);
+  return (SIDEBAR_WINDOWS as readonly WindowName[]).includes(window);
 }
 
 /**
- * The windows `h`/`j`/`k`/`l` reach from `selected`, given whether the detail pane is open and
- * whether the `sidebar` shows: the sidebar's windows skipped while it's hidden or the pane is open,
- * since the pane's inspector covers it.
+ * The window standing in for each of the sidebar's windows a tab doesn't show, as a move to it
+ * goes on past it: the next one down the sidebar, and the prompt after the last.
  */
-export function neighbors(selected: WindowName, detailOpen: boolean, sidebar: Sidebar): Moves {
+const STAND_INS: Readonly<Record<SidebarWindow, WindowName>> = {
+  tasks: "steps",
+  steps: "agents",
+  agents: "prompt",
+};
+
+/**
+ * The windows `h`/`j`/`k`/`l` reach from `selected`, given whether the detail pane is open,
+ * whether the `sidebar` shows, and the sidebar's windows the tab `shown` shows: the sidebar's
+ * windows skipped while it's hidden or the pane is open, since the pane's inspector covers it;
+ * else a move to a window the tab doesn't show going on to the one standing in for it, and
+ * nowhere if that's `selected`.
+ */
+export function neighbors(
+  selected: WindowName,
+  detailOpen: boolean,
+  sidebar: Sidebar,
+  shown: readonly SidebarWindow[] = SIDEBAR_WINDOWS,
+): Moves {
   const base = NEIGHBORS[selected];
   const moves =
     selected === "conversation" && detailOpen ? { ...base, ...OPEN_DETAIL_NEIGHBORS } : base;
   if (sidebar === "shown" && !detailOpen) {
-    return moves;
+    return skipHidden(moves, selected, shown);
   }
   return Object.fromEntries(Object.entries(moves).filter(([, window]) => !isSidebarWindow(window)));
+}
+
+/** `moves` from `selected`, each to a window the tab doesn't show going on past it. */
+function skipHidden(moves: Moves, selected: WindowName, shown: readonly SidebarWindow[]): Moves {
+  return Object.fromEntries(
+    Object.entries(moves).flatMap(([key, window]) => {
+      const reached = findShownWindow(window, shown);
+      return reached === selected ? [] : [[key, reached]];
+    }),
+  );
+}
+
+/** `window`, if it's shown or outside the sidebar, else the shown window standing in for it. */
+function findShownWindow(window: WindowName, shown: readonly SidebarWindow[]): WindowName {
+  return isSidebarWindow(window) && !shown.includes(window)
+    ? findShownWindow(STAND_INS[window], shown)
+    : window;
 }

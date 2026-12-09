@@ -7,6 +7,7 @@
 import type { TaskState } from "../protocol";
 import type { Focus } from "../view/browsing";
 import { type Following, findActiveTask } from "../view/tasks";
+import type { TaskTab } from "../view/taskTabs";
 
 /** What the task list's highlight is on for its trailing `+ new task` row, which no task's id is. */
 export const NEW_TASK_ROW = "+";
@@ -33,20 +34,43 @@ export const NO_TASK_LIST: TaskList = {
   note: null,
 };
 
-/** The keys of the list's rows over the `visible` tasks: their ids, then the `+ new task` row's. */
-function listRowKeys(visible: readonly TaskState[]): string[] {
-  return [...visible.map((state) => state.id), NEW_TASK_ROW];
+/**
+ * The keys of the list's rows over the `visible` tasks of `tab`: their ids, then, on Work, the
+ * `+ new task` row's.
+ */
+function listRowKeys(visible: readonly TaskState[], tab: TaskTab | null): string[] {
+  return [...visible.map((state) => state.id), ...(tab === "work" ? [NEW_TASK_ROW] : [])];
 }
 
 /**
- * `list` activated and held over the `visible` tasks, the highlight on the active task if there
- * is one, else where it was, if that's still visible, else on the first row.
+ * `list` activated and held over the `visible` tasks of `tab`, the highlight on the active task
+ * if there is one, else where it was, if that's still visible, else on the first row, if any.
  */
-export function enterTaskList(list: TaskList, visible: readonly TaskState[]): TaskList {
-  const keys = listRowKeys(visible);
-  const kept = keys.indexOf(list.highlighted ?? "");
-  const index = findActiveTask(visible) ?? Math.max(kept, 0);
-  return { ...list, following: "held", focus: "active", highlighted: keys[index] as string };
+export function enterTaskList(
+  list: TaskList,
+  visible: readonly TaskState[],
+  tab: TaskTab | null = "work",
+): TaskList {
+  const highlighted = findEntryRow(list, visible, listRowKeys(visible, tab));
+  return { ...list, following: "held", focus: "active", highlighted };
+}
+
+/**
+ * The key of the row of `keys` over the `visible` tasks that entering `list` highlights: the
+ * active task's, else where it was, if still there, else the first; none while there are none.
+ */
+function findEntryRow(
+  list: TaskList,
+  visible: readonly TaskState[],
+  keys: readonly string[],
+): string | null {
+  const index = findActiveTask(visible) ?? findKeptRow(list, keys);
+  return keys[index] ?? null;
+}
+
+/** The index among `keys` of the row `list` highlights, if it's still there, else the first's. */
+function findKeptRow(list: TaskList, keys: readonly string[]): number {
+  return Math.max(keys.indexOf(list.highlighted ?? ""), 0);
 }
 
 /** `list` once the user presses `esc` on it: left, still held, if active; else let go. */
@@ -68,18 +92,19 @@ export function holdTaskList(list: TaskList): TaskList {
 }
 
 /**
- * `list` with its highlight moved `by` rows among the `visible` tasks and the `+ new task` row
- * after them, kept within them.
+ * `list` with its highlight moved `by` rows among the `visible` tasks of `tab` and, on Work, the
+ * `+ new task` row after them, kept within them; on none while there are none.
  */
 export function moveTaskHighlight(
   list: TaskList,
   visible: readonly TaskState[],
   by: 1 | -1,
+  tab: TaskTab | null = "work",
 ): TaskList {
-  const keys = listRowKeys(visible);
+  const keys = listRowKeys(visible, tab);
   const at = keys.indexOf(list.highlighted ?? "");
   const index = at === -1 ? 0 : Math.max(0, Math.min(at + by, keys.length - 1));
-  return { ...list, highlighted: keys[index] as string };
+  return { ...list, highlighted: keys[index] ?? null };
 }
 
 /** `list` activated and held with the task `id` highlighted, as a click on its row does. */

@@ -1,6 +1,6 @@
 /**
  * The sidebar following a task's verification, a set's failed run, a merge hold in the task
- * list's title, and the review line under the agents.
+ * list's title, the review line under the agents, and the Work, Reviews and Checks tabs.
  */
 
 import { expect, type Page, test } from "@playwright/test";
@@ -99,7 +99,7 @@ test("a merge hold names the holding set in the task list's title and the waitin
     waiting_to_merge: ["7"],
   });
   await expect(list).toHaveAccessibleName("Task list · merges held: stress failed");
-  await expect(list.getByRole("heading")).toHaveText("Tasks");
+  await expect(list.getByRole("heading")).toHaveText("Work");
   await expect(list.getByRole("listitem").first()).toContainText("waiting to merge");
   await expect(panel(page, "Merge holds")).toHaveCount(0);
   plane.push(state);
@@ -136,4 +136,48 @@ test("the verification card is headed Verification, the task being verified besi
   expect(
     title && sub && Math.abs(title.y + title.height / 2 - (sub.y + sub.height / 2)),
   ).toBeLessThan(2);
+});
+
+test("the panel head's tabs switch by click to Reviews' rows, then Checks' steps and holds", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  const tabs = page.getByRole("tablist", { name: "Panel" }).getByRole("tab");
+  const list = page.getByRole("region", { name: /^Task list/ });
+  plane.push({
+    type: "tasks_changed",
+    tasks: [
+      { id: "3", status: "completed", queued_as: "task", task: { prompt: "Add login" } },
+      { id: "4", status: "pending", queued_as: "review", task: { prompt: "Review task 3" } },
+      { id: "5", status: "completed", task: { prompt: "Fix the parser" } },
+    ],
+  });
+  await expect(tabs).toHaveText(["Work 2", "Reviews 1", "Checks"]);
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+
+  await tabs.nth(1).click();
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(list.getByRole("heading")).toHaveText("Reviews");
+  await expect(list.getByRole("listitem")).toHaveText([/4 Review task 3/]);
+  await expect(list.getByText("+ new task")).toHaveCount(0);
+
+  plane.push({
+    type: "session_state_changed",
+    session: "s1",
+    active: true,
+    state: "idle",
+    viewers: 1,
+    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
+    waiting_to_merge: ["5", "3"],
+  });
+  await tabs.nth(2).click();
+  await expect(list).toHaveCount(0);
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+  await expect(sidebar.getByRole("region")).toHaveCount(2);
+  await expect(sidebar.getByRole("region").first()).toHaveAccessibleName("Verification steps");
+  const holds = panel(page, "Merge holds");
+  await expect(holds.getByRole("list", { name: "Holds" })).toContainText("stress");
+  await expect(
+    holds.getByRole("list", { name: "Waiting to merge" }).getByRole("listitem"),
+  ).toHaveText(["5 Fix the parser", "3 Add login"]);
 });

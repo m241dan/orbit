@@ -2,14 +2,20 @@
 
 import type { StepState } from "../protocol";
 import {
+  findViewTab,
   followVerification,
+  listHoldLines,
   listPanelCards,
+  listPanelWindows,
   listStepLines,
+  listWaitingLines,
   NO_VERIFICATION,
   OUTPUT_TAIL_LINES,
   outputTail,
   PANEL_VIEWS,
+  type PanelView,
   type StepStatus,
+  stepPanelView,
   type Verification,
   wordRunTitle,
 } from "./panels";
@@ -97,13 +103,53 @@ test("a failed set's output shows its last lines", () => {
   expect(outputTail("")).toEqual([]);
 });
 
-test("the Tasks view lists the task list, steps, agents and usage; Run the steps first", () => {
-  expect(listPanelCards("tasks")).toEqual(["tasks", "steps", "agents", "usage"]);
-  expect(listPanelCards("run")).toEqual(["steps", "tasks", "usage", "agents"]);
+test("Work lists the task list, steps, agents and usage; Reviews the task list; Checks the steps and holds", () => {
+  expect(listPanelCards("work")).toEqual(["tasks", "steps", "agents", "usage"]);
+  expect(listPanelCards("reviews")).toEqual(["tasks"]);
+  expect(listPanelCards("checks")).toEqual(["steps", "holds"]);
 });
 
-test("the panel header switches between Tasks and Run, in that order", () => {
-  expect(PANEL_VIEWS.map(({ label }) => label)).toEqual(["Tasks", "Run"]);
+test("each tab shows the sidebar's windows among its cards, and the task list's tab, if any", () => {
+  expect(listPanelWindows("work")).toEqual(["tasks", "steps", "agents"]);
+  expect(listPanelWindows("reviews")).toEqual(["tasks"]);
+  expect(listPanelWindows("checks")).toEqual(["steps"]);
+  expect(["work", "reviews", "checks"].map((view) => findViewTab(view as PanelView))).toEqual([
+    "work",
+    "reviews",
+    null,
+  ]);
+});
+
+test("the panel header's tabs are Work, Reviews and Checks, the arrow keys going round them", () => {
+  expect(PANEL_VIEWS.map(({ label }) => label)).toEqual(["Work", "Reviews", "Checks"]);
+  expect(stepPanelView("work", 1)).toBe("reviews");
+  expect(stepPanelView("checks", 1)).toBe("work");
+  expect(stepPanelView("work", -1)).toBe("checks");
+});
+
+test("each hold lists its set, reason, short commit and finding, if any", () => {
+  const holds = [
+    { set: "stress", reason: "Stress tests failed", commit: "1a2b3c4d5e" },
+    { set: "review", reason: "Blocking finding", commit: "9f8e7d6c5b", finding: "Leaks a token" },
+  ];
+
+  expect(listHoldLines(holds)).toEqual([
+    { set: "stress", reason: "Stress tests failed", commit: "1a2b3c4", finding: null },
+    { set: "review", reason: "Blocking finding", commit: "9f8e7d6", finding: "Leaks a token" },
+  ]);
+});
+
+test("the tasks waiting to merge list in landing order, an unknown one by its id alone", () => {
+  const tasks = [
+    { id: "3", task: { prompt: "Add login\nmore" } },
+    { id: "5", task: { prompt: "Fix the parser" } },
+  ];
+
+  expect(listWaitingLines(["5", "3", "9"], tasks)).toEqual([
+    { id: "5", title: "Fix the parser" },
+    { id: "3", title: "Add login" },
+    { id: "9", title: "" },
+  ]);
 });
 
 test("the run's title is the one reported, else the task being verified, else nothing", () => {

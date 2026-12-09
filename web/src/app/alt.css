@@ -99,3 +99,14 @@
 
 .review-strip > span { white-space: nowrap; }
 .flow svg.edges path.back { stroke-width: 1.8; }
+
+/* The right panel's tabs: Work and Reviews with their counts, then Checks */
+.segmented button[aria-selected="true"] { background: var(--bg-surface); color: var(--fg); box-shadow: var(--shadow-sm); font-weight: 550; }
+.segmented button .count { color: var(--fg-faint); font-weight: 500; }
+
+/* The merge holds card on the Checks tab */
+.holds, .merging { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-sm); }
+.hold .hold-set { font-weight: 600; }
+.hold .hold-commit, .merging .tid { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-faint); }
+.hold .hold-finding { color: var(--fg-muted); font-size: var(--text-xs); }
+.merging-head { margin: 10px 0 4px; font-size: var(--text-xs); color: var(--fg-faint); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }

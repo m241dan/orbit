@@ -169,23 +169,30 @@ test("a ReviewStatus shows as the agents pane's subtitle, as the TUI's review li
   expect(agents.querySelector(".pane-subtitle")?.textContent).toBe("review: paused");
 });
 
-test("merge holds have no panel of their own; the task list's title names them", () => {
+const HOLDING = {
+  type: "session_state_changed",
+  session: "s1",
+  active: true,
+  state: "idle",
+  merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
+  waiting_to_merge: ["5", "3"],
+};
+
+const WAITING = [
+  { id: "3", status: "completed", task: { prompt: "Add login" } },
+  { id: "5", status: "completed", task: { prompt: "Fix the parser" } },
+];
+
+test("on Work merge holds have no card; the task list's title names them", () => {
   const { socket } = viewing();
 
-  receive(socket, {
-    type: "session_state_changed",
-    session: "s1",
-    active: true,
-    state: "idle",
-    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
-    waiting_to_merge: ["3"],
-  });
+  receive(socket, HOLDING);
 
   expect(screen.queryByRole("region", { name: "Merge holds" })).toBeNull();
   expect(
     screen.getByRole("region", { name: "Task list · merges held: stress failed" }),
   ).toBeTruthy();
-  expect(findHead("Task list · merges held: stress failed")[0]).toBe("Tasks");
+  expect(findHead("Task list · merges held: stress failed")[0]).toBe("Work");
   expect(
     panel("Task list · merges held: stress failed").querySelector(".card-head")?.textContent,
   ).not.toContain("merges");
@@ -202,37 +209,109 @@ function listRegions(): string[] {
     );
 }
 
-/** Pick the panel header's view `label`. */
+/** Pick the panel header's tab whose name starts with `label`. */
 function pickView(label: string): void {
-  const head = document.querySelector(".panel-head") as HTMLElement;
-  fireEvent.click(within(head).getByRole("button", { name: label }));
+  const tabs = screen.getByRole("tablist", { name: "Panel" });
+  fireEvent.click(within(tabs).getByRole("tab", { name: new RegExp(`^${label}`) }));
 }
 
 /** Usage limits as the control plane reports them. */
 const LIMITS = { type: "usage_changed", limits: [{ label: "Session", percent: 42 }] };
 
-test("the Tasks view lists the task list, verification, agents and usage; Run the steps first", () => {
+test("Work lists the task list, verification, agents and usage; Reviews the task list; Checks the steps and holds", () => {
   const { socket } = viewing();
   receive(socket, LIMITS, null);
   expect(listRegions()).toEqual(["Task list", "Verification steps", "Agents", "Usage"]);
 
-  pickView("Run");
-
-  expect(listRegions()).toEqual(["Verification steps", "Task list", "Usage", "Agents"]);
-  expect(
-    within(document.querySelector(".panel-head") as HTMLElement)
-      .getByRole("button", { name: "Run" })
-      .getAttribute("aria-pressed"),
-  ).toBe("true");
-  pickView("Tasks");
+  pickView("Reviews");
+  expect(listRegions()).toEqual(["Task list"]);
+  pickView("Checks");
+  expect(listRegions()).toEqual(["Verification steps", "Merge holds"]);
+  pickView("Work");
   expect(listRegions()[0]).toBe("Task list");
 });
 
-test("the Run view survives a new Snapshot", () => {
+test("Reviews heads the task list with the review line", () => {
   const { socket } = viewing();
-  pickView("Run");
+  receive(socket, { type: "review_status", paused: false, open_batches: 2 });
+
+  pickView("Reviews");
+
+  expect(findHead("Task list")).toEqual(["Reviews", "review: active · 2 open"]);
+});
+
+test("Checks shows the steps, then the hold and the tasks waiting to merge in landing order", () => {
+  const { socket } = viewing({ tasks: WAITING, steps: STEPS });
+  receive(socket, HOLDING);
+
+  pickView("Checks");
+
+  expect(lines("Verification steps")).toEqual([
+    "done Lint",
+    "running Unit tests 0s",
+    "failed Docs",
+  ]);
+  const holds = panel("Merge holds");
+  expect(
+    within(within(holds).getByRole("list", { name: "Holds" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["stress Stress tests failed 1a2b3c4"]);
+  expect(
+    within(within(holds).getByRole("list", { name: "Waiting to merge" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["5 Fix the parser", "3 Add login"]);
+});
+
+test("a hold for a blocking finding shows the finding under it", () => {
+  const { socket } = viewing();
+  const finding = {
+    set: "review",
+    commit: "9f8e7d6c5b",
+    reason: "Blocked",
+    finding: "Leaks a token",
+  };
+  receive(socket, { ...HOLDING, merge_holds: [finding], waiting_to_merge: [] });
+
+  pickView("Checks");
+
+  expect(panel("Merge holds").querySelector(".hold-finding")?.textContent).toBe("Leaks a token");
+  expect(within(panel("Merge holds")).queryByRole("list", { name: "Waiting to merge" })).toBeNull();
+});
+
+test("with no hold, Checks says no merges are held", () => {
+  viewing();
+
+  pickView("Checks");
+
+  expect(within(panel("Merge holds")).getByText("No merges held.")).toBeTruthy();
+});
+
+test("the tab picked survives a new Snapshot", () => {
+  const { socket } = viewing();
+  pickView("Checks");
 
   receive(socket, { type: "snapshot", session: { id: "s1", name: "today" } });
 
-  expect(listRegions().slice(0, 2)).toEqual(["Verification steps", "Task list"]);
+  expect(listRegions()).toEqual(["Verification steps", "Merge holds"]);
+});
+
+test("on Checks, l from the conversation selects the verification steps", () => {
+  viewing();
+  pickView("Checks");
+
+  fireEvent.keyDown(document.body, { key: "l" });
+
+  expect(panel("Verification steps").classList).toContain("selected");
+});
+
+test("on Reviews, j from the task list skips to the prompt", () => {
+  viewing();
+  pickView("Reviews");
+
+  fireEvent.keyDown(document.body, { key: "l" });
+  fireEvent.keyDown(document.body, { key: "j" });
+
+  expect(document.querySelector(".composer.selected")).not.toBeNull();
 });

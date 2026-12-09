@@ -1,7 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
-import { followTop, NEW_TASK_LABEL, TASKS_HEAD, type TaskRow } from "../view/tasks";
+import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
+import { TAB_HEADS, type TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 import { wordKeyedTitle } from "./Kbd";
 import { StatusIcon } from "./StatusIcon";
@@ -37,8 +38,9 @@ export interface TaskListActions {
 }
 
 /**
- * The task list, a card headed `Tasks` with `sub` muted beside it, if any, its region named
- * `title`, showing `rows`, then the `+ new task` row, and `note` under them, if any; the row
+ * The task list on `tab`, a card headed `Work` or `Reviews` with `sub` muted beside it, if any,
+ * its region named `title`, showing `rows`, then, on Work, the `+ new task` row, and `note` under
+ * them, if any; the row
  * `highlighted` marked while it's `active`, outlined while it's `selected`, more so while it's
  * `active`. The card grows with its rows, and the panel body it's in scrolls: it keeps in view the
  * highlighted row while it's active, as the highlight moves, else the row of the task it
@@ -46,6 +48,7 @@ export interface TaskListActions {
  * scrolling the panel body holds it, and scrolling a card's own body doesn't. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
  */
 export const TaskList = memo(function TaskList({
+  tab,
   title,
   sub,
   rows,
@@ -56,6 +59,7 @@ export const TaskList = memo(function TaskList({
   active,
   actions,
 }: {
+  readonly tab: TaskTab;
   readonly title: string;
   readonly sub: string;
   readonly rows: readonly TaskRow[];
@@ -84,7 +88,7 @@ export const TaskList = memo(function TaskList({
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list's keys are bound on the page.
     <section className={`card task-list${outline}`} aria-label={title} onClick={clicked}>
-      <TaskListHead sub={sub} />
+      <TaskListHead head={TAB_HEADS[tab]} sub={sub} />
       <ol className="card-body task-rows" ref={list}>
         {rows.map((row) => (
           <TaskRowView
@@ -96,7 +100,7 @@ export const TaskList = memo(function TaskList({
             actions={actions}
           />
         ))}
-        <NewTaskRow highlighted={NEW_TASK_ROW === marked} />
+        <NewTaskRow tab={tab} highlighted={NEW_TASK_ROW === marked} />
       </ol>
       {note === null ? null : (
         <p className="task-note" role="status">
@@ -107,11 +111,11 @@ export const TaskList = memo(function TaskList({
   );
 });
 
-/** The task list card's head, `Tasks`, with `sub` muted beside it, if any. */
-function TaskListHead({ sub }: { readonly sub: string }) {
+/** The task list card's `head`, with `sub` muted beside it, if any. */
+function TaskListHead({ head, sub }: { readonly head: string; readonly sub: string }) {
   return (
     <div className="card-head">
-      <h2>{TASKS_HEAD}</h2>
+      <h2>{head}</h2>
       {sub === "" ? null : <span className="sub">{sub}</span>}
     </div>
   );
@@ -133,10 +137,19 @@ function tellClick(target: EventTarget, actions: TaskListActions): void {
 }
 
 /**
- * The list's trailing row, to add a task, marked while `highlighted`: a button out of the tab
- * order, as the list's keys are bound on the page, and no task's row.
+ * The list's trailing row on Work, to add a task, marked while `highlighted`: a button out of the
+ * tab order, as the list's keys are bound on the page, and no task's row; nothing on another `tab`.
  */
-function NewTaskRow({ highlighted }: { readonly highlighted: boolean }) {
+function NewTaskRow({
+  tab,
+  highlighted,
+}: {
+  readonly tab: TaskTab;
+  readonly highlighted: boolean;
+}) {
+  if (tab !== "work") {
+    return null;
+  }
   return (
     <li className="new-task" role="none" data-task={NEW_TASK_ROW}>
       <button type="button" tabIndex={-1} aria-current={highlighted ? "true" : undefined}>

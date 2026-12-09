@@ -74,7 +74,7 @@ import {
   refusePaging,
   reopenPaging,
 } from "../view/history";
-import type { PanelView } from "../view/panels";
+import { findViewTab, listPanelWindows, type PanelView } from "../view/panels";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
 import {
   type ActivationOffer,
@@ -119,7 +119,6 @@ import {
   type Tab,
 } from "../view/tabs";
 import {
-  buildTaskRows,
   filterLane,
   findActiveTask,
   findWaitRows,
@@ -130,6 +129,7 @@ import {
   stepLane,
   type TaskRow,
 } from "../view/tasks";
+import { filterTab, listReviewRows, listRows, listWorkRows, type TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
 import { PLANNER } from "../view/transcript";
@@ -474,7 +474,7 @@ export interface AppState {
   readonly prompt: PromptState;
   /** Whether the sidebar, holding the task list, shows. */
   readonly sidebar: Sidebar;
-  /** Which view the sidebar shows, Tasks or Run, kept across Snapshots. */
+  /** Which tab the sidebar shows, Work, Reviews or Checks, kept across Snapshots. */
   readonly panelView: PanelView;
   /** How the user holds and moves through the task list of the session viewed. */
   readonly taskList: TaskList;
@@ -681,7 +681,7 @@ export type AppEvent =
   | { readonly kind: "laneMarked"; readonly lane: string; readonly busy: boolean }
   /** The user hid the sidebar, or showed it again. */
   | { readonly kind: "sidebarToggled" }
-  /** The user switched the sidebar's header to the Tasks or the Run view. */
+  /** The user switched the sidebar's header to the Work, Reviews or Checks tab. */
   | { readonly kind: "panelViewShown"; readonly view: PanelView }
   /** The window became narrow, or was narrow as a link started: the sidebar hides if it shows. */
   | { readonly kind: "windowNarrowed" }
@@ -859,7 +859,7 @@ export const INITIAL_STATE: AppState = {
   detail: DETAIL_CLOSED,
   prompt: NO_PROMPT,
   sidebar: "shown",
-  panelView: "tasks",
+  panelView: "work",
   taskList: NO_TASK_LIST,
   agentsPane: NO_AGENTS_PANE,
   why: null,
@@ -1546,11 +1546,12 @@ function selectWindow(state: AppState, window: WindowName): AppState {
 }
 
 /**
- * `state` with the sidebar's `window` selected, if the sidebar shows and the detail pane's
- * inspector doesn't cover it, the others left.
+ * `state` with the sidebar's `window` selected, if the sidebar shows it on the tab shown and the
+ * detail pane's inspector doesn't cover it, the others left.
  */
 function selectSidebarWindow(state: AppState, window: SidebarWindow): AppState {
-  if (state.sidebar === "hidden" || state.detail.kind === "open") {
+  const covered = state.sidebar === "hidden" || state.detail.kind === "open";
+  if (covered || !listPanelWindows(state.panelView).includes(window)) {
     return state;
   }
   const detail = focusDetail(state.detail, "left");
@@ -2421,7 +2422,7 @@ const NO_WORKSPACE: Pick<Workspace, "agents" | "sessions" | "mappedSkills"> = {
  */
 export type TaskRowsState = Pick<
   AppState,
-  "workspaces" | "place" | "triggers" | "taskList" | "waitingToMerge"
+  "workspaces" | "place" | "triggers" | "taskList" | "waitingToMerge" | "panelView"
 > & { readonly conversation: Pick<Conversation, "tasks"> };
 
 /** The role of each of the agents of the workspace the app is on in `state`, with its lane. */
@@ -2429,9 +2430,18 @@ function findRoleLanes(state: TaskRowsState): ReadonlyMap<string, string> {
   return mapRoleLanes(computeLayout(state).agents);
 }
 
-/** The tasks the task list shows in `state`: those in the lane it's narrowed to, else all. */
+/** The tasks on the tab of the task list the right panel shows in `state`; none on Checks. */
+function listTabTasks(state: TaskRowsState): readonly TaskState[] {
+  const tab = findViewTab(state.panelView);
+  return tab === null ? [] : filterTab(state.conversation.tasks, tab);
+}
+
+/**
+ * The tasks the task list shows in `state`: those on the tab shown, in the lane it's narrowed to,
+ * else all of them.
+ */
 export function listShownTasks(state: TaskRowsState): readonly TaskState[] {
-  return filterLane(state.conversation.tasks, findRoleLanes(state), state.taskList.lane);
+  return filterLane(listTabTasks(state), findRoleLanes(state), state.taskList.lane);
 }
 
 /**
@@ -2463,17 +2473,41 @@ export function findRowContext(state: TaskRowsState): RowContext {
   };
 }
 
-/** The rows of the tasks the task list shows in `state`. */
+/**
+ * The rows of the tasks the task list shows in `state`, on the tab shown, a fix indented only
+ * under a task shown with it.
+ */
 export function listTaskRows(state: TaskRowsState): TaskRow[] {
-  return buildTaskRows(listShownTasks(state), findRowContext(state));
+  const rows = listRows(listShownTasks(state), findRowContext(state));
+  return state.panelView === "reviews" ? listReviewRows(rows) : listWorkRows(rows);
 }
 
-/** `state` with `step` making its task list, given the tasks it shows. */
+/** `state` with `step` making its task list, given the tasks it shows and the tab they're on. */
 function listTasks(
   state: AppState,
-  step: (list: TaskList, shown: readonly TaskState[]) => TaskList,
+  step: (list: TaskList, shown: readonly TaskState[], tab: TaskTab | null) => TaskList,
 ): AppState {
-  return { ...state, taskList: step(state.taskList, listShownTasks(state)) };
+  const tab = findViewTab(state.panelView);
+  return { ...state, taskList: step(state.taskList, listShownTasks(state), tab) };
+}
+
+/**
+ * `state` with the right panel showing `view`, the conversation selected in place of a window of
+ * the sidebar it doesn't show, which is left.
+ */
+function showPanelView(state: AppState, view: PanelView): AppState {
+  const shown = { ...state, panelView: view };
+  const hidden =
+    isSidebarWindow(state.selected) && !listPanelWindows(view).includes(state.selected);
+  if (!hidden) {
+    return shown;
+  }
+  return {
+    ...shown,
+    selected: "conversation",
+    taskList: leaveTaskList(state.taskList),
+    agentsPane: leaveAgents(state.agentsPane),
+  };
 }
 
 /**
@@ -2531,9 +2565,12 @@ function holdList(state: AppState): AppState {
   return taskList === state.taskList ? state : { ...state, taskList };
 }
 
-/** `state` with the task list narrowed to the next lane its tasks run in, or all of them again. */
+/**
+ * `state` with the task list narrowed to the next lane the tasks on its tab run in, or all of them
+ * again.
+ */
 function cycleLane(state: AppState): AppState {
-  const present = listLanesPresent(state.conversation.tasks, findRoleLanes(state));
+  const present = listLanesPresent(listTabTasks(state), findRoleLanes(state));
   return {
     ...state,
     taskList: narrowTaskList(state.taskList, stepLane(state.taskList.lane, present)),
@@ -2716,12 +2753,13 @@ const HANDLERS: Handlers = {
     conversation: markBusy(state.conversation, lane, busy),
   }),
   sidebarToggled: toggleSidebar,
-  panelViewShown: (state, { view }) => ({ ...state, panelView: view }),
+  panelViewShown: (state, { view }) => showPanelView(state, view),
   windowNarrowed: hideSidebar,
-  taskListEntered: (state) => listTasks(state, enterTaskList),
+  taskListEntered: (state) =>
+    listTasks(state, (list, shown, tab) => enterTaskList(list, shown, tab)),
   taskListEscaped: (state) => ({ ...state, taskList: escapeTaskList(state.taskList) }),
   taskMoved: (state, { by }) =>
-    listTasks(state, (list, shown) => moveTaskHighlight(list, shown, by)),
+    listTasks(state, (list, shown, tab) => moveTaskHighlight(list, shown, by, tab)),
   taskClicked: (state, { id }) => clickTaskRow(state, id),
   taskPicked: (state, { id }) => pickTaskRow(state, id),
   taskListHeld: holdList,

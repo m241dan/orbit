@@ -268,16 +268,16 @@ function findHead(): string[] {
   return [...head.children].map((child) => child.textContent ?? "");
 }
 
-test("the task list is headed Tasks, noting the task it follows, then that it's held", () => {
+test("the task list is headed Work, noting the task it follows, then that it's held", () => {
   viewing();
-  expect(findHead()).toEqual(["Tasks", "following #12"]);
+  expect(findHead()).toEqual(["Work", "following #12"]);
   expect(title()).toBe("Task list");
 
   press("l");
   press("Enter");
   press("Escape");
 
-  expect(findHead()).toEqual(["Tasks", "held"]);
+  expect(findHead()).toEqual(["Work", "held"]);
   expect(title()).toBe("Task list · held");
 });
 
@@ -473,7 +473,7 @@ test("a row clicked takes the highlight, holding the list, and a click elsewhere
   expect(taskList()?.classList).toContain("active");
   expect(title()).toBe("Task list · held");
   fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
-  fireEvent.click(screen.getByRole("heading", { name: "Tasks" }));
+  fireEvent.click(screen.getByRole("heading", { name: "Work" }));
   expect(taskList()?.classList).toContain("selected");
 });
 
@@ -687,4 +687,58 @@ test("a wheel past the end of a card's own body scrolls the panel body, holding 
   scrollAt(body, 40, 150);
 
   expect(title()).toBe("Task list · held");
+});
+
+const QUEUED = [
+  task("7", "Add a flag", "completed", { queued_as: "task" }),
+  task("9", "Review task 7", "pending", { queued_as: "review" }),
+  task("13", "Tidy the docs", "pending"),
+];
+
+/** The right panel's tab named `name`. */
+function findPanelTab(name: string): HTMLElement {
+  const tabs = screen.getByRole("tablist", { name: "Panel" });
+  return within(tabs).getByRole("tab", { name });
+}
+
+test("the panel head's tabs count Work's and Reviews' tasks, and Checks", () => {
+  viewing(QUEUED);
+
+  const tabs = within(screen.getByRole("tablist", { name: "Panel" })).getAllByRole("tab");
+  expect(tabs.map((each) => each.textContent)).toEqual(["Work 2", "Reviews 1", "Checks"]);
+  expect(findPanelTab("Work 2").getAttribute("aria-selected")).toBe("true");
+  expect(rows().map((each) => each.dataset.task)).toEqual(["7", "13"]);
+  expect(within(taskList() as HTMLElement).getByText("+ new task")).toBeTruthy();
+});
+
+test("Reviews by click shows only the review row, which j and enter act on", () => {
+  viewing(QUEUED);
+
+  fireEvent.click(findPanelTab("Reviews 1"));
+  expect(rows().map((each) => each.dataset.task)).toEqual(["9"]);
+  expect(findHead()[0]).toBe("Reviews");
+  press("l");
+  press("Enter");
+  press("j");
+  expect(highlighted()).toBe("9");
+  press("Enter");
+
+  expect(within(taskList() as HTMLElement).getByRole("status").textContent).toBe(
+    "Reviews can't be edited; remove it instead.",
+  );
+});
+
+test("the arrow keys move along the panel head's tabs, and the page's keys don't hear them", () => {
+  viewing(QUEUED);
+  const work = findPanelTab("Work 2");
+
+  fireEvent.keyDown(work, { key: "ArrowRight" });
+  expect(findPanelTab("Reviews 1").getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(findPanelTab("Reviews 1"));
+  fireEvent.keyDown(findPanelTab("Reviews 1"), { key: "ArrowLeft" });
+  fireEvent.keyDown(findPanelTab("Work 2"), { key: "ArrowLeft" });
+  expect(findPanelTab("Checks").getAttribute("aria-selected")).toBe("true");
+  expect(taskList()).toBeNull();
+  fireEvent.keyDown(findPanelTab("Checks"), { key: "j" });
+  expect(findPanelTab("Checks").getAttribute("aria-selected")).toBe("true");
 });

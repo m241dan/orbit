@@ -82,13 +82,29 @@ test("another session's ReviewStatus leaves the review as it is", () => {
   ).toEqual(REVIEW);
 });
 
-test("the sidebar shows the Tasks view until the user picks Run, which a new Snapshot keeps", () => {
-  const run = after(viewing(), { kind: "panelViewShown", view: "run" });
+test("the sidebar shows Work until the user picks another tab, which a new Snapshot keeps", () => {
+  const reviews = after(viewing(), { kind: "panelViewShown", view: "reviews" });
   const snapshot = received({ type: "snapshot", session: { id: "s1", name: "s1" }, steps: [] });
 
-  expect(viewing().panelView).toBe("tasks");
-  expect(after(run, snapshot).panelView).toBe("run");
-  expect(after(run, { kind: "panelViewShown", view: "tasks" }).panelView).toBe("tasks");
+  expect(viewing().panelView).toBe("work");
+  expect(after(reviews, snapshot).panelView).toBe("reviews");
+  expect(after(reviews, { kind: "panelViewShown", view: "checks" }).panelView).toBe("checks");
+});
+
+test("switching to a tab that hides the window selected selects the conversation", () => {
+  const steps = after(viewing(), { kind: "windowSelected", window: "steps" });
+  const reviews = after(steps, { kind: "panelViewShown", view: "reviews" });
+  const checks = after(steps, { kind: "panelViewShown", view: "checks" });
+
+  expect(steps.selected).toBe("steps");
+  expect(reviews.selected).toBe("conversation");
+  expect(checks.selected).toBe("steps");
+});
+
+test("a window the tab shown doesn't show can't be selected", () => {
+  const checks = after(viewing(), { kind: "panelViewShown", view: "checks" });
+
+  expect(after(checks, { kind: "windowSelected", window: "tasks" }).selected).toBe("conversation");
 });
 
 /** The catalog listing w1 with `sessions`. */

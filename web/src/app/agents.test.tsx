@@ -280,7 +280,7 @@ test("clicking the task list leaves the active pane, so j, j reselects it inacti
   viewing();
 
   press("l", "j", "j", "enter");
-  fireEvent.click(screen.getByRole("heading", { name: "Tasks" }));
+  fireEvent.click(screen.getByRole("heading", { name: "Work" }));
   press("j", "j");
   expect(pane().className).toBe("card agents selected");
 });

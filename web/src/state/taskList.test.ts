@@ -306,3 +306,49 @@ test("accepting a task that isn't a draft decides nothing", () => {
 test("accepting an unlisted task decides nothing", () => {
   expect(decideAccept(viewing(), "99")).toBeNull();
 });
+
+const TABBED = [
+  task("1", "completed", "coder", { queued_as: "task" }),
+  task("2", "running", "reviewer", { queued_as: "review" }),
+  task("3", "pending", "coder", { queued_as: "review", fixes: "2" }),
+  task("4", "pending", "coder", { fixes: "2" }),
+];
+const REVIEWS: AppEvent = { kind: "panelViewShown", view: "reviews" };
+
+test("Reviews shows the review tasks alone, a fix indented only under a task shown with it", () => {
+  const work = viewing(TABBED);
+  const reviews = after(work, REVIEWS);
+
+  expect(listTaskRows(work).map((row) => [row.id, row.fix])).toEqual([
+    ["1", false],
+    ["4", false],
+  ]);
+  expect(listTaskRows(reviews).map((row) => [row.id, row.fix])).toEqual([
+    ["2", false],
+    ["3", true],
+  ]);
+  expect(findFollowedTask(reviews)).toBe("2");
+  expect(findFollowedTask(work)).toBeNull();
+});
+
+test("on Reviews the keys move among its rows, with no + new task row", () => {
+  const entered = after(viewing(TABBED), REVIEWS, SELECT_TASKS, "taskListEntered");
+
+  expect(entered.taskList.highlighted).toBe("2");
+  expect(after(entered, DOWN, DOWN).taskList.highlighted).toBe("3");
+});
+
+test("L narrows by the lanes of the tab's tasks alone", () => {
+  const reviews = after(viewing(TABBED), REVIEWS, "laneCycled");
+
+  expect(reviews.taskList.lane).toBe("work");
+  expect(after(reviews, "laneCycled").taskList.lane).toBe("review");
+  expect(after(viewing(TABBED), "laneCycled", "laneCycled").taskList.lane).toBeNull();
+});
+
+test("Checks shows no task list, so its keys find no row", () => {
+  const checks = after(viewing(TABBED), { kind: "panelViewShown", view: "checks" });
+
+  expect(listTaskRows(checks)).toEqual([]);
+  expect(after(checks, "taskListEntered", DOWN).taskList.highlighted).toBeNull();
+});

@@ -110,14 +110,19 @@ function describeMarks(tab: HTMLElement): string {
   return [...live, tab.textContent ?? "", ...unread].join(" ");
 }
 
+/** The conversation's tab strip, apart from the right panel's tabs. */
+function strip(): HTMLElement {
+  return screen.getByRole("tablist", { name: "Tabs" });
+}
+
 /** The strip's tabs' names, with their dots, in order. */
 function tabs(): string[] {
-  return screen.getAllByRole("tab").map(describeMarks);
+  return within(strip()).getAllByRole("tab").map(describeMarks);
 }
 
 /** The name of the tab selected, with its dots. */
 function selected(): string {
-  return describeMarks(screen.getByRole("tab", { selected: true }));
+  return describeMarks(within(strip()).getByRole("tab", { selected: true }));
 }
 
 /** The conversation window. */

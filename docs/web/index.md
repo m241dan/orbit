@@ -2,7 +2,7 @@
 
 - [The web app's shell](shell.md): the page in three columns, the nav with the brand, the
   connection pill and Reports, Theme and Disconnect, the conversation under its top bar and the
-  sidebar under its header of the Tasks / Run switch, the spend and Run; the light
+  sidebar under its header of the Work, Reviews and Checks tabs, the spend and Run; the light
   and dark themes, following the system or the Theme button; and the drawers below 1100px and
   760px.
 - [Connecting the web app](connection.md): opening the app, what it shows while it connects and
@@ -29,7 +29,7 @@
 - [The web app's task editor](task-editor.md): the modal adding and editing a task, its seven
   fields, the defaults a new task and a picked role bring, its keys, and saving it with `AddTask`
   or `EditTask`, refused here as the backend would refuse it or by the control plane.
-- [The web app's panels](panels.md): the sidebar's panels beside the task list, in the Tasks or Run view's order, the verification
+- [The web app's panels](panels.md): the sidebar's panels beside the task list on the Work, Reviews and Checks tabs, the verification
   steps with a set's or the startup check's title and a failed set's output, the review status, and
   the merge holds with the work waiting to merge.
 - [The web app's agents pane](agents-pane.md): the sidebar's pane listing the agents running,
