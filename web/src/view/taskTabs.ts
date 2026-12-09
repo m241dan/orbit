@@ -5,6 +5,7 @@
  */
 
 import type { TaskState } from "../protocol";
+import { listReviewGroups } from "./reviews";
 import { buildTaskRows, findStatus, type RowContext, type TaskRow, type TaskStatus } from "./tasks";
 
 /** A tab of the right panel that shows the task list: Work, or Reviews. */
@@ -48,15 +49,16 @@ export function listRows(tasks: readonly TaskState[], context: RowContext): List
  * older peers don't, in their order; a fix whose fixed task isn't among them at the top level.
  */
 export function listWorkRows(rows: readonly ListedRow[]): TaskRow[] {
-  return listTabRows(rows, "work");
+  return listTabListed(rows, "work").map(({ row }) => row);
 }
 
 /**
- * The Reviews tab's rows of `rows`: those whose task orbit queued as a review, in their order; a
- * fix whose fixed task isn't among them at the top level.
+ * The Reviews tab's rows of `rows`: those whose task orbit queued as a review, group by group as
+ * `listReviewGroups` orders them, each group's in their order; a fix whose fixed task isn't in its
+ * group at the top level.
  */
 export function listReviewRows(rows: readonly ListedRow[]): TaskRow[] {
-  return listTabRows(rows, "reviews");
+  return listReviewGroups(listTabListed(rows, "reviews")).flatMap((group) => group.rows);
 }
 
 /** The line under the task list card's head: the following or lane words, or the review line. */
@@ -83,13 +85,14 @@ export function describeTab(tab: TaskTab): TabDescription {
   return TAB_DESCRIPTIONS[tab];
 }
 
-/** The rows of `rows` on `tab`, a fix indented only under a task on it. */
-function listTabRows(rows: readonly ListedRow[], tab: TaskTab): TaskRow[] {
+/** Those of `rows` on `tab`, each with its task, a fix indented only under a task on it. */
+export function listTabListed(rows: readonly ListedRow[], tab: TaskTab): ListedRow[] {
   const listed = rows.filter(({ task }) => findTaskTab(task) === tab);
   const ids = new Set(listed.map(({ task }) => task.id));
-  return listed.map(({ task, row }) =>
-    row.fix && !ids.has(task.fixes as string) ? { ...row, fix: false } : row,
-  );
+  return listed.map(({ task, row }) => ({
+    task,
+    row: row.fix && !ids.has(task.fixes as string) ? { ...row, fix: false } : row,
+  }));
 }
 
 /** A stage of Work's pipeline, as its row labels it. */

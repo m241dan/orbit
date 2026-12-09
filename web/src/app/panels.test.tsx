@@ -377,3 +377,71 @@ test("on Reviews, j from the task list skips to the prompt", () => {
 
   expect(document.querySelector(".composer.selected")).not.toBeNull();
 });
+
+const REVIEWS = [
+  {
+    id: "1",
+    status: "completed",
+    queued_as: "review",
+    origin: "merge-pass",
+    task: { prompt: "Merge it" },
+  },
+  {
+    id: "2",
+    status: "running",
+    queued_as: "review",
+    origin: "fit-review",
+    task: { prompt: "Fit it" },
+  },
+  {
+    id: "3",
+    status: "pending",
+    queued_as: "review",
+    origin: "merge-pass",
+    task: { prompt: "More" },
+  },
+];
+
+/** Each group of the task list, as its head reads, then its rows' ids. */
+function listGroups(): string[][] {
+  return within(panel("Task list"))
+    .getAllByRole("group")
+    .map((group) => [
+      ...findGroupHead(group),
+      ...[...group.querySelectorAll("li")].map((row) => row.getAttribute("data-task") ?? ""),
+    ]);
+}
+
+/** The head of `group`: its icon's name, then each of its words. */
+function findGroupHead(group: HTMLElement): string[] {
+  const head = group.querySelector(".card-head") as HTMLElement;
+  return [...head.children].map(
+    (child) => child.getAttribute("aria-label") ?? child.textContent ?? "",
+  );
+}
+
+test("Reviews groups its rows by origin, the group with the newest task first", () => {
+  viewing({ tasks: REVIEWS });
+
+  pickView("Reviews");
+
+  expect(listGroups()).toEqual([
+    ["pending", "Merge pass", "waiting", "1", "3"],
+    ["running", "Fit review", "1 of 1 running", "2"],
+  ]);
+});
+
+test("on Reviews, j from the last row of the first group highlights the first of the second", () => {
+  viewing({ tasks: REVIEWS.map((review) => ({ ...review, status: "pending" })) });
+  pickView("Reviews");
+  fireEvent.keyDown(document.body, { key: "l" });
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  const highlighted = () =>
+    document.querySelector('[aria-current="true"]')?.getAttribute("data-task");
+  fireEvent.keyDown(document.body, { key: "j" });
+  expect(highlighted()).toBe("3");
+
+  fireEvent.keyDown(document.body, { key: "j" });
+
+  expect(highlighted()).toBe("2");
+});

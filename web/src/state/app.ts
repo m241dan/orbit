@@ -76,6 +76,7 @@ import {
 } from "../view/history";
 import { findViewTab, listPanelWindows, type PanelView } from "../view/panels";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
+import { listReviewGroups, orderReviewTasks, type ReviewGroup } from "../view/reviews";
 import {
   type ActivationOffer,
   findTurnedIdle,
@@ -129,7 +130,7 @@ import {
   stepLane,
   type TaskRow,
 } from "../view/tasks";
-import { describeTab, filterTab, listRows, type TaskTab } from "../view/taskTabs";
+import { describeTab, filterTab, listRows, listTabListed, type TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
 import { PLANNER } from "../view/transcript";
@@ -2438,11 +2439,21 @@ function listTabTasks(state: TaskRowsState): readonly TaskState[] {
 }
 
 /**
- * The tasks the task list shows in `state`: those on the tab shown, in the lane it's narrowed to,
- * else all of them.
+ * The tasks the task list shows in `state`, in the list's order: those on the tab shown, in the
+ * lane it's narrowed to, else all of them.
+ */
+function filterShownTasks(state: TaskRowsState): readonly TaskState[] {
+  return filterLane(listTabTasks(state), findRoleLanes(state), state.taskList.lane);
+}
+
+/**
+ * The tasks the task list shows in `state`, in the order it draws them, which its keys move
+ * through: those on the tab shown, in the lane it's narrowed to, else all of them; on Reviews,
+ * group by group.
  */
 export function listShownTasks(state: TaskRowsState): readonly TaskState[] {
-  return filterLane(listTabTasks(state), findRoleLanes(state), state.taskList.lane);
+  const shown = filterShownTasks(state);
+  return findViewTab(state.panelView) === "reviews" ? orderReviewTasks(shown) : shown;
 }
 
 /**
@@ -2482,7 +2493,19 @@ export function listTaskRows(state: TaskRowsState): TaskRow[] {
   const tab = findViewTab(state.panelView);
   return tab === null
     ? []
-    : describeTab(tab).listRows(listRows(listShownTasks(state), findRowContext(state)));
+    : describeTab(tab).listRows(listRows(filterShownTasks(state), findRowContext(state)));
+}
+
+/**
+ * The groups the Reviews tab's rows show in `state`, by their tasks' origin, while it's shown;
+ * `null` on another tab, whose rows show ungrouped.
+ */
+export function listTaskGroups(state: TaskRowsState): ReviewGroup[] | null {
+  return findViewTab(state.panelView) === "reviews"
+    ? listReviewGroups(
+        listTabListed(listRows(filterShownTasks(state), findRowContext(state)), "reviews"),
+      )
+    : null;
 }
 
 /** `state` with `step` making its task list, given the tasks it shows and the tab they're on. */

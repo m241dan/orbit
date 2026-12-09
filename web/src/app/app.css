@@ -441,6 +441,27 @@ aside.panel > .panel-body > .card {
   overflow-wrap: anywhere;
 }
 
+/* The Reviews tab's groups, a card per origin inside the task list's card, as alt-a-reviews.html
+   lays out its reviews. */
+.review-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.review-group {
+  box-shadow: none;
+}
+
+.review-group > .card-head {
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+.review-group > .task-rows {
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-1);
+}
+
 /* Why a task ended, cut to the list's width with an ellipsis; f shows it whole. */
 .task-row .t-reason {
   white-space: nowrap;

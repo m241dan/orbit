@@ -1,8 +1,9 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
+import { findGroupStatus, type ReviewGroup, wordReviewGroup } from "../view/reviews";
 import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
-import { describeTab, TAB_HEADS, type TaskTab } from "../view/taskTabs";
+import { TAB_HEADS, type TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 import { wordKeyedTitle } from "./Kbd";
 import { StatusIcon } from "./StatusIcon";
@@ -39,7 +40,8 @@ export interface TaskListActions {
 
 /**
  * The task list on `tab`, a card headed `Work` or `Reviews` with `sub` muted beside it, if any,
- * its region named `title`, showing `rows`, then, on Work, the `+ new task` row, and `note` under
+ * its region named `title`, showing `rows`, in `groups` when there are, as on Reviews, each a card
+ * headed by its status, origin and state, then, on Work, the `+ new task` row, and `note` under
  * them, if any; the row
  * `highlighted` marked while it's `active`, outlined while it's `selected`, more so while it's
  * `active`. The card grows with its rows, and the panel body it's in scrolls: it keeps in view the
@@ -52,6 +54,7 @@ export const TaskList = memo(function TaskList({
   title,
   sub,
   rows,
+  groups,
   note,
   highlighted,
   follows,
@@ -63,6 +66,7 @@ export const TaskList = memo(function TaskList({
   readonly title: string;
   readonly sub: string;
   readonly rows: readonly TaskRow[];
+  readonly groups: readonly ReviewGroup[] | null;
   readonly note: string | null;
   readonly highlighted: string | null;
   readonly follows: string | null;
@@ -70,7 +74,7 @@ export const TaskList = memo(function TaskList({
   readonly active: boolean;
   readonly actions: TaskListActions;
 }) {
-  const list = useRef<HTMLOListElement>(null);
+  const list = useRef<HTMLElement>(null);
   const followed = useRef<number | null>(null);
   const intent = useRef<ScrollIntent>(NO_INTENT);
   const [menu, setMenu] = useState<string | null>(null);
@@ -89,19 +93,12 @@ export const TaskList = memo(function TaskList({
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list's keys are bound on the page.
     <section className={`card task-list${outline}`} aria-label={title} onClick={clicked}>
       <TaskListHead head={TAB_HEADS[tab]} sub={sub} />
-      <ol className="card-body task-rows" ref={list}>
-        {rows.map((row) => (
-          <TaskRowView
-            key={row.id}
-            {...row}
-            highlighted={row.id === marked}
-            menu={menu === row.id}
-            onMenu={setMenu}
-            actions={actions}
-          />
-        ))}
-        <NewTaskRow tab={tab} highlighted={NEW_TASK_ROW === marked} />
-      </ol>
+      <TaskListBody
+        list={list}
+        rows={rows}
+        groups={groups}
+        shown={{ marked, menu, onMenu: setMenu, actions }}
+      />
       {note === null ? null : (
         <p className="task-note" role="status">
           {note}
@@ -110,6 +107,97 @@ export const TaskList = memo(function TaskList({
     </section>
   );
 });
+
+/**
+ * The task list card's body, `list`: `rows` as `shown` says, then the `+ new task` row, as on
+ * Work, the one tab that draws its rows ungrouped and the one that ends with it; or, when there
+ * are `groups`, as on Reviews, a card for each.
+ */
+function TaskListBody({
+  list,
+  rows,
+  groups,
+  shown,
+}: {
+  readonly list: RefObject<HTMLElement | null>;
+  readonly rows: readonly TaskRow[];
+  readonly groups: readonly ReviewGroup[] | null;
+  readonly shown: RowsShown;
+}) {
+  if (groups !== null) {
+    return (
+      <div className="card-body review-groups" ref={list as RefObject<HTMLDivElement>}>
+        {groups.map((group) => (
+          <ReviewGroupCard key={group.origin} group={group} shown={shown} />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <ol className="card-body task-rows" ref={list as RefObject<HTMLOListElement>}>
+      <TaskRowViews rows={rows} shown={shown} />
+      <NewTaskRow highlighted={NEW_TASK_ROW === shown.marked} />
+    </ol>
+  );
+}
+
+/**
+ * How the rows show: the row `marked` as highlighted, the row whose `menu` is open, which `onMenu`
+ * opens and closes, and the `actions` they act through.
+ */
+interface RowsShown {
+  readonly marked: string | null;
+  readonly menu: string | null;
+  readonly onMenu: (id: string | null) => void;
+  readonly actions: TaskListActions;
+}
+
+/** A row for each of `rows`, as `shown` says. */
+function TaskRowViews({
+  rows,
+  shown,
+}: {
+  readonly rows: readonly TaskRow[];
+  readonly shown: RowsShown;
+}) {
+  return rows.map((row) => (
+    <TaskRowView
+      key={row.id}
+      {...row}
+      highlighted={row.id === shown.marked}
+      menu={shown.menu === row.id}
+      onMenu={shown.onMenu}
+      actions={shown.actions}
+    />
+  ));
+}
+
+/**
+ * The card of the Reviews tab's `group`: its status icon, its origin in words, its state muted
+ * beside it, then its rows, as `shown` says.
+ */
+function ReviewGroupCard({
+  group,
+  shown,
+}: {
+  readonly group: ReviewGroup;
+  readonly shown: RowsShown;
+}) {
+  const { title, state } = wordReviewGroup(group);
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset groups form fields, and a labelled section would be a landmark beside the page's own.
+    <div className="card review-group" role="group" aria-label={title}>
+      <div className="card-head">
+        <StatusIcon status={findGroupStatus(group)} />
+        <span className="group-title">{title}</span>
+        <span className="sub">{state}</span>
+      </div>
+      <ol className="task-rows">
+        <TaskRowViews rows={group.rows} shown={shown} />
+      </ol>
+    </div>
+  );
+}
 
 /** The task list card's `head`, with `sub` muted beside it, if any. */
 function TaskListHead({ head, sub }: { readonly head: string; readonly sub: string }) {
@@ -138,19 +226,9 @@ function tellClick(target: EventTarget, actions: TaskListActions): void {
 
 /**
  * The list's trailing row on a tab that adds tasks, Work, marked while `highlighted`: a button out
- * of the tab order, as the list's keys are bound on the page, and no task's row; nothing on
- * another `tab`.
+ * of the tab order, as the list's keys are bound on the page, and no task's row.
  */
-function NewTaskRow({
-  tab,
-  highlighted,
-}: {
-  readonly tab: TaskTab;
-  readonly highlighted: boolean;
-}) {
-  if (describeTab(tab).newTask === "none") {
-    return null;
-  }
+function NewTaskRow({ highlighted }: { readonly highlighted: boolean }) {
   return (
     <li className="new-task" role="none" data-task={NEW_TASK_ROW}>
       <button type="button" tabIndex={-1} aria-current={highlighted ? "true" : undefined}>
@@ -174,13 +252,14 @@ interface KeptInView {
 /**
  * Keep the row of the task `kept.target` of `list` in view in the panel body it's in, as
  * `kept.on` says, with the row above it where there's room, scrolling the panel body only when
- * the row is out of its view; nothing for no target. The rows' tops are the list's, which the
- * panel body places, plus their own within it. Each scroll it makes leaves in `followed` the
+ * the row is out of its view; nothing for no target. The rows are the items of `list`'s task rows,
+ * one list of them or one per group, and their tops are their own list's, which the panel body
+ * places, plus their own within it. Each scroll it makes leaves in `followed` the
  * panel body's `scrollTop` it scrolled to, for the scroll event it fires, so that event holds
  * nothing.
  */
 function useKeptInView(
-  list: { readonly current: HTMLOListElement | null },
+  list: { readonly current: HTMLElement | null },
   followed: { current: number | null },
   rows: readonly TaskRow[],
   kept: KeptInView,
@@ -191,7 +270,7 @@ function useKeptInView(
   const moved = on === "rows" ? rows : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows changing scroll only a list that follows.
   useLayoutEffect(() => {
-    const element = list.current as HTMLOListElement;
+    const element = list.current as HTMLElement;
     const current = latest.current;
     const index =
       target === NEW_TASK_ROW ? current.length : current.findIndex((row) => row.id === target);
@@ -199,9 +278,13 @@ function useKeptInView(
       return;
     }
     const view = element.closest(".panel-body") as HTMLElement;
-    const items = [...element.children] as HTMLElement[];
+    const items = [...element.querySelectorAll<HTMLElement>(".task-rows > li")];
     const lines = items.map(
-      (item) => [element.offsetTop + item.offsetTop, item.offsetHeight] as const,
+      (item) =>
+        [
+          (item.parentElement as HTMLElement).offsetTop + item.offsetTop,
+          item.offsetHeight,
+        ] as const,
     );
     const top = followTop(lines, index, view.scrollTop, view.clientHeight);
     if (top !== null) {
@@ -311,12 +394,12 @@ function isCardBodyWheel(event: WheelEvent): boolean {
  * the panel body nothing backed tells `onHold` of it.
  */
 function useScrollIntent(
-  list: { readonly current: HTMLOListElement | null },
+  list: { readonly current: HTMLElement | null },
   intent: { current: ScrollIntent },
   onHold: () => void,
 ): void {
   useEffect(() => {
-    const view = (list.current as HTMLOListElement).closest(".panel-body") as HTMLElement;
+    const view = (list.current as HTMLElement).closest(".panel-body") as HTMLElement;
     const told = (event: Event, next: ScrollIntent) => {
       if (isLateIntent(intent.current, event.timeStamp)) {
         onHold();
@@ -382,13 +465,13 @@ function useScrollIntent(
  * `followed` says.
  */
 function useHeldByScroll(
-  list: { readonly current: HTMLOListElement | null },
+  list: { readonly current: HTMLElement | null },
   followed: { current: number | null },
   intent: { current: ScrollIntent },
   onHold: () => void,
 ): void {
   useEffect(() => {
-    const view = (list.current as HTMLOListElement).closest(".panel-body") as HTMLElement;
+    const view = (list.current as HTMLElement).closest(".panel-body") as HTMLElement;
     const scrolled = (event: Event) => {
       const scroll = classifyScroll(intent.current, event.timeStamp, followed.current, view);
       followed.current = null;

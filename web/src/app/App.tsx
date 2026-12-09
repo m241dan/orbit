@@ -70,6 +70,7 @@ import {
   isWorkspaceReadOnly,
   isWorkspaceShown,
   listTabs,
+  listTaskGroups,
   listTaskRows,
   listUnbatched,
   listWorkspaceAgents,
@@ -1302,8 +1303,9 @@ function AgentsBox({
 /**
  * The task list of the session viewed in `state`, moved through by `tasks`, named as merges are
  * held and as it's held and narrowed, its head noting the task it follows, following the active
- * task while it isn't held. Its rows are built again only when the parts of `state` they come from change,
- * the conversation's tasks but not its transcript.
+ * task while it isn't held, its rows grouped by origin on Reviews. Its rows are built again
+ * only when the parts of `state` they come from change, the conversation's tasks but not its
+ * transcript.
  */
 function TaskListBox({
   state,
@@ -1326,7 +1328,11 @@ function TaskListBox({
     }),
     [workspaces, place, triggers, listed, taskList, waitingToMerge, panelView],
   );
-  const rows = useMemo(() => listTaskRows(rowsState), [rowsState]);
+  const groups = useMemo(() => listTaskGroups(rowsState), [rowsState]);
+  const rows = useMemo(
+    () => (groups === null ? listTaskRows(rowsState) : groups.flatMap((group) => group.rows)),
+    [rowsState, groups],
+  );
   const follows = useMemo(() => findFollowedTask(rowsState), [rowsState]);
   const latest = useRef(state);
   latest.current = state;
@@ -1353,6 +1359,7 @@ function TaskListBox({
           : wordTaskListSub(taskList.following, follows, taskList.lane)
       }
       rows={rows}
+      groups={groups}
       note={taskList.note}
       highlighted={taskList.highlighted}
       follows={follows}

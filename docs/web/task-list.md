@@ -1,10 +1,11 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by origin, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
+  - web/src/view/reviews.ts
   - web/src/state/taskList.ts
   - web/src/control/task-keys.ts
   - web/src/ui/TaskList.tsx
@@ -34,8 +35,9 @@ tasks' order (`web/src/view/taskTabs.ts`):
   as older peers' don't (`listWorkRows`), then the `+ new task` row. Its head reads `Work`, and
   the verification steps, agents pane and usage limits follow it.
 - **Reviews** shows the tasks orbit queued as reviews (`queued_as` `review`, `listReviewRows`),
-  with no `+ new task` row. Its head reads `Reviews`, with the review line beside it in place of
-  the following note (`review: active · 2 open`, as the agents pane's head says).
+  with no `+ new task` row, grouped by origin (see [Review groups](#review-groups)). Its head
+  reads `Reviews`, with the review line beside it in place of the following note
+  (`review: active · 2 open`, as the agents pane's head says).
 - **Checks** shows no task list.
 
 A fix task indents under the task its `fixes` field names when that task is on the same tab, and
@@ -47,8 +49,9 @@ region keeps its `Task list…` name on both tabs.
 What sets Work and Reviews apart is described once per tab (`describeTab` in
 `web/src/view/taskTabs.ts`): whether it ends with the `+ new task` row, which rows it lists, and
 whether the line under its head is the following note or the review line. The highlight's keys,
-the drawn rows and the card's head all read that description, so the `+ new task` row the
-highlight can land on is always the one drawn. A tab's count shows on its button when the view
+the drawn rows and the card's head all read that description. The card draws the `+ new task`
+row after its rows when they come ungrouped, as Work's do, and none when they come in groups, as
+Reviews' do, so the `+ new task` row the highlight can land on is always the one drawn. A tab's count shows on its button when the view
 shows a task list (`findViewCount` in `web/src/view/panels.ts`), so Checks has none.
 
 Switching tabs widens the list to every lane and puts its highlight on a row of the new tab, as
@@ -57,6 +60,25 @@ the first, else none (`fitTaskListToTab` in `web/src/state/taskList.ts`). The li
 left and keeps following or held, so a highlight on Work's `+ new task` row moves to a Reviews
 task rather than opening the editor from Reviews. Switching to a tab that hides the list, or the
 agents pane, while it's selected leaves it and selects the conversation.
+
+## Review groups
+
+Until the review data arrives to group reviews by the commit they review, the Reviews tab groups
+its rows by their task's `origin` (`listReviewGroups` in `web/src/view/reviews.ts`): `fit-review`,
+`bugs-review`, `merge-pass` and the like, a task naming none grouping as `review`. Each group is a
+card inside the task list's card, as `alt-a-reviews.html` lays out its reviews: its status icon,
+its origin in words (`Fit review`, `Super fix review`), and its state muted beside it
+(`wordReviewGroup`), then its rows, drawn as on Work. The group runs while any of its tasks runs
+or verifies (`2 of 6 running`), else has `failed` if any errored or gave up, else is `done` once
+all completed, and is otherwise `waiting`; its icon shows the same (`findGroupStatus`). A group's
+rows keep the list's order, and the groups go newest first, by where their newest task stands in
+the list. A fix indents under the task it fixes only when that task is in its group.
+
+The groups sit inside the task list card's region, so its name and keys stay as they are: the
+keys move through every row across the groups in the order they're drawn (`listShownTasks` in
+`web/src/state/app.ts` orders Reviews' tasks group by group with `orderReviewTasks`, and
+`listReviewRows` lists the rows the same way), `j` from a group's last row landing on the next
+group's first, and act on the highlighted row as before.
 
 ## The pipeline row
 

@@ -150,3 +150,13 @@ test.each<[string, TaskState[], string[], string[]]>([
 ])("%s", (_name, tasks, waiting, expected) => {
   expect(listStages(tasks, waiting)).toEqual(expected);
 });
+
+test("Reviews lists its rows group by group by origin, the newest group first", () => {
+  const listed = rows(
+    { ...task("1", "review"), origin: "merge-pass" },
+    { ...task("2", "review"), origin: "fit-review" },
+    { ...task("3", "review"), origin: "merge-pass" },
+  );
+
+  expect(listOutline(listReviewRows(listed))).toEqual(["1", "3", "2"]);
+});

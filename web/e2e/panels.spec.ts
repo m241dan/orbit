@@ -4,7 +4,7 @@
  */
 
 import { expect, type Page, test } from "@playwright/test";
-import type { StepState } from "../src/protocol";
+import type { StepState, TaskState } from "../src/protocol";
 import { viewSession } from "./support/journey";
 
 /** The sidebar's panel titled `name`. */
@@ -104,6 +104,42 @@ test("a merge hold names the holding set in the task list's title and the waitin
   await expect(panel(page, "Merge holds")).toHaveCount(0);
   plane.push(state);
   await expect(list).toHaveAccessibleName("Task list");
+});
+
+test("the Reviews tab, picked by click, draws its tasks in a card per origin, newest first", {
+  tag: ["@key:j"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  const review = (id: string, origin: string, status: "running" | "completed"): TaskState => ({
+    id,
+    status,
+    origin,
+    queued_as: "review",
+    task: { prompt: `Review ${id}` },
+  });
+  plane.push({
+    type: "tasks_changed",
+    tasks: [
+      review("1", "merge-pass", "completed"),
+      review("2", "fit-review", "running"),
+      review("3", "merge-pass", "completed"),
+    ],
+  });
+  const list = page.getByRole("region", { name: /^Task list/ });
+
+  await page.getByRole("tablist", { name: "Panel" }).getByRole("tab").nth(1).click();
+  const groups = list.getByRole("group");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.locator(".card-head")).toHaveText([
+    "Merge passdone",
+    "Fit review1 of 1 running",
+  ]);
+  await expect(groups.nth(1).getByRole("img").first()).toHaveAccessibleName("running");
+  await expect(groups.nth(0).getByRole("listitem")).toHaveText([/^1 Review 1/, /^3 Review 3/]);
+
+  await groups.nth(0).getByRole("listitem").last().click();
+  await page.keyboard.press("j");
+  await expect(groups.nth(1).getByRole("listitem")).toHaveAttribute("aria-current", "true");
 });
 
 test("whether review is paused shows under the agents pane, as the TUI's subtitle", {
