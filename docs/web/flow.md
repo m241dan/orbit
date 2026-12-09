@@ -183,7 +183,8 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
 `web/src/state/app.ts` builds it for the drawing area, and `orderFlow` reads that drawing's
 `items` for `j`/`k`.
 
-- **The core** reads `Plan` and the count of tasks the filter keeps, `3 tasks`.
+- **The core** reads `Plan` and the count of Work tasks the filter keeps, `3 tasks` (`count`):
+  the spokes before any fold, so under All the review tasks kept are not counted.
 - **Rings**: Code, Verify, Lenses and Merge pass, at fixed radii outward. Hidden scenarios and
   Prove, in the mockup, wait for the features they draw.
 - **Spokes**: one per Work task the filter keeps (fixes included, review tasks drawing none),
@@ -192,8 +193,10 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
   by the rule Metro places its lines by (`placeTask` in `web/src/view/flow/stages.ts`, which both
   share): a queued task reaches no ring yet, ending at the core; running, Code; verifying, or
   waiting to merge, Verify; landed with lenses running or waiting, Lenses; at or past its merge
-  pass, or landed, Merge pass. A failed task's spoke is marked failed at Code or Verify, and a
-  landed one landed.
+  pass, or landed, Merge pass. A spoke is marked failed at whichever ring its task failed, by
+  the same rule (Metro's [table](#metro)): Code or Verify for a failed, given-up, unverified or
+  cancelled task, Lenses for a landed task with a lens failed and no findings, Merge pass for one
+  whose merge pass failed; a landed one is marked landed.
 - **Agents**: a dot per running agent, labelled with its id, on the spoke of the task it works on
   at the ring that task reached, or, for a lens or merge pass agent, on the spoke of the task it
   reviews at Lenses or Merge pass.
@@ -237,7 +240,7 @@ to the drawing as `strips`), flat on the ground plane in scene units, every colo
 named:
 
 - **The core** at the origin, a small glowing ring lying flat, at most half the Code ring's size,
-  labelled `Plan · 3 tasks` just above it.
+  labelled `Plan · 3 tasks` just above it, the 2D core's count of Work tasks the filter keeps.
 - **Rings**: Code, Verify, Lenses and Merge pass as flat circles at the 2D radii, in their 2D
   colours, each labelled just outside it on the far side, clear of the core.
 - **Spokes**: each a tube from the core to the ring its task reached, at its 2D angle, coloured
