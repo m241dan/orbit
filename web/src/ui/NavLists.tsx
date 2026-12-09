@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
 import { SEARCH_SESSIONS_KEY, SWITCH_WORKSPACE_KEY } from "../control/app-keys";
+import type { Clock } from "../link/clock";
 import {
   ACTIVE_LABEL,
   BATCHES_TITLE,
@@ -16,7 +17,13 @@ import {
   SWITCH_LABEL,
   wordActionsFor,
 } from "../view/nav";
-import { DELETE_LABEL, NEW_SESSION_LABEL, RENAME_LABEL, SESSIONS_TITLE } from "../view/sessions";
+import {
+  DELETE_LABEL,
+  NEW_SESSION_LABEL,
+  RENAME_LABEL,
+  SESSIONS_TITLE,
+  wordAge,
+} from "../view/sessions";
 import { ADD_PATH_LABEL, REMOVE_LABEL, WORKSPACES_TITLE } from "../view/workspaces";
 import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
@@ -44,15 +51,18 @@ interface MenuItem {
 
 /**
  * The nav's lists under the brand, as `lists` says, doing what `actions` says: the workspace
- * switcher, `New session` and searching once a session is viewed, the sessions, the workspaces
- * and the batches; inert while they're covered, as by a picker.
+ * switcher, `New session` and searching once a session is viewed, the sessions, each aged by
+ * `clock` as it's drawn, the workspaces and the batches; inert while they're covered, as by a
+ * picker.
  */
 export function NavListing({
   lists,
   actions,
+  clock,
 }: {
   readonly lists: NavLists;
   readonly actions: NavListActions;
+  readonly clock: Clock;
 }) {
   const [menu, setMenu] = useState<string | null>(null);
   const menus = { open: menu, onMenu: setMenu };
@@ -60,7 +70,7 @@ export function NavListing({
     <div className="nav-lists" inert={lists.covered}>
       <Switcher current={lists.current} onSwitch={actions.onSwitch} />
       {lists.sessions === null ? null : (
-        <SessionsList sessions={lists.sessions} actions={actions} menus={menus} />
+        <SessionsList sessions={lists.sessions} now={clock.now()} actions={actions} menus={menus} />
       )}
       <WorkspacesList workspaces={lists.workspaces} actions={actions} menus={menus} />
       <BatchesList batches={lists.batches} onBatch={actions.onBatch} />
@@ -126,14 +136,16 @@ function Section({
 
 /**
  * `New session` and searching, while `sessions` can be searched, then the sessions, the note
- * under their heading and each row with its menu, doing what `actions` says.
+ * under their heading and each row, aged by `now`, with its menu, doing what `actions` says.
  */
 function SessionsList({
   sessions,
+  now,
   actions,
   menus,
 }: {
   readonly sessions: NavSessions;
+  readonly now: number;
   readonly actions: NavListActions;
   readonly menus: Menus;
 }) {
@@ -148,7 +160,7 @@ function SessionsList({
         )}
         <ul className="nav-rows">
           {sessions.rows.map((row) => (
-            <SessionItem key={row.id} row={row} actions={actions} menus={menus} />
+            <SessionItem key={row.id} row={row} now={now} actions={actions} menus={menus} />
           ))}
         </ul>
       </Section>
@@ -177,13 +189,18 @@ function SessionButtons({ actions }: { readonly actions: NavListActions }) {
   );
 }
 
-/** The session `row`, picked by a click, with its menu of Rename and Delete. */
+/**
+ * The session `row`, picked by a click, with its `active` pill, or else its age by `now`, if it's
+ * known, and its menu of Rename and Delete.
+ */
 function SessionItem({
   row,
+  now,
   actions,
   menus,
 }: {
   readonly row: NavSession;
+  readonly now: number;
   readonly actions: NavListActions;
   readonly menus: Menus;
 }) {
@@ -203,11 +220,17 @@ function SessionItem({
       >
         <Icon name="SESSION" />
         <span className="label">{row.name}</span>
-        {row.active ? <ActivePill /> : null}
+        {row.active ? <ActivePill /> : <Age lastActive={row.lastActive} now={now} />}
       </button>
       <RowMenu name={row.name} menuKey={`session ${row.id}`} items={items} menus={menus} />
     </li>
   );
+}
+
+/** How long ago a session was `lastActive`, by `now`, muted at its row's end; nothing if unknown. */
+function Age({ lastActive, now }: { readonly lastActive: string | null; readonly now: number }) {
+  const age = wordAge(lastActive, now);
+  return age === null ? null : <span className="meta">{age}</span>;
 }
 
 /** The pill marking the workspace's active session. */

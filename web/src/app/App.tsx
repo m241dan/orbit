@@ -144,7 +144,7 @@ import {
 } from "../view/detail";
 import { pagingNote } from "../view/history";
 import { describeNavLists } from "../view/nav";
-import { listPanelCards, type PanelCard } from "../view/panels";
+import { listPanelCards, type PanelCard, wordRunTitle } from "../view/panels";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
   confirmDeleteReport,
@@ -168,6 +168,7 @@ import {
   titleReason,
   titleTaskList,
   wordHoldPill,
+  wordTaskListSub,
 } from "../view/tasks";
 import {
   pickTheme,
@@ -458,6 +459,7 @@ function Shell({
           theme={nav.theme.choice}
           reportsEnabled={canOpenReports(state)}
           actions={actions}
+          clock={clock}
         />
       }
       panel={panel}
@@ -1170,9 +1172,10 @@ function Window({
 /**
  * The sidebar, in the right panel's column: its header, switching between the Tasks and Run views as told to
  * `dispatch`, saying what the session viewed in `state` has spent and running its tasks through
- * `controllers`, then its cards in the view's order: the task list, the verification steps, a
- * running one timed by `clock`, selected by a click told to `dispatch`, the usage limits once
- * reported, whose head opens the breakdown by role where `u` does, and the agents.
+ * `controllers`, then, in its body, which scrolls, its cards in the view's order: the task list,
+ * the verification steps, headed with the run's title, a running one timed by `clock`, selected
+ * by a click told to `dispatch`, the agents, and the usage limits once reported, whose head opens
+ * the breakdown by role where `u` does.
  */
 function Sidebar({
   state,
@@ -1195,6 +1198,7 @@ function Sidebar({
     steps: (
       <VerificationPanel
         verification={state.conversation.verification}
+        run={wordRunTitle(state.conversation.verification, state.conversation.tasks)}
         clock={clock}
         selected={state.selected === "steps"}
         onSelect={selectSteps}
@@ -1218,9 +1222,11 @@ function Sidebar({
         runOffered={run.offers(state).has("run")}
         onRun={() => run.act(state, "run")}
       />
-      {listPanelCards(state.panelView).map((card) => (
-        <Fragment key={card}>{cards[card]}</Fragment>
-      ))}
+      <div className="panel-body">
+        {listPanelCards(state.panelView).map((card) => (
+          <Fragment key={card}>{cards[card]}</Fragment>
+        ))}
+      </div>
     </aside>
   );
 }
@@ -1255,8 +1261,9 @@ function AgentsBox({
 }
 
 /**
- * The task list of the session viewed in `state`, moved through by `tasks`, titled as it's held
- * and narrowed, following the active task while it isn't held. Its rows are built again only when the parts of `state` they come from change,
+ * The task list of the session viewed in `state`, moved through by `tasks`, named as merges are
+ * held and as it's held and narrowed, its head noting the task it follows, following the active
+ * task while it isn't held. Its rows are built again only when the parts of `state` they come from change,
  * the conversation's tasks but not its transcript.
  */
 function TaskListBox({
@@ -1298,6 +1305,7 @@ function TaskListBox({
   return (
     <TaskList
       title={titleTaskList(taskList.following, taskList.lane, state.mergeHolds)}
+      sub={wordTaskListSub(taskList.following, follows, taskList.lane)}
       rows={rows}
       note={taskList.note}
       highlighted={taskList.highlighted}

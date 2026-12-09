@@ -59,7 +59,7 @@ test("a task added with the keyboard alone appears once sent, edits by a click, 
   await expect(editor).toBeHidden();
   plane.push({ type: "tasks_changed", tasks: [...TASKS, { id: "13", task: added.payload.task }] });
   const row = list.getByRole("listitem").filter({ hasText: "Audit the parser" });
-  await expect(row).toContainText("13. Audit the parser");
+  await expect(row).toContainText("13 Audit the parser");
 
   await row.getByText("Audit the parser").click();
   const editing = page.getByRole("dialog", { name: "Edit task" });

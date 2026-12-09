@@ -378,9 +378,12 @@
   padding: 0;
 }
 
-/* The right panel's cards, one under another: the task list takes the room the others leave. */
-aside.panel {
-  padding: var(--space-3);
+/* The right panel's cards, one under another in its body, which scrolls while the cards, the task
+   list growing with its rows, are taller than it; the rows are laid out from its top. */
+aside.panel > .panel-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
 }
 
 .card {
@@ -391,6 +394,10 @@ aside.panel {
 }
 
 .card-head {
+  flex: none;
+}
+
+aside.panel > .panel-body > .card {
   flex: none;
 }
 
@@ -413,14 +420,6 @@ aside.panel {
 .card.active {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
-}
-
-.card.task-list {
-  flex: 1;
-}
-
-aside.panel > .card + .card {
-  margin-top: var(--space-3);
 }
 
 .card.verification {
@@ -517,16 +516,13 @@ aside.panel > .card + .card {
   color: var(--fg-muted);
 }
 
+/* The steps and the agents start right under their card's head, as the mockup's do. */
 .steps,
 .agent-rows {
   list-style: none;
+  margin: 0;
   padding-left: 0;
   padding-right: 0;
-}
-
-.panel-heading {
-  margin: 0 var(--space-2) 0.25rem;
-  font-weight: bold;
 }
 
 .panel-note {

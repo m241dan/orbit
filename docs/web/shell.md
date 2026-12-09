@@ -55,8 +55,9 @@ does (see [the pickers](pickers.md#in-the-nav)):
   opens the session picker on its name box, as `enter` on its `New session` row does, and search
   opens the session picker.
 - **Sessions**, only once a workspace is open: that workspace's sessions in the session picker's
-  order, each with its name, an `active` pill on the workspace's active session and
-  `aria-current="page"` on the session viewed. A click picks it; one the picker can't open is
+  order, each with its name, an `active` pill on the workspace's active session, how long ago each
+  other was last active (see [the pickers](pickers.md#in-the-nav)), and `aria-current="page"` on
+  the session viewed. A click picks it; one the picker can't open is
   disabled. Each row's `⋯` menu holds Rename and Delete, enabled as the picker enables them. A pick
   refused says why under the heading.
 - **Workspaces**, the workspaces the workspace picker lists (those no batch holds), each with an

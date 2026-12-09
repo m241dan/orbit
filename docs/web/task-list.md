@@ -19,18 +19,26 @@ covers:
 The web app shows the task list of the session it views in a sidebar on the right of the
 conversation and the prompt, as the TUI lays them out (see
 [The task list follows the running task](../tui/task-list.md)). Under it are the sidebar's
-[panels](panels.md), the verification steps first, and its [agents pane](agents-pane.md). While
+[panels](panels.md), the verification steps first, then its [agents pane](agents-pane.md) and the
+usage limits. While
 the [detail pane](detail-pane.md) is open, its inspector covers the sidebar, the task list with
 it, until it closes (see [The web app's shell](shell.md#the-centre-and-the-sidebar)).
 
 ## Rows
 
-The list is a card, as `orbit.css` draws the right panel's cards (`.card`), headed by its title.
+The list is a card, as `orbit.css` draws the right panel's cards (`.card`), headed `Tasks` with a
+muted note beside it (`.sub`) saying what the list's title adds: the task it follows,
+`following #8`, or `held`, then the lane it's narrowed to, `held · review` (`wordTaskListSub` in
+`web/src/view/tasks.ts`); nothing while it follows no task and isn't narrowed. The card's region
+keeps the list's title as its accessible name (`Task list · merges held: stress failed`, from
+`titleTaskList`), the name the TUI's border shows; the merge hold that title names shows in the
+top bar's amber pill, and not in the visible head. The card grows with its rows, with no scrollbar
+of its own: the right panel's body (`.panel-body`), holding all its cards, scrolls instead.
 Each row says what the TUI's does (see [What a task's row shows](../tasks/task-rows.md)), its
 rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
 
-- The task's status icon, then its id, dim and monospaced, and its title, the prompt's first line
-  (`40. Review it`). The icon is one of `orbit.css`'s `.status` shapes, from one rule,
+- The task's status icon, then its bare id, dim and monospaced (`.tid`), and its title, the
+  prompt's first line (`40 Review it`). The icon is one of `orbit.css`'s `.status` shapes, from one rule,
   `findStatusLook` in `web/src/view/status.ts`, which a verification step's status takes too:
   completed is `done` (a tick), error is `failed` (a `!`), and gave up `failed` too, named
   `gave up`; pending is `pending` (a dashed ring); running is `running`, and verifying `running`
@@ -74,7 +82,7 @@ credits` for credits alone with no tokens, or `session: 1.5k tok · $0.30 · 0.6
 A session that has spent nothing shows nothing there. It's the same whatever lane the list is
 narrowed to.
 
-While sets or blocking findings hold merges, the list's title names them first, as the TUI's does
+While sets or blocking findings hold merges, the list's title, its region's name, names them first, as the TUI's does
 (see [Merge holds](../verification/merge-holds.md)): `Task list · merges held: stress failed`,
 several sets joined with commas, then `blocking finding` or `blocking findings`, before `held`
 and the lane (`titleTaskList` and `wordMergesHeld` in `web/src/view/tasks.ts`).
@@ -89,11 +97,11 @@ these change: a transcript event that leaves the tasks alone builds no rows.
 ## Following and holding
 
 The list follows the active task, the topmost running or verifying one of those it shows
-(`findFollowedTask` in `web/src/state/app.ts`, which names none while the list is held): it scrolls as little as
-brings that task's row into view, with the row above it where there's room, and only when it's out
+(`findFollowedTask` in `web/src/state/app.ts`, which names none while the list is held): it scrolls the
+right panel's body as little as brings that task's row into view, with the row above it where there's room, and only when it's out
 of view. With the list selected, `enter` activates and holds it, the highlight on the active task,
 or where it was, or on the first row; `j`/`k` (or the arrows) move the highlight, and `esc` leaves
-the list still held, its title reading `Task list · held`. A held list doesn't scroll by itself,
+the list still held, its title reading `Task list · held` and its head's note `held`. A held list doesn't scroll by itself,
 however the tasks change: while it's active, it scrolls only to bring the highlight into view as
 the highlight moves, so a list scrolled away from its highlight stays where it is. `esc` again, with nothing active, lets go: the list follows again,
 scrolling to the active task at once. Scrolling the list with the mouse wheel holds it too, and

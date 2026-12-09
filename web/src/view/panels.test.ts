@@ -11,6 +11,7 @@ import {
   PANEL_VIEWS,
   type StepStatus,
   type Verification,
+  wordRunTitle,
 } from "./panels";
 
 /** Steps named `Unit tests`, `Lint`, … in order, each of the `statuses` given. */
@@ -96,11 +97,21 @@ test("a failed set's output shows its last lines", () => {
   expect(outputTail("")).toEqual([]);
 });
 
-test("the Tasks view lists the task list first, the Run view the verification steps", () => {
-  expect(listPanelCards("tasks")).toEqual(["tasks", "steps", "usage", "agents"]);
+test("the Tasks view lists the task list, steps, agents and usage; Run the steps first", () => {
+  expect(listPanelCards("tasks")).toEqual(["tasks", "steps", "agents", "usage"]);
   expect(listPanelCards("run")).toEqual(["steps", "tasks", "usage", "agents"]);
 });
 
 test("the panel header switches between Tasks and Run, in that order", () => {
   expect(PANEL_VIEWS.map(({ label }) => label)).toEqual(["Tasks", "Run"]);
+});
+
+test("the run's title is the one reported, else the task being verified, else nothing", () => {
+  const verifying = [
+    { id: "7", status: "completed" as const, task: { prompt: "go" } },
+    { id: "8", status: "verifying" as const, task: { prompt: "go" } },
+  ];
+  expect(wordRunTitle({ ...NO_VERIFICATION, title: "mutation" }, verifying)).toBe("mutation");
+  expect(wordRunTitle(NO_VERIFICATION, verifying)).toBe("task 8");
+  expect(wordRunTitle(NO_VERIFICATION, verifying.slice(0, 1))).toBe("");
 });

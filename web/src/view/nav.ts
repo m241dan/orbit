@@ -57,10 +57,14 @@ export interface BatchPart {
   readonly share: number;
 }
 
-/** A session the nav lists: its name, whether it's active and viewed, and what it can do. */
+/**
+ * A session the nav lists: its name, when it was last active, if that's known, whether it's active
+ * and viewed, and what it can do.
+ */
 export interface NavSession {
   readonly id: string;
   readonly name: string;
+  readonly lastActive: string | null;
   readonly active: boolean;
   readonly viewed: boolean;
   readonly openable: boolean;
@@ -215,6 +219,7 @@ function describeSession(row: PickerRow, viewed: string | null): NavSession[] {
     {
       id: summary.id,
       name: summary.name,
+      lastActive: summary.last_active ?? null,
       active: summary.active === true,
       viewed: summary.id === viewed,
       openable: canOpen(summary),

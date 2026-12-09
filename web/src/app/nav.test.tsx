@@ -6,8 +6,16 @@ import { App } from "./App";
 import { startLink } from "./connect";
 
 const WELCOME = event(1, { type: "welcome", command_id: "h1", server_version: "1.2" });
-const AUTH = { id: "s1", name: "auth rework", active: true, state: "idle" };
-const OLD = { id: "s2", name: "old" };
+/** When `auth rework` and `old` were last active: 12 minutes before the fake clock's time. */
+const LAST_ACTIVE = new Date(1_000_000 - 12 * 60_000).toISOString();
+const AUTH = {
+  id: "s1",
+  name: "auth rework",
+  active: true,
+  state: "idle",
+  last_active: LAST_ACTIVE,
+};
+const OLD = { id: "s2", name: "old", last_active: LAST_ACTIVE };
 const LOCKED = { id: "s3", name: "theirs", locked: true };
 const DONE = { stage: 1, state: "done", phase: 0, reason: "", workspace_id: null };
 const QUEUED = { stage: 0, state: "queued", phase: 0, reason: "", workspace_id: null };
@@ -21,8 +29,8 @@ const SWEEP = {
   ],
 };
 
-/** The catalog at `seq`: w1, `mine`, holding `auth rework`, `old` and `theirs`, and w2, `web-app`. */
-const CATALOG = event(2, {
+/** The catalog: w1, `mine`, holding `auth rework`, `old` and `theirs`, and w2, `web-app`. */
+const CATALOG_PAYLOAD = {
   type: "catalog",
   agents: [],
   lanes: [],
@@ -32,7 +40,8 @@ const CATALOG = event(2, {
     { id: "w1", label: "mine", path: "/src/mine", sessions: [AUTH, OLD, LOCKED] },
     { id: "w2", label: "web-app", path: "/src/web", sessions: [] },
   ],
-});
+};
+const CATALOG = event(2, CATALOG_PAYLOAD);
 
 /** Makes the command ids `c1`, `c2` and on. */
 function counter(): () => string {
@@ -52,7 +61,7 @@ function serve() {
   act(() => fakes.sockets.last.open());
   act(() => fakes.sockets.last.receive(WELCOME));
   act(() => fakes.sockets.last.receive(CATALOG));
-  return { sockets: fakes.sockets, unmount: rendered.unmount };
+  return { sockets: fakes.sockets, clock: fakes.clock, unmount: rendered.unmount };
 }
 
 type Served = ReturnType<typeof serve>;
@@ -139,6 +148,23 @@ test("the nav lists the workspace's sessions, the active one marked and the view
   expect(within(findNav()).getByTitle("Switch workspace (alt+w)").textContent).toContain(
     "mine/src/mine",
   );
+});
+
+test("a session's row shows how long ago it was active, the active session its pill instead", () => {
+  viewing();
+
+  expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("12m");
+  expect(findRow("Sessions", "auth rework").querySelector(".meta")).toBeNull();
+  expect(findRow("Sessions", "theirs").querySelector(".meta")).toBeNull();
+});
+
+test("the sessions' ages move on when the session list changes, not as the clock runs", () => {
+  const served = viewing();
+
+  act(() => served.clock.advance(3 * 60 * 60_000));
+  expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("12m");
+  act(() => served.sockets.last.receive(event(4, CATALOG_PAYLOAD)));
+  expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("3h");
 });
 
 test("clicking a session in the nav sends what picking it in the session picker sends", () => {

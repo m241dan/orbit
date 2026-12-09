@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { OPEN_SPENDING_KEY } from "../control/spending-keys";
 import type { Clock } from "../link/clock";
 import type { UsageChanged } from "../protocol";
@@ -8,6 +8,7 @@ import {
   NO_STEPS_NOTE,
   outputTail,
   type StepLine,
+  VERIFICATION_HEAD,
   VERIFICATION_TITLE,
   type Verification,
 } from "../view/panels";
@@ -22,19 +23,22 @@ const TICK_MS = 1000;
 const USAGE_TICK_MS = 60_000;
 
 /**
- * The verification card: the steps of `verification` with their status icons, under its title if
- * it has one, a running step with how long it has run by `clock`, read each second while it runs,
+ * The verification card, headed `Verification` with `run`, the title of the run it shows, muted
+ * beside it, if any, and named `Verification steps`: the steps of `verification` with their status
+ * icons, a running step with how long it has run by `clock`, read each second while it runs,
  * then the last lines of a failed set's output in a code block; while there's none of that, the
  * note that no steps are configured. A long output scrolls within the panel. It's a window, outlined
  * while it's `selected`, and a click on it selects it, as `onSelect` hears.
  */
 export function VerificationPanel({
   verification,
+  run,
   clock,
   selected,
   onSelect,
 }: {
   readonly verification: Verification;
+  readonly run: string;
   readonly clock: Clock;
   readonly selected: boolean;
   readonly onSelect: () => void;
@@ -46,12 +50,13 @@ export function VerificationPanel({
   const empty = title === "" && lines.length === 0 && output.length === 0;
   return (
     <Panel
-      title={VERIFICATION_TITLE}
+      title={VERIFICATION_HEAD}
+      label={VERIFICATION_TITLE}
       className={`verification${selected ? " selected" : ""}`}
+      head={run === "" ? null : <span className="sub">{run}</span>}
       onClick={onSelect}
     >
       {empty ? <p className="panel-note">{NO_STEPS_NOTE}</p> : null}
-      {title === "" ? null : <p className="panel-heading">{title}</p>}
       <StepLines lines={lines} />
       {output.length === 0 ? null : (
         <pre className="output">
@@ -174,28 +179,30 @@ function StepLines({ lines }: { readonly lines: readonly StepLine[] }) {
 }
 
 /**
- * A card of the right panel headed `title`, with `head` beside the title, if any, of the class
- * `className` too, holding `children`, a click on it told to `onClick`, if any.
+ * A card of the right panel headed `title`, its region named `label`, or `title` without one, with
+ * `head` beside the title, if any, of the class `className` too, holding `children`, a click on
+ * it told to `onClick`, if any.
  */
 function Panel({
   title,
+  label = title,
   className,
   children,
   head,
   onClick,
 }: {
   readonly title: string;
+  readonly label?: string;
   readonly className: string;
   readonly children: ReactNode;
   readonly head?: ReactNode;
   readonly onClick?: () => void;
 }) {
-  const id = useId();
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the window's keys are bound on the page.
-    <section className={`card ${className}`} aria-labelledby={id} onClick={onClick}>
+    <section className={`card ${className}`} aria-label={label} onClick={onClick}>
       <div className="card-head">
-        <h2 id={id}>{title}</h2>
+        <h2>{title}</h2>
         {head}
       </div>
       <div className="card-body">{children}</div>

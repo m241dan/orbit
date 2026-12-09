@@ -122,10 +122,32 @@ test("a set's run shows its title and, failed, the last lines of its output", ()
   );
 });
 
+/** The visible head of the panel titled `name`: its title, then its sub, if any. */
+function findHead(name: string): string[] {
+  const head = panel(name).querySelector(".card-head") as HTMLElement;
+  return [...head.children].map((child) => child.textContent ?? "");
+}
+
+test("the verification card is headed Verification, with the task being verified beside it", () => {
+  viewing({
+    tasks: [{ id: "8", status: "verifying", task: { prompt: "Wire the limiter" } }],
+    steps: [{ name: "Lint", status: "running" }],
+  });
+
+  expect(findHead("Verification steps")).toEqual(["Verification", "task 8"]);
+  expect(screen.queryByText("Verification steps")).toBeNull();
+});
+
+test("the verification card's head has nothing beside it with no run to name", () => {
+  viewing({ tasks: [{ id: "8", status: "running", task: { prompt: "Wire it" } }] });
+
+  expect(findHead("Verification steps")).toEqual(["Verification"]);
+});
+
 test("the snapshot's steps show under their title", () => {
   viewing({ steps: [{ name: "Lint", status: "pending" }], steps_title: "Startup check" });
 
-  expect(within(panel("Verification steps")).getByText("Startup check")).toBeTruthy();
+  expect(findHead("Verification steps")).toEqual(["Verification", "Startup check"]);
   expect(lines("Verification steps")).toEqual(["pending Lint"]);
 });
 
@@ -161,8 +183,12 @@ test("merge holds have no panel of their own; the task list's title names them",
 
   expect(screen.queryByRole("region", { name: "Merge holds" })).toBeNull();
   expect(
-    screen.getByRole("heading", { name: "Task list · merges held: stress failed" }),
+    screen.getByRole("region", { name: "Task list · merges held: stress failed" }),
   ).toBeTruthy();
+  expect(findHead("Task list · merges held: stress failed")[0]).toBe("Tasks");
+  expect(
+    panel("Task list · merges held: stress failed").querySelector(".card-head")?.textContent,
+  ).not.toContain("merges");
 });
 
 /** The names of the sidebar's regions, in order. */
@@ -182,13 +208,17 @@ function pickView(label: string): void {
   fireEvent.click(within(head).getByRole("button", { name: label }));
 }
 
-test("the Tasks view lists the task list first, the Run view the verification steps", () => {
-  viewing();
-  expect(listRegions().slice(0, 2)).toEqual(["Task list", "Verification steps"]);
+/** Usage limits as the control plane reports them. */
+const LIMITS = { type: "usage_changed", limits: [{ label: "Session", percent: 42 }] };
+
+test("the Tasks view lists the task list, verification, agents and usage; Run the steps first", () => {
+  const { socket } = viewing();
+  receive(socket, LIMITS, null);
+  expect(listRegions()).toEqual(["Task list", "Verification steps", "Agents", "Usage"]);
 
   pickView("Run");
 
-  expect(listRegions().slice(0, 2)).toEqual(["Verification steps", "Task list"]);
+  expect(listRegions()).toEqual(["Verification steps", "Task list", "Usage", "Agents"]);
   expect(
     within(document.querySelector(".panel-head") as HTMLElement)
       .getByRole("button", { name: "Run" })

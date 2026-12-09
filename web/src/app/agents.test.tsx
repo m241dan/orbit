@@ -210,7 +210,7 @@ test("l from the prompt selects the verification steps, whose h goes back to it"
 test("clicking the verification steps selects them, and ctrl+b skips and leaves them", () => {
   viewing();
 
-  fireEvent.click(within(findSteps()).getByRole("heading", { name: "Verification steps" }));
+  fireEvent.click(within(findSteps()).getByRole("heading", { name: "Verification" }));
   expect(findSteps().className).toBe("card verification selected");
   hideOrShowSidebar();
   expect(screen.queryByRole("region", { name: "Verification steps" })).toBeNull();
@@ -280,7 +280,7 @@ test("clicking the task list leaves the active pane, so j, j reselects it inacti
   viewing();
 
   press("l", "j", "j", "enter");
-  fireEvent.click(screen.getByRole("heading", { name: /^Task list/ }));
+  fireEvent.click(screen.getByRole("heading", { name: "Tasks" }));
   press("j", "j");
   expect(pane().className).toBe("card agents selected");
 });

@@ -100,7 +100,7 @@ test("ctrl+f, y releases the merge hold, and the browser opens no find bar", {
     merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
   });
   await expect(
-    page.getByRole("heading", { name: "Task list · merges held: stress failed" }),
+    page.getByRole("region", { name: "Task list · merges held: stress failed" }),
   ).toBeVisible();
 
   await page.keyboard.press("Control+f");

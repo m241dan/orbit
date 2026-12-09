@@ -17,6 +17,8 @@ export type TaskStatus = NonNullable<TaskState["status"]>;
 export type Following = "following" | "held";
 
 export const TASK_LIST_TITLE = "Task list";
+/** The task list card's visible head, its region named by `titleTaskList`. */
+export const TASKS_HEAD = "Tasks";
 /** The task list's trailing row, to add a task. */
 export const NEW_TASK_LABEL = "+ new task";
 export const HELD_NOTE = "held";
@@ -82,8 +84,7 @@ export const NO_NOTES: RowNotes = {
 };
 
 /**
- * A task's row: its `id`, whether it's a `fix` task, indented under the task it fixes, its
- * `head` (`7.`, or a fix task's bare id), whether it's a draft that can be accepted
+ * A task's row: its `id`, whether it's a `fix` task, indented under the task it fixes, whether it's a draft that can be accepted
  * (`acceptable`), the `status` its icon shows, its `title`, the `tag` naming its role and lane,
  * the `details` line under it, and the `reason` line under that (`↳ Unit tests failed`), if it
  * has a reason.
@@ -92,7 +93,6 @@ export interface TaskRow {
   readonly id: string;
   readonly acceptable: boolean;
   readonly fix: boolean;
-  readonly head: string;
   readonly status: TaskStatus;
   readonly title: string;
   readonly tag: string;
@@ -150,7 +150,6 @@ export function buildTaskRow(state: TaskState, notes: RowNotes = NO_NOTES): Task
     id: state.id,
     acceptable: isAcceptable(state),
     fix,
-    head: fix ? state.id : `${state.id}.`,
     status: findStatus(state),
     title: extractTitle(state.task.prompt),
     tag: tagRole(findRole(state), notes.lane),
@@ -354,6 +353,25 @@ export function titleTaskList(
     ...(lane === null ? [] : [lane]),
   ];
   return [TASK_LIST_TITLE, ...notes].join(" · ");
+}
+
+/**
+ * The muted note beside the task list card's head: the task it `follows` while `following`
+ * (`following #8`), or that it's held, then the `lane` it's narrowed to, if any:
+ * `held · review`. Empty while it follows no task and isn't narrowed. The merge hold the title
+ * names shows in the top bar's pill instead.
+ */
+export function wordTaskListSub(
+  following: Following,
+  follows: string | null,
+  lane: string | null,
+): string {
+  const notes = [
+    ...(following === "held" ? [HELD_NOTE] : []),
+    ...(following === "following" && follows !== null ? [`following #${follows}`] : []),
+    ...(lane === null ? [] : [lane]),
+  ];
+  return notes.join(" · ");
 }
 
 /**

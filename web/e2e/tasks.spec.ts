@@ -31,7 +31,7 @@ test("l selects the task list, enter and j reach a failed task, f says why, ctrl
   const list = page.getByRole("region", { name: /^Task list/ });
   const rows = list.getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText("7. Add a flag");
+  await expect(rows.nth(0)).toContainText("7 Add a flag");
   await expect(rows.nth(2)).toContainText("↳ Unit tests failed");
 
   await page.keyboard.press("l");
@@ -46,7 +46,8 @@ test("l selects the task list, enter and j reach a failed task, f says why, ctrl
   await page.keyboard.press("Escape");
   await expect(why).toBeHidden();
   await page.keyboard.press("Escape");
-  await expect(list.getByRole("heading")).toHaveText("Task list · held");
+  await expect(list).toHaveAccessibleName("Task list · held");
+  await expect(list.locator(".card-head .sub")).toHaveText("held");
 
   await page.evaluate(() => {
     window.sidebarKeys = [];
@@ -88,4 +89,27 @@ test("L narrows the active task list to each lane in turn, then shows every task
   await expect(rows.nth(1)).toContainText("Fix the parser");
   await page.keyboard.press("Shift+L");
   await expect(rows).toHaveCount(3);
+});
+
+test("twelve tasks show in full in the task list card, the panel body scrolling instead", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: Array.from({ length: 12 }, (_, index) => ({
+      id: `${index + 1}`,
+      status: "pending",
+      task: { prompt: `Task number ${index + 1}` },
+    })),
+  });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  await expect(list.getByRole("listitem")).toHaveCount(12);
+  await expect(list.locator(".tid").first()).toHaveText("1");
+
+  const rows = list.locator(".task-rows");
+  expect(await rows.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+  const body = page.locator("aside.panel > .panel-body");
+  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
 });

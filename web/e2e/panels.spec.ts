@@ -91,18 +91,19 @@ test("a merge hold names the holding set in the task list's title and the waitin
     viewers: 1,
   } as const;
   plane.push({ type: "tasks_changed", tasks: [{ id: "7", task: { prompt: "Add login" } }] });
-  await expect(list.getByRole("heading")).toHaveText("Task list");
+  await expect(list).toHaveAccessibleName("Task list");
 
   plane.push({
     ...state,
     merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
     waiting_to_merge: ["7"],
   });
-  await expect(list.getByRole("heading")).toHaveText("Task list · merges held: stress failed");
+  await expect(list).toHaveAccessibleName("Task list · merges held: stress failed");
+  await expect(list.getByRole("heading")).toHaveText("Tasks");
   await expect(list.getByRole("listitem").first()).toContainText("waiting to merge");
   await expect(panel(page, "Merge holds")).toHaveCount(0);
   plane.push(state);
-  await expect(list.getByRole("heading")).toHaveText("Task list");
+  await expect(list).toHaveAccessibleName("Task list");
 });
 
 test("whether review is paused shows under the agents pane, as the TUI's subtitle", {
@@ -115,4 +116,24 @@ test("whether review is paused shows under the agents pane, as the TUI's subtitl
   await expect(agents.locator(".pane-subtitle")).toHaveText("review: active · 2 open");
   plane.push({ type: "review_status", paused: true, open_batches: 0 });
   await expect(agents.locator(".pane-subtitle")).toHaveText("review: paused");
+});
+
+test("the verification card is headed Verification, the task being verified beside it on one line", async ({
+  page,
+}) => {
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: [{ id: "8", status: "verifying", task: { prompt: "Wire the limiter into login" } }],
+  });
+  plane.push({ type: "verification_changed", steps: steps("running", "pending") });
+  const head = panel(page, "Verification steps").locator(".card-head");
+
+  await expect(head.getByRole("heading")).toHaveText("Verification");
+  await expect(head.locator(".sub")).toHaveText("task 8");
+  const title = await head.getByRole("heading").boundingBox();
+  const sub = await head.locator(".sub").boundingBox();
+  expect(
+    title && sub && Math.abs(title.y + title.height / 2 - (sub.y + sub.height / 2)),
+  ).toBeLessThan(2);
 });

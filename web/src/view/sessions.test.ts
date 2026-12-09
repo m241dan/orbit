@@ -39,6 +39,7 @@ import {
   stateWords,
   taskCounts,
   viewingMark,
+  wordAge,
   wordRunPill,
 } from "./sessions";
 
@@ -551,4 +552,30 @@ test.each<[number, string]>([
   [2, "Run in progress · 2 agents"],
 ])("the running pill with %i agents reads %s", (agents, words) => {
   expect(wordRunPill(agents)).toBe(words);
+});
+
+/** Noon UTC on December 9th, 2026, as `Date.now()` gives it. */
+const NOON = Date.parse("2026-12-09T12:00:00Z");
+
+test.each([
+  ["2026-12-09T11:59:30Z", "now"],
+  ["2026-12-09T11:48:00Z", "12m"],
+  ["2026-12-09T09:00:00Z", "3h"],
+  ["2026-12-07T12:00:00Z", "2d"],
+  ["2026-12-01T12:00:00Z", "Dec 1"],
+  ["2026-11-28T12:00:00Z", "Nov 28"],
+  ["2025-11-28T12:00:00Z", "Nov 28, 2025"],
+  ["2026-12-09T12:05:00Z", "now"],
+])("a session last active at %s is %s old", (lastActive, age) => {
+  expect(wordAge(lastActive, NOON, UTC)).toBe(age);
+});
+
+test("a session with no time it was last active, or one that can't be read, has no age", () => {
+  expect(wordAge(null, NOON, UTC)).toBeNull();
+  expect(wordAge(undefined, NOON, UTC)).toBeNull();
+  expect(wordAge("bogus", NOON, UTC)).toBeNull();
+});
+
+test("a session's date is read in the local time zone by default", () => {
+  expect(wordAge("2025-06-15T12:00:00Z", NOON)).toMatch(/^Jun 1[456], 2025$/);
 });

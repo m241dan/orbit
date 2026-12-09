@@ -19,10 +19,12 @@ covers:
 # The web app's panels
 
 Under the [task list](task-list.md), the sidebar shows the panels of the session viewed, each a
-card as `orbit.css` draws the right panel's (`.card`, headed by its title), in the TUI's order: the verification steps, the usage limits, then the [agents pane](agents-pane.md),
-with the review status in its head. That's the Tasks view; the panel header's switch also offers
-Run, which puts the verification steps first, above the task list, for long check runs
-(`listPanelCards` in `web/src/view/panels.ts`). The switch is the app's `panelView`, Tasks until
+card as `orbit.css` draws the right panel's (`.card`, headed by its title), in the order of the
+redesign's mockup: the verification steps, the [agents pane](agents-pane.md), with the review
+status in its head, then the usage limits. That's the Tasks view; the panel header's switch also
+offers Run, which puts the verification steps first, above the task list, then the usage limits
+and the agents pane, for long check runs (`listPanelCards` in `web/src/view/panels.ts`). The cards
+sit in the right panel's body (`.panel-body`), which scrolls when they're taller than it. The switch is the app's `panelView`, Tasks until
 the user picks Run, and kept across each `Snapshot` (see
 [The web app's shell](shell.md#the-top-bar-and-the-panel-header)). The merge holds show in the task list's title, as the TUI's
 do (see [Merge holds](#merge-holds)). Each follows the session's events and starts afresh from
@@ -35,7 +37,10 @@ other panels aren't windows: `h`/`j`/`k`/`l` don't move to them and a click does
 
 ## Verification steps
 
-The panel titled `Verification steps` shows the steps as the last `VerificationChanged` reported
+The panel named `Verification steps`, its accessible name, is headed `Verification`, with the
+title of the run it shows muted beside it on the same line (`.sub`): the title the steps came
+with, else `task 8` while task 8 is verifying (`wordRunTitle` in `web/src/view/panels.ts`), else
+nothing. It shows the steps as the last `VerificationChanged` reported
 them, or the `Snapshot`'s `steps`, `steps_title` and `steps_output` (see
 [Verification events](../protocol/verification-events.md) and
 [Verification steps](../verification/steps.md)). Each step is a row (`.step`) with its status icon
@@ -46,7 +51,7 @@ step's icon turns, by CSS alone, and its row ends with how long it has run (`.du
 time reads (`12s`, `2m05s`), timed from when the app was told it started and moving on each second
 while it runs.
 
-When the steps check something other than the current task, the `title` names it above them: the
+When the steps check something other than the current task, the `title` names it beside the head: the
 [startup check](../verification/startup-check.md)'s run, or a [check set](../verification/check-sets.md)'s,
 such as `mutation`. A set's failed run carries its failing step's output, of which the panel shows
 the last 10 lines under the steps in a code block, as the TUI does; the set's next report without output drops it.

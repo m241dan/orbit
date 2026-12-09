@@ -1,7 +1,7 @@
-import { memo, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
-import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
+import { followTop, NEW_TASK_LABEL, TASKS_HEAD, type TaskRow } from "../view/tasks";
 import { Icon } from "./Icon";
 import { wordKeyedTitle } from "./Kbd";
 import { StatusIcon } from "./StatusIcon";
@@ -33,14 +33,17 @@ export interface TaskListActions {
 }
 
 /**
- * The task list, a card headed `title`, showing `rows`, then the `+ new task` row, and `note`
- * under them, if any; the row `highlighted` marked while it's `active`, outlined while it's
- * `selected`, more so while it's `active`. It keeps in view the highlighted row while it's active, as the
- * highlight moves, else the row of the task it `follows`, if any, as the rows change, scrolling as
- * little as it takes. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
+ * The task list, a card headed `Tasks` with `sub` muted beside it, if any, its region named
+ * `title`, showing `rows`, then the `+ new task` row, and `note` under them, if any; the row
+ * `highlighted` marked while it's `active`, outlined while it's `selected`, more so while it's
+ * `active`. The card grows with its rows, and the panel body it's in scrolls: it keeps in view the
+ * highlighted row while it's active, as the highlight moves, else the row of the task it
+ * `follows`, if any, as the rows change, scrolling the panel body as little as it takes. Each
+ * task's row has a menu, one open at a time. What the user does goes to `actions`.
  */
 export const TaskList = memo(function TaskList({
   title,
+  sub,
   rows,
   note,
   highlighted,
@@ -50,6 +53,7 @@ export const TaskList = memo(function TaskList({
   actions,
 }: {
   readonly title: string;
+  readonly sub: string;
   readonly rows: readonly TaskRow[];
   readonly note: string | null;
   readonly highlighted: string | null;
@@ -58,7 +62,6 @@ export const TaskList = memo(function TaskList({
   readonly active: boolean;
   readonly actions: TaskListActions;
 }) {
-  const titleId = useId();
   const list = useRef<HTMLOListElement>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const marked = active ? highlighted : null;
@@ -71,10 +74,8 @@ export const TaskList = memo(function TaskList({
   const outline = active ? " active" : selected ? " selected" : "";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list's keys are bound on the page.
-    <section className={`card task-list${outline}`} aria-labelledby={titleId} onClick={clicked}>
-      <div className="card-head">
-        <h2 id={titleId}>{title}</h2>
-      </div>
+    <section className={`card task-list${outline}`} aria-label={title} onClick={clicked}>
+      <TaskListHead sub={sub} />
       <ol className="card-body task-rows" ref={list} onWheel={actions.onHold}>
         {rows.map((row) => (
           <TaskRowView
@@ -96,6 +97,16 @@ export const TaskList = memo(function TaskList({
     </section>
   );
 });
+
+/** The task list card's head, `Tasks`, with `sub` muted beside it, if any. */
+function TaskListHead({ sub }: { readonly sub: string }) {
+  return (
+    <div className="card-head">
+      <h2>{TASKS_HEAD}</h2>
+      {sub === "" ? null : <span className="sub">{sub}</span>}
+    </div>
+  );
+}
 
 /**
  * Tell `actions` of a click on `target`: on a row's Accept button or menu, which highlights the
@@ -138,8 +149,10 @@ interface KeptInView {
 }
 
 /**
- * Keep the row of the task `kept.target` of `list` in view, as `kept.on` says, with the row above
- * it where there's room, scrolling only when it's out of view; nothing for no target.
+ * Keep the row of the task `kept.target` of `list` in view in the panel body it's in, as
+ * `kept.on` says, with the row above it where there's room, scrolling the panel body only when
+ * the row is out of its view; nothing for no target. The rows' tops are the list's, which the
+ * panel body places, plus their own within it.
  */
 function useKeptInView(
   list: { readonly current: HTMLOListElement | null },
@@ -159,17 +172,20 @@ function useKeptInView(
     if (index === -1) {
       return;
     }
+    const view = element.closest(".panel-body") as HTMLElement;
     const items = [...element.children] as HTMLElement[];
-    const lines = items.map((item) => [item.offsetTop, item.offsetHeight] as const);
-    const top = followTop(lines, index, element.scrollTop, element.clientHeight);
+    const lines = items.map(
+      (item) => [element.offsetTop + item.offsetTop, item.offsetHeight] as const,
+    );
+    const top = followTop(lines, index, view.scrollTop, view.clientHeight);
     if (top !== null) {
-      element.scrollTop = top;
+      view.scrollTop = top;
     }
   }, [list, target, on, moved]);
 }
 
 /**
- * A task's row, as `TaskRow` says: its status icon, its id and title, its role tag and details,
+ * A task's row, as `TaskRow` says: its status icon, its bare id and title, its role tag and details,
  * the reason it ended in red, if any, an Accept button on a draft and its menu, open while
  * `menu`, which `onMenu` opens and closes, both acting through `actions`; marked while
  * `highlighted`, and drawn again only when one of these changes, so a change to one task redraws
@@ -179,7 +195,6 @@ const TaskRowView = memo(function TaskRowView({
   id,
   acceptable,
   fix,
-  head,
   status,
   title,
   tag,
@@ -204,7 +219,7 @@ const TaskRowView = memo(function TaskRowView({
     >
       <StatusIcon status={status} />
       <div className="t-title">
-        <span className="tid">{head}</span> {title}
+        <span className="tid">{id}</span> {title}
       </div>
       <div className="task-actions">
         {acceptable ? (

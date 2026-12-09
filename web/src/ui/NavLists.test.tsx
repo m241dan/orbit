@@ -2,11 +2,14 @@
 
 import { render, screen } from "@testing-library/react";
 import { SWITCH_WORKSPACE_KEY } from "../control/app-keys";
+import { FakeClock } from "../testing/fakes";
 import { type NavLists, SEARCH_LABEL, SWITCH_LABEL } from "../view/nav";
 import { wordKeyedTitle } from "./Kbd";
 import { type NavListActions, NavListing } from "./NavLists";
 
 const IGNORED = () => {};
+
+const CLOCK = new FakeClock();
 
 const ACTIONS: NavListActions = {
   onSwitch: IGNORED,
@@ -28,6 +31,7 @@ const LISTS: NavLists = {
       {
         id: "s1",
         name: "main",
+        lastActive: null,
         active: false,
         viewed: false,
         openable: true,
@@ -44,7 +48,7 @@ const LISTS: NavLists = {
 };
 
 test("sessions that can't be searched yet list without New session or search", () => {
-  render(<NavListing lists={LISTS} actions={ACTIONS} />);
+  render(<NavListing lists={LISTS} actions={ACTIONS} clock={CLOCK} />);
 
   expect(screen.getByRole("button", { name: "main" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
@@ -52,7 +56,7 @@ test("sessions that can't be searched yet list without New session or search", (
 });
 
 test("a workspace without a path shows only its name in the switcher", () => {
-  render(<NavListing lists={LISTS} actions={ACTIONS} />);
+  render(<NavListing lists={LISTS} actions={ACTIONS} clock={CLOCK} />);
 
   expect(screen.getByTitle("Switch workspace (alt+w)").textContent).toBe("MImine");
 });
@@ -62,7 +66,7 @@ test("the switcher's and the search button's titles end with the keys bound to t
     ...LISTS,
     sessions: { rows: [], note: null, searchable: true },
   };
-  render(<NavListing lists={searchable} actions={ACTIONS} />);
+  render(<NavListing lists={searchable} actions={ACTIONS} clock={CLOCK} />);
   expect(screen.getByTitle(wordKeyedTitle(SWITCH_LABEL, SWITCH_WORKSPACE_KEY))).toBeTruthy();
   expect(wordKeyedTitle(SWITCH_LABEL, SWITCH_WORKSPACE_KEY)).toBe("Switch workspace (alt+w)");
   expect(screen.getByLabelText(SEARCH_LABEL).getAttribute("title")).toBe(

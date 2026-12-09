@@ -154,7 +154,7 @@ function highlighted(): string | null {
 
 /** The task list's title. */
 function title(): string | null | undefined {
-  return taskList()?.querySelector("h2")?.textContent;
+  return taskList()?.getAttribute("aria-label");
 }
 
 /** What the panel header says the session has spent; empty while it has spent nothing. */
@@ -168,17 +168,20 @@ function runLast(socket: Socket): void {
   receive(socket, { type: "task_changed", task: task("51", "Last", "running") });
 }
 
-/** Give the task list's rows the layout of rows 40px tall, in a view 80px tall. */
+/**
+ * Give the task list's rows the layout of rows 40px tall, from the top of a panel body 80px tall,
+ * and return the panel body, which scrolls.
+ */
 function laidOut(): HTMLElement {
-  const list = within(taskList() as HTMLElement).getByRole("list");
-  Object.defineProperty(list, "clientHeight", { configurable: true, value: 80 });
+  const body = (taskList() as HTMLElement).closest(".panel-body") as HTMLElement;
+  Object.defineProperty(body, "clientHeight", { configurable: true, value: 80 });
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
     this: HTMLElement,
   ) {
-    return [...(this.parentElement?.children ?? [])].indexOf(this) * 40;
+    return this.tagName === "LI" ? [...(this.parentElement?.children ?? [])].indexOf(this) * 40 : 0;
   });
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(40);
-  return list;
+  return body;
 }
 
 afterEach(() => {
@@ -189,10 +192,10 @@ test("the sidebar lists the session's tasks by id, a fix task indented under its
   viewing();
 
   expect(["7", "12", "13", "40"].map(describeRow)).toEqual([
-    ["done", "7. Add a flag", "coder"],
-    ["running", "12. Fix the parser", "coder"],
+    ["done", "7 Add a flag", "coder"],
+    ["running", "12 Fix the parser", "coder"],
     ["pending", "13 Fix failing check: Unit tests", "coder"],
-    ["failed", "40. Review it", "reviewer · review"],
+    ["failed", "40 Review it", "reviewer · review"],
   ]);
   expect(row("13").classList).toContain("fix");
   expect(findDetails("12")).toBe("default · read + web · fix 1/5");
@@ -221,7 +224,7 @@ test("TaskChanged updates its task's row in place, the others kept", () => {
 
   receive(socket, { type: "task_changed", task: task("12", "Fix the parser", "verifying") });
 
-  expect(describeRow("12")).toEqual(["verifying", "12. Fix the parser", "coder"]);
+  expect(describeRow("12")).toEqual(["verifying", "12 Fix the parser", "coder"]);
   expect(row("7")).toBe(done);
   expect(countRunningIcons()).toBe(drawn);
 });
@@ -256,6 +259,31 @@ test("removing a task that has spent leaves the spend as it was", () => {
 
   expect(rows()).toHaveLength(1);
   expect(spend()).toBe("session: 0 tok · $1.00");
+});
+
+/** The task list's visible head: its title, then its note, if any. */
+function findHead(): string[] {
+  const head = (taskList() as HTMLElement).querySelector(".card-head") as HTMLElement;
+  return [...head.children].map((child) => child.textContent ?? "");
+}
+
+test("the task list is headed Tasks, noting the task it follows, then that it's held", () => {
+  viewing();
+  expect(findHead()).toEqual(["Tasks", "following #12"]);
+  expect(title()).toBe("Task list");
+
+  press("l");
+  press("Enter");
+  press("Escape");
+
+  expect(findHead()).toEqual(["Tasks", "held"]);
+  expect(title()).toBe("Task list · held");
+});
+
+test("a task's id shows bare, without a trailing dot", () => {
+  viewing();
+
+  expect(row("7").querySelector(".tid")?.textContent).toBe("7");
 });
 
 test("a session that has spent nothing shows no spend", () => {
@@ -444,7 +472,7 @@ test("a row clicked takes the highlight, holding the list, and a click elsewhere
   expect(taskList()?.classList).toContain("active");
   expect(title()).toBe("Task list · held");
   fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
-  fireEvent.click(screen.getByRole("heading", { name: /^Task list/ }));
+  fireEvent.click(screen.getByRole("heading", { name: "Tasks" }));
   expect(taskList()?.classList).toContain("selected");
 });
 

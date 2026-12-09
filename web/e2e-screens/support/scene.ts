@@ -272,7 +272,6 @@ const SNAPSHOT: Partial<Snapshot> = {
     { name: "Unit tests", status: "running" },
     { name: "Coverage", status: "pending" },
   ],
-  steps_title: "Verification · task 8",
   waiting_to_merge: ["8"],
   merge_holds: [{ commit: "8e41c2a", reason: "stress failed", set: "stress" }],
   tool_calls: [

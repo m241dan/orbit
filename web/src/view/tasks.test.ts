@@ -25,6 +25,7 @@ import {
   titleTaskList,
   wordHoldPill,
   wordMergesHeld,
+  wordTaskListSub,
 } from "./tasks";
 
 /** Task `id` of `prompt`, as `extra` says beyond. */
@@ -42,7 +43,6 @@ test("a task's row is headed by its id, its status icon, title and role", () => 
     id: "7",
     acceptable: false,
     fix: false,
-    head: "7.",
     status: "completed",
     title: "Add a flag",
     tag: "coder",
@@ -71,9 +71,9 @@ test("a draft is acceptable and every other status isn't", () => {
   expect(isAcceptable(task("1"))).toBe(false);
 });
 
-test("a fix task shows its own bare id, indented under the task it fixes", () => {
+test("a fix task is indented under the task it fixes", () => {
   const row = buildTaskRow(task("13", "Fix it", { fixes: "12" }));
-  expect([row.fix, row.head, row.status]).toEqual([true, "13", "pending"]);
+  expect([row.fix, row.status]).toEqual([true, "pending"]);
 });
 
 test("a task's row shows the status it stands at, pending when it says none", () => {
@@ -311,6 +311,14 @@ test("the title says when the list is held and the lane it's narrowed to", () =>
 function hold(set: string, finding?: string): MergeHold {
   return { set, commit: "1a2b3c4d5e", reason: "failed", ...(finding ? { finding } : {}) };
 }
+
+test("the head's note says which task the list follows, or that it's held, and its lane", () => {
+  expect(wordTaskListSub("following", "8", null)).toBe("following #8");
+  expect(wordTaskListSub("following", null, null)).toBe("");
+  expect(wordTaskListSub("held", null, null)).toBe("held");
+  expect(wordTaskListSub("following", "8", "review")).toBe("following #8 · review");
+  expect(wordTaskListSub("held", null, "review")).toBe("held · review");
+});
 
 test("the title names the sets holding merges before held and the lane, as the TUI's does", () => {
   expect(titleTaskList("held", "review", [hold("stress")])).toBe(

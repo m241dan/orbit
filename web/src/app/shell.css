@@ -323,10 +323,9 @@ h2.nav-section {
   right: 0;
 }
 
-/* The right panel's header, across the panel's padding, and the spend beside its switch. */
+/* The right panel's header, over its body, and the spend beside its switch. */
 aside.panel > .panel-head {
   flex: none;
-  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) var(--space-3);
 }
 
 .panel-spend {

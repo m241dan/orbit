@@ -601,5 +601,5 @@ test("each row's menu accepts, removes and edits its task, one menu open at a ti
 test("a task added shows once the control plane sends it", () => {
   const socket = viewing([]);
   receive(socket, { type: "tasks_changed", tasks: [task("13", "Audit it", "pending")] });
-  expect(row("13").textContent).toContain("13. Audit it");
+  expect(row("13").textContent).toContain("13 Audit it");
 });

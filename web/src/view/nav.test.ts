@@ -19,7 +19,7 @@ import { ROLE_HUES } from "./roles";
 import { ADD_PATH_LABEL, type WorkspaceRow } from "./workspaces";
 
 const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
-const OLD: SessionSummary = { id: "s2", name: "old" };
+const OLD: SessionSummary = { id: "s2", name: "old", last_active: "2026-11-28T12:00:00Z" };
 const LOCKED: SessionSummary = { id: "s3", name: "theirs", locked: true };
 
 /** The workspace `id`, labelled `label`, holding `sessions`. */
@@ -67,6 +67,7 @@ test("the nav lists the open workspace's sessions viewed first as the picker lis
     {
       id: "s2",
       name: "old",
+      lastActive: "2026-11-28T12:00:00Z",
       active: false,
       viewed: true,
       openable: true,
@@ -76,6 +77,7 @@ test("the nav lists the open workspace's sessions viewed first as the picker lis
     {
       id: "s1",
       name: "main",
+      lastActive: null,
       active: true,
       viewed: false,
       openable: true,
@@ -85,6 +87,7 @@ test("the nav lists the open workspace's sessions viewed first as the picker lis
     {
       id: "s3",
       name: "theirs",
+      lastActive: null,
       active: false,
       viewed: false,
       openable: false,

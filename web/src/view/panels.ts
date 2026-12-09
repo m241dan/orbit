@@ -3,7 +3,7 @@
  * how each fared.
  */
 
-import type { StepState } from "../protocol";
+import type { StepState, TaskState } from "../protocol";
 import { durationText } from "./rules";
 import { textLines } from "./transcript";
 
@@ -11,6 +11,8 @@ import { textLines } from "./transcript";
 export type StepStatus = NonNullable<StepState["status"]>;
 
 export const VERIFICATION_TITLE = "Verification steps";
+/** The verification card's visible head, its region named `VERIFICATION_TITLE`. */
+export const VERIFICATION_HEAD = "Verification";
 /** What the verification panel says while no steps are configured, as `orbit.wording` has it. */
 export const NO_STEPS_NOTE = "No verification steps — work with the planner to set them up.";
 /**
@@ -29,13 +31,14 @@ export const PANEL_VIEWS: readonly { readonly view: PanelView; readonly label: s
 export type PanelCard = "tasks" | "steps" | "usage" | "agents";
 
 /**
- * The right panel's cards in `view`, in order: the task list, the verification steps, the usage
- * and the agents, the steps moved first in the Run view.
+ * The right panel's cards in `view`, in order: the task list, the verification steps, the agents
+ * and the usage in the Tasks view; the steps, the task list, the usage and the agents in the Run
+ * view, for long check runs.
  */
 export function listPanelCards(view: PanelView): readonly PanelCard[] {
   return view === "run"
     ? ["steps", "tasks", "usage", "agents"]
-    : ["tasks", "steps", "usage", "agents"];
+    : ["tasks", "steps", "agents", "usage"];
 }
 
 /** How many of a failed set's output's last lines the panel shows, as `orbit.protocol` has it. */
@@ -112,6 +115,19 @@ export function listStepLines(verification: Verification, now: number): StepLine
     name,
     duration: status === "running" ? durationText(elapsed) : null,
   }));
+}
+
+/**
+ * The title of the run `verification` shows, beside the verification card's head: the title it
+ * was reported with, such as a named set's, else the task of `tasks` being verified (`task 8`);
+ * empty when it has neither.
+ */
+export function wordRunTitle(verification: Verification, tasks: readonly TaskState[]): string {
+  if (verification.title !== "") {
+    return verification.title;
+  }
+  const verifying = tasks.find((each) => each.status === "verifying");
+  return verifying === undefined ? "" : `task ${verifying.id}`;
 }
 
 /** The last lines of a failed set's `output`, as the panel shows them under its steps. */

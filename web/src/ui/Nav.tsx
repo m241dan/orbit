@@ -1,4 +1,5 @@
 import { OPEN_REPORTS_KEY } from "../control/report-keys";
+import type { Clock } from "../link/clock";
 import { DISCONNECT, type LinkPill } from "../state/link";
 import { NAV_LABEL, type NavLists } from "../view/nav";
 import { REPORTS_TITLE } from "../view/reports";
@@ -17,7 +18,7 @@ export interface NavActions {
 
 /**
  * The nav on the left: the brand beside the connection `pill`, then the `lists`, doing what
- * `listActions` says, then, at its foot, Reports, enabled
+ * `listActions` says, its sessions aged by `clock` as they're drawn, then, at its foot, Reports, enabled
  * while `reportsEnabled`, Theme, saying the `theme` chosen, and Disconnect, each doing what
  * `actions` says.
  */
@@ -28,6 +29,7 @@ export function Nav({
   lists,
   listActions,
   actions,
+  clock,
 }: {
   readonly pill: LinkPill;
   readonly lists: NavLists;
@@ -35,6 +37,7 @@ export function Nav({
   readonly theme: ThemeChoice;
   readonly reportsEnabled: boolean;
   readonly actions: NavActions;
+  readonly clock: Clock;
 }) {
   return (
     <nav id={NAV_ID} className="nav" aria-label={NAV_LABEL}>
@@ -45,7 +48,7 @@ export function Nav({
           {pill.word}
         </span>
       </div>
-      <NavListing lists={lists} actions={listActions} />
+      <NavListing lists={lists} actions={listActions} clock={clock} />
       <div className="nav-foot">
         <button
           type="button"

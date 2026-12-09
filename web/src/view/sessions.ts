@@ -499,6 +499,52 @@ export function localTime(when: string, timeZone?: string): string {
   return `${parts.month} ${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
+/** The units a session's age is counted in under a week, each with its length and suffix. */
+const AGE_UNITS: readonly (readonly [number, string])[] = [
+  [24 * 60 * 60_000, "d"],
+  [60 * 60_000, "h"],
+  [60_000, "m"],
+];
+
+/** How old an age may be and still be counted in days, rather than dated. */
+const AGE_WEEK_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * How long ago a session was `lastActive`, by `now`, as the nav's row says it: `now` under a
+ * minute, then `12m`, `3h`, `2d` under a week, then its date in `timeZone`, the local one by
+ * default, `Nov 28`, with the year once it isn't `now`'s: `Nov 28, 2025`. Nothing for a missing
+ * or unreadable time.
+ */
+export function wordAge(
+  lastActive: string | null | undefined,
+  now: number,
+  timeZone?: string,
+): string | null {
+  const when = Date.parse(lastActive ?? "");
+  if (Number.isNaN(when)) {
+    return null;
+  }
+  const age = now - when;
+  if (age >= AGE_WEEK_MS) {
+    return wordDate(when, now, timeZone);
+  }
+  const unit = AGE_UNITS.find(([length]) => age >= length);
+  return unit === undefined ? "now" : `${Math.floor(age / unit[0])}${unit[1]}`;
+}
+
+/** The date `when` in `timeZone`, `Nov 28`, with its year when it isn't `now`'s: `Nov 28, 2025`. */
+function wordDate(when: number, now: number, timeZone?: string): string {
+  const parts = timeParts(new Date(when).toISOString(), timeZone);
+  const year = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  });
+  const thisYear = year.format(now) === year.format(when);
+  return thisYear
+    ? `${parts.month} ${parts.day}`
+    : `${parts.month} ${parts.day}, ${year.format(when)}`;
+}
+
 /** The time of day of `when` in `timeZone`, the local one by default, such as `18:02`. */
 export function clockTime(when: string, timeZone?: string): string {
   const parts = timeParts(when, timeZone);

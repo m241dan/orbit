@@ -84,11 +84,11 @@ const UP: AppEvent = { kind: "taskMoved", by: -1 };
 
 test("a session's tasks show as rows, kept current by TasksChanged and TaskChanged", () => {
   const state = viewing();
-  expect(listTaskRows(state).map((row) => `${row.head} ${row.status}`)).toEqual([
-    "7. completed",
-    "12. running",
+  expect(listTaskRows(state).map((row) => `${row.id} ${row.status}`)).toEqual([
+    "7 completed",
+    "12 running",
     "13 pending",
-    "40. error",
+    "40 error",
   ]);
   const changed = after(state, received({ type: "task_changed", task: task("12", "verifying") }));
   expect(listTaskRows(changed)[1]?.status).toBe("verifying");
