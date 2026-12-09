@@ -1,6 +1,6 @@
 /** The task list: its rows, held and moved through, why a task failed, and hiding the sidebar. */
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { TaskState } from "../src/protocol";
 import { viewSession } from "./support/journey";
 
@@ -219,6 +219,71 @@ test("the panel body follows a running task near the bottom into view", async ({
   const view = (await body.boundingBox()) as Box;
   expect(row.y).toBeGreaterThanOrEqual(view.y);
   expect(row.y + row.height).toBeLessThanOrEqual(view.y + view.height);
+});
+
+/**
+ * Eighteen review tasks, six from each of three origins, the one numbered `running` running and
+ * the rest completed; the origin of tasks 1 to 6 groups last, as its newest task comes earliest.
+ */
+function reviewTasks(running: number): TaskState[] {
+  const origins = ["fit-review", "merge-pass", "super-review"];
+  return Array.from({ length: 18 }, (_, index) => ({
+    id: `${index + 1}`,
+    status: index + 1 === running ? "running" : "completed",
+    origin: origins[Math.floor(index / 6)] ?? "",
+    queued_as: "review",
+    task: { prompt: `Review number ${index + 1}` },
+  }));
+}
+
+/** The Reviews tab chosen at a short window, its `tasks` pushed, the panel body overflowing. */
+async function viewReviews(page: Page, tasks: TaskState[]) {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks });
+  await page.getByRole("tablist", { name: "Panel" }).getByRole("tab").nth(1).click();
+  const list = page.getByRole("region", { name: /^Task list/ });
+  const groups = list.getByRole("group");
+  await expect(groups).toHaveCount(3);
+  await expect(groups.last()).toHaveAccessibleName("Fit review");
+  const body = page.locator("aside.panel > .panel-body");
+  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  return { list, groups, body };
+}
+
+/** Expect the row `row` to lie within the visible rect of the panel body `body`. */
+async function expectInView(row: Locator, body: Locator): Promise<void> {
+  const box = (await row.boundingBox()) as Box;
+  const view = (await body.boundingBox()) as Box;
+  expect(box.y).toBeGreaterThanOrEqual(view.y);
+  expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height);
+}
+
+test("j down the Reviews tab into its last group scrolls the panel body to the highlighted row", {
+  tag: ["@key:j"],
+}, async ({ page }) => {
+  const { groups, body } = await viewReviews(page, reviewTasks(0));
+  expect(await body.evaluate((element) => element.scrollTop)).toBe(0);
+
+  await groups.first().getByRole("listitem").first().click();
+  for (let step = 0; step < 15; step += 1) {
+    await page.keyboard.press("j");
+  }
+  const row = groups.last().locator('[data-task="4"]');
+  await expect(row).toHaveAttribute("aria-current", "true");
+
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expectInView(row, body);
+});
+
+test("the Reviews tab follows a running task in its last group into view", async ({ page }) => {
+  const { list, groups, body } = await viewReviews(page, reviewTasks(5));
+  await expect(list).toHaveAccessibleName("Task list");
+  const row = groups.last().locator('[data-task="5"]');
+  await expect(row.locator(".status")).toHaveAccessibleName("running");
+
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expectInView(row, body);
 });
 
 /** The panel body as Work lays it out, following task 12 of twelve, scrolled to its end. */
