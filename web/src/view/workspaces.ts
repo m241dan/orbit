@@ -14,6 +14,7 @@ import type {
   SessionSummary,
   WorkspaceCloning,
 } from "../protocol";
+import { countNoun } from "./wording";
 
 export const WORKSPACES_TITLE = "Workspaces";
 export const READ_ONLY_NOTE = "read-only";
@@ -100,12 +101,6 @@ export function agentsSummary(roles: readonly string[]): string {
       countNoun(roles.filter((each) => each === role).length, role.replaceAll("-", " ")),
     )
     .join(" · ");
-}
-
-/** `count` and its noun, `singular` and an s unless it's one: `1 coder`, `2 coders`. */
-export function countNoun(count: number, singular: string): string {
-  const noun = count === 1 ? singular : `${singular}s`;
-  return `${count} ${noun}`;
 }
 
 /**

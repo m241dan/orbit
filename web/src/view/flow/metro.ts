@@ -16,7 +16,7 @@ import {
 import { pickRoleHue } from "../roles";
 import { extractTitle, findStatus, RUNNING_STATUSES } from "../tasks";
 import { filterTab } from "../taskTabs";
-import { countNoun } from "../workspaces";
+import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
 
@@ -170,17 +170,12 @@ function findReason(task: TaskState, place: MetroPlace, index: ReviewIndex): str
   return failed?.reason || fallback;
 }
 
-/** How many fixes: `1 fix`, `2 fixes`. */
-function countFixes(count: number): string {
-  return `${count} ${count === 1 ? "fix" : "fixes"}`;
-}
-
 /** The note under Merge pass of a reviewed task's `strip`: `2 findings → 2 fixes`; none for none. */
 function wordMergeNote(strip: LensStrip | null): MetroNote | null {
   if (strip === null || strip.count === 0) {
     return null;
   }
-  const text = `${countNoun(strip.count, "finding")} → ${countFixes(strip.fixes.length)}`;
+  const text = `${countNoun(strip.count, "finding")} → ${countNoun(strip.fixes.length, "fix", "fixes")}`;
   return { text, column: COLUMNS.merge };
 }
 

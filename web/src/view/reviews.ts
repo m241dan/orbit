@@ -14,6 +14,7 @@ import {
 } from "./lensStrip";
 import type { ShownStatus } from "./status";
 import { findStatus, fitFixIndents, type ListedRow, RUNNING_STATUSES, type TaskRow } from "./tasks";
+import { countNoun } from "./wording";
 
 /** The origin a review task that names none groups under. */
 export const DEFAULT_REVIEW_ORIGIN = "review";
@@ -190,7 +191,7 @@ export function findGroupDisclosure(group: ReviewGroup, opening: GroupOpening): 
 
 /** The words of `group`'s disclosure: `6 review tasks`, `1 review task`. */
 export function wordGroupDisclosure(group: ReviewGroup): string {
-  return `${group.count} review ${group.count === 1 ? "task" : "tasks"}`;
+  return countNoun(group.count, "review task");
 }
 
 /**

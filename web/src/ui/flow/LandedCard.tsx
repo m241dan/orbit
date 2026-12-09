@@ -1,5 +1,5 @@
 import type { OrbitalTask } from "../../view/flow/orbital";
-import { countNoun } from "../../view/workspaces";
+import { countNoun } from "../../view/wording";
 
 /** The Landed card's heading, and its region's name. */
 export const LANDED_TITLE = "Landed";

@@ -11,9 +11,10 @@ import type {
   SessionSummary,
   TaskState,
 } from "../protocol";
-import { type ConfirmNotice, joinInWords, noticeConfirm } from "./confirm";
+import { type ConfirmNotice, noticeConfirm } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
-import { activeSession, coderPlace, countNoun, findWait } from "./workspaces";
+import { countNoun, joinInWords } from "./wording";
+import { activeSession, coderPlace, findWait } from "./workspaces";
 
 export const SESSIONS_TITLE = "Sessions";
 export const NEW_SESSION_LABEL = "New session";

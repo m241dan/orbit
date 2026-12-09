@@ -13,6 +13,7 @@ import type {
   ToolCallHeld,
 } from "../protocol";
 import { clipText } from "./toolCalls";
+import { countNoun } from "./wording";
 
 /** The title of the modal asking about a consultation. */
 export const APPROVAL_TITLE = "Consultation past the hourly limit";
@@ -56,18 +57,13 @@ export type HeldDecision = ApprovalDecided | ToolCallDecided;
 export function askApproval(request: ApprovalRequested): string {
   return (
     `The ${request.asker} wants to ask the ${request.consultant}: '${request.title}'. ` +
-    `It has asked ${countTimes(request.asked)} this hour.`
+    `It has asked ${countNoun(request.asked, "time")} this hour.`
   );
 }
 
 /** What the modal asks about the call `request` holds, its long arguments cut short. */
 export function askToolCall(request: ToolCallHeld): string {
   return `The ${request.role} wants to call ${request.tool} with ${showArguments(request.arguments)}.`;
-}
-
-/** `count` times: `1 time`, `2 times`. */
-function countTimes(count: number): string {
-  return `${count} ${count === 1 ? "time" : "times"}`;
 }
 
 /**

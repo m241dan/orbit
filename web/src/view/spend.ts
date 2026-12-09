@@ -5,7 +5,7 @@
 
 import type { Usage } from "../protocol";
 import { addUsage, costText, NO_COST } from "./usage";
-import { countNoun } from "./workspaces";
+import { countNoun } from "./wording";
 
 /** The most consultants a role's corner names; beyond, it counts them. */
 export const NAMED_CONSULTANTS = 2;

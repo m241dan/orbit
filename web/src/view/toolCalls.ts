@@ -6,7 +6,7 @@
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";
 import { type Arguments, diffChange } from "./diffs";
 import { type EntryKind, textLines } from "./transcript";
-import { countNoun } from "./workspaces";
+import { countNoun } from "./wording";
 
 /** The most characters a tool call's summary line takes. */
 export const TOOL_CALL_SUMMARY_LIMIT = 120;
@@ -248,7 +248,7 @@ function isMatch(line: string): boolean {
 function found(output: string): FinishedResult {
   const lines = NO_MATCHES.has(output.trim()) ? [] : textLines(output);
   const count = lines.filter(isMatch).length;
-  return sayOk(`${count} ${count === 1 ? "match" : "matches"}`);
+  return sayOk(countNoun(count, "match", "matches"));
 }
 
 /** How to sum up what a call to each of Claude Code's built-in tools did, when it succeeds. */

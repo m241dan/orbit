@@ -6,7 +6,7 @@
  */
 
 import type { ToolCall } from "./toolCalls";
-import { countNoun } from "./workspaces";
+import { countNoun } from "./wording";
 
 /** An entry as grouping sees it: its id, the agent it's by, and its call, if it shows one. */
 export interface Grouped {

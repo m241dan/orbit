@@ -14,7 +14,7 @@ import {
 } from "../lensStrip";
 import { extractTitle } from "../tasks";
 import { filterTab } from "../taskTabs";
-import { countNoun } from "../workspaces";
+import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import { wordFlowItem } from "./words";

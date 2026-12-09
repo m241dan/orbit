@@ -18,7 +18,8 @@ import type {
   ToolCallFinished,
 } from "../protocol";
 import type { ShownStatus } from "./status";
-import { countNoun, ordinal } from "./workspaces";
+import { countNoun } from "./wording";
+import { ordinal } from "./workspaces";
 
 /** How an entry is styled, as the TUI's `EntryKind`. */
 export type EntryKind =

@@ -5,7 +5,7 @@
  */
 
 import type { FindingState, TaskState } from "../protocol";
-import { countNoun } from "./workspaces";
+import { countNoun } from "./wording";
 
 /**
  * How a square looks: clean, finding or blocking once its review task completed, running, waiting,

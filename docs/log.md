@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web's counted nouns have one helper: `countNoun(count, singular, plural)` and `wordNoun` in a new `web/src/view/wording.ts`, with `joinInWords` moved there from `confirm.ts`, take an optional plural, replacing `batches.ts`' private `countNoun`, Metro's `countFixes`, Trace's `countLenses`, approvals' `countTimes` and the hand-written plurals of review tasks, matches, repositories and blocking findings. Every string reads as before ([The web app's code](development/web-frontend.md)).
+
 - The web's groupings of task statuses have one owner: `web/src/view/tasks.ts` exports `RUNNING_STATUSES` (running, verifying), `QUEUED_STATUSES` (draft, pending) and `OPEN_STATUSES`, their union, which the task list, edits, reviews and Flow's Metro, filters and Trace import in place of their own copies. Every set's members are unchanged ([The web app's code](development/web-frontend.md)).
 
 - The backend's groupings of task statuses have one owner: `FINAL_STATUSES` and `CUT_SHORT_STATUSES` moved from `task_times` (as `FINAL` and `CUT_SHORT`) to `orbit.protocol`, beside `ACTIVE_STATUSES` and `UNSETTLED_STATUSES`, and `board.SETTLED` and `batches._FAILED` are derived from them rather than listed by hand. Every set's members are unchanged ([Running the task list](tasks/runs.md), [The backend's code](development/backend.md)).

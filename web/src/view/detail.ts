@@ -20,7 +20,7 @@ import {
 } from "./highlight";
 import type { ToolCall } from "./toolCalls";
 import { textLines } from "./transcript";
-import { countNoun } from "./workspaces";
+import { countNoun } from "./wording";
 
 /** The most lines of output the detail pane shows; longer output keeps its two ends. */
 export const DETAIL_LINE_LIMIT = 200;

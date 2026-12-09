@@ -9,6 +9,7 @@
 import type { Attach, BatchFinished, BatchSummary, RepoProgress, StageSpec } from "../protocol";
 import { type ConfirmNotice, noticeConfirm } from "./confirm";
 import type { StatusLook, StatusShown } from "./status";
+import { countNoun } from "./wording";
 import { findAddedWorkspace } from "./workspaces";
 
 /** What joins the parts of a batch's line and a repository's. */
@@ -166,13 +167,8 @@ export function wordBatch(batch: BatchSummary): string {
 export function wordBatchMeta(batch: BatchSummary): string {
   return [
     countNoun(batch.repos.length, "repository", "repositories"),
-    countNoun(batch.spec.stages?.length ?? 0, "stage", "stages"),
+    countNoun(batch.spec.stages?.length ?? 0, "stage"),
   ].join(SEPARATOR);
-}
-
-/** `count` with its noun, `one` for one and `many` otherwise: `1 stage`, `4 stages`. */
-function countNoun(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 /**
@@ -292,8 +288,7 @@ function findHubWorkspace(batch: BatchSummary, workspaces: readonly Served[]): s
 /** The question stopping `batch` now asks: `Cancel the running work in 3 repositories?`. */
 export function wordStopNow(batch: BatchSummary): string {
   const running = batch.repos.filter((progress) => progress.state === "running").length;
-  const noun = running === 1 ? "repository" : "repositories";
-  return `Cancel the running work in ${running} ${noun}?`;
+  return `Cancel the running work in ${countNoun(running, "repository", "repositories")}?`;
 }
 
 /** The question deleting the batch `name` asks. */

@@ -6,6 +6,7 @@
 import type { MergeHold, ReleaseHold, ResetConversation } from "../protocol";
 import { wordKeyedTitle } from "./keys";
 import { PLANNER } from "./transcript";
+import { joinInWords } from "./wording";
 
 /** What `y` does in the reset's confirmation. */
 export const RESET_YES = "reset";
@@ -69,14 +70,6 @@ export function confirmRelease(holds: readonly MergeHold[]): Confirm {
 /** Whether `hold` is a blocking finding's, not a set's. */
 export function hasFinding(hold: MergeHold): boolean {
   return hold.finding !== null && hold.finding !== undefined;
-}
-
-/** `words` joined in English, as `a`, `a and b` or `a, b and c`; empty for none. */
-export function joinInWords(words: readonly string[]): string {
-  if (words.length <= 1) {
-    return words.join("");
-  }
-  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }
 
 /** That the `sets` haven't passed: `stress hasn't passed`, `stress and soak haven't passed`. */

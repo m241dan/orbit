@@ -54,6 +54,10 @@ The code types are those of the `application` skill (see [Code types](code-types
 
 - **Domain**: `src/state/`, `src/view/`, which holds the presentation rules ported from
   `orbit.tui.view`, and other pure modules, such as the protocol types in `src/protocol/`.
+  Wording many views share lives in `src/view/wording.ts`, ported from `orbit.wording`:
+  `countNoun(count, singular, plural)` counts with an s, or with the plural given (`2 fixes`),
+  `wordNoun` gives the noun alone, and `joinInWords` joins a list in English. Views count with
+  these rather than writing their own plurals.
 - **Application**: the link to the control plane in `src/link/`, and the controllers in
   `src/control/`, such as the `CommandDesk` every command goes through and the workspace
   picker's `WorkspacePicking` (`src/control/picker.ts`), the session picker's `SessionPicking`

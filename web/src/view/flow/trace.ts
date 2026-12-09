@@ -19,7 +19,7 @@ import { clockTime, localTime } from "../sessions";
 import { extractTitle, findStatus, OPEN_STATUSES, QUEUED_STATUSES } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
-import { countNoun } from "../workspaces";
+import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { wordFlowItem } from "./words";
 
@@ -289,11 +289,6 @@ function wordFindings(findings: readonly FindingState[]): string {
     .join(", ");
 }
 
-/** How many lenses, `1 lens`, `6 lenses`. */
-function countLenses(count: number): string {
-  return `${count} ${count === 1 ? "lens" : "lenses"}`;
-}
-
 /** The ids of the open tasks filed for blocking findings, as `index` has them. */
 function listOpenBlockingFixes(tasks: readonly TaskState[], index: ReviewIndex): string[] {
   return tasks
@@ -341,7 +336,7 @@ function buildReviewChild(review: TaskState, context: SpanContext): TraceSpan {
 function wordReviewNote(reviews: readonly TaskState[]): string {
   const lenses = reviews.filter((review) => review.origin !== MERGE_PASS_ORIGIN).length;
   const findings = reviews.flatMap((review) => review.findings ?? []).length;
-  const counted = countLenses(lenses);
+  const counted = countNoun(lenses, "lens", "lenses");
   return findings === 0 ? counted : `${counted} · ${countNoun(findings, "finding")}`;
 }
 

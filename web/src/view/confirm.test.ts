@@ -4,7 +4,6 @@ import {
   confirmRelease,
   confirmReset,
   findPrimaryChoice,
-  joinInWords,
   noticeConfirm,
   resetMessage,
   wordUndone,
@@ -48,10 +47,6 @@ test.each([
   [[], [], ""],
 ])("the sets %j and lenses %j leave undone %j", (sets, lenses, words) => {
   expect(wordUndone(sets, lenses)).toBe(words);
-});
-
-test("no words join into nothing", () => {
-  expect(joinInWords([])).toBe("");
 });
 
 test("a confirmation shows its keys, cancelling first", () => {

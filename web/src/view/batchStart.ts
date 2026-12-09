@@ -13,7 +13,7 @@ import {
   type ReadSpec,
   refuse,
 } from "./batchFile";
-import { countNoun } from "./workspaces";
+import { countNoun } from "./wording";
 
 /** The workspace picker's row opening the dialog, before `Add a path or URL…`. */
 export const START_BATCH_LABEL = "Start a batch from a file…";
@@ -145,7 +145,7 @@ export function wordFileError(error: BatchFileError): string {
  * says it: `Batch bug-sweep: 1 repository, 2 stages.`
  */
 export function wordChecked(spec: ReadSpec): string {
-  const repos = spec.repos.length === 1 ? "1 repository" : `${spec.repos.length} repositories`;
+  const repos = countNoun(spec.repos.length, "repository", "repositories");
   return `Batch ${spec.name}: ${repos}, ${countNoun(spec.stages.length, "stage")}.`;
 }
 
