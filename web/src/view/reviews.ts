@@ -165,14 +165,15 @@ export interface GroupOpening {
 /**
  * The opening of `group` once the highlight is on the row `marked`, from `opening`: open when the
  * highlight moved onto one of its rows, so `j`/`k` open the group they enter and reach each row of
- * one closed with the highlight in it; else as it was.
+ * one closed with the highlight in it; else as it was. No row marked, as while the list is
+ * inactive, leaves it as it was, so the highlight coming back to the row it left reopens nothing.
  */
 export function followGroupMark(
   group: ReviewGroup,
   opening: GroupOpening,
   marked: string | null,
 ): GroupOpening {
-  if (marked === opening.marked) {
+  if (marked === null || marked === opening.marked) {
     return opening;
   }
   const entered = group.rows.some((row) => row.id === marked);

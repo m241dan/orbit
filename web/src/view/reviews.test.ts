@@ -487,6 +487,21 @@ test("followGroupMark keeps a group closed around the highlight while the highli
   expect(followGroupMark(groupOfTwo("completed"), opening, "2")).toBe(opening);
 });
 
+test("followGroupMark keeps a group closed when the highlight leaves for none and comes back", () => {
+  const group = groupOfTwo("completed");
+  const opening: GroupOpening = { chosen: "closed", marked: "2" };
+  const away = followGroupMark(group, opening, null);
+
+  expect(followGroupMark(group, away, "2")).toEqual({ chosen: "closed", marked: "2" });
+});
+
+test("followGroupMark opens a closed group when the highlight comes back to another of its rows", () => {
+  const group = groupOfTwo("completed");
+  const away = followGroupMark(group, { chosen: "closed", marked: "2" }, null);
+
+  expect(followGroupMark(group, away, "1")).toEqual({ chosen: "open", marked: "1" });
+});
+
 test.each<[string, TaskStatus, GroupOpening, GroupDisclosure]>([
   [
     "a click closes a group the highlight opened",

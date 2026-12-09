@@ -107,7 +107,9 @@ moving onto one of the group's rows opens it (`followGroupMark`), so `j`/`k` ope
 enter, and a click on the disclosure toggles it (`toggleGroupDisclosure`), its chevron pointing
 down while open (`aria-expanded`). The click wins over the highlight: it closes a group holding
 the highlighted row, whose row stays highlighted though hidden, and the next `j` or `k` opens the
-group again whichever row it lands on in it, so the keys still reach every row. A group's rows keep the
+group again whichever row it lands on in it, so the keys still reach every row. Only the
+highlight's moving opens a group: the list left for another window, or Flow toggled, and activated
+again with the highlight where it was leaves a closed group closed. A group's rows keep the
 list's order, and the groups go newest first, by where their newest task stands in the list. A
 fix indents under the task it fixes only when that task is in its group.
 

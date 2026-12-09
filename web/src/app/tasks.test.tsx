@@ -904,3 +904,29 @@ test("j moves across the rows of every Reviews group in the order drawn, opening
   expect(rows().map((each) => each.dataset.task)).toEqual(["s1", "r1", "r2", "r3", "m1"]);
   expect([first, ...seen]).toEqual(["s1", "r1", "r2", "r3", "m1"]);
 });
+
+test("a Reviews group clicked closed stays closed when the list is left and activated again, and j within it opens it", () => {
+  viewing([
+    ...REVIEWED,
+    task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
+  ]);
+  fireEvent.click(findPanelTab("Reviews 5"));
+  press("l");
+  press("Enter");
+  press("j");
+  const card = within(taskList() as HTMLElement).getByRole("group", { name: "Review of #7" });
+  const disclosure = () => card.querySelector(".group-disclosure") as HTMLElement;
+  fireEvent.click(disclosure());
+  expect(disclosure().getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
+  expect(taskList()?.classList).not.toContain("active");
+  fireEvent.click(screen.getByRole("heading", { name: "Reviews" }));
+  press("Enter");
+  expect(taskList()?.classList).toContain("active");
+
+  expect(disclosure().getAttribute("aria-expanded")).toBe("false");
+  press("j");
+  expect(disclosure().getAttribute("aria-expanded")).toBe("true");
+  expect(highlighted()).toBe("r2");
+});
