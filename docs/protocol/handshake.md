@@ -17,15 +17,18 @@ covers:
 Every stream opens with a `Hello` command:
 
 ```json
-{"workspace":null,"traceparent":null,"tracestate":null,"command_id":"3f2a90","session":null,"payload":{"type":"hello","client":"orbit-tui 0.1.0","protocol_version":3,"since":null}}
+{"workspace":null,"traceparent":null,"tracestate":null,"command_id":"3f2a90","session":null,"payload":{"type":"hello","client":"orbit-tui 0.1.0","protocol_version":4,"since":null}}
 ```
 
 `client` names the frontend, `protocol_version` is the major version it speaks
-(`PROTOCOL_VERSION`, now `3`), and `since` is the last `seq` it saw, if it's reconnecting (see
+(`PROTOCOL_VERSION`, now `4`), and `since` is the last `seq` it saw, if it's reconnecting (see
 [Sequencing and reconnecting](sequencing.md)). Version 3 removed proposals of checks: the
 `ChecksProposed` and `ProposalDecided` events, the `DecideProposal` command and the Snapshot's
 `proposals`. A `checks_proposed` or `proposal_decided` event a session logged before is skipped,
 silently, whenever the log is read, as any event of a type this orbit doesn't know is.
+Version 4 replaced `BatchesChanged`, which carried every batch kept whenever one changed, with
+`BatchChanged`, carrying the one batch changed, and `BatchDeleted` (see
+[Compatibility](compatibility.md) and [Batches on the wire](batches.md)).
 
 The backend publishes nothing but refusals before `Hello`: a command other than `Hello` sent
 before it is refused with `invalid`, and so is a second `Hello`. A `Hello` naming another major

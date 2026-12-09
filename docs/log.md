@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- [The handshake](protocol/handshake.md) names protocol version 4, as `PROTOCOL_VERSION` has it: its example `Hello` carries `"protocol_version":4`, and its history says version 4 replaced `BatchesChanged` with `BatchChanged` and `BatchDeleted`; [the protocol overview](protocol/overview.md) links the [batches](plans/00059-feature-batches.md) plan beside it.
+
 - The screen capture (`npm --prefix web run screens`, [Screen captures](development/web-frontend.md#screen-captures)) captures the Flow tabs too: `11-flow-orbital-dark.png`, `12-flow-metro-light.png` and `14-flow-trace-light.png`, on the Work and Reviews scenes' tasks with #4 added and each run's times and tokens (`FLOW_SCENE` in `web/e2e-screens/support/scene.ts`), agents on #8 and #14, and #8 and #14 waiting while `stress` holds merges; the captures run in UTC, and all eleven are committed.
 
 - The web Flow view draws Orbital (decisions 31 and 71 of the [web redesign](plans/00064-feature-web-redesign.md), [Flow](web/flow.md#orbital)): `buildOrbital` in `web/src/view/flow/orbital.ts` lays out the plan's core, the Code, Verify, Lenses and Merge pass rings, a spoke per Work task reaching the ring its task reached, the running agents' dots and the arcs from a reviewed task's Merge pass to the fixes filed from its findings, and `OrbitalDrawing` draws it as an SVG with a legend. Metro and Orbital share one stage rule, `placeTask` in `web/src/view/flow/stages.ts`. Past 15 spokes the landed tasks fold into one `N landed` spoke; `enter` or a click on it shows a Landed card at the top of the right panel (`LandedCard`), a click on a row selecting that task and closing the card. Orbital's plain list, `orderFlowItems` and the `.flow-items` styles are gone.

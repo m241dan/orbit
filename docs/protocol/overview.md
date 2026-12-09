@@ -30,8 +30,9 @@ The decisions behind all this are recorded in the plans:
 [the wire contract](../plans/00004-feature-wire-contract.md); for the transport,
 [serve and connect](../plans/00009-feature-serve-and-connect.md); for attaching to sessions,
 [attach and lifecycle](../plans/00010-feature-attach-and-lifecycle.md); for workspaces and
-version 2, [many workspaces](../plans/00015-feature-many-workspaces.md); and, for version 3,
-[verification through the planner](../plans/00049-feature-verification-through-planner.md).
+version 2, [many workspaces](../plans/00015-feature-many-workspaces.md); for version 3,
+[verification through the planner](../plans/00049-feature-verification-through-planner.md); and,
+for the batches whose messages version 4 changed, [batches](../plans/00059-feature-batches.md).
 Commands became generic, with string lane and origin names, in
 [generic commands](../plans/00001-refactor-generic-commands.md), and `seq` stopped being reused in
 [seq reuse and forgotten replay](../plans/00014-bugfix-seq-reuse-and-forgotten-replay.md).
