@@ -59,6 +59,30 @@ export function listReviewRows(rows: readonly ListedRow[]): TaskRow[] {
   return listTabRows(rows, "reviews");
 }
 
+/** The line under the task list card's head: the following or lane words, or the review line. */
+export type TabSub = "following" | "review";
+
+/**
+ * What sets a tab of the task list apart: whether it ends with the `+ new task` row, `newTask`,
+ * the rows it lists of the listed rows, `listRows`, and the line under its head, `sub`.
+ */
+export interface TabDescription {
+  readonly newTask: "row" | "none";
+  readonly listRows: (rows: readonly ListedRow[]) => TaskRow[];
+  readonly sub: TabSub;
+}
+
+/** Each tab's description: Work adds tasks and says what it follows; Reviews has the review line. */
+const TAB_DESCRIPTIONS: Readonly<Record<TaskTab, TabDescription>> = {
+  work: { newTask: "row", listRows: listWorkRows, sub: "following" },
+  reviews: { newTask: "none", listRows: listReviewRows, sub: "review" },
+};
+
+/** What sets `tab` apart from the task list's other tabs. */
+export function describeTab(tab: TaskTab): TabDescription {
+  return TAB_DESCRIPTIONS[tab];
+}
+
 /** The rows of `rows` on `tab`, a fix indented only under a task on it. */
 function listTabRows(rows: readonly ListedRow[], tab: TaskTab): TaskRow[] {
   const listed = rows.filter(({ task }) => findTaskTab(task) === tab);

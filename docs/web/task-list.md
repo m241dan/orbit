@@ -44,6 +44,13 @@ the highlight moves among them, the list follows the running task among them, `e
 and `f` act on the highlighted one, and `L` narrows by the lanes of the tab's tasks. The card's
 region keeps its `Task list…` name on both tabs.
 
+What sets Work and Reviews apart is described once per tab (`describeTab` in
+`web/src/view/taskTabs.ts`): whether it ends with the `+ new task` row, which rows it lists, and
+whether the line under its head is the following note or the review line. The highlight's keys,
+the drawn rows and the card's head all read that description, so the `+ new task` row the
+highlight can land on is always the one drawn. A tab's count shows on its button when the view
+shows a task list (`findViewCount` in `web/src/view/panels.ts`), so Checks has none.
+
 Switching tabs widens the list to every lane and puts its highlight on a row of the new tab, as
 entering the list would: the active task's, else the row it was on if the new tab shows it, else
 the first, else none (`fitTaskListToTab` in `web/src/state/taskList.ts`). The list stays active or

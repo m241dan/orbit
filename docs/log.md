@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- Each task list tab is described once (`describeTab` in `web/src/view/taskTabs.ts`): whether it ends with the `+ new task` row, its row lister and the sub under its head, which the highlight's keys, the drawn rows, `listTaskRows` and the card head read in place of their own checks of the tab; a panel tab's count comes from `findViewCount` in `web/src/view/panels.ts`, none on Checks. What the [task list](web/task-list.md#tabs) shows is unchanged (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 14, 15, 52 and 53).
+
 - Switching the right panel's tabs widens the [task list](web/task-list.md#tabs) to every lane and puts its highlight on a row of the new tab (`fitTaskListToTab` in `web/src/state/taskList.ts`), so a highlight on Work's `+ new task` row or a lane narrowed on Work no longer carries over to Reviews; showing the tab already shown changes nothing (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 53).
 
 - The Work tab opens with the [pipeline row](web/task-list.md#the-pipeline-row), a card named `Pipeline` over the task list counting Work's tasks as Draft, Queued, Coding, Verifying, Held (waiting to merge, not counted as Landed) and Landed, Coding, Verifying and Held accented while non-zero (`countPipeline` in `web/src/view/taskTabs.ts`, `PipelinePanel` in `web/src/ui/Panels.tsx`); Reviews and Checks show none (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 54).

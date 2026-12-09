@@ -5,12 +5,14 @@ import type { TaskStatus } from "./tasks";
 import {
   countPipeline,
   countTabTasks,
+  describeTab,
   filterTab,
   findTaskTab,
   type ListedRow,
   listReviewRows,
   listRows,
   listWorkRows,
+  type TaskTab,
 } from "./taskTabs";
 
 const CONTEXT = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [] };
@@ -83,6 +85,13 @@ test("each tab counts the tasks it shows", () => {
     work: 2,
     reviews: 1,
   });
+});
+
+test.each<[TaskTab, "row" | "none", typeof listWorkRows, "following" | "review"]>([
+  ["work", "row", listWorkRows, "following"],
+  ["reviews", "none", listReviewRows, "review"],
+])("the %s tab's description: new task %s, its rows and its sub", (tab, newTask, lister, sub) => {
+  expect(describeTab(tab)).toEqual({ newTask, listRows: lister, sub });
 });
 
 /** Task `id` of `status`. */

@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
 import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
-import { TAB_HEADS, type TaskTab } from "../view/taskTabs";
+import { describeTab, TAB_HEADS, type TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 import { wordKeyedTitle } from "./Kbd";
 import { StatusIcon } from "./StatusIcon";
@@ -137,8 +137,9 @@ function tellClick(target: EventTarget, actions: TaskListActions): void {
 }
 
 /**
- * The list's trailing row on Work, to add a task, marked while `highlighted`: a button out of the
- * tab order, as the list's keys are bound on the page, and no task's row; nothing on another `tab`.
+ * The list's trailing row on a tab that adds tasks, Work, marked while `highlighted`: a button out
+ * of the tab order, as the list's keys are bound on the page, and no task's row; nothing on
+ * another `tab`.
  */
 function NewTaskRow({
   tab,
@@ -147,7 +148,7 @@ function NewTaskRow({
   readonly tab: TaskTab;
   readonly highlighted: boolean;
 }) {
-  if (tab !== "work") {
+  if (describeTab(tab).newTask === "none") {
     return null;
   }
   return (

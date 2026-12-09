@@ -2,6 +2,7 @@
 
 import type { StepState } from "../protocol";
 import {
+  findViewCount,
   findViewTab,
   followVerification,
   listHoldLines,
@@ -118,6 +119,14 @@ test("each tab shows the sidebar's windows among its cards, and the task list's 
     "reviews",
     null,
   ]);
+});
+
+test.each<[PanelView, number | null]>([
+  ["work", 3],
+  ["reviews", 2],
+  ["checks", null],
+])("the %s tab's button shows the count %s", (view, count) => {
+  expect(findViewCount(view, { work: 3, reviews: 2 })).toBe(count);
 });
 
 test("the panel header's tabs are Work, Reviews and Checks, the arrow keys going round them", () => {

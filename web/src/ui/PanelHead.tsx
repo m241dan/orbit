@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useRef } from "react";
 import { findActionKey } from "../control/run-keys";
-import { PANEL_VIEWS, type PanelView, stepPanelView } from "../view/panels";
+import { findViewCount, PANEL_VIEWS, type PanelView, stepPanelView } from "../view/panels";
 import type { TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
@@ -91,14 +91,22 @@ function PanelTabs({
           onClick={() => onView(each.view)}
         >
           {each.label}
-          {each.view === "checks" ? null : (
-            <>
-              {" "}
-              <span className="count">{counts[each.view]}</span>
-            </>
-          )}
+          <TabCount count={findViewCount(each.view, counts)} />
         </button>
       ))}
     </div>
+  );
+}
+
+/** A tab's `count` after its label, if it shows one. */
+function TabCount({ count }: { readonly count: number | null }) {
+  if (count === null) {
+    return null;
+  }
+  return (
+    <>
+      {" "}
+      <span className="count">{count}</span>
+    </>
   );
 }

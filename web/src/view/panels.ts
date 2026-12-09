@@ -44,6 +44,18 @@ export function findViewTab(view: PanelView): TaskTab | null {
   return VIEW_TABS[view];
 }
 
+/**
+ * The count `view`'s tab in the panel header shows, of `counts`, the tasks on each tab: that of
+ * the task list's tab it shows; none for Checks, which shows no task list.
+ */
+export function findViewCount(
+  view: PanelView,
+  counts: Readonly<Record<TaskTab, number>>,
+): number | null {
+  const tab = findViewTab(view);
+  return tab === null ? null : counts[tab];
+}
+
 /** The view `by` tabs on from `view` in the panel header, round from the last to the first. */
 export function stepPanelView(view: PanelView, by: 1 | -1): PanelView {
   const index = PANEL_VIEWS.findIndex((each) => each.view === view);

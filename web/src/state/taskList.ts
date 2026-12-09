@@ -7,7 +7,7 @@
 import type { TaskState } from "../protocol";
 import type { Focus } from "../view/browsing";
 import { type Following, findActiveTask } from "../view/tasks";
-import type { TaskTab } from "../view/taskTabs";
+import { describeTab, type TaskTab } from "../view/taskTabs";
 
 /** What the task list's highlight is on for its trailing `+ new task` row, which no task's id is. */
 export const NEW_TASK_ROW = "+";
@@ -35,11 +35,12 @@ export const NO_TASK_LIST: TaskList = {
 };
 
 /**
- * The keys of the list's rows over the `visible` tasks of `tab`: their ids, then, on Work, the
- * `+ new task` row's.
+ * The keys of the list's rows over the `visible` tasks of `tab`: their ids, then, on a tab with
+ * the `+ new task` row, its.
  */
 function listRowKeys(visible: readonly TaskState[], tab: TaskTab | null): string[] {
-  return [...visible.map((state) => state.id), ...(tab === "work" ? [NEW_TASK_ROW] : [])];
+  const newTask = tab !== null && describeTab(tab).newTask === "row";
+  return [...visible.map((state) => state.id), ...(newTask ? [NEW_TASK_ROW] : [])];
 }
 
 /**

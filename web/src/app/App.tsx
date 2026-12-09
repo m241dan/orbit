@@ -177,7 +177,13 @@ import {
   wordHoldPill,
   wordTaskListSub,
 } from "../view/tasks";
-import { countPipeline, countTabTasks, filterTab, type TaskTab } from "../view/taskTabs";
+import {
+  countPipeline,
+  countTabTasks,
+  describeTab,
+  filterTab,
+  type TaskTab,
+} from "../view/taskTabs";
 import {
   pickTheme,
   readThemeChoice,
@@ -1339,7 +1345,7 @@ function TaskListBox({
       tab={tab}
       title={titleTaskList(taskList.following, taskList.lane, state.mergeHolds)}
       sub={
-        tab === "reviews"
+        describeTab(tab).sub === "review"
           ? reviewLine(state.review)
           : wordTaskListSub(taskList.following, follows, taskList.lane)
       }

@@ -129,7 +129,7 @@ import {
   stepLane,
   type TaskRow,
 } from "../view/tasks";
-import { filterTab, listReviewRows, listRows, listWorkRows, type TaskTab } from "../view/taskTabs";
+import { describeTab, filterTab, listRows, type TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
 import { PLANNER } from "../view/transcript";
@@ -2476,11 +2476,13 @@ export function findRowContext(state: TaskRowsState): RowContext {
 
 /**
  * The rows of the tasks the task list shows in `state`, on the tab shown, a fix indented only
- * under a task shown with it.
+ * under a task shown with it; none on Checks, which shows no task list.
  */
 export function listTaskRows(state: TaskRowsState): TaskRow[] {
-  const rows = listRows(listShownTasks(state), findRowContext(state));
-  return state.panelView === "reviews" ? listReviewRows(rows) : listWorkRows(rows);
+  const tab = findViewTab(state.panelView);
+  return tab === null
+    ? []
+    : describeTab(tab).listRows(listRows(listShownTasks(state), findRowContext(state)));
 }
 
 /** `state` with `step` making its task list, given the tasks it shows and the tab they're on. */
