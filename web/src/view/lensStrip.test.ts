@@ -144,6 +144,7 @@ test.each<[string, string, TaskStatus, readonly FindingState[], LensLook]>([
   ["a cancelled lens failed", "performance-reviewer", "cancelled", [], "fail"],
   ["an errored lens failed", "performance-reviewer", "error", [], "fail"],
   ["a lens that gave up failed", "performance-reviewer", "gave_up", [], "fail"],
+  ["an unverified lens failed", "performance-reviewer", "unverified", [], "fail"],
 ])("%s", (_name, role, status, findings, look) => {
   const strip = stripOf7(makeLensesWith(role, (id) => lens(id, role, status, findings)));
 
@@ -391,4 +392,17 @@ test.each<[string, readonly TaskState[]]>([
 
   expect(isSameStrip(stripOf7(tasks), stripOf7(other))).toBe(false);
   expect(isSameStrip(stripOf7(tasks), null)).toBe(false);
+});
+
+test("strips differing in the fixes alone differ", () => {
+  const undecided = stripOf7([
+    lens("r1", "bugs-reviewer", "completed", [makeFinding("F1", false, "undecided")]),
+  ]);
+  const filed = stripOf7([
+    lens("r1", "bugs-reviewer", "completed", [makeFinding("F1", false, "filed", "14")]),
+  ]);
+
+  expect(listLooks(undecided)).toBe(listLooks(filed));
+  expect(undecided.count).toBe(filed.count);
+  expect(isSameStrip(undecided, filed)).toBe(false);
 });
