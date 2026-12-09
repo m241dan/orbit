@@ -7,9 +7,9 @@ import { layoutMetro3d } from "../../view/flow/metro3d";
 import type { Orbital } from "../../view/flow/orbital";
 import {
   layoutOrbital3d,
+  listLegendKinds,
   type Orbital3dCard,
   type OrbitalStrips,
-  STATE_WORDS,
 } from "../../view/flow/orbital3d";
 import type { Trace } from "../../view/flow/trace";
 import { layoutTrace3d, type Trace3dShare } from "../../view/flow/trace3d";
@@ -25,8 +25,8 @@ import {
   METRO_SCENE_LABEL,
   NEEDS_WEBGL,
   NO_FLOW_TASKS,
-  ORBITAL_LEGEND_KINDS,
   ORBITAL_SCENE_LABEL,
+  STATE_WORDS,
   TOWER_TITLE,
   TRACE_CARD_TEXT,
   TRACE_CARD_TITLE,
@@ -322,8 +322,8 @@ function OrbitalLegend() {
   return (
     <aside className="flow-legend flow-states">
       <ul>
-        {ORBITAL_LEGEND_KINDS.map((kind) => (
-          <li key={kind.token}>
+        {listLegendKinds().map((kind) => (
+          <li key={kind.state}>
             <span className="swatch" style={{ background: `var(${kind.token})` }} />
             {kind.label}
           </li>

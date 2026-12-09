@@ -2,6 +2,7 @@
 
 import type { FlowDimension } from "../../state/flow";
 import type { CentreView } from "../windows";
+import type { Orbital3dState } from "./orbital3d";
 
 /** The label of Flow's drawing area. */
 export const FLOW_LABEL = "Flow";
@@ -47,13 +48,25 @@ export const NEEDS_WEBGL = "3D needs WebGL";
 /** The label of Orbital's drawing in 3D. */
 export const ORBITAL_SCENE_LABEL = "Orbital in 3D";
 
-/** The spoke states Orbital's legend in 3D lists, each with the colour variable it's drawn in. */
-export const ORBITAL_LEGEND_KINDS: readonly { readonly token: string; readonly label: string }[] = [
-  { token: "--running", label: "running, pulsing" },
-  { token: "--ok", label: "landed" },
-  { token: "--error", label: "failed a gate" },
-  { token: "--warn", label: "held by a finding" },
+/** The spoke states Orbital's legend in 3D lists, in order, each with its label. */
+export const ORBITAL_LEGEND_STATES: readonly {
+  readonly state: Orbital3dState;
+  readonly label: string;
+}[] = [
+  { state: "running", label: "running, pulsing" },
+  { state: "landed", label: "landed" },
+  { state: "failed", label: "failed a gate" },
+  { state: "held", label: "held by a finding" },
 ];
+
+/** How the selected task's card in Orbital's 3D names each state. */
+export const STATE_WORDS: Readonly<Record<Orbital3dState, string>> = {
+  waiting: "waiting",
+  running: "running",
+  landed: "landed",
+  failed: "failed",
+  held: "held",
+};
 
 /** What the selected task's card in Orbital's 3D says over its lens strip. */
 export const TOWER_TITLE = "Lens tower, bottom to top";

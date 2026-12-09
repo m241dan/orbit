@@ -251,7 +251,12 @@ test("Orbital in 3D draws its orrery, the core's label, a spoke label and the le
   expect(scene.querySelector("canvas")).toBe(renderers[0]?.domElement);
   expect(scene.querySelector(".l3.core")?.textContent).toBe("Plan · 2 tasks");
   expect(scene.querySelector('[data-task="7"]')?.textContent).toBe("#7 token bucket");
-  expect(scene.textContent).toContain("held by a finding");
+  expect([...scene.querySelectorAll(".flow-states li")].map((item) => item.textContent)).toEqual([
+    "running, pulsing",
+    "landed",
+    "failed a gate",
+    "held by a finding",
+  ]);
   expect(screen.queryByRole("img", { name: "Orbital" })).toBeNull();
 });
 

@@ -27,6 +27,7 @@ import {
   type OrbitalSpoke,
   wordCoreCount,
 } from "./orbital";
+import { ORBITAL_LEGEND_STATES } from "./words";
 
 /** How many scene units Orbital's unit radius is. */
 export const ORRERY_SCALE = 10;
@@ -54,7 +55,7 @@ const LABEL_CHARS = 26;
 export type Orbital3dState = "waiting" | "running" | "landed" | "failed" | "held";
 
 /** The colour variable each state's spoke is drawn in. */
-const STATE_TOKENS: Readonly<Record<Orbital3dState, string>> = {
+export const STATE_TOKENS: Readonly<Record<Orbital3dState, string>> = {
   waiting: "--fg-faint",
   running: "--running",
   landed: "--ok",
@@ -62,14 +63,24 @@ const STATE_TOKENS: Readonly<Record<Orbital3dState, string>> = {
   held: "--warn",
 };
 
-/** How the selected task's card names each state. */
-export const STATE_WORDS: Readonly<Record<Orbital3dState, string>> = {
-  waiting: "waiting",
-  running: "running",
-  landed: "landed",
-  failed: "failed",
-  held: "held",
-};
+/**
+ * A state Orbital's legend in 3D lists: the spokes' `state`, its `label`, and the colour variable
+ * `token` its spokes are drawn in.
+ */
+export interface Orbital3dLegendKind {
+  readonly state: Orbital3dState;
+  readonly token: string;
+  readonly label: string;
+}
+
+/** The states Orbital's legend in 3D lists, in order, each in its spokes' colour. */
+export function listLegendKinds(): readonly Orbital3dLegendKind[] {
+  return ORBITAL_LEGEND_STATES.map(({ state, label }) => ({
+    state,
+    token: STATE_TOKENS[state],
+    label,
+  }));
+}
 
 /** The colour variable each ring is drawn in, as in 2D. */
 const RING_TOKENS: Readonly<Record<OrbitalRing, string>> = {

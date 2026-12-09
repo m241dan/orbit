@@ -9,9 +9,11 @@ import { buildOrbital, type Orbital } from "./orbital";
 import {
   ARC_LIFT,
   layoutOrbital3d,
+  listLegendKinds,
   listOrbitalStrips,
   ORRERY_SCALE,
   type Orbital3d,
+  STATE_TOKENS,
 } from "./orbital3d";
 
 const NOTHING_HELD: FlowContext = {
@@ -294,4 +296,19 @@ test("a long label is cut with an ellipsis, its whole title kept", () => {
 
   expect(orrery.labels[0]?.text.endsWith("…")).toBe(true);
   expect(orrery.labels[0]?.title).toBe(`#1 ${long}`);
+});
+
+test("the legend lists running, landed, failed and held, each in its spokes' colour", () => {
+  const kinds = listLegendKinds();
+
+  expect(kinds.map((kind) => kind.label)).toEqual([
+    "running, pulsing",
+    "landed",
+    "failed a gate",
+    "held by a finding",
+  ]);
+  expect(kinds.map((kind) => kind.state)).toEqual(["running", "landed", "failed", "held"]);
+  for (const kind of kinds) {
+    expect(kind.token).toBe(STATE_TOKENS[kind.state]);
+  }
 });
