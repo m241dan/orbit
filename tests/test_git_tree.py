@@ -22,7 +22,9 @@ from orbit.agent.external.git import git as run_git
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.agent.external.repository import find_git_common_dir
 from orbit.protocol import TaskSpec
-from tests.git_repo import commit_file, git
+from tests.git_repo import commit_file, git, init_repo
+from tests.loop_quiet import quiet_within
+from tests.waiting import eventually
 
 
 def log(cwd: Path, ref: str = "HEAD") -> list[str]:
@@ -1337,6 +1339,97 @@ async def test_two_sessions_can_snapshot_one_commit_at_once(repo: Path) -> None:
     paths = await asyncio.gather(first.snapshot("HEAD"), second.snapshot("HEAD"))
     assert paths[0] != paths[1]
     assert all((Path(path) / "a.txt").exists() for path in paths)
+
+
+class HeldAdd:
+    """Git, but for the first ``git worktree add``, held until :meth:`release`; records the
+    ``git worktree`` commands run, each as it starts."""
+
+    def __init__(self) -> None:
+        self.started: list[tuple[str, ...]] = []
+        self.holding = asyncio.Event()
+        self._gate = asyncio.Event()
+
+    async def git(self, cwd: Path | str, *args: str) -> GitResult:
+        """Run ``git args`` in ``cwd``, holding it first if it's the first add."""
+        if args[:1] == ("worktree",):
+            self.started.append(args)
+        if args[:2] == ("worktree", "add") and not self.holding.is_set():
+            self.holding.set()
+            async with asyncio.timeout(5):
+                await self._gate.wait()
+        return await run_git(cwd, *args)
+
+    def release(self) -> None:
+        """Let the held add go on."""
+        self._gate.set()
+
+    def count(self, command: str) -> int:
+        """How many ``git worktree command`` commands have started."""
+        return sum(args[1] == command for args in self.started)
+
+
+def held_add(monkeypatch: pytest.MonkeyPatch) -> HeldAdd:
+    """Git for the trees, with the first ``git worktree add`` held."""
+    held = HeldAdd()
+    monkeypatch.setattr(git_tree, "git", held.git)
+    return held
+
+
+async def test_a_second_tree_s_snapshot_waits_for_one_held_mid_add(
+    monkeypatch: pytest.MonkeyPatch, repo: Path
+) -> None:
+    held = held_add(monkeypatch)
+    first, second = GitCoderTree(str(repo)), GitCoderTree(str(repo))
+    taking = asyncio.ensure_future(first.snapshot("HEAD"))
+    await eventually(held.holding.is_set)
+    waiting = asyncio.ensure_future(second.snapshot("HEAD"))
+    await eventually(lambda: len(snapshot_dirs(repo)) == 2)  # Nothing to await till the lock.
+    await quiet_within(0.5)
+    assert held.count("add") == 1 and not waiting.done()
+
+    held.release()
+    async with asyncio.timeout(10):
+        paths = await asyncio.gather(taking, waiting)
+    assert held.count("add") == 2
+    assert all((Path(path) / "a.txt").exists() for path in paths)
+
+
+async def test_a_drop_waits_for_an_add_held_on_the_same_repository(
+    monkeypatch: pytest.MonkeyPatch, repo: Path
+) -> None:
+    dropper, taker = GitCoderTree(str(repo)), GitCoderTree(str(repo))
+    dropped = await dropper.snapshot("HEAD")
+    held = held_add(monkeypatch)
+    taking = asyncio.ensure_future(taker.snapshot("HEAD"))
+    await eventually(held.holding.is_set)
+    dropping = asyncio.ensure_future(dropper.drop(dropped))
+    await quiet_within(0.5)
+    assert held.count("remove") == 0 and not dropping.done()
+
+    held.release()
+    async with asyncio.timeout(10):
+        await asyncio.gather(taking, dropping)
+    assert not Path(dropped).exists()
+    assert dropped not in git(repo, "worktree", "list", "--porcelain")
+
+
+async def test_trees_of_different_repositories_dont_wait_on_each_other(
+    monkeypatch: pytest.MonkeyPatch, repo: Path, tmp_path: Path
+) -> None:
+    other = init_repo(tmp_path / "other")
+    commit_file(other, "b.txt", "two\n", "start")
+    held = held_add(monkeypatch)
+    taking = asyncio.ensure_future(GitCoderTree(str(repo)).snapshot("HEAD"))
+    await eventually(held.holding.is_set)
+
+    async with asyncio.timeout(10):
+        path = await GitCoderTree(str(other)).snapshot("HEAD")
+    assert (Path(path) / "b.txt").exists() and not taking.done()
+
+    held.release()
+    async with asyncio.timeout(10):
+        await taking
 
 
 async def test_snapshots_left_by_an_earlier_run_dont_block_a_later_one(repo: Path) -> None:

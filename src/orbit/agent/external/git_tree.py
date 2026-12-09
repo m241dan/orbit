@@ -32,14 +32,11 @@ from orbit.agent.external.git import GitResult, git
 from orbit.agent.external.processes import run_process, start_failure
 from orbit.agent.external.repository import ORBIT_DIR, find_git_common_dir
 from orbit.agent.external.whole_files import write_whole
+from orbit.agent.external.worktree_locks import find_worktree_lock
 from orbit.execution.cancelling import shielded
 
 BRANCH = "orbit/coder"
 STASH_MESSAGE = "orbit: unverified work"
-# One per repository's shared git directory: git can't add two worktrees to one repository at
-# once, as each ``git worktree add`` reads every registered worktree, and fails on one another
-# is halfway through registering ("failed to read .git/worktrees/…/commondir").
-_WORKTREE_ADDS: dict[Path, asyncio.Lock] = {}
 IGNORE_HEADER = "# Created by orbit's verification checks:"
 # Snapshot directories in ``.git/orbit``: ``snapshot-…`` now, ``review-…`` from older versions.
 SNAPSHOT_PREFIXES = ("snapshot-", "review-")
@@ -252,7 +249,7 @@ class GitCoderTree:
         )
         self._snapshots.add(path)
         try:
-            await self._add_worktree("--detach", str(path), sha)
+            await self._run_worktree("add", "-q", "--detach", str(path), sha)
         except BaseException:  # Cancellation too: the caller never gets the path to drop.
             await self._discard_snapshot(path)
             raise
@@ -265,7 +262,7 @@ class GitCoderTree:
         )
         self._copies.add(path)
         try:
-            await self._add_worktree("--detach", str(path), sha)
+            await self._run_worktree("add", "-q", "--detach", str(path), sha)
             await self._set_up_copy(path)
         except BaseException:  # Cancellation too: the caller never gets the path to drop.
             await self._discard_snapshot(path)
@@ -296,7 +293,7 @@ class GitCoderTree:
 
     async def drop(self, path: str) -> None:
         # Twice forced: a snapshot may be locked, as a killed ``git worktree add`` leaves it.
-        await self._git(self._root, "worktree", "remove", "--force", "--force", path)
+        await self._run_worktree("remove", "--force", "--force", path)
         self._snapshots.discard(Path(path))
 
     async def _new_tree_dir(self, parent: Path, prefix: str, what: str) -> Path:
@@ -317,7 +314,7 @@ class GitCoderTree:
         stopped it is the one raised."""
         try:
             with contextlib.suppress(TreeFailed):
-                await git(self._root, "worktree", "remove", "--force", "--force", str(path))
+                await self._try_worktree("remove", "--force", "--force", str(path))
             await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
         finally:
             self._snapshots.discard(path)
@@ -365,12 +362,12 @@ class GitCoderTree:
         if await asyncio.to_thread((path / ".git").exists):
             await self._abort_rebase(path)  # One an interrupted run left, so its work survives.
             return path
-        await self._git(self._root, "worktree", "prune")
+        await self._run_worktree("prune")
         if await self._exists(BRANCH):
-            await self._add_worktree(str(path), BRANCH)
+            await self._run_worktree("add", "-q", str(path), BRANCH)
         else:
             start = self._base or "HEAD"
-            await self._add_worktree("-b", BRANCH, str(path), start)
+            await self._run_worktree("add", "-q", "-b", BRANCH, str(path), start)
         return path
 
     async def _put_aside(self, path: Path) -> None:
@@ -506,14 +503,21 @@ class GitCoderTree:
 
     # Paths
 
-    async def _add_worktree(self, *args: str) -> None:
-        """Add a worktree with ``git worktree add -q args``, one at a time per repository.
+    async def _run_worktree(self, *args: str) -> str:
+        """What ``git worktree args`` prints to stdout, run one at a time per repository.
 
         Raises ``TreeFailed`` with git's message when it fails.
         """
-        lock = _WORKTREE_ADDS.setdefault(await self._common_dir(), asyncio.Lock())
-        async with lock:
-            await self._git(self._root, "worktree", "add", "-q", *args)
+        result = await self._try_worktree(*args)
+        if not result.ok:
+            raise TreeFailed(f"git worktree failed: {result.message}")
+        return result.text
+
+    async def _try_worktree(self, *args: str) -> GitResult:
+        """The result of ``git worktree args``, run one at a time per repository, as git fails
+        on one while another lists or changes the registered worktrees."""
+        async with find_worktree_lock(await self._common_dir()):
+            return await git(self._root, "worktree", *args)
 
     async def _common_dir(self) -> Path:
         """The repository's shared git directory, found once."""

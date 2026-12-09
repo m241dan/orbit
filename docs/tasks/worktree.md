@@ -4,6 +4,7 @@ title: Where tasks run
 description: The coder's worktree under .git/orbit that agents work in apart from your checkout, the base it catches up with, and the setup command that readies it.
 covers:
   - src/orbit/agent/external/git_tree.py
+  - src/orbit/agent/external/worktree_locks.py
   - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/application/role_workspace.py
   - src/orbit/agent/application/snapshots.py
@@ -18,8 +19,9 @@ too. Other roles' agents work where their `workspace` says: in a snapshot of the
 temporary directory or in your checkout, read in place (see
 [Where a role works](../configuration/role-workspaces.md)). That worktree and the
 snapshot worktrees reviews, the startup check, the sets' runs and roles working on a `snapshot` run
-in are all orbit keeps under `.git/orbit`, adding them to the repository one at a time, as git
-can't add two at once; saved sessions live in the store (see
+in are all orbit keeps under `.git/orbit`. It adds, removes, prunes and lists a repository's
+worktrees one command at a time, as git fails on one while another is registering or removing a
+worktree, however many sessions share the repository; saved sessions live in the store (see
 [Saving sessions](../sessions/saving.md)).
 
 ## The base and the setup command

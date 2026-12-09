@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- Orbit runs every `git worktree` command that lists or changes a repository's [worktrees](tasks/worktree.md) one at a time, under one lock per shared git directory (`find_worktree_lock` in `src/orbit/agent/external/worktree_locks.py`): removes, prunes and the purge's `worktree list` in `clone_loss.py` as well as adds, so dropping one review's snapshot while another is being added no longer fails on `failed to read .git/worktrees/…/commondir` and leaves the snapshot behind. Tests hold an add mid-flight and check a second snapshot or a drop on the same repository waits, and one on another repository doesn't.
+
 - The nav's session ages take a dated row's year from the formatter `timeParts` caches per time zone (`wordDate` in `web/src/view/sessions.ts`), rather than building a year formatter for each week-old row on every nav render; a test pins the year at a boundary in a non-UTC zone (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 50).
 
 - Scrolling the right panel's body yourself, with the wheel anywhere in it or by pressing its scrollbar, holds the [task list](web/task-list.md) (`useHeldByScroll` in `web/src/ui/TaskList.tsx`), as the wheel over its rows did, so a card scrolled to no longer jumps back to the followed task's row on every task event (plan [Web redesign](plans/00064-feature-web-redesign.md)).
