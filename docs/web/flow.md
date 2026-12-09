@@ -120,6 +120,10 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
   as the camera fits, and the scene fits beside them or above or below them, whichever lets it
   come nearer, keeping clear only as much of the band they cover as leaves every point of the
   outline out from under them, so a scene whose corner is free of a card may reach past its edge.
+  The fit measures only the points that can bind it, the corners of the outline's hulls across
+  and back and up and back in the camera's frame (`listBindingPoints` names them), so a skyline's
+  blocks inside the city cost nothing past placing them; whether a share of the band is clear
+  still checks every point, and the whole view is checked once before the band's share is halved.
   Once the user moves the camera, by a drag, the wheel or flying to an item, a new layout leaves
   it where it is until the tab changes. The host is sized before it first shows, so the first fit
   is for the drawing area's own shape.

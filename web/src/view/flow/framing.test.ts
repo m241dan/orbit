@@ -14,6 +14,7 @@ import {
   fitScene,
   type Hold,
   isMuchChanged,
+  listBindingPoints,
   listCorners,
   measureBounds,
   measureMargin,
@@ -299,6 +300,45 @@ test("a card covering part of the band keeps clear only as much as the scene nee
 
   expect(measureDistance(framing)).toBeLessThan(measureDistance(tall));
   expect(covered).toEqual([]);
+});
+
+/** The corners of 625 blocks, 25 rows to a step along time, of heights varying by row and step. */
+function makeCity(): readonly Point3[] {
+  return Array.from({ length: 625 }, (_, at) => {
+    const [step, row] = [Math.floor(at / 25), at % 25];
+    const height = 1 + ((step * 7 + row * 3) % 11);
+    return listCorners({
+      min: [step * 2, 0, row * 1.5],
+      max: [step * 2 + 1.6, height, row * 1.5 + 1],
+    });
+  }).flat();
+}
+
+/** Whether `first` and `second` stand and look at the same points, to well under a pixel. */
+function checkSameFraming(first: Framing, second: Framing): void {
+  for (const at of [0, 1, 2] as const) {
+    expect(first.position[at]).toBeCloseTo(second.position[at], 9);
+    expect(first.target[at]).toBeCloseTo(second.target[at], 9);
+  }
+}
+
+test("a city of thousands of points fits as just its binding points do", () => {
+  const city = makeCity();
+  const view = makeView(16 / 9);
+  const binding = listBindingPoints(city, view.angle);
+
+  expect(binding.length).toBeLessThan(city.length / 20);
+  checkSameFraming(fitScene(binding, view), fitScene(city, view));
+});
+
+test("a card forcing a partial reserve frames the scene where the band's least clear share does", () => {
+  const card: CardArea = { corner: "top-right", width: 0.3, height: 0.4 };
+  const framing = fitScene(listCorners(makeBox(10, 2, 6)), makeView(1.5, [card]));
+
+  checkSameFraming(framing, {
+    position: [-5.488059430506629, 10.226650349676945, 12.18849751553881],
+    target: [0.33291416970127835, 0.582273938214434, -0.29462065421048966],
+  });
 });
 
 test("the bounds of points hold them all; of none, a point at the origin", () => {

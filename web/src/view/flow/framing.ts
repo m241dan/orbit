@@ -108,11 +108,22 @@ export function measureBounds(points: readonly Point3[]): Bounds3 {
   if (points.length === 0) {
     return { min: [0, 0, 0], max: [0, 0, 0] };
   }
-  const along = (axis: (typeof AXES)[number]) => points.map((point) => point[axis]);
+  const least = (axis: (typeof AXES)[number]) => findLeast(points, (point) => point[axis]);
+  const most = (axis: (typeof AXES)[number]) => findMost(points, (point) => point[axis]);
   return {
-    min: [Math.min(...along(0)), Math.min(...along(1)), Math.min(...along(2))],
-    max: [Math.max(...along(0)), Math.max(...along(1)), Math.max(...along(2))],
+    min: [least(0), least(1), least(2)],
+    max: [most(0), most(1), most(2)],
   };
+}
+
+/** The greatest `measure` of any of `items`; minus infinity for none. */
+function findMost<T>(items: readonly T[], measure: (item: T) => number): number {
+  return items.reduce((most, item) => Math.max(most, measure(item)), -Infinity);
+}
+
+/** The least `measure` of any of `items`; infinity for none. */
+function findLeast<T>(items: readonly T[], measure: (item: T) => number): number {
+  return items.reduce((least, item) => Math.min(least, measure(item)), Infinity);
 }
 
 /** The centre of `bounds`. */
@@ -371,8 +382,8 @@ function measureSideDistance(
   side: "right" | "up",
   slice: Slice,
 ): number {
-  const high = Math.max(...placed.map((each) => each[side] + slice.high * each.back));
-  const low = Math.min(...placed.map((each) => each[side] + slice.low * each.back));
+  const high = findMost(placed, (each) => each[side] + slice.high * each.back);
+  const low = findLeast(placed, (each) => each[side] + slice.low * each.back);
   return (high - low) / (slice.high - slice.low);
 }
 
@@ -395,8 +406,8 @@ function findCentredSlide(
   if (range.halvings === 0) {
     return slide;
   }
-  const seen = placed.map((each) => (each[side] - slide) / (distance - each.back));
-  const lean = Math.max(...seen) + Math.min(...seen) - slice.low - slice.high;
+  const seen = (each: Placed) => (each[side] - slide) / (distance - each.back);
+  const lean = findMost(placed, seen) + findLeast(placed, seen) - slice.low - slice.high;
   const halvings = range.halvings - 1;
   return findCentredSlide(
     placed,
@@ -417,8 +428,8 @@ function measureSlide(
   slice: Slice,
   distance: number,
 ): number {
-  const least = Math.max(...placed.map((each) => each[side] - slice.high * (distance - each.back)));
-  const most = Math.min(...placed.map((each) => each[side] - slice.low * (distance - each.back)));
+  const least = findMost(placed, (each) => each[side] - slice.high * (distance - each.back));
+  const most = findLeast(placed, (each) => each[side] - slice.low * (distance - each.back));
   return findCentredSlide(placed, side, slice, distance, { least, most, halvings: SLIDE_HALVINGS });
 }
 
@@ -477,32 +488,116 @@ function isClear(placed: readonly Placed[], fit: Fit, view: FrameView): boolean 
 const RESERVE_HALVINGS = 10;
 
 /**
- * The fit of `placed` to `view` on `side` of its cards, keeping clear as little of their band as
- * leaves every point out from under them: the whole view if that does, else halving the shares
- * between `least`, which doesn't, and `most`, which does, `halvings` times.
+ * The fit of `binding`, the points of `placed` that can bind a fit, to `view` on `side` of its
+ * cards, keeping clear as little of their band as leaves every point of `placed` out from under
+ * them: the whole view if that does, else the least share of the band that does.
  */
 function fitClear(
   placed: readonly Placed[],
+  binding: readonly Placed[],
   view: FrameView,
   side: Side,
-  range = { least: 0, most: 1, halvings: RESERVE_HALVINGS },
 ): Fit {
-  const fitShare = (share: number) => fitWindow(placed, makeWindow(view.cards, side, share), view);
-  if (range.least === 0 && isClear(placed, fitShare(0), view)) {
-    return fitShare(0);
-  }
+  const fitShare = (share: number) => fitWindow(binding, makeWindow(view.cards, side, share), view);
+  const isShareClear = (share: number) => isClear(placed, fitShare(share), view);
+  const whole = fitShare(0);
+  return isClear(placed, whole, view)
+    ? whole
+    : fitShare(findClearShare(isShareClear, { least: 0, most: 1, halvings: RESERVE_HALVINGS }));
+}
+
+/**
+ * The least share of a band that `isShareClear` holds clear, to within its halvings: halving the
+ * shares between `least`, which isn't, and `most`, which is, `halvings` times.
+ */
+function findClearShare(
+  isShareClear: (share: number) => boolean,
+  range: { readonly least: number; readonly most: number; readonly halvings: number },
+): number {
   if (range.halvings === 0) {
-    return fitShare(range.most);
+    return range.most;
   }
   const share = (range.least + range.most) / 2;
   const halvings = range.halvings - 1;
-  return fitClear(
-    placed,
-    view,
-    side,
-    isClear(placed, fitShare(share), view)
+  return findClearShare(
+    isShareClear,
+    isShareClear(share)
       ? { least: range.least, most: share, halvings }
       : { least: share, most: range.most, halvings },
+  );
+}
+
+/**
+ * How far `point` turns left of the line from `origin` through `pivot`, on the plane of `side`
+ * and back: positive turning left, zero in line.
+ */
+function computeTurn(origin: Placed, pivot: Placed, point: Placed, side: "right" | "up"): number {
+  return (
+    (pivot[side] - origin[side]) * (point.back - origin.back) -
+    (pivot.back - origin.back) * (point[side] - origin[side])
+  );
+}
+
+/** The chain of `sorted` that turns only left on the plane of `side` and back, as the hull's half. */
+function traceChain(sorted: readonly Placed[], side: "right" | "up"): readonly Placed[] {
+  const chain: Placed[] = [];
+  for (const point of sorted) {
+    while (
+      chain.length > 1 &&
+      computeTurn(
+        chain[chain.length - 2] as Placed,
+        chain[chain.length - 1] as Placed,
+        point,
+        side,
+      ) <= 0
+    ) {
+      chain.pop();
+    }
+    chain.push(point);
+  }
+  return chain;
+}
+
+/** The corners of the convex hull of `placed` on the plane of `side` and back. */
+function listHull(placed: readonly Placed[], side: "right" | "up"): readonly Placed[] {
+  const sorted = [...placed].sort((first, second) =>
+    first[side] === second[side] ? first.back - second.back : first[side] - second[side],
+  );
+  return [...traceChain(sorted, side), ...traceChain([...sorted].reverse(), side)];
+}
+
+/**
+ * The points of `placed` that can bind a fit: the corners of its hulls across and back, and up
+ * and back. How far back the camera stands, how far it slides and where the image's edges fall
+ * each take the most or least over the points of a measure of one side and back, linear or a
+ * ratio of linear ones, which a hull's corner always attains.
+ */
+function selectBinding(placed: readonly Placed[]): readonly Placed[] {
+  return [...new Set([...listHull(placed, "right"), ...listHull(placed, "up")])];
+}
+
+/**
+ * The points of `outline` that can bind its fit viewed from `angle`, so fitting them alone frames
+ * it as fitting the whole does, clear of no cards: those `selectBinding` keeps, and one at each
+ * edge of its bounds, so its centre stays.
+ */
+export function listBindingPoints(outline: readonly Point3[], angle: ViewAngle): readonly Point3[] {
+  const placed = placePoints(outline, [0, 0, 0], findAxes(angle));
+  const binding = new Set(selectBinding(placed));
+  const edges = new Set(
+    AXES.flatMap((axis) => [
+      findIndexOfLeast(outline, (point) => point[axis]),
+      findIndexOfLeast(outline, (point) => -point[axis]),
+    ]),
+  );
+  return outline.filter((_, at) => binding.has(placed[at] as Placed) || edges.has(at));
+}
+
+/** Where among `items` the one of least `measure` sits; -1 for none. */
+function findIndexOfLeast<T>(items: readonly T[], measure: (item: T) => number): number {
+  return items.reduce(
+    (best, item, at) => (best < 0 || measure(item) < measure(items[best] as T) ? at : best),
+    -1,
   );
 }
 
@@ -516,8 +611,9 @@ export function fitScene(outline: readonly Point3[], view: FrameView): Framing {
   const axes = findAxes(view.angle);
   const centre = findCentre(measureBounds(outline));
   const placed = placePoints(outline, centre, axes);
+  const binding = selectBinding(placed);
   const best = (["beside", "below"] as const)
-    .map((side) => fitClear(placed, view, side))
+    .map((side) => fitClear(placed, binding, view, side))
     .reduce((first, second) => (second.distance < first.distance ? second : first));
   const target = move(move(centre, axes.right, best.right), axes.up, best.up);
   return { position: move(target, axes.back, best.distance), target };
