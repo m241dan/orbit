@@ -3,8 +3,8 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import type { FlowContext } from "../../view/flow/filters";
-import { buildOrbital, type Orbital } from "../../view/flow/orbital";
-import { ARC_LEGEND, ORBITAL_LEGEND, OrbitalDrawing } from "./OrbitalDrawing";
+import { ARC_LEGEND, buildOrbital, ORBITAL_LEGEND, type Orbital } from "../../view/flow/orbital";
+import { OrbitalDrawing } from "./OrbitalDrawing";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],

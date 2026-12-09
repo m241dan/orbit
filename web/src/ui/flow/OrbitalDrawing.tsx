@@ -1,8 +1,11 @@
 import { useRef } from "react";
 import { cutLabel } from "../../view/flow/metro";
 import {
+  ARC_LEGEND,
   CORE_LABEL,
   CORE_RADIUS,
+  findBend,
+  ORBITAL_LEGEND,
   ORBITAL_RINGS,
   type Orbital,
   type OrbitalAgent,
@@ -28,15 +31,8 @@ const OUTER_RADIUS = Math.max(...ORBITAL_RINGS.map(({ radius }) => radius));
 const GUIDE_OVERRUN = 0.06;
 const LABEL_GAP = 14;
 
-/** How far out past the rings it joins an arc's bend sits. */
-const ARC_BULGE = 0.1;
-
 /** How many characters a spoke's label may take before it's cut with an ellipsis. */
 const LABEL_CHARS = 22;
-
-/** What the legend says of the drawing, and of the dashed arcs. */
-export const ORBITAL_LEGEND = "Spoke = task · ring = stage · dot = agent";
-export const ARC_LEGEND = "- - - fix filed by a merge pass";
 
 /** Each ring's colour, a role hue. */
 const RING_COLOURS: Readonly<Record<OrbitalRing, string>> = {
@@ -266,15 +262,6 @@ function Spoke({
       )}
     </g>
   );
-}
-
-/**
- * The point an arc from `start` to `end` bends through: halfway round between them, the shorter
- * way, and between their rings, so it sweeps around the core rather than through it.
- */
-function findBend(start: OrbitalPoint, end: OrbitalPoint): OrbitalPoint {
-  const turn = ((end.angle - start.angle + 540) % 360) - 180;
-  return { angle: start.angle + turn / 2, radius: (start.radius + end.radius) / 2 + ARC_BULGE };
 }
 
 /** A fix's dashed amber `arc`, sweeping round the core, an arrow at its own spoke. */

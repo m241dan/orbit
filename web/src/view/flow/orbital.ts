@@ -50,6 +50,13 @@ export const CORE_LABEL = "Plan";
 /** What a fix's spoke says under its label. */
 export const FIX_NOTE = "fix";
 
+/** What the legend says of the drawing, and of the dashed arcs. */
+export const ORBITAL_LEGEND = "Spoke = task · ring = stage · dot = agent";
+export const ARC_LEGEND = "- - - fix filed by a merge pass";
+
+/** How far out past the rings it joins an arc's bend sits. */
+export const ARC_BULGE = 0.1;
+
 /** How a spoke's task ended up: still `open`, `failed`, or `landed`. */
 export type OrbitalOutcome = "open" | "failed" | "landed";
 
@@ -57,6 +64,19 @@ export type OrbitalOutcome = "open" | "failed" | "landed";
 export interface OrbitalPoint {
   readonly angle: number;
   readonly radius: number;
+}
+
+/**
+ * The point an arc from `start` to `end` bends through: halfway round between them, the shorter
+ * way, its angle from 0 up to 360, and past the midpoint of their rings by `ARC_BULGE`, so it
+ * sweeps around the core rather than through it.
+ */
+export function findBend(start: OrbitalPoint, end: OrbitalPoint): OrbitalPoint {
+  const turn = ((end.angle - start.angle + 540) % 360) - 180;
+  return {
+    angle: (start.angle + turn / 2 + 360) % 360,
+    radius: (start.radius + end.radius) / 2 + ARC_BULGE,
+  };
 }
 
 /** A task as the Landed card lists it: its `id` and its `title`. */

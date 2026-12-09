@@ -4,8 +4,10 @@ import type { TaskState } from "../../protocol";
 import type { TaskStatus } from "../tasks";
 import type { FlowContext } from "./filters";
 import {
+  ARC_BULGE,
   buildOrbital,
   CORE_RADIUS,
+  findBend,
   LANDED_SPOKE,
   type Orbital,
   type OrbitalSpoke,
@@ -322,4 +324,24 @@ test("items run clockwise from the top, the spokes' ids", () => {
 
 test("the core counts the tasks shown", () => {
   expect(wordCoreCount(3)).toBe("3 tasks");
+});
+
+test.each([
+  { from: 300, to: 20, bend: 340 },
+  { from: 20, to: 300, bend: 340 },
+  { from: 90, to: 180, bend: 135 },
+  { from: 350, to: 10, bend: 0 },
+])(
+  "an arc from $from° to $to° bends the shorter way round, at $bend° (0 up to 360)",
+  ({ from, to, bend }) => {
+    expect(findBend({ angle: from, radius: 0.9 }, { angle: to, radius: 0.3 }).angle).toBeCloseTo(
+      bend,
+    );
+  },
+);
+
+test("an arc bends past the midpoint of its two rings by the bulge", () => {
+  expect(findBend({ angle: 0, radius: 0.9 }, { angle: 180, radius: 0.3 }).radius).toBeCloseTo(
+    0.6 + ARC_BULGE,
+  );
 });
