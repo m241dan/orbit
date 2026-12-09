@@ -710,7 +710,7 @@ aside.panel > .panel-body > .card {
 
 /* The top bar's switch between the conversation and Flow: a fieldset, so no legend or margins,
    that never shrinks. Its buttons, and Stop run, show their icons alone, as the mockups draw Stop
-   run, so the session's name still shows whole beside both pills at 1440px (decision 63); their
+   run, so the session's name still shows whole beside both pills at 1440px (decision 73); their
    labels are read by assistive technology and said in their tooltips. */
 fieldset.views {
   flex: none;

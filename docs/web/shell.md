@@ -121,9 +121,10 @@ does (see
 [Running, stopping and resetting](running.md)). The pills never shrink: on a narrow centre the
 session's name gives way first, cut with an ellipsis, so `Merges held: stress failed` shows in
 full at 1440px (decision 56). The toolbar's buttons carry no key badges, their keys said in their
-tooltips, and the view switch's buttons and Stop run show their icons alone, their labels read by
-assistive technology and said in their tooltips, so a name such as `auth rework` shows whole
-there beside both pills and the switch (decision 63).
+tooltips (decision 63), and Stop run shows its icon alone, as the mockups draw it, as do the view
+switch's buttons, though the mockups label them (decision 73), their labels read by assistive
+technology and said in their tooltips, so a name such as `auth rework` shows whole there beside
+both pills and the switch.
 
 The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`), fitting the
 sidebar's 360px: the Work, Reviews and Checks tabs on one line, Work and Reviews with their counts

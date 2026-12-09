@@ -23,7 +23,8 @@ conversation (see [the web redesign](../plans/00064-feature-web-redesign.md), de
 The top bar's segmented switch, `Conversation · Flow` (`fieldset.views`, labelled `View`, in
 `web/src/ui/TopBar.tsx`), shows the view the centre shows pressed, each button an icon, its label
 read by assistive technology and said in its tooltip with `alt+v`, `Flow (alt+v)`, so the
-session's name still shows whole at 1440px beside the pills (decision 63). A click shows its view; `alt+v` switches between them, anywhere no modal
+session's name still shows whole at 1440px beside the pills (decision 73, over the mockups' visible
+labels). A click shows its view; `alt+v` switches between them, anywhere no modal
 or picker is open, viewing a session, but not while typing, so `alt+v` in the prompt switches
 nothing. In Flow, the centre shows Flow's tool row and drawing in place of the conversation's tab
 strip, timeline, working row and composer.
