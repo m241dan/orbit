@@ -169,8 +169,8 @@ function runLast(socket: Socket): void {
 }
 
 /**
- * Give the task list's rows the layout of rows 40px tall, from the top of a panel body 80px tall,
- * and return the panel body, which scrolls.
+ * Give the task list's rows the layout of rows 40px tall, in a list 40px down a panel body 80px
+ * tall, and return the panel body, which scrolls.
  */
 function laidOut(): HTMLElement {
   const body = (taskList() as HTMLElement).closest(".panel-body") as HTMLElement;
@@ -178,7 +178,8 @@ function laidOut(): HTMLElement {
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
     this: HTMLElement,
   ) {
-    return this.tagName === "LI" ? [...(this.parentElement?.children ?? [])].indexOf(this) * 40 : 0;
+    const lists = { LI: [...(this.parentElement?.children ?? [])].indexOf(this) * 40, OL: 40 };
+    return lists[this.tagName as keyof typeof lists] ?? 0;
   });
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(40);
   return body;
@@ -298,7 +299,7 @@ test("following brings the running task into view, with the row above it", () =>
 
   runLast(socket);
 
-  expect(list.scrollTop).toBe(160);
+  expect(list.scrollTop).toBe(200);
 });
 
 test("enter, j and esc hold the list; a new running task doesn't move it; esc again follows", () => {
@@ -318,7 +319,7 @@ test("enter, j and esc hold the list; a new running task doesn't move it; esc ag
 
   press("Escape");
   expect(title()).toBe("Task list");
-  expect(list.scrollTop).toBe(160);
+  expect(list.scrollTop).toBe(200);
 });
 
 const MANY = [...TASKS, task("50", "Later", "pending"), task("51", "Last", "pending")];
@@ -336,12 +337,12 @@ test("j and k on the active list scroll the highlighted row into view", () => {
     press("j");
   }
   expect(highlighted()).toBe("51");
-  expect(list.scrollTop).toBe(160);
+  expect(list.scrollTop).toBe(200);
   for (const _ of [1, 2, 3, 4, 5]) {
     press("k");
   }
   expect(highlighted()).toBe("7");
-  expect(list.scrollTop).toBe(0);
+  expect(list.scrollTop).toBe(40);
 });
 
 test("a held, active list scrolled away from its highlight stays put as the tasks change", () => {
@@ -373,10 +374,10 @@ test("a following list scrolls again when a row is added above the task it follo
 
   const added = [...LAST_RUNS.slice(0, 4), task("45", "Between", "pending"), ...LAST_RUNS.slice(4)];
   receive(socket, { type: "tasks_changed", tasks: added });
-  expect(list.scrollTop).toBe(200);
+  expect(list.scrollTop).toBe(240);
 
   receive(socket, { type: "task_changed", task: task("7", "Add a flag", "error") });
-  expect(list.scrollTop).toBe(200);
+  expect(list.scrollTop).toBe(240);
 });
 
 test("a transcript event that changes no task builds no rows and lays none out", () => {
@@ -497,6 +498,30 @@ test("scrolling the list with the wheel holds it", () => {
   viewing();
 
   fireEvent.wheel(within(taskList() as HTMLElement).getByRole("list"));
+
+  expect(title()).toBe("Task list · held");
+});
+
+test("the wheel on the panel body outside the list holds it, and the rows changing don't scroll", () => {
+  const socket = viewing(MANY);
+  const body = laidOut();
+  const agents = screen.getByRole("region", { name: /^Agents/ });
+
+  fireEvent.wheel(agents);
+  body.scrollTop = 0;
+  runLast(socket);
+
+  expect(title()).toBe("Task list · held");
+  expect(body.scrollTop).toBe(0);
+});
+
+test("a press on the panel body's scrollbar holds the list, and a press on a card doesn't", () => {
+  viewing();
+  const body = (taskList() as HTMLElement).closest(".panel-body") as HTMLElement;
+
+  fireEvent.pointerDown(screen.getByRole("region", { name: /^Agents/ }));
+  expect(title()).toBe("Task list");
+  fireEvent.pointerDown(body);
 
   expect(title()).toBe("Task list · held");
 });

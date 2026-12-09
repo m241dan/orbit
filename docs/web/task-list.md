@@ -104,7 +104,9 @@ or where it was, or on the first row; `j`/`k` (or the arrows) move the highlight
 the list still held, its title reading `Task list · held` and its head's note `held`. A held list doesn't scroll by itself,
 however the tasks change: while it's active, it scrolls only to bring the highlight into view as
 the highlight moves, so a list scrolled away from its highlight stays where it is. `esc` again, with nothing active, lets go: the list follows again,
-scrolling to the active task at once. Scrolling the list with the mouse wheel holds it too, and
+scrolling to the active task at once. Scrolling the right panel's body yourself holds it too, with the mouse wheel anywhere in it,
+over the task list or any other card, or by pressing its scrollbar, so a card scrolled to stays
+put as the tasks change; the list's own scrolls to keep a row in view don't hold it. And
 clicking a row of a list that isn't active selects the list, activates and holds it, and
 highlights that row. A click on a row of the active list highlights it and edits its task, or adds
 one on the `+ new task` row, as a click on the TUI's active list does, so a double click edits

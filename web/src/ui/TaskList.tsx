@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
 import { followTop, NEW_TASK_LABEL, TASKS_HEAD, type TaskRow } from "../view/tasks";
@@ -22,7 +22,10 @@ export interface TaskListActions {
    * TUI's click does, and otherwise activates the list with the row highlighted.
    */
   readonly onPick: (id: string) => void;
-  /** The list scrolled by the user's wheel, which holds it. */
+  /**
+   * The panel body the list is in scrolled by the user, by the wheel anywhere in it or by its
+   * scrollbar, which holds the list.
+   */
   readonly onHold: () => void;
   /** A row's menu's `Edit` picked, by its task's id. */
   readonly onEdit: (id: string) => void;
@@ -38,8 +41,8 @@ export interface TaskListActions {
  * `highlighted` marked while it's `active`, outlined while it's `selected`, more so while it's
  * `active`. The card grows with its rows, and the panel body it's in scrolls: it keeps in view the
  * highlighted row while it's active, as the highlight moves, else the row of the task it
- * `follows`, if any, as the rows change, scrolling the panel body as little as it takes. Each
- * task's row has a menu, one open at a time. What the user does goes to `actions`.
+ * `follows`, if any, as the rows change, scrolling the panel body as little as it takes; the user
+ * scrolling the panel body holds it. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
  */
 export const TaskList = memo(function TaskList({
   title,
@@ -70,13 +73,14 @@ export const TaskList = memo(function TaskList({
     rows,
     active ? { target: highlighted, on: "target" } : { target: follows, on: "rows" },
   );
+  useHeldByScroll(list, actions.onHold);
   const clicked = (event: { readonly target: EventTarget }) => tellClick(event.target, actions);
   const outline = active ? " active" : selected ? " selected" : "";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list's keys are bound on the page.
     <section className={`card task-list${outline}`} aria-label={title} onClick={clicked}>
       <TaskListHead sub={sub} />
-      <ol className="card-body task-rows" ref={list} onWheel={actions.onHold}>
+      <ol className="card-body task-rows" ref={list}>
         {rows.map((row) => (
           <TaskRowView
             key={row.id}
@@ -182,6 +186,31 @@ function useKeptInView(
       view.scrollTop = top;
     }
   }, [list, target, on, moved]);
+}
+
+/**
+ * Tell `onHold` of each scroll the user makes of the panel body `list` is in: a turn of the wheel
+ * anywhere in it, or a press on its scrollbar, the panel body itself and none of its cards. The
+ * scrolls the list makes to keep a row in view tell nothing.
+ */
+function useHeldByScroll(
+  list: { readonly current: HTMLOListElement | null },
+  onHold: () => void,
+): void {
+  useEffect(() => {
+    const view = (list.current as HTMLOListElement).closest(".panel-body") as HTMLElement;
+    const pressed = (event: PointerEvent) => {
+      if (event.target === view) {
+        onHold();
+      }
+    };
+    view.addEventListener("wheel", onHold, { passive: true });
+    view.addEventListener("pointerdown", pressed);
+    return () => {
+      view.removeEventListener("wheel", onHold);
+      view.removeEventListener("pointerdown", pressed);
+    };
+  }, [list, onHold]);
 }
 
 /**

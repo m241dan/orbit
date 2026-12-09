@@ -1,6 +1,7 @@
 /** The task list: its rows, held and moved through, why a task failed, and hiding the sidebar. */
 
 import { expect, test } from "@playwright/test";
+import type { TaskState } from "../src/protocol";
 import { viewSession } from "./support/journey";
 
 declare global {
@@ -113,3 +114,64 @@ test("twelve tasks show in full in the task list card, the panel body scrolling 
   const body = page.locator("aside.panel > .panel-body");
   expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
 });
+
+/** Twelve tasks, the one numbered `running` running and the rest pending. */
+function twelveTasks(running: number): TaskState[] {
+  return Array.from({ length: 12 }, (_, index) => ({
+    id: `${index + 1}`,
+    status: index + 1 === running ? "running" : "pending",
+    task: { prompt: `Task number ${index + 1}` },
+  }));
+}
+
+test("wheeling the panel body over the agents card holds the task list where it was", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: twelveTasks(2) });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  await expect(list.getByRole("listitem")).toHaveCount(12);
+  const body = page.locator("aside.panel > .panel-body");
+
+  await page.locator("aside.panel .card.agents").hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(list).toHaveAccessibleName("Task list · held");
+  await expect
+    .poll(() =>
+      body.evaluate((element) => element.scrollTop + element.clientHeight - element.scrollHeight),
+    )
+    .toBeGreaterThanOrEqual(-1);
+  const scrolled = await body.evaluate((element) => element.scrollTop);
+  plane.push({ type: "tasks_changed", tasks: twelveTasks(3) });
+  await expect(list.locator('[data-task="3"] .status')).toHaveAccessibleName("running");
+
+  expect(await body.evaluate((element) => element.scrollTop)).toBe(scrolled);
+});
+
+test("in the Run view the panel body follows a running task near the bottom into view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const plane = await viewSession(page);
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  plane.push({ type: "tasks_changed", tasks: twelveTasks(11) });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  await expect(list.getByRole("listitem")).toHaveCount(12);
+  await expect(list).toHaveAccessibleName("Task list");
+  const body = page.locator("aside.panel > .panel-body");
+  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+
+  const row = (await list.locator('[data-task="11"]').boundingBox()) as Box;
+  const view = (await body.boundingBox()) as Box;
+  expect(row.y).toBeGreaterThanOrEqual(view.y);
+  expect(row.y + row.height).toBeLessThanOrEqual(view.y + view.height);
+});
+
+/** A box on the page, as Playwright measures it. */
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}

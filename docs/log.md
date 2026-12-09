@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- Scrolling the right panel's body yourself, with the wheel anywhere in it or by pressing its scrollbar, holds the [task list](web/task-list.md) (`useHeldByScroll` in `web/src/ui/TaskList.tsx`), as the wheel over its rows did, so a card scrolled to no longer jumps back to the followed task's row on every task event (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - Orbit adds its [worktrees](tasks/worktree.md) to a repository one at a time (`_add_worktree` in `src/orbit/agent/external/git_tree.py`), so two snapshots taken at once no longer fail on `failed to read .git/worktrees/…/commondir`, read from the other's half-registered worktree.
 
 - The `layout` [browser test](development/web-frontend.md#browser-tests) of bold headings also checks that the top bar's heading and the nav's brand list `Liberation Sans` before `system-ui` in their computed font stack, so it fails when `shell.css`'s `--font-sans` override is dropped or reordered, which the weight alone, read from `orbit.css`, didn't (plan [Web redesign](plans/00064-feature-web-redesign.md)).
