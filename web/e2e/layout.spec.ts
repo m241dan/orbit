@@ -1,7 +1,9 @@
 /** The page's columns: their widths at 1440×900 in both themes, the drawers below 1100px and 760px, and the theme following the system's. */
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { servedWith, viewServed, viewSession } from "./support/journey";
+import type { Usage } from "../src/protocol";
+import type { Served } from "./support/controlPlane";
+import { openApp, servedWith, viewServed, viewSession } from "./support/journey";
 
 /** The box `locator` takes on the page, failing if it takes none. */
 async function boxOf(
@@ -221,4 +223,82 @@ test("at 1440×900 the panel head fits its tabs, spend and Run, and the merge-ho
     expect(box.x + box.width).toBeLessThanOrEqual(headBox.x + headBox.width + 0.5);
   }
   await expect(page.getByText(/session \$0\.84/)).toHaveCount(0);
+});
+
+/** Whether `locator`'s content is cut with an ellipsis: wider than its box, clipped there, its end drawn as `…`. */
+function isCutWithEllipsis(locator: Locator): Promise<boolean> {
+  return locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return (
+      element.scrollWidth > element.clientWidth &&
+      style.overflowX === "hidden" &&
+      style.textOverflow === "ellipsis"
+    );
+  });
+}
+
+/** What the head can show spent at most: tokens, dollars and credits, all of them large. */
+const spentMost = { input_tokens: 1_500_000, cost_usd: 123.45, credits: 67.89 };
+
+/** `servedWith()`, its active session `s1` called `name` and having spent `usage`. */
+function servedNamed(name: string, usage: Usage): Served {
+  const served = servedWith();
+  const [orbit, ...others] = served.workspaces;
+  if (orbit === undefined) {
+    throw new Error("No workspace served.");
+  }
+  const session = { id: "s1", name, active: true };
+  return {
+    ...served,
+    workspaces: [{ ...orbit, sessions: [session] }, ...others],
+    snapshots: { s1: { session: { ...session, usage } } },
+  };
+}
+
+test("at 1440×900 a long session name and the most spend are cut, the pill, tabs and Run still in full", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const name = `auth rework ${"and the token refresh path ".repeat(8)}`.trim();
+  const spent = "1.5M tok · $123.45 · 67.89 credits";
+  const plane = await openApp(page, servedNamed(name, spentMost));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Sessions" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  const heading = page.locator("header.topbar h1");
+  await expect(heading).toHaveText(name);
+  plane.push({
+    type: "session_state_changed",
+    session: "s1",
+    active: true,
+    state: "running",
+    viewers: 1,
+    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "Stress tests failed" }],
+  });
+  const sidebar = columnsOf(page).sidebar;
+  const head = sidebar.locator(".panel-head");
+  const tabs = head.getByRole("tab");
+  const spend = head.locator(".panel-spend");
+  const pill = page.locator("header.topbar .pill.warn");
+
+  await expect(pill).toHaveText("Merges held: stress failed");
+  await expect(spend).toHaveText(spent);
+  expect(await isCut(pill)).toBe(false);
+  expect(await isCutWithEllipsis(heading)).toBe(true);
+  expect(await isCutWithEllipsis(spend)).toBe(true);
+  await expect(spend).toHaveAttribute("title", spent);
+  const sidebarBox = await boxOf(sidebar);
+  const boxes = await Promise.all((await tabs.all()).map(boxOf));
+  expect(boxes).toHaveLength(3);
+  for (const box of boxes) {
+    expect(box.y).toBeCloseTo((boxes[0] as { y: number }).y, 0);
+    expect(box.x).toBeGreaterThanOrEqual(sidebarBox.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width);
+  }
+  const headBox = await boxOf(head);
+  for (const part of await head.locator(":scope > *").all()) {
+    const box = await boxOf(part);
+    expect(box.x).toBeGreaterThanOrEqual(headBox.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(headBox.x + headBox.width + 0.5);
+  }
 });
