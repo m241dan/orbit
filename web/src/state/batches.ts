@@ -7,7 +7,7 @@
 import type { BatchSummary } from "../protocol";
 import { findBatch } from "../view/batches";
 import { type ChosenFile, keepChosen } from "../view/batchStart";
-import { keptHighlight } from "../view/sessions";
+import { keptHighlight } from "../view/keptHighlight";
 
 /** What the batch view asks over its list: nothing, whether to stop the batch now, or to delete it. */
 export type BatchAsking = "nothing" | "stop_now" | "delete";

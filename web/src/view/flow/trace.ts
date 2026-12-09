@@ -5,6 +5,7 @@
  */
 
 import type { FindingState, MergeHold, TaskState } from "../../protocol";
+import { clockTime, findOffset, findUtc, localTime } from "../clock";
 import {
   buildIndexedStrip,
   FAILED_STATUSES,
@@ -15,7 +16,6 @@ import {
   MERGE_PASS_ORIGIN,
   type ReviewIndex,
 } from "../lensStrip";
-import { clockTime, localTime } from "../sessions";
 import { extractTitle, findStatus, OPEN_STATUSES, QUEUED_STATUSES } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
@@ -419,61 +419,6 @@ function buildTaskGroups(
   const reviews = listTimedReviews(task, index);
   const own = buildTaskGroup(task, start, context);
   return reviews.length === 0 ? [own] : [own, buildReviewGroup(task, reviews, context)];
-}
-
-/** The formatters `findOffset` built, by time zone (`undefined` for the local one), to reuse. */
-const OFFSET_FORMATS = new Map<string | undefined, Intl.DateTimeFormat>();
-
-/** The formatter of the numeric date and time of day in `timeZone`, built once per zone. */
-function buildOffsetFormat(timeZone: string | undefined): Intl.DateTimeFormat {
-  const cached = OFFSET_FORMATS.get(timeZone);
-  if (cached !== undefined) {
-    return cached;
-  }
-  const format = new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-    hourCycle: "h23",
-    ...(timeZone === undefined ? {} : { timeZone }),
-  });
-  OFFSET_FORMATS.set(timeZone, format);
-  return format;
-}
-
-/** How far `timeZone`'s clock runs ahead of UTC at `at`, in milliseconds. */
-function findOffset(at: number, timeZone: string | undefined): number {
-  const parts = Object.fromEntries(
-    buildOffsetFormat(timeZone)
-      .formatToParts(new Date(at))
-      .map((part) => [part.type, Number(part.value)]),
-  ) as Readonly<Record<"year" | "month" | "day" | "hour" | "minute" | "second", number>>;
-  const wall = Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    parts.hour,
-    parts.minute,
-    parts.second,
-  );
-  return wall - (at - (((at % 1000) + 1000) % 1000));
-}
-
-/**
- * The time `wall` reads on `timeZone`'s clock, as milliseconds since the epoch; where a change of
- * clocks skips `wall`, the time it reads once the clock has jumped past it.
- */
-function findUtc(wall: number, timeZone: string | undefined): number {
-  const guess = wall - findOffset(wall - findOffset(wall, timeZone), timeZone);
-  return guess + findOffset(guess, timeZone) === wall
-    ? guess
-    : Math.max(
-        wall - findOffset(wall - DAY_MS, timeZone),
-        wall - findOffset(wall + DAY_MS, timeZone),
-      );
 }
 
 /** How many multiples of `step` there are from `start` to `end`. */

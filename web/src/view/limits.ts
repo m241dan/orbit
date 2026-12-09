@@ -5,6 +5,7 @@
  */
 
 import type { UsageChanged, UsageLimit } from "../protocol";
+import { type ClockFormat, type ClockParts, readParts } from "./clock";
 
 export const USAGE_TITLE = "Usage";
 /** What the usage panel says when a fetch reported no limits. */
@@ -103,37 +104,19 @@ function describeRateLimited(retryAt: string | null, now: number, timeZone?: str
   return `usage: rate limited, retrying ${describeReset(retryAt, now, timeZone)}`;
 }
 
-/** The formatters `splitDate` built, by time zone (`undefined` for the local one), to reuse. */
-const DATE_FORMATS = new Map<string | undefined, Intl.DateTimeFormat>();
-
-/** The formatter of the date, weekday, hour and minute in `timeZone`, built once per zone. */
-function findDateFormat(timeZone: string | undefined): Intl.DateTimeFormat {
-  const cached = DATE_FORMATS.get(timeZone);
-  if (cached !== undefined) {
-    return cached;
-  }
-  const format = new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hourCycle: "h23",
-    ...(timeZone === undefined ? {} : { timeZone }),
-  });
-  DATE_FORMATS.set(timeZone, format);
-  return format;
-}
-
-/** The parts of the time `when` in `timeZone`, the local one by default, by type. */
-function splitDate(when: Date, timeZone?: string): Readonly<Record<string, string>> {
-  const parts = findDateFormat(timeZone).formatToParts(when);
-  return Object.fromEntries(parts.map((part) => [part.type, part.value]));
-}
+/** The date, weekday, hour and minute, as a reset's time reads them. */
+const RESET_FORMAT: ClockFormat = {
+  weekday: "short",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hourCycle: "h23",
+};
 
 /** The day of `parts`, to tell days apart. */
-function formatDay(parts: Readonly<Record<string, string>>): string {
+function formatDay(parts: ClockParts): string {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
@@ -142,9 +125,9 @@ function formatDay(parts: Readonly<Record<string, string>>): string {
  * `now`, or on another day with the weekday, like `Mon 9:00am`.
  */
 export function describeReset(when: string, now: number, timeZone?: string): string {
-  const local = splitDate(new Date(when), timeZone);
+  const local = readParts(new Date(when), RESET_FORMAT, timeZone);
   const hours = Number(local.hour);
   const time = `${hours % 12 || 12}:${local.minute}${hours < 12 ? "am" : "pm"}`;
-  const today = formatDay(local) === formatDay(splitDate(new Date(now), timeZone));
+  const today = formatDay(local) === formatDay(readParts(new Date(now), RESET_FORMAT, timeZone));
   return today ? time : `${local.weekday} ${time}`;
 }

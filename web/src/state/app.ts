@@ -86,6 +86,7 @@ import {
   refusePaging,
   reopenPaging,
 } from "../view/history";
+import { keptHighlight } from "../view/keptHighlight";
 import { findViewTab, listPanelWindows, type PanelView } from "../view/panels";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
 import {
@@ -93,7 +94,6 @@ import {
   findTurnedIdle,
   findViewing,
   isReadOnly,
-  keptHighlight,
   offerActivation,
   offerIdleNow,
   type PickerRow,

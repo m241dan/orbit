@@ -13,7 +13,7 @@ import {
   isAnswer,
   joinEntryPath,
 } from "../view/explorer";
-import { keptHighlight } from "../view/sessions";
+import { keptHighlight } from "../view/keptHighlight";
 
 /**
  * Where the explorer stands with the listing last asked for: shown, or awaited, the directory at

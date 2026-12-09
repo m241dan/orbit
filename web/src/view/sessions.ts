@@ -11,10 +11,14 @@ import type {
   SessionSummary,
   TaskState,
 } from "../protocol";
+import { clockTime, localTime, wordDate } from "./clock";
 import { type ConfirmNotice, noticeConfirm } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
 import { countNoun, joinInWords } from "./wording";
 import { activeSession, coderPlace, findWait } from "./workspaces";
+
+export { clockTime, localTime } from "./clock";
+export { keptHighlight } from "./keptHighlight";
 
 export const SESSIONS_TITLE = "Sessions";
 export const NEW_SESSION_LABEL = "New session";
@@ -239,26 +243,6 @@ export function pickerRows(
 }
 
 /**
- * Where the highlight on row `highlighted` of rows listing the sessions `shown`, then `New
- * session`, goes once the rows list the sessions `keys` instead, as
- * `orbit.tui.view.common.kept_highlight` says: on the session it was on, or, once that's gone,
- * on the row where it was, kept within the sessions; on `New session` if it was there, or once
- * no session is left.
- */
-export function keptHighlight(
-  shown: readonly string[],
-  highlighted: number,
-  keys: readonly string[],
-): number {
-  const key = shown[highlighted];
-  if (key === undefined) {
-    return keys.length;
-  }
-  const index = keys.indexOf(key);
-  return index >= 0 ? index : Math.max(0, Math.min(highlighted, keys.length - 1));
-}
-
-/**
  * What `row` says before its work: the mark of the session attached, then `Resume` if it's to be
  * resumed, the name and what's known of the session, times in `timeZone`, the local one by
  * default.
@@ -462,40 +446,6 @@ function pausedReason(summary: SessionSummary): string {
   return reason === undefined ? PAUSED_UNKNOWN : reason(summary.paused_runtime || DEFAULT_RUNTIME);
 }
 
-/** The formatters `timeParts` built, by time zone (`undefined` for the local one), to reuse. */
-const TIME_FORMATS = new Map<string | undefined, Intl.DateTimeFormat>();
-
-/** The formatter of year, month, day, hour and minute in `timeZone`, built once per zone. */
-function timeFormat(timeZone: string | undefined): Intl.DateTimeFormat {
-  const cached = TIME_FORMATS.get(timeZone);
-  if (cached !== undefined) {
-    return cached;
-  }
-  const format = new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    ...(timeZone === undefined ? {} : { timeZone }),
-  });
-  TIME_FORMATS.set(timeZone, format);
-  return format;
-}
-
-/** The parts of the time `when` in `timeZone`, the local one by default, by type. */
-function timeParts(when: string, timeZone?: string): Readonly<Record<string, string>> {
-  const parts = timeFormat(timeZone).formatToParts(new Date(when));
-  return Object.fromEntries(parts.map((part) => [part.type, part.value]));
-}
-
-/** `when` in `timeZone`, the local one by default, such as `Oct 16 18:02`. */
-export function localTime(when: string, timeZone?: string): string {
-  const parts = timeParts(when, timeZone);
-  return `${parts.month} ${parts.day} ${parts.hour}:${parts.minute}`;
-}
-
 /** The units a session's age is counted in under a week, each with its length and suffix. */
 const AGE_UNITS: readonly (readonly [number, string])[] = [
   [24 * 60 * 60_000, "d"],
@@ -527,19 +477,6 @@ export function wordAge(
   }
   const unit = AGE_UNITS.find(([length]) => age >= length);
   return unit === undefined ? "now" : `${Math.floor(age / unit[0])}${unit[1]}`;
-}
-
-/** The date `when` in `timeZone`, `Nov 28`, with its year when it isn't `now`'s: `Nov 28, 2025`. */
-function wordDate(when: number, now: number, timeZone?: string): string {
-  const parts = timeParts(new Date(when).toISOString(), timeZone);
-  const thisYear = timeParts(new Date(now).toISOString(), timeZone).year === parts.year;
-  return thisYear ? `${parts.month} ${parts.day}` : `${parts.month} ${parts.day}, ${parts.year}`;
-}
-
-/** The time of day of `when` in `timeZone`, the local one by default, such as `18:02`. */
-export function clockTime(when: string, timeZone?: string): string {
-  const parts = timeParts(when, timeZone);
-  return `${parts.hour}:${parts.minute}`;
 }
 
 /** How many tasks stand at each status, in the order they're shown, leaving out the statuses at none. */

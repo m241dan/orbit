@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web's clock formatting has one owner: a new `web/src/view/clock.ts` builds one formatter per time zone and format, reads a time's parts, turns a zone's wall clock to UTC and back (`findOffset`, `findUtc`), and holds the shared words `localTime`, `clockTime` and `wordDate`, replacing the formatter caches of `sessions.ts`, `limits.ts` and Flow's Trace; `keptHighlight` moved from `sessions.ts` to `web/src/view/keptHighlight.ts`. Every label reads as before ([The web app's code](development/web-frontend.md)).
+
 - The web's counted nouns have one helper: `countNoun(count, singular, plural)` and `wordNoun` in a new `web/src/view/wording.ts`, with `joinInWords` moved there from `confirm.ts`, take an optional plural, replacing `batches.ts`' private `countNoun`, Metro's `countFixes`, Trace's `countLenses`, approvals' `countTimes` and the hand-written plurals of review tasks, matches, repositories and blocking findings. Every string reads as before ([The web app's code](development/web-frontend.md)).
 
 - The web's groupings of task statuses have one owner: `web/src/view/tasks.ts` exports `RUNNING_STATUSES` (running, verifying), `QUEUED_STATUSES` (draft, pending) and `OPEN_STATUSES`, their union, which the task list, edits, reviews and Flow's Metro, filters and Trace import in place of their own copies. Every set's members are unchanged ([The web app's code](development/web-frontend.md)).
