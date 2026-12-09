@@ -88,8 +88,9 @@ kept opens Metro in 3D. Reconnecting keeps it. Metro draws in 3D as its
   doesn't turn, and flying to an item jumps there at once.
 - **Lazy loading**: Three.js is pinned in `web/package.json` (`three`, with `@types/three`) and
   imported only through `loadThreeKit` in `web/src/ui/flow/three/load.ts`, a dynamic `import()`
-  of `kit.ts` made once however often 3D is switched on, so Vite puts it in a chunk of its own
-  that the first page load doesn't fetch.
+  of `kit.ts` made once however often 3D is switched on, and made again on the next try after it
+  fails, so a dropped connection doesn't keep 3D off until a reload; Vite puts it in a chunk of
+  its own that the first page load doesn't fetch.
 
 ### The 3D host
 

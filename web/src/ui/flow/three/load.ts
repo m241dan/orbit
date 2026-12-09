@@ -2,11 +2,15 @@
 
 import type { ThreeKit } from "./wiring";
 
-/** What `importer` gives, imported once however often it's asked for. */
+/** What `importer` gives, imported once however often it's asked for, and again after a failure. */
 export function makeLoader<T>(importer: () => Promise<T>): () => Promise<T> {
   let loading: Promise<T> | null = null;
   return () => {
-    loading ??= importer();
+    // A failed import (a network blip, `orbit web` restarting) is forgotten, so 3D can try again.
+    loading ??= importer().catch((error: unknown) => {
+      loading = null;
+      throw error;
+    });
     return loading;
   };
 }
