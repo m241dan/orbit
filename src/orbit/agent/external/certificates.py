@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from orbit.agent.domain.certificate_list import CertificateKind, ListedCertificate
-from orbit.agent.domain.certificate_names import server_names
+from orbit.agent.domain.certificate_names import list_server_names
 from orbit.agent.domain.client_bundle import BundledFile
 from orbit.agent.domain.server import client_fingerprint
 from orbit.agent.external.whole_files import PRIVATE, replacing, write_whole
@@ -142,12 +142,12 @@ def issue_server(
     days: int = CERTIFICATE_DAYS,
 ) -> tuple[x509.Certificate, PrivateKey]:
     """A new certificate for server authentication, named for the first of ``names`` and holding
-    :func:`server_names` of them, with a ``key_type`` key, that ``ca`` signs with ``ca_key``,
+    :func:`list_server_names` of them, with a ``key_type`` key, that ``ca`` signs with ``ca_key``,
     valid from now for ``days``, and its key.
 
     Raises :class:`CertificateError` if one of ``names`` is neither a hostname nor an IP address.
     """
-    alternatives = x509.SubjectAlternativeName([_alternative(n) for n in server_names(names)])
+    alternatives = x509.SubjectAlternativeName([_alternative(n) for n in list_server_names(names)])
     key = _new_key(key_type)
     certificate = (
         _leaf(ca, ca_key, key, names[0], days)

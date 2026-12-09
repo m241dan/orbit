@@ -4,7 +4,7 @@ given it lacks, or none when it holds them all."""
 
 import pytest
 
-from orbit.agent.domain.certificate_names import merge_names, server_names
+from orbit.agent.domain.certificate_names import list_server_names, merge_names
 
 HELD = ("box", "localhost", "127.0.0.1")
 
@@ -21,7 +21,7 @@ HELD = ("box", "localhost", "127.0.0.1")
 def test_a_server_certificate_holds_its_names_once_in_order_then_the_local_names(
     names: tuple[str, ...], held: tuple[str, ...]
 ) -> None:
-    assert server_names(names) == held
+    assert list_server_names(names) == held
 
 
 @pytest.mark.parametrize(
@@ -35,7 +35,7 @@ def test_a_server_certificate_holds_its_names_once_in_order_then_the_local_names
 def test_a_local_name_among_the_names_keeps_its_place_and_is_not_added_again(
     names: tuple[str, ...], held: tuple[str, ...]
 ) -> None:
-    assert server_names(names) == held
+    assert list_server_names(names) == held
 
 
 @pytest.mark.parametrize(

@@ -36,17 +36,17 @@ class TokenFile:
         Raises :class:`TokenError` if the directory can be written by others, the file can be
         read by others, is empty, or can't be read or written.
         """
-        return self._settle()[1]
+        return self._read_or_create()[1]
 
     def ensure(self) -> TokenOutcome:
         """Make the token as :meth:`token` does, returning whether this call made it or kept
         the one the file held, another writer's included; raises :class:`TokenError` where
         :meth:`token` does."""
-        return self._settle()[0]
+        return self._read_or_create()[0]
 
-    def _settle(self) -> tuple[TokenOutcome, str]:
-        """Whether the token was made or kept, and the token, made first if there's no file;
-        raises :class:`TokenError` as :meth:`token` says."""
+    def _read_or_create(self) -> tuple[TokenOutcome, str]:
+        """Read the token in the file, or make one first if there's no file, returning whether
+        it was made or kept, and the token; raises :class:`TokenError` as :meth:`token` says."""
         self._check_directory()
         try:
             mode = self.path.stat().st_mode
@@ -62,7 +62,7 @@ class TokenFile:
 
     def _check_directory(self) -> None:
         """Raises :class:`TokenError` if others could replace the file, by writing its directory,
-        or if the directory can't be looked at; one not made yet is made owner-only."""
+        or if the directory can't be looked at; a directory not made yet passes."""
         directory = self.path.parent
         try:
             mode = directory.stat().st_mode
@@ -93,15 +93,14 @@ class TokenFile:
         self._check_directory()
         self._write_new()
 
-    def _write_new(self) -> str:
-        """Write a new token to the file, whole or not at all, and return it; raises
-        :class:`TokenError` if it can't be."""
+    def _write_new(self) -> None:
+        """Write a new token to the file, whole or not at all; raises :class:`TokenError` if it
+        can't be."""
         token = secrets.token_urlsafe(TOKEN_BYTES)
         try:
             write_private(self.path, token + "\n")
         except OSError as exc:
             raise TokenError(f"Can't write the token file {self.path}: {exc}") from None
-        return token
 
     def _create(self) -> tuple[TokenOutcome, str]:
         """Write a new token unless another writer made the file first; ``MADE`` and the token

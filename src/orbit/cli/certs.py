@@ -30,12 +30,12 @@ from orbit.agent import (
     issue_client,
     issue_server,
     key_pem,
+    list_server_names,
     make_ca,
     merge_names,
     read_certificate,
     read_server,
     resolve_config_dir,
-    server_names,
     write_bundle,
 )
 from orbit.cli.errors import _configured, _exit_on
@@ -176,7 +176,7 @@ def init(
     with _exit_on(CertificateError):
         old = _initialized(certs, hostname, names, key_type, days)
     _say_moved(old)
-    typer.echo(_init_note(certs, config / USER_CONFIG_FILE, server_names(names)))
+    typer.echo(_init_note(certs, config / USER_CONFIG_FILE, list_server_names(names)))
 
 
 def server(
@@ -205,7 +205,7 @@ def server(
         certs.write_key(certs.server_key, key)
         certs.write(certs.server, certificate)
     _say_moved(old)
-    typer.echo(_server_note(certs, server_names(chosen)))
+    typer.echo(_server_note(certs, list_server_names(chosen)))
 
 
 def client(

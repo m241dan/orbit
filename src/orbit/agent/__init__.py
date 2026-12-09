@@ -42,7 +42,7 @@ from orbit.agent.domain.batch_file import (
     list_named_paths,
 )
 from orbit.agent.domain.certificate_list import certificate_lines
-from orbit.agent.domain.certificate_names import merge_names, server_names
+from orbit.agent.domain.certificate_names import list_server_names, merge_names
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.client_bundle import (
     REMOTE_FILE,
@@ -350,6 +350,7 @@ __all__ = [
     "list_changed_paths",
     "list_named_paths",
     "list_runtime_names",
+    "list_server_names",
     "list_tracked_files",
     "local_tls",
     "make_ca",
@@ -380,7 +381,6 @@ __all__ = [
     "run_step",
     "running_server",
     "runtime_roles",
-    "server_names",
     "skill_map",
     "subtree",
     "tls_warnings",

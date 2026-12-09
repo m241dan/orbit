@@ -7,7 +7,7 @@ LOCAL_NAMES = ("localhost", "127.0.0.1")
 """The names every server certificate holds, so frontends on its machine can reach it."""
 
 
-def server_names(names: Iterable[str]) -> tuple[str, ...]:
+def list_server_names(names: Iterable[str]) -> tuple[str, ...]:
     """The names a server certificate for ``names`` holds: each of them once, then
     ``localhost`` and ``127.0.0.1`` unless among them."""
     return tuple(dict.fromkeys((*names, *LOCAL_NAMES)))

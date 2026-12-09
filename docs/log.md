@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- [The token](serving/token.md): `TokenFile`'s `_settle` is `_read_or_create`, `_write_new` returns nothing, and `_check_directory`'s doc says a directory not made yet passes, where it said one was made owner-only; [certificates](serving/certificates.md)' `server_names` is `list_server_names`, in `orbit.agent` too. Behaviour is unchanged.
+
 - The top bar's `ctrl+b` button of [the web app's shell](web/shell.md) is called `Toggle sidebar`, its tooltip `Toggle sidebar (ctrl+b)`, where it was `Toggle panel`, wording it with the binding's noun (`TOGGLE_SIDEBAR_LABEL` in `web/src/view/topBar.ts`, with `TopBar`'s props `sidebarShown` and `onToggleSidebar`); the nav on the left is `Nav` in `web/src/ui/Nav.tsx`, was `NavSidebar` (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - [The web app's code](development/web-frontend.md) draws every line icon with one `Icon` in `web/src/ui/Icon.tsx`, by name from its table of paths (`ICON_PATHS`: `PLUS`, `CROSS`, `CARET`, `CHEVRON_DOWN`, `SEARCH`, `MENU`, `STOP`, `PANEL`, `PLAY`, `SEND`, `SESSION`, `BATCH` and the rest), in place of `Icon` in `NavLists.tsx`, the per-file path constants (`CARET_PATH`, `CLOSE_PATH`, `CROSS_PATH`, `PLUS_PATH`, …) and the inline `<svg>`s of the frame's menu button, the composer's send button and the banners; the markup is unchanged (plan [Web redesign](plans/00064-feature-web-redesign.md)).
