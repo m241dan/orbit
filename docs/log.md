@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- [The screen captures](development/web-frontend.md#screen-captures)' batch `bug-sweep` has 2 filler repositories running and 53 queued, where it had 3 and 52, so the batch page, counting `cloning` as running and `queued` as waiting, shows the mockup's 4 running and 55 waiting where it showed 5 and 54; the batch capture checks its count cards against `batch.html`'s, and `06-batch-light.png` is re-captured (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - The composer's `Press ? for shortcuts` hint of [the shortcut sheet](web/keys.md#the-shortcut-sheet) is a note named `Press ? for shortcuts` for assistive technology (`wordShortcutsHint` in `web/src/view/shortcuts.ts`), as its `?` badge is hidden from it and screen readers read `Press for shortcuts`; it looks as before (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - [The token](serving/token.md): `TokenFile`'s `_settle` is `_read_or_create`, `_write_new` returns nothing, and `_check_directory`'s doc says a directory not made yet passes, where it said one was made owner-only; [certificates](serving/certificates.md)' `server_names` is `list_server_names`, in `orbit.agent` too. Behaviour is unchanged.

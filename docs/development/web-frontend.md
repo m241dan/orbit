@@ -364,11 +364,13 @@ the app as the browser journeys do and runs `web/e2e-screens/screens.spec.ts` in
 at 1440×900, on one worker with no retries. Each test serves, through
 [the scripted control plane](#the-scripted-control-plane), the mockups' moment
 (`e2e-screens/support/scene.ts`: the workspace `auth-service`, its session `auth rework` mid-run,
-and the batch `bug-sweep` at 37/100), sets the theme by the stored `orbit.theme` choice, opens its
+and the batch `bug-sweep` at 37/100, whose repositories the batch page counts as `batch.html` does:
+4 running, 55 waiting, 2 stuck and 2 failed), sets the theme by the stored `orbit.theme` choice, opens its
 screen by the keys a user presses, and saves it to `design/web-redesign/screenshots/actual/` under
 its target's name: `01-session-light.png`, `02-session-dark.png`, `03-inspector-dark.png`,
 `04-task-editor-light.png`, `05-shortcuts-dark.png` and `06-batch-light.png`. A capture fails only
-when its scene can't be reached, never on looks; pieces the client doesn't draw yet are simply
+when its scene can't be reached or, for the batch, its count cards differ from the mockup's, never
+on looks; pieces the client doesn't draw yet are simply
 absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 
 ## Benchmarks

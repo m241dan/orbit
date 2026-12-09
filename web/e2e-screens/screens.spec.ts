@@ -2,7 +2,7 @@
  * The redesigned screens, captured beside the mockups for review: each test serves the mockups'
  * moment, sets the theme by the stored choice, opens its screen by the keys a user presses and
  * saves it under its target's name, for the planner to compare by eye. It fails only when a scene
- * can't be reached, never on looks.
+ * can't be reached or its data drifts from the mockup's, never on looks.
  */
 
 import { fileURLToPath } from "node:url";
@@ -47,6 +47,23 @@ async function moveOnto(
     await page.keyboard.press(key);
   }
   await expect(target).toHaveAttribute(attribute, value);
+}
+
+/** The counts `batch.html` gives `bug-sweep`'s repositories, by the label of each card. */
+const MOCKUP_COUNTS: readonly (readonly [string, string])[] = [
+  ["Done", "37 / 100"],
+  ["Running", "4"],
+  ["Waiting", "55"],
+  ["Stuck", "2"],
+  ["Failed", "2"],
+];
+
+/** Check that each card in `batch`'s count row gives the mockup's count. */
+async function expectMockupCounts(batch: Locator): Promise<void> {
+  for (const [label, count] of MOCKUP_COUNTS) {
+    const card = batch.locator("li.batch-count").filter({ hasText: label });
+    await expect(card.locator(".count-value")).toHaveText(count);
+  }
 }
 
 /** Save the page as the capture `name`, once `shown` is visible. */
@@ -119,5 +136,7 @@ test("06 the batch bug-sweep, in the light theme", async ({ page }) => {
   await expect(picker).toBeVisible();
   await moveOnto(page, "j", row, "aria-current", "true");
   await page.keyboard.press("Enter");
-  await capture(page, "06-batch-light", page.getByRole("dialog", { name: "Batch" }));
+  const batch = page.getByRole("dialog", { name: "Batch" });
+  await expectMockupCounts(batch);
+  await capture(page, "06-batch-light", batch);
 });

@@ -294,7 +294,11 @@ const SNAPSHOT: Partial<Snapshot> = {
   role_spent: { planner: { input_tokens: 1_200_000, output_tokens: 8_000, cost_usd: 0.84 } },
 };
 
-/** The states of `bug-sweep`'s 100 repositories: 37 done, 4 running, 55 waiting, 2 stuck, 2 failed. */
+/**
+ * The states of `bug-sweep`'s 100 repositories, which the batch page counts as the mockup does: 37
+ * done, 4 running (`notifications` cloning among them), 55 waiting (the queued among them), 2
+ * stuck and 2 failed.
+ */
 function sweepRepos(): RepoProgress[] {
   const named: RepoProgress[] = [
     repo("payments-api", 1, "running", "", 3),
@@ -308,8 +312,8 @@ function sweepRepos(): RepoProgress[] {
   ];
   const rest: [RepoProgress["state"], number, number][] = [
     ["done", 35, 3],
-    ["running", 3, 1],
-    ["queued", 52, 0],
+    ["running", 2, 1],
+    ["queued", 53, 0],
     ["stuck", 1, 1],
     ["failed", 1, 2],
   ];
