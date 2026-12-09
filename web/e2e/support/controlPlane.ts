@@ -17,6 +17,7 @@
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import type {
+  AgentRef,
   BatchSummary,
   CommandEnvelope,
   DirectoryListing,
@@ -59,6 +60,8 @@ const NOWHERE: Where = { workspace: null, session: null };
 /** What the control plane serves: its workspaces, its triggers and each session's transcript. */
 export interface Served {
   readonly workspaces: readonly WorkspaceEntry[];
+  /** The agents running, which the control-plane stream lists as it starts; none by default. */
+  readonly agents?: readonly AgentRef[];
   readonly triggers?: readonly TriggerEntry[];
   /** The events each session's Snapshot holds, by the session's id, oldest first. */
   readonly transcripts?: Readonly<Record<string, readonly Payload[]>>;
@@ -544,7 +547,7 @@ export class ControlPlane {
   #watched(envelope: CommandOf<"watch">): void {
     const watching = (envelope.payload.streams ?? []).includes("control_plane");
     if (watching && !this.#watching) {
-      this.push({ type: "agents_changed", agents: [] }, NOWHERE);
+      this.push({ type: "agents_changed", agents: [...(this.#served.agents ?? [])] }, NOWHERE);
       this.push(
         { type: "usage_totals", workspaces: [], total: { today: {}, lifetime: {} } },
         NOWHERE,

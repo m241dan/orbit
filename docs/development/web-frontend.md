@@ -189,7 +189,8 @@ triggers and session transcripts `served` names. It answers as the protocol says
   one served and `active` as the workspace lists it, then `CommandAccepted`, `ActivateSession`
   first making the session the workspace's active one and listing it so in a `Catalog`;
 - `SendMessage` with `MessageSent`, then `CommandAccepted`;
-- `Watch` with `AgentsChanged` and `UsageTotals` as it starts watching the control-plane stream,
+- `Watch` with `AgentsChanged`, listing the agents `served` names (none by default), and
+  `UsageTotals` as it starts watching the control-plane stream,
   then `CommandAccepted`, and `History` with an empty last `HistoryPage`, then `CommandAccepted`.
 - `RenameSession` and `DeleteSession` by renaming or deleting the session in the workspaces it
   serves from then on, listing them again in a `Catalog`, then `CommandAccepted`;
@@ -365,13 +366,23 @@ the app as the browser journeys do and runs `web/e2e-screens/screens.spec.ts` in
 at 1440×900, on one worker with no retries. Each test serves, through
 [the scripted control plane](#the-scripted-control-plane), the mockups' moment
 (`e2e-screens/support/scene.ts`: the workspace `auth-service`, its session `auth rework` mid-run,
-and the batch `bug-sweep` at 37/100, whose repositories the batch page counts as `batch.html` does:
-4 running, 55 waiting, 2 stuck and 2 failed), sets the theme by the stored `orbit.theme` choice, opens its
-screen by the keys a user presses, and saves it to `design/web-redesign/screenshots/actual/` under
-its target's name: `01-session-light.png`, `02-session-dark.png`, `03-inspector-dark.png`,
-`04-task-editor-light.png`, `05-shortcuts-dark.png` and `06-batch-light.png`. A capture fails only
-when its scene can't be reached or, for the batch, its count cards differ from the mockup's, never
-on looks; pieces the client doesn't draw yet are simply
+with the planner's exchange, task 8's card, agent-3's five calls (an Edit of
+`src/auth/routes.py` removing 2 lines and adding 14, its result Claude Code's numbered snippet
+from line 21, a Write of 41 lines, a Bash exiting with code 1 and one passing), its
+`complete_task` request, the held call and the session's spend; agents running in
+`billing-worker`; and the batch `bug-sweep` at 37/100, whose repositories the batch page counts
+as `batch.html` does: 4 running, 55 waiting, 2 stuck and 2 failed, each opened one served with
+its batch session), with the page's clock fixed at that moment (`page.clock.setFixedTime`) so the
+sessions' ages read `2d`, `5d` and `Nov 28`, sets the theme by the stored `orbit.theme` choice,
+opens its screen by the keys a user presses, and saves it to
+`design/web-redesign/screenshots/actual/` under its target's name: `01-session-light.png`,
+`02-session-dark.png`, `03-inspector-dark.png`, `04-task-editor-light.png`,
+`05-shortcuts-dark.png` and `06-batch-light.png`; the batch's capture shows the toast of the batch
+`nightly-docs` finishing 12 of 12. A capture fails only when its scene can't be reached or its
+data drifts from the mockup's, never on looks: the session's failed Bash line must read `exit 1`
+in the error tone, the Edit's `+14` and `−2`, and the panel head the spend; the inspector's diff
+must number the first removed and the first added line 23; the batch's count cards must match.
+Pieces the client doesn't draw yet are simply
 absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 
 ## Benchmarks

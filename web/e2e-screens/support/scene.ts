@@ -1,12 +1,14 @@
 /**
  * The mockups' moment, as the scripted control plane serves it: the workspace `auth-service`, its
- * session `auth rework` mid-run, and the batch `bug-sweep`, copied from the sample data of
+ * session `auth rework` mid-run, agents running in `billing-worker`, the batch `bug-sweep`, and
+ * the batch `nightly-docs` finishing, copied from the sample data of
  * `design/web-redesign/session.html` and `batch.html`.
  */
 
 import type { Payload, Served } from "../../e2e/support/controlPlane";
 import type {
   AgentEntry,
+  AgentRef,
   BatchSummary,
   RepoProgress,
   Snapshot,
@@ -14,6 +16,7 @@ import type {
   TriggerEntry,
   WorkspaceEntry,
 } from "../../src/protocol";
+import { nameBatchSession } from "../../src/view/batches";
 
 /** The roles of `auth-service`: the planner and experimenter conversational, then the workers. */
 const ROLES: AgentEntry[] = [
@@ -31,6 +34,9 @@ const TRIGGERS: TriggerEntry[] = [
   { name: "overview", label: "overview", manual: true },
 ];
 
+/** The mockups' moment, which the page's clock is fixed at, the sessions' ages counted from. */
+export const MOMENT = new Date("2026-12-08T10:53:00Z");
+
 /** The three workspaces, `auth-service` holding the session the scenes view. */
 const WORKSPACES: WorkspaceEntry[] = [
   {
@@ -40,13 +46,25 @@ const WORKSPACES: WorkspaceEntry[] = [
     agents: ROLES,
     sessions: [
       { id: "s1", name: "auth rework", active: true, state: "running" },
-      { id: "s2", name: "session tokens v2", last_active: "2026-12-06T16:00:00Z" },
-      { id: "s3", name: "flaky CI investigation", last_active: "2026-12-03T11:00:00Z" },
+      { id: "s2", name: "session tokens v2", last_active: "2026-12-06T09:00:00Z" },
+      { id: "s3", name: "flaky CI investigation", last_active: "2026-12-03T09:00:00Z" },
       { id: "s4", name: "dependency bumps", last_active: "2026-11-28T09:00:00Z" },
     ],
   },
-  { id: "w2", label: "billing-worker", path: "/src/billing-worker", sessions: [] },
+  {
+    id: "w2",
+    label: "billing-worker",
+    path: "/src/billing-worker",
+    sessions: [{ id: "b1", name: "invoice retries", active: true, state: "running" }],
+  },
   { id: "w3", label: "web-app", path: "/src/web-app", sessions: [] },
+];
+
+/** The agents running, in `auth-service`'s session and in `billing-worker`'s. */
+const AGENTS: AgentRef[] = [
+  { agent_id: "agent-3", role: "coder", task_id: "8", workspace: "w1", session: "s1" },
+  { agent_id: "agent-4", role: "reviewer", task_id: "10", workspace: "w1", session: "s1" },
+  { agent_id: "agent-1", role: "coder", task_id: "2", workspace: "w2", session: "b1" },
 ];
 
 /** The rate-limiting work: tasks #7–#11 and fix #13, in the mockup's order and states. */
@@ -116,24 +134,103 @@ const TASKS: TaskState[] = [
 /** The 88 lines agent-3 read of the login route. */
 const ROUTES_SOURCE = Array.from({ length: 88 }, (_, index) => `line ${index + 1}`).join("\n");
 
-/** The diff agent-3's edit of the login route made, which the inspector shows. */
+/** The two lines of the login route agent-3's edit replaced, lines 23 and 24 before it. */
+const ROUTES_OLD = ["    body = await request.json()", "    user = authenticate(body)"];
+
+/** The fourteen lines agent-3's edit put in their place, lines 23 to 36 after it. */
+const ROUTES_NEW = [
+  "    ip = client_ip(request)",
+  "    wait = limiter.take(ip)",
+  "    if wait:",
+  "        return JSONResponse(",
+  '            {"error": "too many attempts"},',
+  "            status_code=429,",
+  '            headers={"Retry-After": str(ceil(wait))},',
+  "        )",
+  "    try:",
+  "        body = await request.json()",
+  "    except ValueError:",
+  '        return JSONResponse({"error": "bad request"}, status_code=400)',
+  "    user = authenticate(body, ip=ip)",
+  "    limiter.forget(ip)",
+];
+
+/** The diff agent-3's edit of the login route made, two lines removed and fourteen added. */
 const ROUTES_EDIT = {
   file_path: "src/auth/routes.py",
-  old_string: "    body = await request.json()\n    user = authenticate(body)\n",
-  new_string: [
-    "    ip = client_ip(request)",
-    "    wait = limiter.take(ip)",
-    "    if wait:",
-    "        return JSONResponse(",
-    '            {"error": "too many attempts"},',
-    "            status_code=429,",
-    '            headers={"Retry-After": str(ceil(wait))},',
-    "        )",
-    "    body = await request.json()",
-    "    user = authenticate(body)",
-    "",
-  ].join("\n"),
+  old_string: ROUTES_OLD.join("\n"),
+  new_string: ROUTES_NEW.join("\n"),
 };
+
+/**
+ * What the edit answered: Claude Code's numbered snippet of the edited file, from line 21, which
+ * the inspector numbers the diff by. It runs past line 35 because the fourteen added lines end
+ * at 36, and a snippet that cuts them short numbers none of them.
+ */
+const ROUTES_EDITED = [
+  "The file src/auth/routes.py has been updated. Here's the result of running `cat -n` on a " +
+    "snippet of the edited file:",
+  ...[
+    '@router.post("/login")',
+    "async def login(request: Request):",
+    ...ROUTES_NEW,
+    "    if user is None:",
+    "        raise Unauthorized()",
+  ].map((line, index) => `${String(21 + index).padStart(6)}→${line}`),
+].join("\n");
+
+/** The token bucket agent-3 wrote, 41 lines. */
+const LIMITS_SOURCE = [
+  '"""A token bucket per client, limiting how often each may try to log in."""',
+  "",
+  "import time",
+  "from collections.abc import Callable",
+  "from dataclasses import dataclass",
+  "",
+  "",
+  "@dataclass",
+  "class Bucket:",
+  '    """The tokens a client has left, as of ``at``."""',
+  "",
+  "    tokens: float",
+  "    at: float",
+  "",
+  "",
+  "class Limiter:",
+  '    """Up to ``burst`` tries at once per client, refilled at ``rate`` a second."""',
+  "",
+  "    def __init__(self, burst: int, rate: float, clock: Callable[[], float]) -> None:",
+  "        self._burst = burst",
+  "        self._rate = rate",
+  "        self._clock = clock",
+  "        self._buckets: dict[str, Bucket] = {}",
+  "",
+  "    def take(self, key: str) -> float:",
+  '        """Take a token for ``key``: 0 if one was left, else the seconds until one is."""',
+  "        now = self._clock()",
+  "        bucket = self._buckets.get(key, Bucket(self._burst, now))",
+  "        tokens = min(self._burst, bucket.tokens + (now - bucket.at) * self._rate)",
+  "        if tokens < 1:",
+  "            self._buckets[key] = Bucket(tokens, now)",
+  "            return (1 - tokens) / self._rate",
+  "        self._buckets[key] = Bucket(tokens - 1, now)",
+  "        return 0.0",
+  "",
+  "    def forget(self, key: str) -> None:",
+  '        """Forget ``key``\'s bucket, as after a login that succeeded."""',
+  "        self._buckets.pop(key, None)",
+  "",
+  "",
+  "limiter = Limiter(burst=5, rate=5 / 60, clock=time.monotonic)",
+].join("\n");
+
+/** What the failed test run printed, after the line Claude Code adds saying its exit code. */
+const TESTS_FAILED = [
+  "Exit code 1",
+  "F...........",
+  "FAILED tests/auth/test_limits.py::test_refill_after_burst - assert 0.0 == 12.0",
+  "1 failed, 11 passed in 0.41s",
+].join("\n");
 
 /** The planner's exchange with the user, then agent-3's run on task 8 and agent-4's review. */
 const TRANSCRIPT: Payload[] = [
@@ -188,6 +285,7 @@ const TRANSCRIPT: Payload[] = [
     usage: { input_tokens: 1_200_000, output_tokens: 8_000, duration_ms: 72_000 },
   },
   { type: "message_sent", agent: "planner", command_id: "m2", text: "Looks good, run them." },
+  { type: "task_started", task_id: "8" },
   { type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "8" },
   { type: "turn_started", agent_id: "agent-3", turn_id: "t2" },
   {
@@ -218,14 +316,14 @@ const TRANSCRIPT: Payload[] = [
   },
 ];
 
-/** agent-3's five tool calls, the last still running. */
+/** agent-3's five tool calls: a read, an edit, a write, a failed test run and a passing one. */
 function agentCalls(): Payload[] {
-  const calls: [string, string, Record<string, unknown>, string | null, boolean][] = [
+  const calls: [string, string, Record<string, unknown>, string, boolean][] = [
     ["a1", "Read", { file_path: "src/auth/routes.py" }, ROUTES_SOURCE, false],
-    ["a2", "Edit", ROUTES_EDIT, "The file was updated.", false],
-    ["a3", "Write", { file_path: "src/auth/limits.py", content: "…" }, "Written.", false],
-    ["a4", "Bash", { command: "uv run pytest tests/auth -q" }, "1 failed, 11 passed", true],
-    ["a5", "Bash", { command: "uv run pytest tests/auth -q" }, null, false],
+    ["a2", "Edit", ROUTES_EDIT, ROUTES_EDITED, false],
+    ["a3", "Write", { file_path: "src/auth/limits.py", content: LIMITS_SOURCE }, "Written.", false],
+    ["a4", "Bash", { command: "uv run pytest tests/auth -q" }, TESTS_FAILED, true],
+    ["a5", "Bash", { command: "uv run pytest tests/auth -q" }, "12 passed in 0.38s", false],
   ];
   return calls.flatMap(([call_id, name, args, output, is_error]): Payload[] => [
     {
@@ -236,24 +334,19 @@ function agentCalls(): Payload[] {
       name,
       arguments: args,
     },
-    ...(output === null
-      ? []
-      : [
-          {
-            type: "tool_call_finished",
-            agent_id: "agent-3",
-            turn_id: "t2",
-            call_id,
-            output,
-            is_error,
-          } as const,
-        ]),
+    { type: "tool_call_finished", agent_id: "agent-3", turn_id: "t2", call_id, output, is_error },
   ]);
 }
 
 /** What else the session's Snapshot says: its agents, tasks, checks, holds and the held call. */
 const SNAPSHOT: Partial<Snapshot> = {
-  session: { id: "s1", name: "auth rework", active: true, state: "running" },
+  session: {
+    id: "s1",
+    name: "auth rework",
+    active: true,
+    state: "running",
+    usage: { input_tokens: 1_200_000, output_tokens: 8_000, cost_usd: 0.84 },
+  },
   agents: [
     {
       agent_id: "agent-3",
@@ -355,9 +448,40 @@ const SWEEP: BatchSummary = {
   repos: sweepRepos(),
 };
 
+/**
+ * The batch `nightly-docs` finishing with all 12 of its repositories done, which the batch page's
+ * scene sends for its toast. The catalog doesn't keep the batch, as the sidebar of `batch.html`
+ * lists `bug-sweep` alone.
+ */
+export const NIGHTLY_FINISHED: Payload = {
+  type: "batch_finished",
+  name: "nightly-docs",
+  done: 12,
+  stuck: 0,
+  failed: 0,
+};
+
+/**
+ * The workspace of each repository `bug-sweep` opened, served with the batch's session, which
+ * the batch page opens from the repository's row.
+ */
+const SWEEP_WORKSPACES: WorkspaceEntry[] = SWEEP.repos.flatMap(({ repo, workspace_id }) =>
+  workspace_id === null
+    ? []
+    : [
+        {
+          id: workspace_id,
+          label: repo,
+          path: repo,
+          sessions: [{ id: `${workspace_id}-session`, name: nameBatchSession(SWEEP.name) }],
+        },
+      ],
+);
+
 /** What the control plane serves for every scene. */
 export const SCENE: Served = {
-  workspaces: WORKSPACES,
+  workspaces: [...WORKSPACES, ...SWEEP_WORKSPACES],
+  agents: AGENTS,
   triggers: TRIGGERS,
   transcripts: { s1: TRANSCRIPT },
   snapshots: { s1: SNAPSHOT },

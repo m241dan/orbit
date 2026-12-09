@@ -7,9 +7,10 @@
 
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { viewServed } from "../e2e/support/journey";
+import type { ControlPlane } from "../e2e/support/controlPlane";
+import { callsOf, viewServed } from "../e2e/support/journey";
 import { THEME_KEY, type Theme } from "../src/view/theme";
-import { SCENE } from "./support/scene";
+import { MOMENT, NIGHTLY_FINISHED, SCENE } from "./support/scene";
 
 /** Where the captures go, beside the targets they're compared with. */
 const OUT = fileURLToPath(new URL("../../design/web-redesign/screenshots/actual", import.meta.url));
@@ -25,11 +26,40 @@ async function chooseTheme(page: Page, theme: Theme): Promise<void> {
   ] as const);
 }
 
-/** The page on `auth rework`, in `theme`, which the page's `<html>` is checked to show. */
-async function openScene(page: Page, theme: Theme): Promise<void> {
+/**
+ * The page on `auth rework`, in `theme`, which the page's `<html>` is checked to show, its clock
+ * fixed at the mockups' moment; the control plane serving it.
+ */
+async function openScene(page: Page, theme: Theme): Promise<ControlPlane> {
   await chooseTheme(page, theme);
-  await viewServed(page, SCENE);
+  await page.clock.setFixedTime(MOMENT);
+  const plane = await viewServed(page, SCENE);
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  return plane;
+}
+
+/** The session's spend, as the panel head shows it. */
+const SPEND = "1.2M tok · $0.84";
+
+/**
+ * Check the session shows the mockup's numbers: the failed test run's line its exit code in the
+ * error tone, the edit's line its lines added and removed, and the panel head the spend.
+ */
+async function expectMockupSession(page: Page): Promise<void> {
+  const calls = callsOf(page);
+  const failed = calls.filter({ hasText: "Bash" }).first();
+  const edit = calls.filter({ hasText: "Edit" });
+  await expect(failed.locator(".result.err")).toHaveText("exit 1");
+  await expect(edit).toContainText("+14");
+  await expect(edit).toContainText("−2");
+  await expect(page.locator(".panel-spend")).toContainText(SPEND);
+}
+
+/** Check the inspector's diff numbers the edit as the mockup does: lines 23 removed and added. */
+async function expectMockupNumbers(inspector: Locator): Promise<void> {
+  const numberOf = (kind: string) => inspector.locator(`.ln.${kind} .n`).first();
+  await expect(numberOf("d")).toHaveText("23");
+  await expect(numberOf("a")).toHaveText("23");
 }
 
 /** Press `key` until `target` has `attribute` set to `value`, at most `MOST_MOVES` times. */
@@ -74,6 +104,7 @@ async function capture(page: Page, name: string, shown: Locator): Promise<void> 
 
 test("01 the session in the light theme", async ({ page }) => {
   await openScene(page, "light");
+  await expectMockupSession(page);
   await capture(
     page,
     "01-session-light",
@@ -83,6 +114,7 @@ test("01 the session in the light theme", async ({ page }) => {
 
 test("02 the session in the dark theme", async ({ page }) => {
   await openScene(page, "dark");
+  await expectMockupSession(page);
   await capture(
     page,
     "02-session-dark",
@@ -97,11 +129,9 @@ test("03 the inspector on agent-3's edit, in the dark theme", async ({ page }) =
   await page.keyboard.press("Enter");
   await moveOnto(page, "k", edit, "aria-selected", "true");
   await page.keyboard.press("Enter");
-  await capture(
-    page,
-    "03-inspector-dark",
-    page.getByRole("region", { name: /^Detail · Edit src\/auth\/routes\.py/ }),
-  );
+  const inspector = page.getByRole("region", { name: /^Detail · Edit src\/auth\/routes\.py/ });
+  await expectMockupNumbers(inspector);
+  await capture(page, "03-inspector-dark", inspector);
 });
 
 test("04 the task editor on draft 11, in the light theme", async ({ page }) => {
@@ -128,7 +158,7 @@ test("05 the shortcut sheet, in the dark theme", async ({ page }) => {
 });
 
 test("06 the batch bug-sweep, in the light theme", async ({ page }) => {
-  await openScene(page, "light");
+  const plane = await openScene(page, "light");
   const picker = page.getByRole("dialog", { name: "Workspaces" });
   const row = picker.locator("button.row").filter({ hasText: /^Batch bug-sweep/ });
 
@@ -138,5 +168,9 @@ test("06 the batch bug-sweep, in the light theme", async ({ page }) => {
   await page.keyboard.press("Enter");
   const batch = page.getByRole("dialog", { name: "Batch" });
   await expectMockupCounts(batch);
+  plane.push(NIGHTLY_FINISHED, { workspace: null, session: null });
+  await expect(
+    page.getByRole("button", { name: /^Batch nightly-docs finished: 12 done/ }),
+  ).toBeVisible();
   await capture(page, "06-batch-light", batch);
 });
