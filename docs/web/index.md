@@ -17,7 +17,8 @@
 - [The web app's Flow view](flow.md): `alt+v` or the top bar's switch putting Flow in the
   conversation's place, its tool row of the Orbital, Metro and Trace tabs and the All, Work,
   Review and Needs attention filters and the `2D · 3D` switch, 2D and 3D with `v`, the choice
-  kept, WebGL missing or lost and reduced motion, Orbital's spokes and Landed card, Metro's map
+  kept, WebGL missing or lost and reduced motion, Orbital's spokes and Landed card and its orrery
+  in 3D, Metro's map
   and its time tunnel in 3D, Trace's gates and waterfall and its skyline in 3D, its keys
   `1`/`2`/`3`, `j`/`k`, `enter` and `v`, the selection it
   shares with the task list and the conversation, its empty state, dimming while the link is down,

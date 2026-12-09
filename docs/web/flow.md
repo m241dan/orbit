@@ -1,12 +1,13 @@
 ---
 type: concept
 title: The web app's Flow view
-description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips and the 2D · 3D switch, what each filter keeps, 2D and 3D with v, the choice kept, WebGL missing or lost and reduced motion, Metro's time tunnel and Trace's skyline in 3D, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and Landed card, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k, enter and v, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips and the 2D · 3D switch, what each filter keeps, 2D and 3D with v, the choice kept, WebGL missing or lost and reduced motion, Orbital's orrery, Metro's time tunnel and Trace's skyline in 3D, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and Landed card, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k, enter and v, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
 covers:
   - web/src/view/flow/filters.ts
   - web/src/view/flow/words.ts
   - web/src/view/flow/stages.ts
   - web/src/view/flow/orbital.ts
+  - web/src/view/flow/orbital3d.ts
   - web/src/view/flow/metro.ts
   - web/src/view/flow/metro3d.ts
   - web/src/view/flow/trace.ts
@@ -73,9 +74,9 @@ and 74–78 of [the web redesign](../plans/00064-feature-web-redesign.md)). The 
 reducer, the `dimension` of `Flow` in `web/src/state/flow.ts`, and is kept in the browser's
 storage under `orbit.flow3d` (`FLOW_3D_KEY`) through the `Preferences` port, written by
 `FlowControl.chooseDimension`; the app reads it as it starts (`startFlow`), so a reload with `3d`
-kept opens Metro in 3D. Reconnecting keeps it. Metro draws in 3D as its
-[time tunnel](#metro-in-3d) and Trace as its [skyline](#trace-in-3d); Orbital stays in 2D while
-3D is chosen, until its scene comes.
+kept opens Metro in 3D. Reconnecting keeps it. Orbital draws in 3D as its
+[orrery](#orbital-in-3d), Metro as its [time tunnel](#metro-in-3d) and Trace as its
+[skyline](#trace-in-3d).
 
 - **Without WebGL** (`checkWebGL` in `web/src/link/webgl.ts`, asking a canvas for a `webgl2` or
   `webgl` context as the app starts), the `3D` button is disabled with the tooltip
@@ -85,7 +86,7 @@ kept opens Metro in 3D. Reconnecting keeps it. Metro draws in 3D as its
   next visit tries 3D again. Three.js failing to load, or its renderer failing to start, falls
   back the same way.
 - **Reduced motion** (`prefers-reduced-motion: reduce`, through the `Media` port): the scene
-  doesn't turn, and flying to an item jumps there at once.
+  doesn't turn, Orbital's agent dots don't pulse, and flying to an item jumps there at once.
 - **Lazy loading**: Three.js is pinned in `web/package.json` (`three`, with `@types/three`) and
   imported only through `loadThreeKit` in `web/src/ui/flow/three/load.ts`, a dynamic `import()`
   of `kit.ts` made once however often 3D is switched on, and made again on the next try after it
@@ -95,14 +96,14 @@ kept opens Metro in 3D. Reconnecting keeps it. Metro draws in 3D as its
 ### The 3D host
 
 `FlowScene` in `web/src/ui/flow/three/FlowScene.tsx` is the 3D host every tab's scene shares, a
-`figure` labelled for its tab, `Metro in 3D` or `Trace in 3D`, filling the drawing area. As it first shows it
+`figure` labelled for its tab, `Orbital in 3D`, `Metro in 3D` or `Trace in 3D`, filling the drawing area. As it first shows it
 loads Three.js and opens a stage (`ThreeStage` in `web/src/ui/flow/three/stage.ts`, the adapter
 over Three.js), which puts in it a canvas and an HTML label layer over it (Three.js's
 `CSS2DRenderer`), each label pinned to a point in the scene:
 
 - The camera orbits under a drag and zooms on the wheel (Three.js's `OrbitControls`), and the
   scene turns slowly on its own until the first pointer or wheel event on it, then stays still.
-- A double-click picks the item under it, by a raycast against each line's marker in Metro and each span's block in Trace, and selects
+- A double-click picks the item under it, by a raycast against each spoke and lens block in Orbital, each line's marker in Metro and each span's block in Trace, and selects
   it, as a click does in 2D; selecting an item, so `j`/`k` too, marks its label and flies the
   camera to it over 600ms, keeping the angle it views from.
 - A resize draws at the new size, the camera keeping its target.
@@ -114,8 +115,10 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
 - It disposes its objects, labels and renderer when it goes, and a scene's when the next one
   shows, each shared material, geometry and texture once.
 
-It turns and flies on animation frames (the `Frames` port in `web/src/link/frames.ts`), asking
-for one only while it turns or flies, and its WebGL renderer comes from a factory the tests
+It turns, flies and pulses on animation frames (the `Frames` port in `web/src/link/frames.ts`),
+asking for one only while it turns, flies, or shows objects that pulse (a scene's `pulses`, such
+as Orbital's agent dots) with motion allowed, those set back to their size once motion is
+reduced, and its WebGL renderer comes from a factory the tests
 replace with a fake recording renders.
 
 ## Filters
@@ -192,6 +195,41 @@ out again when the tasks or the agents' tasks change, not on each agent's call o
 one selects it, highlighting it in the task list, and closes the card; selecting anything else,
 in Flow or the task list, moving the task list's highlight, another filter or another tab closes
 it too, and it stays closed when the highlight or the filter comes back.
+
+### Orbital in 3D
+
+Orbital's orrery (decisions 24, 25, 31, 60, 71 and 76–79, the mockup's `flow3d-1-orrery.html`
+without its Prove and Hidden scenarios rings, provers, proven finding, phase arcs and replay bar):
+`layoutOrbital3d(orbital, strips)` in `web/src/view/flow/orbital3d.ts`, pure, lays out
+`buildOrbital`'s model, with each spoke's lens strip (`listOrbitalStrips`, which `drawFlow` adds
+to the drawing as `strips`), flat on the ground plane in scene units, every colour a CSS variable
+named:
+
+- **The core** at the origin, a glowing sphere labelled `Plan · 3 tasks`.
+- **Rings**: Code, Verify, Lenses and Merge pass as flat circles at the 2D radii, in their 2D
+  colours, each labelled on the far side.
+- **Spokes**: each a tube from the core to the ring its task reached, at its 2D angle, coloured
+  by its task's state: `--running` running, `--ok` landed, `--error` failed a gate, `--warn` held
+  by a blocking finding (an open task whose strip blocks), and `--fg-faint` waiting before Code.
+  Its label, `#7 token bucket` cut with an ellipsis, the whole in its tooltip, sits over its end,
+  red when failed and amber when held.
+- **Agents**: a dot per running agent on its spoke at its stage's ring, which pulses.
+- **Arcs**: each fix's arc, an amber tube from its reviewed task's spoke at Merge pass, lifting
+  off the ground through the 2D arc's bend, down to the fix's spoke at Code.
+- **Lens towers**: on each reviewed task's spoke end, a block per square of its strip, bottom to
+  top in the strip's order, F B T L S P then M when there's a merge pass, each coloured by its
+  look (`--ok` clean, `--warn` findings, `--error` blocking or failed, `--running` running,
+  `--border-strong` waiting). A task with no review has no tower.
+- **The landed spoke**: past 15 spokes, the landed tasks are one tube labelled `10 landed`; a
+  double-click on it, or `enter` while it's selected, opens the Landed card as in 2D.
+
+A legend at the bottom left lists the states (`running, pulsing`, `landed`, `failed a gate`,
+`held by a finding`), and the selected task's card at the top right (a `complementary` region
+named by its label) reads `#7 token bucket`, its state, `held`, and, once reviewed,
+`Lens tower, bottom to top` over its lens strip. The item order is Orbital's `items`, and each
+spoke's anchor is its end, so `j`/`k` step and fly the same spokes in 2D and 3D. The adapter
+(`drawOrbitalScene` in `web/src/ui/flow/three/orbitalScene.ts`) only maps these into Three.js,
+the spokes and towers picked by double-clicks and the dots handed to the stage as its `pulses`.
 
 ## Metro
 

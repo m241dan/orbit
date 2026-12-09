@@ -222,3 +222,20 @@ test("Trace in 3D draws its skyline, a #7 label and where the tokens went", {
   await expect(scene).toContainText("code 100%");
   await expect(scene.locator('[data-task="7"]')).toHaveText("#7");
 });
+
+test("1 then v opens Orbital in 3D, its core reading Plan and the count of tasks", {
+  tag: ["@key:alt+v", "@key:1", "@key:v"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: [...TASKS] });
+  const flow = page.getByRole("region", { name: "Flow" });
+  const scene = flow.getByRole("figure", { name: "Orbital in 3D" });
+
+  await page.keyboard.press("Alt+v");
+  await page.keyboard.press("1");
+  await page.keyboard.press("v");
+
+  await expect(scene.locator("canvas")).toBeVisible();
+  await expect(scene.locator(".l3.core")).toHaveText(`Plan · ${TASKS.length} tasks`);
+  await expect(scene.locator('[data-task="7"]')).toHaveText("#7 Add a flag");
+});

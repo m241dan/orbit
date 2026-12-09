@@ -7,6 +7,7 @@ import type { Camera, Scene } from "three";
 import type { Frames } from "../../../link/frames";
 import type { Media } from "../../../link/media";
 import type { Metro3d } from "../../../view/flow/metro3d";
+import type { Orbital3d } from "../../../view/flow/orbital3d";
 import type { Trace3d } from "../../../view/flow/trace3d";
 import type { Size } from "../areaSize";
 
@@ -25,8 +26,9 @@ export type RendererFactory = () => SceneRenderer;
 /** Whether the scene may move: `full`, or `reduced`, as `prefers-reduced-motion` asks. */
 export type Motion = "full" | "reduced";
 
-/** What a scene draws: Metro's tunnel, or Trace's skyline. */
+/** What a scene draws: Orbital's orrery, Metro's tunnel, or Trace's skyline. */
 export type Scene3d =
+  | { readonly tab: "orbital"; readonly orrery: Orbital3d }
   | { readonly tab: "metro"; readonly tunnel: Metro3d }
   | { readonly tab: "trace"; readonly skyline: Trace3d };
 

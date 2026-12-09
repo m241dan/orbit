@@ -295,6 +295,7 @@ function makeTree() {
   const content: SceneContent = {
     root,
     picks: [],
+    pulses: [],
     anchors: new Map(),
     labels: new Map([["1", element]]),
     centre: new Vector3(),

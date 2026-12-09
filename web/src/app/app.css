@@ -1412,3 +1412,56 @@ fieldset.views button {
   font-size: var(--text-xs);
   color: var(--fg-muted);
 }
+
+/* Orbital's legend in 3D sits bottom left; the chosen task's card top right, its state a chip. */
+.flow-scene .flow-states {
+  top: auto;
+  bottom: 16px;
+  width: auto;
+}
+
+.flow-scene .flow-card {
+  left: auto;
+  right: 20px;
+  width: 260px;
+}
+
+.flow-scene .flow-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flow-scene .flow-state {
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 11px;
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+}
+
+.flow-scene .flow-state.running {
+  color: var(--running);
+  border-color: var(--running);
+}
+
+.flow-scene .flow-state.landed {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.flow-scene .flow-state.failed {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.flow-scene .flow-state.held {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.flow-scene .l3.core {
+  font-size: 13px;
+  font-weight: 600;
+}

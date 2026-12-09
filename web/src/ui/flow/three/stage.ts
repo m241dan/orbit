@@ -30,12 +30,14 @@ export type Palette = (token: string) => Color;
 
 /**
  * What a scene's builder makes: its `root`, the objects a double-click `picks`, each naming its
- * item in `userData.item`, where each item sits, `anchors`, each item's label element, `labels`,
- * the scene's `centre`, and how far it reaches from it, `reach`.
+ * item in `userData.item`, the objects that pulse while the scene may move, `pulses`, where each
+ * item sits, `anchors`, each item's label element, `labels`, the scene's `centre`, and how far it
+ * reaches from it, `reach`.
  */
 export interface SceneContent {
   readonly root: Object3D;
   readonly picks: readonly Object3D[];
+  readonly pulses: readonly Object3D[];
   readonly anchors: ReadonlyMap<string, Vector3>;
   readonly labels: ReadonlyMap<string, HTMLElement>;
   readonly centre: Vector3;
@@ -58,6 +60,10 @@ export const FLY_MS = 600;
 
 /** How fast the scene turns until first touched, as Three.js's controls count it. */
 const TURN_SPEED = 0.35;
+
+/** How long a pulse takes, in milliseconds, and how far past its size a pulsing object swells. */
+const PULSE_MS = 1400;
+const PULSE_SWELL = 0.4;
 
 /** The colour a variable that reads as nothing takes. */
 const FALLBACK_COLOUR = "#888888";
@@ -108,6 +114,11 @@ interface Flight {
 /** Whether `touched`, the scene turns under `motion`. */
 function isTurning(motion: Motion, touched: boolean): boolean {
   return motion === "full" && !touched;
+}
+
+/** How large a pulsing object is at `time`: its size, swelling and shrinking once a pulse. */
+export function computePulseScale(time: number): number {
+  return 1 + (PULSE_SWELL * (1 - Math.cos((2 * Math.PI * time) / PULSE_MS))) / 2;
 }
 
 /** The share of a flight done at `share` of its time, easing in and out. */
@@ -224,6 +235,7 @@ export class ThreeStage implements Stage {
     }
     this.#mark();
     this.#render();
+    this.#turn();
   }
 
   recolour(): void {
@@ -340,15 +352,54 @@ export class ThreeStage implements Stage {
     this.#schedule();
   }
 
-  /** Turn while the motion allows and the scene's untouched; stop otherwise. */
+  /** Whether what it shows pulses: it has objects to, and the motion allows. */
+  #isPulsing(): boolean {
+    return this.#motion === "full" && this.#pulses.length > 0;
+  }
+
+  /** The objects what it shows pulses, if anything. */
+  get #pulses(): readonly Object3D[] {
+    return this.#content?.pulses ?? [];
+  }
+
+  /**
+   * Turn while the motion allows and the scene's untouched, and pulse while the motion allows;
+   * stop otherwise, the pulsing objects back at their size.
+   */
   #turn(): void {
     this.#controls.autoRotate = isTurning(this.#motion, this.#touched);
-    if (this.#controls.autoRotate) {
+    if (this.#controls.autoRotate || this.#isPulsing()) {
       this.#schedule();
-    } else if (this.#flight === null) {
+      return;
+    }
+    if (this.#flight === null) {
       this.#timer?.cancel();
       this.#timer = null;
     }
+    this.#rest();
+  }
+
+  /** Put the pulsing objects, if any, back at their size, and draw them so. */
+  #rest(): void {
+    if (this.#pulses.length === 0) {
+      return;
+    }
+    for (const each of this.#pulses) {
+      each.scale.setScalar(1);
+    }
+    this.#render();
+  }
+
+  /** Size the pulsing objects for `time`, while they pulse, and draw them so. */
+  #pulse(time: number): void {
+    if (!this.#isPulsing()) {
+      return;
+    }
+    const scale = computePulseScale(time);
+    for (const each of this.#pulses) {
+      each.scale.setScalar(scale);
+    }
+    this.#render();
   }
 
   /** Ask for a frame, unless one is asked for. */
@@ -356,12 +407,16 @@ export class ThreeStage implements Stage {
     this.#timer ??= this.#wiring.frames.next(this.#tick);
   }
 
-  /** Move a frame on at `time`: the flight, if any, then the turn; again while either goes on. */
+  /**
+   * Move a frame on at `time`: the flight, if any, the pulse, then the turn; again while any goes
+   * on.
+   */
   readonly #tick = (time: number): void => {
     this.#timer = null;
     this.#step(time);
+    this.#pulse(time);
     this.#controls.update();
-    if (this.#flight !== null || this.#controls.autoRotate) {
+    if (this.#flight !== null || this.#controls.autoRotate || this.#isPulsing()) {
       this.#schedule();
     }
   };

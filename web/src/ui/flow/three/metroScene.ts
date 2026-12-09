@@ -212,6 +212,7 @@ export function drawMetroScene(
   return {
     root,
     picks: markers.map(([mesh]) => mesh as Object3D),
+    pulses: [],
     anchors: new Map(tunnel.markers.map((marker) => [marker.id, placeVector(marker.at)])),
     labels: new Map(labels.map((label, at) => [tunnel.labels[at]?.id as string, label.element])),
     centre: placeVector(tunnel.centre),

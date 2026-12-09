@@ -44,6 +44,20 @@ export const FLOW_DIMENSIONS: readonly {
 /** What the 3D switch's tooltip says while the browser has no WebGL. */
 export const NEEDS_WEBGL = "3D needs WebGL";
 
+/** The label of Orbital's drawing in 3D. */
+export const ORBITAL_SCENE_LABEL = "Orbital in 3D";
+
+/** The spoke states Orbital's legend in 3D lists, each with the colour variable it's drawn in. */
+export const ORBITAL_LEGEND_KINDS: readonly { readonly token: string; readonly label: string }[] = [
+  { token: "--running", label: "running, pulsing" },
+  { token: "--ok", label: "landed" },
+  { token: "--error", label: "failed a gate" },
+  { token: "--warn", label: "held by a finding" },
+];
+
+/** What the selected task's card in Orbital's 3D says over its lens strip. */
+export const TOWER_TITLE = "Lens tower, bottom to top";
+
 /** The label of Metro's drawing in 3D. */
 export const METRO_SCENE_LABEL = "Metro in 3D";
 

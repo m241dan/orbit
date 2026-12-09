@@ -74,6 +74,7 @@ import {
 } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
 import { buildOrbital, LANDED_SPOKE, type OrbitalTask } from "../view/flow/orbital";
+import { listOrbitalStrips } from "../view/flow/orbital3d";
 import { buildTrace, isTraceOpen, orderTrace } from "../view/flow/trace";
 import {
   askEarlier,
@@ -2716,14 +2717,16 @@ export function listFlowTasks(source: FlowSource): readonly TaskState[] {
 }
 
 /**
- * What Flow's drawing area draws of `source` on the shown tab at `now`: Orbital's spokes,
- * Metro's map of the session's tasks, or Trace's gates and waterfall.
+ * What Flow's drawing area draws of `source` on the shown tab at `now`: Orbital's spokes and
+ * their lens strips, Metro's map of the session's tasks, or Trace's gates and waterfall.
  */
 export function drawFlow(source: FlowSource, now: number): FlowDrawing {
   const { tab, filter } = source.flow;
   switch (tab) {
-    case "orbital":
-      return { tab, orbital: buildOrbital(source.tasks, filter, findFlowContext(source)) };
+    case "orbital": {
+      const orbital = buildOrbital(source.tasks, filter, findFlowContext(source));
+      return { tab, orbital, strips: listOrbitalStrips(orbital, source.tasks) };
+    }
     case "metro":
       return { tab, metro: buildMetro(source.tasks, filter, findFlowContext(source)) };
     case "trace":

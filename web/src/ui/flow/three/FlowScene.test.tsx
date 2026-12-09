@@ -1,10 +1,14 @@
 /** Flow's 3D host: loading Three.js once, drawing, moving, picking and freeing what it made. */
 
 import { act, render, screen } from "@testing-library/react";
+import { Mesh } from "three";
+import type { TaskState } from "../../../protocol";
 import { FakeMedia } from "../../../testing/fakes";
-import { listMeshColours, makeFakeThree } from "../../../testing/three";
+import { type FakeRenderer, listMeshColours, makeFakeThree } from "../../../testing/three";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
+import { buildOrbital } from "../../../view/flow/orbital";
+import { layoutOrbital3d, listOrbitalStrips } from "../../../view/flow/orbital3d";
 import { buildTrace } from "../../../view/flow/trace";
 import { layoutTrace3d } from "../../../view/flow/trace3d";
 import type { Theme } from "../../../view/theme";
@@ -255,4 +259,75 @@ test("a skyline of no timed tasks draws no labels, and no now plane", async () =
 
   expect(renderers[0]?.renders).toBeGreaterThan(0);
   expect(document.querySelectorAll(".l3")).toHaveLength(0);
+});
+
+/** #7 reviewed, its merge pass filing #9, and #8 and #9 running, an agent working on #8. */
+const ORBITAL_TASKS: TaskState[] = [
+  { id: "7", status: "completed", task: { prompt: "token bucket" } },
+  { id: "8", status: "running", task: { prompt: "wire limiter" } },
+  {
+    id: "20",
+    status: "completed",
+    queued_as: "review",
+    origin: "merge-pass",
+    reviewed: ["7"],
+    task: { prompt: "Merge" },
+    findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "9" }],
+  },
+  { id: "9", status: "running", task: { prompt: "off by one" } },
+];
+
+const ORBITAL = buildOrbital(ORBITAL_TASKS, "all", {
+  waitingToMerge: [],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map([["agent-1", "8"]]),
+});
+
+const ORRERY: Scene3d = {
+  tab: "orbital",
+  orrery: layoutOrbital3d(ORBITAL, listOrbitalStrips(ORBITAL, ORBITAL_TASKS)),
+};
+
+/** The scales of the meshes in the scene `renderer` last rendered, along `x`. */
+function listMeshScales(renderer: FakeRenderer | undefined): number[] {
+  const scales: number[] = [];
+  renderer?.scene?.traverse((each) => {
+    if (each instanceof Mesh) {
+      scales.push(each.scale.x);
+    }
+  });
+  return scales;
+}
+
+test("an orrery's agent dots pulse on each frame, even once a pointer stops the turn", async () => {
+  const { wiring, renderers, frames } = makeWiring();
+  draw(wiring, null, ORRERY);
+  await settle(wiring);
+  renderers[0]?.domElement.dispatchEvent(new Event("pointerdown"));
+  expect(frames.waiting.size).toBe(1);
+
+  act(() => frames.run(700));
+
+  expect(listMeshScales(renderers[0]).some((scale) => scale > 1)).toBe(true);
+  expect(frames.waiting.size).toBe(1);
+  expect(document.querySelector(".l3.core")?.textContent).toBe("Plan · 3 tasks");
+});
+
+test("under reduced motion nothing pulses, and a pulse stops as motion is reduced", async () => {
+  const media = new FakeMedia({ [REDUCED_MOTION_QUERY]: true });
+  const { wiring, renderers, frames } = makeWiring(media);
+  draw(wiring, null, ORRERY);
+  await settle(wiring);
+
+  expect(frames.waiting.size).toBe(0);
+  expect(listMeshScales(renderers[0]).every((scale) => scale === 1)).toBe(true);
+  act(() => media.set(REDUCED_MOTION_QUERY, false));
+  renderers[0]?.domElement.dispatchEvent(new Event("pointerdown"));
+  act(() => frames.run(700));
+  expect(listMeshScales(renderers[0]).some((scale) => scale > 1)).toBe(true);
+  act(() => media.set(REDUCED_MOTION_QUERY, true));
+
+  expect(frames.waiting.size).toBe(0);
+  expect(listMeshScales(renderers[0]).every((scale) => scale === 1)).toBe(true);
 });

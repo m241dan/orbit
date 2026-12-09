@@ -192,15 +192,79 @@ test("WebGL lost shows 2D and a toast, the choice still kept as 3d", async () =>
   expect(preferences.read(FLOW_3D_KEY)).toBe("3d");
 });
 
-test("Orbital stays drawn in 2D while 3D is chosen", async () => {
-  const { three } = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d" }));
+/** #7 reviewed by its fit and security lenses, the security one blocking, and #8 running. */
+const REVIEWED: TaskState[] = [
+  TASKS[0] as TaskState,
+  TASKS[1] as TaskState,
+  {
+    id: "20",
+    status: "completed",
+    queued_as: "review",
+    reviewed: ["7"],
+    task: { prompt: "Review", role: "fit-reviewer" },
+  },
+  {
+    id: "21",
+    status: "completed",
+    queued_as: "review",
+    reviewed: ["7"],
+    task: { prompt: "Review", role: "security-reviewer" },
+    findings: [{ id: "F1", lens: "security", title: "Leak", blocking: true, outcome: "filed" }],
+  },
+];
+
+/** The app on Orbital in 3D over `tasks`, Three.js loaded. */
+async function openOrbital3d(tasks: TaskState[] = REVIEWED) {
+  const view = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d" }));
+  view.receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks });
   press("v", true);
-  await settle(three.load);
-
   press("1");
+  await settle(view.three.load);
+  return { ...view, scene: screen.getByRole("figure", { name: "Orbital in 3D" }) };
+}
 
-  expect(findScene()).toBeNull();
-  expect(screen.getByRole("img", { name: "Orbital" })).not.toBeNull();
+test("Orbital in 3D draws its orrery, the core's label, a spoke label and the legend", async () => {
+  const { scene, renderers } = await openOrbital3d();
+
+  expect(scene.querySelector("canvas")).toBe(renderers[0]?.domElement);
+  expect(scene.querySelector(".l3.core")?.textContent).toBe("Plan · 2 tasks");
+  expect(scene.querySelector('[data-task="7"]')?.textContent).toBe("#7 token bucket");
+  expect(scene.textContent).toContain("held by a finding");
+  expect(screen.queryByRole("img", { name: "Orbital" })).toBeNull();
+});
+
+test("selecting #7 in Orbital's 3D shows its card with its state and its strip", async () => {
+  const { scene } = await openOrbital3d();
+  expect(screen.queryByRole("complementary", { name: "#7 token bucket" })).toBeNull();
+
+  press("j");
+
+  const card = within(scene).getByRole("complementary", { name: "#7 token bucket" });
+  expect(card.textContent).toContain("held");
+  expect(card.textContent).toContain("Lens tower, bottom to top");
+  expect(within(card).getByRole("img", { name: "Fit: clean" })).not.toBeNull();
+  expect(within(card).getByRole("img", { name: "Security: blocking" })).not.toBeNull();
+  press("j");
+  const next = within(scene).getByRole("complementary", { name: "#8 wire limiter" });
+  expect(next.textContent).toContain("running");
+  expect(next.textContent).not.toContain("Lens tower");
+});
+
+test("enter on Orbital's landed spoke in 3D opens the Landed card", async () => {
+  const tasks: TaskState[] = Array.from({ length: 18 }, (_, at) => ({
+    id: String(at + 1),
+    status: at < 10 ? "completed" : "running",
+    task: { prompt: `Task ${at + 1}` },
+  }));
+  const { scene } = await openOrbital3d(tasks);
+  expect(scene.querySelector('[data-task="landed"]')?.textContent).toBe("10 landed");
+
+  press("j");
+  fireEvent.keyDown(document.body, { key: "Enter" });
+
+  const card = screen.getByRole("region", { name: "Landed" });
+  expect(within(card).getAllByRole("button")).toHaveLength(10);
+  expect(within(scene).queryByRole("complementary", { name: /landed/ })).toBeNull();
 });
 
 /** #7 without times, and #8 running since the epoch, on the path while it waits to merge. */

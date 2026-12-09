@@ -9,6 +9,7 @@ import type { WebGLSupport } from "../link/webgl";
 import type { FlowFilter, FlowTab } from "../view/flow/filters";
 import type { Metro } from "../view/flow/metro";
 import type { Orbital } from "../view/flow/orbital";
+import type { OrbitalStrips } from "../view/flow/orbital3d";
 import type { Trace } from "../view/flow/trace";
 import type { CentreView } from "../view/windows";
 
@@ -86,9 +87,12 @@ export function stepFlowItem(
   return order[index] ?? null;
 }
 
-/** What Flow's drawing area draws: Orbital's spokes, Metro's map, or Trace's gates and waterfall. */
+/**
+ * What Flow's drawing area draws: Orbital's spokes, with each spoke's lens strip for its 3D,
+ * Metro's map, or Trace's gates and waterfall.
+ */
 export type FlowDrawing =
-  | { readonly tab: "orbital"; readonly orbital: Orbital }
+  | { readonly tab: "orbital"; readonly orbital: Orbital; readonly strips: OrbitalStrips }
   | { readonly tab: "metro"; readonly metro: Metro }
   | { readonly tab: "trace"; readonly trace: Trace };
 

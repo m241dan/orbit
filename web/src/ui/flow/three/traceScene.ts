@@ -147,6 +147,7 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
   return {
     root,
     picks: blocks,
+    pulses: [],
     anchors: new Map(
       [...skyline.anchors].map(([id, anchor]) => [id, placeVector(anchor)] as const),
     ),

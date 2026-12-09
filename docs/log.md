@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web app's Flow view draws Orbital in 3D as its orrery: `layoutOrbital3d` in `web/src/view/flow/orbital3d.ts` lays out the core, the rings on the ground, a tube per spoke coloured by its task's state, pulsing agent dots, fix arcs lifting off the ground and a lens tower per reviewed task, and `FlowScene` shows it with a legend and the selected task's card with its strip; the stage pulses a scene's `pulses` while motion is allowed ([Flow](web/flow.md#orbital-in-3d)).
+
 - The web app's Flow 3D tests pin that changing the theme redraws the stage in the new theme's colours, through the `theme` prop from the app down to `FlowScene` and with `data-theme` written before the stage reads its colours ([Flow](web/flow.md#2d-and-3d)).
 
 - The web Flow view's Trace 3D layout (`layoutTrace3d` in `web/src/view/flow/trace3d.ts`) now says where selecting each task flies, `anchors`, at its head block, and gives each tick its line's two `ends`; `drawTraceScene` only maps them into Three.js, no longer working out the rows' depth or choosing anchors. The drawing is unchanged ([Flow](web/flow.md#trace-in-3d)).

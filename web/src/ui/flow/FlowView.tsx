@@ -4,6 +4,13 @@ import type { FlowDimension, FlowDrawing, FlowLook } from "../../state/flow";
 import { FLOW_FILTERS, FLOW_TABS, type FlowFilter, type FlowTab } from "../../view/flow/filters";
 import type { Metro } from "../../view/flow/metro";
 import { layoutMetro3d } from "../../view/flow/metro3d";
+import type { Orbital } from "../../view/flow/orbital";
+import {
+  layoutOrbital3d,
+  type Orbital3dCard,
+  type OrbitalStrips,
+  STATE_WORDS,
+} from "../../view/flow/orbital3d";
 import type { Trace } from "../../view/flow/trace";
 import { layoutTrace3d, type Trace3dShare } from "../../view/flow/trace3d";
 import {
@@ -18,12 +25,16 @@ import {
   METRO_SCENE_LABEL,
   NEEDS_WEBGL,
   NO_FLOW_TASKS,
+  ORBITAL_LEGEND_KINDS,
+  ORBITAL_SCENE_LABEL,
+  TOWER_TITLE,
   TRACE_CARD_TEXT,
   TRACE_CARD_TITLE,
   TRACE_SCENE_LABEL,
 } from "../../view/flow/words";
 import { wordKeyedTitle } from "../../view/keys";
 import type { Theme } from "../../view/theme";
+import { LensStrip } from "../LensStrip";
 import { MetroDrawing } from "./MetroDrawing";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 import { TraceDrawing } from "./TraceDrawing";
@@ -205,8 +216,9 @@ function FlowDimensions({
 }
 
 /**
- * The shown tab's `drawing`, the item `chosen` marked, Metro's as its tunnel and Trace's as its
- * skyline while `drawn` says 3D; a click on an item, or a double-click in 3D, told to `actions`' `onTask`.
+ * The shown tab's `drawing`, the item `chosen` marked, Orbital's as its orrery, Metro's as its
+ * tunnel and Trace's as its skyline while `drawn` says 3D; a click on an item, or a double-click
+ * in 3D, told to `actions`' `onTask`.
  */
 function FlowDrawn({
   drawing,
@@ -222,7 +234,7 @@ function FlowDrawn({
   const { onTask } = actions;
   switch (drawing.tab) {
     case "orbital":
-      return <OrbitalDrawing orbital={drawing.orbital} chosen={chosen} onTask={onTask} />;
+      return <OrbitalDrawn drawing={drawing} chosen={chosen} drawn={drawn} actions={actions} />;
     case "metro":
       return drawn.dimension === "3d" ? (
         <MetroScene metro={drawing.metro} chosen={chosen} drawn={drawn} actions={actions} />
@@ -236,6 +248,110 @@ function FlowDrawn({
         <TraceDrawing trace={drawing.trace} chosen={chosen} onTask={onTask} />
       );
   }
+}
+
+/**
+ * Orbital's `drawing`, the item `chosen` marked, as its orrery while `drawn` says 3D, else its
+ * spokes; a click on a spoke, or a double-click in 3D, told to `actions`' `onTask`.
+ */
+function OrbitalDrawn({
+  drawing,
+  chosen,
+  drawn,
+  actions,
+}: {
+  readonly drawing: Extract<FlowDrawing, { readonly tab: "orbital" }>;
+  readonly chosen: string | null;
+  readonly drawn: FlowDrawn3d;
+  readonly actions: FlowActions;
+}) {
+  return drawn.dimension === "3d" ? (
+    <OrbitalScene
+      orbital={drawing.orbital}
+      strips={drawing.strips}
+      chosen={chosen}
+      drawn={drawn}
+      actions={actions}
+    />
+  ) : (
+    <OrbitalDrawing orbital={drawing.orbital} chosen={chosen} onTask={actions.onTask} />
+  );
+}
+
+/**
+ * Orbital's orrery of `orbital` in 3D, with each spoke's lens strip of `strips`, wired as `drawn`
+ * says, the item `chosen` marked, with its legend and the chosen task's card; a double-click on a
+ * spoke or a tower told to `actions`' `onTask`, WebGL lost to its `onLost`.
+ */
+function OrbitalScene({
+  orbital,
+  strips,
+  chosen,
+  drawn,
+  actions,
+}: {
+  readonly orbital: Orbital;
+  readonly strips: OrbitalStrips;
+  readonly chosen: string | null;
+  readonly drawn: FlowDrawn3d;
+  readonly actions: FlowActions;
+}) {
+  const scene = useMemo(
+    () => ({ tab: "orbital" as const, orrery: layoutOrbital3d(orbital, strips) }),
+    [orbital, strips],
+  );
+  const card = scene.orrery.cards.get(chosen ?? "");
+  return (
+    <FlowScene
+      scene={scene}
+      chosen={chosen}
+      label={ORBITAL_SCENE_LABEL}
+      theme={drawn.theme}
+      wiring={drawn.scene}
+      onPick={actions.onTask}
+      onLost={actions.onLost}
+    >
+      <OrbitalLegend />
+      {card === undefined ? null : <SpokeCard card={card} />}
+    </FlowScene>
+  );
+}
+
+/** Orbital's legend in 3D: the spokes' states, each in its colour. */
+function OrbitalLegend() {
+  return (
+    <aside className="flow-legend flow-states">
+      <ul>
+        {ORBITAL_LEGEND_KINDS.map((kind) => (
+          <li key={kind.token}>
+            <span className="swatch" style={{ background: `var(${kind.token})` }} />
+            {kind.label}
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}
+
+/**
+ * The chosen task's card in Orbital's 3D, as `card` says: its label, `#7 token bucket`, its
+ * state, and, once reviewed, its lens tower bottom to top as its strip.
+ */
+function SpokeCard({ card }: { readonly card: Orbital3dCard }) {
+  return (
+    <aside className="flow-legend flow-card" aria-label={card.label}>
+      <div className="flow-card-head">
+        <b>{card.label}</b>
+        <span className={`flow-state ${card.state}`}>{STATE_WORDS[card.state]}</span>
+      </div>
+      {card.strip === null ? null : (
+        <>
+          <p>{TOWER_TITLE}</p>
+          <LensStrip strip={card.strip} />
+        </>
+      )}
+    </aside>
+  );
 }
 
 /**

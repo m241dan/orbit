@@ -199,7 +199,8 @@ holds Three.js, or when the first page load fetches its chunk.
 ### Testing 3D
 
 Flow's 3D is tested in three layers. `layoutMetro3d` has table tests of where each line's work,
-review and fix run, and `layoutTrace3d` of each span's block, the path and the token shares, as
+review and fix run, `layoutTrace3d` of each span's block, the path and the token shares, and
+`layoutOrbital3d` of each spoke's angle and reach, the lens towers, the fix arcs and the fold, as
 plain data. The stage and its host (`stage.test.ts` and
 `FlowScene.test.tsx` in `src/ui/flow/three/`, and `src/app/flow3d.test.tsx` through the app)
 run the real Three.js code under jsdom, with the fakes of `src/testing/three.ts`: a
@@ -211,8 +212,10 @@ and label freed once when a new scene shows and when the stage goes, and the glo
 across scenes and recolours until the stage goes, and `metroScene.test.ts` draws a
 tunnel in a palette of distinct colours to see each token reach its tube's or marker's material,
 each marker kind's shape, the glow only on running heads, and lines of one token sharing one
-material and markers of one kind one geometry. Last, a journey in `web/e2e/flow.spec.ts` switches Metro to 3D with `v` in
-Chromium, whose WebGL is real, and sees the canvas and a `#7` label.
+material and markers of one kind one geometry; `FlowScene.test.tsx` also sees Orbital's agent dots
+pulse on each frame and stay still under reduced motion. Last, a journey in `web/e2e/flow.spec.ts` switches Metro to 3D with `v` in
+Chromium, whose WebGL is real, and sees the canvas and a `#7` label, and others open Trace and
+Orbital in 3D, seeing Orbital's core read `Plan · 2 tasks`.
 
 ### The scripted control plane
 
