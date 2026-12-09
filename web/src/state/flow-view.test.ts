@@ -6,12 +6,14 @@ import {
   type AppEvent,
   type AppState,
   findFlowContext,
+  findFlowItem,
   findFlowSelection,
   findMarkedTaskRow,
   INITIAL_STATE,
   isConversationOpen,
   isSameFlowAgents,
   listFlowTasks,
+  listLandedCard,
   readFlowSource,
   reduce,
 } from "./app";
@@ -303,4 +305,82 @@ test("agents are the same for Flow while each names the same task, in the same o
   expect(isSameFlowAgents([a8, a9], [a9, a8])).toBe(false);
   expect(isSameFlowAgents([a8], [{ agentId: "a8", taskId: "9" }])).toBe(false);
   expect(isSameFlowAgents([a8], [a8, a9])).toBe(false);
+});
+
+/** Sixteen tasks, the first ten landed, the rest running. */
+const CROWDED: TaskState[] = Array.from({ length: 16 }, (_, at) => ({
+  id: String(at + 1),
+  status: at < 10 ? "completed" : "running",
+  task: { prompt: `Task ${at + 1}` },
+}));
+
+/** The app on Orbital over `CROWDED`, its landed spoke at the top, after `events`. */
+function openCrowded(...events: AppEvent[]): AppState {
+  return after(
+    viewing({ tasks: CROWDED }),
+    FLOW,
+    { kind: "flowTabShown", tab: "orbital" },
+    ...events,
+  );
+}
+
+/** The ids of the tasks the Landed card lists in `state`, or none while it's closed. */
+function listCard(state: AppState): string[] | null {
+  const card = listLandedCard(readFlowSource(state), state.taskList.highlighted);
+  return card === null ? null : card.map((task) => task.id);
+}
+
+const LANDED: AppEvent = { kind: "flowSelected", id: "landed" };
+
+test("j onto Orbital's landed spoke selects it, the list marking no row, the card closed", () => {
+  const state = openCrowded({ kind: "flowMoved", by: 1 });
+
+  expect(findFlowItem(state)).toBe("landed");
+  expect(findMarkedTaskRow(state)).toBeNull();
+  expect(listCard(state)).toBeNull();
+  expect(findFlowItem(after(state, { kind: "flowMoved", by: 1 }))).toBe("11");
+});
+
+test("enter on the landed spoke shows the hidden panel with the Landed card", () => {
+  const state = openCrowded(
+    { kind: "flowMoved", by: 1 },
+    { kind: "sidebarToggled" },
+    {
+      kind: "flowEntered",
+    },
+  );
+
+  expect(state.sidebar).toBe("shown");
+  expect(listCard(state)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+});
+
+test("a click on the landed spoke opens its card, and selecting a task closes it", () => {
+  const opened = openCrowded(LANDED);
+  const closed = after(opened, { kind: "flowSelected", id: "4" });
+
+  expect(listCard(opened)).toHaveLength(10);
+  expect(listCard(closed)).toBeNull();
+  expect(findFlowSelection(closed)).toBe("4");
+});
+
+test("the task list's highlight moving closes the Landed card", () => {
+  const state = openCrowded(
+    { kind: "flowSelected", id: "12" },
+    LANDED,
+    { kind: "windowSelected", window: "tasks" },
+    { kind: "taskListEntered" },
+    { kind: "taskMoved", by: -1 },
+  );
+
+  expect(listCard(state)).toBeNull();
+});
+
+test("another tab, or the conversation, shows no Landed card", () => {
+  expect(listCard(openCrowded(LANDED, { kind: "flowTabShown", tab: "metro" }))).toBeNull();
+  expect(listCard(openCrowded(LANDED, { kind: "flowTabShown", tab: "orbital" }))).toBeNull();
+  expect(listCard(openCrowded(LANDED, CONVERSATION))).toBeNull();
+});
+
+test("a filter that folds nothing shows no Landed card", () => {
+  expect(listCard(openCrowded(LANDED, { kind: "flowFiltered", filter: "work" }))).toBeNull();
 });

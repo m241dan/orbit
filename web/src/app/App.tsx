@@ -55,7 +55,7 @@ import {
   drawFlow,
   findBanners,
   findCorner,
-  findFlowSelection,
+  findFlowItem,
   findHaltExplanation,
   findHeld,
   findHeldShow,
@@ -74,6 +74,7 @@ import {
   isViewedReadOnly,
   isWorkspaceReadOnly,
   isWorkspaceShown,
+  listLandedCard,
   listTabs,
   listUnbatched,
   listWorkspaceAgents,
@@ -107,6 +108,7 @@ import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { ExplorerModal } from "../ui/Explorer";
 import { Frame, LonePage, MenuButton } from "../ui/Frame";
 import { type FlowActions, FlowView } from "../ui/flow/FlowView";
+import { LandedCard } from "../ui/flow/LandedCard";
 import { HaltModal } from "../ui/HaltModal";
 import { Inspector, type InspectorActions } from "../ui/Inspector";
 import { Modal } from "../ui/Modal";
@@ -1253,7 +1255,7 @@ function FlowBox({
       filter={shown.filter}
       drawing={drawing}
       empty={listed.length === 0}
-      chosen={findFlowSelection(state)}
+      chosen={findFlowItem(state)}
       selected={state.selected === "flow"}
       look={findFlowLook(state.link)}
       actions={actions}
@@ -1264,7 +1266,8 @@ function FlowBox({
 /**
  * The sidebar, in the right panel's column: its header, switching between the Work, Reviews and
  * Checks tabs as told to `dispatch`, saying what the session viewed in `state` has spent and
- * running its tasks through `controllers`, then, in its body, which scrolls, the tab's cards in
+ * running its tasks through `controllers`, then, in its body, which scrolls, the Landed card first
+ * while Orbital's landed spoke is open in Flow, a click on one of its tasks selecting it, then the tab's cards in
  * order: the pipeline row on Work, counting its tasks by stage, the task list on Work or Reviews, the verification steps, headed with the run's title, a
  * running one timed by `clock`, selected by a click told to `dispatch`, the agents, the usage
  * limits once reported, whose head opens the breakdown by role where `u` does, and the holds on
@@ -1283,7 +1286,7 @@ function Sidebar({
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
-  const { run, tasks, agents, spending } = controllers;
+  const { run, tasks, agents, spending, flow: flowControl } = controllers;
   const selectSteps = useCallback(
     () => dispatch({ kind: "windowSelected", window: "steps" }),
     [dispatch],
@@ -1294,6 +1297,17 @@ function Sidebar({
     [listed, state.waitingToMerge],
   );
   const counts = useMemo(() => countTabs(listed), [listed]);
+  const { flow, waitingToMerge, mergeHolds, held } = state;
+  const { rows: agentRows } = state.agentsPane;
+  const { highlighted } = state.taskList;
+  const landed = useMemo(
+    () =>
+      listLandedCard(
+        { tasks: listed, flow, waitingToMerge, mergeHolds, held, agents: agentRows },
+        highlighted,
+      ),
+    [listed, flow, waitingToMerge, mergeHolds, held, agentRows, highlighted],
+  );
   const holds = useMemo(() => listHoldLines(state.mergeHolds), [state.mergeHolds]);
   const waiting = useMemo(
     () => listWaitingLines(state.waitingToMerge, listed),
@@ -1332,6 +1346,7 @@ function Sidebar({
         onRun={() => run.act(state, "run")}
       />
       <div className="panel-body">
+        {landed === null ? null : <LandedCard tasks={landed} onTask={flowControl.selectTask} />}
         {listPanelCards(state.panelView).map((card) => (
           <Fragment key={card}>{cards[card]()}</Fragment>
         ))}

@@ -2,7 +2,7 @@
 
 import type { TaskState } from "../../protocol";
 import type { TaskStatus } from "../tasks";
-import { type FlowContext, type FlowFilter, filterFlowTasks, orderFlowItems } from "./filters";
+import { type FlowContext, type FlowFilter, filterFlowTasks } from "./filters";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -123,8 +123,4 @@ test.each<[string, TaskState[], FlowFilter, FlowContext, string[]]>([
   ],
 ])("%s", (_name, tasks, filter, context, expected) => {
   expect(listKept(tasks, filter, context)).toEqual(expected);
-});
-
-test("the orbital tab steps through the tasks its filter keeps in task order", () => {
-  expect(orderFlowItems("orbital", [task("3", "running"), task("1", "draft")])).toEqual(["3", "1"]);
 });

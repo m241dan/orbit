@@ -10,7 +10,6 @@ import {
   buildReviewIndex,
   FAILED_STATUSES,
   LENSES,
-  type LensLook,
   type LensStrip,
   MERGE_PASS_ORIGIN,
   type ReviewIndex,
@@ -20,9 +19,10 @@ import { extractTitle, findStatus } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../workspaces";
 import { type FlowContext, type FlowFilter, filterFlowTasks } from "./filters";
+import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
 
 /** A station of the Metro map, a column of its own. */
-export type MetroStation = "draft" | "code" | "checks" | "land" | "lenses" | "merge" | "done";
+export type MetroStation = FlowStation;
 
 /** The stations in their columns' order, each with its head's label. */
 export const METRO_STATIONS: readonly { readonly station: MetroStation; readonly label: string }[] =
@@ -40,13 +40,10 @@ export const METRO_STATIONS: readonly { readonly station: MetroStation; readonly
  * How a line reached its station: `passed` it, done; stands there `here` now; `failed` there; or
  * `held` there, waiting to merge.
  */
-export type MetroReach = "passed" | "here" | "failed" | "held";
+export type MetroReach = FlowReach;
 
 /** Where a line stands: its `station`, and how it reached it. */
-export interface MetroPlace {
-  readonly station: MetroStation;
-  readonly reach: MetroReach;
-}
+export type MetroPlace = FlowPlace;
 
 /**
  * Where a fix line branches from: the line of the task `from`, at `row`, at the station `column`,
@@ -137,91 +134,11 @@ const COLUMNS: Readonly<Record<MetroStation, number>> = Object.fromEntries(
   METRO_STATIONS.map(({ station }, column) => [station, column]),
 ) as Record<MetroStation, number>;
 
-/** Where a task at each status that neither failed nor completed stands. */
-const PLACES: Readonly<Partial<Record<NonNullable<TaskState["status"]>, MetroPlace>>> = {
-  draft: { station: "draft", reach: "here" },
-  pending: { station: "draft", reach: "here" },
-  running: { station: "code", reach: "here" },
-  verifying: { station: "checks", reach: "here" },
-};
-
 /** The statuses at which a task runs. */
 const RUNNING_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set([
   "running",
   "verifying",
 ]);
-
-/** A landed line at Done. */
-const DONE: MetroPlace = { station: "done", reach: "passed" };
-
-/** A line standing at the merge pass. */
-const AT_MERGE: MetroPlace = { station: "merge", reach: "here" };
-
-/** Where a line stands by its merge pass's look: Done once done, failed there, else there. */
-const MERGE_PLACES: Readonly<Record<LensLook, MetroPlace>> = {
-  ok: DONE,
-  find: AT_MERGE,
-  block: AT_MERGE,
-  run: AT_MERGE,
-  wait: AT_MERGE,
-  fail: { station: "merge", reach: "failed" },
-};
-
-/**
- * Where a reviewed, landed task with no merge pass stands by its `strip`: at Merge pass when its
- * lenses reported findings, as one is queued for them; else failed at Lenses when a lens failed;
- * else Done.
- */
-function placeUnmerged(strip: LensStrip): MetroPlace {
-  if (strip.count > 0) {
-    return AT_MERGE;
-  }
-  return strip.squares.some((square) => square.look === "fail")
-    ? { station: "lenses", reach: "failed" }
-    : DONE;
-}
-
-/**
- * Where a reviewed, landed task stands by its `strip`: at Lenses while a lens runs or waits; as
- * its merge pass has it when it has one; else as `placeUnmerged` has it.
- */
-function placeReviewed(strip: LensStrip): MetroPlace {
-  if (strip.squares.some((square) => square.look === "run" || square.look === "wait")) {
-    return { station: "lenses", reach: "here" };
-  }
-  return strip.merge === null ? placeUnmerged(strip) : MERGE_PLACES[strip.merge.look];
-}
-
-/**
- * Where a completed `task` stands: held at Land while `waiting` to merge, else Done once landed
- * with no review, else as its review's `strip` has it.
- */
-function placeCompleted(
-  task: TaskState,
-  strip: LensStrip | null,
-  waiting: readonly string[],
-): MetroPlace {
-  if (waiting.includes(task.id)) {
-    return { station: "land", reach: "held" };
-  }
-  return strip === null ? DONE : placeReviewed(strip);
-}
-
-/** Where `task` stands, its review's `strip` and the tasks `waiting` to merge read. */
-function placeTask(
-  task: TaskState,
-  strip: LensStrip | null,
-  waiting: readonly string[],
-): MetroPlace {
-  const status = findStatus(task);
-  if (status === "completed") {
-    return placeCompleted(task, strip, waiting);
-  }
-  if (FAILED_STATUSES.has(status)) {
-    return { station: task.verify_started_at ? "checks" : "code", reach: "failed" };
-  }
-  return PLACES[status] as MetroPlace;
-}
 
 /** The review task among `reviews` a line failed at `station` failed by: its merge pass, or a lens. */
 function findFailedReview(

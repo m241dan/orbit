@@ -1,0 +1,174 @@
+/** Orbital's drawing: rings, the core, spokes by outcome, labels, arcs, dots, legend and resizing. */
+
+import { act, fireEvent, render } from "@testing-library/react";
+import type { TaskState } from "../../protocol";
+import type { FlowContext } from "../../view/flow/filters";
+import { buildOrbital, type Orbital } from "../../view/flow/orbital";
+import { ARC_LEGEND, ORBITAL_LEGEND, OrbitalDrawing } from "./OrbitalDrawing";
+
+const NOTHING_HELD: FlowContext = {
+  waitingToMerge: [],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map(),
+};
+
+/** The Orbital drawing of `tasks` with the agents `agentTasks` running. */
+function buildFor(
+  tasks: readonly TaskState[],
+  agentTasks: ReadonlyMap<string, string> = new Map(),
+): Orbital {
+  return buildOrbital(tasks, "all", { ...NOTHING_HELD, agentTasks });
+}
+
+/** Orbital's drawing of `orbital`, item `chosen` marked, clicks told to `onTask`. */
+function draw(orbital: Orbital, chosen: string | null = null, onTask = (_id: string) => undefined) {
+  return render(<OrbitalDrawing orbital={orbital} chosen={chosen} onTask={onTask} />).container;
+}
+
+/** The spoke of item `id` in `container`. */
+function findSpoke(container: HTMLElement, id: string): Element {
+  return container.querySelector(`.orbital-spoke[data-task="${id}"]`) as Element;
+}
+
+/** The colour the reaching line of spoke `id` in `container` is drawn in. */
+function findColour(container: HTMLElement, id: string): string {
+  const line = findSpoke(container, id).querySelector(".orbital-reach") as SVGElement;
+  return line.style.stroke;
+}
+
+const FIX_FILED: TaskState[] = [
+  { id: "7", status: "completed", task: { prompt: "token bucket" } },
+  {
+    id: "9",
+    status: "completed",
+    queued_as: "review",
+    reviewed: ["7"],
+    findings: [{ id: "F1", lens: "security", title: "Clock", task: "14" }],
+    task: { prompt: "Review", role: "security-reviewer" },
+  },
+  { id: "14", status: "running", task: { prompt: "clock skew" } },
+  { id: "15", status: "error", task: { prompt: "boundary" } },
+  { id: "16", status: "pending", task: { prompt: "queued" } },
+];
+
+test("the rings read Code to Merge pass, and the core Plan with the count of tasks", () => {
+  const container = draw(buildFor(FIX_FILED));
+
+  expect(
+    [...container.querySelectorAll(".orbital-ring-label")].map((ring) => ring.textContent),
+  ).toEqual(["Code", "Verify", "Lenses", "Merge pass"]);
+  expect(container.querySelector(".orbital-core-label")?.textContent).toBe("Plan");
+  expect(container.querySelector(".orbital-core-count")?.textContent).toBe("4 tasks");
+});
+
+test("a spoke is red when its task failed, green once landed, its ring's colour on the way", () => {
+  const container = draw(buildFor(FIX_FILED));
+
+  expect(findColour(container, "15")).toBe("var(--error)");
+  expect(findColour(container, "14")).toBe("var(--role-2)");
+  expect(findColour(container, "16")).toBe("var(--fg-faint)");
+  expect(
+    draw(buildFor([FIX_FILED[0] as TaskState])).querySelector(".orbital-reach"),
+  ).toHaveProperty("style.stroke", "var(--ok)");
+});
+
+test("a fix's spoke is noted `fix`, and its arc runs dashed from 7's spoke to its own", () => {
+  const container = draw(buildFor(FIX_FILED));
+  const arc = container.querySelector(".orbital-arc");
+
+  expect(findSpoke(container, "14").querySelector(".orbital-note")?.textContent).toBe("fix");
+  expect(findSpoke(container, "7").querySelector(".orbital-note")).toBeNull();
+  expect(arc?.getAttribute("data-from")).toBe("7");
+  expect(arc?.getAttribute("data-to")).toBe("14");
+  expect(arc?.getAttribute("marker-end")).toBe("url(#orbital-arrow)");
+});
+
+test("labels run right of the top, left of it, and centred at the top and bottom", () => {
+  const container = draw(buildFor(FIX_FILED));
+  const anchor = (id: string) =>
+    findSpoke(container, id).querySelector(".orbital-label")?.getAttribute("text-anchor");
+
+  expect(anchor("7")).toBe("middle");
+  expect(anchor("14")).toBe("start");
+  expect(anchor("15")).toBe("middle");
+  expect(anchor("16")).toBe("end");
+});
+
+const LONG = "x".repeat(300);
+
+test("a long title shows an ellipsised label, its tooltip holding the whole", () => {
+  const spoke = findSpoke(
+    draw(buildFor([{ id: "7", status: "running", task: { prompt: LONG } }])),
+    "7",
+  );
+  const label = spoke.querySelector(".orbital-label")?.textContent ?? "";
+
+  expect(label.endsWith("…")).toBe(true);
+  expect(label.length).toBeLessThan(300);
+  expect(spoke.querySelector("title")?.textContent).toBe(`#7 ${LONG}`);
+});
+
+test("a running agent is a dot labelled with the agent", () => {
+  const container = draw(buildFor(FIX_FILED, new Map([["agent-5", "14"]])));
+  const agent = container.querySelector('.orbital-agent[data-agent="agent-5"]') as Element;
+
+  expect(agent.querySelector(".orbital-agent-label")?.textContent).toBe("agent-5");
+  expect((agent.querySelector("circle") as SVGElement).style.fill).toBe("var(--role-2)");
+});
+
+test("the chosen spoke is marked, and a click on a spoke selects its item", () => {
+  const onTask = vi.fn();
+  const container = draw(buildFor(FIX_FILED), "14", onTask);
+
+  fireEvent.click(findSpoke(container, "15"));
+
+  expect(findSpoke(container, "14").getAttribute("aria-current")).toBe("true");
+  expect(findSpoke(container, "15").getAttribute("aria-current")).toBeNull();
+  expect(onTask).toHaveBeenCalledWith("15");
+});
+
+test("the legend says what each mark is, the rings' colours and the dashed arc", () => {
+  const legend = draw(buildFor(FIX_FILED)).querySelector(".orbital-legend") as Element;
+
+  expect(legend.textContent).toContain(ORBITAL_LEGEND);
+  expect(legend.textContent).toContain("VerifyLenses");
+  expect(legend.textContent).toContain(ARC_LEGEND);
+});
+
+/** A stand-in `ResizeObserver` that keeps its callback, to call as the area is resized. */
+class FakeResizeObserver {
+  static last: FakeResizeObserver | null = null;
+  readonly callback: ResizeObserverCallback;
+
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback;
+    FakeResizeObserver.last = this;
+  }
+
+  observe(): void {}
+
+  disconnect(): void {}
+
+  /** Report the area resized to `width` by `height`. */
+  resize(rect: { width: number; height: number }): void {
+    act(() =>
+      this.callback([{ contentRect: rect }] as unknown as ResizeObserverEntry[], this as never),
+    );
+  }
+}
+
+test("the drawing redraws to the area's size, its outer ring never smaller than its least", () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const container = draw(buildFor(FIX_FILED));
+  const svg = () => container.querySelector("svg") as SVGSVGElement;
+  const outer = () => container.querySelectorAll(".orbital-ring")[3]?.getAttribute("r");
+  const observer = FakeResizeObserver.last as FakeResizeObserver;
+
+  observer.resize({ width: 1384, height: 844 });
+  expect(svg().getAttribute("viewBox")).toBe("0 0 1384 844");
+  expect(outer()).toBe(String(0.9 * (844 / 2 - 56)));
+  observer.resize({ width: 200, height: 200 });
+  expect(outer()).toBe(String(0.9 * 80));
+  vi.unstubAllGlobals();
+});

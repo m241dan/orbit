@@ -1,14 +1,18 @@
 ---
 type: concept
 title: The web app's Flow view
-description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs and the All, Work, Review and Needs attention filter chips, what each filter keeps, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs and the All, Work, Review and Needs attention filter chips, what each filter keeps, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and Landed card, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k and enter, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
 covers:
   - web/src/view/flow/filters.ts
   - web/src/view/flow/words.ts
+  - web/src/view/flow/stages.ts
+  - web/src/view/flow/orbital.ts
   - web/src/view/flow/metro.ts
   - web/src/view/flow/trace.ts
   - web/src/state/flow.ts
   - web/src/ui/flow/FlowView.tsx
+  - web/src/ui/flow/OrbitalDrawing.tsx
+  - web/src/ui/flow/LandedCard.tsx
   - web/src/ui/flow/MetroDrawing.tsx
   - web/src/ui/flow/TraceDrawing.tsx
   - web/src/ui/flow/areaSize.ts
@@ -46,10 +50,8 @@ The tool row (`FlowView` in `web/src/ui/flow/FlowView.tsx`) holds the tabs, then
 chips:
 
 - The tabs Orbital, Metro and Trace (`role="tablist"`, labelled `Flow tabs`), Metro the default,
-  each tooltip naming its key, `Trace (3)`. Metro draws its [map](#metro) and Trace its
-  [gates and waterfall](#trace); Orbital's drawing is a slot its own drawing will fill, until then
-  showing the tasks its filter keeps as a plain list, `#8 Fix the parser`, the selected one
-  outlined.
+  each tooltip naming its key, `Trace (3)`. Orbital draws its [rings and spokes](#orbital),
+  Metro its [map](#metro) and Trace its [gates and waterfall](#trace).
 - The filter chips All, Work, Review and Needs attention (`aria-pressed`, labelled `Filters`), All
   the default.
 
@@ -78,6 +80,55 @@ event, or an agent opening a call or spending more, leaves the list and Flow's d
 are: `FlowBox` in `web/src/app/App.tsx` keeps the agents' rows it had while `isSameFlowAgents`
 says each agent still works on the same task.
 
+## Orbital
+
+Orbital draws the work as spokes around the plan (decisions 24, 25, 31, 71 and 72). Its view
+model, `buildOrbital(tasks, filter, context)` in `web/src/view/flow/orbital.ts`, is pure: from the
+session's tasks, the filter and the filter's context, it lays the drawing out in unit polar
+coordinates, each point an angle in degrees clockwise from the top and a radius from 0 to 1, with
+the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawFlow` in
+`web/src/state/app.ts` builds it for the drawing area, and `orderFlow` builds it for `j`/`k`.
+
+- **The core** reads `Plan` and the count of tasks the filter keeps, `3 tasks`.
+- **Rings**: Code, Verify, Lenses and Merge pass, at fixed radii outward. Hidden scenarios and
+  Prove, in the mockup, wait for the features they draw.
+- **Spokes**: one per Work task the filter keeps (fixes included, review tasks drawing none),
+  evenly around in task order, labelled `#7 token bucket`, a fix (`fixes` set, or filed from a
+  finding) noted `fix` under its label. A spoke reaches the ring of the stage its task reached,
+  by the rule Metro places its lines by (`placeTask` in `web/src/view/flow/stages.ts`, which both
+  share): a queued task reaches no ring yet, ending at the core; running, Code; verifying, or
+  waiting to merge, Verify; landed with lenses running or waiting, Lenses; at or past its merge
+  pass, or landed, Merge pass. A failed task's spoke is marked failed at Code or Verify, and a
+  landed one landed.
+- **Agents**: a dot per running agent, labelled with its id, on the spoke of the task it works on
+  at the ring that task reached, or, for a lens or merge pass agent, on the spoke of the task it
+  reviews at Lenses or Merge pass.
+- **Arcs**: a fix filed from a reviewed task's finding (`findIndexedFiledFrom`) draws an arc from
+  that task's spoke at Merge pass to its own at Code. A fix whose reviewed task the filter drops
+  has no arc.
+- **The landed spoke**: with more than 15 spokes (`MAX_SPOKES`), the landed tasks fold into one
+  spoke at the top, `10 landed` (its item id `landed`, `LANDED_SPOKE`), the rest keeping theirs;
+  with 15 or fewer, or none landed, nothing folds.
+
+`OrbitalDrawing` in `web/src/ui/flow/OrbitalDrawing.tsx` draws it as an SVG (`img`, labelled
+`Orbital`) scaled to the drawing area's size and redrawn when it's resized (`useAreaSize`). The
+rings are dotted circles in their role colours (`--role-2` Code, `--role-3` Verify, `--role-4`
+Lenses, `--role-1` Merge pass), each labelled at its top; the core glows softly and stands still,
+under `prefers-reduced-motion` as ever. Each spoke runs a faint guide out past the outer ring and
+a line in its stage's colour from the core to the ring it reached, `--error` when it failed and
+`--ok` once landed; its label sits past the outer ring, cut with an ellipsis, the whole in the
+spoke's `<title>` tooltip. Fix arcs are dashed amber (`--warn`), sweeping round the core with an
+arrow at the fix. A legend at the foot says `Spoke = task · ring = stage · dot = agent`, the
+rings' colours and the dashed arc's meaning. The selected item's spoke is emphasised
+(`aria-current`), and a click on a spoke selects its task, as `j`/`k` do.
+
+Selecting the landed spoke, with `j`/`k`, marks it alone, the task list marking no row; `enter`
+on it, or a click on it, shows the Landed card (`LandedCard` in `web/src/ui/flow/LandedCard.tsx`,
+a region labelled `Landed`) at the top of the right panel, showing the panel if `ctrl+b` hid it,
+listing the folded tasks by id and title (`listLandedCard` in `web/src/state/app.ts`). A click on
+one selects it, highlighting it in the task list, and closes the card; selecting anything else,
+in Flow or the task list, or another tab, closes it too.
+
 ## Metro
 
 Metro draws the work as a metro map (decisions 24, 25, 32, 69 and 72). Its view model,
@@ -92,7 +143,8 @@ builds it for `j`/`k`.
   scenarios and Prove, in the mockup, wait for the features they draw.
 - **Lines**: one per Work task the filter keeps (fixes included, review tasks drawing none), in
   task order, as the task list orders them, so a fix comes after the task it fixes. Each carries
-  its task's id and title, the station it reached and how:
+  its task's id and title, the station it reached and how (`placeTask` in
+  `web/src/view/flow/stages.ts`, the rule Orbital's spokes share):
 
   | Task | Stands |
   |---|---|
@@ -197,10 +249,11 @@ selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`)
 - `1`, `2` and `3` show Orbital, Metro and Trace.
 - `j` and `k` step the selection through the shown tab's items, in the order the tab gives
   (`orderFlow` in `web/src/state/app.ts`): on Metro its map's lines, top to bottom; on Trace the
-  waterfall's tasks, top to bottom, each once; on a tab that doesn't draw its own yet, the tasks
-  its filter keeps, in task order (`orderFlowItems`).
+  waterfall's tasks, top to bottom, each once; on Orbital its spokes, clockwise from the top,
+  the landed spoke included.
   With nothing selected, either selects the first.
-- `enter` shows the selected task in the right panel, as [Selection](#selection) says.
+- `enter` shows the selected task in the right panel, as [Selection](#selection) says, or, on
+  Orbital's landed spoke, the [Landed card](#orbital).
 
 While Flow shows, the conversation's, the detail pane's, the prompt's and the tabs' keys aren't
 bound, since none of them shows.
@@ -229,7 +282,9 @@ Flow, the task list and the conversation share the selection (decision 67):
 ## State
 
 The centre's view (`conversation` or `flow`), Flow's tab (`orbital`, `metro` or `trace`), its
-filter (`all`, `work`, `review` or `attention`) live in the app's reducer, in the `flow` field
+filter (`all`, `work`, `review` or `attention`) and Orbital's landed spoke, if chosen (`fold`:
+`selected`, or `open` with its Landed card, and the task list's highlight it was chosen over, so
+it stays chosen only while the highlight stays there; `isFoldChosen`) live in the app's reducer, in the `flow` field
 of `web/src/state/app.ts` (`Flow` in `web/src/state/flow.ts`); the selected task is the task
 list's highlight, in its `taskList` field. A new Snapshot keeps them, and the highlight on a task
 it still lists (`keepTaskList` in `web/src/state/taskList.ts`), dropping it otherwise.

@@ -5,6 +5,7 @@ import type { TaskState } from "../protocol";
 import { type FakeClock, type FakeSockets, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { filterFlowTasks } from "../view/flow/filters";
+import type { TaskStatus } from "../view/tasks";
 import { App } from "./App";
 import { startLink } from "./connect";
 
@@ -201,7 +202,7 @@ test("while the link reconnects Flow keeps its state, dimmed, and undims on reco
   expect((findFlow() as HTMLElement).getAttribute("aria-busy")).toBe("false");
 });
 
-test("j selects task 8, highlighting its row on Work; a review task's on Reviews", () => {
+test("j selects task 8, highlighting its row on Work", () => {
   viewing();
   press("v", true);
 
@@ -210,10 +211,6 @@ test("j selects task 8, highlighting its row on Work; a review task's on Reviews
 
   expect(findHighlighted()).toBe("8");
   expect(findLine("8").getAttribute("aria-current")).toBe("true");
-  press("1");
-  fireEvent.click(within(findFlow() as HTMLElement).getByRole("button", { name: "#9 Review #7" }));
-  expect(screen.getByRole("tab", { name: /^Reviews/ }).getAttribute("aria-selected")).toBe("true");
-  expect(findHighlighted()).toBe("9");
 });
 
 test("enter with the panel hidden by ctrl+b shows it on task 8's row", () => {
@@ -436,7 +433,26 @@ test("while the only open task draws no span, Trace's waterfall stands still", (
   expect(width()).toBe(before);
 });
 
-test("on Orbital, j steps through the tasks its filter keeps, review tasks included", () => {
+/** Orbital's spoke of the item `id`. */
+function findSpoke(id: string): Element {
+  return (findFlow() as HTMLElement).querySelector(`.orbital-spoke[data-task="${id}"]`) as Element;
+}
+
+/** The Landed card, if it shows. */
+function findLandedCard(): HTMLElement | null {
+  return screen.queryByRole("region", { name: "Landed" });
+}
+
+/** `count` tasks at `status`, numbered from `from`. */
+function listTasks(count: number, status: TaskStatus, from = 1): TaskState[] {
+  return Array.from({ length: count }, (_, at) => ({
+    id: String(from + at),
+    status,
+    task: { prompt: `Task ${from + at}` },
+  }));
+}
+
+test("on Orbital, j steps through the spokes, review tasks drawing none", () => {
   viewing();
   press("v", true);
   press("1");
@@ -445,5 +461,47 @@ test("on Orbital, j steps through the tasks its filter keeps, review tasks inclu
   press("j");
   press("j");
 
-  expect(findHighlighted()).toBe("9");
+  expect(findHighlighted()).toBe("8");
+  expect(findSpoke("8").getAttribute("aria-current")).toBe("true");
+  expect(findSpoke("9")).toBeNull();
+});
+
+test("clicking task 8's spoke on Orbital selects task 8, highlighting its row", () => {
+  viewing();
+  press("v", true);
+  press("1");
+
+  fireEvent.click(findSpoke("8"));
+
+  expect(findHighlighted()).toBe("8");
+});
+
+test("with 18 tasks, enter on the landed spoke shows the Landed card; a click on a row selects it", () => {
+  viewing([...listTasks(10, "completed"), ...listTasks(8, "running", 11)]);
+  press("v", true);
+  press("1");
+  press("j");
+  expect(findSpoke("landed").getAttribute("aria-current")).toBe("true");
+  expect(findLandedCard()).toBeNull();
+
+  press("Enter");
+
+  const card = findLandedCard() as HTMLElement;
+  expect(within(card).getAllByRole("button")).toHaveLength(10);
+  fireEvent.click(within(card).getByRole("button", { name: "3 Task 3" }));
+  expect(findHighlighted()).toBe("3");
+  expect(findLandedCard()).toBeNull();
+});
+
+test("clicking the landed spoke shows the Landed card, and selecting a spoke closes it", () => {
+  viewing([...listTasks(10, "completed"), ...listTasks(8, "running", 11)]);
+  press("v", true);
+  press("1");
+
+  fireEvent.click(findSpoke("landed"));
+  expect(findLandedCard()).not.toBeNull();
+  fireEvent.click(findSpoke("12"));
+
+  expect(findLandedCard()).toBeNull();
+  expect(findHighlighted()).toBe("12");
 });

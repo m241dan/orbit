@@ -1,27 +1,49 @@
 /**
- * The centre's view, Conversation or Flow, and how the user has the Flow view: its tab and its
- * filter, kept across Snapshots. The task selected in Flow is the task list's highlight, as
+ * The centre's view, Conversation or Flow, and how the user has the Flow view: its tab, its
+ * filter and Orbital's landed spoke, if chosen, kept across Snapshots. The task selected in Flow is the task list's highlight, as
  * `findFlowSelection` in `app.ts` reads it.
  */
 
 import type { LinkState } from "../link/state";
-import type { TaskState } from "../protocol";
-import type { FlowFilter, FlowTab, ListedFlowTab } from "../view/flow/filters";
+import type { FlowFilter, FlowTab } from "../view/flow/filters";
 import type { Metro } from "../view/flow/metro";
+import type { Orbital } from "../view/flow/orbital";
 import type { Trace } from "../view/flow/trace";
 import type { CentreView } from "../view/windows";
 
 export type { CentreView } from "../view/windows";
 
-/** The centre's `view`, and the Flow view as the user has it: its `tab` and its `filter`. */
+/** How Orbital's landed spoke is chosen: `selected` in Flow, or `open`, its Landed card shown. */
+export type FoldShow = "selected" | "open";
+
+/**
+ * Orbital's landed spoke chosen: how it `show`s, and the task list's highlight it was chosen
+ * `over`. Selecting a task moves the highlight, so the spoke stays chosen only while the
+ * highlight is still the one it was chosen over.
+ */
+export interface FoldChoice {
+  readonly show: FoldShow;
+  readonly over: string | null;
+}
+
+/**
+ * The centre's `view`, and the Flow view as the user has it: its `tab`, its `filter`, and
+ * Orbital's landed spoke, if chosen, `fold`.
+ */
 export interface Flow {
   readonly view: CentreView;
   readonly tab: FlowTab;
   readonly filter: FlowFilter;
+  readonly fold: FoldChoice | null;
 }
 
 /** The centre as the app starts: the conversation, Flow on Metro, filtering nothing. */
-export const NO_FLOW: Flow = { view: "conversation", tab: "metro", filter: "all" };
+export const NO_FLOW: Flow = { view: "conversation", tab: "metro", filter: "all", fold: null };
+
+/** Whether `flow` has Orbital's landed spoke chosen, the task list's highlight `highlighted`. */
+export function isFoldChosen(flow: Flow, highlighted: string | null): boolean {
+  return flow.tab === "orbital" && flow.fold !== null && flow.fold.over === highlighted;
+}
 
 /** The view `alt+v` switches the centre to from `view`. */
 export function switchCentreView(view: CentreView): CentreView {
@@ -42,14 +64,11 @@ export function stepFlowItem(
   return order[index] ?? null;
 }
 
-/**
- * What Flow's drawing area draws: Metro's map, Trace's gates and waterfall, or, on a tab that
- * doesn't draw its own yet, the `tasks` its filter keeps as a plain list.
- */
+/** What Flow's drawing area draws: Orbital's spokes, Metro's map, or Trace's gates and waterfall. */
 export type FlowDrawing =
+  | { readonly tab: "orbital"; readonly orbital: Orbital }
   | { readonly tab: "metro"; readonly metro: Metro }
-  | { readonly tab: "trace"; readonly trace: Trace }
-  | { readonly tab: ListedFlowTab; readonly tasks: readonly TaskState[] };
+  | { readonly tab: "trace"; readonly trace: Trace };
 
 /** How the Flow view's drawing looks: `live`, or `dimmed` while the link is down. */
 export type FlowLook = "live" | "dimmed";

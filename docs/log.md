@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view draws Orbital (decisions 31 and 71 of the [web redesign](plans/00064-feature-web-redesign.md), [Flow](web/flow.md#orbital)): `buildOrbital` in `web/src/view/flow/orbital.ts` lays out the plan's core, the Code, Verify, Lenses and Merge pass rings, a spoke per Work task reaching the ring its task reached, the running agents' dots and the arcs from a reviewed task's Merge pass to the fixes filed from its findings, and `OrbitalDrawing` draws it as an SVG with a legend. Metro and Orbital share one stage rule, `placeTask` in `web/src/view/flow/stages.ts`. Past 15 spokes the landed tasks fold into one `N landed` spoke; `enter` or a click on it shows a Landed card at the top of the right panel (`LandedCard`), a click on a row selecting that task and closing the card. Orbital's plain list, `orderFlowItems` and the `.flow-items` styles are gone.
+
 - The web Flow view's Trace axis keeps a day tick on the day's first instant where a change of clocks skips its midnight: `findUtc` in `web/src/view/flow/trace.ts` resolves a skipped wall time to the time it reads once the clock has jumped, so in Santiago Sep 6 ticks at `Sep 6 01:00`, not `Sep 5 23:00`, and an hour step in the gap never lands before it ([Flow](web/flow.md#trace)).
 
 - The web Flow view's Metro keeps rows far enough apart for a lower-tier reason: `MetroDrawing`'s least row gap (`MIN_ROW_GAP` in `web/src/ui/flow/MetroDrawing.tsx`) now covers the notes' drop, the tier gap, the glyphs' descent and the `here` ring, so on a packed map a reason dropped below the lens letters no longer runs across the next line ([Flow](web/flow.md#metro)).

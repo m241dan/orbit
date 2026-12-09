@@ -1,0 +1,270 @@
+/** The Orbital tab's view model: its spokes, the rings they reach, agents, arcs and the fold. */
+
+import type { TaskState } from "../../protocol";
+import type { TaskStatus } from "../tasks";
+import type { FlowContext } from "./filters";
+import {
+  buildOrbital,
+  CORE_RADIUS,
+  LANDED_SPOKE,
+  type Orbital,
+  type OrbitalSpoke,
+  wordCoreCount,
+} from "./orbital";
+
+const NOTHING_HELD: FlowContext = {
+  waitingToMerge: [],
+  mergeHolds: [],
+  heldAgents: [],
+  agentTasks: new Map(),
+};
+
+/** Task `id` at `status`, with `extra` fields. */
+function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
+  return { id, status, task: { prompt: `Task ${id}\nmore` }, ...extra };
+}
+
+/** A review task `id` of the task `reviewed` in `role`, at `status`, with `extra` fields. */
+function review(
+  id: string,
+  reviewed: string,
+  role: string,
+  status: TaskStatus,
+  extra: Partial<TaskState> = {},
+): TaskState {
+  return task(id, status, {
+    queued_as: "review",
+    reviewed: [reviewed],
+    task: { prompt: "Review", role },
+    ...extra,
+  });
+}
+
+/** The Orbital drawing of `tasks` under `context`, filtering nothing. */
+function draw(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Orbital {
+  return buildOrbital(tasks, "all", context);
+}
+
+/** The spoke of `id` in the drawing of `tasks` under `context`. */
+function findSpoke(
+  tasks: readonly TaskState[],
+  id: string,
+  context: FlowContext = NOTHING_HELD,
+): OrbitalSpoke {
+  return draw(tasks, context).spokes.find((spoke) => spoke.id === id) as OrbitalSpoke;
+}
+
+/** `count` tasks at `status`, numbered from `from`. */
+function listTasks(count: number, status: TaskStatus, from = 1): TaskState[] {
+  return Array.from({ length: count }, (_, at) => task(String(from + at), status));
+}
+
+test("three tasks give three spokes 120° apart from the top", () => {
+  const orbital = draw([task("1", "running"), task("2", "running"), task("3", "running")]);
+
+  expect(orbital.spokes.map((spoke) => spoke.angle)).toEqual([0, 120, 240]);
+  expect(orbital.count).toBe(3);
+});
+
+test.each<[string, TaskState[], string, object]>([
+  ["a queued task reaches no ring yet", [task("1", "pending")], "1", { ring: null }],
+  ["a running task reaches Code", [task("1", "running")], "1", { ring: "code" }],
+  ["a verifying task reaches Verify", [task("1", "verifying")], "1", { ring: "verify" }],
+  [
+    "a landed task with lenses running reaches Lenses",
+    [task("1", "completed"), review("2", "1", "bugs-reviewer", "running")],
+    "1",
+    { ring: "lenses", outcome: "open" },
+  ],
+  [
+    "a landed task with findings reaches Merge pass",
+    [
+      task("1", "completed"),
+      review("2", "1", "bugs-reviewer", "completed", {
+        findings: [{ id: "F1", lens: "bugs", title: "Off by one" }],
+      }),
+    ],
+    "1",
+    { ring: "merge", outcome: "open" },
+  ],
+  [
+    "a landed task with no review reaches Merge pass, landed",
+    [task("1", "completed")],
+    "1",
+    { ring: "merge", outcome: "landed" },
+  ],
+  [
+    "an error task is marked failed at Code",
+    [task("1", "error")],
+    "1",
+    { ring: "code", outcome: "failed" },
+  ],
+  [
+    "a task that failed its checks is marked failed at Verify",
+    [task("1", "error", { verify_started_at: "2026-12-09T10:00:00Z" })],
+    "1",
+    { ring: "verify", outcome: "failed" },
+  ],
+])("%s", (_, tasks, id, expected) => {
+  expect(findSpoke(tasks, id)).toMatchObject(expected);
+});
+
+test("a task waiting to merge reaches Verify, held there", () => {
+  const context = { ...NOTHING_HELD, waitingToMerge: ["1"] };
+
+  expect(findSpoke([task("1", "completed")], "1", context)).toMatchObject({
+    ring: "verify",
+    outcome: "open",
+  });
+});
+
+test("a spoke reaching no ring ends at the core, and one reaching a ring at its radius", () => {
+  const orbital = draw([task("1", "pending"), task("2", "verifying")]);
+
+  expect(orbital.spokes.map((spoke) => spoke.radius)).toEqual([CORE_RADIUS, 0.5]);
+});
+
+test("a spoke is labelled with its task's id and title, a fix noted `fix`", () => {
+  const orbital = draw([task("7", "completed"), task("8", "running", { fixes: "7" })]);
+
+  expect(orbital.spokes.map(({ label, note }) => ({ label, note }))).toEqual([
+    { label: "#7 Task 7", note: null },
+    { label: "#8 Task 8", note: "fix" },
+  ]);
+});
+
+test("review tasks draw no spoke", () => {
+  const orbital = draw([task("1", "completed"), review("2", "1", "bugs-reviewer", "running")]);
+
+  expect(orbital.items).toEqual(["1"]);
+});
+
+test("an agent running on task 8's checks is a dot on 8's spoke at Verify", () => {
+  const context = { ...NOTHING_HELD, agentTasks: new Map([["agent-3", "8"]]) };
+
+  const orbital = draw([task("7", "running"), task("8", "verifying")], context);
+
+  expect(orbital.agents).toEqual([
+    { agent: "agent-3", spoke: "8", ring: "verify", at: { angle: 180, radius: 0.5 } },
+  ]);
+});
+
+test("an agent on a queued task is a dot at Code", () => {
+  const context = { ...NOTHING_HELD, agentTasks: new Map([["agent-1", "1"]]) };
+
+  expect(draw([task("1", "pending")], context).agents[0]?.ring).toBe("code");
+});
+
+test.each<[string, Partial<TaskState>, string]>([
+  ["a lens's agent sits on the reviewed task's spoke at Lenses", {}, "lenses"],
+  ["a merge pass's agent sits at Merge pass", { origin: "merge-pass" }, "merge"],
+])("%s", (_, extra, ring) => {
+  const context = { ...NOTHING_HELD, agentTasks: new Map([["bugs-rev", "2"]]) };
+  const tasks = [task("1", "completed"), review("2", "1", "bugs-reviewer", "running", extra)];
+
+  expect(draw(tasks, context).agents).toEqual([
+    { agent: "bugs-rev", spoke: "1", ring, at: { angle: 0, radius: ring === "merge" ? 0.9 : 0.7 } },
+  ]);
+});
+
+test("an agent whose task draws no spoke, or isn't the session's, draws no dot", () => {
+  const context = {
+    ...NOTHING_HELD,
+    agentTasks: new Map([
+      ["planner", "99"],
+      ["stray", "3"],
+    ]),
+  };
+  const tasks = [task("1", "running"), review("3", "42", "bugs-reviewer", "running")];
+
+  expect(draw(tasks, context).agents).toEqual([]);
+});
+
+test("a fix filed from 7's finding draws an arc from 7's Merge pass to its own Code", () => {
+  const tasks = [
+    task("7", "completed"),
+    review("9", "7", "security-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "security", title: "Clock steps back", task: "14" }],
+    }),
+    task("14", "running"),
+  ];
+
+  const orbital = draw(tasks);
+
+  expect(orbital.arcs).toEqual([
+    { from: "7", to: "14", start: { angle: 0, radius: 0.9 }, end: { angle: 180, radius: 0.3 } },
+  ]);
+  expect(findSpoke(tasks, "14").note).toBe("fix");
+});
+
+test("a fix whose reviewed task the filter drops draws no arc", () => {
+  const tasks = [
+    task("7", "completed"),
+    review("9", "7", "security-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "security", title: "Clock steps back", task: "14" }],
+    }),
+    task("14", "running"),
+  ];
+
+  expect(buildOrbital(tasks, "work", NOTHING_HELD).arcs).toEqual([]);
+});
+
+test("18 tasks with 10 landed give 8 spokes plus one `10 landed`, at the top", () => {
+  const tasks = [...listTasks(10, "completed"), ...listTasks(8, "running", 11)];
+
+  const orbital = draw(tasks);
+
+  expect(orbital.spokes).toHaveLength(9);
+  expect(orbital.spokes[0]).toMatchObject({
+    id: LANDED_SPOKE,
+    label: "10 landed",
+    angle: 0,
+    ring: "merge",
+    outcome: "landed",
+  });
+  expect(orbital.folded.map((each) => each.id)).toEqual(
+    listTasks(10, "completed").map((t) => t.id),
+  );
+  expect(orbital.folded[0]?.title).toBe("Task 1");
+  expect(orbital.count).toBe(18);
+});
+
+test("15 tasks give 15 spokes, none folded", () => {
+  const orbital = draw([...listTasks(10, "completed"), ...listTasks(5, "running", 11)]);
+
+  expect(orbital.spokes).toHaveLength(15);
+  expect(orbital.folded).toEqual([]);
+});
+
+test("over 15 tasks with none landed, nothing folds", () => {
+  expect(draw(listTasks(16, "running")).spokes).toHaveLength(16);
+});
+
+test("an arc from a folded task starts at the landed spoke", () => {
+  const tasks = [
+    ...listTasks(15, "completed"),
+    review("90", "1", "security-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "security", title: "Clock steps back", task: "16" }],
+    }),
+    task("90-merge", "completed", {
+      queued_as: "review",
+      origin: "merge-pass",
+      reviewed: ["1"],
+      task: { prompt: "Merge" },
+    }),
+    task("16", "running"),
+  ];
+
+  expect(draw(tasks).arcs[0]).toMatchObject({ from: LANDED_SPOKE, to: "16" });
+});
+
+test("items run clockwise from the top, the spokes' ids", () => {
+  const orbital = draw([task("3", "running"), task("1", "draft"), task("2", "verifying")]);
+
+  expect(orbital.items).toEqual(orbital.spokes.map((spoke) => spoke.id));
+  expect(orbital.items).toEqual(["3", "1", "2"]);
+});
+
+test("the core counts the tasks shown", () => {
+  expect(wordCoreCount(3)).toBe("3 tasks");
+});

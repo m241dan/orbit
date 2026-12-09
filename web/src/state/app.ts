@@ -71,9 +71,9 @@ import {
   type FlowFilter,
   type FlowTab,
   filterFlowTasks,
-  orderFlowItems,
 } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
+import { buildOrbital, LANDED_SPOKE, type OrbitalTask } from "../view/flow/orbital";
 import { buildTrace, isTraceOpen, orderTrace } from "../view/flow/trace";
 import {
   askEarlier,
@@ -210,7 +210,14 @@ import {
   toggleHidden,
   writeField,
 } from "./explorer";
-import { type Flow, type FlowDrawing, NO_FLOW, stepFlowItem } from "./flow";
+import {
+  type Flow,
+  type FlowDrawing,
+  type FoldShow,
+  isFoldChosen,
+  NO_FLOW,
+  stepFlowItem,
+} from "./flow";
 import {
   closeHaltModal,
   findHaltModal,
@@ -711,7 +718,7 @@ export type AppEvent =
   | { readonly kind: "flowFiltered"; readonly filter: FlowFilter }
   /** The user stepped the Flow view's selection `by` items. */
   | { readonly kind: "flowMoved"; readonly by: 1 | -1 }
-  /** The user selected the task `id` in the Flow view, as a click does. */
+  /** The user selected the item `id` in the Flow view, a task or Orbital's landed spoke, as a click does. */
   | { readonly kind: "flowSelected"; readonly id: string }
   /** The user pressed `enter` on the Flow view. */
   | { readonly kind: "flowEntered" }
@@ -2582,14 +2589,28 @@ export function findFlowSelection(
 }
 
 /**
+ * The id of the item selected in Flow in `state`: Orbital's landed spoke while it's chosen, else
+ * the task selected, as `findFlowSelection` has it.
+ */
+export function findFlowItem(
+  state: Pick<SelectionSource, "conversation" | "taskList" | "flow">,
+): string | null {
+  return isFoldChosen(state.flow, state.taskList.highlighted)
+    ? LANDED_SPOKE
+    : findFlowSelection(state);
+}
+
+/**
  * The key of the task list's row marked in `state`: its highlight while the list is active, else
- * Flow's selection while Flow shows; none otherwise.
+ * Flow's selection while Flow shows a task selected; none otherwise.
  */
 export function findMarkedTaskRow(state: SelectionSource): string | null {
   if (state.selected === "tasks" && state.taskList.focus === "active") {
     return state.taskList.highlighted;
   }
-  return state.flow.view === "flow" ? findFlowSelection(state) : null;
+  return state.flow.view === "flow" && findFlowItem(state) !== LANDED_SPOKE
+    ? findFlowSelection(state)
+    : null;
 }
 
 /** `place`, a held request's card shown alone, shown with the modal too, as it can't be seen. */
@@ -2670,19 +2691,35 @@ export function listFlowTasks(source: FlowSource): readonly TaskState[] {
 }
 
 /**
- * What Flow's drawing area draws of `source` on the shown tab at `now`: Metro's map of the
- * session's tasks, Trace's gates and waterfall, or the tasks the filter keeps, listed.
+ * What Flow's drawing area draws of `source` on the shown tab at `now`: Orbital's spokes,
+ * Metro's map of the session's tasks, or Trace's gates and waterfall.
  */
 export function drawFlow(source: FlowSource, now: number): FlowDrawing {
   const { tab, filter } = source.flow;
   switch (tab) {
+    case "orbital":
+      return { tab, orbital: buildOrbital(source.tasks, filter, findFlowContext(source)) };
     case "metro":
       return { tab, metro: buildMetro(source.tasks, filter, findFlowContext(source)) };
     case "trace":
       return { tab, trace: buildTrace(source.tasks, filter, findFlowContext(source), now) };
-    case "orbital":
-      return { tab, tasks: listFlowTasks(source) };
   }
+}
+
+/**
+ * The tasks the Landed card lists of `source`, the task list's highlight `highlighted`: those
+ * folded into Orbital's landed spoke, while it's chosen and open in Flow; none otherwise.
+ */
+export function listLandedCard(
+  source: FlowSource,
+  highlighted: string | null,
+): readonly OrbitalTask[] | null {
+  const { flow } = source;
+  if (flow.view !== "flow" || flow.fold?.show !== "open" || !isFoldChosen(flow, highlighted)) {
+    return null;
+  }
+  const { folded } = buildOrbital(source.tasks, flow.filter, findFlowContext(source));
+  return folded.length > 0 ? folded : null;
 }
 
 /**
@@ -2696,31 +2733,47 @@ export function isFlowMoving(source: FlowSource): boolean {
 
 /**
  * The ids of the items Flow's shown tab draws of `source`, in the order `j`/`k` step through
- * them: Metro's lines, Trace's waterfall, or the tasks the filter keeps.
+ * them: Orbital's spokes, Metro's lines, or Trace's waterfall.
  */
 function orderFlow(source: FlowSource): readonly string[] {
   const { tab, filter } = source.flow;
   switch (tab) {
+    case "orbital":
+      return buildOrbital(source.tasks, filter, findFlowContext(source)).items;
     case "metro":
       return buildMetro(source.tasks, filter, findFlowContext(source)).items;
     case "trace":
       return orderTrace(source.tasks, filter, findFlowContext(source));
-    case "orbital":
-      return orderFlowItems(tab, listFlowTasks(source));
   }
 }
 
 /** `state` with Flow's selection stepped `by` items through the shown tab's order. */
 function moveFlowSelection(state: AppState, by: 1 | -1): AppState {
   const order = orderFlow(readFlowSource(state));
-  const id = stepFlowItem(order, findFlowSelection(state), by);
+  const id = stepFlowItem(order, findFlowItem(state), by);
+  if (id === LANDED_SPOKE) {
+    return chooseFold(state, "selected");
+  }
   return id === null ? state : selectFlowTask(state, id);
+}
+
+/** `state` with Orbital's landed spoke chosen over the task list's highlight, shown as `show`. */
+function chooseFold(state: AppState, show: FoldShow): AppState {
+  return { ...state, flow: { ...state.flow, fold: { show, over: state.taskList.highlighted } } };
+}
+
+/**
+ * `state` with the item `id` selected in Flow, as a click does: Orbital's landed spoke, its
+ * Landed card open; else the task, as `selectFlowTask` selects it.
+ */
+function selectFlowItem(state: AppState, id: string): AppState {
+  return id === LANDED_SPOKE ? chooseFold(state, "open") : selectFlowTask(state, id);
 }
 
 /**
  * `state` with the task `id` selected in Flow, highlighted in the task list, the right panel
  * switched to the tab holding it and the list widened to every lane if its lane left the task
- * out; `state` itself if the session has no such task.
+ * out, Orbital's landed spoke no longer chosen; `state` itself if the session has no such task.
  */
 function selectFlowTask(state: AppState, id: string): AppState {
   const task = state.conversation.tasks.find((each) => each.id === id);
@@ -2730,15 +2783,22 @@ function selectFlowTask(state: AppState, id: string): AppState {
   const shown = showPanelView(state, findTaskTab(task));
   const listed = listShownTasks(shown).some((each) => each.id === id);
   const taskList = listed ? shown.taskList : narrowTaskList(shown.taskList, null);
-  return { ...shown, taskList: { ...taskList, highlighted: id } };
+  return {
+    ...shown,
+    flow: { ...shown.flow, fold: null },
+    taskList: { ...taskList, highlighted: id },
+  };
 }
 
 /**
  * `state` once the user presses `enter` on Flow: the right panel shown, if `ctrl+b` hid it, on
- * the tab holding the selected task, the task list held on its row; `state` itself while nothing
- * is selected.
+ * Orbital's landed spoke's Landed card while the spoke is selected, else on the tab holding the
+ * selected task, the task list held on its row; `state` itself while nothing is selected.
  */
 function enterFlow(state: AppState): AppState {
+  if (findFlowItem(state) === LANDED_SPOKE) {
+    return chooseFold({ ...state, sidebar: "shown" }, "open");
+  }
   const id = findFlowSelection(state);
   if (id === null) {
     return state;
@@ -2934,10 +2994,10 @@ const HANDLERS: Handlers = {
   taskPicked: (state, { id }) => pickTaskRow(state, id),
   taskListHeld: holdList,
   centreShown: (state, { view }) => showCentre(state, view),
-  flowTabShown: (state, { tab }) => ({ ...state, flow: { ...state.flow, tab } }),
+  flowTabShown: (state, { tab }) => ({ ...state, flow: { ...state.flow, tab, fold: null } }),
   flowFiltered: (state, { filter }) => ({ ...state, flow: { ...state.flow, filter } }),
   flowMoved: (state, { by }) => moveFlowSelection(state, by),
-  flowSelected: (state, { id }) => selectFlowTask(state, id),
+  flowSelected: (state, { id }) => selectFlowItem(state, id),
   flowEntered: enterFlow,
   laneCycled: cycleLane,
   agentsEntered: (state) => ({ ...state, agentsPane: enterAgents(state.agentsPane) }),

@@ -16,7 +16,8 @@
   final answers, your prompts, following the latest output, and where it differs from the TUI's.
 - [The web app's Flow view](flow.md): `alt+v` or the top bar's switch putting Flow in the
   conversation's place, its tool row of the Orbital, Metro and Trace tabs and the All, Work,
-  Review and Needs attention filters, its keys `1`/`2`/`3`, `j`/`k` and `enter`, the selection it
+  Review and Needs attention filters, Orbital's spokes and Landed card, Metro's map and Trace's
+  gates and waterfall, its keys `1`/`2`/`3`, `j`/`k` and `enter`, the selection it
   shares with the task list and the conversation, its empty state, dimming while the link is down,
   and working the same read-only.
 - [The web app's detail pane](detail-pane.md): the inspector filling the right panel's column

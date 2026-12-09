@@ -123,3 +123,52 @@ test("3 opens Trace, whose Why card reads the sentence saying why merges are hel
   await expect(flow.locator('.trace-gates tr[data-task="7"]')).toContainText("8e41c2a");
   await expect(flow.locator('.trace-label[data-task="7"] b')).toHaveText("#7 Add a flag");
 });
+
+test("1 opens Orbital, drawing a spoke per task, and a click on a spoke selects its task", {
+  tag: ["@key:alt+v", "@key:1"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "tasks_changed", tasks: [...TASKS] });
+  const flow = page.getByRole("region", { name: "Flow" });
+  const spoke = (id: string) => flow.locator(`.orbital-spoke[data-task="${id}"]`);
+
+  await page.keyboard.press("Alt+v");
+  await page.keyboard.press("1");
+  await expect(flow.getByRole("img", { name: "Orbital" })).toBeVisible();
+  await expect(spoke("8").locator(".orbital-label")).toHaveText("#8 Fix the parser");
+
+  await spoke("8").locator(".orbital-node").click();
+  await expect(spoke("8")).toHaveAttribute("aria-current", "true");
+  await expect(
+    page.getByRole("region", { name: /^Task list/ }).locator('li[data-task="8"]'),
+  ).toHaveAttribute("aria-current", "true");
+});
+
+test("with 18 tasks, enter on Orbital's landed spoke lists them; a click on one selects it", {
+  tag: ["@key:alt+v", "@key:1", "@key:j", "@key:enter"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  const tasks = Array.from({ length: 18 }, (_, at) => ({
+    id: String(at + 1),
+    status: at < 10 ? ("completed" as const) : ("running" as const),
+    task: { prompt: `Task ${at + 1}` },
+  }));
+  plane.push({ type: "tasks_changed", tasks });
+  const flow = page.getByRole("region", { name: "Flow" });
+  const card = page.getByRole("region", { name: "Landed" });
+
+  await page.keyboard.press("Alt+v");
+  await page.keyboard.press("1");
+  await expect(flow.locator('.orbital-spoke[data-task="landed"] .orbital-label')).toHaveText(
+    "10 landed",
+  );
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await expect(card.getByRole("button")).toHaveCount(10);
+
+  await card.getByRole("button", { name: "3 Task 3" }).click();
+  await expect(card).toBeHidden();
+  await expect(
+    page.getByRole("region", { name: /^Task list/ }).locator('li[data-task="3"]'),
+  ).toHaveAttribute("aria-current", "true");
+});
