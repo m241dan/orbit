@@ -4,22 +4,23 @@ import type { BatchSummary, RepoProgress, StageSpec } from "../protocol";
 import {
   BATCH_BACK_LABEL,
   BATCH_BUTTONS,
-  BATCH_HINT,
   BATCH_TITLE,
   BATCH_TONES,
   type BatchAction,
   canAct,
   countDone,
   DONE_LABEL,
+  findBatchSession,
   findRepoLook,
   listBatchCounts,
+  NO_SESSION_LABEL,
   nameRepo,
   OPEN_SESSION_LABEL,
   REPO_COLUMNS,
+  REPO_TONES,
   type Served,
-  wordBatch,
-  wordPhase,
-  wordRepoState,
+  wordBatchMeta,
+  wordRepoDetail,
   wordStage,
 } from "../view/batches";
 import { listBatchParts } from "../view/nav";
@@ -43,10 +44,11 @@ const ACTS: readonly (readonly [BatchAction, string])[] = (
 
 /**
  * The batch view, a page filling the centre column, a dialog named `Batch`: `batch`'s name, state
- * and line, a button for each act on the batch, enabled only in the states it applies to, with
- * its key, and one going back; then its counts, a bar of its repositories by state, and a table
- * row per repository, named by its workspace among `workspaces` once served, each with a button
- * opening its batch session, the row `highlighted`; `note` under the table, and the hint. It takes
+ * and how many repositories and stages it has, a button for each act on the batch, enabled only in
+ * the states it applies to, with its key, and one going back; then its counts, a bar of its
+ * repositories by state, and a table row per repository, named by its workspace among
+ * `workspaces` once served, each with a button opening its batch session once it has one, the row
+ * `highlighted`; and `note` under the table. It takes
  * the focus as it opens, so its keys, bound on the page, work; focus follows the highlight while a
  * row's button has it. A click on a row's button picks it, and focus moving to one highlights it,
  * through `actions`.
@@ -100,13 +102,15 @@ export function BatchView({
             {note}
           </p>
         )}
-        <p className="hint">{BATCH_HINT}</p>
       </div>
     </section>
   );
 }
 
-/** The batch page's head: `batch`'s name, state and line, and its buttons, doing what `actions` says. */
+/**
+ * The batch page's head: `batch`'s name, state, and how many repositories and stages it has, and
+ * its buttons, doing what `actions` says.
+ */
 function BatchHead({
   batch,
   actions,
@@ -122,7 +126,7 @@ function BatchHead({
         <span className="dot" />
         {batch.state}
       </span>
-      <span className="page-sub batch-title">{wordBatch(batch)}</span>
+      <span className="page-sub batch-meta">{wordBatchMeta(batch)}</span>
       <span className="spacer" />
       {ACTS.map(([act, key]) => (
         <button
@@ -206,6 +210,7 @@ function RepoTable({
               progress={progress}
               stages={stages}
               name={nameRepo(progress, workspaces)}
+              started={findBatchSession(progress, batch.name, workspaces) !== null}
               highlighted={index === highlighted}
               onPick={() => actions.onPick(index)}
               onHighlight={() => actions.onHighlight(index)}
@@ -218,13 +223,16 @@ function RepoTable({
 }
 
 /**
- * The table row of the repository `name` as `progress` says, in a batch with `stages`, tinted
- * while `highlighted`, its button calling `onPick` on a click and `onHighlight` as it takes focus.
+ * The table row of the repository `name` as `progress` says, in a batch with `stages`: its status
+ * icon and name, its stage, and its state as a pill with what it says after it; tinted while
+ * `highlighted`; its button, once its batch session has `started`, calling `onPick` on a click
+ * and `onHighlight` as it takes focus, else a muted word that it has no session yet.
  */
 function RepoRow({
   progress,
   stages,
   name,
+  started,
   highlighted,
   onPick,
   onHighlight,
@@ -232,31 +240,46 @@ function RepoRow({
   readonly progress: RepoProgress;
   readonly stages: readonly StageSpec[];
   readonly name: string;
+  readonly started: boolean;
   readonly highlighted: boolean;
   readonly onPick: () => void;
   readonly onHighlight: () => void;
 }) {
+  const detail = wordRepoDetail(progress);
   return (
     <tr className={highlighted ? "highlighted" : undefined}>
-      <td className="mono">{name}</td>
+      <td>
+        <span className="repo-name">
+          <StatusIcon status={findRepoLook(progress.state)} />
+          <span className="mono">{name}</span>
+        </span>
+      </td>
       <td>{wordStage(progress.stage, stages)}</td>
       <td>
         <span className="repo-state">
-          <StatusIcon status={findRepoLook(progress.state)} />
-          {wordRepoState(progress)}
+          <span className={`pill ${REPO_TONES[progress.state]}`}>{progress.state}</span>
+          {detail === "" ? null : (
+            <>
+              {" "}
+              <span className="repo-detail">{detail}</span>
+            </>
+          )}
         </span>
       </td>
-      <td>{wordPhase(progress)}</td>
       <td className="open-cell">
-        <button
-          type="button"
-          className="btn btn-sm row"
-          aria-current={highlighted ? "true" : undefined}
-          onClick={onPick}
-          onFocus={onHighlight}
-        >
-          {OPEN_SESSION_LABEL}
-        </button>
+        {started ? (
+          <button
+            type="button"
+            className="btn btn-sm row"
+            aria-current={highlighted ? "true" : undefined}
+            onClick={onPick}
+            onFocus={onHighlight}
+          >
+            {OPEN_SESSION_LABEL}
+          </button>
+        ) : (
+          <span className="no-session">{NO_SESSION_LABEL}</span>
+        )}
       </td>
     </tr>
   );

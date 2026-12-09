@@ -400,3 +400,33 @@ test("copying after an unrelated event still copies the report shown", async () 
 
   expect(clipboard.written).toEqual(["# Timings\n\nIt took **3s**."]);
 });
+
+/** The right panel's sidebar, if it shows. */
+function findSidebar(): HTMLElement | null {
+  return screen.queryByRole("complementary", { name: "Sidebar" });
+}
+
+test("the reports page hides the sidebar, taking its width, and closing it shows it again", () => {
+  const socket = viewing();
+  expect(findSidebar()).not.toBeNull();
+
+  press("k", true);
+  receive(socket, { type: "reports_listed", reports: [TIMINGS] });
+  expect(findSidebar()).toBeNull();
+  expect(document.querySelector(".app")?.getAttribute("data-panel")).toBe("closed");
+
+  press("Escape");
+  expect(findList()).toBeNull();
+  expect(findSidebar()).not.toBeNull();
+});
+
+test("a sidebar ctrl+b hid before the reports opened stays hidden once they close", () => {
+  viewing();
+  fireEvent.keyDown(document.body, { key: "b", ctrlKey: true, code: "KeyB" });
+
+  press("k", true);
+  press("Escape");
+
+  expect(findList()).toBeNull();
+  expect(findSidebar()).toBeNull();
+});

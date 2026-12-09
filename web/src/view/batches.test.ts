@@ -17,9 +17,9 @@ import {
   TOAST_LOOKS,
   wordBatch,
   wordBatchFinish,
+  wordBatchMeta,
   wordBatchParts,
-  wordPhase,
-  wordRepoState,
+  wordRepoDetail,
   wordStage,
 } from "./batches";
 
@@ -86,32 +86,52 @@ test("an empty batch is none done of none", () => {
   expect(wordBatchParts(batch([]))).toEqual(["running", "0/0 done"]);
 });
 
+test("a batch's page line counts its repositories and stages", () => {
+  expect(wordBatchMeta(batch(makeCounted({ done: 37, queued: 63 })))).toBe(
+    "100 repositories · 2 stages",
+  );
+});
+
+test("a batch's page line counts one repository and one stage in the singular", () => {
+  const one = batch([makeProgress("/a")]);
+
+  expect(wordBatchMeta({ ...one, spec: { ...one.spec, stages: STAGES.slice(0, 1) } })).toBe(
+    "1 repository · 1 stage",
+  );
+});
+
+test("a batch's page line counts no stages for a spec without them", () => {
+  const bare = batch([]);
+
+  expect(wordBatchMeta({ ...bare, spec: { name: "bug-sweep" } })).toBe("0 repositories · 0 stages");
+});
+
 test.each<[number, string]>([
-  [0, "stage 1/2 Analyse"],
-  [1, "stage 2/2 Find bugs"],
-  [5, "stage 2/2 Find bugs"],
+  [0, "1/2 Analyse"],
+  [1, "2/2 Find bugs"],
+  [5, "2/2 Find bugs"],
 ])("stage %i is worded %s", (stage, worded) => {
   expect(wordStage(stage, STAGES)).toBe(worded);
 });
 
 test("a stage without stages has no title", () => {
-  expect(wordStage(0, [])).toBe("stage 0/0");
+  expect(wordStage(0, [])).toBe("0/0");
 });
 
-test.each<[State, string, string]>([
-  ["stuck", "no tests", "stuck: no tests"],
-  ["waiting", "a session is busy", "waiting: a session is busy"],
-  ["failed", "clone failed", "failed: clone failed"],
-  ["stuck", "", "stuck"],
-  ["running", "ignored", "running"],
-])("a %s repository with the reason %j says %j", (state, reason, worded) => {
-  expect(wordRepoState(makeProgress("/a", state, { reason }))).toBe(worded);
-});
-
-test("a repository's phase is worded once its run has one", () => {
-  expect(wordPhase(makeProgress("/a", "running", { phase: 3 }))).toBe("phase 3");
-  expect(wordPhase(makeProgress("/a", "running"))).toBe("");
-});
+test.each<[State, string, number, string]>([
+  ["stuck", "the planner planned nothing more", 2, "the planner planned nothing more"],
+  ["waiting", "for a coder slot", 0, "for a coder slot"],
+  ["failed", "checks failed 3 times", 0, "checks failed 3 times"],
+  ["stuck", "", 0, ""],
+  ["running", "ignored", 3, "phase 3"],
+  ["running", "", 0, ""],
+  ["done", "", 4, ""],
+])(
+  "a %s repository with the reason %j at phase %i says %j after its state",
+  (state, reason, phase, worded) => {
+    expect(wordRepoDetail(makeProgress("/a", state, { reason, phase }))).toBe(worded);
+  },
+);
 
 test("a repository is named by its workspace's label once served, else its entry", () => {
   const served = makeProgress("/src/one", "running", { workspace: "W1" });

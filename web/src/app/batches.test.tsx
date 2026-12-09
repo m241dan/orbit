@@ -157,6 +157,13 @@ function findBatchView(): HTMLElement {
   return screen.getByRole("dialog", { name: "Batch" });
 }
 
+/** The batch page's head: its batch's name and the state its pill shows, `bug-sweep · running`. */
+function readHead(): string {
+  const page = findBatchView();
+  const name = within(page).getByRole("heading").textContent;
+  return `${name} · ${page.querySelector("header .pill")?.textContent}`;
+}
+
 test("a running batch's row counts its repositories, as the TUI words it", () => {
   const counts = { done: 37, running: 4, stuck: 2, queued: 57 };
   const repos = Object.entries(counts).flatMap(([state, count]) =>
@@ -208,7 +215,7 @@ test("the highlight stays on a batch's row as deleting the batch above brings ba
   receive(socket, { type: "batch_deleted", name: "bug-sweep" });
   press({ key: "Enter" });
 
-  expect(within(findBatchView()).getByText(/^Batch lint · running/)).toBeTruthy();
+  expect(readHead()).toBe("lint · running");
 });
 
 test("the highlight stays on a batch's row as BatchChanged hides a workspace above it", () => {
@@ -219,7 +226,7 @@ test("the highlight stays on a batch's row as BatchChanged hides a workspace abo
   receive(socket, { type: "batch_changed", batch: sweep("running", [RUNNING_ONE, QUEUED_TWO]) });
   press({ key: "Enter" });
 
-  expect(within(findBatchView()).getByText(/^Batch bug-sweep · running/)).toBeTruthy();
+  expect(readHead()).toBe("bug-sweep · running");
 });
 
 test("enter on a batch's row opens its view, listing its repositories", () => {
@@ -227,15 +234,45 @@ test("enter on a batch's row opens its view, listing its repositories", () => {
 
   openBatch();
 
-  expect(within(findBatchView()).getByText(/^Batch bug-sweep · running/)).toBeTruthy();
-  expect(listRepoRows()).toEqual([
-    "one · stage 2/2 Find bugs · running · phase 3",
-    "two · stage 1/2 Analyse · queued",
-    "/code/three · stage 1/2 Analyse · stuck: no tests",
-  ]);
-  expect(findBatchView().textContent).toContain(
-    "j/k move · enter open · s stop · S stop now · r resume · x delete · esc back",
+  expect(readHead()).toBe("bug-sweep · running");
+  expect(findBatchView().querySelector(".batch-meta")?.textContent).toBe(
+    "3 repositories · 2 stages",
   );
+  expect(listRepoRows()).toEqual([
+    "one · 2/2 Find bugs · running phase 3",
+    "two · 1/2 Analyse · queued · no session yet",
+    "/code/three · 1/2 Analyse · stuck no tests · no session yet",
+  ]);
+});
+
+test("a stuck repository's state shows as a pill in its tone, its reason muted after it", () => {
+  serveSweep();
+
+  openBatch();
+  const stuck = within(findBatchView()).getAllByRole("row")[3] as HTMLElement;
+
+  expect(stuck.querySelector(".pill.warn")?.textContent).toBe("stuck");
+  expect(stuck.querySelector(".repo-detail")?.textContent).toBe("no tests");
+});
+
+test("a queued repository without its batch session shows no session yet, without a button", () => {
+  serveSweep();
+
+  openBatch();
+  const queued = within(findBatchView()).getAllByRole("row")[2] as HTMLElement;
+
+  expect(queued.querySelector(".pill.plain")?.textContent).toBe("queued");
+  expect(queued.querySelector(".no-session")?.textContent).toBe("no session yet");
+  expect(within(queued).queryByRole("button")).toBeNull();
+});
+
+test("the batch page has no line of key hints under its table", () => {
+  serveSweep();
+
+  openBatch();
+
+  expect(findBatchView().querySelector(".hint")).toBeNull();
+  expect(findBatchView().textContent).not.toContain("j/k move");
 });
 
 test("the batch view fills the centre column as a page, the nav beside it and no picker over it", () => {
@@ -296,7 +333,7 @@ test("each repository's state shows with its status icon, named by the state", (
     within(table)
       .getAllByRole("columnheader")
       .map((head) => head.textContent),
-  ).toEqual(["Repository", "Stage", "State", "Phase", ""]);
+  ).toEqual(["Repository", "Stage", "State", ""]);
 });
 
 test("the batch page's buttons show their keys, a stopped batch's pill its state", () => {
@@ -331,17 +368,19 @@ test("Open session on a started repository attaches to its batch session, as ent
 });
 
 test("a repository's row focused takes the highlight", () => {
-  serveSweep();
+  const socket = serveSweep();
 
   openBatch();
-  fireEvent.focus(findOpenButton(1));
+  pressLetter("j");
+  fireEvent.focus(findOpenButton(0));
   press({ key: "Enter" });
 
-  expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
+  expect(listSent(socket, "attach")).toEqual([{ type: "attach", workspace: "W1", session: "s1" }]);
 });
 
 test("j on a focused repository row moves focus with the highlight, so enter and space agree", () => {
-  const socket = serveSweep();
+  const started = { ...TWO, sessions: [{ id: "s2", name: "batch: bug-sweep" }] };
+  const socket = serveApp(catalog([MINE, ONE, started, HUB], [sweep()])).socket;
   openBatch();
   const first = findOpenButton(0);
   act(() => first.focus());
@@ -351,6 +390,19 @@ test("j on a focused repository row moves focus with the highlight, so enter and
   const second = findOpenButton(1);
   expect(document.activeElement).toBe(second);
   press({ key: "Enter" }, second);
+  expect(listSent(socket, "attach")).toEqual([{ type: "attach", workspace: "W2", session: "s2" }]);
+});
+
+test("j from a focused row onto one without a session hands focus to the page", () => {
+  const socket = serveSweep();
+  openBatch();
+  const first = findOpenButton(0);
+  act(() => first.focus());
+
+  press({ key: "j", code: "KeyJ" }, first);
+
+  expect(document.activeElement).toBe(findBatchView());
+  press({ key: "Enter" });
   expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
   expect(listSent(socket, "attach")).toEqual([]);
 });
@@ -427,7 +479,7 @@ test("r resumes a stopped batch, once BatchChanged says it's stopped", () => {
 
   expect(listSent(socket, "resume_batch")).toEqual([{ type: "resume_batch", name: "bug-sweep" }]);
   expect(listSent(socket, "stop_batch")).toEqual([]);
-  expect(within(findBatchView()).getByText(/^Batch bug-sweep · stopped/)).toBeTruthy();
+  expect(readHead()).toBe("bug-sweep · stopped");
 });
 
 test("x then y deletes the batch, and BatchDeleted closes the view, bringing its workspaces back", () => {
@@ -514,7 +566,6 @@ test("a repository without its batch session says it's not started yet, sending 
   openBatch();
   pressLetter("j");
   press({ key: "Enter" });
-  fireEvent.click(findOpenButton(2));
 
   expect(listSent(socket, "attach")).toEqual([]);
   expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
@@ -631,5 +682,62 @@ test("S does nothing to a finished batch, and a batch without stages counts none
   pressLetter("S");
 
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(listRepoRows()).toEqual(["/code/three · stage 0/0 · stuck: no tests"]);
+  expect(listRepoRows()).toEqual(["/code/three · 0/0 · stuck no tests · no session yet"]);
+});
+
+/** The right panel's sidebar, if it shows. */
+function findSidebar(): HTMLElement | null {
+  return screen.queryByRole("complementary", { name: "Sidebar" });
+}
+
+/** The app served the batch `bug-sweep`, viewing the session `today` of `mine`, the sidebar shown. */
+function serveViewingMine(): Socket {
+  const today = { id: "m1", name: "today", active: true };
+  const { socket } = serveApp(catalog([{ ...MINE, sessions: [today] }, ONE, TWO, HUB], [sweep()]));
+  press({ key: "Enter" });
+  press({ key: "Enter" });
+  seq += 1;
+  act(() =>
+    socket().receive({
+      seq,
+      session: "m1",
+      workspace: "w0",
+      payload: { type: "snapshot", session: { id: "m1", name: "today" } },
+    }),
+  );
+  return socket;
+}
+
+/** Open the workspace picker from the session viewed, then the batch view from it. */
+function openBatchFromSession(): void {
+  press({ key: "∑", code: "KeyW", altKey: true });
+  openBatch();
+}
+
+test("the batch page hides the sidebar, and esc back to the picker and closing it shows it again", () => {
+  serveViewingMine();
+  expect(findSidebar()).not.toBeNull();
+
+  openBatchFromSession();
+  expect(findBatchView()).toBeTruthy();
+  expect(findSidebar()).toBeNull();
+  expect(document.querySelector(".app")?.getAttribute("data-panel")).toBe("closed");
+
+  press({ key: "Escape" });
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  press({ key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Workspaces" })).toBeNull();
+  expect(findSidebar()).not.toBeNull();
+});
+
+test("a sidebar ctrl+b hid before the batch page opened stays hidden once it closes", () => {
+  serveViewingMine();
+  press({ key: "b", ctrlKey: true, code: "KeyB" });
+
+  openBatchFromSession();
+  press({ key: "Escape" });
+  press({ key: "Escape" });
+
+  expect(screen.queryByRole("dialog", { name: "Workspaces" })).toBeNull();
+  expect(findSidebar()).toBeNull();
 });

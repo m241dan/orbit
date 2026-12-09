@@ -33,7 +33,7 @@ test("a task added with the keyboard alone appears once sent, edits by a click, 
   await page.keyboard.press("Enter");
   const editor = page.getByRole("dialog", { name: "New task" });
   await expect(editor.getByLabel("Title")).toBeFocused();
-  await expect(editor.getByRole("radio", { name: "write: also edit files" })).toBeChecked();
+  await expect(editor.getByRole("radio", { name: "write", exact: true })).toBeChecked();
   await page.keyboard.type("Audit the parser");
   await page.keyboard.press("Tab");
   await page.keyboard.type("Look for stray commas.");

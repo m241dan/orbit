@@ -21,7 +21,10 @@ enabled only then (`canOpenReports` in
 `web/src/state/app.ts`), opens the reports page and sends `ListReports` (see
 [Reports](../protocol/reports.md)). The page takes `ctrl+k`, so the browser's own search doesn't
 open. The page fills the centre column over the conversation, the nav beside it (decision 39 of
-the plan [Web redesign](../plans/00064-feature-web-redesign.md)): the list on the left, a dialog
+the plan [Web redesign](../plans/00064-feature-web-redesign.md)), and takes the right panel's
+width too: while it shows, the panel is hidden, and closing it puts the panel back as it was, the
+sidebar, the inspector or none, as `ctrl+b` left it (decision 48; `isRightPanelShown` in
+`web/src/app/App.tsx`, which leaves the `sidebar` state alone): the list on the left, a dialog
 named `Reports`, and the report shown on the right, rendered, or room for one while none is. The
 list fills as `ReportsListed` comes, in the order it brings, newest first, each row the
 report's title, author and date (`Timings · experimenter · 2026-10-25`), or `No reports yet.`;

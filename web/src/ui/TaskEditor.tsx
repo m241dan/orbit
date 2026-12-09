@@ -1,4 +1,12 @@
-import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useId, useRef } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
 import type { AgentEntry } from "../protocol";
 import type { TaskEditor as Editor, SettingPick, TextField } from "../state/taskEditor";
 import {
@@ -24,6 +32,7 @@ import {
   WEB_TITLE,
   type WorkspaceLevel,
 } from "../view/taskEditor";
+import { Kbd } from "./Kbd";
 
 /** The labels of the editor's buttons. */
 export const CANCEL_LABEL = "Cancel";
@@ -104,7 +113,7 @@ export function TaskEditor({
 }
 
 /**
- * The editor's foot: its hint, its Cancel button and its primary Save button, held by `last`,
+ * The editor's foot: its hint, each key a badge, its Cancel button and its primary Save button, held by `last`,
  * disabled while `editor`'s save awaits the control plane's answer; presses go to `actions`.
  */
 function EditorFoot({
@@ -118,7 +127,7 @@ function EditorFoot({
 }) {
   return (
     <div className="dialog-foot">
-      <span className="hint">{TASK_EDITOR_HINT}</span>
+      <EditorHint />
       <button type="button" className="btn" onClick={actions.onCancel}>
         {CANCEL_LABEL}
       </button>
@@ -132,6 +141,26 @@ function EditorFoot({
         {SAVE_LABEL}
       </button>
     </div>
+  );
+}
+
+/** The editor's hint: each of its parts' keys as badges, then what they do, `·` between parts. */
+function EditorHint() {
+  return (
+    <span className="hint">
+      {TASK_EDITOR_HINT.map(({ keys, does }, part) => (
+        <Fragment key={does}>
+          {part === 0 ? null : " · "}
+          {keys.map((key, index) => (
+            <Fragment key={key}>
+              {index === 0 ? null : "/"}
+              <Kbd name={key} reading="read" />
+            </Fragment>
+          ))}{" "}
+          {does}
+        </Fragment>
+      ))}
+    </span>
   );
 }
 
@@ -232,11 +261,9 @@ function SettingsPickers({
       </div>
       <Segmented
         legend={TOOL_ACCESS_TITLE}
-        options={LEVEL_OPTIONS.map((option) => ({
-          key: option,
-          label: LEVEL_DESCRIPTIONS[option],
-        }))}
+        options={LEVEL_OPTIONS.map((option) => ({ key: option, label: option }))}
         checked={level}
+        help={LEVEL_DESCRIPTIONS[level]}
         onPick={(key) => onPick({ field: "workspace_level", value: key as WorkspaceLevel })}
       >
         <label className="check">
@@ -308,30 +335,39 @@ interface PickerOption {
 /**
  * A segmented picker titled `legend`, a radio group of its `options`, of which `checked` is, so
  * `tab` reaches it as one field and arrows pick within it; the key picked goes to `onPick`.
- * `children` follow the group, beside it.
+ * `children` follow the group, beside it, and `help`, if given, is the line under it, describing
+ * the group.
  */
 function Segmented({
   legend,
   options,
   checked,
   onPick,
+  help = null,
   children,
 }: {
   readonly legend: string;
   readonly options: readonly PickerOption[];
   readonly checked: string;
   readonly onPick: (key: string) => void;
+  readonly help?: string | null;
   readonly children?: ReactNode;
 }) {
   const name = useId();
   const legendId = useId();
+  const helpId = useId();
   return (
     <div className="field">
       <span id={legendId} className="field-label">
         {legend}
       </span>
       <div className="segmented-line">
-        <div className="segmented" role="radiogroup" aria-labelledby={legendId}>
+        <div
+          className="segmented"
+          role="radiogroup"
+          aria-labelledby={legendId}
+          aria-describedby={help === null ? undefined : helpId}
+        >
           {options.map((option) => (
             <label key={option.key}>
               <input
@@ -347,6 +383,11 @@ function Segmented({
         </div>
         {children}
       </div>
+      {help === null ? null : (
+        <span id={helpId} className="help">
+          {help}
+        </span>
+      )}
     </div>
   );
 }

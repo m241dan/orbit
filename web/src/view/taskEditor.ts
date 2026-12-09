@@ -19,9 +19,19 @@ export const WEB_TITLE = "Web access";
 export const EFFORT_TITLE = "Effort";
 /** The help line under the skills field, saying how it's read and what the agent gets besides. */
 export const TASK_SKILLS_HELP = "Comma-separated. The role's own skills are added.";
-/** The editor's hint, saying which keys do what in it. */
-export const TASK_EDITOR_HINT =
-  "tab/shift+tab move · arrows pick · enter or ctrl+s save · esc cancel";
+/** A part of the editor's hint: the `keys` doing something, as badges, and what they `do`. */
+export interface HintPart {
+  readonly keys: readonly string[];
+  readonly does: string;
+}
+
+/** The editor's hint, saying which keys do what in it: `tab`/`shift+tab` move, … `esc` cancel. */
+export const TASK_EDITOR_HINT: readonly HintPart[] = [
+  { keys: ["tab", "shift+tab"], does: "move" },
+  { keys: ["arrows"], does: "pick" },
+  { keys: ["enter", "ctrl+s"], does: "save" },
+  { keys: ["esc"], does: "cancel" },
+];
 /** What saving a task without a title says. */
 export const NO_TITLE_NOTE = "A task needs a title.";
 /** The role a new task takes: the one a task takes when it names none. */
@@ -50,7 +60,7 @@ export const EFFORT_OPTIONS: readonly (Effort | null)[] = [
 /** The workspace levels the tool access picker offers, in order. */
 export const LEVEL_OPTIONS: readonly WorkspaceLevel[] = ["none", "read", "write", "shell"];
 
-/** How the tool access picker shows each workspace level. */
+/** What each workspace level allows, the tool access picker's help line while it's picked. */
 export const LEVEL_DESCRIPTIONS: Readonly<Record<WorkspaceLevel, string>> = {
   none: "none: orbit's tools only",
   read: "read: read and search the workspace",

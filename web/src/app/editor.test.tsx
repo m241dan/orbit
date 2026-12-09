@@ -250,7 +250,7 @@ test("a new task's editor starts with the planner's settings, effort unset, its 
   ]);
   expect(checked("Role")).toBe("Coder · work");
   expect(readPickedModel()).toEqual(["opus  claude-opus-5-5", "opusclaude-opus-5-5"]);
-  expect(checked("Tool access")).toBe("none: orbit's tools only");
+  expect(checked("Tool access")).toBe("none");
   expect((field("Web access") as HTMLInputElement).checked).toBe(false);
   expect(checked("Effort")).toBe("unset");
   expect([...findModelSelect().options].map((option) => option.textContent)).toEqual([
@@ -273,7 +273,7 @@ test("picking the role reviewer brings its defaults, but a setting picked in thi
   });
   expect(checked("Role")).toBe("Reviewer · review");
   expect(readPickedModel()[0]).toBe("sonnet  claude-sonnet-5-5");
-  expect(checked("Tool access")).toBe("read: read and search the workspace");
+  expect(checked("Tool access")).toBe("read");
   expect((field("Web access") as HTMLInputElement).checked).toBe(true);
   act(() => {
     fireEvent.click(within(box).getByLabelText("low"));
@@ -303,7 +303,7 @@ test("saving sends AddTask with the fields, and the editor closes once it's acce
     fireEvent.change(field("Prompt"), { target: { value: "Look for\ncommas." } });
     fireEvent.change(field("Skills"), { target: { value: "python, layers" } });
     pickModel("sonnet");
-    fireEvent.click(within(box).getByLabelText("write: also edit files, but run no commands"));
+    fireEvent.click(within(box).getByLabelText("write"));
     fireEvent.click(field("Web access"));
     fireEvent.click(within(box).getByLabelText("medium"));
   });
@@ -602,4 +602,49 @@ test("a task added shows once the control plane sends it", () => {
   const socket = viewing([]);
   receive(socket, { type: "tasks_changed", tasks: [task("13", "Audit it", "pending")] });
   expect(row("13").textContent).toContain("13 Audit it");
+});
+
+/** The Tool access picker's radio group in the editor. */
+function findToolAccess(): HTMLElement {
+  return within(editor() as HTMLElement).getByRole("radiogroup", { name: "Tool access" });
+}
+
+test("tool access offers its short labels, the level picked described on the help line under it", () => {
+  viewing();
+  highlight("+");
+  press("Enter");
+  const group = findToolAccess();
+  expect(
+    within(group)
+      .getAllByRole("radio")
+      .map((radio) => radio.closest("label")?.textContent),
+  ).toEqual(["none", "read", "write", "shell"]);
+  const help = () => document.getElementById(group.getAttribute("aria-describedby") ?? "");
+  expect(help()?.textContent).toBe("none: orbit's tools only");
+
+  act(() => {
+    fireEvent.click(within(group).getByLabelText("shell"));
+  });
+
+  expect(checked("Tool access")).toBe("shell");
+  expect(help()?.textContent).toBe("shell: also run commands");
+});
+
+test("the editor's hint shows its keys as badges", () => {
+  viewing();
+  highlight("+");
+  press("Enter");
+  const hint = (editor() as HTMLElement).querySelector(".dialog-foot .hint") as HTMLElement;
+
+  expect(hint.textContent).toBe(
+    "tab/shift+tab move · arrows pick · enter/ctrl+s save · esc cancel",
+  );
+  expect([...hint.querySelectorAll("kbd")].map((key) => key.textContent)).toEqual([
+    "tab",
+    "shift+tab",
+    "arrows",
+    "enter",
+    "ctrl+s",
+    "esc",
+  ]);
 });

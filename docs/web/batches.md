@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches in the web app
-description: The batches in the web app's workspace picker and the nav, and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view, a page filling the centre column with one batch's counts, progress bar and repository table, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
+description: The batches in the web app's workspace picker and the nav, and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view, a page filling the centre column and the right panel's width with one batch's counts, progress bar and repository table, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
 covers:
   - web/src/view/batches.ts
   - web/src/state/batches.ts
@@ -92,26 +92,34 @@ picker; the hint reads `enter start · esc back`.
 A page filling the centre column, over the conversation, with the nav beside it (decision 39 of
 the plan [Web redesign](../plans/00064-feature-web-redesign.md)); the workspace picker doesn't
 show while it's open, though its keys stay the picker's, handed to the view, and the page is still
-a dialog named `Batch`, focused as it opens. Its head, like the top bar, gives the batch's name,
-its state as a pill (running blue, stopped amber, finished green, `BATCH_TONES`), the batch's row
-(`Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck`) and the buttons (see [Stopping,
-resuming and deleting](#stopping-resuming-and-deleting)), each with its key as a badge, then
-`Back` with `esc`. Under it, a card per count: `Done` of all, then `Running` (`running` or
-`cloning`), `Waiting` (`waiting` or `queued`), `Stuck` and `Failed` (`countDone`,
-`listBatchCounts`); a stacked bar of the repositories by state, as the nav's (`listBatchParts`);
-and a table of the repositories, in the repository list's order, its columns `Repository` (its
+a dialog named `Batch`, focused as it opens. While it shows, the right panel is hidden and the page
+takes its width too; closing it, by `esc` back to the workspace picker or attaching to a
+repository's session, puts the panel back as it was, the sidebar, the inspector or none, as
+`ctrl+b` left it (decision 48; `isRightPanelShown` in `web/src/app/App.tsx`, which leaves the
+`sidebar` state alone). Its head, like the top bar, gives the batch's name, its state as a pill
+(running blue, stopped amber, finished green, `BATCH_TONES`), how many repositories and stages it
+has (`100 repositories · 4 stages`, `wordBatchMeta`; the wire carries no batch file's path to
+show) and the buttons (see [Stopping, resuming and deleting](#stopping-resuming-and-deleting)),
+each with its key as a badge, then `Back` with `esc`. Under it, a card per count: `Done` of all,
+then `Running` (`running` or `cloning`), `Waiting` (`waiting` or `queued`), `Stuck` and `Failed`
+(`countDone`, `listBatchCounts`); a stacked bar of the repositories by state, as the nav's
+(`listBatchParts`); and a table of the repositories, in the repository list's order, its columns
+`Repository` (a `StatusIcon` of the state's look, named by the state, `findRepoLook`, before its
 workspace's label once it's served, else its list entry, `nameRepo`), `Stage` (counted from 1
-with its title, `stage 2/4 Find bugs`), `State` (a `StatusIcon` of the state's look, named by the
-state, `findRepoLook`, beside the state, with the reason for one `waiting`, `stuck` or `failed`),
-`Phase` (`phase 3` once its run has one) and an `Open session` button, which does what `enter` on
-its row does. The rows change in place as `BatchChanged` comes, the highlighted one tinted and the
-highlight staying on its repository; the view goes back to the workspace picker once the batch is
-gone, as `BatchDeleted` or a `Catalog` without it says.
+with its title, `2/4 Find bugs`), `State` (the state as a pill in its tone, `REPO_TONES`: running
+and cloning blue, stuck amber, done green, failed red, queued and waiting plain; then, muted, the
+reason for one `waiting`, `stuck` or `failed`, such as `stuck` `the planner planned nothing more`,
+or the phase a running one's run is in, `phase 3`, `wordRepoDetail`), and an `Open session`
+button, which does what `enter` on its row does, or, for a repository without its batch session
+yet, `no session yet`, muted, in its place. The rows change in place as `BatchChanged` comes, the
+highlighted one tinted and the highlight staying on its repository; the view goes back to the
+workspace picker once the batch is gone, as `BatchDeleted` or a `Catalog` without it says.
 
-`j`/`k` or the arrows move, and `esc` or `Back` goes back to the workspace picker; the hint under
-the table reads `j/k move · enter open · s stop · S stop now · r resume · x delete · esc back`.
-A row's `Open session` button focused takes the highlight, and focus follows the highlight while
-one has it. `enter`, or `Open session`, on a repository whose workspace has a `batch: <name>`
+`j`/`k` or the arrows move, and `esc` or `Back` goes back to the workspace picker. No line of key
+hints shows under the table: the keys show in the buttons' badges and the [shortcut
+sheet](keys.md#the-shortcut-sheet). A row's `Open session` button focused takes the highlight, and
+focus follows the highlight while one has it; moved onto a row without a button, focus goes to the
+page, so no other row's button keeps it. `enter`, or `Open session`, on a repository whose workspace has a `batch: <name>`
 session closes the pickers and sends `Attach(workspace, session)`, putting the app on that session once its
 `Snapshot` comes, read-only while it isn't the workspace's active session; a refusal opens that
 workspace's [session picker](pickers.md#the-session-picker), saying why. On a repository without
@@ -146,8 +154,8 @@ the TUI keeps it; several stack, oldest first. The web app rings no bell.
 
 The wording and rules, ported from `orbit.protocol.batches`, `orbit.tui.view.batches`, the batch
 rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`, are pure functions in
-`web/src/view/batches.ts`: `wordBatch`, `nameRepo`, `wordStage`, `wordRepoState`, `wordPhase`,
-`findRepoLook`, `countDone`, `listBatchCounts`, `findBatchedWorkspaces`, `findBatchSession`,
+`web/src/view/batches.ts`: `wordBatch`, `wordBatchMeta`, `nameRepo`, `wordStage`,
+`wordRepoDetail`, `REPO_TONES`, `findRepoLook`, `countDone`, `listBatchCounts`, `findBatchedWorkspaces`, `findBatchSession`,
 `canAct`, `confirmStopNow`, `confirmDeleteBatch`, `putBatch`, `dropBatch` and
 `wordBatchFinish`. The app's state (`web/src/state/app.ts`) keeps the `batches` and the
 `toasts` (`web/src/state/toasts.ts`), and the open workspace picker its `batch` view

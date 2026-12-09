@@ -21,7 +21,8 @@ on that task, titled `Edit task`.
 ## Fields
 
 The editor is a dialog, its title at its head, its fields in its body, and its hint and its
-`Cancel` and primary `Save` buttons at its foot. The seven fields, in this order:
+`Cancel` and primary `Save` buttons at its foot. The hint shows each key as a badge:
+`tab`/`shift+tab` move · `arrows` pick · `enter`/`ctrl+s` save · `esc` cancel (`TASK_EDITOR_HINT`). The seven fields, in this order:
 
 - **Title**: the prompt's first line, which takes the focus when the editor opens.
 - **Prompt**: the rest of it, in a box where `enter` adds a line.
@@ -35,11 +36,13 @@ The editor is a dialog, its title at its head, its fields in its body, and its h
   (`opus  claude-opus-5-5`); a task's model that isn't one of them comes after them. The select
   shows the model picked as its alias with that id muted beside it.
 - **Effort**, beside the model: `unset`, `low`, `medium`, `high`, `xhigh` or `max`.
-- **Tool access**: the workspace level (`none: orbit's tools only` … `shell: also run commands`),
-  and a `Web access` checkbox beside it.
+- **Tool access**: the workspace level, `none`, `read`, `write` or `shell`, and a `Web access`
+  checkbox beside it; the help line under it describes the level picked (`none: orbit's tools
+  only` … `shell: also run commands`, `LEVEL_DESCRIPTIONS`), and changes as another is picked.
 
 Role, effort and tool access are segmented pickers: radio groups underneath, of which the task's
-is checked and shows pressed.
+is checked and shows pressed. The fields' labels and the pickers' titles show at `orbit.css`'s
+field weight.
 
 ## Defaults
 

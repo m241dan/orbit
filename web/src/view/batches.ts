@@ -17,9 +17,6 @@ export const SEPARATOR = " · ";
 export const BATCH_PREFIX = "Batch ";
 /** The batch view's title. */
 export const BATCH_TITLE = "Batch";
-/** The batch view's keys, under its list. */
-export const BATCH_HINT =
-  "j/k move · enter open · s stop · S stop now · r resume · x delete · esc back";
 /** What the batch view's buttons say, each doing what its key does. */
 export const BATCH_BUTTONS: Readonly<Record<BatchAction, string>> = {
   stop: "Stop",
@@ -32,7 +29,9 @@ export const BATCH_BACK_LABEL = "Back";
 /** What the batch page's button opening a repository's batch session says, as `enter` does. */
 export const OPEN_SESSION_LABEL = "Open session";
 /** The headings of the batch page's repository table, before the column of its buttons. */
-export const REPO_COLUMNS: readonly string[] = ["Repository", "Stage", "State", "Phase"];
+export const REPO_COLUMNS: readonly string[] = ["Repository", "Stage", "State"];
+/** What the batch page shows in place of a repository's Open session button before it has one. */
+export const NO_SESSION_LABEL = "no session yet";
 /** What the batch page's count of the repositories done says. */
 export const DONE_LABEL = "Done";
 /** What the batch view says of a repository without its batch session yet. */
@@ -73,6 +72,20 @@ export const BATCH_TONES: Readonly<Record<BatchState, "running" | "warn" | "ok">
   stopped: "warn",
   finished: "ok",
 };
+
+/** The tone of each repository state's pill on the batch page. */
+export const REPO_TONES: Readonly<Record<RepoState, PillTone>> = {
+  queued: "plain",
+  waiting: "plain",
+  cloning: "running",
+  running: "running",
+  stuck: "warn",
+  done: "ok",
+  failed: "error",
+};
+
+/** The tone of a pill on the batch page: plain, or that of the state it shows. */
+export type PillTone = "plain" | "running" | "warn" | "ok" | "error";
 
 /** The look of each repository state as an icon. */
 const REPO_LOOKS: Readonly<Record<RepoState, StatusLook>> = {
@@ -149,27 +162,38 @@ export function wordBatch(batch: BatchSummary): string {
   return [BATCH_PREFIX + batch.name, ...wordBatchParts(batch)].join(SEPARATOR);
 }
 
+/** The batch page's line under its name: `100 repositories · 4 stages`, from `batch`'s spec. */
+export function wordBatchMeta(batch: BatchSummary): string {
+  return [
+    countNoun(batch.repos.length, "repository", "repositories"),
+    countNoun(batch.spec.stages?.length ?? 0, "stage", "stages"),
+  ].join(SEPARATOR);
+}
+
+/** `count` with its noun, `one` for one and `many` otherwise: `1 stage`, `4 stages`. */
+function countNoun(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 /**
- * The stage at index `stage` of `stages`, counted from 1 with its title, such as `stage 2/4 Find
- * bugs`; the last for an index past them, as a repository done is.
+ * The stage at index `stage` of `stages`, counted from 1 with its title, such as `2/4 Find bugs`;
+ * the last for an index past them, as a repository done is.
  */
 export function wordStage(stage: number, stages: readonly StageSpec[]): string {
   const shown = Math.min(stage, stages.length - 1);
   const title = stages[shown]?.title ?? "";
-  return `stage ${shown + 1}/${stages.length} ${title}`.trimEnd();
+  return `${shown + 1}/${stages.length} ${title}`.trimEnd();
 }
 
-/** The state `progress` gives, with its reason for one stuck, failed or waiting: `stuck: no tests`. */
-export function wordRepoState(progress: RepoProgress): string {
-  if (REASONED.includes(progress.state) && progress.reason) {
-    return `${progress.state}: ${progress.reason}`;
+/**
+ * What the batch page says after `progress`'s state: its reason for one stuck, failed or waiting
+ * (`no tests`), the phase a running one's run is in (`phase 3`), else nothing.
+ */
+export function wordRepoDetail(progress: RepoProgress): string {
+  if (REASONED.includes(progress.state)) {
+    return progress.reason;
   }
-  return progress.state;
-}
-
-/** The phase `progress`'s run is in, such as `phase 3`; nothing before it has one. */
-export function wordPhase(progress: RepoProgress): string {
-  return progress.phase ? `phase ${progress.phase}` : "";
+  return progress.state === "running" && progress.phase ? `phase ${progress.phase}` : "";
 }
 
 /** What the batch rules read of a workspace served: its id, label, path and sessions. */

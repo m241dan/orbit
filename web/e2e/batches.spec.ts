@@ -1,8 +1,8 @@
 /** The batches: a batch's row in the workspace picker, its view, and the toast as it finishes. */
 
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import type { BatchSummary, WorkspaceEntry } from "../src/protocol";
-import { conversationOf, openApp, rowsOf, servedWith } from "./support/journey";
+import { conversationOf, openApp, rowsOf, servedWith, viewServed } from "./support/journey";
 
 /** The workspace serving the batch's first repository, with its batch session. */
 const ONE: WorkspaceEntry = {
@@ -53,20 +53,21 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
   await page.keyboard.press("Enter");
   const batch = page.getByRole("dialog", { name: "Batch" });
   const repos = batch.locator("tbody tr");
+  await expect(batch.getByText("2 repositories · 1 stage")).toBeVisible();
   await expect(repos.first().getByRole("cell")).toHaveText([
     "one",
-    "stage 1/1 Find bugs",
-    "running",
-    "phase 2",
+    "1/1 Find bugs",
+    "running phase 2",
     "Open session",
   ]);
   await expect(repos.last().getByRole("cell")).toHaveText([
     "/code/two",
-    "stage 1/1 Find bugs",
+    "1/1 Find bugs",
     "queued",
-    "",
-    "Open session",
+    "no session yet",
   ]);
+  await expect(repos.last().getByRole("button")).toHaveCount(0);
+  await expect(batch.getByText(/j\/k move/)).toHaveCount(0);
 
   await page.keyboard.press("s");
   expect((await plane.next("stop_batch")).payload).toEqual({
@@ -74,7 +75,7 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
     name: "bug-sweep",
     mode: "finish",
   });
-  await expect(batch.getByText(/^Batch bug-sweep · stopped/)).toBeVisible();
+  await expect(batch.locator("header .pill")).toHaveText("stopped");
 
   await page.keyboard.press("Shift+S");
   const question = page.getByRole("alertdialog", { name: "Stop the batch now" });
@@ -91,7 +92,7 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
     name: "bug-sweep",
     mode: "now",
   });
-  await expect(batch.getByText(/^Batch bug-sweep · stopped/)).toBeVisible();
+  await expect(batch.locator("header .pill")).toHaveText("stopped");
 
   await batch.getByRole("button", { name: "Resume" }).click();
   expect((await plane.next("resume_batch")).payload).toEqual({
@@ -99,7 +100,7 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
     name: "bug-sweep",
   });
   expect(plane.sent("stop_batch")).toHaveLength(2);
-  await expect(batch.getByText(/^Batch bug-sweep · running/)).toBeVisible();
+  await expect(batch.locator("header .pill")).toHaveText("running");
 
   await page.keyboard.press("Enter");
   expect((await plane.next("attach")).payload).toEqual({
@@ -117,4 +118,76 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
   await expect(toast).toBeVisible();
   await toast.click();
   await expect(toast).toBeHidden();
+});
+
+/** The stuck batch `lint`, stuck in `one`, with its batch session there. */
+const LINT: BatchSummary = {
+  name: "lint",
+  state: "finished",
+  spec: { name: "lint", repos: ["/src/one"], stages: [{ title: "Lint", goal: "Lint it." }] },
+  repos: [
+    {
+      repo: "/src/one",
+      workspace_id: "w3",
+      stage: 0,
+      state: "stuck",
+      reason: "the planner planned nothing more",
+      phase: 1,
+    },
+  ],
+};
+
+/** The page on `auth rework`, served the workspace `one` and the batch `lint`. */
+async function serveViewingLint(page: Page) {
+  const served = servedWith();
+  const one = { ...ONE, sessions: [{ id: "s9", name: "batch: lint" }] };
+  return viewServed(page, { ...served, workspaces: [...served.workspaces, one], batches: [LINT] });
+}
+
+/** Open the batch view of the batch after the workspaces in the workspace picker. */
+async function openBatchView(page: Page) {
+  await page.keyboard.press("Alt+w");
+  await expect(page.getByRole("dialog", { name: "Workspaces" })).toBeVisible();
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  return page.getByRole("dialog", { name: "Batch" });
+}
+
+test("a batch page hides the sidebar, shows a stuck repository's pill and reason, and esc twice brings the sidebar back", {
+  tag: ["@key:alt+w", "@key:j", "@key:enter", "@key:esc"],
+}, async ({ page }) => {
+  await serveViewingLint(page);
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+  await expect(sidebar).toBeVisible();
+
+  const batch = await openBatchView(page);
+  await expect(batch).toBeVisible();
+  await expect(sidebar).toBeHidden();
+  const stuck = batch.locator("tbody tr").first();
+  await expect(stuck.locator(".pill.warn")).toHaveText("stuck");
+  await expect(stuck.getByText("the planner planned nothing more")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Workspaces" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Workspaces" })).toBeHidden();
+  await expect(sidebar).toBeVisible();
+});
+
+test("a sidebar ctrl+b hid stays hidden after the batch page closes", {
+  tag: ["@key:ctrl+b", "@key:alt+w", "@key:esc"],
+}, async ({ page }) => {
+  await serveViewingLint(page);
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+  await page.keyboard.press("Control+b");
+  await expect(sidebar).toBeHidden();
+
+  const batch = await openBatchView(page);
+  await expect(batch).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByRole("dialog", { name: "Workspaces" })).toBeHidden();
+  await expect(sidebar).toBeHidden();
 });

@@ -400,8 +400,8 @@ interface NavWiring {
  * The page's columns in `state`: the nav, wired by `nav`, its Reports opening through
  * `controllers`, and a drawer on a narrow window until an item is picked; the window in the
  * centre, and the batch view or the reports filling it
- * while open; and the sidebar on the
- * right while a session's workspace is open and `ctrl+b` leaves it shown, each working through
+ * while open; and the right panel, while neither page shows: the sidebar while a session's
+ * workspace is open and `ctrl+b` leaves it shown, or the inspector, each working through
  * `controllers`, `clock` timing what runs and `dispatch` told what the user does.
  */
 function Shell({
@@ -536,9 +536,17 @@ function wrapClosingDrawer(actions: NavListActions, close: () => void): NavListA
   };
 }
 
-/** Whether the right panel shows in `state`: while the detail pane is open, or the sidebar shows. */
+/**
+ * Whether the right panel shows in `state`: while the detail pane is open, or the sidebar shows,
+ * and no page fills the centre, as the page takes the panel's width.
+ */
 function isRightPanelShown(state: AppState): boolean {
-  return state.detail.kind === "open" || isSidebarShown(state);
+  return !isPageShown(state) && (state.detail.kind === "open" || isSidebarShown(state));
+}
+
+/** Whether a page fills the centre column in `state`: the batch view or the reports. */
+function isPageShown(state: AppState): boolean {
+  return findShownBatch(state) !== null || state.reports.kind !== "closed";
 }
 
 /** Whether the sidebar shows in `state`: on a workspace, welcomed, while `ctrl+b` leaves it. */
