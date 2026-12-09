@@ -1,12 +1,23 @@
 /** Flow's 3D stage over the real Three.js code, drawing through a fake renderer on frames run by hand. */
 
-import { Vector3 } from "three";
+import {
+  BoxGeometry,
+  DataTexture,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Sprite,
+  SpriteMaterial,
+  Vector3,
+} from "three";
+import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { TaskState } from "../../../protocol";
 import { FakeFrames, FakeRenderer } from "../../../testing/three";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { kit } from "./kit";
-import { FLY_MS, readPalette, type ThreeStage } from "./stage";
+import { FLY_MS, readPalette, type SceneContent, ThreeStage } from "./stage";
 import type { Motion, Scene3d, StageHooks } from "./wiring";
 
 const TASKS: TaskState[] = [
@@ -252,6 +263,59 @@ test("disposing frees the renderer, stops the frames and takes the canvas and la
   expect(renderer.disposed).toBe(true);
   expect(frames.waiting.size).toBe(0);
   expect(host.children).toHaveLength(0);
+});
+
+/** A known tree, each disposable in it listed in `held`, its label `element`. */
+function makeTree() {
+  const geometry = new BoxGeometry();
+  const materials = [new MeshBasicMaterial(), new MeshStandardMaterial()];
+  const map = new DataTexture();
+  const spriteMaterial = new SpriteMaterial({ map });
+  const element = document.createElement("div");
+  element.className = "known";
+  const root = new Group().add(
+    new Mesh(geometry, materials),
+    new Sprite(spriteMaterial),
+    new CSS2DObject(element),
+  );
+  const held = [geometry, ...materials, map, spriteMaterial];
+  const content: SceneContent = {
+    root,
+    picks: [],
+    anchors: new Map(),
+    labels: new Map([["1", element]]),
+    centre: new Vector3(),
+    reach: 1,
+  };
+  return { content, element, disposals: held.map((each) => vi.spyOn(each, "dispose")) };
+}
+
+test("showing a new scene, then disposing, frees each tree's geometries, materials, textures and labels", () => {
+  const host = document.body.appendChild(document.createElement("figure"));
+  const trees = [makeTree(), makeTree()];
+  const built = [...trees];
+  const wiring = {
+    makeRenderer: () => new FakeRenderer(),
+    frames: new FakeFrames(),
+    readToken: () => "",
+  };
+  const hooks = { onPick: () => {}, onLost: () => {} };
+  const stage = new ThreeStage(host, wiring, hooks, {
+    motion: "reduced",
+    build: () => (built.shift() as ReturnType<typeof makeTree>).content,
+  });
+  const [first, second] = trees as [ReturnType<typeof makeTree>, ReturnType<typeof makeTree>];
+
+  stage.show(SCENE);
+  expect(document.body.contains(first.element)).toBe(true);
+  stage.show(SCENE);
+  expect(first.disposals.map((each) => each.mock.calls.length)).toEqual([1, 1, 1, 1, 1]);
+  expect(document.body.contains(first.element)).toBe(false);
+  expect(second.disposals.map((each) => each.mock.calls.length)).toEqual([0, 0, 0, 0, 0]);
+  stage.dispose();
+
+  expect(second.disposals.map((each) => each.mock.calls.length)).toEqual([1, 1, 1, 1, 1]);
+  expect(second.element.isConnected).toBe(false);
 });
 
 test("a variable reading as nothing is grey, else its own colour", () => {

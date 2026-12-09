@@ -206,7 +206,10 @@ run the real Three.js code under jsdom, with the fakes of `src/testing/three.ts`
 `FakeRenderer` in place of the WebGL renderer, which jsdom can't give a context, counting its
 renders and keeping its sizes, `FakeFrames` run by hand at the times a test names, and a loader
 counting its imports; the app takes them as its `three` prop, and `webgl` saying whether the
-browser has WebGL. Last, a journey in `web/e2e/flow.spec.ts` switches Metro to 3D with `v` in
+browser has WebGL. `stage.test.ts` builds a known tree to see every geometry, material, texture
+and label freed when a new scene shows and when the stage goes, and `metroScene.test.ts` draws a
+tunnel in a palette of distinct colours to see each token reach its tube's or marker's material,
+each marker kind's shape, and the glow only on running heads. Last, a journey in `web/e2e/flow.spec.ts` switches Metro to 3D with `v` in
 Chromium, whose WebGL is real, and sees the canvas and a `#7` label.
 
 ### The scripted control plane
