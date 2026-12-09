@@ -64,6 +64,13 @@ Needs attention reads its `context` from the app's state (`findFlowContext` in
 `web/src/state/app.ts`): the work waiting to merge, the holds on merges, the agents with a call
 held for approval and the task each running agent works on, from the agents pane.
 
+The app works out the tasks Flow shows (`listFlowTasks`, from a `FlowSource` of the session's
+tasks rather than its whole conversation) again only when the tasks, Flow's state, the merge
+holds, the work waiting to merge, the held requests or the agents' tasks change. A transcript
+event, or an agent opening a call or spending more, leaves the list and Flow's drawing as they
+are: `FlowBox` in `web/src/app/App.tsx` keeps the agents' rows it had while `isSameFlowAgents`
+says each agent still works on the same task.
+
 ## Keys
 
 Flow is a window in the conversation's place for `h`/`j`/`k`/`l` (`web/src/view/windows.ts`): `l`

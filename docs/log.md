@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view works out the tasks its filter keeps from the session's tasks rather than its whole conversation, and from the agents' tasks rather than their rows: `FlowSource` in `web/src/state/app.ts` holds `tasks` and `agents`, and `FlowBox` keeps the agents' rows while `isSameFlowAgents` says each works on the same task, so a transcript event, or an agent's call or cost, no longer reruns the filter or redraws Flow ([Flow](web/flow.md#filters)).
+
 - The web Flow view's selected task has one owner, the task list's highlight: `flow.selected` is gone, `findFlowSelection` reads the selection from the highlight, so moving the highlight in the task list while Flow shows moves Flow's outline and where its `j`/`k` step from, and `findMarkedTaskRow` in `web/src/state/app.ts` decides the row the list marks, which `TaskList` now takes as `marked`. Selecting in Flow a task the list's lane leaves out widens the list to every lane, so its row shows highlighted; a Snapshot keeps the highlight on a task it still lists, and switching the panel to Checks leaves it ([Flow](web/flow.md#selection)).
 
 - A click on a web Reviews group's disclosure now closes it even while it holds the highlighted row: the highlight opens a group as it moves onto one of its rows, rather than holding it open, and a click toggles it. `web/src/view/reviews.ts`' `followGroupMark` and `toggleGroupDisclosure` keep the group's opening as one value, and `j`/`k` still reach every row, opening the group they land in ([Task list](web/task-list.md#review-groups)).

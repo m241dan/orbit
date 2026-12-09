@@ -23,6 +23,7 @@ import type {
   WorkspaceCloning,
   WorkspaceEntry,
 } from "../protocol";
+import type { AgentRow } from "../view/agents";
 import {
   dropHeld,
   followHeld,
@@ -2615,35 +2616,60 @@ function findTaskHeader(entries: readonly Entry[], id: string | null): number | 
   return id === null ? null : (entries.findLast((entry) => entry.task === id)?.id ?? null);
 }
 
-/** The parts of the app's state the tasks Flow shows come from. */
-export type FlowSource = Pick<
-  AppState,
-  "conversation" | "flow" | "waitingToMerge" | "mergeHolds" | "held" | "agentsPane"
->;
+/** What Flow's filter reads of a running agent: its id and the task it works on. */
+export type FlowAgent = Pick<AgentRow, "agentId" | "taskId">;
 
 /**
- * What Flow's Needs attention reads in `state`: the work waiting to merge, the holds on merges,
+ * Where the tasks Flow shows come from: the session's `tasks`, Flow's own state, the work
+ * waiting to merge, the holds on merges, the held requests and the running `agents`.
+ */
+export type FlowSource = Pick<AppState, "flow" | "waitingToMerge" | "mergeHolds" | "held"> & {
+  readonly tasks: readonly TaskState[];
+  readonly agents: readonly FlowAgent[];
+};
+
+/** What Flow's filter reads in `state`: the session's tasks and agents, and the rest as it is. */
+export function readFlowSource(state: AppState): FlowSource {
+  return { ...state, tasks: state.conversation.tasks, agents: state.agentsPane.rows };
+}
+
+/** Whether `before` and `after` name the same agents working on the same tasks, in order. */
+export function isSameFlowAgents(
+  before: readonly FlowAgent[],
+  after: readonly FlowAgent[],
+): boolean {
+  return (
+    before.length === after.length &&
+    before.every(
+      (agent, index) =>
+        agent.agentId === after[index]?.agentId && agent.taskId === after[index]?.taskId,
+    )
+  );
+}
+
+/**
+ * What Flow's Needs attention reads in `source`: the work waiting to merge, the holds on merges,
  * the agents with a call held for approval and the task each running agent works on.
  */
-export function findFlowContext(state: FlowSource): FlowContext {
+export function findFlowContext(source: FlowSource): FlowContext {
   return {
-    waitingToMerge: state.waitingToMerge,
-    mergeHolds: state.mergeHolds,
-    heldAgents: state.held.flatMap((request) =>
+    waitingToMerge: source.waitingToMerge,
+    mergeHolds: source.mergeHolds,
+    heldAgents: source.held.flatMap((request) =>
       request.type === "tool_call_held" ? [request.agent_id] : [],
     ),
-    agentTasks: new Map(state.agentsPane.rows.map((row) => [row.agentId, row.taskId])),
+    agentTasks: new Map(source.agents.map((agent) => [agent.agentId, agent.taskId])),
   };
 }
 
-/** The tasks of the session viewed in `state` that the Flow view's filter keeps, in task order. */
-export function listFlowTasks(state: FlowSource): readonly TaskState[] {
-  return filterFlowTasks(state.conversation.tasks, state.flow.filter, findFlowContext(state));
+/** The tasks of `source` that the Flow view's filter keeps, in task order. */
+export function listFlowTasks(source: FlowSource): readonly TaskState[] {
+  return filterFlowTasks(source.tasks, source.flow.filter, findFlowContext(source));
 }
 
 /** `state` with Flow's selection stepped `by` items through the shown tab's order. */
 function moveFlowSelection(state: AppState, by: 1 | -1): AppState {
-  const order = orderFlowItems(state.flow.tab, listFlowTasks(state));
+  const order = orderFlowItems(state.flow.tab, listFlowTasks(readFlowSource(state)));
   const id = stepFlowItem(order, findFlowSelection(state), by);
   return id === null ? state : selectFlowTask(state, id);
 }

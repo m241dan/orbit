@@ -67,6 +67,7 @@ import {
   findViewedRunning,
   INITIAL_STATE,
   isConversationalShown,
+  isSameFlowAgents,
   isSeatBusy,
   isViewedReadOnly,
   isWorkspaceReadOnly,
@@ -1203,14 +1204,15 @@ function Window({
 /**
  * The Flow view of the session viewed in `state`, in the conversation's place, working through
  * `flow`: the tasks its filter keeps worked out again only when they or what the filter reads
- * change, its drawing dimmed while the link is down.
+ * change, not on each transcript event or agent's call, its drawing dimmed while the link is down.
  */
 function FlowBox({ state, flow }: { readonly state: AppState; readonly flow: FlowControl }) {
-  const { conversation, flow: shown, waitingToMerge, mergeHolds, held, agentsPane } = state;
+  const { flow: shown, waitingToMerge, mergeHolds, held } = state;
+  const { tasks: listed } = state.conversation;
+  const agents = useSteady(state.agentsPane.rows, isSameFlowAgents);
   const tasks = useMemo(
-    () =>
-      listFlowTasks({ conversation, flow: shown, waitingToMerge, mergeHolds, held, agentsPane }),
-    [conversation, shown, waitingToMerge, mergeHolds, held, agentsPane],
+    () => listFlowTasks({ tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, agents }),
+    [listed, shown, waitingToMerge, mergeHolds, held, agents],
   );
   const actions = useMemo<FlowActions>(
     () => ({
@@ -1226,7 +1228,7 @@ function FlowBox({ state, flow }: { readonly state: AppState; readonly flow: Flo
       tab={shown.tab}
       filter={shown.filter}
       tasks={tasks}
-      empty={conversation.tasks.length === 0}
+      empty={listed.length === 0}
       chosen={findFlowSelection(state)}
       selected={state.selected === "flow"}
       look={findFlowLook(state.link)}
@@ -1668,6 +1670,18 @@ interface Linked {
   readonly desk: CommandDesk;
   readonly dispatch: Dispatch;
   readonly clock: Clock;
+}
+
+/**
+ * `value`, or the value given before while `same` says the two are alike, so what's worked out
+ * from it is worked out again only when it changes in a way that matters.
+ */
+function useSteady<T>(value: T, same: (before: T, after: T) => boolean): T {
+  const kept = useRef(value);
+  if (!same(kept.current, value)) {
+    kept.current = value;
+  }
+  return kept.current;
 }
 
 /**

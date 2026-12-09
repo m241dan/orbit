@@ -4,8 +4,15 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskState } from "../protocol";
 import { type FakeClock, type FakeSockets, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
+import { filterFlowTasks } from "../view/flow/filters";
 import { App } from "./App";
 import { startLink } from "./connect";
+
+// Flow's filter as it is, wrapped in a spy so tests can count the times Flow's tasks are worked out.
+vi.mock("../view/flow/filters", async (importActual) => {
+  const actual = await importActual<typeof import("../view/flow/filters")>();
+  return { ...actual, filterFlowTasks: vi.fn(actual.filterFlowTasks) };
+});
 
 let seq = 0;
 
@@ -229,4 +236,27 @@ test("back in the conversation, task 8's header entry is marked", () => {
 
   const marked = document.querySelector('.timeline [aria-current="true"]');
   expect(marked?.textContent).toContain("8");
+});
+
+test("a transcript event or an agent's call leaves Flow's tasks be, while a task change redoes them", () => {
+  const fakes = viewing();
+  receive(fakes, { type: "agent_started", agent_id: "a8", role: "coder", task_id: "8" });
+  press("v", true);
+  vi.mocked(filterFlowTasks).mockClear();
+
+  receive(fakes, { type: "assistant_message", agent_id: "a8", turn_id: "t1", text: "hm" });
+  receive(fakes, {
+    type: "agent_request",
+    agent_id: "a8",
+    request_id: "r1",
+    tool: "get_task",
+    arguments: {},
+  });
+
+  expect(filterFlowTasks).not.toHaveBeenCalled();
+  receive(fakes, { type: "agent_started", agent_id: "a9", role: "coder", task_id: "9" });
+  expect(filterFlowTasks).toHaveBeenCalledTimes(1);
+  receive(fakes, { type: "task_changed", task: { ...TASKS[1], status: "error" } });
+  expect(filterFlowTasks).toHaveBeenCalledTimes(2);
+  expect(within(findFlow() as HTMLElement).getAllByRole("listitem")).toHaveLength(3);
 });

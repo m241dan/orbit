@@ -10,7 +10,9 @@ import {
   findMarkedTaskRow,
   INITIAL_STATE,
   isConversationOpen,
+  isSameFlowAgents,
   listFlowTasks,
+  readFlowSource,
   reduce,
 } from "./app";
 
@@ -289,6 +291,16 @@ test("Needs attention reads the held agents' tasks from the agents running", () 
     { kind: "flowFiltered", filter: "attention" },
   );
 
-  expect(findFlowContext(state)).toMatchObject({ heldAgents: ["a8"] });
-  expect(listFlowTasks(state).map((task) => task.id)).toEqual(["8"]);
+  expect(findFlowContext(readFlowSource(state))).toMatchObject({ heldAgents: ["a8"] });
+  expect(listFlowTasks(readFlowSource(state)).map((task) => task.id)).toEqual(["8"]);
+});
+
+test("agents are the same for Flow while each names the same task, in the same order", () => {
+  const a8 = { agentId: "a8", taskId: "8" };
+  const a9 = { agentId: "a9", taskId: "9" };
+
+  expect(isSameFlowAgents([a8, a9], [{ ...a8 }, { ...a9 }])).toBe(true);
+  expect(isSameFlowAgents([a8, a9], [a9, a8])).toBe(false);
+  expect(isSameFlowAgents([a8], [{ agentId: "a8", taskId: "9" }])).toBe(false);
+  expect(isSameFlowAgents([a8], [a8, a9])).toBe(false);
 });
