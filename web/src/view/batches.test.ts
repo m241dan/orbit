@@ -14,6 +14,7 @@ import {
   listBatchCounts,
   nameRepo,
   putBatch,
+  REPO_TONES,
   TOAST_LOOKS,
   wordBatch,
   wordBatchFinish,
@@ -261,4 +262,16 @@ test("a batch finished with none stuck or failed is news, else a warning", () =>
 
 test("a toast of news shows as done, and a warning's as failed", () => {
   expect(TOAST_LOOKS).toEqual({ information: "done", warning: "failed" });
+});
+
+test("each repository state's pill shows its own tone", () => {
+  expect(REPO_TONES).toEqual({
+    queued: "plain",
+    waiting: "plain",
+    cloning: "running",
+    running: "running",
+    stuck: "warn",
+    done: "ok",
+    failed: "error",
+  });
 });
