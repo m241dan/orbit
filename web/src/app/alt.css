@@ -14,6 +14,7 @@
 .lens.run { background: var(--running-soft); color: var(--running); box-shadow: inset 0 0 0 1.5px var(--running); }
 .lens.wait { background: transparent; color: var(--fg-faint); box-shadow: inset 0 0 0 1.5px var(--border-strong); }
 .lens.skip { background: var(--idle-soft); color: var(--fg-faint); }
+.lens.fail { background: transparent; color: var(--error); box-shadow: inset 0 0 0 1.5px var(--error); }
 .lens-arrow { color: var(--fg-faint); font-size: 11px; margin: 0 2px; }
 .review-strip { grid-column: 2 / span 2; display: flex; flex-wrap: wrap; row-gap: 4px; align-items: center; gap: 8px; margin-top: 4px; padding: 5px 8px; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border); font-size: var(--text-xs); color: var(--fg-muted); }
 .review-strip .find-count { color: var(--warn); font-weight: 600; }

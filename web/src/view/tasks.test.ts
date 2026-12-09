@@ -1,6 +1,6 @@
 /** The task list's rules: rows, the details line, waits, lanes, following and the why modal. */
 
-import type { Activity, MergeHold, TaskState } from "../protocol";
+import type { Activity, FindingState, MergeHold, TaskState } from "../protocol";
 import {
   buildTaskRow,
   buildTaskRows,
@@ -47,6 +47,8 @@ test("a task's row is headed by its id, its status icon, title and role", () => 
     title: "Add a flag",
     tag: "coder",
     details: "default · read + web",
+    blocking: false,
+    strip: null,
     reason: null,
   });
 });
@@ -239,6 +241,7 @@ test("a row's notes come from the catalog's role, the waits and the merges", () 
     waits: findWaitRows(waitingForCoder(2)),
     waitingToMerge: ["t1"],
     mappedSkills: ["layers"],
+    tasks: [],
   };
   const review: TaskState = { id: "t1", task: { prompt: "r", role: "reviewer" } };
   expect(findRowNotes(review, context)).toEqual({
@@ -249,6 +252,8 @@ test("a row's notes come from the catalog's role, the waits and the merges", () 
     merging: "waiting to merge",
     roleSkills: ["code-style"],
     mappedSkills: ["layers"],
+    strip: null,
+    filedFrom: null,
   });
   expect(findRowNotes(task("t2"), context)).toMatchObject({ lane: "work", waiting: null });
   expect(findRowNotes(task("t3", "x", { task: { prompt: "x", role: "gone" } }), context)).toEqual({
@@ -397,4 +402,94 @@ test("the why modal names the task by its id and says why in full", () => {
   expect(describeReason(failed)).toBe("boom\n\ntrace");
   expect(describeReason({ ...failed, reason_detail: "" })).toBe("boom");
   expect(describeReason(task("1"))).toBe("");
+});
+
+/** Review task `id` of `role`, completed, reviewing task 7, having reported `findings`. */
+function reviewOf7(id: string, role: string, findings: readonly FindingState[]): TaskState {
+  return {
+    id,
+    status: "completed",
+    queued_as: "review",
+    reviewed: ["7"],
+    findings: [...findings],
+    task: { prompt: "Review", role },
+  };
+}
+
+const REVIEWS_OF_7 = [
+  reviewOf7("r1", "security-reviewer", [
+    {
+      id: "F1",
+      title: "Skew",
+      lens: "security-reviewer",
+      blocking: true,
+      outcome: "filed",
+      task: "14",
+    },
+  ]),
+  reviewOf7("r2", "bugs-reviewer", [
+    { id: "F2", title: "Edge", lens: "bugs-reviewer", outcome: "merged", task: "15" },
+  ]),
+];
+
+test.each<[string, TaskState, Partial<RowNotes>, string]>([
+  [
+    "a landed task's short commit and what it spent",
+    task("7", "go", { commit: "8e41c2a9f0", usage: { input_tokens: 1000, cost_usd: 0.22 } }),
+    {},
+    "landed 8e41c2a · 1k tok · $0.22",
+  ],
+  [
+    "a landed task that spent nothing, its commit alone",
+    task("7", "go", { commit: "8e41c2a" }),
+    {},
+    "landed 8e41c2a",
+  ],
+  [
+    "a filed fix's origin in place of its settings",
+    task("14"),
+    { filedFrom: { reviewed: ["7"], blocking: true } },
+    "from review of #7",
+  ],
+])("the details say %s", (_name, state, notes, details) => {
+  expect(describeDetails(state, noted(notes))).toBe(details);
+});
+
+test("a reviewed task's row carries its strip, and its fixes' rows their origin", () => {
+  const context = {
+    agents: [],
+    waits: [],
+    waitingToMerge: [],
+    mappedSkills: [],
+    tasks: REVIEWS_OF_7,
+  };
+  const [reviewed, blocking, plain] = buildTaskRows(
+    [task("7", "go", { commit: "8e41c2a" }), task("14"), task("15")],
+    context,
+  );
+
+  expect(reviewed?.strip?.squares.map((square) => square.label)).toEqual([
+    "Bugs: findings",
+    "Security: blocking",
+  ]);
+  expect(reviewed?.blocking).toBe(false);
+  expect([blocking?.details, blocking?.blocking, blocking?.strip]).toEqual([
+    "from review of #7",
+    true,
+    null,
+  ]);
+  expect([plain?.details, plain?.blocking]).toEqual(["from review of #7", false]);
+});
+
+test("a blocking fix that landed no longer says it blocks", () => {
+  const context = {
+    agents: [],
+    waits: [],
+    waitingToMerge: [],
+    mappedSkills: [],
+    tasks: REVIEWS_OF_7,
+  };
+  const [landed] = buildTaskRows([task("14", "go", { commit: "1234567" })], context);
+
+  expect([landed?.details, landed?.blocking]).toEqual(["landed 1234567", false]);
 });

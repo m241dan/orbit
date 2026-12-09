@@ -292,6 +292,7 @@ test("off any workspace, the rows read no roles, waits or skills", () => {
     waits: [],
     waitingToMerge: [],
     mappedSkills: [],
+    tasks: [],
   });
 });
 

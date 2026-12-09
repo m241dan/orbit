@@ -1,11 +1,13 @@
 import { memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
+import { isSameStrip } from "../view/lensStrip";
 import { findGroupStatus, type ReviewGroup, wordReviewGroup } from "../view/reviews";
 import { followTop, NEW_TASK_LABEL, type TaskRow } from "../view/tasks";
 import { describeTab, TAB_HEADS, type TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 import { wordKeyedTitle } from "./Kbd";
+import { LensStrip } from "./LensStrip";
 import { StatusIcon } from "./StatusIcon";
 
 /** The labels of a row's menu's items. */
@@ -494,12 +496,34 @@ function useHeldByScroll(
   }, [list, followed, intent, onHold]);
 }
 
+/** What a task's row is drawn from: its `TaskRow`, and how the list shows it. */
+type TaskRowProps = TaskRow & {
+  readonly highlighted: boolean;
+  readonly menu: boolean;
+  readonly onMenu: (id: string | null) => void;
+  readonly actions: TaskListActions;
+};
+
 /**
- * A task's row, as `TaskRow` says: its status icon, its bare id and title, its role tag and details,
- * the reason it ended in red, if any, an Accept button on a draft and its menu, open while
- * `menu`, which `onMenu` opens and closes, both acting through `actions`; marked while
- * `highlighted`, and drawn again only when one of these changes, so a change to one task redraws
- * its row alone.
+ * Whether a row drawn from `before` draws the same from `after`: each of its props is the same,
+ * its lens strip by what it draws, as the rows are built afresh whenever a task changes.
+ */
+function isSameRow(before: TaskRowProps, after: TaskRowProps): boolean {
+  const keys = Object.keys(after) as (keyof TaskRowProps)[];
+  return (
+    keys.length === Object.keys(before).length &&
+    keys.every((key) => key === "strip" || Object.is(before[key], after[key])) &&
+    isSameStrip(before.strip, after.strip)
+  );
+}
+
+/**
+ * A task's row, as `TaskRow` says: its status icon, its bare id and title, its role tag and
+ * details, ending `blocking` in red on a fix filed for a blocking finding, its lens strip under
+ * them, if it was reviewed, the reason it ended in red, if any, an Accept button on a draft and its
+ * menu, open while `menu`, which `onMenu` opens and closes, both acting through `actions`; marked
+ * while `highlighted`, and drawn again only when one of these changes, so a change to one task
+ * redraws its row alone.
  */
 const TaskRowView = memo(function TaskRowView({
   id,
@@ -509,17 +533,14 @@ const TaskRowView = memo(function TaskRowView({
   title,
   tag,
   details,
+  blocking,
+  strip,
   reason,
   highlighted,
   menu,
   onMenu,
   actions,
-}: TaskRow & {
-  readonly highlighted: boolean;
-  readonly menu: boolean;
-  readonly onMenu: (id: string | null) => void;
-  readonly actions: TaskListActions;
-}) {
+}: TaskRowProps) {
   const classes = ["task-row", ...(fix ? ["fix"] : [])];
   return (
     <li
@@ -548,11 +569,18 @@ const TaskRowView = memo(function TaskRowView({
       <div className="t-meta">
         <span className="role-tag">{tag}</span>
         {details}
+        {blocking ? (
+          <>
+            {" · "}
+            <span className="sev-block">blocking</span>
+          </>
+        ) : null}
       </div>
+      {strip === null ? null : <LensStrip strip={strip} />}
       {reason === null ? null : <div className="t-reason">{reason}</div>}
     </li>
   );
-});
+}, isSameRow);
 
 /** An item of a row's menu: its `label`, what it does to the row's task, and whether it's `disabled`. */
 interface MenuItem {

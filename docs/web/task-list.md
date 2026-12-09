@@ -1,14 +1,16 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by origin, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by origin, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
   - web/src/view/reviews.ts
+  - web/src/view/lensStrip.ts
   - web/src/state/taskList.ts
   - web/src/control/task-keys.ts
   - web/src/ui/TaskList.tsx
+  - web/src/ui/LensStrip.tsx
   - web/src/ui/WhyModal.tsx
   - web/src/ui/scrolling.ts
   - web/src/view/usage.ts
@@ -124,7 +126,13 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   checks' slot or for memory, as the session's activity says (`waiting: 3 coders busy`, without
   the TUI's `⏳`), `edited by <role>` on a draft a role
   edited, every skill its agent gets (its role's, a `+`, then its own and the project's mapped
-  ones), and `waiting to merge` while merges are held and its verified work waits for them.
+  ones), and `waiting to merge` while merges are held and its verified work waits for them. A
+  task that landed reads `landed` and the first seven characters of its `commit`, then what it
+  spent, alone (`landed 8e41c2a · $0.22`). A fix filed for findings, or one they were merged into,
+  reads where it came from in place of its model and tools (`from review of #7`, or
+  `from review of #6, #7` from a batch review), ending `blocking` in red (`.sev-block`) when one of
+  its findings blocks, until it lands (`findFiledFrom` in `web/src/view/lensStrip.ts`).
+- Under a reviewed task's details, its lens strip (see [The lens strip](#the-lens-strip)).
 - Under a task that failed, gave up or stopped, why, in red (`↳ Unit tests failed`), cut to the
   list's width with an ellipsis.
 - At its right, on a draft, an `Accept` button (titled `Accept (a)`) doing what `a` does on it,
@@ -134,6 +142,35 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
 The highlighted row carries `aria-current="true"` and the accent tint. On Work, the list ends with
 a dim `New task` row beside its plus icon, as the TUI's ends with `+ new task`, which no task's
 row is.
+
+## The lens strip
+
+A task some review task reviewed (one whose `reviewed` holds it, a batch review's giving every
+task it reviewed the strip) carries a lens strip under its details on Work, as
+`alt-a-work.html` draws it (`.review-strip`; `buildLensStrip` in `web/src/view/lensStrip.ts`,
+drawn by `LensStrip` in `web/src/ui/LensStrip.tsx`):
+
+- A square per lens, F B T L S P, from the review task of the `fit-reviewer`, `bugs-reviewer`,
+  `tests-reviewer`, `logic-reviewer`, `security-reviewer` and `performance-reviewer` roles, in
+  that order, its latest if a lens reviewed it again; a lens with no review task, disabled or
+  skipped for a commit that changed no code, has no square. A square waits (`.lens.wait`, a
+  dashed outline) while its task is pending, runs (`.lens.run`) while it runs or verifies, and
+  once completed blocks (`.lens.block`, red) if it reported a blocking finding whose outcome is
+  neither `undecided` nor `dismissed`, shows a finding (`.lens.find`, amber) if it reported any
+  finding not dismissed, an undecided blocking one included, and is clean (`.lens.ok`) with none
+  or only dismissed ones; a lens task that errored, gave up, was cancelled or went unverified has
+  failed (`.lens.fail`, outlined in the error colour).
+- Then, when a merge pass (origin `merge-pass`) reviewed it, an arrow and an M square, by its
+  status alone: waiting, running, done (`.lens.ok`) or failed.
+- Each square shows its letter and is named, and titled, by its lens and how it looks
+  (`role="img"`, `Security: blocking`, `Bugs: running`, `Merge pass: done`), so the strip never
+  relies on colour alone.
+- Then the count of findings its review reported, dismissed ones included, in amber
+  (`3 findings`, `1 finding`, nothing for none), and the tasks filed for them, each once in the
+  findings' order (`→ fixes #14, #15`), the task a finding was merged into among them.
+
+A review that found nothing is all clean squares with no count; the strip follows the review
+tasks' `TaskChanged`, and its row is drawn again only when what the strip draws changes.
 
 ## What the session has spent
 

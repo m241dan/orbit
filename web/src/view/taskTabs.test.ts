@@ -16,7 +16,7 @@ import {
   type TaskTab,
 } from "./taskTabs";
 
-const CONTEXT = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [] };
+const CONTEXT = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [], tasks: [] };
 
 /** Task `id`, queued as `queued`, if said, fixing the task `fixes`, if any. */
 function task(id: string, queued?: "task" | "review", fixes?: string): TaskState {

@@ -6,6 +6,13 @@
 
 import type { Activity, AgentEntry, MergeHold, Settings, TaskState, Usage } from "../protocol";
 import { hasFinding } from "./confirm";
+import {
+  buildLensStrip,
+  type FiledFrom,
+  findFiledFrom,
+  type LensStrip,
+  wordReviewedFrom,
+} from "./lensStrip";
 import { describeWait } from "./sessions";
 import { isSpent, usageLabel } from "./usage";
 import { countNoun } from "./workspaces";
@@ -56,8 +63,10 @@ export interface TaskWait {
  * What a task's row says that its task doesn't: that it's `waiting`, as this note says, while it
  * stands at one of `waitsWhile`, the `lane` its role runs in, if known, whether what its role's
  * agents spend is unknown (`usageUnknown`), that its work waits for the holds on merges to lift
- * (`merging`), as this note says, the skills its role gives its agents (`roleSkills`), and those
- * the project's `[[skills]]` entries map (`mappedSkills`).
+ * (`merging`), as this note says, the skills its role gives its agents (`roleSkills`), those
+ * the project's `[[skills]]` entries map (`mappedSkills`), the lens strip of its review, if it was
+ * reviewed (`strip`), and the review it was filed from, if it's a fix filed for findings
+ * (`filedFrom`).
  */
 export interface RowNotes {
   readonly waiting: string | null;
@@ -67,6 +76,8 @@ export interface RowNotes {
   readonly merging: string | null;
   readonly roleSkills: readonly string[];
   readonly mappedSkills: readonly string[];
+  readonly strip: LensStrip | null;
+  readonly filedFrom: FiledFrom | null;
 }
 
 export const NO_NOTES: RowNotes = {
@@ -77,13 +88,16 @@ export const NO_NOTES: RowNotes = {
   merging: null,
   roleSkills: [],
   mappedSkills: [],
+  strip: null,
+  filedFrom: null,
 };
 
 /**
  * A task's row: its `id`, whether it's a `fix` task, indented under the task it fixes, whether it's a draft that can be accepted
  * (`acceptable`), the `status` its icon shows, its `title`, the `tag` naming its role and lane,
- * the `details` line under it, and the `reason` line under that (`↳ Unit tests failed`), if it
- * has a reason.
+ * the `details` line under it, whether that line ends `blocking`, in red, as a fix filed for a
+ * blocking finding's does until it lands (`blocking`), the lens `strip` under it, if its task was
+ * reviewed, and the `reason` line under that (`↳ Unit tests failed`), if it has a reason.
  */
 export interface TaskRow {
   readonly id: string;
@@ -93,15 +107,21 @@ export interface TaskRow {
   readonly title: string;
   readonly tag: string;
   readonly details: string;
+  readonly blocking: boolean;
+  readonly strip: LensStrip | null;
   readonly reason: string | null;
 }
 
-/** What the rows read beyond their tasks: the catalog's roles, the waits, the merges, the skills. */
+/**
+ * What the rows read beyond their tasks: the catalog's roles, the waits, the merges, the skills,
+ * and every task of the session, `tasks`, whose review tasks the strips and fixes' origins read.
+ */
 export interface RowContext {
   readonly agents: readonly AgentEntry[];
   readonly waits: readonly TaskWait[];
   readonly waitingToMerge: readonly string[];
   readonly mappedSkills: readonly string[];
+  readonly tasks: readonly TaskState[];
 }
 
 /** Where `state` stands: pending when it says nothing. */
@@ -150,18 +170,25 @@ export function buildTaskRow(state: TaskState, notes: RowNotes = NO_NOTES): Task
     title: extractTitle(state.task.prompt),
     tag: tagRole(findRole(state), notes.lane),
     details: describeDetails(state, notes),
+    blocking: !state.commit && notes.filedFrom?.blocking === true,
+    strip: notes.strip,
     reason: state.reason ? `↳ ${state.reason}` : null,
   };
 }
 
 /**
- * What a row says under its title: the settings, the fix it's on, what it spent, or that that's
- * unknown, that it waits, that a role edited it, the skills its agent gets, and that its work
- * waits to merge, each as `notes` say and only where it applies.
+ * What a row says under its title: once it landed, its short commit and what it spent
+ * (`landed 8e41c2a · $0.22`); else the review it was filed from (`from review of #7`), or its
+ * settings, then the fix it's on, what it spent, or that that's unknown, that it waits, that a role
+ * edited it, the skills its agent gets, and that its work waits to merge, each as `notes` say and
+ * only where it applies.
  */
 export function describeDetails(state: TaskState, notes: RowNotes = NO_NOTES): string {
+  if (state.commit) {
+    return `landed ${state.commit.slice(0, 7)}${describeSpent(state, notes.usageUnknown)}`;
+  }
   return [
-    settingsFields(state.task.settings).join(" · "),
+    describeLead(state, notes.filedFrom),
     describeFix(state),
     describeSpent(state, notes.usageUnknown),
     describeWaiting(state, notes),
@@ -169,6 +196,13 @@ export function describeDetails(state: TaskState, notes: RowNotes = NO_NOTES): s
     describeSkills(notes.roleSkills, state.task.skills ?? [], notes.mappedSkills),
     notes.merging === null ? "" : ` · ${notes.merging}`,
   ].join("");
+}
+
+/** What the details open with: the review `filedFrom` says, if any, else `state`'s settings. */
+function describeLead(state: TaskState, filedFrom: FiledFrom | null): string {
+  return filedFrom === null
+    ? settingsFields(state.task.settings).join(" · ")
+    : wordReviewedFrom(filedFrom.reviewed);
 }
 
 /** What the details say of the fix `state` is on: ` · fix 1/3`; nothing before its first. */
@@ -274,6 +308,8 @@ export function findRowNotes(state: TaskState, context: RowContext): RowNotes {
     ...(agent === undefined ? {} : findRoleNotes(agent)),
     merging: context.waitingToMerge.includes(state.id) ? WAITING_TO_MERGE : null,
     mappedSkills: context.mappedSkills,
+    strip: buildLensStrip(state.id, context.tasks),
+    filedFrom: findFiledFrom(state.id, context.tasks),
   };
 }
 

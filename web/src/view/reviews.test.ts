@@ -11,7 +11,7 @@ import {
 import type { ListedRow, TaskStatus } from "./tasks";
 import { listRows } from "./taskTabs";
 
-const CONTEXT = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [] };
+const CONTEXT = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [], tasks: [] };
 
 /** Review task `id` of `origin`, if said, at `status`, fixing the task `fixes`, if any. */
 function review(

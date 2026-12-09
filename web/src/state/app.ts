@@ -2487,7 +2487,8 @@ function findFollowed(following: Following, shown: readonly TaskState[]): string
 
 /**
  * What the task list's rows read in `state` beyond their tasks: the workspace's roles and mapped
- * skills, the waits of the session viewed, and the tasks waiting to merge.
+ * skills, the waits of the session viewed, the tasks waiting to merge, and every task of the
+ * session, whose review tasks the strips read.
  */
 export function findRowContext(state: TaskRowsState): RowContext {
   const { workspace, session } = state.place;
@@ -2498,6 +2499,7 @@ export function findRowContext(state: TaskRowsState): RowContext {
     waits: findWaitRows(summary?.activity ?? []),
     waitingToMerge: state.waitingToMerge,
     mappedSkills: entry.mappedSkills,
+    tasks: state.conversation.tasks,
   };
 }
 

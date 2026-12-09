@@ -39,6 +39,7 @@ export type {
   EditTask,
   ErrorOccurred,
   EventEnvelope,
+  FindingState,
   Hello,
   History,
   HistoryPage,

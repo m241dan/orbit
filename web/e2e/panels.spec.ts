@@ -1,6 +1,7 @@
 /**
  * The sidebar following a task's verification, a set's failed run, a merge hold in the task
- * list's title, the review line under the agents, and the Work, Reviews and Checks tabs.
+ * list's title, the review line under the agents, the Work, Reviews and Checks tabs, and a
+ * reviewed task's lens strip on Work.
  */
 
 import { expect, type Page, test } from "@playwright/test";
@@ -140,6 +141,56 @@ test("the Reviews tab, picked by click, draws its tasks in a card per origin, ne
   await groups.nth(0).getByRole("listitem").last().click();
   await page.keyboard.press("j");
   await expect(groups.nth(1).getByRole("listitem")).toHaveAttribute("aria-current", "true");
+});
+
+test("a reviewed task's Work row carries its lens strip, and the fix filed from it its origin", async ({
+  page,
+}) => {
+  const plane = await viewSession(page);
+  const lens = (id: string, role: string, status: "running" | "completed"): TaskState => ({
+    id,
+    status,
+    queued_as: "review",
+    reviewed: ["7"],
+    task: { prompt: `Review 7 as ${role}`, role },
+  });
+  plane.push({
+    type: "tasks_changed",
+    tasks: [
+      { id: "7", status: "completed", commit: "8e41c2a9d0", task: { prompt: "Add a bucket" } },
+      { id: "14", status: "pending", fixes: "7", task: { prompt: "Guard the bucket" } },
+      lens("r1", "fit-reviewer", "completed"),
+      lens("r2", "bugs-reviewer", "running"),
+      {
+        ...lens("r3", "security-reviewer", "completed"),
+        findings: [
+          {
+            id: "F1",
+            title: "Skew",
+            lens: "security-reviewer",
+            blocking: true,
+            outcome: "filed",
+            task: "14",
+          },
+        ],
+      },
+    ],
+  });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  const reviewed = list.getByRole("listitem").filter({ hasText: "Add a bucket" });
+
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(reviewed).toContainText("landed 8e41c2a");
+  const squares = reviewed.locator(".review-strip").getByRole("img");
+  await expect(squares).toHaveCount(3);
+  for (const [index, name] of ["Fit: clean", "Bugs: running", "Security: blocking"].entries()) {
+    await expect(squares.nth(index)).toHaveAccessibleName(name);
+  }
+  await expect(reviewed.locator(".review-strip")).toContainText("1 finding");
+  await expect(reviewed.locator(".review-strip")).toContainText("→ fixes #14");
+  await expect(list.getByRole("listitem").filter({ hasText: "Guard the bucket" })).toContainText(
+    "from review of #7 · blocking",
+  );
 });
 
 test("whether review is paused shows under the agents pane, as the TUI's subtitle", {

@@ -742,3 +742,112 @@ test("the arrow keys move along the panel head's tabs, and the page's keys don't
   fireEvent.keyDown(findPanelTab("Checks"), { key: "j" });
   expect(findPanelTab("Checks").getAttribute("aria-selected")).toBe("true");
 });
+
+/** The review task `id` of `role` over task 7, at `status`, having reported `findings`. */
+function makeLensOf7(
+  id: string,
+  role: string,
+  status: TaskStatus,
+  findings: NonNullable<TaskState["findings"]> = [],
+): TaskState {
+  return task(id, `Review 7 as ${role}`, status, {
+    queued_as: "review",
+    reviewed: ["7"],
+    findings,
+    task: { prompt: `Review 7 as ${role}`, role },
+  });
+}
+
+const REVIEWED = [
+  task("7", "Add a token bucket", "completed", {
+    commit: "8e41c2a9d0",
+    usage: { input_tokens: 1000, cost_usd: 0.22 },
+  }),
+  task("14", "Guard the bucket against clock skew", "running", { fixes: "7" }),
+  task("15", "Test refill at the boundary", "pending", { fixes: "7" }),
+  makeLensOf7("r1", "fit-reviewer", "completed"),
+  makeLensOf7("r2", "security-reviewer", "completed", [
+    {
+      id: "F1",
+      title: "Clock skew",
+      lens: "security-reviewer",
+      blocking: true,
+      outcome: "filed",
+      task: "14",
+    },
+    { id: "F3", title: "Naming", lens: "security-reviewer", outcome: "dismissed", reason: "style" },
+  ]),
+  makeLensOf7("r3", "bugs-reviewer", "completed", [
+    { id: "F2", title: "Refill edge", lens: "bugs-reviewer", outcome: "merged", task: "15" },
+  ]),
+  task("m1", "Merge the findings", "completed", {
+    origin: "merge-pass",
+    queued_as: "review",
+    reviewed: ["7"],
+  }),
+];
+
+/** The names of the lens squares under the row of the task `id`. */
+function listSquares(id: string): (string | null)[] {
+  return [...row(id).querySelectorAll(".review-strip .lens")].map((square) =>
+    square.getAttribute("aria-label"),
+  );
+}
+
+test("a reviewed task's Work row shows where it landed, its lens strip, findings and fixes", () => {
+  viewing(REVIEWED);
+
+  expect(rows().map((each) => each.dataset.task)).toEqual(["7", "14", "15"]);
+  expect(findDetails("7")).toBe("landed 8e41c2a · 1k tok · $0.22");
+  expect(listSquares("7")).toEqual([
+    "Fit: clean",
+    "Bugs: findings",
+    "Security: blocking",
+    "Merge pass: done",
+  ]);
+  const strip = row("7").querySelector(".review-strip") as HTMLElement;
+  expect(within(strip).getByRole("img", { name: "Security: blocking" }).title).toBe(
+    "Security: blocking",
+  );
+  expect(strip.querySelector(".lens.block")?.textContent).toBe("S");
+  expect(strip.querySelector(".lens-arrow")?.textContent).toBe("→");
+  expect(strip.querySelector(".find-count")?.textContent).toBe("3 findings");
+  expect(strip.textContent).toContain("→ fixes #14, #15");
+});
+
+test("a fix filed for a finding says which review it came from, blocking in red if it blocks", () => {
+  viewing(REVIEWED);
+
+  expect(findDetails("14")).toBe("from review of #7 · blocking");
+  expect(row("14").querySelector(".sev-block")?.textContent).toBe("blocking");
+  expect(findDetails("15")).toBe("from review of #7");
+  expect(row("15").querySelector(".sev-block")).toBeNull();
+  expect(row("14").querySelector(".review-strip")).toBeNull();
+});
+
+test("a review with no findings and no merge pass shows no count, no fixes and no arrow", () => {
+  viewing([REVIEWED[0] as TaskState, makeLensOf7("r1", "fit-reviewer", "running")]);
+
+  const strip = row("7").querySelector(".review-strip") as HTMLElement;
+  expect(listSquares("7")).toEqual(["Fit: running"]);
+  expect(strip.querySelector(".lens-arrow")).toBeNull();
+  expect(strip.querySelector(".find-count")).toBeNull();
+  expect(strip.textContent).toBe("F");
+});
+
+test("a reviewed row is drawn again when its strip changes, and not when another task does", () => {
+  const socket = viewing(REVIEWED);
+  const completedIcons = () =>
+    vi.mocked(StatusIcon).mock.calls.filter(([props]) => props.status === "completed").length;
+  const drawn = completedIcons();
+
+  receive(socket, {
+    type: "task_changed",
+    task: task("15", "Test refill at the boundary", "running", { fixes: "7" }),
+  });
+  expect(completedIcons()).toBe(drawn);
+
+  receive(socket, { type: "task_changed", task: makeLensOf7("r1", "fit-reviewer", "error") });
+  expect(completedIcons()).toBe(drawn + 1);
+  expect(listSquares("7")[0]).toBe("Fit: failed");
+});
