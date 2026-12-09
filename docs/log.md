@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Trace axis keeps a day tick on the day's first instant where a change of clocks skips its midnight: `findUtc` in `web/src/view/flow/trace.ts` resolves a skipped wall time to the time it reads once the clock has jumped, so in Santiago Sep 6 ticks at `Sep 6 01:00`, not `Sep 5 23:00`, and an hour step in the gap never lands before it ([Flow](web/flow.md#trace)).
+
 - The web Flow view's Metro keeps rows far enough apart for a lower-tier reason: `MetroDrawing`'s least row gap (`MIN_ROW_GAP` in `web/src/ui/flow/MetroDrawing.tsx`) now covers the notes' drop, the tier gap, the glyphs' descent and the `here` ring, so on a packed map a reason dropped below the lens letters no longer runs across the next line ([Flow](web/flow.md#metro)).
 
 - The web Flow view's Trace axis puts its ticks on the clock of the time zone they're worded in: `listTicks` and `buildAxis` in `web/src/view/flow/trace.ts` count steps from that zone's wall time, so day ticks read `Dec 10 00:00` and hour ticks fall on round hours in New York or Kolkata too, not at UTC midnight ([Flow](web/flow.md#trace)).

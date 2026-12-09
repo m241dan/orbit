@@ -540,6 +540,43 @@ test("ticks across a change of clocks stay on midnight", () => {
   expect(hours.every((hour) => hour.startsWith("00:00"))).toBe(true);
 });
 
+test("a day whose midnight is skipped ticks at its first instant", () => {
+  const start = Date.parse("2026-09-01T04:00:00Z");
+  const end = Date.parse("2026-09-11T03:00:00Z");
+  const ticks = listTicks(start, end, "America/Santiago");
+  const labels = ticks.map((tick) =>
+    new Date(tick).toLocaleString("en-US", {
+      timeZone: "America/Santiago",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }),
+  );
+  const days = labels.map((label) => Number(label.split(/[ ,]/)[1]));
+
+  expect(labels).toEqual([
+    "Sep 2, 00:00",
+    "Sep 4, 00:00",
+    "Sep 6, 01:00",
+    "Sep 8, 00:00",
+    "Sep 10, 00:00",
+  ]);
+  expect(ticks.every((tick, n) => n === 0 || tick > (ticks[n - 1] ?? tick))).toBe(true);
+  expect(days.every((day, n) => n === 0 || day - (days[n - 1] ?? day) === 2)).toBe(true);
+});
+
+test("an hour a change of clocks skips ticks once the clock has jumped, never before", () => {
+  const start = Date.parse("2026-03-08T05:30:00Z");
+  const ticks = listTicks(start, start + 270 * 60_000, "America/New_York");
+  const hours = ticks.map((tick) =>
+    new Date(tick).toLocaleTimeString("en-US", { timeZone: "America/New_York", hourCycle: "h23" }),
+  );
+
+  expect(hours).toEqual(["01:00:00", "03:00:00", "03:00:00", "04:00:00", "05:00:00", "06:00:00"]);
+});
+
 /** Whether the Trace of `tasks` under `filter` is open, nothing held. */
 function isOpen(tasks: readonly TaskState[], filter: FlowFilter = "all"): boolean {
   return isTraceOpen(tasks, filter, NOTHING_HELD);

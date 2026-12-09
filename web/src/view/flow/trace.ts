@@ -473,9 +473,18 @@ function findOffset(at: number, timeZone: string | undefined): number {
   return wall - (at - (((at % 1000) + 1000) % 1000));
 }
 
-/** The time `wall` reads on `timeZone`'s clock, as milliseconds since the epoch. */
+/**
+ * The time `wall` reads on `timeZone`'s clock, as milliseconds since the epoch; where a change of
+ * clocks skips `wall`, the time it reads once the clock has jumped past it.
+ */
 function findUtc(wall: number, timeZone: string | undefined): number {
-  return wall - findOffset(wall - findOffset(wall, timeZone), timeZone);
+  const guess = wall - findOffset(wall - findOffset(wall, timeZone), timeZone);
+  return guess + findOffset(guess, timeZone) === wall
+    ? guess
+    : Math.max(
+        wall - findOffset(wall - DAY_MS, timeZone),
+        wall - findOffset(wall + DAY_MS, timeZone),
+      );
 }
 
 /** How many multiples of `step` there are from `start` to `end`. */
