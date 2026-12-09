@@ -494,34 +494,51 @@ test("the title names the sets holding merges, and the waiting task says so, as 
   expect(title()).toBe("Task list");
 });
 
-test("scrolling the list with the wheel holds it", () => {
-  viewing();
-
-  fireEvent.wheel(within(taskList() as HTMLElement).getByRole("list"));
-
-  expect(title()).toBe("Task list · held");
-});
-
-test("the wheel on the panel body outside the list holds it, and the rows changing don't scroll", () => {
+test("the panel body scrolling by the user holds the list, and the rows changing don't scroll", () => {
   const socket = viewing(MANY);
   const body = laidOut();
-  const agents = screen.getByRole("region", { name: /^Agents/ });
 
-  fireEvent.wheel(agents);
-  body.scrollTop = 0;
+  body.scrollTop = 40;
+  fireEvent.scroll(body);
   runLast(socket);
 
   expect(title()).toBe("Task list · held");
-  expect(body.scrollTop).toBe(0);
+  expect(body.scrollTop).toBe(40);
 });
 
-test("a press on the panel body's scrollbar holds the list, and a press on a card doesn't", () => {
-  viewing();
-  const body = (taskList() as HTMLElement).closest(".panel-body") as HTMLElement;
+test("a follow the panel body can't scroll for leaves the user's next scroll holding the list", () => {
+  const socket = viewing(MANY);
+  const body = laidOut();
+  Object.defineProperty(body, "scrollTop", { configurable: true, get: () => 0, set: () => {} });
 
-  fireEvent.pointerDown(screen.getByRole("region", { name: /^Agents/ }));
+  runLast(socket);
   expect(title()).toBe("Task list");
-  fireEvent.pointerDown(body);
+  fireEvent.scroll(body);
 
+  expect(title()).toBe("Task list · held");
+});
+
+test("a card's own body scrolling inside the panel body doesn't hold the list", () => {
+  viewing();
+  const agents = screen.getByRole("region", { name: /^Agents/ });
+
+  fireEvent.scroll(agents.querySelector(".card-body") as HTMLElement);
+
+  expect(title()).toBe("Task list");
+});
+
+test("the scroll a following list makes to keep its task in view doesn't hold it", () => {
+  const socket = viewing(LAST_RUNS);
+  const body = laidOut();
+  body.scrollTop = 0;
+
+  const added = [...LAST_RUNS.slice(0, 4), task("45", "Between", "pending"), ...LAST_RUNS.slice(4)];
+  receive(socket, { type: "tasks_changed", tasks: added });
+  expect(body.scrollTop).toBe(240);
+  fireEvent.scroll(body);
+
+  expect(title()).toBe("Task list");
+  body.scrollTop = 40;
+  fireEvent.scroll(body);
   expect(title()).toBe("Task list · held");
 });

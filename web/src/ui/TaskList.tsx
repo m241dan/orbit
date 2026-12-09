@@ -23,8 +23,8 @@ export interface TaskListActions {
    */
   readonly onPick: (id: string) => void;
   /**
-   * The panel body the list is in scrolled by the user, by the wheel anywhere in it or by its
-   * scrollbar, which holds the list.
+   * The panel body the list is in scrolled by the user, by the wheel, its scrollbar or any other
+   * way, which holds the list; a card's own body scrolling inside it isn't the panel body scrolling.
    */
   readonly onHold: () => void;
   /** A row's menu's `Edit` picked, by its task's id. */
@@ -42,7 +42,7 @@ export interface TaskListActions {
  * `active`. The card grows with its rows, and the panel body it's in scrolls: it keeps in view the
  * highlighted row while it's active, as the highlight moves, else the row of the task it
  * `follows`, if any, as the rows change, scrolling the panel body as little as it takes; the user
- * scrolling the panel body holds it. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
+ * scrolling the panel body holds it, and scrolling a card's own body doesn't. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
  */
 export const TaskList = memo(function TaskList({
   title,
@@ -66,14 +66,16 @@ export const TaskList = memo(function TaskList({
   readonly actions: TaskListActions;
 }) {
   const list = useRef<HTMLOListElement>(null);
+  const followed = useRef<number | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const marked = active ? highlighted : null;
   useKeptInView(
     list,
+    followed,
     rows,
     active ? { target: highlighted, on: "target" } : { target: follows, on: "rows" },
   );
-  useHeldByScroll(list, actions.onHold);
+  useHeldByScroll(list, followed, actions.onHold);
   const clicked = (event: { readonly target: EventTarget }) => tellClick(event.target, actions);
   const outline = active ? " active" : selected ? " selected" : "";
   return (
@@ -156,10 +158,13 @@ interface KeptInView {
  * Keep the row of the task `kept.target` of `list` in view in the panel body it's in, as
  * `kept.on` says, with the row above it where there's room, scrolling the panel body only when
  * the row is out of its view; nothing for no target. The rows' tops are the list's, which the
- * panel body places, plus their own within it.
+ * panel body places, plus their own within it. Each scroll it makes leaves in `followed` the
+ * panel body's `scrollTop` it scrolled to, for the scroll event it fires, so that event holds
+ * nothing.
  */
 function useKeptInView(
   list: { readonly current: HTMLOListElement | null },
+  followed: { current: number | null },
   rows: readonly TaskRow[],
   kept: KeptInView,
 ): void {
@@ -183,34 +188,47 @@ function useKeptInView(
     );
     const top = followTop(lines, index, view.scrollTop, view.clientHeight);
     if (top !== null) {
-      view.scrollTop = top;
+      scrollFollowing(view, top, followed);
     }
-  }, [list, target, on, moved]);
+  }, [list, followed, target, on, moved]);
 }
 
 /**
- * Tell `onHold` of each scroll the user makes of the panel body `list` is in: a turn of the wheel
- * anywhere in it, or a press on its scrollbar, the panel body itself and none of its cards. The
- * scrolls the list makes to keep a row in view tell nothing.
+ * Scroll the panel body `view` to `top`, leaving in `followed` the `scrollTop` it lands on, for
+ * the scroll event that fires, unless it didn't move.
+ */
+function scrollFollowing(view: HTMLElement, top: number, followed: { current: number | null }) {
+  const before = view.scrollTop;
+  view.scrollTop = top;
+  // The panel body clamps what it's given, and fires no scroll event when that moves nothing.
+  followed.current = view.scrollTop === before ? followed.current : view.scrollTop;
+}
+
+/**
+ * Tell `onHold` of each scroll the user makes of the panel body `list` is in, by the wheel, its
+ * scrollbar or any other way: each scroll event of the panel body itself, which a card's own body
+ * scrolling doesn't fire, as scroll events don't bubble. A scroll event landing where the list's
+ * own scroll to keep a row in view left the panel body, as `followed` says, tells nothing.
  */
 function useHeldByScroll(
   list: { readonly current: HTMLOListElement | null },
+  followed: { current: number | null },
   onHold: () => void,
 ): void {
   useEffect(() => {
     const view = (list.current as HTMLOListElement).closest(".panel-body") as HTMLElement;
-    const pressed = (event: PointerEvent) => {
-      if (event.target === view) {
+    const scrolled = () => {
+      const own = followed.current === view.scrollTop;
+      followed.current = null;
+      if (!own) {
         onHold();
       }
     };
-    view.addEventListener("wheel", onHold, { passive: true });
-    view.addEventListener("pointerdown", pressed);
+    view.addEventListener("scroll", scrolled, { passive: true });
     return () => {
-      view.removeEventListener("wheel", onHold);
-      view.removeEventListener("pointerdown", pressed);
+      view.removeEventListener("scroll", scrolled);
     };
-  }, [list, onHold]);
+  }, [list, followed, onHold]);
 }
 
 /**
