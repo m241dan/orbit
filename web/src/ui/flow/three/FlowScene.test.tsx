@@ -1,10 +1,10 @@
 /** Flow's 3D host: loading Three.js once, drawing, moving, picking and freeing what it made. */
 
 import { act, render, screen } from "@testing-library/react";
-import { Mesh, Vector3 } from "three";
+import { type Camera, Mesh, type Scene, Vector3 } from "three";
 import type { TaskState } from "../../../protocol";
 import { FakeMedia } from "../../../testing/fakes";
-import { type FakeRenderer, listMeshColours, makeFakeThree } from "../../../testing/three";
+import { FakeRenderer, listMeshColours, makeFakeThree } from "../../../testing/three";
 import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
 import {
   type Bounds3,
@@ -55,6 +55,11 @@ function makeWiring(media = new FakeMedia(), readToken?: StageWiring["readToken"
   const wiring: SceneWiring = { ...fake.three, media };
   return { ...fake, wiring };
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 /** Settle `wiring`'s loading of Three.js and the stage opening. */
 async function settle(wiring: SceneWiring): Promise<void> {
@@ -241,6 +246,63 @@ test("building a scene fits the camera to its bounds from its tab's angle", asyn
   expect(findCamera(renderers[0]).distanceTo(fitAt("metro", SCENE.tunnel.bounds))).toBeLessThan(
     1e-6,
   );
+});
+
+/** A `ResizeObserver` that never reports a resize, so only the area's first measure sizes it. */
+class SilentResizeObserver {
+  observe(): void {}
+
+  disconnect(): void {}
+}
+
+/**
+ * A renderer keeping the size it had, and where the camera stood, as it first rendered the meshes
+ * of a scene.
+ */
+class FirstSceneRenderer extends FakeRenderer {
+  first: {
+    readonly size: FakeRenderer["sizes"][number] | undefined;
+    readonly position: Vector3;
+  } | null = null;
+
+  override render(scene: Scene, camera: Camera): void {
+    super.render(scene, camera);
+    if (this.first === null && listMeshScales(this).length > 0) {
+      this.first = { size: this.sizes.at(-1), position: camera.position.clone() };
+    }
+  }
+}
+
+test("the stage is sized to the area's first measure before the camera first fits", async () => {
+  vi.stubGlobal("ResizeObserver", SilentResizeObserver);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains("flow-scene")
+      ? new DOMRect(0, 0, 600, 800)
+      : new DOMRect(0, 0, 0, 0);
+  });
+  const { wiring } = makeWiring(new FakeMedia({ [REDUCED_MOTION_QUERY]: true }));
+  const renderer = new FirstSceneRenderer();
+  const sized: SceneWiring = {
+    ...wiring,
+    stage: { ...wiring.stage, makeRenderer: () => renderer },
+  };
+
+  draw(sized);
+  await settle(sized);
+
+  const fitted = fitScene(SCENE.tunnel.bounds, {
+    aspect: 600 / 800,
+    fov: 40,
+    angle: VIEW_ANGLES.metro,
+    margin: measureMargin("metro", 600, 800),
+    cards: [],
+  });
+  expect(renderer.first?.size).toEqual({ width: 600, height: 800 });
+  expect(
+    renderer.first?.position.distanceTo(new Vector3(...fitted.position)) ?? Number.NaN,
+  ).toBeLessThan(1e-6);
 });
 
 test("a layout much changed while the camera stays where fitted fits it again", async () => {
