@@ -135,6 +135,37 @@ test("the marked path runs across its spans' roofs in time order", () => {
   expect(scene.path[2]?.[2]).toBe(eight?.centre[2]);
 });
 
+/** The landed task `id` of `makeLanded`, verified from `start` to `end` minutes. */
+function makeVerified(id: string, start: number, end: number): TaskState {
+  return {
+    ...makeLanded(id, 0, 10, 100),
+    verify_started_at: writeTime(start),
+    verify_ended_at: writeTime(end),
+  };
+}
+
+test("the path runs over a marked group's head only, not its verify block under it", () => {
+  const waiting = { ...NOTHING_HELD, waitingToMerge: ["7"] };
+  const scene = layoutSkyline([makeVerified("7", 6, 9)], waiting);
+
+  const head = scene.blocks.find((block) => block.key === "task-7");
+  expect(scene.blocks.find((block) => block.key === "task-7-0")?.mark).toBe("path");
+  expect(scene.path).toHaveLength(2);
+  expect(scene.path.map((point) => point[2])).toEqual([head?.centre[2], head?.centre[2]]);
+});
+
+test("a verify block under its task is shallower than its task's head block", () => {
+  const scene = layoutSkyline([makeVerified("7", 6, 9)]);
+
+  expect(findSize(scene, "task-7-0")[2]).toBeLessThan(findSize(scene, "task-7")[2] as number);
+});
+
+test("a span of no time still shows, with some length", () => {
+  const scene = layoutSkyline([makeLanded("7", 5, 5, 100), makeLanded("8", 0, 20, 100)]);
+
+  expect(findSize(scene, "task-7")[0]).toBeGreaterThan(0);
+});
+
 test.each<[string, TaskState[], readonly string[]]>([
   [
     "600k code and 400k review tokens read code 60% and lens reviews 40%",

@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Trace 3D tests pin that the path's wire runs only over a marked group's head, not its verify block under it, that a verify block is shallower than its task's head, and that a span of no time still draws with some length ([Flow](web/flow.md#trace-in-3d)).
+
 - The [web app's](web/index.md) and [development](development/index.md) area indexes now mention Flow's `2D · 3D` switch, `v`, Metro's time tunnel and Trace's skyline in 3D, and the web app's lazily loaded Three.js and how 3D is tested, as their concepts do.
 
 - The web Flow view's Metro 3D shares one material per token among its tubes, one among its markers and one glow per token, and one geometry per marker kind, in place of one per object; the stage makes the glow's texture once and frees it as it goes, and frees each shared resource of a replaced scene once ([Flow](web/flow.md#metro-in-3d), [The web app's code](development/web-frontend.md#testing-3d)).
