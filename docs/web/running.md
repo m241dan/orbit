@@ -65,11 +65,12 @@ holds back the run actions, the triggers and the reports alike.
 ## The running pill
 
 While the session viewed runs, the top bar shows a running pill (see
-[The web app's shell](shell.md#the-top-bar-and-the-panel-header)) reading `Run in progress · 2
-agents`, or `· 1 agent`, counting the agents its agents pane lists, and `Run in progress` alone
-while none runs (`wordRunPill` in `web/src/view/sessions.ts`, from `findViewedRunning` in
-`web/src/state/app.ts`; decision 51). The Triggers button shows a bolt before its label and a
-chevron after it.
+[The web app's shell](shell.md#the-top-bar-and-the-panel-header)) reading `2 agents`, or
+`1 agent`, counting the agents its agents pane lists, its title and accessible name `Run in
+progress · 2 agents`, and `Run in progress` alone while none runs (`wordRunPill` in
+`web/src/view/sessions.ts`, from `findViewedRunning` in `web/src/state/app.ts`; decisions 51 and
+80). The Triggers button shows a bolt and a chevron alone, its accessible name and title
+`Triggers`, so the session's name shows whole beside both pills.
 
 ## The confirms
 

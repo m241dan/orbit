@@ -218,7 +218,9 @@ test("the top bar shows the session's name, its run and its agents, and why merg
   const top = screen.getByRole("banner");
 
   expect(within(top).getByRole("heading", { level: 1 }).textContent).toBe("today");
-  expect(top.querySelector(".pill.running")?.textContent).toBe("Run in progress · 2 agents");
+  const pill = within(top).getByRole("status", { name: "Run in progress · 2 agents" });
+  expect(pill.textContent).toBe("2 agents");
+  expect(pill.title).toBe("Run in progress · 2 agents");
   expect(top.querySelector(".pill.warn")?.textContent).toBe("Merges held: stress failed");
   expect(listMoreItems()).toEqual(["Stop turn", "Reset", "Release hold"]);
 });
@@ -226,8 +228,10 @@ test("the top bar shows the session's name, its run and its agents, and why merg
 test("the running pill counts one agent in the singular", () => {
   viewing({ agents: [makeCoder("agent-3", "t8")] }, { state: "running", activity: [] });
 
-  const pill = screen.getByRole("banner").querySelector(".pill.running");
-  expect(pill?.textContent).toBe("Run in progress · 1 agent");
+  const pill = within(screen.getByRole("banner")).getByRole("status", {
+    name: "Run in progress · 1 agent",
+  });
+  expect(pill.textContent).toBe("1 agent");
 });
 
 test("without a hold the top bar shows no amber pill, and the ⋯ menu no Release hold", () => {

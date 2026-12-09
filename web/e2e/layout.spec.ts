@@ -324,11 +324,33 @@ test("at 1440×900 the session name shows whole beside the running and merge-hol
   const bar = page.locator("header.topbar");
   const heading = bar.locator("h1");
 
-  await expect(bar.locator(".pill.running")).toHaveText(/2 agents/);
+  await expect(bar.getByRole("status", { name: "Run in progress · 2 agents" })).toHaveText(
+    "2 agents",
+  );
   await expect(bar.getByRole("button", { name: /^Triggers/ })).toBeVisible();
   await expect(bar.locator(".pill.warn")).toHaveText("Merges held: stress failed");
+  await expectWholeBar(bar);
+  await expect(bar.getByRole("button", { name: /^Stop run/ }).locator("kbd")).toHaveCount(0);
+  await bar.getByRole("button", { name: "Flow" }).click();
+  await expect(page.getByRole("region", { name: "Flow" })).toBeVisible();
+  await expectWholeBar(bar);
+  await expect(heading).toHaveText("auth rework");
+});
+
+/**
+ * Checks the top `bar` shows the view switch's labels and the session's name whole, its toolbar
+ * ending within it.
+ */
+async function expectWholeBar(bar: Locator): Promise<void> {
+  const heading = bar.locator("h1");
+  await expect(bar.getByRole("group", { name: "View" }).getByRole("button")).toHaveText([
+    "Conversation",
+    "Flow",
+  ]);
   await expect(heading).toHaveText("auth rework");
   const widths = await heading.evaluate((element) => [element.scrollWidth, element.clientWidth]);
   expect(widths[0]).toBe(widths[1]);
-  await expect(bar.getByRole("button", { name: /^Stop run/ }).locator("kbd")).toHaveCount(0);
-});
+  const barBox = await boxOf(bar);
+  const toolbar = await boxOf(bar.getByRole("toolbar", { name: "Actions" }));
+  expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(barBox.x + barBox.width);
+}

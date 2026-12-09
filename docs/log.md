@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web top bar fits its labelled view switch: `Conversation` and `Flow` show beside their icons, Triggers is an icon button (a bolt and a chevron, named and titled `Triggers`), the running pill reads `2 agents` (`1 agent`), titled and named `Run in progress · 2 agents`, and the bar's padding and gaps tighten, so `auth rework` shows whole at 1440px beside both pills, in Conversation and in Flow. Metro draws a draft's Draft node hollow in its line's colour (`drafted`, from `buildMetro`). The [web redesign](plans/00064-feature-web-redesign.md)'s record restates decisions 73–79 and adds 80 and 81, and splits phase 5 into its steps ([Shell](web/shell.md#the-top-bar-and-the-panel-header), [Running](web/running.md#the-running-pill), [Flow](web/flow.md#metro)).
+
 - The web drops its leftover copies beside their shared owners: `WAITS_FOR_CHECKS` in `web/src/view/tasks.ts` derives from `RUNNING_STATUSES`; `sessions.ts` no longer re-exports `clockTime`, `localTime` and `keptHighlight`; the per-call `findRowNotes` and `findFiledFrom` are gone, their tests run through `buildTaskRows` and `findIndexedFiledFrom`; and `useTicking` is private to `Panels.tsx`. Every note, origin and label reads as before ([The web app's code](development/web-frontend.md)).
 
 - The web Flow view's cached build has tests pinning that Needs attention rebuilds when only a held call, the holds on merges or the work waiting to merge changes, the session's tasks unchanged, in `web/src/state/flow-view.test.ts` ([Flow](web/flow.md)).

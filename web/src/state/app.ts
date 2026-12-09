@@ -99,6 +99,7 @@ import {
   type PickerRow,
   pausedWords,
   pickerRows,
+  type RunPill,
   runningWords,
   type Viewing,
   viewingMark,
@@ -1412,10 +1413,10 @@ export function findViewingMark(state: AppState): string | null {
 }
 
 /**
- * What the top bar's pill says while the session viewed in `state` runs, counting the agents its
- * pane lists, `Run in progress · 2 agents`; none while it's idle or isn't the active session.
+ * The top bar's running pill while the session viewed in `state` runs, counting the agents its
+ * pane lists, `2 agents`; none while it's idle or isn't the active session.
  */
-export function findViewedRunning(state: AppState): string | null {
+export function findViewedRunning(state: AppState): RunPill | null {
   const viewed = listPlaceSessions(state).filter((each) => each.id === state.place.session);
   return runningWords(viewed) === null ? null : wordRunPill(state.agentsPane.rows.length);
 }

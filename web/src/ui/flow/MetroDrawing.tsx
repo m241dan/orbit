@@ -240,7 +240,10 @@ function Nodes({
   );
 }
 
-/** The node `line` reached, at `x`, `y`: done, here now, failed with `!`, or held. */
+/**
+ * The node `line` reached, at `x`, `y`: done, here now, failed with `!`, held, or a draft's,
+ * hollow in its `colour`.
+ */
 function Reached({
   line,
   x,
@@ -279,6 +282,10 @@ function Reached({
     case "held":
       return (
         <circle className="metro-reached held" cx={x} cy={y} r={9} style={{ stroke: colour }} />
+      );
+    case "drafted":
+      return (
+        <circle className="metro-reached drafted" cx={x} cy={y} r={8} style={{ stroke: colour }} />
       );
   }
 }

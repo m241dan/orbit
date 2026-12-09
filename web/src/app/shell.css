@@ -301,10 +301,11 @@ h2.nav-section {
 }
 
 /* The top bar's parts sit closer than the mockup's, its actions pushed right by their margin
-   rather than a spacer and its gaps, so the session's name shows whole beside both pills at
-   1440px (decision 63). */
+   rather than a spacer and its gaps, so the session's name shows whole beside the labelled view
+   switch and both pills at 1440px (decisions 63 and 80). */
 .topbar {
-  gap: var(--space-2);
+  gap: 6px;
+  padding: 0 var(--space-4);
 }
 
 /* The top bar's actions, and the menus its Triggers and ⋯ buttons open under them. */
@@ -312,8 +313,14 @@ h2.nav-section {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin-left: auto;
+}
+
+/* The Triggers button: its bolt and chevron alone, close together (decision 80). */
+.btn-trigger {
+  gap: 2px;
+  padding: 0 6px;
 }
 
 /* The top bar's pills never shrink: on a narrow centre the session's name gives way first. */

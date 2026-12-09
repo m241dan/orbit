@@ -131,7 +131,10 @@ test("the viewed session's running pill shows while it runs, and not another's",
     ]),
   );
 
-  expect(findViewedRunning(running)).toBe("Run in progress");
+  expect(findViewedRunning(running)).toEqual({
+    words: "Run in progress",
+    title: "Run in progress",
+  });
   expect(findViewedRunning(other)).toBeNull();
   expect(findViewedRunning(viewing())).toBeNull();
 });

@@ -128,6 +128,13 @@ test("with knowledge-review left out of the Catalog, ctrl+d does nothing and not
   ]);
 });
 
+test("the Triggers button shows its icons alone, its name and title Triggers", () => {
+  viewing();
+
+  expect(triggersButton().textContent).toBe("");
+  expect(triggersButton().title).toBe("Triggers");
+});
+
 test("a menu item shows its trigger's key as a badge, a project's trigger none", () => {
   viewing([...SHIPPED_TRIGGERS, BROWSER_TESTS]);
   fireEvent.click(triggersButton());

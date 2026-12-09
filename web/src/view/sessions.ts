@@ -655,12 +655,24 @@ export function runningWords(sessions: readonly SessionSummary[]): string | null
 }
 
 /**
- * What the top bar's running pill says while the session viewed runs with `agents` agents:
- * `Run in progress · 2 agents`, `· 1 agent`, or `Run in progress` alone while none runs.
+ * What the top bar's running pill shows, its `words`, and its `title`, also its accessible name.
  */
-export function wordRunPill(agents: number): string {
+export interface RunPill {
+  readonly words: string;
+  readonly title: string;
+}
+
+/**
+ * The top bar's running pill while the session viewed runs with `agents` agents: `2 agents`, or
+ * `1 agent`, titled `Run in progress · 2 agents`; `Run in progress` alone while none runs.
+ */
+export function wordRunPill(agents: number): RunPill {
   const run = "Run in progress";
-  return agents === 0 ? run : `${run} · ${countNoun(agents, "agent")}`;
+  if (agents === 0) {
+    return { words: run, title: run };
+  }
+  const counted = countNoun(agents, "agent");
+  return { words: counted, title: `${run} · ${counted}` };
 }
 
 /**

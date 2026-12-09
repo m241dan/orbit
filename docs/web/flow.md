@@ -37,10 +37,10 @@ conversation (see [the web redesign](../plans/00064-feature-web-redesign.md), de
 ## The switch
 
 The top bar's segmented switch, `Conversation · Flow` (`fieldset.views`, labelled `View`, in
-`web/src/ui/TopBar.tsx`), shows the view the centre shows pressed, each button an icon, its label
-read by assistive technology and said in its tooltip with `alt+v`, `Flow (alt+v)`, so the
-session's name still shows whole at 1440px beside the pills (decision 73, over the mockups' visible
-labels). A click shows its view; `alt+v` switches between them, anywhere no modal
+`web/src/ui/TopBar.tsx`), shows the view the centre shows pressed, each button its icon and label,
+as the mockups draw them, its tooltip saying it with `alt+v`, `Flow (alt+v)`; the session's name
+still shows whole at 1440px beside the pills (decisions 73 and 80, see
+[the shell](shell.md#the-top-bar-and-the-panel-header)). A click shows its view; `alt+v` switches between them, anywhere no modal
 or picker is open, viewing a session, but not while typing, so `alt+v` in the prompt switches
 nothing. In Flow, the centre shows Flow's tool row and drawing in place of the conversation's tab
 strip, timeline, working row and composer.
@@ -270,7 +270,8 @@ reads that map's `items` for `j`/`k`.
 
   | Task | Stands |
   |---|---|
-  | a draft, or queued | at Draft, here now |
+  | a draft, waiting to be accepted | at Draft, drafted: a hollow node in its line's colour |
+  | queued | at Draft, here now |
   | running | at Code, here now |
   | verifying | at Checks, here now |
   | failed, gave up, unverified or cancelled | failed, a red `!` at Code if it ended before `verify_started_at`, else at Checks, its `reason` under it |

@@ -139,6 +139,7 @@ test("the top bar's switch names alt+v and shows each view on a click", () => {
   const flow = screen.getByRole("button", { name: "Flow" });
 
   expect(flow.title).toBe("Flow (alt+v)");
+  expect(flow.textContent).toBe("Flow");
   fireEvent.click(flow);
   expect(findFlow()).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Conversation" }));

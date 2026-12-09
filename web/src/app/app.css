@@ -709,9 +709,9 @@ aside.panel > .panel-body > .card {
 }
 
 /* The top bar's switch between the conversation and Flow: a fieldset, so no legend or margins,
-   that never shrinks. Its buttons, and Stop run, show their icons alone, as the mockups draw Stop
-   run, so the session's name still shows whole beside both pills at 1440px (decision 73); their
-   labels are read by assistive technology and said in their tooltips. */
+   that never shrinks. Its buttons show their icons and labels, as the mockups draw them
+   (decision 73); Stop run shows its icon alone, its label read by assistive technology and said
+   in its tooltip. */
 fieldset.views {
   flex: none;
   margin: 0;
@@ -719,7 +719,7 @@ fieldset.views {
 }
 
 fieldset.views button {
-  padding: 4px;
+  padding: 4px 8px;
 }
 
 .unseen-label {
@@ -910,6 +910,11 @@ fieldset.views button {
 .metro-reached.held {
   fill: var(--bg-surface);
   stroke-width: 3;
+}
+
+.metro-reached.drafted {
+  fill: var(--bg-surface);
+  stroke-width: 2.5;
 }
 
 .metro-branch {

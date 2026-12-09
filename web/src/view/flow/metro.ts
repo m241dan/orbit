@@ -36,13 +36,15 @@ export const METRO_STATIONS: readonly { readonly station: MetroStation; readonly
   ];
 
 /**
- * How a line reached its station: `passed` it, done; stands there `here` now; `failed` there; or
- * `held` there, waiting to merge.
+ * How a line reached its station: `passed` it, done; stands there `here` now; `failed` there;
+ * `held` there, waiting to merge; or, a draft waiting on the user to accept it, `drafted` at Draft.
  */
-export type MetroReach = FlowReach;
+export type MetroReach = FlowReach | "drafted";
 
 /** Where a line stands: its `station`, and how it reached it. */
-export type MetroPlace = FlowPlace;
+export interface MetroPlace extends Omit<FlowPlace, "reach"> {
+  readonly reach: MetroReach;
+}
 
 /**
  * Where a fix line branches from: the line of the task `from`, at `row`, at the station `column`,
@@ -235,6 +237,11 @@ function placeReason(
   return { text: findReason(task, place, index), column, tier: shared ? "below" : "beside" };
 }
 
+/** Where `task`'s line stands, its stage `place`: a draft `drafted`, others as `place` has it. */
+function placeLine(task: TaskState, place: FlowPlace): MetroPlace {
+  return findStatus(task) === "draft" ? { ...place, reach: "drafted" } : place;
+}
+
 /** The line of `task` at `row`, as the session's review `index` and the work `waiting` have it. */
 function buildLine(
   task: TaskState,
@@ -244,7 +251,7 @@ function buildLine(
   rows: ReadonlyMap<string, number>,
 ): MetroLine {
   const strip = buildIndexedStrip(task.id, index);
-  const place = placeTask(task, strip, waiting);
+  const place = placeLine(task, placeTask(task, strip, waiting));
   const lenses = wordLenses(strip);
   const mergeNote = wordMergeNote(strip);
   return {

@@ -545,12 +545,12 @@ test("a locked session's row can't be opened, renamed or deleted", () => {
   expect(listed.changes).toEqual({ renamable: false, deletable: false });
 });
 
-test.each<[number, string]>([
-  [0, "Run in progress"],
-  [1, "Run in progress · 1 agent"],
-  [2, "Run in progress · 2 agents"],
-])("the running pill with %i agents reads %s", (agents, words) => {
-  expect(wordRunPill(agents)).toBe(words);
+test.each<[number, string, string]>([
+  [0, "Run in progress", "Run in progress"],
+  [1, "1 agent", "Run in progress · 1 agent"],
+  [2, "2 agents", "Run in progress · 2 agents"],
+])("the running pill with %i agents reads %s, titled %s", (agents, words, title) => {
+  expect(wordRunPill(agents)).toEqual({ words, title });
 });
 
 /** Noon UTC on December 9th, 2026, as `Date.now()` gives it. */

@@ -80,10 +80,10 @@ function findPlace(tasks: readonly TaskState[], id: string, context = NOTHING_HE
 
 test.each<[string, TaskState[], FlowContext, object]>([
   [
-    "a draft task sits at Draft, its line solid there and dotted beyond",
+    "a draft task sits drafted at Draft, its line solid there and dotted beyond",
     [task("1", "draft")],
     NOTHING_HELD,
-    { station: "draft", reach: "here", reason: null, column: 0 },
+    { station: "draft", reach: "drafted", reason: null, column: 0 },
   ],
   [
     "a queued task waits at Draft",

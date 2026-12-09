@@ -6,6 +6,7 @@ import type { CentreView } from "../state/flow";
 import type { MoreActions, RunAction } from "../state/running";
 import { CENTRE_VIEWS, VIEWS_LABEL } from "../view/flow/words";
 import { wordKeyedTitle } from "../view/keys";
+import type { RunPill } from "../view/sessions";
 import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_SIDEBAR_LABEL } from "../view/topBar";
 import { Dropdown, type DropdownItem } from "./Dropdown";
 import { Icon, type IconName } from "./Icon";
@@ -23,12 +24,12 @@ export interface TopBarViews {
 }
 
 /**
- * What the top bar says of the session viewed: its `name`, what it's doing while it `running`, and
- * the pill saying why merges are `held`, while they are.
+ * What the top bar says of the session viewed: its `name`, its running pill while it's `running`,
+ * and the pill saying why merges are `held`, while they are.
  */
 export interface TopBarStatus {
   readonly name: string;
-  readonly running: string | null;
+  readonly running: RunPill | null;
   readonly held: string | null;
 }
 
@@ -47,9 +48,9 @@ export interface TopBarActions {
 /**
  * The bar at the top of the centre: `lead`, such as the nav's menu button, the session's name,
  * the switch between the conversation and Flow, `views`, and its `status` pills, then the toolbar
- * of `actions`: Stop run, `triggers`, the `⋯` menu of Stop
- * turn, Reset and, while merges are held, Release hold, and the sidebar toggle, each button's key
- * said only in its title, so the session's name has the room to show whole.
+ * of `actions`: Stop run, `triggers`, the `⋯` menu of Stop turn, Reset and, while merges are held,
+ * Release hold, and the sidebar toggle, each an icon with its key said only in its title, so the
+ * session's name has the room to show whole.
  */
 export function TopBar({
   lead,
@@ -71,9 +72,14 @@ export function TopBar({
       <h1>{status.name}</h1>
       <ViewSwitch views={views} />
       {status.running === null ? null : (
-        <span className="pill running">
+        <span
+          className="pill running"
+          role="status"
+          aria-label={status.running.title}
+          title={status.running.title}
+        >
           <span className="dot" />
-          {status.running}
+          {status.running.words}
         </span>
       )}
       {status.held === null ? null : <span className="pill warn">{status.held}</span>}
@@ -106,9 +112,8 @@ export function TopBar({
 }
 
 /**
- * The segmented switch between the conversation and Flow, each an icon, its label read by
- * assistive technology and said in its tooltip with `alt+v`, the view `views.shown` pressed; a
- * click told to `views.onView`.
+ * The segmented switch between the conversation and Flow, each its icon and label, said in its
+ * tooltip with `alt+v`, the view `views.shown` pressed; a click told to `views.onView`.
  */
 function ViewSwitch({ views }: { readonly views: TopBarViews }) {
   return (
@@ -122,7 +127,7 @@ function ViewSwitch({ views }: { readonly views: TopBarViews }) {
           onClick={() => views.onView(view)}
         >
           <Icon name={VIEW_ICONS[view]} />
-          <span className="unseen-label">{label}</span>
+          {label}
         </button>
       ))}
     </fieldset>

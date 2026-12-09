@@ -89,6 +89,16 @@ test("each line's reached node shows how it got there, a failure's reason under 
   expect(findLine(container, "3").textContent).toContain("unit tests failed");
 });
 
+test("a draft's reached node is hollow, ringed in its line's colour", () => {
+  const container = draw(map([{ id: "6", status: "draft", task: { prompt: "Drafted" } }]));
+  const line = findLine(container, "6");
+  const reached = line.querySelector(".metro-reached") as SVGElement;
+  const track = line.querySelector(".metro-track") as SVGElement;
+
+  expect(reached.getAttribute("class")).toBe("metro-reached drafted");
+  expect(reached.style.stroke).toBe(track.style.stroke);
+});
+
 test("failures draw in the error colour, held lines in the warning's, others in their hue", () => {
   const container = draw(map(ALL_REACHES, ["4"]));
   const stroke = (id: string) =>

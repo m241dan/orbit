@@ -5,10 +5,10 @@ import { Dropdown } from "./Dropdown";
 import { Icon } from "./Icon";
 
 /**
- * The top bar's Triggers button, its bolt and chevron about its label, left out while there are
- * no `triggers`, opening a menu of them
- * by their labels, each with its key where it has one, while `enabled`, and closing it once it
- * stops; choosing one closes the menu and tells `onFire` its name.
+ * The top bar's Triggers button, its bolt and chevron alone, its label its name and title, left
+ * out while there are no `triggers`, opening a menu of them by their labels, each with its key
+ * where it has one, while `enabled`, and closing it once it stops; choosing one closes the menu
+ * and tells `onFire` its name.
  */
 export function TriggerMenu({
   triggers,
@@ -37,12 +37,12 @@ export function TriggerMenu({
         content: (
           <>
             <Icon name="BOLT" />
-            {TRIGGERS_LABEL}
             <Icon name="CHEVRON_DOWN" />
           </>
         ),
-        className: "btn",
+        className: "btn btn-trigger",
         title: TRIGGERS_LABEL,
+        label: TRIGGERS_LABEL,
       }}
       items={items}
       enabled={enabled}
