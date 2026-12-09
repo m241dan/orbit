@@ -49,7 +49,6 @@ import type { BatchSummary, ReportShown } from "../protocol";
 import {
   type AppEvent,
   type AppState,
-  buildShownTaskList,
   canOpenReports,
   type DetailPane,
   findBanners,
@@ -75,7 +74,6 @@ import {
   markedEntry,
   reduce,
   type SessionsShown,
-  type TaskRowsState,
 } from "../state/app";
 import { listTabWorking } from "../state/conversation";
 import {
@@ -89,6 +87,7 @@ import {
 import { viewedName } from "../state/place";
 import { listMoreActions, type RunAction } from "../state/running";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
+import { buildShownTaskList, countStages, countTabs, type TaskRowsState } from "../state/taskRows";
 import { isFiring, listManualTriggers } from "../state/triggers";
 import { type AgentsActions, AgentsPane } from "../ui/AgentsPane";
 import { ApprovalModal } from "../ui/ApprovalModal";
@@ -176,13 +175,7 @@ import {
   wordHoldPill,
   wordTaskListSub,
 } from "../view/tasks";
-import {
-  countPipeline,
-  countTabTasks,
-  describeTab,
-  filterTab,
-  type TaskTab,
-} from "../view/taskTabs";
+import { describeTab, type TaskTab } from "../view/taskTabs";
 import {
   pickTheme,
   readThemeChoice,
@@ -1219,10 +1212,10 @@ function Sidebar({
   );
   const { tasks: listed } = state.conversation;
   const stages = useMemo(
-    () => countPipeline(filterTab(listed, "work"), state.waitingToMerge),
+    () => countStages(listed, state.waitingToMerge),
     [listed, state.waitingToMerge],
   );
-  const counts = useMemo(() => countTabTasks(listed), [listed]);
+  const counts = useMemo(() => countTabs(listed), [listed]);
   const holds = useMemo(() => listHoldLines(state.mergeHolds), [state.mergeHolds]);
   const waiting = useMemo(
     () => listWaitingLines(state.waitingToMerge, listed),

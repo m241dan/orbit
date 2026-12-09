@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web task list's shown-rows derivations (`buildShownTaskList`, `listShownTasks`, `findFollowedTask`, `findRowContext`, `listTaskRows` and `TaskRowsState`) move out of `web/src/state/app.ts` into `web/src/state/taskRows.ts`, which also gives `App.tsx` its tab and pipeline counts (`countTabs`, `countStages`); and `web/src/view/tabs.ts`' `describeTab` is renamed `wordTabDots`, so only the task list's `describeTab` keeps that name. What each tab shows is unchanged ([Task list](web/task-list.md)).
+
 - The web conversation benchmark times the real live-event path: `reduce` receiving a tool call's end inside its expanded group, on an app whose conversation is at its cap of 3,000 entries with headers of 300 tasks, so `followEvent` runs `keepEndedGroupsShown`, `followAnswering` and `followAgents` beside `applyToConversation` and `markOutput`; and the conversation window's per-event derivations, `filterTabEntries`, `nameHeadingsById` (moved from `web/src/ui/Conversation.tsx` to `web/src/view/timeline.ts`), `groupToolCalls` and `findHeadedTask`. The existing cases keep their names, now documented as the conversation alone ([Web frontend](development/web-frontend.md#benchmarks)).
 
 - The web app's pipeline row names a stage's accent with literal unions instead of bools: `web/src/view/taskTabs.ts`'s stage table gives each stage a `kind` of `current` or `settled`, and `StageCount` carries a `tone` of `active` or `idle`, from which `PipelinePanel` picks the `active` class; the same stages light up as before ([Task list](web/task-list.md#the-pipeline-row)).

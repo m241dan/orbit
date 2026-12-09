@@ -63,7 +63,7 @@ A tab shows a pulsing dot (`.live`) before its name while one of its agents runs
 (the Snapshot's `busy`, then `BusyChanged`, and from the moment the prompt sends to it), and an amber dot (`.unread`) after it while it has output not yet seen: an
 entry a live event added or changed under it while another tab was shown, but your prompts and
 agents starting and exiting. Showing the tab clears it, and a new Snapshot clears them all. A tab with a dot says so in words in
-its tooltip (`coder: at work, unread output`, `describeTab`).
+its tooltip (`coder: at work, unread output`, `wordTabDots`).
 
 While requests wait for your approval, the All tab carries an amber badge (`.count`) counting them;
 the [decision card](approvals.md#the-decision-card) at the end of every tab's timeline speaks for

@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { describeTab, isGroupStart, TABS_LABEL, type Tab, type TabGroup } from "../view/tabs";
+import { isGroupStart, TABS_LABEL, type Tab, type TabGroup, wordTabDots } from "../view/tabs";
 import { PLANNER } from "../view/transcript";
 import { Avatar } from "./EntryView";
 
@@ -67,7 +67,7 @@ function TabPill({
       role="tab"
       aria-selected={selected}
       className={`tab ${TAB_CLASSES[tab.group]}`}
-      title={describeTab(tab) ?? undefined}
+      title={wordTabDots(tab) ?? undefined}
       onClick={() => onTab(tab.key)}
     >
       {tab.key === PLANNER ? <Avatar role={PLANNER} /> : null}

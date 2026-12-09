@@ -76,7 +76,6 @@ import {
 } from "../view/history";
 import { findViewTab, listPanelWindows, type PanelView } from "../view/panels";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
-import type { ReviewGroup } from "../view/reviews";
 import {
   type ActivationOffer,
   findTurnedIdle,
@@ -118,20 +117,8 @@ import {
   pinnedKeys,
   type Tab,
 } from "../view/tabs";
-import {
-  type Following,
-  filterLane,
-  findActiveTask,
-  findWaitRows,
-  isAcceptable,
-  type ListedRow,
-  listLanesPresent,
-  mapRoleLanes,
-  type RowContext,
-  stepLane,
-  type TaskRow,
-} from "../view/tasks";
-import { describeTab, filterTab, listRows, orderTabTasks, type TaskTab } from "../view/taskTabs";
+import { isAcceptable, listLanesPresent, stepLane } from "../view/tasks";
+import type { TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
 import { PLANNER } from "../view/transcript";
@@ -301,6 +288,7 @@ import {
   noteTaskList,
   type TaskList,
 } from "./taskList";
+import { findRoleLanes, listShownTasks, listTabTasks } from "./taskRows";
 import { addToast, dismissToast, NO_TOASTS, type Toasts } from "./toasts";
 
 /** A workspace the control plane serves, as the app lists it. */
@@ -2410,133 +2398,6 @@ function refusePick(state: AppState, workspace: string, startup: boolean, why: s
 function startAskingLost(state: AppState): AppState {
   const down = state.link?.kind === "reconnecting";
   return down && state.asking === "nothing" ? { ...state, asking: "lost" } : state;
-}
-
-/** What the task list's rows read of the workspace while the app is on none. */
-const NO_WORKSPACE: Pick<Workspace, "agents" | "sessions" | "mappedSkills"> = {
-  agents: NO_AGENTS,
-  sessions: [],
-  mappedSkills: [],
-};
-
-/**
- * The parts of the app's state the task list's rows come from: of the conversation, only its
- * tasks, so a transcript event that leaves them alone changes none of these parts.
- */
-export type TaskRowsState = Pick<
-  AppState,
-  "workspaces" | "place" | "triggers" | "taskList" | "waitingToMerge" | "panelView"
-> & { readonly conversation: Pick<Conversation, "tasks"> };
-
-/** The role of each of the agents of the workspace the app is on in `state`, with its lane. */
-function findRoleLanes(state: TaskRowsState): ReadonlyMap<string, string> {
-  return mapRoleLanes(computeLayout(state).agents);
-}
-
-/** The tasks on the tab of the task list the right panel shows in `state`; none on Checks. */
-function listTabTasks(state: TaskRowsState): readonly TaskState[] {
-  const tab = findViewTab(state.panelView);
-  return tab === null ? [] : filterTab(state.conversation.tasks, tab);
-}
-
-/**
- * The tasks the task list shows in `state`, in the list's order: those on the tab shown, in the
- * lane it's narrowed to, else all of them.
- */
-function filterShownTasks(state: TaskRowsState): readonly TaskState[] {
-  return filterLane(listTabTasks(state), findRoleLanes(state), state.taskList.lane);
-}
-
-/**
- * The rows of the tasks the task list shows in `state`, each with its task, in the list's order:
- * those on the tab shown, in the lane it's narrowed to, else all of them.
- */
-function listShownRows(state: TaskRowsState): ListedRow[] {
-  return listRows(filterShownTasks(state), findRowContext(state));
-}
-
-/**
- * The tasks the task list shows in `state`, in the order it draws their rows, which its keys move
- * through: those on the tab shown, in the lane it's narrowed to, else all of them, group by group
- * where the tab groups them; none on Checks.
- */
-export function listShownTasks(state: TaskRowsState): readonly TaskState[] {
-  const tab = findViewTab(state.panelView);
-  return tab === null ? [] : orderTabTasks(listShownRows(state), tab);
-}
-
-/**
- * The id of the task the task list follows in `state`: the topmost running or verifying of the
- * tasks it shows; `null` if none is, or while it's held.
- */
-export function findFollowedTask(state: TaskRowsState): string | null {
-  return buildShownTaskList(state).follows;
-}
-
-/**
- * The id of the task a list `following` or held follows among the tasks it `shown`, in the order
- * drawn: the topmost running or verifying; `null` if none is, or while it's held.
- */
-function findFollowed(following: Following, shown: readonly TaskState[]): string | null {
-  if (following === "held") {
-    return null;
-  }
-  const index = findActiveTask(shown);
-  return index === null ? null : (shown[index] as TaskState).id;
-}
-
-/**
- * What the task list's rows read in `state` beyond their tasks: the workspace's roles and mapped
- * skills, the waits of the session viewed, the tasks waiting to merge, and every task of the
- * session, whose review tasks the strips read.
- */
-export function findRowContext(state: TaskRowsState): RowContext {
-  const { workspace, session } = state.place;
-  const entry = state.workspaces.find((each) => each.id === workspace) ?? NO_WORKSPACE;
-  const summary = entry.sessions.find((each) => each.id === session);
-  return {
-    agents: entry.agents,
-    waits: findWaitRows(summary?.activity ?? []),
-    waitingToMerge: state.waitingToMerge,
-    mappedSkills: entry.mappedSkills,
-    tasks: state.conversation.tasks,
-  };
-}
-
-/**
- * The rows of the tasks the task list shows in `state`, on the tab shown, a fix indented only
- * under a task shown with it; none on Checks, which shows no task list.
- */
-export function listTaskRows(state: TaskRowsState): TaskRow[] {
-  return buildShownTaskList(state).rows;
-}
-
-/**
- * What the task list draws: its `rows`, in the order drawn, the `groups` it draws them in, `null`
- * when ungrouped, and the id of the task it `follows`, if any.
- */
-export interface ShownTaskList {
-  readonly rows: TaskRow[];
-  readonly groups: ReviewGroup[] | null;
-  readonly follows: string | null;
-}
-
-/**
- * What the task list draws in `state`, its rows built once: those of the tab shown, in the order
- * and groups the tab's description gives, and the task it follows among them; nothing on Checks.
- */
-export function buildShownTaskList(state: TaskRowsState): ShownTaskList {
-  const tab = findViewTab(state.panelView);
-  if (tab === null) {
-    return { rows: [], groups: null, follows: null };
-  }
-  const listed = listShownRows(state);
-  const description = describeTab(tab);
-  return {
-    rows: description.listRows(listed),
-    groups: description.listGroups(listed, state.conversation.tasks),
-    follows: findFollowed(state.taskList.following, orderTabTasks(listed, tab)),
-  };
 }
 
 /** `state` with `step` making its task list, given the tasks it shows and the tab they're on. */

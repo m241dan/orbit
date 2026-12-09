@@ -3,17 +3,15 @@
 import type { TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import type { AppEvent, AppState } from "./app";
+import { decideAccept, INITIAL_STATE, reduce } from "./app";
+import { NEW_TASK_ROW } from "./taskList";
 import {
   buildShownTaskList,
-  decideAccept,
   findFollowedTask,
   findRowContext,
-  INITIAL_STATE,
   listShownTasks,
   listTaskRows,
-  reduce,
-} from "./app";
-import { NEW_TASK_ROW } from "./taskList";
+} from "./taskRows";
 
 const AGENTS = [
   { name: "planner", label: "Planner", conversational: true, lane: "planner" },

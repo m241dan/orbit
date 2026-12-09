@@ -374,7 +374,7 @@ export function isGroupStart(tabs: readonly Tab[], index: number): boolean {
 }
 
 /** What `tab`'s dots say, in words, as `coder: at work, unread output`; `null` while it has none. */
-export function describeTab(tab: Tab): string | null {
+export function wordTabDots(tab: Tab): string | null {
   const words = [
     ...(tab.activity === "running" ? ["at work"] : []),
     ...(tab.seen === "unread" ? ["unread output"] : []),

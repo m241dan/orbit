@@ -6,8 +6,9 @@
 
 import type { Clipboard } from "../link/clipboard";
 import type { AcceptTask, RemoveTask, TaskState } from "../protocol";
-import { type AppEvent, type AppState, decideAccept, listShownTasks } from "../state/app";
+import { type AppEvent, type AppState, decideAccept } from "../state/app";
 import { NEW_TASK_ROW } from "../state/taskList";
+import { listShownTasks } from "../state/taskRows";
 import { copiedNote, copyFailedNote } from "../view/detail";
 import { describeReason } from "../view/tasks";
 import type { Binding } from "./bindings";

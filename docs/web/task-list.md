@@ -8,6 +8,7 @@ covers:
   - web/src/view/reviews.ts
   - web/src/view/lensStrip.ts
   - web/src/state/taskList.ts
+  - web/src/state/taskRows.ts
   - web/src/control/task-keys.ts
   - web/src/ui/TaskList.tsx
   - web/src/ui/LensStrip.tsx
@@ -102,7 +103,7 @@ when that task is in its group.
 
 The groups sit inside the task list card's region, so its name and keys stay as they are: the
 keys move through every row across the groups in the order they're drawn (`listShownTasks` in
-`web/src/state/app.ts` takes the tasks of the rows the tab lists, with `orderTabTasks`, and on
+`web/src/state/taskRows.ts` takes the tasks of the rows the tab lists, with `orderTabTasks`, and on
 Reviews those are its groups' rows flattened), `j` from a group's last row landing on the next
 group's first, and act on the highlighted row as before.
 
@@ -234,7 +235,7 @@ these change: a transcript event that leaves the tasks alone builds no rows.
 ## Following and holding
 
 The list follows the active task, the topmost running or verifying one of those it shows
-(`findFollowedTask` in `web/src/state/app.ts`, which names none while the list is held): it scrolls the
+(`findFollowedTask` in `web/src/state/taskRows.ts`, which names none while the list is held): it scrolls the
 right panel's body as little as brings that task's row into view, with the row above it where there's room, and only when it's out
 of view. With the list selected, `enter` activates and holds it, the highlight on the active task,
 or where it was, or on the first row; `j`/`k` (or the arrows) move the highlight, and `esc` leaves

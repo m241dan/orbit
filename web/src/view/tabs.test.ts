@@ -4,7 +4,6 @@ import type { TaskState } from "../protocol";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import {
   ALL_TAB,
-  describeTab,
   filterTabEntries,
   findShownTab,
   isGroupStart,
@@ -30,6 +29,7 @@ import {
   triggerTabKey,
   triggerTabs,
   unseatAgent,
+  wordTabDots,
 } from "./tabs";
 
 const SHIPPED: Layout = { triggers: SHIPPED_TRIGGERS, agents: WORKSPACE_ROLES };
@@ -263,7 +263,7 @@ test("tabs are grouped as roles', triggers' and temporary, each group starting a
 test("a tab's dots are worded only while it has some", () => {
   const seating = seatInOrder(SHIPPED, agent("agent-1", "coder"));
   const strip = layOutStrip(SHIPPED, seating, {}, ["coder", "tab:review"]);
-  const worded = (name: string) => describeTab(strip.find((tab) => tab.name === name) ?? ALL_TAB);
+  const worded = (name: string) => wordTabDots(strip.find((tab) => tab.name === name) ?? ALL_TAB);
 
   expect([worded("coder"), worded("review"), worded("planner")]).toEqual([
     "coder: at work, unread output",
