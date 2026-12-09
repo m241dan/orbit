@@ -30,7 +30,7 @@ uv run ruff format .    # format
 uv run okflint validate # the docs bundle: front matter and links
 uv run mypy             # type-check
 uv run lint-imports     # enforce frontend/backend separation
-uv run lizard src tests web/src -x '*/generated.ts' -w -C 6 -L 100   # complexity and length
+uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100   # complexity and length
 ```
 
 The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which

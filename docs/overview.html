@@ -2725,7 +2725,7 @@ orbit overview --no-bundle   # from the code, no docs bundle first</code></pre>
 uv run pytest --cov      # 100% coverage
 uv run ruff check . &amp;&amp; uv run mypy
 uv run lint-imports
-uv run lizard src tests -w -C 6 -L 100</code></pre>
+uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100</code></pre>
       <p class="caption">The same checks orbit runs on its own agents' work; see <a href="development/setup.md">development/setup.md</a>.</p>
     </div>
   </div>

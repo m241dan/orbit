@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- [Verification steps](verification/steps.md) and the config's comment name all the web benchmarks, the whole app's live event and the Reviews tab's grouping included; [Developing orbit](development/setup.md) and the overview give the Lizard step's full arguments, `web/e2e` and `web/e2e-stack` included.
+
 - [The web app's code](development/web-frontend.md) no longer says viewing a session read-only and the keyboard audit are still to come: it links [read-only views](web/read-only.md) and names the keys parity and journeys tests.
 
 - [The backend's code](development/backend.md) maps the certificate workflows (`certificate_issuing`), the `CertificateFiles` port, the `certificates` adapter (`CertsDir`), `worktree_locks`, and the domain's `task_times`, `bundle_target` and `certificate_names`; [Where tasks run](tasks/worktree.md) says `git worktree` commands run one at a time within one orbit, as the lock is in that orbit's process and a second orbit doesn't share it.
@@ -1297,7 +1299,7 @@
   [Plan records](planning/plan-records.md)).
 - `tests/test_docs_links.py` now checks anchors too: an anchor on a Markdown file, or a bare
   `#anchor` on its own document, must be the GitHub slug of one of that file's headings, outside
-  fenced blocks, so a link into a removed section fails (see [Setup](development/setup.md)).
+  fenced blocks, so a link into a removed section fails (see [Developing orbit](development/setup.md)).
 - A [knowledge review](reviews/knowledge-reviews.md) now reads the docs bundle with one
   `git cat-file --batch` for every file, through the git port's new `read_files`, in place of
   one `git cat-file blob` per file, which stalled the review lane for seconds on a large bundle.

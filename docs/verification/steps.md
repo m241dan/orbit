@@ -135,9 +135,11 @@ Three more belong to named check sets, so no task runs them (see [Check sets](ch
 
 - Benchmarks runs the hot paths' benchmarks in `benchmarks/`, in the `bench` check set, which the
   `bench` trigger runs every 10 commits.
-- Web benchmarks, `npm --prefix web run bench`, times the web app's conversation on each live
-  event over 5,000 entries and building its task list's rows over 1,800 tasks, with Vitest's benchmarks in `web/bench/`, in the `bench` check set too
-  (see [The web app's code](../development/web-frontend.md#benchmarks)).
+- Web benchmarks, `npm --prefix web run bench`, runs Vitest's benchmarks in `web/bench/`, in the
+  `bench` check set too: a live event across the whole app and the conversation's timeline
+  derivations, the conversation alone over 5,000 entries, building the task list's rows over 1,800
+  tasks and grouping the Reviews tab (see
+  [The web app's code](../development/web-frontend.md#benchmarks)).
 - Web full-stack test (Playwright), `npm --prefix web run e2e:stack`, runs the web app against a
   real `orbit web` and `orbit serve`, in the `stack` check set, which the `stack` trigger runs
   every 10 commits and you can fire by hand (`Full-stack test`). It doesn't hold merges:
