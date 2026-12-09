@@ -390,15 +390,20 @@ saves it to `design/web-redesign/screenshots/actual/` under its target's name:
 `04-task-editor-light.png`, `05-shortcuts-dark.png`, `06-batch-light.png`,
 `07-alt-a-work-list-light.png` and `08-alt-a-reviews-tab-dark.png`; the batch's capture shows the
 toast of the batch `nightly-docs` finishing 12 of 12. The last two serve the same moment with the
-tasks of `alt-a-work.html` and `alt-a-reviews.html` (`WORK_SCENE`): tasks #6–#9 and #11 and
-fixes #14 and #15 of #7 queued as tasks, review tasks of #5, #6 and #7 from `fit-review`,
-`bugs-review`, `security-review` and `merge-pass`, two of them running, and a `super-review` task
-pending; the lens strips, finding counts and landed commits those mockups show are absent until
-the protocol carries them. A capture fails only when its scene can't be reached or its data
+tasks of `alt-a-work.html` and `alt-a-reviews.html` (`WORK_SCENE`), queued as tasks: #5–#9 and
+#11, with #5, #6 and #7 landed as `a77d2b1`, `3c19f0e` and `8e41c2a`, and fixes #14 (running, and
+blocking by its finding) and #15 (pending) naming #7 in `fixes`; then the review tasks, on their
+lens roles (`fit-reviewer`, `bugs-reviewer`, `tests-reviewer`, `logic-reviewer`,
+`security-reviewer`, `performance-reviewer`) from the triggers named for their lenses: #7's six
+done, its security review reporting F1 (blocking, filed as #14) and F3 (dismissed `covered by
+task 12`) and its bugs review F2 (merged into #15), and its `merge-pass` done; #6's with fit done,
+bugs and tests running and the other three pending; #5's six all clean with no merge pass; and a
+`super-review` task pending. A capture fails only when its scene can't be reached or its data
 drifts from the mockup's, never on looks: the session's failed Bash line must read `exit 1` in the
 error tone, the Edit's `+14` and `−2`, and the panel head the spend; the inspector's diff must
 number the first removed and the first added line 23; the batch's count cards must match; the
-Work tab must show the pipeline row and no review row, and the Reviews tab at least two groups.
+Work tab must show the pipeline row, #7's lens strip with `3 findings` and `→ fixes #14, #15`, and
+no review row, and the Reviews tab the group `Review of #7` with F1 reading `filed as #14`.
 Pieces the client doesn't draw yet are simply
 absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 
