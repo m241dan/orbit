@@ -123,12 +123,13 @@ the TUI's does, without its `⏳`: `waiting: 3 coders busy` on the task about to
 checks: 2nd in line` on a task whose checks wait (see [Taking turns](../tasks/taking-turns.md) and
 [The web app's task list](task-list.md)), and the session picker says the same.
 
-While the app views a session read-only, one that isn't the active session, a line above the
-prompt, over the paused line, says what the active session is doing, as the TUI's does: `viewing
+While the app views a session read-only, one that isn't the active session, a banner in the
+composer's stack, the `viewing` one just above the paused banner (see
+[The banners](prompt.md#the-banners)), says what the active session is doing, as the TUI's does: `viewing
 old; today is idle (enter to switch)`, `viewing old; today is waiting for a coder: 2nd in line
 (enter to switch when it's idle)`, `viewing old; today is running the planner and a task (enter
 to switch when it's idle)`, or `viewing old, not the active session (enter to switch)` while no
-session is active; `enter` on the prompt offers the switch (see
+session is active; its `Make active` button, or `enter` on the prompt, offers the switch (see
 [Read-only views and orbits in the web app](read-only.md)). It follows the catalog's sessions, their names, `state` and `activity`, and goes
 once the session viewed is the active one (`findViewingMark` in `web/src/state/app.ts`,
 `viewingMark` and `runningWords` in `web/src/view/sessions.ts`).

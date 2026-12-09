@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's prompt
-description: The composer at the foot of the web app's centre column, its recipient and settings chips and send button, whom it talks to, its title and placeholder, how it wraps, grows and takes pasted newlines, sending with enter, the busy warning, what happens to text that's refused or sent while disconnected, and the banners over it.
+description: The composer at the foot of the web app's centre column, its recipient and settings chips and send button, whom it talks to, its title and placeholder, how it wraps and scrolls long text, grows for pasted newlines, sending with enter, the busy warning, what happens to text that's refused or sent while disconnected, and the banners over it.
 covers:
   - web/src/control/prompt-keys.ts
   - web/src/state/prompt.ts
@@ -28,7 +28,8 @@ Under the text box, a row holds:
 - the send button, titled `Send (enter)`, doing what `enter` does.
 
 Under the composer, a note says its title, `Prompt · planner · busy`, which labels the text box,
-and the prompt's refusal note, if there is one.
+the prompt's refusal note, if there is one, and the hint `Press ? for shortcuts`, the `?` in a key
+badge (`SHORTCUTS_HINT` in `web/src/view/shortcuts.ts`).
 
 ## Whom it talks to
 
@@ -45,7 +46,9 @@ turn (a refusal other than `busy`, `Not connected` included, frees it again), an
 
 ## Typing
 
-The box wraps long text and grows a line at a time up to 8 lines, then scrolls. Newlines can't be
+The box has a row per line of its text, up to 8 rows, then scrolls (`promptRows` in
+`web/src/view/prompt.ts` counts newlines only). Long text wraps within its row and scrolls rather
+than growing the box, so the box grows only for pasted text with newlines. Newlines can't be
 typed: `enter` sends, and `shift+enter` does nothing. An `enter` that confirms an input method's
 conversion, as typing Japanese, Chinese or Korean does, only confirms it. Pasted text keeps its newlines, and is sent
 with them.

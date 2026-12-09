@@ -71,7 +71,7 @@ are closed; each `Catalog`, `SessionStateChanged` and `WorkspaceCloning` keeps t
 the highlight staying on the row it was on, or where it was, within the rows, once that one's
 gone.
 
-### Picking
+### Picking a workspace
 
 `j`/`k` or the arrow keys move the highlight, and `enter` or a click on a row picks it; every row
 is a button. A row clicked, or focused with `tab`, takes the highlight, and while a row has focus,
@@ -170,7 +170,7 @@ each `Catalog` and `SessionStateChanged` while the picker is open, and the highl
 the session it was on as they move, as in the TUI; once that session is gone it stays where it
 was, within the sessions, and on `New session` it stays there.
 
-### Picking
+### Picking a session
 
 `j`/`k` or the arrow keys move the highlight, and `enter` or a click on a row picks it; a row
 clicked, or focused with `tab`, takes the highlight, as in the workspace picker. Picking a
@@ -186,10 +186,11 @@ session closes the picker and sends what the TUI sends for it:
   [Read-only views and orbits in the web app](read-only.md)).
 
 The `Snapshot` answering an `Attach` puts the app on that workspace and session, closing the
-pickers, and replaces the list of workspaces with the conversation window's frame, titled
+pickers, and replaces the list of workspaces with the conversation window, showing the session's
+conversation (see [The web app's conversation](conversation.md)). Its `h2`,
 `Conversation — <session name>`, the name cut to 30 characters, with `· read-only` after it while
-the session viewed isn't the workspace's active one, with the session's conversation below the
-title (see [The web app's conversation](conversation.md)).
+the session viewed isn't the workspace's active one, isn't drawn: it's visually hidden, kept only
+as the window's accessible name (see [The title](conversation.md#the-title)).
 
 `New session` shows a box for its name, focused, with a `Start` button: `enter` or `Start`
 starts the session with `NewSession(name)`, named for the date and time when the box is empty

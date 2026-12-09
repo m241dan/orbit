@@ -30,7 +30,7 @@ session`, with the TUI's wording (`offerActivation` in `web/src/view/sessions.ts
 - while it runs work, `<active> is <running what>; you can switch once it's idle.`, offering only
   `Just look`.
 
-A pick in the [session picker](pickers.md#picking) that only views a session asks the same, once
+A pick in the [session picker](pickers.md#picking-a-session) that only views a session asks the same, once
 its `Attach` is accepted. A pick held back so, while the active session runs, is offered again
 once that session turns idle, as the TUI's is: the modal says `<active> is idle now.` and offers
 `Make this the active session` and `Just look`, whether or not the first offer was closed. The

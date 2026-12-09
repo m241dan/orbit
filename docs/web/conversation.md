@@ -27,7 +27,8 @@ covers:
 
 # The web app's conversation
 
-Below the conversation window's title (see [The web app's pickers](pickers.md)), the web app shows
+In the conversation window, named by its visually hidden title (see [The title](#the-title)), the
+web app shows
 the session it views as one timeline, as the TUI's does (see
 [The conversation](../tui/conversation.md)), narrowed by the tabs above it (see
 [The web app's conversation tabs](tabs.md)). Each `Snapshot` replaces it with
