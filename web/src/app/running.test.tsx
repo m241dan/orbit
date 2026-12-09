@@ -254,7 +254,7 @@ test("each button's title ends with its key, which it shows as a badge", () => {
   const reset = within(screen.getByRole("menu", { name: "More actions" })).getByRole("menuitem", {
     name: "Reset",
   });
-  const shown = [runButton(), button("Stop run"), stopTurn, reset, button("Toggle panel")].map(
+  const shown = [runButton(), button("Stop run"), stopTurn, reset, button("Toggle sidebar")].map(
     (each) => [each.title, each.querySelector("kbd")?.textContent],
   );
 
@@ -263,7 +263,7 @@ test("each button's title ends with its key, which it shows as a badge", () => {
     ["Stop run (ctrl+s)", "ctrl+s"],
     ["Stop turn (ctrl+x)", "ctrl+x"],
     ["Reset conversation (alt+n)", "alt+n"],
-    ["Toggle panel (ctrl+b)", "ctrl+b"],
+    ["Toggle sidebar (ctrl+b)", "ctrl+b"],
   ]);
 });
 
@@ -289,16 +289,16 @@ test("under a confirm the buttons are disabled, and the ⋯ menu closes", () => 
   expect(runButton().disabled).toBe(true);
 });
 
-test("the panel toggle hides the sidebar as ctrl+b does, and shows it again", () => {
+test("the sidebar toggle hides the sidebar as ctrl+b does, and shows it again", () => {
   viewing();
 
-  fireEvent.click(button("Toggle panel"));
+  fireEvent.click(button("Toggle sidebar"));
   expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
-  expect(button("Toggle panel").getAttribute("aria-pressed")).toBe("false");
-  fireEvent.click(button("Toggle panel"));
+  expect(button("Toggle sidebar").getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(button("Toggle sidebar"));
 
   expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeTruthy();
-  expect(button("Toggle panel").getAttribute("aria-pressed")).toBe("true");
+  expect(button("Toggle sidebar").getAttribute("aria-pressed")).toBe("true");
 });
 
 test("while typing in the prompt, ctrl+r runs but ctrl+x is left to the box", () => {

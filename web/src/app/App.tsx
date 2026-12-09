@@ -104,8 +104,8 @@ import { Frame, LonePage, MenuButton } from "../ui/Frame";
 import { HaltModal } from "../ui/HaltModal";
 import { Inspector, type InspectorActions } from "../ui/Inspector";
 import { Modal } from "../ui/Modal";
+import { Nav } from "../ui/Nav";
 import type { NavListActions } from "../ui/NavLists";
-import { NavSidebar } from "../ui/NavSidebar";
 import { PanelHead } from "../ui/PanelHead";
 import { UsagePanel, VerificationPanel } from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
@@ -448,7 +448,7 @@ function Shell({
       top={top}
       page={<Page state={state} controllers={controllers} />}
       nav={
-        <NavSidebar
+        <Nav
           pill={describeLinkPill(state.link)}
           lists={describeNavLists(state)}
           listActions={wrapClosingDrawer(
@@ -536,17 +536,17 @@ function wrapClosingDrawer(actions: NavListActions, close: () => void): NavListA
 
 /** Whether the right panel shows in `state`: while the detail pane is open, or the sidebar shows. */
 function isRightPanelShown(state: AppState): boolean {
-  return state.detail.kind === "open" || isPanelShown(state);
+  return state.detail.kind === "open" || isSidebarShown(state);
 }
 
 /** Whether the sidebar shows in `state`: on a workspace, welcomed, while `ctrl+b` leaves it. */
-function isPanelShown(state: AppState): boolean {
+function isSidebarShown(state: AppState): boolean {
   return isWorkspaceShown(state) && state.sidebar === "shown";
 }
 
 /**
  * The top bar of the session viewed in `state`, after `lead`: its name, whether it runs and why
- * merges are held, then Stop run, the Triggers menu, the `⋯` menu and the panel toggle, working
+ * merges are held, then Stop run, the Triggers menu, the `⋯` menu and the sidebar toggle, working
  * through `controllers`, the toggle told to `dispatch` as `ctrl+b` is.
  */
 function TopBarBox({
@@ -571,8 +571,8 @@ function TopBarBox({
     offered,
     more: listMoreActions(state.mergeHolds, offered),
     onAct: (action: RunAction) => run.act(state, action),
-    panelShown: isPanelShown(state),
-    onTogglePanel: () => dispatch({ kind: "sidebarToggled" }),
+    sidebarShown: isSidebarShown(state),
+    onToggleSidebar: () => dispatch({ kind: "sidebarToggled" }),
   };
   return (
     <TopBar
@@ -1168,7 +1168,7 @@ function Window({
 }
 
 /**
- * The sidebar, the right panel: its header, switching between the Tasks and Run views as told to
+ * The sidebar, in the right panel's column: its header, switching between the Tasks and Run views as told to
  * `dispatch`, saying what the session viewed in `state` has spent and running its tasks through
  * `controllers`, then its cards in the view's order: the task list, the verification steps, a
  * running one timed by `clock`, selected by a click told to `dispatch`, the usage limits once

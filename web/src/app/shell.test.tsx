@@ -212,7 +212,7 @@ test("the top bar no longer holds a Reports button", () => {
   expect(within(toolbar).queryByRole("button", { name: "Reports" })).toBeNull();
 });
 
-test("the sidebar is the right panel, closed in the columns while there's none", () => {
+test("the sidebar fills the right panel, closed in the columns while there's none", () => {
   const socket = openWelcomed();
   expect(findColumns().dataset.panel).toBe("closed");
 

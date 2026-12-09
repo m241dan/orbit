@@ -19,7 +19,7 @@ export interface NavActions {
  * while `reportsEnabled`, Theme, saying the `theme` chosen, and Disconnect, each doing what
  * `actions` says.
  */
-export function NavSidebar({
+export function Nav({
   pill,
   theme,
   reportsEnabled,

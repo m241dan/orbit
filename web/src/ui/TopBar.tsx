@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { TOGGLE_SIDEBAR_KEY } from "../control/app-keys";
 import { findActionKey } from "../control/run-keys";
 import type { MoreActions, RunAction } from "../state/running";
-import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_PANEL_LABEL } from "../view/topBar";
+import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_SIDEBAR_LABEL } from "../view/topBar";
 import { Dropdown, type DropdownItem } from "./Dropdown";
 import { Icon } from "./Icon";
 import { Kbd, wordKeyedTitle } from "./Kbd";
@@ -19,20 +19,20 @@ export interface TopBarStatus {
 
 /**
  * What the top bar's buttons do: the run actions `offered`, taken through `onAct`, those the `⋯`
- * menu lists in `more`, and the right panel, `shown` or not, toggled through `onTogglePanel`.
+ * menu lists in `more`, and the sidebar, shown or not, toggled through `onToggleSidebar`.
  */
 export interface TopBarActions {
   readonly offered: ReadonlySet<RunAction>;
   readonly more: MoreActions;
   readonly onAct: (action: RunAction) => void;
-  readonly panelShown: boolean;
-  readonly onTogglePanel: () => void;
+  readonly sidebarShown: boolean;
+  readonly onToggleSidebar: () => void;
 }
 
 /**
  * The bar at the top of the centre: `lead`, such as the nav's menu button, the session's name and
  * its `status` pills, then the toolbar of `actions`: Stop run, `triggers`, the `⋯` menu of Stop
- * turn, Reset and, while merges are held, Release hold, and the panel toggle.
+ * turn, Reset and, while merges are held, Release hold, and the sidebar toggle.
  */
 export function TopBar({
   lead,
@@ -75,10 +75,10 @@ export function TopBar({
         <button
           type="button"
           className="btn btn-ghost"
-          aria-label={TOGGLE_PANEL_LABEL}
-          aria-pressed={actions.panelShown}
-          title={wordKeyedTitle(TOGGLE_PANEL_LABEL, TOGGLE_SIDEBAR_KEY)}
-          onClick={actions.onTogglePanel}
+          aria-label={TOGGLE_SIDEBAR_LABEL}
+          aria-pressed={actions.sidebarShown}
+          title={wordKeyedTitle(TOGGLE_SIDEBAR_LABEL, TOGGLE_SIDEBAR_KEY)}
+          onClick={actions.onToggleSidebar}
         >
           <Icon name="PANEL" />
           <Kbd name={TOGGLE_SIDEBAR_KEY} />

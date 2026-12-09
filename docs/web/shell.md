@@ -12,7 +12,7 @@ covers:
   - web/src/ui/TopBar.tsx
   - web/src/ui/PanelHead.tsx
   - web/src/ui/Kbd.tsx
-  - web/src/ui/NavSidebar.tsx
+  - web/src/ui/Nav.tsx
   - web/src/ui/NavLists.tsx
   - web/src/app/nav.ts
   - web/src/view/nav.ts
@@ -30,7 +30,7 @@ covers:
 
 The web app lays its page out in three columns, as the redesign's mockups do (see
 [the web redesign](../plans/00064-feature-web-redesign.md), decisions 1 and 34): the nav, 264px
-wide, on the left; the centre; and the right panel, 360px wide, on the right. The right panel is
+wide, on the left; the centre; and the right panel, 360px wide, on the right. The right panel holds
 the sidebar, or, while the [detail pane](detail-pane.md) is open, its inspector in the sidebar's
 place. `ctrl+b` hides the sidebar, the centre taking its width (see
 [Hiding the sidebar](task-list.md#hiding-the-sidebar)), but the open detail pane shows even then.
@@ -39,8 +39,8 @@ brand, without the columns, as the page does before `/config.json` is read.
 
 ## The nav
 
-The nav (`<nav aria-label="Workspaces and sessions">`, `NavSidebar` in
-`web/src/ui/NavSidebar.tsx`) shows the brand, the logo and `Orbit`, with the connection pill
+The nav (`<nav aria-label="Workspaces and sessions">`, `Nav` in
+`web/src/ui/Nav.tsx`) shows the brand, the logo and `Orbit`, with the connection pill
 beside it, saying how the link stands in a word and a colour: `connected` (green),
 `connecting…` before the link reports and `reconnecting…` while it's retried (amber), and
 `disconnected` once it won't be retried (red), from `describeLinkPill` in
@@ -105,14 +105,15 @@ runs, saying what it does as `runningWords` words it (`running a task`, `findVie
 `web/src/state/app.ts`), and an amber `Merges held: stress failed` pill while merges are held
 (`wordHoldPill` in `web/src/view/tasks.ts`). At its right, in a toolbar labelled `Actions`: Stop
 run, the Triggers menu, a `⋯` menu of Stop turn, Reset and, while merges are held, Release hold,
-and the panel toggle, which hides the sidebar or shows it again as `ctrl+b` does (see
+and the sidebar toggle, `Toggle sidebar`, which hides the sidebar or shows it again as `ctrl+b`
+does (see
 [Running, stopping and resetting](running.md)).
 
 The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`): a segmented switch
 between the Tasks and Run views (see [The web app's panels](panels.md)), what the session has
 spent (see [The task list](task-list.md#what-the-session-has-spent)), and the accent Run button.
 Every button and menu item there shows its key as a `Kbd` badge (`web/src/ui/Kbd.tsx`), named as
-[the keys](keys.md) name it, and ends its tooltip with it, `Toggle panel (ctrl+b)`.
+[the keys](keys.md) name it, and ends its tooltip with it, `Toggle sidebar (ctrl+b)`.
 
 ## Themes
 
