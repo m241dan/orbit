@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web app's Flow 3D tests pin that changing the theme redraws the stage in the new theme's colours, through the `theme` prop from the app down to `FlowScene` and with `data-theme` written before the stage reads its colours ([Flow](web/flow.md#2d-and-3d)).
+
 - The web Flow view's Trace 3D layout (`layoutTrace3d` in `web/src/view/flow/trace3d.ts`) now says where selecting each task flies, `anchors`, at its head block, and gives each tick its line's two `ends`; `drawTraceScene` only maps them into Three.js, no longer working out the rows' depth or choosing anchors. The drawing is unchanged ([Flow](web/flow.md#trace-in-3d)).
 
 - The web Flow view's Trace groups name their kind, `task` or `review` (`TraceGroup.kind` in `web/src/view/flow/trace.ts`, carried on head rows as `TraceRow.heads`), and Trace 3D places its `#7` labels and `merges held` markers by it in place of parsing the group key's `task-` prefix ([Flow](web/flow.md#trace-in-3d)).

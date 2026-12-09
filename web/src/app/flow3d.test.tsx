@@ -1,12 +1,12 @@
 /** Flow in 3D in the app: the switch and `v`, the choice kept, WebGL missing and lost. */
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { WebGLSupport } from "../link/webgl";
 import type { TaskState } from "../protocol";
 import { FLOW_3D_KEY } from "../state/flow";
 import { FakePreferences, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { makeFakeThree } from "../testing/three";
+import { listMeshColours, makeFakeThree } from "../testing/three";
 import { App } from "./App";
 import { startLink } from "./connect";
 
@@ -17,10 +17,17 @@ const TASKS: TaskState[] = [
   { id: "8", status: "running", task: { prompt: "wire limiter" } },
 ];
 
-/** The app viewing s1 on w1, keeping `preferences`, the browser with `webgl`, 3D faked. */
-function viewing(preferences = new FakePreferences(), webgl: WebGLSupport = "available") {
+/**
+ * The app viewing s1 on w1, keeping `preferences`, the browser with `webgl`, 3D faked, its colours
+ * read through `readToken`.
+ */
+function viewing(
+  preferences = new FakePreferences(),
+  webgl: WebGLSupport = "available",
+  readToken?: (name: string) => string,
+) {
   const fakes = fakeDeps();
-  const fake = makeFakeThree();
+  const fake = makeFakeThree(readToken);
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
   render(
@@ -125,6 +132,31 @@ test("reloading with 3d kept opens Metro in 3D, with its legend and a #7 label",
   const scene = findScene() as HTMLElement;
   expect(scene.textContent).toContain("Time runs left to right");
   expect(scene.querySelector('[data-task="7"]')?.textContent).toBe("#7 token bucket");
+});
+
+/** Every colour as the page's `data-theme` selects it: one for dark, another for the rest. */
+function readThemedToken(): string {
+  return document.documentElement.dataset.theme === "dark" ? "#112233" : "#445566";
+}
+
+test("changing the theme redraws Metro in 3D in the colours the new theme selects", async () => {
+  const preferences = new FakePreferences({ [FLOW_3D_KEY]: "3d", "orbit.theme": "light" });
+  const { three, renderers } = viewing(preferences, "available", readThemedToken);
+  press("v", true);
+  await settle(three.load);
+  expect(listMeshColours(renderers[0])).toContain("445566");
+
+  act(() => {
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Workspaces and sessions" })).getByRole(
+        "button",
+        { name: /^Theme/ },
+      ),
+    );
+  });
+
+  expect(listMeshColours(renderers[0])).toContain("112233");
+  expect(listMeshColours(renderers[0])).not.toContain("445566");
 });
 
 test("without WebGL, 3D is disabled saying why, v changes nothing and a kept 3d shows 2D", () => {
