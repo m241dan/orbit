@@ -3,7 +3,14 @@
 import type { TaskState } from "../../protocol";
 import type { FlowContext } from "./filters";
 import { buildTrace, type Trace } from "./trace";
-import { layoutTrace3d, MIN_HEIGHT, SKYLINE_LENGTH, type Trace3d, WIRE_LIFT } from "./trace3d";
+import {
+  layoutTrace3d,
+  MIN_HEIGHT,
+  ROW_GAP,
+  SKYLINE_LENGTH,
+  type Trace3d,
+  WIRE_LIFT,
+} from "./trace3d";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -222,6 +229,42 @@ test("ticks sit at the 2D axis's times and now stands at its end", () => {
   expect(scene.now?.at[0]).toBe(SKYLINE_LENGTH);
 });
 
+test.each<[string, TaskState[], string, string]>([
+  [
+    "a task with a verify child and a review group anchors at its head block",
+    [makeVerified("7", 6, 9), makeReview("9", "7", 12, 20, 10)],
+    "7",
+    "task-7",
+  ],
+  [
+    "a second task anchors at its own head block",
+    [makeLanded("7", 0, 10, 10), makeLanded("8", 10, 20, 10)],
+    "8",
+    "task-8",
+  ],
+])("%s's centre", (_, tasks, id, key) => {
+  const scene = layoutSkyline(tasks);
+
+  expect(scene.anchors.get(id)).toEqual(scene.blocks.find((block) => block.key === key)?.centre);
+});
+
+test.each<[string, TaskState[]]>([
+  ["one row", [makeLanded("7", 0, 10, 10)]],
+  ["three rows", [makeLanded("7", 0, 10, 10), makeReview("9", "7", 12, 20, 10)]],
+])("each tick's ends span from before the first row to past the last, with %s", (_, tasks) => {
+  const scene = layoutSkyline(tasks);
+  const last = Math.max(...scene.blocks.map((block) => block.centre[2]));
+
+  expect(scene.ticks.length).toBeGreaterThan(0);
+  for (const tick of scene.ticks) {
+    const [from, to] = tick.ends;
+    expect([from[0], to[0]]).toEqual([tick.at[0], tick.at[0]]);
+    expect(from[2]).toBeLessThan(0);
+    expect(to[2]).toBeGreaterThan(last);
+    expect(to[2] - from[2]).toBeLessThan(last + 2 * ROW_GAP);
+  }
+});
+
 test("merges held mark the path's task groups, and nothing marks them while none are held", () => {
   const tasks = [makeLanded("7", 0, 10, 10), makeLanded("8", 10, 20, 10)];
   const waiting = { ...NOTHING_HELD, waitingToMerge: ["8"] };
@@ -243,6 +286,7 @@ test("no timed tasks give no blocks, path, labels, ticks, now or shares", () => 
     held: [],
     shares: [],
   });
+  expect(scene.anchors.size).toBe(0);
 });
 
 test("the item order is buildTrace's", () => {

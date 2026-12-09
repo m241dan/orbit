@@ -361,8 +361,10 @@ provers and replay bar): `layoutTrace3d(trace)` in `web/src/view/flow/trace3d.ts
 
 The note on tasks left out for want of times shows over the scene, as in 2D. A trace with no
 timed tasks draws an empty scene. The item order is Trace's `items`, so `j`/`k` step the same
-tasks in 2D and 3D. The adapter (`drawTraceScene` in `web/src/ui/flow/three/traceScene.ts`)
-builds the blocks, wire, ticks, plane and labels.
+tasks in 2D and 3D. The layout also says where selecting each task flies, its `anchors`, at the
+task's first block, its head's, and gives each tick its line's two ends, overhanging the first
+and last rows. The adapter (`drawTraceScene` in `web/src/ui/flow/three/traceScene.ts`) only maps
+these into Three.js: the blocks, wire, ticks, plane, labels and anchors.
 
 ## Keys
 

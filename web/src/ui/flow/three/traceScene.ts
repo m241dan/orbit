@@ -36,9 +36,6 @@ import type { Palette, SceneContent } from "./stage";
 /** The radius of the path's wire. */
 const WIRE_RADIUS = 0.05;
 
-/** How far past the first and last rows a tick's line runs. */
-const TICK_OVERHANG = 0.75;
-
 /** How see-through the `now` plane is. */
 const NOW_OPACITY = 0.08;
 
@@ -82,13 +79,10 @@ function drawWire(points: readonly Point3[], colour: Color): Mesh[] {
   });
 }
 
-/** The line of a time tick at `tick`, across the rows back to `depth`, in `colour`. */
-function drawTick(tick: Trace3dTick, depth: number, colour: Color): Line {
+/** The line of a time tick at `tick`, between its ends across the rows, in `colour`. */
+function drawTick(tick: Trace3dTick, colour: Color): Line {
   const line = new Line(undefined, new LineBasicMaterial({ color: colour }));
-  line.geometry.setFromPoints([
-    new Vector3(tick.at[0], 0, -TICK_OVERHANG),
-    new Vector3(tick.at[0], 0, depth + TICK_OVERHANG),
-  ]);
+  line.geometry.setFromPoints(tick.ends.map(placeVector));
   return line;
 }
 
@@ -132,13 +126,6 @@ function drawNowParts(now: Trace3dNow | null, colour: Color): Object3D[] {
   ];
 }
 
-/** Where each block's task first sits in `skyline`, by its id. */
-function placeAnchors(skyline: Trace3d): ReadonlyMap<string, Vector3> {
-  return new Map(
-    [...skyline.blocks].reverse().map((block) => [block.task, placeVector(block.centre)]),
-  );
-}
-
 /**
  * Trace's skyline of `skyline` in the colours of `palette`: a block per span, picked by
  * double-clicks, the path's wire, the ticks, the `now` plane, and the labels of each task group,
@@ -148,11 +135,10 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
   const blocks = skyline.blocks.map((block) => drawBlock(block, palette, palette("--fg")));
   const labels = skyline.labels.map(pinGroupLabel);
   const tickColour = palette("--border-strong");
-  const depth = Math.max(0, ...skyline.blocks.map((block) => block.centre[2]));
   const root = new Group().add(
     ...blocks,
     ...drawWire(skyline.path, palette("--accent")),
-    ...skyline.ticks.map((tick) => drawTick(tick, depth, tickColour)),
+    ...skyline.ticks.map((tick) => drawTick(tick, tickColour)),
     ...skyline.ticks.map((tick) => pinLabel(tick.label, tick.at, "l3 plain")),
     ...drawNowParts(skyline.now, palette("--accent")),
     ...labels,
@@ -161,7 +147,9 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
   return {
     root,
     picks: blocks,
-    anchors: placeAnchors(skyline),
+    anchors: new Map(
+      [...skyline.anchors].map(([id, anchor]) => [id, placeVector(anchor)] as const),
+    ),
     labels: new Map(labels.map((label, at) => [skyline.labels[at]?.id as string, label.element])),
     centre: placeVector(skyline.centre),
     reach: skyline.reach,

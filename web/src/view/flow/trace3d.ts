@@ -42,6 +42,9 @@ const HELD_RISE = 0.85;
 /** How far past the last row the ticks' labels sit. */
 const TICK_SPACE = 1;
 
+/** How far past the first and last rows a tick's line runs. */
+const TICK_OVERHANG = 0.75;
+
 /** How far the `now` plane stands above the tallest block. */
 const NOW_HEADROOM = 0.6;
 
@@ -82,10 +85,14 @@ export interface Trace3dLabel {
   readonly at: Point3;
 }
 
-/** A time tick: a line across the rows at `at`, labelled with the 2D axis's `label`. */
+/**
+ * A time tick: a line across the rows between its two `ends`, overhanging the first and last
+ * rows, labelled with the 2D axis's `label` pinned `at` past the last row.
+ */
 export interface Trace3dTick {
   readonly label: string;
   readonly at: Point3;
+  readonly ends: readonly [Point3, Point3];
 }
 
 /** The `now` plane: standing `at` the axis's end, `width` deep across the rows, `height` tall. */
@@ -112,8 +119,8 @@ export interface Trace3dShare {
 /**
  * Trace's skyline: a block per span, the marked `path` across its roofs, a label per task group,
  * the time `ticks`, the `now` plane, the `held` markers while merges are held, the token
- * `shares`, the scene's `centre` and how far it `reach`es, and the `items` `j`/`k` step through,
- * Trace's own.
+ * `shares`, where a selection of each task flies, its `anchors`, the scene's `centre` and how far
+ * it `reach`es, and the `items` `j`/`k` step through, Trace's own.
  */
 export interface Trace3d {
   readonly blocks: readonly Trace3dBlock[];
@@ -123,6 +130,7 @@ export interface Trace3d {
   readonly now: Trace3dNow | null;
   readonly held: readonly Trace3dHeld[];
   readonly shares: readonly Trace3dShare[];
+  readonly anchors: ReadonlyMap<string, Point3>;
   readonly centre: Point3;
   readonly reach: number;
   readonly items: readonly string[];
@@ -213,6 +221,23 @@ function layHeld(rows: readonly TraceRow[], blocks: readonly Trace3dBlock[]): Tr
   );
 }
 
+/** The centre of each task's first block of `blocks`, its head's, by the task's id. */
+function placeAnchors(blocks: readonly Trace3dBlock[]): ReadonlyMap<string, Point3> {
+  return new Map(blocks.toReversed().map((block) => [block.task, block.centre]));
+}
+
+/** The tick at `at` on the time axis, labelled `label`, the last row at `depth`. */
+function layTick(at: number, label: string, depth: number): Trace3dTick {
+  return {
+    label,
+    at: [at, 0, depth + TICK_SPACE],
+    ends: [
+      [at, 0, -TICK_OVERHANG],
+      [at, 0, depth + TICK_OVERHANG],
+    ],
+  };
+}
+
 /** The whole percents of `amounts`, rounded so they sum to 100: the largest remainders up. */
 function splitPercents(amounts: readonly number[]): number[] {
   const total = amounts.reduce((sum, each) => sum + each, 0);
@@ -260,6 +285,7 @@ function layEmpty(items: readonly string[]): Trace3d {
     now: null,
     held: [],
     shares: [],
+    anchors: new Map(),
     centre: [SKYLINE_LENGTH / 2, 0, 0],
     reach: SKYLINE_LENGTH,
     items,
@@ -272,7 +298,7 @@ function layEmpty(items: readonly string[]): Trace3d {
  * square root, the rows back in depth; the path across the roofs of the marked groups' heads in
  * time order; a label per task group; a tick at each of the 2D axis's and the `now` plane at its
  * end; the `merges held` marker over the path's task groups while merges are held; the token
- * shares by kind; and Trace's own item order. A trace with no timed tasks draws nothing.
+ * shares by kind; each task's anchor at its head block; and Trace's own item order. A trace with no timed tasks draws nothing.
  */
 export function layoutTrace3d(trace: Trace): Trace3d {
   const axis = trace.axis;
@@ -288,10 +314,7 @@ export function layoutTrace3d(trace: Trace): Trace3d {
     blocks,
     path: layPath(rows, blocks),
     labels: layLabels(rows, blocks),
-    ticks: axis.ticks.map(({ at, label }) => ({
-      label,
-      at: [placeTime(axis, at), 0, depth + TICK_SPACE],
-    })),
+    ticks: axis.ticks.map(({ at, label }) => layTick(placeTime(axis, at), label, depth)),
     now: {
       at: [SKYLINE_LENGTH, 0, depth / 2],
       width: depth + 2 * ROW_GAP,
@@ -299,6 +322,7 @@ export function layoutTrace3d(trace: Trace): Trace3d {
     },
     held: trace.why === null ? [] : layHeld(rows, blocks),
     shares: splitShares(rows),
+    anchors: placeAnchors(blocks),
     centre: [SKYLINE_LENGTH / 2, 0, depth / 2],
     reach: SKYLINE_LENGTH,
     items: trace.items,
