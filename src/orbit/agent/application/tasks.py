@@ -139,11 +139,11 @@ class Tasks:
         )
 
     async def note_merge(self, merge: TaskMerged) -> None:
-        """Note on its task what came of ``merge`` and publish that task; nothing for a task
-        removed meanwhile."""
-        task_id = merge.task_id
+        """Note on its task what came of ``merge``, with the commit it landed as, if any, and
+        publish that task; nothing for a task removed meanwhile."""
+        task_id, commit = merge.task_id, merge.commit or None
         await self.change_task(
-            task_id, lambda board: board.note_merge(task_id, merge.result), ignore_refusal
+            task_id, lambda board: board.note_merge(task_id, merge.result, commit), ignore_refusal
         )
 
     async def finish(

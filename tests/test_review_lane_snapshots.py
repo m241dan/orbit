@@ -108,6 +108,24 @@ async def test_a_saved_sessions_running_review_keeps_what_its_prompt_renders_fro
     await crashing.close()
 
 
+async def test_an_opened_session_keeps_what_its_review_reviewed_and_its_commit() -> None:
+    store = FakeStore()
+    landing, _, _ = session_for(
+        claims_done, reviewers=(suggests(),), tree=FakeTree(), review=True, store=store
+    )
+    await start(landing)
+    await asyncio.wait_for(settle(landing), 10)
+    await landing.close()
+    record = from_disk(store.last.model_copy(update={"id": "auth"}))
+    session, _ = switching(store_with(record))
+    events = await opened(session, ActivateSession(session="auth"))
+
+    task, review = last_of(Snapshot, events).tasks
+    assert (task.commit, task.reviewed) == ("c1", ())
+    assert (review.commit, review.reviewed) == (None, ("1",))
+    await session.close()
+
+
 async def test_an_opened_session_refuses_what_an_earlier_review_suggested() -> None:
     remembered = PlannerSnapshot(next_batch=2, suggested=frozenset({"add tests"}))
     snapshot = LaneSnapshot(planner=remembered)

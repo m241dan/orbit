@@ -605,6 +605,37 @@ async def test_a_task_whose_work_merged_says_so_itself() -> None:
     assert task.merge == "merged"
 
 
+async def test_a_task_whose_work_merged_names_the_commit_it_landed_as() -> None:
+    session, _, _ = session_for(claims_done, verification=checking((), Steps()), tree=FakeTree())
+    events = await asyncio.wait_for(run(session), 5)
+    await session.close()
+
+    [task] = board(events)
+    merged = [e.commit for e in events if isinstance(e, TaskMerged)]
+    assert (task.commit, merged) == ("c1", ["c1"])
+
+
+async def test_a_task_cancelled_before_landing_names_no_commit() -> None:
+    fetched = asyncio.Event()
+
+    async def waits_forever(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fetched.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    session, _, _ = session_for(waits_forever, tree=FakeTree())
+    await send(session, AddTask(task=TaskSpec(prompt="a")))
+    await send(session, RunTasks())
+    await asyncio.wait_for(fetched.wait(), 5)
+    await send(session, CancelTurn())
+    events = await asyncio.wait_for(idle(session), 5)
+    await session.close()
+
+    [task] = board(events)
+    assert (task.status, task.commit) == ("cancelled", None)
+
+
 @pytest.mark.parametrize(("after", "reason"), [("b", "no_steps"), ("a", "no_changes")])
 async def test_a_work_lane_without_steps_skips_verification_saying_why(
     after: str, reason: SkipReason

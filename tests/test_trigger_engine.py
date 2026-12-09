@@ -29,11 +29,18 @@ from orbit.agent.domain.reviews import (
     commit_review,
     review_prompt,
     review_values,
+    set_review,
     word_unshown_diff,
 )
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.skills import SkillMapping
-from orbit.agent.domain.triggers import Trigger, reads_paths, render_template
+from orbit.agent.domain.triggers import (
+    SetOutcome,
+    Trigger,
+    TriggerEvent,
+    reads_paths,
+    render_template,
+)
 from orbit.agent.domain.verification import CheckSet, VerificationStep, startup_fix_prompt
 from orbit.protocol import (
     BUGS_REVIEWER,
@@ -139,6 +146,11 @@ def ended(
 
 def unbooked(task_id: str, template: ReviewTemplate) -> None:
     """Books no review task."""
+
+
+async def _no_values() -> dict[str, str]:
+    """No values beyond the trigger's name."""
+    return {}
 
 
 def disabled(*names: str) -> dict[str, Role]:
@@ -398,6 +410,22 @@ async def test_review_rounds_reviews_the_review_due_and_books_its_task() -> None
     assert review.task.skills == ("python",)  # Those of the task it reviews.
     assert list(booked) == [task_id]
     assert "diff" not in booked[task_id].values
+
+
+async def test_each_lens_task_booked_into_a_commits_review_names_the_task_that_landed_it() -> None:
+    engine = Engine({"look": looks(guards=["review-rounds"])})
+    review = ReviewRound(commit_review("7", "8e41c2a"), unbooked)
+    queued = await engine.engine.landed(ended("7"), "8e41c2a", review)
+    assert len(queued) == len(SUPER_LENS_REVIEWERS)
+    assert {engine.board.get(task_id).reviewed for task_id in queued} == {("7",)}
+    assert isinstance(engine.events[-1], TasksChanged)
+    assert engine.events[-1].tasks[0].reviewed == ("7",)
+
+
+async def test_a_task_a_landing_queues_without_booking_it_reviews_no_task() -> None:
+    engine = Engine({"look": look()})
+    [task_id] = await engine.engine.landed(ended("7"), COMMIT)
+    assert engine.board.get(task_id).reviewed == ()
 
 
 async def test_a_review_due_is_booked_with_the_template_and_values_its_prompt_renders_from() -> (
@@ -694,6 +722,35 @@ async def test_a_lens_whose_guards_drop_code_changed_reviews_a_docs_only_landing
 BATCH = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("2", "3"))
 
 
+async def test_a_batchs_review_task_names_the_tasks_that_landed_its_commits_in_order() -> None:
+    engine = Engine({"review": TRIGGERS["review"]})
+    [task_id] = await engine.engine.reviewed(ReviewRound(BATCH, unbooked))
+    assert engine.board.get(task_id).reviewed == ("2", "3")
+
+
+@pytest.mark.parametrize("quietly", [False, True])
+async def test_a_merge_pass_names_the_tasks_its_review_reviewed(quietly: bool) -> None:
+    engine = Engine({"merge": Trigger(on="reviews_finished", role=REVIEWER, prompt="Merge")})
+    event = TriggerEvent("reviews_finished", {"findings": "some", "review": "batch"})
+    review = ReviewRound(BATCH, unbooked)
+    if quietly:
+        await engine.engine.fan_in_quietly(event, _no_values, review)
+    else:
+        await engine.engine.fan_in(event, _no_values, review)
+    [merge] = engine.board.tasks
+    assert (merge.queued_as, merge.reviewed) == ("review", ("2", "3"))
+
+
+async def test_a_set_reports_review_task_reviews_no_task() -> None:
+    report = Trigger(on="set_finished", role=TESTS_REVIEWER, prompt="Look into {set}")
+    engine = Engine({"report": report})
+    outcome = SetOutcome("mutation", COMMIT, ("Mutation tests", "1 test failed"))
+    review = ReviewRound(set_review("mutation", COMMIT), unbooked)
+    [task_id] = await engine.engine.set_finished(outcome, review)
+    state = engine.board.get(task_id)
+    assert (state.queued_as, state.reviewed) == ("review", ())
+
+
 async def test_a_batchs_review_fires_only_the_triggers_review_rounds_guards() -> None:
     booked: dict[str, ReviewTemplate] = {}
     triggers = {"review": TRIGGERS["review"], "look": look(when={})}
@@ -901,6 +958,15 @@ async def test_counted_triggers_queue_their_tasks_reviewing_the_codebase_and_boo
     assert others == [first, first]  # One rendering, booked with each.
     assert isinstance(engine.events[-1], TasksChanged)
     assert engine.kicked == []
+
+
+async def test_a_super_reviews_tasks_review_no_task() -> None:
+    engine = Engine({SUPER_REVIEW: SUPER})
+    values = review_values(WHOLE, 10, [])
+    queued = await engine.engine.fire_counted(
+        [(SUPER_REVIEW, SUPER)], values, ReviewRound(WHOLE, unbooked)
+    )
+    assert [engine.board.get(task_id).reviewed for task_id in queued] == [()] * len(queued)
 
 
 @pytest.mark.parametrize("draft", [False, True])

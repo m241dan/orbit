@@ -604,10 +604,10 @@ class TriggerEngine:
     ) -> str:
         """Add to ``board`` ``role``'s task of the trigger ``queued`` says, reviewing
         ``review``, if any; returns its id. One reviewing the review due does so with the skills
-        of what it reviews, and is queued as a review, booked into its batches with what its
-        prompt was rendered from. One that holds its diff back, as :func:`_holds_diff` says,
-        quotes :data:`~orbit.agent.domain.reviews.DIFF_HELD` in place of the diff, which the
-        review lane reads from git as it starts it."""
+        of what it reviews, names the tasks it reviews, and is queued as a review, booked into
+        its batches with what its prompt was rendered from. One that holds its diff back, as
+        :func:`_holds_diff` says, quotes :data:`~orbit.agent.domain.reviews.DIFF_HELD` in place
+        of the diff, which the review lane reads from git as it starts it."""
         spec = self._desk.agents.roles[role]
         skills = () if review is None else review_skills(review.job, board.find)
         prompt = queued.held if _holds_diff(review, role) else queued.prompt
@@ -615,6 +615,7 @@ class TriggerEngine:
         queued_as: QueuedAs = "task" if review is None else "review"
         task_id = _added(board, task, queued.name, queued.trigger, queued_as)
         if review is not None:
+            board.set_reviewed(task_id, review.job.reviewed)
             review.book(task_id, queued.template)
         return task_id
 

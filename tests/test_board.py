@@ -188,6 +188,36 @@ def test_a_draft_is_queued_as_a_review_only_when_it_says_so() -> None:
     assert board.get(look).task == TWO
 
 
+def test_noting_a_merge_with_a_commit_records_the_latest_one_landed() -> None:
+    board = TaskBoard()
+    task_id = board.add(ONE)
+    board.take_changes()
+    board.note_merge(task_id, "merged", "8e41c2a")
+    assert (board.get(task_id).merge, board.get(task_id).commit) == ("merged", "8e41c2a")
+    assert task_id in board.take_changes().written
+    board.note_merge(task_id, "rebased", "9f00d1e")
+    assert board.get(task_id).commit == "9f00d1e"
+
+
+def test_noting_a_merge_without_a_commit_keeps_the_one_landed_before() -> None:
+    board = TaskBoard()
+    landed, never = board.add(ONE), board.add(TWO)
+    board.note_merge(landed, "merged", "8e41c2a")
+    board.note_merge(landed, "conflict")
+    board.note_merge(never, "blocked")
+    assert (board.get(landed).merge, board.get(landed).commit) == ("conflict", "8e41c2a")
+    assert board.get(never).commit is None
+
+
+def test_setting_what_a_task_reviewed_records_the_ids_in_their_order() -> None:
+    board = TaskBoard()
+    review = board.add_triggered(TaskSpec(prompt="Review", role="reviewer"), "review", "review")
+    board.take_changes()
+    board.set_reviewed(review, ("6", "7"))
+    assert board.get(review).reviewed == ("6", "7")
+    assert review in board.take_changes().written
+
+
 def test_next_runnable_skips_done_running_and_already_tried_tasks() -> None:
     board = TaskBoard()
     ids = [board.add(TaskSpec(prompt=str(i))) for i in range(6)]

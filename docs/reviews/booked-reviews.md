@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/application/review_lane.py
   - src/orbit/agent/domain/reviews.py
   - src/orbit/agent/domain/triggers.py
+  - src/orbit/agent/application/triggers.py
 ---
 
 # Reviews orbit queued
@@ -25,6 +26,15 @@ queue for one landing or one batch, which may be any number of triggers, of any 
 [Batches and rounds](batches.md)), any of them holding `suggest_task` suggests into it, and it keeps
 filling until they have all ended. The shipped lens reviewers review by lens this way, as a
 project's own roles can (see [Findings](findings.md)).
+
+## What a review names
+
+A task booked as a review names the tasks it reviews, by id, in its `reviewed`: the task that
+landed the commit, for a single commit's review, or the batch's tasks that landed commits, in task
+order, for a batch's. A merge pass names its review's. A super review, a knowledge review and the
+review of a set's report review no particular task, so they name none, nor does a trigger's task
+orbit didn't book. A task booked before orbit kept this names none (see
+[Tasks](../protocol/tasks.md)).
 
 ## The review lane
 

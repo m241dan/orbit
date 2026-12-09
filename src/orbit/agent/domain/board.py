@@ -237,9 +237,15 @@ class TaskBoard:
         update = {"attempt": attempt, "max_attempts": max_attempts}
         self._put(index, self._tasks[index].model_copy(update=update))
 
-    def note_merge(self, task_id: str, merge: MergeResult) -> None:
-        """Note ``merge``, what came of merging task ``task_id``'s work, as its latest."""
-        self._update(task_id, {"merge": merge})
+    def note_merge(self, task_id: str, merge: MergeResult, commit: str | None = None) -> None:
+        """Note ``merge``, what came of merging task ``task_id``'s work, as its latest, and
+        ``commit``, the commit it landed as, if it made one; one made before stays otherwise."""
+        landed = {} if commit is None else {"commit": commit}
+        self._update(task_id, {"merge": merge, **landed})
+
+    def set_reviewed(self, task_id: str, reviewed: tuple[str, ...]) -> None:
+        """Note that task ``task_id``, a review, reviews the tasks ``reviewed``, by id."""
+        self._update(task_id, {"reviewed": reviewed})
 
     def add_usage(self, task_id: str, usage: Usage) -> None:
         """Count ``usage``, what a turn run for task ``task_id`` cost, towards its total."""
