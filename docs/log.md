@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+- The web Flow view's Orbital draws no arc for a fix whose both ends fold into the landed spoke, a landed fix of a landed task, and each arc carries its fix's task id, which keys it in the drawing, so two fixes into the landed spoke both render ([Flow](web/flow.md#orbital)).
+
 - The web Flow view's Landed card stays closed once the task list's highlight or the filter moves, even when it comes back: the reducer clears Orbital's `fold` on any such change (`leaveFold` in `web/src/state/app.ts`), and `fold` no longer keeps the highlight it was chosen over. A click on the landed spoke shows the right panel if `ctrl+b` hid it, as `enter` does ([Flow](web/flow.md#orbital)).
 
 - [Verification steps](verification/steps.md) and the config's comment name all the web benchmarks, the whole app's live event and the Reviews tab's grouping included; [Developing orbit](development/setup.md) and the overview give the Lizard step's full arguments, `web/e2e` and `web/e2e-stack` included.

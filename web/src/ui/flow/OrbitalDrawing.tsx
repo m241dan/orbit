@@ -155,7 +155,7 @@ export function OrbitalDrawing({
           />
         ))}
         {orbital.arcs.map((arc) => (
-          <Arc key={`${arc.from}-${arc.to}`} arc={arc} scale={scale} />
+          <Arc key={arc.fix} arc={arc} scale={scale} />
         ))}
         {orbital.agents.map((agent) => (
           <AgentDot key={agent.agent} agent={agent} scale={scale} />
@@ -285,6 +285,7 @@ function Arc({ arc, scale }: { readonly arc: OrbitalArc; readonly scale: Scale }
   return (
     <path
       className="orbital-arc"
+      data-fix={arc.fix}
       data-from={arc.from}
       data-to={arc.to}
       d={`M${start.x},${start.y} Q${bend.x},${bend.y} ${end.x},${end.y}`}

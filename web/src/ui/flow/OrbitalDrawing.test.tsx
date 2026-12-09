@@ -95,6 +95,39 @@ test("labels run right of the top, left of it, and centred at the top and bottom
   expect(anchor("16")).toBe("end");
 });
 
+/** 16 tasks: 7 open, 13 others landed, and fixes 20 and 21, both landed, filed from 7's findings. */
+const FIXES_FOLDED: TaskState[] = [
+  { id: "7", status: "running", task: { prompt: "token bucket" } },
+  ...Array.from(
+    { length: 13 },
+    (_, at): TaskState => ({
+      id: String(30 + at),
+      status: "completed",
+      task: { prompt: "landed" },
+    }),
+  ),
+  {
+    id: "9",
+    status: "completed",
+    queued_as: "review",
+    reviewed: ["7"],
+    findings: [
+      { id: "F1", lens: "security", title: "Clock", task: "20" },
+      { id: "F2", lens: "security", title: "Skew", task: "21" },
+    ],
+    task: { prompt: "Review", role: "security-reviewer" },
+  },
+  { id: "20", status: "completed", task: { prompt: "clock" } },
+  { id: "21", status: "completed", task: { prompt: "skew" } },
+];
+
+test("two fixes from 7 folded into the landed spoke each draw their own arc", () => {
+  const arcs = [...draw(buildFor(FIXES_FOLDED)).querySelectorAll(".orbital-arc")];
+
+  expect(arcs.map((arc) => arc.getAttribute("data-fix"))).toEqual(["20", "21"]);
+  expect(arcs.map((arc) => arc.getAttribute("data-to"))).toEqual(["landed", "landed"]);
+});
+
 const LONG = "x".repeat(300);
 
 test("a long title shows an ellipsised label, its tooltip holding the whole", () => {

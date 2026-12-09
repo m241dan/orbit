@@ -104,11 +104,12 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
   at the ring that task reached, or, for a lens or merge pass agent, on the spoke of the task it
   reviews at Lenses or Merge pass.
 - **Arcs**: a fix filed from a reviewed task's finding (`findIndexedFiledFrom`) draws an arc from
-  that task's spoke at Merge pass to its own at Code. A fix whose reviewed task the filter drops
-  has no arc.
+  that task's spoke at Merge pass to its own at Code, carrying the fix's task id (`fix`). A fix
+  whose reviewed task the filter drops has no arc.
 - **The landed spoke**: with more than 15 spokes (`MAX_SPOKES`), the landed tasks fold into one
   spoke at the top, `10 landed` (its item id `landed`, `LANDED_SPOKE`), the rest keeping theirs;
-  with 15 or fewer, or none landed, nothing folds.
+  with 15 or fewer, or none landed, nothing folds. An arc with one end folded runs from or to the
+  landed spoke; one with both ends folded, a landed fix of a landed task, draws nothing.
 
 `OrbitalDrawing` in `web/src/ui/flow/OrbitalDrawing.tsx` draws it as an SVG (`img`, labelled
 `Orbital`) scaled to the drawing area's size and redrawn when it's resized (`useAreaSize`). The
@@ -118,7 +119,7 @@ under `prefers-reduced-motion` as ever. Each spoke runs a faint guide out past t
 a line in its stage's colour from the core to the ring it reached, `--error` when it failed and
 `--ok` once landed; its label sits past the outer ring, cut with an ellipsis, the whole in the
 spoke's `<title>` tooltip. Fix arcs are dashed amber (`--warn`), sweeping round the core with an
-arrow at the fix. A legend at the foot says `Spoke = task · ring = stage · dot = agent`, the
+arrow at the fix, each keyed by its fix's task id (`data-fix`). A legend at the foot says `Spoke = task · ring = stage · dot = agent`, the
 rings' colours and the dashed arc's meaning. The selected item's spoke is emphasised
 (`aria-current`), and a click on a spoke selects its task, as `j`/`k` do.
 

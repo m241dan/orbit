@@ -192,7 +192,13 @@ test("a fix filed from 7's finding draws an arc from 7's Merge pass to its own C
   const orbital = draw(tasks);
 
   expect(orbital.arcs).toEqual([
-    { from: "7", to: "14", start: { angle: 0, radius: 0.9 }, end: { angle: 180, radius: 0.3 } },
+    {
+      fix: "14",
+      from: "7",
+      to: "14",
+      start: { angle: 0, radius: 0.9 },
+      end: { angle: 180, radius: 0.3 },
+    },
   ]);
   expect(findSpoke(tasks, "14").note).toBe("fix");
 });
@@ -256,6 +262,39 @@ test("an arc from a folded task starts at the landed spoke", () => {
   ];
 
   expect(draw(tasks).arcs[0]).toMatchObject({ from: LANDED_SPOKE, to: "16" });
+});
+
+test("a landed fix filed from a landed task, both folded, draws no arc", () => {
+  const tasks = [
+    ...listTasks(15, "completed"),
+    review("90", "1", "security-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "security", title: "Clock steps back", task: "16" }],
+    }),
+    task("90-merge", "completed", {
+      queued_as: "review",
+      origin: "merge-pass",
+      reviewed: ["1"],
+      task: { prompt: "Merge" },
+    }),
+    task("16", "completed"),
+  ];
+
+  expect(draw(tasks).arcs).toEqual([]);
+});
+
+test("a landed fix filed from an open task arcs into the landed spoke, keyed by the fix", () => {
+  const tasks = [
+    task("1", "running"),
+    ...listTasks(14, "completed", 2),
+    review("90", "1", "security-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "security", title: "Clock steps back", task: "16" }],
+    }),
+    task("16", "completed"),
+  ];
+
+  expect(draw(tasks).arcs).toEqual([
+    expect.objectContaining({ fix: "16", from: "1", to: LANDED_SPOKE }),
+  ]);
 });
 
 test("items run clockwise from the top, the spokes' ids", () => {

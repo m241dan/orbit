@@ -89,10 +89,11 @@ export interface OrbitalAgent {
 }
 
 /**
- * A fix's arc: from the spoke of the task whose finding it was filed from, `from`, at its Merge
- * pass ring, `start`, to the fix's own spoke, `to`, at its Code ring, `end`.
+ * A fix's arc: the `fix`'s task id, from the spoke of the task whose finding it was filed from,
+ * `from`, at its Merge pass ring, `start`, to the fix's own spoke, `to`, at its Code ring, `end`.
  */
 export interface OrbitalArc {
+  readonly fix: string;
   readonly from: string;
   readonly to: string;
   readonly start: OrbitalPoint;
@@ -276,15 +277,22 @@ function buildAgents(
 
 /**
  * The arc of the fix `task`, from the spoke of the task whose finding it was filed from at Merge
- * pass to its own at Code; none when it wasn't filed from a finding, or either spoke isn't drawn.
+ * pass to its own at Code; none when it wasn't filed from a finding, either spoke isn't drawn, or
+ * both ends are drawn on the same spoke, as when both folded into the landed spoke.
  */
 function buildArc(task: TaskState, index: ReviewIndex, spokeOf: SpokeOf): OrbitalArc | null {
   const from = spokeOf(findIndexedFiledFrom(task.id, index)?.reviewed[0]);
   const to = spokeOf(task.id);
-  if (from === undefined || to === undefined) {
+  if (from === undefined || to === undefined || from.id === to.id) {
     return null;
   }
-  return { from: from.id, to: to.id, start: findPoint(from, "merge"), end: findPoint(to, "code") };
+  return {
+    fix: task.id,
+    from: from.id,
+    to: to.id,
+    start: findPoint(from, "merge"),
+    end: findPoint(to, "code"),
+  };
 }
 
 /**
