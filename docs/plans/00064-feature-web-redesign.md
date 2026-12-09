@@ -240,6 +240,7 @@ workflow in 2D and 3D. Every command, refusal and key the web client has today k
 79. Metro in 3D is the time tunnel, Trace the skyline (blocks as long as their wall time and as tall as their task's tokens by square root, the marked path a glowing wire, a `Where the tokens went` card), and Orbital the orrery (spokes as tubes, a tower of lens blocks on each reviewed task, M on top).
 80. To fit the labelled switch, both pills and the whole name in the 816px bar, Triggers becomes an icon button (the bolt and a chevron; its accessible name and title stay `Triggers`), the running pill reads `2 agents` (`1 agent`) with `Run in progress · 2 agents` as its title and accessible name, and the bar's padding and gaps tighten (revising 51 and 63; over cutting the name or dropping the labels: the later mockups draw exactly this bar).
 81. The 3D scenes frame themselves: on building and on switching tabs the camera fits the scene's bounds with a margin, cards sit in corners clear of the content they describe, the skyline's tallest block is at most a sixth of its time extent with its row labels and time ticks shown, and the orrery's core stays inside the Code ring.
+82. The panel head's Run shows its key in its tooltip only (`Run tasks (ctrl+r)`), so the spend shows whole after `Checks` at 360px (revising 9 and 56; over the badge there: it cut the spend to a stray `1`).
 
 ## How it will be built
 
