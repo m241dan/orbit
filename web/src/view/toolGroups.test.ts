@@ -1,7 +1,7 @@
 /** Tool calls gathered into one group per run of calls by one agent. */
 
 import type { ToolCall } from "./toolCalls";
-import { findHoldingGroup, type Grouped, groupToolCalls } from "./toolGroups";
+import { findHoldingGroup, type Grouped, groupToolCalls, orderAsDrawn } from "./toolGroups";
 
 /** The next id an entry made here takes. */
 let nextId = 0;
@@ -128,4 +128,20 @@ test("a run of requests alone counts no calls", () => {
   const [group] = groupToolCalls([asked("complete_task")]);
 
   expect(group).toMatchObject({ calls: [], summary: { calls: "0 tool calls", tools: "" } });
+});
+
+test("entries are ordered as drawn: each group's calls, then its requests, entries alone between", () => {
+  const before = makeMessage();
+  const read = called("Read");
+  const progress = asked("report_progress", "passed");
+  const grep = called("Grep");
+  const after = makeMessage();
+
+  expect(orderAsDrawn([before, read, progress, grep, after])).toEqual([
+    before,
+    read,
+    grep,
+    progress,
+    after,
+  ]);
 });

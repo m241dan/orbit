@@ -131,7 +131,7 @@ import {
   type TaskRow,
 } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
-import { findHoldingGroup, groupToolCalls, type ToolGroup } from "../view/toolGroups";
+import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
 import { PLANNER } from "../view/transcript";
 import { costText } from "../view/usage";
 import {
@@ -1393,6 +1393,14 @@ export function listShownEntries(state: AppState): readonly Entry[] {
 }
 
 /**
+ * The entries the conversation's tab shown in `state` shows, in the order they're drawn, which
+ * `j`/`k` move the mark along: a group's requests after its calls.
+ */
+export function listBrowsedEntries(state: AppState): readonly Entry[] {
+  return orderAsDrawn(listShownEntries(state));
+}
+
+/**
  * `state` once `page`, received `at`, comes: its events shown above the conversation's, if it's
  * the page the paging waits for, the marks staying on their entries, but those on the newest
  * entries it drops past the cap, which move to the newest kept.
@@ -1651,12 +1659,17 @@ function toggleGroupById(state: AppState, id: number): AppState {
   return group === null ? state : { ...state, browsing: toggleGroup(state.browsing, group) };
 }
 
-/** `state` with the group of tool calls holding the entry the tab shown marks expanded, if any. */
+/**
+ * `state` with the group of tool calls holding the call the tab shown marks expanded, if any; a
+ * marked request leaves its group as it is, sitting outside its collapse.
+ */
 function expandMarkedGroup(state: AppState): AppState {
   const mark = findMark(state.browsing, findShownKey(state));
   const group =
     mark === null ? null : findHoldingGroup(groupToolCalls(listShownEntries(state)), mark);
-  return group === null ? state : { ...state, browsing: expandGroup(state.browsing, group) };
+  return group === null || !group.calls.some((call) => call.id === mark)
+    ? state
+    : { ...state, browsing: expandGroup(state.browsing, group) };
 }
 
 /**
@@ -2737,9 +2750,10 @@ const HANDLERS: Handlers = {
   conversationEntered: enterConversation,
   conversationEscaped: escapeConversation,
   markMoved: (state, { by }) =>
-    expandMarkedGroup(
-      browseShown(state, (browsing, key, shown) => moveMark(browsing, key, shown, by)),
-    ),
+    expandMarkedGroup({
+      ...state,
+      browsing: moveMark(state.browsing, findShownKey(state), listBrowsedEntries(state), by),
+    }),
   entryMarked: (state, { id }) => clickEntry(state, id),
   entryToggled: (state, { id }) => toggleEntryById(state, id),
   groupToggled: (state, { id }) => toggleGroupById(state, id),

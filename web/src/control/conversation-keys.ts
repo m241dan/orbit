@@ -3,7 +3,7 @@
  * binds while it's selected, what clicking it does, and asking for earlier entries.
  */
 
-import { type AppEvent, type AppState, findShownKey, listShownEntries } from "../state/app";
+import { type AppEvent, type AppState, findShownKey, listBrowsedEntries } from "../state/app";
 import { isAtFirst } from "../view/browsing";
 import { type AskedBy, requestEarlier } from "../view/history";
 import type { Binding } from "./bindings";
@@ -87,7 +87,7 @@ export class ConversationBrowsing {
 
   /** Move the mark up in `state`, or from the first entry, ask for earlier ones. */
   #up(state: AppState): void {
-    if (isAtFirst(state.browsing, findShownKey(state), listShownEntries(state))) {
+    if (isAtFirst(state.browsing, findShownKey(state), listBrowsedEntries(state))) {
       this.earlier(state, "key");
     } else {
       this.#deps.dispatch({ kind: "markMoved", by: -1 });

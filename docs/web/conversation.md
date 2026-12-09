@@ -139,8 +139,10 @@ finished, as when it arrives finished in a Snapshot's transcript or a page of hi
 its head collapses or expands it, and the choice is kept per group, by its first call's id, until
 the next Snapshot, as entries' collapses are. A group that ran expanded stays expanded as its
 calls finish, unless it was collapsed, so it doesn't fold away under the reader. `j`/`k` still
-step through every call, and the mark entering a collapsed group, or `enter` marking the latest
-entry in one, expands it. `enter` on a marked call, or a click on one, opens the
+step through every call, in the order they're drawn (`orderAsDrawn`): a group's tool calls, then
+its requests below the box, then what follows it. The mark landing on a tool call of a collapsed
+group, or `enter` marking the latest entry when that's one, expands it; landing on a request
+leaves the group as it is, the request sitting outside its collapse. `enter` on a marked call, or a click on one, opens the
 [detail pane](detail-pane.md) on it, and the call shown has `aria-selected="true"`.
 
 Output whose call isn't shown is an entry of its own, which starts collapsed to its first line

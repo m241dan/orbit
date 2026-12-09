@@ -111,3 +111,13 @@ export function findHoldingGroup<E extends Grouped>(
   const group = runs.find((run) => run.kind === "group" && run.ids.includes(id));
   return group?.kind === "group" ? group : null;
 }
+
+/**
+ * `entries` in the order the timeline draws them, which the mark moves along: each group's tool
+ * calls in its box, then its requests below it; every other entry where it stands.
+ */
+export function orderAsDrawn<E extends Grouped>(entries: readonly E[]): E[] {
+  return groupToolCalls(entries).flatMap((run) =>
+    run.kind === "group" ? [...run.calls, ...run.requests] : [run.entry],
+  );
+}
