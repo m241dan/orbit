@@ -3,6 +3,7 @@
 import {
   BoxGeometry,
   Color,
+  LineLoop,
   Mesh,
   type MeshStandardMaterial,
   type Object3D,
@@ -207,4 +208,64 @@ test("the agents' dots share one material and one geometry", () => {
   const [first, second] = PART.pulses as Mesh[];
   expect(first?.material).toBe(second?.material);
   expect(first?.geometry).toBe(second?.geometry);
+});
+
+/** The scene of `orrery`, drawn in `palette`. */
+function drawPart(orrery: Orbital3d, palette: Palette): ScenePart {
+  return drawOrbitalScene(orrery, palette).parts[0]?.draw() as ScenePart;
+}
+
+/** `PALETTE`, and the tokens it has been asked for. */
+function recordPalette(): { readonly palette: Palette; readonly asked: Set<string> } {
+  const asked = new Set<string>();
+  return {
+    palette: (token) => {
+      asked.add(token);
+      return PALETTE(token);
+    },
+    asked,
+  };
+}
+
+test("rings of one token share one material, and a ring of another token has its own", () => {
+  const part = drawPart(
+    {
+      ...ORRERY,
+      rings: [
+        { ring: "code", label: "code", radius: 3, token: "--role-2", at: [0, 0, -3] },
+        { ring: "verify", label: "verify", radius: 5, token: "--role-2", at: [0, 0, -5] },
+        { ring: "merge", label: "merge", radius: 7, token: "--ok", at: [0, 0, -7] },
+      ],
+    },
+    PALETTE,
+  );
+  const [code, verify, merge] = part.root.children.filter(
+    (each): each is LineLoop => each instanceof LineLoop,
+  );
+
+  expect(code?.material).toBe(verify?.material);
+  expect(merge?.material).not.toBe(code?.material);
+});
+
+/** `ORRERY` without its towers or the spokes drawn in the dots' or arcs' colours. */
+const PLAIN_ORRERY: Orbital3d = {
+  ...ORRERY,
+  spokes: SPOKES.filter((spoke) => !["--running", "--warn"].includes(spoke.token)),
+  towers: [],
+};
+
+test("an orrery with no dots and no arcs never asks for their colours", () => {
+  const { palette, asked } = recordPalette();
+  drawPart({ ...PLAIN_ORRERY, dots: [], arcs: [] }, palette);
+
+  expect(asked.has("--running")).toBe(false);
+  expect(asked.has("--warn")).toBe(false);
+});
+
+test("an orrery with dots and arcs asks for their colours", () => {
+  const { palette, asked } = recordPalette();
+  drawPart(PLAIN_ORRERY, palette);
+
+  expect(asked.has("--running")).toBe(true);
+  expect(asked.has("--warn")).toBe(true);
 });
