@@ -44,16 +44,34 @@ const TURN_AGO = 220_000;
 /** How long before the mockups' moment agent-4's Read starts, in ms, as the mockup's 0:12. */
 const CALL_AGO = 12_000;
 
+/** `agent`'s line in the working row. */
+function workingLine(page: Page, agent: string): Locator {
+  return page.locator(".working-row").filter({ hasText: agent });
+}
+
 /** agent-4's line in the working row. */
 function reviewerLine(page: Page): Locator {
-  return page.locator(".working-row").filter({ hasText: "agent-4" });
+  return workingLine(page, "agent-4");
+}
+
+/**
+ * Check the clocks read the mockup's times at its moment: agent-4's call `0:12` and turn `3:40`,
+ * agent-3's turn `4:05`, and the verification card's running Unit tests step `4m05s`.
+ */
+async function expectMockupClocks(page: Page): Promise<void> {
+  const reviewer = reviewerLine(page);
+  const unitTests = page.locator(".verification .step").filter({ hasText: "Unit tests" });
+  await expect(reviewer.locator(".call-clock")).toHaveText("0:12");
+  await expect(reviewer.locator(".turn-clock")).toHaveText("3:40");
+  await expect(workingLine(page, "agent-3").locator(".turn-clock")).toHaveText("4:05");
+  await expect(unitTests.locator(".dur")).toHaveText("4m05s");
 }
 
 /**
  * Push agent-4's review live on `plane`, its turn then its Read, the page's paused clock moved on
  * between them so each reads its own time, and stop the clock at the mockups' moment, its timers
  * running. Each push is checked to have reached the page, its clock reading `0:00`, before the
- * clock moves on.
+ * clock moves on, and the clocks are checked to read the mockup's times at the end.
  */
 async function pushReview(page: Page, plane: ControlPlane): Promise<void> {
   await page.clock.fastForward(CONNECTED_AGO - TURN_AGO);
@@ -64,6 +82,7 @@ async function pushReview(page: Page, plane: ControlPlane): Promise<void> {
   await expect(reviewerLine(page).locator(".call-clock")).toHaveText("0:00");
   await page.clock.fastForward(CALL_AGO);
   await page.clock.setFixedTime(MOMENT);
+  await expectMockupClocks(page);
 }
 
 /**

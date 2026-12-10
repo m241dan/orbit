@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- The [screen capture](development/web-frontend.md#screen-captures) checks every scene's final clock readings, agent-4's `0:12` and `3:40`, agent-3's `4:05` and the running Unit tests step's `4m05s`, so a clock that stops moving again fails the capture rather than saving `0:00`.
 - The web conversation's tool-call groups keep the centred column at every width, indented 36px from its left edge and ending at its right, so with the nav collapsed to its rail they no longer start at the timeline's edge; the [screen capture](development/web-frontend.md#screen-captures) checks it in captures 01 and 23, and the captures are regenerated.
 - [Served workspaces](workspaces/served-workspaces.md) quotes a local orbit's refusal of browsing (`LOCAL_BROWSING`) apart from that of adding and removing (`LOCAL_ONLY`), and [Running batches](batches/running-batches.md) lists every `orbit.batch.outcome` a stage's span ends with, `refused`, `failed`, `stopped`, `stuck` and `deleted` beside the auto ending, each with when it happens.
 - The web docs place the agents pane above the usage card, which follows it, say the right panel's card heads take the accent while selected or active, and say Orbital keeps two materials per token, a `makeMaterial` solid for spokes and lens blocks and a `LineBasicMaterial` for rings, and that only mesh materials share the glowing recipe ([The web app's agents pane](web/agents-pane.md), [The web app's task list](web/task-list.md), [Keys](web/keys.md#moving-between-windows), [Flow](web/flow.md)).

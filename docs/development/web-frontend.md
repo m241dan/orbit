@@ -438,7 +438,8 @@ review turn (`REVIEW_STARTED`) is pushed live 3m40s before the moment and its Re
 (`REVIEW_READ`) 12s before, the clock fast-forwarded between them, each push checked to have
 reached the working row; then the clock stops at the moment (`setFixedTime`, its timers running),
 so the working rows read `4:05` for agent-3 and `0:12 · 3:40` for agent-4, the running check
-`4m05s`, and the sessions' ages `2d`, `5d` and `Nov 28`. Every scene emulates
+`4m05s`, and the sessions' ages `2d`, `5d` and `Nov 28`. Every scene checks those clock readings
+once the clock stops, so a clock that stood still again, saving `0:00` and `0s`, fails it. Every scene emulates
 `prefers-reduced-motion: reduce` and each screenshot stops the page's animations, so each run
 saves the same images. Each test sets the theme by the stored `orbit.theme` choice, opens its
 screen by the keys a user presses (or, for the panel's tabs, by clicking them), and saves it to
