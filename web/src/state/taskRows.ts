@@ -26,9 +26,9 @@ import {
   type StageCount,
   type TaskTab,
 } from "../view/taskTabs";
+import { findById } from "./ids";
 import type { Place } from "./place";
 import type { TaskList } from "./taskList";
-import { findWorkspace } from "./workspaces";
 
 /** What the task list's rows read of a workspace: its id, agents, sessions and mapped skills. */
 export interface RowsWorkspace {
@@ -57,7 +57,7 @@ const NO_WORKSPACE: Omit<RowsWorkspace, "id"> = { agents: [], sessions: [], mapp
 
 /** The workspace the app is on in `state`, or what the rows read while it's on none. */
 function findRowsWorkspace(state: TaskRowsState): Omit<RowsWorkspace, "id"> {
-  return findWorkspace(state.workspaces, state.place.workspace) ?? NO_WORKSPACE;
+  return findById(state.workspaces, state.place.workspace) ?? NO_WORKSPACE;
 }
 
 /** The role of each of the agents of the workspace the app is on in `state`, with its lane. */
@@ -124,7 +124,7 @@ function findFollowed(following: Following, shown: readonly TaskState[]): string
  */
 export function findRowContext(state: TaskRowsState): RowContext {
   const entry = findRowsWorkspace(state);
-  const summary = entry.sessions.find((each) => each.id === state.place.session);
+  const summary = findById(entry.sessions, state.place.session);
   return {
     agents: entry.agents,
     waits: findWaitRows(summary?.activity ?? []),

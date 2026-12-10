@@ -7,7 +7,7 @@
  */
 
 import type { Attach, BatchFinished, BatchSummary, RepoProgress, StageSpec } from "../protocol";
-import { findWorkspace } from "../state/workspaces";
+import { findById } from "../state/ids";
 import { type ConfirmNotice, noticeConfirm } from "./confirm";
 import type { StatusLook, StatusShown } from "./status";
 import { countNoun } from "./wording";
@@ -255,7 +255,7 @@ export function findRepoWorkspace(
   progress: RepoProgress,
   workspaces: readonly Served[],
 ): Served | null {
-  return findWorkspace(workspaces, progress.workspace_id);
+  return findById(workspaces, progress.workspace_id);
 }
 
 /** The look of a repository's state as an icon, named by the state itself. */

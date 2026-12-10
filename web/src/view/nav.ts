@@ -14,7 +14,7 @@ import {
   listUnbatched,
   type Workspace,
 } from "../state/app";
-import { findWorkspace } from "../state/workspaces";
+import { findById } from "../state/ids";
 import { countDone, countRepos, listToneStates, wordBatch } from "./batches";
 import { START_BATCH_LABEL } from "./batchStart";
 import { pickRoleHue } from "./roles";
@@ -195,7 +195,7 @@ export function describeNavLists(state: AppState): NavLists {
 
 /** The workspace `state` is on, as the switcher shows it; none before one is open. */
 function describeCurrent(state: AppState): NavCurrent | null {
-  const workspace = findWorkspace(state.workspaces, state.place.workspace);
+  const workspace = findById(state.workspaces, state.place.workspace);
   if (workspace === null) {
     return null;
   }

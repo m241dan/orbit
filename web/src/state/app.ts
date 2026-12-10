@@ -224,6 +224,7 @@ import {
   readHalt,
   type StorageHalt,
 } from "./halt";
+import { findById } from "./ids";
 import { describeLink, findLinkNotice } from "./link";
 import type { NavMode } from "./navRail";
 import {
@@ -309,7 +310,6 @@ import {
 } from "./taskList";
 import { findRoleLanes, listShownTasks, listTabTasks } from "./taskRows";
 import { addToast, dismissToast, NO_TOASTS, type Toasts } from "./toasts";
-import { findWorkspace } from "./workspaces";
 
 /** A workspace the control plane serves, as the app lists it. */
 export interface Workspace {
@@ -1220,7 +1220,7 @@ export function findHaltExplanation(state: AppState): string | null {
 
 /** What the conversation's pinned tabs follow in `state`: the triggers, and its workspace's roles. */
 function computeLayout(state: Pick<AppState, "workspaces" | "place" | "triggers">): Layout {
-  const workspace = findWorkspace(state.workspaces, state.place.workspace);
+  const workspace = findById(state.workspaces, state.place.workspace);
   return { triggers: state.triggers, agents: workspace?.agents ?? NO_AGENTS };
 }
 
@@ -1527,7 +1527,7 @@ export function findSettingsMenu(state: AppState): {
 
 /** Whether another orbit owns the repository of the workspace the app is on in `state`. */
 export function isWorkspaceReadOnly(state: AppState): boolean {
-  return findWorkspace(state.workspaces, state.place.workspace)?.readOnly === true;
+  return findById(state.workspaces, state.place.workspace)?.readOnly === true;
 }
 
 /** Whether `state` views a session read-only: one listed that isn't the active one. */
@@ -1539,7 +1539,7 @@ export function isViewedReadOnly(state: AppState): boolean {
 /** The entry the conversation's tab shown in `state` marks, if it shows it. */
 export function markedEntry(state: AppState): Entry | null {
   const mark = findMark(state.browsing, findShownKey(state));
-  return listShownEntries(state).find((entry) => entry.id === mark) ?? null;
+  return findById(listShownEntries(state), mark);
 }
 
 /** The call the detail pane shows in `state`: the marked entry's, if it's a call's. */
@@ -1677,7 +1677,7 @@ function clickEntry(state: AppState, id: number): AppState {
     { ...state, browsing: markEntry(state.browsing, findShownKey(state), id) },
     "conversation",
   );
-  const entry = state.conversation.entries.find((each) => each.id === id);
+  const entry = findById(state.conversation.entries, id);
   return entry?.action === "inspect" ? openDetail(marked) : marked;
 }
 
@@ -1694,8 +1694,8 @@ function browseShown(
 
 /** `state` with the entry `id`, if there's one, collapsed or expanded. */
 function toggleEntryById(state: AppState, id: number): AppState {
-  const entry = state.conversation.entries.find((each) => each.id === id);
-  return entry === undefined ? state : { ...state, browsing: toggleEntry(state.browsing, entry) };
+  const entry = findById(state.conversation.entries, id);
+  return entry === null ? state : { ...state, browsing: toggleEntry(state.browsing, entry) };
 }
 
 /** `state` with the group of tool calls `id` the tab shown shows, if there's one, collapsed or expanded. */
@@ -1915,7 +1915,7 @@ export function listSessions(
   workspaces: readonly Workspace[],
   workspace: string,
 ): readonly SessionSummary[] {
-  return findWorkspace(workspaces, workspace)?.sessions ?? [];
+  return findById(workspaces, workspace)?.sessions ?? [];
 }
 
 /**
@@ -2095,7 +2095,7 @@ function acceptAdd(state: AppState, added: Added): AppState {
  * highlight left for `relistSessions` to keep on its session.
  */
 function serveSessions(picker: SessionsPicker, workspaces: readonly Workspace[]): SessionsPicker {
-  if (picker.kind === "closed" || findWorkspace(workspaces, picker.workspace) !== null) {
+  if (picker.kind === "closed" || findById(workspaces, picker.workspace) !== null) {
     return picker;
   }
   return SESSIONS_CLOSED;

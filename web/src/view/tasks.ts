@@ -5,6 +5,7 @@
  */
 
 import type { Activity, AgentEntry, MergeHold, Settings, TaskState, Usage } from "../protocol";
+import { findById } from "../state/ids";
 import { hasFinding } from "./confirm";
 import {
   buildIndexedStrip,
@@ -153,7 +154,7 @@ export interface RowContext {
 
 /** The first task among `tasks` whose id is `id`; none for no id or no match. */
 export function findTask(tasks: readonly TaskState[], id: string | null): TaskState | null {
-  return id === null ? null : (tasks.find((each) => each.id === id) ?? null);
+  return findById(tasks, id);
 }
 
 /** Where `state` stands: pending when it says nothing. */

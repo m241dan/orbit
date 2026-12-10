@@ -4,7 +4,7 @@
  */
 
 import type { Attach, Snapshot } from "../protocol";
-import { findWorkspace } from "./workspaces";
+import { findById } from "./ids";
 
 /** What the place reads of a workspace the `Catalog` lists. */
 interface Served {
@@ -84,7 +84,7 @@ export function isSamePlace(place: Place, other: Place): boolean {
  * still awaiting what it awaited.
  */
 export function servePlace(place: Place, workspaces: readonly Served[]): Place {
-  if (place.workspace === null || findWorkspace(workspaces, place.workspace) !== null) {
+  if (place.workspace === null || findById(workspaces, place.workspace) !== null) {
     return place;
   }
   return { ...NOWHERE, attaching: place.attaching, starting: place.starting };
@@ -105,8 +105,8 @@ export function isAwaiting(place: Place): boolean {
  * perhaps, or else as its `Snapshot` did.
  */
 export function viewedName(place: Place, workspaces: readonly Served[]): string {
-  const workspace = findWorkspace(workspaces, place.workspace);
-  const summary = workspace?.sessions.find((each) => each.id === place.session);
+  const workspace = findById(workspaces, place.workspace);
+  const summary = workspace === null ? null : findById(workspace.sessions, place.session);
   return summary?.name ?? place.sessionName;
 }
 

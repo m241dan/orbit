@@ -11,6 +11,7 @@ import type {
   SessionSummary,
   TaskState,
 } from "../protocol";
+import { findById } from "../state/ids";
 import { clockTime, localTime, wordDate } from "./clock";
 import { type ConfirmNotice, noticeConfirm } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
@@ -565,8 +566,8 @@ export function labelNameBox(box: SessionsBoxKind): string {
 
 /** Whether the session `session` among `sessions` is listed and isn't the active one. */
 export function isReadOnly(sessions: readonly SessionSummary[], session: string | null): boolean {
-  const summary = sessions.find((each) => each.id === session);
-  return summary !== undefined && summary.active !== true;
+  const summary = findById(sessions, session);
+  return summary !== null && summary.active !== true;
 }
 
 /**
