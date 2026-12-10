@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Two tests in `web/src/ui/flow/TraceDrawing.test.tsx` pin Trace's drawing state across redraws: `Show all` resets after Live → Session → Live, the gates listing the window's landings again, and a caret opened on #2 stays open when the drawing redraws with a fresh trace, as on each 5-second tick. Behaviour is unchanged ([Flow](web/flow.md)).
 - A Live test in `web/src/view/flow/trace.test.ts` pins that Trace's `MAX_TRACE_TASKS` cap applies after history folds into the `earlier` row: three tasks landed before the window and thirty-one inside it give thirty groups, `1 earlier task isn't shown…` and `3 landed earlier`. Behaviour is unchanged ([Flow](web/flow.md)).
 - Live's 5-second tick no longer rebuilds Metro and Orbital when nothing changed: `drawMetro` in `web/src/state/flow-view.ts` reads no clock and draws once per source, and `drawOrbital` keeps its last drawing, the same object, until a task crosses `LIVE_WINDOW` and folds, so the 2D SVG and the 3D stage stay as they are on an idle session; `drawFlow` gives each tab's cached drawing itself ([Flow](web/flow.md)).
 - In Live, Orbital folds only landed tasks into `N landed earlier`: `listHistory` in `web/src/view/flow/window.ts` lists the tasks that landed and ended before the window, so a task that failed its checks, a lens or its merge pass keeps its red spoke however long ago it ended, and isn't counted or listed as landed ([Flow](web/flow.md)).

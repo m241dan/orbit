@@ -256,6 +256,11 @@ function buildWindowed(window: "live" | "session" = "live"): Trace {
   );
 }
 
+/** Trace's drawing of `trace` as an element, for `render` and `rerender`. */
+function showTrace(trace: Trace) {
+  return <TraceDrawing trace={trace} chosen={null} onTask={() => undefined} />;
+}
+
 /** The ids of the gates' rows in `container`. */
 function listGateIds(container: Element): (string | null)[] {
   return [...container.querySelectorAll(".trace-gates tbody tr")].map((row) =>
@@ -290,6 +295,26 @@ test("in Session the gates list every landing, with no Show all", () => {
 
   expect(listGateIds(container)).toEqual(["2", "1"]);
   expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+});
+
+test("Show all resets when the window switches to Session and back to Live", () => {
+  const { container, rerender } = render(showTrace(buildWindowed()));
+
+  fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+  rerender(showTrace(buildWindowed("session")));
+  rerender(showTrace(buildWindowed()));
+  expect(listGateIds(container)).toEqual(["2"]);
+  expect(screen.getByRole("button", { name: "Show all" })).toBeTruthy();
+});
+
+test("an opened caret stays open when the drawing redraws with a fresh trace", () => {
+  const { container, rerender } = render(showTrace(buildWindowed()));
+
+  fireEvent.click(screen.getByRole("button", { name: "Open #2 recent work" }));
+  rerender(showTrace(buildWindowed()));
+  expect(container.querySelector('.trace-label[data-task="2"].depth-1')?.textContent).toBe(
+    "verify",
+  );
 });
 
 test("the earlier row comes first, and a click on it selects the summary", () => {
