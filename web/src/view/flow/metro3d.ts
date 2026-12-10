@@ -219,6 +219,15 @@ function findSpan(line: MetroLine, axis: TimeAxis): Span {
   return { from: Math.min(start, to - MIN_SPAN), to };
 }
 
+/**
+ * `span` held from starting before `floor`, a fix's branch point, so its path never runs back in
+ * time: no further than `MIN_SPAN` short of now, and still `MIN_SPAN` long at the least.
+ */
+function holdSpan(span: Span, floor: number): Span {
+  const from = Math.max(span.from, Math.min(floor, TUNNEL_LENGTH - MIN_SPAN));
+  return { from, to: Math.max(span.to, from + MIN_SPAN) };
+}
+
 /** The steps from `first` to `last`, both kept. */
 function listSteps(first: number, last: number): readonly number[] {
   return Array.from({ length: Math.max(0, last - first + 1) }, (_, at) => first + at);
@@ -285,9 +294,12 @@ interface Stops {
   readonly review: readonly Stop[];
 }
 
-/** The stops of `line` in `lane` on `axis`. */
-function placeStops(line: MetroLine, lane: Lane, axis: TimeAxis): Stops {
-  const span = findSpan(line, axis);
+/**
+ * The stops of `line` in `lane` on `axis`, its span starting no earlier than `floor`, where a fix
+ * branches, when it has one.
+ */
+function placeStops(line: MetroLine, lane: Lane, axis: TimeAxis, floor?: number): Stops {
+  const span = floor === undefined ? findSpan(line, axis) : holdSpan(findSpan(line, axis), floor);
   return {
     span,
     work: placeWorkStops(line, lane, span),
@@ -318,6 +330,42 @@ function placeLanes(metro: Metro): ReadonlyMap<string, Lane> {
 function findStop(stops: Stops, column: number): Point3 | undefined {
   const station = findStation(column);
   return [...stops.work, ...stops.review].find((stop) => stop.station === station)?.at;
+}
+
+/** What every line's stops are placed from: `metro`'s lines by id, their `lanes` and the `axis`. */
+interface Placing {
+  readonly lines: ReadonlyMap<string, MetroLine>;
+  readonly lanes: ReadonlyMap<string, Lane>;
+  readonly axis: TimeAxis;
+}
+
+/**
+ * The stops of `line` as `placing` places them, a fix's from no earlier than its fixed line's
+ * stop where it was filed, that line's placed first; `seen` the fixes on the way to it, so a loop
+ * of branches ends.
+ */
+function placeLineStops(line: MetroLine, placing: Placing, seen: ReadonlySet<string>): Stops {
+  const lane = placing.lanes.get(line.id) as Lane;
+  const branch = line.branch;
+  const source =
+    branch === null || seen.has(branch.from) ? undefined : placing.lines.get(branch.from);
+  if (branch === null || source === undefined) {
+    return placeStops(line, lane, placing.axis);
+  }
+  const from = placeLineStops(source, placing, new Set([...seen, source.id]));
+  return placeStops(line, lane, placing.axis, findStop(from, branch.column)?.[0]);
+}
+
+/** The stops of every line of `metro`, by id, in `lanes`, on `axis`. */
+function placeAllStops(
+  metro: Metro,
+  lanes: ReadonlyMap<string, Lane>,
+  axis: TimeAxis,
+): ReadonlyMap<string, Stops> {
+  const placing = { lines: new Map(metro.lines.map((line) => [line.id, line])), lanes, axis };
+  return new Map(
+    metro.lines.map((line) => [line.id, placeLineStops(line, placing, new Set([line.id]))]),
+  );
 }
 
 /**
@@ -434,9 +482,7 @@ function traceTunnel(from: Point3, to: Point3): readonly Point3[] {
 export function layoutMetro3d(metro: Metro, timeZone?: string): Metro3d {
   const axis = findAxis(metro);
   const lanes = placeLanes(metro);
-  const stops = new Map(
-    metro.lines.map((line) => [line.id, placeStops(line, lanes.get(line.id) as Lane, axis)]),
-  );
+  const stops = placeAllStops(metro, lanes, axis);
   const laid = metro.lines.map((line) => layLine(line, lanes.get(line.id) as Lane, stops));
   const trunk = { from: placeOnTrunk(0), to: placeOnTrunk(TUNNEL_LENGTH) };
   return {

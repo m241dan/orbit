@@ -423,6 +423,60 @@ test("a fix of a fix starts on its own fixed line's Checks", () => {
   expect(listPoints(tunnel, "14", "fix")).toContainEqual(listPoints(tunnel, "15", "fix")[0]);
 });
 
+/** In Session over 4 hours, 7 landed an hour before now, reviewed, and its fix from Merge pass. */
+function layOutFixAfterLanding(
+  started: number,
+  ended: number,
+  from = "7",
+): { readonly tunnel: Metro3d; readonly dots: readonly number[] } {
+  const fix = makeLine("9", 1, "done", "passed", {
+    start: findColumn("code"),
+    started: findTimeAgo(started),
+    ended: findTimeAgo(ended),
+    branch: { from, row: 0, column: findColumn("merge"), label: "fix F1", lane: 0 },
+  });
+  const source = makeLine("7", 0, "done", "passed", {
+    started: findTimeAgo(240),
+    ended: findTimeAgo(60),
+    ...REVIEWED,
+  });
+  const tunnel = layoutMetro3d(makeWindowMetro("session", source, fix));
+  const dots = tunnel.stations.filter((each) => each.id === "9").map((each) => each.at[0]);
+  return { tunnel, dots };
+}
+
+test("a fix started just after its fixed line landed never runs back before its branch point", () => {
+  const { tunnel, dots } = layOutFixAfterLanding(56, 40);
+  const xs = listPoints(tunnel, "9", "fix").map((point) => point[0]);
+  const merge = tunnel.stations.find((each) => each.id === "7" && each.station === "merge");
+
+  expect(xs[0]).toBe(merge?.at[0]);
+  expect(xs.slice(1).every((x, at) => x >= (xs[at] as number))).toBe(true);
+  expect(dots.slice(1).every((x, at) => x > (dots[at] as number))).toBe(true);
+});
+
+test("a fix started well after its fixed line's Merge pass keeps its real-time start", () => {
+  const branched = layOutFixAfterLanding(30, 10);
+  const unbranched = layOutFixAfterLanding(30, 10, "1");
+
+  expect(branched.dots).toEqual(unbranched.dots);
+});
+
+test("fixes branching from each other in a loop are still both laid out", () => {
+  const first = makeLine("9", 0, "code", "here", {
+    started: findTimeAgo(10),
+    branch: { from: "10", row: 1, column: findColumn("code"), label: "fix of checks", lane: 0 },
+  });
+  const second = makeLine("10", 1, "code", "here", {
+    started: findTimeAgo(10),
+    branch: { from: "9", row: 0, column: findColumn("code"), label: "fix of checks", lane: 0 },
+  });
+  const tunnel = layoutMetro3d(makeMetro(first, second));
+
+  expect(findPath(tunnel, "9", "fix")).toBeDefined();
+  expect(findPath(tunnel, "10", "fix")).toBeDefined();
+});
+
 test("a fix whose fixed line isn't drawn, or hasn't reached where it was filed, starts on the trunk", () => {
   const orphan = makeLine("9", 0, "code", "here", {
     started: findTimeAgo(10),

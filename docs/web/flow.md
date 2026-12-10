@@ -522,7 +522,11 @@ leaves every other line's layout as it was:
 - **Fixes**: a fix starts at the station dot of the line it fixes where it was filed, that line's
   Merge pass on the outer ring for a fix filed from a finding, its Checks on the inner ring for a
   fix of failed checks (on the trunk at its own start when that line isn't drawn or hasn't
-  reached it), and runs amber (`--warn`) from there.
+  reached it), and runs amber (`--warn`) from there. Since a finished review's dots are spaced
+  along a fixed span past the landing rather than at real times, a fix's own span starts no
+  earlier than that dot's `x` (no later than `MIN_SPAN` short of now, and still at least
+  `MIN_SPAN` long), so its tube never runs back in time; a fix started after the dot keeps its
+  real-time start.
 - **Markers**: each line's head is marked: a red octahedron where a line failed, an amber box where
   it's held, a glowing sphere at the head of work running now (at Code, Checks or Lenses), else
   a plain sphere in its colour.
