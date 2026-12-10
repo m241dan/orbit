@@ -604,6 +604,94 @@ test.each(SCREEN_SIZES)(
   },
 );
 
+/** Whether the drawing of `spokes` under `scale` fits an area of `size`, its labels clear of `legend`. */
+function isFittingAt(
+  size: AreaSize,
+  spokes: readonly LabelledSpoke[],
+  legend: ViewBox,
+  scale: { cx: number; cy: number; unit: number },
+): boolean {
+  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * scale.unit;
+  const guides = {
+    left: scale.cx - reach,
+    top: scale.cy - reach,
+    right: scale.cx + reach,
+    bottom: scale.cy + reach,
+  };
+  return (
+    isWithin(guides, size) &&
+    measureLabelBoxes(spokes, scale).every(
+      (box) => isWithin(box, size) && !isOverlapping(box, legend),
+    )
+  );
+}
+
+/** The positions from 0 to `most`, every `step`. */
+function listGrid(most: number, step: number): number[] {
+  return Array.from({ length: Math.floor(most / step) + 1 }, (_, at) => at * step);
+}
+
+/** The centres on a 2px grid of an area of `size` that clear `spokes` at `unit`, labels clear of `legend`. */
+function sweepCentres(
+  size: AreaSize,
+  spokes: readonly LabelledSpoke[],
+  legend: ViewBox,
+  unit: number,
+): { cx: number; cy: number }[] {
+  const rows = listGrid(size.height, 2);
+  return listGrid(size.width, 2).flatMap((cx) =>
+    rows
+      .filter((cy) => isFittingAt(size, spokes, legend, { cx, cy, unit }))
+      .map((cy) => ({ cx, cy })),
+  );
+}
+
+/** An area whose largest unit for `EDGE_BOUND_SPOKES` needs a centre off its middle. */
+const EDGE_BOUND_SIZE: AreaSize = { width: 760, height: 524 };
+
+/** Spokes whose largest unit needs the centre where a label's box meets the legend's edge. */
+const EDGE_BOUND_SPOKES: LabelledSpoke[] = [
+  { angle: 20, label: "x".repeat(6), note: null },
+  { angle: 200, label: "x".repeat(18), note: null },
+  { angle: 250, label: "x".repeat(18), note: "fix" },
+];
+
+test.each(SCREEN_SIZES)(
+  "at $width×$height no centre on a 2px grid clears two pixels more of unit",
+  (size) => {
+    const legend = findLegendBox(size.height);
+    const unit = layOrbitalArea(size, SCREEN_SPOKES, legend).unit + 2;
+
+    expect(sweepCentres(size, SCREEN_SPOKES, legend, unit)).toEqual([]);
+  },
+);
+
+test("where a label must meet the legend's edge no centre on a 2px grid clears two pixels more of unit", () => {
+  const legend = findLegendBox(EDGE_BOUND_SIZE.height);
+  const unit = layOrbitalArea(EDGE_BOUND_SIZE, EDGE_BOUND_SPOKES, legend).unit + 2;
+
+  expect(sweepCentres(EDGE_BOUND_SIZE, EDGE_BOUND_SPOKES, legend, unit)).toEqual([]);
+});
+
+test("a centre moved clear of the legend beats the best unit a middle centre allows", () => {
+  const size = { width: 1000, height: 600 };
+  const legend = findLegendBox(size.height);
+  const spokes = [{ angle: 225, label: "x".repeat(22), note: null }];
+  const middle = { cx: size.width / 2, cy: size.height / 2 };
+  const middleBest = Math.max(
+    ...listGrid(size.height, 0.5).filter((unit) =>
+      isFittingAt(size, spokes, legend, { ...middle, unit }),
+    ),
+  );
+  const middleLabels = measureLabelBoxes(spokes, { ...middle, unit: middleBest + 1 });
+  const scale = layOrbitalArea(size, spokes, legend);
+
+  expect(middleLabels.some((box) => isOverlapping(box, legend))).toBe(true);
+  expect(isFittingAt(size, spokes, legend, scale)).toBe(true);
+  expect(scale.cx === middle.cx && scale.cy === middle.cy).toBe(false);
+  expect(scale.unit).toBeGreaterThan(middleBest + 2);
+});
+
 test("at 1384×844 the outer ring is larger than a flat side margin left it", () => {
   const size = { width: 1384, height: 844 };
   const scale = layOrbitalArea(size, SCREEN_SPOKES, findLegendBox(size.height));
