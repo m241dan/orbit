@@ -9,8 +9,8 @@
  */
 
 import type { TaskState } from "../src/protocol";
-import { drawFlow, type FlowSource, isFlowMoving, listLandedCard } from "../src/state/app";
 import { type Flow, NO_FLOW } from "../src/state/flow";
+import { drawFlow, type FlowSource, isFlowMoving, listLandedCard } from "../src/state/flow-view";
 import { type FlowContext, type FlowTab, selectFlowTasks } from "../src/view/flow/filters";
 import { buildMetro } from "../src/view/flow/metro";
 import { layoutMetro3d } from "../src/view/flow/metro3d";

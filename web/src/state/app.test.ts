@@ -11,14 +11,12 @@ import {
   type AppEvent,
   type AppState,
   canOpenReports,
-  drawFlow,
   findBanners,
   findHeld,
   findHeldShow,
   findLostSince,
   findViewingMark,
   INITIAL_STATE,
-  isFlowMoving,
   isPageOpen,
   isPicking,
   isWorkspaceShown,
@@ -26,11 +24,11 @@ import {
   listSessions,
   listTabs,
   PICKER_OPENED,
-  readFlowSource,
   reduce,
 } from "./app";
 import { openBatchView } from "./batches";
 import { MAX_ENTRIES } from "./conversation";
+import { drawFlow, isFlowMoving, readFlowSource } from "./flow-view";
 import { NOWHERE } from "./place";
 import { openReports, REPORTS_CLOSED } from "./reports";
 

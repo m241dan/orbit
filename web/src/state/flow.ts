@@ -1,7 +1,7 @@
 /**
  * The centre's view, Conversation or Flow, and how the user has the Flow view: its tab, its
  * filter and Orbital's landed spoke, if chosen, kept across Snapshots. The task selected in Flow is the task list's highlight, as
- * `findFlowSelection` in `app.ts` reads it.
+ * `findFlowSelection` in `app.ts` reads it; what Flow draws of it is in `flow-view.ts`.
  */
 
 import type { LinkState } from "../link/state";

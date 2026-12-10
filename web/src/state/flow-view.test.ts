@@ -9,20 +9,22 @@ import { buildTrace } from "../view/flow/trace";
 import {
   type AppEvent,
   type AppState,
-  drawFlow,
-  findFlowContext,
   findFlowItem,
   findFlowSelection,
   findMarkedTaskRow,
   INITIAL_STATE,
   isConversationOpen,
+  reduce,
+  WEBGL_LOST,
+} from "./app";
+import {
+  drawFlow,
+  findFlowContext,
   isSameFlowAgents,
   listFlowTasks,
   listLandedCard,
   readFlowSource,
-  reduce,
-  WEBGL_LOST,
-} from "./app";
+} from "./flow-view";
 
 const TASKS: TaskState[] = [
   { id: "7", status: "completed", task: { prompt: "Add a flag" } },

@@ -15,6 +15,7 @@ covers:
   - web/src/view/flow/framing.ts
   - web/src/view/flow/space3d.ts
   - web/src/state/flow.ts
+  - web/src/state/flow-view.ts
   - web/src/ui/flow/FlowView.tsx
   - web/src/ui/flow/OrbitalDrawing.tsx
   - web/src/ui/flow/LandedCard.tsx
@@ -176,7 +177,7 @@ session's review index (decision 68):
 | Needs attention | the tasks that failed (`error`), gave up, went unverified or are drafts waiting to be accepted; those completed and listed waiting to merge (`listWaitingToMerge`) while merges are held; and those whose agent has a call held for approval |
 
 Needs attention reads its `context` from the app's state (`findFlowContext` in
-`web/src/state/app.ts`): the work waiting to merge, the holds on merges, the agents with a call
+`web/src/state/flow-view.ts`): the work waiting to merge, the holds on merges, the agents with a call
 held for approval and the task each running agent works on, from the agents pane.
 
 Every tab builds from the same `FlowTasks` (`selectFlowTasks` in `filters.ts`): the session's
@@ -184,7 +185,7 @@ tasks, those the filter keeps, and the session's review index (`buildReviewIndex
 and passed to the filter and the tab's builder, which build no index of their own. The app works
 out the tasks Flow shows (`listFlowTasks`, from a `FlowSource` of the session's tasks rather than
 its whole conversation) again only when the tasks, Flow's filter, the merge holds, the work
-waiting to merge, the held requests or the agents' tasks change: `web/src/state/app.ts`
+waiting to merge, the held requests or the agents' tasks change: `web/src/state/flow-view.ts`
 remembers the last `FlowTasks` it built, and each tab's last drawing, Trace's with its time, so
 the drawing area, the Landed card and `j`/`k`'s order of one source share a single build. A transcript
 event, or an agent opening a call or spending more, leaves the list and Flow's drawing as they
@@ -198,7 +199,7 @@ model, `buildOrbital(tasks, context)` in `web/src/view/flow/orbital.ts`, is pure
 session's Flow tasks and the filter's context, it lays the drawing out in unit polar
 coordinates, each point an angle in degrees clockwise from the top and a radius from 0 to 1, with
 the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawFlow` in
-`web/src/state/app.ts` builds it for the drawing area, and `orderFlow` reads that drawing's
+`web/src/state/flow-view.ts` builds it for the drawing area, and `orderFlow` reads that drawing's
 `items` for `j`/`k`.
 
 - **The core** reads `Plan` and the count of Work tasks the filter keeps, `3 tasks` (`count`):
@@ -252,7 +253,7 @@ rings' colours and the dashed arc's meaning. The selected item's spoke is emphas
 Selecting the landed spoke, with `j`/`k`, marks it alone, the task list marking no row; `enter`
 on it, or a click on it, shows the Landed card (`LandedCard` in `web/src/ui/flow/LandedCard.tsx`,
 a region labelled `Landed`) at the top of the right panel, showing the panel if `ctrl+b` hid it,
-listing the folded tasks by id and title (`listLandedCard` in `web/src/state/app.ts`, reading
+listing the folded tasks by id and title (`listLandedCard` in `web/src/state/flow-view.ts`, reading
 the `folded` of the Orbital drawing `drawFlow` built), worked out again when the tasks or the agents' tasks change, not on each agent's call or spend. A click on
 one selects it, highlighting it in the task list, and closes the card; selecting anything else,
 in Flow or the task list, moving the task list's highlight, another filter or another tab closes
@@ -309,7 +310,7 @@ Metro draws the work as a metro map (decisions 24, 25, 32, 69 and 72). Its view 
 tasks and the filter's context, it lays the map out in abstract units, a column per
 station and a row per line, with the `items` `j`/`k` step through, the lines' task ids top to
 bottom. It places every mark by its station's column, the notes and chips included, so the
-drawing repeats no column of its own. `drawFlow` in `web/src/state/app.ts` builds it for the drawing area, and `orderFlow`
+drawing repeats no column of its own. `drawFlow` in `web/src/state/flow-view.ts` builds it for the drawing area, and `orderFlow`
 reads that map's `items` for `j`/`k`.
 
 - **Stations**: Draft, Code, Checks, Land, Lenses, Merge pass and Done, a column each. Hidden
@@ -418,7 +419,7 @@ Trace draws what each landed task passed, why merges are held, and when the work
 22, 24, 25, 33, 70 and 72). Its view model, `buildTrace(tasks, context, now)` in
 `web/src/view/flow/trace.ts`, is pure: from the session's Flow tasks, the filter's context and
 the time now it builds three parts, and the `items` `j`/`k` step through. `drawFlow` in
-`web/src/state/app.ts` builds it with the clock's time; `j`/`k` take the same order from the
+`web/src/state/flow-view.ts` builds it with the clock's time; `j`/`k` take the same order from the
 Trace last drawn, as its `items` read no clock.
 
 - **Gates by landing**: one row per Work task the filter keeps that has a `commit`, newest landing
@@ -471,7 +472,7 @@ path's outlined in `--warn`. The selected task's rows are marked, and a click on
 selects its task. While a span the waterfall draws is open (the Trace's `motion` is
 `running`), it runs on to now, `FlowBox` in `web/src/app/App.tsx` reading the clock again every
 five seconds (`useClockedDrawing` in `web/src/ui/ticking.ts`); `isFlowMoving` in
-`web/src/state/app.ts` reads it from the drawn Trace's `motion`, without the clock or a second
+`web/src/state/flow-view.ts` reads it from the drawn Trace's `motion`, without the clock or a second
 build, so a task
 the filter drops, a task that isn't Work, or one older than the waterfall keeps, left without an
 `ended_at`, doesn't keep the clock ticking.
@@ -525,7 +526,7 @@ selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`)
 
 - `1`, `2` and `3` show Orbital, Metro and Trace.
 - `j` and `k` step the selection through the shown tab's items, in the order the tab gives
-  (`orderFlow` in `web/src/state/app.ts`): on Metro its map's lines, top to bottom; on Trace the
+  (`orderFlow` in `web/src/state/flow-view.ts`): on Metro its map's lines, top to bottom; on Trace the
   waterfall's tasks, top to bottom, each once; on Orbital its spokes, clockwise from the top,
   the landed spoke included.
   With nothing selected, either selects the first.

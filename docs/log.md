@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Flow's drawing and its single-entry caches (`drawFlow`, `listFlowTasks`, `listLandedCard`, `isFlowMoving`, `orderFlow`, `readFlowSource`, `findFlowContext`, `isSameFlowAgents`) move from `web/src/state/app.ts` into `web/src/state/flow-view.ts`, so `app.ts` holds no module-level mutable state; what they build and when is unchanged ([Flow](web/flow.md), [The web frontend](development/web-frontend.md#where-the-code-types-live)).
 - The web nav's lists are memoised (`useNavLists` in `web/src/app/nav.ts`) on the slices `describeNavLists` reads, so a transcript event or a streamed delta no longer rebuilds every session, workspace and batch row; the sessions' ages move on every minute as the clock runs (`useTicking`), not only when the nav draws again; `web/bench/navLists.bench.ts` times `describeNavLists` over 300 sessions ([The shell](web/shell.md), [The pickers](web/pickers.md#in-the-nav), [Benchmarks](development/web-frontend.md#benchmarks)).
 
 - The statuses of a task a run will still run or is running (pending, running, verifying, error, cancelled) are named once, as `STILL_TO_RUN_STATUSES` in `orbit.protocol`; merge holds use it in place of their `_FIXING`, and `batches.choose_carry` in place of `_is_to_run`. Its members, and which tasks hold merges or start a resumed batch's run, are unchanged ([The backend's code](development/backend.md#domain)).

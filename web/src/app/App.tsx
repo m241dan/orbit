@@ -54,7 +54,6 @@ import {
   type AppState,
   canOpenReports,
   type DetailPane,
-  drawFlow,
   findBanners,
   findCorner,
   findFlowItem,
@@ -70,13 +69,10 @@ import {
   findViewedRunning,
   INITIAL_STATE,
   isConversationalShown,
-  isFlowMoving,
-  isSameFlowAgents,
   isSeatBusy,
   isViewedReadOnly,
   isWorkspaceReadOnly,
   isWorkspaceShown,
-  listLandedCard,
   listTabs,
   listUnbatched,
   listWorkspaceAgents,
@@ -86,6 +82,7 @@ import {
 } from "../state/app";
 import { listTabWorking } from "../state/conversation";
 import { FLOW_3D_KEY, findFlowLook, startFlow } from "../state/flow";
+import { drawFlow, isFlowMoving, isSameFlowAgents, listLandedCard } from "../state/flow-view";
 import {
   chooseEvent,
   computeLostDelay,

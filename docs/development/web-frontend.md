@@ -65,7 +65,9 @@ The code types are those of the `application` skill (see [Code types](code-types
   the shared time words, each in an optional zone that defaults to the local one; no other
   module keeps its own formatter cache. Where a list's highlight goes when its rows change, for
   the session picker, the explorer and the batches, is `keptHighlight` in
-  `src/view/keptHighlight.ts`.
+  `src/view/keptHighlight.ts`. `src/state/app.ts` holds no module-level mutable state: what
+  Flow draws of the state, and the single-entry caches that build each tab once per equal
+  source, live in `src/state/flow-view.ts`, the only state module with a changing variable.
 - **Application**: the link to the control plane in `src/link/`, and the controllers in
   `src/control/`, such as the `CommandDesk` every command goes through and the workspace
   picker's `WorkspacePicking` (`src/control/picker.ts`), the session picker's `SessionPicking`
@@ -503,7 +505,7 @@ reviewed tasks, each with its six lens tasks, a merge pass and a filed fix, so 1
 Work's 400 rows and for all 1,800; `reviewGroups.bench.ts` times `listGroupedReviews` in
 `src/view/taskTabs.ts`, which groups the Reviews tab's rows on every rebuild of the tab, over the
 same session, so 200 groups of seven review tasks. `flow.bench.ts` times Flow on a task event
-over the same session, its tasks timed: `drawFlow` in `src/state/app.ts` on each tab, Trace's
+over the same session, its tasks timed: `drawFlow` in `src/state/flow-view.ts` on each tab, Trace's
 moving state with its drawing, as `FlowBox` works them out, Orbital's drawing with its open
 Landed card, and `layoutMetro3d` over Metro's map; each run hands Flow a fresh copy of the tasks,
 so nothing remembered from the last build is reused. `flowScene.bench.ts` times Flow's 3D stage
