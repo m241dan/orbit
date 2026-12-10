@@ -49,17 +49,34 @@ export interface ShownBatch {
   readonly rows: readonly RepoProgress[];
 }
 
-/** What the batch view of `state` shows; none while it's closed or its batch is gone. */
-export function findShownBatch(state: AppState): ShownBatch | null {
+/**
+ * The view open in `state` and its batch, while it's kept, without filtering its repositories;
+ * none while it's closed or its batch is gone.
+ */
+function findOpenBatch(state: AppState): Omit<ShownBatch, "rows"> | null {
   const picker = state.picker;
   if (picker.kind === "closed" || picker.batch.kind === "closed") {
     return null;
   }
   const view = picker.batch;
   const batch = findBatch(state.batches, view.name);
-  return batch === null
+  return batch === null ? null : { view, batch };
+}
+
+/**
+ * Whether the batch view of `state` shows, its batch kept: as `findShownBatch` finds it, without
+ * filtering the batch's repositories.
+ */
+export function isBatchShown(state: AppState): boolean {
+  return findOpenBatch(state) !== null;
+}
+
+/** What the batch view of `state` shows; none while it's closed or its batch is gone. */
+export function findShownBatch(state: AppState): ShownBatch | null {
+  const open = findOpenBatch(state);
+  return open === null
     ? null
-    : { view, batch, rows: filterRepos(batch, view.filter, state.workspaces) };
+    : { ...open, rows: filterRepos(open.batch, open.view.filter, state.workspaces) };
 }
 
 /**
@@ -101,7 +118,11 @@ export class BatchControl {
    * it's not started yet.
    */
   pick(state: AppState, index: number): void {
-    const shown = findShownBatch(state);
+    this.#pickShown(state, findShownBatch(state), index);
+  }
+
+  /** Pick row `index` of those `shown`, the batch view of `state`, as `pick` does. */
+  #pickShown(state: AppState, shown: ShownBatch | null, index: number): void {
     const progress = shown?.rows[index];
     if (shown === null || progress === undefined) {
       return;
@@ -173,7 +194,7 @@ export class BatchControl {
 
   /** Answer what the batch view of `state` asks: stop the batch now or delete it if `confirmed`. */
   answer(state: AppState, confirmed: boolean): void {
-    const shown = findShownBatch(state);
+    const shown = findOpenBatch(state);
     this.#deps.dispatch({ kind: "batchAsked", asking: "nothing" });
     if (!confirmed || shown === null || shown.view.asking === "nothing") {
       return;
@@ -196,16 +217,20 @@ export class BatchControl {
       return [];
     }
     return shown.view.asking === "nothing"
-      ? this.#listKeys(state, shown.view.highlighted)
+      ? this.#listKeys(state, shown)
       : this.#confirmKeys(state);
   }
 
-  /** The list's keys in `state`: moving, opening the row `highlighted`, and acting on the batch. */
-  #listKeys(state: AppState, highlighted: number): Binding[] {
+  /**
+   * The list's keys in `state`, its view `shown`: moving, opening the row highlighted, and acting
+   * on the batch.
+   */
+  #listKeys(state: AppState, shown: ShownBatch): Binding[] {
     const dispatch = this.#deps.dispatch;
+    const highlighted = shown.view.highlighted;
     return [
       ...bindMoves((by) => dispatch({ kind: "batchMoved", by })),
-      { key: "enter", run: () => this.pick(state, highlighted), description: "Open" },
+      { key: "enter", run: () => this.#pickShown(state, shown, highlighted), description: "Open" },
       { key: BATCH_ACT_KEYS.stop, run: () => this.stop(state), description: "Stop" },
       { key: BATCH_ACT_KEYS.stop_now, run: () => this.stopNow(state), description: "Stop now" },
       { key: BATCH_ACT_KEYS.resume, run: () => this.resume(state), description: "Resume" },
@@ -226,8 +251,8 @@ export class BatchControl {
 
   /** The name of the batch of `state`'s view, if `act` applies to it as it stands. */
   #actOn(state: AppState, act: BatchAction): string | null {
-    const shown = findShownBatch(state);
-    return shown !== null && canAct(act, shown.batch.state) ? shown.batch.name : null;
+    const open = findOpenBatch(state);
+    return open !== null && canAct(act, open.batch.state) ? open.batch.name : null;
   }
 
   /** Ask whether to do `act` to the batch of `state`'s view, if it applies to it. */

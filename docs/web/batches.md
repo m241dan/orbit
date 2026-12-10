@@ -181,7 +181,9 @@ rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`, are pure fun
 `cloning`), `WAITING_STATES` (`waiting`, `queued`), `ATTENTION_STATES` (`stuck`, `failed`) and
 `DONE_STATES`, counted by `countRepos`, and each state's tone is `REPO_TONES` alone, which the
 pills, the cards and the nav's bar all read; `findRepoWorkspace` finds the workspace serving a
-repository, for its name and its batch session. The app's state (`web/src/state/app.ts`) keeps the `batches` and the
+repository, for its name and its batch session, by its id in an index built once per array of
+workspaces, so filtering and naming a batch's rows costs its repositories once rather than
+repositories × workspaces. The app's state (`web/src/state/app.ts`) keeps the `batches` and the
 `toasts` (`web/src/state/toasts.ts`), and the open workspace picker its `batch` view
 (`web/src/state/batches.ts`: the batch it shows, its filter, its highlight among the rows shown,
 its note and what it asks), which `followBatchView` closes once the batch is gone and keeps on its
@@ -189,7 +191,9 @@ repository among the rows shown as the batches change;
 `listPickerRows` and `listUnbatched` give the picker's rows without the workspaces the batches
 hold. `BatchControl` (`web/src/control/batch.ts`), owned by the workspace picker's controller,
 opens a repository's batch session, sends the batch's commands and binds the view's keys, which
-the picker hands over while the view is open; `web/src/ui/BatchView.tsx` and
+the picker hands over while the view is open; `findShownBatch` works out the view, its batch and
+the rows its filter keeps, which the app does once per render and hands to the page and its
+confirmation, while `isBatchShown` says whether the page shows without filtering; `web/src/ui/BatchView.tsx` and
 `web/src/ui/Toasts.tsx` lay them out, the page passed to the shell's `Frame`
 (`web/src/ui/Frame.tsx`) to fill the centre column, while the confirmations stay modals over it
 (`Batch`, `BatchAsking` in `web/src/app/App.tsx`).

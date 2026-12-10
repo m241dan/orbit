@@ -18,7 +18,7 @@ import {
 import { AgentsControl } from "../control/agent-keys";
 import { isWatching } from "../control/app-keys";
 import { ApprovalControl } from "../control/approval-keys";
-import { type BatchControl, findShownBatch } from "../control/batch";
+import { type BatchControl, findShownBatch, isBatchShown, type ShownBatch } from "../control/batch";
 import type { BatchStarting } from "../control/batchStart";
 import type { Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
@@ -323,6 +323,7 @@ export function App({
   return (
     <Live
       state={state}
+      batch={findShownBatch(state)}
       clock={clock}
       notice={notice}
       onChoose={choose}
@@ -341,10 +342,12 @@ export function App({
  * the same row; the conversation's clocks read `clock`, its tabs tell `dispatch` which the user
  * shows, and it, its detail pane and the prompt work through `controllers`, as does the sheet of
  * keyboard shortcuts while it shows; the nav shows the `theme` chosen, and its Disconnect picks `Disconnect` through
- * `onChoose`; it's a drawer while the window is `narrow`.
+ * `onChoose`; it's a drawer while the window is `narrow`; the batch view shows `batch`, worked
+ * out once per render.
  */
 function Live({
   state,
+  batch,
   clock,
   notice,
   onChoose,
@@ -354,6 +357,7 @@ function Live({
   dispatch,
 }: {
   readonly state: AppState;
+  readonly batch: ShownBatch | null;
   readonly clock: Clock;
   readonly notice: Notice | null;
   readonly onChoose: (choice: string) => void;
@@ -372,12 +376,13 @@ function Live({
     <>
       <Shell
         state={state}
+        batch={batch}
         clock={clock}
         controllers={controllers}
         dispatch={dispatch}
         nav={{ theme, narrow, onDisconnect: () => onChoose(DISCONNECT) }}
       />
-      <Workspaces state={state} workspaces={workspaces} />
+      <Workspaces state={state} batch={batch} workspaces={workspaces} />
       <Explorer state={state} explorer={workspaces.explorer} />
       {shown === null ? null : <Sessions shown={shown} sessions={sessions} />}
       {state.editor === null ? null : (
@@ -443,19 +448,21 @@ interface NavWiring {
 /**
  * The page's columns in `state`: the nav, wired by `nav`, its Reports opening through
  * `controllers`, and a drawer on a narrow window until an item is picked; the window in the
- * centre, and the batch view or the reports filling it
+ * centre, and the batch view, showing `batch`, or the reports filling it
  * while open; and the right panel, while neither page shows: the sidebar while a session's
  * workspace is open and `ctrl+b` leaves it shown, or the inspector, each working through
  * `controllers`, `clock` timing what runs and `dispatch` told what the user does.
  */
 function Shell({
   state,
+  batch,
   clock,
   controllers,
   dispatch,
   nav,
 }: {
   readonly state: AppState;
+  readonly batch: ShownBatch | null;
   readonly clock: Clock;
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
@@ -494,7 +501,7 @@ function Shell({
     <Frame
       navMode={navMode}
       top={top}
-      page={<Page state={state} controllers={controllers} />}
+      page={<Page state={state} batch={batch} controllers={controllers} />}
       nav={
         <Nav
           mode={navMode}
@@ -527,19 +534,21 @@ function Shell({
 }
 
 /**
- * The page filling the centre column in `state`, if one does: the batch view or the reports,
- * each working through `controllers`.
+ * The page filling the centre column in `state`, if one does: the batch view, showing `batch`,
+ * or the reports, each working through `controllers`.
  */
 function Page({
   state,
+  batch,
   controllers,
 }: {
   readonly state: AppState;
+  readonly batch: ShownBatch | null;
   readonly controllers: Controllers;
 }) {
   return (
     <>
-      <Batch state={state} batch={controllers.workspaces.batch} />
+      <Batch state={state} shown={batch} batch={controllers.workspaces.batch} />
       <Reports state={state} reports={controllers.reports} />
     </>
   );
@@ -600,7 +609,7 @@ function isRightPanelShown(state: AppState): boolean {
 
 /** Whether a page fills the centre column in `state`: the batch view or the reports. */
 function isPageShown(state: AppState): boolean {
-  return findShownBatch(state) !== null || state.reports.kind !== "closed";
+  return isBatchShown(state) || state.reports.kind !== "closed";
 }
 
 /** Whether the sidebar shows in `state`: on a workspace, welcomed, while `ctrl+b` leaves it. */
@@ -658,13 +667,15 @@ function TopBarBox({
 /**
  * The workspace picker open in `state`, if it is, its rows highlighted, picked and removed through
  * `workspaces`, with the modal asking whether to stop serving a workspace while it asks; while the
- * batch view fills the centre in its place, only the confirmation that asks.
+ * batch view fills the centre in its place, showing `batch`, only the confirmation that asks.
  */
 function Workspaces({
   state,
+  batch,
   workspaces,
 }: {
   readonly state: AppState;
+  readonly batch: ShownBatch | null;
   readonly workspaces: WorkspacePicking;
 }) {
   const picker = state.picker;
@@ -672,10 +683,9 @@ function Workspaces({
     return null;
   }
   const removing = picker.removing;
-  const batching = findShownBatch(state) !== null;
   return (
     <>
-      {batching ? null : (
+      {batch !== null ? null : (
         <WorkspacePicker
           workspaces={listUnbatched(state)}
           cloning={state.cloning}
@@ -701,7 +711,7 @@ function Workspaces({
           onChoose={(choice) => workspaces.answer(state, choice)}
         />
       ) : null}
-      <BatchAsking state={state} batch={workspaces.batch} />
+      <BatchAsking state={state} shown={batch} batch={workspaces.batch} />
       <BatchStart state={state} starting={workspaces.starting} />
     </>
   );
@@ -762,11 +772,18 @@ function OpenBatchStart({
 }
 
 /**
- * The batch view open in `state`, if it is, as a page filling the centre column, its rows picked
- * and its batch acted on through `batch`.
+ * The batch view open in `state`, `shown`, if it is, as a page filling the centre column, its
+ * rows picked and its batch acted on through `batch`.
  */
-function Batch({ state, batch }: { readonly state: AppState; readonly batch: BatchControl }) {
-  const shown = findShownBatch(state);
+function Batch({
+  state,
+  shown,
+  batch,
+}: {
+  readonly state: AppState;
+  readonly shown: ShownBatch | null;
+  readonly batch: BatchControl;
+}) {
   if (shown === null) {
     return null;
   }
@@ -792,9 +809,19 @@ function Batch({ state, batch }: { readonly state: AppState; readonly batch: Bat
   );
 }
 
-/** The confirmation the batch view open in `state` asks, while it asks, answered through `batch`. */
-function BatchAsking({ state, batch }: { readonly state: AppState; readonly batch: BatchControl }) {
-  const shown = findShownBatch(state);
+/**
+ * The confirmation the batch view open in `state`, `shown`, asks, while it asks, answered through
+ * `batch`.
+ */
+function BatchAsking({
+  state,
+  shown,
+  batch,
+}: {
+  readonly state: AppState;
+  readonly shown: ShownBatch | null;
+  readonly batch: BatchControl;
+}) {
   if (shown === null || shown.view.asking === "nothing") {
     return null;
   }

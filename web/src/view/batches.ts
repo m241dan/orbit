@@ -245,7 +245,25 @@ export function findRepoWorkspace(
   progress: RepoProgress,
   workspaces: readonly Served[],
 ): Served | null {
-  return workspaces.find((workspace) => workspace.id === progress.workspace_id) ?? null;
+  const id = progress.workspace_id;
+  return id === null ? null : (mapWorkspaces(workspaces).get(id) ?? null);
+}
+
+/**
+ * The workspaces indexed by id, built once for each array of them: a batch serves each of its
+ * repositories as a workspace, so finding them one by one would cost repositories × workspaces.
+ */
+const WORKSPACE_INDEXES = new WeakMap<readonly Served[], ReadonlyMap<string, Served>>();
+
+/** `workspaces` by id, the first of an id winning, as a search through them finds it. */
+function mapWorkspaces(workspaces: readonly Served[]): ReadonlyMap<string, Served> {
+  const cached = WORKSPACE_INDEXES.get(workspaces);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const index = new Map(workspaces.toReversed().map((workspace) => [workspace.id, workspace]));
+  WORKSPACE_INDEXES.set(workspaces, index);
+  return index;
 }
 
 /** The look of a repository's state as an icon, named by the state itself. */

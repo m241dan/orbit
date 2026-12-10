@@ -505,7 +505,7 @@ Landed card, and `layoutMetro3d` over Metro's map; each run hands Flow a fresh c
 so nothing remembered from the last build is reused. `flowScene.bench.ts` times Flow's 3D stage
 over that session's Metro tunnel, in jsdom as the stage pins labels to the page: showing a
 tunnel with one line changed, which keeps every other line, against recolouring, which draws every
-part afresh. All of them but `framing.bench.ts` build that session with `reviewedSession.ts`; `framing.bench.ts` times `fitScene` in `src/view/flow/framing.ts`, which `ThreeStage.show` runs on every refit, over a skyline-like outline of 5,000 points, the corners of 625 blocks, with no cards and with a card covering part of the band beside it. Each is a test that takes `bench` from its context; Vitest runs them only under
+part afresh. All of them but `framing.bench.ts` and `batchRepos.bench.ts` build that session with `reviewedSession.ts`; `batchRepos.bench.ts` times the batch page's rows, as each render works them out: `filterRepos` in `src/view/batches.ts`, then `nameRepo` and `findBatchSession` for each row kept, over a batch of 400 repositories each served as its own workspace, the workspaces a fresh array each run, with no filter and filtered by text; `framing.bench.ts` times `fitScene` in `src/view/flow/framing.ts`, which `ThreeStage.show` runs on every refit, over a skyline-like outline of 5,000 points, the corners of 625 blocks, with no cards and with a card covering part of the band beside it. Each is a test that takes `bench` from its context; Vitest runs them only under
 `vitest bench`, in a project of their own, so `npm run test` neither runs them nor counts them in
 its coverage.
 

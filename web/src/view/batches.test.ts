@@ -274,6 +274,34 @@ test("a repository's batch session is attached in its workspace once it has one"
   expect(findBatchSession(makeProgress("/src/three"), "bug-sweep", [W1, W2])).toBeNull();
 });
 
+test("names and sessions follow the workspaces when they arrive as a new array", () => {
+  const one = makeProgress("/src/one", "running", { workspace: "W1" });
+  const two = makeProgress("/src/two", "running", { workspace: "W2" });
+  const before = [W1, W2];
+  const after = [
+    { ...W1, label: "renamed", sessions: [] },
+    { ...W2, sessions: [{ id: "s2", name: "batch: bug-sweep" }] },
+  ];
+
+  expect([nameRepo(one, before), nameRepo(two, before)]).toEqual(["one", "two"]);
+  expect(findBatchSession(two, "bug-sweep", before)).toBeNull();
+  expect([nameRepo(one, after), nameRepo(two, after)]).toEqual(["renamed", "two"]);
+  expect(findBatchSession(one, "bug-sweep", after)).toBeNull();
+  expect(findBatchSession(two, "bug-sweep", after)).toEqual({
+    type: "attach",
+    workspace: "W2",
+    session: "s2",
+  });
+  expect(nameRepo(one, [W2])).toBe("/src/one");
+  expect(nameRepo(one, before)).toBe("one");
+});
+
+test("the first workspace of an id names a repository, as a search through them finds it", () => {
+  const one = makeProgress("/src/one", "running", { workspace: "W1" });
+
+  expect(nameRepo(one, [W1, { ...W1, label: "later" }])).toBe("one");
+});
+
 test("the workspaces a batch holds are its served repositories and its hub", () => {
   const sweep = batch(
     [makeProgress("/src/one", "running", { workspace: "W1" }), makeProgress("/x")],
