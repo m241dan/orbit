@@ -32,6 +32,7 @@ import {
   type Metro3dNow,
   type Metro3dPath,
   type Metro3dStation,
+  TICK_LABEL_RISE,
   TICK_RADIUS,
 } from "../../../view/flow/metro3d";
 import type { Point3 } from "../../../view/flow/space3d";
@@ -63,9 +64,6 @@ const STATION_RADIUS = 0.09;
 
 /** How see-through the `now` plane is. */
 const NOW_OPACITY = 0.08;
-
-/** How far past the ticks' rings the `now` plane's label sits, clear of a tick's label at now. */
-const NOW_LABEL_RISE = 0.9;
 
 /** The geometry of each kind of marker. */
 const MARKER_GEOMETRY: Readonly<Record<Metro3dMarkerKind, () => BufferGeometry>> = {
@@ -158,7 +156,7 @@ function drawTicks(tunnel: Metro3d, palette: Palette): ScenePart {
   const root = new Group().add(
     ...tunnel.ticks.map((tick) => drawTick(tick.at, material)),
     ...tunnel.ticks.map((tick) =>
-      pinLabel(tick.label, [tick.at[0], TICK_RADIUS + 0.3, 0], "l3 plain"),
+      pinLabel(tick.label, [tick.at[0], TICK_RADIUS + TICK_LABEL_RISE, 0], "l3 plain"),
     ),
   );
   return { root, picks: [], pulses: [], anchors: new Map(), labels: new Map() };
@@ -172,11 +170,7 @@ function drawNow(now: Metro3dNow, palette: Palette): ScenePart {
   );
   plane.position.set(...now.at);
   plane.rotation.y = Math.PI / 2;
-  const label = pinLabel(
-    NOW_LABEL,
-    [now.at[0], TICK_RADIUS + NOW_LABEL_RISE, now.at[2]],
-    "l3 plain",
-  );
+  const label = pinLabel(NOW_LABEL, now.label, "l3 plain");
   const root = new Group().add(plane, label);
   return { root, picks: [], pulses: [], anchors: new Map(), labels: new Map() };
 }

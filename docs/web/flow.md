@@ -503,7 +503,8 @@ leaves every other line's layout as it was:
 
 - **The trunk**, the accent's colour, runs along the whole axis, with a ring and a time, `10:40`,
   at each round time, as many as Trace's axis would have (`listAxisTicks` in `trace.ts`), and a
-  translucent `now` plane, labelled `now`, standing across it at its end.
+  translucent `now` plane, labelled `now`, standing across it at its end; `layoutMetro3d` pins
+  that label (`Metro3dNow.label`) above a tick's time at now, and the scene draws it there.
 - **Work**: each line leaves the trunk at its task's start, clamped to the axis's left end, and
   rides its own lane of the inner ring to its end, rejoining the trunk there once landed, or on
   to the `now` plane while it's open; a failed line stops out on its lane at its end. A line with

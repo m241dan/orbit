@@ -44,6 +44,12 @@ export const TUNNEL_LANE_GAP = 0.18;
 /** The radius of the time ticks' rings, around both lanes. */
 export const TICK_RADIUS = 6;
 
+/** How far past the ticks' rings each tick's time label sits. */
+export const TICK_LABEL_RISE = 0.3;
+
+/** How far past the ticks' rings the `now` plane's label sits, clear of a tick's label at now. */
+const NOW_LABEL_RISE = 0.9;
+
 /** How far above or below a line's head its label sits, outward on its lane's side. */
 const LABEL_RISE = 0.45;
 
@@ -104,10 +110,14 @@ export interface Metro3dTick {
   readonly at: Point3;
 }
 
-/** The `now` plane: standing across the trunk `at` the axis's end, `size` wide and tall. */
+/**
+ * The `now` plane: standing across the trunk `at` the axis's end, `size` wide and tall, its label
+ * pinned at `label`.
+ */
 export interface Metro3dNow {
   readonly at: Point3;
   readonly size: number;
+  readonly label: Point3;
 }
 
 /**
@@ -472,6 +482,11 @@ function traceTunnel(from: Point3, to: Point3): readonly Point3[] {
   return [...sampleCircle(from, TICK_RADIUS, 0), ...sampleCircle(to, TICK_RADIUS, 0)];
 }
 
+/** The `now` plane `at` the axis's end, across both lanes, its label above a tick's label at now. */
+function layNow(at: Point3): Metro3dNow {
+  return { at, size: 2 * TICK_RADIUS, label: [at[0], TICK_RADIUS + NOW_LABEL_RISE, at[2]] };
+}
+
 /**
  * Metro's tunnel of `metro`, Metro's map, its ticks labelled in `timeZone`, the local one by
  * default: the trunk along the time axis, from the window's start in Live or the earliest start in
@@ -495,7 +510,7 @@ export function layoutMetro3d(metro: Metro, timeZone?: string): Metro3d {
       label,
       at: placeOnTrunk(placeTime(axis, at)),
     })),
-    now: { at: trunk.to, size: 2 * TICK_RADIUS },
+    now: layNow(trunk.to),
     outline: traceTunnel(trunk.from, trunk.to),
     items: metro.items,
   };

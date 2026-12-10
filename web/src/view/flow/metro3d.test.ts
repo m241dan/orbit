@@ -18,6 +18,7 @@ import {
   type Metro3dPath,
   type Metro3dPathKind,
   MIN_SPAN,
+  TICK_LABEL_RISE,
   TICK_RADIUS,
   TUNNEL_INNER_RADIUS,
   TUNNEL_LANE_GAP,
@@ -233,7 +234,16 @@ test("in Session the axis starts at the earliest start and ends at now, the now 
   expect(listPoints(tunnel, "7", "work")[0]?.[0]).toBe(0);
   expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBeCloseTo(TUNNEL_LENGTH / 2);
   expect(listPoints(tunnel, "8", "work")[0]?.[0]).toBeCloseTo((3 * TUNNEL_LENGTH) / 4);
-  expect(tunnel.now).toEqual({ at: [TUNNEL_LENGTH, 0, 0], size: 2 * TICK_RADIUS });
+  expect(tunnel.now.at).toEqual([TUNNEL_LENGTH, 0, 0]);
+  expect(tunnel.now.size).toBe(2 * TICK_RADIUS);
+});
+
+test("the now label sits on the now plane's x, above the label of a tick at now", () => {
+  const tunnel = layoutMetro3d(makeMetro(), "UTC");
+
+  expect(tunnel.now.label[0]).toBe(tunnel.now.at[0]);
+  expect(tunnel.now.label[1]).toBeGreaterThan(TICK_RADIUS + TICK_LABEL_RISE);
+  expect(tunnel.now.label[2]).toBe(tunnel.now.at[2]);
 });
 
 test("in Session with no line started the axis spans Live's window", () => {
