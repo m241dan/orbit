@@ -4,7 +4,7 @@
  * clear of the cards over the scene.
  */
 
-import type { Point3 } from "./metro3d";
+import type { Point3 } from "./space3d";
 
 /** A box in the scene, its least corner `min` and its greatest `max`. */
 export interface Bounds3 {

@@ -223,7 +223,9 @@ and label freed once when a new scene shows and when the stage goes, and the glo
 across scenes and recolours until the stage goes, and `metroScene.test.ts` draws a
 tunnel in a palette of distinct colours to see each token reach its tube's or marker's material,
 each marker kind's shape, the glow only on running heads, and lines of one token sharing one
-material and markers of one kind one geometry; `FlowScene.test.tsx` also sees Orbital's agent dots
+material and markers of one kind one geometry; `parts.test.ts` pins the helpers the scenes share: a task label's
+class by its tone and its `data-task`, a pinned label's text, title and place, and a material's
+glow, opacity, see-through below 1, and side; `FlowScene.test.tsx` also sees Orbital's agent dots
 pulse on each frame and stay still under reduced motion. Last, a journey in `web/e2e/flow.spec.ts` switches Metro to 3D with `v` in
 Chromium, whose WebGL is real, and sees the canvas and a `#7` label, and others open Trace and
 Orbital in 3D, seeing Orbital's core read `Plan · 2 tasks`.

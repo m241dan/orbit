@@ -8,9 +8,10 @@ import { FakeRenderer, listMeshColours, makeFakeThree } from "../../../testing/t
 import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
 import { fitScene, measureMargin, type Tab3d, VIEW_ANGLES } from "../../../view/flow/framing";
 import { buildMetro } from "../../../view/flow/metro";
-import { layoutMetro3d, type Point3 } from "../../../view/flow/metro3d";
+import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { buildOrbital } from "../../../view/flow/orbital";
 import { layoutOrbital3d, listOrbitalStrips } from "../../../view/flow/orbital3d";
+import type { Point3 } from "../../../view/flow/space3d";
 import { buildTrace } from "../../../view/flow/trace";
 import { layoutTrace3d } from "../../../view/flow/trace3d";
 import type { Theme } from "../../../view/theme";

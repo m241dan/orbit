@@ -8,13 +8,13 @@ import {
   type Object3D,
   TubeGeometry,
 } from "three";
-import type { Point3 } from "../../../view/flow/metro3d";
 import type {
   Orbital3d,
   Orbital3dLabel,
   Orbital3dSpoke,
   Orbital3dState,
 } from "../../../view/flow/orbital3d";
+import type { Point3 } from "../../../view/flow/space3d";
 import { drawOrbitalScene } from "./orbitalScene";
 import type { Palette, ScenePart } from "./stage";
 

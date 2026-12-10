@@ -13,6 +13,7 @@ covers:
   - web/src/view/flow/trace.ts
   - web/src/view/flow/trace3d.ts
   - web/src/view/flow/framing.ts
+  - web/src/view/flow/space3d.ts
   - web/src/state/flow.ts
   - web/src/ui/flow/FlowView.tsx
   - web/src/ui/flow/OrbitalDrawing.tsx
@@ -100,7 +101,11 @@ kept opens Metro in 3D. Reconnecting keeps it. Orbital draws in 3D as its
 `figure` labelled for its tab, `Orbital in 3D`, `Metro in 3D` or `Trace in 3D`, filling the drawing area. As it first shows it
 loads Three.js and opens a stage (`ThreeStage` in `web/src/ui/flow/three/stage.ts`, the adapter
 over Three.js), which puts in it a canvas and an HTML label layer over it (Three.js's
-`CSS2DRenderer`), each label pinned to a point in the scene:
+`CSS2DRenderer`), each label pinned to a point in the scene (a `Point3` of
+`web/src/view/flow/space3d.ts`, which every tab's layout places its content with). The three
+scenes draw alike through `web/src/ui/flow/three/parts.ts`: a task's label is `l3`, `l3 err` or
+`l3 warn` by its tone and names its task in `data-task`, and every material is the same
+glowing recipe, each scene choosing its glow, opacity and side:
 
 - The camera frames the scene itself (decision 81): as a scene builds, as the tab changes, and as
   the bounds of the layout's outline change by more than a tenth while the camera is still where

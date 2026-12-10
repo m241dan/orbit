@@ -15,22 +15,22 @@ import {
   LineCurve3,
   LineSegments,
   Mesh,
-  MeshStandardMaterial,
+  type MeshStandardMaterial,
   type Object3D,
   PlaneGeometry,
   TubeGeometry,
-  Vector3,
 } from "three";
-import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
-import type { Point3 } from "../../../view/flow/metro3d";
-import type {
-  Trace3d,
-  Trace3dBlock,
-  Trace3dLabel,
-  Trace3dNow,
-  Trace3dTick,
-} from "../../../view/flow/trace3d";
+import type { Point3 } from "../../../view/flow/space3d";
+import type { Trace3d, Trace3dBlock, Trace3dNow, Trace3dTick } from "../../../view/flow/trace3d";
 import { MERGES_HELD, NOW_LABEL } from "../../../view/flow/words";
+import {
+  type MaterialLook,
+  makeMaterial,
+  mapLabels,
+  pinLabel,
+  pinTaskLabel,
+  placeVector,
+} from "./parts";
 import { makeWhole, type Palette, type SceneContent } from "./stage";
 
 /** The radius of the path's wire. */
@@ -39,28 +39,17 @@ const WIRE_RADIUS = 0.05;
 /** How see-through the `now` plane is. */
 const NOW_OPACITY = 0.08;
 
-/** The vector at `point`. */
-function placeVector(point: Point3): Vector3 {
-  return new Vector3(...point);
-}
+/** How a skyline's material looks unless said otherwise: glowing a little, both its sides drawn. */
+const LOOK: MaterialLook = { glow: 0.25, side: DoubleSide };
 
-/** A material of `colour`, glowing as `glow` says, see-through as `opacity` says. */
-function makeMaterial(colour: Color, glow = 0.25, opacity = 1): MeshStandardMaterial {
-  return new MeshStandardMaterial({
-    color: colour,
-    emissive: colour,
-    emissiveIntensity: glow,
-    roughness: 0.5,
-    metalness: 0.05,
-    transparent: opacity !== 1,
-    opacity,
-    side: DoubleSide,
-  });
+/** A material of `colour` in the skyline's look, but as `look` says. */
+function makeSkylineMaterial(colour: Color, look: MaterialLook = {}): MeshStandardMaterial {
+  return makeMaterial(colour, { ...LOOK, ...look });
 }
 
 /** The block of `block`, naming its task for picking, outlined in `outline` on the path. */
 function drawBlock(block: Trace3dBlock, palette: Palette, outline: Color): Mesh {
-  const mesh = new Mesh(new BoxGeometry(...block.size), makeMaterial(palette(block.token)));
+  const mesh = new Mesh(new BoxGeometry(...block.size), makeSkylineMaterial(palette(block.token)));
   mesh.position.set(...block.centre);
   mesh.userData.item = block.task;
   if (block.mark === "path") {
@@ -75,7 +64,10 @@ function drawBlock(block: Trace3dBlock, palette: Palette, outline: Color): Mesh 
 function drawWire(points: readonly Point3[], colour: Color): Mesh[] {
   return points.slice(1).map((point, at) => {
     const segment = new LineCurve3(placeVector(points[at] as Point3), placeVector(point));
-    return new Mesh(new TubeGeometry(segment, 4, WIRE_RADIUS, 8), makeMaterial(colour, 0.9));
+    return new Mesh(
+      new TubeGeometry(segment, 4, WIRE_RADIUS, 8),
+      makeSkylineMaterial(colour, { glow: 0.9 }),
+    );
   });
 }
 
@@ -90,29 +82,11 @@ function drawTick(tick: Trace3dTick, colour: Color): Line {
 function drawNow(now: Trace3dNow, colour: Color): Mesh {
   const plane = new Mesh(
     new PlaneGeometry(now.width, now.height),
-    makeMaterial(colour, 0.4, NOW_OPACITY),
+    makeSkylineMaterial(colour, { glow: 0.4, opacity: NOW_OPACITY }),
   );
   plane.position.set(now.at[0], now.height / 2, now.at[2]);
   plane.rotation.y = Math.PI / 2;
   return plane;
-}
-
-/** A label reading `text`, its tooltip `title`, of `className`, pinned at `at`. */
-function pinLabel(text: string, at: Point3, className: string, title = text): CSS2DObject {
-  const element = document.createElement("div");
-  element.className = className;
-  element.textContent = text;
-  element.title = title;
-  const pinned = new CSS2DObject(element);
-  pinned.position.set(...at);
-  return pinned;
-}
-
-/** The label of a task group, `#7`, named for its item. */
-function pinGroupLabel(label: Trace3dLabel): CSS2DObject {
-  const pinned = pinLabel(label.text, label.at, "l3", label.title);
-  pinned.element.dataset.task = label.id;
-  return pinned;
 }
 
 /** The `now` plane and its label, of `now`, if any, in `colour`. */
@@ -133,7 +107,7 @@ function drawNowParts(now: Trace3dNow | null, colour: Color): Object3D[] {
  */
 export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent {
   const blocks = skyline.blocks.map((block) => drawBlock(block, palette, palette("--fg")));
-  const labels = skyline.labels.map(pinGroupLabel);
+  const labels = skyline.labels.map(pinTaskLabel);
   const tickColour = palette("--border-strong");
   const root = new Group().add(
     ...blocks,
@@ -154,7 +128,7 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
       anchors: new Map(
         [...skyline.anchors].map(([id, anchor]) => [id, placeVector(anchor)] as const),
       ),
-      labels: new Map(labels.map((label, at) => [skyline.labels[at]?.id as string, label.element])),
+      labels: mapLabels(skyline.labels, labels),
     },
     skyline.outline,
   );

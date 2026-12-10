@@ -9,10 +9,8 @@
 
 import { sampleCircle } from "./framing";
 import { cutLabel, METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
+import type { Point3 } from "./space3d";
 import { wordFlowItem } from "./words";
-
-/** A point in the scene: along the time axis, then up, then towards the viewer. */
-export type Point3 = readonly [number, number, number];
 
 /** How far apart two stations' steps sit along the time axis. */
 export const STEP = 4;

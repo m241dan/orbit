@@ -14,7 +14,7 @@ import {
   listCorners,
   VIEW_ANGLES,
 } from "../src/view/flow/framing";
-import type { Point3 } from "../src/view/flow/metro3d";
+import type { Point3 } from "../src/view/flow/space3d";
 
 const BLOCKS = 625;
 const ROWS = 25;

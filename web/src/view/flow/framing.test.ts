@@ -23,9 +23,9 @@ import {
   type Tab3d,
   VIEW_ANGLES,
 } from "./framing";
-import type { Point3 } from "./metro3d";
 import { buildOrbital } from "./orbital";
 import { layoutOrbital3d, traceOrrery } from "./orbital3d";
+import type { Point3 } from "./space3d";
 import { buildTrace } from "./trace";
 import { layoutTrace3d, type Trace3dNow, traceSkyline } from "./trace3d";
 

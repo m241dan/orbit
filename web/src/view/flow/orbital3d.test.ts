@@ -5,7 +5,6 @@ import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, selectFlowTasks } from "./filters";
 import { measureBounds } from "./framing";
-import type { Point3 } from "./metro3d";
 import { buildOrbital, type Orbital } from "./orbital";
 import {
   ARC_LIFT,
@@ -16,6 +15,7 @@ import {
   type Orbital3d,
   STATE_TOKENS,
 } from "./orbital3d";
+import type { Point3 } from "./space3d";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],

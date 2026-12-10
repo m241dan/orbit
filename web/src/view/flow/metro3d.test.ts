@@ -11,10 +11,10 @@ import {
   type Metro3dPath,
   type Metro3dPathKind,
   OUTER_RADIUS,
-  type Point3,
   STEP,
   TICK_RADIUS,
 } from "./metro3d";
+import type { Point3 } from "./space3d";
 
 /** The column of `station`. */
 function findColumn(station: MetroStation): number {

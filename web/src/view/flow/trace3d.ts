@@ -5,7 +5,7 @@
  */
 
 import { listCorners } from "./framing";
-import type { Point3 } from "./metro3d";
+import type { Point3 } from "./space3d";
 import {
   listTraceRows,
   SPAN_LEGEND,

@@ -7,13 +7,12 @@ import {
   BoxGeometry,
   type BufferGeometry,
   CatmullRomCurve3,
-  type Color,
   Group,
   LineBasicMaterial,
   LineCurve3,
-  LineLoop,
+  type LineLoop,
   Mesh,
-  MeshStandardMaterial,
+  type MeshStandardMaterial,
   type Object3D,
   OctahedronGeometry,
   SphereGeometry,
@@ -21,18 +20,17 @@ import {
   SpriteMaterial,
   type Texture,
   TubeGeometry,
-  Vector3,
 } from "three";
-import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import {
   type Metro3d,
   type Metro3dLabel,
   type Metro3dMarker,
   type Metro3dMarkerKind,
   type Metro3dPath,
-  type Point3,
   TICK_RADIUS,
 } from "../../../view/flow/metro3d";
+import type { Point3 } from "../../../view/flow/space3d";
+import { drawRing, makeMaterial, pinLabel, pinTaskLabel, placeVector } from "./parts";
 import type { Palette, SceneContent, ScenePart, StageAssets } from "./stage";
 
 /** The radius of the trunk, of a work or fix tube, and of a review tube. */
@@ -53,29 +51,6 @@ const MARKER_GEOMETRY: Readonly<Record<Metro3dMarkerKind, () => BufferGeometry>>
   failed: () => new OctahedronGeometry(0.24),
   held: () => new BoxGeometry(0.32, 0.32, 0.32),
 };
-
-/** The class of a label's element by its tone. */
-const TONE_CLASSES: Readonly<Record<Metro3dLabel["tone"], string>> = {
-  plain: "",
-  error: " err",
-  warning: " warn",
-};
-
-/** The vector at `point`. */
-function placeVector(point: Point3): Vector3 {
-  return new Vector3(...point);
-}
-
-/** A material of `colour`, glowing a little as `glow` says. */
-function makeMaterial(colour: Color, glow = 0.35): MeshStandardMaterial {
-  return new MeshStandardMaterial({
-    color: colour,
-    emissive: colour,
-    emissiveIntensity: glow,
-    roughness: 0.5,
-    metalness: 0.05,
-  });
-}
 
 /**
  * What a scene's objects share, each made once on first use however many objects use it: the
@@ -110,7 +85,7 @@ function makeOnce<K, V>(make: (key: K) => V): (key: K) => V {
 function makeShelf(palette: Palette, glow: Texture): Shelf {
   return {
     tube: makeOnce((token) => makeMaterial(palette(token))),
-    marker: makeOnce((token) => makeMaterial(palette(token), 0.7)),
+    marker: makeOnce((token) => makeMaterial(palette(token), { glow: 0.7 })),
     glow: makeOnce(
       (token) => new SpriteMaterial({ map: glow, color: palette(token), depthWrite: false }),
     ),
@@ -142,31 +117,11 @@ function drawMarker(marker: Metro3dMarker, shelf: Shelf): Object3D[] {
 
 /** The ring of a time tick at `at`, around both lanes, in `material`. */
 function drawTick(at: Point3, material: LineBasicMaterial): LineLoop {
-  const points = Array.from({ length: RING_POINTS }, (_, step) => {
-    const angle = (step / RING_POINTS) * 2 * Math.PI;
-    return new Vector3(at[0], TICK_RADIUS * Math.cos(angle), TICK_RADIUS * Math.sin(angle));
-  });
-  const ring = new LineLoop(undefined, material);
-  ring.geometry.setFromPoints(points);
-  return ring;
-}
-
-/** A label reading `text`, its tooltip `title`, of `className`, pinned at `at`. */
-function pinLabel(text: string, at: Point3, className: string, title = text): CSS2DObject {
-  const element = document.createElement("div");
-  element.className = className;
-  element.textContent = text;
-  element.title = title;
-  const pinned = new CSS2DObject(element);
-  pinned.position.set(...at);
-  return pinned;
-}
-
-/** The label of a line, `#7 token bucket`, in its tone, named for its item. */
-function pinLineLabel(label: Metro3dLabel): CSS2DObject {
-  const pinned = pinLabel(label.text, label.at, `l3${TONE_CLASSES[label.tone]}`, label.title);
-  pinned.element.dataset.task = label.id;
-  return pinned;
+  return drawRing(
+    RING_POINTS,
+    (angle) => [at[0], TICK_RADIUS * Math.cos(angle), TICK_RADIUS * Math.sin(angle)],
+    material,
+  );
 }
 
 /** The trunk of `tunnel`, along the time axis, in the accent's colour from `palette`. */
@@ -174,7 +129,7 @@ function drawTrunk(tunnel: Metro3d, palette: Palette): ScenePart {
   const curve = new LineCurve3(placeVector(tunnel.trunk.from), placeVector(tunnel.trunk.to));
   const trunk = new Mesh(
     new TubeGeometry(curve, 8, TRUNK_RADIUS, 12),
-    makeMaterial(palette("--accent"), 0.5),
+    makeMaterial(palette("--accent"), { glow: 0.5 }),
   );
   return { root: trunk, picks: [], pulses: [], anchors: new Map(), labels: new Map() };
 }
@@ -211,7 +166,7 @@ function collectLines(tunnel: Metro3d): readonly LaidLine[] {
 /** The tubes, marker, glow and label of `line`, its marker picked, from `shelf`. */
 function drawLine(line: LaidLine, shelf: Shelf): ScenePart {
   const marker = drawMarker(line.marker, shelf);
-  const label = pinLineLabel(line.label);
+  const label = pinTaskLabel(line.label);
   const root = new Group().add(
     ...line.paths.map((path) => drawPath(path, shelf)),
     ...marker,

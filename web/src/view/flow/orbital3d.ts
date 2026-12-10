@@ -15,7 +15,6 @@ import {
 } from "../lensStrip";
 import { sampleCircle } from "./framing";
 import { cutLabel } from "./metro";
-import type { Point3 } from "./metro3d";
 import {
   CORE_LABEL,
   CORE_RADIUS,
@@ -28,6 +27,7 @@ import {
   type OrbitalSpoke,
   wordCoreCount,
 } from "./orbital";
+import type { Point3 } from "./space3d";
 import { ORBITAL_LEGEND_STATES } from "./words";
 
 /** How many scene units Orbital's unit radius is. */

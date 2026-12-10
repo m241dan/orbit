@@ -36,7 +36,7 @@ import {
   type Tab3d,
   VIEW_ANGLES,
 } from "../../../view/flow/framing";
-import type { Point3 } from "../../../view/flow/metro3d";
+import type { Point3 } from "../../../view/flow/space3d";
 import { DEFAULT_SIZE, type Size } from "../areaSize";
 import type { Motion, Scene3d, SceneRenderer, Stage, StageHooks, StageWiring } from "./wiring";
 
