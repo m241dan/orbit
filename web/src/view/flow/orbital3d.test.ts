@@ -344,6 +344,13 @@ test("a long label is cut with an ellipsis, its whole title kept", () => {
   expect(orrery.labels[0]?.title).toBe(`#1 ${long}`);
 });
 
+test("a label holding emoji counts each as one character, so it fits uncut", () => {
+  const prompt = "Ship 🚀🚀🚀 rockets fast";
+  const orrery = lay([task("1", "running", { task: { prompt } })]);
+
+  expect(orrery.labels[0]?.text).toBe(`#1 ${prompt}`);
+});
+
 test("the legend lists running, landed, failed and held, each in its spokes' colour", () => {
   const kinds = listLegendKinds();
 

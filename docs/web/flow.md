@@ -236,7 +236,8 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
 `Orbital`) scaled to the drawing area's size and redrawn when it's resized (`useAreaSize`). Its
 centre and unit radius come from `layOrbitalArea(size, spokes, legend)` in
 `web/src/view/flow/orbital.ts` (decision 22), pure: it estimates each spoke label's box from its
-anchor and its cut text, about 7px a character and 12px high, plus 14px for a note, and takes the
+anchor and its cut text (`cutText` in `web/src/view/wording.ts`, counting code points, so an
+emoji counts as one), about 7px a character and 12px high, plus 14px for a note, and takes the
 largest unit, not below 80px, at which the spokes' guides and every label box lie inside the area
 and every label box keeps clear of the legend's box (`findLegendBox`, 290px wide at the bottom
 left); the centre stays in the middle unless moving it up, down or sideways lets the drawing grow,

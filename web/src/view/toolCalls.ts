@@ -6,7 +6,7 @@
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";
 import { type Arguments, diffChange } from "./diffs";
 import { type EntryKind, textLines } from "./transcript";
-import { countNoun } from "./wording";
+import { countNoun, cutText } from "./wording";
 
 /** The most characters a tool call's summary line takes. */
 export const TOOL_CALL_SUMMARY_LIMIT = 120;
@@ -38,12 +38,6 @@ export interface ToolCall {
   readonly status: ToolCallStatus;
   readonly output: string;
   readonly kind: CallKind;
-}
-
-/** `text`, or as much of it as fits `limit` characters with an ellipsis after it. */
-export function clipText(text: string, limit: number): string {
-  const characters = [...text];
-  return characters.length <= limit ? text : `${characters.slice(0, limit - 1).join("")}…`;
 }
 
 /** `text` with each run of whitespace, newlines included, as a single space. */
@@ -143,7 +137,7 @@ export function toolCallSummary(name: string, args: Arguments): string {
   const summary = name.startsWith(ORBIT_TOOL_PREFIX)
     ? orbitToolSummary(name.slice(ORBIT_TOOL_PREFIX.length), args)
     : builtInToolSummary(name, args);
-  return clipText(summary, TOOL_CALL_SUMMARY_LIMIT);
+  return cutText(summary, TOOL_CALL_SUMMARY_LIMIT);
 }
 
 /**
@@ -158,7 +152,7 @@ export function describeCallArgument(name: string, args: Arguments): string {
   const argument = name.startsWith(ORBIT_TOOL_PREFIX)
     ? (findOrbitArgument(args) ?? "")
     : describeBuiltInArgument(name, args);
-  return clipText(argument, TOOL_CALL_SUMMARY_LIMIT);
+  return cutText(argument, TOOL_CALL_SUMMARY_LIMIT);
 }
 
 /** The line summing up a call to the tool `name`: the tool alone without `args`, else its summary. */
@@ -170,10 +164,7 @@ export function toolCallTitle(name: string, args: Arguments): string {
 export function startToolCall(event: ToolCallStarted | AgentRequest): ToolCall {
   const base = { args: event.arguments, status: "running", output: "" } as const;
   if (event.type === "agent_request") {
-    const summary = clipText(
-      orbitToolSummary(event.tool, event.arguments),
-      TOOL_CALL_SUMMARY_LIMIT,
-    );
+    const summary = cutText(orbitToolSummary(event.tool, event.arguments), TOOL_CALL_SUMMARY_LIMIT);
     return { ...base, callId: event.request_id, name: event.tool, summary, kind: "request" };
   }
   const summary = toolCallTitle(event.name, event.arguments);
@@ -378,7 +369,7 @@ function toolLine(call: ToolCall, agent: string | null): CallLine {
 
 /** The first line of `reply`, clipped to `REPLY_LIMIT` characters. */
 function clipReplyLine(reply: string): string {
-  return clipText(firstLine(reply.trim()).trim(), REPLY_LIMIT);
+  return cutText(firstLine(reply.trim()).trim(), REPLY_LIMIT);
 }
 
 /** `mark` followed by the first line of `reply`, clipped, if it has one. */

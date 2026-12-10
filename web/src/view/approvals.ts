@@ -12,8 +12,7 @@ import type {
   ToolCallDecided,
   ToolCallHeld,
 } from "../protocol";
-import { clipText } from "./toolCalls";
-import { countNoun } from "./wording";
+import { countNoun, cutText } from "./wording";
 
 /** The title of the modal asking about a consultation. */
 export const APPROVAL_TITLE = "Consultation past the hourly limit";
@@ -79,7 +78,7 @@ export function showArguments(args: Readonly<Record<string, unknown>>): string {
 /** `value`, or its text cut to `ARGUMENT_LIMIT` characters if it's longer. */
 function cut(value: unknown): unknown {
   const text = typeof value === "string" ? value : dumpJson(value);
-  return [...text].length <= ARGUMENT_LIMIT ? value : clipText(text, ARGUMENT_LIMIT);
+  return [...text].length <= ARGUMENT_LIMIT ? value : cutText(text, ARGUMENT_LIMIT);
 }
 
 /** `value` as JSON, spaced as Python's `json.dumps` spaces it: `{"a": [1, 2]}`. */

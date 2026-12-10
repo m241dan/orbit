@@ -14,10 +14,9 @@ import {
 } from "../lensStrip";
 import { extractTitle } from "../tasks";
 import { filterTab } from "../taskTabs";
-import { countNoun } from "../wording";
+import { countNoun, cutText } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import type { AreaSize, ViewBox } from "./framing";
-import { cutLabel } from "./metro";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import { wordFlowItem } from "./words";
 
@@ -622,7 +621,7 @@ export function placeSpokeLabel(spoke: LabelledSpoke, scale: OrbitalScale): Spok
  */
 function measureLabelBox(spoke: LabelledSpoke, unit: number): ViewBox {
   const { x, y } = placeLabelPoint(spoke.angle, unit);
-  const width = cutLabel(spoke.label, LABEL_CHARS).length * LABEL_CHAR_WIDTH;
+  const width = [...cutText(spoke.label, LABEL_CHARS)].length * LABEL_CHAR_WIDTH;
   const left = x - measureHang(width, anchorLabel(spoke.angle));
   const below = LABEL_HEIGHT - LABEL_RISE + (spoke.note === null ? 0 : NOTE_HEIGHT);
   return { left, top: y - LABEL_RISE, right: left + width, bottom: y + below };

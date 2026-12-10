@@ -1,6 +1,6 @@
 /**
  * Wording many views share, ported from `orbit.wording`: a word's form for a count, a count with
- * its noun, and a list joined in English.
+ * its noun, a list joined in English, and text cut to fit.
  */
 
 /**
@@ -22,4 +22,15 @@ export function joinInWords(words: readonly string[]): string {
     return words.join("");
   }
   return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+/**
+ * `text`, or as much of it as fits `limit` characters with an ellipsis after it, counting code
+ * points, so an emoji or other astral character counts as one.
+ */
+export function cutText(text: string, limit: number): string {
+  const characters = [...text];
+  return characters.length <= limit
+    ? text
+    : `${characters.slice(0, Math.max(0, limit - 1)).join("")}…`;
 }

@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Every cut with an ellipsis in the web app goes through one `cutText(text, limit)` in `web/src/view/wording.ts`, counting code points: Flow's `cutLabel` (from Metro's model module, which over-cut labels holding emoji), `toolCalls.ts`' `clipText` and `workspaces.ts`' `cutName` are gone, and Orbital 2D measures its label boxes in code points too. ASCII text cuts as before ([The web app's code](development/web-frontend.md)).
 - A new `web/bench/orbital.bench.ts` times Orbital 2D's `layOrbitalArea` at 1200×800 over the spokes `drawFlow` builds of 15, 60 and 150 unlanded tasks: about 0.11ms, 0.62ms and 3.6ms, so its cost grows with the spokes squared ([The web app's code](development/web-frontend.md#benchmarks)).
 - [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 2 closed: Orbital 2D's labels fit clear of the legend, the orrery's side labels stay inside its scene, and the Orbital screens are recaptured.
 - A node-environment test, `web/src/view/flow/imports.test.ts`, reads the sources and pins that `framing.ts` imports nothing from `./orbital3d` and that `spokeLabels.ts` has no relative imports, in `import … from`, `export … from` or side-effect form, so the framing ↔ orbital3d import cycle can't quietly return ([Flow](web/flow.md)).

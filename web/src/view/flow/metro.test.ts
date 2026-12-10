@@ -6,7 +6,6 @@ import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import {
   buildMetro,
-  cutLabel,
   isDraftStart,
   MAX_METRO_LINES,
   METRO_STATIONS,
@@ -702,15 +701,6 @@ test("two running review tasks make 2 reviews running", () => {
   expect(
     buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD).chips.reviews.text,
   ).toBe("2 reviews running");
-});
-
-test.each<[string, number, string]>([
-  ["#7 token bucket", 20, "#7 token bucket"],
-  ["#7 token bucket", 15, "#7 token bucket"],
-  ["#7 token bucket", 8, "#7 toke…"],
-  ["#7 token bucket", 0, "…"],
-])("%s cut to %s characters reads %s", (label, chars, expected) => {
-  expect(cutLabel(label, chars)).toBe(expected);
 });
 
 test.each<FlowFilter>(["all", "review"])(

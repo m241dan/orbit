@@ -1,5 +1,4 @@
 import { useMemo, useRef } from "react";
-import { cutLabel } from "../../view/flow/metro";
 import {
   ARC_LEGEND,
   CORE_LABEL,
@@ -27,6 +26,7 @@ import {
   placeSpokeLabel,
   wordCoreCount,
 } from "../../view/flow/orbital";
+import { cutText } from "../../view/wording";
 import { useAreaSize } from "./areaSize";
 
 /** Each ring's colour, a role hue. */
@@ -277,7 +277,7 @@ function Spoke({
         style={{ fill: colour }}
       />
       <text className="orbital-label" x={label.x} y={label.y} textAnchor={label.anchor}>
-        {cutLabel(spoke.label, LABEL_CHARS)}
+        {cutText(spoke.label, LABEL_CHARS)}
       </text>
       {label.noteY === null ? null : (
         <text className="orbital-note" x={label.x} y={label.noteY} textAnchor={label.anchor}>

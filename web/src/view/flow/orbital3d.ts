@@ -13,8 +13,8 @@ import {
   type LensStrip,
   type ReviewIndex,
 } from "../lensStrip";
+import { cutText } from "../wording";
 import { sampleCircle } from "./framing";
-import { cutLabel } from "./metro";
 import {
   anchorLabel,
   CORE_LABEL,
@@ -303,7 +303,7 @@ function layLabel(spoke: OrbitalSpoke, state: Orbital3dState, blocks: number): O
   };
   return {
     id: spoke.id,
-    text: cutLabel(spoke.label, LABEL_CHARS),
+    text: cutText(spoke.label, LABEL_CHARS),
     title: spoke.label,
     at: placePoint(beyond, measureTower(blocks) + LABEL_RISE),
     tone: findTone(state),

@@ -1,7 +1,6 @@
 import { useRef } from "react";
 import type { AreaSize } from "../../view/flow/framing";
 import {
-  cutLabel,
   isDraftStart,
   METRO_STATIONS,
   type Metro,
@@ -10,6 +9,7 @@ import {
   routeBranch,
 } from "../../view/flow/metro";
 import { wordFlowItem } from "../../view/flow/words";
+import { cutText } from "../../view/wording";
 import { useAreaSize } from "./areaSize";
 
 /** The margins around the stations' columns, room for the heads above and the chips below. */
@@ -230,7 +230,7 @@ function Line({
       />
       <Nodes line={line} scale={scale} colour={colour} />
       <text className="metro-label" x={place.x} y={place.y} textAnchor={place.anchor}>
-        {cutLabel(label, place.chars)}
+        {cutText(label, place.chars)}
       </text>
       <Notes line={line} scale={scale} />
     </g>

@@ -7,8 +7,9 @@
  * read.
  */
 
+import { cutText } from "../wording";
 import { findAcrossPhase, sampleCircle, VIEW_ANGLES } from "./framing";
-import { cutLabel, METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
+import { METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
 import type { Point3 } from "./space3d";
 import { wordFlowItem } from "./words";
 
@@ -302,7 +303,7 @@ function layLine(line: MetroLine, lane: Lane, lanes: ReadonlyMap<string, Lane>) 
   };
   const label: Metro3dLabel = {
     id: line.id,
-    text: wordFlowItem(line.id, cutLabel(line.title, LABEL_CHARS)),
+    text: wordFlowItem(line.id, cutText(line.title, LABEL_CHARS)),
     title: wordFlowItem(line.id, line.title),
     at: [head[0], head[1] + (lane.slot >= 0 ? LABEL_RISE : -LABEL_RISE), head[2]],
     tone: pickTone(kind),

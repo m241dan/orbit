@@ -410,8 +410,3 @@ export function routeBranch(branch: MetroBranch, row: number, frame: MetroFrame)
     `H${end + radius} Q${end},${turn} ${end},${turn + radius} V${bottom}`;
   return { source, top, turn, end, bottom, radius, path };
 }
-
-/** `label` cut to `chars` characters, the last an ellipsis, when it's longer. */
-export function cutLabel(label: string, chars: number): string {
-  return label.length <= chars ? label : `${label.slice(0, Math.max(0, chars - 1))}…`;
-}

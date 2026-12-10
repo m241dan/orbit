@@ -57,8 +57,9 @@ The code types are those of the `application` skill (see [Code types](code-types
   Wording many views share lives in `src/view/wording.ts`, ported from `orbit.wording`:
   `countNoun(count, singular, plural)` counts with an s, or with the plural given (`2 fixes`),
   `wordByCount(count, one, many)` gives a word's form for a count, noun or verb, and
-  `joinInWords` joins a list in English. Views count with these rather than writing their own
-  plurals. Clock times live in `src/view/clock.ts`: `findFormat` builds one
+  `joinInWords` joins a list in English, and `cutText(text, limit)` cuts text longer than
+  `limit` characters, counted in code points, to `limit - 1` and an ellipsis. Views count and
+  cut with these rather than writing their own plurals and cuts. Clock times live in `src/view/clock.ts`: `findFormat` builds one
   `Intl.DateTimeFormat` per time zone and format, `readParts` reads a time's parts by type,
   `findOffset` and `findUtc` turn a zone's wall clock to UTC and back, across changes of clocks,
   and `localTime` (`Oct 16 18:02`), `clockTime` (`18:02`) and `wordDate` (`Nov 28, 2025`) are

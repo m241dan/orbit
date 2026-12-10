@@ -14,7 +14,7 @@ import type {
   SessionSummary,
   WorkspaceCloning,
 } from "../protocol";
-import { countNoun } from "./wording";
+import { countNoun, cutText } from "./wording";
 
 export const WORKSPACES_TITLE = "Workspaces";
 export const READ_ONLY_NOTE = "read-only";
@@ -180,21 +180,12 @@ export function conversationTitle(
   if (!name) {
     return head;
   }
-  const title = `${head} — ${cutName(name)}`;
+  const title = `${head} — ${cutText(name, SESSION_NAME_WIDTH)}`;
   return readOnly ? `${title} · ${READ_ONLY_NOTE}` : title;
 }
 
 /** The note in the conversation window's title while agents' thinking is hidden. */
 export const THINKING_HIDDEN_NOTE = "thinking hidden";
-
-/** `name`, cut to `SESSION_NAME_WIDTH` characters, ending in `…` if it's cut. */
-function cutName(name: string): string {
-  const characters = [...name];
-  if (characters.length <= SESSION_NAME_WIDTH) {
-    return name;
-  }
-  return `${characters.slice(0, SESSION_NAME_WIDTH - 1).join("")}…`;
-}
 
 /**
  * A row of the workspace picker: a workspace served, a clone under way, a batch, starting a batch
