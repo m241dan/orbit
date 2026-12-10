@@ -40,7 +40,7 @@ def prompts(board: TaskBoard) -> list[str]:
     return [t.task.prompt for t in board.tasks]
 
 
-def test_active_tasks_are_unsettled_and_settled() -> None:
+def test_active_tasks_are_unsettled_and_left_alone_by_a_run() -> None:
     assert ACTIVE_STATUSES <= UNSETTLED_STATUSES
     assert ACTIVE_STATUSES <= LEFT_BY_RUN_STATUSES
 
