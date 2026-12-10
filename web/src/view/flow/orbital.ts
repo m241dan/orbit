@@ -78,6 +78,101 @@ export function findBend(start: OrbitalPoint, end: OrbitalPoint): OrbitalPoint {
   };
 }
 
+/** How many degrees either side of a spoke a ring's label keeps clear of. */
+export const SPOKE_MARGIN = 8;
+
+/** The stretch of the rings between two angles in degrees, `start` and `end`, such as an arc's. */
+export interface OrbitalSector {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** A stretch of the circle: from `start`, `length` degrees clockwise. */
+interface Span {
+  readonly start: number;
+  readonly length: number;
+}
+
+/** How near two gaps' widths may be and still tie. */
+const TIE = 1e-6;
+
+/** `angle` brought into 0 up to 360. */
+function turnAround(angle: number): number {
+  return ((angle % 360) + 360) % 360;
+}
+
+/** The span `sector` covers, the shorter way between its ends. */
+function findSpan({ start, end }: OrbitalSector): Span {
+  const turn = ((end - start + 540) % 360) - 180;
+  return { start: turnAround(turn < 0 ? end : start), length: Math.abs(turn) };
+}
+
+/** Whether `angle` lies inside `span`, its end not included. */
+function isInside(angle: number, span: Span): boolean {
+  return turnAround(angle - span.start) < span.length;
+}
+
+/**
+ * The gaps between `blocked` spans: one from each span's end clear of every span, running to
+ * the nearest start clockwise.
+ */
+function listGaps(blocked: readonly Span[]): Span[] {
+  return blocked
+    .map((span) => turnAround(span.start + span.length))
+    .filter((from) => !blocked.some((span) => isInside(from, span)))
+    .map((from) => ({
+      start: from,
+      length: Math.min(...blocked.map((span) => turnAround(span.start - from))),
+    }))
+    .filter((gap) => gap.length > 0);
+}
+
+/** How far `angle` is from the top, either way round. */
+function measureFromTop(angle: number): number {
+  return Math.min(angle, 360 - angle);
+}
+
+/** A gap's middle: its `angle` and the gap's `width`, both in degrees. */
+interface Middle {
+  readonly width: number;
+  readonly angle: number;
+}
+
+/** Whether `middle` beats the `best` so far: its gap wider, else nearer the top, else smaller. */
+function isBetter(middle: Middle, best: Middle): boolean {
+  if (Math.abs(middle.width - best.width) > TIE) {
+    return middle.width > best.width;
+  }
+  const nearer = measureFromTop(middle.angle) - measureFromTop(best.angle);
+  return Math.abs(nearer) > TIE ? 0 > nearer : best.angle > middle.angle;
+}
+
+/**
+ * The angle the rings' labels sit at: the middle of the widest gap clear of every spoke, by
+ * `SPOKE_MARGIN` either side of each of `spokeAngles`, and of every one of `arcSectors`, the
+ * gap nearest the top on a tie, then the smaller angle; the top with no spokes or no clear gap.
+ */
+export function findClearAngle(
+  spokeAngles: readonly number[],
+  arcSectors: readonly OrbitalSector[],
+): number {
+  const blocked = [
+    ...spokeAngles.map((angle) => ({
+      start: turnAround(angle - SPOKE_MARGIN),
+      length: 2 * SPOKE_MARGIN,
+    })),
+    ...arcSectors.map(findSpan),
+  ];
+  const middles = listGaps(blocked).map<Middle>((gap) => ({
+    width: gap.length,
+    angle: turnAround(gap.start + gap.length / 2),
+  }));
+  return middles.reduce((best, middle) => (isBetter(middle, best) ? middle : best), {
+    width: 0,
+    angle: 0,
+  }).angle;
+}
+
 /** A task as the Landed card lists it: its `id` and its `title`. */
 export interface OrbitalTask {
   readonly id: string;
@@ -122,7 +217,8 @@ export interface OrbitalArc {
 /**
  * The Orbital drawing: the `count` of tasks shown, its `spokes` clockwise from the top, the
  * `agents` on them, the fixes' `arcs`, the tasks `folded` into the landed spoke, in task order,
- * and the `items` `j`/`k` step through, the spokes' ids clockwise from the top.
+ * the `items` `j`/`k` step through, the spokes' ids clockwise from the top, and the
+ * `ringLabelAngle` the rings' labels sit at, clear of the spokes and arcs.
  */
 export interface Orbital {
   readonly count: number;
@@ -131,6 +227,7 @@ export interface Orbital {
   readonly arcs: readonly OrbitalArc[];
   readonly folded: readonly OrbitalTask[];
   readonly items: readonly string[];
+  readonly ringLabelAngle: number;
 }
 
 /** The ring each stage reaches: none before Code, Merge pass once done. */
@@ -332,13 +429,18 @@ export function buildOrbital({ tasks, kept, index }: FlowTasks, context: FlowCon
   const foldedSet = new Set(folded);
   const spokes = buildSpokes(placed, foldedSet, index);
   const spokeOf = mapSpokes(placed, foldedSet, spokes);
+  const arcs = shown.flatMap((task) => buildArc(task, index, spokeOf) ?? []);
   return {
     count: shown.length,
     spokes,
     agents: buildAgents(tasks, context, spokeOf),
-    arcs: shown.flatMap((task) => buildArc(task, index, spokeOf) ?? []),
+    arcs,
     folded: folded.map(({ task }) => ({ id: task.id, title: extractTitle(task.task.prompt) })),
     items: spokes.map((spoke) => spoke.id),
+    ringLabelAngle: findClearAngle(
+      spokes.map((spoke) => spoke.angle),
+      arcs.map((arc) => ({ start: arc.start.angle, end: arc.end.angle })),
+    ),
   };
 }
 

@@ -97,7 +97,7 @@ function anchorLabel(angle: number): "start" | "end" | "middle" {
 
 /**
  * The Orbital tab's drawing of `orbital`, an SVG scaled to its area's size and redrawn on resize:
- * the rings, labelled, the core glowing softly, a spoke per task, the task `chosen` emphasised,
+ * the rings, labelled in their clear gap, the core glowing softly, a spoke per task, the task `chosen` emphasised,
  * the fixes' dashed arcs, the agents' dots and the legend; a click on a spoke told to `onTask`.
  */
 export function OrbitalDrawing({
@@ -139,7 +139,7 @@ export function OrbitalDrawing({
             <path d="M0,0 L10,5 L0,10 z" fill="var(--warn)" />
           </marker>
         </defs>
-        <Rings scale={scale} />
+        <Rings angle={orbital.ringLabelAngle} scale={scale} />
         <Core count={orbital.count} scale={scale} />
         {orbital.spokes.map((spoke) => (
           <Spoke
@@ -162,22 +162,38 @@ export function OrbitalDrawing({
   );
 }
 
-/** Each ring, dotted in its colour, its label just right of its top. */
-function Rings({ scale }: { readonly scale: Scale }) {
+/** Whether a ring's label at `angle` sits on the lower half, where it's turned to read upright. */
+function isLower(angle: number): boolean {
+  return angle > 90 && angle < 270;
+}
+
+/**
+ * Each ring, dashed in its colour, its label centred on it at `angle`, along the ring and just
+ * outside it, turned to read upright on the lower half.
+ */
+function Rings({ angle, scale }: { readonly angle: number; readonly scale: Scale }) {
+  const lower = isLower(angle);
+  const turn = lower ? angle - 180 : angle;
   return (
     <g className="orbital-rings">
-      {ORBITAL_RINGS.map(({ ring, label, radius }) => (
-        <g key={ring} style={{ stroke: RING_COLOURS[ring], fill: RING_COLOURS[ring] }}>
-          <circle className="orbital-ring" cx={scale.cx} cy={scale.cy} r={radius * scale.unit} />
-          <text
-            className="orbital-ring-label"
-            x={scale.cx + 6}
-            y={scale.cy - radius * scale.unit - 6}
-          >
-            {label}
-          </text>
-        </g>
-      ))}
+      {ORBITAL_RINGS.map(({ ring, label, radius }) => {
+        const at = place({ angle, radius }, scale);
+        return (
+          <g key={ring} style={{ stroke: RING_COLOURS[ring], fill: RING_COLOURS[ring] }}>
+            <circle className="orbital-ring" cx={scale.cx} cy={scale.cy} r={radius * scale.unit} />
+            <text
+              className="orbital-ring-label"
+              x={at.x}
+              y={at.y}
+              dy={lower ? 13 : -5}
+              textAnchor="middle"
+              transform={`rotate(${turn} ${at.x} ${at.y})`}
+            >
+              {label}
+            </text>
+          </g>
+        );
+      })}
     </g>
   );
 }
@@ -199,9 +215,15 @@ function Core({ count, scale }: { readonly count: number; readonly scale: Scale 
   );
 }
 
+/** The rings a spoke reaching `ring` has passed, from Code out to that ring; none before Code. */
+function listPassed(ring: OrbitalRing | null): typeof ORBITAL_RINGS {
+  const reached = ORBITAL_RINGS.findIndex((each) => each.ring === ring);
+  return ORBITAL_RINGS.slice(0, reached + 1);
+}
+
 /**
  * The spoke of `spoke`: a faint guide out past the outer ring, the line in its colour from the
- * core to the ring its task reached, its node there, and its label past the outer ring, cut to
+ * core to the ring its task reached, a small dot in each passed ring's colour, its node there, and its label past the outer ring, cut to
  * its space with the whole in its tooltip, its note under it; `chosen` emphasised, a click told
  * to `onTask`.
  */
@@ -245,6 +267,20 @@ function Spoke({
         y2={reached.y}
         style={{ stroke: colour }}
       />
+      {listPassed(spoke.ring).map(({ ring, radius }) => {
+        const at = place({ angle, radius }, scale);
+        return (
+          <circle
+            key={ring}
+            className="orbital-pass"
+            data-ring={ring}
+            cx={at.x}
+            cy={at.y}
+            r={4}
+            style={{ fill: RING_COLOURS[ring] }}
+          />
+        );
+      })}
       <circle
         className="orbital-node"
         cx={reached.x}

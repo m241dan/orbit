@@ -67,6 +67,55 @@ test("the rings read Code to Merge pass, and the core Plan with the count of tas
   expect(container.querySelector(".orbital-core-count")?.textContent).toBe("4 tasks");
 });
 
+test("each ring's label sits on its ring at the drawing's clear angle", () => {
+  const orbital = buildFor(FIX_FILED);
+  const container = draw(orbital);
+  const angles = [...container.querySelectorAll(".orbital-rings > g")].map((ring) => {
+    const circle = ring.querySelector(".orbital-ring") as Element;
+    const label = ring.querySelector(".orbital-ring-label") as Element;
+    const at = (element: Element, name: string) => Number(element.getAttribute(name));
+    const turn = Math.atan2(at(label, "x") - at(circle, "cx"), at(circle, "cy") - at(label, "y"));
+    return (((turn * 180) / Math.PI + 360) % 360).toFixed(3);
+  });
+
+  expect(angles).toEqual(Array(4).fill(orbital.ringLabelAngle.toFixed(3)));
+});
+
+test("a ring label in the lower half is turned to read upright", () => {
+  const orbital = { ...buildFor(FIX_FILED), ringLabelAngle: 180 };
+  const label = draw(orbital).querySelector(".orbital-ring-label");
+
+  expect(label?.getAttribute("transform")).toMatch(/^rotate\(0 /);
+});
+
+test("a spoke whose stage passed Verify draws a dot on the Code and Verify rings, and none on rings it hasn't reached", () => {
+  const container = draw(
+    buildFor([
+      { id: "7", status: "completed", task: { prompt: "token bucket" } },
+      {
+        id: "9",
+        status: "running",
+        queued_as: "review",
+        reviewed: ["7"],
+        task: { prompt: "Review", role: "bugs-reviewer" },
+      },
+      { id: "16", status: "pending", task: { prompt: "queued" } },
+    ]),
+  );
+  const passed = (id: string) =>
+    [...findSpoke(container, id).querySelectorAll(".orbital-pass")].map((dot) => [
+      dot.getAttribute("data-ring"),
+      (dot as SVGElement).style.fill,
+    ]);
+
+  expect(passed("7")).toEqual([
+    ["code", "var(--role-2)"],
+    ["verify", "var(--role-3)"],
+    ["lenses", "var(--role-4)"],
+  ]);
+  expect(passed("16")).toEqual([]);
+});
+
 test("a spoke is red when its task failed, green once landed, its ring's colour on the way", () => {
   const container = draw(buildFor(FIX_FILED));
 

@@ -228,10 +228,17 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
 
 `OrbitalDrawing` in `web/src/ui/flow/OrbitalDrawing.tsx` draws it as an SVG (`img`, labelled
 `Orbital`) scaled to the drawing area's size and redrawn when it's resized (`useAreaSize`). The
-rings are dotted circles in their role colours (`--role-2` Code, `--role-3` Verify, `--role-4`
-Lenses, `--role-1` Merge pass), each labelled at its top; the core glows softly and stands still,
+rings are dashed circles in their role colours (`--role-2` Code, `--role-3` Verify, `--role-4`
+Lenses, `--role-1` Merge pass), drawn strongly enough to read at a glance. Every ring's label sits
+along its ring, centred at the same angle, the model's `ringLabelAngle`: the middle of the widest
+angular gap clear of every spoke, by 8° (`SPOKE_MARGIN`) either side, and of every fix arc, the
+shorter way between its ends (`findClearAngle` in `web/src/view/flow/orbital.ts`, 0° at the top,
+clockwise); on a tie the gap nearest the top wins, then the smaller angle, and with no spokes, or
+no gap clear, the labels sit at the top. A label on the lower half is turned to read upright. The
+core glows softly and stands still,
 under `prefers-reduced-motion` as ever. Each spoke runs a faint guide out past the outer ring and
-a line in its stage's colour from the core to the ring it reached, `--error` when it failed and
+a line in its stage's colour from the core to the ring it reached, a small dot in each ring's
+colour where it passes that ring, up to the ring it reached, `--error` when it failed and
 `--ok` once landed; its label sits past the outer ring, cut with an ellipsis, the whole in the
 spoke's `<title>` tooltip. Fix arcs are dashed amber (`--warn`), sweeping round the core with an
 arrow at the fix, each keyed by its fix's task id (`data-fix`). A legend at the foot says `Spoke = task · ring = stage · dot = agent`, the

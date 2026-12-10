@@ -9,9 +9,11 @@ import {
   buildOrbital,
   CORE_RADIUS,
   findBend,
+  findClearAngle,
   LANDED_SPOKE,
   type Orbital,
   type OrbitalSpoke,
+  SPOKE_MARGIN,
   wordCoreCount,
 } from "./orbital";
 
@@ -345,6 +347,50 @@ test("an arc bends past the midpoint of its two rings by the bulge", () => {
   expect(findBend({ angle: 0, radius: 0.9 }, { angle: 180, radius: 0.3 }).radius).toBeCloseTo(
     0.6 + ARC_BULGE,
   );
+});
+
+test("three spokes with no arcs put the ring labels in the gap nearest the top, at 60°", () => {
+  expect(findClearAngle([0, 120, 240], [])).toBeCloseTo(60);
+});
+
+test("an arc from 0° to 120° fills its gap, so the ring labels sit at 300°", () => {
+  expect(findClearAngle([0, 120, 240], [{ start: 0, end: 120 }])).toBeCloseTo(300);
+});
+
+test("nine spokes with arcs over 0° to 80° put the ring labels clear of both", () => {
+  const spokes = Array.from({ length: 9 }, (_, at) => at * 40);
+  const angle = findClearAngle(spokes, [
+    { start: 0, end: 40 },
+    { start: 0, end: 80 },
+  ]);
+  const distance = (spoke: number) => Math.abs(((angle - spoke + 540) % 360) - 180);
+
+  expect(Math.min(...spokes.map(distance))).toBeGreaterThanOrEqual(SPOKE_MARGIN);
+  expect(angle).toBeGreaterThan(80);
+});
+
+test("with no spokes the ring labels sit at the top", () => {
+  expect(findClearAngle([], [])).toBe(0);
+});
+
+test("with no gap clear of the spokes and arcs the ring labels sit at the top", () => {
+  const arcs = [
+    { start: 0, end: 170 },
+    { start: 170, end: 340 },
+    { start: 340, end: 0 },
+  ];
+
+  expect(findClearAngle([0, 180], arcs)).toBe(0);
+});
+
+test("a wider gap wins over one nearer the top", () => {
+  expect(findClearAngle([0, 60], [])).toBeCloseTo(210);
+});
+
+test("the drawing's ring labels sit clear of its spokes and arcs", () => {
+  const orbital = draw([task("1", "running"), task("2", "running"), task("3", "running")]);
+
+  expect(orbital.ringLabelAngle).toBeCloseTo(60);
 });
 
 test.each<FlowFilter>(["all", "review"])(
