@@ -270,7 +270,8 @@ columns, each key as a badge: Moving, Running, Settings and lists, Conversation,
 pane, Task list, Agents, Pickers, Batches, Reports and Dialogs (`listShortcutGroups` in
 `web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). Each group stays whole in
 one column, the columns taking runs of groups in order, balanced by entry count
-(`splitShortcutColumns`). The sheet fits the viewport: its head, the title, filter box and Close,
+(`splitShortcutColumns`), and filled from the left, so no column before a filled one is empty.
+The sheet fits the viewport: its head, the title, filter box and Close,
 stays put while its body scrolls. A test holds it to the
 table, failing on any key the table lists that the sheet lacks. Its filter box, focused as it
 opens, narrows the list to the keys whose name or description holds what's typed, whatever its

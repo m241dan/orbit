@@ -143,3 +143,23 @@ test("splitting two groups puts them in the first two columns, in order", () => 
 test("splitting no groups gives three empty columns", () => {
   expect(splitShortcutColumns([])).toEqual([[], [], []]);
 });
+
+/** A group titled `title` holding `size` entries. */
+function makeGroup(title: string, size: number): ShortcutGroup {
+  return {
+    title,
+    entries: Array.from({ length: size }, (_, index) => ({
+      keys: [`${title}${index}`],
+      description: `${title} ${index}`,
+    })),
+  };
+}
+
+test("splitting groups that straddle the middle third leaves no empty column before a filled one", () => {
+  const groups = [makeGroup("a", 1), makeGroup("b", 5), makeGroup("c", 5), makeGroup("d", 1)];
+
+  const columns = splitShortcutColumns(groups);
+
+  expect(columns).toEqual([[groups[0], groups[1]], [groups[2]], [groups[3]]]);
+  expect(isSplitInOrder(groups, columns)).toBe(true);
+});

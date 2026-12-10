@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- The web shortcut sheet fills its columns from the left: a group goes at most one column right of the group before it, so a filter leaving two large groups around the middle no longer leaves an empty column between filled ones ([The shortcut sheet](web/keys.md#the-shortcut-sheet)).
 - The web shortcut sheet keeps each group whole in one of its three columns, the columns taking runs of groups in order balanced by entry count (`splitShortcutColumns`), and fits the viewport, its head staying put while its body scrolls ([The shortcut sheet](web/keys.md#the-shortcut-sheet)).
 - The web batch view has a row of chips over its repository table, `All`, `Needs attention`, `Running` and `Done`, each counting all the batch's repositories, and a `Filter repositories…` box matching names whatever their case, combined with the pressed chip; with nothing matching the table says `No repositories match.`, `j`/`k` move over the rows shown, and the filter resets as another batch is viewed ([Batches](web/batches.md#the-batch-view)).
 - The web task list holds on the user's scrolls of its body after a switch between Work and Reviews too: the hold-by-scroll listeners follow the body drawn, which is a different element on each tab, rather than staying on the one drawn first ([The task list](web/task-list.md#following-and-holding)).

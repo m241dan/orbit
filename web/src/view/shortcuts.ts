@@ -219,7 +219,8 @@ const COLUMNS = 3;
  * The `groups` split into the sheet's three columns, in order, each column a contiguous run of
  * whole groups, balanced by entry count: a group goes to the column its middle entry falls in
  * when the entries are laid end to end and cut in three, but never further right than its own
- * place, so a few groups fill the first columns.
+ * place, so a few groups fill the first columns, nor more than one column right of the group
+ * before it, so no column before a filled one is left empty.
  */
 export function splitShortcutColumns(groups: readonly ShortcutGroup[]): ShortcutGroup[][] {
   const sizes = groups.map((group) => group.entries.length);
@@ -230,8 +231,11 @@ export function splitShortcutColumns(groups: readonly ShortcutGroup[]): Shortcut
   const middles = sizes.map(
     (size, index) => sizes.slice(0, index).reduce((sum, before) => sum + before, 0) + size / 2,
   );
-  const places = middles.map((middle, index) =>
-    Math.min(index, Math.floor((middle * COLUMNS) / total)),
+  const cuts = middles.map((middle) => Math.floor((middle * COLUMNS) / total));
+  // Each place is the least of its own index and, for each group up to it, that group's cut
+  // plus the steps between them: the cuts with each place at most one past the place before.
+  const places = cuts.map((_, index) =>
+    Math.min(index, ...cuts.slice(0, index + 1).map((cut, before) => cut + index - before)),
   );
   return Array.from({ length: COLUMNS }, (_, column) =>
     groups.filter((_, index) => places[index] === column),
