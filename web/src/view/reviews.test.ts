@@ -438,13 +438,12 @@ function groupOfTwo(status: TaskStatus): ReviewGroup {
   return group;
 }
 
-test.each<[string, TaskStatus, GroupDisclosure | undefined, GroupDisclosure]>([
-  ["a done group with nothing chosen", "completed", undefined, "closed"],
-  ["a running group with nothing chosen", "running", undefined, "closed"],
-  ["a done group the user opened", "completed", "open", "open"],
-  ["a running group the user closed", "running", "closed", "closed"],
-])("findGroupDisclosure: %s is %s", (_name, status, chosen, expected) => {
-  expect(findGroupDisclosure(groupOfTwo(status), { chosen, marked: null })).toBe(expected);
+test.each<[string, GroupDisclosure | undefined, GroupDisclosure]>([
+  ["a group with nothing chosen", undefined, "closed"],
+  ["a group the user opened", "open", "open"],
+  ["a group the user closed", "closed", "closed"],
+])("findGroupDisclosure: %s is %s", (_name, chosen, expected) => {
+  expect(findGroupDisclosure({ chosen, marked: null })).toBe(expected);
 });
 
 test.each<[string, GroupOpening, string | null, GroupOpening]>([
@@ -486,7 +485,7 @@ test("marking a row of a running group nothing set opens it", () => {
   const group = groupOfTwo("running");
   const opening = followGroupMark(group, { chosen: undefined, marked: null }, "2");
 
-  expect(findGroupDisclosure(group, opening)).toBe("open");
+  expect(findGroupDisclosure(opening)).toBe("open");
 });
 
 test("followGroupMark keeps a group closed around the highlight while the highlight stays", () => {
@@ -510,37 +509,18 @@ test("followGroupMark opens a closed group when the highlight comes back to anot
   expect(followGroupMark(group, away, "1")).toEqual({ chosen: "open", marked: "1" });
 });
 
-test.each<[string, TaskStatus, GroupOpening, GroupDisclosure]>([
+test.each<[string, GroupOpening, GroupDisclosure]>([
+  ["a click closes a group the highlight opened", { chosen: "open", marked: "2" }, "closed"],
+  ["a click opens a group closed around the highlight", { chosen: "closed", marked: "2" }, "open"],
   [
-    "a click closes a group the highlight opened",
-    "completed",
-    { chosen: "open", marked: "2" },
-    "closed",
-  ],
-  [
-    "a click opens a group closed around the highlight",
-    "completed",
-    { chosen: "closed", marked: "2" },
-    "open",
-  ],
-  [
-    "a click opens a done group the highlight is outside of",
-    "completed",
+    "a click opens a group nothing set that the highlight is outside of",
     { chosen: undefined, marked: "9" },
     "open",
   ],
-  [
-    "a click opens a running group the highlight is outside of",
-    "running",
-    { chosen: undefined, marked: "9" },
-    "open",
-  ],
-])("toggleGroupDisclosure: %s", (_name, status, opening, expected) => {
-  const group = groupOfTwo(status);
+])("toggleGroupDisclosure: %s", (_name, opening, expected) => {
+  const toggled = toggleGroupDisclosure(opening);
 
-  const toggled = toggleGroupDisclosure(group, opening);
-
-  expect(findGroupDisclosure(group, toggled)).toBe(expected);
+  expect(findGroupDisclosure(toggled)).toBe(expected);
   expect(toggled.marked).toBe(opening.marked);
 });
 

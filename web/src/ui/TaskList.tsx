@@ -229,7 +229,7 @@ function ReviewGroupCard({
   if (followed !== opening) {
     setOpening(followed);
   }
-  const disclosure = findGroupDisclosure(group, followed);
+  const disclosure = findGroupDisclosure(followed);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset groups form fields, and a labelled section would be a landmark beside the page's own.
     <div className="review-group" role="group" aria-label={title}>
@@ -246,7 +246,7 @@ function ReviewGroupCard({
         tabIndex={-1}
         className="group-disclosure"
         aria-expanded={disclosure === "open"}
-        onClick={() => setOpening(toggleGroupDisclosure(group, followed))}
+        onClick={() => setOpening(toggleGroupDisclosure(followed))}
       >
         <Icon name="CHEVRON_DOWN" />
         {wordGroupDisclosure(group)}

@@ -3,7 +3,7 @@
 from orbit.protocol import Usage
 from orbit.tui.view.common import token_text
 
-NO_COST = "$0.00"  # What a usage that cost nothing shows for its cost beside its tokens.
+NO_COST = "$0.00"  # What a usage that cost nothing shows for its cost, with or without tokens.
 
 
 def cost_text(usage: Usage) -> str:

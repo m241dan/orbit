@@ -213,14 +213,14 @@ export function followGroupMark(
   return { chosen: entered ? "open" : opening.chosen, marked };
 }
 
-/** The opening of `group` once a click on its disclosure toggles it, from `opening`. */
-export function toggleGroupDisclosure(group: ReviewGroup, opening: GroupOpening): GroupOpening {
-  const disclosure = findGroupDisclosure(group, opening);
+/** The opening of a group once a click on its disclosure toggles it, from `opening`. */
+export function toggleGroupDisclosure(opening: GroupOpening): GroupOpening {
+  const disclosure = findGroupDisclosure(opening);
   return { ...opening, chosen: disclosure === "open" ? "closed" : "open" };
 }
 
-/** Whether `group`'s rows show: as `opening` last set it, if anything did; else closed. */
-export function findGroupDisclosure(_group: ReviewGroup, opening: GroupOpening): GroupDisclosure {
+/** Whether a group's rows show: as `opening` last set it, if anything did; else closed. */
+export function findGroupDisclosure(opening: GroupOpening): GroupDisclosure {
   return opening.chosen ?? "closed";
 }
 
