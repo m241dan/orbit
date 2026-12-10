@@ -4,8 +4,8 @@
  * clear of the cards over the scene.
  */
 
+import { WIDEST_ORRERY_LABEL } from "./labels";
 import type { Point3 } from "./space3d";
-import { measureWidestLabel } from "./spokeLabels";
 
 /** A box in the scene, its least corner `min` and its greatest `max`. */
 export interface Bounds3 {
@@ -50,7 +50,7 @@ export const FRAME_MARGIN = 0.06;
 const LABEL_REACHES: Readonly<Record<Tab3d, Margin>> = {
   metro: { x: 0, y: 0 },
   trace: { x: 0, y: 0 },
-  orbital: { x: measureWidestLabel(), y: 24 },
+  orbital: { x: WIDEST_ORRERY_LABEL, y: 24 },
 };
 
 /** The least share of the view a scene is fitted into, however much the cards cover. */

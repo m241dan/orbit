@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import type { AreaSize } from "../../view/flow/framing";
+import { countLabelChars, FLAT_LABEL_FONT } from "../../view/flow/labels";
 import {
   isDraftStart,
   METRO_STATIONS,
@@ -18,8 +19,7 @@ const RIGHT = 64;
 const TOP = 72;
 const BOTTOM = 64;
 
-/** About how wide a character of a line's label is, and how many columns its label may span. */
-const CHAR_WIDTH = 7;
+/** How many columns a line's label may span. */
 const LABEL_COLUMNS = 3;
 
 /** How far under a row's node its notes sit, and how far apart their tiers are. */
@@ -174,11 +174,11 @@ function LineBranch({ line, scale }: { readonly line: MetroLine; readonly scale:
 function placeLabel(line: MetroLine, scale: Scale) {
   const y = scale.y(line.row);
   if (isDraftStart(line)) {
-    const chars = Math.floor((scale.x(LABEL_COLUMNS) - scale.x(0)) / CHAR_WIDTH);
+    const chars = countLabelChars(scale.x(LABEL_COLUMNS) - scale.x(0), FLAT_LABEL_FONT);
     return { x: scale.x(0) - 10, y: y - 16, anchor: "start" as const, chars };
   }
   const x = scale.x(line.start) - FIX_LABEL_GAP;
-  const chars = Math.floor((x - FIX_LABEL_MARGIN) / CHAR_WIDTH);
+  const chars = countLabelChars(x - FIX_LABEL_MARGIN, FLAT_LABEL_FONT);
   return { x, y: y - FIX_LABEL_RISE, anchor: "end" as const, chars };
 }
 

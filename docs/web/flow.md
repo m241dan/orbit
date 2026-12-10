@@ -8,7 +8,7 @@ covers:
   - web/src/view/flow/stages.ts
   - web/src/view/flow/orbital.ts
   - web/src/view/flow/orbital3d.ts
-  - web/src/view/flow/spokeLabels.ts
+  - web/src/view/flow/labels.ts
   - web/src/view/flow/metro.ts
   - web/src/view/flow/metro3d.ts
   - web/src/view/flow/trace.ts
@@ -118,10 +118,12 @@ through `makeOnce`, once a key on first asking, and `makeLazily`, once on first 
   `outline`, the points of its content, projected from its tab's angle (`VIEW_ANGLES`: the tunnel
   from a little above and to the side of its start, the skyline from above at 35°, the orrery at
   50°), fills the view inside a margin of 6% each side, and the orrery's another whole cut spoke
-  label's width across (`measureWidestLabel` in `web/src/view/flow/spokeLabels.ts`, a leaf module that
+  label's width across (`WIDEST_ORRERY_LABEL` in `web/src/view/flow/labels.ts`, a leaf module that
   `imports.test.ts` keeps free of relative imports, as it keeps `framing.ts` from importing
-  `orbital3d.ts`; its
-  `LABEL_CHARS` at `.l3`'s per-character width plus its padding, since a label hangs from the
+  `orbital3d.ts`, and in which every Flow label's cut length, font and width estimate,
+  `measureLabelWidth`, are declared once, while a check beside it holds that no two flow modules
+  export the same name; its
+  `ORRERY_LABEL_CHARS`, 26, at `.l3`'s per-character width plus its padding, since a label hangs from the
   side its angle faces) and 24px up for its spoke labels past its rings (`LABEL_REACHES`, read by `measureMargin`). It's `fitScene` in
   `web/src/view/flow/framing.ts`, pure: from the view's aspect and field of view it finds the
   nearest distance at which every point's projection fits, then slides the camera across and up
@@ -237,7 +239,8 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
 centre and unit radius come from `layOrbitalArea(size, spokes, legend)` in
 `web/src/view/flow/orbital.ts` (decision 22), pure: it estimates each spoke label's box from its
 anchor and its cut text (`cutText` in `web/src/view/wording.ts`, counting code points, so an
-emoji counts as one), about 7px a character and 12px high, plus 14px for a note, and takes the
+emoji counts as one, to `ORBITAL_LABEL_CHARS`, 22), about 7px a character (`FLAT_LABEL_FONT`, which Metro's
+line labels share) and 12px high, plus 14px for a note, and takes the
 largest unit, not below 80px, at which the spokes' guides and every label box lie inside the area
 and every label box keeps clear of the legend's box (`findLegendBox`, 290px wide at the bottom
 left); the centre stays in the middle unless moving it up, down or sideways lets the drawing grow,
@@ -259,7 +262,8 @@ shorter way between its ends (`findClearAngle` in `web/src/view/flow/orbital.ts`
 clockwise); on a tie the gap nearest the top wins, then the smaller angle, and with no spokes, or
 no gap clear, the labels sit at the top. A label on the lower half is turned to read upright. Each
 label's width counts too (`fitRingLabels`): it's estimated from its characters at the label
-font's per-character width (`measureRingLabel`, 0.8em of 11px each), padded by 4px either end,
+font's per-character width (`measureRingLabel`, 0.8em of 11px each, `RING_LABEL_FONT` in
+`web/src/view/flow/labels.ts`), padded by 4px either end,
 and turned into degrees at its ring's radius for the drawing's unit; a ring's label is drawn only
 when that half-width keeps clear of every spoke and fix arc, so where no gap is wide enough, as
 with many spokes on a small drawing, the labels that don't fit are left out and the legend alone

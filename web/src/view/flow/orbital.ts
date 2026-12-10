@@ -17,6 +17,7 @@ import { filterTab } from "../taskTabs";
 import { countNoun, cutText } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import type { AreaSize, ViewBox } from "./framing";
+import { FLAT_LABEL_FONT, measureLabelWidth, ORBITAL_LABEL_CHARS, RING_LABEL_FONT } from "./labels";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import { wordFlowItem } from "./words";
 
@@ -189,17 +190,12 @@ export function findClearAngle(
   }).angle;
 }
 
-/** The size in pixels of a ring label's font, and each of its characters' width in ems, as
- * `.orbital-ring-label` draws them, uppercase and letter-spaced. */
-export const RING_LABEL_FONT_SIZE = 11;
-export const RING_LABEL_CHAR_EMS = 0.8;
-
 /** How many pixels either end of a ring's label keeps clear of a spoke or an arc. */
 export const RING_LABEL_PAD = 4;
 
 /** The width in pixels `label` takes as a ring's label, estimated from its characters. */
 export function measureRingLabel(label: string): number {
-  return label.length * RING_LABEL_CHAR_EMS * RING_LABEL_FONT_SIZE;
+  return measureLabelWidth(label.length, RING_LABEL_FONT);
 }
 
 /**
@@ -527,17 +523,13 @@ export const OUTER_RADIUS = Math.max(...ORBITAL_RINGS.map(({ radius }) => radius
 export const GUIDE_OVERRUN = 0.06;
 export const LABEL_GAP = 14;
 
-/** How many characters a spoke's label may take before it's cut with an ellipsis. */
-export const LABEL_CHARS = 22;
-
 /** The smallest the outer ring's unit radius gets, however small the area. */
 export const MIN_RADIUS = 80;
 
 /**
- * A spoke label's estimated size in pixels: each character's width, the line's height, how far
- * its top sits above its point and how much a note under it adds.
+ * A spoke label's estimated size in pixels: the line's height, how far its top sits above its
+ * point and how much a note under it adds.
  */
-const LABEL_CHAR_WIDTH = 7;
 const LABEL_HEIGHT = 12;
 const LABEL_RISE = 8;
 const NOTE_HEIGHT = 14;
@@ -621,7 +613,10 @@ export function placeSpokeLabel(spoke: LabelledSpoke, scale: OrbitalScale): Spok
  */
 function measureLabelBox(spoke: LabelledSpoke, unit: number): ViewBox {
   const { x, y } = placeLabelPoint(spoke.angle, unit);
-  const width = [...cutText(spoke.label, LABEL_CHARS)].length * LABEL_CHAR_WIDTH;
+  const width = measureLabelWidth(
+    [...cutText(spoke.label, ORBITAL_LABEL_CHARS)].length,
+    FLAT_LABEL_FONT,
+  );
   const left = x - measureHang(width, anchorLabel(spoke.angle));
   const below = LABEL_HEIGHT - LABEL_RISE + (spoke.note === null ? 0 : NOTE_HEIGHT);
   return { left, top: y - LABEL_RISE, right: left + width, bottom: y + below };

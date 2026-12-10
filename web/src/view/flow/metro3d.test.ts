@@ -12,15 +12,15 @@ import {
   type MetroStation,
 } from "./metro";
 import {
-  INNER_RADIUS,
-  LANE_GAP,
   layoutMetro3d,
   type Metro3d,
   type Metro3dPath,
   type Metro3dPathKind,
-  OUTER_RADIUS,
   STEP,
   TICK_RADIUS,
+  TUNNEL_INNER_RADIUS,
+  TUNNEL_LANE_GAP,
+  TUNNEL_OUTER_RADIUS,
 } from "./metro3d";
 import type { Point3 } from "./space3d";
 
@@ -165,14 +165,14 @@ test("work paths sit on the inner ring's radius, review activity on the outer", 
 
   for (const id of ["7", "8"]) {
     for (const point of off(listPoints(tunnel, id, "work"))) {
-      expect(measureRadius(point)).toBeCloseTo(INNER_RADIUS);
+      expect(measureRadius(point)).toBeCloseTo(TUNNEL_INNER_RADIUS);
     }
   }
   const review = listPoints(tunnel, "7", "review");
   expect(review).toHaveLength(4);
   expect(isOnTrunk(review[0] as Point3)).toBe(true);
   for (const point of off(review)) {
-    expect(measureRadius(point)).toBeCloseTo(OUTER_RADIUS);
+    expect(measureRadius(point)).toBeCloseTo(TUNNEL_OUTER_RADIUS);
   }
   expect(findPath(tunnel, "7", "review")?.token).toBe("--role-4");
 });
@@ -222,7 +222,7 @@ test.each([9, 30])(
 test("Metro's most lanes sit at least a readable gap apart across the trunk", () => {
   const gaps = measureGaps(measureLaneOffsets(MAX_METRO_LINES));
 
-  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(LANE_GAP);
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(TUNNEL_LANE_GAP);
 });
 
 test.each([9, 30])("%i lines' labels sit outward on their lanes' side of the trunk", (count) => {

@@ -25,16 +25,10 @@ import {
   type Tab3d,
   VIEW_ANGLES,
 } from "./framing";
+import { LABEL_INSET, ORRERY_LABEL_CHARS, WIDEST_ORRERY_LABEL } from "./labels";
 import { buildOrbital } from "./orbital";
 import { layoutOrbital3d, traceOrrery } from "./orbital3d";
 import type { Point3 } from "./space3d";
-import {
-  LABEL_CHAR_EMS,
-  LABEL_CHARS,
-  LABEL_FONT_SIZE,
-  LABEL_INSET,
-  measureWidestLabel,
-} from "./spokeLabels";
 import { buildTrace } from "./trace";
 import { layoutTrace3d, type Trace3dNow, traceSkyline } from "./trace3d";
 
@@ -450,7 +444,7 @@ test.each<[string, Tab3d, number, number]>([
   [
     "the orrery keeps room for its labels past its rings, besides",
     "orbital",
-    measureWidestLabel() / 1000,
+    WIDEST_ORRERY_LABEL / 1000,
     0.024,
   ],
 ])("the margin: %s", (_, tab, across, up) => {
@@ -461,9 +455,9 @@ test.each<[string, Tab3d, number, number]>([
 });
 
 test("the orrery's reach across is a whole cut label's width, wider than half of one", () => {
-  const width = LABEL_CHARS * LABEL_CHAR_EMS * LABEL_FONT_SIZE + LABEL_INSET;
+  const width = ORRERY_LABEL_CHARS * 0.62 * 11 + LABEL_INSET;
 
-  expect(measureWidestLabel()).toBeCloseTo(width, 9);
+  expect(WIDEST_ORRERY_LABEL).toBeCloseTo(width, 9);
   expect(measureMargin("orbital", 1000, 1000).x - FRAME_MARGIN).toBeCloseTo(width / 1000, 9);
   expect(width).toBeGreaterThan(72);
 });
@@ -482,8 +476,8 @@ test("a fitted ring leaves a whole cut label's width clear past its left and rig
     (point) => ((point[0] + 1) / 2) * width,
   );
 
-  expect(Math.min(...across)).toBeGreaterThanOrEqual(measureWidestLabel());
-  expect(width - Math.max(...across)).toBeGreaterThanOrEqual(measureWidestLabel());
+  expect(Math.min(...across)).toBeGreaterThanOrEqual(WIDEST_ORRERY_LABEL);
+  expect(width - Math.max(...across)).toBeGreaterThanOrEqual(WIDEST_ORRERY_LABEL);
 });
 
 test.each<[string, Parameters<typeof readCardArea>[0], CardArea | null]>([

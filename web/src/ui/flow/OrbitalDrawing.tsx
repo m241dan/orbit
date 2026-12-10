@@ -1,4 +1,5 @@
 import { useMemo, useRef } from "react";
+import { ORBITAL_LABEL_CHARS } from "../../view/flow/labels";
 import {
   ARC_LEGEND,
   CORE_LABEL,
@@ -8,7 +9,6 @@ import {
   findLegendBox,
   fitRingLabels,
   GUIDE_OVERRUN,
-  LABEL_CHARS,
   LEGEND_INSET,
   LEGEND_ROW,
   layOrbitalArea,
@@ -277,7 +277,7 @@ function Spoke({
         style={{ fill: colour }}
       />
       <text className="orbital-label" x={label.x} y={label.y} textAnchor={label.anchor}>
-        {cutText(spoke.label, LABEL_CHARS)}
+        {cutText(spoke.label, ORBITAL_LABEL_CHARS)}
       </text>
       {label.noteY === null ? null : (
         <text className="orbital-note" x={label.x} y={label.noteY} textAnchor={label.anchor}>

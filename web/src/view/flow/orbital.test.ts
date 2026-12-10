@@ -5,6 +5,7 @@ import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import type { AreaSize, ViewBox } from "./framing";
+import { ORBITAL_LABEL_CHARS } from "./labels";
 import {
   ARC_BULGE,
   anchorLabel,
@@ -17,7 +18,6 @@ import {
   findLegendBox,
   fitRingLabels,
   GUIDE_OVERRUN,
-  LABEL_CHARS,
   LABEL_GAP,
   LANDED_SPOKE,
   type LabelledSpoke,
@@ -789,7 +789,7 @@ test("a label's box hangs from its point by its anchor, a note adding a line und
   expect(right?.right).toBeCloseTo(reach + 28);
   expect(right?.bottom).toBeCloseTo(18);
   expect(left?.right).toBeCloseTo(-reach);
-  expect(left?.left).toBeCloseTo(-reach - LABEL_CHARS * 7);
+  expect(left?.left).toBeCloseTo(-reach - ORBITAL_LABEL_CHARS * 7);
 });
 
 test("each label's box holds its baseline and its note's, whatever its anchor", () => {

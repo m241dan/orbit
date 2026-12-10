@@ -9,6 +9,7 @@
 
 import { cutText } from "../wording";
 import { findAcrossPhase, sampleCircle, VIEW_ANGLES } from "./framing";
+import { TUNNEL_LABEL_CHARS } from "./labels";
 import { METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
 import type { Point3 } from "./space3d";
 import { wordFlowItem } from "./words";
@@ -18,26 +19,23 @@ export const STEP = 4;
 
 /**
  * The radius of the inner ring, the work lanes, and of the outer ring, the review lanes: wide
- * enough that Metro's 30 lines' work lanes sit at least `LANE_GAP` apart across the trunk.
+ * enough that Metro's 30 lines' work lanes sit at least `TUNNEL_LANE_GAP` apart across the trunk.
  */
-export const INNER_RADIUS = 3;
-export const OUTER_RADIUS = 4.6;
+export const TUNNEL_INNER_RADIUS = 3;
+export const TUNNEL_OUTER_RADIUS = 4.6;
 
 /**
  * The smallest gap across the trunk, as the camera first sees it, that keeps two neighbouring
  * work lanes readable: the diameter of the work tubes the scene draws, 0.14, and a margin of
  * 0.04 between them.
  */
-export const LANE_GAP = 0.18;
+export const TUNNEL_LANE_GAP = 0.18;
 
 /** The radius of the time ticks' rings, around both lanes. */
 export const TICK_RADIUS = 6;
 
 /** How far above or below a line's head its label sits, outward on its lane's side. */
 const LABEL_RISE = 0.45;
-
-/** How many characters of a title a label shows. */
-const LABEL_CHARS = 28;
 
 /**
  * The phase of the tunnel's rings as the camera first sees them: a lane at angle `a` lies across
@@ -142,7 +140,7 @@ function isLanded(line: MetroLine): boolean {
 
 /** The ring of a line at the station `column`: the outer for its review's, else the inner. */
 function pickRadius(column: number): number {
-  return column >= LENSES ? OUTER_RADIUS : INNER_RADIUS;
+  return column >= LENSES ? TUNNEL_OUTER_RADIUS : TUNNEL_INNER_RADIUS;
 }
 
 /**
@@ -214,10 +212,10 @@ function placeWork(line: MetroLine, lane: Lane, start: Point3): readonly Point3[
   const landed = isLanded(line);
   const last = landed ? LAND - 1 : Math.min(line.column, LAND);
   const lanePoints = listSteps(1, last).map((step) =>
-    placeOnRing(INNER_RADIUS, angle, origin + step),
+    placeOnRing(TUNNEL_INNER_RADIUS, angle, origin + step),
   );
   const rejoin = landed ? [placeOnTrunk(origin + LAND)] : [];
-  return [start, placeOnRing(INNER_RADIUS, angle, origin + 0.5), ...lanePoints, ...rejoin];
+  return [start, placeOnRing(TUNNEL_INNER_RADIUS, angle, origin + 0.5), ...lanePoints, ...rejoin];
 }
 
 /**
@@ -230,7 +228,7 @@ function placeReview(line: MetroLine, lane: Lane): readonly Point3[] {
   }
   const { angle, origin } = lane;
   const ring = listSteps(LENSES, line.column).map((step) =>
-    placeOnRing(OUTER_RADIUS, angle, origin + step),
+    placeOnRing(TUNNEL_OUTER_RADIUS, angle, origin + step),
   );
   return [placeOnTrunk(origin + LAND), ...ring];
 }
@@ -303,7 +301,7 @@ function layLine(line: MetroLine, lane: Lane, lanes: ReadonlyMap<string, Lane>) 
   };
   const label: Metro3dLabel = {
     id: line.id,
-    text: wordFlowItem(line.id, cutText(line.title, LABEL_CHARS)),
+    text: wordFlowItem(line.id, cutText(line.title, TUNNEL_LABEL_CHARS)),
     title: wordFlowItem(line.id, line.title),
     at: [head[0], head[1] + (lane.slot >= 0 ? LABEL_RISE : -LABEL_RISE), head[2]],
     tone: pickTone(kind),
