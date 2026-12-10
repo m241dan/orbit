@@ -53,3 +53,16 @@ test("enter sends the prompt, cleared once accepted and kept when refused; shift
   plane.accept(resent.command_id);
   await expect(box).toHaveValue("");
 });
+
+test("the send button's arrow is centred in its circle", async ({ page }) => {
+  await viewSession(page);
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const button = await send.boundingBox();
+  const icon = await send.locator("svg.ico").boundingBox();
+  if (button === null || icon === null) throw new Error("The send button or its icon has no box.");
+
+  expect(Math.abs(icon.x + icon.width / 2 - (button.x + button.width / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs(icon.y + icon.height / 2 - (button.y + button.height / 2))).toBeLessThanOrEqual(
+    1,
+  );
+});

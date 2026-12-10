@@ -25,7 +25,7 @@ Under the text box, a row holds:
   conversational role, as `alt+t` does (see [The web app's tabs](tabs.md));
 - the settings chips, `model <b>fable</b>`, `effort`, `depth` and `new tasks`, each opening its
   picker as a menu above it (see [The web app's settings](settings.md));
-- the send button, titled `Send (enter)`, doing what `enter` does.
+- the send button, titled `Send (enter)`, doing what `enter` does, its arrow centred in its circle.
 
 Under the composer, a note says its title, `Prompt · planner · busy`, which labels the text box,
 the prompt's refusal note, if there is one, and the hint `Press ? for shortcuts`, the `?` in a key

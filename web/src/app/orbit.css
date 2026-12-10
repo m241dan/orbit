@@ -358,7 +358,7 @@ kbd {
 .composer textarea::placeholder { color: var(--fg-faint); }
 .composer-row { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); }
 .composer-row .spacer { flex: 1; }
-.composer .send { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--fg); color: var(--bg-surface); display: grid; place-items: center; cursor: pointer; }
+.composer .send { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 0; background: var(--fg); color: var(--bg-surface); display: grid; place-items: center; cursor: pointer; }
 .composer-note { max-width: var(--reading-w); margin: 6px auto 0; font-size: var(--text-xs); color: var(--fg-faint); display: flex; justify-content: space-between; }
 .banner { max-width: var(--reading-w); margin: 0 auto var(--space-2); display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); }
 .banner.warn { background: var(--warn-soft); color: var(--warn); }
