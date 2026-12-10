@@ -3,8 +3,10 @@
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "./filters";
 import {
+  addNowToOutline,
   type Bounds3,
   type CardArea,
+  decideFollow,
   decideRefit,
   FRAME_MARGIN,
   type Framed,
@@ -31,6 +33,7 @@ import { layoutOrbital3d, traceOrrery } from "./orbital3d";
 import type { Point3 } from "./space3d";
 import { buildTrace } from "./trace";
 import { layoutTrace3d, type Trace3dNow, traceSkyline } from "./trace3d";
+import type { FlowWindow } from "./window";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -523,56 +526,152 @@ test("bounds of a single point change much once they move at all", () => {
   expect(isMuchChanged(point, { min: [1, 1, 1], max: [2, 1, 1] })).toBe(true);
 });
 
-test.each<[string, Framed | null, Hold, Tab3d, Bounds3, Refit]>([
-  ["nothing framed yet", null, "fitted", "trace", makeBox(10, 2, 4), "refit"],
+/** What a `tab` scene in `window` within `bounds`, its now plane at `now`, shows the camera. */
+function frame(
+  tab: Tab3d,
+  bounds: Bounds3,
+  window: FlowWindow = "session",
+  now: Point3 | null = null,
+): Framed {
+  return { tab, window, bounds, now };
+}
+
+test.each<[string, Framed | null, Hold, Framed, Refit]>([
+  ["nothing framed yet", null, "fitted", frame("trace", makeBox(10, 2, 4)), "refit"],
   [
     "the tab changed, the camera fitted",
-    { tab: "metro", bounds: makeBox(10, 2, 4) },
+    frame("metro", makeBox(10, 2, 4)),
     "fitted",
-    "trace",
-    makeBox(10, 2, 4),
+    frame("trace", makeBox(10, 2, 4)),
     "refit",
   ],
   [
     "the tab changed, the camera moved",
-    { tab: "metro", bounds: makeBox(10, 2, 4) },
+    frame("metro", makeBox(10, 2, 4)),
     "moved",
-    "trace",
-    makeBox(10, 2, 4),
+    frame("trace", makeBox(10, 2, 4)),
     "refit",
   ],
   [
     "the same tab, fitted, the bounds much changed",
-    { tab: "trace", bounds: makeBox(10, 2, 4) },
+    frame("trace", makeBox(10, 2, 4)),
     "fitted",
-    "trace",
-    makeBox(14, 2, 4),
+    frame("trace", makeBox(14, 2, 4)),
     "refit",
   ],
   [
     "the same tab, fitted, the bounds barely changed",
-    { tab: "trace", bounds: makeBox(10, 2, 4) },
+    frame("trace", makeBox(10, 2, 4)),
     "fitted",
-    "trace",
-    makeBox(10.5, 2, 4),
+    frame("trace", makeBox(10.5, 2, 4)),
     "keep",
   ],
   [
     "the same tab, moved, the bounds much changed",
-    { tab: "trace", bounds: makeBox(10, 2, 4) },
+    frame("trace", makeBox(10, 2, 4)),
     "moved",
-    "trace",
-    makeBox(14, 2, 4),
+    frame("trace", makeBox(14, 2, 4)),
     "keep",
   ],
   [
     "the framed tab shown again after a move",
-    { tab: "trace", bounds: makeBox(10, 2, 4) },
+    frame("trace", makeBox(10, 2, 4)),
     "moved",
-    "trace",
-    makeBox(10, 2, 4),
+    frame("trace", makeBox(10, 2, 4)),
     "keep",
   ],
-])("with %s, the camera does: %s", (_, framed, hold, tab, bounds, refit) => {
-  expect(decideRefit(framed, hold, tab, bounds)).toBe(refit);
+  [
+    "Live Metro, fitted, its now plane moved",
+    frame("metro", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "fitted",
+    frame("metro", makeBox(10, 2, 4), "live", [10.2, 0, 0]),
+    "refit",
+  ],
+  [
+    "Live Trace, fitted, its now plane moved",
+    frame("trace", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "fitted",
+    frame("trace", makeBox(10, 2, 4), "live", [10, 0, 0.5]),
+    "refit",
+  ],
+  [
+    "Live Metro, fitted, its now plane where it was",
+    frame("metro", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "fitted",
+    frame("metro", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "keep",
+  ],
+  [
+    "Live Metro, moved, its now plane moved",
+    frame("metro", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "moved",
+    frame("metro", makeBox(10, 2, 4), "live", [10.2, 0, 0]),
+    "keep",
+  ],
+  [
+    "Session Metro, fitted, its now plane moved and the bounds barely",
+    frame("metro", makeBox(10, 2, 4), "session", [10, 0, 0]),
+    "fitted",
+    frame("metro", makeBox(10.5, 2, 4), "session", [10.5, 0, 0]),
+    "keep",
+  ],
+  [
+    "Live Orbital, fitted, the bounds barely changed",
+    frame("orbital", makeBox(10, 2, 4), "live"),
+    "fitted",
+    frame("orbital", makeBox(10.5, 2, 4), "live"),
+    "keep",
+  ],
+  [
+    "the window switched on Metro after a move",
+    frame("metro", makeBox(10, 2, 4), "session", [10, 0, 0]),
+    "moved",
+    frame("metro", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "refit",
+  ],
+  [
+    "the window switched on Orbital after a move",
+    frame("orbital", makeBox(10, 2, 4), "session"),
+    "moved",
+    frame("orbital", makeBox(10, 2, 4), "live"),
+    "keep",
+  ],
+  [
+    "Live Metro, fitted, its now plane gone",
+    frame("metro", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "fitted",
+    frame("metro", makeBox(10, 2, 4), "live"),
+    "keep",
+  ],
+])("with %s, the camera does: %s", (_, framed, hold, shown, refit) => {
+  expect(decideRefit(framed, hold, shown)).toBe(refit);
+});
+
+test.each<[string, Hold, FlowWindow, Tab3d, number, Refit]>([
+  ["fitted, Live, Metro, now moved", "fitted", "live", "metro", 0.2, "refit"],
+  ["fitted, Live, Trace, now moved", "fitted", "live", "trace", 0.2, "refit"],
+  ["fitted, Live, Metro, now still", "fitted", "live", "metro", 0, "keep"],
+  ["moved, Live, Metro, now moved", "moved", "live", "metro", 0.2, "keep"],
+  ["fitted, Session, Metro, now moved", "fitted", "session", "metro", 0.2, "keep"],
+  ["fitted, Live, Orbital, now moved", "fitted", "live", "orbital", 0.2, "keep"],
+])("following now %s, the camera does: %s", (_, hold, window, tab, nowShift, refit) => {
+  expect(decideFollow(hold, window, tab, nowShift)).toBe(refit);
+});
+
+test.each<[string, Tab3d, FlowWindow, Point3 | null, number]>([
+  ["Live Metro adds its now plane", "metro", "live", [32, 0, 0], 3],
+  ["Live Trace adds its now plane", "trace", "live", [32, 0, 0], 3],
+  ["Session Metro leaves it out", "metro", "session", [32, 0, 0], 2],
+  ["Live Orbital has none to add", "orbital", "live", [32, 0, 0], 2],
+  ["Live Trace without a now plane adds nothing", "trace", "live", null, 2],
+])("the fitted outline: %s", (_, tab, window, now, count) => {
+  const outline: readonly Point3[] = [
+    [0, 0, 0],
+    [2, 1, 1],
+  ];
+
+  const fitted = addNowToOutline(outline, { tab, window, now });
+
+  expect(fitted).toHaveLength(count);
+  expect(fitted.slice(0, 2)).toEqual(outline);
 });

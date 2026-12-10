@@ -130,7 +130,13 @@ export const FlowView = memo(function FlowView({
         {empty ? (
           <p className="flow-empty">{NO_FLOW_TASKS}</p>
         ) : (
-          <FlowDrawn drawing={drawing} chosen={chosen} drawn={drawn} actions={actions} />
+          <FlowDrawn
+            drawing={drawing}
+            window={window}
+            chosen={chosen}
+            drawn={drawn}
+            actions={actions}
+          />
         )}
       </section>
     </div>
@@ -248,17 +254,19 @@ function FlowWindows({
 }
 
 /**
- * The shown tab's `drawing`, the item `chosen` marked, Orbital's as its orrery, Metro's as its
- * tunnel and Trace's as its skyline while `drawn` says 3D; a click on an item, or a double-click
- * in 3D, told to `actions`' `onTask`.
+ * The shown tab's `drawing`, built in `window`, the item `chosen` marked, Orbital's as its orrery,
+ * Metro's as its tunnel and Trace's as its skyline while `drawn` says 3D; a click on an item, or a
+ * double-click in 3D, told to `actions`' `onTask`.
  */
 function FlowDrawn({
   drawing,
+  window,
   chosen,
   drawn,
   actions,
 }: {
   readonly drawing: FlowDrawing;
+  readonly window: FlowWindow;
   readonly chosen: string | null;
   readonly drawn: FlowDrawn3d;
   readonly actions: FlowActions;
@@ -266,16 +274,36 @@ function FlowDrawn({
   const { onTask } = actions;
   switch (drawing.tab) {
     case "orbital":
-      return <OrbitalDrawn drawing={drawing} chosen={chosen} drawn={drawn} actions={actions} />;
+      return (
+        <OrbitalDrawn
+          drawing={drawing}
+          window={window}
+          chosen={chosen}
+          drawn={drawn}
+          actions={actions}
+        />
+      );
     case "metro":
       return drawn.dimension === "3d" ? (
-        <MetroScene metro={drawing.metro} chosen={chosen} drawn={drawn} actions={actions} />
+        <MetroScene
+          metro={drawing.metro}
+          window={window}
+          chosen={chosen}
+          drawn={drawn}
+          actions={actions}
+        />
       ) : (
         <MetroDrawing metro={drawing.metro} chosen={chosen} onTask={onTask} />
       );
     case "trace":
       return drawn.dimension === "3d" ? (
-        <TraceScene trace={drawing.trace} chosen={chosen} drawn={drawn} actions={actions} />
+        <TraceScene
+          trace={drawing.trace}
+          window={window}
+          chosen={chosen}
+          drawn={drawn}
+          actions={actions}
+        />
       ) : (
         <TraceDrawing trace={drawing.trace} chosen={chosen} onTask={onTask} />
       );
@@ -283,16 +311,19 @@ function FlowDrawn({
 }
 
 /**
- * Orbital's `drawing`, the item `chosen` marked, as its orrery while `drawn` says 3D, else its
- * spokes; a click on a spoke, or a double-click in 3D, told to `actions`' `onTask`.
+ * Orbital's `drawing`, built in `window`, the item `chosen` marked, as its orrery while `drawn`
+ * says 3D, else its spokes; a click on a spoke, or a double-click in 3D, told to `actions`'
+ * `onTask`.
  */
 function OrbitalDrawn({
   drawing,
+  window,
   chosen,
   drawn,
   actions,
 }: {
   readonly drawing: Extract<FlowDrawing, { readonly tab: "orbital" }>;
+  readonly window: FlowWindow;
   readonly chosen: string | null;
   readonly drawn: FlowDrawn3d;
   readonly actions: FlowActions;
@@ -301,6 +332,7 @@ function OrbitalDrawn({
     <OrbitalScene
       orbital={drawing.orbital}
       strips={drawing.strips}
+      window={window}
       chosen={chosen}
       drawn={drawn}
       actions={actions}
@@ -311,26 +343,28 @@ function OrbitalDrawn({
 }
 
 /**
- * Orbital's orrery of `orbital` in 3D, with each spoke's lens strip of `strips`, wired as `drawn`
- * says, the item `chosen` marked, with its legend and the chosen task's card; a double-click on a
+ * Orbital's orrery of `orbital` in 3D, with each spoke's lens strip of `strips`, built in `window`,
+ * wired as `drawn` says, the item `chosen` marked, with its legend and the chosen task's card; a double-click on a
  * spoke or a tower told to `actions`' `onTask`, WebGL lost to its `onLost`.
  */
 function OrbitalScene({
   orbital,
   strips,
+  window,
   chosen,
   drawn,
   actions,
 }: {
   readonly orbital: Orbital;
   readonly strips: OrbitalStrips;
+  readonly window: FlowWindow;
   readonly chosen: string | null;
   readonly drawn: FlowDrawn3d;
   readonly actions: FlowActions;
 }) {
   const scene = useMemo(
-    () => ({ tab: "orbital" as const, orrery: layoutOrbital3d(orbital, strips) }),
-    [orbital, strips],
+    () => ({ tab: "orbital" as const, orrery: layoutOrbital3d(orbital, strips), window }),
+    [orbital, strips, window],
   );
   const card = scene.orrery.cards.get(chosen ?? "");
   return (
@@ -387,21 +421,26 @@ function SpokeCard({ card }: { readonly card: Orbital3dCard }) {
 }
 
 /**
- * Metro's tunnel of `metro` in 3D, wired as `drawn` says, the item `chosen` marked, with its
+ * Metro's tunnel of `metro` in 3D, built in `window`, the camera following now in Live, wired as `drawn` says, the item `chosen` marked, with its
  * legend and the note on the earlier tasks left out past Metro's limit; a double-click on an item told to `actions`' `onTask`, WebGL lost to its `onLost`.
  */
 function MetroScene({
   metro,
+  window,
   chosen,
   drawn,
   actions,
 }: {
   readonly metro: Metro;
+  readonly window: FlowWindow;
   readonly chosen: string | null;
   readonly drawn: FlowDrawn3d;
   readonly actions: FlowActions;
 }) {
-  const scene = useMemo(() => ({ tab: "metro" as const, tunnel: layoutMetro3d(metro) }), [metro]);
+  const scene = useMemo(
+    () => ({ tab: "metro" as const, tunnel: layoutMetro3d(metro), window }),
+    [metro, window],
+  );
   return (
     <FlowScene
       scene={scene}
@@ -437,22 +476,27 @@ function MetroLegend() {
 }
 
 /**
- * Trace's skyline of `trace` in 3D, wired as `drawn` says, the item `chosen` marked, with its card
+ * Trace's skyline of `trace` in 3D, built in `window`, the camera following now in Live, wired as `drawn` says, the item `chosen` marked, with its card
  * of where the tokens went and the note on the tasks left out for want of times; a double-click
  * on a block told to `actions`' `onTask`, WebGL lost to its `onLost`.
  */
 function TraceScene({
   trace,
+  window,
   chosen,
   drawn,
   actions,
 }: {
   readonly trace: Trace;
+  readonly window: FlowWindow;
   readonly chosen: string | null;
   readonly drawn: FlowDrawn3d;
   readonly actions: FlowActions;
 }) {
-  const scene = useMemo(() => ({ tab: "trace" as const, skyline: layoutTrace3d(trace) }), [trace]);
+  const scene = useMemo(
+    () => ({ tab: "trace" as const, skyline: layoutTrace3d(trace), window }),
+    [trace, window],
+  );
   return (
     <FlowScene
       scene={scene}

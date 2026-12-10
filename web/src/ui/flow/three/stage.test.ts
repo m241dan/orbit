@@ -10,6 +10,7 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
+  type PerspectiveCamera,
   Sprite,
   SpriteMaterial,
   type Texture,
@@ -22,6 +23,7 @@ import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
 import { fitScene, measureMargin, VIEW_ANGLES } from "../../../view/flow/framing";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
+import type { Point3 } from "../../../view/flow/space3d";
 import { buildTrace } from "../../../view/flow/trace";
 import { layoutTrace3d, type Trace3d } from "../../../view/flow/trace3d";
 import { kit } from "./kit";
@@ -52,6 +54,7 @@ const CONTEXT: FlowContext = {
 
 const SCENE: Scene3d = {
   tab: "metro",
+  window: "session",
   tunnel: layoutMetro3d(buildMetro(selectFlowTasks(TASKS, "all", CONTEXT), CONTEXT)),
 };
 
@@ -134,7 +137,7 @@ test("a skyline labels each task group's row at its left edge", () => {
     "UTC",
   );
 
-  stage.show({ tab: "trace", skyline: layoutTrace3d(trace) });
+  stage.show({ tab: "trace", skyline: layoutTrace3d(trace), window: "session" });
 
   const rows = [...host.querySelectorAll(".l3.row")];
   expect(rows.map((row) => [row.className, row.textContent])).toEqual([["l3 plain row", "#7"]]);
@@ -504,6 +507,7 @@ function startTask(id: string): Scene3d {
   );
   return {
     tab: "metro",
+    window: "session",
     tunnel: layoutMetro3d(buildMetro(selectFlowTasks(tasks, "all", CONTEXT), CONTEXT)),
   };
 }
@@ -550,6 +554,7 @@ test("a line that left the scene is taken out and freed, its label off the page"
 
   stage.show({
     tab: "metro",
+    window: "session",
     tunnel: {
       ...tunnel,
       paths: without(tunnel.paths),
@@ -619,7 +624,7 @@ const SKYLINE: Trace3d = {
 
 test("disposing a Trace scene frees each of its shared materials exactly once", () => {
   const { stage, renderer } = open("reduced");
-  stage.show({ tab: "trace", skyline: SKYLINE });
+  stage.show({ tab: "trace", skyline: SKYLINE, window: "session" });
   const held = listHeld(renderer.scene);
   const materials = [...held].filter((one) => one instanceof Material);
   const disposals = [...held].map((each) => vi.spyOn(each, "dispose"));
@@ -628,4 +633,73 @@ test("disposing a Trace scene frees each of its shared materials exactly once", 
 
   expect(materials).toHaveLength(5);
   expect(disposals.map((each) => each.mock.calls.length)).toEqual(disposals.map(() => 1));
+});
+
+/** Metro's tunnel of `TASKS` in Live, its now plane moved `by` along the time axis. */
+function moveNow(by: number): Extract<Scene3d, { readonly tab: "metro" }> {
+  const tunnel = layoutMetro3d(buildMetro(selectFlowTasks(TASKS, "all", CONTEXT), CONTEXT));
+  const [x, y, z] = tunnel.now.at;
+  return {
+    tab: "metro",
+    window: "live",
+    tunnel: { ...tunnel, now: { ...tunnel.now, at: [x + by, y, z] } },
+  };
+}
+
+/** Where `point` lands on the view of the camera `renderer` last drew with, from -1 to 1 across and up. */
+function findOnView(renderer: FakeRenderer, point: Point3): Vector3 {
+  const camera = renderer.camera as PerspectiveCamera;
+  camera.updateMatrixWorld();
+  return new Vector3(...point).project(camera);
+}
+
+test("in Live, showing Metro again with its now plane moved by a tick moves the camera to keep it in view", () => {
+  const { stage, renderer } = open("reduced");
+  stage.show(moveNow(0));
+  const target = stage.target;
+  const moved = moveNow(2);
+
+  stage.show(moved);
+
+  const { x, y } = findOnView(renderer, moved.tunnel.now.at);
+  expect(stage.target).not.toEqual(target);
+  expect(Math.abs(x)).toBeLessThan(1);
+  expect(Math.abs(y)).toBeLessThan(1);
+});
+
+test("in Live, once the pointer moves the camera, Metro's now plane moving leaves it where it is", () => {
+  const { stage, renderer } = open("reduced");
+  stage.show(moveNow(0));
+  renderer.domElement.dispatchEvent(new Event("pointerdown"));
+  const target = stage.target;
+  const position = (renderer.camera as PerspectiveCamera).position.clone();
+
+  stage.show(moveNow(40));
+
+  expect(stage.target).toEqual(target);
+  expect((renderer.camera as PerspectiveCamera).position).toEqual(position);
+});
+
+test("in Session, Metro's now plane moving leaves the fitted camera where it is", () => {
+  const { stage } = open("reduced");
+  const target = stage.target;
+
+  stage.show({ ...moveNow(40), window: "session" });
+
+  expect(stage.target).toEqual(target);
+});
+
+test("in Live, the camera fits a skyline's now plane along with its outline", () => {
+  const { stage, renderer } = open("reduced");
+  const now: Point3 = [30, 0, 0];
+
+  stage.show({
+    tab: "trace",
+    skyline: { ...SKYLINE, now: { at: now, width: 2, height: 1 } },
+    window: "live",
+  });
+
+  const { x, y } = findOnView(renderer, now);
+  expect(Math.abs(x)).toBeLessThan(1);
+  expect(Math.abs(y)).toBeLessThan(1);
 });

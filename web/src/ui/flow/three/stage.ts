@@ -25,7 +25,7 @@ import { CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Timer } from "../../../link/clock";
 import {
   type AreaSize,
-  type Bounds3,
+  addNowToOutline,
   type CardArea,
   decideRefit,
   type Framed,
@@ -34,7 +34,6 @@ import {
   measureBounds,
   measureMargin,
   readCardArea,
-  type Tab3d,
   VIEW_ANGLES,
 } from "../../../view/flow/framing";
 import type { Point3 } from "../../../view/flow/space3d";
@@ -251,6 +250,18 @@ function collectShown(parts: readonly ScenePart[]): Shown {
   };
 }
 
+/** Where the now plane of `scene` stands, if it has one: Metro's and Trace's do, Orbital's none. */
+function findNow(scene: Scene3d): Point3 | null {
+  switch (scene.tab) {
+    case "orbital":
+      return null;
+    case "metro":
+      return scene.tunnel.now.at;
+    case "trace":
+      return scene.skyline.now?.at ?? null;
+  }
+}
+
 /**
  * A stage in `host`, built with `wiring`, telling `hooks` of picks and WebGL lost, moving as
  * `motion` allows, its scenes built by `build`.
@@ -323,9 +334,11 @@ export class ThreeStage implements Stage {
     const content = this.#build(scene, readPalette(this.#wiring.readToken), this.#assets);
     this.#shown = scene;
     this.#place(content.parts);
-    const bounds = measureBounds(content.outline);
-    if (decideRefit(this.#framed, this.#hold, scene.tab, bounds) === "refit") {
-      this.#fit(scene.tab, content.outline, bounds);
+    const placed = { tab: scene.tab, window: scene.window, now: findNow(scene) };
+    const outline = addNowToOutline(content.outline, placed);
+    const shown = { ...placed, bounds: measureBounds(outline) };
+    if (decideRefit(this.#framed, this.#hold, shown) === "refit") {
+      this.#fit(shown, outline);
     }
     this.#mark();
     this.#render();
@@ -425,10 +438,11 @@ export class ThreeStage implements Stage {
   };
 
   /**
-   * Fit the camera to `outline`, within `bounds`, from `tab`'s viewing angle, clear of the cards
-   * over the scene, ending any flight.
+   * Fit the camera to `outline` of the scene `shown`, from its tab's viewing angle, clear of the
+   * cards over the scene, ending any flight.
    */
-  #fit(tab: Tab3d, outline: readonly Point3[], bounds: Bounds3): void {
+  #fit(shown: Framed, outline: readonly Point3[]): void {
+    const tab = shown.tab;
     const framing = fitScene(outline, {
       aspect: this.#camera.aspect,
       fov: this.#camera.fov,
@@ -440,7 +454,7 @@ export class ThreeStage implements Stage {
     this.#controls.target.set(...framing.target);
     this.#camera.position.set(...framing.position);
     this.#controls.update();
-    this.#framed = { tab, bounds };
+    this.#framed = shown;
     this.#hold = "fitted";
   }
 

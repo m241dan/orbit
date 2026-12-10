@@ -6,6 +6,7 @@
 
 import { WIDEST_ORRERY_LABEL } from "./labels";
 import type { Point3 } from "./space3d";
+import type { FlowWindow } from "./window";
 
 /** A box in the scene, its least corner `min` and its greatest `max`. */
 export interface Bounds3 {
@@ -196,25 +197,76 @@ export function isMuchChanged(from: Bounds3, to: Bounds3): boolean {
  */
 export type Hold = "fitted" | "moved";
 
-/** What the camera was last fitted to: the scene's `tab` and its `bounds`. */
+/**
+ * What the camera was last fitted to, or what a scene shows for it to fit: the scene's `tab`, the
+ * `window` it was built in, its `bounds`, and where its `now` plane stands, if it has one.
+ */
 export interface Framed {
   readonly tab: Tab3d;
+  readonly window: FlowWindow;
   readonly bounds: Bounds3;
+  readonly now: Point3 | null;
 }
 
 /** What the camera does as a scene shows: fits it again, `refit`, or stays where it is, `keep`. */
 export type Refit = "refit" | "keep";
 
+/** The tabs whose camera follows now in Live: Metro's tunnel and Trace's skyline. */
+const FOLLOWING: ReadonlySet<Tab3d> = new Set(["metro", "trace"]);
+
+/** Whether the camera follows now on `tab` in `window`: in Live, on Metro or Trace. */
+export function isFollowing(tab: Tab3d, window: FlowWindow): boolean {
+  return window === "live" && FOLLOWING.has(tab);
+}
+
 /**
- * Whether a scene of `tab` within `bounds` is fitted again: when nothing was fitted yet, the tab
- * changed, or the bounds much changed from those `framed` while the camera, by `hold`, stayed
- * where fitted.
+ * Whether a scene `shown` is fitted again: when nothing was fitted yet, the tab changed, or the
+ * window changed on a tab that follows now; else, while the camera, by `hold`, stayed where
+ * fitted, when its bounds much changed from those `framed` or, by `decideFollow`, its now plane
+ * moved.
  */
-export function decideRefit(framed: Framed | null, hold: Hold, tab: Tab3d, bounds: Bounds3): Refit {
-  if (framed === null || framed.tab !== tab) {
+export function decideRefit(framed: Framed | null, hold: Hold, shown: Framed): Refit {
+  if (framed === null || framed.tab !== shown.tab || isWindowSwitched(framed, shown)) {
     return "refit";
   }
-  return hold === "fitted" && isMuchChanged(framed.bounds, bounds) ? "refit" : "keep";
+  if (hold === "fitted" && isMuchChanged(framed.bounds, shown.bounds)) {
+    return "refit";
+  }
+  return decideFollow(hold, shown.window, shown.tab, measureShift(framed.now, shown.now));
+}
+
+/** Whether `shown` is in another window than `framed`, on a tab that follows now in Live. */
+function isWindowSwitched(framed: Framed, shown: Framed): boolean {
+  return framed.window !== shown.window && FOLLOWING.has(shown.tab);
+}
+
+/** How far the now plane moved from `from` to `to`; nothing while either is missing. */
+function measureShift(from: Point3 | null, to: Point3 | null): number {
+  return from === null || to === null
+    ? 0
+    : Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+}
+
+/**
+ * Whether a scene of `tab` in `window`, its now plane moved `nowShift` since the camera was
+ * fitted, is fitted again so the now plane stays in view: in Live, on Metro or Trace, while the
+ * camera, by `hold`, stayed where fitted and the now plane moved at all.
+ */
+export function decideFollow(hold: Hold, window: FlowWindow, tab: Tab3d, nowShift: number): Refit {
+  return hold === "fitted" && isFollowing(tab, window) && nowShift > 0 ? "refit" : "keep";
+}
+
+/**
+ * The points the camera fits for a scene `shown`, outlined by `outline`: its outline, and its now
+ * plane where the camera follows now, so the fit keeps it in view.
+ */
+export function addNowToOutline(
+  outline: readonly Point3[],
+  shown: Pick<Framed, "tab" | "window" | "now">,
+): readonly Point3[] {
+  return shown.now !== null && isFollowing(shown.tab, shown.window)
+    ? [...outline, shown.now]
+    : outline;
 }
 
 /** A direction in the scene. */

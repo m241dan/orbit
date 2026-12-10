@@ -29,6 +29,7 @@ const NOTHING_HELD: FlowContext = {
 
 const SCENE: Scene3d = {
   tab: "metro",
+  window: "session",
   tunnel: layoutMetro3d(
     buildMetro(
       selectFlowTasks(
@@ -344,7 +345,7 @@ test("after a pointer drag, switching tabs fits the camera to the new tab's scen
   );
 
   renderers[0]?.domElement.dispatchEvent(new Event("pointerdown"));
-  reshow({ tab: "trace", skyline });
+  reshow({ tab: "trace", skyline, window: "session" });
 
   expect(findCamera(renderers[0]).distanceTo(fitAt("trace", skyline.outline))).toBeLessThan(1e-6);
 });
@@ -429,7 +430,7 @@ test("a skyline of no timed tasks draws no labels, and no now plane", async () =
   const tasks: TaskState[] = [{ id: "7", status: "completed", task: { prompt: "old" } }];
   const empty = buildTrace(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, 0);
 
-  draw(wiring, null, { tab: "trace", skyline: layoutTrace3d(empty) });
+  draw(wiring, null, { tab: "trace", skyline: layoutTrace3d(empty), window: "session" });
   await settle(wiring);
 
   expect(renderers[0]?.renders).toBeGreaterThan(0);
@@ -460,6 +461,7 @@ const ORBITAL = buildOrbital(ORBITAL_FLOW, ORBITAL_CONTEXT);
 
 const ORRERY: Scene3d = {
   tab: "orbital",
+  window: "session",
   orrery: layoutOrbital3d(ORBITAL, listOrbitalStrips(ORBITAL, ORBITAL_FLOW.index)),
 };
 

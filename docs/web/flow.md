@@ -185,6 +185,14 @@ through `makeOnce`, once a key on first asking, and `makeLazily`, once on first 
   Once the user moves the camera, by a drag, the wheel or flying to an item, a new layout leaves
   it where it is until the tab changes. The host is sized before it first shows, so the first fit
   is for the drawing area's own shape.
+- In Live the camera follows now on Metro and Trace (decision 38): each scene carries the window
+  it was built in (`Scene3d`'s `window`), and while the camera is still where it was last fitted,
+  a show whose `now` plane stands anywhere other than where it stood at the last fit fits again
+  (`decideFollow` in `web/src/view/flow/framing.ts`, which `decideRefit` asks), and the fit takes
+  the `now` plane's point along with the outline (`addNowToOutline`), so a skyline whose blocks
+  end before now still shows its `now` plane. Moving the camera stops the following, as it stops
+  refitting; switching tab, or window on Metro or Trace, fits again and resumes it. Session and
+  Orbital keep the rule above.
 - The camera orbits under a drag and zooms on the wheel (Three.js's `OrbitControls`), and the
   scene turns slowly on its own until the first pointer or wheel event on it, then stays still.
 - A double-click picks the item under it, by a raycast against each spoke and lens block in Orbital, each line's marker in Metro and each span's block in Trace, and selects

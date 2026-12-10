@@ -10,6 +10,7 @@ import type { AreaSize } from "../../../view/flow/framing";
 import type { Metro3d } from "../../../view/flow/metro3d";
 import type { Orbital3d } from "../../../view/flow/orbital3d";
 import type { Trace3d } from "../../../view/flow/trace3d";
+import type { FlowWindow } from "../../../view/flow/window";
 
 /** What the scene draws through: Three.js's WebGL renderer, or a test's fake recording renders. */
 export interface SceneRenderer {
@@ -26,11 +27,15 @@ export type RendererFactory = () => SceneRenderer;
 /** Whether the scene may move: `full`, or `reduced`, as `prefers-reduced-motion` asks. */
 export type Motion = "full" | "reduced";
 
-/** What a scene draws: Orbital's orrery, Metro's tunnel, or Trace's skyline. */
-export type Scene3d =
+/**
+ * What a scene draws: Orbital's orrery, Metro's tunnel, or Trace's skyline, and the `window` it
+ * was built in, Live's camera following now on Metro and Trace.
+ */
+export type Scene3d = (
   | { readonly tab: "orbital"; readonly orrery: Orbital3d }
   | { readonly tab: "metro"; readonly tunnel: Metro3d }
-  | { readonly tab: "trace"; readonly skyline: Trace3d };
+  | { readonly tab: "trace"; readonly skyline: Trace3d }
+) & { readonly window: FlowWindow };
 
 /** What the scene tells its host: an item double-clicked, `onPick`, or WebGL lost, `onLost`. */
 export interface StageHooks {

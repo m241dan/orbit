@@ -31,7 +31,7 @@ const LAST = tasks.length - 1;
 function layTunnel(status: NonNullable<TaskState["status"]>): Scene3d {
   const changed = tasks.map((task, at) => (at === LAST ? { ...task, status } : task));
   const metro = buildMetro(selectFlowTasks(changed, "all", CONTEXT), CONTEXT);
-  return { tab: "metro", tunnel: layoutMetro3d(metro) };
+  return { tab: "metro", tunnel: layoutMetro3d(metro), window: "session" };
 }
 
 const SCENES: readonly Scene3d[] = [layTunnel("running"), layTunnel("verifying")];
