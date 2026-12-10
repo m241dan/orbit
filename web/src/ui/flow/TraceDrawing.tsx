@@ -1,12 +1,16 @@
 import { useRef, useState } from "react";
+import { LANDED_SPOKE } from "../../view/flow/orbital";
 import {
   GATE_COLUMNS,
   GATE_LEGEND,
   type GateRow,
+  type GroupShow,
+  listCollapsed,
   listTraceRows,
   SPAN_LEGEND,
   type Trace,
   type TraceAxis,
+  type TraceHistory,
   type TraceRow,
   type TraceSpan,
 } from "../../view/flow/trace";
@@ -25,8 +29,8 @@ const MIN_BAR = 3;
 /**
  * The Trace tab's drawing of `trace`: the Gates by landing card, the Why merges are held card
  * beside it while merges are held, and the waterfall below, its bars scaled to its area's width
- * and redrawn on resize, its groups collapsible by their caret, the task `chosen` marked; a click
- * on a row or a bar told to `onTask`.
+ * and redrawn on resize, its groups collapsible by their caret, the item `chosen` marked; a click
+ * on a row or a bar told to `onTask`, the `earlier` row's as Orbital's landed spoke's.
  */
 export function TraceDrawing({
   trace,
@@ -40,7 +44,11 @@ export function TraceDrawing({
   return (
     <div className="trace">
       <div className="trace-cards">
-        <GatesCard gates={trace.gates} />
+        <GatesCard
+          key={trace.windowGates === null ? "session" : "live"}
+          gates={trace.gates}
+          windowGates={trace.windowGates}
+        />
         {trace.why === null ? null : (
           <section className="card trace-card trace-why" aria-label="Why merges are held">
             <div className="card-head">Why merges are held</div>
@@ -53,8 +61,23 @@ export function TraceDrawing({
   );
 }
 
-/** The Gates by landing card: a row of coloured cells per landed task, and the legend. */
-function GatesCard({ gates }: { readonly gates: readonly GateRow[] }) {
+/** Which landings the Gates by landing card lists in Live: the window's, or every one. */
+type GatesShown = "window" | "all";
+
+/**
+ * The Gates by landing card: a row of coloured cells per landed task, the landings of
+ * `windowGates` in Live with a `Show all` button switching to every landing of `gates` and back,
+ * every landing in Session, and the legend.
+ */
+function GatesCard({
+  gates,
+  windowGates,
+}: {
+  readonly gates: readonly GateRow[];
+  readonly windowGates: readonly GateRow[] | null;
+}) {
+  const [shown, setShown] = useState<GatesShown>("window");
+  const listed = windowGates === null || shown === "all" ? gates : windowGates;
   return (
     <section className="card trace-card trace-gates" aria-label="Gates by landing">
       <div className="card-head">
@@ -71,7 +94,7 @@ function GatesCard({ gates }: { readonly gates: readonly GateRow[] }) {
           </tr>
         </thead>
         <tbody>
-          {gates.map((row) => (
+          {listed.map((row) => (
             <tr key={row.id} data-task={row.id}>
               <th scope="row">#{row.id}</th>
               <td className="trace-commit">{row.commit}</td>
@@ -87,6 +110,15 @@ function GatesCard({ gates }: { readonly gates: readonly GateRow[] }) {
           ))}
         </tbody>
       </table>
+      {windowGates === null ? null : (
+        <button
+          type="button"
+          className="trace-show-all"
+          onClick={() => setShown(shown === "all" ? "window" : "all")}
+        >
+          {shown === "all" ? "Show window" : "Show all"}
+        </button>
+      )}
       <div className="legend">
         {GATE_LEGEND.map(({ look, label }) => (
           <span key={look}>
@@ -99,18 +131,21 @@ function GatesCard({ gates }: { readonly gates: readonly GateRow[] }) {
   );
 }
 
-/** The groups' keys of `collapsed` with `key` closed if it was open, else opened. */
-function toggleKey(collapsed: ReadonlySet<string>, key: string): ReadonlySet<string> {
-  return collapsed.has(key)
-    ? new Set([...collapsed].filter((each) => each !== key))
-    : new Set([...collapsed, key]);
+/** The user's `choices` with the group `key`, now `collapsed` or not, switched the other way. */
+function toggleChoice(
+  choices: ReadonlyMap<string, GroupShow>,
+  key: string,
+  collapsed: ReadonlySet<string>,
+): ReadonlyMap<string, GroupShow> {
+  return new Map([...choices, [key, collapsed.has(key) ? "open" : "collapsed"]]);
 }
 
 /**
  * The waterfall card: the notes on earlier tasks left out past its limit and on tasks left out
- * for want of times, then the axis's header row, sticking to the top while the rows scroll, and a
- * label and a bar per row, scaled to the axis's measured width, the groups whose caret was clicked
- * closed, the task `chosen` marked; a click on a row or bar told to `onTask`.
+ * for want of times, then the axis's header row, sticking to the top while the rows scroll, the
+ * `earlier` row first in Live, and a label and a bar per row, scaled to the axis's measured
+ * width, each group open or collapsed as the user chose with its caret, else as it first shows,
+ * the item `chosen` marked; a click on a row or bar told to `onTask`.
  */
 function Waterfall({
   trace,
@@ -121,11 +156,13 @@ function Waterfall({
   readonly chosen: string | null;
   readonly onTask: (id: string) => void;
 }) {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [choices, setChoices] = useState<ReadonlyMap<string, GroupShow>>(new Map());
   const area = useRef<HTMLDivElement>(null);
   const { width } = useAreaSize(area);
+  const collapsed = listCollapsed(trace.groups, choices);
   const rows = listTraceRows(trace.groups, collapsed);
-  const onToggle = (key: string) => setCollapsed((before) => toggleKey(before, key));
+  const onToggle = (key: string) => setChoices((before) => toggleChoice(before, key, collapsed));
+  const { history } = trace;
   return (
     <section className="card trace-card trace-waterfall" aria-label="Trace waterfall">
       <div className="card-head">
@@ -157,6 +194,9 @@ function Waterfall({
           </div>
         </div>
         <ol className="trace-labels">
+          {history === null ? null : (
+            <EarlierLabel history={history} chosen={chosen === LANDED_SPOKE} onTask={onTask} />
+          )}
           {rows.map((row) => (
             <RowLabel
               key={row.key}
@@ -168,9 +208,42 @@ function Waterfall({
             />
           ))}
         </ol>
-        <Bars rows={rows} axis={trace.axis} width={width} chosen={chosen} onTask={onTask} />
+        <Bars
+          rows={rows}
+          axis={trace.axis}
+          width={width}
+          earlier={history === null ? 0 : 1}
+          chosen={chosen}
+          onTask={onTask}
+        />
       </div>
     </section>
+  );
+}
+
+/**
+ * The label of the `earlier` row of `history`, `3 landed earlier`, `chosen` marked; a click told
+ * to `onTask` as Orbital's landed spoke's, opening the Landed card.
+ */
+function EarlierLabel({
+  history,
+  chosen,
+  onTask,
+}: {
+  readonly history: TraceHistory;
+  readonly chosen: boolean;
+  readonly onTask: (id: string) => void;
+}) {
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Flow's keys are bound on the page.
+    <li
+      className="trace-label depth-0 trace-earlier-row"
+      data-task={LANDED_SPOKE}
+      aria-current={chosen ? "true" : undefined}
+      onClick={() => onTask(LANDED_SPOKE)}
+    >
+      <b title={history.label}>{history.label}</b>
+    </li>
   );
 }
 
@@ -249,23 +322,25 @@ function placeTime(axis: TraceAxis, width: number, time: number): number {
 }
 
 /**
- * The bars of `rows` on `axis`, an SVG `width` wide, the task `chosen` marked; a click on a bar
- * told to `onTask`.
+ * The bars of `rows` on `axis`, an SVG `width` wide, below the `earlier` rows' empty lanes, as
+ * many as `earlier`, the task `chosen` marked; a click on a bar told to `onTask`.
  */
 function Bars({
   rows,
   axis,
   width,
+  earlier,
   chosen,
   onTask,
 }: {
   readonly rows: readonly TraceRow[];
   readonly axis: TraceAxis | null;
   readonly width: number;
+  readonly earlier: number;
   readonly chosen: string | null;
   readonly onTask: (id: string) => void;
 }) {
-  const height = rows.length * ROW_HEIGHT;
+  const height = (earlier + rows.length) * ROW_HEIGHT;
   return (
     <div className="trace-bars">
       <svg
@@ -282,7 +357,7 @@ function Bars({
               <Bar
                 key={row.key}
                 span={row.span}
-                y={index * ROW_HEIGHT}
+                y={(earlier + index) * ROW_HEIGHT}
                 x={(time) => placeTime(axis, width, time)}
                 chosen={row.span.task === chosen}
                 onTask={onTask}

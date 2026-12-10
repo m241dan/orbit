@@ -1,8 +1,9 @@
-/** Trace's drawing: the gates, the Why card only with a hold, the waterfall's bars and carets. */
+/** Trace's drawing: the gates, the Why card only with a hold, the waterfall's rows, bars and carets. */
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
+import { LANDED_SPOKE } from "../../view/flow/orbital";
 import { buildTrace, MAX_TRACE_TASKS, type Trace } from "../../view/flow/trace";
 import { TraceDrawing } from "./TraceDrawing";
 
@@ -220,4 +221,97 @@ test("past the waterfall's limit its note says how many earlier tasks are left o
     `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
   );
   expect(container.querySelector('.trace-label[data-task="1"]')).toBeNull();
+});
+
+/** Task 1 landed 50 minutes before 11:00, task 2 20 minutes before, task 3 running. */
+const WINDOWED: TaskState[] = [
+  {
+    id: "1",
+    status: "completed",
+    commit: "1abcdef01",
+    started_at: writeTime(0),
+    ended_at: writeTime(10),
+    task: { prompt: "old work" },
+  },
+  {
+    id: "2",
+    status: "completed",
+    commit: "2abcdef01",
+    started_at: writeTime(35),
+    ended_at: writeTime(40),
+    verify_started_at: writeTime(38),
+    verify_ended_at: writeTime(40),
+    task: { prompt: "recent work" },
+  },
+  { id: "3", status: "running", started_at: writeTime(45), task: { prompt: "live work" } },
+];
+
+/** The Trace of `WINDOWED` at 11:00 in Live, or in Session when `window` says so. */
+function buildWindowed(window: "live" | "session" = "live"): Trace {
+  return buildTrace(
+    selectFlowTasks(WINDOWED, "all", NOTHING_HELD),
+    NOTHING_HELD,
+    T0 + 60 * 60_000,
+    window,
+  );
+}
+
+/** The ids of the gates' rows in `container`. */
+function listGateIds(container: Element): (string | null)[] {
+  return [...container.querySelectorAll(".trace-gates tbody tr")].map((row) =>
+    row.getAttribute("data-task"),
+  );
+}
+
+test("a landed group starts collapsed, and clicking its caret opens it", () => {
+  const container = draw(buildWindowed());
+
+  expect(container.querySelector('.trace-label[data-task="2"].depth-1')).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Open #2 recent work" }));
+  expect(container.querySelector('.trace-label[data-task="2"].depth-1')?.textContent).toBe(
+    "verify",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Close #2 recent work" }));
+  expect(container.querySelector('.trace-label[data-task="2"].depth-1')).toBeNull();
+});
+
+test("in Live, Show all lists every landing and Show window the window's again", () => {
+  const container = draw(buildWindowed());
+
+  expect(listGateIds(container)).toEqual(["2"]);
+  fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+  expect(listGateIds(container)).toEqual(["2", "1"]);
+  fireEvent.click(screen.getByRole("button", { name: "Show window" }));
+  expect(listGateIds(container)).toEqual(["2"]);
+});
+
+test("in Session the gates list every landing, with no Show all", () => {
+  const container = draw(buildWindowed("session"));
+
+  expect(listGateIds(container)).toEqual(["2", "1"]);
+  expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+});
+
+test("the earlier row comes first, and a click on it selects the summary", () => {
+  const chosen: string[] = [];
+  const container = draw(buildWindowed(), LANDED_SPOKE, (id) => {
+    chosen.push(id);
+  });
+  const first = container.querySelector(".trace-label") as Element;
+
+  expect(first.textContent).toBe("1 landed earlier");
+  expect(first.getAttribute("aria-current")).toBe("true");
+  fireEvent.click(first);
+  expect(chosen).toEqual([LANDED_SPOKE]);
+});
+
+test("the bars leave the earlier row's lane empty, the first bar on the row below", () => {
+  const container = draw(buildWindowed());
+  const rows = container.querySelectorAll(".trace-label").length;
+  const lane = container.querySelector('.trace-bar[data-task="2"] .trace-lane') as Element;
+
+  expect(container.querySelector(".trace-bars svg")?.getAttribute("height")).toBe(
+    String(rows * 27),
+  );
+  expect(lane.getAttribute("y")).toBe("28");
 });

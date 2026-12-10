@@ -1,6 +1,6 @@
 /** The Flow view: switching to it, its tabs and filters, and the selection it shares. */
 
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import type { ControlPlane } from "./support/controlPlane";
 import { viewSession } from "./support/journey";
 
@@ -16,6 +16,14 @@ const TASKS = [
   { id: "7", status: "completed", task: { prompt: "Add a flag" } },
   { id: "8", status: "running", task: { prompt: "Fix the parser" } },
 ] as const;
+
+/**
+ * Click Flow's `Session` window in `page`, so tasks timed on 2026-12-09 draw as they did, not
+ * folded into Live's summary of earlier work.
+ */
+async function showSession(page: Page): Promise<void> {
+  await page.locator(".flow-windows").getByRole("button", { name: "Session" }).click();
+}
 
 /** Push 30 landed tasks a minute apart to `plane`, merges held by stress and #30 waiting. */
 function pushThirtyLanded(plane: ControlPlane): void {
@@ -148,6 +156,7 @@ test("3 opens Trace, whose Why card reads the sentence saying why merges are hel
   const flow = page.getByRole("region", { name: "Flow" });
 
   await page.keyboard.press("Alt+v");
+  await showSession(page);
   await page.keyboard.press("3");
   await expect(page.getByRole("tab", { name: "Trace" })).toHaveAttribute("aria-selected", "true");
   await expect(flow.getByRole("region", { name: "Why merges are held" })).toContainText(
@@ -165,6 +174,7 @@ test("Trace's axis sticks to the top as the waterfall scrolls; the Why card matc
   const trace = flow.locator(".trace");
 
   await page.keyboard.press("Alt+v");
+  await showSession(page);
   await page.keyboard.press("3");
   await expect(flow.locator('.trace-label[data-task="30"]')).toBeAttached();
   await trace.evaluate((element) => {
@@ -298,6 +308,7 @@ test("Trace in 3D draws its skyline, a #7 label and where the tokens went", {
   const scene = flow.getByRole("figure", { name: "Trace in 3D" });
 
   await page.keyboard.press("Alt+v");
+  await showSession(page);
   await page.keyboard.press("3");
   await page.keyboard.press("v");
 

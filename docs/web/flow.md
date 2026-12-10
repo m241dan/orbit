@@ -124,8 +124,8 @@ closes the Landed card.
 - **History folds** into one summary per tab, `3 landed earlier` (`wordLandedEarlier`), whose
   item keeps the id `landed`; selecting it and pressing `enter`, or clicking it, opens the
   [Landed card](#orbital) listing that tab's history (`listLandedCard`, for whichever tab shows).
-  Orbital's [landed spoke](#orbital) is its summary; Metro and Trace draw as in Session until they
-  adopt theirs.
+  Orbital's [landed spoke](#orbital) and Trace's [`earlier` row](#trace) are their summaries;
+  Metro draws as in Session until it adopts its own.
 - **The caps** (15 spokes, 30 lines, 30 Trace tasks) stay in both windows, applied after history
   folds.
 
@@ -477,11 +477,12 @@ working now.
 ## Trace
 
 Trace draws what each landed task passed, why merges are held, and when the work ran (decisions
-22, 24, 25, 33, 70 and 72). Its view model, `buildTrace(tasks, context, now)` in
-`web/src/view/flow/trace.ts`, is pure: from the session's Flow tasks, the filter's context and
-the time now it builds three parts, and the `items` `j`/`k` step through. `drawFlow` in
-`web/src/state/flow-view.ts` builds it with the clock's time; `j`/`k` take the same order from the
-Trace last drawn, as its `items` read no clock.
+22, 24, 25, 33, 70 and 72, and 34 of [the web UI tweaks](../plans/00066-feature-web-ui-tweaks.md)).
+Its view model, `buildTrace(tasks, context, now, window)` in `web/src/view/flow/trace.ts`, is
+pure: from the session's Flow tasks, the filter's context, the time now and the
+[window](#live-and-session) it builds three parts, and the `items` `j`/`k` step through. `drawFlow`
+in `web/src/state/flow-view.ts` builds it with the clock's time and Flow's window; `j`/`k` take the
+same order from the Trace last drawn, as its `items` read no clock.
 
 - **Gates by landing**: one row per Work task the filter keeps that has a `commit`, newest landing
   first (by `ended_at`, a later task first without one), with its id and its commit's first seven
@@ -489,18 +490,26 @@ Trace last drawn, as its `items` read no clock.
   status; F, B, T, L, S and P, each lens's square of its [lens strip](task-list.md), clean, finding,
   blocking, running, waiting or failed, or none when that lens didn't review it; and Merge, the
   merge pass's, passed once done. The mockup's Scen. and Prove columns wait for their features.
+  While Live, the card lists only the landings inside the window (`windowGates`: those whose work
+  isn't history), with a `Show all` button under the list switching to every landing, and `Show
+  window` back; the choice resets when the window switch changes. Session lists every landing.
 - **Why merges are held**: absent while nothing holds merges; else one sentence naming each hold's
   set and reason and the completed tasks listed waiting to merge (`listWaitingToMerge`), so a
   running or verifying task listed waiting isn't named, `Merges are held by stress: stress failed.
   Waiting to merge: #8, #14.`
-- **The waterfall**: for each of those tasks with a `started_at`, in task order, a group: its own
+- **The waterfall**: for each of those tasks with a `started_at`, by when it started (a stable
+  sort, so equal starts keep task order), a group: its own
   span, from `started_at` to `ended_at`, or to now while it runs, with its `verify` span under it
   when `verify_started_at` is set; then, when its review tasks started, a `review of #7` group,
   from their earliest start to their latest end, or to now while one runs, noted `6 lenses · 2
   findings`, each lens task under it labelled by its role and the merge pass as `merge pass`, each
-  noted with its findings, `F1 blocking`. A fix, being a Work task, is a group of its own, noted
+  noted with its findings, `F1 blocking`; a review group always comes right after its task's. A fix, being a Work task, is a group of its own, noted
   `fix of #7`. Each span carries its task's total tokens, a review's the sum of its tasks', for
-  the 3D renderer. The axis runs from the earliest start to now, or to the latest span's start or end when the
+  the 3D renderer. Each group first shows as its task's age says (`showByAge`): open while in
+  flight, collapsed once it landed, recent or history; a click on its caret records the user's
+  choice for that group, kept while the drawing lives, and `listCollapsed(groups, choices)` gives
+  the groups collapsed. The axis runs from the earliest start, or in Live from the window's edge,
+  `now − LIVE_WINDOW`, every span clipped to start there, to now, or to the latest span's start or end when the
   control plane's clock runs ahead of the browser's, so it's never inverted and every span fits, with ticks at round minutes, as
   many as six: steps of 1 minute to a day, then of as many whole days as keep them to six,
   counted on the clock of the time zone the ticks are worded in, so hour steps fall on its round
@@ -516,7 +525,11 @@ Trace last drawn, as its `items` read no clock.
   order, each with its verify and review, so redrawing it each tick stays cheap however long the
   session runs and the axis starts at the earliest span it keeps; the earlier ones are counted
   in a note, `2 earlier tasks aren't shown; the waterfall keeps the latest 30.`, and drop out of
-  the `items` too. The gates keep a row for every landed task.
+  the `items` too. The gates keep a row for every landed task. While Live, the tasks whose work is
+  history leave the waterfall, its cap and its untimed note before any of that, and are one
+  `earlier` row (`history`), `1 landed earlier`, first, with no bar and no caret; its item is
+  `landed`, first in the `items`, and selecting it opens the Landed card listing those tasks, as
+  Orbital's landed spoke does. Session keeps every task's groups.
   The prover and hidden-scenario spans and the ETA chips wait for their features.
 
 `TraceDrawing` in `web/src/ui/flow/TraceDrawing.tsx` draws the Gates card, a grid of coloured
@@ -527,7 +540,7 @@ top of Trace's scroll while the rows pass under it, then a label per row, cut wi
 whole in its tooltip, beside an SVG of bars on the time axis, the bars and ticks scaled to the
 width of the axis's cell and redrawn when it's resized (`useAreaSize` in
 `web/src/ui/flow/areaSize.ts`, which Metro shares). A browser test in `web/e2e/flow.spec.ts` holds the bars' SVG and the
-axis's SVG to that cell's width and the `now` tick inside it, as jsdom measures nothing. Each group's caret closes and opens its rows without selecting its task. Bar
+axis's SVG to that cell's width and the `now` tick inside it, as jsdom measures nothing. Each group's caret closes and opens its rows without selecting its task. The `earlier` row's label comes first and its lane is left empty. Bar
 colours come from the CSS variables, code `--role-2`, checks `--role-3`, review `--role-4`, the
 path's outlined in `--warn`. The selected task's rows are marked, and a click on a row or a bar
 selects its task. While a span the waterfall draws is open (the Trace's `motion` is

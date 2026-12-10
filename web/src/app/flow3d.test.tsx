@@ -294,14 +294,17 @@ test("enter on Orbital's landed spoke in 3D opens the Landed card", async () => 
   expect(within(scene).queryByRole("complementary", { name: /landed/ })).toBeNull();
 });
 
-/** #7 without times, and #8 running since the epoch, on the path while it waits to merge. */
+/**
+ * #7 without times, and #8 running since an hour before the epoch, so its block spans Live's whole
+ * window, on the path while it waits to merge.
+ */
 const TIMED: TaskState[] = [
   TASKS[0] as TaskState,
   {
     id: "8",
     status: "running",
     task: { prompt: "wire limiter" },
-    started_at: "1970-01-01T00:00:00Z",
+    started_at: "1969-12-31T23:00:00Z",
     usage: { input_tokens: 600_000 },
   },
 ];

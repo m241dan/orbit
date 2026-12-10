@@ -338,6 +338,7 @@ test("after a pointer drag, switching tabs fits the camera to the new tab's scen
       ),
       NOTHING_HELD,
       Date.parse("2026-12-09T10:30:00Z"),
+      "session",
       "UTC",
     ),
   );

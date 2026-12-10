@@ -4,15 +4,19 @@ import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
+import { LANDED_SPOKE } from "./orbital";
 import {
   buildTrace,
+  listCollapsed,
   listTicks,
   listTraceRows,
   MAX_TRACE_TASKS,
+  showByAge,
   type Trace,
   type TraceGroup,
   wordUntimed,
 } from "./trace";
+import { LIVE_WINDOW } from "./window";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -490,6 +494,7 @@ test("the axis's ticks under a day apart read their time of day in the time zone
     selectFlowTasks(tasks, "all", NOTHING_HELD),
     NOTHING_HELD,
     NOW,
+    "session",
     "America/New_York",
   ).axis;
 
@@ -509,6 +514,7 @@ test("the axis's ticks a day or more apart read their date too in the time zone 
     selectFlowTasks(tasks, "all", NOTHING_HELD),
     NOTHING_HELD,
     NOW,
+    "session",
     "UTC",
   ).axis;
 
@@ -549,6 +555,7 @@ test.each(["America/New_York", "Asia/Kolkata"])(
       selectFlowTasks(tasks, "all", NOTHING_HELD),
       NOTHING_HELD,
       NOW,
+      "session",
       timeZone,
     ).axis;
     const labels = axis?.ticks.map((tick) => tick.label) ?? [];
@@ -564,6 +571,7 @@ test("the axis's hour ticks fall on round hours in a half-hour time zone", () =>
     selectFlowTasks(tasks, "all", NOTHING_HELD),
     NOTHING_HELD,
     NOW,
+    "session",
     "Asia/Kolkata",
   ).axis;
   const labels = axis?.ticks.map((tick) => tick.label) ?? [];
@@ -700,3 +708,107 @@ test.each<FlowFilter>(["all", "review"])(
     expect(buildTrace(passed, NOTHING_HELD, NOW)).toEqual(traceAt(REVIEWED, filter, NOW));
   },
 );
+
+/** Tasks ending 50, 20 and 5 minutes before `NOW`, and one running since 10 minutes before it. */
+const WINDOWED: TaskState[] = [
+  makeLanded("1", 0, 10),
+  makeLanded("2", 25, 40),
+  makeLanded("3", 45, 55),
+  task("4", "running", { started_at: writeTime(50) }),
+];
+
+/** The Trace of `tasks`, nothing held, at `NOW` in Live. */
+function traceLive(tasks: readonly TaskState[]): Trace {
+  return buildTrace(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, NOW, "live");
+}
+
+test("in Live the axis spans the window and the work before it is one earlier row, first", () => {
+  const result = traceLive(WINDOWED);
+
+  expect(result.axis?.start).toBe(NOW - LIVE_WINDOW);
+  expect(result.groups.map((group) => group.key)).toEqual(["task-2", "task-3", "task-4"]);
+  expect(result.history).toEqual({
+    label: "1 landed earlier",
+    tasks: [{ id: "1", title: "Task 1" }],
+  });
+  expect(result.items).toEqual([LANDED_SPOKE, "2", "3", "4"]);
+});
+
+test("in Live a span that started before the window is clipped to its edge", () => {
+  const head = traceLive(WINDOWED).groups[0]?.head;
+
+  expect(head?.start).toBe(NOW - LIVE_WINDOW);
+  expect(head?.end).toBe(Date.parse(writeTime(40)));
+});
+
+test("in Session all four are groups on an axis from the earliest start, with no earlier row", () => {
+  const result = trace(WINDOWED);
+
+  expect(result.groups.map((group) => group.key)).toEqual(["task-1", "task-2", "task-3", "task-4"]);
+  expect(result.axis?.start).toBe(T0);
+  expect(result.history).toBeNull();
+  expect(result.windowGates).toBeNull();
+});
+
+test("in Live an untimed task that landed before the window folds into the earlier row", () => {
+  const result = traceLive([...WINDOWED, task("5", "completed", { ended_at: writeTime(5) })]);
+
+  expect(result.history?.label).toBe("2 landed earlier");
+  expect(result.untimed).toBeNull();
+});
+
+test("with nothing before the window Live has no earlier row", () => {
+  const result = traceLive(WINDOWED.slice(1));
+
+  expect(result.history).toBeNull();
+  expect(result.items).toEqual(["2", "3", "4"]);
+});
+
+test("groups come in start order whatever the task order", () => {
+  const shuffled = [WINDOWED[3], WINDOWED[2], WINDOWED[0], WINDOWED[1]] as TaskState[];
+
+  expect(trace(shuffled).groups.map((group) => group.key)).toEqual([
+    "task-1",
+    "task-2",
+    "task-3",
+    "task-4",
+  ]);
+});
+
+test("a review group follows its task, even when another task started before the review", () => {
+  const tasks = [...REVIEWED, task("8", "running", { started_at: writeTime(5) })];
+
+  expect(trace(tasks).groups.map((group) => group.key)).toEqual(["task-7", "review-7", "task-8"]);
+});
+
+test("landed groups first show collapsed and the running one open, in both windows", () => {
+  const collapsed = ["task-2", "task-3"];
+
+  expect([...listCollapsed(traceLive(WINDOWED).groups, new Map())]).toEqual(collapsed);
+  expect([...listCollapsed(trace(WINDOWED).groups, new Map())]).toEqual(["task-1", ...collapsed]);
+});
+
+test("the user's choice for a group wins over how it first shows", () => {
+  const { groups } = traceLive(WINDOWED);
+  const choices = new Map([
+    ["task-2", "open" as const],
+    ["task-4", "collapsed" as const],
+  ]);
+
+  expect([...listCollapsed(groups, choices)]).toEqual(["task-3", "task-4"]);
+});
+
+test.each([
+  ["in flight", "open"],
+  ["recent", "collapsed"],
+  ["history", "collapsed"],
+] as const)("a task's group whose work is %s first shows %s", (age, show) => {
+  expect(showByAge(age)).toBe(show);
+});
+
+test("in Live the window's gates list the two landings inside it, every gate all three", () => {
+  const result = traceLive(WINDOWED);
+
+  expect(result.windowGates?.map((row) => row.id)).toEqual(["3", "2"]);
+  expect(result.gates.map((row) => row.id)).toEqual(["3", "2", "1"]);
+});

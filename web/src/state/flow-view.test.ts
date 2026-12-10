@@ -678,7 +678,22 @@ test("choosing another window closes the Landed card", () => {
   expect(after(state, SESSION).flow.fold).toBeNull();
 });
 
-test("on Metro and Trace, a summary chosen and open lists no Landed card yet", () => {
+test("on Metro, a summary chosen and open lists no Landed card yet", () => {
   expect(listCard(showAged("metro", LANDED))).toBeNull();
-  expect(listCard(showAged("trace", LANDED))).toBeNull();
+});
+
+test("in Live, Trace's earlier row's Landed card lists the three that landed before the window", () => {
+  const state = showAged("trace", LANDED);
+  const drawing = drawFlow(readFlowSource(state), NOW);
+
+  expect(drawing.tab === "trace" ? drawing.trace.history?.label : null).toBe("3 landed earlier");
+  expect(listCard(state)).toEqual(["1", "2", "3"]);
+});
+
+test("in Session, Trace has no earlier row and lists no Landed card", () => {
+  const state = showAged("trace", SESSION, LANDED);
+
+  drawFlow(readFlowSource(state), NOW);
+
+  expect(listCard(state)).toBeNull();
 });

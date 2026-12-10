@@ -130,6 +130,7 @@ test("a skyline labels each task group's row at its left edge", () => {
     selectFlowTasks([landed], "all", nothingHeld),
     nothingHeld,
     Date.parse("2026-12-09T10:30:00Z"),
+    "session",
     "UTC",
   );
 

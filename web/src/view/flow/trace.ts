@@ -1,7 +1,8 @@
 /**
  * The Trace tab's view model: the gates each landed task passed, newest landing first, the
  * sentence saying why merges are held, and the waterfall of the tasks' spans on one time axis,
- * the path to the hold lifting marked, for its renderer to scale.
+ * the path to the hold lifting marked, for its renderer to scale; in Live, the axis spans the
+ * window and the work that landed before it is one `earlier` row.
  */
 
 import type { FindingState, MergeHold, TaskState } from "../../protocol";
@@ -27,8 +28,10 @@ import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
 import { countNoun, wordByCount } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
-import { readTime } from "./window";
-import { wordEarlier, wordFlowItem } from "./words";
+import { LANDED_SPOKE, type OrbitalTask } from "./orbital";
+import { placeTask } from "./stages";
+import { type FlowWindow, findTaskAge, LIVE_WINDOW, readTime, type TaskAge } from "./window";
+import { wordEarlier, wordFlowItem, wordLandedEarlier } from "./words";
 
 /**
  * How a gate's cell looks: checks passed, failed, running or pending; a lens clean, with a
@@ -106,15 +109,31 @@ export interface TraceSpan {
 /** Whether a group of the waterfall is a task's own or the review of one. */
 export type TraceGroupKind = "task" | "review";
 
+/** Whether a group of the waterfall shows its children, `open`, or hides them, `collapsed`. */
+export type GroupShow = "open" | "collapsed";
+
 /**
- * A collapsible group of the waterfall: its `key`, its `kind`, its `head` span and the spans
- * under it.
+ * A collapsible group of the waterfall: its `key`, its `kind`, its `head` span, the spans under
+ * it, and how it shows until the user chooses, `initially`.
  */
 export interface TraceGroup {
   readonly key: string;
   readonly kind: TraceGroupKind;
   readonly head: TraceSpan;
   readonly children: readonly TraceSpan[];
+  readonly initially: GroupShow;
+}
+
+/** A group as built, before how it first shows is added. */
+type BuiltGroup = Omit<TraceGroup, "initially">;
+
+/**
+ * The waterfall's `earlier` row in Live: its `label`, `3 landed earlier`, and the `tasks` whose
+ * work landed before the window, in task order, as the Landed card lists them.
+ */
+export interface TraceHistory {
+  readonly label: string;
+  readonly tasks: readonly OrbitalTask[];
 }
 
 /** A tick of the time axis: the time it's `at`, in milliseconds since the epoch, and its `label`. */
@@ -137,15 +156,19 @@ export interface TraceAxis {
 export type TraceMotion = "running" | "still";
 
 /**
- * The Trace tab: the `gates` by landing, the sentence saying `why` merges are held, if they are,
- * the waterfall's `groups` on its `axis` (none while no span has times), the note on the earlier
- * tasks left out past the waterfall's limit, if any, `earlier`, the note on the tasks left out
- * for want of times, if any, `untimed`, the `items` `j`/`k` step through, and whether the
- * waterfall is in `motion`.
+ * The Trace tab: the `gates` of every landing, those of the landings inside Live's window,
+ * `windowGates`, none in Session, the sentence saying `why` merges are held, if they are, the
+ * waterfall's `earlier` row of the work that landed before Live's window, `history`, if any, its
+ * `groups` on its `axis` (none while no span has times), the note on the earlier tasks left out
+ * past the waterfall's limit, if any, `earlier`, the note on the tasks left out for want of
+ * times, if any, `untimed`, the `items` `j`/`k` step through, and whether the waterfall is in
+ * `motion`.
  */
 export interface Trace {
   readonly gates: readonly GateRow[];
+  readonly windowGates: readonly GateRow[] | null;
   readonly why: string | null;
+  readonly history: TraceHistory | null;
   readonly groups: readonly TraceGroup[];
   readonly axis: TraceAxis | null;
   readonly earlier: string | null;
@@ -155,8 +178,8 @@ export interface Trace {
 }
 
 /**
- * How many tasks with times the waterfall draws at most, the latest in task order, each with its
- * verify and review: enough for a working stretch, few enough that redrawing it each tick stays
+ * How many tasks with times the waterfall draws at most, the latest in task order of those it
+ * keeps, each with its verify and review: enough for a working stretch, few enough that redrawing it each tick stays
  * cheap and its bars stay wide.
  */
 export const MAX_TRACE_TASKS = 30;
@@ -341,7 +364,7 @@ function buildReviewGroup(
   task: TaskState,
   reviews: readonly TaskState[],
   context: SpanContext,
-): TraceGroup {
+): BuiltGroup {
   const children = reviews.map((review) => buildReviewChild(review, context));
   const open = reviews.some((review) => readTime(review.ended_at) === null);
   return {
@@ -373,7 +396,7 @@ function buildVerifySpan(task: TaskState, context: SpanContext): TraceSpan[] {
 }
 
 /** The group of the timed `task`: its own span, from `start`, its verify span under it. */
-function buildTaskGroup(task: TaskState, start: number, context: SpanContext): TraceGroup {
+function buildTaskGroup(task: TaskState, start: number, context: SpanContext): BuiltGroup {
   return {
     key: `task-${task.id}`,
     kind: "task",
@@ -389,29 +412,83 @@ function buildTaskGroup(task: TaskState, start: number, context: SpanContext): T
   };
 }
 
-/** A task with times, and when it started. */
-interface TimedTask {
+/** A task, how old its work is, and when it started, if it did. */
+interface AgedTrace {
   readonly task: TaskState;
+  readonly age: TaskAge;
+}
+
+/** A task with times, how old its work is, and when it started. */
+interface TimedTask extends AgedTrace {
   readonly start: number;
 }
 
 /** The tasks of `tasks` with times, in their order, each with when it started. */
-function listTimedTasks(tasks: readonly TaskState[]): TimedTask[] {
-  return tasks.flatMap((task) => {
-    const start = readTime(task.started_at);
-    return start === null ? [] : [{ task, start }];
+function listTimedTasks(tasks: readonly AgedTrace[]): TimedTask[] {
+  return tasks.flatMap((each) => {
+    const start = readTime(each.task.started_at);
+    return start === null ? [] : [{ ...each, start }];
   });
 }
 
-/** The groups of the timed `task`: its own, then its review's, when it was reviewed. */
+/** `tasks` by when each started, the earlier first, in their order on a tie. */
+function sortByStart(tasks: readonly TimedTask[]): TimedTask[] {
+  return [...tasks].sort((first, second) => first.start - second.start);
+}
+
+/**
+ * How a group of a task whose work is `age` old first shows: open while in flight, collapsed once
+ * it landed.
+ */
+export function showByAge(age: TaskAge): GroupShow {
+  return age === "in flight" ? "open" : "collapsed";
+}
+
+/**
+ * The keys of the groups of `groups` collapsed: each as the user's `choices` have it, else as it
+ * first shows.
+ */
+export function listCollapsed(
+  groups: readonly TraceGroup[],
+  choices: ReadonlyMap<string, GroupShow>,
+): ReadonlySet<string> {
+  return new Set(
+    groups
+      .filter((group) => (choices.get(group.key) ?? group.initially) === "collapsed")
+      .map((group) => group.key),
+  );
+}
+
+/**
+ * The groups of the timed `task`: its own, then its review's, when it was reviewed, each first
+ * showing as its age says.
+ */
 function buildTaskGroups(
-  { task, start }: TimedTask,
+  { task, start, age }: TimedTask,
   index: ReviewIndex,
   context: SpanContext,
 ): TraceGroup[] {
   const reviews = listTimedReviews(task, index);
   const own = buildTaskGroup(task, start, context);
-  return reviews.length === 0 ? [own] : [own, buildReviewGroup(task, reviews, context)];
+  const built = reviews.length === 0 ? [own] : [own, buildReviewGroup(task, reviews, context)];
+  return built.map((group) => ({ ...group, initially: showByAge(age) }));
+}
+
+/** `span` clipped to start no earlier than `from`. */
+function clipSpan(span: TraceSpan, from: number): TraceSpan {
+  return { ...span, start: Math.max(span.start, from), end: Math.max(span.end, from) };
+}
+
+/** `groups` with their spans clipped to start no earlier than `from`; as they are for none. */
+function clipGroups(groups: readonly TraceGroup[], from: number | null): readonly TraceGroup[] {
+  if (from === null) {
+    return groups;
+  }
+  return groups.map((group) => ({
+    ...group,
+    head: clipSpan(group.head, from),
+    children: group.children.map((span) => clipSpan(span, from)),
+  }));
 }
 
 /** How many multiples of `step` there are from `start` to `end`. */
@@ -479,19 +556,20 @@ function findLatest(groups: readonly TraceGroup[]): number {
 }
 
 /**
- * The axis of `groups`, from their earliest start to `now`, or to their latest start or end when
- * the control plane's clock runs ahead of `now`, so it's never inverted and every span fits; its
- * ticks labelled in `timeZone`; none while there are none.
+ * The axis of `groups`, from `from`, or their earliest start for none, to `now`, or to their
+ * latest start or end when the control plane's clock runs ahead of `now`, so it's never inverted
+ * and every span fits; its ticks labelled in `timeZone`; none while there are none.
  */
 function buildAxis(
   groups: readonly TraceGroup[],
   now: number,
+  from: number | null,
   timeZone?: string,
 ): TraceAxis | null {
   if (groups.length === 0) {
     return null;
   }
-  const start = Math.min(...groups.map((group) => group.head.start));
+  const start = from ?? Math.min(...groups.map((group) => group.head.start));
   const end = Math.max(now, findLatest(groups));
   const [wallStart, wallEnd] = readWalls(start, end, timeZone);
   const step = findTickStep(wallStart, wallEnd);
@@ -514,14 +592,73 @@ function findMotion(tasks: readonly TaskState[], items: readonly string[]): Trac
   return open ? "running" : "still";
 }
 
+/** The tasks of `shown`, each with how old its work is at `now`, placed as `flow` places it. */
+function listAgedTasks(
+  shown: readonly TaskState[],
+  index: ReviewIndex,
+  context: FlowContext,
+  now: number,
+): AgedTrace[] {
+  return shown.map((task) => {
+    const place = placeTask(task, buildIndexedStrip(task.id, index), context.waitingToMerge);
+    return { task, age: findTaskAge(task, place, now) };
+  });
+}
+
+/** The `earlier` row of the tasks of `history`; none for none. */
+function buildHistory(history: readonly AgedTrace[]): TraceHistory | null {
+  if (history.length === 0) {
+    return null;
+  }
+  return {
+    label: wordLandedEarlier(history.length),
+    tasks: history.map(({ task }) => ({ id: task.id, title: extractTitle(task.task.prompt) })),
+  };
+}
+
+/** The tasks of `aged` split in `window`: those whose work is history in Live, and the rest. */
+function splitHistory(
+  aged: readonly AgedTrace[],
+  window: FlowWindow,
+): [history: AgedTrace[], rest: AgedTrace[]] {
+  const isHistory = (each: AgedTrace) => window === "live" && each.age === "history";
+  return [aged.filter(isHistory), aged.filter((each) => !isHistory(each))];
+}
+
+/** Where the axis starts in `window` at `now`: the window's edge in Live; none in Session. */
+function findWindowStart(window: FlowWindow, now: number): number | null {
+  return window === "live" ? now - LIVE_WINDOW : null;
+}
+
+/** The gates of the landings of `rest` in Live, the window's; none in Session. */
+function buildWindowGates(
+  rest: readonly AgedTrace[],
+  window: FlowWindow,
+  index: ReviewIndex,
+): GateRow[] | null {
+  return window === "live"
+    ? buildGates(
+        rest.map(({ task }) => task),
+        index,
+      )
+    : null;
+}
+
+/** The ids `j`/`k` step through: the `earlier` row's first, if there's `history`, then `groups`'. */
+function listTraceItems(history: TraceHistory | null, groups: readonly TraceGroup[]): string[] {
+  return [...(history === null ? [] : [LANDED_SPOKE]), ...listItems(groups)];
+}
+
 /**
- * The Trace of `flow`'s tasks, the session's, at `now`: the gates of the Work tasks its filter
- * kept that landed, newest landing first, their reviews read from `flow`'s review index; why
- * merges are held, as `context` says, naming the completed tasks it lists waiting to merge; and,
- * of the latest
- * `MAX_TRACE_TASKS` of those tasks with times, in task order, the groups of their spans, their
- * reviews' and their verifies', on an axis from the earliest start to now, the spans of the
- * completed tasks waiting to merge and of the open fixes of blocking findings marked as the path to the hold
+ * The Trace of `flow`'s tasks, the session's, at `now`, in `window`: the gates of the Work tasks
+ * its filter kept that landed, newest landing first, their reviews read from `flow`'s review
+ * index, and in Live those of the landings inside the window too; why merges are held, as
+ * `context` says, naming the completed tasks it lists waiting to merge; in Live, the `earlier` row
+ * of the tasks whose work landed before the window; and, of the latest `MAX_TRACE_TASKS` of the
+ * rest with times, in task order, the groups of their spans, their reviews' and their verifies',
+ * by start, on an axis from the earliest start, or in Live the window's edge, to now, spans
+ * clipped to it, the landed tasks' groups first collapsed, the spans of the completed tasks
+ * waiting to merge and of the open fixes of blocking findings marked as the path to the hold
  * lifting; the note on the earlier tasks with times left out; the note on the tasks that ran
  * without times, queued ones left out of its count; and whether a drawn span is open. The axis's
  * ticks read in `timeZone`, the local one by default.
@@ -530,22 +667,29 @@ export function buildTrace(
   { tasks, kept, index }: FlowTasks,
   context: FlowContext,
   now: number,
+  window: FlowWindow = "session",
   timeZone?: string,
 ): Trace {
   const shown = filterTab(kept, "work");
   const waiting = listWaitingToMerge(tasks, context.waitingToMerge);
   const path = new Set([...waiting, ...listOpenBlockingFixes(tasks, index)]);
-  const timed = listTimedTasks(shown);
-  const latest = timed.slice(-MAX_TRACE_TASKS);
-  const groups = latest.flatMap((each) => buildTaskGroups(each, index, { now, path }));
-  const items = listItems(groups);
+  const [older, rest] = splitHistory(listAgedTasks(shown, index, context, now), window);
+  const timed = listTimedTasks(rest);
+  const latest = sortByStart(timed.slice(-MAX_TRACE_TASKS));
+  const from = findWindowStart(window, now);
+  const built = latest.flatMap((each) => buildTaskGroups(each, index, { now, path }));
+  const groups = clipGroups(built, from);
+  const history = buildHistory(older);
+  const items = listTraceItems(history, groups);
   return {
     gates: buildGates(shown, index),
+    windowGates: buildWindowGates(rest, window, index),
     why: wordWhyHeld(context.mergeHolds, waiting),
+    history,
     groups,
-    axis: buildAxis(groups, now, timeZone),
+    axis: buildAxis(groups, now, from, timeZone),
     earlier: wordEarlier(timed.length - latest.length, "the waterfall", MAX_TRACE_TASKS),
-    untimed: wordUntimed(shown.filter(isUntimed).length),
+    untimed: wordUntimed(rest.filter(({ task }) => isUntimed(task)).length),
     items,
     motion: findMotion(tasks, items),
   };

@@ -69,7 +69,7 @@ function makeReview(
 
 /** The Trace of `tasks` under `context` at `NOW`. */
 function trace(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Trace {
-  return buildTrace(selectFlowTasks(tasks, "all", context), context, NOW, "UTC");
+  return buildTrace(selectFlowTasks(tasks, "all", context), context, NOW, "session", "UTC");
 }
 
 /** The skyline of `tasks` under `context`. */

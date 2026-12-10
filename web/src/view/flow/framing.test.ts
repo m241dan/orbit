@@ -232,6 +232,7 @@ test("a tall now plane doesn't change the skyline's fit", () => {
       ),
       NOTHING_HELD,
       T0 + 30 * 60_000,
+      "session",
       "UTC",
     ),
   );

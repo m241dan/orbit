@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Trace in Live: its axis spans the window, from `now − LIVE_WINDOW`, spans clipped to it, and the work that landed before it is one `earlier` row, `1 landed earlier`, first, opening the Landed card; in both windows groups sort by start, a review right after its task, and landed groups first show collapsed (`showByAge`, `listCollapsed`), a caret click recording the user's choice; Gates by landing lists the window's landings in Live, with `Show all` and `Show window` ([Flow](web/flow.md)).
 - Flow's tool row gains a `Live · Session` switch, Live the default, kept under `orbit.flowWindow`: Live shows the last 30 minutes (`LIVE_WINDOW`) and whatever is open, drawing every tab again on Trace's 5-second clock; `web/src/view/flow/window.ts` holds each task's age (`findTaskAge`: in flight, recent or history, a task held at Land, Lenses or Merge pass staying in flight), `fadeByAge` and the time parser Trace now shares. In Live, Orbital folds history into its landed spoke, `3 landed earlier`, whatever the count, and the Landed card lists the shown tab's summary on any tab; Session draws as before ([Flow](web/flow.md)).
 - [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 3 planned: Flow's Live window, in which running work stays big and landed work fades and folds away.
 - The nav rail's docs say that only its top icons (the workspace badge, Sessions, Batches and New session) go inert while a picker covers the page; its foot's Reports, Theme and connection pill stay usable, as the full nav's foot does ([The shell](web/shell.md)).

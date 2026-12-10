@@ -189,10 +189,11 @@ const drawMetro = rememberTimed<Metro>(isLive, (source) =>
   buildMetro(keepFlowTasks(source), findFlowContext(source)),
 );
 
-/** Trace's drawing of `source` at `now`, built once per source and time. */
+/** Trace's drawing of `source` at `now`, in its window, built once per source and time. */
 const drawTrace = rememberTimed<Trace>(
   () => true,
-  (source, now) => buildTrace(keepFlowTasks(source), findFlowContext(source), now),
+  (source, now) =>
+    buildTrace(keepFlowTasks(source), findFlowContext(source), now, source.flow.window),
 );
 
 /** The tasks of `source` that the Flow view's filter keeps, in task order. */
@@ -219,17 +220,25 @@ export function drawFlow(source: FlowSource, now: number): FlowDrawing {
 }
 
 /**
- * The tasks the shown tab of `source` folds into its summary of earlier work: Orbital's landed
- * spoke's, read from its drawing as `drawFlow` built it; none on Metro and Trace, which draw as
- * in Session until they adopt Live's summary.
+ * The tasks the shown tab of `source` folds into its summary of earlier work, read from its
+ * drawing as `drawFlow` built it: Orbital's landed spoke's, or Trace's `earlier` row's; none on
+ * Metro, which draws as in Session until it adopts Live's summary.
  */
 function listSummarised(source: FlowSource): readonly OrbitalTask[] {
-  return source.flow.tab === "orbital" ? drawOrbital({ source, now: null }).orbital.folded : [];
+  switch (source.flow.tab) {
+    case "orbital":
+      return drawOrbital({ source, now: null }).orbital.folded;
+    case "trace":
+      return drawTrace({ source, now: null }).history?.tasks ?? [];
+    case "metro":
+      return [];
+  }
 }
 
 /**
  * The tasks the Landed card lists of `source`: those the shown tab folds into its summary of
- * earlier work, Orbital's landed spoke, while it's chosen and open in Flow; none otherwise.
+ * earlier work, Orbital's landed spoke or Trace's `earlier` row, while it's chosen and open in
+ * Flow; none otherwise.
  */
 export function listLandedCard(source: FlowSource): readonly OrbitalTask[] | null {
   const { flow } = source;
