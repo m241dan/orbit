@@ -9,7 +9,7 @@ import type { AppState } from "../state/app";
 import type { Entry } from "../state/conversation";
 import { findAgentTask } from "./agents";
 import { type Ink, parseAnsi, stripEscapes } from "./ansi";
-import { diffNumbers, NUMBERED_LINE } from "./diffNumbers";
+import { NUMBERED_LINE, type NumberedEdit, numberEdits } from "./diffNumbers";
 import { type Arguments, type Change, EDIT_SEPARATOR, fileDiff } from "./diffs";
 import {
   findLanguage,
@@ -307,14 +307,16 @@ function searchView(call: ToolCall): Row[] | null {
 }
 
 /**
- * What the detail pane shows under an edit's diff: its output, dim, or red if it failed, or a dim
- * note while it runs; `null` when its arguments make no diff.
+ * What the detail pane shows under an edit's diff: nothing once it passed, else its output, dim,
+ * or red if it failed, or a dim note while it runs; `null` when its arguments make no diff.
  */
 function editView(call: ToolCall): Row[] | null {
   if (fileDiff(call.name, call.args) === null) {
     return null;
   }
-  return drawOutput(call, inTone(call.status === "failed" ? "error" : "dim"));
+  return call.status === "passed"
+    ? []
+    : drawOutput(call, inTone(call.status === "failed" ? "error" : "dim"));
 }
 
 /** How a line of an edit's diff is drawn: kept, added, removed, or a line between the others. */
@@ -345,7 +347,8 @@ const DIFF_KINDS: Readonly<Record<string, DiffLineKind>> = { "-": "removed", "+"
 
 /**
  * The diff `call` makes, if it's an edit whose arguments make one: its lines numbered as its
- * output shows them, none if it failed, with a note when it has none, and with more than
+ * output shows them, none if it failed, each edit headed by its hunk header once its numbers are
+ * known, else by a line between it and the edit before, with a note when it has none, and with more than
  * `limit` lines, just its first and last halves of that, a note between them counting the lines
  * left out and saying `y` copies them all.
  */
@@ -357,19 +360,44 @@ export function readDetailDiff(
   if (call === null || diff === null) {
     return null;
   }
-  const numbers =
-    call.status === "failed"
-      ? diff.lines.map(() => null)
-      : diffNumbers(call.name, diff.lines, call.output);
-  const lines = diff.lines.map((each, place) => drawDiffLine(each, numbers[place] ?? null));
+  const edits = numberEdits(call.name, diff.lines, call.output);
+  const sure = call.status === "failed" ? edits.map(forgetNumbers) : edits;
+  const lines = sure.flatMap((edit, index) => [
+    ...drawEditHead(edit, index),
+    ...edit.lines.map((each, place) => drawDiffLine(each, edit.numbers[place] ?? null)),
+  ]);
   return { path: diff.path, lines: capDiff(lines, limit), change: countChange(diff.lines) };
 }
 
-/** The diff line `text`, numbered `number`: between edits, or kept, added or removed. */
-function drawDiffLine(text: string, number: number | null): DiffLine {
-  if (text === EDIT_SEPARATOR) {
-    return { kind: "hunk", number, text };
+/** `edit` with no numbers, as though its output showed none. */
+function forgetNumbers(edit: NumberedEdit): NumberedEdit {
+  return { ...edit, start: null, numbers: edit.numbers.map(() => null) };
+}
+
+/**
+ * The line heading `edit`, the diff's edit at `index`: its hunk header once its start is known
+ * and it has lines, else the line between edits after the first, else none.
+ */
+function drawEditHead(edit: NumberedEdit, index: number): DiffLine[] {
+  if (edit.start !== null && edit.lines.length > 0) {
+    return [drawHunk(wordHunk(edit.lines, edit.start))];
   }
+  return index ? [drawHunk(EDIT_SEPARATOR)] : [];
+}
+
+/**
+ * The hunk header of an edit's `lines` starting at line `start`, as a unified diff's: where each
+ * side starts and how many lines it has, context included (`@@ -23,2 +23,3 @@`).
+ */
+function wordHunk(lines: readonly string[], start: number): string {
+  const counted = (marker: string) => lines.filter((each) => !each.startsWith(marker)).length;
+  // A side with no lines starts, as in a unified diff, at the line before.
+  const side = (count: number) => `${count === 0 ? start - 1 : start},${count}`;
+  return `@@ -${side(counted("+"))} +${side(counted("-"))} @@`;
+}
+
+/** The diff line `text`, numbered `number`: kept, added or removed. */
+function drawDiffLine(text: string, number: number | null): DiffLine {
   return { kind: DIFF_KINDS[text.slice(0, 1)] ?? "kept", number, text: text.slice(1) };
 }
 

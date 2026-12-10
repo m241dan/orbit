@@ -52,14 +52,20 @@ rows of text whose pieces each have a tone, which `web/src/ui/Inspector.tsx` dra
   builds it (`fileDiff` in `web/src/view/diffs.ts`), in a box headed by the file's path: each line
   after its number and its marker, removed lines `−` on red, added lines `+` on green and unchanged
   ones plain. A MultiEdit shows each edit's diff, a `⋯` line between them, a Write all its content
-  as added, and a change with no lines a `no lines changed` line. Line numbers are found as the
+  as added, and a change with no lines a `no lines changed` line. Each edit whose line numbers
+  are found (below) opens with a unified diff's hunk header, `@@ -23,2 +23,3 @@`: where its old
+  and new sides start and how many lines each has, unchanged lines included, a side with none
+  starting at the line before (a Write's `@@ -0,0 +1,N @@`). A MultiEdit's edit with a header
+  needs no `⋯` line before it; one it can't place keeps it. `y` still copies the diff without
+  its headers. Line numbers are found as the
   TUI's `diff_numbers` finds them (`web/src/view/diffNumbers.ts`): a Write's from 1, an edit's
   where its new text fits, in just one place, in the snippet of the file its result shows. Unlike
   the TUI's, removed lines are numbered too, by their place in the old file, and the others by
   theirs in the new; a MultiEdit of more than one edit leaves every edit's removed lines
   unnumbered, since its edits may lie anywhere in the file and any of them may have moved the
-  lines another removed; edits it can't place and failed calls have none. Then the output, dim, or red
-  if the call failed.
+  lines another removed; edits it can't place and failed calls have none. A call that passed
+  shows nothing under its diff, since its result only repeats the edited file's numbered
+  snippet; a failed call shows its output in red under it, and one with no result its output dim.
 - Every other tool: the arguments as highlighted JSON, then the output, indented and highlighted if
   it's a JSON object or array, else plain.
 - A request to orbit: the arguments as highlighted JSON, then `orbit: ` and the reply, red if it's

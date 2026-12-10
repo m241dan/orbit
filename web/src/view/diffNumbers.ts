@@ -24,6 +24,43 @@ export function editedSnippet(output: string): [number, string][] {
 }
 
 /**
+ * An edit of a diff: its `lines`, the line number its first line is at if it's sure, `start`,
+ * and the number of each of its lines, as `diffNumbers` gives them.
+ */
+export interface NumberedEdit {
+  readonly lines: readonly string[];
+  readonly start: number | null;
+  readonly numbers: readonly (number | null)[];
+}
+
+/**
+ * Each edit of `lines`, the diff a call to the tool `name` made, split at their separators and
+ * numbered as its `output` shows them: a removed line's in the old file, the others' in the new;
+ * `null` for a multi-edit's removed lines and those it can't be sure of.
+ */
+export function numberEdits(
+  name: string,
+  lines: readonly string[],
+  output: string,
+): NumberedEdit[] {
+  if (name === "Write") {
+    return [{ lines, start: 1, numbers: numbered(lines, 1) }];
+  }
+  const snippet = editedSnippet(output);
+  const edits = splitEdits(lines);
+  return edits.map((edit) => {
+    const kept = edit.filter((line) => !line.startsWith("-")).map((line) => line.slice(1));
+    const start = findStart(snippet, kept);
+    const numbers = numbered(edit, start);
+    return {
+      lines: edit,
+      start,
+      numbers: edits.length > 1 ? forgetRemoved(edit, numbers) : numbers,
+    };
+  });
+}
+
+/**
  * The line number of each of `lines`, the diff a call to the tool `name` made, as its `output`
  * shows them: a removed line's in the old file, the others' in the new; `null` for the lines
  * between edits, a multi-edit's removed lines and those it can't be sure of.
@@ -33,17 +70,9 @@ export function diffNumbers(
   lines: readonly string[],
   output: string,
 ): (number | null)[] {
-  if (name === "Write") {
-    return numbered(lines, 1);
-  }
-  const snippet = editedSnippet(output);
-  const edits = splitEdits(lines);
-  return edits.flatMap((edit, index) => {
-    const kept = edit.filter((line) => !line.startsWith("-")).map((line) => line.slice(1));
-    const numbers = numbered(edit, findStart(snippet, kept));
-    const shown = edits.length > 1 ? forgetRemoved(edit, numbers) : numbers;
-    return index ? [null, ...shown] : shown;
-  });
+  return numberEdits(name, lines, output).flatMap((edit, index) =>
+    index ? [null, ...edit.numbers] : [...edit.numbers],
+  );
 }
 
 /** The `numbers` of `edit`'s lines, with its removed lines' left out as `null`. */

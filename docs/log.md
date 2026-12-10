@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- The web detail pane shows a passed Edit, MultiEdit or Write as its diff alone, without the tool's raw result (the numbered `cat -n` snippet), which shows only when the call failed, and opens each edit whose line numbers are found with a hunk header, `@@ -23,2 +23,3 @@`, a MultiEdit's edits each with their own in place of the `⋯` line; `y` copies the diff as before ([The web app's detail pane](web/detail-pane.md#what-it-shows)).
 - The web task list's `waiting to merge` note and the pipeline's Held count take a task listed waiting to merge only once it completed, as Flow does, through one rule (`isWaitingToMerge`), so a running or verifying task listed waiting reads and counts by its status; the screen capture's fixture no longer lists verifying #8 or running #14 waiting, and Flow's scene completes #8 to hold it at Land ([The task list](web/task-list.md#the-pipeline-row), [Panels](web/panels.md)).
 - The web task list draws an unverified task, a failed check's, with the red `!` as Flow and the TUI do, still named `unverified`, and ends a task's reason with a `why?` link that highlights its row and opens the why modal as `f` does, on exactly the rows `f` opens it for ([The task list](web/task-list.md#rows)).
 - A usage with no tokens shows only its cost, in the web app and the TUI alike: `$0.22` rather than `0 tok · $0.22`, and `$0.00` for none; labels with tokens are unchanged ([Spending](tasks/spending.md), [The task list](web/task-list.md)).

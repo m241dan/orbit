@@ -363,19 +363,27 @@ test.each([
   expect(texts(detailBody(call(name, args))).at(-1)).toBe("—");
 });
 
-test("an edit shows just its output dimly under its diff", () => {
+test("a passed edit shows nothing under its diff, not its output", () => {
   const edit = call("Edit", { file_path: "a.py", old_string: "a", new_string: "b" }, "Updated.");
 
-  expect(texts(detailBody(edit))).toEqual(["Updated."]);
-  expect(tones(detailBody(edit))).toEqual([["dim"]]);
+  expect(detailBody(edit)).toEqual([]);
 });
 
-test("a failed edit's output is red", () => {
+test("a failed edit shows its output in red under its diff", () => {
   const edit = call("Edit", { file_path: "a.py", old_string: "a", new_string: "x" }, "1→x", {
     status: "failed",
   });
 
+  expect(texts(detailBody(edit))).toEqual(["1→x"]);
   expect(tones(detailBody(edit))).toEqual([["error"]]);
+});
+
+test("an edit with no result shows its empty output dimly under its diff", () => {
+  const edit = call("Edit", { file_path: "a.py", old_string: "a", new_string: "x" }, "", {
+    status: "no_result",
+  });
+
+  expect(detailBody(edit)).toEqual([]);
 });
 
 test("a running edit waits under its diff", () => {
@@ -406,7 +414,77 @@ test("an edit found in its result numbers its removed lines old and its added li
 
   const numbers = readDetailDiff(call("Edit", args, output))?.lines.map((each) => each.number);
 
-  expect(numbers).toEqual([7, 8, 7, 8]);
+  expect(numbers).toEqual([null, 7, 8, 7, 8]);
+});
+
+test("an edit found in its result opens with a hunk header counting each side's lines", () => {
+  const output = "The file a.py has been updated.\n    23→x = 2\n    24→y = 3\n    25→z = 4";
+  const args = { file_path: "a.py", old_string: "x = 1\ny = 1", new_string: "x = 2\ny = 3\nz = 4" };
+
+  const lines = readDetailDiff(call("Edit", args, output))?.lines;
+
+  expect(lines?.[0]).toEqual({ kind: "hunk", number: null, text: "@@ -23,2 +23,3 @@" });
+  expect(lines?.slice(1).map((each) => each.kind)).toEqual([
+    "removed",
+    "removed",
+    "added",
+    "added",
+    "added",
+  ]);
+});
+
+test("a hunk header counts the context lines on both sides", () => {
+  const output = "    10→a\n    11→B\n    12→c";
+  const args = { file_path: "a.py", old_string: "a\nb\nc", new_string: "a\nB\nc" };
+
+  const lines = readDetailDiff(call("Edit", args, output))?.lines;
+
+  expect(lines?.[0]?.text).toBe("@@ -10,3 +10,3 @@");
+});
+
+test("an edit not found in its result has no hunk header", () => {
+  const args = { file_path: "a.py", old_string: "x = 1", new_string: "x = 2" };
+
+  const lines = readDetailDiff(call("Edit", args, "Updated."))?.lines;
+
+  expect(lines?.map((each) => each.kind)).toEqual(["removed", "added"]);
+});
+
+test("a multi-edit found in its result heads each edit with its own hunk header", () => {
+  const edits = [
+    { old_string: "a", new_string: "b" },
+    { old_string: "c", new_string: "d" },
+  ];
+  const output = "     3→b\n    40→d";
+
+  const lines = readDetailDiff(call("MultiEdit", { file_path: "a.py", edits }, output))?.lines;
+
+  expect(lines?.map((each) => [each.kind, each.text])).toEqual([
+    ["hunk", "@@ -3,1 +3,1 @@"],
+    ["removed", "a"],
+    ["added", "b"],
+    ["hunk", "@@ -40,1 +40,1 @@"],
+    ["removed", "c"],
+    ["added", "d"],
+  ]);
+});
+
+test("a multi-edit keeps the line between edits where it can't place one", () => {
+  const edits = [
+    { old_string: "a", new_string: "b" },
+    { old_string: "c", new_string: "d" },
+  ];
+
+  const lines = readDetailDiff(call("MultiEdit", { file_path: "a.py", edits }, "     3→b"))?.lines;
+
+  expect(lines?.map((each) => each.text)).toEqual([
+    "@@ -3,1 +3,1 @@",
+    "a",
+    "b",
+    EDIT_SEPARATOR,
+    "c",
+    "d",
+  ]);
 });
 
 test("a failed edit's lines have no numbers", () => {
@@ -437,6 +515,7 @@ test("a write's diff is all added, numbered from one", () => {
   const diff = readDetailDiff(call("Write", { file_path: "a.py", content: "x\ny\n" }, "Created."));
 
   expect(diff?.lines).toEqual([
+    { kind: "hunk", number: null, text: "@@ -0,0 +1,2 @@" },
     { kind: "added", number: 1, text: "x" },
     { kind: "added", number: 2, text: "y" },
   ]);
@@ -456,7 +535,7 @@ test("a long diff keeps its two ends and counts the lines left out", () => {
   expect(diff?.lines[100]).toEqual({
     kind: "hunk",
     number: null,
-    text: "… 50 lines omitted · y copies all …",
+    text: "… 51 lines omitted · y copies all …",
   });
   expect(diff?.lines.at(-1)?.text).toBe("line 250");
 });

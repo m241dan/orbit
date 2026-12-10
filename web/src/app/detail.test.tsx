@@ -156,11 +156,6 @@ function paneBody(): HTMLElement {
   return shownPane().querySelector(".inspector-body") as HTMLElement;
 }
 
-/** The text drawn in `tone` in the open pane. */
-function inTone(tone: string): string[] {
-  return [...shownPane().querySelectorAll(`.tone-${tone}`)].map((span) => span.textContent ?? "");
-}
-
 /** Activate the conversation and open the pane on its latest entry, a call. */
 function openOnLatest(): void {
   press("Enter");
@@ -192,7 +187,7 @@ test("enter on an entry that isn't a call opens no pane", () => {
   expect(pane()).toBeNull();
 });
 
-test("an Edit's pane, in the panel's column, numbers its removed lines old and its added lines new", () => {
+test("an Edit's pane, in the panel's column, numbers its lines under a hunk header, without its output", () => {
   const updated = "The file a.py has been updated.\n    10→a\n    11→B\n    12→c\n    13→d";
   viewing([
     calling("Edit", { file_path: "a.py", old_string: "a\nb\nc", new_string: "a\nB\nc\nd" }),
@@ -206,7 +201,14 @@ test("an Edit's pane, in the panel's column, numbers its removed lines old and i
   expect(within(shownPane()).getByText("Edit").className).toBe("role-tag");
   expect(shownPane().querySelector(".inspector-title")?.textContent).toBe("a.py");
   expect(shownPane().querySelector(".diff-head")?.textContent).toBe("a.py");
-  expect(diffLines()).toEqual(["10| |a", "11|−|b", "11|+|B", "12| |c", "13|+|d"]);
+  expect(diffLines()).toEqual([
+    "@@ -10,3 +10,4 @@",
+    "10| |a",
+    "11|−|b",
+    "11|+|B",
+    "12| |c",
+    "13|+|d",
+  ]);
   expect([...shownPane().querySelectorAll(".ln.d .n")].map((each) => each.textContent)).toEqual([
     "11",
   ]);
@@ -215,7 +217,7 @@ test("an Edit's pane, in the panel's column, numbers its removed lines old and i
     "13",
   ]);
   expect(shownPane().querySelector(".inspector-maker")?.textContent).toBe("agent-3 · task 8+2 −1");
-  expect(inTone("dim")[0]).toBe("The file a.py has been updated.");
+  expect(paneLines()).toEqual([]);
 });
 
 test("closing the pane by its button shows the task list again", () => {
@@ -292,11 +294,12 @@ test("an unrelated event keeps an Edit's pane as it was, while an update of its 
   expect(readDetailDiff).not.toHaveBeenCalled();
   expect(readDetailHead).not.toHaveBeenCalled();
   expect(shownPane().querySelector(".diff .ln")).toBe(line);
+  expect(paneLines()).toEqual(["waiting for output…"]);
   receive(socket, output("Updated."));
   expect(detailBody).toHaveBeenCalledTimes(1);
   expect(readDetailDiff).toHaveBeenCalledTimes(1);
   expect(readDetailHead).toHaveBeenCalledTimes(1);
-  expect(paneLines().at(-1)).toBe("Updated.");
+  expect(paneLines()).toEqual([]);
 });
 
 test("a multi-edit's pane separates its edits", () => {
