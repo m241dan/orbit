@@ -164,8 +164,8 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   `findStatusLook` in `web/src/view/status.ts`, which a verification step's status takes too:
   completed is `done` (a tick), error is `failed` (a `!`), and gave up `failed` too, named
   `gave up`; pending is `pending` (a dashed ring); running is `running`, and verifying `running`
-  too, named `verifying`; cancelled is `stopped` (a square); unverified is `skipped`, named
-  `unverified`; a draft is `draft` (a plain ring). Each shape differs as well as its colour, and
+  too, named `verifying`; cancelled is `stopped` (a square); unverified, a failed check's task, is `failed`
+  as Flow and the TUI show it, named `unverified`; a draft is `draft` (a plain ring). Each shape differs as well as its colour, and
   `StatusIcon` (`web/src/ui/StatusIcon.tsx`) names it with its word (`role="img"`, `aria-label`),
   so status never relies on colour alone. A running icon turns by CSS alone, so nothing redraws
   its row to animate it, and `prefers-reduced-motion` stops it.
@@ -185,7 +185,9 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   its findings blocks, until it lands (`findIndexedFiledFrom` in `web/src/view/lensStrip.ts`).
 - Under a reviewed task's details, its lens strip (see [The lens strip](#the-lens-strip)).
 - Under a task that failed, gave up or stopped, why, in red (`↳ Unit tests failed`), cut to the
-  list's width with an ellipsis.
+  list's width with an ellipsis, then a `why?` link, always in view, that highlights the row and
+  opens the why modal as `f` does. Both show on exactly the rows `f` opens the modal for, those
+  with a reason (`isExplained` in `web/src/view/tasks.ts`).
 - At its right, on a draft, an `Accept` button (titled `Accept (a)`) doing what `a` does on it,
   at the row's right edge, and a `⋯` button opening the row's menu, for the mouse: `Accept`, disabled
   unless the task is a draft, `Remove` and `Edit`, each doing what `a`, `x` and `enter` do on it. On a
@@ -299,7 +301,8 @@ the highlight is also [Flow](flow.md#selection)'s selection (`keepTaskList` in
   failed` (`stopped` for a cancelled task), with its reason, a blank line and its details in full.
   It shows the task as it was when opened; `j`/`k` scroll it, `y` copies its reason and details
   to the clipboard, as the TUI's does, a toast saying `Copied 3 lines` or why it couldn't, and
-  `esc` or its `Close` button closes it. While it shows, only its keys are bound.
+  `esc` or its `Close` button closes it. While it shows, only its keys are bound. A click on a row's
+  `why?`, on the list active or not, opens it too, its row highlighted, rather than the editor.
 - `L` narrows the list to each lane the tasks on its tab run in, in the order the catalog lists the roles,
   then shows them all again, the title naming the lane: `Task list · review`, or
   `Task list · held · review`.

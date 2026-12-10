@@ -31,6 +31,7 @@ import {
   NEW_TASK_LABEL,
   REMOVE_LABEL,
   type TaskRow,
+  WHY_LABEL,
   wordTaskActions,
   wordTaskMenu,
 } from "../view/tasks";
@@ -62,6 +63,8 @@ export interface TaskListActions {
   readonly onAccept: (id: string) => void;
   /** A row's menu's `Remove` picked, by its task's id. */
   readonly onRemove: (id: string) => void;
+  /** The `why?` after a row's reason clicked, by its task's id, which shows why it ended. */
+  readonly onWhy: (id: string) => void;
 }
 
 /**
@@ -291,13 +294,17 @@ function TaskListHead({ head, sub }: { readonly head: string; readonly sub: stri
 
 /**
  * Tell `actions` of a click on `target`: on a row's Accept button or menu, which highlights the
- * row; on a row, which picks it; or elsewhere on the list, which selects it.
+ * row; on a row's `why?`, which shows why its task ended; on a row, which picks it; or elsewhere
+ * on the list, which selects it.
  */
 function tellClick(target: EventTarget, actions: TaskListActions): void {
   const row = findRow(target);
+  const element = target as Element;
   if (row === null) {
     actions.onSelect();
-  } else if ((target as Element).closest(".task-actions") === null) {
+  } else if (element.closest(".why-link") !== null) {
+    actions.onWhy(row);
+  } else if (element.closest(".task-actions") === null) {
     actions.onPick(row);
   } else {
     actions.onRow(row);
@@ -584,8 +591,8 @@ function isSameRow(before: TaskRowProps, after: TaskRowProps): boolean {
 /**
  * A task's row, as `TaskRow` says: its status icon, its bare id and title, its role tag and
  * details, ending `blocking` in red on a fix filed for a blocking finding, its lens strip under
- * them, if it was reviewed, the reason it ended in red, if any, an Accept button on a draft and its
- * menu, open while `menu`, which `onMenu` opens and closes, both acting through `actions`; marked
+ * them, if it was reviewed, the reason it ended in red, if any, then a `why?` link showing it
+ * whole, an Accept button on a draft and its menu, open while `menu`, which `onMenu` opens and closes, both acting through `actions`; marked
  * while `highlighted`, and drawn again only when one of these changes, so a change to one task
  * redraws its row alone.
  */
@@ -628,7 +635,14 @@ const TaskRowView = memo(function TaskRowView({
         ) : null}
       </div>
       {strip === null ? null : <LensStrip strip={strip} />}
-      {reason === null ? null : <div className="t-reason">{reason}</div>}
+      {reason === null ? null : (
+        <div className="t-reason">
+          <span className="t-reason-text">{reason}</span>
+          <button type="button" tabIndex={-1} className="why-link">
+            {WHY_LABEL}
+          </button>
+        </div>
+      )}
     </li>
   );
 }, isSameRow);

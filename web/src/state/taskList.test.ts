@@ -220,6 +220,13 @@ test("f shows why the highlighted task ended, as it was, and esc closes it", () 
   expect(after(viewing(), { kind: "taskClicked", id: "7" }, "whyOpened").why).toBeNull();
 });
 
+test("a why? clicked highlights its row and shows why its task ended", () => {
+  const clicked = after(viewing(), { kind: "whyClicked", id: "40" });
+  expect(clicked.taskList.highlighted).toBe("40");
+  expect(clicked.selected).toBe("tasks");
+  expect(clicked.why?.id).toBe("40");
+});
+
 test("ctrl+b hides the sidebar, selecting the conversation in the task list's place", () => {
   const hidden = after(viewing(), SELECT_TASKS, "taskListEntered", "sidebarToggled");
   expect(hidden).toMatchObject({ sidebar: "hidden", selected: "conversation" });

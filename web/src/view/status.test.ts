@@ -13,7 +13,7 @@ test.each<[ShownStatus, StatusShown]>([
   ["verifying", { look: "running", word: "verifying" }],
   ["cancelled", { look: "stopped", word: "stopped" }],
   ["skipped", { look: "skipped", word: "skipped" }],
-  ["unverified", { look: "skipped", word: "unverified" }],
+  ["unverified", { look: "failed", word: "unverified" }],
   ["draft", { look: "draft", word: "draft" }],
 ])("a status of %s looks as %o", (status, shown) => {
   expect(findStatusLook(status)).toEqual(shown);

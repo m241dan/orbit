@@ -132,7 +132,7 @@ import {
   pinnedKeys,
   type Tab,
 } from "../view/tabs";
-import { isAcceptable, listLanesPresent, stepLane } from "../view/tasks";
+import { isAcceptable, isExplained, listLanesPresent, stepLane } from "../view/tasks";
 import { findTaskTab, type TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
@@ -755,6 +755,7 @@ export type AppEvent =
   | { readonly kind: "laneCycled" }
   /** The user asked why the highlighted task ended. */
   | { readonly kind: "whyOpened" }
+  | { readonly kind: "whyClicked"; readonly id: string }
   /** The user closed the modal saying why a task ended. */
   | { readonly kind: "whyClosed" }
   /** The task list says `note` under it, such as why removing a task was refused; nothing for `null`. */
@@ -2925,7 +2926,12 @@ function enterFlow(state: AppState): AppState {
 function openWhy(state: AppState): AppState {
   const highlighted = state.taskList.highlighted;
   const task = listShownTasks(state).find((each) => each.id === highlighted);
-  return task?.reason ? { ...state, why: task } : state;
+  return task !== undefined && isExplained(task) ? { ...state, why: task } : state;
+}
+
+/** `state` once the `why?` after the task `id`'s reason is clicked: its row highlighted, and why. */
+function clickWhy(state: AppState, id: string): AppState {
+  return openWhy(clickTaskRow(state, id));
 }
 
 /**
@@ -3134,6 +3140,7 @@ const HANDLERS: Handlers = {
   }),
   agentClicked: (state, { id }) => clickAgentRow(state, id),
   whyOpened: openWhy,
+  whyClicked: (state, { id }) => clickWhy(state, id),
   whyClosed: (state) => ({ ...state, why: null }),
   taskListNoted: (state, { note }) => ({ ...state, taskList: noteTaskList(state.taskList, note) }),
   editorOpened: (state, { taskId }) => openEditor(state, taskId),

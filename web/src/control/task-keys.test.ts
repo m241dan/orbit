@@ -146,15 +146,17 @@ test("y in the why modal says why copying failed", async () => {
   );
 });
 
-test("a click selects the list, a row's highlights it, and scrolling holds it", () => {
+test("a click selects the list, a row's highlights it, scrolling holds it, and why? explains it", () => {
   const { tasks, events } = control();
   tasks.select();
   tasks.click("12");
   tasks.hold();
+  tasks.why("40");
   expect(events).toEqual([
     { kind: "windowSelected", window: "tasks" },
     { kind: "taskClicked", id: "12" },
     { kind: "taskListHeld" },
+    { kind: "whyClicked", id: "40" },
   ]);
 });
 

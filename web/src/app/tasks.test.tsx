@@ -214,7 +214,7 @@ test("a running task's icon is named running, and a gave-up task's gave up, look
 test("a failed task shows why under its row", () => {
   viewing();
 
-  expect(row("40").querySelector(".t-reason")?.textContent).toBe("↳ Unit tests failed");
+  expect(row("40").querySelector(".t-reason-text")?.textContent).toBe("↳ Unit tests failed");
   expect(row("7").querySelector(".t-reason")).toBeNull();
 });
 
@@ -436,6 +436,22 @@ test("f on a failed task opens a modal naming it, with its full reason; esc clos
   press("f");
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("an unverified task's why? highlights its row and opens why it failed; a done row has none", () => {
+  viewing([
+    task("7", "Add a flag", "completed"),
+    task("9", "Check it", "unverified", { reason: "Unit tests failed" }),
+  ]);
+  expect(within(row("7")).queryByRole("button", { name: "why?" })).toBeNull();
+  press("l");
+  press("Enter");
+
+  fireEvent.click(within(row("9")).getByRole("button", { name: "why?" }));
+  expect(highlighted()).toBe("9");
+  const modal = screen.getByRole("dialog", { name: /^Why task 9/ });
+  expect(modal.textContent).toContain("Unit tests failed");
+  expect(screen.getAllByRole("dialog")).toEqual([modal]);
 });
 
 test("L narrows the list to each lane its tasks run in, then shows them all again", () => {

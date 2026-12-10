@@ -44,6 +44,9 @@ export const ACCEPT_LABEL = "Accept";
 export const REMOVE_LABEL = "Remove";
 export const EDIT_LABEL = "Edit";
 
+/** The link after a row's reason, opening the why modal as `f` does. */
+export const WHY_LABEL = "why?";
+
 /** What marks a blocking finding, and a fix filed for one until it lands. */
 export const BLOCKING_NOTE = "blocking";
 
@@ -120,7 +123,8 @@ export const NO_NOTES: RowNotes = {
  * (`acceptable`), the `status` its icon shows, its `title`, the `tag` naming its role and lane,
  * the `details` line under it, whether that line ends `blocking`, in red, as a fix filed for a
  * blocking finding's does until it lands (`blocking`), the lens `strip` under it, if its task was
- * reviewed, and the `reason` line under that (`↳ Unit tests failed`), if it has a reason.
+ * reviewed, and the `reason` line under that (`↳ Unit tests failed`), if the why modal can say
+ * why it ended, as `isExplained` decides.
  */
 export interface TaskRow {
   readonly id: string;
@@ -150,6 +154,11 @@ export interface RowContext {
 /** Where `state` stands: pending when it says nothing. */
 export function findStatus(state: TaskState): TaskStatus {
   return state.status ?? "pending";
+}
+
+/** Whether the why modal can say why `state`'s task ended: whether it has a reason. */
+export function isExplained(state: TaskState): boolean {
+  return Boolean(state.reason);
 }
 
 /** Whether `state`'s task can be accepted: only while it's a draft. */
@@ -200,7 +209,7 @@ export function buildTaskRow(state: TaskState, notes: RowNotes = NO_NOTES): Task
     details: describeDetails(state, notes),
     blocking: !state.commit && notes.filedFrom?.blocking === true,
     strip: notes.strip,
-    reason: state.reason ? `↳ ${state.reason}` : null,
+    reason: isExplained(state) ? `↳ ${state.reason}` : null,
   };
 }
 

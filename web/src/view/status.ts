@@ -36,7 +36,7 @@ const LOOKS: Readonly<Record<ShownStatus, readonly [StatusLook, string?]>> = {
   verifying: ["running", "verifying"],
   cancelled: ["stopped"],
   skipped: ["skipped"],
-  unverified: ["skipped", "unverified"],
+  unverified: ["failed", "unverified"],
   draft: ["draft"],
 };
 

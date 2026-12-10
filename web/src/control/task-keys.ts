@@ -65,6 +65,11 @@ export class TaskListControl {
     this.#dispatch({ kind: "taskPicked", id });
   };
 
+  /** Highlight the task `id` and show why it ended, as a click on its `why?` does. */
+  readonly why = (id: string): void => {
+    this.#dispatch({ kind: "whyClicked", id });
+  };
+
   /** Hold the list where the user scrolled it. */
   readonly hold = (): void => {
     this.#dispatch({ kind: "taskListHeld" });

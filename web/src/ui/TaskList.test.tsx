@@ -12,6 +12,7 @@ const ACTIONS: TaskListActions = {
   onEdit: () => undefined,
   onAccept: () => undefined,
   onRemove: () => undefined,
+  onWhy: () => undefined,
 };
 
 /** The task list on `tab`, in a panel body, its rows ungrouped, with no rows. */

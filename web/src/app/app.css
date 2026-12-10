@@ -512,11 +512,29 @@ aside.panel > .panel-body > .card.task-list {
   margin-bottom: 0;
 }
 
-/* Why a task ended, cut to the list's width with an ellipsis; f shows it whole. */
+/* Why a task ended, cut to the list's width with an ellipsis, and the why? link after it, always
+   in view; it and f show it whole. */
 .task-row .t-reason {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.task-row .t-reason-text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.task-row .why-link {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* The modal saying why a task ended, its text scrolling within it. */

@@ -1468,6 +1468,7 @@ function TaskListBox({
       onRow: tasks.click,
       onPick: tasks.pick,
       onHold: tasks.hold,
+      onWhy: tasks.why,
       onEdit: tasks.edit,
       onAccept: (id) => tasks.accept(latest.current, id),
       onRemove: (id) => tasks.remove(latest.current, id),

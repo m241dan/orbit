@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- The web task list draws an unverified task, a failed check's, with the red `!` as Flow and the TUI do, still named `unverified`, and ends a task's reason with a `why?` link that highlights its row and opens the why modal as `f` does, on exactly the rows `f` opens it for ([The task list](web/task-list.md#rows)).
 - A usage with no tokens shows only its cost, in the web app and the TUI alike: `$0.22` rather than `0 tok · $0.22`, and `$0.00` for none; labels with tokens are unchanged ([Spending](tasks/spending.md), [The task list](web/task-list.md)).
 - The web tests pin the nav rail's icons inert while a picker or the reports cover the page: served on the rail with the workspace picker open, under the picker its badge opens until `esc` closes it, and under the reports with no picker open, and the badge, Sessions, Batches and New session among those icons, so dropping `inert` or moving one of them out fails them ([The nav rail](web/shell.md#the-nav-rail)).
 - The web nav's toggle and `alt+b` dispatch the mode they chose and kept, `navModeChosen`, in place of `navRailToggled`, which the app state switched again on its own; two toggles against one stale state, a double click or a repeating key, no longer leave the nav full while the browser keeps the rail ([The nav rail](web/shell.md#the-nav-rail)).
