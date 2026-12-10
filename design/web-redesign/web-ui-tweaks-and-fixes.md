@@ -60,10 +60,10 @@ Where this doc leaves a choice open, take the default it names.
 
 | View | Fix | Status |
 | --- | --- | --- |
-| Orbital 2D | Move ring labels (`MERGE PASS`, `LENSES`, `VERIFY`, `CODE`) off the #7 spoke and the fix arcs; keep the legend clear of the bottom spoke labels; strengthen the rings and fill more of the area. | Open |
+| Orbital 2D | Move ring labels (`MERGE PASS`, `LENSES`, `VERIFY`, `CODE`) off the #7 spoke and the fix arcs; keep the legend clear of the bottom spoke labels; strengthen the rings and fill more of the area. | Done |
 | Metro 2D | Start fix branches at Code beside their label, as the mockup does, instead of a dashed box back to Draft cutting through `#14` and `#15`; keep `3 findings → 2 fixes` clear of the branch. | Done |
 | Trace 2D | Stick the time axis to the waterfall's top, not below the last row; match the Why card's height to the Gates card. | Done |
-| Orbital 3D | Keep ring labels off the #7 spoke (`Merg●pass`); spread `#14`, `#11` and `#15` labels round the core. | Done |
+| Orbital 3D | Keep ring labels off the #7 spoke (`Merg●pass`); spread `#14`, `#11` and `#15` labels round the core. | Open (capture: `#4 Add the limiter's sett…` runs past the scene's left edge) |
 | Metro 3D | Spread lines between Draft and Land; stop `#11` and `#9` labels overlapping. | Done |
 | Skyline 3D | Give rows fixed depth so #14 and #8 don't overlap #7's review blocks; separate the two `merges held` labels and the `#14` and `#8` row labels. | Done |
 
