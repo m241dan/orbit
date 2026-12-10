@@ -206,7 +206,7 @@ function fitAt(tab: Tab3d, outline: readonly Point3[]): Vector3 {
     aspect: 960 / 540,
     fov: 40,
     angle: VIEW_ANGLES[tab],
-    margin: measureMargin(tab, 960, 540),
+    margin: measureMargin(tab, { width: 960, height: 540 }),
     cards: [],
   });
   return new Vector3(...framing.position);
@@ -284,7 +284,7 @@ test("the stage is sized to the area's first measure before the camera first fit
     aspect: 600 / 800,
     fov: 40,
     angle: VIEW_ANGLES.metro,
-    margin: measureMargin("metro", 600, 800),
+    margin: measureMargin("metro", { width: 600, height: 800 }),
     cards: [],
   });
   expect(renderer.first?.size).toEqual({ width: 600, height: 800 });

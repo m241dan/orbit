@@ -164,8 +164,7 @@ function readCards(host: HTMLElement, size: AreaSize): readonly CardArea[] {
         right: box.right - view.left,
         bottom: box.bottom - view.top,
       },
-      size.width,
-      size.height,
+      size,
     );
     return area === null ? [] : [area];
   });
@@ -434,7 +433,7 @@ export class ThreeStage implements Stage {
       aspect: this.#camera.aspect,
       fov: this.#camera.fov,
       angle: VIEW_ANGLES[tab],
-      margin: measureMargin(tab, this.#size.width, this.#size.height),
+      margin: measureMargin(tab, this.#size),
       cards: readCards(this.#host, this.#size),
     });
     this.#flight = null;

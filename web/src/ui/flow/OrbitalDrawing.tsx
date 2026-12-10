@@ -79,7 +79,9 @@ export function OrbitalDrawing({
 }) {
   const area = useRef<HTMLDivElement>(null);
   const size = useAreaSize(area);
-  // The layout's search is the costliest work here, so a change of `chosen` alone skips it.
+  // The layout's search is the costliest work here, so a change of `chosen` alone skips it. It
+  // memoises on the plain numbers and rebuilds `{ width, height }` from them, since a resize to the
+  // same size hands back a new `size` object that would rerun the search.
   const { width, height } = size;
   const scale = useMemo(
     () => layOrbitalArea({ width, height }, orbital.spokes, findLegendBox(height)),

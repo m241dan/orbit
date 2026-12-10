@@ -448,17 +448,27 @@ test.each<[string, Tab3d, number, number]>([
     0.024,
   ],
 ])("the margin: %s", (_, tab, across, up) => {
-  const margin = measureMargin(tab, 1000, 1000);
+  const margin = measureMargin(tab, { width: 1000, height: 1000 });
 
   expect(margin.x).toBeCloseTo(FRAME_MARGIN + across, 9);
   expect(margin.y).toBeCloseTo(FRAME_MARGIN + up, 9);
+});
+
+test("a side of no pixels counts as one, so the margin stays finite", () => {
+  const margin = measureMargin("orbital", { width: 0, height: 1000 });
+
+  expect(margin.x).toBeCloseTo(FRAME_MARGIN + WIDEST_ORRERY_LABEL, 9);
+  expect(margin.y).toBeCloseTo(FRAME_MARGIN + 0.024, 9);
 });
 
 test("the orrery's reach across is a whole cut label's width, wider than half of one", () => {
   const width = ORRERY_LABEL_CHARS * 0.62 * 11 + LABEL_INSET;
 
   expect(WIDEST_ORRERY_LABEL).toBeCloseTo(width, 9);
-  expect(measureMargin("orbital", 1000, 1000).x - FRAME_MARGIN).toBeCloseTo(width / 1000, 9);
+  expect(measureMargin("orbital", { width: 1000, height: 1000 }).x - FRAME_MARGIN).toBeCloseTo(
+    width / 1000,
+    9,
+  );
   expect(width).toBeGreaterThan(72);
 });
 
@@ -468,7 +478,7 @@ test("a fitted ring leaves a whole cut label's width clear past its left and rig
     aspect: width / height,
     fov: 40,
     angle: VIEW_ANGLES.orbital,
-    margin: measureMargin("orbital", width, height),
+    margin: measureMargin("orbital", { width, height }),
     cards: [],
   };
   const ring = sampleCircle([0, 0, 0], 9, 1);
@@ -493,7 +503,7 @@ test.each<[string, Parameters<typeof readCardArea>[0], CardArea | null]>([
   ],
   ["nowhere, covering nothing,", { left: 0, top: 0, right: 0, bottom: 0 }, null],
 ])("a card's box at the %s reads as its corner and its cover", (_, box, area) => {
-  expect(readCardArea(box, 800, 800)).toEqual(area);
+  expect(readCardArea(box, { width: 800, height: 800 })).toEqual(area);
 });
 
 test.each<[string, Bounds3, boolean]>([

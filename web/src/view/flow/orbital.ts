@@ -763,9 +763,8 @@ function searchUnit(fitUnit: UnitFit, least: OrbitalScale, most: number): Orbita
 /**
  * How the drawing lands on an area of `size`: the largest unit, not below `MIN_RADIUS`, at
  * which its guides and every label of `spokes` lie inside the area, the labels clear of the
- * `legend`'s box, its centre
- * moved off the middle only where that allows a larger unit. When even the least unit can't
- * clear them, the drawing is centred at that unit.
+ * `legend`'s box, its centre moved off the middle only where that allows a larger unit. When
+ * even the least unit can't clear them, the drawing is centred at that unit.
  */
 export function layOrbitalArea(
   size: AreaSize,

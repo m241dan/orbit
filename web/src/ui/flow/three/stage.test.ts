@@ -101,7 +101,7 @@ test("a card over the scene, measured as the camera fits, shifts the target towa
     aspect: 960 / 540,
     fov: 40,
     angle: VIEW_ANGLES.metro,
-    margin: measureMargin("metro", 960, 540),
+    margin: measureMargin("metro", { width: 960, height: 540 }),
     cards: [{ corner: "top-right", width: 260 / 960, height: 1 }],
   });
   expect((stage as ThreeStage).target.distanceTo(new Vector3(...fitted.target))).toBeLessThan(1e-6);

@@ -140,22 +140,22 @@ export function findCentre({ min, max }: Bounds3): Point3 {
 }
 
 /**
- * The margin a view of `tab`'s scene `width` by `height` pixels keeps: `FRAME_MARGIN` each side,
- * and room for the labels reaching past its content.
+ * The margin a view of `tab`'s scene of `size` keeps: `FRAME_MARGIN` each side, and room for the
+ * labels reaching past its content.
  */
-export function measureMargin(tab: Tab3d, width: number, height: number): Margin {
+export function measureMargin(tab: Tab3d, size: AreaSize): Margin {
   const reach = LABEL_REACHES[tab];
   return {
-    x: FRAME_MARGIN + reach.x / Math.max(1, width),
-    y: FRAME_MARGIN + reach.y / Math.max(1, height),
+    x: FRAME_MARGIN + reach.x / Math.max(1, size.width),
+    y: FRAME_MARGIN + reach.y / Math.max(1, size.height),
   };
 }
 
 /**
- * The card `box` covers on a view of `width` by `height` pixels, in the corner nearest its centre,
- * counted from the view's edges; nothing for a box covering nothing.
+ * The card `box` covers on a view of `size`, in the corner nearest its centre, counted from the
+ * view's edges; nothing for a box covering nothing.
  */
-export function readCardArea(box: ViewBox, width: number, height: number): CardArea | null {
+export function readCardArea(box: ViewBox, { width, height }: AreaSize): CardArea | null {
   if (box.right <= box.left || box.bottom <= box.top) {
     return null;
   }
