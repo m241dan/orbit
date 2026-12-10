@@ -683,6 +683,31 @@ test("j from the first row shown moves to the next shown, skipping those hidden"
   expect(listRepoRows()).toHaveLength(2);
 });
 
+/** The app served the batch with `two` started too, its view open and filtered to `two`. */
+function serveFilteredToTwo(): Socket {
+  const started = { ...TWO, sessions: [{ id: "s2", name: "batch: bug-sweep" }] };
+  const socket = serveApp(catalog([MINE, ONE, started, HUB], [sweep()])).socket;
+  openBatch();
+  fireEvent.change(findFilterBox(), { target: { value: "two" } });
+  return socket;
+}
+
+test("enter on the first row shown attaches to that row's repository, not the batch's first", () => {
+  const socket = serveFilteredToTwo();
+
+  press({ key: "Enter" });
+
+  expect(listSent(socket, "attach")).toEqual([{ type: "attach", workspace: "W2", session: "s2" }]);
+});
+
+test("Open session on the first row shown attaches to that row's repository", () => {
+  const socket = serveFilteredToTwo();
+
+  fireEvent.click(findOpenButton(0));
+
+  expect(listSent(socket, "attach")).toEqual([{ type: "attach", workspace: "W2", session: "s2" }]);
+});
+
 test("viewing another batch shows every repository again, All pressed and the box empty", () => {
   const other = { ...sweep(), name: "docs", spec: { name: "docs", stages: STAGES } };
   serveApp(catalog([MINE, ONE, TWO, HUB], [sweep(), other]));
