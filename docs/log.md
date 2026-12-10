@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- A new `web/bench/orbital.bench.ts` times Orbital 2D's `layOrbitalArea` at 1200×800 over the spokes `drawFlow` builds of 15, 60 and 150 unlanded tasks: about 0.11ms, 0.62ms and 3.6ms, so its cost grows with the spokes squared ([The web app's code](development/web-frontend.md#benchmarks)).
 - [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 2 closed: Orbital 2D's labels fit clear of the legend, the orrery's side labels stay inside its scene, and the Orbital screens are recaptured.
 - A node-environment test, `web/src/view/flow/imports.test.ts`, reads the sources and pins that `framing.ts` imports nothing from `./orbital3d` and that `spokeLabels.ts` has no relative imports, in `import … from`, `export … from` or side-effect form, so the framing ↔ orbital3d import cycle can't quietly return ([Flow](web/flow.md)).
 - Orbital 2D's layout costs less again: `findClearCentre` in `web/src/view/flow/orbital.ts` drops repeated stops, tries the candidate centres nearest the middle first (a stable sort, so the first across and down still wins a tie) and returns the first clear one, checks each without building moved boxes, and returns none at once when the guides and labels can't fit across or down; `layOrbitalArea` on thirty spokes at 1384×844 falls from about 3.9ms to about 0.14ms, with the same centre and unit ([Flow](web/flow.md)).
