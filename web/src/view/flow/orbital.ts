@@ -558,9 +558,35 @@ function mapSpokes(
   return (id) => byId.get(drawn.get(id ?? "") ?? "");
 }
 
-/** The point on `spoke` at `ring`. */
+/**
+ * The point on `spoke` at `ring`, along its own reach: at its node for the ring it reached, and
+ * otherwise at the ring's radius shortened as the spoke is, so a recent landed spoke's stations
+ * shrink with its line while a full-length spoke's sit on their rings.
+ */
 function findPoint(spoke: OrbitalSpoke, ring: OrbitalRing): OrbitalPoint {
-  return { angle: spoke.angle, radius: RADII[ring] };
+  if (ring === spoke.ring) {
+    return { angle: spoke.angle, radius: spoke.radius };
+  }
+  const share = spoke.radius / findRadius(spoke.ring);
+  return { angle: spoke.angle, radius: RADII[ring] * share };
+}
+
+/** A ring a spoke has passed, `ring`, and the point `at` its station sits on the spoke. */
+export interface OrbitalPass {
+  readonly ring: OrbitalRing;
+  readonly at: OrbitalPoint;
+}
+
+/**
+ * The rings `spoke` has passed, from Code out to the ring it reached, each at its station along
+ * the spoke's reach, the last at its node; none before Code.
+ */
+export function listPasses(spoke: OrbitalSpoke): OrbitalPass[] {
+  const reached = ORBITAL_RINGS.findIndex((each) => each.ring === spoke.ring);
+  return ORBITAL_RINGS.slice(0, reached + 1).map(({ ring }) => ({
+    ring,
+    at: findPoint(spoke, ring),
+  }));
 }
 
 /**

@@ -9,9 +9,11 @@ import {
   findArcSector,
   findLegendBox,
   layOrbitalArea,
+  listPasses,
   ORBITAL_LEGEND,
   type Orbital,
   type OrbitalArc,
+  type OrbitalSpoke,
   OUTER_RADIUS,
   placeSpokeLabel,
 } from "../../view/flow/orbital";
@@ -376,4 +378,50 @@ test("in Live, a recently landed spoke is faded, a running one at full strength"
 
   expect(Number(findSpoke(container, "1").getAttribute("opacity"))).toBeLessThan(1);
   expect(Number(findSpoke(container, "2").getAttribute("opacity"))).toBe(1);
+});
+
+test("in Live, a recently landed spoke draws its passed rings' dots at its stations along its line", () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const tasks: TaskState[] = [
+    {
+      id: "1",
+      status: "completed",
+      task: { prompt: "Landed" },
+      started_at: writeAgo(25),
+      ended_at: writeAgo(20),
+    },
+  ];
+  const orbital = buildOrbital(
+    selectFlowTasks(tasks, "all", NOTHING_HELD),
+    NOTHING_HELD,
+    "live",
+    NOW,
+  );
+  const spoke = orbital.spokes[0] as OrbitalSpoke;
+  const container = draw(orbital);
+  const scale = layOrbitalArea({ width: 1384, height: 844 }, orbital.spokes, findLegendBox(844));
+
+  (FakeResizeObserver.last as FakeResizeObserver).resize({ width: 1384, height: 844 });
+  const dots = [...findSpoke(container, "1").querySelectorAll(".orbital-pass")];
+  const node = findSpoke(container, "1").querySelector(".orbital-node");
+  expect(spoke.radius).toBeLessThan(0.7);
+  expect(
+    dots.map((dot) => [
+      dot.getAttribute("data-ring"),
+      dot.getAttribute("cx"),
+      dot.getAttribute("cy"),
+    ]),
+  ).toEqual(
+    listPasses(spoke).map(({ ring, at }) => {
+      const turn = (at.angle * Math.PI) / 180;
+      return [
+        ring,
+        String(scale.cx + Math.sin(turn) * at.radius * scale.unit),
+        String(scale.cy - Math.cos(turn) * at.radius * scale.unit),
+      ];
+    }),
+  );
+  expect(dots.at(-1)?.getAttribute("cx")).toBe(node?.getAttribute("cx"));
+  expect(dots.at(-1)?.getAttribute("cy")).toBe(node?.getAttribute("cy"));
+  vi.unstubAllGlobals();
 });

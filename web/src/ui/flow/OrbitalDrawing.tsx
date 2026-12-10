@@ -12,6 +12,7 @@ import {
   LEGEND_INSET,
   LEGEND_ROW,
   layOrbitalArea,
+  listPasses,
   ORBITAL_LEGEND,
   ORBITAL_RINGS,
   type Orbital,
@@ -209,16 +210,11 @@ function Core({ count, scale }: { readonly count: number; readonly scale: Orbita
   );
 }
 
-/** The rings a spoke reaching `ring` has passed, from Code out to that ring; none before Code. */
-function listPassed(ring: OrbitalRing | null): typeof ORBITAL_RINGS {
-  const reached = ORBITAL_RINGS.findIndex((each) => each.ring === ring);
-  return ORBITAL_RINGS.slice(0, reached + 1);
-}
-
 /**
  * The spoke of `spoke`: a faint guide out past the outer ring, the line in its colour from the
- * core to the ring its task reached, a small dot in each passed ring's colour, its node there, and its label past the outer ring, cut to
- * its space with the whole in its tooltip, its note under it, all as strong as its fade; `chosen`
+ * core to the ring its task reached, a small dot in each passed ring's colour at its station
+ * along the line, its node there, and its label past the outer ring, cut to its space with the
+ * whole in its tooltip, its note under it, all as strong as its fade; `chosen`
  * emphasised, a click told to `onTask`.
  */
 function Spoke({
@@ -258,8 +254,8 @@ function Spoke({
         y2={reached.y}
         style={{ stroke: colour }}
       />
-      {listPassed(spoke.ring).map(({ ring, radius }) => {
-        const at = place({ angle, radius }, scale);
+      {listPasses(spoke).map(({ ring, at: point }) => {
+        const at = place(point, scale);
         return (
           <circle
             key={ring}

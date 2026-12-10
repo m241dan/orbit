@@ -26,6 +26,7 @@ import {
   LEAST_GAP,
   LEGEND_INSET,
   layOrbitalArea,
+  listPasses,
   MIN_RADIUS,
   measureLabelBoxes,
   measureRingLabel,
@@ -507,6 +508,99 @@ test("in Live, a recently failed spoke fades but keeps its length", () => {
 
   expect(spoke.fade).toBeLessThan(1);
   expect(spoke.radius).toBe(findSpoke([failed], "1").radius);
+});
+
+/** Landed task 1, ended 20 minutes before `NOW`, its merge pass having filed fix 2, running. */
+const FIX_FROM_RECENT: TaskState[] = [
+  landAgo("1", 20),
+  review("90", "1", "security-reviewer", "completed", {
+    findings: [{ id: "F1", lens: "security", title: "Clock steps back", task: "2" }],
+  }),
+  task("90-merge", "completed", {
+    queued_as: "review",
+    origin: "merge-pass",
+    reviewed: ["1"],
+    task: { prompt: "Merge" },
+  }),
+  startAgo("2", 5),
+];
+
+/** The Orbital drawing of `tasks` in Live at `NOW` with the agents `agentTasks` running. */
+function drawLiveWith(
+  tasks: readonly TaskState[],
+  agentTasks: ReadonlyMap<string, string>,
+): Orbital {
+  const context = { ...NOTHING_HELD, agentTasks };
+  return buildOrbital(selectFlowTasks(tasks, "all", context), context, "live", NOW);
+}
+
+test("in Live, a fix's arc from a recently landed task starts at that spoke's node", () => {
+  const orbital = drawLive(FIX_FROM_RECENT);
+  const landed = orbital.spokes.find((spoke) => spoke.id === "1") as OrbitalSpoke;
+  const arc = orbital.arcs[0];
+
+  expect(landed.radius).toBeLessThan(0.9 * 0.7);
+  expect(arc).toMatchObject({ from: "1", to: "2" });
+  expect(arc?.start.radius).toBe(landed.radius);
+});
+
+test("in Live, a fix's arc into a recently landed spoke ends within its reach", () => {
+  const tasks = [
+    startAgo("1", 25),
+    review("90", "1", "security-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "security", title: "Clock steps back", task: "2" }],
+    }),
+    landAgo("2", 25),
+  ];
+
+  const orbital = drawLive(tasks);
+  const landed = orbital.spokes.find((spoke) => spoke.id === "2") as OrbitalSpoke;
+
+  expect(landed.radius).toBeLessThan(0.9);
+  expect(orbital.arcs[0]?.end.radius).toBeLessThanOrEqual(landed.radius);
+  expect(orbital.arcs[0]?.end.radius).toBeCloseTo((0.3 * landed.radius) / 0.9);
+});
+
+test("in Live, an agent on a recently landed spoke stands within its reach", () => {
+  const orbital = drawLiveWith([landAgo("1", 20)], new Map([["agent-1", "1"]]));
+  const landed = orbital.spokes[0] as OrbitalSpoke;
+
+  expect(landed.radius).toBeLessThan(0.9);
+  expect(orbital.agents[0]?.at.radius).toBe(landed.radius);
+});
+
+test("in Live, a recently landed spoke's passes lie along its reach in ring order, Merge pass at its node", () => {
+  const landed = drawLive([landAgo("1", 25)]).spokes[0] as OrbitalSpoke;
+  const passes = listPasses(landed);
+  const radii = passes.map((pass) => pass.at.radius);
+
+  expect(passes.map((pass) => pass.ring)).toEqual(["code", "verify", "lenses", "merge"]);
+  expect(radii).toEqual(radii.toSorted((one, other) => one - other));
+  expect(Math.max(...radii)).toBe(landed.radius);
+  expect(radii.at(-1)).toBe(landed.radius);
+  expect(passes.every((pass) => pass.at.angle === landed.angle)).toBe(true);
+});
+
+test("in Session, arcs, agents and passes sit at the rings' radii", () => {
+  const context = { ...NOTHING_HELD, agentTasks: new Map([["agent-1", "1"]]) };
+  const orbital = buildOrbital(selectFlowTasks(FIX_FROM_RECENT, "all", context), context);
+
+  expect(orbital.arcs[0]).toMatchObject({ start: { radius: 0.9 }, end: { radius: 0.3 } });
+  expect(orbital.agents[0]?.at.radius).toBe(0.9);
+  expect(orbital.spokes.map((spoke) => listPasses(spoke).map((pass) => pass.at.radius))).toEqual([
+    [0.3, 0.5, 0.7, 0.9],
+    [0.3],
+  ]);
+});
+
+test("in Live, full-length spokes' passes sit at the rings' radii, none before Code", () => {
+  const orbital = drawLive([startAgo("1", 5), task("2", "pending"), ...listEnded(1, 40, 3)]);
+
+  expect(orbital.spokes.map((spoke) => listPasses(spoke).map((pass) => pass.at.radius))).toEqual([
+    [0.3],
+    [0.3, 0.5, 0.7, 0.9],
+    [],
+  ]);
 });
 
 test("in Session, spokes keep even spacing and full strength, however recent", () => {

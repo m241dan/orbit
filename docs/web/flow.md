@@ -278,7 +278,11 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
 - **Fading**: each spoke carries a `fade`, from `fadeByAge`: 1 in flight and in Session, fainter as
   Live's recent work ages, down to about 40% at the window's edge. A recent landed spoke's length
   is scaled by its fade, never below half the Merge pass ring's radius (`LANDED_LEAST_SHARE`), so
-  its node stays clear of the core; a recent failed one fades at its full length. 2D draws a
+  its node stays clear of the core; a recent failed one fades at its full length. A spoke's
+  station marks shrink with its line: each point on it, its passed rings' dots (`listPasses`),
+  an agent's dot and a fix arc's ends, sits at its ring's radius scaled by the spoke's shortening,
+  the ring it reached at its node, so a shortened spoke's Merge pass dot and a fix's arc start at
+  its node rather than out on the empty guide; a full-length spoke's sit on their rings. 2D draws a
   spoke's group at its fade's opacity, 3D its tube.
 - **Agents**: a dot per running agent, labelled with its id, on the spoke of the task it works on
   at the ring that task reached, or, for a lens or merge pass agent, on the spoke of the task it
