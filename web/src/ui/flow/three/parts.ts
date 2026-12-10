@@ -1,6 +1,7 @@
 /**
  * What Flow's 3D scenes draw alike: vectors at layout points, labels pinned in the scene, task
- * labels in their tones, materials, rings and the map of each item's label element.
+ * labels in their tones, materials, rings, the map of each item's label element, and what a scene
+ * makes once and shares.
  */
 
 import {
@@ -105,4 +106,24 @@ export function mapLabels(
   pinned: readonly CSS2DObject[],
 ): ReadonlyMap<string, HTMLElement> {
   return new Map(pinned.map((label, at) => [labels[at]?.id as string, label.element]));
+}
+
+/** `make`, making what it makes of each key once, on first asking, and handing that out after. */
+export function makeOnce<K, V>(make: (key: K) => V): (key: K) => V {
+  const made = new Map<K, V>();
+  return (key) => {
+    const found = made.get(key);
+    if (found !== undefined) {
+      return found;
+    }
+    const value = make(key);
+    made.set(key, value);
+    return value;
+  };
+}
+
+/** `make`, making its value once, on first asking, and handing that out after. */
+export function makeLazily<V>(make: () => V): () => V {
+  const once = makeOnce<null, V>(make);
+  return () => once(null);
 }

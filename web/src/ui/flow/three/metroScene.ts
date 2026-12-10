@@ -30,7 +30,7 @@ import {
   TICK_RADIUS,
 } from "../../../view/flow/metro3d";
 import type { Point3 } from "../../../view/flow/space3d";
-import { drawRing, makeMaterial, pinLabel, pinTaskLabel, placeVector } from "./parts";
+import { drawRing, makeMaterial, makeOnce, pinLabel, pinTaskLabel, placeVector } from "./parts";
 import type { Palette, SceneContent, ScenePart, StageAssets } from "./stage";
 
 /** The radius of the trunk, of a work or fix tube, and of a review tube. */
@@ -62,20 +62,6 @@ interface Shelf {
   readonly marker: (token: string) => MeshStandardMaterial;
   readonly glow: (token: string) => SpriteMaterial;
   readonly shape: (kind: Metro3dMarkerKind) => BufferGeometry;
-}
-
-/** `make`, making what it makes of each key once, on first asking, and handing that out after. */
-function makeOnce<K, V>(make: (key: K) => V): (key: K) => V {
-  const made = new Map<K, V>();
-  return (key) => {
-    const found = made.get(key);
-    if (found !== undefined) {
-      return found;
-    }
-    const value = make(key);
-    made.set(key, value);
-    return value;
-  };
 }
 
 /**

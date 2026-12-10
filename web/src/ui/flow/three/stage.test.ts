@@ -5,6 +5,7 @@ import {
   type BufferGeometry,
   DataTexture,
   Group,
+  Material,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -22,7 +23,7 @@ import { fitScene, measureMargin, VIEW_ANGLES } from "../../../view/flow/framing
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
 import { buildTrace } from "../../../view/flow/trace";
-import { layoutTrace3d } from "../../../view/flow/trace3d";
+import { layoutTrace3d, type Trace3d } from "../../../view/flow/trace3d";
 import { kit } from "./kit";
 import { FLY_MS, makeWhole, readPalette, type SceneContent, ThreeStage } from "./stage";
 import type { Motion, Scene3d, StageHooks } from "./wiring";
@@ -576,4 +577,54 @@ test("a double-click picks a line drawn on a later show, the camera flown to it"
 
   expect(picked).toEqual(["12"]);
   expect(stage.target).not.toEqual(target);
+});
+
+/** A skyline of two blocks of one token on the path and one of another, a wire and two ticks. */
+const SKYLINE: Trace3d = {
+  blocks: ["7", "8", "9"].map((task, at) => ({
+    key: task,
+    task,
+    kind: "code",
+    token: at < 2 ? "--role-1" : "--role-2",
+    centre: [at, 0.5, 0],
+    size: [1, 1, 1],
+    mark: at < 2 ? "path" : "none",
+  })),
+  path: [
+    [0, 1, 0],
+    [1, 1, 0],
+    [2, 1, 0],
+  ],
+  labels: [],
+  rows: [],
+  ticks: [0, 2].map((at) => ({
+    label: `10:0${at}`,
+    at: [at, 0, 2],
+    ends: [
+      [at, 0, -1],
+      [at, 0, 1],
+    ],
+  })),
+  now: null,
+  held: [],
+  shares: [],
+  anchors: new Map(),
+  outline: [
+    [0, 0, 0],
+    [2, 1, 1],
+  ],
+  items: ["7", "8", "9"],
+};
+
+test("disposing a Trace scene frees each of its shared materials exactly once", () => {
+  const { stage, renderer } = open("reduced");
+  stage.show({ tab: "trace", skyline: SKYLINE });
+  const held = listHeld(renderer.scene);
+  const materials = [...held].filter((one) => one instanceof Material);
+  const disposals = [...held].map((each) => vi.spyOn(each, "dispose"));
+
+  stage.dispose();
+
+  expect(materials).toHaveLength(5);
+  expect(disposals.map((each) => each.mock.calls.length)).toEqual(disposals.map(() => 1));
 });

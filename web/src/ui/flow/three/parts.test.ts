@@ -1,11 +1,13 @@
-/** What Flow's 3D scenes draw alike: task labels' classes, pinned labels, materials and rings. */
+/** What Flow's 3D scenes draw alike: task labels' classes, pinned labels, materials, rings and what a scene makes once. */
 
 import { Color, DoubleSide, FrontSide, LineBasicMaterial } from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import {
   drawRing,
   type LabelTone,
+  makeLazily,
   makeMaterial,
+  makeOnce,
   mapLabels,
   pinLabel,
   pinTaskLabel,
@@ -92,4 +94,22 @@ test("labels map each task's id to the element pinned for it", () => {
   const mapped = mapLabels(labels, pinned);
   expect([...mapped.keys()]).toEqual(["7", "9"]);
   expect(mapped.get("9")).toBe(pinned[1]?.element);
+});
+
+test("made once, each key's value is made on first asking and handed out after", () => {
+  const make = vi.fn((key: string) => ({ key }));
+  const once = makeOnce(make);
+  expect(make).not.toHaveBeenCalled();
+  const first = once("a");
+  expect(once("a")).toBe(first);
+  expect(once("b")).not.toBe(first);
+  expect(make).toHaveBeenCalledTimes(2);
+});
+
+test("made lazily, a value is made on first asking, once, and handed out after", () => {
+  const make = vi.fn(() => ({}));
+  const lazily = makeLazily(make);
+  expect(make).not.toHaveBeenCalled();
+  expect(lazily()).toBe(lazily());
+  expect(make).toHaveBeenCalledTimes(1);
 });

@@ -105,7 +105,8 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
 `web/src/view/flow/space3d.ts`, which every tab's layout places its content with). The three
 scenes draw alike through `web/src/ui/flow/three/parts.ts`: a task's label is `l3`, `l3 err` or
 `l3 warn` by its tone and names its task in `data-task`, and every material is the same
-glowing recipe, each scene choosing its glow, opacity and side:
+glowing recipe, each scene choosing its glow, opacity and side; and what a scene shares it makes
+through `makeOnce`, once a key on first asking, and `makeLazily`, once on first asking:
 
 - The camera frames the scene itself (decision 81): as a scene builds, as the tab changes, and as
   the bounds of the layout's outline change by more than a tenth while the camera is still where
@@ -281,6 +282,8 @@ named by its label) reads `#7 token bucket`, its state, `held`, and, once review
 spoke's anchor is its end, so `j`/`k` step and fly the same spokes in 2D and 3D. The adapter
 (`drawOrbitalScene` in `web/src/ui/flow/three/orbitalScene.ts`) only maps these into Three.js,
 the spokes and towers picked by double-clicks and the dots handed to the stage as its `pulses`.
+It makes one material per token, shared by the spokes, lens blocks and rings drawn in it, and one
+each for the dots and the arcs, each on first use, so nothing is made that goes unused.
 
 ## Metro
 
@@ -468,7 +471,10 @@ the times and the rows' `#7`s, are pinned on the ground, so they show whole. The
 tasks in 2D and 3D. The layout also says where selecting each task flies, its `anchors`, at the
 task's first block, its head's, and gives each tick its line's two ends, overhanging the first
 and last rows. The adapter (`drawTraceScene` in `web/src/ui/flow/three/traceScene.ts`) only maps
-these into Three.js: the blocks, wire, ticks, plane, labels and anchors.
+these into Three.js: the blocks, wire, ticks, plane, labels and anchors. It makes one material
+per token for the blocks, one for the wire, one for the outlines and one for the ticks, each on
+first use and shared by every object using it, so a skyline of hundreds of spans makes a handful
+of materials, and the stage frees each once.
 
 ## Keys
 

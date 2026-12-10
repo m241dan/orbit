@@ -25,7 +25,9 @@ import type { Trace3d, Trace3dBlock, Trace3dNow, Trace3dTick } from "../../../vi
 import { MERGES_HELD, NOW_LABEL } from "../../../view/flow/words";
 import {
   type MaterialLook,
+  makeLazily,
   makeMaterial,
+  makeOnce,
   mapLabels,
   pinLabel,
   pinTaskLabel,
@@ -47,33 +49,53 @@ function makeSkylineMaterial(colour: Color, look: MaterialLook = {}): MeshStanda
   return makeMaterial(colour, { ...LOOK, ...look });
 }
 
-/** The block of `block`, naming its task for picking, outlined in `outline` on the path. */
-function drawBlock(block: Trace3dBlock, palette: Palette, outline: Color): Mesh {
-  const mesh = new Mesh(new BoxGeometry(...block.size), makeSkylineMaterial(palette(block.token)));
+/**
+ * What a skyline's objects share, each made once on first use however many objects use it: the
+ * material of each token's blocks, `block`, of the path's wire, `wire`, of the path's outlines,
+ * `outline`, and of the time ticks, `tick`.
+ */
+interface Shelf {
+  readonly block: (token: string) => MeshStandardMaterial;
+  readonly wire: () => MeshStandardMaterial;
+  readonly outline: () => LineBasicMaterial;
+  readonly tick: () => LineBasicMaterial;
+}
+
+/**
+ * The shelf of a skyline's objects in the colours of `palette`, each made only once an object
+ * uses it, so the stage frees each once and nothing is made unused.
+ */
+function makeShelf(palette: Palette): Shelf {
+  return {
+    block: makeOnce((token) => makeSkylineMaterial(palette(token))),
+    wire: makeLazily(() => makeSkylineMaterial(palette("--accent"), { glow: 0.9 })),
+    outline: makeLazily(() => new LineBasicMaterial({ color: palette("--fg") })),
+    tick: makeLazily(() => new LineBasicMaterial({ color: palette("--border-strong") })),
+  };
+}
+
+/** The block of `block`, in its token's material from `shelf`, naming its task for picking, outlined on the path. */
+function drawBlock(block: Trace3dBlock, shelf: Shelf): Mesh {
+  const mesh = new Mesh(new BoxGeometry(...block.size), shelf.block(block.token));
   mesh.position.set(...block.centre);
   mesh.userData.item = block.task;
   if (block.mark === "path") {
-    mesh.add(
-      new LineSegments(new EdgesGeometry(mesh.geometry), new LineBasicMaterial({ color: outline })),
-    );
+    mesh.add(new LineSegments(new EdgesGeometry(mesh.geometry), shelf.outline()));
   }
   return mesh;
 }
 
-/** The path's glowing wire through `points`, a straight tube between each and the next. */
-function drawWire(points: readonly Point3[], colour: Color): Mesh[] {
+/** The path's glowing wire through `points`, a straight tube between each and the next, in `shelf`'s wire material. */
+function drawWire(points: readonly Point3[], shelf: Shelf): Mesh[] {
   return points.slice(1).map((point, at) => {
     const segment = new LineCurve3(placeVector(points[at] as Point3), placeVector(point));
-    return new Mesh(
-      new TubeGeometry(segment, 4, WIRE_RADIUS, 8),
-      makeSkylineMaterial(colour, { glow: 0.9 }),
-    );
+    return new Mesh(new TubeGeometry(segment, 4, WIRE_RADIUS, 8), shelf.wire());
   });
 }
 
-/** The line of a time tick at `tick`, between its ends across the rows, in `colour`. */
-function drawTick(tick: Trace3dTick, colour: Color): Line {
-  const line = new Line(undefined, new LineBasicMaterial({ color: colour }));
+/** The line of a time tick at `tick`, between its ends across the rows, in `shelf`'s tick material. */
+function drawTick(tick: Trace3dTick, shelf: Shelf): Line {
+  const line = new Line(undefined, shelf.tick());
   line.geometry.setFromPoints(tick.ends.map(placeVector));
   return line;
 }
@@ -103,16 +125,17 @@ function drawNowParts(now: Trace3dNow | null, colour: Color): Object3D[] {
 /**
  * Trace's skyline of `skyline` in the colours of `palette`: a block per span, picked by
  * double-clicks, the path's wire, the ticks, the `now` plane, and the labels of each task group,
- * over its roof and at its row's left edge, tick and `merges held` marker.
+ * over its roof and at its row's left edge, tick and `merges held` marker. Each token's block
+ * material, and the wire's, the outlines' and the ticks', are made once and shared.
  */
 export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent {
-  const blocks = skyline.blocks.map((block) => drawBlock(block, palette, palette("--fg")));
+  const shelf = makeShelf(palette);
+  const blocks = skyline.blocks.map((block) => drawBlock(block, shelf));
   const labels = skyline.labels.map(pinTaskLabel);
-  const tickColour = palette("--border-strong");
   const root = new Group().add(
     ...blocks,
-    ...drawWire(skyline.path, palette("--accent")),
-    ...skyline.ticks.map((tick) => drawTick(tick, tickColour)),
+    ...drawWire(skyline.path, shelf),
+    ...skyline.ticks.map((tick) => drawTick(tick, shelf)),
     ...skyline.ticks.map((tick) => pinLabel(tick.label, tick.at, "l3 plain tick")),
     ...skyline.rows.map((row) => pinLabel(row.text, row.at, "l3 plain row")),
     ...drawNowParts(skyline.now, palette("--accent")),

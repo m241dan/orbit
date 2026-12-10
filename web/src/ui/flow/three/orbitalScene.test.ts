@@ -195,3 +195,16 @@ test("a fix's arc is drawn in the warning's colour and isn't picked", () => {
   expect(arcs).toHaveLength(ORRERY.arcs.length);
   expect(arcs.map(readColour)).toEqual([COLOURS["--warn"]]);
 });
+
+test("a lens block shares its token's material with the spokes of that token", () => {
+  const blocks = listMeshes(BoxGeometry);
+  const failed = blocks.find((block) => readColour(block) === COLOURS["--error"]);
+  expect(failed?.material).toBe(findSpoke("1").material);
+  expect(blocks[0]?.geometry).toBe(blocks[1]?.geometry);
+});
+
+test("the agents' dots share one material and one geometry", () => {
+  const [first, second] = PART.pulses as Mesh[];
+  expect(first?.material).toBe(second?.material);
+  expect(first?.geometry).toBe(second?.geometry);
+});

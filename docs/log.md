@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Trace's and Orbital's 3D scenes share one material per token, as Metro's do: `makeOnce` moved from `metroScene.ts` into `parts.ts`, beside a new `makeLazily`, and Trace's shelf makes one material per block token, one for the wire, one for the outlines and one for the ticks, where it made one per block, wire segment, outline and tick; Orbital's makes one per token for its spokes, lens blocks and rings, and its dots' and arcs' materials only when drawn; each look stays as it was, and the stage frees each shared material once (`stage.test.ts`, `traceScene.test.ts`) ([Flow](web/flow.md#the-3d-host)).
 - Flow's 3D scenes share their Three.js helpers in `web/src/ui/flow/three/parts.ts` (`placeVector`, `pinLabel`, `pinTaskLabel` with the tone classes and `data-task`, one `makeMaterial(colour, { glow, opacity, side })`, `drawRing` and `mapLabels`), pinned by `parts.test.ts`, and `Point3` moved out of Metro's `metro3d.ts` into `web/src/view/flow/space3d.ts`; each scene looks as before ([Flow](web/flow.md#the-3d-host)).
 - The web composer's box sets `padding: 0`, so text on exactly 8 lines fits under its 8-line cap with no scroll bar: the browser's default 2px padding had counted inside the border-box cap and the scroll height, clipping the 8th line ([The web app's prompt](web/prompt.md#typing)).
 - [Composer sizing](plans/00065-bugfix-composer-sizing.md) done: the web composer grows with its wrapped text up to 8 lines, refitting when its width changes, and its send arrow is centred ([The web app's prompt](web/prompt.md#typing)).
