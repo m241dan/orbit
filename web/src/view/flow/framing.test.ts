@@ -26,16 +26,15 @@ import {
   VIEW_ANGLES,
 } from "./framing";
 import { buildOrbital } from "./orbital";
+import { layoutOrbital3d, traceOrrery } from "./orbital3d";
+import type { Point3 } from "./space3d";
 import {
   LABEL_CHAR_EMS,
   LABEL_CHARS,
   LABEL_FONT_SIZE,
   LABEL_INSET,
-  layoutOrbital3d,
   measureWidestLabel,
-  traceOrrery,
-} from "./orbital3d";
-import type { Point3 } from "./space3d";
+} from "./spokeLabels";
 import { buildTrace } from "./trace";
 import { layoutTrace3d, type Trace3dNow, traceSkyline } from "./trace3d";
 

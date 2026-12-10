@@ -8,6 +8,7 @@ covers:
   - web/src/view/flow/stages.ts
   - web/src/view/flow/orbital.ts
   - web/src/view/flow/orbital3d.ts
+  - web/src/view/flow/spokeLabels.ts
   - web/src/view/flow/metro.ts
   - web/src/view/flow/metro3d.ts
   - web/src/view/flow/trace.ts
@@ -117,9 +118,9 @@ through `makeOnce`, once a key on first asking, and `makeLazily`, once on first 
   `outline`, the points of its content, projected from its tab's angle (`VIEW_ANGLES`: the tunnel
   from a little above and to the side of its start, the skyline from above at 35°, the orrery at
   50°), fills the view inside a margin of 6% each side, and the orrery's another whole cut spoke
-  label's width across (`measureWidestLabel` in `web/src/view/flow/orbital3d.ts`, its
+  label's width across (`measureWidestLabel` in `web/src/view/flow/spokeLabels.ts`, its
   `LABEL_CHARS` at `.l3`'s per-character width plus its padding, since a label hangs from the
-  side its angle faces) and 24px up for its spoke labels past its rings (`measureMargin`). It's `fitScene` in
+  side its angle faces) and 24px up for its spoke labels past its rings (`LABEL_REACHES`, read by `measureMargin`). It's `fitScene` in
   `web/src/view/flow/framing.ts`, pure: from the view's aspect and field of view it finds the
   nearest distance at which every point's projection fits, then slides the camera across and up
   so the projected content sits in the middle, so a scene seen in perspective fills the view

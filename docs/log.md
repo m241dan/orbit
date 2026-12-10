@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- The orrery's spoke label metrics (`LABEL_CHARS`, `LABEL_FONT_SIZE`, `LABEL_CHAR_EMS`, `LABEL_INSET`, `measureWidestLabel`) live in a leaf module, `web/src/view/flow/spokeLabels.ts`, that both `framing.ts` and `orbital3d.ts` import, so the two no longer import each other; the label reach is again a constant table, `LABEL_REACHES` in `framing.ts`, with the same values ([Flow](web/flow.md)).
 - The drawing area's size is declared once, as `AreaSize` in `web/src/view/flow/orbital.ts`: `useAreaSize` in `web/src/ui/flow/areaSize.ts`, Metro and the 3D stage use it in place of the ui's own `Size` ([Flow](web/flow.md)).
 - Orbital 2D's layout costs less: `findClearCentre` in `web/src/view/flow/orbital.ts` checks each candidate centre by moving the label and guide boxes it measured at the origin (`isFittingAt`) rather than measuring every label again, and `OrbitalDrawing` memoises `layOrbitalArea` on the area's width and height and the spokes, so a change of the chosen spoke doesn't lay it out again; the centre and unit it gives are unchanged, and a test pins that thirty spokes fit ([Flow](web/flow.md)).
 - Orbital 2D's spoke labels and notes are drawn where `placeSpokeLabel(spoke, scale)` in `web/src/view/flow/orbital.ts` places them, from the same constants and reach as the label boxes `layOrbitalArea` fits, in place of `OrbitalDrawing`'s own `+ 4` and `+ 18`; the drawn positions are unchanged ([Flow](web/flow.md)).
