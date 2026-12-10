@@ -348,9 +348,10 @@ reads that map's `items` for `j`/`k`.
   Code node, one above the line and one below. Its branch, dashed in the warning colour, leaves
   its source column on the column's left, turns above the fix row, midway between the row above's
   lowest note and the fix row's ring, and drops into the Code node's top, its corners rounded
-  (`routeBranch` in `metro.ts`). Branches from one line and column run side by side, 6px apart
-  (`lane`), the lowest fix line's nearest the column, so an earlier branch, turning first, runs
-  outside the later ones without crossing them.
+  (`routeBranch` in `metro.ts`). Branches at one column whose verticals, from source row to fix
+  row, overlap run side by side, 6px apart (`lane`), whichever line they leave, the lowest fix
+  line's nearest the column, so an earlier branch, turning first, runs outside the later ones
+  without crossing them; branches whose verticals don't overlap share the column's first lane.
 - **Capacity chips**: `checks busy` while any task verifies, else `checks free`, under Checks;
   `2 reviews running`, the review tasks running or verifying, under Lenses.
 

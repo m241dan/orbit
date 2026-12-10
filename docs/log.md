@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Metro 2D gives branches at one column separate lanes whenever their verticals, from source row to fix row, overlap, whichever line they leave: a branch turning earlier runs outside those turning later (`MetroBranch.lane`), so fixes filed from two consecutive reviewed tasks no longer run one on top of the other and cross; branches whose verticals don't overlap share the first lane ([Flow](web/flow.md)).
 - Orbital 2D's drawing has a test that ring labels hide inside a fix arc's sector: at the middle of `FIX_FILED`'s arc, clear of every spoke, no ring label is drawn, while the same angle with no arcs draws all four, so `OrbitalDrawing` must pass its arcs to `fitRingLabels` ([Flow](web/flow.md)).
 - Metro 2D's fix branches start at Code, as the mockup draws them: a fix line has no track or node before Code (`MetroLine.start`), its label and `fix F1` end just left of its Code node, and its dashed branch, in the warning colour, leaves its source column on the column's left, turns above the fix row and drops into the Code node (`routeBranch`), sibling branches side by side (`MetroBranch.lane`); the merge note starts just right of Merge pass, so no branch crosses it ([Flow](web/flow.md)).
 - Flow's Orbital paragraph says the outcome colours, `--error` and `--ok`, take a spoke's line, while the dots where it passes each ring stay in that ring's colour ([Flow](web/flow.md)).

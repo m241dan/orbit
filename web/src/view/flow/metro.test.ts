@@ -421,6 +421,76 @@ const FRAME: MetroFrame = {
   notesBottom: 44,
 };
 
+/** Tasks `first` and `second` reviewed in turn, each filing one fix, `firstFix` and `secondFix`. */
+function buildConsecutiveFixes(
+  first: string,
+  firstFix: string,
+  second: string,
+  secondFix: string,
+): TaskState[] {
+  return [
+    task(first, "completed"),
+    task(second, "completed"),
+    review("20", first, "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: firstFix }],
+    }),
+    review("21", second, "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Edge", task: secondFix }],
+    }),
+    task(firstFix, "pending"),
+    task(secondFix, "pending"),
+  ];
+}
+
+/** Fixes 14 and 15, of tasks 7 and 8 reviewed in turn, their verticals overlapping. */
+const OVERLAPPING = buildConsecutiveFixes("7", "14", "8", "15");
+
+test("fixes of two consecutive reviewed tasks get lanes 1 and 0, the later nearest the column", () => {
+  expect([
+    findLine(OVERLAPPING, "14").branch?.lane,
+    findLine(OVERLAPPING, "15").branch?.lane,
+  ]).toEqual([1, 0]);
+});
+
+test("fixes of two consecutive reviewed tasks run their verticals apart", () => {
+  const [first, second] = ["14", "15"].map((id) => {
+    const line = findLine(OVERLAPPING, id);
+    return routeBranch(line.branch as NonNullable<MetroLine["branch"]>, line.row, FRAME);
+  });
+
+  expect(first?.source).not.toBe(second?.source);
+});
+
+test("a Merge pass branch and a Checks branch from one task both get lane 0", () => {
+  const tasks = [
+    task("7", "completed"),
+    review("21", "7", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "14" }],
+    }),
+    task("14", "pending"),
+    task("15", "pending", { fixes: "7" }),
+  ];
+
+  expect([findLine(tasks, "14").branch?.lane, findLine(tasks, "15").branch?.lane]).toEqual([0, 0]);
+});
+
+test("branches at one column whose verticals don't overlap both get lane 0", () => {
+  const tasks = [
+    task("7", "completed"),
+    review("20", "7", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "8" }],
+    }),
+    task("8", "completed"),
+    task("9", "completed"),
+    review("21", "9", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Edge", task: "10" }],
+    }),
+    task("10", "pending"),
+  ];
+
+  expect([findLine(tasks, "8").branch?.lane, findLine(tasks, "10").branch?.lane]).toEqual([0, 0]);
+});
+
 /** The routes of task 7's two fixes' branches, on `frame`. */
 function routeSiblings(frame: MetroFrame) {
   return ["14", "15"].map((id) => {

@@ -49,9 +49,10 @@ export interface MetroPlace extends Omit<FlowPlace, "reach"> {
 
 /**
  * Where a fix line branches from: the line of the task `from`, at `row`, at the station `column`,
- * with its `label`, `fix F1` or `fix of checks`, and its `lane` among the branches from the same
- * line and column, 0 for the lowest fix line's, nearest the column, so an earlier one, turning
- * first, runs outside the later ones without crossing them.
+ * with its `label`, `fix F1` or `fix of checks`, and its `lane` among the branches at the same
+ * column whose verticals, from source row to fix row, run beside its own: 0 for the lowest fix
+ * line's, nearest the column, so an earlier one, turning first, runs outside the later ones
+ * without crossing them.
  */
 export interface MetroBranch {
   readonly from: string;
@@ -276,20 +277,29 @@ function buildLine(
   };
 }
 
-/** Whether `other`'s branch leaves the same line and column as `branch`, from a lower row. */
-function isLaterSibling(branch: MetroBranch, row: number, other: MetroLine): boolean {
+/**
+ * Whether `other`'s branch shares the column of `branch`, the branch of the fix line at `row`, and
+ * turns later, above a lower row, while its vertical runs beside this one's.
+ */
+function isLaterNeighbour(branch: MetroBranch, row: number, other: MetroLine): boolean {
   return (
-    other.row > row && other.branch?.from === branch.from && other.branch.column === branch.column
+    other.row > row &&
+    other.branch?.column === branch.column &&
+    other.branch.row < row &&
+    branch.row < other.row
   );
 }
 
-/** `line` with its branch's lane among `lines`: how many sibling branches join lower rows. */
+/**
+ * `line` with its branch's lane among `lines`: how many branches at its column, their verticals
+ * beside its own, join lower rows.
+ */
 function placeLane(line: MetroLine, lines: readonly MetroLine[]): MetroLine {
   const branch = line.branch;
   if (branch === null) {
     return line;
   }
-  const lane = lines.filter((other) => isLaterSibling(branch, line.row, other)).length;
+  const lane = lines.filter((other) => isLaterNeighbour(branch, line.row, other)).length;
   return { ...line, branch: { ...branch, lane } };
 }
 
