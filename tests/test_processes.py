@@ -468,7 +468,8 @@ async def test_cancelling_with_everything_started_stops_what_left_the_group(
 ) -> None:
     pid_file = tmp_path / "pid"
     code = (
-        f"{DETACHED}; open({str(pid_file)!r}, 'w').write(f'{{sleeper.pid}}\\n'); sys.stdin.read()"
+        f"{DETACHED}; open({str(pid_file)!r}, 'w').write(f'{{sleeper.pid}}\\n'); "
+        "import time; time.sleep(30)"
     )
     task = asyncio.create_task(
         run_process((sys.executable, "-c", code), tmp_path, reach=Reach.EVERYTHING_STARTED)
