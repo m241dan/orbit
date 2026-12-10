@@ -14,7 +14,7 @@ import type {
 import { clockTime, localTime, wordDate } from "./clock";
 import { type ConfirmNotice, noticeConfirm } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
-import { countNoun, joinInWords } from "./wording";
+import { countNoun, joinInWords, wordNoun } from "./wording";
 import { activeSession, coderPlace, findWait } from "./workspaces";
 
 export const SESSIONS_TITLE = "Sessions";
@@ -326,8 +326,8 @@ export function findDeleteRefusal(summary: SessionSummary, attached: boolean): s
   if (others === 0) {
     return null;
   }
-  const frontends = others === 1 ? "1 other frontend views" : `${others} other frontends view`;
-  return `Can't delete "${summary.name}": ${frontends} it.`;
+  const frontends = countNoun(others, "other frontend");
+  return `Can't delete "${summary.name}": ${frontends} ${wordNoun(others, "views", "view")} it.`;
 }
 
 /** Why the user can't `action` the session `name` while another orbit has it open. */

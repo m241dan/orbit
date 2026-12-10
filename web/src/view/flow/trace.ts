@@ -19,9 +19,9 @@ import {
 import { extractTitle, findStatus, OPEN_STATUSES, QUEUED_STATUSES } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
-import { countNoun } from "../wording";
+import { countNoun, wordNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
-import { wordFlowItem } from "./words";
+import { wordEarlier, wordFlowItem } from "./words";
 
 /**
  * How a gate's cell looks: checks passed, failed, running or pending; a lens clean, with a
@@ -269,17 +269,8 @@ export function wordUntimed(count: number): string | null {
   if (count === 0) {
     return null;
   }
-  const verbs = count === 1 ? "has no times and isn't" : "have no times and aren't";
+  const verbs = wordNoun(count, "has no times and isn't", "have no times and aren't");
   return `${countNoun(count, "earlier task")} ${verbs} shown.`;
-}
-
-/** The earlier tasks left out past the waterfall's limit, `count` of them: none for none. */
-export function wordEarlier(count: number): string | null {
-  if (count === 0) {
-    return null;
-  }
-  const verb = count === 1 ? "isn't" : "aren't";
-  return `${countNoun(count, "earlier task")} ${verb} shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`;
 }
 
 /** The findings a review child's note names: `F1 blocking, F2`. */
@@ -549,7 +540,7 @@ export function buildTrace(
     why: wordWhyHeld(context.mergeHolds, context.waitingToMerge),
     groups,
     axis: buildAxis(groups, now, timeZone),
-    earlier: wordEarlier(timed.length - latest.length),
+    earlier: wordEarlier(timed.length - latest.length, "the waterfall", MAX_TRACE_TASKS),
     untimed: wordUntimed(shown.filter(isUntimed).length),
     items,
     motion: findMotion(tasks, items),

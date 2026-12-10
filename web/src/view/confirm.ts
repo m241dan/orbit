@@ -6,7 +6,7 @@
 import type { MergeHold, ReleaseHold, ResetConversation } from "../protocol";
 import { wordKeyedTitle } from "./keys";
 import { PLANNER } from "./transcript";
-import { joinInWords } from "./wording";
+import { joinInWords, wordNoun } from "./wording";
 
 /** What `y` does in the reset's confirmation. */
 export const RESET_YES = "reset";
@@ -74,7 +74,7 @@ export function hasFinding(hold: MergeHold): boolean {
 
 /** That the `sets` haven't passed: `stress hasn't passed`, `stress and soak haven't passed`. */
 export function wordUnpassed(sets: readonly string[]): string {
-  const verb = sets.length === 1 ? "hasn't" : "haven't";
+  const verb = wordNoun(sets.length, "hasn't", "haven't");
   return `${joinInWords(sets)} ${verb} passed`;
 }
 

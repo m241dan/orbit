@@ -2,6 +2,7 @@
 
 import type { FlowDimension } from "../../state/flow";
 import type { CentreView } from "../windows";
+import { countNoun, wordNoun } from "../wording";
 import type { Orbital3dState } from "./orbital3d";
 
 /** The label of Flow's drawing area. */
@@ -28,6 +29,18 @@ export const CENTRE_VIEWS: readonly { readonly view: CentreView; readonly label:
 /** How a task's item reads in Flow until its tab draws it: `#8 Fix the parser`. */
 export function wordFlowItem(id: string, title: string): string {
   return `#${id} ${title}`;
+}
+
+/**
+ * The earlier tasks left out past a drawing's limit, `count` of them, as `keeper`, which keeps the
+ * latest `limit`, says it: none for none.
+ */
+export function wordEarlier(count: number, keeper: string, limit: number): string | null {
+  if (count === 0) {
+    return null;
+  }
+  const verb = wordNoun(count, "isn't", "aren't");
+  return `${countNoun(count, "earlier task")} ${verb} shown; ${keeper} keeps the latest ${limit}.`;
 }
 
 /** The label of the tool row's switch between 2D and 3D. */

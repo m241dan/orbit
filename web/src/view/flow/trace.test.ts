@@ -11,7 +11,6 @@ import {
   MAX_TRACE_TASKS,
   type Trace,
   type TraceGroup,
-  wordEarlier,
   wordUntimed,
 } from "./trace";
 
@@ -337,7 +336,6 @@ test("a task left out keeps its review out too, and untimed tasks don't count to
 });
 
 test("within the limit there's no note on tasks left out", () => {
-  expect(wordEarlier(0)).toBeNull();
   expect(trace([makeLanded("1", 0, 1)]).earlier).toBeNull();
 });
 

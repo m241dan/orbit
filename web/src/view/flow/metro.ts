@@ -19,6 +19,7 @@ import { filterTab } from "../taskTabs";
 import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
+import { wordEarlier } from "./words";
 
 /** A station of the Metro map, a column of its own. */
 export type MetroStation = FlowStation;
@@ -280,15 +281,6 @@ function buildChips(tasks: readonly TaskState[]): MetroChips {
   };
 }
 
-/** The earlier tasks left out past the map's limit, `count` of them: none for none. */
-export function wordMetroEarlier(count: number): string | null {
-  if (count === 0) {
-    return null;
-  }
-  const verb = count === 1 ? "isn't" : "aren't";
-  return `${countNoun(count, "earlier task")} ${verb} shown; Metro keeps the latest ${MAX_METRO_LINES}.`;
-}
-
 /**
  * The Metro map of `flow`'s tasks, the session's: a line per Work task its filter kept, the latest
  * `MAX_METRO_LINES` in task order, review tasks drawing none, each standing where it reached, as
@@ -306,7 +298,7 @@ export function buildMetro({ tasks, kept, index }: FlowTasks, context: FlowConte
     lines,
     items: lines.map((line) => line.id),
     chips: buildChips(tasks),
-    earlier: wordMetroEarlier(work.length - shown.length),
+    earlier: wordEarlier(work.length - shown.length, "Metro", MAX_METRO_LINES),
   };
 }
 
