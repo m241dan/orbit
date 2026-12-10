@@ -40,6 +40,7 @@ function makeLine(
     reason: null,
     lenses: null,
     mergeNote: null,
+    start: 0,
     branch: null,
     ...extra,
   };
@@ -178,7 +179,7 @@ test("lanes sit evenly around the rings, the first straight up", () => {
 });
 
 const FIX_FROM_MERGE = makeLine("14", 1, "code", "here", {
-  branch: { from: "7", row: 0, column: findColumn("merge"), label: "fix F1" },
+  branch: { from: "7", row: 0, column: findColumn("merge"), label: "fix F1", lane: 0 },
 });
 
 test("a fix filed from 7's merge pass starts on 7's path, amber, its journey from there", () => {
@@ -194,7 +195,7 @@ test("a fix filed from 7's merge pass starts on 7's path, amber, its journey fro
 
 test("a fix of failed checks starts on its fixed line's Checks, on the inner ring", () => {
   const fix = makeLine("9", 1, "draft", "here", {
-    branch: { from: "8", row: 0, column: findColumn("checks"), label: "fix of checks" },
+    branch: { from: "8", row: 0, column: findColumn("checks"), label: "fix of checks", lane: 0 },
   });
   const tunnel = layoutMetro3d(makeMetro(makeLine("8", 0, "checks", "failed"), fix));
 
@@ -203,7 +204,7 @@ test("a fix of failed checks starts on its fixed line's Checks, on the inner rin
 
 test("a fix of a fix starts where its own fixed line's journey had reached", () => {
   const second = makeLine("15", 2, "draft", "here", {
-    branch: { from: "14", row: 1, column: findColumn("checks"), label: "fix of checks" },
+    branch: { from: "14", row: 1, column: findColumn("checks"), label: "fix of checks", lane: 0 },
   });
   const tunnel = layoutMetro3d(
     makeMetro(makeLine("7", 0, "done", "passed", REVIEWED), FIX_FROM_MERGE, second),
@@ -217,13 +218,13 @@ test("a fix of a fix starts where its own fixed line's journey had reached", () 
 
 test("a fix whose fixed line isn't drawn starts on the trunk; a loop of fixes ends", () => {
   const orphan = makeLine("9", 0, "code", "here", {
-    branch: { from: "1", row: 5, column: 2, label: "fix of checks" },
+    branch: { from: "1", row: 5, column: 2, label: "fix of checks", lane: 0 },
   });
   const loopA = makeLine("2", 1, "code", "here", {
-    branch: { from: "3", row: 2, column: 2, label: "fix of checks" },
+    branch: { from: "3", row: 2, column: 2, label: "fix of checks", lane: 0 },
   });
   const loopB = makeLine("3", 2, "code", "here", {
-    branch: { from: "2", row: 1, column: 2, label: "fix of checks" },
+    branch: { from: "2", row: 1, column: 2, label: "fix of checks", lane: 0 },
   });
   const tunnel = layoutMetro3d(makeMetro(orphan, loopA, loopB));
 

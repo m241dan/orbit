@@ -9,8 +9,10 @@ import {
   cutLabel,
   MAX_METRO_LINES,
   METRO_STATIONS,
+  type MetroFrame,
   type MetroLine,
   type MetroStation,
+  routeBranch,
 } from "./metro";
 
 const NOTHING_HELD: FlowContext = {
@@ -344,6 +346,7 @@ test("a fix filed from task 7's finding branches from 7's Merge pass, labelled w
     row: 0,
     column: 5,
     label: "fix F1",
+    lane: 1,
   });
 });
 
@@ -364,6 +367,7 @@ test("a fix filed from two of task 7's findings branches from 7's Merge pass, la
     row: 0,
     column: findColumn("merge"),
     label: "fix F1, F2",
+    lane: 0,
   });
 });
 
@@ -382,6 +386,7 @@ test("a fix of task 9's checks also filed from task 7's finding branches from 7'
     row: 0,
     column: findColumn("merge"),
     label: "fix F1",
+    lane: 0,
   });
 });
 
@@ -393,7 +398,71 @@ test("a fix of task 9's checks branches from 9's Checks", () => {
     row: 1,
     column: 2,
     label: "fix of checks",
+    lane: 0,
   });
+});
+
+test("a fix line's track starts at Code, any other line's at Draft", () => {
+  expect(findLine(REVIEWED, "14").start).toBe(findColumn("code"));
+  expect(findLine(REVIEWED, "8").start).toBe(findColumn("draft"));
+});
+
+test("two fixes from one Merge pass get lanes 1 and 0, the later nearest the column", () => {
+  expect([findLine(REVIEWED, "14").branch?.lane, findLine(REVIEWED, "15").branch?.lane]).toEqual([
+    1, 0,
+  ]);
+});
+
+/** A frame of 150-wide columns from 64 and 84-high rows from 72, with the drawing's note depths. */
+const FRAME: MetroFrame = {
+  x: (column) => 64 + column * 150,
+  y: (row) => 72 + (row + 0.5) * 84,
+  ring: 12,
+  notesBottom: 44,
+};
+
+/** The routes of task 7's two fixes' branches, on `frame`. */
+function routeSiblings(frame: MetroFrame) {
+  return ["14", "15"].map((id) => {
+    const line = findLine(REVIEWED, id);
+    return {
+      row: line.row,
+      route: routeBranch(line.branch as NonNullable<MetroLine["branch"]>, line.row, frame),
+    };
+  });
+}
+
+test("each sibling branch ends at the Code node's top, its verticals apart", () => {
+  const routes = routeSiblings(FRAME);
+
+  for (const { row, route } of routes) {
+    expect(route.end).toBe(FRAME.x(findColumn("code")));
+    expect(route.bottom).toBe(FRAME.y(row) - FRAME.ring);
+    expect(route.source).not.toBe(route.end);
+    expect(route.path.endsWith(`V${route.bottom}`)).toBe(true);
+  }
+  expect(routes[0]?.route.source).not.toBe(routes[1]?.route.source);
+});
+
+test.each([84, 64])(
+  "a branch turns between the row above's notes and the fix row's ring, rows %i apart",
+  (gap) => {
+    const frame = { ...FRAME, y: (row: number) => 72 + (row + 0.5) * gap };
+
+    for (const { row, route } of routeSiblings(frame)) {
+      expect(route.turn).toBeGreaterThan(frame.y(row - 1) + frame.notesBottom);
+      expect(route.turn).toBeLessThan(frame.y(row) - frame.ring);
+    }
+  },
+);
+
+test("no branch's vertical runs within the merge note, which starts right of its column", () => {
+  const note = FRAME.x(findColumn("merge")) + 10;
+
+  for (const { route } of routeSiblings(FRAME)) {
+    expect(route.source).toBeLessThan(note);
+    expect(route.end).toBeLessThan(note);
+  }
 });
 
 test("a fix of a task not drawn has no branch, and a task fixing nothing none", () => {

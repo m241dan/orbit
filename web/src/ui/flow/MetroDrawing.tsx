@@ -5,6 +5,7 @@ import {
   type Metro,
   type MetroLine,
   type MetroNote,
+  routeBranch,
 } from "../../view/flow/metro";
 import { wordFlowItem } from "../../view/flow/words";
 import { type Size, useAreaSize } from "./areaSize";
@@ -29,6 +30,21 @@ const NOTE_CLEARANCE = 8;
 
 /** The radius of the `here` ring, the largest of a row's nodes. */
 const RING_RADIUS = 12;
+
+/** How far below a row's centre its lowest note, a reason on the lower tier, reaches. */
+const NOTES_BOTTOM = NOTE_DROP + TIER_GAP + NOTE_DESCENT;
+
+/**
+ * How far left of its first node a fix line's label and branch label end, the label above the
+ * line and the branch label below it, and the room kept left of them.
+ */
+const FIX_LABEL_GAP = 24;
+const FIX_LABEL_RISE = 2;
+const FIX_NOTE_DROP = 12;
+const FIX_LABEL_MARGIN = 8;
+
+/** How far right of its column the merge note starts, clear of the branches left of it. */
+const MERGE_NOTE_INSET = 10;
 
 /**
  * The gap between lines: as wide as fits, within these bounds; at the least, room for a reason on
@@ -137,21 +153,31 @@ function StationHeads({ scale }: { readonly scale: Scale }) {
   );
 }
 
-/** The dashed branch from the line a fix `line` came from down to its start, if it has one. */
+/**
+ * The dashed branch from the line a fix `line` came from, down its lane left of the source column
+ * and across above the fix row into its Code node, if it has one.
+ */
 function LineBranch({ line, scale }: { readonly line: MetroLine; readonly scale: Scale }) {
   if (line.branch === null) {
     return null;
   }
-  const fromX = scale.x(line.branch.column);
-  const toY = scale.y(line.row);
-  const track = toY - scale.gap / 2;
-  return (
-    <path
-      className="metro-branch"
-      d={`M${fromX},${scale.y(line.branch.row) + 10} V${track} H${scale.x(0)} V${toY - 8}`}
-      style={{ stroke: pickLineColour(line) }}
-    />
-  );
+  const frame = { x: scale.x, y: scale.y, ring: RING_RADIUS, notesBottom: NOTES_BOTTOM };
+  return <path className="metro-branch" d={routeBranch(line.branch, line.row, frame).path} />;
+}
+
+/**
+ * Where `line`'s label goes: a fix's ends left of its first node, at Code, above its branch label;
+ * any other's starts over Draft's node; cut to `chars` characters.
+ */
+function placeLabel(line: MetroLine, scale: Scale) {
+  const y = scale.y(line.row);
+  if (line.start === 0) {
+    const chars = Math.floor((scale.x(LABEL_COLUMNS) - scale.x(0)) / CHAR_WIDTH);
+    return { x: scale.x(0) - 10, y: y - 16, anchor: "start" as const, chars };
+  }
+  const x = scale.x(line.start) - FIX_LABEL_GAP;
+  const chars = Math.floor((x - FIX_LABEL_MARGIN) / CHAR_WIDTH);
+  return { x, y: y - FIX_LABEL_RISE, anchor: "end" as const, chars };
 }
 
 /**
@@ -173,7 +199,8 @@ function Line({
   const y = scale.y(line.row);
   const colour = pickLineColour(line);
   const label = wordFlowItem(line.id, line.title);
-  const chars = Math.floor((scale.x(LABEL_COLUMNS) - scale.x(0)) / CHAR_WIDTH);
+  const place = placeLabel(line, scale);
+  const reached = Math.max(line.column, line.start);
   const end = scale.x(METRO_STATIONS.length - 1);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a click selects the task, as j/k do.
@@ -186,7 +213,7 @@ function Line({
       <title>{label}</title>
       <line
         className="metro-ahead"
-        x1={scale.x(line.column)}
+        x1={scale.x(reached)}
         x2={end}
         y1={y}
         y2={y}
@@ -194,36 +221,41 @@ function Line({
       />
       <line
         className="metro-track"
-        x1={scale.x(0)}
-        x2={scale.x(line.column)}
+        x1={scale.x(line.start)}
+        x2={scale.x(reached)}
         y1={y}
         y2={y}
         style={{ stroke: colour }}
       />
-      <Nodes line={line} scale={scale} colour={colour} />
-      <text className="metro-label" x={scale.x(0) - 10} y={y - 16}>
-        {cutLabel(label, chars)}
+      <Nodes line={line} scale={scale} colour={colour} reached={reached} />
+      <text className="metro-label" x={place.x} y={place.y} textAnchor={place.anchor}>
+        {cutLabel(label, place.chars)}
       </text>
       <Notes line={line} scale={scale} />
     </g>
   );
 }
 
-/** The nodes of `line` at each station, passed ones in its `colour`, the reached one by its reach. */
+/**
+ * The nodes of `line` at each station from its start, passed ones in its `colour`, the one at
+ * column `reached` by its reach: a queued fix's at Code, where its line starts.
+ */
 function Nodes({
   line,
   scale,
   colour,
+  reached,
 }: {
   readonly line: MetroLine;
   readonly scale: Scale;
   readonly colour: string;
+  readonly reached: number;
 }) {
   const y = scale.y(line.row);
   return (
     <>
       {METRO_STATIONS.map(({ station }, column) =>
-        column === line.column ? (
+        column < line.start ? null : column === reached ? (
           <Reached key={station} line={line} x={scale.x(column)} y={y} colour={colour} />
         ) : (
           <circle
@@ -232,12 +264,17 @@ function Nodes({
             cx={scale.x(column)}
             cy={y}
             r={5}
-            style={{ stroke: column < line.column ? colour : "var(--border-strong)" }}
+            style={{ stroke: pickNodeColour(column, reached, colour) }}
           />
         ),
       )}
     </>
   );
+}
+
+/** The stroke of a node at `column`: a line's `colour` before the column it `reached`, else the border's. */
+function pickNodeColour(column: number, reached: number, colour: string): string {
+  return column < reached ? colour : "var(--border-strong)";
 }
 
 /**
@@ -293,14 +330,14 @@ function Reached({
 /**
  * The notes under `line`'s stations: why it failed, under the station it failed at, a tier lower
  * when another note shares its column; the lens letters under Lenses; the findings and fixes
- * under Merge pass; and its branch's label.
+ * starting just right of Merge pass, clear of the branches left of it; and its branch's label,
+ * ending left of its first node under its own label.
  */
 function Notes({ line, scale }: { readonly line: MetroLine; readonly scale: Scale }) {
   const y = scale.y(line.row) + NOTE_DROP;
   const notes = [
     { key: "reason", note: line.reason, y: line.reason?.tier === "below" ? y + TIER_GAP : y },
     { key: "lenses", note: line.lenses, y },
-    { key: "merge", note: line.mergeNote, y },
   ];
   return (
     <>
@@ -317,12 +354,46 @@ function Notes({ line, scale }: { readonly line: MetroLine; readonly scale: Scal
           </text>
         ) : null,
       )}
-      {line.branch === null ? null : (
-        <text className="metro-note branch" x={scale.x(0) - 10} y={y}>
-          {line.branch.label}
-        </text>
-      )}
+      <MergeNote note={line.mergeNote} scale={scale} y={y} />
+      <BranchLabel line={line} scale={scale} />
     </>
+  );
+}
+
+/** The findings and fixes `note` at `y`, starting just right of Merge pass; none for none. */
+function MergeNote({
+  note,
+  scale,
+  y,
+}: {
+  readonly note: MetroNote | null;
+  readonly scale: Scale;
+  readonly y: number;
+}) {
+  if (note === null) {
+    return null;
+  }
+  return (
+    <text className="metro-note" x={scale.x(note.column) + MERGE_NOTE_INSET} y={y}>
+      {note.text}
+    </text>
+  );
+}
+
+/** The label of `line`'s branch, ending left of its first node under its own label, if it has one. */
+function BranchLabel({ line, scale }: { readonly line: MetroLine; readonly scale: Scale }) {
+  if (line.branch === null) {
+    return null;
+  }
+  return (
+    <text
+      className="metro-note branch"
+      x={scale.x(line.start) - FIX_LABEL_GAP}
+      y={scale.y(line.row) + FIX_NOTE_DROP}
+      textAnchor="end"
+    >
+      {line.branch.label}
+    </text>
   );
 }
 

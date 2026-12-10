@@ -333,8 +333,8 @@ reads that map's `items` for `j`/`k`.
   | landed with no review, a clean review, or its merge pass done, even with a lens failed | at Done, passed |
 
   A line is solid up to its station and dotted beyond. A reviewed line carries its strip's lens
-  letters under Lenses, `F B T L S P`, and under Merge pass `2 findings → 2 fixes` when its review
-  reported findings. A failure's reason sits beside those notes, or on a tier of its own below
+  letters under Lenses, `F B T L S P`, and, starting just right of Merge pass, so no branch
+  crosses it, `2 findings → 2 fixes` when its review reported findings. A failure's reason sits beside those notes, or on a tier of its own below
   them when one shares its column (`tier`, `below` for a failure at Lenses, or at Merge pass with
   findings), so no two notes share a place. Rows sit far enough apart, even on a packed map, that
   a reason on the lower tier stays clear of the next row's nodes.
@@ -342,7 +342,15 @@ reads that map's `items` for `j`/`k`.
   dashed, from that task's Merge pass, labelled with its findings, `fix F1`, or `fix F1, F2` for
   a fix filed from several, even when it also has `fixes` set; any other fix (`fixes` set)
   branches from its fixed task's Checks, labelled `fix of checks`. A fix whose
-  source line the filter drops has no branch.
+  source line the filter drops has no branch. A fix with a branch starts at Code (its line's
+  `start`, 0 for any other line): it has no track or node before Code, a queued fix's reached
+  node shows at Code, and its label and branch label, in the warning colour, end just left of its
+  Code node, one above the line and one below. Its branch, dashed in the warning colour, leaves
+  its source column on the column's left, turns above the fix row, midway between the row above's
+  lowest note and the fix row's ring, and drops into the Code node's top, its corners rounded
+  (`routeBranch` in `metro.ts`). Branches from one line and column run side by side, 6px apart
+  (`lane`), the lowest fix line's nearest the column, so an earlier branch, turning first, runs
+  outside the later ones without crossing them.
 - **Capacity chips**: `checks busy` while any task verifies, else `checks free`, under Checks;
   `2 reviews running`, the review tasks running or verifying, under Lenses.
 

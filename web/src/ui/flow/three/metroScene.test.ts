@@ -58,6 +58,7 @@ function makeLine(
     reason: null,
     lenses: null,
     mergeNote: null,
+    start: 0,
     branch: null,
     ...extra,
   };
@@ -69,7 +70,7 @@ const LINES = [
   makeLine("9", 2, "code", "here"),
   makeLine("10", 3, "draft", "here"),
   makeLine("11", 4, "draft", "here", {
-    branch: { from: "7", row: 0, column: 2, label: "fix of checks" },
+    branch: { from: "7", row: 0, column: 2, label: "fix of checks", lane: 0 },
   }),
 ];
 

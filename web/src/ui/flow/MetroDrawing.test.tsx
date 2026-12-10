@@ -246,6 +246,71 @@ test("a running line's passed node takes its colour and the nodes ahead the bord
   expect(findNodeStroke(line, findStationX(container, "checks"))).toBe("var(--border-strong)");
 });
 
+test("a fix line starts at Code: no node at Draft, its track from Code", () => {
+  const container = draw(map(ALL_REACHES));
+  const line = findLine(container, "5");
+  const draft = findStationX(container, "draft");
+
+  expect(line.querySelector(`.metro-node[cx="${draft}"]`)).toBeNull();
+  expect(line.querySelector(".metro-track")?.getAttribute("x1")).toBe(
+    findStationX(container, "code"),
+  );
+});
+
+test("a queued fix shows its reached node at Code, its labels ending left of it", () => {
+  const container = draw(
+    map([
+      { id: "3", status: "error", task: { prompt: "Broke" } },
+      { id: "5", status: "pending", fixes: "3", task: { prompt: "Fix" } },
+    ]),
+  );
+  const line = findLine(container, "5");
+  const code = Number(findStationX(container, "code"));
+
+  expect(line.querySelector(".metro-reached circle")?.getAttribute("cx")).toBe(`${code}`);
+  for (const label of line.querySelectorAll(".metro-label, .metro-note.branch")) {
+    expect(label.getAttribute("text-anchor")).toBe("end");
+    expect(Number(label.getAttribute("x"))).toBe(code - 24);
+  }
+});
+
+test("a line that isn't a fix keeps its node at Draft and its label over it", () => {
+  const container = draw(map(ALL_REACHES));
+  const line = findLine(container, "2");
+  const draft = findStationX(container, "draft");
+
+  expect(line.querySelector(`.metro-node[cx="${draft}"]`)).not.toBeNull();
+  expect(line.querySelector(".metro-track")?.getAttribute("x1")).toBe(draft);
+  expect(line.querySelector(".metro-label")?.getAttribute("x")).toBe(`${Number(draft) - 10}`);
+});
+
+test("a branch ends at its fix line's Code node, the merge note starting right of Merge pass", () => {
+  const container = draw(
+    map([
+      { id: "7", status: "completed", task: { prompt: "Bucket" } },
+      {
+        id: "21",
+        status: "completed",
+        queued_as: "review",
+        reviewed: ["7"],
+        task: { prompt: "Review", role: "bugs-reviewer" },
+        findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "14" }],
+      },
+      { id: "14", status: "running", task: { prompt: "Fix" } },
+    ]),
+  );
+  const path = container.querySelector(".metro-branch")?.getAttribute("d") ?? "";
+  const ring = findLine(container, "14").querySelector(".metro-reached .ring") as Element;
+  const [x] = findNoteAt(container, "7", "1 finding → 1 fix").split(",");
+
+  expect(path).toMatch(
+    new RegExp(
+      `Q${ring.getAttribute("cx")},[\\d.]+ ${ring.getAttribute("cx")},[\\d.]+ V${Number(ring.getAttribute("cy")) - 12}$`,
+    ),
+  );
+  expect(Number(x)).toBe(Number(findStationX(container, "merge")) + 10);
+});
+
 test("the checks chip sits under Checks and the lens letters under Lenses", () => {
   const container = draw(
     map([
