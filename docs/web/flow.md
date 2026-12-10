@@ -240,13 +240,11 @@ font's per-character width (`measureRingLabel`, 0.8em of 11px each), padded by 4
 and turned into degrees at its ring's radius for the drawing's unit; a ring's label is drawn only
 when that half-width keeps clear of every spoke and fix arc, so where no gap is wide enough, as
 with many spokes on a small drawing, the labels that don't fit are left out and the legend alone
-names their rings. The
-core glows softly and stands still,
-under `prefers-reduced-motion` as ever. Each spoke runs a faint guide out past the outer ring and
-a line in its stage's colour from the core to the ring it reached, a small dot in each ring's
-colour where it passes that ring, up to the ring it reached, `--error` when it failed and
-`--ok` once landed; its label sits past the outer ring, cut with an ellipsis, the whole in the
-spoke's `<title>` tooltip. Fix arcs are dashed amber (`--warn`), sweeping round the core with an
+names their rings. The core glows softly and stands still, under `prefers-reduced-motion` as
+ever. Each spoke runs a faint guide out past the outer ring and a line in its stage's colour from
+the core to the ring it reached, `--error` when it failed and `--ok` once landed, with a small dot
+in each ring's colour where it passes that ring, up to the ring it reached; its label sits past
+the outer ring, cut with an ellipsis, the whole in the spoke's `<title>` tooltip. Fix arcs are dashed amber (`--warn`), sweeping round the core with an
 arrow at the fix, each keyed by its fix's task id (`data-fix`). A legend at the foot says `Spoke = task · ring = stage · dot = agent`, the
 rings' colours and the dashed arc's meaning. The selected item's spoke is emphasised
 (`aria-current`), and a click on a spoke selects its task, as `j`/`k` do.

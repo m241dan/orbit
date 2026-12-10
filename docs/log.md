@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Flow's Orbital paragraph says the outcome colours, `--error` and `--ok`, take a spoke's line, while the dots where it passes each ring stay in that ring's colour ([Flow](web/flow.md)).
 - Orbital 2D's ring label angle has two more tests: a drawing with a fix's arc from 0° to 120° puts the labels at 300° rather than 60°, so `buildOrbital` must pass its arcs to `findClearAngle`, and an arc from 0° to 240° is taken the shorter way, backwards from 240°, leaving the labels at 60° ([Flow](web/flow.md)).
 - Orbital 2D's ring labels count their width: each label's width, estimated from its characters at the label font (`measureRingLabel`), is turned into degrees at its ring's radius for the drawing's unit, and a ring's label is drawn only where that half-width keeps clear of every spoke and fix arc (`fitRingLabels`); where no gap is wide enough the labels that don't fit are left out and the legend names their rings, so none crosses a spoke ([Flow](web/flow.md)).
 - Orbital 2D's ring labels sit along their rings in the middle of the widest gap clear of every spoke and fix arc, the gap nearest the top on a tie (`findClearAngle`, the model's `ringLabelAngle`), rather than at the top beside the first spoke; the rings are drawn stronger, dashed `4 4` at opacity .65, and each spoke marks every ring it has passed with a small dot in the ring's colour ([Flow](web/flow.md)).
