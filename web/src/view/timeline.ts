@@ -6,8 +6,9 @@
  */
 
 import type { TaskState } from "../protocol";
+import { findById } from "../state/ids";
 import type { ShownStatus } from "./status";
-import { findRole, findStatus, findTask } from "./tasks";
+import { findRole, findStatus } from "./tasks";
 import { type RequestReply, readRequestReply, type ToolCall } from "./toolCalls";
 import {
   type EntryAction,
@@ -234,7 +235,7 @@ export function findHeadedTask(
   entry: { readonly task: string | null },
   tasks: readonly TaskState[],
 ): TaskState | null {
-  return findTask(tasks, entry.task);
+  return findById(tasks, entry.task);
 }
 
 /** The name of the caret button of an entry expanded, which collapses it. */

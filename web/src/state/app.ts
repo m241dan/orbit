@@ -122,7 +122,7 @@ import {
   pinnedKeys,
   type Tab,
 } from "../view/tabs";
-import { findTask, isAcceptable, isExplained, listLanesPresent, stepLane } from "../view/tasks";
+import { isAcceptable, isExplained, listLanesPresent, stepLane } from "../view/tasks";
 import { findTaskTab, type TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
@@ -1382,7 +1382,7 @@ function findTabCost(state: AppState, key: string): string {
 /** What the task of the agent `agent` has cost, if it runs one the session viewed lists. */
 function findAgentUsage(state: AppState, agent: string): Usage | null {
   const ref = state.agents.find((each) => each.agent_id === agent);
-  const task = findTask(state.conversation.tasks, ref?.task_id ?? null);
+  const task = findById(state.conversation.tasks, ref?.task_id ?? null);
   return task === null ? null : (task.usage ?? {});
 }
 
@@ -2713,7 +2713,7 @@ function selectFlowItem(state: AppState, id: string): AppState {
  * out, Orbital's landed spoke no longer chosen; `state` itself if the session has no such task.
  */
 function selectFlowTask(state: AppState, id: string): AppState {
-  const task = findTask(state.conversation.tasks, id);
+  const task = findById(state.conversation.tasks, id);
   if (task === null) {
     return state;
   }
@@ -2747,7 +2747,7 @@ function enterFlow(state: AppState): AppState {
 /** `state` showing why the highlighted task ended, if it has a reason. */
 function openWhy(state: AppState): AppState {
   const highlighted = state.taskList.highlighted;
-  const task = findTask(listShownTasks(state), highlighted);
+  const task = findById(listShownTasks(state), highlighted);
   return task !== null && isExplained(task) ? { ...state, why: task } : state;
 }
 
@@ -2765,7 +2765,7 @@ function openEditor(state: AppState, taskId: string | null): AppState {
   if (taskId === null) {
     return showEditor(state, null, null);
   }
-  const current = findTask(state.conversation.tasks, taskId);
+  const current = findById(state.conversation.tasks, taskId);
   if (current === null) {
     return state;
   }
@@ -2830,7 +2830,7 @@ export function decideEditorSave(state: AppState): Saving | null {
 
 /** The command accepting the task `id` of those `state` lists; nothing unless it's a listed draft. */
 export function decideAccept(state: AppState, id: string): AcceptTask | null {
-  const task = findTask(listShownTasks(state), id);
+  const task = findById(listShownTasks(state), id);
   return task !== null && isAcceptable(task) ? { type: "accept_task", task_id: id } : null;
 }
 

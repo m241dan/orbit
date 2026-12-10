@@ -41,7 +41,6 @@ import {
   taskTabKey,
   unseatAgent,
 } from "../view/tabs";
-import { findTask } from "../view/tasks";
 import {
   type CallLine,
   callLine,
@@ -78,6 +77,7 @@ import {
 } from "../view/turns";
 import { addUsage } from "../view/usage";
 import { listWorking, midTurnAgents, type StartedCall, type Working } from "../view/working";
+import { findById } from "./ids";
 
 /**
  * An entry of the conversation, under its `id`: its `text`, the `kind` it's styled as, the
@@ -628,7 +628,7 @@ function noteProgress(
   layout: Layout,
 ): Conversation {
   const { tasks, verification } = conversation;
-  const tab = taskTabKey(findTask(tasks, event.task_id), layout);
+  const tab = taskTabKey(findById(tasks, event.task_id), layout);
   const noted = append(
     conversation,
     progressEntry(event, tasks, verification.steps),

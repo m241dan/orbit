@@ -83,6 +83,7 @@ import {
 import { listTabWorking } from "../state/conversation";
 import { FLOW_3D_KEY, findFlowLook, startFlow } from "../state/flow";
 import { drawFlow, isFlowMoving, isSameFlowAgents, listLandedCard } from "../state/flow-view";
+import { findById } from "../state/ids";
 import {
   chooseEvent,
   computeLostDelay,
@@ -181,7 +182,6 @@ import { filterShortcutGroups, listShortcutGroups } from "../view/shortcuts";
 import { findShownTab } from "../view/tabs";
 import {
   describeReason,
-  findTask,
   subtitleTaskList,
   titleReason,
   titleTaskList,
@@ -1143,7 +1143,7 @@ function EditorBox({
     choices: state.modelChoices,
     ids: state.modelIds,
   };
-  const task = findTask(state.conversation.tasks, editor.taskId);
+  const task = findById(state.conversation.tasks, editor.taskId);
   return <TaskEditor editor={editor} task={task} offered={offered} actions={actions} />;
 }
 

@@ -12,7 +12,7 @@ import type {
   VerificationSkipped,
   VerificationStarted,
 } from "../protocol";
-import { findTask } from "./tasks";
+import { findById } from "../state/ids";
 import { mergedEntry, type Shown, showNotice } from "./transcript";
 
 /** Events noted as a task runs: its header, verification results and merge. */
@@ -41,7 +41,7 @@ function stepName(steps: readonly StepState[], step: number): string {
  * id alone, untitled, for a task the list doesn't hold.
  */
 function taskStartedEntry(event: TaskStarted, tasks: readonly TaskState[]): Shown {
-  const state = findTask(tasks, event.task_id);
+  const state = findById(tasks, event.task_id);
   if (state === null) {
     return { text: `Task ${event.task_id}`, kind: "user", parts: { part: "header", title: "" } };
   }

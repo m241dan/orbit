@@ -68,7 +68,9 @@ The code types are those of the `application` skill (see [Code types](code-types
   the session picker, the explorer and the batches, is `keptHighlight` in
   `src/view/keptHighlight.ts`. `src/state/app.ts` holds no module-level mutable state: what
   Flow draws of the state, and the single-entry caches that build each tab once per equal
-  source, live in `src/state/flow-view.ts`, the only state module with a changing variable.
+  source, live in `src/state/flow-view.ts`; besides its caches, the only other changing variable
+  in the state modules is `src/state/ids.ts`' id index, a pure memo keyed by the immutable
+  arrays `findById` searches, built once per array and dropped with it.
 - **Application**: the link to the control plane in `src/link/`, and the controllers in
   `src/control/`, such as the `CommandDesk` every command goes through and the workspace
   picker's `WorkspacePicking` (`src/control/picker.ts`), the session picker's `SessionPicking`
