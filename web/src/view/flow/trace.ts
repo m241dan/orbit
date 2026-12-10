@@ -16,7 +16,13 @@ import {
   MERGE_PASS_ORIGIN,
   type ReviewIndex,
 } from "../lensStrip";
-import { extractTitle, findStatus, OPEN_STATUSES, QUEUED_STATUSES } from "../tasks";
+import {
+  extractTitle,
+  findStatus,
+  listWaitingToMerge,
+  OPEN_STATUSES,
+  QUEUED_STATUSES,
+} from "../tasks";
 import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
 import { countNoun, wordByCount } from "../wording";
@@ -515,10 +521,11 @@ function findMotion(tasks: readonly TaskState[], items: readonly string[]): Trac
 /**
  * The Trace of `flow`'s tasks, the session's, at `now`: the gates of the Work tasks its filter
  * kept that landed, newest landing first, their reviews read from `flow`'s review index; why
- * merges are held, as `context` says; and, of the latest
+ * merges are held, as `context` says, naming the completed tasks it lists waiting to merge; and,
+ * of the latest
  * `MAX_TRACE_TASKS` of those tasks with times, in task order, the groups of their spans, their
- * reviews' and their verifies', on an axis from the earliest start to now, the spans of the tasks
- * waiting to merge and of the open fixes of blocking findings marked as the path to the hold
+ * reviews' and their verifies', on an axis from the earliest start to now, the spans of the
+ * completed tasks waiting to merge and of the open fixes of blocking findings marked as the path to the hold
  * lifting; the note on the earlier tasks with times left out; the note on the tasks that ran
  * without times, queued ones left out of its count; and whether a drawn span is open. The axis's
  * ticks read in `timeZone`, the local one by default.
@@ -530,14 +537,15 @@ export function buildTrace(
   timeZone?: string,
 ): Trace {
   const shown = filterTab(kept, "work");
-  const path = new Set([...context.waitingToMerge, ...listOpenBlockingFixes(tasks, index)]);
+  const waiting = listWaitingToMerge(tasks, context.waitingToMerge);
+  const path = new Set([...waiting, ...listOpenBlockingFixes(tasks, index)]);
   const timed = listTimedTasks(shown);
   const latest = timed.slice(-MAX_TRACE_TASKS);
   const groups = latest.flatMap((each) => buildTaskGroups(each, index, { now, path }));
   const items = listItems(groups);
   return {
     gates: buildGates(shown, index),
-    why: wordWhyHeld(context.mergeHolds, context.waitingToMerge),
+    why: wordWhyHeld(context.mergeHolds, waiting),
     groups,
     axis: buildAxis(groups, now, timeZone),
     earlier: wordEarlier(timed.length - latest.length, "the waterfall", MAX_TRACE_TASKS),

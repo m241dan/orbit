@@ -340,7 +340,8 @@ test("Trace in 3D draws its skyline with where the tokens went and the untimed n
 });
 
 test("under a hold, Trace in 3D marks the waiting task merges held", async () => {
-  const { scene } = await openTrace3d(true, TIMED.slice(1));
+  const landing = { ...(TIMED[1] as TaskState), status: "completed" as const };
+  const { scene } = await openTrace3d(true, [landing]);
 
   expect(scene.textContent).toContain("merges held");
   expect(scene.textContent).not.toContain("no times");

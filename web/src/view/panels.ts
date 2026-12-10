@@ -5,7 +5,7 @@
 
 import type { MergeHold, StepState, TaskState } from "../protocol";
 import { durationText } from "./rules";
-import { extractTitle } from "./tasks";
+import { extractTitle, listWaitingToMerge } from "./tasks";
 import { TAB_HEADS, type TaskTab } from "./taskTabs";
 import { textLines } from "./transcript";
 import type { SidebarWindow } from "./windows";
@@ -135,17 +135,19 @@ export interface WaitingLine {
 
 /**
  * The tasks `waiting` to merge, in the order they land, each by its id and its title among
- * `tasks`; a task not among them by its id alone.
+ * `tasks`: only those `tasks` has completed, as `listWaitingToMerge` says, so the card agrees
+ * with the task list and Flow; an id with no task among `tasks` is left out, as its status
+ * can't be checked.
  */
 export function listWaitingLines(
   waiting: readonly string[],
   tasks: readonly TaskState[],
 ): WaitingLine[] {
-  const byId = new Map(tasks.map((each) => [each.id, each]));
-  return waiting.map((id) => {
-    const task = byId.get(id);
-    return { id, title: task === undefined ? "" : extractTitle(task.task.prompt) };
-  });
+  const order = new Map(listWaitingToMerge(tasks, waiting).map((id, rank) => [id, rank]));
+  return tasks
+    .filter((task) => order.has(task.id))
+    .toSorted((one, other) => Number(order.get(one.id)) - Number(order.get(other.id)))
+    .map((task) => ({ id: task.id, title: extractTitle(task.task.prompt) }));
 }
 
 /** How many of a failed set's output's last lines the panel shows, as `orbit.protocol` has it. */

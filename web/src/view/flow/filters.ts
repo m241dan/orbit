@@ -5,7 +5,7 @@
 
 import type { MergeHold, TaskState } from "../../protocol";
 import { buildReviewIndex, type ReviewIndex } from "../lensStrip";
-import { findStatus, RUNNING_STATUSES } from "../tasks";
+import { findStatus, listWaitingToMerge, RUNNING_STATUSES } from "../tasks";
 
 /** A filter chip of Flow's tool row. */
 export type FlowFilter = "all" | "work" | "review" | "attention";
@@ -62,9 +62,13 @@ function filterReviewed(tasks: readonly TaskState[], index: ReviewIndex): readon
   return tasks.filter((task) => (index.reviews.get(task.id) ?? []).some(isReviewShowing));
 }
 
-/** The ids of the tasks `context` says wait on the user: held merges and held agents' calls. */
-function listHeldTasks(context: FlowContext): ReadonlySet<string> {
-  const merging = context.mergeHolds.length > 0 ? context.waitingToMerge : [];
+/**
+ * The ids of those of `tasks` that `context` says wait on the user: the completed ones waiting
+ * to merge while merges are held, and those whose agent has a call held.
+ */
+function listHeldTasks(tasks: readonly TaskState[], context: FlowContext): ReadonlySet<string> {
+  const merging =
+    context.mergeHolds.length > 0 ? listWaitingToMerge(tasks, context.waitingToMerge) : [];
   const calling = context.heldAgents.flatMap((agent) => {
     const task = context.agentTasks.get(agent);
     return task === undefined ? [] : [task];
@@ -74,14 +78,14 @@ function listHeldTasks(context: FlowContext): ReadonlySet<string> {
 
 /** Those of `tasks` that need attention, as `context` has it: see `filterFlowTasks`. */
 function filterAttention(tasks: readonly TaskState[], context: FlowContext): readonly TaskState[] {
-  const held = listHeldTasks(context);
+  const held = listHeldTasks(tasks, context);
   return tasks.filter((task) => ATTENTION_STATUSES.has(task.status) || held.has(task.id));
 }
 
 /**
  * Those of `tasks` that `filter` keeps, in their order: All keeps them all; Work those not yet
  * landed; Review those whose review runs or reported findings; Needs attention those that
- * failed, gave up, went unverified or wait to be accepted as drafts, those waiting to merge
+ * failed, gave up, went unverified or wait to be accepted as drafts, those completed and waiting to merge
  * while merges are held, and those whose agent has a call held for approval, as `context` says.
  * Review reads the reviews from `index`, the session's review index.
  */

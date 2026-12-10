@@ -367,18 +367,18 @@ test("Needs attention rebuilds when a call is held, though the tasks stay the sa
 });
 
 test("Needs attention rebuilds when merges are held, though the tasks stay the same", () => {
-  const state = openAttention({ waiting_to_merge: ["8"] });
+  const state = openAttention({ waiting_to_merge: ["7"] });
   const held: AppState = { ...state, mergeHolds: [HOLD] };
 
   expect(listFlowIds(state)).toEqual([]);
-  expect(listFlowIds(held)).toEqual(["8"]);
+  expect(listFlowIds(held)).toEqual(["7"]);
 });
 
 test("Needs attention rebuilds when the work waiting to merge changes, though the tasks stay the same", () => {
-  const state = openAttention({ waiting_to_merge: ["8"], merge_holds: [HOLD] });
+  const state = openAttention({ waiting_to_merge: ["7"], merge_holds: [HOLD] });
   const merged: AppState = { ...state, waitingToMerge: [] };
 
-  expect(listFlowIds(state)).toEqual(["8"]);
+  expect(listFlowIds(state)).toEqual(["7"]);
   expect(listFlowIds(merged)).toEqual([]);
 });
 

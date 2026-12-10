@@ -171,8 +171,21 @@ test("a hold by stress with 8 and 14 waiting says so, exactly", () => {
     waitingToMerge: ["8", "14"],
   };
 
-  expect(trace([], context).why).toBe(
+  expect(trace([makeLanded("8", 0, 1), makeLanded("14", 1, 2)], context).why).toBe(
     "Merges are held by stress: stress failed. Waiting to merge: #8, #14.",
+  );
+});
+
+test("a hold with a verifying task listed waiting names only the completed one", () => {
+  const context = {
+    ...NOTHING_HELD,
+    mergeHolds: [{ commit: "abc", set: "stress", reason: "stress failed" }],
+    waitingToMerge: ["8", "14"],
+  };
+  const tasks = [makeLanded("8", 0, 1), task("14", "verifying", { started_at: writeTime(1) })];
+
+  expect(trace(tasks, context).why).toBe(
+    "Merges are held by stress: stress failed. Waiting to merge: #8.",
   );
 });
 
@@ -345,6 +358,18 @@ test("a task waiting to merge is marked on the path, others not", () => {
 
   expect(findGroup(tasks, "task-8", context).head.mark).toBe("path");
   expect(findGroup(tasks, "task-7", context).head.mark).toBe("none");
+});
+
+test("a verifying task listed waiting to merge under a hold is not marked on the path", () => {
+  const tasks = [makeLanded("8", 0, 12), task("14", "verifying", { started_at: writeTime(11) })];
+  const context = {
+    ...NOTHING_HELD,
+    mergeHolds: [{ commit: "abc", set: "stress", reason: "stress failed" }],
+    waitingToMerge: ["8", "14"],
+  };
+
+  expect(findGroup(tasks, "task-14", context).head.mark).toBe("none");
+  expect(findGroup(tasks, "task-8", context).head.mark).toBe("path");
 });
 
 test("an open fix filed for a blocking finding is marked on the path, a landed one not", () => {

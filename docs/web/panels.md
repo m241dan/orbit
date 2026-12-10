@@ -161,7 +161,10 @@ On Checks, under the verification steps, the `Merge holds` card lists each hold:
 reason and the first seven characters of the commit it ran on, with the blocking finding under
 it, if it's one (`listHoldLines`); with no hold it says `No merges held.`. Under the holds,
 `Waiting to merge` lists the tasks whose work waits, in the order they'll land, each by its id
-and title (`listWaitingLines`), a task the list no longer has by its id alone.
+and title (`listWaitingLines`): only the completed tasks listed waiting to merge
+(`listWaitingToMerge`, built on `isWaitingToMerge`), so a running or verifying task listed
+waiting, as when the tasks and the holds arrive in separate events, is left out, and so is an id
+the list no longer has, whose status can't be checked.
 
 ## Where they differ from the TUI
 

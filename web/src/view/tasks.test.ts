@@ -14,6 +14,7 @@ import {
   isAcceptable,
   isWaitingToMerge,
   listLanesPresent,
+  listWaitingToMerge,
   mapRoleLanes,
   NO_NOTES,
   OPEN_STATUSES,
@@ -282,6 +283,18 @@ test("a row's notes come from the catalog's role, the waits and the merges", () 
     buildTaskRow(gone, { ...NO_NOTES, mappedSkills: ["layers"] }),
   ]);
   expect(rows[0]?.tag).toBe("reviewer · review");
+});
+
+test("the ids waiting to merge keep the list's order and leave out unfinished and unlisted tasks", () => {
+  const tasks = [
+    task("1", "x", { status: "completed" }),
+    task("2", "x", { status: "verifying" }),
+    task("3", "x", { status: "completed" }),
+    task("4", "x", { status: "running" }),
+    task("5", "x", { status: "completed" }),
+  ];
+
+  expect(listWaitingToMerge(tasks, ["5", "2", "4", "1", "9"])).toEqual(["5", "1"]);
 });
 
 test("only a completed task listed waiting to merge is waiting, so its row alone says so", () => {

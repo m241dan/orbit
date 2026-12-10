@@ -102,6 +102,13 @@ test.each<[string, TaskState[], FlowFilter, FlowContext, string[]]>([
     ["1"],
   ],
   [
+    "Needs attention drops a verifying or running task listed waiting to merge under a hold",
+    [task("1", "verifying"), task("2", "running"), task("3", "completed")],
+    "attention",
+    { ...NOTHING_HELD, waitingToMerge: ["1", "2", "3"], mergeHolds: [HOLD] },
+    ["3"],
+  ],
+  [
     "Needs attention drops a task waiting to merge while nothing holds merges",
     [task("1", "completed")],
     "attention",

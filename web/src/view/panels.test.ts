@@ -148,16 +148,17 @@ test("each hold lists its set, reason, short commit and finding, if any", () => 
   ]);
 });
 
-test("the tasks waiting to merge list in landing order, an unknown one by its id alone", () => {
+test("the completed tasks waiting to merge list in landing order, others and unknown ids left out", () => {
   const tasks = [
-    { id: "3", task: { prompt: "Add login\nmore" } },
-    { id: "5", task: { prompt: "Fix the parser" } },
+    { id: "3", status: "completed" as const, task: { prompt: "Add login\nmore" } },
+    { id: "5", status: "completed" as const, task: { prompt: "Fix the parser" } },
+    { id: "6", status: "running" as const, task: { prompt: "Still coding" } },
+    { id: "7", status: "verifying" as const, task: { prompt: "Being checked" } },
   ];
 
-  expect(listWaitingLines(["5", "3", "9"], tasks)).toEqual([
+  expect(listWaitingLines(["5", "6", "3", "7", "9"], tasks)).toEqual([
     { id: "5", title: "Fix the parser" },
     { id: "3", title: "Add login" },
-    { id: "9", title: "" },
   ]);
 });
 

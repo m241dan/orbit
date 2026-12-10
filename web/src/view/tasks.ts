@@ -164,6 +164,21 @@ export function isWaitingToMerge(state: TaskState, waitingToMerge: readonly stri
   return findStatus(state) === "completed" && waitingToMerge.includes(state.id);
 }
 
+/**
+ * The ids `waitingToMerge` lists, in its order, of those whose task among `tasks` waits to merge,
+ * as `isWaitingToMerge` has it: a listed id with no task among them, or whose task isn't
+ * completed, left out.
+ */
+export function listWaitingToMerge(
+  tasks: readonly TaskState[],
+  waitingToMerge: readonly string[],
+): string[] {
+  const waiting = new Set(
+    tasks.filter((task) => isWaitingToMerge(task, waitingToMerge)).map((task) => task.id),
+  );
+  return waitingToMerge.filter((id) => waiting.has(id));
+}
+
 /** Whether the why modal can say why `state`'s task ended: whether it has a reason. */
 export function isExplained(state: TaskState): boolean {
   return Boolean(state.reason);

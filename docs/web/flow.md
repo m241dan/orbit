@@ -172,7 +172,7 @@ session's review index (decision 68):
 | All | every task |
 | Work | the tasks not yet landed: every one but those completed |
 | Review | the tasks a review task reviewed that runs, or that reported findings; not a task never reviewed, nor one whose reviews ended clean |
-| Needs attention | the tasks that failed (`error`), gave up, went unverified or are drafts waiting to be accepted; those waiting to merge while merges are held; and those whose agent has a call held for approval |
+| Needs attention | the tasks that failed (`error`), gave up, went unverified or are drafts waiting to be accepted; those completed and listed waiting to merge (`listWaitingToMerge`) while merges are held; and those whose agent has a call held for approval |
 
 Needs attention reads its `context` from the app's state (`findFlowContext` in
 `web/src/state/app.ts`): the work waiting to merge, the holds on merges, the agents with a call
@@ -394,7 +394,8 @@ Trace last drawn, as its `items` read no clock.
   blocking, running, waiting or failed, or none when that lens didn't review it; and Merge, the
   merge pass's, passed once done. The mockup's Scen. and Prove columns wait for their features.
 - **Why merges are held**: absent while nothing holds merges; else one sentence naming each hold's
-  set and reason and the tasks waiting to merge, `Merges are held by stress: stress failed.
+  set and reason and the completed tasks listed waiting to merge (`listWaitingToMerge`), so a
+  running or verifying task listed waiting isn't named, `Merges are held by stress: stress failed.
   Waiting to merge: #8, #14.`
 - **The waterfall**: for each of those tasks with a `started_at`, in task order, a group: its own
   span, from `started_at` to `ended_at`, or to now while it runs, with its `verify` span under it
@@ -411,7 +412,7 @@ Trace last drawn, as its `items` read no clock.
   skips ticks once the clock has jumped past it, so a day whose midnight is skipped ticks at its
   first instant, `Sep 6 01:00` in Santiago. Each
   tick is worded in the view, `10:40` under a day's step and `Dec 10 00:00`, with its date, from
-  a day's, in the time zone `buildTrace` is given, the browser's by default. The spans of tasks waiting to merge and of open fixes filed for blocking findings
+  a day's, in the time zone `buildTrace` is given, the browser's by default. The spans of the completed tasks listed waiting to merge and of open fixes filed for blocking findings
   are marked as the path to the hold lifting. Tasks with no `started_at` are left out, and those
   that ran without times, from before the upgrade, are counted: `2 earlier tasks have no times
   and aren't shown.`; queued tasks (`draft`, `pending`) aren't counted, as they will get times.

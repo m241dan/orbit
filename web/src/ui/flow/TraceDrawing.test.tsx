@@ -45,10 +45,15 @@ const TASKS: TaskState[] = [
   { id: "3", status: "completed", task: { prompt: "earlier" } },
 ];
 
-/** The Trace of `TASKS` under `context`, at 10:30. */
-function buildSampleTrace(context: FlowContext = NOTHING_HELD): Trace {
-  return buildTrace(selectFlowTasks(TASKS, "all", context), context, T0 + 30 * 60_000);
+/** The Trace of `tasks`, `TASKS` by default, under `context`, at 10:30. */
+function buildSampleTrace(context: FlowContext = NOTHING_HELD, tasks = TASKS): Trace {
+  return buildTrace(selectFlowTasks(tasks, "all", context), context, T0 + 30 * 60_000);
 }
+
+/** `TASKS` with task 8 completed, so it can wait to merge. */
+const COMPLETED_8 = TASKS.map((task) =>
+  task.id === "8" ? { ...task, status: "completed" as const } : task,
+);
 
 /** Trace's drawing of `trace`, task `chosen` marked, clicks told to `onTask`. */
 function draw(trace: Trace, chosen: string | null = null, onTask = (_id: string) => undefined) {
@@ -74,11 +79,14 @@ test("the Why card shows only while merges are held", () => {
   expect(screen.queryByRole("region", { name: "Why merges are held" })).toBeNull();
 
   draw(
-    buildSampleTrace({
-      ...NOTHING_HELD,
-      mergeHolds: [{ commit: "c", set: "stress", reason: "stress failed" }],
-      waitingToMerge: ["8"],
-    }),
+    buildSampleTrace(
+      {
+        ...NOTHING_HELD,
+        mergeHolds: [{ commit: "c", set: "stress", reason: "stress failed" }],
+        waitingToMerge: ["8"],
+      },
+      COMPLETED_8,
+    ),
   );
   expect(screen.getByRole("region", { name: "Why merges are held" }).textContent).toContain(
     "Merges are held by stress: stress failed. Waiting to merge: #8.",
@@ -129,7 +137,10 @@ test("a group's caret closes and opens its rows, without selecting its task", ()
 });
 
 test("the path's spans are outlined, the chosen task's rows marked, and each bar its tokens", () => {
-  const container = draw(buildSampleTrace({ ...NOTHING_HELD, waitingToMerge: ["8"] }), "7");
+  const container = draw(
+    buildSampleTrace({ ...NOTHING_HELD, waitingToMerge: ["8"] }, COMPLETED_8),
+    "7",
+  );
   const bar = container.querySelector('.trace-bar[data-task="8"]') as Element;
 
   expect(bar.getAttribute("class")).toBe("trace-bar code path");
