@@ -287,6 +287,61 @@ test("over 15 tasks with none landed, nothing folds", () => {
   expect(draw(listTasks(16, "running")).spokes).toHaveLength(16);
 });
 
+const NOW = Date.parse("2026-12-10T12:00:00Z");
+
+/** `count` landed tasks from `from`, each ended `minutes` before `NOW`. */
+function listEnded(count: number, minutes: number, from = 1): TaskState[] {
+  const ended_at = new Date(NOW - minutes * 60_000).toISOString();
+  return listTasks(count, "completed", from).map((each) => ({ ...each, ended_at }));
+}
+
+/** The Orbital drawing of `tasks` in Live at `NOW`, filtering nothing. */
+function drawLive(tasks: readonly TaskState[]): Orbital {
+  return buildOrbital(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, "live", NOW);
+}
+
+test("in Live, three tasks that landed before the window fold into `3 landed earlier`", () => {
+  const tasks = [...listEnded(3, 40), ...listEnded(1, 10, 4), task("5", "running")];
+
+  const orbital = drawLive(tasks);
+
+  expect(orbital.spokes[0]).toMatchObject({ id: LANDED_SPOKE, label: "3 landed earlier" });
+  expect(orbital.folded.map((each) => each.id)).toEqual(["1", "2", "3"]);
+  expect(orbital.items).toEqual([LANDED_SPOKE, "4", "5"]);
+});
+
+test("in Session, tasks that landed before the window are spokes as before", () => {
+  const tasks = [...listEnded(3, 40), task("4", "running")];
+
+  const orbital = draw(tasks);
+
+  expect(orbital.items).toEqual(["1", "2", "3", "4"]);
+  expect(orbital.folded).toEqual([]);
+});
+
+test("in Live, nothing ended before the window folds nothing under the cap", () => {
+  expect(drawLive([...listEnded(3, 10), task("4", "running")]).folded).toEqual([]);
+});
+
+test("in Live, past the cap after history folds, recent landed tasks fold in too", () => {
+  const tasks = [...listEnded(2, 40), ...listEnded(10, 5, 3), ...listTasks(8, "running", 13)];
+
+  const orbital = drawLive(tasks);
+
+  expect(orbital.spokes).toHaveLength(9);
+  expect(orbital.spokes[0]?.label).toBe("12 landed earlier");
+  expect(orbital.folded).toHaveLength(12);
+});
+
+test("in Live, a task held at Land long after it ended keeps its spoke", () => {
+  const context = { ...NOTHING_HELD, waitingToMerge: ["1"] };
+  const tasks = listEnded(1, 40);
+
+  const orbital = buildOrbital(selectFlowTasks(tasks, "all", context), context, "live", NOW);
+
+  expect(orbital.items).toEqual(["1"]);
+});
+
 test("an arc from a folded task starts at the landed spoke", () => {
   const tasks = [
     ...listTasks(15, "completed"),

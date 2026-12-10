@@ -1,7 +1,7 @@
 /**
  * What the Flow view draws of the app's state, and its single-entry caches: each tab's drawing,
  * the tasks Flow's filter keeps, the Landed card and the order `j`/`k` step through, each built
- * once per equal source. The caches are this module's only mutable state, kept out of `app.ts`,
+ * once per equal source, and while a drawing reads the clock, once per time. The caches are this module's only mutable state, kept out of `app.ts`,
  * whose `reduce` stays a pure function of its state and event.
  */
 
@@ -13,7 +13,7 @@ import { buildOrbital, type OrbitalTask } from "../view/flow/orbital";
 import { listOrbitalStrips } from "../view/flow/orbital3d";
 import { buildTrace, type Trace } from "../view/flow/trace";
 import type { AppState } from "./app";
-import { type FlowDrawing, isFoldChosen } from "./flow";
+import { type Flow, type FlowDrawing, type FlowWindow, isFoldChosen } from "./flow";
 
 /** What Flow's filter reads of a running agent: its id and the task it works on. */
 export type FlowAgent = Pick<AgentRow, "agentId" | "taskId">;
@@ -61,14 +61,20 @@ export function findFlowContext(source: FlowSource): FlowContext {
   };
 }
 
+/** Whether `before` and `after` show Flow's tasks under the same filter and window. */
+function isSameFlowShown(before: Flow, after: Flow): boolean {
+  return before.filter === after.filter && before.window === after.window;
+}
+
 /**
- * Whether Flow builds the same of `before` as of `after`: the same tasks under the same filter,
- * with the same work waiting to merge, holds, held requests and agents on the same tasks.
+ * Whether Flow builds the same of `before` as of `after`: the same tasks under the same filter
+ * and window, with the same work waiting to merge, holds, held requests and agents on the same
+ * tasks.
  */
 function isSameFlowInput(before: FlowSource, after: FlowSource): boolean {
   return (
     before.tasks === after.tasks &&
-    before.flow.filter === after.flow.filter &&
+    isSameFlowShown(before.flow, after.flow) &&
     before.waitingToMerge === after.waitingToMerge &&
     before.mergeHolds === after.mergeHolds &&
     before.held === after.held &&
@@ -101,35 +107,92 @@ const keepFlowTasks = rememberLast<FlowSource, FlowTasks>(isSameFlowInput, (sour
   selectFlowTasks(source.tasks, source.flow.filter, findFlowContext(source)),
 );
 
-/** Orbital's drawing of `source`, its spokes and their lens strips, built once per source. */
-const drawOrbital = rememberLast<FlowSource, FlowDrawing & { readonly tab: "orbital" }>(
-  isSameFlowInput,
-  (source) => {
-    const tasks = keepFlowTasks(source);
-    const orbital = buildOrbital(tasks, findFlowContext(source));
-    return { tab: "orbital", orbital, strips: listOrbitalStrips(orbital, tasks.index) };
-  },
-);
-
-/** Metro's map of `source`, built once per source. */
-const drawMetro = rememberLast<FlowSource, Metro>(isSameFlowInput, (source) =>
-  buildMetro(keepFlowTasks(source), findFlowContext(source)),
-);
-
-/** What Trace is drawn of: a `source`, at `now`, or at any time already drawn while it's none. */
-interface TraceInput {
+/** What a tab is drawn of: a `source`, at `now`, or at any time already drawn while it's none. */
+interface TimedInput {
   readonly source: FlowSource;
   readonly now: number | null;
 }
 
+/** What a tab was last drawn of: its `source`, the time it was drawn at, `now`, and its drawing. */
+interface Drawn<O> {
+  readonly source: FlowSource;
+  readonly now: number;
+  readonly built: O;
+}
+
 /**
- * Trace's drawing of `source` at `now`, built once per source and time; with no time, the one
- * last drawn of `source`, whose items and motion read no clock, else one drawn at the epoch.
+ * Whether `next` draws what `last` drew: the same source, at any time given none, or while
+ * `isTimed` says the drawing reads no clock, else at the same time.
  */
-const drawTrace = rememberLast<TraceInput, Trace>(
-  (last, next) =>
-    isSameFlowInput(last.source, next.source) && (next.now === null || next.now === last.now),
-  ({ source, now }) => buildTrace(keepFlowTasks(source), findFlowContext(source), now ?? 0),
+function isSameTimed<O>(
+  last: Drawn<O>,
+  next: TimedInput,
+  isTimed: (source: FlowSource) => boolean,
+): boolean {
+  const sameTime = next.now === null || next.now === last.now || !isTimed(next.source);
+  return sameTime && isSameFlowInput(last.source, next.source);
+}
+
+/**
+ * `build`, remembering its last source, the time it drew at and what it built: an input
+ * `isSameTimed` as the last gets what was built of it. With no time, it draws at the time last
+ * drawn at, else at the epoch.
+ */
+function rememberTimed<O>(
+  isTimed: (source: FlowSource) => boolean,
+  build: (source: FlowSource, now: number) => O,
+): (input: TimedInput) => O {
+  // One entry per cache, as `rememberLast`'s; its time stands in for a call giving none, so the
+  // Landed card and `j`/`k`'s order read the drawing Flow last drew, not one at the epoch.
+  let last: Drawn<O> | null = null;
+  return (input) => {
+    if (last === null || !isSameTimed(last, input, isTimed)) {
+      last = drawAt(input, last?.now ?? 0, build);
+    }
+    return last.built;
+  };
+}
+
+/** What `build` draws of `input`'s source at its time, or at `before` while it gives none. */
+function drawAt<O>(
+  input: TimedInput,
+  before: number,
+  build: (source: FlowSource, now: number) => O,
+): Drawn<O> {
+  const now = input.now ?? before;
+  return { source: input.source, now, built: build(input.source, now) };
+}
+
+/** Whether `source`'s window is Live, where Orbital and Metro read the clock. */
+function isLive(source: FlowSource): boolean {
+  return source.flow.window === "live";
+}
+
+/**
+ * Orbital's drawing of `source`, its spokes and their lens strips, built once per source and,
+ * while Live, once per time.
+ */
+const drawOrbital = rememberTimed<FlowDrawing & { readonly tab: "orbital" }>(
+  isLive,
+  (source, now) => {
+    const tasks = keepFlowTasks(source);
+    const orbital = buildOrbital(tasks, findFlowContext(source), source.flow.window, now);
+    return { tab: "orbital", orbital, strips: listOrbitalStrips(orbital, tasks.index) };
+  },
+);
+
+/**
+ * Metro's map of `source`, built once per source and, while Live, once per time; it draws as in
+ * Session until it adopts Live's summary.
+ */
+const drawMetro = rememberTimed<Metro>(isLive, (source) =>
+  buildMetro(keepFlowTasks(source), findFlowContext(source)),
+);
+
+/** Trace's drawing of `source` at `now`, built once per source and time. */
+const drawTrace = rememberTimed<Trace>(
+  () => true,
+  (source, now) => buildTrace(keepFlowTasks(source), findFlowContext(source), now),
 );
 
 /** The tasks of `source` that the Flow view's filter keeps, in task order. */
@@ -138,55 +201,64 @@ export function listFlowTasks(source: FlowSource): readonly TaskState[] {
 }
 
 /**
- * What Flow's drawing area draws of `source` on the shown tab at `now`: Orbital's spokes and
- * their lens strips, Metro's map of the session's tasks, or Trace's gates and waterfall. Each
- * tab's drawing is built once per source, and Trace's once per time too.
+ * What Flow's drawing area draws of `source` on the shown tab at `now`, in its window: Orbital's
+ * spokes and their lens strips, Metro's map of the session's tasks, or Trace's gates and
+ * waterfall. Each tab's drawing is built once per source, and Trace's, or any while Live, once
+ * per time too.
  */
 export function drawFlow(source: FlowSource, now: number): FlowDrawing {
   const { tab } = source.flow;
   switch (tab) {
     case "orbital":
-      return drawOrbital(source);
+      return drawOrbital({ source, now });
     case "metro":
-      return { tab, metro: drawMetro(source) };
+      return { tab, metro: drawMetro({ source, now }) };
     case "trace":
       return { tab, trace: drawTrace({ source, now }) };
   }
 }
 
 /**
- * The tasks the Landed card lists of `source`: those folded into Orbital's landed spoke, while
- * it's chosen and open in Flow; none otherwise. It reads Orbital's drawing of `source`, as
- * `drawFlow` built it.
+ * The tasks the shown tab of `source` folds into its summary of earlier work: Orbital's landed
+ * spoke's, read from its drawing as `drawFlow` built it; none on Metro and Trace, which draw as
+ * in Session until they adopt Live's summary.
+ */
+function listSummarised(source: FlowSource): readonly OrbitalTask[] {
+  return source.flow.tab === "orbital" ? drawOrbital({ source, now: null }).orbital.folded : [];
+}
+
+/**
+ * The tasks the Landed card lists of `source`: those the shown tab folds into its summary of
+ * earlier work, Orbital's landed spoke, while it's chosen and open in Flow; none otherwise.
  */
 export function listLandedCard(source: FlowSource): readonly OrbitalTask[] | null {
   const { flow } = source;
   if (flow.view !== "flow" || !isFoldChosen(flow) || flow.fold !== "open") {
     return null;
   }
-  const { folded } = drawOrbital(source).orbital;
+  const folded = listSummarised(source);
   return folded.length > 0 ? folded : null;
 }
 
 /**
- * Whether Flow's `drawing` moves with the clock: on Trace, while a span its waterfall draws is
- * open; it reads no clock.
+ * Whether Flow's `drawing` in `window` moves with the clock: on every tab while Live, as work ages
+ * through the window; else on Trace, while a span its waterfall draws is open. It reads no clock.
  */
-export function isFlowMoving(drawing: FlowDrawing): boolean {
-  return drawing.tab === "trace" && drawing.trace.motion === "running";
+export function isFlowMoving(drawing: FlowDrawing, window: FlowWindow): boolean {
+  return window === "live" || (drawing.tab === "trace" && drawing.trace.motion === "running");
 }
 
 /**
  * The ids of the items Flow's shown tab draws of `source`, in the order `j`/`k` step through
  * them: Orbital's spokes, Metro's lines, or Trace's waterfall, read from the tab's drawing of
- * `source`, as `drawFlow` built it; Trace's order reads no clock.
+ * `source` as `drawFlow` last drew it, at the time it drew at.
  */
 export function orderFlow(source: FlowSource): readonly string[] {
   switch (source.flow.tab) {
     case "orbital":
-      return drawOrbital(source).orbital.items;
+      return drawOrbital({ source, now: null }).orbital.items;
     case "metro":
-      return drawMetro(source).items;
+      return drawMetro({ source, now: null }).items;
     case "trace":
       return drawTrace({ source, now: null }).items;
   }

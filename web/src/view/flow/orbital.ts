@@ -19,7 +19,8 @@ import type { FlowContext, FlowTasks } from "./filters";
 import type { AreaSize, ViewBox } from "./framing";
 import { FLAT_LABEL_FONT, measureLabelWidth, ORBITAL_LABEL_CHARS, RING_LABEL_FONT } from "./labels";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
-import { wordFlowItem } from "./words";
+import { type FlowWindow, listHistory } from "./window";
+import { wordFlowItem, wordLandedEarlier } from "./words";
 
 /** A ring of Orbital, a stage of its own. */
 export type OrbitalRing = "code" | "verify" | "lenses" | "merge";
@@ -348,11 +349,20 @@ function buildTaskSpoke({ task, place }: Placed, index: ReviewIndex): Unplaced {
   };
 }
 
-/** The spoke `count` landed tasks fold into, at Merge pass. */
-function buildLandedSpoke(count: number): Unplaced {
+/** The tasks folded into the landed spoke, and whether any landed before Live's window. */
+interface Folded {
+  readonly tasks: ReadonlySet<Placed>;
+  readonly earlier: boolean;
+}
+
+/**
+ * The spoke `folded`'s tasks fold into, at Merge pass: `10 landed`, or `10 landed earlier` once
+ * any landed before Live's window.
+ */
+function buildLandedSpoke({ tasks, earlier }: Folded): Unplaced {
   return {
     id: LANDED_SPOKE,
-    label: `${count} landed`,
+    label: earlier ? wordLandedEarlier(tasks.size) : `${tasks.size} landed`,
     note: null,
     ring: "merge",
     radius: RADII.merge,
@@ -373,6 +383,21 @@ function listFolded(placed: readonly Placed[]): readonly Placed[] {
   return placed.length > MAX_SPOKES ? placed.filter(isLanded) : [];
 }
 
+/**
+ * The tasks of `placed` folded into the landed spoke in `window` at `now`: in Live, those whose
+ * work is history, whatever their count, then, of the rest, those `listFolded` folds; in Session,
+ * those `listFolded` folds.
+ */
+function foldPlaced(placed: readonly Placed[], window: FlowWindow, now: number): Folded {
+  const history = new Set(window === "live" ? listHistory(placed, now) : []);
+  // A set, so telling kept from folded stays linear past MAX_SPOKES with most tasks landed.
+  const capped = new Set(listFolded(placed.filter((each) => !history.has(each))));
+  return {
+    tasks: new Set(placed.filter((each) => history.has(each) || capped.has(each))),
+    earlier: history.size > 0,
+  };
+}
+
 /** `spokes` given their angles, evenly around clockwise from the top. */
 function placeAround(spokes: readonly Unplaced[]): OrbitalSpoke[] {
   return spokes.map((spoke, at) => ({ ...spoke, angle: (at * 360) / spokes.length }));
@@ -381,11 +406,11 @@ function placeAround(spokes: readonly Unplaced[]): OrbitalSpoke[] {
 /** The spokes of `placed`: the landed spoke first, if any `folded`, then a spoke per other task. */
 function buildSpokes(
   placed: readonly Placed[],
-  folded: ReadonlySet<Placed>,
+  folded: Folded,
   index: ReviewIndex,
 ): OrbitalSpoke[] {
-  const kept = placed.filter((each) => !folded.has(each));
-  const landed = folded.size > 0 ? [buildLandedSpoke(folded.size)] : [];
+  const kept = placed.filter((each) => !folded.tasks.has(each));
+  const landed = folded.tasks.size > 0 ? [buildLandedSpoke(folded)] : [];
   return placeAround([...landed, ...kept.map((each) => buildTaskSpoke(each, index))]);
 }
 
@@ -483,26 +508,33 @@ export function findArcSector(arc: OrbitalArc): OrbitalSector {
  * task order evenly around, review tasks drawing none, each reaching the ring of the stage its
  * task reached, as Metro places it from `flow`'s review index and `context`; past `MAX_SPOKES`,
  * the landed ones folded into one spoke at the top; a dot per running agent on its task's spoke;
- * and an arc per fix filed from a finding.
+ * and an arc per fix filed from a finding. In Live, the `window`, the tasks whose work is history at
+ * `now` fold into the landed spoke too, whatever their count, and it reads `<n> landed earlier`.
  */
-export function buildOrbital({ tasks, kept, index }: FlowTasks, context: FlowContext): Orbital {
+export function buildOrbital(
+  { tasks, kept, index }: FlowTasks,
+  context: FlowContext,
+  window: FlowWindow = "session",
+  now = 0,
+): Orbital {
   const shown = filterTab(kept, "work");
   const placed = shown.map((task) => ({
     task,
     place: placeTask(task, buildIndexedStrip(task.id, index), context.waitingToMerge),
   }));
-  const folded = listFolded(placed);
-  // A set, so telling kept from folded stays linear past MAX_SPOKES with most tasks landed.
-  const foldedSet = new Set(folded);
-  const spokes = buildSpokes(placed, foldedSet, index);
-  const spokeOf = mapSpokes(placed, foldedSet, spokes);
+  const folded = foldPlaced(placed, window, now);
+  const spokes = buildSpokes(placed, folded, index);
+  const spokeOf = mapSpokes(placed, folded.tasks, spokes);
   const arcs = shown.flatMap((task) => buildArc(task, index, spokeOf) ?? []);
   return {
     count: shown.length,
     spokes,
     agents: buildAgents(tasks, context, spokeOf),
     arcs,
-    folded: folded.map(({ task }) => ({ id: task.id, title: extractTitle(task.task.prompt) })),
+    folded: [...folded.tasks].map(({ task }) => ({
+      id: task.id,
+      title: extractTitle(task.task.prompt),
+    })),
     items: spokes.map((spoke) => spoke.id),
     ringLabelAngle: findClearAngle(
       spokes.map((spoke) => spoke.angle),

@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Flow's tool row gains a `Live · Session` switch, Live the default, kept under `orbit.flowWindow`: Live shows the last 30 minutes (`LIVE_WINDOW`) and whatever is open, drawing every tab again on Trace's 5-second clock; `web/src/view/flow/window.ts` holds each task's age (`findTaskAge`: in flight, recent or history, a task held at Land, Lenses or Merge pass staying in flight), `fadeByAge` and the time parser Trace now shares. In Live, Orbital folds history into its landed spoke, `3 landed earlier`, whatever the count, and the Landed card lists the shown tab's summary on any tab; Session draws as before ([Flow](web/flow.md)).
 - [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 3 planned: Flow's Live window, in which running work stays big and landed work fades and folds away.
 - The nav rail's docs say that only its top icons (the workspace badge, Sessions, Batches and New session) go inert while a picker covers the page; its foot's Reports, Theme and connection pill stay usable, as the full nav's foot does ([The shell](web/shell.md)).
 - The web app's `findTask` wrapper in `web/src/view/tasks.ts` is gone: every task lookup calls `findById` (`web/src/state/ids.ts`) directly, and the docs name `ids.ts`' id index, a pure memo keyed by immutable arrays, beside `flow-view.ts`' caches as the state modules' only changing variables. Behaviour is unchanged ([The web app's code](development/web-frontend.md)).

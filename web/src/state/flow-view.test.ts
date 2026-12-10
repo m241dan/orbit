@@ -20,6 +20,7 @@ import {
 import {
   drawFlow,
   findFlowContext,
+  isFlowMoving,
   isSameFlowAgents,
   listFlowTasks,
   listLandedCard,
@@ -176,13 +177,14 @@ test("with WebGL, the dimension chosen is kept, and lost WebGL draws 2D with a w
   expect(lost.toasts.shown.at(-1)).toMatchObject({ message: WEBGL_LOST, severity: "warning" });
 });
 
-test("reconnecting keeps Flow's dimension and WebGL, starting the rest anew", () => {
+test("reconnecting keeps Flow's dimension, WebGL and window, starting the rest anew", () => {
   const start = viewing();
-  const in3d: AppState = { ...start, flow: { ...start.flow, dimension: "3d", webgl: "available" } };
+  const kept = { dimension: "3d", webgl: "available", window: "session" } as const;
+  const in3d: AppState = { ...start, flow: { ...start.flow, ...kept } };
 
   const again = reduce(in3d, { kind: "reconnected" });
 
-  expect(again.flow).toEqual({ ...INITIAL_STATE.flow, dimension: "3d", webgl: "available" });
+  expect(again.flow).toEqual({ ...INITIAL_STATE.flow, ...kept });
 });
 
 test("without WebGL, choosing 3D changes nothing", () => {
@@ -580,4 +582,103 @@ test("a Snapshot leaving too few tasks to fold shows no Landed card", () => {
 
   expect(state.flow.fold).toBe("open");
   expect(listCard(state)).toBeNull();
+});
+
+/** Ten hours past the epoch: a time no other test's tasks end before, by 40 minutes or more. */
+const NOW = 10 * 3_600_000;
+
+/** Three tasks landed 40 minutes before `NOW`, one 10 minutes before, and one running. */
+const AGED: TaskState[] = [
+  ...["1", "2", "3"].map((id) => ({
+    id,
+    status: "completed" as const,
+    task: { prompt: `Task ${id}` },
+    ended_at: new Date(NOW - 40 * 60_000).toISOString(),
+  })),
+  {
+    id: "4",
+    status: "completed",
+    task: { prompt: "Task 4" },
+    ended_at: new Date(NOW - 10 * 60_000).toISOString(),
+  },
+  {
+    id: "5",
+    status: "running",
+    task: { prompt: "Task 5" },
+    started_at: new Date(NOW - 5 * 60_000).toISOString(),
+  },
+];
+
+const SESSION: AppEvent = { kind: "flowWindowChosen", window: "session" };
+
+/** The app on `tab` over `AGED`, after `events`. */
+function showAged(tab: FlowTab, ...events: AppEvent[]): AppState {
+  return after(viewing({ tasks: AGED }), FLOW, { kind: "flowTabShown", tab }, ...events);
+}
+
+test("Flow starts Live, and choosing Session shows Session", () => {
+  expect(INITIAL_STATE.flow.window).toBe("live");
+  expect(showAged("orbital", SESSION).flow.window).toBe("session");
+});
+
+test.each<FlowTab>(["orbital", "metro", "trace"])("while Live, %s moves with the clock", (tab) => {
+  const state = showAged(tab);
+
+  expect(isFlowMoving(drawFlow(readFlowSource(state), NOW), "live")).toBe(true);
+});
+
+test.each<[FlowTab, boolean]>([
+  ["orbital", false],
+  ["metro", false],
+  ["trace", true],
+])("while Session, %s moves with the clock: %s", (tab, moving) => {
+  const state = showAged(tab, SESSION);
+
+  expect(isFlowMoving(drawFlow(readFlowSource(state), NOW), "session")).toBe(moving);
+});
+
+test("in Live, Orbital's landed spoke says `3 landed earlier`, its card listing those three", () => {
+  const shown = showAged("orbital");
+  const drawing = drawFlow(readFlowSource(shown), NOW);
+  const opened = after(shown, LANDED);
+
+  expect(drawing.tab === "orbital" ? drawing.orbital.spokes[0]?.label : null).toBe(
+    "3 landed earlier",
+  );
+  expect(listCard(opened)).toEqual(["1", "2", "3"]);
+});
+
+test("in Session, the same tasks are spokes as before, with no landed spoke", () => {
+  const source = readFlowSource(showAged("orbital", SESSION));
+  const drawing = drawFlow(source, NOW);
+
+  expect(drawing.tab === "orbital" ? drawing.orbital.items : null).toEqual([
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+  ]);
+});
+
+test("Live redraws Orbital as time moves on; Session draws it once whatever the time", () => {
+  const live = readFlowSource(showAged("orbital"));
+  const session = readFlowSource(showAged("orbital", SESSION));
+
+  expect(drawFlow(live, NOW)).not.toBe(drawFlow(live, NOW + 5_000));
+  expect(drawFlow(session, NOW)).toBe(drawFlow(session, NOW + 5_000));
+});
+
+test("choosing another window closes the Landed card", () => {
+  const state = showAged("orbital", LANDED);
+
+  drawFlow(readFlowSource(state), NOW);
+
+  expect(listCard(state)).toEqual(["1", "2", "3"]);
+  expect(after(state, SESSION).flow.fold).toBeNull();
+});
+
+test("on Metro and Trace, a summary chosen and open lists no Landed card yet", () => {
+  expect(listCard(showAged("metro", LANDED))).toBeNull();
+  expect(listCard(showAged("trace", LANDED))).toBeNull();
 });

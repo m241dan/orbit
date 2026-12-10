@@ -210,6 +210,7 @@ import {
 import {
   type Flow,
   type FlowDimension,
+  type FlowWindow,
   type FoldShow,
   isFoldChosen,
   NO_FLOW,
@@ -732,6 +733,8 @@ export type AppEvent =
   | { readonly kind: "flowEntered" }
   /** The user chose to draw Flow in `dimension`, by `v` or the tool row's switch. */
   | { readonly kind: "flowDimensionChosen"; readonly dimension: FlowDimension }
+  /** The user chose to show `window` in Flow, by the tool row's switch. */
+  | { readonly kind: "flowWindowChosen"; readonly window: FlowWindow }
   /** The browser lost WebGL while Flow drew in 3D. */
   | { readonly kind: "flowWebglLost" }
   /** The user pressed `enter` on the agents pane. */
@@ -2850,7 +2853,12 @@ const HANDLERS: Handlers = {
   reconnected: (state) => ({
     ...INITIAL_STATE,
     generation: state.generation + 1,
-    flow: { ...NO_FLOW, dimension: state.flow.dimension, webgl: state.flow.webgl },
+    flow: {
+      ...NO_FLOW,
+      dimension: state.flow.dimension,
+      webgl: state.flow.webgl,
+      window: state.flow.window,
+    },
     navMode: state.navMode,
   }),
   pickerOpened: openPicker,
@@ -2952,6 +2960,10 @@ const HANDLERS: Handlers = {
   flowSelected: (state, { id }) => selectFlowItem(state, id),
   flowEntered: enterFlow,
   flowDimensionChosen: (state, { dimension }) => chooseDimension(state, dimension),
+  flowWindowChosen: (state, { window }) => ({
+    ...state,
+    flow: { ...state.flow, window, fold: null },
+  }),
   flowWebglLost: loseWebgl,
   laneCycled: cycleLane,
   agentsEntered: (state) => ({ ...state, agentsPane: enterAgents(state.agentsPane) }),

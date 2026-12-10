@@ -27,6 +27,7 @@ import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
 import { countNoun, wordByCount } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
+import { readTime } from "./window";
 import { wordEarlier, wordFlowItem } from "./words";
 
 /**
@@ -191,11 +192,6 @@ const LENS_GATES: Readonly<Record<LensLook, GateLook>> = {
 
 /** How the merge pass's square's look reads as a gate's. */
 const MERGE_GATES: Readonly<Record<LensLook, GateLook>> = { ...LENS_GATES, ok: "passed" };
-
-/** The milliseconds since the epoch `time` names; none when there's no time. */
-function readTime(time: string | null | undefined): number | null {
-  return time ? Date.parse(time) : null;
-}
 
 /** How a landed `task`'s checks look, by its status. */
 function lookChecks(task: TaskState): GateLook {

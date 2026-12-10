@@ -25,6 +25,7 @@ test("the Flow view starts on Metro in 2D, filtering nothing", () => {
     fold: null,
     dimension: "2d",
     webgl: "missing",
+    window: "live",
   });
 });
 
@@ -35,7 +36,16 @@ test.each<[string | null, WebGLSupport, string]>([
   ["sideways", "available", "2d"],
   ["3d", "missing", "2d"],
 ])("stored %s with WebGL %s, Flow starts in %s", (stored, webgl, dimension) => {
-  expect(startFlow(stored, webgl)).toEqual({ ...NO_FLOW, dimension, webgl });
+  expect(startFlow(stored, webgl, null)).toEqual({ ...NO_FLOW, dimension, webgl });
+});
+
+test.each<[string | null, string]>([
+  ["session", "session"],
+  ["live", "live"],
+  [null, "live"],
+  ["yesterday", "live"],
+])("stored window %s, Flow starts in %s", (stored, window) => {
+  expect(startFlow(null, "available", stored).window).toBe(window);
 });
 
 test("v switches 2D to 3D, and back", () => {
@@ -66,9 +76,9 @@ test("the drawing dims while the link is down, and is live connected or before a
 
 test.each<[string, Partial<Flow>, boolean]>([
   ["chosen on Orbital", {}, true],
-  ["not chosen on another tab", { tab: "metro" }, false],
+  ["chosen on another tab", { tab: "metro" }, true],
   ["not chosen with no fold", { fold: null }, false],
-])("the landed spoke is %s", (_, change, chosen) => {
+])("the summary of earlier work is %s", (_, change, chosen) => {
   const flow: Flow = { ...NO_FLOW, tab: "orbital", fold: "selected", ...change };
 
   expect(isFoldChosen(flow)).toBe(chosen);

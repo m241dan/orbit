@@ -123,6 +123,7 @@ verbs = [
     "explore",
     "export",
     "extract",
+    "fade",
     "fail",
     "fan",
     "feed",

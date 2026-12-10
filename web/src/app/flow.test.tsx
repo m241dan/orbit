@@ -2,7 +2,8 @@
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskState } from "../protocol";
-import { type FakeClock, type FakeSockets, fakeDeps } from "../testing/fakes";
+import { FLOW_WINDOW_KEY } from "../state/flow";
+import { type FakeClock, FakePreferences, type FakeSockets, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { selectFlowTasks } from "../view/flow/filters";
 import type { TaskStatus } from "../view/tasks";
@@ -47,12 +48,20 @@ const TASKS: TaskState[] = [
   },
 ];
 
-/** The app over fake sockets and a fake clock, viewing s1 on w1, its Snapshot listing `tasks`. */
-function viewing(tasks: readonly TaskState[] = TASKS): Fakes {
+/**
+ * The app over fake sockets and a fake clock, keeping `preferences`, viewing s1 on w1, its
+ * Snapshot listing `tasks`.
+ */
+function viewing(
+  tasks: readonly TaskState[] = TASKS,
+  preferences: FakePreferences = new FakePreferences(),
+): Fakes {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} />);
+  render(
+    <App startLink={start} clock={fakes.clock} newId={() => "c1"} preferences={preferences} />,
+  );
   greetLink(fakes);
   receive(
     fakes,
@@ -422,8 +431,13 @@ function countTraceTicks(fakes: Fakes): number {
   return fakes.clock.pendingDelays().filter((delay) => delay === 5_000).length;
 }
 
-test("Trace ticks only while its drawing has a span open, building Flow's tasks once a change", () => {
-  const fakes = viewing(TIMED);
+/** Preferences keeping Flow's window as Session. */
+function keepSession(): FakePreferences {
+  return new FakePreferences({ [FLOW_WINDOW_KEY]: "session" });
+}
+
+test("in Session, Trace ticks only while its drawing has a span open, building Flow's tasks once a change", () => {
+  const fakes = viewing(TIMED, keepSession());
   press("v", true);
   press("3");
   expect(countTraceTicks(fakes)).toBe(1);
@@ -443,7 +457,7 @@ test("Trace ticks only while its drawing has a span open, building Flow's tasks 
   expect(countTraceTicks(fakes)).toBe(1);
 });
 
-test("while the only open task draws no span, Trace's waterfall stands still", () => {
+test("in Session, while the only open task draws no span, Trace's waterfall stands still", () => {
   const ended = TIMED.map((each) =>
     each.id === "8"
       ? { ...each, status: "completed" as const, ended_at: "2026-12-09T10:15:00Z" }
@@ -457,7 +471,7 @@ test("while the only open task draws no span, Trace's waterfall stands still", (
     started_at: "2026-12-09T10:16:00Z",
     task: { prompt: "Review #99", role: "bugs-reviewer" },
   };
-  const fakes = viewing([...ended, stray]);
+  const fakes = viewing([...ended, stray], keepSession());
   fakes.clock.time = Date.parse("2026-12-09T10:20:00Z");
   press("v", true);
   press("3");
@@ -583,4 +597,20 @@ test("while the Landed card is open, an agent starting on another task redoes Fl
 
   expect(selectFlowTasks).toHaveBeenCalledTimes(1);
   expect(within(findLandedCard() as HTMLElement).getAllByRole("button")).toHaveLength(10);
+});
+
+test("while Live, every tab ticks with the clock; choosing Session keeps it and stops Metro's", () => {
+  const preferences = new FakePreferences();
+  const fakes = viewing(TASKS, preferences);
+  press("v", true);
+  const live = within(screen.getByRole("group", { name: "Window" })).getByRole("button", {
+    name: "Live",
+  });
+
+  expect(live.getAttribute("aria-pressed")).toBe("true");
+  expect(countTraceTicks(fakes)).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "Session" }));
+
+  expect(preferences.read(FLOW_WINDOW_KEY)).toBe("session");
+  expect(countTraceTicks(fakes)).toBe(0);
 });

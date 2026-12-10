@@ -1,11 +1,12 @@
 ---
 type: concept
 title: The web app's Flow view
-description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips and the 2D · 3D switch, what each filter keeps, 2D and 3D with v, the choice kept, WebGL missing or lost and reduced motion, Orbital's orrery, Metro's time tunnel and Trace's skyline in 3D, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and Landed card, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k, enter and v, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips, the 2D · 3D switch and the Live · Session switch, what each filter keeps, 2D and 3D with v, the choice kept, Live's window and each task's age in it, WebGL missing or lost and reduced motion, Orbital's orrery, Metro's time tunnel and Trace's skyline in 3D, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and the Landed card any tab's summary of earlier work opens, Metro's map of stations, lines, branches and capacity chips, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k, enter and v, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
 covers:
   - web/src/view/flow/filters.ts
   - web/src/view/flow/words.ts
   - web/src/view/flow/stages.ts
+  - web/src/view/flow/window.ts
   - web/src/view/flow/orbital.ts
   - web/src/view/flow/orbital3d.ts
   - web/src/view/flow/labels.ts
@@ -58,7 +59,7 @@ request held while Flow shows, or one whose card showed alone, is asked about in
 ## The tool row
 
 The tool row (`FlowView` in `web/src/ui/flow/FlowView.tsx`) holds the tabs, the filter chips,
-then, at its end, the switch between 2D and 3D:
+then, at its end, the switch between 2D and 3D and the switch between Live and Session:
 
 - The tabs Orbital, Metro and Trace (`role="tablist"`, labelled `Flow tabs`), Metro the default,
   each tooltip naming its key, `Trace (3)`. Orbital draws its [rings and spokes](#orbital),
@@ -67,6 +68,8 @@ then, at its end, the switch between 2D and 3D:
   the default.
 - The segmented `2D · 3D` switch (`fieldset.flow-dimensions`, labelled `Drawing`), 2D the default,
   each tooltip naming `v`, `3D (v)`; see [2D and 3D](#2d-and-3d).
+- The segmented `Live · Session` switch (`fieldset.flow-windows`, labelled `Window`), Live the
+  default, worked by clicks alone, with no key; see [Live and Session](#live-and-session).
 
 The drawing area is a region labelled `Flow` (`section.flow`).
 
@@ -96,6 +99,35 @@ kept opens Metro in 3D. Reconnecting keeps it. Orbital draws in 3D as its
   of `kit.ts` made once however often 3D is switched on, and made again on the next try after it
   fails, so a dropped connection doesn't keep 3D off until a reload; Vite puts it in a chunk of
   its own that the first page load doesn't fetch.
+
+## Live and Session
+
+Flow shows the work of the last 30 minutes and whatever is still open, Live, by default; a click
+on the switch's `Session` shows the whole session, drawn as before the window came, with every
+tab's caps (decisions 29–33 of [the web UI tweaks](../plans/00066-feature-web-ui-tweaks.md)). The
+choice is the `window` of `Flow` (`FlowWindow` in `web/src/view/flow/window.ts`: `live` or
+`session`), kept in the browser's storage under `orbit.flowWindow` (`FLOW_WINDOW_KEY`) by
+`FlowControl.chooseWindow`, which dispatches `flowWindowChosen`; the app reads it as it starts
+(`startFlow`), anything but `session` starting Live. Reconnecting keeps it, and choosing a window
+closes the Landed card.
+
+- **The window** is `LIVE_WINDOW`, 30 minutes, fixed, and follows now: while Live, every tab
+  draws again on the 5-second clock Trace's waterfall runs on (`isFlowMoving` is true for every
+  tab), and `drawFlow` builds each tab's drawing once per source and time; in Session, Orbital and
+  Metro draw once per source, and only a Trace with a span open moves.
+- **A task's age** (`findTaskAge(task, place, now)`): `in flight` while it has no `ended_at`, or
+  its stage is still open, held at Land, at Lenses or at Merge pass on Flow's own stages, so held
+  work never folds away; `recent` once it ended within the window; `history` once it ended before
+  it (`listHistory`). `ended_at` is the landing time; times are read by `readTime`, which Trace
+  uses too. Recent work fades with age (`fadeByAge`: 1 at now, down linearly to 0.4,
+  `EDGE_FADE`, at the window's edge, and never fainter).
+- **History folds** into one summary per tab, `3 landed earlier` (`wordLandedEarlier`), whose
+  item keeps the id `landed`; selecting it and pressing `enter`, or clicking it, opens the
+  [Landed card](#orbital) listing that tab's history (`listLandedCard`, for whichever tab shows).
+  Orbital's [landed spoke](#orbital) is its summary; Metro and Trace draw as in Session until they
+  adopt theirs.
+- **The caps** (15 spokes, 30 lines, 30 Trace tasks) stay in both windows, applied after history
+  folds.
 
 ### The 3D host
 
@@ -193,7 +225,8 @@ and passed to the filter and the tab's builder, which build no index of their ow
 out the tasks Flow shows (`listFlowTasks`, from a `FlowSource` of the session's tasks rather than
 its whole conversation) again only when the tasks, Flow's filter, the merge holds, the work
 waiting to merge, the held requests or the agents' tasks change: `web/src/state/flow-view.ts`
-remembers the last `FlowTasks` it built, and each tab's last drawing, Trace's with its time, so
+remembers the last `FlowTasks` it built, and each tab's last drawing with the time it drew at
+(Trace's, and every tab's while Live, built again when the time moves), so
 the drawing area, the Landed card and `j`/`k`'s order of one source share a single build. A transcript
 event, or an agent opening a call or spending more, leaves the list and Flow's drawing as they
 are: `FlowBox` in `web/src/app/App.tsx` keeps the agents' rows it had while `isSameFlowAgents`
@@ -231,8 +264,10 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
   whose reviewed task the filter drops has no arc.
 - **The landed spoke**: with more than 15 spokes (`MAX_SPOKES`), the landed tasks fold into one
   spoke at the top, `10 landed` (its item id `landed`, `LANDED_SPOKE`), the rest keeping theirs;
-  with 15 or fewer, or none landed, nothing folds. An arc with one end folded runs from or to the
-  landed spoke; one with both ends folded, a landed fix of a landed task, draws nothing.
+  with 15 or fewer, or none landed, nothing folds. While [Live](#live-and-session), the tasks
+  whose work is history fold into it too, whatever their count, and it reads `3 landed earlier`;
+  the cap then applies to the rest. An arc with one end folded runs from or to the landed spoke;
+  one with both ends folded, a landed fix of a landed task, draws nothing.
 
 `OrbitalDrawing` in `web/src/ui/flow/OrbitalDrawing.tsx` draws it as an SVG (`img`, labelled
 `Orbital`) scaled to the drawing area's size and redrawn when it's resized (`useAreaSize`). Its
@@ -280,7 +315,7 @@ Selecting the landed spoke, with `j`/`k`, marks it alone, the task list marking 
 on it, or a click on it, shows the Landed card (`LandedCard` in `web/src/ui/flow/LandedCard.tsx`,
 a region labelled `Landed`) at the top of the right panel, showing the panel if `ctrl+b` hid it,
 listing the folded tasks by id and title (`listLandedCard` in `web/src/state/flow-view.ts`, reading
-the `folded` of the Orbital drawing `drawFlow` built), worked out again when the tasks or the agents' tasks change, not on each agent's call or spend. A click on
+the `folded` of the Orbital drawing `drawFlow` last drew, at the time it drew at), worked out again when the tasks or the agents' tasks change, not on each agent's call or spend. A click on
 one selects it, highlighting it in the task list, and closes the card; selecting anything else,
 in Flow or the task list, moving the task list's highlight, another filter or another tab closes
 it too, and it stays closed when the highlight or the filter comes back.
@@ -588,9 +623,10 @@ Flow, the task list and the conversation share the selection (decision 67):
 
 The centre's view (`conversation` or `flow`), Flow's tab (`orbital`, `metro` or `trace`), its
 filter (`all`, `work`, `review` or `attention`), its `dimension` (`2d` or `3d`), whether the
-browser has `webgl` (`available` or `missing`) and Orbital's landed spoke, if chosen (`fold`:
-`selected`, or `open` with its Landed card; `isFoldChosen`), cleared whenever the task list's
-highlight or the filter moves (`leaveFold`), live in the app's reducer, in the `flow` field
+browser has `webgl` (`available` or `missing`), its `window` (`live` or `session`) and the shown
+tab's summary of earlier work, Orbital's landed spoke, if chosen (`fold`: `selected`, or `open`
+with its Landed card; `isFoldChosen`, on any tab), cleared whenever the task list's highlight
+or the filter moves (`leaveFold`) and whenever another tab or window shows, live in the app's reducer, in the `flow` field
 of `web/src/state/app.ts` (`Flow` in `web/src/state/flow.ts`); the selected task is the task
 list's highlight, in its `taskList` field. A new Snapshot keeps them, and the highlight on a task
 it still lists (`keepTaskList` in `web/src/state/taskList.ts`), dropping it otherwise.

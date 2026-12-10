@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import type { WebGLSupport } from "../../link/webgl";
-import type { FlowDimension, FlowDrawing, FlowLook } from "../../state/flow";
+import type { FlowDimension, FlowDrawing, FlowLook, FlowWindow } from "../../state/flow";
 import { FLOW_FILTERS, FLOW_TABS, type FlowFilter, type FlowTab } from "../../view/flow/filters";
 import type { Metro } from "../../view/flow/metro";
 import { layoutMetro3d } from "../../view/flow/metro3d";
@@ -19,6 +19,7 @@ import {
   FLOW_FILTERS_LABEL,
   FLOW_LABEL,
   FLOW_TABS_LABEL,
+  FLOW_WINDOWS,
   METRO_LEGEND_KINDS,
   METRO_LEGEND_TEXT,
   METRO_LEGEND_TITLE,
@@ -31,6 +32,7 @@ import {
   TRACE_CARD_TEXT,
   TRACE_CARD_TITLE,
   TRACE_SCENE_LABEL,
+  WINDOWS_LABEL,
 } from "../../view/flow/words";
 import { wordKeyedTitle } from "../../view/keys";
 import type { Theme } from "../../view/theme";
@@ -47,8 +49,8 @@ const DIMENSION_KEY = "v";
 /**
  * What the user does in Flow: picks a tab, `onTab`, presses a filter chip, `onFilter`, clicks a
  * task, or Orbital's landed spoke, or double-clicks one in 3D, `onTask`, clicks anywhere in it,
- * selecting it as a window, `onSelect`, or picks 2D or 3D, `onDimension`; and the browser losing
- * WebGL in 3D, `onLost`.
+ * selecting it as a window, `onSelect`, picks 2D or 3D, `onDimension`, or Live or Session,
+ * `onWindow`; and the browser losing WebGL in 3D, `onLost`.
  */
 export interface FlowActions {
   readonly onTab: (tab: FlowTab) => void;
@@ -56,6 +58,7 @@ export interface FlowActions {
   readonly onTask: (id: string) => void;
   readonly onSelect: () => void;
   readonly onDimension: (dimension: FlowDimension) => void;
+  readonly onWindow: (window: FlowWindow) => void;
   readonly onLost: () => void;
 }
 
@@ -72,7 +75,8 @@ export interface FlowDrawn3d {
 
 /**
  * The Flow view in the conversation's place: its tool row of the tabs, `tab` selected, each
- * tooltip naming its key, and the filter chips, `filter` pressed; then its drawing area, which
+ * tooltip naming its key, the filter chips, `filter` pressed, the switch between 2D and 3D and
+ * the switch between Live and Session, `window` pressed; then its drawing area, which
  * says `No tasks yet. Ask the planner for some.` while the session has no tasks, `empty`, and
  * else holds the shown tab's `drawing`, the item `chosen` marked: Orbital's spokes, Metro's map, or
  * Trace's gates and waterfall. While `selected` it draws no ring, its focus shown on the item
@@ -82,6 +86,7 @@ export interface FlowDrawn3d {
 export const FlowView = memo(function FlowView({
   tab,
   filter,
+  window,
   drawing,
   empty,
   chosen,
@@ -92,6 +97,7 @@ export const FlowView = memo(function FlowView({
 }: {
   readonly tab: FlowTab;
   readonly filter: FlowFilter;
+  readonly window: FlowWindow;
   readonly drawing: FlowDrawing;
   readonly empty: boolean;
   readonly chosen: string | null;
@@ -113,6 +119,7 @@ export const FlowView = memo(function FlowView({
           webgl={drawn.webgl}
           onDimension={actions.onDimension}
         />
+        <FlowWindows window={window} onWindow={actions.onWindow} />
       </div>
       <section
         className={`flow${dimmed ? " dimmed" : ""}`}
@@ -212,6 +219,30 @@ function FlowDimensions({
           </button>
         );
       })}
+    </fieldset>
+  );
+}
+
+/** The switch between Live and Session, `window` pressed; a click told to `onWindow`. */
+function FlowWindows({
+  window,
+  onWindow,
+}: {
+  readonly window: FlowWindow;
+  readonly onWindow: (window: FlowWindow) => void;
+}) {
+  return (
+    <fieldset className="segmented flow-windows" aria-label={WINDOWS_LABEL}>
+      {FLOW_WINDOWS.map((each) => (
+        <button
+          key={each.window}
+          type="button"
+          aria-pressed={each.window === window}
+          onClick={() => onWindow(each.window)}
+        >
+          {each.label}
+        </button>
+      ))}
     </fieldset>
   );
 }

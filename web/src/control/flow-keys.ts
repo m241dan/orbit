@@ -5,8 +5,8 @@
 
 import type { Preferences } from "../link/preferences";
 import type { AppEvent, AppState } from "../state/app";
-import type { CentreView, FlowDimension } from "../state/flow";
-import { FLOW_3D_KEY, switchCentreView, switchDimension } from "../state/flow";
+import type { CentreView, FlowDimension, FlowWindow } from "../state/flow";
+import { FLOW_3D_KEY, FLOW_WINDOW_KEY, switchCentreView, switchDimension } from "../state/flow";
 import { FLOW_TABS, type FlowFilter, type FlowTab } from "../view/flow/filters";
 import type { Binding } from "./bindings";
 
@@ -24,7 +24,7 @@ export interface FlowDeps {
 
 /**
  * The Flow view through `deps`: the top bar's switch and `alt+v`, its tool row's tabs, filter
- * chips and switch between 2D and 3D, a task or Flow itself clicked, WebGL lost, and its keys.
+ * chips and switches between 2D and 3D and between Live and Session, a task or Flow itself clicked, WebGL lost, and its keys.
  */
 export class FlowControl {
   readonly #dispatch: (event: AppEvent) => void;
@@ -59,6 +59,12 @@ export class FlowControl {
   readonly chooseDimension = (dimension: FlowDimension): void => {
     this.#preferences.write(FLOW_3D_KEY, dimension);
     this.#dispatch({ kind: "flowDimensionChosen", dimension });
+  };
+
+  /** Show `window` in Flow, keeping the choice for the next visit, as its switch does. */
+  readonly chooseWindow = (window: FlowWindow): void => {
+    this.#preferences.write(FLOW_WINDOW_KEY, window);
+    this.#dispatch({ kind: "flowWindowChosen", window });
   };
 
   /** Draw Flow in 2D again, the choice kept as it was, once the browser lost WebGL. */

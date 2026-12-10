@@ -81,7 +81,13 @@ import {
   type SessionsShown,
 } from "../state/app";
 import { listTabWorking } from "../state/conversation";
-import { FLOW_3D_KEY, findFlowLook, startFlow } from "../state/flow";
+import {
+  FLOW_3D_KEY,
+  FLOW_WINDOW_KEY,
+  type FlowDrawing,
+  findFlowLook,
+  startFlow,
+} from "../state/flow";
 import { drawFlow, isFlowMoving, isSameFlowAgents, listLandedCard } from "../state/flow-view";
 import { findById } from "../state/ids";
 import {
@@ -209,7 +215,7 @@ type Dispatch = ActionDispatch<[event: AppEvent]>;
 /** The windows below 1100px wide, where the right panel is a drawer, hidden as one loads. */
 const NARROW_QUERY = "(width < 1100px)";
 
-/** How often Trace's waterfall runs on to now while a span is open. */
+/** How often Flow runs on to now: on every tab while Live, and on Trace while a span is open. */
 const TRACE_TICK_MS = 5_000;
 
 /**
@@ -243,7 +249,11 @@ export function App({
 }) {
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE, (initial) => ({
     ...initial,
-    flow: startFlow(preferences.read(FLOW_3D_KEY), webgl ?? checkWebGL()),
+    flow: startFlow(
+      preferences.read(FLOW_3D_KEY),
+      webgl ?? checkWebGL(),
+      preferences.read(FLOW_WINDOW_KEY),
+    ),
     navMode: readNavMode(preferences.read(NAV_RAIL_KEY)),
   }));
   const theme = useTheme(preferences, media);
@@ -1285,7 +1295,11 @@ function FlowBox({
     [listed, shown, waitingToMerge, mergeHolds, held, agents],
   );
   const draw = useCallback((now: number) => drawFlow(source, now), [source]);
-  const drawing = useClockedDrawing(clock, draw, isFlowMoving, TRACE_TICK_MS);
+  const isMoving = useCallback(
+    (drawn: FlowDrawing) => isFlowMoving(drawn, shown.window),
+    [shown.window],
+  );
+  const drawing = useClockedDrawing(clock, draw, isMoving, TRACE_TICK_MS);
   const actions = useMemo<FlowActions>(
     () => ({
       onTab: flow.pickTab,
@@ -1293,6 +1307,7 @@ function FlowBox({
       onTask: flow.selectTask,
       onSelect: flow.selectWindow,
       onDimension: flow.chooseDimension,
+      onWindow: flow.chooseWindow,
       onLost: flow.loseWebgl,
     }),
     [flow],
@@ -1305,6 +1320,7 @@ function FlowBox({
     <FlowView
       tab={shown.tab}
       filter={shown.filter}
+      window={shown.window}
       drawing={drawing}
       empty={listed.length === 0}
       chosen={findFlowItem(state)}
@@ -1320,7 +1336,7 @@ function FlowBox({
  * The sidebar, in the right panel's column: its header, switching between the Work, Reviews and
  * Checks tabs as told to `dispatch`, saying what the session viewed in `state` has spent and
  * running its tasks through `controllers`, then, in its body, which scrolls, the Landed card first
- * while Orbital's landed spoke is open in Flow, a click on one of its tasks selecting it, then the tab's cards in
+ * while the shown Flow tab's summary of earlier work is open, a click on one of its tasks selecting it, then the tab's cards in
  * order: the pipeline row on Work, counting its tasks by stage, the task list on Work or Reviews, the verification steps, headed with the run's title, a
  * running one timed by `clock`, selected by a click told to `dispatch`, the agents, the usage
  * limits once reported, whose head opens the breakdown by role where `u` does, and the holds on

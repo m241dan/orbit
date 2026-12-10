@@ -1365,6 +1365,12 @@ fieldset.views button {
   min-width: 0;
 }
 
+/* Flow's switch between Live and Session, after the 2D and 3D switch. */
+.flow-windows {
+  margin: 0;
+  min-width: 0;
+}
+
 .flow-tools .flow-dimensions button:disabled {
   cursor: not-allowed;
   opacity: 0.5;

@@ -1,7 +1,7 @@
 /** The Flow view's controller, apart from the app. */
 
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
-import { FLOW_3D_KEY, NO_FLOW } from "../state/flow";
+import { FLOW_3D_KEY, FLOW_WINDOW_KEY, NO_FLOW } from "../state/flow";
 import { NOWHERE } from "../state/place";
 import { FakePreferences } from "../testing/fakes";
 import { FlowControl, SWITCH_VIEW_KEY } from "./flow-keys";
@@ -123,4 +123,15 @@ test("WebGL lost draws Flow in 2D, leaving the choice kept", () => {
 
   expect(events).toEqual([{ kind: "flowWebglLost" }]);
   expect(preferences.read(FLOW_3D_KEY)).toBe("3d");
+});
+
+test("choosing Session keeps the choice and shows it, with no key bound for it", () => {
+  const preferences = new FakePreferences();
+  const { flow, events } = control(preferences);
+
+  flow.chooseWindow("session");
+
+  expect(events).toEqual([{ kind: "flowWindowChosen", window: "session" }]);
+  expect(preferences.read(FLOW_WINDOW_KEY)).toBe("session");
+  expect(keysIn(flow, WITH_WEBGL)).toEqual(["1", "2", "3", "j", "k", "enter", "v", "alt+v"]);
 });

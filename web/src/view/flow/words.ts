@@ -4,6 +4,7 @@ import type { FlowDimension } from "../../state/flow";
 import type { CentreView } from "../windows";
 import { countNoun, wordByCount } from "../wording";
 import type { Orbital3dState } from "./orbital3d";
+import type { FlowWindow } from "./window";
 
 /** The label of Flow's drawing area. */
 export const FLOW_LABEL = "Flow";
@@ -43,6 +44,11 @@ export function wordEarlier(count: number, keeper: string, limit: number): strin
   return `${countNoun(count, "earlier task")} ${verb} shown; ${keeper} keeps the latest ${limit}.`;
 }
 
+/** How a tab's summary of the work that landed before Live's window reads: `3 landed earlier`. */
+export function wordLandedEarlier(count: number): string {
+  return `${count} landed earlier`;
+}
+
 /** The label of the tool row's switch between 2D and 3D. */
 export const DIMENSIONS_LABEL = "Drawing";
 
@@ -53,6 +59,18 @@ export const FLOW_DIMENSIONS: readonly {
 }[] = [
   { dimension: "2d", label: "2D" },
   { dimension: "3d", label: "3D" },
+];
+
+/** The label of the tool row's switch between Live and Session. */
+export const WINDOWS_LABEL = "Window";
+
+/** The tool row's switch between Live and Session, each in order with its label. */
+export const FLOW_WINDOWS: readonly {
+  readonly window: FlowWindow;
+  readonly label: string;
+}[] = [
+  { window: "live", label: "Live" },
+  { window: "session", label: "Session" },
 ];
 
 /** What the 3D switch's tooltip says while the browser has no WebGL. */

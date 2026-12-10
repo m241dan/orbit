@@ -1305,21 +1305,23 @@ function readFlowOn(tab: FlowTab, filter: FlowFilter, held: AppState["held"] = [
 }
 
 test("Flow moves on the Trace tab while a task it shows runs", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "all"), 0))).toBe(true);
+  expect(isFlowMoving(drawFlow(readFlowOn("trace", "all"), 0), "session")).toBe(true);
 });
 
 test.each<FlowTab>(["metro", "orbital"])("Flow stands still on the %s tab", (tab) => {
-  expect(isFlowMoving(drawFlow(readFlowOn(tab, "all"), 0))).toBe(false);
+  expect(isFlowMoving(drawFlow(readFlowOn(tab, "all"), 0), "session")).toBe(false);
 });
 
 test("Flow stands still on the Trace tab when its filter drops the running task", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "review"), 0))).toBe(false);
+  expect(isFlowMoving(drawFlow(readFlowOn("trace", "review"), 0), "session")).toBe(false);
 });
 
 test("Flow moves on Trace's Needs attention when the running task's agent has a call held", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "attention", [holdCall(1)]), 0))).toBe(true);
+  expect(
+    isFlowMoving(drawFlow(readFlowOn("trace", "attention", [holdCall(1)]), 0), "session"),
+  ).toBe(true);
 });
 
 test("Flow stands still on Trace's Needs attention with nothing held", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "attention"), 0))).toBe(false);
+  expect(isFlowMoving(drawFlow(readFlowOn("trace", "attention"), 0), "session")).toBe(false);
 });

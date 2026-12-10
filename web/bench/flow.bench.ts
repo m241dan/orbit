@@ -55,7 +55,7 @@ describe(`Flow on a task event in a session of ${tasks.length} tasks`, () => {
 
   test("Trace's moving state and its drawing", async ({ bench }) => {
     await bench("trace moving and drawn", () => {
-      isFlowMoving(drawFlow(readSource(showTab("trace")), NOW));
+      isFlowMoving(drawFlow(readSource(showTab("trace")), NOW), "session");
     }).run();
   });
 
