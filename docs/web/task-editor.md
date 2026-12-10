@@ -16,7 +16,9 @@ The web app adds and edits tasks in a modal, as the TUI does (see
 [The task editor](../tasks/task-editor.md)), its rules ported into `web/src/view/taskEditor.ts`
 and `web/src/state/taskEditor.ts`. `enter` on the [task list](task-list.md)'s `New task` row, or a
 click on it on the active list, opens it on a new task, titled `New task`; on a task, or from its row's menu,
-on that task, titled `Edit task`.
+on that task, titled `Edit task <id>` (`Edit task 11`), with a line under the title giving its
+status, capitalised, and, for a draft a role edited, who edited it by the task list's rule
+(`Draft · edited by planner`, `wordEditorSubtitle`).
 
 ## Fields
 
@@ -35,7 +37,8 @@ The editor is a dialog, its title at its head, its fields in its body, and its h
   `Snapshot` and `SettingsChanged` list them, each listed with the id it resolves to
   (`opus  claude-opus-5-5`); a task's model that isn't one of them comes after them. The select
   shows the model picked as its alias with that id muted beside it.
-- **Effort**, beside the model: `unset`, `low`, `medium`, `high`, `xhigh` or `max`.
+- **Effort**, beside the model: `unset`, `low`, `medium`, `high`, `xhigh` or `max`, kept on
+  one row, the model's select taking the rest of the width.
 - **Tool access**: the workspace level, `none`, `read`, `write` or `shell`, and a `Web access`
   checkbox beside it; the help line under it describes the level picked (`none: orbit's tools
   only` … `shell: also run commands`, `LEVEL_DESCRIPTIONS`), and changes as another is picked.

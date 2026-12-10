@@ -1105,7 +1105,10 @@ function ShownReport({
   );
 }
 
-/** The task `editor` open in `state`, typed in, picked in and saved through `editing`. */
+/**
+ * The task `editor` open in `state`, headed with the task it edits as `state` holds it, typed in,
+ * picked in and saved through `editing`.
+ */
 function EditorBox({
   editor,
   state,
@@ -1132,7 +1135,8 @@ function EditorBox({
     choices: state.modelChoices,
     ids: state.modelIds,
   };
-  return <TaskEditor editor={editor} offered={offered} actions={actions} />;
+  const task = state.conversation.tasks.find((each) => each.id === editor.taskId) ?? null;
+  return <TaskEditor editor={editor} task={task} offered={offered} actions={actions} />;
 }
 
 /**

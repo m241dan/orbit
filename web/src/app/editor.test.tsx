@@ -130,7 +130,7 @@ function listSent(socket: Socket, type: string): CommandEnvelope[] {
 
 /** The task editor, if it's open. */
 function editor(): HTMLElement | null {
-  return screen.queryByRole("dialog", { name: /task$/ });
+  return screen.queryByRole("dialog", { name: /^(New task|Edit task \d+)$/ });
 }
 
 /** The radio button checked in the editor's segmented picker titled `legend`. */
@@ -375,7 +375,8 @@ test("editing task 12 starts from it and sends EditTask for 12", () => {
   const socket = viewing();
   highlight("12");
   press("Enter");
-  expect(screen.getByRole("dialog", { name: "Edit task" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Edit task 12" })).toBeTruthy();
+  expect(within(editor() as HTMLElement).getByText("Draft")).toBeTruthy();
   expect([field("Title").value, field("Prompt").value, field("Skills").value]).toEqual([
     "Tidy the docs",
     "Every page.",
@@ -533,7 +534,7 @@ test("a click on a row of the active list edits it, and on the New task row a ne
   act(() => {
     fireEvent.click(row("12"));
   });
-  expect(screen.getByRole("dialog", { name: "Edit task" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Edit task 12" })).toBeTruthy();
   press("Escape");
   act(() => {
     fireEvent.click(newTaskRow());
@@ -589,7 +590,7 @@ test("each row's menu accepts, removes and edits its task, one menu open at a ti
   act(() => {
     fireEvent.click(within(taskList()).getByRole("menuitem", { name: "Edit" }));
   });
-  expect(screen.getByRole("dialog", { name: "Edit task" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Edit task 12" })).toBeTruthy();
   expect(listSent(socket, "accept_task").map((each) => each.payload)).toEqual([
     { type: "accept_task", task_id: "12" },
   ]);

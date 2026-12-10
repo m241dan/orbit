@@ -86,3 +86,29 @@ test("a task added with the keyboard alone appears once sent, edits by a click, 
   await page.keyboard.press("x");
   expect((await plane.next("remove_task")).payload).toEqual({ type: "remove_task", task_id: "7" });
 });
+
+test("at 1440×900 the editor heads a task by its id and status, and keeps Effort on one row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: [
+      { id: "11", status: "draft", edited: true, proposed_by: "planner", task: { prompt: "Tidy" } },
+    ],
+  });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  const title = list.getByRole("listitem").filter({ hasText: "Tidy" }).getByText("Tidy");
+  await title.click();
+  await title.click();
+
+  const editor = page.getByRole("dialog", { name: "Edit task 11" });
+  await expect(editor.locator(".dialog-head p")).toHaveText("Draft · edited by planner");
+  const effort = editor.getByRole("radiogroup", { name: "Effort" });
+  await expect(effort.getByRole("radio")).toHaveCount(6);
+  const tops = await effort
+    .locator("label")
+    .evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+});

@@ -5,7 +5,8 @@
  * picked role bring.
  */
 
-import type { AgentEntry, Settings } from "../protocol";
+import type { AgentEntry, Settings, TaskState } from "../protocol";
+import { describeEdited, findStatus } from "./tasks";
 
 /** The labels of the editor's buttons. */
 export const CANCEL_LABEL = "Cancel";
@@ -100,9 +101,18 @@ export interface RoleOption {
   readonly label: string;
 }
 
-/** The editor's title, for a task being edited, or a new one for `null`. */
+/** The editor's title, `Edit task <id>` for the task `taskId` being edited, or a new one's for `null`. */
 export function titleEditor(taskId: string | null): string {
-  return taskId === null ? NEW_TASK_TITLE : EDIT_TASK_TITLE;
+  return taskId === null ? NEW_TASK_TITLE : `${EDIT_TASK_TITLE} ${taskId}`;
+}
+
+/**
+ * The line under the editor's title for the task `state` being edited: its status, capitalised,
+ * and the role that edited it, by the task list's rule (`Draft · edited by planner`).
+ */
+export function wordEditorSubtitle(state: TaskState): string {
+  const status = findStatus(state).replaceAll("_", " ");
+  return `${status.charAt(0).toUpperCase()}${status.slice(1)}${describeEdited(state)}`;
 }
 
 /** `settings`, as the wire may leave its fields out, with each given, as a peer reads them. */

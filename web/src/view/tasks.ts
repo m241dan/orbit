@@ -250,7 +250,7 @@ function describeWaiting(state: TaskState, notes: RowNotes): string {
 }
 
 /** What the details say of the role that edited `state`, if it's a draft that role edited. */
-function describeEdited(state: TaskState): string {
+export function describeEdited(state: TaskState): string {
   const edited = state.edited === true && findStatus(state) === "draft";
   return edited ? ` · edited by ${state.proposed_by ?? ""}` : "";
 }

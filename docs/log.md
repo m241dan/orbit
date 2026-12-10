@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- The web task editor keeps Effort's options on one row beside the model, the model's select taking the rest of the width, and heads a task it edits `Edit task <id>`, with its status under the title and, for a draft a role edited, who edited it, by the task list's rule (`Draft · edited by planner`) ([The web app's task editor](web/task-editor.md)).
 - The web shortcut sheet fills its columns from the left: a group goes at most one column right of the group before it, so a filter leaving two large groups around the middle no longer leaves an empty column between filled ones ([The shortcut sheet](web/keys.md#the-shortcut-sheet)).
 - The web shortcut sheet keeps each group whole in one of its three columns, the columns taking runs of groups in order balanced by entry count (`splitShortcutColumns`), and fits the viewport, its head staying put while its body scrolls ([The shortcut sheet](web/keys.md#the-shortcut-sheet)).
 - The web batch view has a row of chips over its repository table, `All`, `Needs attention`, `Running` and `Done`, each counting all the batch's repositories, and a `Filter repositories…` box matching names whatever their case, combined with the pressed chip; with nothing matching the table says `No repositories match.`, `j`/`k` move over the rows shown, and the filter resets as another batch is viewed ([Batches](web/batches.md#the-batch-view)).

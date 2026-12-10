@@ -531,6 +531,20 @@ aside.panel > .panel-head {
   align-items: center;
 }
 
+/* Beside the model, Effort keeps its options on one row, and the model takes the rest. */
+.settings-row > .field:first-child {
+  min-width: 0;
+}
+
+.settings-row > .field:last-child {
+  flex: none;
+}
+
+.settings-row .segmented-line,
+.settings-row .segmented {
+  flex-wrap: nowrap;
+}
+
 .segmented label {
   position: relative;
   padding: 4px 10px;

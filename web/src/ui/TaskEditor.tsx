@@ -7,7 +7,7 @@ import {
   useId,
   useRef,
 } from "react";
-import type { AgentEntry } from "../protocol";
+import type { AgentEntry, TaskState } from "../protocol";
 import type { TaskEditor as Editor, SettingPick, TextField } from "../state/taskEditor";
 import {
   CANCEL_LABEL,
@@ -33,6 +33,7 @@ import {
   UNSET_EFFORT,
   WEB_TITLE,
   type WorkspaceLevel,
+  wordEditorSubtitle,
 } from "../view/taskEditor";
 import { Kbd } from "./Kbd";
 
@@ -53,7 +54,8 @@ export interface EditorChoices {
 }
 
 /**
- * The task editor showing `editor`, its seven fields offering what `offered` says, and why its
+ * The task editor showing `editor`, headed with the task `task` it edits, if it edits one, its
+ * status and who edited it under the title, its seven fields offering what `offered` says, and why its
  * last save was refused, if it was, its Save button disabled while a save awaits the control
  * plane's answer; what the user does goes to `actions`. Its title field takes
  * the focus; `tab` and `shift+tab` move between the fields, wrapping round, arrows pick within
@@ -62,10 +64,12 @@ export interface EditorChoices {
  */
 export function TaskEditor({
   editor,
+  task,
   offered,
   actions,
 }: {
   readonly editor: Editor;
+  readonly task: TaskState | null;
   readonly offered: EditorChoices;
   readonly actions: EditorActions;
 }) {
@@ -94,6 +98,7 @@ export function TaskEditor({
       >
         <div className="dialog-head">
           <h2 id={titleId}>{titleEditor(editor.taskId)}</h2>
+          {task === null ? null : <p>{wordEditorSubtitle(task)}</p>}
         </div>
         <div className="dialog-body">
           <TextFields editor={editor} offered={offered} first={first} actions={actions} />
@@ -243,7 +248,7 @@ function SettingsPickers({
   const { workspace_level: level, web, effort } = editor.settings;
   return (
     <>
-      <div className="row">
+      <div className="row settings-row">
         <ModelSelect editor={editor} offered={offered} onPick={onPick} />
         <Segmented
           legend={EFFORT_TITLE}

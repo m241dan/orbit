@@ -1,6 +1,6 @@
 /** The task editor's rules, as `orbit.tui.view.task_editor`'s tests hold them. */
 
-import type { AgentEntry } from "../protocol";
+import type { AgentEntry, TaskState } from "../protocol";
 import {
   applyRoleDefaults,
   joinPrompt,
@@ -17,6 +17,7 @@ import {
   startNewSettings,
   type TaskSettings,
   titleEditor,
+  wordEditorSubtitle,
 } from "./taskEditor";
 
 const PLANNER: AgentEntry = {
@@ -38,7 +39,22 @@ const AGENTS = [PLANNER, CODER, SECURITY];
 const DEFAULTS: TaskSettings = { model: null, workspace_level: "read", web: true, effort: null };
 
 test("the editor is titled for a new task or one being edited", () => {
-  expect([titleEditor(null), titleEditor("12")]).toEqual(["New task", "Edit task"]);
+  expect([titleEditor(null), titleEditor("11")]).toEqual(["New task", "Edit task 11"]);
+});
+
+const TIDY = { prompt: "Tidy" };
+
+test.each<[string, TaskState, string]>([
+  [
+    "a draft the planner edited",
+    { id: "11", status: "draft", edited: true, proposed_by: "planner", task: TIDY },
+    "Draft · edited by planner",
+  ],
+  ["an unedited draft", { id: "11", status: "draft", task: TIDY }, "Draft"],
+  ["a task that gave up", { id: "11", status: "gave_up", edited: true, task: TIDY }, "Gave up"],
+  ["a task saying no status", { id: "11", task: TIDY }, "Pending"],
+])("the editor's subtitle for %s reads its status and editor", (_, state, subtitle) => {
+  expect(wordEditorSubtitle(state)).toBe(subtitle);
 });
 
 test("settings the wire leaves out read as a peer's defaults", () => {
