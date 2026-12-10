@@ -605,12 +605,12 @@ selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`)
 
 - `1`, `2` and `3` show Orbital, Metro and Trace.
 - `j` and `k` step the selection through the shown tab's items, in the order the tab gives
-  (`orderFlow` in `web/src/state/flow-view.ts`): on Metro its map's lines, top to bottom; on Trace the
-  waterfall's tasks, top to bottom, each once; on Orbital its spokes, clockwise from the top,
+  (`orderFlow` in `web/src/state/flow-view.ts`): on Metro its map's lines, top to bottom; on Trace, in Live,
+  its [`earlier` row](#trace) first, then the waterfall's tasks, top to bottom, each once; on Orbital its spokes, clockwise from the top,
   the landed spoke included.
   With nothing selected, either selects the first.
 - `enter` shows the selected task in the right panel, as [Selection](#selection) says, or, on
-  Orbital's landed spoke, the [Landed card](#orbital).
+  Orbital's landed spoke or Trace's [`earlier` row](#trace), the [Landed card](#orbital).
 - `v` switches between 2D and 3D, while the browser has WebGL (see [2D and 3D](#2d-and-3d)).
 
 While Flow shows, the conversation's, the detail pane's, the prompt's and the tabs' keys aren't
