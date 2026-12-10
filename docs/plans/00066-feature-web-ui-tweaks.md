@@ -139,6 +139,46 @@ Status in the tweaks doc to `Done`, and a To check row's to `Done (app: <cause>)
     drift. A generic screen-space label nudge is deferred, as the fixes above clear the
     overlaps the captures show.
 
+## Phase 3: Flow's Live window
+
+29. Flow's tool row gains a `Live · Session` switch, Live the default, kept in the browser's
+    storage under `orbit.flowWindow` like the 2D/3D choice; clicks only, no key (over a new key:
+    the doc names none). Session draws as before phase 3, its caps included.
+30. Live is the last 30 minutes (`LIVE_WINDOW`, fixed) plus anything still open, and follows now
+    on the 5-second clock Trace already uses, which ticks for every tab while Live.
+31. Each task's age (`findTaskAge` in `web/src/view/flow/window.ts`): in flight when it has no
+    `ended_at` or its stage is still open (held at Land, at Lenses or Merge pass: Flow's own
+    stages, so a held task never folds away); recent when it ended inside the window; history
+    when it ended before it. `ended_at` is the landing time (tasks keep no merged time). Recent
+    work fades with age (`fadeByAge`: full at now, about 40% at the window's edge).
+32. History folds into one summary per tab, `<n> landed earlier`, which opens the Landed card
+    listing that tab's history tasks, on every tab (over Orbital only, as before).
+33. The caps (15 spokes, 30 lines, 30 Trace tasks) stay in both modes as limits on what grows,
+    applied after history folds (over dropping them: nothing else would bound a crowded window).
+34. Trace 2D in Live: the axis spans the window; older work is one collapsed `earlier` row,
+    first, opening the Landed card. In both modes groups sort by start time and landed groups
+    start collapsed, a click opening them; Gates by landing lists the window's landings in Live
+    with a `Show all` button listing every landing.
+35. Metro 2D in Live orders lines by last activity, newest at the top (last activity is
+    `ended_at`, else `started_at`; a task with neither counts as now; ties by newest task); a
+    recent line fades; history leaves its row and is one `<n> landed earlier` stub row at the
+    foot, opening the Landed card.
+36. Orbital in Live places spokes by start time round the dial, newest at the top, angle in
+    proportion to the start's age over the window, starts older than the window at the end of
+    the dial, unstarted tasks just before the top, spokes kept a least gap apart; so a new task
+    doesn't move the others. Landed spokes shorten and fade with age, and fold into the landed
+    spoke when they leave the window. Session keeps even spacing.
+37. Metro 3D's `x` is real time in both modes: a line leaves the trunk at `started_at` and
+    rejoins it at `ended_at`, stations are markers along each line, and a `now` plane leads; an
+    untimed line sits at now. In Live the axis spans the window.
+38. In Live the 3D camera follows now on Metro and the skyline: each tick it keeps the `now`
+    plane in view, until the user moves the camera, as the fit already holds once moved. The
+    skyline's axis is Trace's, so it windows with it.
+39. The screens fixture gains work that ended before the window, so the captures show the
+    summaries.
+
+Deferred: a key for the window switch; animation of lines sliding into the trunk.
+
 ## How it will be built
 
 Phase 1, in landing order:
@@ -178,8 +218,21 @@ Phase 2, in landing order:
 27. Skyline: lanes per group, a lower tallest block, one `merges held` per hold.
 28. Recapture the Flow screens.
 
-Phases 3 and 4 are planned once phase 2 lands; the last task of phase 4 sets this record's
-`status: done`.
+Phase 3, in landing order:
+
+29. This section.
+30. The window: `FlowWindow` (`"live" | "session"`), `orbit.flowWindow`, `findTaskAge`,
+    `fadeByAge`, `LIVE_WINDOW`; `now` reaches every tab; the Landed card for every tab's history;
+    Orbital's landed spoke folds history in Live.
+31. Trace 2D in Live: the windowed axis, the `earlier` row, sorting, collapsed landed groups,
+    `Show all`.
+32. Metro 2D in Live: last-activity order, fading, the `landed earlier` stub.
+33. Orbital in Live: spokes by start time, landed spokes shortening and fading.
+34. Metro 3D: real-time `x`, station markers, the `now` plane.
+35. The 3D camera following now in Live.
+36. The fixture's earlier work; recapture the Flow screens.
+
+Phase 4 is planned once phase 3 lands; its last task sets this record's `status: done`.
 
 ## Deferred
 
