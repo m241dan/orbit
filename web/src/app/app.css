@@ -527,6 +527,18 @@ aside.panel > .panel-body > .card {
   position: relative;
 }
 
+/* On a draft, the menu sits under Accept, out of the column's width, so Accept ends at the row's
+   right edge and the title wraps only at it. */
+.task-actions.draft {
+  position: relative;
+}
+
+.task-actions.draft .task-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+}
+
 .task-row .menu[aria-expanded="true"],
 .task-row[aria-current="true"] .menu {
   opacity: 1;

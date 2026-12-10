@@ -368,3 +368,44 @@ interface Box {
   readonly width: number;
   readonly height: number;
 }
+
+test("a draft's Accept sits at the row's right edge, a title fitting up to it staying on one line", async ({
+  page,
+}) => {
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: [{ id: "12", status: "draft", task: { prompt: "Document the limit in the API" } }],
+  });
+  const row = page.getByRole("region", { name: /^Task list/ }).locator('[data-task="12"]');
+  const title = row.locator(".t-title");
+  await expect(title).toHaveText("12 Document the limit in the API");
+  const rowBox = (await row.boundingBox()) as Box;
+  const acceptBox = (await row.getByRole("button", { name: "Accept" }).boundingBox()) as Box;
+  const titleBox = (await title.boundingBox()) as Box;
+  const lineHeight = await title.evaluate((element) =>
+    parseFloat(getComputedStyle(element).lineHeight),
+  );
+
+  expect(rowBox.x + rowBox.width - (acceptBox.x + acceptBox.width)).toBeLessThanOrEqual(12);
+  expect(titleBox.height).toBeLessThan(lineHeight * 1.5);
+});
+
+test("a highlighted draft's menu, under its Accept, opens by a click", async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: [{ id: "12", status: "draft", task: { prompt: "Tidy the docs" } }],
+  });
+  const row = page.getByRole("region", { name: /^Task list/ }).locator('[data-task="12"]');
+  await row.click();
+  await expect(row).toHaveAttribute("aria-current", "true");
+  const menuButton = row.getByRole("button", { name: "Actions for task 12" });
+  const acceptBox = (await row.getByRole("button", { name: "Accept" }).boundingBox()) as Box;
+  const menuBox = (await menuButton.boundingBox()) as Box;
+
+  expect(menuBox.y).toBeGreaterThanOrEqual(acceptBox.y + acceptBox.height);
+  await menuButton.click();
+  const menu = page.getByRole("menu", { name: "Task 12" });
+  await expect(menu.getByRole("menuitem")).toHaveText(["Accept", "Remove", "Edit"]);
+});

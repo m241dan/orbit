@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- A draft's `Accept` in the web task list sits at the row's right edge: the row's `⋯` menu sits under it, taking no room beside it, so the title wraps only at `Accept` ([The task list](web/task-list.md)).
 - The web app no longer rings a selected window in the accent colour: the conversation, Flow,
   the right panel's cards and the inspector show focus on their highlighted row, and the
   verification steps and the inspector, which have no rows, on their head turning the accent

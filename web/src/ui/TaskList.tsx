@@ -616,20 +616,7 @@ const TaskRowView = memo(function TaskRowView({
       <div className="t-title">
         <span className="tid">{id}</span> {title}
       </div>
-      <div className="task-actions">
-        {acceptable ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            className="btn btn-sm"
-            title={wordKeyedTitle(ACCEPT_LABEL, ACCEPT_TASK_KEY)}
-            onClick={() => actions.onAccept(id)}
-          >
-            {ACCEPT_LABEL}
-          </button>
-        ) : null}
-        <RowMenu id={id} acceptable={acceptable} open={menu} onMenu={onMenu} actions={actions} />
-      </div>
+      <RowActions id={id} acceptable={acceptable} menu={menu} onMenu={onMenu} actions={actions} />
       <div className="t-meta">
         <span className="role-tag">{tag}</span>
         {details}
@@ -645,6 +632,45 @@ const TaskRowView = memo(function TaskRowView({
     </li>
   );
 }, isSameRow);
+
+/**
+ * The actions at the right of the task `id`'s row: an Accept button while it's `acceptable`, at the
+ * row's right edge with the menu under it, and the menu, open while `menu`, as `RowMenu` says.
+ */
+function RowActions({
+  id,
+  acceptable,
+  menu,
+  onMenu,
+  actions,
+}: {
+  readonly id: string;
+  readonly acceptable: boolean;
+  readonly menu: boolean;
+  readonly onMenu: (id: string | null) => void;
+  readonly actions: TaskListActions;
+}) {
+  const rowMenu = (
+    <RowMenu id={id} acceptable={acceptable} open={menu} onMenu={onMenu} actions={actions} />
+  );
+  if (!acceptable) {
+    return <div className="task-actions">{rowMenu}</div>;
+  }
+  return (
+    <div className="task-actions draft">
+      <button
+        type="button"
+        tabIndex={-1}
+        className="btn btn-sm"
+        title={wordKeyedTitle(ACCEPT_LABEL, ACCEPT_TASK_KEY)}
+        onClick={() => actions.onAccept(id)}
+      >
+        {ACCEPT_LABEL}
+      </button>
+      {rowMenu}
+    </div>
+  );
+}
 
 /** An item of a row's menu: its `label`, what it does to the row's task, and whether it's `disabled`. */
 interface MenuItem {

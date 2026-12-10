@@ -174,8 +174,10 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
 - Under a task that failed, gave up or stopped, why, in red (`↳ Unit tests failed`), cut to the
   list's width with an ellipsis.
 - At its right, on a draft, an `Accept` button (titled `Accept (a)`) doing what `a` does on it,
-  then a `⋯` button opening the row's menu, for the mouse: `Accept`, disabled unless the task is a draft,
-  `Remove` and `Edit`, each doing what `a`, `x` and `enter` do on it. One menu is open at a time.
+  at the row's right edge, and a `⋯` button opening the row's menu, for the mouse: `Accept`, disabled
+  unless the task is a draft, `Remove` and `Edit`, each doing what `a`, `x` and `enter` do on it. On a
+  draft the `⋯` sits under `Accept`, taking no room beside it, so the title wraps only at `Accept`;
+  on other rows it ends the title's line. One menu is open at a time.
 
 The highlighted row carries `aria-current="true"` and the accent tint. On Work, the list ends with
 a dim `New task` row beside its plus icon, as the TUI's ends with `+ new task`, which no task's
