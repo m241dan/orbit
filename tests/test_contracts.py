@@ -4,7 +4,7 @@ import re
 import tomllib
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeIs
 
 import orbit
 import orbit.tui
@@ -459,6 +459,83 @@ def test_unit_suffixed_constants_are_found_only_at_module_level() -> None:
         "    GRACE_SECONDS = 5\n"
     )
     assert _unit_suffixed_constants(source) == ["POLL_SECONDS", "WAIT_MS"]
+
+
+PRIVATE_IMPORTS_ALLOWED = frozenset(
+    {
+        ("protocol/commands.py", "orbit.protocol.models", "_Message"),
+        ("protocol/deprecated.py", "orbit.protocol.models", "_Message"),
+        ("protocol/events.py", "orbit.protocol.models", "_Message"),
+    }
+)
+"""The underscored names imported across modules on purpose: each the importing module, the
+module imported from and the name. ``_Message`` is the base of the protocol's wire models,
+shared by the protocol's own modules and kept private so no peer builds on it."""
+
+
+def _is_private(name: str) -> bool:
+    """Whether ``name`` is private to its module: underscored, but not a dunder."""
+    return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
+
+
+def _is_orbit_import(node: ast.AST) -> TypeIs[ast.ImportFrom]:
+    """Whether ``node`` imports names from an orbit module."""
+    return isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "orbit"
+
+
+def _private_imports(source: str) -> list[tuple[str, str]]:
+    """The modules and names of the underscored names that ``source`` imports from orbit."""
+    return [
+        (node.module or "", alias.name)
+        for node in ast.walk(ast.parse(source))
+        if _is_orbit_import(node)
+        for alias in node.names
+        if _is_private(alias.name)
+    ]
+
+
+def _source_private_imports() -> list[tuple[str, str, str]]:
+    """Each module of orbit's source, and each module and underscored name it imports."""
+    return [
+        (path.relative_to(SOURCE).as_posix(), module, name)
+        for path in sorted(SOURCE.rglob("*.py"))
+        for module, name in _private_imports(path.read_text())
+    ]
+
+
+def test_no_module_imports_a_name_private_to_another_unless_allowed() -> None:
+    imports = [
+        f"{importer}: {name} from {module}"
+        for importer, module, name in _source_private_imports()
+        if (importer, module, name) not in PRIVATE_IMPORTS_ALLOWED
+    ]
+    assert not imports, f"{'; '.join(imports)} import private names; give them public names"
+
+
+def test_every_private_import_allowed_is_still_written() -> None:
+    imports = _source_private_imports()
+    stale = [", ".join(allowed) for allowed in sorted(PRIVATE_IMPORTS_ALLOWED - set(imports))]
+    assert not stale, f"{'; '.join(stale)} are no longer imported; drop them"
+
+
+def test_private_imports_are_found_however_they_are_written() -> None:
+    source = (
+        "from orbit.cli.options import _SERVE_FLAGS\n"
+        "from orbit.cli.options import (\n"
+        "    CaOption,\n"
+        "    _hidden as hidden,\n"
+        ")\n"
+        "from orbit import __version__\n"
+        "from typing import _SpecialForm\n"
+        "from orbit.cli.options import SERVE_FLAGS\n"
+        "def build() -> None:\n"
+        "    from orbit.protocol.models import _Message\n"
+    )
+    assert _private_imports(source) == [
+        ("orbit.cli.options", "_SERVE_FLAGS"),
+        ("orbit.cli.options", "_hidden"),
+        ("orbit.protocol.models", "_Message"),
+    ]
 
 
 def test_neither_the_domain_nor_the_protocol_may_import_execution() -> None:

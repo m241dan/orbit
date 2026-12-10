@@ -42,6 +42,10 @@ public, as `orbit.cli`'s shared helpers (`exit_on`, `read_configured`, `open_bac
 `Backend` and the rest) are. The only exceptions are the per-file ignores in `pyproject.toml`,
 each with its reason: OpenTelemetry's logs and Textual's `FooterKey`, which exist only under
 underscored modules, and tests that deliberately reach into one module's private helpers.
+Ruff doesn't flag a private name imported within the importer's own package, so a contract in
+`tests/test_contracts.py` fails on `from orbit.… import _name` anywhere under `src/orbit`
+(dunders such as `__version__` aside), allowing only the uses it lists with their reason:
+`_Message`, the base of the protocol's wire models, which the protocol's own modules share.
 
 Property-based tests use Hypothesis, at its default example count and with no example database
 (`settings(database=None)`), so a run never replays examples an earlier one saved.

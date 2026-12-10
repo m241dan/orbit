@@ -225,8 +225,7 @@ SkillsOption = Annotated[
     ),
 ]
 
-# The chat flags that configure the control plane, which a connected chat doesn't run.
-_SERVE_FLAGS = (
+SERVE_FLAGS = (
     "model",
     "tools",
     "web",
@@ -236,6 +235,7 @@ _SERVE_FLAGS = (
     "usage",
     "profile",
 )
+"""The chat flags that configure the control plane, which a connected chat doesn't run."""
 
 
 HostOption = Annotated[
