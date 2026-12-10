@@ -90,6 +90,24 @@ test("the app leaves the workspace it's on once the catalog doesn't list it", ()
   expect(servePlace(NOWHERE, SERVED)).toBe(NOWHERE);
 });
 
+test("the app keeps its place once the catalog lists its workspace", () => {
+  const on = { ...NOWHERE, workspace: "w1", session: "s1", sessionName: "one" };
+
+  expect(servePlace(on, SERVED)).toBe(on);
+});
+
+test("the app keeps its place once the catalog lists its workspace twice", () => {
+  const on = { ...NOWHERE, workspace: "w1", session: "s1", sessionName: "one" };
+
+  expect(servePlace(on, [...SERVED, { id: "w1", sessions: [] }])).toBe(on);
+});
+
+test("the app on no workspace stays there whatever the catalog lists", () => {
+  const nowhere = { ...NOWHERE, attaching: ATTACH, starting: "w2" };
+
+  expect(servePlace(nowhere, SERVED)).toBe(nowhere);
+});
+
 test("the session viewed is named as the catalog names it, else as its snapshot did", () => {
   const on = { ...NOWHERE, workspace: "w2", session: "s2", sessionName: "two" };
 

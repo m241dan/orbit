@@ -84,8 +84,7 @@ export function isSamePlace(place: Place, other: Place): boolean {
  * still awaiting what it awaited.
  */
 export function servePlace(place: Place, workspaces: readonly Served[]): Place {
-  const listed = workspaces.some((entry) => entry.id === place.workspace);
-  if (place.workspace === null || listed) {
+  if (place.workspace === null || findWorkspace(workspaces, place.workspace) !== null) {
     return place;
   }
   return { ...NOWHERE, attaching: place.attaching, starting: place.starting };
@@ -106,8 +105,8 @@ export function isAwaiting(place: Place): boolean {
  * perhaps, or else as its `Snapshot` did.
  */
 export function viewedName(place: Place, workspaces: readonly Served[]): string {
-  const entry = findWorkspace(workspaces, place.workspace);
-  const summary = entry?.sessions.find((each) => each.id === place.session);
+  const workspace = findWorkspace(workspaces, place.workspace);
+  const summary = workspace?.sessions.find((each) => each.id === place.session);
   return summary?.name ?? place.sessionName;
 }
 

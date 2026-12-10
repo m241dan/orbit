@@ -664,6 +664,12 @@ test("a catalog without the session picker's workspace closes it, opening the wo
   expect(state.picker.kind).toBe("open");
 });
 
+test("a catalog still listing the session picker's workspace keeps it open on that workspace", () => {
+  const state = after(...OPENED_W2, catalog("w1", "w2"));
+
+  expect(state.sessions).toMatchObject({ kind: "open", workspace: "w2" });
+});
+
 test("a catalog keeps the session picker's highlight within its rows", () => {
   const state = after(...OPENED_W2, { kind: "sessionsMoved", by: 1 }, catalog("w2"));
 

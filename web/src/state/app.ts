@@ -2105,7 +2105,7 @@ function acceptAdd(state: AppState, added: Added): AppState {
  * highlight left for `relistSessions` to keep on its session.
  */
 function serveSessions(picker: SessionsPicker, workspaces: readonly Workspace[]): SessionsPicker {
-  if (picker.kind === "closed" || workspaces.some((entry) => entry.id === picker.workspace)) {
+  if (picker.kind === "closed" || findWorkspace(workspaces, picker.workspace) !== null) {
     return picker;
   }
   return SESSIONS_CLOSED;
