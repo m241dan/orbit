@@ -75,8 +75,9 @@ export interface FlowDrawn3d {
  * tooltip naming its key, and the filter chips, `filter` pressed; then its drawing area, which
  * says `No tasks yet. Ask the planner for some.` while the session has no tasks, `empty`, and
  * else holds the shown tab's `drawing`, the item `chosen` marked: Orbital's spokes, Metro's map, or
- * Trace's gates and waterfall. It's outlined while `selected`, and its drawing, keeping the last
- * state, dimmed and busy while the `look` says the link is down.
+ * Trace's gates and waterfall. While `selected` it draws no ring, its focus shown on the item
+ * `chosen`; its drawing, keeping the last state, is dimmed and busy while the `look` says the
+ * link is down.
  */
 export const FlowView = memo(function FlowView({
   tab,

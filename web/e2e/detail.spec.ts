@@ -150,13 +150,24 @@ test("from the detail pane left selected, j selects the prompt and l skips the t
   await page.keyboard.press("Enter");
   const pane = page.getByRole("region", { name: /^Detail · Read src\/x\.py/ });
   const prompt = page.locator(".composer");
+  const accent = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent)";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
   await page.keyboard.press("Tab");
   await page.keyboard.press("Escape");
   await expect(pane).toHaveClass(/\bselected\b/);
+  await expect(pane.locator(".panel-head")).toHaveCSS("color", accent);
+  await expect(pane).toHaveCSS("box-shadow", "none");
 
   await page.keyboard.press("j");
   await expect(prompt).toHaveClass(/selected/);
   await expect(pane).toBeVisible();
+  await expect(pane.locator(".panel-head")).not.toHaveCSS("color", accent);
   await page.keyboard.press("k");
   await page.keyboard.press("j");
   await expect(pane).toHaveClass(/\bselected\b/);

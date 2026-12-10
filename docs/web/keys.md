@@ -207,9 +207,11 @@ menu, edits, accepts and removes it with the mouse (see [On the active list](tas
 
 ## Moving between windows
 
-The app has a selected window, whose keys work, its focus shown on its highlighted row rather than
-by a ring round it, as the mockups show it, and on its head, which turns the accent colour, for the
-verification steps and the detail pane, which have no rows; the prompt keeps its ring. The windows
+The app has a selected window, whose keys work, its focus shown without a ring round it: the
+right panel's cards, the task list, the verification steps and the agents pane, turn their head the
+accent colour while selected, the task list and agents pane showing their highlighted row too once
+active, as the mockups show it; the detail pane's inspector turns its head the accent colour; the
+conversation and Flow mark their highlighted entry or item; the prompt keeps its ring. The windows
 are the conversation,
 which starts selected, its [detail pane](detail-pane.md) while it's open, the
 [prompt](prompt.md), and the [task list](task-list.md) over the

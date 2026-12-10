@@ -26,8 +26,9 @@ export interface AgentsActions {
 /**
  * The agents card: a row for each of `rows`, with its role's avatar, what its agent is doing, its
  * cost and a button cancelling its work, or the row saying none run, headed by `subtitle`, whether
- * review is paused, if any, where the TUI's pane has its border's subtitle; the row `highlighted` marked while it's `active`, and its focus
- * shown on that row, not a ring, while it's `selected` or `active`. What the user does goes to `actions`.
+ * review is paused, if any, where the TUI's pane has its border's subtitle; its head drawn in the
+ * accent colour, not a ring, while it's `selected` or `active`, and the row `highlighted` marked
+ * while it's `active`. What the user does goes to `actions`.
  */
 export const AgentsPane = memo(function AgentsPane({
   rows,

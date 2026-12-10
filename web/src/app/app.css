@@ -1470,8 +1470,10 @@ fieldset.views button {
   font-weight: 600;
 }
 
-/* A window shows focus on its highlighted row, as the mockups do, not a ring round it; the
-   verification card, which has no rows, turns its head the accent colour while it's selected. */
-.card.verification.selected > .card-head {
+/* A window shows focus without a ring round it: each right-panel card turns its head the accent
+   colour while it's selected or active, and the task list and agents pane also mark their
+   highlighted row once active, as the mockups do. */
+.card.selected > .card-head,
+.card.active > .card-head {
   color: var(--accent);
 }

@@ -1,6 +1,6 @@
 /** The app's window keys, and the browser's own keys it leaves alone. */
 
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
 /** A key the page saw pressed, and whether the app took it from the browser. */
@@ -80,6 +80,18 @@ test("from the prompt l selects the verification steps, j the agents pane, k goe
   await expect(steps).not.toHaveClass(/selected/);
 });
 
+/** The colour the page's `--accent` resolves to. */
+async function readAccent(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent)";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+}
+
 test("a window selected draws no ring round it, and the verification steps' head turns the accent colour", {
   tag: ["@key:enter", "@key:l", "@key:j"],
 }, async ({ page }) => {
@@ -88,14 +100,7 @@ test("a window selected draws no ring round it, and the verification steps' head
   const tasks = page.getByRole("region", { name: /^Task list/ });
   const steps = page.getByRole("region", { name: "Verification steps" });
   const agents = page.getByRole("region", { name: "Agents" });
-  const accent = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--accent)";
-    document.body.append(probe);
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    return color;
-  });
+  const accent = await readAccent(page);
 
   await expect(conversation).toHaveClass(/selected/);
   await expect(conversation).toHaveCSS("box-shadow", "none");
@@ -106,4 +111,45 @@ test("a window selected draws no ring round it, and the verification steps' head
   await page.keyboard.press("j");
   await expect(steps).toHaveClass(/selected/);
   await expect(steps.locator(".card-head")).toHaveCSS("color", accent);
+});
+
+test("the task list and agents pane turn their head the accent colour while selected, and add no ring while active", {
+  tag: ["@key:enter", "@key:l", "@key:j", "@key:esc"],
+}, async ({ page }) => {
+  await viewSession(page);
+  const tasks = page.getByRole("region", { name: /^Task list/ });
+  const agents = page.getByRole("region", { name: "Agents" });
+  const accent = await readAccent(page);
+  // A card keeps the design system's resting shadow, selected or not; a ring would change it.
+  const resting = await agents.evaluate((element) => getComputedStyle(element).boxShadow);
+
+  await expect(tasks.locator(".card-head")).not.toHaveCSS("color", accent);
+  await expect(agents.locator(".card-head")).not.toHaveCSS("color", accent);
+  await page.keyboard.press("l");
+  await expect(tasks).toHaveClass(/selected/);
+  await expect(tasks.locator(".card-head")).toHaveCSS("color", accent);
+  await expect(agents.locator(".card-head")).not.toHaveCSS("color", accent);
+  await page.keyboard.press("Enter");
+  await expect(tasks).toHaveClass(/active/);
+  await expect(tasks).toHaveCSS("box-shadow", resting);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await expect(agents).toHaveClass(/selected/);
+  await expect(agents.locator(".card-head")).toHaveCSS("color", accent);
+  await expect(tasks.locator(".card-head")).not.toHaveCSS("color", accent);
+  await page.keyboard.press("Enter");
+  await expect(agents).toHaveClass(/active/);
+  await expect(agents).toHaveCSS("box-shadow", resting);
+});
+
+test("Flow selected draws no ring round it", {
+  tag: ["@key:alt+v"],
+}, async ({ page }) => {
+  await viewSession(page);
+  const flow = page.locator(".flow-view");
+
+  await page.keyboard.press("Alt+v");
+  await expect(flow).toHaveClass(/selected/);
+  await expect(flow).toHaveCSS("box-shadow", "none");
 });
