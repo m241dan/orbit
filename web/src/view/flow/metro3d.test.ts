@@ -37,6 +37,7 @@ function makeLine(
     station,
     reach,
     column: findColumn(station),
+    reached: findColumn(station),
     reason: null,
     lenses: null,
     mergeNote: null,

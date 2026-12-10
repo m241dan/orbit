@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import {
   cutLabel,
+  isDraftStart,
   METRO_STATIONS,
   type Metro,
   type MetroLine,
@@ -171,7 +172,7 @@ function LineBranch({ line, scale }: { readonly line: MetroLine; readonly scale:
  */
 function placeLabel(line: MetroLine, scale: Scale) {
   const y = scale.y(line.row);
-  if (line.start === 0) {
+  if (isDraftStart(line)) {
     const chars = Math.floor((scale.x(LABEL_COLUMNS) - scale.x(0)) / CHAR_WIDTH);
     return { x: scale.x(0) - 10, y: y - 16, anchor: "start" as const, chars };
   }
@@ -200,7 +201,6 @@ function Line({
   const colour = pickLineColour(line);
   const label = wordFlowItem(line.id, line.title);
   const place = placeLabel(line, scale);
-  const reached = Math.max(line.column, line.start);
   const end = scale.x(METRO_STATIONS.length - 1);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a click selects the task, as j/k do.
@@ -213,7 +213,7 @@ function Line({
       <title>{label}</title>
       <line
         className="metro-ahead"
-        x1={scale.x(reached)}
+        x1={scale.x(line.reached)}
         x2={end}
         y1={y}
         y2={y}
@@ -222,12 +222,12 @@ function Line({
       <line
         className="metro-track"
         x1={scale.x(line.start)}
-        x2={scale.x(reached)}
+        x2={scale.x(line.reached)}
         y1={y}
         y2={y}
         style={{ stroke: colour }}
       />
-      <Nodes line={line} scale={scale} colour={colour} reached={reached} />
+      <Nodes line={line} scale={scale} colour={colour} />
       <text className="metro-label" x={place.x} y={place.y} textAnchor={place.anchor}>
         {cutLabel(label, place.chars)}
       </text>
@@ -238,24 +238,22 @@ function Line({
 
 /**
  * The nodes of `line` at each station from its start, passed ones in its `colour`, the one at
- * column `reached` by its reach: a queued fix's at Code, where its line starts.
+ * the column it reached by its reach: a queued fix's at Code, where its line starts.
  */
 function Nodes({
   line,
   scale,
   colour,
-  reached,
 }: {
   readonly line: MetroLine;
   readonly scale: Scale;
   readonly colour: string;
-  readonly reached: number;
 }) {
   const y = scale.y(line.row);
   return (
     <>
       {METRO_STATIONS.map(({ station }, column) =>
-        column < line.start ? null : column === reached ? (
+        column < line.start ? null : column === line.reached ? (
           <Reached key={station} line={line} x={scale.x(column)} y={y} colour={colour} />
         ) : (
           <circle
@@ -264,7 +262,7 @@ function Nodes({
             cx={scale.x(column)}
             cy={y}
             r={5}
-            style={{ stroke: pickNodeColour(column, reached, colour) }}
+            style={{ stroke: pickNodeColour(column, line.reached, colour) }}
           />
         ),
       )}

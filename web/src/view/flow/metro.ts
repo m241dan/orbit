@@ -83,8 +83,10 @@ export interface MetroReason extends MetroNote {
  * A task's line: its task's `id` and `title`, its `row`, its role `hue` from 1 to 6, the station
  * it reached, that station's `column`, how it reached it, the `reason` it failed, if it did, the
  * lens letters under Lenses, `F B T L S P`, and the note under Merge pass, `2 findings → 2 fixes`,
- * if it was reviewed and reported findings, where it branches from, if it's a fix, and the column
- * its track starts at, `start`: Code for a fix that branches, where its branch joins it, else Draft.
+ * if it was reviewed and reported findings, where it branches from, if it's a fix, the column
+ * its track starts at, `start`: Code for a fix that branches, where its branch joins it, else Draft,
+ * and the column it has `reached`, its station's but at least `start`: a queued fix, standing at
+ * Draft, has reached Code, where its line starts.
  */
 export interface MetroLine extends MetroPlace {
   readonly id: string;
@@ -93,6 +95,7 @@ export interface MetroLine extends MetroPlace {
   readonly hue: number;
   readonly column: number;
   readonly start: number;
+  readonly reached: number;
   readonly reason: MetroReason | null;
   readonly lenses: MetroNote | null;
   readonly mergeNote: MetroNote | null;
@@ -262,19 +265,27 @@ function buildLine(
   const lenses = wordLenses(strip);
   const mergeNote = wordMergeNote(strip);
   const branch = findBranch(task, index, rows);
+  const column = COLUMNS[place.station];
+  const start = branch === null ? COLUMNS.draft : COLUMNS.code;
   return {
     ...place,
     id: task.id,
     title: extractTitle(task.task.prompt),
     row,
     hue: pickRoleHue(task.id),
-    column: COLUMNS[place.station],
-    start: branch === null ? COLUMNS.draft : COLUMNS.code,
+    column,
+    start,
+    reached: Math.max(column, start),
     reason: placeReason(task, place, index, [lenses, mergeNote]),
     lenses,
     mergeNote,
     branch,
   };
+}
+
+/** Whether `line`'s track starts at Draft, as every line's but a branching fix's does. */
+export function isDraftStart(line: MetroLine): boolean {
+  return line.start === COLUMNS.draft;
 }
 
 /**

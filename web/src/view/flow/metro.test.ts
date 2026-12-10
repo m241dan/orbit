@@ -7,6 +7,7 @@ import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import {
   buildMetro,
   cutLabel,
+  isDraftStart,
   MAX_METRO_LINES,
   METRO_STATIONS,
   type MetroFrame,
@@ -405,6 +406,32 @@ test("a fix of task 9's checks branches from 9's Checks", () => {
 test("a fix line's track starts at Code, any other line's at Draft", () => {
   expect(findLine(REVIEWED, "14").start).toBe(findColumn("code"));
   expect(findLine(REVIEWED, "8").start).toBe(findColumn("draft"));
+});
+
+test("a queued fix line, standing at Draft, has reached Code, where its line starts", () => {
+  const line = findLine(REVIEWED, "14");
+
+  expect(line.column).toBe(findColumn("draft"));
+  expect(line.reached).toBe(findColumn("code"));
+});
+
+test("a line that isn't a fix has reached the column it stands at", () => {
+  const line = findLine(REVIEWED, "8");
+
+  expect(line.reached).toBe(line.column);
+});
+
+test("a fix line past Code has reached the column it stands at", () => {
+  const tasks = [task("8", "running"), task("9", "error"), task("12", "verifying", { fixes: "9" })];
+  const line = findLine(tasks, "12");
+
+  expect(line.column).toBeGreaterThan(findColumn("code"));
+  expect(line.reached).toBe(line.column);
+});
+
+test("only a line whose track starts at Draft starts at Draft", () => {
+  expect(isDraftStart(findLine(REVIEWED, "8"))).toBe(true);
+  expect(isDraftStart(findLine(REVIEWED, "14"))).toBe(false);
 });
 
 test("two fixes from one Merge pass get lanes 1 and 0, the later nearest the column", () => {

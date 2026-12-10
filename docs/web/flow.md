@@ -344,7 +344,8 @@ reads that map's `items` for `j`/`k`.
   branches from its fixed task's Checks, labelled `fix of checks`. A fix whose
   source line the filter drops has no branch. A fix with a branch starts at Code (its line's
   `start`, 0 for any other line): it has no track or node before Code, a queued fix's reached
-  node shows at Code, and its label and branch label, in the warning colour, end just left of its
+  node shows at Code (its line's `reached`, the station's column but at least `start`, while
+  `column` stays at Draft for 3D), and its label and branch label, in the warning colour, end just left of its
   Code node, one above the line and one below. Its branch, dashed in the warning colour, leaves
   its source column on the column's left, turns above the fix row, midway between the row above's
   lowest note and the fix row's ring, and drops into the Code node's top, its corners rounded

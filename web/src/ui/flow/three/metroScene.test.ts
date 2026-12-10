@@ -55,6 +55,7 @@ function makeLine(
     station,
     reach,
     column: METRO_STATIONS.findIndex((each) => each.station === station),
+    reached: METRO_STATIONS.findIndex((each) => each.station === station),
     reason: null,
     lenses: null,
     mergeNote: null,
