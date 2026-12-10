@@ -89,16 +89,15 @@ test("a message after your prompt or a note of nobody's is headed again", () => 
   ).toEqual(["Planner", null, "Planner", null, "Planner"]);
 });
 
-test("a message after a notice by its own agent is headed again", () => {
-  const notice: Headed = {
-    kind: "agent",
-    speaker: null,
-    agent: "agent-3",
-    action: "toggle",
-    task: null,
-  };
+test.each([
+  ["a notice", "agent", null],
+  ["a turn rule", "rule", null],
+  ["an error rule", "error_rule", null],
+  ["a task card", "user", "8"],
+] as const)("a message after %s by its own agent is headed again", (_name, kind, task) => {
+  const between: Headed = { kind, speaker: "agent-3", agent: "agent-3", action: "toggle", task };
 
-  expect(nameHeadings([said("agent-3"), notice, said("agent-3")])).toEqual([
+  expect(nameHeadings([said("agent-3"), between, said("agent-3")])).toEqual([
     "agent-3",
     null,
     "agent-3",
@@ -115,6 +114,22 @@ test("a call line by the same agent carries its speaker on to its next message",
   };
 
   expect(nameHeadings([said("agent-3"), call, said("agent-3")])).toEqual(["agent-3", null, null]);
+});
+
+test("a request line by the same agent carries its speaker on to its next message", () => {
+  const request: Headed = {
+    kind: "request",
+    speaker: "agent-3",
+    agent: "agent-3",
+    action: "inspect",
+    task: null,
+  };
+
+  expect(nameHeadings([said("agent-3"), request, said("agent-3")])).toEqual([
+    "agent-3",
+    null,
+    null,
+  ]);
 });
 
 test("the headings by id key each entry's heading by its id, none where it has none", () => {
