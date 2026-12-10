@@ -1,7 +1,14 @@
 /** What the nav lists of the app's state, and its avatars and batch rows: initials, hues, counts and progress bars. */
 
 import type { BatchSummary, RepoProgress, SessionSummary } from "../protocol";
-import { type AppState, INITIAL_STATE, SESSIONS_LIST, type Workspace } from "../state/app";
+import {
+  type AppState,
+  INITIAL_STATE,
+  PICKER_OPENED,
+  SESSIONS_LIST,
+  type Workspace,
+} from "../state/app";
+import { openBatchView } from "../state/batches";
 import { NOWHERE } from "../state/place";
 import { wordBatch } from "./batches";
 import { START_BATCH_LABEL } from "./batchStart";
@@ -151,8 +158,28 @@ test("the nav lists the batches with their counts and bars", () => {
   const batch = makeBatch(["done", "queued"]);
 
   expect(describeNavLists({ ...makeState("s1"), batches: [batch] }).batches).toEqual([
-    { name: "sweep", count: "1/2", parts: [{ tone: "ok", share: 50 }] },
+    { name: "sweep", count: "1/2", parts: [{ tone: "ok", share: 50 }], viewed: false },
   ]);
+});
+
+test("with batch nightly viewed, the nav marks nightly viewed and no other batch", () => {
+  const batches = [makeBatch(["done"]), { ...makeBatch(["done"]), name: "nightly" }];
+  const picker = { ...PICKER_OPENED, batch: openBatchView("nightly") };
+
+  const lists = describeNavLists({ ...makeState("s1"), batches, picker });
+
+  expect(lists.batches.map(({ name, viewed }) => [name, viewed])).toEqual([
+    ["sweep", false],
+    ["nightly", true],
+  ]);
+});
+
+test("with the workspace picker open on no batch, the nav marks no batch viewed", () => {
+  const batches = [makeBatch(["done"]), { ...makeBatch(["done"]), name: "nightly" }];
+
+  const lists = describeNavLists({ ...makeState("s1"), batches, picker: PICKER_OPENED });
+
+  expect(lists.batches.map(({ viewed }) => viewed)).toEqual([false, false]);
 });
 
 /** A batch over repositories in `states`. */

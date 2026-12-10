@@ -271,7 +271,7 @@ function RepoRow({
         {started ? (
           <button
             type="button"
-            className="btn btn-sm row"
+            className="btn btn-sm open-session"
             aria-current={highlighted ? "true" : undefined}
             onClick={onPick}
             onFocus={onHighlight}

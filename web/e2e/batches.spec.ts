@@ -191,3 +191,67 @@ test("a sidebar ctrl+b hid stays hidden after the batch page closes", {
   await expect(page.getByRole("dialog", { name: "Workspaces" })).toBeHidden();
   await expect(sidebar).toBeHidden();
 });
+
+/** A box on the page, as Playwright measures it. */
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The running batch `nightly`, running in `one` and queued for twenty-nine more repositories. */
+const NIGHTLY: BatchSummary = {
+  name: "nightly",
+  state: "running",
+  spec: { name: "nightly", stages: [{ title: "Tidy", goal: "Tidy it." }] },
+  repos: [
+    { repo: "/src/one", workspace_id: "w3", stage: 0, state: "running", reason: "", phase: 1 },
+    ...Array.from({ length: 29 }, (_, index) => ({
+      repo: `/code/r${index}`,
+      workspace_id: null,
+      stage: 0,
+      state: "queued" as const,
+      reason: "",
+      phase: 0,
+    })),
+  ],
+};
+
+test("a batch page lines up Open session with no session yet, scrolls its last row above a toast and marks the batch in the sidebar", {
+  tag: ["@key:alt+w", "@key:j", "@key:enter"],
+}, async ({ page }) => {
+  const served = servedWith();
+  const plane = await viewServed(page, {
+    ...served,
+    workspaces: [
+      ...served.workspaces,
+      { ...ONE, sessions: [{ id: "s9", name: "batch: nightly" }] },
+    ],
+    batches: [NIGHTLY, LINT],
+  });
+  const batch = await openBatchView(page);
+  const repos = batch.locator("tbody tr");
+  await expect(repos).toHaveCount(30);
+
+  const button = (await repos.first().getByRole("button").boundingBox()) as Box;
+  const waiting = (await repos.last().locator(".no-session").boundingBox()) as Box;
+  expect(Math.abs(button.x + button.width - (waiting.x + waiting.width))).toBeLessThanOrEqual(2);
+
+  await expect(page.locator('.nav-batch .nav-item[aria-current="page"]')).toHaveAttribute(
+    "aria-label",
+    /^nightly /,
+  );
+  await expect(page.locator(".nav-batch .nav-item[aria-current]")).toHaveCount(1);
+
+  plane.finishBatch("lint");
+  const toast = page.getByRole("button", { name: /^Batch lint finished/ });
+  await expect(toast).toBeVisible();
+  await page.locator(".page-body").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(repos.last()).toBeInViewport();
+  const last = (await repos.last().boundingBox()) as Box;
+  const corner = (await toast.boundingBox()) as Box;
+  expect(last.y + last.height).toBeLessThanOrEqual(corner.y);
+});

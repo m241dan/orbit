@@ -88,11 +88,15 @@ export interface NavWorkspace {
   readonly running: boolean;
 }
 
-/** A batch the nav lists: its name, its count of repositories done, and its progress bar's parts. */
+/**
+ * A batch the nav lists: its name, its count of repositories done, its progress bar's parts, and
+ * whether the batch view shows it.
+ */
 export interface NavBatch {
   readonly name: string;
   readonly count: string;
   readonly parts: readonly BatchPart[];
+  readonly viewed: boolean;
 }
 
 /** The workspace open, with its avatar's initials, as the switcher shows it. */
@@ -181,7 +185,7 @@ export function describeNavLists(state: AppState): NavLists {
     current: describeCurrent(state),
     sessions: describeSessions(state),
     workspaces: listUnbatched(state).map((workspace) => describeWorkspace(workspace, state)),
-    batches: state.batches.map(describeBatch),
+    batches: state.batches.map((batch) => describeBatch(batch, findViewedBatch(state))),
     covered: isPicking(state) || isCovered(state),
   };
 }
@@ -290,7 +294,18 @@ export function describeRow(
   }
 }
 
-/** The `batch` as the nav lists it. */
-function describeBatch(batch: BatchSummary): NavBatch {
-  return { name: batch.name, count: countBatch(batch), parts: listBatchParts(batch) };
+/** The `batch` as the nav lists it, `viewed` the name of the batch the batch view shows. */
+function describeBatch(batch: BatchSummary, viewed: string | null): NavBatch {
+  return {
+    name: batch.name,
+    count: countBatch(batch),
+    parts: listBatchParts(batch),
+    viewed: batch.name === viewed,
+  };
+}
+
+/** The name of the batch the batch view shows in `state`; none while it's closed. */
+function findViewedBatch(state: AppState): string | null {
+  const picker = state.picker;
+  return picker.kind === "open" && picker.batch.kind === "open" ? picker.batch.name : null;
 }

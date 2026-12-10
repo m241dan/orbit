@@ -72,7 +72,8 @@ does (see [the pickers](pickers.md#in-the-nav)):
   asks the workspace picker's remove question. Last, `Add a path or URL…` opens the explorer.
 - **Batches**, each batch with its name, how many of its repositories are done of all (`3/10`) and
   a bar of its repositories by state, done, running, held (`waiting` or `stuck`) and failed; a
-  click opens its batch view (see [Batches](batches.md#in-the-nav)). `No batches yet.` while there
+  click opens its batch view (see [Batches](batches.md#in-the-nav)), and the batch it shows has
+  `aria-current="page"`, as the session viewed does. `No batches yet.` while there
   are none.
 
 The lists are inert while a picker or anything else covers the page, as a modal's background is.

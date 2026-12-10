@@ -343,6 +343,7 @@ function BatchItem({
         type="button"
         className="nav-item"
         aria-label={`${batch.name} ${batch.count}`}
+        aria-current={batch.viewed ? "page" : undefined}
         onClick={() => onBatch(batch.name)}
       >
         <Icon name="BATCH" />

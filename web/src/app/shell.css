@@ -791,10 +791,16 @@ aside.panel > .panel-head {
 .page-body {
   min-height: 0;
   overflow: auto;
-  padding: var(--space-6) var(--space-8);
+  /* The bottom leaves room under the last row for a toast, about 3rem high, and a gap. */
+  padding: var(--space-6) var(--space-8) calc(var(--space-5) + 3rem + var(--space-6));
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+}
+
+/* The page scrolls rather than shrinking its cards, which would hide a table's rows. */
+.page-body > .card {
+  flex: none;
 }
 
 .page-body .note,

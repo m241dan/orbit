@@ -53,7 +53,8 @@ its repositories are done of all, such as `3/10`, and a bar of its repositories 
 (green), running or cloning (blue), waiting or stuck (amber) and failed (red), queued ones left as
 the bar's track (`countBatch` and `listBatchParts` in `web/src/view/nav.ts`). A click opens the
 workspace picker and its batch view in its place, as `enter` on the batch's row in the workspace picker
-does (`WorkspacePicking.pickBatch`).
+does (`WorkspacePicking.pickBatch`). The batch the batch view shows has `aria-current="page"`, as
+the session viewed does (`viewed` on `NavBatch`).
 
 ## Starting a batch from files
 
@@ -111,9 +112,12 @@ and cloning blue, stuck amber, done green, failed red, queued and waiting plain;
 reason for one `waiting`, `stuck` or `failed`, such as `stuck` `the planner planned nothing more`,
 or the phase a running one's run is in, `phase 3`, `wordRepoDetail`), and an `Open session`
 button, which does what `enter` on its row does, or, for a repository without its batch session
-yet, `no session yet`, muted, in its place. The rows change in place as `BatchChanged` comes, the
+yet, `no session yet`, muted, in its place; both run to the column's right edge. The rows change in place as `BatchChanged` comes, the
 highlighted one tinted and the highlight staying on its repository; the view goes back to the
 workspace picker once the batch is gone, as `BatchDeleted` or a `Catalog` without it says.
+The cards keep their height, so the page scrolls rather than the table shrinking and hiding
+rows, and the page leaves room under the last row for a toast, so a toast in the corner doesn't
+cover it.
 
 `j`/`k` or the arrows move, and `esc` or `Back` goes back to the workspace picker. No line of key
 hints shows under the table: the keys show in the buttons' badges and the [shortcut
