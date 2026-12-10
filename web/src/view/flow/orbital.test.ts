@@ -362,6 +362,10 @@ test("an arc from 0° to 120° fills its gap, so the ring labels sit at 300°", 
   expect(findClearAngle([0, 120, 240], [{ start: 0, end: 120 }])).toBeCloseTo(300);
 });
 
+test("an arc from 0° to 240° runs backwards from 240°, so the ring labels sit at 60°", () => {
+  expect(findClearAngle([0, 120, 240], [{ start: 0, end: 240 }])).toBeCloseTo(60);
+});
+
 test("nine spokes with arcs over 0° to 80° put the ring labels clear of both", () => {
   const spokes = Array.from({ length: 9 }, (_, at) => at * 40);
   const angle = findClearAngle(spokes, [
@@ -396,6 +400,21 @@ test("the drawing's ring labels sit clear of its spokes and arcs", () => {
   const orbital = draw([task("1", "running"), task("2", "running"), task("3", "running")]);
 
   expect(orbital.ringLabelAngle).toBeCloseTo(60);
+});
+
+test("the drawing's ring labels sit clear of a fix's arc, at 300° rather than 60°", () => {
+  const orbital = draw([
+    task("7", "completed"),
+    review("20", "7", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "8" }],
+    }),
+    task("8", "running"),
+    task("9", "running"),
+  ]);
+
+  expect(orbital.spokes.map((spoke) => spoke.angle)).toEqual([0, 120, 240]);
+  expect(orbital.arcs.map(findArcSector)).toEqual([{ start: 0, end: 120 }]);
+  expect(orbital.ringLabelAngle).toBeCloseTo(300);
 });
 
 /** `count` spokes evenly around, the first at the top. */
