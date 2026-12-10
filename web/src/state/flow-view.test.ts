@@ -661,12 +661,60 @@ test("in Session, the same tasks are spokes as before, with no landed spoke", ()
   ]);
 });
 
-test("Live redraws Orbital as time moves on; Session draws it once whatever the time", () => {
+test("Live keeps Orbital's drawing while no task crosses the window's edge; Session whatever the time", () => {
   const live = readFlowSource(showAged("orbital"));
   const session = readFlowSource(showAged("orbital", SESSION));
 
-  expect(drawFlow(live, NOW)).not.toBe(drawFlow(live, NOW + 5_000));
+  expect(drawFlow(live, NOW)).toBe(drawFlow(live, NOW + 5_000));
   expect(drawFlow(session, NOW)).toBe(drawFlow(session, NOW + 5_000));
+});
+
+test("Live redraws Orbital once a landed task crosses the window's edge, folding it", () => {
+  const live = readFlowSource(showAged("orbital"));
+  const before = drawFlow(live, NOW);
+  const crossed = drawFlow(live, NOW + 25 * 60_000);
+
+  expect(crossed).not.toBe(before);
+  expect(crossed.tab === "orbital" ? crossed.orbital.spokes[0]?.label : null).toBe(
+    "4 landed earlier",
+  );
+  expect(crossed.tab === "orbital" ? crossed.orbital.folded.map((task) => task.id) : null).toEqual([
+    "1",
+    "2",
+    "3",
+    "4",
+  ]);
+});
+
+test("Live redraws Orbital when the landed spoke's words change though the same tasks fold", () => {
+  const capped: TaskState[] = Array.from({ length: 17 }, (_, at) => ({
+    id: `${at + 1}`,
+    status: "completed",
+    task: { prompt: `Task ${at + 1}` },
+    ended_at: new Date(NOW - (at === 0 ? 29 : 1) * 60_000).toISOString(),
+  }));
+  const shown = after(viewing({ tasks: capped }), FLOW, { kind: "flowTabShown", tab: "orbital" });
+  const live = readFlowSource(shown);
+  const before = drawFlow(live, NOW);
+  const crossed = drawFlow(live, NOW + 2 * 60_000);
+
+  expect(before.tab === "orbital" ? before.orbital.spokes[0]?.label : null).toBe("17 landed");
+  expect(crossed.tab === "orbital" ? crossed.orbital.spokes[0]?.label : null).toBe(
+    "17 landed earlier",
+  );
+});
+
+test("Live keeps Metro's drawing whatever the time", () => {
+  const live = readFlowSource(showAged("metro"));
+
+  expect(drawFlow(live, NOW)).toBe(drawFlow(live, NOW + 60 * 60_000));
+});
+
+test.each<FlowTab>(["orbital", "metro"])("in Live, a new source redraws %s", (tab) => {
+  const before = drawFlow(readFlowSource(showAged(tab)), NOW);
+  const changed = after(viewing({ tasks: [...AGED] }), FLOW, { kind: "flowTabShown", tab });
+
+  expect(drawFlow(readFlowSource(changed), NOW)).not.toBe(before);
 });
 
 test("choosing another window closes the Landed card", () => {

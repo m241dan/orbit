@@ -113,8 +113,11 @@ closes the Landed card.
 
 - **The window** is `LIVE_WINDOW`, 30 minutes, fixed, and follows now: while Live, every tab
   draws again on the 5-second clock Trace's waterfall runs on (`isFlowMoving` is true for every
-  tab), and `drawFlow` builds each tab's drawing once per source and time; in Session, Orbital and
-  Metro draw once per source, and only a Trace with a span open moves.
+  tab), and `drawFlow` builds Trace's and Orbital's drawings once per source and time, Orbital
+  keeping its last drawing, the same object, until a task crosses the window's edge and folds
+  (`isSameOrbital`), so neither the SVG nor the 3D stage rebuilds on an idle tick; Metro reads no
+  clock and draws once per source in either window. In Session, Orbital and Metro draw once per
+  source, and only a Trace with a span open moves.
 - **A task's age** (`findTaskAge(task, place, now)`): `in flight` while it has no `ended_at`, or
   its stage is still open, held at Land, at Lenses or at Merge pass on Flow's own stages, so held
   work never folds away; `recent` once it ended within the window; `history` once it ended before
@@ -227,7 +230,8 @@ out the tasks Flow shows (`listFlowTasks`, from a `FlowSource` of the session's 
 its whole conversation) again only when the tasks, Flow's filter, the merge holds, the work
 waiting to merge, the held requests or the agents' tasks change: `web/src/state/flow-view.ts`
 remembers the last `FlowTasks` it built, and each tab's last drawing with the time it drew at
-(Trace's, and every tab's while Live, built again when the time moves), so
+(Trace's, and Orbital's while Live, built again when the time moves, Orbital's kept while it
+shows the same), so
 the drawing area, the Landed card and `j`/`k`'s order of one source share a single build. A transcript
 event, or an agent opening a call or spending more, leaves the list and Flow's drawing as they
 are: `FlowBox` in `web/src/app/App.tsx` keeps the agents' rows it had while `isSameFlowAgents`

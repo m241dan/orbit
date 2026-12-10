@@ -8,10 +8,10 @@
 import type { TaskState } from "../protocol";
 import type { AgentRow } from "../view/agents";
 import { type FlowContext, type FlowTasks, selectFlowTasks } from "../view/flow/filters";
-import { buildMetro, type Metro } from "../view/flow/metro";
+import { buildMetro } from "../view/flow/metro";
 import { buildOrbital, type OrbitalTask } from "../view/flow/orbital";
 import { listOrbitalStrips } from "../view/flow/orbital3d";
-import { buildTrace, type Trace } from "../view/flow/trace";
+import { buildTrace } from "../view/flow/trace";
 import type { AppState } from "./app";
 import { type Flow, type FlowDrawing, type FlowWindow, isFoldChosen } from "./flow";
 
@@ -136,21 +136,39 @@ function isSameTimed<O>(
 /**
  * `build`, remembering its last source, the time it drew at and what it built: an input
  * `isSameTimed` as the last gets what was built of it. With no time, it draws at the time last
- * drawn at, else at the epoch.
+ * drawn at, else at the epoch. A drawing of the same source at a new time that `isSameDrawing`
+ * says shows what the last did keeps the last one, so its identity changes only with what's seen.
  */
 function rememberTimed<O>(
   isTimed: (source: FlowSource) => boolean,
   build: (source: FlowSource, now: number) => O,
+  isSameDrawing: (last: O, next: O) => boolean = () => false,
 ): (input: TimedInput) => O {
   // One entry per cache, as `rememberLast`'s; its time stands in for a call giving none, so the
   // Landed card and `j`/`k`'s order read the drawing Flow last drew, not one at the epoch.
   let last: Drawn<O> | null = null;
   return (input) => {
     if (last === null || !isSameTimed(last, input, isTimed)) {
-      last = drawAt(input, last?.now ?? 0, build);
+      last = keepSameDrawing(last, drawAt(input, last?.now ?? 0, build), isSameDrawing);
     }
     return last.built;
   };
+}
+
+/**
+ * `next`, with `last`'s drawing in place of its own while both are of the same source and
+ * `isSameDrawing` says they show the same; `next` as it is otherwise.
+ */
+function keepSameDrawing<O>(
+  last: Drawn<O> | null,
+  next: Drawn<O>,
+  isSameDrawing: (last: O, next: O) => boolean,
+): Drawn<O> {
+  const same =
+    last !== null &&
+    isSameFlowInput(last.source, next.source) &&
+    isSameDrawing(last.built, next.built);
+  return same ? { ...next, built: last.built } : next;
 }
 
 /** What `build` draws of `input`'s source at its time, or at `before` while it gives none. */
@@ -163,37 +181,62 @@ function drawAt<O>(
   return { source: input.source, now, built: build(input.source, now) };
 }
 
-/** Whether `source`'s window is Live, where Orbital and Metro read the clock. */
+/** Whether `source`'s window is Live, where Orbital reads the clock. */
 function isLive(source: FlowSource): boolean {
   return source.flow.window === "live";
 }
 
+/** Orbital's drawing, as `drawFlow` gives it. */
+type OrbitalDrawing = FlowDrawing & { readonly tab: "orbital" };
+
+/** Whether `before` and `after` hold the same ids, in order. */
+function isSameIds(before: readonly string[], after: readonly string[]): boolean {
+  return before.length === after.length && before.every((id, at) => id === after[at]);
+}
+
+/**
+ * Whether two Orbital drawings of one source show the same: the same spokes, in order, and the
+ * same words on the landed spoke. Of one source, the clock moves only which tasks fold and
+ * whether any landed earlier, so the rest is the same too.
+ */
+function isSameOrbital(last: OrbitalDrawing, next: OrbitalDrawing): boolean {
+  return (
+    last.orbital.spokes[0]?.label === next.orbital.spokes[0]?.label &&
+    isSameIds(last.orbital.items, next.orbital.items)
+  );
+}
+
 /**
  * Orbital's drawing of `source`, its spokes and their lens strips, built once per source and,
- * while Live, once per time.
+ * while Live, once per time, keeping the last drawing until a task crosses the window's edge.
  */
-const drawOrbital = rememberTimed<FlowDrawing & { readonly tab: "orbital" }>(
+const drawOrbital = rememberTimed<OrbitalDrawing>(
   isLive,
   (source, now) => {
     const tasks = keepFlowTasks(source);
     const orbital = buildOrbital(tasks, findFlowContext(source), source.flow.window, now);
     return { tab: "orbital", orbital, strips: listOrbitalStrips(orbital, tasks.index) };
   },
+  isSameOrbital,
 );
 
 /**
- * Metro's map of `source`, built once per source and, while Live, once per time; it draws as in
- * Session until it adopts Live's summary.
+ * Metro's map of `source`, built once per source: it reads no clock, drawing as in Session in
+ * either window. Once it adopts Live's summary and reads the clock, it's timed while Live and
+ * keeps its last drawing while the same tasks fold, as `drawOrbital` does.
  */
-const drawMetro = rememberTimed<Metro>(isLive, (source) =>
-  buildMetro(keepFlowTasks(source), findFlowContext(source)),
+const drawMetro = rememberTimed<FlowDrawing & { readonly tab: "metro" }>(
+  () => false,
+  (source) => ({ tab: "metro", metro: buildMetro(keepFlowTasks(source), findFlowContext(source)) }),
 );
 
 /** Trace's drawing of `source` at `now`, in its window, built once per source and time. */
-const drawTrace = rememberTimed<Trace>(
+const drawTrace = rememberTimed<FlowDrawing & { readonly tab: "trace" }>(
   () => true,
-  (source, now) =>
-    buildTrace(keepFlowTasks(source), findFlowContext(source), now, source.flow.window),
+  (source, now) => ({
+    tab: "trace",
+    trace: buildTrace(keepFlowTasks(source), findFlowContext(source), now, source.flow.window),
+  }),
 );
 
 /** The tasks of `source` that the Flow view's filter keeps, in task order. */
@@ -204,8 +247,8 @@ export function listFlowTasks(source: FlowSource): readonly TaskState[] {
 /**
  * What Flow's drawing area draws of `source` on the shown tab at `now`, in its window: Orbital's
  * spokes and their lens strips, Metro's map of the session's tasks, or Trace's gates and
- * waterfall. Each tab's drawing is built once per source, and Trace's, or any while Live, once
- * per time too.
+ * waterfall. Each tab's drawing is built once per source, and Trace's, or Orbital's while Live,
+ * once per time too, Orbital's kept while a new time shows the same.
  */
 export function drawFlow(source: FlowSource, now: number): FlowDrawing {
   const { tab } = source.flow;
@@ -213,9 +256,9 @@ export function drawFlow(source: FlowSource, now: number): FlowDrawing {
     case "orbital":
       return drawOrbital({ source, now });
     case "metro":
-      return { tab, metro: drawMetro({ source, now }) };
+      return drawMetro({ source, now });
     case "trace":
-      return { tab, trace: drawTrace({ source, now }) };
+      return drawTrace({ source, now });
   }
 }
 
@@ -229,7 +272,7 @@ function listSummarised(source: FlowSource): readonly OrbitalTask[] {
     case "orbital":
       return drawOrbital({ source, now: null }).orbital.folded;
     case "trace":
-      return drawTrace({ source, now: null }).history?.tasks ?? [];
+      return drawTrace({ source, now: null }).trace.history?.tasks ?? [];
     case "metro":
       return [];
   }
@@ -267,8 +310,8 @@ export function orderFlow(source: FlowSource): readonly string[] {
     case "orbital":
       return drawOrbital({ source, now: null }).orbital.items;
     case "metro":
-      return drawMetro({ source, now: null }).items;
+      return drawMetro({ source, now: null }).metro.items;
     case "trace":
-      return drawTrace({ source, now: null }).items;
+      return drawTrace({ source, now: null }).trace.items;
   }
 }
