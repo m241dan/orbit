@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Trace 2D has a browser test that its bars' SVG and its axis's SVG are as wide as the axis's right cell, within 1px, and its `now` tick ends inside that cell, so measuring a wider element such as `.trace-rows` fails it ([Flow](web/flow.md)).
 - Metro 2D colours branch lanes as intervals: a branch's lane is one outside the outermost lane of the later-turning branches at its column whose verticals overlap its own, found from the latest-turning branch up, rather than their count, so chained overlaps (a branch from row 0 to 4 beside one from 1 to 2 and one from 3 to 5) never share a lane; a branch leaving the row where another's vertical ends doesn't overlap it and shares its lane ([Flow](web/flow.md)).
 - Trace 2D's time axis is a header row, `.trace-axis`, above the waterfall's first row rather than under its last, sticking to the top of Trace's scroll while the rows pass under it; its cell is measured for the ticks' and bars' width, and the bars' SVG is as tall as its rows. The Why card stretches to the Gates card's height ([Flow](web/flow.md)).
 - Metro's view model decides where a line has reached: `MetroLine.reached`, its station's column but at least `start`, so a queued fix has reached Code while its `column` stays at Draft; `MetroDrawing` reads it for the track, the dotted line ahead and the node colours, and places labels by the model's `isDraftStart` rather than comparing `start` with 0 ([Flow](web/flow.md)).

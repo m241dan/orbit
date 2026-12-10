@@ -1,6 +1,7 @@
 /** The Flow view: switching to it, its tabs and filters, and the selection it shares. */
 
 import { expect, test } from "@playwright/test";
+import type { ControlPlane } from "./support/controlPlane";
 import { viewSession } from "./support/journey";
 
 /** A locator's box on the page. */
@@ -15,6 +16,30 @@ const TASKS = [
   { id: "7", status: "completed", task: { prompt: "Add a flag" } },
   { id: "8", status: "running", task: { prompt: "Fix the parser" } },
 ] as const;
+
+/** Push 30 landed tasks a minute apart to `plane`, merges held by stress and #30 waiting. */
+function pushThirtyLanded(plane: ControlPlane): void {
+  plane.push({
+    type: "tasks_changed",
+    tasks: Array.from({ length: 30 }, (_, n) => ({
+      id: String(n + 1),
+      status: "completed",
+      commit: `${n + 1}e41c2a99`,
+      started_at: new Date(Date.parse("2026-12-09T10:00:00Z") + n * 60_000).toISOString(),
+      ended_at: new Date(Date.parse("2026-12-09T10:05:00Z") + n * 60_000).toISOString(),
+      task: { prompt: `task ${n + 1}` },
+    })),
+  });
+  plane.push({
+    type: "session_state_changed",
+    session: "s1",
+    active: true,
+    state: "idle",
+    viewers: 1,
+    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "stress failed" }],
+    waiting_to_merge: ["30"],
+  });
+}
 
 test("alt+v shows Flow in place of the composer, 3, 1 and 2 pick its tabs, alt+v goes back", {
   tag: ["@key:enter", "@key:alt+v", "@key:1", "@key:2", "@key:3"],
@@ -135,27 +160,7 @@ test("3 opens Trace, whose Why card reads the sentence saying why merges are hel
 test("Trace's axis sticks to the top as the waterfall scrolls; the Why card matches the Gates", {
   tag: ["@key:alt+v", "@key:3"],
 }, async ({ page }) => {
-  const plane = await viewSession(page);
-  plane.push({
-    type: "tasks_changed",
-    tasks: Array.from({ length: 30 }, (_, n) => ({
-      id: String(n + 1),
-      status: "completed",
-      commit: `${n + 1}e41c2a99`,
-      started_at: new Date(Date.parse("2026-12-09T10:00:00Z") + n * 60_000).toISOString(),
-      ended_at: new Date(Date.parse("2026-12-09T10:05:00Z") + n * 60_000).toISOString(),
-      task: { prompt: `task ${n + 1}` },
-    })),
-  });
-  plane.push({
-    type: "session_state_changed",
-    session: "s1",
-    active: true,
-    state: "idle",
-    viewers: 1,
-    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "stress failed" }],
-    waiting_to_merge: ["30"],
-  });
+  pushThirtyLanded(await viewSession(page));
   const flow = page.getByRole("region", { name: "Flow" });
   const trace = flow.locator(".trace");
 
@@ -176,6 +181,31 @@ test("Trace's axis sticks to the top as the waterfall scrolls; the Why card matc
 
   expect(Math.abs(axisBox.y - traceBox.y)).toBeLessThanOrEqual(2);
   expect(Math.abs(whyBox.height - gatesBox.height)).toBeLessThanOrEqual(1);
+});
+
+test("Trace's bars and ticks span the axis's right cell, not the label column beside it", {
+  tag: ["@key:alt+v", "@key:3"],
+}, async ({ page }) => {
+  pushThirtyLanded(await viewSession(page));
+  const flow = page.getByRole("region", { name: "Flow" });
+  const cell = flow.locator(".trace-axis > div");
+  const cellWidth = () => cell.evaluate((element) => element.getBoundingClientRect().width);
+  const widthOf = (selector: string) =>
+    flow.locator(selector).evaluate((element) => element.getBoundingClientRect().width);
+
+  await page.keyboard.press("Alt+v");
+  await page.keyboard.press("3");
+  await expect(flow.locator('.trace-label[data-task="30"]')).toBeAttached();
+  await expect.poll(cellWidth).toBeGreaterThan(0);
+  await expect
+    .poll(async () => Math.abs((await widthOf(".trace-bars svg")) - (await cellWidth())))
+    .toBeLessThanOrEqual(1);
+  const cellBox = (await cell.boundingBox()) as Box;
+  const axisBox = (await flow.locator(".trace-axis svg").boundingBox()) as Box;
+  const nowBox = (await flow.locator(".trace-ticks text").last().boundingBox()) as Box;
+
+  expect(Math.abs(axisBox.width - cellBox.width)).toBeLessThanOrEqual(1);
+  expect(nowBox.x + nowBox.width).toBeLessThanOrEqual(cellBox.x + cellBox.width);
 });
 
 test("1 opens Orbital, drawing a spoke per task, and a click on a spoke selects its task", {
