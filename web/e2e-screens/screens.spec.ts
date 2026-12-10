@@ -465,18 +465,8 @@ test("18 Flow's Orbital in 3D, its orrery, in the dark theme", async ({ page }) 
   await expect(scene.locator(".l3.core")).toHaveText(/^Plan/);
   await expect(scene.locator('[data-task="7"]')).toHaveText(/^#7/);
   await capture(page, "18-3d-1-orrery", scene);
-  await expectInside(scene, scene.locator('[data-task]:not([data-task="4"])'));
+  await expectInside(scene, labels);
   await expectSpread(scene, labels);
-  // #4's label, hung from its left side, runs past the scene's left edge, the defect the tweaks
-  // doc's Orbital 3D row keeps open; this pin fails once it's fixed, and goes with that fix.
-  const area = await scene.boundingBox();
-  const [four] = await measureBoxes(scene.locator('[data-task="4"]'));
-  expect(area).not.toBeNull();
-  expect(four, "#4's label").toBeDefined();
-  expect(
-    four?.left,
-    "#4's label is past the scene's left edge, the tweaks doc's Orbital 3D row; drop this pin now it's inside",
-  ).toBeLessThan(area?.x ?? 0);
 });
 
 test("19 Flow's Metro in 3D, its tunnel, in the dark theme", async ({ page }) => {

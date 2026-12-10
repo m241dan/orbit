@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 2 closed: Orbital 2D's labels fit clear of the legend, the orrery's side labels stay inside its scene, and the Orbital screens are recaptured.
 - A node-environment test, `web/src/view/flow/imports.test.ts`, reads the sources and pins that `framing.ts` imports nothing from `./orbital3d` and that `spokeLabels.ts` has no relative imports, in `import … from`, `export … from` or side-effect form, so the framing ↔ orbital3d import cycle can't quietly return ([Flow](web/flow.md)).
 - Orbital 2D's layout costs less again: `findClearCentre` in `web/src/view/flow/orbital.ts` drops repeated stops, tries the candidate centres nearest the middle first (a stable sort, so the first across and down still wins a tie) and returns the first clear one, checks each without building moved boxes, and returns none at once when the guides and labels can't fit across or down; `layOrbitalArea` on thirty spokes at 1384×844 falls from about 3.9ms to about 0.14ms, with the same centre and unit ([Flow](web/flow.md)).
 - `AreaSize`, the drawing area's size, moves from `web/src/view/flow/orbital.ts` to the shared `web/src/view/flow/framing.ts` beside `ViewBox`, so `useAreaSize`, Metro and the 3D stage no longer import Orbital's view module for it; it is still declared once and nothing drawn changes ([Flow](web/flow.md)).
