@@ -82,10 +82,11 @@ does (see [the pickers](pickers.md#in-the-nav)):
   are none.
 
 The lists are inert while a picker or anything else covers the page, as a modal's background is.
-`describeNavLists` in `web/src/view/nav.ts` derives them from the app's state, with the
-initials, the hue and a batch's count and bar; `useNavLists` in `web/src/app/nav.ts` keeps the
-lists it gave before while the slices they read (the workspaces, batches, place, agents, pickers,
-the nav's note and whether anything covers the page) are the same; `useNavActions` in
+`describeNavLists` in `web/src/view/nav.ts` derives them from a `NavSource`, the slices of the
+app's state they read (the workspaces, batches, place, agents, pickers, the nav's note and whether
+anything covers the page), which `readNavSource` takes from the state, with the initials, the hue
+and a batch's count and bar; `useNavLists` in `web/src/app/nav.ts` keeps the lists it gave before
+while the source's fields are the same, the type checker holding its dependencies to them; `useNavActions` in
 `web/src/app/nav.ts` wires them to the pickers' controllers, the same actions across renders, each
 reading the state current at the click and closing the drawer first; and `NavListing` in
 `web/src/ui/NavLists.tsx`, a `React.memo`, lays them out, so a transcript event or a streamed

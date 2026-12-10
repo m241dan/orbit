@@ -182,33 +182,56 @@ export function listBatchParts(batch: BatchSummary): BatchPart[] {
     .map(({ tone, count }) => ({ tone, share: (count / total) * 100 }));
 }
 
-/** What the nav lists in `state`. */
-export function describeNavLists(state: AppState): NavLists {
+/**
+ * What the nav's lists read of the app's state: its slices, and whether something covers the
+ * page. `useNavLists` memoises on its fields, so a slice the lists start reading joins them here.
+ */
+export type NavSource = Pick<
+  AppState,
+  "workspaces" | "batches" | "place" | "agents" | "picker" | "sessions" | "navNote"
+> & { readonly covered: boolean };
+
+/** What the nav's lists read of `state`. */
+export function readNavSource(state: AppState): NavSource {
   return {
-    current: describeCurrent(state),
-    sessions: describeSessions(state),
-    workspaces: listUnbatched(state).map((workspace) => describeWorkspace(workspace, state)),
-    batches: state.batches.map((batch) => describeBatch(batch, findViewedBatch(state))),
-    covered: isPicking(state) || isCovered(state),
+    workspaces: state.workspaces,
+    batches: state.batches,
+    place: state.place,
+    agents: state.agents,
+    picker: state.picker,
+    sessions: state.sessions,
+    navNote: state.navNote,
+    covered: isCovered(state),
   };
 }
 
-/** The workspace `state` is on, as the switcher shows it; none before one is open. */
-function describeCurrent(state: AppState): NavCurrent | null {
-  const workspace = findById(state.workspaces, state.place.workspace);
+/** What the nav lists of `source`. */
+export function describeNavLists(source: NavSource): NavLists {
+  return {
+    current: describeCurrent(source),
+    sessions: describeSessions(source),
+    workspaces: listUnbatched(source).map((workspace) => describeWorkspace(workspace, source)),
+    batches: source.batches.map((batch) => describeBatch(batch, findViewedBatch(source))),
+    covered: isPicking(source) || source.covered,
+  };
+}
+
+/** The workspace `source` is on, as the switcher shows it; none before one is open. */
+function describeCurrent(source: NavSource): NavCurrent | null {
+  const workspace = findById(source.workspaces, source.place.workspace);
   if (workspace === null) {
     return null;
   }
   return { label: workspace.label, path: workspace.path, initials: findInitials(workspace.label) };
 }
 
-/** The sessions of the workspace `state` is on, in the session picker's order; none before one is open. */
-function describeSessions(state: AppState): NavSessions | null {
-  const listed = findListedSessions(state);
+/** The sessions of the workspace `source` is on, in the session picker's order; none before one is open. */
+function describeSessions(source: NavSource): NavSessions | null {
+  const listed = findListedSessions(source);
   if (listed === null) {
     return null;
   }
-  const viewed = state.place.session;
+  const viewed = source.place.session;
   return {
     rows: listed.rows.flatMap((row) => describeSession(row, viewed)),
     note: listed.picker.note,
@@ -236,14 +259,14 @@ function describeSession(row: PickerRow, viewed: string | null): NavSession[] {
   ];
 }
 
-/** The `workspace` as the nav lists it, running while `state`'s agents run there. */
-function describeWorkspace(workspace: Workspace, state: AppState): NavWorkspace {
+/** The `workspace` as the nav lists it, running while `source`'s agents run there. */
+function describeWorkspace(workspace: Workspace, source: NavSource): NavWorkspace {
   return {
     id: workspace.id,
     label: workspace.label,
     initials: findInitials(workspace.label),
     hue: findHue(workspace.label),
-    running: isRunningIn(state.agents, workspace.id),
+    running: isRunningIn(source.agents, workspace.id),
   };
 }
 
@@ -307,8 +330,8 @@ function describeBatch(batch: BatchSummary, viewed: string | null): NavBatch {
   };
 }
 
-/** The name of the batch the batch view shows in `state`; none while it's closed. */
-function findViewedBatch(state: AppState): string | null {
-  const picker = state.picker;
+/** The name of the batch the batch view shows in `source`; none while it's closed. */
+function findViewedBatch(source: NavSource): string | null {
+  const picker = source.picker;
   return picker.kind === "open" && picker.batch.kind === "open" ? picker.batch.name : null;
 }

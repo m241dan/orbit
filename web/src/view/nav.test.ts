@@ -29,6 +29,7 @@ import {
   findInitials,
   isRunningIn,
   listBatchParts,
+  readNavSource,
   wordActionsFor,
 } from "./nav";
 import { ROLE_HUES } from "./roles";
@@ -62,14 +63,14 @@ function makeState(viewed: string | null): AppState {
 }
 
 test("the nav lists no workspace open and no sessions before a workspace is open", () => {
-  const lists = describeNavLists({ ...makeState(null), place: NOWHERE });
+  const lists = describeNavLists(readNavSource({ ...makeState(null), place: NOWHERE }));
 
   expect(lists.current).toBeNull();
   expect(lists.sessions).toBeNull();
 });
 
 test("the nav's switcher shows the workspace open, with its initials", () => {
-  expect(describeNavLists(makeState("s1")).current).toEqual({
+  expect(describeNavLists(readNavSource(makeState("s1"))).current).toEqual({
     label: "mine",
     path: "/src/mine",
     initials: "MI",
@@ -77,7 +78,7 @@ test("the nav's switcher shows the workspace open, with its initials", () => {
 });
 
 test("the nav lists the open workspace's sessions viewed first as the picker lists them, without New session", () => {
-  const sessions = describeNavLists({ ...makeState("s2"), navNote: "No." }).sessions;
+  const sessions = describeNavLists(readNavSource({ ...makeState("s2"), navNote: "No." })).sessions;
 
   expect(sessions?.rows).toEqual([
     {
@@ -118,7 +119,7 @@ test.each([
   [null, false],
   ["s1", true],
 ])("with session %s viewed, the nav's sessions are searchable: %s", (viewed, searchable) => {
-  expect(describeNavLists(makeState(viewed)).sessions?.searchable).toBe(searchable);
+  expect(describeNavLists(readNavSource(makeState(viewed))).sessions?.searchable).toBe(searchable);
 });
 
 test.each([
@@ -127,13 +128,13 @@ test.each([
 ])("with an agent running in %s, the nav shows that workspace running", (workspace, running) => {
   const agents = [{ agent_id: "a1", role: "coder", session: "s9", task_id: "1", workspace }];
 
-  const listed = describeNavLists({ ...makeState("s1"), agents }).workspaces;
+  const listed = describeNavLists(readNavSource({ ...makeState("s1"), agents })).workspaces;
 
   expect(listed.map((entry) => entry.running)).toEqual(running);
 });
 
 test("the nav lists no workspace running while no agent runs", () => {
-  const listed = describeNavLists(makeState("s1")).workspaces;
+  const listed = describeNavLists(readNavSource(makeState("s1"))).workspaces;
 
   expect(listed.map(({ id, running }) => ({ id, running }))).toEqual([
     { id: "w1", running: false },
@@ -160,22 +161,22 @@ test.each<[string, (state: AppState) => AppState, boolean]>([
   ],
   ["the spending cover", (state) => ({ ...state, spending: "open" }), true],
 ])("with %s over the page, the nav's lists are covered: %s", (_, over, covered) => {
-  expect(describeNavLists(over(makeState("s1"))).covered).toBe(covered);
+  expect(describeNavLists(readNavSource(over(makeState("s1")))).covered).toBe(covered);
 });
 
 test("the nav lists the batches with their counts and bars", () => {
   const batch = makeBatch(["done", "queued"]);
 
-  expect(describeNavLists({ ...makeState("s1"), batches: [batch] }).batches).toEqual([
-    { name: "sweep", count: "1/2", parts: [{ tone: "ok", share: 50 }], viewed: false },
-  ]);
+  expect(describeNavLists(readNavSource({ ...makeState("s1"), batches: [batch] })).batches).toEqual(
+    [{ name: "sweep", count: "1/2", parts: [{ tone: "ok", share: 50 }], viewed: false }],
+  );
 });
 
 test("with batch nightly viewed, the nav marks nightly viewed and no other batch", () => {
   const batches = [makeBatch(["done"]), { ...makeBatch(["done"]), name: "nightly" }];
   const picker = { ...PICKER_OPENED, batch: openBatchView("nightly") };
 
-  const lists = describeNavLists({ ...makeState("s1"), batches, picker });
+  const lists = describeNavLists(readNavSource({ ...makeState("s1"), batches, picker }));
 
   expect(lists.batches.map(({ name, viewed }) => [name, viewed])).toEqual([
     ["sweep", false],
@@ -186,7 +187,9 @@ test("with batch nightly viewed, the nav marks nightly viewed and no other batch
 test("with the workspace picker open on no batch, the nav marks no batch viewed", () => {
   const batches = [makeBatch(["done"]), { ...makeBatch(["done"]), name: "nightly" }];
 
-  const lists = describeNavLists({ ...makeState("s1"), batches, picker: PICKER_OPENED });
+  const lists = describeNavLists(
+    readNavSource({ ...makeState("s1"), batches, picker: PICKER_OPENED }),
+  );
 
   expect(lists.batches.map(({ viewed }) => viewed)).toEqual([false, false]);
 });

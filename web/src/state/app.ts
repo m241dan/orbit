@@ -1239,7 +1239,7 @@ export function listTabs(state: StripState): Tab[] {
 }
 
 /** Whether `state` shows a picker, the workspace picker or a session picker, over the rest. */
-export function isPicking(state: AppState): boolean {
+export function isPicking(state: Pick<AppState, "picker" | "sessions">): boolean {
   return state.picker.kind === "open" || state.sessions.kind === "open";
 }
 
@@ -1867,7 +1867,10 @@ export interface SessionRows {
  * What the session picker `picker` lists in `state`: the one derivation of its rows, so the
  * highlight the reducer keeps and the row a pick takes index the same order.
  */
-export function listSessionRows(state: AppState, picker: OpenSessionsPicker): SessionRows {
+export function listSessionRows(
+  state: Pick<AppState, "workspaces" | "place">,
+  picker: OpenSessionsPicker,
+): SessionRows {
   const sessions = listSessions(state.workspaces, picker.workspace);
   const viewing = findViewing(picker.workspace, sessions, state.place);
   return { sessions, viewing, rows: pickerRows(sessions, viewing, picker.startup) };
@@ -1883,7 +1886,9 @@ export interface SessionsShown extends SessionRows {
  * picker opened there would list them, with the note under its Sessions heading; none before a
  * workspace is open.
  */
-export function findListedSessions(state: AppState): SessionsShown | null {
+export function findListedSessions(
+  state: Pick<AppState, "workspaces" | "place" | "navNote">,
+): SessionsShown | null {
   const { workspace, session } = state.place;
   if (workspace === null) {
     return null;
@@ -1974,7 +1979,9 @@ function countPickerRows(state: AppState): number {
 }
 
 /** The workspaces `state` serves but those its batches hold, which the workspace picker lists. */
-export function listUnbatched(state: AppState): readonly Workspace[] {
+export function listUnbatched(
+  state: Pick<AppState, "workspaces" | "batches">,
+): readonly Workspace[] {
   const held = findBatchedWorkspaces(state.batches, state.workspaces);
   return state.workspaces.filter((entry) => !held.has(entry.id));
 }

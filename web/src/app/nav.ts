@@ -6,20 +6,20 @@
 import { useMemo, useRef } from "react";
 import type { WorkspacePicking } from "../control/picker";
 import type { SessionPicking } from "../control/sessions";
-import { type AppState, isCovered } from "../state/app";
+import type { AppState } from "../state/app";
 import type { NavListActions } from "../ui/NavLists";
-import { describeNavLists, type NavLists } from "../view/nav";
+import { describeNavLists, type NavLists, readNavSource } from "../view/nav";
 
 /**
  * What the nav lists in `state`, the lists given before while the slices they read are the same,
  * so a transcript event or a streamed delta leaves its rows alone.
  */
 export function useNavLists(state: AppState): NavLists {
-  const { workspaces, batches, place, agents, picker, sessions, navNote } = state;
-  const covered = isCovered(state);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the lists read only these slices of the state.
+  const { workspaces, batches, place, agents, picker, sessions, navNote, covered } =
+    readNavSource(state);
   return useMemo(
-    () => describeNavLists(state),
+    () =>
+      describeNavLists({ workspaces, batches, place, agents, picker, sessions, navNote, covered }),
     [workspaces, batches, place, agents, picker, sessions, navNote, covered],
   );
 }

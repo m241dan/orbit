@@ -8,7 +8,7 @@
 import type { AgentRef, BatchSummary, RepoProgress, SessionSummary } from "../src/protocol";
 import { type AppState, INITIAL_STATE, type Workspace } from "../src/state/app";
 import { NOWHERE } from "../src/state/place";
-import { describeNavLists } from "../src/view/nav";
+import { describeNavLists, readNavSource } from "../src/view/nav";
 
 const SESSIONS = 300;
 const WORKSPACES = 40;
@@ -91,13 +91,15 @@ const state: AppState = {
   place: { ...NOWHERE, workspace: "w0", session: "s0" },
 };
 
+const source = readNavSource(state);
+
 // Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
 describe(`describing the nav of ${SESSIONS} sessions`, () => {
   test(`${SESSIONS} sessions, ${WORKSPACES} workspaces and ${BATCHES} batches`, async ({
     bench,
   }) => {
     await bench("nav lists", () => {
-      describeNavLists(state);
+      describeNavLists(source);
     }).run();
   });
 });
