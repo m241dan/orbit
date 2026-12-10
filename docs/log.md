@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- The web app finds a workspace by id one way, `findWorkspace` in `web/src/state/workspaces.ts`, through an index built once per array of workspaces with the first of an id winning; `findRepoWorkspace`, the conversation's layout, the read-only check, a workspace's sessions, the viewed session's name, the task rows and the nav's switcher all use it, in place of searching the workspaces one by one ([Batches in the web app](web/batches.md)).
 - The web batch view derives every repository state once, `REPO_STATES` in `web/src/view/batches.ts`, which the `all` chip and the nav's bar share, the bar grouping states by tone through `listToneStates`; the `CountTone` alias is gone for `PillTone`, and every count, tone and chip is unchanged ([Batches in the web app](web/batches.md)).
 - Each set once named `SETTLED` says what it holds: the board's statuses a run leaves alone are `board.LEFT_BY_RUN_STATUSES`, picked from by `_list_runnable`, apart from the protocol's `UNSETTLED_STATUSES`; the repository states a batch is finished with are `batches.SETTLED_REPO_STATES`; and the tests use `FINAL_STATUSES` in place of their `SETTLED` alias. Every set's members are unchanged ([The backend's code](development/backend.md#domain)).
 - The [screen capture](development/web-frontend.md#screen-captures) checks every scene's final clock readings, agent-4's `0:12` and `3:40`, agent-3's `4:05` and the running Unit tests step's `4m05s`, so a clock that stops moving again fails the capture rather than saving `0:00`.

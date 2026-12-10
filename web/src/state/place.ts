@@ -4,6 +4,7 @@
  */
 
 import type { Attach, Snapshot } from "../protocol";
+import { findWorkspace } from "./workspaces";
 
 /** What the place reads of a workspace the `Catalog` lists. */
 interface Served {
@@ -105,7 +106,7 @@ export function isAwaiting(place: Place): boolean {
  * perhaps, or else as its `Snapshot` did.
  */
 export function viewedName(place: Place, workspaces: readonly Served[]): string {
-  const entry = workspaces.find((each) => each.id === place.workspace);
+  const entry = findWorkspace(workspaces, place.workspace);
   const summary = entry?.sessions.find((each) => each.id === place.session);
   return summary?.name ?? place.sessionName;
 }

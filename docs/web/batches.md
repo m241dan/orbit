@@ -4,6 +4,7 @@ title: Batches in the web app
 description: The batches in the web app's workspace picker and the nav, and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view, a page filling the centre column and the right panel's width with one batch's counts, progress bar, state chips, repository filter and repository table, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
 covers:
   - web/src/view/batches.ts
+  - web/src/state/workspaces.ts
   - web/src/state/batches.ts
   - web/src/state/toasts.ts
   - web/src/control/batch.ts
@@ -182,8 +183,9 @@ rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`, are pure fun
 `DONE_STATES`, with `REPO_STATES` holding every state (the `all` chip's), counted by
 `countRepos`; each state's tone is `REPO_TONES` alone, which the pills, the cards and the nav's
 bar all read, the bar through `listToneStates`, the states showing in a tone; `findRepoWorkspace` finds the workspace serving a
-repository, for its name and its batch session, by its id in an index built once per array of
-workspaces, so filtering and naming a batch's rows costs its repositories once rather than
+repository, for its name and its batch session, by its id through `findWorkspace`
+(`web/src/state/workspaces.ts`), the one way the app finds a workspace by id, in an index built
+once per array of workspaces with the first of an id winning, so filtering and naming a batch's rows costs its repositories once rather than
 repositories × workspaces. The app's state (`web/src/state/app.ts`) keeps the `batches` and the
 `toasts` (`web/src/state/toasts.ts`), and the open workspace picker its `batch` view
 (`web/src/state/batches.ts`: the batch it shows, its filter, its highlight among the rows shown,

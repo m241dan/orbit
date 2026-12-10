@@ -319,6 +319,7 @@ import {
 } from "./taskList";
 import { findRoleLanes, listShownTasks, listTabTasks } from "./taskRows";
 import { addToast, dismissToast, NO_TOASTS, type Toasts } from "./toasts";
+import { findWorkspace } from "./workspaces";
 
 /** A workspace the control plane serves, as the app lists it. */
 export interface Workspace {
@@ -1229,7 +1230,7 @@ export function findHaltExplanation(state: AppState): string | null {
 
 /** What the conversation's pinned tabs follow in `state`: the triggers, and its workspace's roles. */
 function computeLayout(state: Pick<AppState, "workspaces" | "place" | "triggers">): Layout {
-  const workspace = state.workspaces.find((entry) => entry.id === state.place.workspace);
+  const workspace = findWorkspace(state.workspaces, state.place.workspace);
   return { triggers: state.triggers, agents: workspace?.agents ?? NO_AGENTS };
 }
 
@@ -1536,7 +1537,7 @@ export function findSettingsMenu(state: AppState): {
 
 /** Whether another orbit owns the repository of the workspace the app is on in `state`. */
 export function isWorkspaceReadOnly(state: AppState): boolean {
-  return state.workspaces.find((entry) => entry.id === state.place.workspace)?.readOnly === true;
+  return findWorkspace(state.workspaces, state.place.workspace)?.readOnly === true;
 }
 
 /** Whether `state` views a session read-only: one listed that isn't the active one. */
@@ -1924,7 +1925,7 @@ export function listSessions(
   workspaces: readonly Workspace[],
   workspace: string,
 ): readonly SessionSummary[] {
-  return workspaces.find((entry) => entry.id === workspace)?.sessions ?? [];
+  return findWorkspace(workspaces, workspace)?.sessions ?? [];
 }
 
 /**
