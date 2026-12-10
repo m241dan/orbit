@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- In Live, the turning 3D camera keeps its angle as it follows now on Metro and Trace: `decideRefit` in `web/src/view/flow/framing.ts` names a refit caused only by the `now` plane moving a `follow` (a new `Refit` variant), and the stage fits it from the camera's current angle (`selectFitAngle`, `readViewAngle`) where it used to snap back to `VIEW_ANGLES` on every tick; first shows, tab and window switches and much-changed bounds still fit from the tab's angle ([Flow](web/flow.md)).
 - Flow's "Metro in 3D" now says `buildMetro`'s model carries its `window` and `axisEnd`, no longer a `now` it was replaced by. Behaviour is unchanged ([Flow](web/flow.md)).
 - 2D Metro no longer redraws on the 3D axis step: `isSameMetro` in `web/src/state/flow-view.ts` compares `axisEnd` only while Flow is in 3D, and `drawMetro` and `isFlowMoving` follow the clock in Session only in 3D, so 2D Live redraws only on fade steps and folds, and 2D Session builds its map once per source with no clock, as before the axis step ([Flow](web/flow.md)).
 - A Metro 3D fix branching less than `MIN_SPAN` before now no longer runs back before its branch point: `holdSpan` in `web/src/view/flow/metro3d.ts` starts its span at the branch dot and lets it run shorter than `MIN_SPAN`, up to now, where it used to start it `MIN_SPAN` short of now, behind the dot; its dots squeeze between the branch point and the `now` plane and never pass it ([Flow](web/flow.md)).

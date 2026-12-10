@@ -33,8 +33,9 @@ import {
   type Hold,
   measureBounds,
   measureMargin,
+  type Refit,
   readCardArea,
-  VIEW_ANGLES,
+  selectFitAngle,
 } from "../../../view/flow/framing";
 import type { Point3 } from "../../../view/flow/space3d";
 import { DEFAULT_SIZE } from "../areaSize";
@@ -337,8 +338,9 @@ export class ThreeStage implements Stage {
     const placed = { tab: scene.tab, window: scene.window, now: findNow(scene) };
     const outline = addNowToOutline(content.outline, placed);
     const shown = { ...placed, bounds: measureBounds(outline) };
-    if (decideRefit(this.#framed, this.#hold, shown) === "refit") {
-      this.#fit(shown, outline);
+    const refit = decideRefit(this.#framed, this.#hold, shown);
+    if (refit !== "keep") {
+      this.#fit(shown, outline, refit);
     }
     this.#mark();
     this.#render();
@@ -438,15 +440,16 @@ export class ThreeStage implements Stage {
   };
 
   /**
-   * Fit the camera to `outline` of the scene `shown`, from its tab's viewing angle, clear of the
-   * cards over the scene, ending any flight.
+   * Fit the camera to `outline` of the scene `shown`, from the angle `refit` selects, its tab's or,
+   * following now, its own, clear of the cards over the scene, ending any flight.
    */
-  #fit(shown: Framed, outline: readonly Point3[]): void {
+  #fit(shown: Framed, outline: readonly Point3[], refit: Exclude<Refit, "keep">): void {
     const tab = shown.tab;
+    const offset = this.#camera.position.clone().sub(this.#controls.target);
     const framing = fitScene(outline, {
       aspect: this.#camera.aspect,
       fov: this.#camera.fov,
-      angle: VIEW_ANGLES[tab],
+      angle: selectFitAngle(refit, tab, [offset.x, offset.y, offset.z]),
       margin: measureMargin(tab, this.#size),
       cards: readCards(this.#host, this.#size),
     });

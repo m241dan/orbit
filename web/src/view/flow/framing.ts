@@ -208,8 +208,12 @@ export interface Framed {
   readonly now: Point3 | null;
 }
 
-/** What the camera does as a scene shows: fits it again, `refit`, or stays where it is, `keep`. */
-export type Refit = "refit" | "keep";
+/**
+ * What the camera does as a scene shows: fits it again from its tab's angle, `refit`, fits it
+ * again from the angle it views from now, so a turning camera keeps its turn as it follows now,
+ * `follow`, or stays where it is, `keep`.
+ */
+export type Refit = "refit" | "follow" | "keep";
 
 /** The tabs whose camera follows now in Live: Metro's tunnel and Trace's skyline. */
 const FOLLOWING: ReadonlySet<Tab3d> = new Set(["metro", "trace"]);
@@ -249,11 +253,33 @@ function measureShift(from: Point3 | null, to: Point3 | null): number {
 
 /**
  * Whether a scene of `tab` in `window`, its now plane moved `nowShift` since the camera was
- * fitted, is fitted again so the now plane stays in view: in Live, on Metro or Trace, while the
- * camera, by `hold`, stayed where fitted and the now plane moved at all.
+ * fitted, is fitted again from the camera's own angle so the now plane stays in view, `follow`:
+ * in Live, on Metro or Trace, while the camera, by `hold`, stayed where fitted and the now plane
+ * moved at all.
  */
 export function decideFollow(hold: Hold, window: FlowWindow, tab: Tab3d, nowShift: number): Refit {
-  return hold === "fitted" && isFollowing(tab, window) && nowShift > 0 ? "refit" : "keep";
+  return hold === "fitted" && isFollowing(tab, window) && nowShift > 0 ? "follow" : "keep";
+}
+
+/** The angle a camera standing `offset` from its target views from. */
+export function readViewAngle(offset: Vector): ViewAngle {
+  const [x, y, z] = offset;
+  return {
+    azimuth: (Math.atan2(x, z) * 180) / Math.PI,
+    elevation: (Math.atan2(y, Math.hypot(x, z)) * 180) / Math.PI,
+  };
+}
+
+/**
+ * The angle a `tab` scene is fitted from by `refit`: the angle of the camera standing `offset`
+ * from its target as it follows now, so its turn goes on; else the tab's own.
+ */
+export function selectFitAngle(
+  refit: Exclude<Refit, "keep">,
+  tab: Tab3d,
+  offset: Vector,
+): ViewAngle {
+  return refit === "follow" ? readViewAngle(offset) : VIEW_ANGLES[tab];
 }
 
 /**

@@ -703,3 +703,57 @@ test("in Live, the camera fits a skyline's now plane along with its outline", ()
   expect(Math.abs(x)).toBeLessThan(1);
   expect(Math.abs(y)).toBeLessThan(1);
 });
+
+/** The camera's azimuth around its target, in degrees, as `VIEW_ANGLES` counts it. */
+function readAzimuth(stage: ThreeStage, renderer: FakeRenderer): number {
+  const offset = (renderer.camera as PerspectiveCamera).position.clone().sub(stage.target);
+  return (Math.atan2(offset.x, offset.z) * 180) / Math.PI;
+}
+
+/** Run `count` frames of `frames`, one every 16ms. */
+function runFrames(frames: FakeFrames, count: number): void {
+  for (const at of Array.from({ length: count }, (_, index) => index)) {
+    frames.run(at * 16);
+  }
+}
+
+test("in Live, Metro's camera following now keeps the angle it has turned to", () => {
+  const { stage, renderer, frames } = open();
+  stage.show(moveNow(0));
+  runFrames(frames, 300);
+  const turned = readAzimuth(stage, renderer);
+  const moved = moveNow(2);
+
+  stage.show(moved);
+
+  const { x, y } = findOnView(renderer, moved.tunnel.now.at);
+  expect(Math.abs(turned - VIEW_ANGLES.metro.azimuth)).toBeGreaterThan(5);
+  expect(readAzimuth(stage, renderer)).toBeCloseTo(turned, 0);
+  expect(Math.abs(x)).toBeLessThan(1);
+  expect(Math.abs(y)).toBeLessThan(1);
+});
+
+/** A Live skyline whose now plane stands at `now`. */
+function showSkyline(now: Point3): Scene3d {
+  return {
+    tab: "trace",
+    skyline: { ...SKYLINE, now: { at: now, width: 2, height: 1 } },
+    window: "live",
+  };
+}
+
+test("in Live, Trace's camera following now keeps the angle it has turned to", () => {
+  const { stage, renderer, frames } = open();
+  stage.show(showSkyline([3, 0, 0]));
+  runFrames(frames, 300);
+  const turned = readAzimuth(stage, renderer);
+  const now: Point3 = [3.2, 0, 0];
+
+  stage.show(showSkyline(now));
+
+  const { x, y } = findOnView(renderer, now);
+  expect(Math.abs(turned - VIEW_ANGLES.trace.azimuth)).toBeGreaterThan(5);
+  expect(readAzimuth(stage, renderer)).toBeCloseTo(turned, 0);
+  expect(Math.abs(x)).toBeLessThan(1);
+  expect(Math.abs(y)).toBeLessThan(1);
+});

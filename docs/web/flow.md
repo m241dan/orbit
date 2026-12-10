@@ -190,7 +190,11 @@ through `makeOnce`, once a key on first asking, and `makeLazily`, once on first 
 - In Live the camera follows now on Metro and Trace (decision 38): each scene carries the window
   it was built in (`Scene3d`'s `window`), and while the camera is still where it was last fitted,
   a show whose `now` plane stands anywhere other than where it stood at the last fit fits again
-  (`decideFollow` in `web/src/view/flow/framing.ts`, which `decideRefit` asks), and the fit takes
+  (`decideFollow` in `web/src/view/flow/framing.ts`, which `decideRefit` asks, naming it a
+  `follow`), from the angle the camera views from now rather than its tab's (`selectFitAngle`,
+  reading it with `readViewAngle`), so a scene turning on its own keeps its turn instead of
+  snapping back to `VIEW_ANGLES` on every tick; a first show, a tab or window switch, or much
+  changed bounds still fit from the tab's angle. The fit takes
   the `now` plane's point along with the outline (`addNowToOutline`), so a skyline whose blocks
   end before now still shows its `now` plane. Moving the camera stops the following, as it stops
   refitting; switching tab, or window on Metro or Trace, fits again and resumes it. Session and

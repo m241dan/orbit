@@ -13,6 +13,7 @@ import {
   type FrameView,
   type Framing,
   findAcrossPhase,
+  findAxes,
   findCentre,
   fitScene,
   type Hold,
@@ -23,9 +24,13 @@ import {
   measureMargin,
   type Refit,
   readCardArea,
+  readViewAngle,
   sampleCircle,
+  selectFitAngle,
   type Tab3d,
+  type Vector,
   VIEW_ANGLES,
+  type ViewAngle,
 } from "./framing";
 import { LABEL_INSET, ORRERY_LABEL_CHARS, WIDEST_ORRERY_LABEL } from "./labels";
 import { buildOrbital } from "./orbital";
@@ -585,13 +590,41 @@ test.each<[string, Framed | null, Hold, Framed, Refit]>([
     frame("metro", makeBox(10, 2, 4), "live", [10, 0, 0]),
     "fitted",
     frame("metro", makeBox(10, 2, 4), "live", [10.2, 0, 0]),
-    "refit",
+    "follow",
   ],
   [
     "Live Trace, fitted, its now plane moved",
     frame("trace", makeBox(10, 2, 4), "live", [10, 0, 0]),
     "fitted",
     frame("trace", makeBox(10, 2, 4), "live", [10, 0, 0.5]),
+    "follow",
+  ],
+  [
+    "Live Metro, fitted, its now plane moved and the bounds much changed",
+    frame("metro", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "fitted",
+    frame("metro", makeBox(14, 2, 4), "live", [14, 0, 0]),
+    "refit",
+  ],
+  [
+    "Live Trace, nothing framed yet",
+    null,
+    "fitted",
+    frame("trace", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "refit",
+  ],
+  [
+    "the tab changed to Live Trace, its now plane moved",
+    frame("metro", makeBox(10, 2, 4), "live", [10, 0, 0]),
+    "fitted",
+    frame("trace", makeBox(10, 2, 4), "live", [10.2, 0, 0]),
+    "refit",
+  ],
+  [
+    "the window switched to Live on Metro, fitted, its now plane moved",
+    frame("metro", makeBox(10, 2, 4), "session", [10, 0, 0]),
+    "fitted",
+    frame("metro", makeBox(10, 2, 4), "live", [10.2, 0, 0]),
     "refit",
   ],
   [
@@ -648,8 +681,8 @@ test.each<[string, Framed | null, Hold, Framed, Refit]>([
 });
 
 test.each<[string, Hold, FlowWindow, Tab3d, number, Refit]>([
-  ["fitted, Live, Metro, now moved", "fitted", "live", "metro", 0.2, "refit"],
-  ["fitted, Live, Trace, now moved", "fitted", "live", "trace", 0.2, "refit"],
+  ["fitted, Live, Metro, now moved", "fitted", "live", "metro", 0.2, "follow"],
+  ["fitted, Live, Trace, now moved", "fitted", "live", "trace", 0.2, "follow"],
   ["fitted, Live, Metro, now still", "fitted", "live", "metro", 0, "keep"],
   ["moved, Live, Metro, now moved", "moved", "live", "metro", 0.2, "keep"],
   ["fitted, Session, Metro, now moved", "fitted", "session", "metro", 0.2, "keep"],
@@ -674,4 +707,34 @@ test.each<[string, Tab3d, FlowWindow, Point3 | null, number]>([
 
   expect(fitted).toHaveLength(count);
   expect(fitted.slice(0, 2)).toEqual(outline);
+});
+
+test.each<[string, Vector, ViewAngle]>([
+  ["in front", [0, 0, 5], { azimuth: 0, elevation: 0 }],
+  ["to the right", [3, 0, 0], { azimuth: 90, elevation: 0 }],
+  ["above and behind", [0, 2, -2], { azimuth: 180, elevation: 45 }],
+])("a camera standing %s of its target views from its angle", (_, offset, angle) => {
+  const read = readViewAngle(offset);
+
+  expect(read.azimuth).toBeCloseTo(angle.azimuth);
+  expect(read.elevation).toBeCloseTo(angle.elevation);
+});
+
+test("the angle a camera is read to view from gives back the direction it stands in", () => {
+  const { back } = findAxes(readViewAngle([2, 1.5, -4]));
+  const length = Math.hypot(2, 1.5, -4);
+
+  expect(back.map((each) => each * length)).toEqual([
+    expect.closeTo(2),
+    expect.closeTo(1.5),
+    expect.closeTo(-4),
+  ]);
+});
+
+test("a follow fits from the camera's own angle, any other refit from the tab's", () => {
+  const offset: Vector = [3, 0, 0];
+
+  expect(selectFitAngle("follow", "metro", offset)).toEqual(readViewAngle(offset));
+  expect(selectFitAngle("refit", "metro", offset)).toEqual(VIEW_ANGLES.metro);
+  expect(selectFitAngle("refit", "trace", offset)).toEqual(VIEW_ANGLES.trace);
 });
