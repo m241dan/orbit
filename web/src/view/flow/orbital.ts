@@ -16,7 +16,7 @@ import { extractTitle } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
-import type { ViewBox } from "./framing";
+import type { AreaSize, ViewBox } from "./framing";
 import { cutLabel } from "./metro";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import { wordFlowItem } from "./words";
@@ -550,12 +550,6 @@ const LEGEND_WIDTH = 290;
 
 /** How near two units may be before the search for the largest stops. */
 const UNIT_PRECISION = 0.25;
-
-/** An area's size in pixels. */
-export interface AreaSize {
-  readonly width: number;
-  readonly height: number;
-}
 
 /** How the drawing lands on its area: its centre, `cx` and `cy`, and its `unit` radius, in pixels. */
 export interface OrbitalScale {

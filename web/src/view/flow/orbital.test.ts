@@ -4,10 +4,9 @@ import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
-import type { ViewBox } from "./framing";
+import type { AreaSize, ViewBox } from "./framing";
 import {
   ARC_BULGE,
-  type AreaSize,
   anchorLabel,
   buildOrbital,
   CORE_RADIUS,

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import type { AreaSize } from "../../view/flow/framing";
 import {
   cutLabel,
   isDraftStart,
@@ -8,7 +9,6 @@ import {
   type MetroNote,
   routeBranch,
 } from "../../view/flow/metro";
-import type { AreaSize } from "../../view/flow/orbital";
 import { wordFlowItem } from "../../view/flow/words";
 import { useAreaSize } from "./areaSize";
 

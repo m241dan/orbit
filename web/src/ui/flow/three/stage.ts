@@ -24,6 +24,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Timer } from "../../../link/clock";
 import {
+  type AreaSize,
   type Bounds3,
   type CardArea,
   decideRefit,
@@ -36,7 +37,6 @@ import {
   type Tab3d,
   VIEW_ANGLES,
 } from "../../../view/flow/framing";
-import type { AreaSize } from "../../../view/flow/orbital";
 import type { Point3 } from "../../../view/flow/space3d";
 import { DEFAULT_SIZE } from "../areaSize";
 import type { Motion, Scene3d, SceneRenderer, Stage, StageHooks, StageWiring } from "./wiring";

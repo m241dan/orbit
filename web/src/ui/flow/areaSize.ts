@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useState } from "react";
-import type { AreaSize } from "../../view/flow/orbital";
+import type { AreaSize } from "../../view/flow/framing";
 
 /** The size drawn at before the area is measured, or while it measures nothing, as in tests. */
 export const DEFAULT_SIZE: AreaSize = { width: 960, height: 540 };

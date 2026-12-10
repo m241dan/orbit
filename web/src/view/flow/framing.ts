@@ -72,6 +72,12 @@ export interface CardArea {
   readonly height: number;
 }
 
+/** An area's size in pixels. */
+export interface AreaSize {
+  readonly width: number;
+  readonly height: number;
+}
+
 /** A box on the view in pixels from its top left corner: its edges. */
 export interface ViewBox {
   readonly left: number;

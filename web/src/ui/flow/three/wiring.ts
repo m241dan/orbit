@@ -6,8 +6,8 @@
 import type { Camera, Scene } from "three";
 import type { Frames } from "../../../link/frames";
 import type { Media } from "../../../link/media";
+import type { AreaSize } from "../../../view/flow/framing";
 import type { Metro3d } from "../../../view/flow/metro3d";
-import type { AreaSize } from "../../../view/flow/orbital";
 import type { Orbital3d } from "../../../view/flow/orbital3d";
 import type { Trace3d } from "../../../view/flow/trace3d";
 
