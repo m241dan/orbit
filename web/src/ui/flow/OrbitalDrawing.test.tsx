@@ -7,9 +7,12 @@ import {
   ARC_LEGEND,
   buildOrbital,
   findArcSector,
+  findLegendBox,
+  layOrbitalArea,
   ORBITAL_LEGEND,
   type Orbital,
   type OrbitalArc,
+  OUTER_RADIUS,
 } from "../../view/flow/orbital";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 
@@ -274,16 +277,21 @@ class FakeResizeObserver {
   }
 }
 
-test("the drawing redraws to the area's size, its outer ring never smaller than its least", () => {
+test("the drawing redraws to the area's size, its outer ring the fitted one and never smaller than its least", () => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   const container = draw(buildFor(FIX_FILED));
   const svg = () => container.querySelector("svg") as SVGSVGElement;
   const outer = () => container.querySelectorAll(".orbital-ring")[3]?.getAttribute("r");
   const observer = FakeResizeObserver.last as FakeResizeObserver;
+  const fitted = layOrbitalArea(
+    { width: 1384, height: 844 },
+    buildFor(FIX_FILED).spokes,
+    findLegendBox(844),
+  );
 
   observer.resize({ width: 1384, height: 844 });
   expect(svg().getAttribute("viewBox")).toBe("0 0 1384 844");
-  expect(outer()).toBe(String(0.9 * (844 / 2 - 56)));
+  expect(outer()).toBe(String(OUTER_RADIUS * fitted.unit));
   observer.resize({ width: 200, height: 200 });
   expect(outer()).toBe(String(0.9 * 80));
   vi.unstubAllGlobals();

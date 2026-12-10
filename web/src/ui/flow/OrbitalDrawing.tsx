@@ -7,7 +7,14 @@ import {
   CORE_RADIUS,
   findArcSector,
   findBend,
+  findLegendBox,
   fitRingLabels,
+  GUIDE_OVERRUN,
+  LABEL_CHARS,
+  LABEL_GAP,
+  LEGEND_INSET,
+  LEGEND_ROW,
+  layOrbitalArea,
   ORBITAL_LEGEND,
   ORBITAL_RINGS,
   type Orbital,
@@ -15,27 +22,13 @@ import {
   type OrbitalArc,
   type OrbitalPoint,
   type OrbitalRing,
+  type OrbitalScale,
   type OrbitalSpoke,
+  OUTER_RADIUS,
+  placeLegend,
   wordCoreCount,
 } from "../../view/flow/orbital";
-import { type Size, useAreaSize } from "./areaSize";
-
-/** The room kept around the outer ring for the spokes' labels, across and down. */
-const LABEL_ROOM_X = 150;
-const LABEL_ROOM_Y = 56;
-
-/** The smallest the outer ring's unit radius gets, however small the area. */
-const MIN_RADIUS = 80;
-
-/** The radius of the outer ring. */
-const OUTER_RADIUS = Math.max(...ORBITAL_RINGS.map(({ radius }) => radius));
-
-/** How far past the outer ring a spoke's guide runs, and its label sits. */
-const GUIDE_OVERRUN = 0.06;
-const LABEL_GAP = 14;
-
-/** How many characters a spoke's label may take before it's cut with an ellipsis. */
-const LABEL_CHARS = 22;
+import { useAreaSize } from "./areaSize";
 
 /** Each ring's colour, a role hue. */
 const RING_COLOURS: Readonly<Record<OrbitalRing, string>> = {
@@ -45,32 +38,14 @@ const RING_COLOURS: Readonly<Record<OrbitalRing, string>> = {
   merge: "var(--role-1)",
 };
 
-/** How the unit polar coordinates of a drawing land on the area: its centre and unit radius. */
-interface Scale {
-  readonly cx: number;
-  readonly cy: number;
-  readonly unit: number;
-}
-
 /** A point in pixels. */
 interface Pixel {
   readonly x: number;
   readonly y: number;
 }
 
-/** How a drawing scales to `size`: centred, its outer ring clear of the labels around it. */
-function layOrbital(size: Size): Scale {
-  const across = (size.width - 2 * LABEL_ROOM_X) / 2;
-  const down = (size.height - 2 * LABEL_ROOM_Y) / 2;
-  return {
-    cx: size.width / 2,
-    cy: size.height / 2,
-    unit: Math.max(MIN_RADIUS, Math.min(across, down)),
-  };
-}
-
 /** Where `point` lands under `scale`, its angle clockwise from the top. */
-function place(point: OrbitalPoint, scale: Scale): Pixel {
+function place(point: OrbitalPoint, scale: OrbitalScale): Pixel {
   const turn = (point.angle * Math.PI) / 180;
   return {
     x: scale.cx + Math.sin(turn) * point.radius * scale.unit,
@@ -105,7 +80,7 @@ export function OrbitalDrawing({
 }) {
   const area = useRef<HTMLDivElement>(null);
   const size = useAreaSize(area);
-  const scale = layOrbital(size);
+  const scale = layOrbitalArea(size, orbital.spokes, findLegendBox(size.height));
   return (
     <div className="orbital" ref={area}>
       <svg
@@ -181,7 +156,7 @@ function Rings({
 }: {
   readonly angle: number;
   readonly fitting: readonly OrbitalRing[];
-  readonly scale: Scale;
+  readonly scale: OrbitalScale;
 }) {
   const lower = isLower(angle);
   const turn = lower ? angle - 180 : angle;
@@ -212,7 +187,7 @@ function Rings({
 }
 
 /** The core, glowing softly and still: `Plan`, and the `count` of tasks shown. */
-function Core({ count, scale }: { readonly count: number; readonly scale: Scale }) {
+function Core({ count, scale }: { readonly count: number; readonly scale: OrbitalScale }) {
   const radius = CORE_RADIUS * scale.unit;
   return (
     <g className="orbital-core">
@@ -247,7 +222,7 @@ function Spoke({
   onTask,
 }: {
   readonly spoke: OrbitalSpoke;
-  readonly scale: Scale;
+  readonly scale: OrbitalScale;
   readonly chosen: boolean;
   readonly onTask: (id: string) => void;
 }) {
@@ -314,7 +289,7 @@ function Spoke({
 }
 
 /** A fix's dashed amber `arc`, sweeping round the core, an arrow at its own spoke. */
-function Arc({ arc, scale }: { readonly arc: OrbitalArc; readonly scale: Scale }) {
+function Arc({ arc, scale }: { readonly arc: OrbitalArc; readonly scale: OrbitalScale }) {
   const start = place(arc.start, scale);
   const end = place(arc.end, scale);
   const bend = place(findBend(arc.start, arc.end), scale);
@@ -331,7 +306,13 @@ function Arc({ arc, scale }: { readonly arc: OrbitalArc; readonly scale: Scale }
 }
 
 /** A running `agent`'s dot on its task's spoke at its stage's ring, labelled with the agent. */
-function AgentDot({ agent, scale }: { readonly agent: OrbitalAgent; readonly scale: Scale }) {
+function AgentDot({
+  agent,
+  scale,
+}: {
+  readonly agent: OrbitalAgent;
+  readonly scale: OrbitalScale;
+}) {
   const at = place(agent.at, scale);
   return (
     <g className="orbital-agent" data-agent={agent.agent}>
@@ -351,24 +332,33 @@ function AgentDot({ agent, scale }: { readonly agent: OrbitalAgent; readonly sca
 
 /** The legend at the foot of the area, `height` tall: what each mark is, the rings' colours. */
 function Legend({ height }: { readonly height: number }) {
-  const top = height - 24 - (ORBITAL_RINGS.length + 2) * 18;
+  const top = placeLegend(height);
   return (
     <g className="orbital-legend">
-      <text className="orbital-legend-head" x={24} y={top}>
+      <text className="orbital-legend-head" x={LEGEND_INSET} y={top}>
         {ORBITAL_LEGEND}
       </text>
       {ORBITAL_RINGS.map(({ ring, label }, at) => (
         <g key={ring}>
-          <circle cx={30} cy={top + 18 * (at + 1)} r={5} style={{ fill: RING_COLOURS[ring] }} />
-          <text className="orbital-legend-text" x={42} y={top + 18 * (at + 1) + 4}>
+          <circle
+            cx={LEGEND_INSET + 6}
+            cy={top + LEGEND_ROW * (at + 1)}
+            r={5}
+            style={{ fill: RING_COLOURS[ring] }}
+          />
+          <text
+            className="orbital-legend-text"
+            x={LEGEND_INSET + 18}
+            y={top + LEGEND_ROW * (at + 1) + 4}
+          >
             {label}
           </text>
         </g>
       ))}
       <text
         className="orbital-legend-text orbital-legend-arc"
-        x={24}
-        y={top + 18 * (ORBITAL_RINGS.length + 1) + 4}
+        x={LEGEND_INSET}
+        y={top + LEGEND_ROW * (ORBITAL_RINGS.length + 1) + 4}
       >
         {ARC_LEGEND}
       </text>

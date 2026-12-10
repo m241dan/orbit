@@ -228,7 +228,14 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
   landed spoke; one with both ends folded, a landed fix of a landed task, draws nothing.
 
 `OrbitalDrawing` in `web/src/ui/flow/OrbitalDrawing.tsx` draws it as an SVG (`img`, labelled
-`Orbital`) scaled to the drawing area's size and redrawn when it's resized (`useAreaSize`). The
+`Orbital`) scaled to the drawing area's size and redrawn when it's resized (`useAreaSize`). Its
+centre and unit radius come from `layOrbitalArea(size, spokes, legend)` in
+`web/src/view/flow/orbital.ts` (decision 22), pure: it estimates each spoke label's box from its
+anchor and its cut text, about 7px a character and 12px high, plus 14px for a note, and takes the
+largest unit, not below 80px, at which the spokes' guides and every label box lie inside the area
+and every label box keeps clear of the legend's box (`findLegendBox`, 290px wide at the bottom
+left); the centre stays in the middle unless moving it up, down or sideways lets the drawing grow,
+and an area too small even for 80px centres the drawing at it. The
 rings are dashed circles in their role colours (`--role-2` Code, `--role-3` Verify, `--role-4`
 Lenses, `--role-1` Merge pass), drawn strongly enough to read at a glance. Every ring's label sits
 along its ring, centred at the same angle, the model's `ringLabelAngle`: the middle of the widest

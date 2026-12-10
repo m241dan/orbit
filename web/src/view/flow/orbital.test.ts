@@ -4,21 +4,35 @@ import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
+import type { ViewBox } from "./framing";
 import {
   ARC_BULGE,
+  type AreaSize,
   anchorLabel,
   buildOrbital,
   CORE_RADIUS,
   findArcSector,
   findBend,
   findClearAngle,
+  findClearCentre,
+  findLegendBox,
   fitRingLabels,
+  GUIDE_OVERRUN,
+  LABEL_CHARS,
+  LABEL_GAP,
   LANDED_SPOKE,
+  type LabelledSpoke,
+  LEGEND_INSET,
+  layOrbitalArea,
+  MIN_RADIUS,
+  measureLabelBoxes,
   measureRingLabel,
   measureRingLabelAngle,
   ORBITAL_RINGS,
   type Orbital,
   type OrbitalSpoke,
+  OUTER_RADIUS,
+  placeLegend,
   SPOKE_MARGIN,
   wordCoreCount,
 } from "./orbital";
@@ -532,4 +546,125 @@ test.each([
   [320, "end"],
 ] as const)("a label at %s° hangs from its %s", (angle, align) => {
   expect(anchorLabel(angle)).toBe(align);
+});
+
+/** The screens' nine spokes, as the Flow scene draws them: their angles, labels and notes. */
+const SCREEN_SPOKES: LabelledSpoke[] = (
+  [
+    ["#7 Add a token bucket", null],
+    ["#14 Guard the bucket against clock skew", "fix"],
+    ["#15 Test refill at the boundary", "fix"],
+    ["#8 Wire the limiter into login", null],
+    ["#6 Extract client_ip helper", null],
+    ["#5 Read the limiter's settings", null],
+    ["#4 Add the limiter's settings", null],
+    ["#9 Tests for burst and refill", null],
+    ["#11 Document the limit in the API guide", null],
+  ] as const
+).map(([label, note], at) => ({ angle: at * 40, label, note }));
+
+/** The screens' sizes of the drawing area. */
+const SCREEN_SIZES: AreaSize[] = [
+  { width: 816, height: 793 },
+  { width: 1384, height: 844 },
+  { width: 960, height: 540 },
+];
+
+/** Whether `a` and `b` overlap, more than touching. */
+function isOverlapping(a: ViewBox, b: ViewBox): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/** Whether `box` lies inside an area of `size`. */
+function isWithin(box: ViewBox, size: AreaSize): boolean {
+  return box.left >= 0 && box.top >= 0 && box.right <= size.width && box.bottom <= size.height;
+}
+
+test.each(SCREEN_SIZES)(
+  "at $width×$height every label lies inside the area, clear of the legend",
+  (size) => {
+    const legend = findLegendBox(size.height);
+    const boxes = measureLabelBoxes(SCREEN_SPOKES, layOrbitalArea(size, SCREEN_SPOKES, legend));
+
+    expect(boxes.filter((box) => !isWithin(box, size))).toEqual([]);
+    expect(boxes.filter((box) => isOverlapping(box, legend))).toEqual([]);
+  },
+);
+
+test.each(SCREEN_SIZES)(
+  "at $width×$height two pixels more of unit leave no clear centre",
+  (size) => {
+    const legend = findLegendBox(size.height);
+    const scale = layOrbitalArea(size, SCREEN_SPOKES, legend);
+    const larger = { ...scale, unit: scale.unit + 2 };
+    const boxes = measureLabelBoxes(SCREEN_SPOKES, larger);
+
+    expect(findClearCentre(size, SCREEN_SPOKES, legend, larger.unit)).toBeNull();
+    expect(boxes.some((box) => !isWithin(box, size) || isOverlapping(box, legend))).toBe(true);
+  },
+);
+
+test("at 1384×844 the outer ring is larger than a flat side margin left it", () => {
+  const size = { width: 1384, height: 844 };
+  const scale = layOrbitalArea(size, SCREEN_SPOKES, findLegendBox(size.height));
+
+  expect(OUTER_RADIUS * scale.unit).toBeGreaterThan(0.9 * (844 / 2 - 56));
+});
+
+test("a label's box hangs from its point by its anchor, a note adding a line under it", () => {
+  const scale = { cx: 0, cy: 0, unit: 100 };
+  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * 100 + LABEL_GAP;
+  const [top, right, left] = measureLabelBoxes(
+    [
+      { angle: 0, label: "abcd", note: null },
+      { angle: 90, label: "abcd", note: "fix" },
+      { angle: 270, label: "x".repeat(40), note: null },
+    ],
+    scale,
+  );
+
+  expect(top).toEqual({ left: -14, top: -reach - 8, right: 14, bottom: -reach + 4 });
+  expect(right?.left).toBeCloseTo(reach);
+  expect(right?.right).toBeCloseTo(reach + 28);
+  expect(right?.bottom).toBeCloseTo(18);
+  expect(left?.right).toBeCloseTo(-reach);
+  expect(left?.left).toBeCloseTo(-reach - LABEL_CHARS * 7);
+});
+
+test("with no spokes the rings fill the area's shorter side, centred", () => {
+  const size = { width: 600, height: 400 };
+  const scale = layOrbitalArea(size, [], findLegendBox(size.height));
+
+  expect(scale.cx).toBe(300);
+  expect(scale.cy).toBe(200);
+  expect((OUTER_RADIUS + GUIDE_OVERRUN) * scale.unit).toBeGreaterThan(199);
+  expect((OUTER_RADIUS + GUIDE_OVERRUN) * scale.unit).toBeLessThanOrEqual(200);
+});
+
+test("the centre moves off the middle when that lets the drawing grow", () => {
+  const size = { width: 1000, height: 600 };
+  const spokes = [{ angle: 0, label: "x".repeat(22), note: null }];
+  const scale = layOrbitalArea(size, spokes, findLegendBox(size.height));
+
+  expect(scale.cy).toBeGreaterThan(300);
+});
+
+test("an area too small for the least unit centres the drawing at it", () => {
+  const size = { width: 200, height: 200 };
+
+  expect(layOrbitalArea(size, SCREEN_SPOKES, findLegendBox(200))).toEqual({
+    cx: 100,
+    cy: 100,
+    unit: MIN_RADIUS,
+  });
+});
+
+test("the legend's box runs from its head's top to the inset, beside the left edge", () => {
+  expect(findLegendBox(500)).toEqual({
+    left: LEGEND_INSET,
+    top: placeLegend(500) - 12,
+    right: LEGEND_INSET + 290,
+    bottom: 500 - LEGEND_INSET,
+  });
+  expect(placeLegend(500)).toBe(500 - 24 - 6 * 18);
 });

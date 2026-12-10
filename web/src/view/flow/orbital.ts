@@ -16,6 +16,8 @@ import { extractTitle } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
+import type { ViewBox } from "./framing";
+import { cutLabel } from "./metro";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import { wordFlowItem } from "./words";
 
@@ -517,4 +519,225 @@ export function buildOrbital({ tasks, kept, index }: FlowTasks, context: FlowCon
 /** What the core reads under `Plan`: the count of tasks shown, `3 tasks`. */
 export function wordCoreCount(count: number): string {
   return countNoun(count, "task");
+}
+
+/** The radius of the outer ring. */
+export const OUTER_RADIUS = Math.max(...ORBITAL_RINGS.map(({ radius }) => radius));
+
+/** How far past the outer ring a spoke's guide runs, as a share of the unit, and its label sits, in pixels. */
+export const GUIDE_OVERRUN = 0.06;
+export const LABEL_GAP = 14;
+
+/** How many characters a spoke's label may take before it's cut with an ellipsis. */
+export const LABEL_CHARS = 22;
+
+/** The smallest the outer ring's unit radius gets, however small the area. */
+export const MIN_RADIUS = 80;
+
+/**
+ * A spoke label's estimated size in pixels: each character's width, the line's height, how far
+ * its top sits above its point and how much a note under it adds.
+ */
+const LABEL_CHAR_WIDTH = 7;
+const LABEL_HEIGHT = 12;
+const LABEL_RISE = 8;
+const NOTE_HEIGHT = 14;
+
+/** The legend's inset from the area's left and bottom edges, its row height and its width. */
+export const LEGEND_INSET = 24;
+export const LEGEND_ROW = 18;
+const LEGEND_WIDTH = 290;
+
+/** How near two units may be before the search for the largest stops. */
+const UNIT_PRECISION = 0.25;
+
+/** An area's size in pixels. */
+export interface AreaSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** How the drawing lands on its area: its centre, `cx` and `cy`, and its `unit` radius, in pixels. */
+export interface OrbitalScale {
+  readonly cx: number;
+  readonly cy: number;
+  readonly unit: number;
+}
+
+/** What a spoke's label box depends on: its angle, its label and its note. */
+export type LabelledSpoke = Pick<OrbitalSpoke, "angle" | "label" | "note">;
+
+/** The baseline of the legend's head in an area `height` tall: its rows and the arc's line above the inset. */
+export function placeLegend(height: number): number {
+  return height - LEGEND_INSET - (ORBITAL_RINGS.length + 2) * LEGEND_ROW;
+}
+
+/** The box the legend takes in an area `height` tall, from its head's top to the inset. */
+export function findLegendBox(height: number): ViewBox {
+  return {
+    left: LEGEND_INSET,
+    top: placeLegend(height) - LABEL_HEIGHT,
+    right: LEGEND_INSET + LEGEND_WIDTH,
+    bottom: height - LEGEND_INSET,
+  };
+}
+
+/** How far left of its point a box `width` wide hung by `anchor` starts. */
+function measureHang(width: number, anchor: OrbitalAlign): number {
+  if (anchor === "start") {
+    return 0;
+  }
+  return anchor === "end" ? width : width / 2;
+}
+
+/**
+ * The box `spoke`'s label takes with the drawing's centre at the origin and its unit `unit`: its
+ * cut text, about 7px a character and 12px high, hung from its point by its anchor, and its note
+ * under it.
+ */
+function measureLabelBox(spoke: LabelledSpoke, unit: number): ViewBox {
+  const turn = (spoke.angle * Math.PI) / 180;
+  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * unit + LABEL_GAP;
+  const x = Math.sin(turn) * reach;
+  const y = -Math.cos(turn) * reach;
+  const width = cutLabel(spoke.label, LABEL_CHARS).length * LABEL_CHAR_WIDTH;
+  const left = x - measureHang(width, anchorLabel(spoke.angle));
+  const below = LABEL_HEIGHT - LABEL_RISE + (spoke.note === null ? 0 : NOTE_HEIGHT);
+  return { left, top: y - LABEL_RISE, right: left + width, bottom: y + below };
+}
+
+/** `box` moved `x` across and `y` down. */
+function moveBox(box: ViewBox, x: number, y: number): ViewBox {
+  return { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y };
+}
+
+/** The boxes the labels of `spokes` take under `scale`, in the area's pixels. */
+export function measureLabelBoxes(
+  spokes: readonly LabelledSpoke[],
+  scale: OrbitalScale,
+): ViewBox[] {
+  return spokes.map((spoke) => moveBox(measureLabelBox(spoke, scale.unit), scale.cx, scale.cy));
+}
+
+/** Whether boxes `a` and `b` overlap, more than touching. */
+function isOverlapping(a: ViewBox, b: ViewBox): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/** Whether `box` lies inside an area of `size`. */
+function isWithin(box: ViewBox, size: AreaSize): boolean {
+  return box.left >= 0 && box.top >= 0 && box.right <= size.width && box.bottom <= size.height;
+}
+
+/** The box the spokes' guides take with the drawing's centre at the origin and its unit `unit`. */
+function measureGuideBox(unit: number): ViewBox {
+  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * unit;
+  return { left: -reach, top: -reach, right: reach, bottom: reach };
+}
+
+/**
+ * Whether the drawing of `spokes` under `scale` fits an area of `size`: its guides and every
+ * label inside it, and every label clear of `legend`.
+ */
+function isFitting(
+  size: AreaSize,
+  spokes: readonly LabelledSpoke[],
+  legend: ViewBox,
+  scale: OrbitalScale,
+): boolean {
+  const labels = measureLabelBoxes(spokes, scale);
+  const guides = moveBox(measureGuideBox(scale.unit), scale.cx, scale.cy);
+  return (
+    isWithin(guides, size) &&
+    labels.every((box) => isWithin(box, size) && !isOverlapping(box, legend))
+  );
+}
+
+/** `value` brought between `least` and `most`. */
+function keepBetween(value: number, least: number, most: number): number {
+  return Math.min(most, Math.max(least, value));
+}
+
+/**
+ * The positions along one axis worth trying for the centre, between `least` and `most`: those
+ * ends, the area's middle `middle`, and every edge where a label's box would meet the legend.
+ */
+function listStops(
+  least: number,
+  most: number,
+  middle: number,
+  edges: readonly number[],
+): number[] {
+  return [least, most, middle, ...edges].map((stop) => keepBetween(stop, least, most));
+}
+
+/**
+ * Where the drawing's centre may go at unit `unit` so that its guides and every label of `spokes`
+ * lie inside an area of `size`, the labels clear of `legend`: the clear spot nearest the area's
+ * middle, or none when no spot is clear. Each box keeps the centre within a band, and the legend
+ * shuts a rectangle of centres per label, so a clear spot, if any, lies where those bands' and
+ * rectangles' edges cross.
+ */
+export function findClearCentre(
+  size: AreaSize,
+  spokes: readonly LabelledSpoke[],
+  legend: ViewBox,
+  unit: number,
+): OrbitalScale | null {
+  const boxes = spokes.map((spoke) => measureLabelBox(spoke, unit));
+  const kept = [measureGuideBox(unit), ...boxes];
+  const across = listStops(
+    Math.max(...kept.map((box) => -box.left)),
+    Math.min(...kept.map((box) => size.width - box.right)),
+    size.width / 2,
+    boxes.flatMap((box) => [legend.left - box.right, legend.right - box.left]),
+  );
+  const down = listStops(
+    Math.max(...kept.map((box) => -box.top)),
+    Math.min(...kept.map((box) => size.height - box.bottom)),
+    size.height / 2,
+    boxes.flatMap((box) => [legend.top - box.bottom, legend.bottom - box.top]),
+  );
+  const clear = across
+    .flatMap((cx) => down.map((cy) => ({ cx, cy, unit })))
+    .filter((scale) => isFitting(size, spokes, legend, scale));
+  const off = (scale: OrbitalScale) =>
+    Math.hypot(scale.cx - size.width / 2, scale.cy - size.height / 2);
+  return clear.reduce<OrbitalScale | null>(
+    (best, scale) => (best === null || off(scale) < off(best) ? scale : best),
+    null,
+  );
+}
+
+/** Where the drawing's centre may go at a unit, so that it fits its area; none where it can't. */
+type UnitFit = (unit: number) => OrbitalScale | null;
+
+/** The largest scale `fitUnit` clears, its unit from `least`'s, clear, up to `most`, not clear. */
+function searchUnit(fitUnit: UnitFit, least: OrbitalScale, most: number): OrbitalScale {
+  if (most - least.unit <= UNIT_PRECISION) {
+    return least;
+  }
+  const middle = (least.unit + most) / 2;
+  const scale = fitUnit(middle);
+  return scale === null ? searchUnit(fitUnit, least, middle) : searchUnit(fitUnit, scale, most);
+}
+
+/**
+ * How the drawing lands on an area of `size`: the largest unit, not below `MIN_RADIUS`, at
+ * which its guides and every label of `spokes` lie inside the area, the labels clear of the
+ * `legend`'s box, its centre
+ * moved off the middle only where that allows a larger unit. When even the least unit can't
+ * clear them, the drawing is centred at that unit.
+ */
+export function layOrbitalArea(
+  size: AreaSize,
+  spokes: readonly LabelledSpoke[],
+  legend: ViewBox,
+): OrbitalScale {
+  const fitUnit = (unit: number) => findClearCentre(size, spokes, legend, unit);
+  const least = fitUnit(MIN_RADIUS);
+  if (least === null) {
+    return { cx: size.width / 2, cy: size.height / 2, unit: MIN_RADIUS };
+  }
+  return searchUnit(fitUnit, least, Math.max(size.width, size.height, MIN_RADIUS));
 }
