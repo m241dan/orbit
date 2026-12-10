@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches in the web app
-description: The batches in the web app's workspace picker and the nav, and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view, a page filling the centre column and the right panel's width with one batch's counts, progress bar and repository table, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
+description: The batches in the web app's workspace picker and the nav, and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view, a page filling the centre column and the right panel's width with one batch's counts, progress bar, state chips, repository filter and repository table, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
 covers:
   - web/src/view/batches.ts
   - web/src/state/batches.ts
@@ -119,7 +119,19 @@ The cards keep their height, so the page scrolls rather than the table shrinking
 rows, and the page leaves room under the last row for a toast, so a toast in the corner doesn't
 cover it.
 
-`j`/`k` or the arrows move, and `esc` or `Back` goes back to the workspace picker. No line of key
+Between the bar and the table (decision 7 of the plan [Web UI tweaks and
+fixes](../plans/00066-feature-web-ui-tweaks.md)), a row of chips, `orbit.css`'s `.segmented`
+buttons, one `aria-pressed` at a time: `All <n>`, `Needs attention <n>` (`stuck` and `failed`),
+`Running <n>` (`running` and `cloning`, as the `Running` card counts) and `Done <n>`, each counting
+all the batch's repositories, whatever is filtered (`listRepoChips`); and at the row's right a
+`Filter repositories…` box. The table shows the repositories in the pressed chip's states whose
+list entry or name shown holds the box's text, whatever its case (`filterRepos`); with none, it
+says `No repositories match.` (`wordNoMatch`). `All` is pressed and the box empty as the view
+opens, so viewing another batch starts afresh; the filter is kept nowhere else. Pressing a chip or
+typing highlights the first row shown. Keys typed in the box type, as in the composer's box, and
+`esc` there hands focus back to the page, whose keys then work again.
+
+`j`/`k` or the arrows move over the rows shown, and `esc` or `Back` goes back to the workspace picker. No line of key
 hints shows under the table: the keys show in the buttons' badges and the [shortcut
 sheet](keys.md#the-shortcut-sheet). A row's `Open session` button focused takes the highlight, and
 focus follows the highlight while one has it; moved onto a row without a button, focus goes to the
@@ -159,12 +171,14 @@ the TUI keeps it; several stack, oldest first. The web app rings no bell.
 The wording and rules, ported from `orbit.protocol.batches`, `orbit.tui.view.batches`, the batch
 rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`, are pure functions in
 `web/src/view/batches.ts`: `wordBatch`, `wordBatchMeta`, `nameRepo`, `wordStage`,
-`wordRepoDetail`, `REPO_TONES`, `findRepoLook`, `countDone`, `listBatchCounts`, `findBatchedWorkspaces`, `findBatchSession`,
+`wordRepoDetail`, `REPO_TONES`, `findRepoLook`, `countDone`, `listBatchCounts`, `listRepoChips`,
+`filterRepos`, `wordNoMatch`, `findBatchedWorkspaces`, `findBatchSession`,
 `canAct`, `confirmStopNow`, `confirmDeleteBatch`, `putBatch`, `dropBatch` and
 `wordBatchFinish`. The app's state (`web/src/state/app.ts`) keeps the `batches` and the
 `toasts` (`web/src/state/toasts.ts`), and the open workspace picker its `batch` view
-(`web/src/state/batches.ts`: the batch it shows, its highlight, its note and what it asks), which
-`followBatchView` closes once the batch is gone and keeps on its repository as the batches change;
+(`web/src/state/batches.ts`: the batch it shows, its filter, its highlight among the rows shown,
+its note and what it asks), which `followBatchView` closes once the batch is gone and keeps on its
+repository among the rows shown as the batches change;
 `listPickerRows` and `listUnbatched` give the picker's rows without the workspaces the batches
 hold. `BatchControl` (`web/src/control/batch.ts`), owned by the workspace picker's controller,
 opens a repository's batch session, sends the batch's commands and binds the view's keys, which

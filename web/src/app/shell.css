@@ -865,8 +865,33 @@ aside.panel > .panel-head {
   height: 10px;
 }
 
+.repo-filters {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.repo-chips {
+  margin: 0;
+  min-width: 0;
+}
+
+.repo-filters .spacer {
+  flex: 1;
+}
+
+.repo-filter {
+  width: 240px;
+}
+
 .table-card {
   overflow: hidden;
+}
+
+.table .no-match {
+  color: var(--fg-muted);
+  text-align: center;
 }
 
 .table tr.highlighted td {

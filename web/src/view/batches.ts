@@ -35,6 +35,14 @@ export const REPO_COLUMNS: readonly string[] = ["Repository", "Stage", "State"];
 export const NO_SESSION_LABEL = "no session yet";
 /** What the batch page's count of the repositories done says. */
 export const DONE_LABEL = "Done";
+/** What the box filtering the batch page's repositories says while it's empty. */
+export const FILTER_PLACEHOLDER = "Filter repositories…";
+/** The label of the box filtering the batch page's repositories. */
+export const FILTER_LABEL = "Filter repositories";
+/** The label of the batch page's chips, each keeping the repositories in some states. */
+export const CHIPS_LABEL = "Repository states";
+/** What the batch page's table says once no repository matches its filter. */
+export const NO_MATCH = "No repositories match.";
 /** What the batch view says of a repository without its batch session yet. */
 export const NOT_STARTED = "Not started yet.";
 /** The title asking before stopping a batch now. */
@@ -59,9 +67,12 @@ const COUNTED: readonly (readonly [string, readonly RepoState[]])[] = [
   ["failed", ["failed"]],
 ];
 
+/** The repository states the batch page counts as running. */
+const RUNNING: readonly RepoState[] = ["running", "cloning"];
+
 /** The counts the batch page gives besides those done, each with the states it counts and its tone. */
 const PAGE_COUNTS: readonly (readonly [string, readonly RepoState[], CountTone])[] = [
-  ["Running", ["running", "cloning"], "running"],
+  ["Running", RUNNING, "running"],
   ["Waiting", ["waiting", "queued"], "plain"],
   ["Stuck", ["stuck"], "warn"],
   ["Failed", ["failed"], "error"],
@@ -234,6 +245,77 @@ export function listBatchCounts(batch: BatchSummary): BatchCount[] {
     count: batch.repos.filter((progress) => states.includes(progress.state)).length,
     tone,
   }));
+}
+
+/** A chip over the batch page's table: all the repositories, those needing attention, running or done. */
+export type RepoChip = "all" | "attention" | "running" | "done";
+
+/** What the batch page's table keeps: the repositories of the `chip` pressed whose names hold `text`. */
+export interface RepoFilter {
+  readonly chip: RepoChip;
+  readonly text: string;
+}
+
+/** The batch page's filter as it opens, keeping every repository. */
+export const NO_FILTER: RepoFilter = { chip: "all", text: "" };
+
+/** The chips, in order. */
+const CHIPS: readonly RepoChip[] = ["all", "attention", "running", "done"];
+
+/** What each chip says. */
+const CHIP_LABELS: Readonly<Record<RepoChip, string>> = {
+  all: "All",
+  attention: "Needs attention",
+  running: "Running",
+  done: "Done",
+};
+
+/** The states each chip keeps. */
+const CHIP_STATES: Readonly<Record<RepoChip, readonly RepoState[]>> = {
+  all: Object.keys(REPO_TONES) as RepoState[],
+  attention: ["stuck", "failed"],
+  running: RUNNING,
+  done: ["done"],
+};
+
+/** A chip over the batch page's table: which it is, what it says, and how many it keeps of all. */
+export interface ChipCount {
+  readonly chip: RepoChip;
+  readonly label: string;
+  readonly count: number;
+}
+
+/** The chips over `batch`'s table, in order, each counting the repositories it keeps of them all. */
+export function listRepoChips(batch: BatchSummary): ChipCount[] {
+  return CHIPS.map((chip) => ({
+    chip,
+    label: CHIP_LABELS[chip],
+    count: batch.repos.filter((progress) => CHIP_STATES[chip].includes(progress.state)).length,
+  }));
+}
+
+/**
+ * The repositories of `batch` that `filter` keeps, in order: in a state its chip keeps, their
+ * entry or name among `workspaces` holding its text, whatever the case.
+ */
+export function filterRepos(
+  batch: BatchSummary,
+  filter: RepoFilter,
+  workspaces: readonly Served[],
+): RepoProgress[] {
+  const states = CHIP_STATES[filter.chip];
+  const text = filter.text.toLowerCase();
+  const names = (progress: RepoProgress) => [progress.repo, nameRepo(progress, workspaces)];
+  return batch.repos.filter(
+    (progress) =>
+      states.includes(progress.state) &&
+      names(progress).some((name) => name.toLowerCase().includes(text)),
+  );
+}
+
+/** What the batch page's table says over the repositories `shown`: that none matches, once none is. */
+export function wordNoMatch(shown: readonly RepoProgress[]): string | null {
+  return shown.length === 0 ? NO_MATCH : null;
 }
 
 /** How many of `batch`'s repositories are done. */

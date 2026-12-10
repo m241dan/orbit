@@ -7,11 +7,14 @@ import {
   confirmStopNow,
   countDone,
   dropBatch,
+  filterRepos,
   findBatch,
   findBatchedWorkspaces,
   findBatchSession,
   findRepoLook,
   listBatchCounts,
+  listRepoChips,
+  NO_FILTER,
   nameRepo,
   putBatch,
   REPO_TONES,
@@ -20,6 +23,7 @@ import {
   wordBatchFinish,
   wordBatchMeta,
   wordBatchParts,
+  wordNoMatch,
   wordRepoDetail,
   wordStage,
 } from "./batches";
@@ -165,6 +169,63 @@ test("the batch page counts those done, then running, waiting with queued, stuck
     { label: "Stuck", count: 0, tone: "warn" },
     { label: "Failed", count: 1, tone: "error" },
   ]);
+});
+
+/** A batch over a repository in each state the chips sort, `org/api-gateway` the stuck one. */
+const SORTED = batch([
+  makeProgress("org/done", "done"),
+  makeProgress("org/running", "running"),
+  makeProgress("org/cloning", "cloning"),
+  makeProgress("org/waiting", "waiting"),
+  makeProgress("org/api-gateway", "stuck"),
+  makeProgress("org/web", "failed"),
+]);
+
+/** The entries of the repositories of `SORTED` that `filter` keeps, among `workspaces`. */
+function keep(filter: Partial<typeof NO_FILTER>, workspaces = [W1]): string[] {
+  return filterRepos(SORTED, { ...NO_FILTER, ...filter }, workspaces).map((each) => each.repo);
+}
+
+test("the chips count all the repositories, those needing attention, running and done", () => {
+  expect(listRepoChips(SORTED)).toEqual([
+    { chip: "all", label: "All", count: 6 },
+    { chip: "attention", label: "Needs attention", count: 2 },
+    { chip: "running", label: "Running", count: 2 },
+    { chip: "done", label: "Done", count: 1 },
+  ]);
+});
+
+test("no filter keeps every repository, in order", () => {
+  expect(keep({})).toEqual(SORTED.repos.map((each) => each.repo));
+});
+
+test("needing attention keeps those stuck and failed, and running those cloning too", () => {
+  expect(keep({ chip: "attention" })).toEqual(["org/api-gateway", "org/web"]);
+  expect(keep({ chip: "running" })).toEqual(["org/running", "org/cloning"]);
+  expect(keep({ chip: "done" })).toEqual(["org/done"]);
+});
+
+test("the text matches repository names whatever their case", () => {
+  expect(keep({ text: "API" })).toEqual(["org/api-gateway"]);
+});
+
+test("the text matches a served repository's label as well as its entry", () => {
+  const served = batch([makeProgress("/src/x", "done", { workspace: "W1" })]);
+
+  expect(filterRepos(served, { chip: "all", text: "ONE" }, [W1])).toEqual(served.repos);
+  expect(filterRepos(served, { chip: "all", text: "src/x" }, [W1])).toEqual(served.repos);
+});
+
+test("the chip and the text combine", () => {
+  expect(keep({ chip: "attention", text: "web" })).toEqual(["org/web"]);
+  expect(keep({ chip: "running", text: "web" })).toEqual([]);
+});
+
+test("nothing matching says so, and something matching says nothing", () => {
+  expect(wordNoMatch(filterRepos(SORTED, { chip: "done", text: "api" }, []))).toBe(
+    "No repositories match.",
+  );
+  expect(wordNoMatch(SORTED.repos)).toBeNull();
 });
 
 test("a repository's batch session is attached in its workspace once it has one", () => {

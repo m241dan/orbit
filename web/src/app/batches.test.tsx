@@ -600,6 +600,105 @@ test("the highlight stays on its repository as BatchChanged moves it, and esc go
   expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
 });
 
+/** The batch page's chip whose words start with `label`. */
+function findChip(label: string): HTMLElement {
+  const chips = within(findBatchView()).getByRole("group", { name: "Repository states" });
+  return within(chips).getByRole("button", { name: new RegExp(`^${label} `) });
+}
+
+/** The box filtering the batch page's repositories. */
+function findFilterBox(): HTMLInputElement {
+  return within(findBatchView()).getByRole("textbox", {
+    name: "Filter repositories",
+  }) as HTMLInputElement;
+}
+
+/** The chips' words, each with whether it's pressed, such as `All 3 pressed`. */
+function readChips(): string[] {
+  const chips = within(findBatchView()).getByRole("group", { name: "Repository states" });
+  return within(chips)
+    .getAllByRole("button")
+    .map(
+      (chip) =>
+        `${chip.textContent}${chip.getAttribute("aria-pressed") === "true" ? " pressed" : ""}`,
+    );
+}
+
+test("the batch page's chips count all its repositories, All pressed, the box empty", () => {
+  serveSweep();
+
+  openBatch();
+
+  expect(readChips()).toEqual(["All 3 pressed", "Needs attention 1", "Running 1", "Done 0"]);
+  expect(findFilterBox().value).toBe("");
+  expect(findFilterBox().placeholder).toBe("Filter repositories…");
+});
+
+test("clicking Running presses it, unpressing All, and shows only those running", () => {
+  serveSweep();
+  openBatch();
+
+  fireEvent.click(findChip("Running"));
+
+  expect(readChips()).toEqual(["All 3", "Needs attention 1", "Running 1 pressed", "Done 0"]);
+  expect(listRepoRows()).toEqual(["one · 2/2 Find bugs · running phase 3"]);
+});
+
+test("typing in the box filters by name with the chip, and nothing matching says so", () => {
+  serveSweep();
+  openBatch();
+
+  fireEvent.change(findFilterBox(), { target: { value: "THREE" } });
+  expect(listRepoRows()).toEqual(["/code/three · 1/2 Analyse · stuck no tests · no session yet"]);
+  fireEvent.click(findChip("Done"));
+
+  expect(listRepoRows()).toEqual(["No repositories match."]);
+  expect(readChips()).toEqual(["All 3", "Needs attention 1", "Running 1", "Done 0 pressed"]);
+});
+
+test("keys typed in the box type, and esc there hands focus back to the page", () => {
+  serveSweep();
+  openBatch();
+  const box = findFilterBox();
+  act(() => box.focus());
+
+  press({ key: "x", code: "KeyX" }, box);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  press({ key: "Escape" }, box);
+
+  expect(document.activeElement).toBe(findBatchView());
+  press({ key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
+});
+
+test("j from the first row shown moves to the next shown, skipping those hidden", () => {
+  serveSweep();
+  openBatch();
+  fireEvent.change(findFilterBox(), { target: { value: "e" } });
+
+  pressLetter("j");
+
+  const highlighted = findBatchView().querySelector("tr.highlighted");
+  expect(highlighted?.textContent).toContain("/code/three");
+  expect(listRepoRows()).toHaveLength(2);
+});
+
+test("viewing another batch shows every repository again, All pressed and the box empty", () => {
+  const other = { ...sweep(), name: "docs", spec: { name: "docs", stages: STAGES } };
+  serveApp(catalog([MINE, ONE, TWO, HUB], [sweep(), other]));
+  openBatch();
+  fireEvent.click(findChip("Running"));
+  fireEvent.change(findFilterBox(), { target: { value: "one" } });
+
+  press({ key: "Escape" });
+  openBatch(1);
+
+  expect(readHead()).toBe("docs · running");
+  expect(readChips()[0]).toBe("All 3 pressed");
+  expect(findFilterBox().value).toBe("");
+  expect(listRepoRows()).toHaveLength(3);
+});
+
 test("a Catalog no longer listing the batch closes its view", () => {
   const socket = serveSweep();
 

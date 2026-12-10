@@ -764,16 +764,20 @@ function Batch({ state, batch }: { readonly state: AppState; readonly batch: Bat
   if (shown === null) {
     return null;
   }
-  const { view, batch: summary } = shown;
+  const { view, batch: summary, rows } = shown;
   const actions = {
     onPick: (index: number) => batch.click(state, index),
     onHighlight: batch.highlight,
+    onChip: batch.pressChip,
+    onFilter: batch.filterByText,
     onAct: (act: BatchAction) => batch.act(state, act),
     onBack: batch.back,
   };
   return (
     <BatchView
       batch={summary}
+      rows={rows}
+      filter={view.filter}
       workspaces={state.workspaces}
       highlighted={view.highlighted}
       note={view.note}

@@ -39,9 +39,11 @@ import {
 import { type Banner, listBanners } from "../view/banners";
 import {
   dropBatch,
+  filterRepos,
   findBatch,
   findBatchedWorkspaces,
   putBatch,
+  type RepoChip,
   type Toast,
   wordBatchFinish,
 } from "../view/batches";
@@ -171,12 +173,14 @@ import {
   type BatchStart,
   type BatchView,
   chooseFiles,
+  filterBatchView,
   followBatchView,
   highlightBatchView,
   moveBatchView,
   noteBatchView,
   noteStart,
   openBatchView,
+  pressBatchChip,
   START_CLOSED,
   START_OPENED,
 } from "./batches";
@@ -633,6 +637,10 @@ export type AppEvent =
   | { readonly kind: "batchMoved"; readonly by: number }
   /** The user put the batch view's highlight on row `index`, clicking or focusing it. */
   | { readonly kind: "batchHighlighted"; readonly index: number }
+  /** The user pressed the batch view's chip `chip`, keeping the repositories in its states. */
+  | { readonly kind: "batchChipPressed"; readonly chip: RepoChip }
+  /** The user typed `text` in the box filtering the batch view's repositories. */
+  | { readonly kind: "batchFilterTyped"; readonly text: string }
   /** The batch view shows `note` under its list, or nothing there for `null`. */
   | { readonly kind: "batchNoted"; readonly note: string | null }
   /** The batch view asks `asking` over its list, or nothing for `"nothing"`. */
@@ -1990,7 +1998,7 @@ function keepBatches(state: AppState, batches: readonly BatchSummary[]): AppStat
   if (picker.kind === "closed") {
     return { ...state, batches };
   }
-  const batch = followBatchView(picker.batch, state.batches, batches);
+  const batch = followBatchView(picker.batch, state.batches, batches, state.workspaces);
   return { ...state, batches, picker: { ...picker, batch } };
 }
 
@@ -2010,13 +2018,14 @@ function changeBatchStart(state: AppState, change: (start: BatchStart) => BatchS
     : { ...state, picker: { ...picker, starting: change(picker.starting) } };
 }
 
-/** How many repositories the batch view open in `state` lists; none while it's closed. */
+/** How many repositories the batch view open in `state` shows, through its filter; none while it's closed. */
 function countBatchRows(state: AppState): number {
   const picker = state.picker;
   if (picker.kind === "closed" || picker.batch.kind === "closed") {
     return 0;
   }
-  return findBatch(state.batches, picker.batch.name)?.repos.length ?? 0;
+  const batch = findBatch(state.batches, picker.batch.name);
+  return batch === null ? 0 : filterRepos(batch, picker.batch.filter, state.workspaces).length;
 }
 
 /**
@@ -3021,6 +3030,10 @@ const HANDLERS: Handlers = {
     changeBatchView(state, (view) => moveBatchView(view, by, countBatchRows(state))),
   batchHighlighted: (state, { index }) =>
     changeBatchView(state, (view) => highlightBatchView(view, index, countBatchRows(state))),
+  batchChipPressed: (state, { chip }) =>
+    changeBatchView(state, (view) => pressBatchChip(view, chip)),
+  batchFilterTyped: (state, { text }) =>
+    changeBatchView(state, (view) => filterBatchView(view, text)),
   batchNoted: (state, { note }) => changeBatchView(state, (view) => noteBatchView(view, note)),
   batchAsked: (state, { asking }) => changeBatchView(state, (view) => askBatchView(view, asking)),
   batchClosed: (state) => changeBatchView(state, () => BATCH_CLOSED),

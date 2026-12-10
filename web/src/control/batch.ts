@@ -3,15 +3,17 @@
  * batch session, stopping, resuming and deleting the batch, and the keys it binds.
  */
 
-import type { BatchSummary, DeleteBatch, ResumeBatch, StopBatch } from "../protocol";
+import type { BatchSummary, DeleteBatch, RepoProgress, ResumeBatch, StopBatch } from "../protocol";
 import type { AppEvent, AppState } from "../state/app";
 import type { OpenBatchView } from "../state/batches";
 import {
   type BatchAction,
   canAct,
+  filterRepos,
   findBatch,
   findBatchSession,
   NOT_STARTED,
+  type RepoChip,
 } from "../view/batches";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
@@ -37,10 +39,14 @@ export interface BatchDeps {
 /** A command the batch view sends about its batch. */
 type BatchCommand = StopBatch | ResumeBatch | DeleteBatch;
 
-/** What the batch view open in a state shows: the view, and its batch, while it's kept. */
+/**
+ * What the batch view open in a state shows: the view, its batch, while it's kept, and the
+ * batch's repositories its filter keeps, the `rows` of its table.
+ */
 export interface ShownBatch {
   readonly view: OpenBatchView;
   readonly batch: BatchSummary;
+  readonly rows: readonly RepoProgress[];
 }
 
 /** What the batch view of `state` shows; none while it's closed or its batch is gone. */
@@ -49,8 +55,11 @@ export function findShownBatch(state: AppState): ShownBatch | null {
   if (picker.kind === "closed" || picker.batch.kind === "closed") {
     return null;
   }
-  const batch = findBatch(state.batches, picker.batch.name);
-  return batch === null ? null : { view: picker.batch, batch };
+  const view = picker.batch;
+  const batch = findBatch(state.batches, view.name);
+  return batch === null
+    ? null
+    : { view, batch, rows: filterRepos(batch, view.filter, state.workspaces) };
 }
 
 /**
@@ -71,19 +80,29 @@ export class BatchControl {
     this.#deps.dispatch({ kind: "batchHighlighted", index });
   };
 
+  /** Press the chip `chip`, showing the repositories in its states, as a click does. */
+  readonly pressChip = (chip: RepoChip): void => {
+    this.#deps.dispatch({ kind: "batchChipPressed", chip });
+  };
+
+  /** Show the repositories whose names hold `text`, as typing in the filter box does. */
+  readonly filterByText = (text: string): void => {
+    this.#deps.dispatch({ kind: "batchFilterTyped", text });
+  };
+
   /** Go back to the workspace picker. */
   readonly back = (): void => {
     this.#deps.dispatch({ kind: "batchClosed" });
   };
 
   /**
-   * Pick row `index` of the batch view in `state`: attach to its repository's batch session,
+   * Pick row `index` of those the batch view in `state` shows: attach to its repository's batch session,
    * closing the pickers, a refusal opening that workspace's session picker saying why; else say
    * it's not started yet.
    */
   pick(state: AppState, index: number): void {
     const shown = findShownBatch(state);
-    const progress = shown?.batch.repos[index];
+    const progress = shown?.rows[index];
     if (shown === null || progress === undefined) {
       return;
     }

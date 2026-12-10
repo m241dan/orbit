@@ -1,11 +1,19 @@
 /**
  * The batch view as the user moves through it, as `orbit.tui.view.batches.BatchList` follows it:
- * the batch it shows, its highlight, the note under its list, and the confirmation it asks; and
+ * the batch it shows, its filter, its highlight, the note under its list, and the confirmation it
+ * asks; and
  * the dialog starting a batch from files chosen in the browser.
  */
 
 import type { BatchSummary } from "../protocol";
-import { findBatch } from "../view/batches";
+import {
+  filterRepos,
+  findBatch,
+  NO_FILTER,
+  type RepoChip,
+  type RepoFilter,
+  type Served,
+} from "../view/batches";
 import { type ChosenFile, keepChosen } from "../view/batchStart";
 import { keptHighlight } from "../view/keptHighlight";
 
@@ -13,14 +21,16 @@ import { keptHighlight } from "../view/keptHighlight";
 export type BatchAsking = "nothing" | "stop_now" | "delete";
 
 /**
- * The batch view: closed, or open on the batch `name`, its repository's row `highlighted`, the
- * `note` under its list, such as why a change was refused, and what it's `asking`.
+ * The batch view: closed, or open on the batch `name`, its table showing the repositories `filter`
+ * keeps, the row `highlighted` among those shown, the `note` under its list, such as why a change
+ * was refused, and what it's `asking`.
  */
 export type BatchView =
   | { readonly kind: "closed" }
   | {
       readonly kind: "open";
       readonly name: string;
+      readonly filter: RepoFilter;
       readonly highlighted: number;
       readonly note: string | null;
       readonly asking: BatchAsking;
@@ -32,9 +42,23 @@ export type OpenBatchView = Extract<BatchView, { kind: "open" }>;
 /** The batch view closed. */
 export const BATCH_CLOSED: BatchView = { kind: "closed" };
 
-/** The batch view open on the batch `name`, its first repository highlighted. */
+/** The batch view open on the batch `name`, showing every repository, the first highlighted. */
 export function openBatchView(name: string): BatchView {
-  return { kind: "open", name, highlighted: 0, note: null, asking: "nothing" };
+  return { kind: "open", name, filter: NO_FILTER, highlighted: 0, note: null, asking: "nothing" };
+}
+
+/** `view` with its chip `chip` pressed and the first row it shows highlighted, if it's open. */
+export function pressBatchChip(view: BatchView, chip: RepoChip): BatchView {
+  return view.kind === "closed"
+    ? view
+    : { ...view, filter: { ...view.filter, chip }, highlighted: 0 };
+}
+
+/** `view` filtering its repositories by `text` and the first row it shows highlighted, if it's open. */
+export function filterBatchView(view: BatchView, text: string): BatchView {
+  return view.kind === "closed"
+    ? view
+    : { ...view, filter: { ...view.filter, text }, highlighted: 0 };
 }
 
 /** `view` with row `index` highlighted, kept within its `rows`, if it's open. */
@@ -61,13 +85,15 @@ export function askBatchView(view: BatchView, asking: BatchAsking): BatchView {
 }
 
 /**
- * `view` once the batches `before` are `after`: closed once its batch is gone, else with the
- * highlight kept on the repository it was on, or where it was, within the rows.
+ * `view` once the batches `before` are `after`, their repositories named among `workspaces`:
+ * closed once its batch is gone, else with the highlight kept on the repository it was on, or
+ * where it was, within the rows its filter shows.
  */
 export function followBatchView(
   view: BatchView,
   before: readonly BatchSummary[],
   after: readonly BatchSummary[],
+  workspaces: readonly Served[],
 ): BatchView {
   if (view.kind === "closed") {
     return view;
@@ -76,8 +102,12 @@ export function followBatchView(
   if (batch === null) {
     return BATCH_CLOSED;
   }
-  const keys = batch.repos.map((progress) => progress.repo);
-  const shown = (findBatch(before, view.name)?.repos ?? []).map((progress) => progress.repo);
+  const listKeys = (summary: BatchSummary | null) =>
+    summary === null
+      ? []
+      : filterRepos(summary, view.filter, workspaces).map((progress) => progress.repo);
+  const keys = listKeys(batch);
+  const shown = listKeys(findBatch(before, view.name));
   const highlighted = keptHighlight(shown, view.highlighted, keys);
   return highlightBatchView(view, highlighted, keys.length);
 }
