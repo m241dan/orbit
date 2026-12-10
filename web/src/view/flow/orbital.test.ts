@@ -792,6 +792,19 @@ test("a label's box hangs from its point by its anchor, a note adding a line und
   expect(left?.left).toBeCloseTo(-reach - ORBITAL_LABEL_CHARS * 7);
 });
 
+test("a label's box counts its cut text in code points, so an emoji is one character wide", () => {
+  const scale = { cx: 0, cy: 0, unit: 100 };
+  const widths = measureLabelBoxes(
+    [
+      { angle: 90, label: "🚀🚀ab", note: null },
+      { angle: 270, label: "🚀".repeat(30), note: null },
+    ],
+    scale,
+  ).map((box) => box.right - box.left);
+
+  expect(widths).toEqual([4 * 7, ORBITAL_LABEL_CHARS * 7]);
+});
+
 test("each label's box holds its baseline and its note's, whatever its anchor", () => {
   const scale = { cx: 500, cy: 400, unit: 120 };
   const spokes: LabelledSpoke[] = [
