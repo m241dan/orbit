@@ -230,19 +230,23 @@ type MetroDrawing = FlowDrawing & { readonly tab: "metro" };
 
 /**
  * Whether two Metro drawings of one source show the same: the same items, in order, each line as
- * strong. Of one source, the clock moves only which tasks fold, the lines' order and their fades,
- * so the rest is the same too.
+ * strong, as many tasks folded into the stub and as many left out past the limit. Of one source,
+ * the clock moves only which tasks fold, the lines' order and their fade steps, and a source's
+ * history only grows, so a stub of the same count folds the same tasks and the rest is the same.
  */
 function isSameMetro(last: MetroDrawing, next: MetroDrawing): boolean {
   return (
     isSameIds(last.metro.items, next.metro.items) &&
+    last.metro.stub === next.metro.stub &&
+    last.metro.earlier === next.metro.earlier &&
     last.metro.lines.every((line, at) => line.fade === next.metro.lines[at]?.fade)
   );
 }
 
 /**
  * Metro's map of `source`, built once per source and, while Live, once per time, keeping the last
- * drawing while its lines, their order and fades, and its stub stay the same.
+ * drawing while its lines, their order and fade steps, its stub's count and its note on the tasks
+ * left out stay the same, so a tick that steps no line and folds no task redraws nothing.
  */
 const drawMetro = rememberTimed<MetroDrawing>(
   isLive,

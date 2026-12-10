@@ -20,7 +20,7 @@ import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { LANDED_SPOKE, type OrbitalTask } from "./orbital";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
-import { type FlowWindow, fadeByAge, findTaskAge, listHistory, readTime } from "./window";
+import { type FlowWindow, findTaskAge, listHistory, readTime, stepFadeByAge } from "./window";
 import { wordEarlier } from "./words";
 
 /** A station of the Metro map, a column of its own. */
@@ -437,9 +437,14 @@ function splitHistory(
   ];
 }
 
-/** How strongly `placed`'s line is drawn in `window` at `now`: faded with age if it's Live's recent work. */
+/**
+ * How strongly `placed`'s line is drawn in `window` at `now`: faded with age in steps if it's
+ * Live's recent work, so the map changes only as a line steps.
+ */
 function fadeLine({ task, place }: PlacedTask, window: FlowWindow, now: number): number {
-  return window === "live" && findTaskAge(task, place, now) === "recent" ? fadeByAge(task, now) : 1;
+  return window === "live" && findTaskAge(task, place, now) === "recent"
+    ? stepFadeByAge(task, now)
+    : 1;
 }
 
 /**

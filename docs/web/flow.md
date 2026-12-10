@@ -118,9 +118,10 @@ closes the Landed card.
   and fades (`isSameOrbital`), so a session of only unstarted or folded work doesn't rebuild the
   SVG or the 3D stage on an idle tick, while a started spoke turning or a landed one fading
   redraws it; Metro, likewise
-  built once per source and time, keeps its last drawing while its items, in order, and its
-  lines' fades stay the same (`isSameMetro`), so only a recent line fading or a task folding
-  redraws it. In Session, Orbital and Metro draw once per
+  built once per source and time, keeps its last drawing while its items, in order, its
+  lines' fade steps, its stub's count and its `earlier` note stay the same (`isSameMetro`), so
+  only a recent line stepping fainter or a task folding, even one past the line limit, redraws
+  it; a tick between steps rebuilds neither the SVG nor the 3D scene. In Session, Orbital and Metro draw once per
   source, and only a Trace with a span open moves.
 - **A task's age** (`findTaskAge(task, place, now)`): `in flight` while it has no `ended_at`, or
   its stage is still open, held at Land, at Lenses or at Merge pass on Flow's own stages, so held
@@ -409,7 +410,9 @@ reads that map's `items` for `j`/`k`.
   rows and fold into the stub, and the rest run by last activity, the latest at the top: a task's
   `ended_at`, else its `started_at`, a task with neither, as a queued one, counting as now, and
   on a tie the newer task first; the cap keeps the 30 at the top. Each line carries its `fade`:
-  `fadeByAge` for Live's recent work, 1 for work in flight and in Session.
+  for Live's recent work `stepFadeByAge`, `fadeByAge` rounded to one of 12 even steps
+  (`FADE_STEPS`, one per 2.5 minutes) from 1 down to `EDGE_FADE`, 1 for work in flight and in
+  Session.
   Past that, the map's `earlier` note says how many are left out, `2 earlier tasks aren't shown;
   Metro keeps the latest 30.`, over the 2D map and at the bottom left of the 3D tunnel, and a fix
   of a task left out has no branch. 2D and 3D draw, and `j`/`k` step through, the same lines. Each carries

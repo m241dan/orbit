@@ -739,14 +739,65 @@ test("Live keeps Metro's drawing while no line fades or folds; Session whatever 
   expect(drawFlow(session, NOW)).toBe(drawFlow(session, NOW + 60 * 60_000));
 });
 
-test("Live redraws Metro as a recent line fades, and folds it once it crosses the window's edge", () => {
+test("Live keeps Metro's drawing while its recent line's fade stays within one step", () => {
+  const live = readFlowSource(showAged("metro"));
+
+  expect(drawFlow(live, NOW + 5_000)).toBe(drawFlow(live, NOW));
+});
+
+test("Live redraws Metro as a recent line fades a step, and folds it once it crosses the window's edge", () => {
   const live = readFlowSource(showAged("metro"));
   const before = drawFlow(live, NOW);
-  const faded = drawFlow(live, NOW + 5_000);
+  const faded = drawFlow(live, NOW + 150_000);
   const crossed = drawFlow(live, NOW + 25 * 60_000);
 
   expect(faded).not.toBe(before);
   expect(crossed.tab === "metro" ? crossed.metro.stub : null).toBe(4);
+});
+
+/** 31 recent Work tasks, the oldest of them, `31`, past Metro's limit, and 3 landed before Live's window. */
+const CROWDED_AGED: TaskState[] = [
+  ...["h1", "h2", "h3"].map((id) => ({
+    id,
+    status: "completed" as const,
+    task: { prompt: `Task ${id}` },
+    ended_at: new Date(NOW - 40 * 60_000).toISOString(),
+  })),
+  ...Array.from({ length: 31 }, (_, at) => ({
+    id: `${at + 1}`,
+    status: "completed" as const,
+    task: { prompt: `Task ${at + 1}` },
+    ended_at: new Date(NOW - (at === 30 ? 29.5 : 1.5) * 60_000).toISOString(),
+  })),
+];
+
+test("Live redraws Metro when a task past its limit folds, though its lines stay the same", () => {
+  const state = after(
+    viewing({ tasks: CROWDED_AGED }),
+    FLOW,
+    { kind: "flowTabShown", tab: "metro" },
+    LANDED,
+  );
+  const live = readFlowSource(state);
+  const before = drawFlow(live, NOW);
+  const crossed = drawFlow(live, NOW + 60_000);
+
+  expect(crossed).not.toBe(before);
+  expect(before.tab === "metro" ? [before.metro.stub, before.metro.earlier] : null).toEqual([
+    3,
+    "1 earlier task isn't shown; Metro keeps the latest 30.",
+  ]);
+  expect(crossed.tab === "metro" ? [crossed.metro.stub, crossed.metro.earlier] : null).toEqual([
+    4,
+    null,
+  ]);
+  expect(crossed.tab === "metro" ? crossed.metro.folded.map((task) => task.id) : null).toEqual([
+    "h1",
+    "h2",
+    "h3",
+    "31",
+  ]);
+  expect(listCard(state)).toEqual(["h1", "h2", "h3", "31"]);
 });
 
 test.each<FlowTab>(["orbital", "metro"])("in Live, a new source redraws %s", (tab) => {

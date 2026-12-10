@@ -16,7 +16,7 @@ import {
   routeBranch,
 } from "./metro";
 import { LANDED_SPOKE } from "./orbital";
-import type { FlowWindow } from "./window";
+import { EDGE_FADE, FADE_STEPS, type FlowWindow } from "./window";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -758,6 +758,22 @@ test("in Live a recent line fades and a line in flight is drawn at full strength
   expect(fades.get("2")).toBeLessThan(1);
   expect(fades.get("3")).toBe(1);
   expect(fades.get("4")).toBe(1);
+});
+
+test("in Live a recent line fades in steps, from full just after it ends to the edge's fade", () => {
+  const steps = Array.from(
+    { length: FADE_STEPS + 1 },
+    (_, step) => 1 - ((1 - EDGE_FADE) * step) / FADE_STEPS,
+  );
+  const ages = [0.1, 1, 4, 7.3, 11, 16.2, 22, 28.9, 30];
+  const tasks = ages.map((minutes, at) =>
+    task(`${at + 1}`, "completed", { started_at: writeAgo(40), ended_at: writeAgo(minutes) }),
+  );
+  const fades = new Map(buildAt(tasks, "live").lines.map((line) => [line.id, line.fade]));
+
+  expect([...fades.values()].every((fade) => steps.includes(fade))).toBe(true);
+  expect(fades.get("1")).toBe(1);
+  expect(fades.get("9")).toBe(EDGE_FADE);
 });
 
 test("in Session the lines run in task order, at full strength, with no stub", () => {

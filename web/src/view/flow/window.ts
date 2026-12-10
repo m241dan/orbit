@@ -15,6 +15,9 @@ export const LIVE_WINDOW = 30 * 60_000;
 /** How faint recent work is at the window's edge, as a share of full. */
 export const EDGE_FADE = 0.4;
 
+/** How many steps recent work fades through, from full down to `EDGE_FADE`: one per 2.5 minutes. */
+export const FADE_STEPS = 12;
+
 /**
  * How old a task's work is: `in flight` while it's open, `recent` once it ended inside the window,
  * `history` once it ended before it.
@@ -58,6 +61,15 @@ export function fadeByAge(task: TaskState, now: number): number {
   const ended = readTime(task.ended_at);
   const age = ended === null ? 0 : Math.max(0, Math.min(now - ended, LIVE_WINDOW));
   return 1 - ((1 - EDGE_FADE) * age) / LIVE_WINDOW;
+}
+
+/**
+ * How strongly `task`'s work is drawn at `now`, `fadeByAge` rounded to the nearest of
+ * `FADE_STEPS` even steps down to `EDGE_FADE`, so a drawing of it changes only as it steps.
+ */
+export function stepFadeByAge(task: TaskState, now: number): number {
+  const step = Math.round(((1 - fadeByAge(task, now)) / (1 - EDGE_FADE)) * FADE_STEPS);
+  return 1 - ((1 - EDGE_FADE) * step) / FADE_STEPS;
 }
 
 /** Whether a task standing at `place` landed: at Done, not failed anywhere on the way. */
