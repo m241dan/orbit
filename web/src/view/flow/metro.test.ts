@@ -760,11 +760,13 @@ test("in Live a recent line fades and a line in flight is drawn at full strength
   expect(fades.get("4")).toBe(1);
 });
 
+/** The fade Live draws a recent line at `step` steps along: `FADE_STEPS` even fades, 1 to the edge's. */
+function readStepFade(step: number): number {
+  return 1 - ((1 - EDGE_FADE) * step) / (FADE_STEPS - 1);
+}
+
 test("in Live a recent line fades in steps, from full just after it ends to the edge's fade", () => {
-  const steps = Array.from(
-    { length: FADE_STEPS + 1 },
-    (_, step) => 1 - ((1 - EDGE_FADE) * step) / FADE_STEPS,
-  );
+  const steps = Array.from({ length: FADE_STEPS }, (_, step) => readStepFade(step));
   const ages = [0.1, 1, 4, 7.3, 11, 16.2, 22, 28.9, 30];
   const tasks = ages.map((minutes, at) =>
     task(`${at + 1}`, "completed", { started_at: writeAgo(40), ended_at: writeAgo(minutes) }),
@@ -790,6 +792,21 @@ function readFades(tasks: readonly TaskState[], now: number): Map<string, number
   return new Map(metro.lines.map((line) => [line.id, line.fade]));
 }
 
+test.each<[string, number]>([
+  ["on a step's start", NOW],
+  ["off a step's start", NOW + 70_000],
+])("in Live a line ended near the window's edge is drawn at the edge's fade, %s", (_, now) => {
+  const endedBefore = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const near = [
+    task("1", "completed", { started_at: writeAgo(40), ended_at: endedBefore(29.9) }),
+    task("2", "completed", { started_at: writeAgo(40), ended_at: endedBefore(0.1) }),
+  ];
+  const fades = readFades(near, now);
+
+  expect(fades.get("1")).toBe(EDGE_FADE);
+  expect(fades.get("2")).toBe(1);
+});
+
 test("in Live every recent line keeps its fade on each tick within a step, however spread their ends", () => {
   const first = readFades(SPREAD, NOW);
   const ticks = Array.from({ length: FADE_STEP / 5_000 }, (_, at) => NOW + at * 5_000);
@@ -802,7 +819,7 @@ test("in Live every recent line fades a step as the clock crosses a step's end",
   const before = readFades(SPREAD, NOW + FADE_STEP - 1);
   const after = readFades(SPREAD, NOW + FADE_STEP);
   const fainter = new Map(
-    [...before].map(([id, fade]) => [id, fade - (1 - EDGE_FADE) / FADE_STEPS]),
+    [...before].map(([id, fade]) => [id, fade - (1 - EDGE_FADE) / (FADE_STEPS - 1)]),
   );
 
   expect([...after].map(([id, fade]) => [id, fade])).toEqual(
@@ -820,7 +837,7 @@ test("in Live two lines ending at different moments within one step fade on the 
 
   expect(fades.every((each) => each.get("1") === each.get("2"))).toBe(true);
   expect(fades.map((each) => each.get("1"))).toEqual(
-    ticks.map((now) => 1 - ((1 - EDGE_FADE) * Math.floor((now - NOW) / FADE_STEP)) / FADE_STEPS),
+    ticks.map((now) => readStepFade(Math.floor((now - NOW) / FADE_STEP))),
   );
 });
 

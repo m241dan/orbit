@@ -15,7 +15,7 @@ export const LIVE_WINDOW = 30 * 60_000;
 /** How faint recent work is at the window's edge, as a share of full. */
 export const EDGE_FADE = 0.4;
 
-/** How many steps recent work fades through, from full down to `EDGE_FADE`: one per 2.5 minutes. */
+/** How many fades recent work steps through, from full down to `EDGE_FADE`: one per 2.5 minutes. */
 export const FADE_STEPS = 12;
 
 /** How long recent work holds each fade step: `LIVE_WINDOW` over `FADE_STEPS`, 2.5 minutes. */
@@ -76,15 +76,18 @@ export function findFadeStepStart(now: number): number {
 }
 
 /**
- * How strongly `task`'s work is drawn at `now`, on `FADE_STEPS` even steps from 1 down to
+ * How strongly `task`'s work is drawn at `now`, one of `FADE_STEPS` even fades from 1 down to
  * `EDGE_FADE`: a step fainter for each whole `FADE_STEP` it had ended by `now` snapped down to its
- * step (`findFadeStepStart`), full if it ended after that. Every task reads the same snapped clock, so
- * all of them step together, at most once per `FADE_STEP` however many there are, tasks ending
- * within one step keep the same fade, and a drawing of them changes only as that clock steps.
+ * step (`findFadeStepStart`), full if it ended after that or within the step, and `EDGE_FADE`
+ * through the window's last `FADE_STEP`, so work about to leave the window is as faint as
+ * Orbital's. Every task reads the same snapped clock, so all of them step together, at most once
+ * per `FADE_STEP` however many there are, tasks ending within one step keep the same fade, and a
+ * drawing of them changes only as that clock steps.
  */
 export function stepFadeByAge(task: TaskState, now: number): number {
-  const step = Math.floor(measureAge(task, findFadeStepStart(now)) / FADE_STEP);
-  return 1 - ((1 - EDGE_FADE) * step) / FADE_STEPS;
+  const last = FADE_STEPS - 1;
+  const step = Math.min(Math.floor(measureAge(task, findFadeStepStart(now)) / FADE_STEP), last);
+  return 1 - ((1 - EDGE_FADE) * step) / last;
 }
 
 /** Whether a task standing at `place` landed: at Done, not failed anywhere on the way. */

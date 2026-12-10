@@ -414,9 +414,11 @@ reads that map's `items` for `j`/`k`.
   rows and fold into the stub, and the rest run by last activity, the latest at the top: a task's
   `ended_at`, else its `started_at`, a task with neither, as a queued one, counting as now, and
   on a tie the newer task first; the cap keeps the 30 at the top. Each line carries its `fade`:
-  for Live's recent work `stepFadeByAge`, one of 12 even steps (`FADE_STEPS`) from 1 down to
-  `EDGE_FADE`, a step fainter for each whole 2.5 minutes (`FADE_STEP`) the task had ended by the
-  clock snapped down to a multiple of that (`findFadeStepStart`), full if it ended after; every line
+  for Live's recent work `stepFadeByAge`, one of 12 even fades (`FADE_STEPS`) from 1 down to
+  `EDGE_FADE` (1, 0.945, … 0.455, 0.4), a step fainter for each whole 2.5 minutes (`FADE_STEP`) the
+  task had ended by the clock snapped down to a multiple of that (`findFadeStepStart`), full if it
+  ended after or within the step, and `EDGE_FADE` through the window's last 2.5 minutes, as faint
+  as Orbital's `fadeByAge` at the edge; every line
   reads the same snapped clock, so all of them step on the same tick, at most once per 2.5
   minutes however many lines there are; 1 for work in flight and in Session.
   Past that, the map's `earlier` note says how many are left out, `2 earlier tasks aren't shown;
