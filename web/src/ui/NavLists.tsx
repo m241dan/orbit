@@ -28,6 +28,10 @@ import {
 import { ADD_PATH_LABEL, REMOVE_LABEL, WORKSPACES_TITLE } from "../view/workspaces";
 import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
+import { useTicking } from "./ticking";
+
+/** How often the sessions' ages are drawn again, the finest of them counting minutes. */
+const AGE_TICK_MS = 60_000;
 
 /** What the nav's lists do: each opens what the pickers' rows and keys open. */
 export interface NavListActions {
@@ -53,7 +57,7 @@ interface MenuItem {
 /**
  * The nav's lists under the brand, as `lists` says, doing what `actions` says: the workspace
  * switcher, `New session` and searching once a session is viewed, the sessions, each aged by
- * `clock` as it's drawn, the workspaces and the batches; inert while they're covered, as by a
+ * `clock` and drawn again every minute while one shows its age, the workspaces and the batches; inert while they're covered, as by a
  * picker.
  */
 export function NavListing({
@@ -71,7 +75,7 @@ export function NavListing({
     <div className="nav-lists" inert={lists.covered}>
       <Switcher current={lists.current} onSwitch={actions.onSwitch} />
       {lists.sessions === null ? null : (
-        <SessionsList sessions={lists.sessions} now={clock.now()} actions={actions} menus={menus} />
+        <SessionsList sessions={lists.sessions} clock={clock} actions={actions} menus={menus} />
       )}
       <WorkspacesList workspaces={lists.workspaces} actions={actions} menus={menus} />
       <BatchesList batches={lists.batches} onBatch={actions.onBatch} />
@@ -137,19 +141,22 @@ function Section({
 
 /**
  * `New session` and searching, while `sessions` can be searched, then the sessions, the note
- * under their heading and each row, aged by `now`, with its menu, doing what `actions` says.
+ * under their heading and each row, aged by `clock` and drawn again every minute while one shows
+ * its age, with its menu, doing what `actions` says.
  */
 function SessionsList({
   sessions,
-  now,
+  clock,
   actions,
   menus,
 }: {
   readonly sessions: NavSessions;
-  readonly now: number;
+  readonly clock: Clock;
   readonly actions: NavListActions;
   readonly menus: Menus;
 }) {
+  useTicking(clock, sessions.rows.some(isAged), AGE_TICK_MS);
+  const now = clock.now();
   return (
     <>
       {sessions.searchable ? <SessionButtons actions={actions} /> : null}
@@ -167,6 +174,11 @@ function SessionsList({
       </Section>
     </>
   );
+}
+
+/** Whether the session `row` shows its age: it's known, and no `active` pill takes its place. */
+function isAged(row: NavSession): boolean {
+  return !row.active && row.lastActive !== null;
 }
 
 /** `New session` and the button searching the sessions, doing what `actions` says. */

@@ -1,9 +1,11 @@
 /** The nav's lists in the app: its sessions, workspaces and batches, each doing what the pickers do. */
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { event, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
 import { startLink } from "./connect";
+import { useNavLists } from "./nav";
 
 const WELCOME = event(1, { type: "welcome", command_id: "h1", server_version: "1.2" });
 /** When `auth rework` and `old` were last active: 12 minutes before the fake clock's time. */
@@ -158,13 +160,77 @@ test("a session's row shows how long ago it was active, the active session its p
   expect(findRow("Sessions", "theirs").querySelector(".meta")).toBeNull();
 });
 
-test("the sessions' ages move on when the session list changes, not as the clock runs", () => {
+test("the sessions' ages move on each minute as the clock runs, with nothing else changing", () => {
   const served = viewing();
 
-  act(() => served.clock.advance(3 * 60 * 60_000));
+  act(() => served.clock.advance(59_999));
   expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("12m");
-  act(() => served.sockets.last.receive(event(4, CATALOG_PAYLOAD)));
+  act(() => served.clock.advance(1));
+  expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("13m");
+  act(() => served.clock.advance(3 * 60 * 60_000));
   expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("3h");
+});
+
+/** `state` once each of `events` happened. */
+function after(state: AppState, ...events: AppEvent[]): AppState {
+  return events.reduce(reduce, state);
+}
+
+/** The app state viewing `auth rework` of w1, as `CATALOG` and its snapshot leave it. */
+function makeViewedState(): AppState {
+  const events = [
+    { kind: "received", envelope: CATALOG, at: 0 },
+    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
+    {
+      kind: "received",
+      envelope: {
+        seq: 3,
+        session: "s1",
+        workspace: "w1",
+        payload: { type: "snapshot", session: { id: "s1", name: "auth rework" } },
+      },
+      at: 0,
+    },
+  ] as AppEvent[];
+  return after(INITIAL_STATE, ...events);
+}
+
+test("the nav's lists are kept, not built again, when a transcript entry arrives", () => {
+  const viewed = makeViewedState();
+  const { result, rerender } = renderHook((state: AppState) => useNavLists(state), {
+    initialProps: viewed,
+  });
+  const before = result.current;
+  const noticed = after(viewed, {
+    kind: "received",
+    envelope: {
+      seq: 4,
+      session: "s1",
+      workspace: "w1",
+      payload: { type: "notice", message: "hi" },
+    },
+    at: 0,
+  } as AppEvent);
+
+  rerender(noticed);
+
+  expect(noticed.conversation.entries).not.toBe(viewed.conversation.entries);
+  expect(result.current).toBe(before);
+});
+
+test("the nav's lists are built again when the sessions change", () => {
+  const viewed = makeViewedState();
+  const { result, rerender } = renderHook((state: AppState) => useNavLists(state), {
+    initialProps: viewed,
+  });
+  const before = result.current;
+  const renamed = { ...CATALOG_PAYLOAD.workspaces[0], sessions: [{ ...AUTH, name: "auth" }] };
+  const catalog = { ...CATALOG_PAYLOAD, workspaces: [renamed, CATALOG_PAYLOAD.workspaces[1]] };
+
+  rerender(after(viewed, { kind: "received", envelope: event(4, catalog), at: 0 } as AppEvent));
+
+  expect(result.current).not.toBe(before);
+  expect(result.current.sessions?.rows.map((row) => row.name)).toEqual(["auth"]);
 });
 
 test("clicking a session in the nav sends what picking it in the session picker sends", () => {

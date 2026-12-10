@@ -83,7 +83,10 @@ does (see [the pickers](pickers.md#in-the-nav)):
 
 The lists are inert while a picker or anything else covers the page, as a modal's background is.
 `describeNavLists` in `web/src/view/nav.ts` derives them from the app's state, with the
-initials, the hue and a batch's count and bar; `bindNavLists` in `web/src/app/nav.ts` wires them
+initials, the hue and a batch's count and bar; `useNavLists` in `web/src/app/nav.ts` keeps the
+lists it gave before while the slices they read (the workspaces, batches, place, agents, pickers,
+the nav's note and whether anything covers the page) are the same, so a transcript event or a
+streamed delta rebuilds no row; `bindNavLists` in `web/src/app/nav.ts` wires them
 to the pickers' controllers, and `NavListing` in `web/src/ui/NavLists.tsx` lays them out. At its foot:
 
 - **Reports**, with its key, `ctrl+k`, opens the workspace's reports as `ctrl+k` does, disabled

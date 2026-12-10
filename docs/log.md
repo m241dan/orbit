@@ -2,6 +2,8 @@
 
 ## 2026-12-10
 
+- The web nav's lists are memoised (`useNavLists` in `web/src/app/nav.ts`) on the slices `describeNavLists` reads, so a transcript event or a streamed delta no longer rebuilds every session, workspace and batch row; the sessions' ages move on every minute as the clock runs (`useTicking`), not only when the nav draws again; `web/bench/navLists.bench.ts` times `describeNavLists` over 300 sessions ([The shell](web/shell.md), [The pickers](web/pickers.md#in-the-nav), [Benchmarks](development/web-frontend.md#benchmarks)).
+
 - The statuses of a task a run will still run or is running (pending, running, verifying, error, cancelled) are named once, as `STILL_TO_RUN_STATUSES` in `orbit.protocol`; merge holds use it in place of their `_FIXING`, and `batches.choose_carry` in place of `_is_to_run`. Its members, and which tasks hold merges or start a resumed batch's run, are unchanged ([The backend's code](development/backend.md#domain)).
 - `processes.run_first_to_kill` takes its `timeout` as a `timedelta` (`read_version` passes `VERSION_WAIT` as it is), and it and `spawned`'s starter share one helper, `_marked`, for the mark-then-exec report pipe: opening it, wrapping the command, passing the write end, reading the report and closing both ends ([The server settings](serving/server-settings.md#memory-and-the-oom-killer)).
 - [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 2 landed: Flow's 2D and 3D drawings keep their labels clear, and the Flow screens are recaptured.

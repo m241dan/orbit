@@ -157,7 +157,7 @@ import {
   wordDetailMaker,
 } from "../view/detail";
 import { pagingNote } from "../view/history";
-import { describeNavLists, NARROWEST_QUERY } from "../view/nav";
+import { NARROWEST_QUERY } from "../view/nav";
 import {
   findViewTab,
   listHoldLines,
@@ -206,7 +206,7 @@ import type { ToolCall } from "../view/toolCalls";
 import { CANCEL_CHOICE, listRemoveChoices, REMOVE_MESSAGE, removeTitle } from "../view/workspaces";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
-import { bindNavLists } from "./nav";
+import { bindNavLists, useNavLists } from "./nav";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
 
@@ -465,6 +465,7 @@ function Shell({
   readonly nav: NavWiring;
 }) {
   const [open, setOpen] = useState(false);
+  const lists = useNavLists(state);
   const picking = (act: () => void) => () => {
     setOpen(false);
     act();
@@ -502,7 +503,7 @@ function Shell({
         <Nav
           mode={navMode}
           pill={describeLinkPill(state.link)}
-          lists={describeNavLists(state)}
+          lists={lists}
           listActions={wrapClosingDrawer(
             bindNavLists(state, controllers.workspaces, controllers.sessions),
             () => setOpen(false),

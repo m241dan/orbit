@@ -267,8 +267,9 @@ active, muted (`.meta`), as decision 50 of the redesign has it: `now` under a mi
 under an hour, `3h` under a day, `2d` under a week, then the date, `Nov 28`, with the year once it
 isn't this year, `Nov 28, 2025`, in local time; a session without a readable `last_active` shows
 nothing there (`wordAge` in `web/src/view/sessions.ts`, from the session's `lastActive` that
-`describeNavLists` keeps). The nav reads the app's `Clock` as it draws, so the ages move on when
-the session list changes, with each `Catalog`, not on a timer. `SessionPicking`'s `open`, `startNew`,
+`describeNavLists` keeps). The nav reads the app's `Clock` as it draws, and draws its sessions
+again every minute while one of them shows its age (`useTicking`), so the ages move on as the
+clock runs, with nothing else changing. `SessionPicking`'s `open`, `startNew`,
 `pickListed`, `renameListed` and `removeListed`, and `WorkspacePicking`'s `open`,
 `pickWorkspace`, `removeWorkspace`, `pickBatch` and `add`, find the row by its id and do what the
 picker's row does, so the nav sends no command a picker doesn't.
