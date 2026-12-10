@@ -363,7 +363,7 @@ export function readDetailDiff(
   const edits = numberEdits(call.name, diff.lines, call.output);
   const sure = call.status === "failed" ? edits.map(forgetNumbers) : edits;
   const lines = sure.flatMap((edit, index) => [
-    ...drawEditHead(edit, index),
+    ...drawEditHead(edit, index, sure.length > 1),
     ...edit.lines.map((each, place) => drawDiffLine(each, edit.numbers[place] ?? null)),
   ]);
   return { path: diff.path, lines: capDiff(lines, limit), change: countChange(diff.lines) };
@@ -376,24 +376,28 @@ function forgetNumbers(edit: NumberedEdit): NumberedEdit {
 
 /**
  * The line heading `edit`, the diff's edit at `index`: its hunk header once its start is known
- * and it has lines, else the line between edits after the first, else none.
+ * and it has lines, just its new side's if it's one of `several` edits, else the line between
+ * edits after the first, else none.
  */
-function drawEditHead(edit: NumberedEdit, index: number): DiffLine[] {
+function drawEditHead(edit: NumberedEdit, index: number, several: boolean): DiffLine[] {
   if (edit.start !== null && edit.lines.length > 0) {
-    return [drawHunk(wordHunk(edit.lines, edit.start))];
+    return [drawHunk(wordHunk(edit.lines, edit.start, several))];
   }
   return index ? [drawHunk(EDIT_SEPARATOR)] : [];
 }
 
 /**
  * The hunk header of an edit's `lines` starting at line `start`, as a unified diff's: where each
- * side starts and how many lines it has, context included (`@@ -23,2 +23,3 @@`).
+ * side starts and how many lines it has, context included (`@@ -23,2 +23,3 @@`); just the new
+ * side (`@@ +40,1 @@`) if it's one of `several` edits, whose start comes from the file after
+ * every edit, so the others may have moved its old side's, as they may a removed line's number.
  */
-function wordHunk(lines: readonly string[], start: number): string {
+function wordHunk(lines: readonly string[], start: number, several: boolean): string {
   const counted = (marker: string) => lines.filter((each) => !each.startsWith(marker)).length;
   // A side with no lines starts, as in a unified diff, at the line before.
   const side = (count: number) => `${count === 0 ? start - 1 : start},${count}`;
-  return `@@ -${side(counted("+"))} +${side(counted("-"))} @@`;
+  const fresh = `+${side(counted("-"))}`;
+  return several ? `@@ ${fresh} @@` : `@@ -${side(counted("+"))} ${fresh} @@`;
 }
 
 /** The diff line `text`, numbered `number`: kept, added or removed. */

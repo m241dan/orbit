@@ -55,7 +55,10 @@ rows of text whose pieces each have a tone, which `web/src/ui/Inspector.tsx` dra
   as added, and a change with no lines a `no lines changed` line. Each edit whose line numbers
   are found (below) opens with a unified diff's hunk header, `@@ -23,2 +23,3 @@`: where its old
   and new sides start and how many lines each has, unchanged lines included, a side with none
-  starting at the line before (a Write's `@@ -0,0 +1,N @@`). A MultiEdit's edit with a header
+  starting at the line before (a Write's `@@ -0,0 +1,N @@`). A MultiEdit of more than one edit
+  heads each edit with its new side alone, `@@ +40,1 @@`, since the snippet shows the file after
+  every edit and the others may have moved where its old side starts, as they may its removed
+  lines' numbers. A MultiEdit's edit with a header
   needs no `⋯` line before it; one it can't place keeps it. `y` still copies the diff without
   its headers. Line numbers are found as the
   TUI's `diff_numbers` finds them (`web/src/view/diffNumbers.ts`): a Write's from 1, an edit's

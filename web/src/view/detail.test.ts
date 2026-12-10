@@ -450,20 +450,22 @@ test("an edit not found in its result has no hunk header", () => {
   expect(lines?.map((each) => each.kind)).toEqual(["removed", "added"]);
 });
 
-test("a multi-edit found in its result heads each edit with its own hunk header", () => {
+test("a multi-edit found in its result heads each edit with its new side's hunk header", () => {
   const edits = [
-    { old_string: "a", new_string: "b" },
+    { old_string: "a", new_string: "a1\na2\na3" },
     { old_string: "c", new_string: "d" },
   ];
-  const output = "     3→b\n    40→d";
+  const output = "     3→a1\n     4→a2\n     5→a3\n    40→d";
 
   const lines = readDetailDiff(call("MultiEdit", { file_path: "a.py", edits }, output))?.lines;
 
   expect(lines?.map((each) => [each.kind, each.text])).toEqual([
-    ["hunk", "@@ -3,1 +3,1 @@"],
+    ["hunk", "@@ +3,3 @@"],
     ["removed", "a"],
-    ["added", "b"],
-    ["hunk", "@@ -40,1 +40,1 @@"],
+    ["added", "a1"],
+    ["added", "a2"],
+    ["added", "a3"],
+    ["hunk", "@@ +40,1 @@"],
     ["removed", "c"],
     ["added", "d"],
   ]);
@@ -478,7 +480,7 @@ test("a multi-edit keeps the line between edits where it can't place one", () =>
   const lines = readDetailDiff(call("MultiEdit", { file_path: "a.py", edits }, "     3→b"))?.lines;
 
   expect(lines?.map((each) => each.text)).toEqual([
-    "@@ -3,1 +3,1 @@",
+    "@@ +3,1 @@",
     "a",
     "b",
     EDIT_SEPARATOR,
