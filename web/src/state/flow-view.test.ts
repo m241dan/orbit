@@ -755,6 +755,27 @@ test("Live redraws Metro as a recent line fades a step, and folds it once it cro
   expect(crossed.tab === "metro" ? crossed.metro.stub : null).toBe(4);
 });
 
+/** 30 recent Work tasks, ended 12 to 1,521 seconds before `NOW`, 51 seconds apart. */
+const SPREAD_AGED: TaskState[] = Array.from({ length: 30 }, (_, at) => ({
+  id: `${at + 1}`,
+  status: "completed" as const,
+  task: { prompt: `Task ${at + 1}` },
+  ended_at: new Date(NOW - (12 + 51 * at) * 1_000).toISOString(),
+}));
+
+test("Live keeps Metro's drawing on every tick within a step, however spread its recent lines' ends", () => {
+  const shown = after(viewing({ tasks: SPREAD_AGED }), FLOW, {
+    kind: "flowTabShown",
+    tab: "metro",
+  });
+  const live = readFlowSource(shown);
+  const first = drawFlow(live, NOW);
+  const ticks = Array.from({ length: 30 }, (_, at) => NOW + at * 5_000);
+
+  expect(ticks.every((now) => drawFlow(live, now) === first)).toBe(true);
+  expect(drawFlow(live, NOW + 150_000)).not.toBe(first);
+});
+
 /** 31 recent Work tasks, the oldest of them, `31`, past Metro's limit, and 3 landed before Live's window. */
 const CROWDED_AGED: TaskState[] = [
   ...["h1", "h2", "h3"].map((id) => ({

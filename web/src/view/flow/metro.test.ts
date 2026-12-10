@@ -16,7 +16,7 @@ import {
   routeBranch,
 } from "./metro";
 import { LANDED_SPOKE } from "./orbital";
-import { EDGE_FADE, FADE_STEPS, type FlowWindow } from "./window";
+import { EDGE_FADE, FADE_STEP, FADE_STEPS, type FlowWindow } from "./window";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -774,6 +774,54 @@ test("in Live a recent line fades in steps, from full just after it ends to the 
   expect([...fades.values()].every((fade) => steps.includes(fade))).toBe(true);
   expect(fades.get("1")).toBe(1);
   expect(fades.get("9")).toBe(EDGE_FADE);
+});
+
+/** 30 recent tasks, ended 12 to 1,521 seconds before `NOW`, 51 seconds apart. */
+const SPREAD: TaskState[] = Array.from({ length: 30 }, (_, at) =>
+  task(`${at + 1}`, "completed", {
+    started_at: writeAgo(40),
+    ended_at: writeAgo((12 + 51 * at) / 60),
+  }),
+);
+
+/** The fades of the lines of `tasks`' map in Live at `now`, by task id. */
+function readFades(tasks: readonly TaskState[], now: number): Map<string, number> {
+  const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, "live", now);
+  return new Map(metro.lines.map((line) => [line.id, line.fade]));
+}
+
+test("in Live every recent line keeps its fade on each tick within a step, however spread their ends", () => {
+  const first = readFades(SPREAD, NOW);
+  const ticks = Array.from({ length: FADE_STEP / 5_000 }, (_, at) => NOW + at * 5_000);
+
+  expect(first.size).toBe(30);
+  expect(ticks.map((now) => readFades(SPREAD, now))).toEqual(ticks.map(() => first));
+});
+
+test("in Live every recent line fades a step as the clock crosses a step's end", () => {
+  const before = readFades(SPREAD, NOW + FADE_STEP - 1);
+  const after = readFades(SPREAD, NOW + FADE_STEP);
+  const fainter = new Map(
+    [...before].map(([id, fade]) => [id, fade - (1 - EDGE_FADE) / FADE_STEPS]),
+  );
+
+  expect([...after].map(([id, fade]) => [id, fade])).toEqual(
+    [...fainter].map(([id, fade]) => [id, expect.closeTo(fade, 10)]),
+  );
+});
+
+test("in Live two lines ending at different moments within one step fade on the same tick", () => {
+  const pair = [
+    task("1", "completed", { started_at: writeAgo(40), ended_at: writeAgo(140 / 60) }),
+    task("2", "completed", { started_at: writeAgo(40), ended_at: writeAgo(50 / 60) }),
+  ];
+  const ticks = Array.from({ length: (3 * FADE_STEP) / 5_000 }, (_, at) => NOW + at * 5_000);
+  const fades = ticks.map((now) => readFades(pair, now));
+
+  expect(fades.every((each) => each.get("1") === each.get("2"))).toBe(true);
+  expect(fades.map((each) => each.get("1"))).toEqual(
+    ticks.map((now) => 1 - ((1 - EDGE_FADE) * Math.floor((now - NOW) / FADE_STEP)) / FADE_STEPS),
+  );
 });
 
 test("in Session the lines run in task order, at full strength, with no stub", () => {

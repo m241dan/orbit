@@ -18,6 +18,9 @@ export const EDGE_FADE = 0.4;
 /** How many steps recent work fades through, from full down to `EDGE_FADE`: one per 2.5 minutes. */
 export const FADE_STEPS = 12;
 
+/** How long recent work holds each fade step: `LIVE_WINDOW` over `FADE_STEPS`, 2.5 minutes. */
+export const FADE_STEP = LIVE_WINDOW / FADE_STEPS;
+
 /**
  * How old a task's work is: `in flight` while it's open, `recent` once it ended inside the window,
  * `history` once it ended before it.
@@ -53,22 +56,34 @@ export function findTaskAge(task: TaskState, place: FlowPlace, now: number): Tas
   return now - ended > LIVE_WINDOW ? "history" : "recent";
 }
 
+/** How long ago `task` ended at `now`, from 0, ending now or not ended, up to `LIVE_WINDOW`. */
+function measureAge(task: TaskState, now: number): number {
+  const ended = readTime(task.ended_at);
+  return ended === null ? 0 : Math.max(0, Math.min(now - ended, LIVE_WINDOW));
+}
+
 /**
  * How strongly `task`'s work is drawn at `now`, from 1, ending now or not ended, down linearly to
  * `EDGE_FADE` at the window's edge, and never fainter.
  */
 export function fadeByAge(task: TaskState, now: number): number {
-  const ended = readTime(task.ended_at);
-  const age = ended === null ? 0 : Math.max(0, Math.min(now - ended, LIVE_WINDOW));
-  return 1 - ((1 - EDGE_FADE) * age) / LIVE_WINDOW;
+  return 1 - ((1 - EDGE_FADE) * measureAge(task, now)) / LIVE_WINDOW;
+}
+
+/** The instant `now` falls in the fade step of: `now` snapped down to a multiple of `FADE_STEP`. */
+export function findFadeStepStart(now: number): number {
+  return Math.floor(now / FADE_STEP) * FADE_STEP;
 }
 
 /**
- * How strongly `task`'s work is drawn at `now`, `fadeByAge` rounded to the nearest of
- * `FADE_STEPS` even steps down to `EDGE_FADE`, so a drawing of it changes only as it steps.
+ * How strongly `task`'s work is drawn at `now`, on `FADE_STEPS` even steps from 1 down to
+ * `EDGE_FADE`: a step fainter for each whole `FADE_STEP` it had ended by `now` snapped down to its
+ * step (`findFadeStepStart`), full if it ended after that. Every task reads the same snapped clock, so
+ * all of them step together, at most once per `FADE_STEP` however many there are, tasks ending
+ * within one step keep the same fade, and a drawing of them changes only as that clock steps.
  */
 export function stepFadeByAge(task: TaskState, now: number): number {
-  const step = Math.round(((1 - fadeByAge(task, now)) / (1 - EDGE_FADE)) * FADE_STEPS);
+  const step = Math.floor(measureAge(task, findFadeStepStart(now)) / FADE_STEP);
   return 1 - ((1 - EDGE_FADE) * step) / FADE_STEPS;
 }
 
