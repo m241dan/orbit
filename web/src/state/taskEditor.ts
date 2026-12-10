@@ -20,6 +20,7 @@ import {
   startNewSettings,
   type TaskSettings,
 } from "../view/taskEditor";
+import { findTask } from "../view/tasks";
 
 /**
  * The open editor: its `opening`, counting the editors opened, so an answer to an earlier one's
@@ -168,8 +169,8 @@ export function decideSave(editor: TaskEditor, tasks: readonly TaskState[]): Sav
   if (taskId === null) {
     return { kind: "send", opening, command: { type: "add_task", task } };
   }
-  const current = tasks.find((state) => state.id === taskId);
-  const refusal = current === undefined ? null : findEditRefusal(current);
+  const current = findTask(tasks, taskId);
+  const refusal = current === null ? null : findEditRefusal(current);
   if (refusal !== null) {
     return { kind: "refused", opening, note: refusal.message };
   }

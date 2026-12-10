@@ -10,6 +10,7 @@ import {
   extractTitle,
   filterLane,
   findActiveTask,
+  findTask,
   findWaitRows,
   followTop,
   isAcceptable,
@@ -555,4 +556,22 @@ test("a blocking fix that landed no longer says it blocks", () => {
 test("a task's actions button and menu are named for its id", () => {
   expect(wordTaskActions("t7")).toBe("Actions for task t7");
   expect(wordTaskMenu("t7")).toBe("Task t7");
+});
+
+test("findTask finds the task with the id", () => {
+  const tasks = [task("1"), task("2")];
+  expect(findTask(tasks, "2")).toBe(tasks[1]);
+});
+
+test("findTask finds none for an id no task has", () => {
+  expect(findTask([task("1")], "9")).toBeNull();
+});
+
+test("findTask finds none for no id", () => {
+  expect(findTask([task("1")], null)).toBeNull();
+});
+
+test("findTask finds the first task of a repeated id", () => {
+  const tasks = [task("1", "first"), task("1", "second")];
+  expect(findTask(tasks, "1")).toBe(tasks[0]);
 });

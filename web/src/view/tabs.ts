@@ -176,8 +176,8 @@ export function pinnedKey(
  * trigger's tab's, if the trigger its origin names queues its role, else its role's; `null`, for
  * All only, when it has neither or the task isn't listed.
  */
-export function taskTabKey(state: TaskState | undefined, layout: Layout): string | null {
-  if (state === undefined) {
+export function taskTabKey(state: TaskState | null, layout: Layout): string | null {
+  if (state === null) {
     return null;
   }
   const role = findRole(state);

@@ -41,6 +41,7 @@ import {
   taskTabKey,
   unseatAgent,
 } from "../view/tabs";
+import { findTask } from "../view/tasks";
 import {
   type CallLine,
   callLine,
@@ -627,10 +628,7 @@ function noteProgress(
   layout: Layout,
 ): Conversation {
   const { tasks, verification } = conversation;
-  const tab = taskTabKey(
-    tasks.find((each) => each.id === event.task_id),
-    layout,
-  );
+  const tab = taskTabKey(findTask(tasks, event.task_id), layout);
   const noted = append(
     conversation,
     progressEntry(event, tasks, verification.steps),

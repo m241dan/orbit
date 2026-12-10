@@ -151,6 +151,11 @@ export interface RowContext {
   readonly tasks: readonly TaskState[];
 }
 
+/** The first task among `tasks` whose id is `id`; none for no id or no match. */
+export function findTask(tasks: readonly TaskState[], id: string | null): TaskState | null {
+  return id === null ? null : (tasks.find((each) => each.id === id) ?? null);
+}
+
 /** Where `state` stands: pending when it says nothing. */
 export function findStatus(state: TaskState): TaskStatus {
   return state.status ?? "pending";

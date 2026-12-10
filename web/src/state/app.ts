@@ -132,7 +132,7 @@ import {
   pinnedKeys,
   type Tab,
 } from "../view/tabs";
-import { isAcceptable, isExplained, listLanesPresent, stepLane } from "../view/tasks";
+import { findTask, isAcceptable, isExplained, listLanesPresent, stepLane } from "../view/tasks";
 import { findTaskTab, type TaskTab } from "../view/taskTabs";
 import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
@@ -1392,8 +1392,8 @@ function findTabCost(state: AppState, key: string): string {
 /** What the task of the agent `agent` has cost, if it runs one the session viewed lists. */
 function findAgentUsage(state: AppState, agent: string): Usage | null {
   const ref = state.agents.find((each) => each.agent_id === agent);
-  const task = state.conversation.tasks.find((each) => each.id === ref?.task_id);
-  return task === undefined ? null : (task.usage ?? {});
+  const task = findTask(state.conversation.tasks, ref?.task_id ?? null);
+  return task === null ? null : (task.usage ?? {});
 }
 
 /** The breakdown by role of what the session viewed in `state` spent. */
@@ -2892,8 +2892,8 @@ function selectFlowItem(state: AppState, id: string): AppState {
  * out, Orbital's landed spoke no longer chosen; `state` itself if the session has no such task.
  */
 function selectFlowTask(state: AppState, id: string): AppState {
-  const task = state.conversation.tasks.find((each) => each.id === id);
-  if (task === undefined) {
+  const task = findTask(state.conversation.tasks, id);
+  if (task === null) {
     return state;
   }
   const shown = showPanelView(state, findTaskTab(task));
@@ -2926,8 +2926,8 @@ function enterFlow(state: AppState): AppState {
 /** `state` showing why the highlighted task ended, if it has a reason. */
 function openWhy(state: AppState): AppState {
   const highlighted = state.taskList.highlighted;
-  const task = listShownTasks(state).find((each) => each.id === highlighted);
-  return task !== undefined && isExplained(task) ? { ...state, why: task } : state;
+  const task = findTask(listShownTasks(state), highlighted);
+  return task !== null && isExplained(task) ? { ...state, why: task } : state;
 }
 
 /** `state` once the `why?` after the task `id`'s reason is clicked: its row highlighted, and why. */
@@ -2944,8 +2944,8 @@ function openEditor(state: AppState, taskId: string | null): AppState {
   if (taskId === null) {
     return showEditor(state, null, null);
   }
-  const current = state.conversation.tasks.find((each) => each.id === taskId);
-  if (current === undefined) {
+  const current = findTask(state.conversation.tasks, taskId);
+  if (current === null) {
     return state;
   }
   const refusal = findEditRefusal(current);
@@ -3009,8 +3009,8 @@ export function decideEditorSave(state: AppState): Saving | null {
 
 /** The command accepting the task `id` of those `state` lists; nothing unless it's a listed draft. */
 export function decideAccept(state: AppState, id: string): AcceptTask | null {
-  const task = listShownTasks(state).find((each) => each.id === id);
-  return task !== undefined && isAcceptable(task) ? { type: "accept_task", task_id: id } : null;
+  const task = findTask(listShownTasks(state), id);
+  return task !== null && isAcceptable(task) ? { type: "accept_task", task_id: id } : null;
 }
 
 type Handlers = {

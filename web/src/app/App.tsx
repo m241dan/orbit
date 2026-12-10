@@ -185,6 +185,7 @@ import { filterShortcutGroups, listShortcutGroups } from "../view/shortcuts";
 import { findShownTab } from "../view/tabs";
 import {
   describeReason,
+  findTask,
   subtitleTaskList,
   titleReason,
   titleTaskList,
@@ -1163,7 +1164,7 @@ function EditorBox({
     choices: state.modelChoices,
     ids: state.modelIds,
   };
-  const task = state.conversation.tasks.find((each) => each.id === editor.taskId) ?? null;
+  const task = findTask(state.conversation.tasks, editor.taskId);
   return <TaskEditor editor={editor} task={task} offered={offered} actions={actions} />;
 }
 

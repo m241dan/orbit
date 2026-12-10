@@ -123,7 +123,7 @@ test.each([
 });
 
 test("a task not listed notes under All only", () => {
-  expect(taskTabKey(undefined, SHIPPED)).toBeNull();
+  expect(taskTabKey(null, SHIPPED)).toBeNull();
 });
 
 test("items are named by role, later ones of a key numbered from 2", () => {

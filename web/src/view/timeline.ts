@@ -7,7 +7,7 @@
 
 import type { TaskState } from "../protocol";
 import type { ShownStatus } from "./status";
-import { findRole, findStatus } from "./tasks";
+import { findRole, findStatus, findTask } from "./tasks";
 import { type RequestReply, readRequestReply, type ToolCall } from "./toolCalls";
 import {
   type EntryAction,
@@ -234,7 +234,7 @@ export function findHeadedTask(
   entry: { readonly task: string | null },
   tasks: readonly TaskState[],
 ): TaskState | null {
-  return entry.task === null ? null : (tasks.find((each) => each.id === entry.task) ?? null);
+  return findTask(tasks, entry.task);
 }
 
 /** The name of the caret button of an entry expanded, which collapses it. */
