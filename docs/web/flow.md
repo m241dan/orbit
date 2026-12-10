@@ -104,8 +104,9 @@ over Three.js), which puts in it a canvas and an HTML label layer over it (Three
 `CSS2DRenderer`), each label pinned to a point in the scene (a `Point3` of
 `web/src/view/flow/space3d.ts`, which every tab's layout places its content with). The three
 scenes draw alike through `web/src/ui/flow/three/parts.ts`: a task's label is `l3`, `l3 err` or
-`l3 warn` by its tone and names its task in `data-task`, and every material is the same
-glowing recipe, each scene choosing its glow, opacity and side; and what a scene shares it makes
+`l3 warn` by its tone and names its task in `data-task`, and every mesh material is the same
+glowing recipe (`makeMaterial`), lines taking a `LineBasicMaterial` and Metro's glows a
+`SpriteMaterial`, each scene choosing its glow, opacity and side; and what a scene shares it makes
 through `makeOnce`, once a key on first asking, and `makeLazily`, once on first asking:
 
 - The camera frames the scene itself (decision 81): as a scene builds, as the tab changes, and as
@@ -282,8 +283,8 @@ named by its label) reads `#7 token bucket`, its state, `held`, and, once review
 spoke's anchor is its end, so `j`/`k` step and fly the same spokes in 2D and 3D. The adapter
 (`drawOrbitalScene` in `web/src/ui/flow/three/orbitalScene.ts`) only maps these into Three.js,
 the spokes and towers picked by double-clicks and the dots handed to the stage as its `pulses`.
-It makes one material per token, shared by the spokes, lens blocks and rings drawn in it, and one
-each for the dots and the arcs, each on first use, so nothing is made that goes unused.
+It makes two materials per token, a `makeMaterial` solid shared by the spokes and lens blocks drawn
+in it and a `LineBasicMaterial` for its rings, and one each for the dots and the arcs, each on first use, so nothing is made that goes unused.
 
 ## Metro
 

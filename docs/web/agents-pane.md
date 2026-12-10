@@ -12,8 +12,8 @@ covers:
 
 # The web app's agents pane
 
-The **agents pane**, in the sidebar under the usage limits, as the TUI puts it (see
-[The agents pane](../tasks/agents-pane.md)), lists the agents running in the session viewed, a
+The **agents pane**, in the sidebar under the verification steps and above the usage limits (see
+[The agents pane](../tasks/agents-pane.md) for the TUI's), lists the agents running in the session viewed, a
 card (`.card`) with a row each (`.agent-row`): an avatar showing its role's initial in its role's
 hue, its id over what it's doing, its role, its task by id (`base commit` for the startup check,
 `planning` for the planner) and whether it's working or waiting on orbit (`waiting on
@@ -21,8 +21,8 @@ complete_task` while its work is verified), as `agent-2` over `reviewer · task 
 complete_task`, then, once its first turn ends, what it has cost so far (`$0.40`), and its cancel
 button. The avatar, the cost and the cancel button sit on the row's first line, and what the agent
 is doing takes at most two lines, cut with an ellipsis. The card takes at most 30% of the panel,
-its rows scrolling in it past that, and shows whole at the panel's foot, as the task list above it
-takes the spare height (see [Rows](task-list.md#rows)). With none running it says `No agents running`.
+its rows scrolling in it past that, and shows whole near the panel's foot, the usage card following
+it, as the task list above it takes the spare height (see [Rows](task-list.md#rows)). With none running it says `No agents running`.
 
 The hue is one of `orbit.css`'s `--role-1` to `--role-6`, from `pickRoleHue` in
 `web/src/view/roles.ts`, a stable hash of the role's name, so a role has the same hue wherever it
@@ -41,7 +41,7 @@ Whether review is paused shows at the right of the card's head, as the TUI's sub
 
 The pane is a window: `j` from the [verification steps](panels.md#verification-steps) selects it,
 `k` goes back to them, and `h` selects the prompt, as in the TUI (see [Moving between windows](keys.md#moving-between-windows)); a click on
-it selects it. `enter` activates it, highlighting the agent highlighted before, else the first;
+it selects it, and its head turns the accent colour while it's selected or active. `enter` activates it, highlighting the agent highlighted before, else the first;
 `j`/`k` move the highlight, and `c` cancels the highlighted agent's work, sending `CancelAgent`
 without asking, as the TUI does (see [Tasks](../protocol/tasks.md)); `esc` leaves it. The
 highlight stays on its agent as others come and go, and moves to the nearest row when its own

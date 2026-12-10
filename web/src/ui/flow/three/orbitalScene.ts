@@ -131,8 +131,8 @@ function drawCore(orrery: Orbital3d, palette: Palette): Mesh {
 /**
  * Orbital's orrery of `orrery` in the colours of `palette`: the core and its label, the rings and
  * theirs, a tube per spoke and the lens towers, picked by double-clicks, the agents' dots, which
- * pulse, the fixes' arcs, and a label per spoke. Each token's material is made once and shared
- * by the spokes, lens blocks and rings drawn in it.
+ * pulse, the fixes' arcs, and a label per spoke. Each token's solid is made once and shared by the
+ * spokes and lens blocks drawn in it, and its line once for the rings.
  */
 export function drawOrbitalScene(orrery: Orbital3d, palette: Palette): SceneContent {
   const shelf = makeShelf(palette);

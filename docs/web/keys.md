@@ -212,7 +212,7 @@ menu, edits, accepts and removes it with the mouse (see [On the active list](tas
 
 The app has a selected window, whose keys work, its focus shown without a ring round it: the
 right panel's cards, the task list, the verification steps and the agents pane, turn their head the
-accent colour while selected, the task list and agents pane showing their highlighted row too once
+accent colour while selected or active, the task list and agents pane showing their highlighted row too once
 active, as the mockups show it; the detail pane's inspector turns its head the accent colour; the
 conversation and Flow mark their highlighted entry or item; the prompt keeps its ring. The windows
 are the conversation,

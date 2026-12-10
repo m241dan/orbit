@@ -25,7 +25,8 @@ The web app shows the task list of the session it views in a sidebar on the righ
 conversation and the prompt, as the TUI lays them out (see
 [The task list follows the running task](../tui/task-list.md)). Under it are the sidebar's
 [panels](panels.md), the verification steps first, then its [agents pane](agents-pane.md) and the
-usage limits. While
+usage limits. The list's card turns its head the accent colour while the list is selected or
+active (see [Moving between windows](keys.md#moving-between-windows)). While
 the [detail pane](detail-pane.md) is open, its inspector covers the sidebar, the task list with
 it, until it closes (see [The web app's shell](shell.md#the-centre-and-the-sidebar)).
 
