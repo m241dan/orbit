@@ -734,6 +734,25 @@ test("in Live the axis spans the window and the work before it is one earlier ro
   expect(result.items).toEqual([LANDED_SPOKE, "2", "3", "4"]);
 });
 
+test("in Live the cap applies to the tasks left after the earlier ones fold out", () => {
+  const older = ["h1", "h2", "h3"].map((id, n) => makeLanded(id, n, n + 1));
+  const recent = Array.from({ length: MAX_TRACE_TASKS + 1 }, (_, n) =>
+    makeLanded(String(n + 1), 30 + n * 0.5, 50),
+  );
+  const result = traceLive([...older, ...recent]);
+
+  expect(result.groups.map((group) => group.key)).toEqual(
+    recent.slice(1).map((each) => `task-${each.id}`),
+  );
+  expect(result.earlier).toBe(
+    `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
+  );
+  expect(result.history).toEqual({
+    label: "3 landed earlier",
+    tasks: older.map(({ id }) => ({ id, title: `Task ${id}` })),
+  });
+});
+
 test("in Live a span that started before the window is clipped to its edge", () => {
   const head = traceLive(WINDOWED).groups[0]?.head;
 
