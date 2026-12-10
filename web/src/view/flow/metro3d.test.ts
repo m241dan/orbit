@@ -51,6 +51,7 @@ function makeLine(
     mergeNote: null,
     start: 0,
     branch: null,
+    fade: 1,
     ...extra,
   };
 }
@@ -64,6 +65,8 @@ function makeMetro(...lines: MetroLine[]): Metro {
     items: lines.map((each) => each.id),
     chips: { checks: { text: "checks free", column: 2 }, reviews: { text: "", column: 4 } },
     earlier: null,
+    stub: null,
+    folded: [],
   };
 }
 

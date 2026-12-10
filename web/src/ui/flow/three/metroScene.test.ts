@@ -61,6 +61,7 @@ function makeLine(
     mergeNote: null,
     start: 0,
     branch: null,
+    fade: 1,
     ...extra,
   };
 }
@@ -82,6 +83,8 @@ const METRO: Metro = {
   items: LINES.map((each) => each.id),
   chips: { checks: { text: "", column: 2 }, reviews: { text: "", column: 4 } },
   earlier: null,
+  stub: null,
+  folded: [],
 };
 
 const TUNNEL = layoutMetro3d(METRO);

@@ -9,11 +9,14 @@ import {
   isDraftStart,
   MAX_METRO_LINES,
   METRO_STATIONS,
+  type Metro,
   type MetroFrame,
   type MetroLine,
   type MetroStation,
   routeBranch,
 } from "./metro";
+import { LANDED_SPOKE } from "./orbital";
+import type { FlowWindow } from "./window";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -713,3 +716,128 @@ test.each<FlowFilter>(["all", "review"])(
     ).toEqual(buildMetro(selectFlowTasks(REVIEWED, filter, NOTHING_HELD), NOTHING_HELD));
   },
 );
+
+/** A fixed now for Live: noon on 10 December 2026. */
+const NOW = Date.UTC(2026, 11, 10, 12);
+
+/** The time `minutes` before `NOW`, as a task carries it. */
+function writeAgo(minutes: number): string {
+  return new Date(NOW - minutes * 60_000).toISOString();
+}
+
+/** Tasks ended 50 minutes ago, ended 10 minutes ago, running for 5 minutes, and queued. */
+const AGED: TaskState[] = [
+  task("1", "completed", { started_at: writeAgo(60), ended_at: writeAgo(50) }),
+  task("2", "completed", { started_at: writeAgo(20), ended_at: writeAgo(10) }),
+  task("3", "running", { started_at: writeAgo(5) }),
+  task("4", "pending"),
+];
+
+/** The map of `tasks` in `window` at `NOW`, under `context`. */
+function buildAt(
+  tasks: readonly TaskState[],
+  window: FlowWindow,
+  context: FlowContext = NOTHING_HELD,
+): Metro {
+  return buildMetro(selectFlowTasks(tasks, "all", context), context, window, NOW);
+}
+
+test("in Live the lines run by last activity, a queued one first, history folding into the stub", () => {
+  const metro = buildAt(AGED, "live");
+
+  expect(metro.items).toEqual(["4", "3", "2", LANDED_SPOKE]);
+  expect(metro.lines.map((line) => line.row)).toEqual([0, 1, 2]);
+  expect(metro.rows).toBe(3);
+  expect(metro.stub).toBe(1);
+  expect(metro.folded).toEqual([{ id: "1", title: "Task 1" }]);
+});
+
+test("in Live a recent line fades and a line in flight is drawn at full strength", () => {
+  const fades = new Map(buildAt(AGED, "live").lines.map((line) => [line.id, line.fade]));
+
+  expect(fades.get("2")).toBeLessThan(1);
+  expect(fades.get("3")).toBe(1);
+  expect(fades.get("4")).toBe(1);
+});
+
+test("in Session the lines run in task order, at full strength, with no stub", () => {
+  const metro = buildAt(AGED, "session");
+
+  expect(metro.items).toEqual(["1", "2", "3", "4"]);
+  expect(metro.lines.map((line) => line.fade)).toEqual([1, 1, 1, 1]);
+  expect(metro.stub).toBeNull();
+  expect(metro.folded).toEqual([]);
+});
+
+test("in Live, a task held at Land long after it ended keeps its line at full strength", () => {
+  const held = [task("1", "completed", { ended_at: writeAgo(50) })];
+  const metro = buildAt(held, "live", { ...NOTHING_HELD, waitingToMerge: ["1"] });
+
+  expect(metro.items).toEqual(["1"]);
+  expect(metro.lines[0]?.fade).toBe(1);
+  expect(metro.stub).toBeNull();
+});
+
+test("in Live, a task failed before the window keeps its line, below newer work", () => {
+  const tasks = [
+    task("1", "error", { ended_at: writeAgo(50) }),
+    task("2", "running", { started_at: writeAgo(5) }),
+  ];
+
+  expect(buildAt(tasks, "live").items).toEqual(["2", "1"]);
+});
+
+test("in Live, tasks last active at the same time run newest task first", () => {
+  const tasks = [
+    task("1", "running", { started_at: writeAgo(5) }),
+    task("2", "running", { started_at: writeAgo(5) }),
+  ];
+
+  expect(buildAt(tasks, "live").items).toEqual(["2", "1"]);
+});
+
+test("in Live past the limit the map keeps the latest active lines and says how many are left out", () => {
+  const tasks = Array.from({ length: MAX_METRO_LINES + 2 }, (_, n) =>
+    task(`${n + 1}`, "running", { started_at: writeAgo(n + 1) }),
+  );
+  const metro = buildAt(tasks, "live");
+
+  expect(metro.items).toEqual(tasks.slice(0, MAX_METRO_LINES).map((each) => each.id));
+  expect(metro.earlier).toBe(
+    `2 earlier tasks aren't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
+  );
+});
+
+/** Task 7 landed 20 minutes ago, its review filing fixes 14 and 15, running since 5 and 3. */
+const RISING: TaskState[] = [
+  task("7", "completed", { ended_at: writeAgo(20) }),
+  review("20", "7", "bugs-reviewer", "completed", {
+    ended_at: writeAgo(19),
+    findings: [
+      { id: "F1", lens: "bugs", title: "Off by one", task: "14" },
+      { id: "F2", lens: "bugs", title: "Edge", task: "15" },
+    ],
+  }),
+  task("14", "running", { started_at: writeAgo(5) }),
+  task("15", "running", { started_at: writeAgo(3) }),
+];
+
+test("in Live fixes run above the line they branch from, the earlier-turning outside", () => {
+  const metro = buildAt(RISING, "live");
+  const lanes = new Map(metro.lines.map((line) => [line.id, line.branch?.lane]));
+
+  expect(metro.items).toEqual(["15", "14", "7"]);
+  expect([lanes.get("15"), lanes.get("14")]).toEqual([0, 1]);
+});
+
+test("a rising branch runs up from its source's node into the fix's Code node from below", () => {
+  const line = buildAt(RISING, "live").lines.find((each) => each.id === "14") as MetroLine;
+  const route = routeBranch(line.branch as NonNullable<MetroLine["branch"]>, line.row, FRAME);
+
+  expect(route.top).toBe(FRAME.y(2) - FRAME.ring);
+  expect(route.bottom).toBe(FRAME.y(1) + FRAME.ring);
+  expect(route.turn).toBeGreaterThan(FRAME.y(1) + FRAME.notesBottom);
+  expect(route.turn).toBeLessThan(FRAME.y(2) - FRAME.ring);
+  expect(route.end).toBe(FRAME.x(findColumn("code")));
+  expect(route.path.endsWith(`V${route.bottom}`)).toBe(true);
+});

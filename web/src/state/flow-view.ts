@@ -181,7 +181,7 @@ function drawAt<O>(
   return { source: input.source, now, built: build(input.source, now) };
 }
 
-/** Whether `source`'s window is Live, where Orbital reads the clock. */
+/** Whether `source`'s window is Live, where Orbital and Metro read the clock. */
 function isLive(source: FlowSource): boolean {
   return source.flow.window === "live";
 }
@@ -220,14 +220,32 @@ const drawOrbital = rememberTimed<OrbitalDrawing>(
   isSameOrbital,
 );
 
+/** Metro's drawing, as `drawFlow` gives it. */
+type MetroDrawing = FlowDrawing & { readonly tab: "metro" };
+
 /**
- * Metro's map of `source`, built once per source: it reads no clock, drawing as in Session in
- * either window. Once it adopts Live's summary and reads the clock, it's timed while Live and
- * keeps its last drawing while the same tasks fold, as `drawOrbital` does.
+ * Whether two Metro drawings of one source show the same: the same items, in order, each line as
+ * strong. Of one source, the clock moves only which tasks fold, the lines' order and their fades,
+ * so the rest is the same too.
  */
-const drawMetro = rememberTimed<FlowDrawing & { readonly tab: "metro" }>(
-  () => false,
-  (source) => ({ tab: "metro", metro: buildMetro(keepFlowTasks(source), findFlowContext(source)) }),
+function isSameMetro(last: MetroDrawing, next: MetroDrawing): boolean {
+  return (
+    isSameIds(last.metro.items, next.metro.items) &&
+    last.metro.lines.every((line, at) => line.fade === next.metro.lines[at]?.fade)
+  );
+}
+
+/**
+ * Metro's map of `source`, built once per source and, while Live, once per time, keeping the last
+ * drawing while its lines, their order and fades, and its stub stay the same.
+ */
+const drawMetro = rememberTimed<MetroDrawing>(
+  isLive,
+  (source, now) => ({
+    tab: "metro",
+    metro: buildMetro(keepFlowTasks(source), findFlowContext(source), source.flow.window, now),
+  }),
+  isSameMetro,
 );
 
 /** Trace's drawing of `source` at `now`, in its window, built once per source and time. */
@@ -247,8 +265,8 @@ export function listFlowTasks(source: FlowSource): readonly TaskState[] {
 /**
  * What Flow's drawing area draws of `source` on the shown tab at `now`, in its window: Orbital's
  * spokes and their lens strips, Metro's map of the session's tasks, or Trace's gates and
- * waterfall. Each tab's drawing is built once per source, and Trace's, or Orbital's while Live,
- * once per time too, Orbital's kept while a new time shows the same.
+ * waterfall. Each tab's drawing is built once per source, and Trace's, or Orbital's and Metro's
+ * while Live, once per time too, Orbital's and Metro's kept while a new time shows the same.
  */
 export function drawFlow(source: FlowSource, now: number): FlowDrawing {
   const { tab } = source.flow;
@@ -264,8 +282,8 @@ export function drawFlow(source: FlowSource, now: number): FlowDrawing {
 
 /**
  * The tasks the shown tab of `source` folds into its summary of earlier work, read from its
- * drawing as `drawFlow` built it: Orbital's landed spoke's, or Trace's `earlier` row's; none on
- * Metro, which draws as in Session until it adopts Live's summary.
+ * drawing as `drawFlow` built it: Orbital's landed spoke's, Metro's stub's, or Trace's `earlier`
+ * row's.
  */
 function listSummarised(source: FlowSource): readonly OrbitalTask[] {
   switch (source.flow.tab) {
@@ -274,13 +292,13 @@ function listSummarised(source: FlowSource): readonly OrbitalTask[] {
     case "trace":
       return drawTrace({ source, now: null }).trace.history?.tasks ?? [];
     case "metro":
-      return [];
+      return drawMetro({ source, now: null }).metro.folded;
   }
 }
 
 /**
  * The tasks the Landed card lists of `source`: those the shown tab folds into its summary of
- * earlier work, Orbital's landed spoke or Trace's `earlier` row, while it's chosen and open in
+ * earlier work, Orbital's landed spoke, Metro's stub or Trace's `earlier` row, while it's chosen and open in
  * Flow; none otherwise.
  */
 export function listLandedCard(source: FlowSource): readonly OrbitalTask[] | null {

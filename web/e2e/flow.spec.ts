@@ -89,6 +89,8 @@ test("j and k select a task in Flow, highlighting its row; enter shows the hidde
   const row = (id: string) => list.locator(`li[data-task="${id}"]`);
 
   await page.keyboard.press("Alt+v");
+  // Session runs Metro's lines in task order; Live's order by last activity reads the clock.
+  await showSession(page);
   await page.keyboard.press("j");
   await page.keyboard.press("j");
   await page.keyboard.press("k");
@@ -106,7 +108,7 @@ test("j and k select a task in Flow, highlighting its row; enter shows the hidde
   await expect(page.locator('.timeline [aria-current="true"]')).toContainText("8");
 });
 
-test("Flow opens on Metro, drawing a line per task, and j selects the first line", {
+test("Flow opens on Metro, drawing a line per task, and j selects the top line, the newest", {
   tag: ["@key:alt+v", "@key:j"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
@@ -120,9 +122,9 @@ test("Flow opens on Metro, drawing a line per task, and j selects the first line
   await expect(line("8").locator(".metro-label")).toHaveText("#8 Fix the parser");
 
   await page.keyboard.press("j");
-  await expect(line("7")).toHaveAttribute("aria-current", "true");
+  await expect(line("8")).toHaveAttribute("aria-current", "true");
   await expect(
-    page.getByRole("region", { name: /^Task list/ }).locator('li[data-task="7"]'),
+    page.getByRole("region", { name: /^Task list/ }).locator('li[data-task="8"]'),
   ).toHaveAttribute("aria-current", "true");
 });
 

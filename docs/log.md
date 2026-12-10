@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Metro 2D in Live orders its lines by last activity, newest at the top (`ended_at`, else `started_at`, a task with neither counting as now, the newer task first on a tie); a recent line fades (`fade`, from `fadeByAge`); the tasks that landed before the window leave their rows for one `<n> landed earlier` stub row at the foot, which `j`/`k` reach last and which opens the Landed card. A fix's branch rises when its source runs below it. `drawMetro` is timed while Live and keeps its drawing while its lines and fades stay the same (`isSameMetro`). Session draws as before ([Flow](web/flow.md)).
 - In Live, Trace folds only landed tasks into its `earlier` row: `splitHistory` in `web/src/view/flow/trace.ts` goes through `listHistory`, as Orbital does, so a task whose checks, a lens or its merge pass failed keeps its own red group however long ago it ended, and isn't counted in `N landed earlier` ([Flow](web/flow.md)).
 - Flow's Keys section names Trace's `earlier` row: in Live, `j`/`k` step to it first, before the waterfall's tasks, and `enter` on it opens the Landed card, as on Orbital's landed spoke. Behaviour is unchanged ([Flow](web/flow.md)).
 - Two tests in `web/src/ui/flow/TraceDrawing.test.tsx` pin Trace's drawing state across redraws: `Show all` resets after Live → Session → Live, the gates listing the window's landings again, and a caret opened on #2 stays open when the drawing redraws with a fresh trace, as on each 5-second tick. Behaviour is unchanged ([Flow](web/flow.md)).

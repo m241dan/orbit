@@ -68,6 +68,9 @@ function viewing(extra: object = {}): AppState {
 }
 
 const FLOW: AppEvent = { kind: "centreShown", view: "flow" };
+
+/** Flow in Session, where Metro, the first tab, runs its lines in task order. */
+const IN_TASK_ORDER: AppEvent = { kind: "flowWindowChosen", window: "session" };
 const CONVERSATION: AppEvent = { kind: "centreShown", view: "conversation" };
 
 test("showing Flow selects it in the conversation's place, and the conversation no longer shows", () => {
@@ -137,7 +140,7 @@ test("a request arriving while Flow shows is asked about in the modal at once", 
 });
 
 test("j selects the first task, highlighting its row on Work, and k stays on it", () => {
-  const state = after(viewing(), FLOW, { kind: "flowMoved", by: 1 });
+  const state = after(viewing(), FLOW, IN_TASK_ORDER, { kind: "flowMoved", by: 1 });
   const back = after(state, { kind: "flowMoved", by: -1 });
 
   expect(findFlowSelection(state)).toBe("7");
@@ -246,6 +249,7 @@ test("the task list's highlight moved while Flow shows is Flow's selection, j st
   const moved = after(
     viewing(),
     FLOW,
+    IN_TASK_ORDER,
     { kind: "flowSelected", id: "8" },
     { kind: "windowSelected", window: "tasks" },
     { kind: "taskListEntered" },
@@ -446,7 +450,7 @@ function buildItems(tab: FlowTab, state: AppState): readonly string[] {
   const tasks = selectFlowTasks(TIMED_CROWDED, "all", context);
   const items = {
     orbital: () => buildOrbital(tasks, context).items,
-    metro: () => buildMetro(tasks, context).items,
+    metro: () => buildMetro(tasks, context, state.flow.window).items,
     trace: () => buildTrace(tasks, context, 0).items,
   };
   return items[tab]();
@@ -704,10 +708,24 @@ test("Live redraws Orbital when the landed spoke's words change though the same 
   );
 });
 
-test("Live keeps Metro's drawing whatever the time", () => {
-  const live = readFlowSource(showAged("metro"));
+test("Live keeps Metro's drawing while no line fades or folds; Session whatever the time", () => {
+  const steady = AGED.filter((task) => task.id !== "4");
+  const shown = after(viewing({ tasks: steady }), FLOW, { kind: "flowTabShown", tab: "metro" });
+  const live = readFlowSource(shown);
+  const session = readFlowSource(showAged("metro", SESSION));
 
-  expect(drawFlow(live, NOW)).toBe(drawFlow(live, NOW + 60 * 60_000));
+  expect(drawFlow(live, NOW)).toBe(drawFlow(live, NOW + 5_000));
+  expect(drawFlow(session, NOW)).toBe(drawFlow(session, NOW + 60 * 60_000));
+});
+
+test("Live redraws Metro as a recent line fades, and folds it once it crosses the window's edge", () => {
+  const live = readFlowSource(showAged("metro"));
+  const before = drawFlow(live, NOW);
+  const faded = drawFlow(live, NOW + 5_000);
+  const crossed = drawFlow(live, NOW + 25 * 60_000);
+
+  expect(faded).not.toBe(before);
+  expect(crossed.tab === "metro" ? crossed.metro.stub : null).toBe(4);
 });
 
 test.each<FlowTab>(["orbital", "metro"])("in Live, a new source redraws %s", (tab) => {
@@ -726,8 +744,12 @@ test("choosing another window closes the Landed card", () => {
   expect(after(state, SESSION).flow.fold).toBeNull();
 });
 
-test("on Metro, a summary chosen and open lists no Landed card yet", () => {
-  expect(listCard(showAged("metro", LANDED))).toBeNull();
+test("in Live, Metro's stub's Landed card lists the three that landed before the window", () => {
+  const state = showAged("metro", LANDED);
+  const drawing = drawFlow(readFlowSource(state), NOW);
+
+  expect(drawing.tab === "metro" ? drawing.metro.stub : null).toBe(3);
+  expect(listCard(state)).toEqual(["1", "2", "3"]);
 });
 
 test("in Live, Trace's earlier row's Landed card lists the three that landed before the window", () => {

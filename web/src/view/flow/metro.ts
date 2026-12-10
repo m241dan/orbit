@@ -18,7 +18,9 @@ import { ACTIVE_STATUSES, extractTitle, findStatus } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
+import { LANDED_SPOKE, type OrbitalTask } from "./orbital";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
+import { type FlowWindow, fadeByAge, findTaskAge, listHistory, readTime } from "./window";
 import { wordEarlier } from "./words";
 
 /** A station of the Metro map, a column of its own. */
@@ -86,8 +88,9 @@ export interface MetroReason extends MetroNote {
  * lens letters under Lenses, `F B T L S P`, and the note under Merge pass, `2 findings → 2 fixes`,
  * if it was reviewed and reported findings, where it branches from, if it's a fix, the column
  * its track starts at, `start`: Code for a fix that branches, where its branch joins it, else Draft,
- * and the column it has `reached`, its station's but at least `start`: a queued fix, standing at
- * Draft, has reached Code, where its line starts.
+ * the column it has `reached`, its station's but at least `start`: a queued fix, standing at
+ * Draft, has reached Code, where its line starts, and its `fade`, how strongly it's drawn: 1 in
+ * flight and in Session, fainter as Live's recent work ages.
  */
 export interface MetroLine extends MetroPlace {
   readonly id: string;
@@ -101,6 +104,7 @@ export interface MetroLine extends MetroPlace {
   readonly lenses: MetroNote | null;
   readonly mergeNote: MetroNote | null;
   readonly branch: MetroBranch | null;
+  readonly fade: number;
 }
 
 /**
@@ -114,8 +118,11 @@ export interface MetroChips {
 
 /**
  * The Metro map: its `columns`, a station each, its `rows`, a line each, the `lines` top to
- * bottom, the `items` `j`/`k` step through, their tasks' ids in line order, its `chips`, and the
- * note on the earlier tasks left out past its limit, if any, `earlier`.
+ * bottom, the `items` `j`/`k` step through, their tasks' ids in line order, then the stub's
+ * `LANDED_SPOKE` if there is one, its `chips`, the note on the earlier tasks left out past its
+ * limit, if any, `earlier`, and in Live, how many tasks landed before the window, `stub`, one
+ * `<n> landed earlier` row at the foot below the lines, or none, and those tasks, `folded`, in
+ * task order, as the Landed card lists them.
  */
 export interface Metro {
   readonly columns: number;
@@ -124,10 +131,13 @@ export interface Metro {
   readonly items: readonly string[];
   readonly chips: MetroChips;
   readonly earlier: string | null;
+  readonly stub: number | null;
+  readonly folded: readonly OrbitalTask[];
 }
 
 /**
- * How many lines the map draws at most, the latest Work tasks in task order: enough for a working
+ * How many lines the map draws at most, the latest Work tasks in task order, or in Live the
+ * latest active: enough for a working
  * stretch, few enough that the 3D tunnel's lanes, spread around one ring, stay apart.
  */
 export const MAX_METRO_LINES = 30;
@@ -253,16 +263,37 @@ function placeLine(task: TaskState, place: FlowPlace): MetroPlace {
   return findStatus(task) === "draft" ? { ...place, reach: "drafted" } : place;
 }
 
-/** The line of `task` at `row`, as the session's review `index` and the work `waiting` have it. */
-function buildLine(
-  task: TaskState,
-  row: number,
+/** A Work task with its lens `strip` and where it stands on Flow's stages, its `place`. */
+interface PlacedTask {
+  readonly task: TaskState;
+  readonly strip: LensStrip | null;
+  readonly place: FlowPlace;
+}
+
+/** The tasks of `work`, each with its strip from `index` and its place, as `waiting` has it. */
+function placeTasks(
+  work: readonly TaskState[],
   index: ReviewIndex,
   waiting: readonly string[],
+): PlacedTask[] {
+  return work.map((task) => {
+    const strip = buildIndexedStrip(task.id, index);
+    return { task, strip, place: placeTask(task, strip, waiting) };
+  });
+}
+
+/**
+ * The line of `placed`'s task at `row`, as the session's review `index` has it, branching from
+ * the `rows` drawn, drawn as strongly as `fade`.
+ */
+function buildLine(
+  { task, strip, place: stage }: PlacedTask,
+  row: number,
+  index: ReviewIndex,
   rows: ReadonlyMap<string, number>,
+  fade: number,
 ): MetroLine {
-  const strip = buildIndexedStrip(task.id, index);
-  const place = placeLine(task, placeTask(task, strip, waiting));
+  const place = placeLine(task, stage);
   const lenses = wordLenses(strip);
   const mergeNote = wordMergeNote(strip);
   const branch = findBranch(task, index, rows);
@@ -281,6 +312,7 @@ function buildLine(
     lenses,
     mergeNote,
     branch,
+    fade,
   };
 }
 
@@ -289,30 +321,63 @@ export function isDraftStart(line: MetroLine): boolean {
   return line.start === COLUMNS.draft;
 }
 
-/**
- * Whether `other`'s branch shares the column of `branch`, the branch of the fix line at `row`, and
- * turns later, above a lower row, while its vertical overlaps this one's: it leaves above `row`,
- * not at it, where this one's vertical ends.
- */
-function isLaterNeighbour(branch: MetroBranch, row: number, other: MetroLine): boolean {
-  return other.row > row && other.branch?.column === branch.column && other.branch.row < row;
+/** A fix line's `row` and its `branch`. */
+interface BranchAt {
+  readonly row: number;
+  readonly branch: MetroBranch;
 }
 
 /**
- * The lanes of `lines`' branches, by their fix rows: 0 for a branch whose vertical overlaps no
- * later-turning branch's at its column, else one outside the outermost of theirs, found from the
- * latest-turning branch up so each neighbour's lane is known first.
+ * Whether the branch to the fix at `row` runs up to it, from a source drawn below, as in Live,
+ * where a fix's line, active later than its source's, runs above it; else it runs down.
+ */
+function isRising(branch: MetroBranch, row: number): boolean {
+  return branch.row > row;
+}
+
+/** Where a branch to the fix at `row` turns, in rows: half a row on its source's side of `row`. */
+function findTurnRow({ row, branch }: BranchAt): number {
+  return isRising(branch, row) ? row + 0.5 : row - 0.5;
+}
+
+/**
+ * Whether `other`'s branch shares the column of `at`'s and its vertical, from its source row to
+ * where it turns, runs past where `at`'s turns, so `at`'s, turning across it, runs outside it.
+ */
+function isCrossedBy(at: BranchAt, other: BranchAt): boolean {
+  const turn = findTurnRow(at);
+  const [low, high] = [other.branch.row, findTurnRow(other)].toSorted((a, b) => a - b) as [
+    number,
+    number,
+  ];
+  return other.branch.column === at.branch.column && low < turn && turn < high;
+}
+
+/**
+ * The order lanes are found in: falling branches from the latest-turning up, then rising ones
+ * from the earliest-turning down, so each one crossed is placed first.
+ */
+function orderTurns(branches: readonly BranchAt[]): BranchAt[] {
+  const rank = ({ row, branch }: BranchAt) =>
+    isRising(branch, row) ? branches.length + row : -row;
+  return branches.toSorted((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * The lanes of `lines`' branches, by their fix rows: 0 for a branch whose turn crosses no other
+ * branch's vertical at its column, else one outside the outermost of those it crosses, found in
+ * `orderTurns`' order so each one crossed is placed first.
  */
 function placeLanes(lines: readonly MetroLine[]): ReadonlyMap<number, number> {
-  return lines
-    .flatMap((line) => (line.branch === null ? [] : [{ row: line.row, branch: line.branch }]))
-    .toSorted((a, b) => b.row - a.row)
-    .reduce((lanes, { row, branch }) => {
-      const outer = lines
-        .filter((other) => isLaterNeighbour(branch, row, other))
-        .map((other) => lanes.get(other.row) as number);
-      return new Map(lanes).set(row, outer.length === 0 ? 0 : 1 + Math.max(...outer));
-    }, new Map<number, number>());
+  const branches = lines.flatMap((line) =>
+    line.branch === null ? [] : [{ row: line.row, branch: line.branch }],
+  );
+  return orderTurns(branches).reduce((lanes, at) => {
+    const outer = branches
+      .filter((other) => lanes.has(other.row) && isCrossedBy(at, other))
+      .map((other) => lanes.get(other.row) as number);
+    return new Map(lanes).set(at.row, outer.length === 0 ? 0 : 1 + Math.max(...outer));
+  }, new Map<number, number>());
 }
 
 /** `line` with its branch's lane from `lanes`, by fix row. */
@@ -336,26 +401,89 @@ function buildChips(tasks: readonly TaskState[]): MetroChips {
   };
 }
 
+/** When `task` was last active: its end, else its start, else `now`, as a queued task counts. */
+function findLastActive(task: TaskState, now: number): number {
+  return readTime(task.ended_at) ?? readTime(task.started_at) ?? now;
+}
+
+/** `placed` by when each was last active at `now`, the latest first, the newer task on a tie. */
+function orderByActivity(placed: readonly PlacedTask[], now: number): PlacedTask[] {
+  return placed
+    .map((each, at) => ({ each, at, active: findLastActive(each.task, now) }))
+    .toSorted((a, b) => b.active - a.active || b.at - a.at)
+    .map(({ each }) => each);
+}
+
 /**
- * The Metro map of `flow`'s tasks, the session's: a line per Work task its filter kept, the latest
- * `MAX_METRO_LINES` in task order, review tasks drawing none, each standing where it reached, as
- * `flow`'s review index and `context` have it, a fix branching from the line that filed it, the
- * capacity chips, and the note on the earlier tasks left out.
+ * The lines Metro draws of `placed` in `window` at `now`, before those past its limit are left
+ * out, and the tasks folded into its stub: in Live, the landed ones whose work is history fold,
+ * and the rest run by last activity; in Session, every task, in task order, and none fold.
  */
-export function buildMetro({ tasks, kept, index }: FlowTasks, context: FlowContext): Metro {
-  const work = filterTab(kept, "work");
-  const shown = work.slice(-MAX_METRO_LINES);
-  const rows = new Map(shown.map((task, row) => [task.id, row]));
-  const built = shown.map((task, row) => buildLine(task, row, index, context.waitingToMerge, rows));
+function splitHistory(
+  placed: readonly PlacedTask[],
+  window: FlowWindow,
+  now: number,
+): [rest: PlacedTask[], history: PlacedTask[]] {
+  if (window === "session") {
+    return [[...placed], []];
+  }
+  const history = new Set(listHistory(placed, now));
+  return [
+    orderByActivity(
+      placed.filter((each) => !history.has(each)),
+      now,
+    ),
+    [...history],
+  ];
+}
+
+/** How strongly `placed`'s line is drawn in `window` at `now`: faded with age if it's Live's recent work. */
+function fadeLine({ task, place }: PlacedTask, window: FlowWindow, now: number): number {
+  return window === "live" && findTaskAge(task, place, now) === "recent" ? fadeByAge(task, now) : 1;
+}
+
+/**
+ * The lines `MAX_METRO_LINES` keeps of `rest` in `window`: the first in Live, the latest active;
+ * the last in Session, the latest in task order.
+ */
+function capLines(rest: readonly PlacedTask[], window: FlowWindow): PlacedTask[] {
+  return window === "live" ? rest.slice(0, MAX_METRO_LINES) : rest.slice(-MAX_METRO_LINES);
+}
+
+/**
+ * The Metro map of `flow`'s tasks, the session's, in `window` at `now`: a line per Work task its
+ * filter kept, review tasks drawing none, each standing where it reached, as `flow`'s review index
+ * and `context` have it, a fix branching from the line that filed it, the capacity chips, and the
+ * note on the earlier tasks left out. In Session, the latest `MAX_METRO_LINES` in task order, at
+ * full strength. In Live, the landed tasks whose work is history fold into the stub at the foot;
+ * the rest run by last activity, the latest at the top, the first `MAX_METRO_LINES` of them drawn,
+ * recent work fading with age.
+ */
+export function buildMetro(
+  { tasks, kept, index }: FlowTasks,
+  context: FlowContext,
+  window: FlowWindow = "session",
+  now = 0,
+): Metro {
+  const placed = placeTasks(filterTab(kept, "work"), index, context.waitingToMerge);
+  const [rest, history] = splitHistory(placed, window, now);
+  const shown = capLines(rest, window);
+  const rows = new Map(shown.map(({ task }, row) => [task.id, row]));
+  const built = shown.map((each, row) =>
+    buildLine(each, row, index, rows, fadeLine(each, window, now)),
+  );
   const lanes = placeLanes(built);
   const lines = built.map((line) => placeLane(line, lanes));
+  const stub = history.length > 0 ? history.length : null;
   return {
     columns: METRO_STATIONS.length,
     rows: lines.length,
     lines,
-    items: lines.map((line) => line.id),
+    items: [...lines.map((line) => line.id), ...(stub === null ? [] : [LANDED_SPOKE])],
     chips: buildChips(tasks),
-    earlier: wordEarlier(work.length - shown.length, "Metro", MAX_METRO_LINES),
+    earlier: wordEarlier(rest.length - shown.length, "Metro", MAX_METRO_LINES),
+    stub,
+    folded: history.map(({ task }) => ({ id: task.id, title: extractTitle(task.task.prompt) })),
   };
 }
 
@@ -371,9 +499,10 @@ export interface MetroFrame {
 }
 
 /**
- * A branch's route: down from `top` at its source column's left, `source`, along `turn`, above
- * its fix row, and down at the Code node's `end` to that node's top, `bottom`, its corners rounded
- * by `radius`; and its SVG `path`.
+ * A branch's route: from its source node's edge, `top`, at its source column's left, `source`,
+ * along `turn`, beside its fix row, and at the Code node's `end` to that node's edge, `bottom`, its
+ * corners rounded by `radius`; and its SVG `path`. A falling branch runs down, `top` above
+ * `bottom`; a rising one, in Live, up, `top` below `bottom`.
  */
 export interface BranchRoute {
   readonly source: number;
@@ -391,22 +520,37 @@ export const BRANCH_LANE_GAP = 6;
 export const BRANCH_CORNER = 12;
 
 /**
+ * Where a branch turns beside the fix row `row` on `frame`, running down, `way` 1, or up, -1:
+ * midway between the row above's lowest note and the fix row's largest node, or between the fix
+ * row's lowest note and the row below's largest node.
+ */
+function findTurn(row: number, way: 1 | -1, frame: MetroFrame): number {
+  return way > 0
+    ? (frame.y(row - 1) + frame.notesBottom + frame.y(row) - frame.ring) / 2
+    : (frame.y(row) + frame.notesBottom + frame.y(row + 1) - frame.ring) / 2;
+}
+
+/**
  * The route of `branch` to the fix line at `row`, laid on `frame`: down its lane left of its
  * source column, from under the source's node, across midway between the row above's lowest note
- * and the fix row's largest node, and down into that row's Code node.
+ * and the fix row's largest node, and down into that row's Code node; or, rising from a source
+ * below, up from above the source's node, across midway between the fix row's lowest note and the
+ * row below's largest node, and up into the Code node.
  */
 export function routeBranch(branch: MetroBranch, row: number, frame: MetroFrame): BranchRoute {
   const source = frame.x(branch.column) - (BRANCH_INSET + BRANCH_LANE_GAP * branch.lane);
-  const top = frame.y(branch.row) + frame.ring;
-  const bottom = frame.y(row) - frame.ring;
-  const turn = (frame.y(row - 1) + frame.notesBottom + bottom) / 2;
   const end = frame.x(COLUMNS.code);
+  const way = isRising(branch, row) ? -1 : (1 as const);
+  const top = frame.y(branch.row) + way * frame.ring;
+  const bottom = frame.y(row) - way * frame.ring;
+  const turn = findTurn(row, way, frame);
   const radius = Math.max(
     0,
-    Math.min(BRANCH_CORNER, bottom - turn, turn - top, (source - end) / 2),
+    Math.min(BRANCH_CORNER, way * (bottom - turn), way * (turn - top), (source - end) / 2),
   );
+  const bend = way * radius;
   const path =
-    `M${source},${top} V${turn - radius} Q${source},${turn} ${source - radius},${turn} ` +
-    `H${end + radius} Q${end},${turn} ${end},${turn + radius} V${bottom}`;
+    `M${source},${top} V${turn - bend} Q${source},${turn} ${source - radius},${turn} ` +
+    `H${end + radius} Q${end},${turn} ${end},${turn + bend} V${bottom}`;
   return { source, top, turn, end, bottom, radius, path };
 }

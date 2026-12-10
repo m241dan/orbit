@@ -9,7 +9,8 @@ import {
   type MetroNote,
   routeBranch,
 } from "../../view/flow/metro";
-import { wordFlowItem } from "../../view/flow/words";
+import { LANDED_SPOKE } from "../../view/flow/orbital";
+import { wordFlowItem, wordLandedEarlier } from "../../view/flow/words";
 import { cutText } from "../../view/wording";
 import { useAreaSize } from "./areaSize";
 
@@ -45,6 +46,10 @@ const FIX_LABEL_RISE = 2;
 const FIX_NOTE_DROP = 12;
 const FIX_LABEL_MARGIN = 8;
 
+/** How far right of Merge pass the stub's track starts, and how far left of it its label ends. */
+const STUB_INSET = 40;
+const STUB_LABEL_GAP = 10;
+
 /** How far right of its column the merge note starts, clear of the branches left of it. */
 const MERGE_NOTE_INSET = 10;
 
@@ -64,17 +69,21 @@ interface Scale {
   readonly height: number;
 }
 
-/** How `metro`'s columns and rows scale to `size`, growing taller when its lines need it. */
+/**
+ * How `metro`'s columns and rows scale to `size`, a row for each line and one for its stub, if
+ * it has one, growing taller when they need it.
+ */
 function layMetro(metro: Metro, size: AreaSize): Scale {
+  const rows = metro.rows + (metro.stub === null ? 0 : 1);
   const step = (size.width - LEFT - RIGHT) / Math.max(1, metro.columns - 1);
-  const room = (size.height - TOP - BOTTOM) / Math.max(1, metro.rows);
+  const room = (size.height - TOP - BOTTOM) / Math.max(1, rows);
   const gap = Math.min(MAX_ROW_GAP, Math.max(MIN_ROW_GAP, room));
   return {
     x: (column) => LEFT + column * step,
     y: (row) => TOP + (row + 0.5) * gap,
     gap,
     width: size.width,
-    height: Math.max(size.height, TOP + BOTTOM + metro.rows * gap),
+    height: Math.max(size.height, TOP + BOTTOM + rows * gap),
   };
 }
 
@@ -88,8 +97,10 @@ function pickLineColour(line: MetroLine): string {
 
 /**
  * The Metro tab's drawing of `metro`, an SVG scaled to its area's size and redrawn on resize: the
- * station heads, a line per task, the task `chosen` emphasised, the capacity chips, and over them
- * the note on the earlier tasks left out, if any; a click on a line or its nodes told to `onTask`.
+ * station heads, a line per task, each as strong as its fade, Live's stub of the work that
+ * landed earlier at the foot, if any, the item `chosen` emphasised, the capacity chips, and over
+ * them the note on the earlier tasks left out, if any; a click on a line or its nodes, or on the
+ * stub, told to `onTask`.
  */
 export function MetroDrawing({
   metro,
@@ -126,6 +137,7 @@ export function MetroDrawing({
             onTask={onTask}
           />
         ))}
+        <Stub metro={metro} scale={scale} chosen={chosen === LANDED_SPOKE} onTask={onTask} />
         <Chip chip={metro.chips.checks} scale={scale} />
         <Chip chip={metro.chips.reviews} scale={scale} />
       </svg>
@@ -185,7 +197,7 @@ function placeLabel(line: MetroLine, scale: Scale) {
 /**
  * The line of `line`: solid to its station and dotted beyond, its nodes, the node it reached drawn
  * by how it got there, its label cut to its space with the whole in its tooltip, the notes under
- * its stations, `chosen` emphasised; a click told to `onTask`.
+ * its stations, `chosen` emphasised, all as strong as its fade; a click told to `onTask`.
  */
 function Line({
   line,
@@ -209,6 +221,7 @@ function Line({
       className={`metro-line${chosen ? " chosen" : ""}`}
       data-task={line.id}
       aria-current={chosen ? "true" : undefined}
+      opacity={line.fade}
       onClick={() => onTask(line.id)}
     >
       <title>{label}</title>
@@ -393,6 +406,47 @@ function BranchLabel({ line, scale }: { readonly line: MetroLine; readonly scale
     >
       {line.branch.label}
     </text>
+  );
+}
+
+/**
+ * The stub of `metro`'s work that landed before Live's window, at the foot below its lines, if it
+ * has one: its label, `3 landed earlier`, ending before a short track into Done, `chosen`
+ * emphasised; a click told to `onTask` as Orbital's landed spoke's, opening the Landed card.
+ */
+function Stub({
+  metro,
+  scale,
+  chosen,
+  onTask,
+}: {
+  readonly metro: Metro;
+  readonly scale: Scale;
+  readonly chosen: boolean;
+  readonly onTask: (id: string) => void;
+}) {
+  if (metro.stub === null) {
+    return null;
+  }
+  const label = wordLandedEarlier(metro.stub);
+  const y = scale.y(metro.rows);
+  const start = scale.x(metro.columns - 2) + STUB_INSET;
+  const done = scale.x(metro.columns - 1);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a click selects the stub, as j/k do.
+    <g
+      className={`metro-stub${chosen ? " chosen" : ""}`}
+      data-task={LANDED_SPOKE}
+      aria-current={chosen ? "true" : undefined}
+      onClick={() => onTask(LANDED_SPOKE)}
+    >
+      <title>{label}</title>
+      <line className="metro-track" x1={start} x2={done} y1={y} y2={y} />
+      <circle className="metro-node" cx={done} cy={y} r={5} />
+      <text className="metro-label" x={start - STUB_LABEL_GAP} y={y + 4} textAnchor="end">
+        {label}
+      </text>
+    </g>
   );
 }
 

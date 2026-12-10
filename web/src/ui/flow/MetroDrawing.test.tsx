@@ -10,6 +10,7 @@ import {
   type Metro,
   type MetroStation,
 } from "../../view/flow/metro";
+import { LANDED_SPOKE } from "../../view/flow/orbital";
 import { MetroDrawing } from "./MetroDrawing";
 
 const NOTHING_HELD: FlowContext = {
@@ -469,4 +470,71 @@ test("within the map's limit there's no note on tasks left out", () => {
       ".metro-earlier",
     ),
   ).toBeNull();
+});
+
+/** A fixed now for Live: noon on 10 December 2026. */
+const NOW = Date.UTC(2026, 11, 10, 12);
+
+/** The time `minutes` before `NOW`, as a task carries it. */
+function writeAgo(minutes: number): string {
+  return new Date(NOW - minutes * 60_000).toISOString();
+}
+
+/** Live's map at `NOW` of a task landed 50 minutes ago, one 10 minutes ago and one running. */
+const LIVE = buildMetro(
+  selectFlowTasks(
+    [
+      { id: "1", status: "completed", task: { prompt: "Old" }, ended_at: writeAgo(50) },
+      { id: "2", status: "completed", task: { prompt: "Recent" }, ended_at: writeAgo(10) },
+      { id: "3", status: "running", task: { prompt: "Running" }, started_at: writeAgo(5) },
+    ],
+    "all",
+    NOTHING_HELD,
+  ),
+  NOTHING_HELD,
+  "live",
+  NOW,
+);
+
+/** The stub row in `container`. */
+function findStub(container: HTMLElement): Element | null {
+  return container.querySelector(`.metro-stub[data-task="${LANDED_SPOKE}"]`);
+}
+
+test("Live's stub row reads `1 landed earlier`, and a click on it selects the summary", () => {
+  const chosen: string[] = [];
+  const container = draw(LIVE, null, (id) => {
+    chosen.push(id);
+  });
+  const stub = findStub(container) as Element;
+
+  fireEvent.click(stub);
+
+  expect(stub.querySelector(".metro-label")?.textContent).toBe("1 landed earlier");
+  expect(stub.querySelector(".metro-track")).not.toBeNull();
+  expect(chosen).toEqual([LANDED_SPOKE]);
+});
+
+test("the stub sits at the foot, below every line, and is emphasised while chosen", () => {
+  const container = draw(LIVE, LANDED_SPOKE);
+  const stub = findStub(container) as Element;
+  const stubY = Number(stub.querySelector(".metro-track")?.getAttribute("y1"));
+  const lineYs = ["2", "3"].map((id) =>
+    Number(findLine(container, id).querySelector(".metro-track")?.getAttribute("y1")),
+  );
+
+  expect(stub.getAttribute("class")).toBe("metro-stub chosen");
+  expect(stub.getAttribute("aria-current")).toBe("true");
+  expect(Math.max(...lineYs)).toBeLessThan(stubY);
+});
+
+test("a recent line's group is faded in Live, a running line's at full strength", () => {
+  const container = draw(LIVE);
+
+  expect(Number(findLine(container, "2").getAttribute("opacity"))).toBeLessThan(1);
+  expect(Number(findLine(container, "3").getAttribute("opacity"))).toBe(1);
+});
+
+test("Session's map draws no stub", () => {
+  expect(findStub(draw(map(ALL_REACHES)))).toBeNull();
 });

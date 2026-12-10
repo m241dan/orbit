@@ -216,7 +216,7 @@ test("while the link reconnects Flow keeps its state, dimmed, and undims on reco
 
   act(() => fakes.sockets.last.closeWith(1006));
   expect((findFlow() as HTMLElement).getAttribute("aria-busy")).toBe("true");
-  expect(listLines()).toEqual(["7", "8"]);
+  expect(listLines()).toEqual(["8", "7"]);
   act(() => fakes.clock.runNext());
   greetLink(fakes);
 
@@ -224,7 +224,7 @@ test("while the link reconnects Flow keeps its state, dimmed, and undims on reco
 });
 
 test("j selects task 8, highlighting its row on Work", () => {
-  viewing();
+  viewing(TASKS, keepSession());
   press("v", true);
 
   press("j");
@@ -235,7 +235,7 @@ test("j selects task 8, highlighting its row on Work", () => {
 });
 
 test("enter with the panel hidden by ctrl+b shows it on task 8's row", () => {
-  viewing();
+  viewing(TASKS, keepSession());
   press("v", true);
   press("j");
   press("j");
@@ -251,7 +251,7 @@ test("enter with the panel hidden by ctrl+b shows it on task 8's row", () => {
 });
 
 test("back in the conversation, task 8's header entry is marked", () => {
-  const fakes = viewing();
+  const fakes = viewing(TASKS, keepSession());
   receive(fakes, { type: "task_started", task_id: "8" });
   press("v", true);
   fireEvent.click(screen.getByRole("region", { name: "Flow" }));
@@ -285,7 +285,7 @@ test("a transcript event or an agent's call or spend leaves Flow's tasks be, whi
   expect(selectFlowTasks).toHaveBeenCalledTimes(1);
   receive(fakes, { type: "task_changed", task: { ...TASKS[1], status: "error" } });
   expect(selectFlowTasks).toHaveBeenCalledTimes(2);
-  expect(listLines()).toEqual(["7", "8"]);
+  expect(listLines()).toEqual(["8", "7"]);
 });
 
 test("clicking task 8's line on Metro selects task 8, highlighting its row", () => {
@@ -300,7 +300,7 @@ test("clicking task 8's line on Metro selects task 8, highlighting its row", () 
 });
 
 test("on Metro, j steps through its lines, review tasks drawing none", () => {
-  viewing();
+  viewing(TASKS, keepSession());
   press("v", true);
 
   press("j");
@@ -336,7 +336,7 @@ function layOut(): HTMLElement {
 }
 
 test("j and k in Flow scroll the task list to the selected row, leaving the list inactive", () => {
-  viewing(MANY);
+  viewing(MANY, keepSession());
   const body = layOut();
   press("v", true);
 
@@ -431,7 +431,7 @@ function countTraceTicks(fakes: Fakes): number {
   return fakes.clock.pendingDelays().filter((delay) => delay === 5_000).length;
 }
 
-/** Preferences keeping Flow's window as Session. */
+/** Preferences keeping Flow's window as Session, where Metro runs its lines in task order. */
 function keepSession(): FakePreferences {
   return new FakePreferences({ [FLOW_WINDOW_KEY]: "session" });
 }

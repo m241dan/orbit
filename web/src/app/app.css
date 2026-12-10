@@ -923,6 +923,28 @@ fieldset.views button {
   fill: var(--warn);
 }
 
+.metro-stub {
+  cursor: pointer;
+}
+
+.metro-stub .metro-track {
+  stroke: var(--border-strong);
+  stroke-width: 4;
+}
+
+.metro-stub .metro-node {
+  stroke: var(--border-strong);
+}
+
+.metro-stub .metro-label {
+  font-weight: 400;
+  fill: var(--fg-muted);
+}
+
+.metro-stub.chosen .metro-label {
+  fill: var(--accent);
+}
+
 .metro-line.chosen .metro-track {
   stroke-width: 10;
 }
