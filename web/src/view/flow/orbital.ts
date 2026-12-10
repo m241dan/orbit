@@ -641,41 +641,49 @@ export function measureLabelBoxes(
   return spokes.map((spoke) => moveBox(measureLabelBox(spoke, scale.unit), scale.cx, scale.cy));
 }
 
-/** Whether boxes `a` and `b` overlap, more than touching. */
-function isOverlapping(a: ViewBox, b: ViewBox): boolean {
-  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-}
-
-/** Whether `box` lies inside an area of `size`. */
-function isWithin(box: ViewBox, size: AreaSize): boolean {
-  return box.left >= 0 && box.top >= 0 && box.right <= size.width && box.bottom <= size.height;
-}
-
 /** The box the spokes' guides take with the drawing's centre at the origin and its unit `unit`. */
 function measureGuideBox(unit: number): ViewBox {
   const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * unit;
   return { left: -reach, top: -reach, right: reach, bottom: reach };
 }
 
+/** Whether `box`, measured with its centre at the origin, lies inside an area of `size` from `cx`, `cy`. */
+function isWithinAt(box: ViewBox, size: AreaSize, cx: number, cy: number): boolean {
+  return (
+    box.left + cx >= 0 &&
+    box.top + cy >= 0 &&
+    box.right + cx <= size.width &&
+    box.bottom + cy <= size.height
+  );
+}
+
+/** Whether `box`, measured with its centre at the origin, overlaps `legend`, more than touching, from `cx`, `cy`. */
+function isOverlappingAt(box: ViewBox, legend: ViewBox, cx: number, cy: number): boolean {
+  return (
+    box.left + cx < legend.right &&
+    legend.left < box.right + cx &&
+    box.top + cy < legend.bottom &&
+    legend.top < box.bottom + cy
+  );
+}
+
 /**
- * Whether the drawing whose guides take `guide` and whose labels take `labels`, each measured
- * with its centre at the origin, fits an area of `size` with its centre at `cx`, `cy`: its guides
- * and every label inside it, and every label clear of `legend`.
+ * Whether every box of `kept`, each measured with its centre at the origin, lies inside an area
+ * of `size` from `cx`, `cy`, and every box of `labels` clear of `legend`. It sums as moving the
+ * boxes would, so each stop the edges give is judged as the boxes drawn there are, without
+ * building them.
  */
 function isFittingAt(
   size: AreaSize,
-  guide: ViewBox,
+  kept: readonly ViewBox[],
   labels: readonly ViewBox[],
   legend: ViewBox,
   centre: { readonly cx: number; readonly cy: number },
 ): boolean {
   const { cx, cy } = centre;
   return (
-    isWithin(moveBox(guide, cx, cy), size) &&
-    labels.every((box) => {
-      const moved = moveBox(box, cx, cy);
-      return isWithin(moved, size) && !isOverlapping(moved, legend);
-    })
+    kept.every((box) => isWithinAt(box, size, cx, cy)) &&
+    !labels.some((box) => isOverlappingAt(box, legend, cx, cy))
   );
 }
 
@@ -694,15 +702,19 @@ function listStops(
   middle: number,
   edges: readonly number[],
 ): number[] {
-  return [least, most, middle, ...edges].map((stop) => keepBetween(stop, least, most));
+  return [
+    ...new Set([least, most, middle, ...edges].map((stop) => keepBetween(stop, least, most))),
+  ];
 }
 
 /**
  * Where the drawing's centre may go at unit `unit` so that its guides and every label of `spokes`
  * lie inside an area of `size`, the labels clear of `legend`: the clear spot nearest the area's
- * middle, or none when no spot is clear. Each box keeps the centre within a band, and the legend
- * shuts a rectangle of centres per label, so a clear spot, if any, lies where those bands' and
- * rectangles' edges cross.
+ * middle, the first across and then down among those equally near, or none when no spot is
+ * clear. Each box keeps the centre within a band, none at all when the bands miss on an axis, and
+ * the legend shuts a rectangle of centres per label, so a clear spot, if any, lies where those
+ * bands' and rectangles' edges cross. The spots are tried nearest first, so the first clear one
+ * ends the search, at once where the middle is clear.
  */
 export function findClearCentre(
   size: AreaSize,
@@ -711,29 +723,34 @@ export function findClearCentre(
   unit: number,
 ): OrbitalScale | null {
   const boxes = spokes.map((spoke) => measureLabelBox(spoke, unit));
-  const guide = measureGuideBox(unit);
-  const kept = [guide, ...boxes];
+  const kept = [measureGuideBox(unit), ...boxes];
+  const leastAcross = Math.max(...kept.map((box) => -box.left));
+  const mostAcross = Math.min(...kept.map((box) => size.width - box.right));
+  const leastDown = Math.max(...kept.map((box) => -box.top));
+  const mostDown = Math.min(...kept.map((box) => size.height - box.bottom));
+  if (leastAcross > mostAcross || leastDown > mostDown) {
+    return null;
+  }
+  const middle = { cx: size.width / 2, cy: size.height / 2 };
   const across = listStops(
-    Math.max(...kept.map((box) => -box.left)),
-    Math.min(...kept.map((box) => size.width - box.right)),
-    size.width / 2,
+    leastAcross,
+    mostAcross,
+    middle.cx,
     boxes.flatMap((box) => [legend.left - box.right, legend.right - box.left]),
   );
   const down = listStops(
-    Math.max(...kept.map((box) => -box.top)),
-    Math.min(...kept.map((box) => size.height - box.bottom)),
-    size.height / 2,
+    leastDown,
+    mostDown,
+    middle.cy,
     boxes.flatMap((box) => [legend.top - box.bottom, legend.bottom - box.top]),
   );
-  const clear = across
-    .flatMap((cx) => down.map((cy) => ({ cx, cy, unit })))
-    .filter((scale) => isFittingAt(size, guide, boxes, legend, scale));
-  const off = (scale: OrbitalScale) =>
-    Math.hypot(scale.cx - size.width / 2, scale.cy - size.height / 2);
-  return clear.reduce<OrbitalScale | null>(
-    (best, scale) => (best === null || off(scale) < off(best) ? scale : best),
-    null,
-  );
+  const nearest = across
+    .flatMap((cx) =>
+      down.map((cy) => ({ cx, cy, off: Math.hypot(cx - middle.cx, cy - middle.cy) })),
+    )
+    .toSorted((one, other) => one.off - other.off)
+    .find((spot) => isFittingAt(size, kept, boxes, legend, spot));
+  return nearest === undefined ? null : { cx: nearest.cx, cy: nearest.cy, unit };
 }
 
 /** Where the drawing's centre may go at a unit, so that it fits its area; none where it can't. */

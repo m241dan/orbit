@@ -717,6 +717,50 @@ test.each(SCREEN_SIZES)(
   },
 );
 
+/** A top spoke whose label, "abcd", spans 14px either side of the drawing's centre. */
+const TOP_SPOKES: LabelledSpoke[] = [{ angle: 0, label: "abcd", note: null }];
+
+/** A 1000px square area, where a 100px unit's guides leave the centre room to move. */
+const SQUARE: AreaSize = { width: 1000, height: 1000 };
+
+/** A legend the full height of `SQUARE`, from `left` to `right`, shutting off its middle column. */
+function findColumn(left: number, right: number): ViewBox {
+  return { left, top: 0, right, bottom: SQUARE.height };
+}
+
+test("of two clear centres equally far from the middle, the first across and down is the one found", () => {
+  const legend = findColumn(490, 510);
+
+  expect(isFittingAt(SQUARE, TOP_SPOKES, legend, { cx: 524, cy: 500, unit: 100 })).toBe(true);
+  expect(findClearCentre(SQUARE, TOP_SPOKES, legend, 100)).toEqual({ cx: 476, cy: 500, unit: 100 });
+});
+
+test("a legend nearer one side of a label moves the centre the shorter way off the middle", () => {
+  const legend = findColumn(495, 510);
+
+  expect(findClearCentre(SQUARE, TOP_SPOKES, legend, 100)).toEqual({ cx: 481, cy: 500, unit: 100 });
+});
+
+test("with the legend far from every label the middle is the centre found", () => {
+  const size = { width: 1000, height: 800 };
+  const legend = { left: -1000, top: -1000, right: -900, bottom: -900 };
+
+  expect(findClearCentre(size, CROWDED_SPOKES, legend, 100)).toEqual({
+    cx: 500,
+    cy: 400,
+    unit: 100,
+  });
+});
+
+test.each([
+  { width: 100, height: 1000 },
+  { width: 1000, height: 100 },
+])("no centre is found where the guides alone overflow a $width×$height area", (size) => {
+  const legend = { left: -1000, top: -1000, right: -900, bottom: -900 };
+
+  expect(findClearCentre(size, [], legend, 100)).toBeNull();
+});
+
 test("a label's box hangs from its point by its anchor, a note adding a line under it", () => {
   const scale = { cx: 0, cy: 0, unit: 100 };
   const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * 100 + LABEL_GAP;
