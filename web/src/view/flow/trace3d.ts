@@ -21,7 +21,7 @@ export const SKYLINE_LENGTH = 32;
 
 /** How far apart two tasks' lanes sit in depth, and how deep each lane is, a gap between them. */
 export const LANE_GAP = 2;
-const LANE_DEPTH = 1.8;
+export const LANE_DEPTH = 1.8;
 
 /**
  * How tall the block of the most tokens stands, low enough that from the camera's 35° it hides

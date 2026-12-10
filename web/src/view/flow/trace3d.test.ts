@@ -5,6 +5,7 @@ import { type FlowContext, selectFlowTasks } from "./filters";
 import { measureBounds, VIEW_ANGLES } from "./framing";
 import { buildTrace, type Trace } from "./trace";
 import {
+  LANE_DEPTH,
   LANE_GAP,
   layoutTrace3d,
   MAX_HEIGHT,
@@ -262,8 +263,35 @@ test("every block of a task's lane lies within it, from its head's front a lane 
   for (const block of others) {
     const [from, to] = measureDepth(block);
     expect(from).toBeGreaterThanOrEqual(front);
-    expect(to).toBeLessThanOrEqual(front + LANE_GAP);
+    expect(to).toBeLessThanOrEqual(front + LANE_DEPTH);
   }
+});
+
+test("a task's slivers run in order behind its head block, apart, and end within its lane", () => {
+  const scene = layoutSkyline(LANED);
+  const [front, headBack] = measureDepth(findBlock(scene, "task-7"));
+  const depths = scene.blocks
+    .filter((block) => block.key.startsWith("task-7-") || block.key.startsWith("review-7"))
+    .sort((one, other) => one.centre[2] - other.centre[2])
+    .map(measureDepth);
+
+  expect(depths).toHaveLength(9);
+  expect(depths[0]?.[0]).toBeGreaterThanOrEqual(headBack);
+  for (const [index, [, back]] of depths.slice(0, -1).entries()) {
+    expect(back).toBeLessThan((depths[index + 1]?.[0] as number) - 1e-9);
+  }
+  expect(depths.at(-1)?.[1]).toBeLessThanOrEqual(front + LANE_DEPTH);
+});
+
+test("a lane of two rows gives its one sliver the capped depth, behind its head, within the lane", () => {
+  const scene = layoutSkyline([makeVerified("7", 6, 9)]);
+  const [front, headBack] = measureDepth(findBlock(scene, "task-7"));
+  const sliver = findBlock(scene, "task-7-0");
+  const [from, to] = measureDepth(sliver);
+
+  expect(sliver.size[2]).toBeCloseTo(0.5);
+  expect(from).toBeGreaterThanOrEqual(headBack);
+  expect(to).toBeLessThanOrEqual(front + LANE_DEPTH);
 });
 
 test("consecutive row labels sit at least a lane apart", () => {
