@@ -112,7 +112,8 @@ disabled until a session is viewed, as the full nav's are hidden. The rail's ico
 while a picker covers the page, as the lists are.
 
 The mode is app state, `navMode` in `web/src/state/app.ts`, `full` or `rail`
-(`web/src/state/navRail.ts`), toggled by the `navRailToggled` event and kept across a reconnect.
+(`web/src/state/navRail.ts`), set by the `navModeChosen` event, which carries the mode its
+controller chose and kept, and kept across a reconnect.
 `NavRailControl` in `web/src/control/nav-keys.ts` binds `alt+b` last among the page's keys, so a
 picker or a modal leaves it unbound, and writes the next mode to the browser's storage under
 `orbit.navRail` (`NAV_RAIL_KEY`) through the `Preferences` port, as the theme is kept; `App`

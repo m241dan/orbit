@@ -1,6 +1,6 @@
 /** The nav rail's controller, apart from the app. */
 
-import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
+import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { NAV_RAIL_KEY } from "../state/navRail";
 import { FakeMedia, FakePreferences } from "../testing/fakes";
 import { NARROWEST_QUERY } from "../view/nav";
@@ -36,7 +36,7 @@ test("alt+b on the full nav collapses it to the rail, keeping rail under orbit.n
 
   press(nav, INITIAL_STATE);
 
-  expect(events).toEqual([{ kind: "navRailToggled" }]);
+  expect(events).toEqual([{ kind: "navModeChosen", mode: "rail" }]);
   expect(preferences.read(NAV_RAIL_KEY)).toBe("rail");
 });
 
@@ -45,8 +45,19 @@ test("alt+b on the rail shows the nav in full, keeping full under orbit.navRail"
 
   press(nav, RAIL);
 
-  expect(events).toEqual([{ kind: "navRailToggled" }]);
+  expect(events).toEqual([{ kind: "navModeChosen", mode: "full" }]);
   expect(preferences.read(NAV_RAIL_KEY)).toBe("full");
+});
+
+test("two toggles against the same state leave the app's mode and the kept one agreeing", () => {
+  const { nav, events, preferences } = control();
+
+  nav.toggle(INITIAL_STATE);
+  nav.toggle(INITIAL_STATE);
+  const state = events.reduce(reduce, INITIAL_STATE);
+
+  expect(state.navMode).toBe("rail");
+  expect(preferences.read(NAV_RAIL_KEY)).toBe("rail");
 });
 
 test("on a narrow window, where the nav is a drawer, the toggle does nothing and keeps nothing", () => {

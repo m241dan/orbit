@@ -40,8 +40,9 @@ export class NavRailControl {
     if (this.#media.matches(NARROWEST_QUERY)) {
       return;
     }
-    this.#preferences.write(NAV_RAIL_KEY, switchNavMode(state.navMode));
-    this.#dispatch({ kind: "navRailToggled" });
+    const mode = switchNavMode(state.navMode);
+    this.#preferences.write(NAV_RAIL_KEY, mode);
+    this.#dispatch({ kind: "navModeChosen", mode });
   };
 
   /** The keys bound in `state`, no picker or modal open: `alt+b` toggles the nav, not while typing. */

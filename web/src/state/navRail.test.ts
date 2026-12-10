@@ -23,11 +23,12 @@ test("the app starts with the nav in full", () => {
   expect(INITIAL_STATE.navMode).toBe("full");
 });
 
-test("toggling the nav rail collapses the nav, and toggling again shows it in full", () => {
-  const rail = reduce(INITIAL_STATE, { kind: "navRailToggled" });
+test("choosing a nav mode sets it, and choosing rail twice leaves the rail", () => {
+  const rail = reduce(INITIAL_STATE, { kind: "navModeChosen", mode: "rail" });
 
   expect(rail.navMode).toBe("rail");
-  expect(reduce(rail, { kind: "navRailToggled" }).navMode).toBe("full");
+  expect(reduce(rail, { kind: "navModeChosen", mode: "rail" }).navMode).toBe("rail");
+  expect(reduce(rail, { kind: "navModeChosen", mode: "full" }).navMode).toBe("full");
 });
 
 test("a reconnect keeps the nav's mode", () => {

@@ -235,7 +235,7 @@ import {
   type StorageHalt,
 } from "./halt";
 import { describeLink, findLinkNotice } from "./link";
-import { type NavMode, switchNavMode } from "./navRail";
+import type { NavMode } from "./navRail";
 import {
   isAwaiting,
   isSamePlace,
@@ -713,8 +713,8 @@ export type AppEvent =
   | { readonly kind: "panelViewShown"; readonly view: PanelView }
   /** The window became narrow, or was narrow as a link started: the sidebar hides if it shows. */
   | { readonly kind: "windowNarrowed" }
-  /** The user collapsed the nav to its rail of icons, or showed it in full again. */
-  | { readonly kind: "navRailToggled" }
+  /** The user collapsed the nav to its rail of icons, or showed it in full again: `mode`. */
+  | { readonly kind: "navModeChosen"; readonly mode: NavMode }
   /** The user pressed `enter` on the task list. */
   | { readonly kind: "taskListEntered" }
   /** The user pressed `esc` on the task list. */
@@ -3108,7 +3108,7 @@ const HANDLERS: Handlers = {
   sidebarToggled: toggleSidebar,
   panelViewShown: (state, { view }) => showPanelView(state, view),
   windowNarrowed: hideSidebar,
-  navRailToggled: (state) => ({ ...state, navMode: switchNavMode(state.navMode) }),
+  navModeChosen: (state, { mode }) => ({ ...state, navMode: mode }),
   taskListEntered: (state) =>
     listTasks(state, (list, shown, tab) => enterTaskList(list, shown, tab)),
   taskListEscaped: (state) => ({ ...state, taskList: escapeTaskList(state.taskList) }),
