@@ -118,7 +118,9 @@ through `makeOnce`, once a key on first asking, and `makeLazily`, once on first 
   `outline`, the points of its content, projected from its tab's angle (`VIEW_ANGLES`: the tunnel
   from a little above and to the side of its start, the skyline from above at 35°, the orrery at
   50°), fills the view inside a margin of 6% each side, and the orrery's another whole cut spoke
-  label's width across (`measureWidestLabel` in `web/src/view/flow/spokeLabels.ts`, its
+  label's width across (`measureWidestLabel` in `web/src/view/flow/spokeLabels.ts`, a leaf module that
+  `imports.test.ts` keeps free of relative imports, as it keeps `framing.ts` from importing
+  `orbital3d.ts`; its
   `LABEL_CHARS` at `.l3`'s per-character width plus its padding, since a label hangs from the
   side its angle faces) and 24px up for its spoke labels past its rings (`LABEL_REACHES`, read by `measureMargin`). It's `fitScene` in
   `web/src/view/flow/framing.ts`, pure: from the view's aspect and field of view it finds the

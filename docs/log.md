@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- A node-environment test, `web/src/view/flow/imports.test.ts`, reads the sources and pins that `framing.ts` imports nothing from `./orbital3d` and that `spokeLabels.ts` has no relative imports, in `import … from`, `export … from` or side-effect form, so the framing ↔ orbital3d import cycle can't quietly return ([Flow](web/flow.md)).
 - Orbital 2D's layout costs less again: `findClearCentre` in `web/src/view/flow/orbital.ts` drops repeated stops, tries the candidate centres nearest the middle first (a stable sort, so the first across and down still wins a tie) and returns the first clear one, checks each without building moved boxes, and returns none at once when the guides and labels can't fit across or down; `layOrbitalArea` on thirty spokes at 1384×844 falls from about 3.9ms to about 0.14ms, with the same centre and unit ([Flow](web/flow.md)).
 - `AreaSize`, the drawing area's size, moves from `web/src/view/flow/orbital.ts` to the shared `web/src/view/flow/framing.ts` beside `ViewBox`, so `useAreaSize`, Metro and the 3D stage no longer import Orbital's view module for it; it is still declared once and nothing drawn changes ([Flow](web/flow.md)).
 - The orrery's spoke label metrics (`LABEL_CHARS`, `LABEL_FONT_SIZE`, `LABEL_CHAR_EMS`, `LABEL_INSET`, `measureWidestLabel`) live in a leaf module, `web/src/view/flow/spokeLabels.ts`, that both `framing.ts` and `orbital3d.ts` import, so the two no longer import each other; the label reach is again a constant table, `LABEL_REACHES` in `framing.ts`, with the same values ([Flow](web/flow.md)).
