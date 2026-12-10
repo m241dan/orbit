@@ -17,17 +17,22 @@ commits are reviewed together, which may suggest more.
 ## The narrow review
 
 A batch of fixes gets a **narrow review**: the `bugs-review` and `tests-review` triggers review
-every batch, while `fit-review`, `logic-review`, `security-review` and `performance-review` are
-guarded by `raised-finding` (see [Guards](../triggers/guards.md)), so each reviews a batch
-only if its lens raised a finding the merge pass filed, or merged, into one of the batch's tasks. A
-fix that joined the batch because a task in it failed verification carries the findings of the task
-it fixes. So a batch filed from a Fit and a Bugs finding is reviewed by Fit, Bugs and Tests, then by
-the merge pass if they found anything, and one filed only from a Tests finding by Bugs and Tests.
+every batch whose commits change code, as `code-changed` decides (see
+[Guards](../triggers/guards.md)), so a batch whose fixes touched only docs gets no Bugs or Tests
+review. `fit-review`, `logic-review`, `security-review` and `performance-review` are guarded by
+`raised-finding`, so each reviews a batch only if its lens raised a finding the merge pass filed,
+or merged, into one of the batch's tasks; Logic, Security and Performance are guarded by
+`code-changed` too, so they also need the batch to change code, while Fit doesn't. A fix that
+joined the batch because a task in it failed verification carries the findings of the task it
+fixes. So a batch filed from a Fit and a Bugs finding is reviewed by Fit, Bugs and Tests if its
+commits change code, and by Fit alone if they don't, then by the merge pass if they found
+anything; one filed only from a Tests finding is reviewed by Bugs and Tests if its commits change
+code, and by no lens if they don't.
 
 A batch filed from a super review's findings is reviewed the same way: `super-fix-review` queues
 the super review's lens reviewers that raised one of its findings (see
 [Super reviews](super-reviews.md)), reading the batch's diff, so a batch filed from a Drift finding
-is reviewed by the `drift-reviewer`, Bugs and Tests, and not by the `style-reviewer` or
+is reviewed by the `drift-reviewer`, and by Bugs and Tests if it changes code, and not by the `style-reviewer` or
 `scaling-reviewer`.
 
 ## Rounds
@@ -55,7 +60,11 @@ whose list git can't give goes ahead without it.
 ## Removing tasks
 
 Removing a suggested task drops it from its batch, which is then reviewed without it (or closed, if
-nothing in it landed); removing a queued review closes the batch it would have suggested into.
+nothing in it landed). Removing a queued review depends on whether its review is still filling the
+batch alongside other reviews: a lens review of a landing shares a group with the other lenses and
+the merge pass, and while that group is still filling the batch, the removed review only counts as
+ended, and the batch stays open for the rest of the group. Otherwise
+removing the review closes the batch it would have suggested into, as if it had suggested nothing.
 
 The [review loop repeats plan](../plans/00024-bugfix-review-loop-repeats.md) records why reviews
 check every task on the board and are told what's queued and what landed.
