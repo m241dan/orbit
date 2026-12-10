@@ -119,11 +119,13 @@ closes the Landed card.
   SVG or the 3D stage on an idle tick, while a started spoke turning or a landed one fading
   redraws it; Metro, likewise
   built once per source and time, keeps its last drawing while its items, in order, its
-  lines' fade steps, its stub's count, its `earlier` note and its 3D axis's step (`axisEnd`, see
-  [Metro in 3D](#metro-in-3d)) stay the same (`isSameMetro`), so only a recent line stepping
-  fainter, a task folding, even one past the line limit, or the axis moving on a step redraws
-  it; a tick between steps rebuilds neither the SVG nor the 3D scene. In Session, Orbital draws
-  once per source, Metro still ticks and redraws as its axis moves on a step, and Trace moves
+  lines' fade steps, its stub's count, its `earlier` note and, in 3D only, its axis's step
+  (`axisEnd`, see [Metro in 3D](#metro-in-3d)) stay the same (`isSameMetro`), so only a recent
+  line stepping fainter, a task folding, even one past the line limit, or in 3D the axis moving
+  on a step redraws it; a tick between steps rebuilds neither the SVG nor the 3D scene, and the
+  2D SVG, which draws no axis, ignores the axis's steps. In Session, Orbital draws once per
+  source, Metro in 2D likewise, with no clock, while in 3D it still ticks and redraws as its
+  axis moves on a step (`isFlowMoving` and `drawMetro` read Flow's `dimension`), and Trace moves
   while a span is open.
 - **A task's age** (`findTaskAge(task, place, now)`): `in flight` while it has no `ended_at`, or
   its stage is still open, held at Land, at Lenses or at Merge pass on Flow's own stages, so held

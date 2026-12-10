@@ -1305,27 +1305,31 @@ function readFlowOn(tab: FlowTab, filter: FlowFilter, held: AppState["held"] = [
 }
 
 test("Flow moves on the Trace tab while a task it shows runs", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "all"), 0), "session")).toBe(true);
+  expect(isFlowMoving(drawFlow(readFlowOn("trace", "all"), 0), "session", "2d")).toBe(true);
 });
 
 test("Flow stands still on the orbital tab", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("orbital", "all"), 0), "session")).toBe(false);
+  expect(isFlowMoving(drawFlow(readFlowOn("orbital", "all"), 0), "session", "2d")).toBe(false);
 });
 
-test("Flow moves on the metro tab, its 3D axis following now", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("metro", "all"), 0), "session")).toBe(true);
+test("Flow stands still on the metro tab in 2D", () => {
+  expect(isFlowMoving(drawFlow(readFlowOn("metro", "all"), 0), "session", "2d")).toBe(false);
+});
+
+test("Flow moves on the metro tab in 3D, its axis following now", () => {
+  expect(isFlowMoving(drawFlow(readFlowOn("metro", "all"), 0), "session", "3d")).toBe(true);
 });
 
 test("Flow stands still on the Trace tab when its filter drops the running task", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "review"), 0), "session")).toBe(false);
+  expect(isFlowMoving(drawFlow(readFlowOn("trace", "review"), 0), "session", "2d")).toBe(false);
 });
 
 test("Flow moves on Trace's Needs attention when the running task's agent has a call held", () => {
   expect(
-    isFlowMoving(drawFlow(readFlowOn("trace", "attention", [holdCall(1)]), 0), "session"),
+    isFlowMoving(drawFlow(readFlowOn("trace", "attention", [holdCall(1)]), 0), "session", "2d"),
   ).toBe(true);
 });
 
 test("Flow stands still on Trace's Needs attention with nothing held", () => {
-  expect(isFlowMoving(drawFlow(readFlowOn("trace", "attention"), 0), "session")).toBe(false);
+  expect(isFlowMoving(drawFlow(readFlowOn("trace", "attention"), 0), "session", "2d")).toBe(false);
 });

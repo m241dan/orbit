@@ -13,7 +13,13 @@ import { buildOrbital, type OrbitalTask } from "../view/flow/orbital";
 import { listOrbitalStrips } from "../view/flow/orbital3d";
 import { buildTrace } from "../view/flow/trace";
 import type { AppState } from "./app";
-import { type Flow, type FlowDrawing, type FlowWindow, isFoldChosen } from "./flow";
+import {
+  type Flow,
+  type FlowDimension,
+  type FlowDrawing,
+  type FlowWindow,
+  isFoldChosen,
+} from "./flow";
 
 /** What Flow's filter reads of a running agent: its id and the task it works on. */
 export type FlowAgent = Pick<AgentRow, "agentId" | "taskId">;
@@ -137,12 +143,13 @@ function isSameTimed<O>(
  * `build`, remembering its last source, the time it drew at and what it built: an input
  * `isSameTimed` as the last gets what was built of it. With no time, it draws at the time last
  * drawn at, else at the epoch. A drawing of the same source at a new time that `isSameDrawing`
- * says shows what the last did keeps the last one, so its identity changes only with what's seen.
+ * says shows what the last did, as that source shows it, keeps the last one, so its identity
+ * changes only with what's seen.
  */
 function rememberTimed<O>(
   isTimed: (source: FlowSource) => boolean,
   build: (source: FlowSource, now: number) => O,
-  isSameDrawing: (last: O, next: O) => boolean = () => false,
+  isSameDrawing: (last: O, next: O, source: FlowSource) => boolean = () => false,
 ): (input: TimedInput) => O {
   // One entry per cache, as `rememberLast`'s; its time stands in for a call giving none, so the
   // Landed card and `j`/`k`'s order read the drawing Flow last drew, not one at the epoch.
@@ -157,17 +164,18 @@ function rememberTimed<O>(
 
 /**
  * `next`, with `last`'s drawing in place of its own while both are of the same source and
- * `isSameDrawing` says they show the same; `next` as it is otherwise.
+ * `isSameDrawing` says they show the same as `next`'s source shows them; `next` as it is
+ * otherwise.
  */
 function keepSameDrawing<O>(
   last: Drawn<O> | null,
   next: Drawn<O>,
-  isSameDrawing: (last: O, next: O) => boolean,
+  isSameDrawing: (last: O, next: O, source: FlowSource) => boolean,
 ): Drawn<O> {
   const same =
     last !== null &&
     isSameFlowInput(last.source, next.source) &&
-    isSameDrawing(last.built, next.built);
+    isSameDrawing(last.built, next.built, next.source);
   return same ? { ...next, built: last.built } : next;
 }
 
@@ -228,16 +236,22 @@ const drawOrbital = rememberTimed<OrbitalDrawing>(
 /** Metro's drawing, as `drawFlow` gives it. */
 type MetroDrawing = FlowDrawing & { readonly tab: "metro" };
 
+/** Whether `source`'s Metro reads the clock: while Live, or in 3D, as its axis follows now. */
+function isMetroTimed(source: FlowSource): boolean {
+  return isLive(source) || source.flow.dimension === "3d";
+}
+
 /**
- * Whether two Metro drawings of one source show the same: the same items, in order, each line as
- * strong, as many tasks folded into the stub and as many left out past the limit, on a 3D axis
- * ending at the same step. Of one source, the clock moves only which tasks fold, the lines' order,
- * their fade steps and the axis's step, and a source's history only grows, so a stub of the same
- * count folds the same tasks and the rest is the same.
+ * Whether two Metro drawings of one source show the same as `source` shows them: the same items,
+ * in order, each line as strong, as many tasks folded into the stub and as many left out past the
+ * limit, and in 3D on an axis ending at the same step, which 2D doesn't draw. Of one source, the
+ * clock moves only which tasks fold, the lines' order, their fade steps and the axis's step, and a
+ * source's history only grows, so a stub of the same count folds the same tasks and the rest is
+ * the same.
  */
-function isSameMetro(last: MetroDrawing, next: MetroDrawing): boolean {
+function isSameMetro(last: MetroDrawing, next: MetroDrawing, source: FlowSource): boolean {
   return (
-    last.metro.axisEnd === next.metro.axisEnd &&
+    (source.flow.dimension === "2d" || last.metro.axisEnd === next.metro.axisEnd) &&
     isSameIds(last.metro.items, next.metro.items) &&
     last.metro.stub === next.metro.stub &&
     last.metro.earlier === next.metro.earlier &&
@@ -246,13 +260,13 @@ function isSameMetro(last: MetroDrawing, next: MetroDrawing): boolean {
 }
 
 /**
- * Metro's map of `source`, built once per source and time, in either window, as its 3D axis
- * follows now, keeping the last drawing while its lines, their order and fade steps, its stub's
- * count, its note on the tasks left out and its axis's step stay the same, so a tick that steps
- * no line, folds no task and crosses no axis step redraws nothing.
+ * Metro's map of `source`, built once per source and, while Live or in 3D, where its axis follows
+ * now, once per time, keeping the last drawing while its lines, their order and fade steps, its
+ * stub's count, its note on the tasks left out and, in 3D, its axis's step stay the same, so a
+ * tick that steps no line, folds no task and crosses no axis step it draws redraws nothing.
  */
 const drawMetro = rememberTimed<MetroDrawing>(
-  () => true,
+  isMetroTimed,
   (source, now) => ({
     tab: "metro",
     metro: buildMetro(keepFlowTasks(source), findFlowContext(source), source.flow.window, now),
@@ -277,8 +291,8 @@ export function listFlowTasks(source: FlowSource): readonly TaskState[] {
 /**
  * What Flow's drawing area draws of `source` on the shown tab at `now`, in its window: Orbital's
  * spokes and their lens strips, Metro's map of the session's tasks, or Trace's gates and
- * waterfall. Each tab's drawing is built once per source, and Trace's, Metro's, or Orbital's
- * while Live, once per time too, Orbital's and Metro's kept while a new time shows the same.
+ * waterfall. Each tab's drawing is built once per source, and Trace's, Metro's while Live or in
+ * 3D, or Orbital's while Live, once per time too, Orbital's and Metro's kept while a new time shows the same.
  */
 export function drawFlow(source: FlowSource, now: number): FlowDrawing {
   const { tab } = source.flow;
@@ -323,14 +337,18 @@ export function listLandedCard(source: FlowSource): readonly OrbitalTask[] | nul
 }
 
 /**
- * Whether Flow's `drawing` in `window` moves with the clock: on every tab while Live, as work ages
- * through the window; else on Metro, as its 3D axis follows now, and on Trace, while a span its
- * waterfall draws is open. It reads no clock.
+ * Whether Flow's `drawing` in `window` and `dimension` moves with the clock: on every tab while
+ * Live, as work ages through the window; else on Metro in 3D, as its axis follows now, and on
+ * Trace, while a span its waterfall draws is open. It reads no clock.
  */
-export function isFlowMoving(drawing: FlowDrawing, window: FlowWindow): boolean {
+export function isFlowMoving(
+  drawing: FlowDrawing,
+  window: FlowWindow,
+  dimension: FlowDimension,
+): boolean {
   return (
     window === "live" ||
-    drawing.tab === "metro" ||
+    (drawing.tab === "metro" && dimension === "3d") ||
     (drawing.tab === "trace" && drawing.trace.motion === "running")
   );
 }

@@ -1296,8 +1296,8 @@ function FlowBox({
   );
   const draw = useCallback((now: number) => drawFlow(source, now), [source]);
   const isMoving = useCallback(
-    (drawn: FlowDrawing) => isFlowMoving(drawn, shown.window),
-    [shown.window],
+    (drawn: FlowDrawing) => isFlowMoving(drawn, shown.window, shown.dimension),
+    [shown.window, shown.dimension],
   );
   const drawing = useClockedDrawing(clock, draw, isMoving, TRACE_TICK_MS);
   const actions = useMemo<FlowActions>(
