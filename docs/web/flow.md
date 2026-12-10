@@ -116,8 +116,10 @@ through `makeOnce`, once a key on first asking, and `makeLazily`, once on first 
   what it last fitted and whether the camera has moved since), it stands where the layout's
   `outline`, the points of its content, projected from its tab's angle (`VIEW_ANGLES`: the tunnel
   from a little above and to the side of its start, the skyline from above at 35°, the orrery at
-  50°), fills the view inside a margin of 6% each side, and the orrery's another 72px across and
-  24px up for its spoke labels past its rings (`measureMargin`). It's `fitScene` in
+  50°), fills the view inside a margin of 6% each side, and the orrery's another whole cut spoke
+  label's width across (`measureWidestLabel` in `web/src/view/flow/orbital3d.ts`, its
+  `LABEL_CHARS` at `.l3`'s per-character width plus its padding, since a label hangs from the
+  side its angle faces) and 24px up for its spoke labels past its rings (`measureMargin`). It's `fitScene` in
   `web/src/view/flow/framing.ts`, pure: from the view's aspect and field of view it finds the
   nearest distance at which every point's projection fits, then slides the camera across and up
   so the projected content sits in the middle, so a scene seen in perspective fills the view

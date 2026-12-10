@@ -4,6 +4,7 @@
  * clear of the cards over the scene.
  */
 
+import { measureWidestLabel } from "./orbital3d";
 import type { Point3 } from "./space3d";
 
 /** A box in the scene, its least corner `min` and its greatest `max`. */
@@ -41,15 +42,15 @@ export const VIEW_ANGLES: Readonly<Record<Tab3d, ViewAngle>> = {
 export const FRAME_MARGIN = 0.06;
 
 /**
- * How far, in pixels, a label at the edge of each tab's scene reaches past its content, across
- * and up: the orrery's name their tasks past its spokes' ends, its outer ones past the outer ring;
- * the tunnel's sit inside its rings and the skyline's axis labels are pinned inside its outline.
+ * How far, in pixels, a label at the edge of `tab`'s scene reaches past its content, across and
+ * up: the orrery's name their tasks past its spokes' ends, its outer ones past the outer ring,
+ * hung from the side their angle faces, so a side label reaches its whole cut width across; the
+ * tunnel's sit inside its rings and the skyline's axis labels are pinned inside its outline. It's
+ * measured as it's asked for, since the orrery's module imports this one.
  */
-const LABEL_REACHES: Readonly<Record<Tab3d, Margin>> = {
-  metro: { x: 0, y: 0 },
-  orbital: { x: 72, y: 24 },
-  trace: { x: 0, y: 0 },
-};
+function measureLabelReach(tab: Tab3d): Margin {
+  return tab === "orbital" ? { x: measureWidestLabel(), y: 24 } : { x: 0, y: 0 };
+}
 
 /** The least share of the view a scene is fitted into, however much the cards cover. */
 const LEAST_WINDOW = 0.1;
@@ -136,7 +137,7 @@ export function findCentre({ min, max }: Bounds3): Point3 {
  * and room for the labels reaching past its content.
  */
 export function measureMargin(tab: Tab3d, width: number, height: number): Margin {
-  const reach = LABEL_REACHES[tab];
+  const reach = measureLabelReach(tab);
   return {
     x: FRAME_MARGIN + reach.x / Math.max(1, width),
     y: FRAME_MARGIN + reach.y / Math.max(1, height),

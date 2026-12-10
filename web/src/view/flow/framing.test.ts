@@ -21,11 +21,20 @@ import {
   measureMargin,
   type Refit,
   readCardArea,
+  sampleCircle,
   type Tab3d,
   VIEW_ANGLES,
 } from "./framing";
 import { buildOrbital } from "./orbital";
-import { layoutOrbital3d, traceOrrery } from "./orbital3d";
+import {
+  LABEL_CHAR_EMS,
+  LABEL_CHARS,
+  LABEL_FONT_SIZE,
+  LABEL_INSET,
+  layoutOrbital3d,
+  measureWidestLabel,
+  traceOrrery,
+} from "./orbital3d";
 import type { Point3 } from "./space3d";
 import { buildTrace } from "./trace";
 import { layoutTrace3d, type Trace3dNow, traceSkyline } from "./trace3d";
@@ -439,12 +448,43 @@ test("the bounds of points hold them all; of none, a point at the origin", () =>
 test.each<[string, Tab3d, number, number]>([
   ["the tunnel keeps only the frame's", "metro", 0, 0],
   ["the skyline keeps only the frame's", "trace", 0, 0],
-  ["the orrery keeps room for its labels past its rings, besides", "orbital", 0.072, 0.024],
+  [
+    "the orrery keeps room for its labels past its rings, besides",
+    "orbital",
+    measureWidestLabel() / 1000,
+    0.024,
+  ],
 ])("the margin: %s", (_, tab, across, up) => {
   const margin = measureMargin(tab, 1000, 1000);
 
   expect(margin.x).toBeCloseTo(FRAME_MARGIN + across, 9);
   expect(margin.y).toBeCloseTo(FRAME_MARGIN + up, 9);
+});
+
+test("the orrery's reach across is a whole cut label's width, wider than half of one", () => {
+  const width = LABEL_CHARS * LABEL_CHAR_EMS * LABEL_FONT_SIZE + LABEL_INSET;
+
+  expect(measureWidestLabel()).toBeCloseTo(width, 9);
+  expect(measureMargin("orbital", 1000, 1000).x - FRAME_MARGIN).toBeCloseTo(width / 1000, 9);
+  expect(width).toBeGreaterThan(72);
+});
+
+test("a fitted ring leaves a whole cut label's width clear past its left and right extremes", () => {
+  const [width, height] = [816, 793];
+  const view: FrameView = {
+    aspect: width / height,
+    fov: 40,
+    angle: VIEW_ANGLES.orbital,
+    margin: measureMargin("orbital", width, height),
+    cards: [],
+  };
+  const ring = sampleCircle([0, 0, 0], 9, 1);
+  const across = mapPoints(ring, fitScene(ring, view), view).map(
+    (point) => ((point[0] + 1) / 2) * width,
+  );
+
+  expect(Math.min(...across)).toBeGreaterThanOrEqual(measureWidestLabel());
+  expect(width - Math.max(...across)).toBeGreaterThanOrEqual(measureWidestLabel());
 });
 
 test.each<[string, Parameters<typeof readCardArea>[0], CardArea | null]>([
