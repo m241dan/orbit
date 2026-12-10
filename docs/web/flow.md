@@ -433,7 +433,7 @@ colours come from the CSS variables, code `--role-2`, checks `--role-3`, review 
 path's outlined in `--warn`. The selected task's rows are marked, and a click on a row or a bar
 selects its task. While a span the waterfall draws is open (the Trace's `motion` is
 `running`), it runs on to now, `FlowBox` in `web/src/app/App.tsx` reading the clock again every
-five seconds (`useClockedDrawing` in `web/src/ui/Panels.tsx`); `isFlowMoving` in
+five seconds (`useClockedDrawing` in `web/src/ui/ticking.ts`); `isFlowMoving` in
 `web/src/state/app.ts` reads it from the drawn Trace's `motion`, without the clock or a second
 build, so a task
 the filter drops, a task that isn't Work, or one older than the waterfall keeps, left without an

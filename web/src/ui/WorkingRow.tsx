@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
 import type { Clock } from "../link/clock";
 import { WORKING_LABEL, type Working, workingRow } from "../view/working";
 import { StatusIcon } from "./StatusIcon";
+import { useTicking } from "./ticking";
 
 /** How often the working row's clocks move on. */
 const TICK_MS = 1000;
@@ -22,15 +22,7 @@ export function WorkingRow({
   readonly clock: Clock;
 }) {
   const running = working.length > 0;
-  const [tick, setTick] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each tick arms the next.
-  useEffect(() => {
-    if (!running) {
-      return;
-    }
-    const timer = clock.after(TICK_MS, () => setTick((count) => count + 1));
-    return () => timer.cancel();
-  }, [clock, running, tick]);
+  useTicking(clock, running, TICK_MS);
   if (!running) {
     return null;
   }

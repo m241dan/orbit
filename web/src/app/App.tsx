@@ -120,13 +120,7 @@ import { Modal } from "../ui/Modal";
 import { Nav } from "../ui/Nav";
 import type { NavListActions } from "../ui/NavLists";
 import { PanelHead } from "../ui/PanelHead";
-import {
-  MergeHoldsPanel,
-  PipelinePanel,
-  UsagePanel,
-  useClockedDrawing,
-  VerificationPanel,
-} from "../ui/Panels";
+import { MergeHoldsPanel, PipelinePanel, UsagePanel, VerificationPanel } from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
 import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsPage";
 import { SessionPicker } from "../ui/SessionPicker";
@@ -138,6 +132,7 @@ import { TaskList, type TaskListActions } from "../ui/TaskList";
 import { Toasts } from "../ui/Toasts";
 import { TopBar } from "../ui/TopBar";
 import { TriggerMenu } from "../ui/TriggerMenu";
+import { useClockedDrawing } from "../ui/ticking";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";

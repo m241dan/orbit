@@ -8,6 +8,7 @@ covers:
   - web/src/view/spend.ts
   - web/src/control/spending-keys.ts
   - web/src/ui/Panels.tsx
+  - web/src/ui/ticking.ts
   - web/src/ui/PanelHead.tsx
   - web/src/ui/SpendingModal.tsx
   - web/src/state/conversation.ts
@@ -61,7 +62,10 @@ and its name, the icon from the rule a task's status takes (`findStatusLook` in
 `done`, failed `failed`, cancelled `stopped`, skipped `skipped`, each named by its word. A running
 step's icon turns, by CSS alone, and its row ends with how long it has run (`.dur`), as a turn's
 time reads (`12s`, `2m05s`), timed from when the app was told it started and moving on each second
-while it runs.
+while it runs. The panels, the conversation's working strip and Flow's Trace redraw on the
+injected clock through the hooks in `web/src/ui/ticking.ts`: `useTicking` draws again each period
+only while something runs, cancelling its timer once it stops or the panel goes, and
+`useClockedDrawing` draws again too whenever what it draws changes.
 
 When the steps check something other than the current task, the `title` names it beside the head: the
 [startup check](../verification/startup-check.md)'s run, or a [check set](../verification/check-sets.md)'s,
