@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) planned: phase 1 fixes the web app's layout faults and the captures' suspect details, from design/web-redesign/web-ui-tweaks-and-fixes.md.
 - The Domain bullet of the web app's code page is rewrapped at about 100 columns, its wording as before, and `orbitalScene.test.ts` draws its shared `PART` and each `drawPart` through one `drawFirstPart(content)` ([The web app's code](development/web-frontend.md)).
 - The web's `wordNoun` is `wordByCount(count, one, many)` in `web/src/view/wording.ts`, since it words verbs as well as nouns; `countNoun` and every caller use it, each text as before, and `wording.test.ts` pins a verb case beside the noun one ([The web app's code](development/web-frontend.md)).
 - `orbit.cli.options`' chat flags that configure the control plane are public as `SERVE_FLAGS`, which `chat.py` imports, and a contract in `tests/test_contracts.py` fails on an underscored name imported from an `orbit` module under `src/orbit`, which Ruff's `PLC2701` misses within one package; the protocol's `_Message` base is its one listed allowance ([Setup](development/setup.md)).
