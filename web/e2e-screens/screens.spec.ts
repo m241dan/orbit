@@ -11,7 +11,15 @@ import type { ControlPlane } from "../e2e/support/controlPlane";
 import { callsOf, viewServed } from "../e2e/support/journey";
 import { FLOW_3D_KEY } from "../src/state/flow";
 import { THEME_KEY, type Theme } from "../src/view/theme";
-import { FLOW_SCENE, MOMENT, NIGHTLY_FINISHED, SCENE, WORK_SCENE } from "./support/scene";
+import {
+  FLOW_SCENE,
+  MOMENT,
+  NIGHTLY_FINISHED,
+  REVIEW_READ,
+  REVIEW_STARTED,
+  SCENE,
+  WORK_SCENE,
+} from "./support/scene";
 
 /** Where the captures go, beside the targets they're compared with. */
 const OUT = fileURLToPath(new URL("../../design/web-redesign/screenshots/actual", import.meta.url));
@@ -27,15 +35,52 @@ async function chooseTheme(page: Page, theme: Theme): Promise<void> {
   ] as const);
 }
 
+/** How long before the mockups' moment the page connects and its Snapshot arrives, in ms. */
+const CONNECTED_AGO = 245_000;
+
+/** How long before the mockups' moment agent-4's review turn starts, in ms, as the mockup's 3:40. */
+const TURN_AGO = 220_000;
+
+/** How long before the mockups' moment agent-4's Read starts, in ms, as the mockup's 0:12. */
+const CALL_AGO = 12_000;
+
+/** agent-4's line in the working row. */
+function reviewerLine(page: Page): Locator {
+  return page.locator(".working-row").filter({ hasText: "agent-4" });
+}
+
 /**
- * The page on `auth rework`, in `theme`, which the page's `<html>` is checked to show, its clock
- * fixed at the mockups' moment, as `served` (the session scene unless given); the control plane
- * serving it.
+ * Push agent-4's review live on `plane`, its turn then its Read, the page's paused clock moved on
+ * between them so each reads its own time, and stop the clock at the mockups' moment, its timers
+ * running. Each push is checked to have reached the page, its clock reading `0:00`, before the
+ * clock moves on.
+ */
+async function pushReview(page: Page, plane: ControlPlane): Promise<void> {
+  await page.clock.fastForward(CONNECTED_AGO - TURN_AGO);
+  plane.push(REVIEW_STARTED);
+  await expect(reviewerLine(page).locator(".turn-clock")).toHaveText("0:00");
+  await page.clock.fastForward(TURN_AGO - CALL_AGO);
+  plane.push(REVIEW_READ);
+  await expect(reviewerLine(page).locator(".call-clock")).toHaveText("0:00");
+  await page.clock.fastForward(CALL_AGO);
+  await page.clock.setFixedTime(MOMENT);
+}
+
+/**
+ * The page on `auth rework`, in `theme`, which the page's `<html>` is checked to show, as
+ * `served` (the session scene unless given), connected before the mockups' moment and its clock
+ * run on to it while agent-4's review comes live, so the clocks read real times; the control
+ * plane serving it.
  */
 async function openScene(page: Page, theme: Theme, served = SCENE): Promise<ControlPlane> {
   await chooseTheme(page, theme);
-  await page.clock.setFixedTime(MOMENT);
+  // Reduced motion stills what the screenshot's own stop leaves moving, so runs save the same image.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const connected = MOMENT.getTime() - CONNECTED_AGO;
+  await page.clock.install({ time: connected - 1000 });
+  await page.clock.pauseAt(connected);
   const plane = await viewServed(page, served);
+  await pushReview(page, plane);
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   return plane;
 }
@@ -74,7 +119,11 @@ async function expectMockupNumbers(inspector: Locator): Promise<void> {
   await expect(numberOf("a")).toHaveText("23");
 }
 
-/** Press `key` until `target` has `attribute` set to `value`, at most `MOST_MOVES` times. */
+/**
+ * Press `key` until `target` is shown with `attribute` set to `value`, at most `MOST_MOVES` times;
+ * a target not yet shown, such as a call in a folded group the highlight will open, is moved on
+ * towards rather than waited for.
+ */
 async function moveOnto(
   page: Page,
   key: string,
@@ -83,7 +132,7 @@ async function moveOnto(
   value: string,
 ): Promise<void> {
   for (let moves = 0; moves < MOST_MOVES; moves += 1) {
-    if ((await target.getAttribute(attribute)) === value) {
+    if ((await target.count()) > 0 && (await target.getAttribute(attribute)) === value) {
       return;
     }
     await page.keyboard.press(key);
@@ -220,10 +269,13 @@ async function expectPanelHead(page: Page): Promise<void> {
   ]);
 }
 
-/** Save the page as the capture `name`, once `shown` is visible. */
+/**
+ * Save the page as the capture `name`, once `shown` is visible, its animations stopped, so each
+ * run saves the same image.
+ */
 async function capture(page: Page, name: string, shown: Locator): Promise<void> {
   await expect(shown).toBeVisible();
-  await page.screenshot({ path: `${OUT}/${name}.png` });
+  await page.screenshot({ path: `${OUT}/${name}.png`, animations: "disabled" });
 }
 
 test("01 the session in the light theme", async ({ page }) => {
@@ -384,4 +436,16 @@ test("21 Flow's Trace in 3D, its skyline, in the dark theme", async ({ page }) =
   await expectInside(scene, scene.locator(".l3.tick"), 2);
   await expectInside(scene, scene.locator(".l3.row"));
   await capture(page, "21-3d-4-skyline", scene);
+});
+
+test("23 the session with the nav collapsed to its rail, in the dark theme", async ({ page }) => {
+  await openScene(page, "dark");
+
+  await page.keyboard.press("Alt+b");
+  await expect(page.locator(".app")).toHaveAttribute("data-nav-mode", "rail");
+  await capture(
+    page,
+    "23-nav-rail-dark",
+    page.getByRole("heading", { name: "Conversation — auth rework" }),
+  );
 });

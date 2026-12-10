@@ -431,15 +431,24 @@ from line 21, a Write of 41 lines, a Bash exiting with code 1 and one passing), 
 `complete_task` request, the held call and the session's spend; agents running in
 `billing-worker`; and the batch `bug-sweep` at 37/100, whose repositories the batch page counts
 as `batch.html` does: 4 running, 55 waiting, 2 stuck and 2 failed, each opened one served with
-its batch session), with the page's clock fixed at that moment (`page.clock.setFixedTime`) so the
-sessions' ages read `2d`, `5d` and `Nov 28`, sets the theme by the stored `orbit.theme` choice,
-opens its screen by the keys a user presses (or, for the panel's tabs, by clicking them), and
-saves it to `design/web-redesign/screenshots/actual/` under its target's name:
+its batch session). The page's clock runs rather than stands still, since the app times open
+turns, calls and the running check from when their events reach it: it's installed paused 4m05s
+before the moment (`page.clock.install` and `pauseAt`), so the Snapshot arrives then; agent-4's
+review turn (`REVIEW_STARTED`) is pushed live 3m40s before the moment and its Read
+(`REVIEW_READ`) 12s before, the clock fast-forwarded between them, each push checked to have
+reached the working row; then the clock stops at the moment (`setFixedTime`, its timers running),
+so the working rows read `4:05` for agent-3 and `0:12 · 3:40` for agent-4, the running check
+`4m05s`, and the sessions' ages `2d`, `5d` and `Nov 28`. Every scene emulates
+`prefers-reduced-motion: reduce` and each screenshot stops the page's animations, so each run
+saves the same images. Each test sets the theme by the stored `orbit.theme` choice, opens its
+screen by the keys a user presses (or, for the panel's tabs, by clicking them), and saves it to
+`design/web-redesign/screenshots/actual/` under its target's name:
 `01-session-light.png`, `02-session-dark.png`, `03-inspector-dark.png`,
 `04-task-editor-light.png`, `05-shortcuts-dark.png`, `06-batch-light.png`,
 `07-alt-a-work-list-light.png`, `08-alt-a-reviews-tab-dark.png`, `11-flow-orbital-dark.png`,
 `12-flow-metro-light.png`, `14-flow-trace-light.png`, `18-3d-1-orrery.png`,
-`19-3d-2-tunnel.png` and `21-3d-4-skyline.png`; the batch's capture shows the
+`19-3d-2-tunnel.png`, `21-3d-4-skyline.png` and `23-nav-rail-dark.png`, the session with the nav
+collapsed to its rail by `alt+b`; the batch's capture shows the
 toast of the batch `nightly-docs` finishing 12 of 12. The last two serve the same moment with the
 tasks of `alt-a-work.html` and `alt-a-reviews.html` (`WORK_SCENE`), queued as tasks: #5–#9 and
 #11, with #5, #6 and #7 landed as `a77d2b1`, `3c19f0e` and `8e41c2a`, and fixes #14 (running, and
@@ -454,11 +463,11 @@ Orbital, `2` Metro, `3` Trace), serve those tasks again (`FLOW_SCENE`) with #4 l
 `19be4c0`, each task that ran given its start, checks and end between 10:20 and the moment, 10:53,
 and its tokens; agent-3 on #8 and agent-5 on #14; #8 completed, its checks ended at 10:52, and
 waiting to merge while `stress` holds merges; and no held call, whose modal would cover Flow. The three 3D captures serve the same
-scene in the dark theme with `orbit.flow3d` stored as `3d` and `prefers-reduced-motion: reduce`
-emulated, so the camera holds still and the frames repeat, open Orbital, Metro and Trace by their
+scene in the dark theme with `orbit.flow3d` stored as `3d`, reduced motion holding the camera
+still so the frames repeat, open Orbital, Metro and Trace by their
 keys, and wait for the 3D host's `data-drawn`, which it sets once the stage has rendered its first
 frame; Chromium's headless WebGL draws them with no launch flag. The pieces the Flow mockups show that the
-client defers (Hidden scenarios, Prove and its provers, #16, the rail, ETA chips) are absent.
+client defers (Hidden scenarios, Prove and its provers, #16, ETA chips) are absent.
 A capture fails only when its scene can't be reached or its data
 drifts from the mockup's, never on looks: the session's failed Bash line must read `exit 1` in the
 error tone, the Edit's `+14` and `−2`, and the panel head the spend; the inspector's diff must

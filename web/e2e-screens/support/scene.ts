@@ -37,7 +37,7 @@ const TRIGGERS: TriggerEntry[] = [
   { name: "overview", label: "overview", manual: true },
 ];
 
-/** The mockups' moment, which the page's clock is fixed at, the sessions' ages counted from. */
+/** The mockups' moment, which the page's clock stops at, the sessions' ages counted from. */
 export const MOMENT = new Date("2026-12-08T10:53:00Z");
 
 /** The three workspaces, `auth-service` holding the session the scenes view. */
@@ -235,7 +235,10 @@ const TESTS_FAILED = [
   "1 failed, 11 passed in 0.41s",
 ].join("\n");
 
-/** The planner's exchange with the user, then agent-3's run on task 8 and agent-4's review. */
+/**
+ * The planner's exchange with the user, then agent-3's run on task 8; agent-4's review comes live,
+ * as `REVIEW_STARTED` and `REVIEW_READ`.
+ */
 const TRANSCRIPT: Payload[] = [
   {
     type: "message_sent",
@@ -314,16 +317,23 @@ const TRANSCRIPT: Payload[] = [
     tool: "complete_task",
     arguments: { summary: "Wire the limiter into login" },
   },
-  { type: "turn_started", agent_id: "agent-4", turn_id: "t3" },
-  {
-    type: "tool_call_started",
-    agent_id: "agent-4",
-    turn_id: "t3",
-    call_id: "r-read",
-    name: "Read",
-    arguments: { file_path: "src/auth/limits.py" },
-  },
 ];
+
+/**
+ * agent-4's review turn starting, which the scenes push live once the page has loaded, so its
+ * clock runs from a moment of their choosing rather than the Snapshot's arrival.
+ */
+export const REVIEW_STARTED: Payload = { type: "turn_started", agent_id: "agent-4", turn_id: "t3" };
+
+/** agent-4's Read in its review turn, which the scenes push live after `REVIEW_STARTED`. */
+export const REVIEW_READ: Payload = {
+  type: "tool_call_started",
+  agent_id: "agent-4",
+  turn_id: "t3",
+  call_id: "r-read",
+  name: "Read",
+  arguments: { file_path: "src/auth/limits.py" },
+};
 
 /** agent-3's five tool calls: a read, an edit, a write, a failed test run and a passing one. */
 function agentCalls(): Payload[] {

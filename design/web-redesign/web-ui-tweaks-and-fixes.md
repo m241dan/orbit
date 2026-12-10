@@ -78,7 +78,7 @@ These look wrong in the captures but may come from the capture fixture rather th
 | Task #9 failed but shows a grey minus icon, not the red `!`, and its reason has no `why?` link. | Done (app: unverified mapped to skipped; no why link) |
 | Tasks #8 and #14 say `waiting to merge` with a running spinner, while Metro draws them running at Checks and Code; the counter says 0 verifying while Metro's chip says `checks busy`. | Done (fixture: running and verifying tasks listed waiting; app hardened) |
 | The Reviews tab counts 20 (review tasks) while three reviews show. | Done (app: counted review tasks) |
-| Times read `0:00` and `0s` in the working rows and the verification card. | Open |
+| Times read `0:00` and `0s` in the working rows and the verification card. | Done (fixture: frozen clock) |
 | The inspector dumps the raw tool result (`Here's the result of running cat -n…`, with `→` markers) under the diff, and the diff lost its hunk header. | Done (app: output always drawn; no hunk headers were ever made) |
 
 ## Tweaks
