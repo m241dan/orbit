@@ -350,6 +350,15 @@ async def test_a_failed_start_leaves_no_descriptor_open_in_orbit(tmp_path: Path)
 
 
 @LINUX_ONLY
+async def test_a_start_failing_in_orbit_leaves_no_descriptor_open(tmp_path: Path) -> None:
+    await run_process(("true",), tmp_path)  # Anything the loop opens once, on first use.
+    before = open_descriptors()
+    with pytest.raises(FileNotFoundError):
+        await run_process(("true",), tmp_path / "missing")
+    assert open_descriptors() == before
+
+
+@LINUX_ONLY
 async def test_the_program_gets_the_descriptors_a_plain_start_would(tmp_path: Path) -> None:
     command = ("ls", "/proc/self/fd")
     plain = subprocess.run(
@@ -487,6 +496,15 @@ def test_running_blocking_leaves_no_descriptor_open_in_orbit(tmp_path: Path) -> 
     run_first_to_kill(("true",), cwd=tmp_path)
     with pytest.raises(FileNotFoundError):
         run_first_to_kill(("orbit-no-such-command",), cwd=tmp_path)
+    assert open_descriptors() == before
+
+
+@LINUX_ONLY
+def test_running_blocking_failing_in_orbit_leaves_no_descriptor_open(tmp_path: Path) -> None:
+    run_first_to_kill(("true",), cwd=tmp_path)
+    before = open_descriptors()
+    with pytest.raises(FileNotFoundError):
+        run_first_to_kill(("true",), cwd=tmp_path / "missing")
     assert open_descriptors() == before
 
 
