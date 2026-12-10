@@ -5,7 +5,7 @@
  */
 
 import type { TaskState } from "../protocol";
-import { findStatus, RUNNING_STATUSES } from "./tasks";
+import { ACTIVE_STATUSES, findStatus } from "./tasks";
 
 /** The refusal code of a task that runs, as `orbit.protocol.codes.BUSY` has it. */
 export const BUSY = "busy";
@@ -32,7 +32,7 @@ export function isOrbitReview(state: TaskState): boolean {
  * its agent, and a review orbit queued has a batch that's spent.
  */
 export function findEditRefusal(state: TaskState): EditRefusal | null {
-  if (RUNNING_STATUSES.has(findStatus(state))) {
+  if (ACTIVE_STATUSES.has(findStatus(state))) {
     return { code: BUSY, message: `Task ${quoteId(state.id)} can't be edited while it runs.` };
   }
   if (isOrbitReview(state)) {

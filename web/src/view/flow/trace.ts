@@ -8,7 +8,7 @@ import type { FindingState, MergeHold, TaskState } from "../../protocol";
 import { clockTime, findOffset, findUtc, localTime } from "../clock";
 import {
   buildIndexedStrip,
-  FAILED_STATUSES,
+  FAIL_LOOK_STATUSES,
   LENSES,
   type LensLook,
   type LensStrip,
@@ -203,7 +203,7 @@ function lookChecks(task: TaskState): GateLook {
   if (status === "completed") {
     return "passed";
   }
-  if (FAILED_STATUSES.has(status)) {
+  if (FAIL_LOOK_STATUSES.has(status)) {
     return "failed";
   }
   return status === "verifying" ? "running" : "pending";

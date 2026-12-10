@@ -77,7 +77,7 @@ const STATUS_LOOKS: Readonly<Record<NonNullable<TaskState["status"]>, LensLook |
 };
 
 /** The statuses at which a task failed: those its square draws as failed. */
-export const FAILED_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set(
+export const FAIL_LOOK_STATUSES: ReadonlySet<NonNullable<TaskState["status"]>> = new Set(
   Object.entries(STATUS_LOOKS)
     .filter(([, look]) => look === "fail")
     .map(([status]) => status as NonNullable<TaskState["status"]>),

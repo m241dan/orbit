@@ -6,7 +6,7 @@
 import type { FindingState, TaskState } from "../protocol";
 import {
   buildLensStrip,
-  FAILED_STATUSES,
+  FAIL_LOOK_STATUSES,
   groupByKey,
   LENSES,
   type LensStrip,
@@ -15,11 +15,11 @@ import {
 } from "./lensStrip";
 import type { ShownStatus } from "./status";
 import {
+  ACTIVE_STATUSES,
   findRole,
   findStatus,
   fitFixIndents,
   type ListedRow,
-  RUNNING_STATUSES,
   type TaskRow,
   tagLane,
 } from "./tasks";
@@ -116,10 +116,10 @@ function splitByKey(rows: readonly ListedRow[]): (readonly [string, ListedRow[]]
 
 /** How far a group of `rows` has got. */
 function findGroupState(rows: readonly TaskRow[]): ReviewGroupState {
-  if (rows.some((row) => RUNNING_STATUSES.has(row.status))) {
+  if (rows.some((row) => ACTIVE_STATUSES.has(row.status))) {
     return "running";
   }
-  if (rows.some((row) => FAILED_STATUSES.has(row.status))) {
+  if (rows.some((row) => FAIL_LOOK_STATUSES.has(row.status))) {
     return "failed";
   }
   return rows.every((row) => row.status === "completed") ? "done" : "pending";
@@ -163,7 +163,7 @@ function buildGroup(
     tasks: members,
     rows,
     count: rows.length,
-    running: rows.filter((row) => RUNNING_STATUSES.has(row.status)).length,
+    running: rows.filter((row) => ACTIVE_STATUSES.has(row.status)).length,
     state: findGroupState(rows),
     strip: shown === undefined ? null : buildLensStrip(shown, members),
   };
@@ -266,7 +266,7 @@ function isClean(task: TaskState): boolean {
 /** The words of how far the merge pass `task` has got, if it runs or is done; else none. */
 function wordMergePass(task: TaskState | undefined): string | null {
   const status = task === undefined ? null : findStatus(task);
-  if (status !== null && RUNNING_STATUSES.has(status)) {
+  if (status !== null && ACTIVE_STATUSES.has(status)) {
     return "merge pass running";
   }
   return status === "completed" ? "merge pass done" : null;
@@ -278,7 +278,7 @@ function wordMergePass(task: TaskState | undefined): string | null {
  */
 function wordReviewedState(group: ReviewGroup): string {
   const lenses = group.tasks.filter((task) => !isMergePass(task));
-  const running = lenses.filter((task) => RUNNING_STATUSES.has(findStatus(task))).length;
+  const running = lenses.filter((task) => ACTIVE_STATUSES.has(findStatus(task))).length;
   if (running > 0) {
     return `${running} of ${lenses.length} running`;
   }

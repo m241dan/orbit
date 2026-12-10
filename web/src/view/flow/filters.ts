@@ -5,7 +5,7 @@
 
 import type { MergeHold, TaskState } from "../../protocol";
 import { buildReviewIndex, type ReviewIndex } from "../lensStrip";
-import { findStatus, listWaitingToMerge, RUNNING_STATUSES } from "../tasks";
+import { ACTIVE_STATUSES, findStatus, listWaitingToMerge } from "../tasks";
 
 /** A filter chip of Flow's tool row. */
 export type FlowFilter = "all" | "work" | "review" | "attention";
@@ -54,7 +54,7 @@ const ATTENTION_STATUSES: ReadonlySet<TaskState["status"]> = new Set([
 
 /** Whether the review task `review` runs, or reported findings. */
 function isReviewShowing(review: TaskState): boolean {
-  return RUNNING_STATUSES.has(findStatus(review)) || (review.findings ?? []).length > 0;
+  return ACTIVE_STATUSES.has(findStatus(review)) || (review.findings ?? []).length > 0;
 }
 
 /** Those of `tasks` whose review runs or reported findings, as their review `index` has it. */

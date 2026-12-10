@@ -101,7 +101,7 @@ type HandoffOutcome = Literal["landed", "failed"]
 type HubOpening = Literal["opened", "unopened"]
 """Whether a batch's hub session has been opened since the runner started, or not."""
 
-FAILED_STATUSES: frozenset[TaskStatus] = FINAL_STATUSES - {"completed"}
+ENDED_UNDONE_STATUSES: frozenset[TaskStatus] = FINAL_STATUSES - {"completed"}
 """The statuses of a task that ended without its work done."""
 
 _OUTCOMES: Mapping[AutoOutcome, str] = {
@@ -1103,7 +1103,7 @@ def settle_hub_task(
     :func:`settle_completed` tells, given the tasks ``unlanded``, if known, unless its work is among
     those ``waiting`` for merges to resume, which haven't ended until they land or fail to.
     """
-    if task.status in FAILED_STATUSES:
+    if task.status in ENDED_UNDONE_STATUSES:
         return "failed"
     if task.status != "completed" or task.id in waiting:
         return None

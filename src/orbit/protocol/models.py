@@ -293,6 +293,10 @@ QUEUED_STATUSES: frozenset[TaskStatus] = frozenset({"pending", "draft"})
 """Statuses of a task queued but yet to start: still to run, or a draft waiting to be
 accepted."""
 
+OPEN_STATUSES: frozenset[TaskStatus] = UNSETTLED_STATUSES | QUEUED_STATUSES
+"""Statuses of a task still open, its run yet to end: a draft, or pending, running or
+verifying."""
+
 QueuedAs = Literal["task", "review"]
 """What orbit queued a task as: a ``review`` it booked into its review lane, reviewing work it
 picked (the commits that landed, or the codebase at one) and suggesting into a batch of its own,

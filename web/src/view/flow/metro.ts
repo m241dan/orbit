@@ -7,14 +7,14 @@
 import type { TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
-  FAILED_STATUSES,
+  FAIL_LOOK_STATUSES,
   LENSES,
   type LensStrip,
   MERGE_PASS_ORIGIN,
   type ReviewIndex,
 } from "../lensStrip";
 import { pickRoleHue } from "../roles";
-import { extractTitle, findStatus, RUNNING_STATUSES } from "../tasks";
+import { ACTIVE_STATUSES, extractTitle, findStatus } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
@@ -153,7 +153,7 @@ function findFailedReview(
     return reviews.findLast((each) => each.origin === MERGE_PASS_ORIGIN);
   }
   return LENSES.map(({ role }) => reviews.findLast((each) => each.task.role === role)).find(
-    (each) => each !== undefined && FAILED_STATUSES.has(findStatus(each)),
+    (each) => each !== undefined && FAIL_LOOK_STATUSES.has(findStatus(each)),
   );
 }
 
@@ -272,7 +272,7 @@ function buildLine(
 /** The capacity chips of `tasks`, the session's: the checks busy or free, the reviews running. */
 function buildChips(tasks: readonly TaskState[]): MetroChips {
   const reviews = filterTab(tasks, "reviews").filter((task) =>
-    RUNNING_STATUSES.has(findStatus(task)),
+    ACTIVE_STATUSES.has(findStatus(task)),
   );
   const busy = tasks.some((task) => findStatus(task) === "verifying");
   return {

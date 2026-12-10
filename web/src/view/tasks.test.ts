@@ -2,6 +2,7 @@
 
 import type { Activity, FindingState, MergeHold, TaskState } from "../protocol";
 import {
+  ACTIVE_STATUSES,
   buildTaskRow,
   buildTaskRows,
   describeDetails,
@@ -20,7 +21,6 @@ import {
   OPEN_STATUSES,
   QUEUED_STATUSES,
   type RowNotes,
-  RUNNING_STATUSES,
   stepLane,
   subtitleTaskList,
   type TaskStatus,
@@ -358,9 +358,9 @@ test("the active task is the topmost running or verifying one", () => {
 });
 
 test("running is running and verifying, queued is draft and pending, and open is both", () => {
-  expect([...RUNNING_STATUSES].sort()).toEqual(["running", "verifying"]);
+  expect([...ACTIVE_STATUSES].sort()).toEqual(["running", "verifying"]);
   expect([...QUEUED_STATUSES].sort()).toEqual(["draft", "pending"]);
-  expect([...OPEN_STATUSES].sort()).toEqual([...QUEUED_STATUSES, ...RUNNING_STATUSES].sort());
+  expect([...OPEN_STATUSES].sort()).toEqual([...QUEUED_STATUSES, ...ACTIVE_STATUSES].sort());
 });
 
 test("the title says when the list is held and the lane it's narrowed to", () => {

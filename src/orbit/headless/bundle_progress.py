@@ -20,10 +20,9 @@ from orbit.headless.task_landing import (
 )
 from orbit.protocol import (
     ACTIVE_STATUSES,
+    OPEN_STATUSES,
     PLAN_TASK,
     PLANNER,
-    QUEUED_STATUSES,
-    UNSETTLED_STATUSES,
     AcceptTask,
     AgentStarted,
     AssistantMessage,
@@ -34,7 +33,6 @@ from orbit.protocol import (
     SetPlannerDepth,
     TaskMerged,
     TaskState,
-    TaskStatus,
     TurnFinished,
     extract_title,
 )
@@ -66,9 +64,6 @@ TASK_REMOVED = "A bundle task was taken off the task list."
 
 _ASKS: Mapping[Bundling, str] = {"beside": BESIDE, "convert": CONVERT}
 """What ``orbit overview`` asks the planner for each way of bootstrapping."""
-
-_YET_TO_SETTLE: frozenset[TaskStatus] = UNSETTLED_STATUSES | QUEUED_STATUSES
-"""The statuses of a bundle task yet to settle: drafts, and those pending, running or verifying."""
 
 
 @dataclass(frozen=True)
@@ -256,7 +251,7 @@ def _settle(running: Running, board: Board, task_id: str) -> _Settled:
     task = board.tasks.get(task_id)
     if task is None:
         return BundleFailed(TASK_REMOVED)
-    if task.status in _YET_TO_SETTLE:
+    if task.status in OPEN_STATUSES:
         return "unsettled"
     if task.status != "completed":
         return BundleFailed(_word_failure(task))
