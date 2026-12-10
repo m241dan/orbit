@@ -700,6 +700,24 @@ test("at 1384×844 the outer ring is larger than a flat side margin left it", ()
   expect(OUTER_RADIUS * scale.unit).toBeGreaterThan(0.9 * (844 / 2 - 56));
 });
 
+/** Thirty open tasks' spokes, as many as fold none: long titles, every third a fix. */
+const CROWDED_SPOKES: LabelledSpoke[] = Array.from({ length: 30 }, (_, at) => ({
+  angle: at * 12,
+  label: `#${at + 1} ${"Guard the bucket against clock skew".slice(0, 10 + (at % 25))}`,
+  note: at % 3 === 0 ? "fix" : null,
+}));
+
+test.each(SCREEN_SIZES)(
+  "at $width×$height thirty spokes fit, every label inside the area and clear of the legend",
+  (size) => {
+    const legend = findLegendBox(size.height);
+    const scale = layOrbitalArea(size, CROWDED_SPOKES, legend);
+
+    expect(scale.unit).toBeGreaterThan(MIN_RADIUS);
+    expect(isFittingAt(size, CROWDED_SPOKES, legend, scale)).toBe(true);
+  },
+);
+
 test("a label's box hangs from its point by its anchor, a note adding a line under it", () => {
   const scale = { cx: 0, cy: 0, unit: 100 };
   const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * 100 + LABEL_GAP;

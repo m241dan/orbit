@@ -664,20 +664,24 @@ function measureGuideBox(unit: number): ViewBox {
 }
 
 /**
- * Whether the drawing of `spokes` under `scale` fits an area of `size`: its guides and every
- * label inside it, and every label clear of `legend`.
+ * Whether the drawing whose guides take `guide` and whose labels take `labels`, each measured
+ * with its centre at the origin, fits an area of `size` with its centre at `cx`, `cy`: its guides
+ * and every label inside it, and every label clear of `legend`.
  */
-function isFitting(
+function isFittingAt(
   size: AreaSize,
-  spokes: readonly LabelledSpoke[],
+  guide: ViewBox,
+  labels: readonly ViewBox[],
   legend: ViewBox,
-  scale: OrbitalScale,
+  centre: { readonly cx: number; readonly cy: number },
 ): boolean {
-  const labels = measureLabelBoxes(spokes, scale);
-  const guides = moveBox(measureGuideBox(scale.unit), scale.cx, scale.cy);
+  const { cx, cy } = centre;
   return (
-    isWithin(guides, size) &&
-    labels.every((box) => isWithin(box, size) && !isOverlapping(box, legend))
+    isWithin(moveBox(guide, cx, cy), size) &&
+    labels.every((box) => {
+      const moved = moveBox(box, cx, cy);
+      return isWithin(moved, size) && !isOverlapping(moved, legend);
+    })
   );
 }
 
@@ -713,7 +717,8 @@ export function findClearCentre(
   unit: number,
 ): OrbitalScale | null {
   const boxes = spokes.map((spoke) => measureLabelBox(spoke, unit));
-  const kept = [measureGuideBox(unit), ...boxes];
+  const guide = measureGuideBox(unit);
+  const kept = [guide, ...boxes];
   const across = listStops(
     Math.max(...kept.map((box) => -box.left)),
     Math.min(...kept.map((box) => size.width - box.right)),
@@ -728,7 +733,7 @@ export function findClearCentre(
   );
   const clear = across
     .flatMap((cx) => down.map((cy) => ({ cx, cy, unit })))
-    .filter((scale) => isFitting(size, spokes, legend, scale));
+    .filter((scale) => isFittingAt(size, guide, boxes, legend, scale));
   const off = (scale: OrbitalScale) =>
     Math.hypot(scale.cx - size.width / 2, scale.cy - size.height / 2);
   return clear.reduce<OrbitalScale | null>(

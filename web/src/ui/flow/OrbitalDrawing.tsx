@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { cutLabel } from "../../view/flow/metro";
 import {
   ARC_LEGEND,
@@ -79,7 +79,12 @@ export function OrbitalDrawing({
 }) {
   const area = useRef<HTMLDivElement>(null);
   const size = useAreaSize(area);
-  const scale = layOrbitalArea(size, orbital.spokes, findLegendBox(size.height));
+  // The layout's search is the costliest work here, so a change of `chosen` alone skips it.
+  const { width, height } = size;
+  const scale = useMemo(
+    () => layOrbitalArea({ width, height }, orbital.spokes, findLegendBox(height)),
+    [width, height, orbital.spokes],
+  );
   return (
     <div className="orbital" ref={area}>
       <svg

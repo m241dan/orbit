@@ -237,7 +237,10 @@ anchor and its cut text, about 7px a character and 12px high, plus 14px for a no
 largest unit, not below 80px, at which the spokes' guides and every label box lie inside the area
 and every label box keeps clear of the legend's box (`findLegendBox`, 290px wide at the bottom
 left); the centre stays in the middle unless moving it up, down or sideways lets the drawing grow,
-and an area too small even for 80px centres the drawing at it. Where each spoke's label and note
+and an area too small even for 80px centres the drawing at it. Each candidate centre at a unit is
+checked by moving the label and guide boxes measured once at the origin, not by measuring them
+again, and the drawing memoises the layout on the area's width and height and the spokes, so
+choosing another spoke with j/k doesn't lay it out again; thirty open spokes still fit. Where each spoke's label and note
 are drawn comes from the same module, `placeSpokeLabel(spoke, scale)`: the label's point 14px past
 its guide, its text's baseline 4px under it and its note's 18px, and its anchor, so the drawing and
 the boxes the fit estimates can't drift apart. The

@@ -17,6 +17,12 @@ import {
 } from "../../view/flow/orbital";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 
+// The view's layout, wrapped in a spy that still lays out, so a test can count its runs.
+vi.mock("../../view/flow/orbital", async (importOriginal) => {
+  const view = await importOriginal<typeof import("../../view/flow/orbital")>();
+  return { ...view, layOrbitalArea: vi.fn(view.layOrbitalArea) };
+});
+
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
   mergeHolds: [],
@@ -321,5 +327,28 @@ test("each spoke's label and note are drawn where the view places them", () => {
       place.noteY === null ? null : { x: String(place.x), y: String(place.noteY) },
     );
   }
+  vi.unstubAllGlobals();
+});
+
+test("choosing another spoke keeps the layout, and a resize lays it out again", () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const orbital = buildFor(FIX_FILED);
+  const drawing = (chosen: string | null) => (
+    <OrbitalDrawing orbital={orbital} chosen={chosen} onTask={() => undefined} />
+  );
+  const { rerender } = render(drawing(null));
+  const laid = vi.mocked(layOrbitalArea);
+  laid.mockClear();
+
+  rerender(drawing("14"));
+  rerender(drawing("15"));
+  expect(laid).not.toHaveBeenCalled();
+  (FakeResizeObserver.last as FakeResizeObserver).resize({ width: 1384, height: 844 });
+  expect(laid).toHaveBeenCalledTimes(1);
+  expect(laid).toHaveBeenLastCalledWith(
+    { width: 1384, height: 844 },
+    orbital.spokes,
+    findLegendBox(844),
+  );
   vi.unstubAllGlobals();
 });
