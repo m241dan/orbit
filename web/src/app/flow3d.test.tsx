@@ -3,10 +3,18 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { WebGLSupport } from "../link/webgl";
 import type { TaskState } from "../protocol";
-import { FLOW_3D_KEY } from "../state/flow";
-import { FakePreferences, fakeDeps } from "../testing/fakes";
+import { FLOW_3D_KEY, FLOW_WINDOW_KEY, type FlowWindow } from "../state/flow";
+import { type FakeClock, FakePreferences, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { listMeshColours, makeFakeThree } from "../testing/three";
+import {
+  type FakeRenderer,
+  listMeshColours,
+  makeFakeThree,
+  readCameraAngle,
+  readCameraPosition,
+  turnByDrag,
+} from "../testing/three";
+import { type Tab3d, VIEW_ANGLES } from "../view/flow/framing";
 import { MAX_METRO_LINES } from "../view/flow/metro";
 import { App } from "./App";
 import { startLink } from "./connect";
@@ -67,7 +75,7 @@ function viewing(
   fireEvent.keyDown(document.body, { key: "Enter" });
   fireEvent.keyDown(document.body, { key: "Enter" });
   receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks: TASKS });
-  return { ...fake, preferences, receive };
+  return { ...fake, preferences, receive, clock: fakes.clock };
 }
 
 /** Press `key` on the page, `alt` held if `alt`. */
@@ -309,9 +317,9 @@ const TIMED: TaskState[] = [
   },
 ];
 
-/** The app on Trace in 3D over `tasks`, merges held on #8 if `held`, Three.js loaded. */
-async function openTrace3d(held: boolean, tasks: TaskState[] = TIMED) {
-  const view = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d" }));
+/** The app on Trace in 3D over `tasks` in `window`, merges held on #8 if `held`, Three.js loaded. */
+async function openTrace3d(held: boolean, tasks: TaskState[] = TIMED, window: FlowWindow = "live") {
+  const view = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d", [FLOW_WINDOW_KEY]: window }));
   view.receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks });
   if (held) {
     view.receive({
@@ -361,4 +369,101 @@ test("double-clicking a block in Trace's skyline selects its task", async () => 
   });
 
   expect(scene.querySelector('[data-task="8"]')?.classList.contains("sel")).toBe(true);
+});
+
+/** The app on Metro in 3D over the timed tasks in `window`, Three.js loaded. */
+async function openMetro3d(window: FlowWindow) {
+  const view = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d", [FLOW_WINDOW_KEY]: window }));
+  view.receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks: TIMED });
+  press("v", true);
+  await settle(view.three.load);
+  return view;
+}
+
+/** Run Flow's clock on a minute, its ticks redrawing the scene as they fall due. */
+function runOn(clock: FakeClock): void {
+  act(() => clock.advance(60_000));
+}
+
+test("in Session, Metro's 3D camera stays put as the clock runs on", async () => {
+  const { renderers, clock } = await openMetro3d("session");
+  const before = readCameraPosition(renderers[0]);
+  const renders = renderers[0]?.renders ?? 0;
+
+  runOn(clock);
+
+  expect(renderers[0]?.renders).toBeGreaterThan(renders);
+  expect(readCameraPosition(renderers[0]).equals(before)).toBe(true);
+});
+
+/**
+ * #9 running since ten minutes past the epoch, inside Live's window, on few tokens: a lane more
+ * moves Trace's `now` plane back half a lane, too little to fit the skyline again on its own.
+ */
+const LATER: TaskState = {
+  id: "9",
+  status: "running",
+  task: { prompt: "count tokens" },
+  started_at: "1970-01-01T00:10:00Z",
+  usage: { input_tokens: 1_000 },
+};
+
+/** Show #9 starting beside the timed tasks, on Trace in 3D in `window`, Three.js loaded. */
+async function startLater(window: FlowWindow) {
+  const view = await openTrace3d(false, TIMED, window);
+  const before = readCameraPosition(view.renderers[0]);
+  const renders = view.renderers[0]?.renders ?? 0;
+  view.receive({
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    tasks: [...TIMED, LATER],
+  });
+  expect(view.renderers[0]?.renders).toBeGreaterThan(renders);
+  return { before, after: readCameraPosition(view.renderers[0]) };
+}
+
+test("in Live, Trace's 3D camera follows its now plane as a lane joins", async () => {
+  const { before, after } = await startLater("live");
+
+  expect(after.equals(before)).toBe(false);
+});
+
+test("in Session, Trace's 3D camera stays put as a lane joins", async () => {
+  const { before, after } = await startLater("session");
+
+  expect(after.equals(before)).toBe(true);
+});
+
+/**
+ * Turn the camera of `renderer`, on `tab`, by a drag from its own angle, then switch the window
+ * to Live.
+ */
+function turnThenGoLive(renderer: FakeRenderer | undefined, tab: Tab3d): void {
+  act(() => turnByDrag(renderer));
+  expect(readCameraAngle(renderer).azimuth).not.toBeCloseTo(VIEW_ANGLES[tab].azimuth, 0);
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Window" })).getByRole("button", { name: "Live" }),
+  );
+}
+
+test("switching to Live after turning Metro's 3D camera in Session fits it again", async () => {
+  const { renderers } = await openMetro3d("session");
+
+  turnThenGoLive(renderers[0], "metro");
+
+  expect(readCameraAngle(renderers[0])).toEqual({
+    azimuth: expect.closeTo(VIEW_ANGLES.metro.azimuth),
+    elevation: expect.closeTo(VIEW_ANGLES.metro.elevation),
+  });
+});
+
+test("switching to Live after turning Trace's 3D camera in Session fits it again", async () => {
+  const view = await openTrace3d(false, TIMED, "session");
+
+  turnThenGoLive(view.renderers[0], "trace");
+
+  expect(readCameraAngle(view.renderers[0])).toEqual({
+    azimuth: expect.closeTo(VIEW_ANGLES.trace.azimuth),
+    elevation: expect.closeTo(VIEW_ANGLES.trace.elevation),
+  });
 });
