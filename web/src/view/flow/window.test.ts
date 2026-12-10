@@ -87,6 +87,19 @@ test("history lists the tasks that ended before the window, in order", () => {
   expect(listHistory(tasks, NOW).map(({ task }) => task.id)).toEqual(["1", "4"]);
 });
 
+test.each<[string, FlowPlace]>([
+  ["failed its checks", { station: "checks", reach: "failed" }],
+  ["failed at Lenses", { station: "lenses", reach: "failed" }],
+  ["failed its merge pass", { station: "merge", reach: "failed" }],
+])("history leaves out a task that %s before the window", (_, place) => {
+  const tasks = [
+    { task: ended(40 * MINUTE, "1"), place },
+    { task: ended(40 * MINUTE, "2"), place: DONE },
+  ];
+
+  expect(listHistory(tasks, NOW).map(({ task }) => task.id)).toEqual(["2"]);
+});
+
 test("a time reads as milliseconds since the epoch, and no time as none", () => {
   expect(readTime("2026-12-10T12:00:00Z")).toBe(NOW);
   expect(readTime(null)).toBeNull();

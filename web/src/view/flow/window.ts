@@ -60,7 +60,17 @@ export function fadeByAge(task: TaskState, now: number): number {
   return 1 - ((1 - EDGE_FADE) * age) / LIVE_WINDOW;
 }
 
-/** The tasks of `tasks` whose work is history at `now`, in order. */
+/** Whether a task standing at `place` landed: at Done, not failed anywhere on the way. */
+function isLanded(place: FlowPlace): boolean {
+  return place.station === "done";
+}
+
+/**
+ * The tasks of `tasks` that landed and whose work is history at `now`, in order; a failed task
+ * never joins them, however long ago it ended, so it keeps its own place.
+ */
 export function listHistory<T extends AgedTask>(tasks: readonly T[], now: number): T[] {
-  return tasks.filter(({ task, place }) => findTaskAge(task, place, now) === "history");
+  return tasks.filter(
+    ({ task, place }) => isLanded(place) && findTaskAge(task, place, now) === "history",
+  );
 }

@@ -118,7 +118,8 @@ closes the Landed card.
 - **A task's age** (`findTaskAge(task, place, now)`): `in flight` while it has no `ended_at`, or
   its stage is still open, held at Land, at Lenses or at Merge pass on Flow's own stages, so held
   work never folds away; `recent` once it ended within the window; `history` once it ended before
-  it (`listHistory`). `ended_at` is the landing time; times are read by `readTime`, which Trace
+  it. `listHistory` lists the tasks that landed and are history; a failed task never joins it,
+  however long ago it ended, and keeps its own spoke. `ended_at` is the landing time; times are read by `readTime`, which Trace
   uses too. Recent work fades with age (`fadeByAge`: 1 at now, down linearly to 0.4,
   `EDGE_FADE`, at the window's edge, and never fainter).
 - **History folds** into one summary per tab, `3 landed earlier` (`wordLandedEarlier`), whose
@@ -264,8 +265,8 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
   whose reviewed task the filter drops has no arc.
 - **The landed spoke**: with more than 15 spokes (`MAX_SPOKES`), the landed tasks fold into one
   spoke at the top, `10 landed` (its item id `landed`, `LANDED_SPOKE`), the rest keeping theirs;
-  with 15 or fewer, or none landed, nothing folds. While [Live](#live-and-session), the tasks
-  whose work is history fold into it too, whatever their count, and it reads `3 landed earlier`;
+  with 15 or fewer, or none landed, nothing folds. While [Live](#live-and-session), the landed tasks
+  whose work is history fold into it too (failed ones keep their spokes), whatever their count, and it reads `3 landed earlier`;
   the cap then applies to the rest. An arc with one end folded runs from or to the landed spoke;
   one with both ends folded, a landed fix of a landed task, draws nothing.
 

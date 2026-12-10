@@ -333,6 +333,44 @@ test("in Live, past the cap after history folds, recent landed tasks fold in too
   expect(orbital.folded).toHaveLength(12);
 });
 
+/** `item`, ended `minutes` before `NOW`. */
+function endAgo(item: TaskState, minutes: number): TaskState {
+  return { ...item, ended_at: new Date(NOW - minutes * 60_000).toISOString() };
+}
+
+test.each<[string, TaskState[]]>([
+  ["failed its checks", [task("1", "error", { verify_started_at: "2026-12-10T11:00:00Z" })]],
+  [
+    "failed at Lenses",
+    [task("1", "completed"), review("2", "1", "bugs-reviewer", "error", { reason: "crashed" })],
+  ],
+  [
+    "failed its merge pass",
+    [
+      task("1", "completed"),
+      review("2", "1", "bugs-reviewer", "completed"),
+      review("3", "1", "merger", "error", { origin: "merge-pass", reason: "rebase failed" }),
+    ],
+  ],
+])("in Live, a task that %s before the window keeps its failed spoke", (_, failed) => {
+  const [first, ...reviews] = failed;
+  const tasks = [endAgo(first as TaskState, 31), ...reviews, ...listEnded(2, 31, 5)];
+
+  const orbital = drawLive(tasks);
+
+  expect(orbital.spokes.find((spoke) => spoke.id === "1")).toMatchObject({ outcome: "failed" });
+  expect(orbital.folded.map((each) => each.id)).toEqual(["5", "6"]);
+  expect(orbital.spokes[0]).toMatchObject({ id: LANDED_SPOKE, label: "2 landed earlier" });
+});
+
+test("in Live, a task that landed 31 minutes ago folds into `1 landed earlier`", () => {
+  const orbital = drawLive(listEnded(1, 31));
+
+  expect(orbital.spokes).toEqual([
+    expect.objectContaining({ id: LANDED_SPOKE, label: "1 landed earlier", outcome: "landed" }),
+  ]);
+});
+
 test("in Live, a task held at Land long after it ended keeps its spoke", () => {
   const context = { ...NOTHING_HELD, waitingToMerge: ["1"] };
   const tasks = listEnded(1, 40);

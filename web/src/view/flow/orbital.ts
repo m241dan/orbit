@@ -384,9 +384,9 @@ function listFolded(placed: readonly Placed[]): readonly Placed[] {
 }
 
 /**
- * The tasks of `placed` folded into the landed spoke in `window` at `now`: in Live, those whose
- * work is history, whatever their count, then, of the rest, those `listFolded` folds; in Session,
- * those `listFolded` folds.
+ * The tasks of `placed` folded into the landed spoke in `window` at `now`: in Live, those that
+ * landed and whose work is history, whatever their count, failed ones keeping their spokes; then,
+ * of the rest, those `listFolded` folds; in Session, those `listFolded` folds.
  */
 function foldPlaced(placed: readonly Placed[], window: FlowWindow, now: number): Folded {
   const history = new Set(window === "live" ? listHistory(placed, now) : []);
