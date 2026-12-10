@@ -51,11 +51,6 @@
   min-height: 0;
 }
 
-/* The window selected is outlined in the accent colour, as the TUI's is, along the column's edges. */
-.conversation.selected {
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
 /* The window's title names its region for assistive technology, and isn't drawn. */
 .conversation > h2 {
   position: absolute;
@@ -414,16 +409,6 @@ aside.panel > .panel-body > .card {
   margin: 0;
 }
 
-/* A card that's a window, outlined in the accent colour while selected, and more heavily while active. */
-.card.selected {
-  border-color: var(--accent);
-}
-
-.card.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
 .card.verification {
   max-height: 40%;
 }
@@ -741,10 +726,6 @@ fieldset.views button {
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-
-.flow-view.selected {
-  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 /* The tool row: the tabs, then the filter chips. */
@@ -1475,4 +1456,10 @@ fieldset.views button {
 .flow-scene .l3.core {
   font-size: 13px;
   font-weight: 600;
+}
+
+/* A window shows focus on its highlighted row, as the mockups do, not a ring round it; the
+   verification card, which has no rows, turns its head the accent colour while it's selected. */
+.card.verification.selected > .card-head {
+  color: var(--accent);
 }

@@ -2,6 +2,10 @@
 
 ## 2026-12-10
 
+- The web app no longer rings a selected window in the accent colour: the conversation, Flow,
+  the right panel's cards and the inspector show focus on their highlighted row, and the
+  verification steps and the inspector, which have no rows, on their head turning the accent
+  colour; the prompt keeps its ring (see [Moving between windows](web/keys.md#moving-between-windows)).
 - Decision 14 of the [web UI tweaks](plans/00066-feature-web-ui-tweaks.md), the composer growing with its wrapped text up to 8 lines and its send arrow centred, was already built by [Composer sizing](plans/00065-bugfix-composer-sizing.md); no other fixed-size icon button is padded off centre by app.css's old-button rule ([The web app's prompt](web/prompt.md#typing)).
 - [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) planned: phase 1 fixes the web app's layout faults and the captures' suspect details, from design/web-redesign/web-ui-tweaks-and-fixes.md.
 - The Domain bullet of the web app's code page is rewrapped at about 100 columns, its wording as before, and `orbitalScene.test.ts` draws its shared `PART` and each `drawPart` through one `drawFirstPart(content)` ([The web app's code](development/web-frontend.md)).

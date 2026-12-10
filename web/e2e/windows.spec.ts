@@ -79,3 +79,31 @@ test("from the prompt l selects the verification steps, j the agents pane, k goe
   await expect(prompt).toHaveClass(/selected/);
   await expect(steps).not.toHaveClass(/selected/);
 });
+
+test("a window selected draws no ring round it, and the verification steps' head turns the accent colour", {
+  tag: ["@key:enter", "@key:l", "@key:j"],
+}, async ({ page }) => {
+  await viewSession(page);
+  const conversation = page.getByRole("region", { name: "Conversation — auth rework" });
+  const tasks = page.getByRole("region", { name: /^Task list/ });
+  const steps = page.getByRole("region", { name: "Verification steps" });
+  const agents = page.getByRole("region", { name: "Agents" });
+  const accent = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent)";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+
+  await expect(conversation).toHaveClass(/selected/);
+  await expect(conversation).toHaveCSS("box-shadow", "none");
+  const unselected = await agents.evaluate((element) => getComputedStyle(element).borderColor);
+  await page.keyboard.press("l");
+  await expect(tasks).toHaveClass(/selected/);
+  await expect(tasks).toHaveCSS("border-color", unselected);
+  await page.keyboard.press("j");
+  await expect(steps).toHaveClass(/selected/);
+  await expect(steps.locator(".card-head")).toHaveCSS("color", accent);
+});

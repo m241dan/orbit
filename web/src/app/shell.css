@@ -358,10 +358,10 @@ aside.panel > .panel-head {
 }
 
 /* The inspector, the detail pane in the right panel's column: its body scrolls under its head,
-   and it takes a 2px accent ring while it's selected, as the TUI outlines the window selected. */
-.inspector.selected,
-.inspector.active {
-  box-shadow: inset 0 0 0 2px var(--accent);
+   which, as it has no rows to highlight, turns the accent colour while it's selected or active. */
+.inspector.selected > .panel-head,
+.inspector.active > .panel-head {
+  color: var(--accent);
 }
 
 .inspector-body {

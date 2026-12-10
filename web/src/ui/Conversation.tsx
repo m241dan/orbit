@@ -48,7 +48,7 @@ export interface ConversationActions {
 /**
  * The conversation window, titled with the session's `name`, the name of the tab shown unless
  * it's All, whether thinking is hidden, and `read-only` after it while it's viewed `readOnly`,
- * outlined while it's `selected`; above its timeline the strip of its `tabs`, if any, the one
+ * its focus shown on its marked entry, not a ring, while it's `selected`; above its timeline the strip of its `tabs`, if any, the one
  * keyed `active` shown, and the paging's `note`, if any. The timeline shows the `entries` the tab
  * shown does, leaving out thinking while `thinking` is hidden, each marked and collapsed as
  * `browsing` says, a task's header showing where its task stands among `tasks`, and follows the latest output unless the user has scrolled up from the bottom

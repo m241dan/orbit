@@ -43,7 +43,7 @@ Where this doc leaves a choice open, take the default it names.
 
 | Area | Fix | Status |
 | --- | --- | --- |
-| Focus | Drop the 1px blue box drawn round the whole selected window (conversation, right panel tab strip, sidebar edge); it cuts across the top bar. Show focus on the row, as the mockups do. | Open |
+| Focus | Drop the 1px blue box drawn round the whole selected window (conversation, right panel tab strip, sidebar edge); it cuts across the top bar. Show focus on the row, as the mockups do. | Done |
 | Task list | Pin `Accept` to the row's right edge, so the title stops wrapping early (`Document the limit in the / API guide`). | Open |
 | Working rows | Line up the time columns: `agent-3` shows one time, `agent-4` two. `agent-3` also shows no activity text. | Open |
 | Agents card | Align the avatar to the first line, keep `waiting on complete_task` to two lines, and stop the card being cut off at the panel's foot. | Open |

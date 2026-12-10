@@ -1647,8 +1647,8 @@ function InspectorBox({
 }
 
 /**
- * The open inspector on `call`, made by `maker`, saying `note`, outlined while `selected` and
- * more so while `active`, what the user does told to `actions`; what it shows of the call is
+ * The open inspector on `call`, made by `maker`, saying `note`, its head accented while `selected`
+ * or `active`, what the user does told to `actions`; what it shows of the call is
  * built again only when the call changes, so events elsewhere don't rebuild a large diff.
  */
 function OpenInspector({

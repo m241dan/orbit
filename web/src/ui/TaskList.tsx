@@ -60,8 +60,8 @@ export interface TaskListActions {
  * The task list on `tab`, a card headed `Work` or `Reviews` with `sub` muted beside it, if any,
  * its region named `title`, showing `rows`, in `groups` when there are, as on Reviews, each a card
  * headed by its status, title and state, then, on Work, the `New task` row, and `note` under
- * them, if any; the row `marked`, if any, as `findMarkedTaskRow` finds it, marked; outlined while
- * it's `selected`, more so while it's `active`. The card grows with its rows, and the panel body
+ * them, if any; the row `marked`, if any, as `findMarkedTaskRow` finds it, marked, which shows its
+ * focus, not a ring, while it's `selected` or `active`. The card grows with its rows, and the panel body
  * it's in scrolls: it keeps in view the marked row, as the mark moves, else the row of the task it
  * `follows`, if any, as the rows change, scrolling the panel body as little as it takes; the user
  * scrolling the panel body holds it, and scrolling a card's own body doesn't. Each task's row has a menu, one open at a time. What the user does goes to `actions`.

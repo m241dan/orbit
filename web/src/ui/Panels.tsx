@@ -44,8 +44,8 @@ const USAGE_TICK_MS = 60_000;
  * beside it, if any, and named `Verification steps`: the steps of `verification` with their status
  * icons, a running step with how long it has run by `clock`, read each second while it runs,
  * then the last lines of a failed set's output in a code block; while there's none of that, the
- * note that no steps are configured. A long output scrolls within the panel. It's a window, outlined
- * while it's `selected`, and a click on it selects it, as `onSelect` hears.
+ * note that no steps are configured. A long output scrolls within the panel. It's a window, its head
+ * turning the accent colour while it's `selected`, and a click on it selects it, as `onSelect` hears.
  */
 export function VerificationPanel({
   verification,

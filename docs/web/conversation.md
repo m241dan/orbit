@@ -208,9 +208,8 @@ lines has a caret turned down. Like any entry of several lines, it collapses and
 
 ## Moving through it
 
-The conversation is a window the app can select, outlined in the accent colour while it is, as
-the TUI outlines the window selected, the outline along the centre column's edges with no inset
-box around it; clicking it selects it. It starts selected, and its
+The conversation is a window the app can select, its focus shown on its marked entry rather than
+by a ring round the column, as the mockups show it; clicking it selects it. It starts selected, and its
 [detail pane](detail-pane.md) and the [prompt](prompt.md) are windows of their own, which
 `h`/`j`/`k`/`l` move between, with the sidebar's windows, the [task list](task-list.md), the
 [verification steps](panels.md#verification-steps) and the [agents pane](agents-pane.md), on

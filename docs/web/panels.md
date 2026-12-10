@@ -39,7 +39,7 @@ holds show in the task list's title, as the TUI's do (see [Merge holds](#merge-h
 follows the session's events and starts afresh from each `Snapshot`; `ctrl+b` hides them with the
 sidebar.
 The verification steps are a window, as the TUI's are, between the task list and the agents pane:
-`h`/`j`/`k`/`l` reach them and a click selects them, outlining them in the accent colour, though
+`h`/`j`/`k`/`l` reach them and a click selects them, turning their head the accent colour, though
 they have no keys of their own (see [Moving between windows](keys.md#moving-between-windows)). The
 other panels aren't windows: `h`/`j`/`k`/`l` don't move to them and a click doesn't select them.
 A tab that doesn't show a window leaves it out of the moves, and switching to such a tab while

@@ -67,7 +67,7 @@ export interface InspectorActions {
  * role tag, the call's title, a Copy button and a close button; then who made the call and an
  * edit's lines added and removed; then an edit's diff, numbered, and the rest of what it
  * `shown`s: rules, and lines of text in pieces, each drawn in its tone, its highlight.js classes
- * and its terminal ink. It's outlined while it's `selected`, more so while it's `active`, and
+ * and its terminal ink. Its head turns the accent colour while it's `selected` or `active`, and
  * starts at the top for each call it `shows`, by id, keeping its place as the same call updates.
  * What the user does goes to `actions`. It's drawn again only when one of these changes.
  */
