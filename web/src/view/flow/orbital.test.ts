@@ -8,9 +8,14 @@ import {
   ARC_BULGE,
   buildOrbital,
   CORE_RADIUS,
+  findArcSector,
   findBend,
   findClearAngle,
+  fitRingLabels,
   LANDED_SPOKE,
+  measureRingLabel,
+  measureRingLabelAngle,
+  ORBITAL_RINGS,
   type Orbital,
   type OrbitalSpoke,
   SPOKE_MARGIN,
@@ -391,6 +396,93 @@ test("the drawing's ring labels sit clear of its spokes and arcs", () => {
   const orbital = draw([task("1", "running"), task("2", "running"), task("3", "running")]);
 
   expect(orbital.ringLabelAngle).toBeCloseTo(60);
+});
+
+/** `count` spokes evenly around, the first at the top. */
+function listSpokes(count: number): number[] {
+  return Array.from({ length: count }, (_, at) => (at * 360) / count);
+}
+
+/** How many degrees `angle` is from `spoke`, either way round. */
+function measureApart(angle: number, spoke: number): number {
+  return Math.abs(((angle - spoke + 540) % 360) - 180);
+}
+
+test("a ring label's width is its characters at the label font's per-character width", () => {
+  expect(measureRingLabel("Code")).toBeCloseTo(35.2);
+  expect(measureRingLabel("Merge pass")).toBeCloseTo(88);
+});
+
+test("a ring label reaches fewer degrees either side on a wider ring", () => {
+  expect(measureRingLabelAngle("Code", 60)).toBeGreaterThan(measureRingLabelAngle("Code", 120));
+});
+
+test("with fifteen spokes at a 200px unit, every ring label drawn keeps its half-width clear of every spoke", () => {
+  const spokes = listSpokes(15);
+  const angle = findClearAngle(spokes, []);
+  const fitting = fitRingLabels(angle, spokes, [], 200);
+
+  for (const { ring, label, radius } of ORBITAL_RINGS) {
+    const reach = measureRingLabelAngle(label, radius * 200);
+    const clear = spokes.every((spoke) => measureApart(angle, spoke) >= reach);
+    expect(fitting.includes(ring)).toBe(clear);
+  }
+  expect(fitting).toEqual([]);
+});
+
+test("with fifteen spokes at a 300px unit, only the Code ring's label is too wide for its gap", () => {
+  const spokes = listSpokes(15);
+
+  expect(fitRingLabels(findClearAngle(spokes, []), spokes, [], 300)).toEqual([
+    "verify",
+    "lenses",
+    "merge",
+  ]);
+});
+
+test("with spokes so dense no gap fits a label, no ring's label is drawn", () => {
+  const spokes = listSpokes(40);
+
+  expect(fitRingLabels(findClearAngle(spokes, []), spokes, [], 330)).toEqual([]);
+});
+
+test("with three spokes every ring's label fits in their widest gap", () => {
+  const spokes = [0, 120, 240];
+
+  expect(fitRingLabels(findClearAngle(spokes, []), spokes, [], 200)).toEqual(
+    ORBITAL_RINGS.map(({ ring }) => ring),
+  );
+});
+
+test("with no spokes or arcs every ring's label fits at the top", () => {
+  expect(fitRingLabels(0, [], [], 80)).toHaveLength(ORBITAL_RINGS.length);
+});
+
+test("a ring label at an angle an arc spans doesn't fit", () => {
+  expect(fitRingLabels(60, [], [{ start: 0, end: 120 }], 330)).toEqual([]);
+});
+
+test("a ring label beside an arc keeps its half-width clear of the arc's end", () => {
+  const arcs = [{ start: 120, end: 0 }];
+
+  expect(fitRingLabels(240, [], arcs, 200)).toHaveLength(ORBITAL_RINGS.length);
+  expect(fitRingLabels(125, [], arcs, 200)).toEqual([]);
+});
+
+test("an arc's sector runs from its start's angle to its end's", () => {
+  const orbital = draw([
+    task("7", "completed"),
+    review("20", "7", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "9" }],
+    }),
+    task("9", "running"),
+  ]);
+  const arc = orbital.arcs[0];
+  if (arc === undefined) {
+    throw new Error("no arc");
+  }
+
+  expect(findArcSector(arc)).toEqual({ start: arc.start.angle, end: arc.end.angle });
 });
 
 test.each<FlowFilter>(["all", "review"])(

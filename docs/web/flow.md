@@ -234,7 +234,13 @@ along its ring, centred at the same angle, the model's `ringLabelAngle`: the mid
 angular gap clear of every spoke, by 8° (`SPOKE_MARGIN`) either side, and of every fix arc, the
 shorter way between its ends (`findClearAngle` in `web/src/view/flow/orbital.ts`, 0° at the top,
 clockwise); on a tie the gap nearest the top wins, then the smaller angle, and with no spokes, or
-no gap clear, the labels sit at the top. A label on the lower half is turned to read upright. The
+no gap clear, the labels sit at the top. A label on the lower half is turned to read upright. Each
+label's width counts too (`fitRingLabels`): it's estimated from its characters at the label
+font's per-character width (`measureRingLabel`, 0.8em of 11px each), padded by 4px either end,
+and turned into degrees at its ring's radius for the drawing's unit; a ring's label is drawn only
+when that half-width keeps clear of every spoke and fix arc, so where no gap is wide enough, as
+with many spokes on a small drawing, the labels that don't fit are left out and the legend alone
+names their rings. The
 core glows softly and stands still,
 under `prefers-reduced-motion` as ever. Each spoke runs a faint guide out past the outer ring and
 a line in its stage's colour from the core to the ring it reached, a small dot in each ring's

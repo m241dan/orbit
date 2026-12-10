@@ -173,6 +173,56 @@ export function findClearAngle(
   }).angle;
 }
 
+/** The size in pixels of a ring label's font, and each of its characters' width in ems, as
+ * `.orbital-ring-label` draws them, uppercase and letter-spaced. */
+export const RING_LABEL_FONT_SIZE = 11;
+export const RING_LABEL_CHAR_EMS = 0.8;
+
+/** How many pixels either end of a ring's label keeps clear of a spoke or an arc. */
+export const RING_LABEL_PAD = 4;
+
+/** The width in pixels `label` takes as a ring's label, estimated from its characters. */
+export function measureRingLabel(label: string): number {
+  return label.length * RING_LABEL_CHAR_EMS * RING_LABEL_FONT_SIZE;
+}
+
+/**
+ * How many degrees either side of its middle a ring's `label` reaches, padded by
+ * `RING_LABEL_PAD`, drawn straight along a ring `radius` pixels from the core.
+ */
+export function measureRingLabelAngle(label: string, radius: number): number {
+  return (Math.atan2(measureRingLabel(label) / 2 + RING_LABEL_PAD, radius) * 180) / Math.PI;
+}
+
+/** How many degrees `angle` is from `span`, 0 inside it. */
+function measureFromSpan(angle: number, span: Span): number {
+  return isInside(angle, span)
+    ? 0
+    : Math.min(turnAround(span.start - angle), turnAround(angle - span.start - span.length));
+}
+
+/**
+ * The rings whose labels fit at `angle` on a drawing whose unit is `unit` pixels: those whose
+ * label, its width estimated by `measureRingLabel`, crosses none of `spokeAngles` and none of
+ * `arcSectors` on its ring, the rings from the core outward. A label that doesn't fit isn't
+ * drawn, so none crosses a spoke when no gap is wide enough; the legend still names its ring.
+ */
+export function fitRingLabels(
+  angle: number,
+  spokeAngles: readonly number[],
+  arcSectors: readonly OrbitalSector[],
+  unit: number,
+): OrbitalRing[] {
+  const blocked = [
+    ...spokeAngles.map((spoke) => ({ start: turnAround(spoke), length: 0 })),
+    ...arcSectors.map(findSpan),
+  ];
+  const clearance = Math.min(Infinity, ...blocked.map((span) => measureFromSpan(angle, span)));
+  return ORBITAL_RINGS.filter(
+    ({ label, radius }) => measureRingLabelAngle(label, radius * unit) <= clearance,
+  ).map(({ ring }) => ring);
+}
+
 /** A task as the Landed card lists it: its `id` and its `title`. */
 export interface OrbitalTask {
   readonly id: string;
@@ -411,6 +461,11 @@ function buildArc(task: TaskState, index: ReviewIndex, spokeOf: SpokeOf): Orbita
   };
 }
 
+/** The stretch of the rings `arc` spans, from its start's angle to its end's. */
+export function findArcSector(arc: OrbitalArc): OrbitalSector {
+  return { start: arc.start.angle, end: arc.end.angle };
+}
+
 /**
  * The Orbital drawing of `flow`'s tasks, the session's: a spoke per Work task its filter kept, in
  * task order evenly around, review tasks drawing none, each reaching the ring of the stage its
@@ -439,7 +494,7 @@ export function buildOrbital({ tasks, kept, index }: FlowTasks, context: FlowCon
     items: spokes.map((spoke) => spoke.id),
     ringLabelAngle: findClearAngle(
       spokes.map((spoke) => spoke.angle),
-      arcs.map((arc) => ({ start: arc.start.angle, end: arc.end.angle })),
+      arcs.map(findArcSector),
     ),
   };
 }

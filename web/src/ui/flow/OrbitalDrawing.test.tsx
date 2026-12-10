@@ -81,11 +81,19 @@ test("each ring's label sits on its ring at the drawing's clear angle", () => {
   expect(angles).toEqual(Array(4).fill(orbital.ringLabelAngle.toFixed(3)));
 });
 
+test("a ring label that would cross a spoke isn't drawn, though its ring is", () => {
+  const orbital = { ...buildFor(FIX_FILED), ringLabelAngle: 0 };
+  const container = draw(orbital);
+
+  expect(container.querySelectorAll(".orbital-ring")).toHaveLength(4);
+  expect(container.querySelectorAll(".orbital-ring-label")).toHaveLength(0);
+});
+
 test("a ring label in the lower half is turned to read upright", () => {
-  const orbital = { ...buildFor(FIX_FILED), ringLabelAngle: 180 };
+  const orbital = { ...buildFor(FIX_FILED), ringLabelAngle: 225 };
   const label = draw(orbital).querySelector(".orbital-ring-label");
 
-  expect(label?.getAttribute("transform")).toMatch(/^rotate\(0 /);
+  expect(label?.getAttribute("transform")).toMatch(/^rotate\(45 /);
 });
 
 test("a spoke whose stage passed Verify draws a dot on the Code and Verify rings, and none on rings it hasn't reached", () => {

@@ -4,7 +4,9 @@ import {
   ARC_LEGEND,
   CORE_LABEL,
   CORE_RADIUS,
+  findArcSector,
   findBend,
+  fitRingLabels,
   ORBITAL_LEGEND,
   ORBITAL_RINGS,
   type Orbital,
@@ -139,7 +141,16 @@ export function OrbitalDrawing({
             <path d="M0,0 L10,5 L0,10 z" fill="var(--warn)" />
           </marker>
         </defs>
-        <Rings angle={orbital.ringLabelAngle} scale={scale} />
+        <Rings
+          angle={orbital.ringLabelAngle}
+          fitting={fitRingLabels(
+            orbital.ringLabelAngle,
+            orbital.spokes.map((spoke) => spoke.angle),
+            orbital.arcs.map(findArcSector),
+            scale.unit,
+          )}
+          scale={scale}
+        />
         <Core count={orbital.count} scale={scale} />
         {orbital.spokes.map((spoke) => (
           <Spoke
@@ -168,10 +179,18 @@ function isLower(angle: number): boolean {
 }
 
 /**
- * Each ring, dashed in its colour, its label centred on it at `angle`, along the ring and just
- * outside it, turned to read upright on the lower half.
+ * Each ring, dashed in its colour, and the label of each ring `fitting` centred on it at `angle`,
+ * along the ring and just outside it, turned to read upright on the lower half.
  */
-function Rings({ angle, scale }: { readonly angle: number; readonly scale: Scale }) {
+function Rings({
+  angle,
+  fitting,
+  scale,
+}: {
+  readonly angle: number;
+  readonly fitting: readonly OrbitalRing[];
+  readonly scale: Scale;
+}) {
   const lower = isLower(angle);
   const turn = lower ? angle - 180 : angle;
   return (
@@ -181,16 +200,18 @@ function Rings({ angle, scale }: { readonly angle: number; readonly scale: Scale
         return (
           <g key={ring} style={{ stroke: RING_COLOURS[ring], fill: RING_COLOURS[ring] }}>
             <circle className="orbital-ring" cx={scale.cx} cy={scale.cy} r={radius * scale.unit} />
-            <text
-              className="orbital-ring-label"
-              x={at.x}
-              y={at.y}
-              dy={lower ? 13 : -5}
-              textAnchor="middle"
-              transform={`rotate(${turn} ${at.x} ${at.y})`}
-            >
-              {label}
-            </text>
+            {fitting.includes(ring) && (
+              <text
+                className="orbital-ring-label"
+                x={at.x}
+                y={at.y}
+                dy={lower ? 13 : -5}
+                textAnchor="middle"
+                transform={`rotate(${turn} ${at.x} ${at.y})`}
+              >
+                {label}
+              </text>
+            )}
           </g>
         );
       })}
