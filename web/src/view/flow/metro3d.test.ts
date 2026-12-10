@@ -501,6 +501,70 @@ test("a fix started well after its fixed line's Merge pass keeps its real-time s
   expect(branched.dots).toEqual(unbranched.dots);
 });
 
+/** The x of every point of the path of `kind` of the line `id` in `tunnel`, and of its stations. */
+function listXs(
+  tunnel: Metro3d,
+  id: string,
+  kind: Metro3dPathKind,
+): { readonly xs: readonly number[]; readonly dots: readonly number[] } {
+  return {
+    xs: listPoints(tunnel, id, kind).map((point) => point[0]),
+    dots: tunnel.stations.filter((each) => each.id === id).map((each) => each.at[0]),
+  };
+}
+
+/** Whether `xs` never decrease, and `dots` strictly increase, all up to now. */
+function isHeldToNow(xs: readonly number[], dots: readonly number[]): boolean {
+  return (
+    xs.slice(1).every((x, at) => x >= (xs[at] as number)) &&
+    dots.slice(1).every((x, at) => x > (dots[at] as number)) &&
+    [...xs, ...dots].every((x) => x <= TUNNEL_LENGTH)
+  );
+}
+
+test("a fix from a merge pass less than MIN_SPAN before now squeezes between it and now", () => {
+  const source = makeLine("7", 0, "done", "passed", {
+    started: findTimeAgo(20),
+    ended: findTimeAgo(1),
+    ...REVIEWED,
+  });
+  const fix = makeLine("9", 1, "checks", "here", {
+    start: findColumn("code"),
+    started: findTimeAgo(10 / 60),
+    branch: { from: "7", row: 0, column: findColumn("merge"), label: "fix F1", lane: 0 },
+  });
+  const tunnel = layoutMetro3d(makeMetro(source, fix));
+  const merge = tunnel.stations.find((each) => each.id === "7" && each.station === "merge");
+  const { xs, dots } = listXs(tunnel, "9", "fix");
+
+  expect(merge?.at[0]).toBeGreaterThan(TUNNEL_LENGTH - MIN_SPAN);
+  expect(xs[0]).toBe(merge?.at[0]);
+  expect(dots).toHaveLength(2);
+  expect(isHeldToNow(xs, dots)).toBe(true);
+});
+
+test.each<[string, MetroLine, MetroStation]>([
+  [
+    "a line failed at Checks 20 s ago",
+    makeLine("8", 0, "checks", "failed", { started: findTimeAgo(10), ended: findTimeAgo(1 / 3) }),
+    "checks",
+  ],
+  ["a line running Checks now", makeLine("8", 0, "checks", "here"), "draft"],
+])("a fix of %s never runs past now nor back before its branch point", (_, source, station) => {
+  const fix = makeLine("9", 1, station, "here", {
+    start: findColumn(station === "draft" ? "draft" : "code"),
+    started: findTimeAgo(10 / 60),
+    branch: { from: "8", row: 0, column: findColumn("checks"), label: "fix of checks", lane: 0 },
+  });
+  const tunnel = layoutMetro3d(makeMetro(source, fix));
+  const checks = tunnel.stations.find((each) => each.id === "8" && each.station === "checks");
+  const { xs, dots } = listXs(tunnel, "9", "fix");
+
+  expect(checks?.at[0]).toBeGreaterThan(TUNNEL_LENGTH - MIN_SPAN);
+  expect(xs[0]).toBe(checks?.at[0]);
+  expect(isHeldToNow(xs, dots)).toBe(true);
+});
+
 test("fixes branching from each other in a loop are still both laid out", () => {
   const first = makeLine("9", 0, "code", "here", {
     started: findTimeAgo(10),

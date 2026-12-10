@@ -230,12 +230,13 @@ function findSpan(line: MetroLine, axis: TimeAxis): Span {
 }
 
 /**
- * `span` held from starting before `floor`, a fix's branch point, so its path never runs back in
- * time: no further than `MIN_SPAN` short of now, and still `MIN_SPAN` long at the least.
+ * `span` held from starting before `floor`, a fix's branch point, up to now, so its path never
+ * runs back in time nor past now: still `MIN_SPAN` long at the least, but shorter, ending at now,
+ * when it branches less than `MIN_SPAN` before now.
  */
 function holdSpan(span: Span, floor: number): Span {
-  const from = Math.max(span.from, Math.min(floor, TUNNEL_LENGTH - MIN_SPAN));
-  return { from, to: Math.max(span.to, from + MIN_SPAN) };
+  const from = Math.max(span.from, Math.min(floor, TUNNEL_LENGTH));
+  return { from, to: Math.max(span.to, Math.min(TUNNEL_LENGTH, from + MIN_SPAN)) };
 }
 
 /** The steps from `first` to `last`, both kept. */
