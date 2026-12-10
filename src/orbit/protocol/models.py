@@ -280,6 +280,10 @@ CUT_SHORT_STATUSES: frozenset[TaskStatus] = frozenset({"error", "cancelled"})
 """Statuses of a task that stopped short: of a fix, its work is still in the tree, and it runs
 before any other task puts that work aside."""
 
+STILL_TO_RUN_STATUSES: frozenset[TaskStatus] = UNSETTLED_STATUSES | CUT_SHORT_STATUSES
+"""Statuses of a task a run will still run or is running: unsettled, pending, running or
+verifying, or cut short by an error, the user or a crash, which a run runs again."""
+
 FINAL_STATUSES: frozenset[TaskStatus] = CUT_SHORT_STATUSES | frozenset[TaskStatus](
     {"completed", "unverified", "gave_up"}
 )

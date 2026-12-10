@@ -13,6 +13,7 @@ from orbit.protocol import (
     FINAL_STATUSES,
     OPEN_STATUSES,
     QUEUED_STATUSES,
+    STILL_TO_RUN_STATUSES,
     UNSETTLED_STATUSES,
     TaskStatus,
 )
@@ -29,6 +30,7 @@ from orbit.tui.view.common import WAITS_FOR_CHECKS, WAITS_FOR_CODER
         (CUT_SHORT_STATUSES, {"error", "cancelled"}),
         (FINAL_STATUSES, {"completed", "unverified", "gave_up", "error", "cancelled"}),
         (ENDED_FOR_GOOD_STATUSES, {"completed", "unverified", "gave_up"}),
+        (STILL_TO_RUN_STATUSES, {"pending", "running", "verifying", "error", "cancelled"}),
         (
             LEFT_BY_RUN_STATUSES,
             {"running", "verifying", "draft", "completed", "unverified", "gave_up"},
@@ -45,6 +47,7 @@ from orbit.tui.view.common import WAITS_FOR_CHECKS, WAITS_FOR_CODER
         "cut_short",
         "final",
         "ended_for_good",
+        "still_to_run",
         "settled",
         "failed",
         "waits_for_coder",

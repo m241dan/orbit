@@ -17,12 +17,11 @@ from orbit.protocol import (
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
     BUSY,
-    CUT_SHORT_STATUSES,
     FINAL_STATUSES,
     INVALID,
     PLANNER,
+    STILL_TO_RUN_STATUSES,
     UNKNOWN,
-    UNSETTLED_STATUSES,
     ActivateSession,
     AutoEnded,
     AutoOutcome,
@@ -840,14 +839,9 @@ def choose_carry(carry: Carry, tasks: Sequence[TaskState]) -> RunTasks | SendMes
     With ``run``, its run is started if a task is still to run; otherwise, and always with
     ``resume``, its planner is told the batch was resumed.
     """
-    if carry == "run" and any(_is_to_run(task) for task in tasks):
+    if carry == "run" and any(task.status in STILL_TO_RUN_STATUSES for task in tasks):
         return RunTasks()
     return SendMessage(agent=PLANNER, text=RESUMED)
-
-
-def _is_to_run(task: TaskState) -> bool:
-    """Whether ``task`` is one a run would run: unsettled, or cut short."""
-    return task.status in UNSETTLED_STATUSES or task.status in CUT_SHORT_STATUSES
 
 
 def check_deletable(batch: BatchSummary) -> None:

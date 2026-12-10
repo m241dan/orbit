@@ -62,19 +62,12 @@ from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import CheckSet, VerificationStep, failure_report
 from orbit.protocol import (
     CODER,
-    CUT_SHORT_STATUSES,
     INTERNAL,
-    UNSETTLED_STATUSES,
+    STILL_TO_RUN_STATUSES,
     MergeHold,
     Notice,
     TaskState,
 )
-
-_FIXING = UNSETTLED_STATUSES | CUT_SHORT_STATUSES
-"""The statuses of a task that's still to fix what it fixes: one yet to settle, pending, running
-or verifying, or one cut short by an error, the user or a crash, which the board runs again
-first."""
-
 
 type _Read = Literal["unread", "read"]
 """Whether the holds kept have been read since the last restore began: none is saved until they
@@ -349,7 +342,8 @@ class MergeHolds:
         """Whether a fix for the set ``name`` is still to run, running, or cut short by an error,
         the user or a crash, which leaves it to run again."""
         return any(
-            state.status in _FIXING and self._fixes(state) == name for state in self._board.tasks
+            state.status in STILL_TO_RUN_STATUSES and self._fixes(state) == name
+            for state in self._board.tasks
         )
 
     def _fixes(self, state: TaskState) -> str | None:
