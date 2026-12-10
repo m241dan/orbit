@@ -16,12 +16,14 @@ import {
 import { sampleCircle } from "./framing";
 import { cutLabel } from "./metro";
 import {
+  anchorLabel,
   CORE_LABEL,
   CORE_RADIUS,
   findBend,
   LANDED_SPOKE,
   ORBITAL_RINGS,
   type Orbital,
+  type OrbitalAlign,
   type OrbitalPoint,
   type OrbitalRing,
   type OrbitalSpoke,
@@ -45,6 +47,9 @@ const LABEL_RISE = 0.5;
 
 /** How far past a spoke's end, outward from the core, its label sits, clear of the spokes inside. */
 const LABEL_PUSH = 1.2;
+
+/** How far past the Lenses ring the labels of spokes ending inside it sit, clear of the core. */
+const LABEL_FLOOR_SPACE = 0.4;
 
 /** How far above the core its label sits, the core a flat ring on the ground. */
 const CORE_RISE = 0.3;
@@ -142,13 +147,17 @@ export interface Orbital3dSpoke {
 /** How a label reads: `plain`, an `error`'s, or a `warning`'s. */
 export type Orbital3dTone = "plain" | "error" | "warning";
 
-/** The label of the spoke `id`, `#7 token bucket`, its full `title`, pinned `at`, in its `tone`. */
+/**
+ * The label of the spoke `id`, `#7 token bucket`, its full `title`, pinned `at`, in its `tone`,
+ * hung from the side `align` names, the side its spoke's angle faces.
+ */
 export interface Orbital3dLabel {
   readonly id: string;
   readonly text: string;
   readonly title: string;
   readonly at: Point3;
   readonly tone: Orbital3dTone;
+  readonly align: OrbitalAlign;
 }
 
 /** A running `agent`'s dot, which pulses, on the `spoke` of its task, `at` its stage's ring. */
@@ -211,6 +220,11 @@ export type OrbitalStrips = ReadonlyMap<string, LensStrip>;
 /** The radius of the outer ring, and of the Code ring. */
 const OUTER_RADIUS = Math.max(...ORBITAL_RINGS.map(({ radius }) => radius));
 const CODE_RADIUS = Math.min(...ORBITAL_RINGS.map(({ radius }) => radius));
+
+/** The radius no spoke's label sits inside: just past the Lenses ring. */
+const LABEL_FLOOR =
+  Math.max(...ORBITAL_RINGS.filter(({ ring }) => ring === "lenses").map(({ radius }) => radius)) +
+  LABEL_FLOOR_SPACE / ORRERY_SCALE;
 
 /** Where `point` lands on the ground, `height` above it: angle 0 away from the viewer. */
 function placePoint(point: OrbitalPoint, height = 0): Point3 {
@@ -280,17 +294,22 @@ function layTower(spoke: OrbitalSpoke, strip: LensStrip | null): Orbital3dTower 
 }
 
 /**
- * The label of `spoke`, in `state`, just past its end, outward along it, level with the top of
- * the `blocks` of its tower.
+ * The label of `spoke`, in `state`, just past its end, outward along it, but at least past the
+ * Lenses ring, so short spokes' labels don't pile round the core; level with the top of the
+ * `blocks` of its tower, and hung from the side its angle faces.
  */
 function layLabel(spoke: OrbitalSpoke, state: Orbital3dState, blocks: number): Orbital3dLabel {
-  const beyond = { angle: spoke.angle, radius: spoke.radius + LABEL_PUSH / ORRERY_SCALE };
+  const beyond = {
+    angle: spoke.angle,
+    radius: Math.max(spoke.radius + LABEL_PUSH / ORRERY_SCALE, LABEL_FLOOR),
+  };
   return {
     id: spoke.id,
     text: cutLabel(spoke.label, LABEL_CHARS),
     title: spoke.label,
     at: placePoint(beyond, measureTower(blocks) + LABEL_RISE),
     tone: findTone(state),
+    align: anchorLabel(spoke.angle),
   };
 }
 
@@ -302,14 +321,20 @@ function layArc(fix: string, start: OrbitalPoint, end: OrbitalPoint): Orbital3dA
   };
 }
 
-/** The ring `ring`, labelled just outside it on the far side of the core. */
-function layRing({ ring, label, radius }: (typeof ORBITAL_RINGS)[number]): Orbital3dRing {
+/**
+ * The ring `ring`, labelled just outside it at `angle`, the gap clear of every spoke and fix arc
+ * that `findClearAngle` found.
+ */
+function layRing(
+  { ring, label, radius }: (typeof ORBITAL_RINGS)[number],
+  angle: number,
+): Orbital3dRing {
   return {
     ring,
     label,
     radius: radius * ORRERY_SCALE,
     token: RING_TOKENS[ring],
-    at: placePoint({ angle: 0, radius: radius + RING_LABEL_SPACE / ORRERY_SCALE }),
+    at: placePoint({ angle, radius: radius + RING_LABEL_SPACE / ORRERY_SCALE }),
   };
 }
 
@@ -356,10 +381,12 @@ function listCards(read: readonly Read[]): ReadonlyMap<string, Orbital3dCard> {
 /**
  * Orbital's orrery of `orbital`, Orbital's model, with each spoke's lens strip of `strips`: the
  * core at the origin, a flat ring at most half the Code ring's size, labelled `Plan` and its
- * count; the rings flat on the ground at the 2D radii, labelled just outside them; a tube per spoke from the core to the ring its task reached, at its 2D angle,
+ * count; the rings flat on the ground at the 2D radii, labelled just outside them at the model's
+ * `ringLabelAngle`, clear of the spokes and arcs; a tube per spoke from the core to the ring its task reached, at its 2D angle,
  * coloured by its task's state; a pulsing dot per agent; each fix's arc lifting off the ground
  * from Merge pass to the fix's Code; a tower of lens blocks, bottom to top in the strip's order,
- * on each reviewed task's spoke end; a label and an anchor per spoke; and Orbital's own item
+ * on each reviewed task's spoke end; a label per spoke, at least past the Lenses ring and hung
+ * from the side its angle faces; an anchor per spoke; and Orbital's own item
  * order.
  */
 export function layoutOrbital3d(orbital: Orbital, strips: OrbitalStrips): Orbital3d {
@@ -372,7 +399,7 @@ export function layoutOrbital3d(orbital: Orbital, strips: OrbitalStrips): Orbita
       at: [0, CORE_RISE, 0],
       radius: Math.min(CORE_RADIUS, CODE_RADIUS / 2) * ORRERY_SCALE,
     },
-    rings: ORBITAL_RINGS.map(layRing),
+    rings: ORBITAL_RINGS.map((ring) => layRing(ring, orbital.ringLabelAngle)),
     spokes: read.map(({ spoke, state }) => laySpoke(spoke, state)),
     labels: read.map(({ spoke, state }) => layLabel(spoke, state, heights.get(spoke.id) ?? 0)),
     dots: orbital.agents.map(({ agent, spoke, at }) => ({ agent, spoke, at: placePoint(at) })),

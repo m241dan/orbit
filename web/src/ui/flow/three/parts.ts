@@ -19,13 +19,20 @@ import type { Point3 } from "../../../view/flow/space3d";
 /** The tone of a task's label. */
 export type LabelTone = "plain" | "error" | "warning";
 
-/** The label of the task `id`, reading `text`, its tooltip `title`, pinned `at`, in its `tone`. */
+/** Which side a label hangs from its point: its left `start`, its right `end`, its foot `middle`. */
+export type LabelAlign = "start" | "end" | "middle";
+
+/**
+ * The label of the task `id`, reading `text`, its tooltip `title`, pinned `at`, in its `tone`,
+ * hung from the side `align` names, centred on its point without one.
+ */
 export interface TaskLabel {
   readonly id: string;
   readonly text: string;
   readonly title: string;
   readonly at: Point3;
   readonly tone?: LabelTone;
+  readonly align?: LabelAlign;
 }
 
 /** How a material glows, `glow`, how see-through it is, `opacity`, and which `side` it draws. */
@@ -40,6 +47,13 @@ const TONE_CLASSES: Readonly<Record<LabelTone, string>> = {
   plain: "",
   error: " err",
   warning: " warn",
+};
+
+/** The point of a label, as fractions of its width and height, each side hangs it from. */
+const ALIGN_CENTRES: Readonly<Record<LabelAlign, readonly [number, number]>> = {
+  start: [0, 0.5],
+  end: [1, 0.5],
+  middle: [0.5, 1],
 };
 
 /** The vector at `point`. */
@@ -58,11 +72,14 @@ export function pinLabel(text: string, at: Point3, className: string, title = te
   return pinned;
 }
 
-/** The label of a task, `#7 token bucket`, in its tone, named for its item. */
+/** The label of a task, `#7 token bucket`, in its tone, hung from its side, named for its item. */
 export function pinTaskLabel(label: TaskLabel): CSS2DObject {
   const tone = TONE_CLASSES[label.tone ?? "plain"];
   const pinned = pinLabel(label.text, label.at, `l3${tone}`, label.title);
   pinned.element.dataset.task = label.id;
+  if (label.align !== undefined) {
+    pinned.center.set(...ALIGN_CENTRES[label.align]);
+  }
   return pinned;
 }
 

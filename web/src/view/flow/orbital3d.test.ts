@@ -5,7 +5,7 @@ import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, selectFlowTasks } from "./filters";
 import { measureBounds } from "./framing";
-import { buildOrbital, type Orbital } from "./orbital";
+import { buildOrbital, ORBITAL_RINGS, type Orbital, SPOKE_MARGIN } from "./orbital";
 import {
   ARC_LIFT,
   layoutOrbital3d,
@@ -357,4 +357,59 @@ test("the legend lists running, landed, failed and held, each in its spokes' col
   for (const kind of kinds) {
     expect(kind.token).toBe(STATE_TOKENS[kind.state]);
   }
+});
+
+/** Nine tasks, their spokes 40° apart, with fixes 2 and 3 filed from task 1's merge pass. */
+function listNineWithFixes(): TaskState[] {
+  return [
+    task("1", "completed"),
+    mergePass("10", "1", "completed", {
+      findings: [
+        { id: "F1", lens: "bugs", title: "Off by one", task: "2" },
+        { id: "F2", lens: "bugs", title: "Off by two", task: "3" },
+      ],
+    }),
+    ...["2", "3", "4", "5", "6", "7", "8", "9"].map((id) => task(id, "pending")),
+  ];
+}
+
+/** How many degrees `angle` is from `other`, either way round. */
+function measureTurn(angle: number, other: number): number {
+  const turn = (((angle - other) % 360) + 360) % 360;
+  return Math.min(turn, 360 - turn);
+}
+
+test("ring labels sit clear of every spoke and outside the fixes' arcs", () => {
+  const orrery = lay(listNineWithFixes());
+
+  expect(orrery.spokes.map((spoke) => spoke.angle)).toEqual([
+    0, 40, 80, 120, 160, 200, 240, 280, 320,
+  ]);
+  expect(orrery.arcs).toHaveLength(2);
+  for (const ring of orrery.rings) {
+    const angle = measureAngle(ring.at);
+    for (const spoke of orrery.spokes) {
+      expect(measureTurn(angle, spoke.angle)).toBeGreaterThanOrEqual(SPOKE_MARGIN);
+    }
+    expect(angle >= 0 && angle <= 80).toBe(false);
+  }
+});
+
+test("every task label sits at least past the Lenses ring", () => {
+  const orrery = lay(listNineWithFixes());
+  const lenses = ORBITAL_RINGS.find((ring) => ring.ring === "lenses")?.radius ?? 1;
+
+  expect(orrery.labels).toHaveLength(9);
+  for (const label of orrery.labels) {
+    expect(measureRadius(label.at)).toBeGreaterThanOrEqual(lenses * ORRERY_SCALE);
+  }
+});
+
+test("a task label hangs from the side its spoke's angle faces", () => {
+  const orrery = lay(listNineWithFixes());
+  const aligns = new Map(orrery.labels.map((label) => [label.id, label.align]));
+
+  expect(aligns.get("1")).toBe("middle");
+  expect(aligns.get("3")).toBe("start");
+  expect(aligns.get("8")).toBe("end");
 });

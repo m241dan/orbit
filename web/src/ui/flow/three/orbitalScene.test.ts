@@ -52,7 +52,14 @@ function makeSpoke(
 
 /** The label of the spoke `id`, in `tone`. */
 function makeLabel(id: string, tone: Orbital3dLabel["tone"]): Orbital3dLabel {
-  return { id, text: `#${id} Task ${id}`, title: `#${id} Task ${id}`, at: [0, 1, 0], tone };
+  return {
+    id,
+    text: `#${id} Task ${id}`,
+    title: `#${id} Task ${id}`,
+    at: [0, 1, 0],
+    tone,
+    align: "end",
+  };
 }
 
 const SPOKES = [

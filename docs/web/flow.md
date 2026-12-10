@@ -271,12 +271,17 @@ named:
 - **The core** at the origin, a small glowing ring lying flat, at most half the Code ring's size,
   labelled `Plan · 3 tasks` just above it, the 2D core's count of Work tasks the filter keeps.
 - **Rings**: Code, Verify, Lenses and Merge pass as flat circles at the 2D radii, in their 2D
-  colours, each labelled just outside it on the far side, clear of the core.
+  colours, each labelled just outside it at the 2D drawing's ring label angle (`ringLabelAngle`,
+  from `findClearAngle`), in the widest gap clear of every spoke and fix arc, clear of the core.
 - **Spokes**: each a tube from the core to the ring its task reached, at its 2D angle, coloured
   by its task's state: `--running` running, `--ok` landed, `--error` failed a gate, `--warn` held
   by a blocking finding (an open task whose strip blocks), and `--fg-faint` waiting before Code.
   Its label, `#7 token bucket` cut with an ellipsis, the whole in its tooltip, sits just past its
-  end, pushed outward along it, so the labels clear the core; red when failed and amber when held.
+  end, pushed outward along it, but at least just past the Lenses ring, so labels of short
+  spokes don't pile round the core; it hangs from the side its angle faces, as in 2D
+  (`anchorLabel` in `web/src/view/flow/orbital.ts`, the label's `align`): its left edge on its
+  point right of the top and bottom, its right edge left of them, and its foot near them
+  (`pinTaskLabel` sets the `CSS2DObject`'s `center`); red when failed and amber when held.
 - **Agents**: a dot per running agent on its spoke at its stage's ring, which pulses.
 - **Arcs**: each fix's arc, an amber tube from its reviewed task's spoke at Merge pass, lifting
   off the ground through the 2D arc's bend, down to the fix's spoke at Code.

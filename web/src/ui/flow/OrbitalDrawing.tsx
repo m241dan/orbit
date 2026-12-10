@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { cutLabel } from "../../view/flow/metro";
 import {
   ARC_LEGEND,
+  anchorLabel,
   CORE_LABEL,
   CORE_RADIUS,
   findArcSector,
@@ -86,15 +87,6 @@ function pickSpokeColour(spoke: OrbitalSpoke): string {
     return "var(--ok)";
   }
   return spoke.ring === null ? "var(--fg-faint)" : RING_COLOURS[spoke.ring];
-}
-
-/** Which way a label at `angle` runs from its point: right of the top, left of it, or centred. */
-function anchorLabel(angle: number): "start" | "end" | "middle" {
-  const across = Math.sin((angle * Math.PI) / 180);
-  if (Math.abs(across) < 0.2) {
-    return "middle";
-  }
-  return across > 0 ? "start" : "end";
 }
 
 /**

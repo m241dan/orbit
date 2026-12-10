@@ -6,6 +6,7 @@ import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import {
   ARC_BULGE,
+  anchorLabel,
   buildOrbital,
   CORE_RADIUS,
   findArcSector,
@@ -521,3 +522,14 @@ test.each<FlowFilter>(["all", "review"])(
     );
   },
 );
+
+test.each([
+  [0, "middle"],
+  [180, "middle"],
+  [90, "start"],
+  [40, "start"],
+  [270, "end"],
+  [320, "end"],
+] as const)("a label at %s° hangs from its %s", (angle, align) => {
+  expect(anchorLabel(angle)).toBe(align);
+});

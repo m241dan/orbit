@@ -78,6 +78,21 @@ export function findBend(start: OrbitalPoint, end: OrbitalPoint): OrbitalPoint {
   };
 }
 
+/** Which side a label hangs from its point: `start` its left, `end` its right, `middle` centred. */
+export type OrbitalAlign = "start" | "end" | "middle";
+
+/**
+ * Which way a label at `angle` runs from its point: right of the top and bottom, left of them,
+ * or centred near them.
+ */
+export function anchorLabel(angle: number): OrbitalAlign {
+  const across = Math.sin((angle * Math.PI) / 180);
+  if (Math.abs(across) < 0.2) {
+    return "middle";
+  }
+  return across > 0 ? "start" : "end";
+}
+
 /** How many degrees either side of a spoke a ring's label keeps clear of. */
 export const SPOKE_MARGIN = 8;
 

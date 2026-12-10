@@ -38,6 +38,19 @@ test("a task label names its task in data-task and reads its text and title", ()
   expect(pinned.position.toArray()).toEqual([1, 2, 3]);
 });
 
+test.each([
+  ["start", [0, 0.5]],
+  ["end", [1, 0.5]],
+  ["middle", [0.5, 1]],
+] as const)("a task label aligned %s hangs from its point at %j", (align, centre) => {
+  const pinned = pinTaskLabel({ ...makeLabel("7"), align });
+  expect(pinned.center.toArray()).toEqual(centre);
+});
+
+test("a task label with no align is centred on its point", () => {
+  expect(pinTaskLabel(makeLabel("7")).center.toArray()).toEqual([0.5, 0.5]);
+});
+
 test("a pinned label reads its text, takes its class, and sits where it's pinned", () => {
   const pinned = pinLabel("code", [4, 5, 6], "l3 plain");
   expect(pinned).toBeInstanceOf(CSS2DObject);
