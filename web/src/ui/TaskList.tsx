@@ -1,4 +1,12 @@
-import { memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  type RefCallback,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ACCEPT_TASK_KEY } from "../control/task-keys";
 import { NEW_TASK_ROW } from "../state/taskList";
 import { wordKeyedTitle } from "../view/keys";
@@ -92,12 +100,18 @@ export const TaskList = memo(function TaskList({
   readonly actions: TaskListActions;
 }) {
   const list = useRef<HTMLElement>(null);
+  // The body is an `ol` on Work and a `div` on Reviews, so the scroll listeners follow it in state.
+  const [body, setBody] = useState<HTMLElement | null>(null);
+  const placed = useCallback((element: HTMLElement | null) => {
+    list.current = element;
+    setBody(element);
+  }, []);
   const followed = useRef<number | null>(null);
   const intent = useRef<ScrollIntent>(NO_INTENT);
   const [menu, setMenu] = useState<string | null>(null);
   useKeptInView(list, followed, rows, findKeptInView(marked, follows));
-  useScrollIntent(list, intent, actions.onHold);
-  useHeldByScroll(list, followed, intent, actions.onHold);
+  useScrollIntent(body, intent, actions.onHold);
+  useHeldByScroll(body, followed, intent, actions.onHold);
   const clicked = (event: { readonly target: EventTarget }) => tellClick(event.target, actions);
   const outline = active ? " active" : selected ? " selected" : "";
   return (
@@ -106,7 +120,7 @@ export const TaskList = memo(function TaskList({
       <TaskListHead head={TAB_HEADS[tab]} sub={sub} />
       <TaskListBody
         tab={tab}
-        list={list}
+        placed={placed}
         rows={rows}
         groups={groups}
         shown={{ marked, menu, onMenu: setMenu, actions }}
@@ -121,26 +135,26 @@ export const TaskList = memo(function TaskList({
 });
 
 /**
- * The task list card's body on `tab`, `list`: `rows` as `shown` says, then the `New task` row
+ * The task list card's body on `tab`, handed to `placed` as it's drawn and gone: `rows` as `shown` says, then the `New task` row
  * where `tab` ends with it, as Work does; or, when there are `groups`, as on Reviews, a card for
  * each.
  */
 function TaskListBody({
   tab,
-  list,
+  placed,
   rows,
   groups,
   shown,
 }: {
   readonly tab: TaskTab;
-  readonly list: RefObject<HTMLElement | null>;
+  readonly placed: RefCallback<HTMLElement>;
   readonly rows: readonly TaskRow[];
   readonly groups: readonly ReviewGroup[] | null;
   readonly shown: RowsShown;
 }) {
   if (groups !== null) {
     return (
-      <div className="card-body review-groups" ref={list as RefObject<HTMLDivElement>}>
+      <div className="card-body review-groups" ref={placed}>
         {groups.map((group) => (
           <ReviewGroupCard key={group.key} group={group} shown={shown} />
         ))}
@@ -148,7 +162,7 @@ function TaskListBody({
     );
   }
   return (
-    <ol className="card-body task-rows" ref={list as RefObject<HTMLOListElement>}>
+    <ol className="card-body task-rows" ref={placed}>
       <TaskRowViews rows={rows} shown={shown} />
       {describeTab(tab).newTask === "row" ? (
         <NewTaskRow highlighted={NEW_TASK_ROW === shown.marked} />
@@ -447,18 +461,20 @@ function classifyScroll(
 }
 
 /**
- * Keep in `intent` what the user does that may scroll `list`, the card's body: a pointer held
- * down on its scrollbar, or a touch on it, until it's let go anywhere; a wheel over it; and a key
- * that scrolls it. Each of these, but a release, coming just after a scroll of `list` nothing
+ * Keep in `intent` what the user does that may scroll `view`, the card's body, if drawn: a pointer
+ * held down on its scrollbar, or a touch on it, until it's let go anywhere; a wheel over it; and a
+ * key that scrolls it. Each of these, but a release, coming just after a scroll of `view` nothing
  * backed tells `onHold` of it.
  */
 function useScrollIntent(
-  list: { readonly current: HTMLElement | null },
+  view: HTMLElement | null,
   intent: { current: ScrollIntent },
   onHold: () => void,
 ): void {
   useEffect(() => {
-    const view = list.current as HTMLElement;
+    if (view === null) {
+      return;
+    }
     const told = (event: Event, next: ScrollIntent) => {
       if (isLateIntent(intent.current, event.timeStamp)) {
         onHold();
@@ -505,26 +521,28 @@ function useScrollIntent(
         window.removeEventListener(type, released);
       }
     };
-  }, [list, intent, onHold]);
+  }, [view, intent, onHold]);
 }
 
 /**
- * Tell `onHold` of each scroll the user makes of `list`, the card's body, by the wheel, its
- * scrollbar, touch or the keyboard: each scroll event of `list` itself, which the panel body or
+ * Tell `onHold` of each scroll the user makes of `view`, the card's body, if drawn, by the wheel,
+ * its scrollbar, touch or the keyboard: each scroll event of `view` itself, which the panel body or
  * another card scrolling doesn't fire, as scroll events don't bubble, that what the user did
- * backs, as `intent` says. The browser scrolls `list` by itself too, clamping it as its content
+ * backs, as `intent` says. The browser scrolls `view` by itself too, clamping it as its content
  * shrinks or it grows taller; such a scroll, with nothing the user did shortly before, tells
  * nothing, and is left in `intent`, for what the user did just after to back. Nor does a scroll
  * event landing where the list's own scroll to keep a row in view left it, as `followed` says.
  */
 function useHeldByScroll(
-  list: { readonly current: HTMLElement | null },
+  view: HTMLElement | null,
   followed: { current: number | null },
   intent: { current: ScrollIntent },
   onHold: () => void,
 ): void {
   useEffect(() => {
-    const view = list.current as HTMLElement;
+    if (view === null) {
+      return;
+    }
     const scrolled = (event: Event) => {
       const scroll = classifyScroll(intent.current, event.timeStamp, followed.current, view);
       followed.current = null;
@@ -539,7 +557,7 @@ function useHeldByScroll(
     return () => {
       view.removeEventListener("scroll", scrolled);
     };
-  }, [list, followed, intent, onHold]);
+  }, [view, followed, intent, onHold]);
 }
 
 /** What a task's row is drawn from: its `TaskRow`, and how the list shows it. */

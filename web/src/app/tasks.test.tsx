@@ -667,6 +667,29 @@ test("a wheel over another card doesn't hold the list as the list's body scrolls
   expect(title()).toBe("Task list");
 });
 
+test("the Reviews body scrolling by the user, after a switch from Work, holds the list", () => {
+  viewing(QUEUED);
+  fireEvent.click(findPanelTab("Reviews 1"));
+  const body = (taskList() as HTMLElement).querySelector(".review-groups") as HTMLElement;
+
+  turnWheelAt(body, 40, 100);
+  scrollAt(body, 40, 150);
+
+  expect(title()).toBe("Task list · held");
+});
+
+test("Work's body scrolling by the user, after a round trip through Reviews, holds the list", () => {
+  viewing(QUEUED);
+  fireEvent.click(findPanelTab("Reviews 1"));
+  fireEvent.click(findPanelTab("Work 2"));
+  const body = (taskList() as HTMLElement).querySelector(".task-rows") as HTMLElement;
+
+  turnWheelAt(body, 40, 100);
+  scrollAt(body, 40, 150);
+
+  expect(title()).toBe("Task list · held");
+});
+
 const QUEUED = [
   task("7", "Add a flag", "completed", { queued_as: "task" }),
   task("9", "Review task 7", "pending", { queued_as: "review" }),

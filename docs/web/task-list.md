@@ -270,7 +270,8 @@ as it grows taller while scrolled to its end, hold nothing, and the list's body 
 (`overflow-anchor: none`), since the list places the row it follows itself. The list's own
 scrolls to keep a row in view don't hold it, as it notes where each left its body; nor does
 scrolling the panel body or another card's own body, such as a long Verification or Agents
-card's. And
+card's. The list's body is a different element on Work and on Reviews, so switching tabs moves
+these listeners onto the body drawn, and scrolling it holds the list on either tab. And
 clicking a row of a list that isn't active selects the list, activates and holds it, and
 highlights that row. A click on a row of the active list highlights it and edits its task, or adds
 one on the `New task` row, as a click on the TUI's active list does, so a double click edits

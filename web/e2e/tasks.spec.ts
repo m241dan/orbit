@@ -284,6 +284,23 @@ test("the Reviews tab follows a running task in its last group into view", async
   await expectInView(row, body);
 });
 
+test("wheeling over the Reviews groups, after a switch from Work, scrolls the task list's body and holds it", async ({
+  page,
+}) => {
+  const { list, groups, body } = await viewReviews(page, reviewTasks(0));
+  await body.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0);
+  await expect(list).toHaveAccessibleName("Task list");
+
+  await groups.first().locator('[data-task="13"]').hover();
+  await page.mouse.wheel(0, 300);
+
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(list).toHaveAccessibleName("Task list · held");
+});
+
 /** The task list's body as Work lays it out, following task 12 of twelve, scrolled to its end. */
 async function followAtEnd(page: Page) {
   await page.setViewportSize({ width: 1280, height: 600 });
