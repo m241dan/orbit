@@ -1,11 +1,26 @@
 /** The nav's lists in the app: its sessions, workspaces and batches, each doing what the pickers do. */
 
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import type { WorkspacePicking } from "../control/picker";
+import type { SessionPicking } from "../control/sessions";
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { event, fakeDeps } from "../testing/fakes";
+import { Icon } from "../ui/Icon";
+import { wordActionsFor } from "../view/nav";
 import { App } from "./App";
 import { startLink } from "./connect";
-import { useNavLists } from "./nav";
+import { useNavActions, useNavLists } from "./nav";
+
+// The rows' menu button wording and icons as they are, wrapped in spies so tests can count how
+// often the nav's session, workspace and batch rows render.
+vi.mock("../view/nav", async (importActual) => {
+  const actual = await importActual<typeof import("../view/nav")>();
+  return { ...actual, wordActionsFor: vi.fn(actual.wordActionsFor) };
+});
+vi.mock("../ui/Icon", async (importActual) => {
+  const actual = await importActual<typeof import("../ui/Icon")>();
+  return { ...actual, Icon: vi.fn(actual.Icon) };
+});
 
 const WELCOME = event(1, { type: "welcome", command_id: "h1", server_version: "1.2" });
 /** When `auth rework` and `old` were last active: 12 minutes before the fake clock's time. */
@@ -435,4 +450,84 @@ test("the nav's lists are inert while the reports cover the page with no picker 
   expect(screen.getByRole("dialog", { name: "Reports" })).toBeTruthy();
 
   expect(findNav().querySelector(".nav-lists")?.hasAttribute("inert")).toBe(true);
+});
+
+/** How often a session or workspace row's menu button and a batch row have rendered since the spies were cleared. */
+function countRowRenders(): { readonly menus: number; readonly batches: number } {
+  const batches = vi.mocked(Icon).mock.calls.filter(([props]) => props.name === "BATCH");
+  return { menus: vi.mocked(wordActionsFor).mock.calls.length, batches: batches.length };
+}
+
+/** Clear the spies counting the nav's row renders. */
+function clearRowRenders(): void {
+  vi.mocked(wordActionsFor).mockClear();
+  vi.mocked(Icon).mockClear();
+}
+
+/** Have the socket `served` opened last receive `payload`, an event of s1 on w1 numbered `seq`. */
+function receiveOnS1(served: Served, seq: number, payload: object): void {
+  act(() => served.sockets.last.receive({ seq, session: "s1", workspace: "w1", payload }));
+}
+
+test("no nav row renders again when a transcript entry or a streamed message arrives", () => {
+  const served = viewing();
+  clearRowRenders();
+
+  const message = { type: "assistant_message", agent_id: "agent-1", turn_id: "u1", text: "hi" };
+  receiveOnS1(served, 4, { type: "notice", message: "hi" });
+  receiveOnS1(served, 5, message);
+  receiveOnS1(served, 6, { ...message, text: "hi there" });
+
+  expect(countRowRenders()).toEqual({ menus: 0, batches: 0 });
+});
+
+test("the nav's rows render again when the sessions change", () => {
+  const served = viewing();
+  clearRowRenders();
+  const renamed = { ...CATALOG_PAYLOAD.workspaces[0], sessions: [{ ...AUTH, name: "auth" }] };
+  const catalog = { ...CATALOG_PAYLOAD, workspaces: [renamed, CATALOG_PAYLOAD.workspaces[1]] };
+
+  act(() => served.sockets.last.receive(event(4, catalog)));
+
+  expect(countRowRenders().menus).toBeGreaterThan(0);
+  expect(countRowRenders().batches).toBeGreaterThan(0);
+  expect(findRow("Sessions", "auth")).toBeTruthy();
+});
+
+/** Pickers recording the state each nav action was given. */
+function recordPicks() {
+  const picked: AppState[] = [];
+  const sessions = {
+    pickListed: (state: AppState) => picked.push(state),
+  } as unknown as SessionPicking;
+  return { picked, sessions, workspaces: {} as WorkspacePicking };
+}
+
+test("the nav's actions stay the same across a state change and act on the state at the click", () => {
+  const viewed = makeViewedState();
+  const { picked, sessions, workspaces } = recordPicks();
+  const close = vi.fn();
+  const { result, rerender } = renderHook(
+    (state: AppState) => useNavActions(state, workspaces, sessions, close),
+    { initialProps: viewed },
+  );
+  const before = result.current;
+  const noticed = after(viewed, {
+    kind: "received",
+    envelope: {
+      seq: 4,
+      session: "s1",
+      workspace: "w1",
+      payload: { type: "notice", message: "hi" },
+    },
+    at: 0,
+  } as AppEvent);
+
+  rerender(noticed);
+  result.current.onSession("s2");
+
+  expect(result.current).toBe(before);
+  expect(picked).toEqual([noticed]);
+  expect(picked[0]).toBe(noticed);
+  expect(close).toHaveBeenCalledTimes(1);
 });

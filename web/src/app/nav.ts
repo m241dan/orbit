@@ -3,7 +3,7 @@
  * what they do: each opens what the pickers' rows and keys open.
  */
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { WorkspacePicking } from "../control/picker";
 import type { SessionPicking } from "../control/sessions";
 import { type AppState, isCovered } from "../state/app";
@@ -24,22 +24,68 @@ export function useNavLists(state: AppState): NavLists {
   );
 }
 
-/** What the nav's lists do in `state`, through the pickers' controllers `workspaces` and `sessions`. */
-export function bindNavLists(
+/**
+ * What the nav's lists do, through the pickers' controllers `workspaces` and `sessions`, each
+ * calling `close` first, so a pick closes the nav's drawer, and acting on `state` as it is at the
+ * click: the same actions while `workspaces`, `sessions` and `close` are, so a transcript event
+ * or a streamed delta leaves the nav's rows alone.
+ */
+export function useNavActions(
   state: AppState,
+  workspaces: WorkspacePicking,
+  sessions: SessionPicking,
+  close: () => void,
+): NavListActions {
+  const latest = useRef(state);
+  latest.current = state;
+  return useMemo(
+    () =>
+      wrapClosingDrawer(
+        bindNavLists(() => latest.current, workspaces, sessions),
+        close,
+      ),
+    [workspaces, sessions, close],
+  );
+}
+
+/** What the nav's lists do in the state `read` gives, through the pickers' `workspaces` and `sessions`. */
+function bindNavLists(
+  read: () => AppState,
   workspaces: WorkspacePicking,
   sessions: SessionPicking,
 ): NavListActions {
   return {
     onSwitch: () => workspaces.open(),
-    onNewSession: () => sessions.startNew(state),
-    onSearch: () => sessions.open(state),
-    onSession: (id) => sessions.pickListed(state, id),
-    onRenameSession: (id) => sessions.renameListed(state, id),
-    onDeleteSession: (id) => sessions.removeListed(state, id),
-    onWorkspace: (id) => workspaces.pickWorkspace(state, id),
-    onRemoveWorkspace: (id) => workspaces.removeWorkspace(state, id),
-    onAdd: () => workspaces.add(state),
-    onBatch: (name) => workspaces.pickBatch(state, name),
+    onNewSession: () => sessions.startNew(read()),
+    onSearch: () => sessions.open(read()),
+    onSession: (id) => sessions.pickListed(read(), id),
+    onRenameSession: (id) => sessions.renameListed(read(), id),
+    onDeleteSession: (id) => sessions.removeListed(read(), id),
+    onWorkspace: (id) => workspaces.pickWorkspace(read(), id),
+    onRemoveWorkspace: (id) => workspaces.removeWorkspace(read(), id),
+    onAdd: () => workspaces.add(read()),
+    onBatch: (name) => workspaces.pickBatch(read(), name),
+  };
+}
+
+/** `actions`, each calling `close` first, so picking an item closes the nav's drawer. */
+function wrapClosingDrawer(actions: NavListActions, close: () => void): NavListActions {
+  const wrap =
+    <Args extends unknown[]>(act: (...args: Args) => void) =>
+    (...args: Args) => {
+      close();
+      act(...args);
+    };
+  return {
+    onSwitch: wrap(actions.onSwitch),
+    onNewSession: wrap(actions.onNewSession),
+    onSearch: wrap(actions.onSearch),
+    onSession: wrap(actions.onSession),
+    onRenameSession: wrap(actions.onRenameSession),
+    onDeleteSession: wrap(actions.onDeleteSession),
+    onWorkspace: wrap(actions.onWorkspace),
+    onRemoveWorkspace: wrap(actions.onRemoveWorkspace),
+    onAdd: wrap(actions.onAdd),
+    onBatch: wrap(actions.onBatch),
   };
 }

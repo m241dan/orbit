@@ -85,9 +85,11 @@ The lists are inert while a picker or anything else covers the page, as a modal'
 `describeNavLists` in `web/src/view/nav.ts` derives them from the app's state, with the
 initials, the hue and a batch's count and bar; `useNavLists` in `web/src/app/nav.ts` keeps the
 lists it gave before while the slices they read (the workspaces, batches, place, agents, pickers,
-the nav's note and whether anything covers the page) are the same, so a transcript event or a
-streamed delta rebuilds no row; `bindNavLists` in `web/src/app/nav.ts` wires them
-to the pickers' controllers, and `NavListing` in `web/src/ui/NavLists.tsx` lays them out. At its foot:
+the nav's note and whether anything covers the page) are the same; `useNavActions` in
+`web/src/app/nav.ts` wires them to the pickers' controllers, the same actions across renders, each
+reading the state current at the click and closing the drawer first; and `NavListing` in
+`web/src/ui/NavLists.tsx`, a `React.memo`, lays them out, so a transcript event or a streamed
+delta renders no row. At its foot:
 
 - **Reports**, with its key, `ctrl+k`, opens the workspace's reports as `ctrl+k` does, disabled
   while they can't open (see [Reports in the web app](reports.md)).

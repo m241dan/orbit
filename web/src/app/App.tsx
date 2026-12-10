@@ -115,7 +115,6 @@ import { HaltModal } from "../ui/HaltModal";
 import { Inspector, type InspectorActions } from "../ui/Inspector";
 import { Modal } from "../ui/Modal";
 import { Nav } from "../ui/Nav";
-import type { NavListActions } from "../ui/NavLists";
 import { PanelHead } from "../ui/PanelHead";
 import { MergeHoldsPanel, PipelinePanel, UsagePanel, VerificationPanel } from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
@@ -203,7 +202,7 @@ import type { ToolCall } from "../view/toolCalls";
 import { CANCEL_CHOICE, listRemoveChoices, REMOVE_MESSAGE, removeTitle } from "../view/workspaces";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
-import { bindNavLists, useNavLists } from "./nav";
+import { useNavActions, useNavLists } from "./nav";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
 
@@ -463,6 +462,13 @@ function Shell({
 }) {
   const [open, setOpen] = useState(false);
   const lists = useNavLists(state);
+  const closeDrawer = useCallback(() => setOpen(false), []);
+  const listActions = useNavActions(
+    state,
+    controllers.workspaces,
+    controllers.sessions,
+    closeDrawer,
+  );
   const picking = (act: () => void) => () => {
     setOpen(false);
     act();
@@ -501,10 +507,7 @@ function Shell({
           mode={navMode}
           pill={describeLinkPill(state.link)}
           lists={lists}
-          listActions={wrapClosingDrawer(
-            bindNavLists(state, controllers.workspaces, controllers.sessions),
-            () => setOpen(false),
-          )}
+          listActions={listActions}
           theme={nav.theme.choice}
           reportsEnabled={canOpenReports(state)}
           actions={actions}
@@ -569,28 +572,6 @@ function RightPanel({
     return <InspectorBox state={state} pane={pane} detail={controllers.detail} />;
   }
   return <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />;
-}
-
-/** `actions`, each calling `close` first, so picking an item closes the nav's drawer. */
-function wrapClosingDrawer(actions: NavListActions, close: () => void): NavListActions {
-  const wrap =
-    <Args extends unknown[]>(act: (...args: Args) => void) =>
-    (...args: Args) => {
-      close();
-      act(...args);
-    };
-  return {
-    onSwitch: wrap(actions.onSwitch),
-    onNewSession: wrap(actions.onNewSession),
-    onSearch: wrap(actions.onSearch),
-    onSession: wrap(actions.onSession),
-    onRenameSession: wrap(actions.onRenameSession),
-    onDeleteSession: wrap(actions.onDeleteSession),
-    onWorkspace: wrap(actions.onWorkspace),
-    onRemoveWorkspace: wrap(actions.onRemoveWorkspace),
-    onAdd: wrap(actions.onAdd),
-    onBatch: wrap(actions.onBatch),
-  };
 }
 
 /**

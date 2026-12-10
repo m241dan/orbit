@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from "react";
+import { memo, type ReactNode, useId, useMemo, useState } from "react";
 import { SEARCH_SESSIONS_KEY, SWITCH_WORKSPACE_KEY } from "../control/app-keys";
 import type { Clock } from "../link/clock";
 import { wordKeyedTitle } from "../view/keys";
@@ -58,9 +58,10 @@ interface MenuItem {
  * The nav's lists under the brand, as `lists` says, doing what `actions` says: the workspace
  * switcher, `New session` and searching once a session is viewed, the sessions, each aged by
  * `clock` and drawn again every minute while one shows its age, the workspaces and the batches; inert while they're covered, as by a
- * picker.
+ * picker. Rendered again only when `lists`, `actions`, `clock` or the open menu change, so a
+ * transcript event or a streamed delta renders no row.
  */
-export function NavListing({
+export const NavListing = memo(function NavListing({
   lists,
   actions,
   clock,
@@ -70,7 +71,7 @@ export function NavListing({
   readonly clock: Clock;
 }) {
   const [menu, setMenu] = useState<string | null>(null);
-  const menus = { open: menu, onMenu: setMenu };
+  const menus = useMemo(() => ({ open: menu, onMenu: setMenu }), [menu]);
   return (
     <div className="nav-lists" inert={lists.covered}>
       <Switcher current={lists.current} onSwitch={actions.onSwitch} />
@@ -81,7 +82,7 @@ export function NavListing({
       <BatchesList batches={lists.batches} onBatch={actions.onBatch} />
     </div>
   );
-}
+});
 
 /** Which row's menu is open, if one is, and what opens another or closes it. */
 interface Menus {
