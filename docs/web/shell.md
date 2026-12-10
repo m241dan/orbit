@@ -116,8 +116,9 @@ Each icon has its plain name as its `aria-label` (`Sessions`, `Reports`, `Theme`
 workspace's name on the badge), and its tooltip adds its key where it has one, or the theme
 chosen (`Sessions (ctrl+p)`, `Reports (ctrl+k)`, `Theme: System`), where Batches and New session
 have their name alone. Sessions and New session are disabled until a session is viewed, as the
-full nav's are hidden. The rail's icons are inert
-while a picker covers the page, as the lists are.
+full nav's are hidden. While a picker covers the page, the rail's top icons (the badge,
+Sessions, Batches and New session) are inert, as the lists are; its foot's Reports, Theme and
+pill stay usable, as the full nav's foot does.
 
 The mode is app state, `navMode` in `web/src/state/app.ts`, `full` or `rail`
 (`web/src/state/navRail.ts`), set by the `navModeChosen` event, which carries the mode its
