@@ -8,8 +8,9 @@ import {
   type MetroNote,
   routeBranch,
 } from "../../view/flow/metro";
+import type { AreaSize } from "../../view/flow/orbital";
 import { wordFlowItem } from "../../view/flow/words";
-import { type Size, useAreaSize } from "./areaSize";
+import { useAreaSize } from "./areaSize";
 
 /** The margins around the stations' columns, room for the heads above and the chips below. */
 const LEFT = 64;
@@ -64,7 +65,7 @@ interface Scale {
 }
 
 /** How `metro`'s columns and rows scale to `size`, growing taller when its lines need it. */
-function layMetro(metro: Metro, size: Size): Scale {
+function layMetro(metro: Metro, size: AreaSize): Scale {
   const step = (size.width - LEFT - RIGHT) / Math.max(1, metro.columns - 1);
   const room = (size.height - TOP - BOTTOM) / Math.max(1, metro.rows);
   const gap = Math.min(MAX_ROW_GAP, Math.max(MIN_ROW_GAP, room));

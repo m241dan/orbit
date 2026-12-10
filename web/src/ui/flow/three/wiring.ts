@@ -7,9 +7,9 @@ import type { Camera, Scene } from "three";
 import type { Frames } from "../../../link/frames";
 import type { Media } from "../../../link/media";
 import type { Metro3d } from "../../../view/flow/metro3d";
+import type { AreaSize } from "../../../view/flow/orbital";
 import type { Orbital3d } from "../../../view/flow/orbital3d";
 import type { Trace3d } from "../../../view/flow/trace3d";
-import type { Size } from "../areaSize";
 
 /** What the scene draws through: Three.js's WebGL renderer, or a test's fake recording renders. */
 export interface SceneRenderer {
@@ -57,7 +57,7 @@ export interface Stage {
   /** Mark the item `id`, if any, and fly the camera to it. */
   focus(id: string | null): void;
   /** Draw at `size`, keeping the camera's target. */
-  resize(size: Size): void;
+  resize(size: AreaSize): void;
   /** Move as `motion` allows. */
   setMotion(motion: Motion): void;
   /** Stop, and free everything it made. */

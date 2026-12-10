@@ -36,8 +36,9 @@ import {
   type Tab3d,
   VIEW_ANGLES,
 } from "../../../view/flow/framing";
+import type { AreaSize } from "../../../view/flow/orbital";
 import type { Point3 } from "../../../view/flow/space3d";
-import { DEFAULT_SIZE, type Size } from "../areaSize";
+import { DEFAULT_SIZE } from "../areaSize";
 import type { Motion, Scene3d, SceneRenderer, Stage, StageHooks, StageWiring } from "./wiring";
 
 /** The colour of a CSS variable, by its name. */
@@ -152,7 +153,7 @@ interface Flight {
 }
 
 /** The cards over `host`, each as the share of the view of `size` it covers from its corner. */
-function readCards(host: HTMLElement, size: Size): readonly CardArea[] {
+function readCards(host: HTMLElement, size: AreaSize): readonly CardArea[] {
   const view = host.getBoundingClientRect();
   return [...host.querySelectorAll(CARDS)].flatMap((card) => {
     const box = card.getBoundingClientRect();
@@ -266,7 +267,7 @@ export class ThreeStage implements Stage {
   readonly #camera = new PerspectiveCamera(40, 1, 0.1, 500);
   readonly #controls: OrbitControls;
   readonly #assets: StageAssets = { glow: makeGlowTexture() };
-  #size: Size = DEFAULT_SIZE;
+  #size: AreaSize = DEFAULT_SIZE;
   #motion: Motion;
   #touched = false;
   #hold: Hold = "fitted";
@@ -349,7 +350,7 @@ export class ThreeStage implements Stage {
     }
   }
 
-  resize(size: Size): void {
+  resize(size: AreaSize): void {
     this.#size = size;
     this.#renderer.setSize(size.width, size.height);
     this.#labels.setSize(size.width, size.height);
