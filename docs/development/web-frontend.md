@@ -56,15 +56,16 @@ The code types are those of the `application` skill (see [Code types](code-types
   `orbit.tui.view`, and other pure modules, such as the protocol types in `src/protocol/`.
   Wording many views share lives in `src/view/wording.ts`, ported from `orbit.wording`:
   `countNoun(count, singular, plural)` counts with an s, or with the plural given (`2 fixes`),
-  `wordByCount(count, one, many)` gives a word's form for a count, noun or verb, and `joinInWords` joins a list in English. Views count with
-  these rather than writing their own plurals. Clock times live in `src/view/clock.ts`:
-  `findFormat` builds one `Intl.DateTimeFormat` per time zone and format, `readParts` reads a
-  time's parts by type, `findOffset` and `findUtc` turn a zone's wall clock to UTC and back,
-  across changes of clocks, and `localTime` (`Oct 16 18:02`), `clockTime` (`18:02`) and
-  `wordDate` (`Nov 28, 2025`) are the shared time words, each in an optional zone that defaults
-  to the local one; no other module keeps its own formatter cache. Where a list's highlight goes
-  when its rows change, for the session picker, the explorer and the batches, is `keptHighlight`
-  in `src/view/keptHighlight.ts`.
+  `wordByCount(count, one, many)` gives a word's form for a count, noun or verb, and
+  `joinInWords` joins a list in English. Views count with these rather than writing their own
+  plurals. Clock times live in `src/view/clock.ts`: `findFormat` builds one
+  `Intl.DateTimeFormat` per time zone and format, `readParts` reads a time's parts by type,
+  `findOffset` and `findUtc` turn a zone's wall clock to UTC and back, across changes of clocks,
+  and `localTime` (`Oct 16 18:02`), `clockTime` (`18:02`) and `wordDate` (`Nov 28, 2025`) are
+  the shared time words, each in an optional zone that defaults to the local one; no other
+  module keeps its own formatter cache. Where a list's highlight goes when its rows change, for
+  the session picker, the explorer and the batches, is `keptHighlight` in
+  `src/view/keptHighlight.ts`.
 - **Application**: the link to the control plane in `src/link/`, and the controllers in
   `src/control/`, such as the `CommandDesk` every command goes through and the workspace
   picker's `WorkspacePicking` (`src/control/picker.ts`), the session picker's `SessionPicking`

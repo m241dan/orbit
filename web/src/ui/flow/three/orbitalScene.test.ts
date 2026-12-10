@@ -17,7 +17,7 @@ import type {
 } from "../../../view/flow/orbital3d";
 import type { Point3 } from "../../../view/flow/space3d";
 import { drawOrbitalScene } from "./orbitalScene";
-import type { Palette, ScenePart } from "./stage";
+import type { Palette, SceneContent, ScenePart } from "./stage";
 
 /** Each token's own colour; any other grey. */
 const COLOURS: Readonly<Record<string, string>> = {
@@ -111,7 +111,12 @@ const ORRERY: Orbital3d = {
 
 const CONTENT = drawOrbitalScene(ORRERY, PALETTE);
 
-const PART = CONTENT.parts[0]?.draw() as ScenePart;
+/** The first part of `content`, drawn. */
+function drawFirstPart(content: SceneContent): ScenePart {
+  return content.parts[0]?.draw() as ScenePart;
+}
+
+const PART = drawFirstPart(CONTENT);
 
 /** The hex colour of `object`'s material. */
 function readColour(object: Object3D | undefined): string {
@@ -212,7 +217,7 @@ test("the agents' dots share one material and one geometry", () => {
 
 /** The scene of `orrery`, drawn in `palette`. */
 function drawPart(orrery: Orbital3d, palette: Palette): ScenePart {
-  return drawOrbitalScene(orrery, palette).parts[0]?.draw() as ScenePart;
+  return drawFirstPart(drawOrbitalScene(orrery, palette));
 }
 
 /** `PALETTE`, and the tokens it has been asked for. */
