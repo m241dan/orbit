@@ -179,7 +179,7 @@ test("a prompt of 15 lines starts expanded", () => {
 
 /** The heading over each entry shown, `null` where it has none. */
 function readHeadings(): (string | null)[] {
-  return items().map((item) => item.querySelector(".entry-name")?.textContent ?? null);
+  return items().map((item) => item.querySelector(".entry-name")?.firstChild?.textContent ?? null);
 }
 
 test("messages are headed by their speaker only when it changes, the planner's as Planner", () => {
@@ -197,6 +197,8 @@ test("messages are headed by their speaker only when it changes, the planner's a
   );
 
   expect(readHeadings()).toEqual(["agent-3", null, "agent-4", "Planner"]);
+  const tags = items().map((item) => item.querySelector(".role-tag")?.textContent ?? null);
+  expect(tags).toEqual(["coder", null, "reviewer", null]);
   const avatars = items().map(
     (item) => item.querySelector(".avatar")?.getAttribute("data-initial") ?? null,
   );

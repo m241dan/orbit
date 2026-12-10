@@ -71,11 +71,14 @@ and ids. Each kind of entry takes its look from the design's `session.html`, as
 - Agents' and the planner's messages are rows (`.entry`) rendered as markdown, a message thinking
   out loud dim and italic (`.entry.dim`). A heading (`.entry-name`) and an avatar head a message
   when its speaker changes from the entry before it in the tab shown: the agent's name (such as
-  `agent-3`, or `bugs-reviewer 2` for an agent in a trigger's tab), or `Planner` for the planner,
-  beside an avatar of its role's initial on the role's hue (`pickRoleHue` in
-  `web/src/view/roles.ts`). A message under the same speaker keeps the avatar's room. Your prompts
-  and entries of nobody, such as notices, change the speaker; the planner's calls don't
-  (`nameHeadings`).
+  `agent-3`, or `bugs-reviewer 2` for an agent in a trigger's tab), followed by its role tag
+  (`.role-tag`, such as `coder`) while its role is known, or `Planner` for the planner, with no
+  tag, beside an avatar of its role's initial on the role's hue (`pickRoleHue` in
+  `web/src/view/roles.ts`; `findRoleTag` in `timeline.ts`). Events carry no times, so the heading
+  shows none. A message under the same speaker keeps the avatar's room. Only messages and call
+  lines carry their speaker on: your prompts, notices (even an agent's own, such as
+  `agent-3 (coder) started`), task cards and rules change the speaker, so the message after them
+  is headed; the planner's calls don't (`nameHeadings`).
 - A task's header is a card (`.task-card`): the task's `StatusIcon` as the task list stands now,
   following the task as it runs, its id (`Task 128`), its prompt and its role tag. The entry notes
   the task it heads; a header of a task the list doesn't hold shows its id alone. Its title is

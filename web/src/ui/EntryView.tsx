@@ -15,6 +15,7 @@ interface Drawn {
   readonly marked: boolean;
   readonly heading: string | null;
   readonly role: string;
+  readonly tag: string | null;
   readonly task: TaskState | null;
   readonly collapse: Collapse | null;
   readonly onToggle: () => void;
@@ -22,7 +23,8 @@ interface Drawn {
 
 /**
  * `entry` in the reading column, drawn as its look says: your prompt as a bubble, a message under
- * the heading `heading`, with the avatar of its speaker's `role`, if it has one, and dim while its
+ * the heading `heading` and its role `tag`, if it has them, with the avatar of its speaker's
+ * `role`, and dim while its
  * agent thinks out loud, a task's header as a card showing where `task` stands, orbit's notes as
  * notices, a rule across the column, and tool output whose call isn't shown as plain text; the
  * timeline draws calls in their groups. It carries the accent bar while
@@ -34,6 +36,7 @@ export const EntryView = memo(function EntryView({
   entry,
   heading,
   role,
+  tag = null,
   task = null,
   marked = false,
   collapse = null,
@@ -42,13 +45,14 @@ export const EntryView = memo(function EntryView({
   readonly entry: Entry;
   readonly heading: string | null;
   readonly role: string;
+  readonly tag?: string | null;
   readonly task?: TaskState | null;
   readonly marked?: boolean;
   readonly collapse?: Collapse | null;
   readonly onToggle: (id: number) => void;
 }) {
   const toggled = () => onToggle(entry.id);
-  const drawn = { entry, marked, heading, role, task, collapse, onToggle: toggled };
+  const drawn = { entry, marked, heading, role, tag, task, collapse, onToggle: toggled };
   switch (findLook(entry)) {
     case "prompt":
       return <Bubble drawn={drawn} />;
@@ -78,14 +82,22 @@ function Bubble({ drawn }: { readonly drawn: Drawn }) {
   );
 }
 
-/** A message, as markdown, under its heading and beside its speaker's avatar if it has one. */
+/**
+ * A message, as markdown, under its heading and role tag and beside its speaker's avatar if it
+ * has a heading.
+ */
 function Message({ drawn }: { readonly drawn: Drawn }) {
-  const { entry, heading, role } = drawn;
+  const { entry, heading, role, tag } = drawn;
   return (
     <Item drawn={drawn} className={entry.turn === null ? "entry" : "entry dim"}>
       {heading === null ? <span className="avatar-gap" /> : <Avatar role={role} />}
       <div className="entry-body">
-        {heading === null ? null : <div className="entry-name">{heading}</div>}
+        {heading === null ? null : (
+          <div className="entry-name">
+            {heading}
+            {tag === null ? null : <span className="role-tag">{tag}</span>}
+          </div>
+        )}
         <Collapsible text={entry.text} drawn={drawn}>
           <Markdown text={entry.text} />
         </Collapsible>

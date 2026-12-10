@@ -6,13 +6,14 @@ import {
   findHeadedTask,
   findHeadingRole,
   findLook,
+  findRoleTag,
+  type Headed,
   nameHeadings,
   nameHeadingsById,
   readNotice,
   readRequestLine,
   readRule,
   readTaskCard,
-  type Voiced,
 } from "./timeline";
 import type { ToolCall } from "./toolCalls";
 import type { EntryParts } from "./transcript";
@@ -38,8 +39,8 @@ test.each([
 );
 
 /** A message spoken by `speaker`, by `agent`. */
-function said(speaker: string | null, agent: string | null = speaker): Voiced {
-  return { kind: "assistant", speaker, agent };
+function said(speaker: string | null, agent: string | null = speaker): Headed {
+  return { kind: "assistant", speaker, agent, action: "toggle", task: null };
 }
 
 test("a message is headed only when who speaks it changes", () => {
@@ -51,7 +52,13 @@ test("a message is headed only when who speaks it changes", () => {
 });
 
 test("the planner's messages are headed as Planner, its calls keeping its heading", () => {
-  const call: Voiced = { kind: "tool", speaker: null, agent: "agent-1" };
+  const call: Headed = {
+    kind: "tool",
+    speaker: null,
+    agent: "agent-1",
+    action: "inspect",
+    task: null,
+  };
 
   expect(nameHeadings([said("agent-3"), said(null, "agent-1"), call, said(null, null)])).toEqual([
     "agent-3",
@@ -62,8 +69,14 @@ test("the planner's messages are headed as Planner, its calls keeping its headin
 });
 
 test("a message after your prompt or a note of nobody's is headed again", () => {
-  const prompt: Voiced = { kind: "prompt", speaker: null, agent: "planner" };
-  const note: Voiced = { kind: "verify", speaker: null, agent: null };
+  const prompt: Headed = {
+    kind: "prompt",
+    speaker: null,
+    agent: "planner",
+    action: "toggle",
+    task: null,
+  };
+  const note: Headed = { kind: "verify", speaker: null, agent: null, action: "toggle", task: null };
 
   expect(
     nameHeadings([
@@ -74,6 +87,34 @@ test("a message after your prompt or a note of nobody's is headed again", () => 
       said(null, "agent-1"),
     ]),
   ).toEqual(["Planner", null, "Planner", null, "Planner"]);
+});
+
+test("a message after a notice by its own agent is headed again", () => {
+  const notice: Headed = {
+    kind: "agent",
+    speaker: null,
+    agent: "agent-3",
+    action: "toggle",
+    task: null,
+  };
+
+  expect(nameHeadings([said("agent-3"), notice, said("agent-3")])).toEqual([
+    "agent-3",
+    null,
+    "agent-3",
+  ]);
+});
+
+test("a call line by the same agent carries its speaker on to its next message", () => {
+  const call: Headed = {
+    kind: "tool",
+    speaker: "agent-3",
+    agent: "agent-3",
+    action: "inspect",
+    task: null,
+  };
+
+  expect(nameHeadings([said("agent-3"), call, said("agent-3")])).toEqual(["agent-3", null, null]);
 });
 
 test("the headings by id key each entry's heading by its id, none where it has none", () => {
@@ -99,6 +140,18 @@ test("a heading's role is its agent's, the speaker's while unknown, the planner'
     findHeadingRole("agent-6", null, roles),
     findHeadingRole(null, null, roles),
   ]).toEqual(["coder", "agent-5", "planner", "planner"]);
+});
+
+test("a heading's role tag is its agent's known role, none for the planner or an unknown role", () => {
+  const roles = { "agent-3": "coder", "agent-1": "planner" };
+
+  expect([
+    findRoleTag("agent-3", "agent-3", roles),
+    findRoleTag("agent-5", "agent-5", roles),
+    findRoleTag("Planner", "agent-1", roles),
+    findRoleTag("Planner", null, roles),
+    findRoleTag(null, "agent-3", roles),
+  ]).toEqual(["coder", null, null, null, null]);
 });
 
 test("a notice shows its parts' words, in their tone, with their status's icon", () => {

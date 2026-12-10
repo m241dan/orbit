@@ -242,13 +242,13 @@ test("each tab keeps its own mark across switches", () => {
   fireEvent.click(screen.getByRole("tab", { name: "coder" }));
   press("Enter");
   press("k");
-  expect(findMarked()).toBe("coding");
+  expect(findMarked()).toBe("agent-3codercoding");
   press("Escape");
 
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
   expect(findMarked()).toBe("all");
   fireEvent.click(screen.getByRole("tab", { name: "coder" }));
-  expect(findMarked()).toBe("coding");
+  expect(findMarked()).toBe("agent-3codercoding");
 });
 
 test("switching tabs leaves the conversation, so j and k wait for enter", () => {
@@ -325,12 +325,12 @@ test("the page shows above the entries as the feed made them, the mark staying o
   expect(items().map((item) => item.textContent)).toEqual([
     "earlier",
     "agent-3 (coder) started",
-    "hello\nthere",
+    "agent-3hello\nthere",
     "one",
   ]);
   expect(findMarked()).toBe("one");
   press("k");
-  expect(findMarked()).toBe("hello\nthere");
+  expect(findMarked()).toBe("agent-3hello\nthere");
 });
 
 test("the next page asks from the oldest event shown, and the last asks no more", () => {

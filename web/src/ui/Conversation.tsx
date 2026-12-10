@@ -11,7 +11,7 @@ import {
 } from "../view/browsing";
 import { isAtBottom, isAtTop, revealedTop } from "../view/following";
 import { filterTabEntries, findShownTab, type Tab, type Thinking } from "../view/tabs";
-import { findHeadedTask, findHeadingRole, nameHeadingsById } from "../view/timeline";
+import { findHeadedTask, findHeadingRole, findRoleTag, nameHeadingsById } from "../view/timeline";
 import { groupToolCalls } from "../view/toolGroups";
 import { type Working, workingLineCount } from "../view/working";
 import { conversationTitle } from "../view/workspaces";
@@ -231,6 +231,7 @@ function Timeline({
             entry={entry}
             heading={heading}
             role={heading === null ? "" : findHeadingRole(entry.agent, entry.speaker, roles)}
+            tag={findRoleTag(heading, entry.agent, roles)}
             task={findHeadedTask(entry, tasks)}
             marked={entry.id === mark}
             collapse={findCollapse(browsing, entry)}

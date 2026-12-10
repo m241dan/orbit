@@ -80,21 +80,28 @@ function findVoice(entry: Voiced): string | null {
   return planners ? PLANNER_NAME : null;
 }
 
+/** What a heading reads of an entry: who speaks it, and how it's drawn. */
+export type Headed = Voiced & Looked;
+
+/** The looks that carry their speaker on to the next message, so it isn't headed again. */
+const CARRYING: ReadonlySet<EntryLook> = new Set(["message", "line"]);
+
 /**
  * The heading over each of `entries`, in order: its speaker's name, the planner's as `Planner`,
- * for a message after an entry someone else speaks; none otherwise.
+ * for a message after an entry someone else speaks, or one drawn as neither a message nor a
+ * line, such as a notice; none otherwise.
  */
-export function nameHeadings(entries: readonly Voiced[]): (string | null)[] {
-  const voices = entries.map(findVoice);
+export function nameHeadings(entries: readonly Headed[]): (string | null)[] {
+  const carried = entries.map((entry) => (CARRYING.has(findLook(entry)) ? findVoice(entry) : null));
   return entries.map((entry, index) => {
-    const voice = voices[index] ?? null;
-    return entry.kind !== "assistant" || voice === voices[index - 1] ? null : voice;
+    const voice = findVoice(entry);
+    return entry.kind !== "assistant" || voice === carried[index - 1] ? null : voice;
   });
 }
 
 /** The heading over each of `entries` that has one, by the entry's id, as `nameHeadings` says. */
 export function nameHeadingsById(
-  entries: readonly (Voiced & { readonly id: number })[],
+  entries: readonly (Headed & { readonly id: number })[],
 ): ReadonlyMap<number, string | null> {
   const headings = nameHeadings(entries);
   return new Map(entries.map((entry, index) => [entry.id, headings[index] ?? null]));
@@ -123,6 +130,21 @@ export function readRequestLine(entry: Voiced, call: ToolCall): RequestLine {
     tool: call.name,
     reply: readRequestReply(call),
   };
+}
+
+/**
+ * The role tag beside `heading`, over an entry by `agent`: its role, while `roles` know it; none
+ * for no heading, the planner's, or an agent of no known role.
+ */
+export function findRoleTag(
+  heading: string | null,
+  agent: string | null,
+  roles: Readonly<Record<string, string>>,
+): string | null {
+  if (heading === null || heading === PLANNER_NAME || agent === null) {
+    return null;
+  }
+  return roles[agent] ?? null;
 }
 
 /**

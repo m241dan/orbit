@@ -289,8 +289,8 @@ const TRANSCRIPT: Payload[] = [
   },
   { type: "message_sent", agent: "planner", command_id: "m2", text: "Looks good, run them." },
   { type: "task_started", task_id: "8" },
-  { type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "8" },
   { type: "turn_started", agent_id: "agent-3", turn_id: "t2" },
+  ...agentCalls(),
   {
     type: "assistant_message",
     agent_id: "agent-3",
@@ -299,7 +299,14 @@ const TRANSCRIPT: Payload[] = [
       "The route now calls `limiter.take(ip)` before checking credentials, and answers 429 with " +
       "`Retry-After` rounded up to whole seconds.",
   },
-  ...agentCalls(),
+  {
+    type: "turn_finished",
+    agent_id: "agent-3",
+    turn_id: "t2",
+    reason: "completed",
+    usage: { input_tokens: 310_000, output_tokens: 4_000, duration_ms: 95_000 },
+  },
+  { type: "turn_started", agent_id: "agent-3", turn_id: "t4" },
   {
     type: "agent_request",
     agent_id: "agent-3",
@@ -307,7 +314,6 @@ const TRANSCRIPT: Payload[] = [
     tool: "complete_task",
     arguments: { summary: "Wire the limiter into login" },
   },
-  { type: "agent_started", agent_id: "agent-4", role: "reviewer", task_id: "10" },
   { type: "turn_started", agent_id: "agent-4", turn_id: "t3" },
   {
     type: "tool_call_started",

@@ -57,6 +57,16 @@ async function expectMockupSession(page: Page): Promise<void> {
   await expect(page.locator(".panel-spend")).toContainText(SPEND);
 }
 
+/**
+ * Open agent-3's calls by a click on their group's head, as the mockup shows them: they've
+ * finished, so they start folded.
+ */
+async function openAgentCalls(page: Page): Promise<void> {
+  const head = page.locator(".tools-head").filter({ hasText: "5 tool calls" });
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+}
+
 /** Check the inspector's diff numbers the edit as the mockup does: lines 23 removed and added. */
 async function expectMockupNumbers(inspector: Locator): Promise<void> {
   const numberOf = (kind: string) => inspector.locator(`.ln.${kind} .n`).first();
@@ -218,8 +228,10 @@ async function capture(page: Page, name: string, shown: Locator): Promise<void> 
 
 test("01 the session in the light theme", async ({ page }) => {
   await openScene(page, "light");
+  await openAgentCalls(page);
   await expectMockupSession(page);
   await expectPanelHead(page);
+  await expect(page.locator(".task-card")).toBeInViewport();
   await capture(
     page,
     "01-session-light",
@@ -229,7 +241,9 @@ test("01 the session in the light theme", async ({ page }) => {
 
 test("02 the session in the dark theme", async ({ page }) => {
   await openScene(page, "dark");
+  await openAgentCalls(page);
   await expectMockupSession(page);
+  await expect(page.locator(".task-card")).toBeInViewport();
   await capture(
     page,
     "02-session-dark",
