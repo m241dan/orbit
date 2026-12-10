@@ -3,6 +3,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -490,8 +491,11 @@ def test_running_blocking_leaves_no_descriptor_open_in_orbit(tmp_path: Path) -> 
 
 
 def test_running_blocking_past_the_timeout_kills_the_program_and_raises(tmp_path: Path) -> None:
+    started = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
         run_first_to_kill(("sleep", "30"), cwd=tmp_path, stdout=subprocess.PIPE, timeout=0.1)
+    # Unkilled, the program would hold the call until its sleep of 30 seconds ends.
+    assert time.monotonic() - started < 10
 
 
 # Stopping everything a program started, what left its process group included
