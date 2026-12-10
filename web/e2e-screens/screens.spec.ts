@@ -278,12 +278,32 @@ async function capture(page: Page, name: string, shown: Locator): Promise<void> 
   await page.screenshot({ path: `${OUT}/${name}.png`, animations: "disabled" });
 }
 
+/**
+ * Check that every tool-call group in the conversation lies inside the task card's column,
+ * indented from its left edge, at whatever width the centre has.
+ */
+async function expectToolsInColumn(page: Page): Promise<void> {
+  const card = await page.locator(".task-card").boundingBox();
+  const groups = page.locator(".timeline > .tools");
+  await expect(groups.first()).toBeVisible();
+  expect(card).not.toBeNull();
+  const column = card ?? { x: 0, width: 0 };
+  for (const group of await groups.all()) {
+    const box = (await group.boundingBox()) ?? { x: 0, width: Number.POSITIVE_INFINITY };
+    expect(box.x, "a tool-call group's left edge").toBeGreaterThan(column.x);
+    expect(box.x + box.width, "a tool-call group's right edge").toBeLessThanOrEqual(
+      column.x + column.width,
+    );
+  }
+}
+
 test("01 the session in the light theme", async ({ page }) => {
   await openScene(page, "light");
   await openAgentCalls(page);
   await expectMockupSession(page);
   await expectPanelHead(page);
   await expect(page.locator(".task-card")).toBeInViewport();
+  await expectToolsInColumn(page);
   await capture(
     page,
     "01-session-light",
@@ -443,6 +463,7 @@ test("23 the session with the nav collapsed to its rail, in the dark theme", asy
 
   await page.keyboard.press("Alt+b");
   await expect(page.locator(".app")).toHaveAttribute("data-nav-mode", "rail");
+  await expectToolsInColumn(page);
   await capture(
     page,
     "23-nav-rail-dark",
