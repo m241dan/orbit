@@ -7,12 +7,13 @@ import {
   SHORTCUTS_TITLE,
   type ShortcutEntry,
   type ShortcutGroup,
+  splitShortcutColumns,
 } from "../view/shortcuts";
 import { Kbd } from "./Kbd";
 
 /**
  * The sheet of keyboard shortcuts, listing `groups`, already narrowed by `filter`, in three
- * columns, each key as a badge, and a filter box holding `filter`, focused as it opens, whose text
+ * columns, each group whole in one, its body scrolling under its head, each key as a badge, and a filter box holding `filter`, focused as it opens, whose text
  * goes to `onFilter`; its close button tells `onClose`. Its keys are bound on the page.
  */
 export function ShortcutSheet({
@@ -52,11 +53,21 @@ export function ShortcutSheet({
           </button>
         </div>
         <div className="dialog-body shortcuts-body">
-          {groups.length === 0 ? <p className="hint">{NO_SHORTCUTS}</p> : groups.map(drawGroup)}
+          {groups.length === 0 ? <p className="hint">{NO_SHORTCUTS}</p> : drawColumns(groups)}
         </div>
       </div>
     </div>
   );
+}
+
+/** The sheet's three columns, each holding its run of `groups`. */
+function drawColumns(groups: readonly ShortcutGroup[]) {
+  return splitShortcutColumns(groups).map((column, index) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: the columns are fixed, three in place
+    <div key={index} className="shortcut-column">
+      {column.map(drawGroup)}
+    </div>
+  ));
 }
 
 /** A group of the sheet: its title over its keys. */

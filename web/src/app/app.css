@@ -683,13 +683,19 @@ aside.panel > .panel-body > .card.task-list {
   border-color: var(--error);
 }
 
-/* The sheet of keyboard shortcuts: its title, filter box and close button in a row, and its
-   groups in three columns, a group kept whole. */
+/* The sheet of keyboard shortcuts: its title, filter box and close button in a row, staying put
+   while its body, holding its groups in three columns, each group whole in one, scrolls; the
+   sheet fits the viewport. */
 .dialog.shortcuts {
   width: min(820px, 94vw);
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .shortcuts-head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -704,15 +710,20 @@ aside.panel > .panel-body > .card.task-list {
 }
 
 .shortcuts-body {
-  display: block;
-  columns: 3;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: 28px;
+  align-items: start;
+  min-height: 0;
+  overflow-y: auto;
   padding-bottom: var(--space-5);
   font-size: 13px;
 }
 
-.shortcut-group {
-  break-inside: avoid;
+.shortcut-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 .shortcut-group .nav-section {

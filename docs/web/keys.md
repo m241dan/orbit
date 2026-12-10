@@ -268,7 +268,10 @@ forces. Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl
 `?` opens a dialog, Keyboard shortcuts, listing every key of the table above by group, in three
 columns, each key as a badge: Moving, Running, Settings and lists, Conversation, Flow, Detail
 pane, Task list, Agents, Pickers, Batches, Reports and Dialogs (`listShortcutGroups` in
-`web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). A test holds it to the
+`web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). Each group stays whole in
+one column, the columns taking runs of groups in order, balanced by entry count
+(`splitShortcutColumns`). The sheet fits the viewport: its head, the title, filter box and Close,
+stays put while its body scrolls. A test holds it to the
 table, failing on any key the table lists that the sheet lacks. Its filter box, focused as it
 opens, narrows the list to the keys whose name or description holds what's typed, whatever its
 case (`filterShortcutGroups`), and says so when none does. Its text is app state: the

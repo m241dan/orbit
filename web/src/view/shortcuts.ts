@@ -211,3 +211,29 @@ export function filterShortcutGroups(
     }))
     .filter((group) => group.entries.length > 0);
 }
+
+/** The number of columns the sheet lays its groups in. */
+const COLUMNS = 3;
+
+/**
+ * The `groups` split into the sheet's three columns, in order, each column a contiguous run of
+ * whole groups, balanced by entry count: a group goes to the column its middle entry falls in
+ * when the entries are laid end to end and cut in three, but never further right than its own
+ * place, so a few groups fill the first columns.
+ */
+export function splitShortcutColumns(groups: readonly ShortcutGroup[]): ShortcutGroup[][] {
+  const sizes = groups.map((group) => group.entries.length);
+  const total = Math.max(
+    sizes.reduce((sum, size) => sum + size, 0),
+    1,
+  );
+  const middles = sizes.map(
+    (size, index) => sizes.slice(0, index).reduce((sum, before) => sum + before, 0) + size / 2,
+  );
+  const places = middles.map((middle, index) =>
+    Math.min(index, Math.floor((middle * COLUMNS) / total)),
+  );
+  return Array.from({ length: COLUMNS }, (_, column) =>
+    groups.filter((_, index) => places[index] === column),
+  );
+}

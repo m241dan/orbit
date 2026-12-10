@@ -49,7 +49,7 @@ Where this doc leaves a choice open, take the default it names.
 | Agents card | Align the avatar to the first line, keep `waiting on complete_task` to two lines, and stop the card being cut off at the panel's foot. | Done |
 | Pipeline counter | Set the `›` separators on the numbers' line, not between number and label. | Done |
 | Batch view | Run `Open session` to the right edge like `no session yet`; keep the toast clear of the last row; highlight the batch being viewed in the sidebar; add the mockup's filter chips and repository filter. | Done |
-| Shortcut sheet | Keep each section whole in one column (no orphaned `SETTINGS AND LISTS` or `AGENTS` heading) and stop the sheet clipping at the bottom. | Open |
+| Shortcut sheet | Keep each section whole in one column (no orphaned `SETTINGS AND LISTS` or `AGENTS` heading) and stop the sheet clipping at the bottom. | Done |
 | Task editor | Keep Effort on one row (`max` wraps; the mockup has it too) and restore `Edit task 11` with its `Draft · edited by planner` subtitle. | Open |
 | Reviews tab | Drop the card-in-card nesting; open the review collapsed, and title each review task by its lens, not `Review 3c19f0e` six times. | Open |
 | Sidebar | Draw workspace activity spinners whole, not as clipped arcs. | Open |
