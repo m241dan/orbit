@@ -179,8 +179,9 @@ rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`, are pure fun
 `canAct`, `confirmStopNow`, `confirmDeleteBatch`, `putBatch`, `dropBatch` and
 `wordBatchFinish`. The repository states are grouped there once, `RUNNING_STATES` (`running`,
 `cloning`), `WAITING_STATES` (`waiting`, `queued`), `ATTENTION_STATES` (`stuck`, `failed`) and
-`DONE_STATES`, counted by `countRepos`, and each state's tone is `REPO_TONES` alone, which the
-pills, the cards and the nav's bar all read; `findRepoWorkspace` finds the workspace serving a
+`DONE_STATES`, with `REPO_STATES` holding every state (the `all` chip's), counted by
+`countRepos`; each state's tone is `REPO_TONES` alone, which the pills, the cards and the nav's
+bar all read, the bar through `listToneStates`, the states showing in a tone; `findRepoWorkspace` finds the workspace serving a
 repository, for its name and its batch session, by its id in an index built once per array of
 workspaces, so filtering and naming a batch's rows costs its repositories once rather than
 repositories × workspaces. The app's state (`web/src/state/app.ts`) keeps the `batches` and the

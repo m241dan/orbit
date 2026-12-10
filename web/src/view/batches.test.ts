@@ -18,9 +18,11 @@ import {
   findRepoWorkspace,
   listBatchCounts,
   listRepoChips,
+  listToneStates,
   NO_FILTER,
   nameRepo,
   putBatch,
+  REPO_STATES,
   REPO_TONES,
   RUNNING_STATES,
   TOAST_LOOKS,
@@ -403,4 +405,16 @@ test("each repository state's pill shows its own tone", () => {
     done: "ok",
     failed: "error",
   });
+});
+
+test("every repository state is listed once, in its tones' order", () => {
+  expect(REPO_STATES).toEqual(Object.keys(REPO_TONES));
+});
+
+test("each tone groups the repository states that show in it", () => {
+  expect(listToneStates("plain")).toEqual(["queued", "waiting"]);
+  expect(listToneStates("running")).toEqual(["cloning", "running"]);
+  expect(listToneStates("warn")).toEqual(["stuck"]);
+  expect(listToneStates("ok")).toEqual(["done"]);
+  expect(listToneStates("error")).toEqual(["failed"]);
 });

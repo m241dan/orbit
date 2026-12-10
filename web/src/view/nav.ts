@@ -5,7 +5,7 @@
  * shows.
  */
 
-import type { AgentRef, BatchSummary, RepoProgress } from "../protocol";
+import type { AgentRef, BatchSummary } from "../protocol";
 import {
   type AppState,
   findListedSessions,
@@ -14,7 +14,7 @@ import {
   listUnbatched,
   type Workspace,
 } from "../state/app";
-import { countDone, countRepos, REPO_TONES, wordBatch } from "./batches";
+import { countDone, countRepos, listToneStates, wordBatch } from "./batches";
 import { START_BATCH_LABEL } from "./batchStart";
 import { pickRoleHue } from "./roles";
 import { canOpen, findDeleteRefusal, findRenameRefusal, type PickerRow } from "./sessions";
@@ -150,9 +150,6 @@ export interface DescribedRow {
 /** The tones the bar shows, in its order; the repositories in plain states show as the track. */
 const BAR_TONES: readonly BatchTone[] = ["ok", "running", "warn", "error"];
 
-/** Every repository state. */
-const REPO_STATES = Object.keys(REPO_TONES) as RepoProgress["state"][];
-
 /**
  * The initials of the workspace `label`: the first letters of its first two words, or the first
  * two letters of a lone word, in capitals, such as `BW` for `billing-worker`.
@@ -178,10 +175,7 @@ export function listBatchParts(batch: BatchSummary): BatchPart[] {
   const total = batch.repos.length;
   return BAR_TONES.map((tone) => ({
     tone,
-    count: countRepos(
-      batch,
-      REPO_STATES.filter((state) => REPO_TONES[state] === tone),
-    ),
+    count: countRepos(batch, listToneStates(tone)),
   }))
     .filter(({ count }) => count > 0)
     .map(({ tone, count }) => ({ tone, share: (count / total) * 100 }));

@@ -82,6 +82,7 @@ export function countRepos(batch: BatchSummary, states: readonly RepoState[]): n
  */
 const COUNTED: readonly (readonly [string, readonly RepoState[]])[] = [
   ["running", RUNNING_STATES],
+  // Only those `waiting`, not WAITING_STATES: the line leaves out queued ones, as the TUI's does.
   ["waiting", ["waiting"]],
   ["stuck", ["stuck"]],
   ["failed", ["failed"]],
@@ -108,6 +109,14 @@ export const REPO_TONES: Readonly<Record<RepoState, PillTone>> = {
   failed: "error",
 };
 
+/** Every repository state, in `REPO_TONES`' order. */
+export const REPO_STATES = Object.keys(REPO_TONES) as RepoState[];
+
+/** The repository states that show in `tone`, in `REPO_STATES`' order. */
+export function listToneStates(tone: PillTone): RepoState[] {
+  return REPO_STATES.filter((state) => REPO_TONES[state] === tone);
+}
+
 /** The tone of a pill on the batch page: plain, or that of the state it shows. */
 export type PillTone = "plain" | "running" | "warn" | "ok" | "error";
 
@@ -115,7 +124,7 @@ export type PillTone = "plain" | "running" | "warn" | "ok" | "error";
  * The counts the batch page gives besides those done, each with the states it counts and its tone,
  * the one their pills show.
  */
-const PAGE_COUNTS: readonly (readonly [string, readonly RepoState[], CountTone])[] = [
+const PAGE_COUNTS: readonly (readonly [string, readonly RepoState[], PillTone])[] = [
   ["Running", RUNNING_STATES, REPO_TONES.running],
   ["Waiting", WAITING_STATES, REPO_TONES.waiting],
   ["Stuck", ["stuck"], REPO_TONES.stuck],
@@ -275,11 +284,8 @@ export function findRepoLook(state: RepoState): StatusShown {
 export interface BatchCount {
   readonly label: string;
   readonly count: number;
-  readonly tone: CountTone;
+  readonly tone: PillTone;
 }
-
-/** The tone of a count on the batch page: that of the states it counts, as their pills show. */
-export type CountTone = PillTone;
 
 /**
  * The counts the batch page gives of `batch`'s repositories after those done: running, waiting
@@ -318,7 +324,7 @@ const CHIP_LABELS: Readonly<Record<RepoChip, string>> = {
 
 /** The states each chip keeps. */
 const CHIP_STATES: Readonly<Record<RepoChip, readonly RepoState[]>> = {
-  all: Object.keys(REPO_TONES) as RepoState[],
+  all: REPO_STATES,
   attention: ATTENTION_STATES,
   running: RUNNING_STATES,
   done: DONE_STATES,
@@ -383,12 +389,12 @@ export function findBatchSession(
   name: string,
   workspaces: readonly Served[],
 ): Attach | null {
-  const entry = findRepoWorkspace(progress, workspaces);
-  const session = entry?.sessions.find((summary) => summary.name === nameBatchSession(name));
-  if (entry === null || session === undefined) {
+  const workspace = findRepoWorkspace(progress, workspaces);
+  const session = workspace?.sessions.find((summary) => summary.name === nameBatchSession(name));
+  if (workspace === null || session === undefined) {
     return null;
   }
-  return { type: "attach", workspace: entry.id, session: session.id };
+  return { type: "attach", workspace: workspace.id, session: session.id };
 }
 
 /**

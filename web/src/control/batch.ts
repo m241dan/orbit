@@ -194,14 +194,14 @@ export class BatchControl {
 
   /** Answer what the batch view of `state` asks: stop the batch now or delete it if `confirmed`. */
   answer(state: AppState, confirmed: boolean): void {
-    const shown = findOpenBatch(state);
+    const open = findOpenBatch(state);
     this.#deps.dispatch({ kind: "batchAsked", asking: "nothing" });
-    if (!confirmed || shown === null || shown.view.asking === "nothing") {
+    if (!confirmed || open === null || open.view.asking === "nothing") {
       return;
     }
-    const name = shown.batch.name;
+    const name = open.batch.name;
     this.#change(
-      shown.view.asking === "delete"
+      open.view.asking === "delete"
         ? { type: "delete_batch", name }
         : { type: "stop_batch", name, mode: "now" },
     );
