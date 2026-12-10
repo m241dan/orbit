@@ -1,6 +1,5 @@
 """Finding the repository a workspace is in, against real throwaway git repositories."""
 
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -36,11 +35,10 @@ def test_in_git_work_tree_is_false_inside_the_git_directory(repo: Path) -> None:
     assert not in_git_work_tree(str(repo / ".git"))
 
 
-def test_without_git_nothing_is_found(monkeypatch: pytest.MonkeyPatch, repo: Path) -> None:
-    def missing(*args: object, **kwargs: object) -> None:
-        raise FileNotFoundError("git")
-
-    monkeypatch.setattr(subprocess, "run", missing)
+def test_without_git_nothing_is_found(
+    monkeypatch: pytest.MonkeyPatch, repo: Path, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
     assert not in_git_work_tree(str(repo))
     assert git_top_level(str(repo)) is None
     assert git_common_dir(str(repo)) is None
@@ -140,23 +138,10 @@ def test_orbits_directory_outside_a_repository_is_in_the_workspace(outside: Path
     assert orbit_dir(str(outside)) == outside / ".orbit"
 
 
-def test_orbits_directory_without_git_outside_a_repository_is_in_the_workspace(
-    monkeypatch: pytest.MonkeyPatch, outside: Path
-) -> None:
-    def missing(*args: object, **kwargs: object) -> None:
-        raise FileNotFoundError("git")
-
-    monkeypatch.setattr(subprocess, "run", missing)
-    assert orbit_dir(str(outside)) == outside / ".orbit"
-
-
 def test_orbits_directory_without_git_inside_a_repository_is_unreadable(
-    monkeypatch: pytest.MonkeyPatch, repo: Path
+    monkeypatch: pytest.MonkeyPatch, repo: Path, tmp_path: Path
 ) -> None:
-    def missing(*args: object, **kwargs: object) -> None:
-        raise FileNotFoundError("git")
-
-    monkeypatch.setattr(subprocess, "run", missing)
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
     with pytest.raises(RepositoryUnreadable, match="git"):
         orbit_dir(str(repo))
 

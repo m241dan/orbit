@@ -54,7 +54,9 @@ and test runners, inherits it, even what they start at once, so when memory runs
 kills a build or an agent rather than `orbit serve`. Each program is started through a short
 script on orbit's own Python interpreter, which sets its own score and then execs the program in
 its place, with the same arguments, environment, directory and session; this costs about 9ms a
-process. A program that's missing or can't be run raises the same error as before. orbit's own
+process. That holds for the programs orbit runs while blocking too, such as `git status` when
+listing workspaces and a runtime's `--version`, which go through `run_first_to_kill`, the
+blocking twin of the async start. A program that's missing or can't be run raises the same error as before. orbit's own
 score is left as it was, and where the score can't be set (not Linux) the program runs as
 before. With `max_checks` and `min_free_memory_gb` holding back check runs and coders, this
 keeps a server from running out of memory.

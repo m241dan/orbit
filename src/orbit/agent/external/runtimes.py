@@ -19,6 +19,7 @@ from orbit.agent.domain.runtimes import (
 from orbit.agent.external.built_in_roles import ROLE_DIRECTORY
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
+from orbit.agent.external.processes import run_first_to_kill
 from orbit.agent.external.toml_files import read_toml
 from orbit.agent.external.user_config import read_user_models
 
@@ -96,13 +97,12 @@ def read_version(executable: str, argument: str) -> str | None:
     if it can't be run, exits with a failure or doesn't answer within
     :data:`VERSION_WAIT`."""
     try:
-        result = subprocess.run(
+        result = run_first_to_kill(
             (executable, argument),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=VERSION_WAIT.total_seconds(),
-            check=False,
         )
     except OSError, subprocess.TimeoutExpired:
         return None

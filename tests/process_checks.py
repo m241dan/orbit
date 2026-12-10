@@ -1,7 +1,11 @@
 """Checking on processes the code under test started."""
 
 import asyncio
+import contextlib
+from collections.abc import Iterator
 from pathlib import Path
+
+import pytest
 
 from orbit.agent.external.processes import process_alive
 
@@ -35,3 +39,24 @@ DETACHED = (
 )
 """Python that starts a sleep in a session of its own, as an agent's shell tool starts each
 command, prints the sleep's pid and goes on: what stopping a process group can't reach."""
+
+
+OWN_SCORE = Path("/proc/self/oom_score_adj")
+"""This process's OOM killer score adjustment, where Linux shows it."""
+
+
+@contextlib.contextmanager
+def ordinary_score() -> Iterator[None]:
+    """Give this process the ordinary OOM killer score adjustment, 0, for the block, so a
+    program it starts reads 1000 only if it was marked first to kill; this process may have
+    inherited 1000 from an orbit that started it. Skips the test where the score can't be
+    lowered."""
+    before = OWN_SCORE.read_text()
+    try:
+        OWN_SCORE.write_text("0")
+    except OSError:
+        pytest.skip("this process's OOM score adjustment can't be lowered")
+    try:
+        yield
+    finally:
+        OWN_SCORE.write_text(before)

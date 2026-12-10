@@ -13,11 +13,12 @@ from orbit.agent.external import processes
 from orbit.agent.external.processes import (
     Reach,
     process_alive,
+    run_first_to_kill,
     run_process,
     spawned,
     start_failure,
 )
-from tests.process_checks import DETACHED, gone
+from tests.process_checks import DETACHED, gone, ordinary_score
 from tests.waiting import eventually
 
 
@@ -443,6 +444,54 @@ async def test_a_program_that_cant_be_run_raises_its_error(tmp_path: Path) -> No
     assert start_failure((str(program),), tmp_path, raised.value) == (
         f"Could not start {str(program)!r} in {tmp_path}: Permission denied."
     )
+
+
+# Running a program to completion, blocking
+
+
+@LINUX_ONLY
+def test_running_blocking_marks_the_process_first_to_kill(tmp_path: Path) -> None:
+    script = "cat /proc/self/oom_score_adj; true"
+    with ordinary_score():
+        result = run_first_to_kill(("sh", "-c", script), cwd=tmp_path, stdout=subprocess.PIPE)
+    assert (result.returncode, result.stdout.decode().strip()) == (0, "1000")
+
+
+def test_running_blocking_passes_exit_status_and_output_through(tmp_path: Path) -> None:
+    code = "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"
+    result = run_first_to_kill(
+        (sys.executable, "-c", code),
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert (result.args, result.returncode, result.stdout, result.stderr) == (
+        (sys.executable, "-c", code),
+        3,
+        b"out\n",
+        b"err\n",
+    )
+
+
+def test_running_blocking_a_missing_program_raises_naming_it(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError) as raised:
+        run_first_to_kill(("orbit-no-such-command", "-v"), cwd=tmp_path)
+    assert raised.value.filename == "orbit-no-such-command"
+
+
+@LINUX_ONLY
+def test_running_blocking_leaves_no_descriptor_open_in_orbit(tmp_path: Path) -> None:
+    before = open_descriptors()
+    run_first_to_kill(("true",), cwd=tmp_path)
+    with pytest.raises(FileNotFoundError):
+        run_first_to_kill(("orbit-no-such-command",), cwd=tmp_path)
+    assert open_descriptors() == before
+
+
+def test_running_blocking_past_the_timeout_kills_the_program_and_raises(tmp_path: Path) -> None:
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_first_to_kill(("sleep", "30"), cwd=tmp_path, stdout=subprocess.PIPE, timeout=0.1)
 
 
 # Stopping everything a program started, what left its process group included

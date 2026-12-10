@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import os
 import signal
+import subprocess
 import sys
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
@@ -192,8 +193,58 @@ async def _start_first_to_kill(
     if not report:
         return process
     await process.wait()
+    raise _build_exec_error(command, report)
+
+
+def run_first_to_kill(
+    command: Sequence[str], *, timeout: float | None = None, **options: Any
+) -> subprocess.CompletedProcess[bytes]:
+    """Run ``command`` to completion, as ``subprocess.run`` would with ``options`` and
+    ``timeout``, having made it the OOM killer's first choice before the program runs, as
+    :func:`spawned` does; for callers that aren't async. It stays in orbit's session.
+
+    Raises ``OSError`` (such as ``FileNotFoundError``) when the program can't be started, and
+    ``subprocess.TimeoutExpired``, having killed it, when it outlasts ``timeout`` seconds."""
+    read_end, write_end = os.pipe()
+    try:
+        try:
+            process = subprocess.Popen(
+                _wrap_in_marking(command, write_end, options.get("env")),
+                pass_fds=(write_end,),
+                **options,
+            )
+        finally:
+            os.close(write_end)
+        report = _read_to_end(read_end)
+    finally:
+        os.close(read_end)
+    with process:
+        if report:
+            process.wait()
+            raise _build_exec_error(command, report)
+        return _finish(process, command, timeout)
+
+
+def _finish(
+    process: subprocess.Popen[bytes], command: Sequence[str], timeout: float | None
+) -> subprocess.CompletedProcess[bytes]:
+    """What ``process``, running ``command``, exits with and prints, given ``timeout``
+    seconds; killed, as ``subprocess.run`` kills it, when it outlasts them.
+
+    Raises ``subprocess.TimeoutExpired`` when it does."""
+    try:
+        output, errors = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.communicate()
+        raise
+    return subprocess.CompletedProcess(command, process.returncode, output, errors)
+
+
+def _build_exec_error(command: Sequence[str], report: bytes) -> OSError:
+    """The error for ``command``'s program failing to exec, with the errno in ``report``."""
     errno = int(report)
-    raise OSError(errno, os.strerror(errno), command[0])
+    return OSError(errno, os.strerror(errno), command[0])
 
 
 def _wrap_in_marking(

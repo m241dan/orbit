@@ -11,7 +11,7 @@ from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
-from orbit.agent.external.processes import spawned, start_failure
+from orbit.agent.external.processes import run_first_to_kill, spawned, start_failure
 
 
 class GitUnavailable(TreeFailed):
@@ -76,13 +76,12 @@ async def git(
 def git_sync(cwd: Path | str, *args: str, stderr: bool = True) -> GitResult:
     """:func:`git`, blocking, for callers that aren't async."""
     try:
-        result = subprocess.run(
+        result = run_first_to_kill(
             ("git", *args),
             cwd=cwd,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE if stderr else subprocess.DEVNULL,
-            check=False,
         )
     except OSError as error:
         raise _unavailable(cwd, args, error) from error

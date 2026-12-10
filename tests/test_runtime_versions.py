@@ -16,6 +16,7 @@ from orbit.agent.domain.runtimes import (
     refuse_outdated,
 )
 from orbit.agent.external.runtimes import read_version
+from tests.process_checks import ordinary_score
 
 
 @pytest.mark.parametrize(
@@ -103,6 +104,14 @@ def test_an_executables_version_is_what_it_prints(tmp_path: Path) -> None:
 
 async def test_an_executables_version_is_read_inside_a_running_loop(tmp_path: Path) -> None:
     assert read_version(write_program(tmp_path, "echo 1.2.3"), "--version") == "1.2.3\n"
+
+
+@pytest.mark.skipif(not Path("/proc/self/oom_score_adj").exists(), reason="Linux only")
+def test_an_executable_asked_its_version_is_first_to_kill(tmp_path: Path) -> None:
+    program = write_program(tmp_path, "cat /proc/self/oom_score_adj")
+    with ordinary_score():
+        version = read_version(program, "--version")
+    assert version == "1000\n"
 
 
 def test_an_executable_that_fails_tells_no_version(tmp_path: Path) -> None:
