@@ -165,6 +165,35 @@ test("a running line reaches the now plane, and an untimed one is a stub at it",
   expect(draft.every((point) => point[0] >= TUNNEL_LENGTH - MIN_SPAN - 1e-9)).toBe(true);
 });
 
+test.each<[string, MetroLine, number]>([
+  [
+    "a line started 10 s before now",
+    makeLine("7", 0, "code", "here", { started: NOW - 10_000 }),
+    TUNNEL_LENGTH,
+  ],
+  [
+    "a line landed 5 s after it started",
+    makeLine("7", 0, "done", "passed", { started: findTimeAgo(5) - 5_000, ended: findTimeAgo(5) }),
+    placeAgo(5),
+  ],
+])("%s still runs MIN_SPAN long, its stations spread along it", (_, each, to) => {
+  const tunnel = layoutMetro3d(makeMetro(each));
+  const xs = tunnel.stations
+    .filter((station) => station.id === "7")
+    .map((station) => station.at[0]);
+
+  expect(listPoints(tunnel, "7", "work")[0]?.[0]).toBeCloseTo(to - MIN_SPAN);
+  expect(xs.length).toBeGreaterThan(1);
+  expect(xs.every((x, at) => at === 0 || x > (xs[at - 1] as number))).toBe(true);
+});
+
+test("a timed line held at Land runs on to the now plane, its marker there", () => {
+  const tunnel = layoutMetro3d(makeMetro(makeLine("7", 0, "land", "held", LANDED)));
+
+  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBe(TUNNEL_LENGTH);
+  expect(tunnel.markers.map((marker) => marker.at[0])).toEqual([TUNNEL_LENGTH]);
+});
+
 test("a line's station markers lie within its span in station order, the review's after", () => {
   const tunnel = layoutMetro3d(
     makeMetro(makeLine("7", 0, "merge", "here", { ...LANDED, ...REVIEWED })),
