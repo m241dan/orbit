@@ -40,6 +40,59 @@
   margin-left: auto;
 }
 
+.nav-toggle {
+  flex: none;
+}
+
+/* The nav collapsed to its rail of icons, as the Flow mockups draw it. */
+.rail-brand {
+  padding: 4px 0 10px;
+}
+
+.rail-items,
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.rail-foot {
+  margin-top: auto;
+}
+
+.rail-badge {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rail-pill {
+  padding: 0 6px;
+}
+
+/* The rail narrows the nav's column only where the nav is a column, not the narrow drawer. */
+@media (width >= 760px) {
+  .app[data-nav-mode="rail"] {
+    --nav-w: 56px;
+  }
+
+  .app[data-nav-mode="rail"] > .nav {
+    padding: 12px 8px;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
 button.nav-item {
   width: 100%;
   border: 0;
@@ -92,6 +145,10 @@ button.nav-item {
   }
 
   .app > .nav {
+    display: none;
+  }
+
+  .nav-toggle {
     display: none;
   }
 

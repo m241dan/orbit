@@ -49,6 +49,7 @@ const GROUPS: readonly ShortcutGroup[] = [
       entry("alt+t", "Conversational roles"),
       entry("t", "Hide thinking"),
       entry("ctrl+b", "Toggle side panel"),
+      entry("alt+b", "Collapse nav"),
       entry("ctrl+p", "Sessions"),
       entry("alt+w", "Workspaces"),
       entry("ctrl+k", "Reports"),

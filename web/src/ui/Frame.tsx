@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { NavMode } from "../state/navRail";
 import { BRAND_NAME, MENU_LABEL } from "../view/topBar";
 import { Icon } from "./Icon";
 
@@ -21,10 +22,11 @@ export interface NavDrawer {
  * while there is one, which holds the menu button opening the nav as a drawer while `drawer` says
  * the window is narrow, else under that button alone, with `page` filling the centre over them
  * while there is one, and `panel` on the right, while there is one; a click beside the open drawer
- * closes it.
+ * closes it. The nav shows in `navMode`, a rail of icons, its column narrowed, while it's `rail`.
  */
 export function Frame({
   nav,
+  navMode,
   top,
   page = null,
   panel,
@@ -32,6 +34,7 @@ export function Frame({
   children,
 }: {
   readonly nav: ReactNode;
+  readonly navMode: NavMode;
   readonly top: ReactNode | null;
   readonly page?: ReactNode | null;
   readonly panel: ReactNode | null;
@@ -43,6 +46,7 @@ export function Frame({
       className="app"
       data-panel={panel === null ? "closed" : "open"}
       data-nav={isDrawerOpen(drawer) ? "open" : "closed"}
+      data-nav-mode={navMode}
     >
       {nav}
       <Scrim drawer={drawer} />

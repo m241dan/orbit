@@ -42,6 +42,7 @@ export interface KeyControllers {
   readonly reports: StateKeys & { openKeys(state: AppState): readonly Binding[] };
   readonly shortcuts: { keys(): readonly Binding[] };
   readonly flow: StateKeys;
+  readonly navRail: StateKeys;
 }
 
 /**
@@ -81,7 +82,8 @@ export function listKeyLayers(
  * the sidebar's, as `listViewingLayers` has them; on a workspace showing the conversation, the
  * tabs', those the window active leaves; viewing a session with no window active, the
  * breakdown's and moving between windows; then running and stopping and firing triggers; and
- * viewing a session, the settings pickers' and opening the reports.
+ * viewing a session, the settings pickers' and opening the reports; and last the nav's toggle,
+ * which no picker or modal leaves bound.
  */
 function listPageLayers(
   state: AppState,
@@ -101,6 +103,7 @@ function listPageLayers(
     controllers.run.keys(state),
     controllers.triggers.keys(state),
     ...(viewing ? [controllers.settings.keys(state), controllers.reports.keys(state)] : []),
+    controllers.navRail.keys(state),
   ];
 }
 

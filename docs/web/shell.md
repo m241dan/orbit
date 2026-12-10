@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's shell
-description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre under the top bar of the session's name, its running and merge-hold pills and its actions, and the sidebar on the right under its header of the Work, Reviews and Checks tabs, the spend and Run, or the open detail pane in its place, the panel hidden while the batch or reports page shows; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
+description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, collapsing to a 56px rail of icons by `alt+b` or its toggle, kept in localStorage, the conversation in the centre under the top bar of the session's name, its running and merge-hold pills and its actions, and the sidebar on the right under its header of the Work, Reviews and Checks tabs, the spend and Run, or the open detail pane in its place, the panel hidden while the batch or reports page shows; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
 covers:
   - web/src/app/orbit.css
   - web/src/app/alt.css
@@ -15,6 +15,10 @@ covers:
   - web/src/view/keys.ts
   - web/src/ui/Nav.tsx
   - web/src/ui/NavLists.tsx
+  - web/src/ui/NavRail.tsx
+  - web/src/state/navRail.ts
+  - web/src/control/nav-keys.ts
+  - web/e2e/navRail.spec.ts
   - web/src/app/nav.ts
   - web/src/view/nav.ts
   - web/src/view/topBar.ts
@@ -88,6 +92,35 @@ to the pickers' controllers, and `NavListing` in `web/src/ui/NavLists.tsx` lays 
   order round.
 - **Disconnect** closes the link and shows the disconnected page, as a lost modal's `Disconnect`
   does.
+
+## The nav rail
+
+The nav collapses to a 56px rail of icons, as the redesign's Flow mockups draw it
+(`design/web-redesign/flow-1-orbital.html`; decision 13 of
+[the web UI tweaks](../plans/00066-feature-web-ui-tweaks.md)), the centre taking the width. The
+button at the nav's top, `Collapse nav`, beside the connection pill, collapses it, and the
+rail's, `Expand nav`, at its top, shows it in full again; so does `alt+b`, a key of the web app's
+own (see [Differences from the TUI](keys.md#differences-from-the-tui)), anywhere no picker or
+modal is open, not while typing. Top down, the rail holds the logo; the open workspace's 34px
+badge of its initials, or `+` before one is open, opening the workspace picker as the switcher
+does; Sessions, opening the session picker as `ctrl+p` does; Batches, opening the workspace
+picker, which lists the batches; New session, opening the session picker on its name box, as
+the full nav's does; then, at its foot, Reports, Theme and the connection pill as its dot alone.
+Each icon has its whole label as its `aria-label` and its tooltip, with its key where it has one
+(`Sessions (ctrl+p)`, `Reports (ctrl+k)`, `Theme: System`), and Sessions and New session are
+disabled until a session is viewed, as the full nav's are hidden. The rail's icons are inert
+while a picker covers the page, as the lists are.
+
+The mode is app state, `navMode` in `web/src/state/app.ts`, `full` or `rail`
+(`web/src/state/navRail.ts`), toggled by the `navRailToggled` event and kept across a reconnect.
+`NavRailControl` in `web/src/control/nav-keys.ts` binds `alt+b` last among the page's keys, so a
+picker or a modal leaves it unbound, and writes the next mode to the browser's storage under
+`orbit.navRail` (`NAV_RAIL_KEY`) through the `Preferences` port, as the theme is kept; `App`
+reads it there as it starts. Below 760px, where the nav is a drawer, the toggle does nothing and
+keeps nothing, as `NavRailControl` reads the width through the `Media` port, its button is hidden,
+and the drawer shows the nav in full even with a rail kept. `Frame` marks the mode on `.app` as
+`data-nav-mode`; `shell.css` narrows `--nav-w` to 56px under it only at 760px and wider, and
+`NavRail` in `web/src/ui/NavRail.tsx` lays the rail out in place of the full nav.
 
 ## The centre and the sidebar
 
@@ -187,8 +220,8 @@ panel's cards and the shortcut sheet's columns, scoped where a class of theirs i
 `orbit.css`'s (such as `aside.panel`). The detail pane's inspector draws on `orbit.css`'s panel and
 `shell.css`. `App` imports them in that order.
 
-`Frame` (`web/src/ui/Frame.tsx`) lays out the columns (the `.app` grid, with `data-panel` and
-`data-nav`), the menu button and the scrim beside the open drawer; `LonePage` the page alone.
+`Frame` (`web/src/ui/Frame.tsx`) lays out the columns (the `.app` grid, with `data-panel`,
+`data-nav` and `data-nav-mode`), the menu button and the scrim beside the open drawer; `LonePage` the page alone.
 `Frame`'s `page` prop is the page filling the centre column while there is one, laid out in
 `<main>` after the window, which `shell.css`'s `.page` places over it; `Shell` in `App.tsx`
 passes `Page`, the batch view (`Batch`, while `findShownBatch` finds one, `Workspaces` then

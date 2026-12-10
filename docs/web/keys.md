@@ -27,6 +27,8 @@ covers:
   - web/src/control/batchStart.ts
   - web/src/view/windows.ts
   - web/src/control/app-keys.ts
+  - web/src/control/nav-keys.ts
+  - web/e2e/navRail.spec.ts
   - web/src/control/shortcut-keys.ts
   - web/src/control/flow-keys.ts
   - web/src/view/shortcuts.ts
@@ -51,6 +53,7 @@ standing in for theirs.
 | `alt+w` | anywhere, not while typing | Open the [workspace picker](pickers.md#the-workspace-picker) |
 | `ctrl+p` | anywhere, not while typing | Open the [session picker](pickers.md#the-session-picker) of the workspace the app is on, once it views a session |
 | `ctrl+b` | anywhere, not while typing | Hide the sidebar, so the conversation takes the full width; again, show it (see [Hiding the sidebar](task-list.md#hiding-the-sidebar)) |
+| `alt+b` | anywhere no picker or modal is open, not while typing; nothing below 760px wide, where the nav is a drawer | Collapse the nav to its rail of icons; again, show it in full, the choice kept in the browser (see [The nav rail](shell.md#the-nav-rail)) |
 | `ctrl+r` | viewing a session, no picker open, even while typing | Run the tasks that haven't completed (see [Running, stopping and resetting](running.md)) |
 | `ctrl+s` | viewing a session, no picker open, even while typing | Stop the task run, on any tab |
 | `ctrl+x` | viewing a session, no picker open, not while typing | Stop the turn of the conversational role whose tab is shown, else the planner's |
@@ -262,6 +265,8 @@ forces. Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl
 
 - `ctrl+c` doesn't quit: in a browser it copies the selection, which the app leaves it to do, and
   a page can't close its own tab, so closing the tab is how to leave the app.
+- `alt+b` is the web app's own: it collapses the nav on the left, which the TUI hasn't, to a rail
+  of icons, and shows it in full again (see [The nav rail](shell.md#the-nav-rail)).
 
 ## The shortcut sheet
 
@@ -310,7 +315,8 @@ otherwise, viewing a session, the detail pane's, the conversation's, the task li
 pane's and the prompt's, then, on a workspace, the tabs' (while a window is active, only `alt+t`,
 and `t` in the active conversation), then, viewing a session with no window active, `u` and moving
 between windows, then running and stopping and firing triggers, then, viewing a session, the
-settings pickers' and `ctrl+k`, then the app's. Only
+settings pickers' and `ctrl+k`, then `alt+b`, collapsing the nav to its rail
+(`web/src/control/nav-keys.ts`), then the app's. Only
 `listKeyLayers` decides that a picker, the place or a window active shuts a layer out; each controller checks only
 its own condition, such as its window being selected. The pickers, lists and panes moving with
 `j`/`k` take their moves from `bindMoves` in `web/src/control/moves.ts`, with `down`/`up` beside
@@ -323,7 +329,8 @@ on the page's `keydown`.
 The buttons and badges naming a key read it from the controller that binds it, so rebinding a key
 renames them too: `findActionKey` in `web/src/control/run-keys.ts` for the run actions, and
 exported constants for the others, such as `SWITCH_WORKSPACE_KEY`, `SEARCH_SESSIONS_KEY` and
-`TOGGLE_SIDEBAR_KEY` in `web/src/control/app-keys.ts`, `COPY_DETAIL_KEY` and `CLOSE_DETAIL_KEY` in
+`TOGGLE_SIDEBAR_KEY` in `web/src/control/app-keys.ts`, `TOGGLE_NAV_KEY` in
+`web/src/control/nav-keys.ts`, `COPY_DETAIL_KEY` and `CLOSE_DETAIL_KEY` in
 `web/src/control/detail-keys.ts`, `CANCEL_AGENT_KEY`, `ACCEPT_TASK_KEY`, `OPEN_SPENDING_KEY`,
 `BATCH_ACT_KEYS` and `BATCH_BACK_KEY`, the reports' `OPEN_REPORTS_KEY`, `DELETE_REPORT_KEY`, `COPY_REPORT_KEY` and
 `BACK_TO_REPORTS_KEY`, `CYCLE_CONVERSATIONS_KEY` and the prompt's `SEND_KEY`, each controller's

@@ -42,6 +42,11 @@ export function labelThemeChoice(choice: ThemeChoice): string {
   return THEME_LABELS[choice];
 }
 
+/** The rail's Theme button's title, saying `choice`: `Theme: System`, say. */
+export function wordThemeTitle(choice: ThemeChoice): string {
+  return `${THEME_LABEL}: ${labelThemeChoice(choice)}`;
+}
+
 const THEME_LABELS: Readonly<Record<ThemeChoice, string>> = {
   system: "System",
   light: "Light",

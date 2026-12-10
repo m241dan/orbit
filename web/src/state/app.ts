@@ -235,6 +235,7 @@ import {
   type StorageHalt,
 } from "./halt";
 import { describeLink, findLinkNotice } from "./link";
+import { type NavMode, switchNavMode } from "./navRail";
 import {
   isAwaiting,
   isSamePlace,
@@ -499,6 +500,8 @@ export interface AppState {
   readonly taskList: TaskList;
   /** What the centre shows, and the Flow view's tab, filter and selection, kept across Snapshots. */
   readonly flow: Flow;
+  /** How the nav on the left shows, in full or as a rail of icons, kept across reconnects. */
+  readonly navMode: NavMode;
   /** The agents running in the session viewed, and how the user moves through their pane. */
   readonly agentsPane: AgentsPane;
   /** The task whose "why it ended" modal shows, as it was when opened; none while it's closed. */
@@ -710,6 +713,8 @@ export type AppEvent =
   | { readonly kind: "panelViewShown"; readonly view: PanelView }
   /** The window became narrow, or was narrow as a link started: the sidebar hides if it shows. */
   | { readonly kind: "windowNarrowed" }
+  /** The user collapsed the nav to its rail of icons, or showed it in full again. */
+  | { readonly kind: "navRailToggled" }
   /** The user pressed `enter` on the task list. */
   | { readonly kind: "taskListEntered" }
   /** The user pressed `esc` on the task list. */
@@ -903,6 +908,7 @@ export const INITIAL_STATE: AppState = {
   panelView: "work",
   taskList: NO_TASK_LIST,
   flow: NO_FLOW,
+  navMode: "full",
   agentsPane: NO_AGENTS_PANE,
   why: null,
   waitingToMerge: [],
@@ -3017,6 +3023,7 @@ const HANDLERS: Handlers = {
     ...INITIAL_STATE,
     generation: state.generation + 1,
     flow: { ...NO_FLOW, dimension: state.flow.dimension, webgl: state.flow.webgl },
+    navMode: state.navMode,
   }),
   pickerOpened: openPicker,
   pickerMoved: (state, { by }) => movePicker(state, by),
@@ -3101,6 +3108,7 @@ const HANDLERS: Handlers = {
   sidebarToggled: toggleSidebar,
   panelViewShown: (state, { view }) => showPanelView(state, view),
   windowNarrowed: hideSidebar,
+  navRailToggled: (state) => ({ ...state, navMode: switchNavMode(state.navMode) }),
   taskListEntered: (state) =>
     listTasks(state, (list, shown, tab) => enterTaskList(list, shown, tab)),
   taskListEscaped: (state) => ({ ...state, taskList: escapeTaskList(state.taskList) }),

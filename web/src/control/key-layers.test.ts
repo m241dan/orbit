@@ -53,6 +53,7 @@ const CONTROLLERS: KeyControllers = {
   reports: { ...marker("reports"), openKeys: () => [{ key: "shelf", run: () => {} }] },
   shortcuts: marker("shortcuts"),
   flow: marker("flow"),
+  navRail: marker("navRail"),
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -82,6 +83,7 @@ test("with no picker open, the detail pane's keys come first and the app's last"
     ["triggers"],
     ["settings"],
     ["reports"],
+    ["navRail"],
     APP,
   ]);
 });
@@ -121,6 +123,7 @@ test.each<[string, AppState, string[]]>([
       ["triggers"],
       ["settings"],
       ["reports"],
+      ["navRail"],
       APP,
     ]);
   },
@@ -133,7 +136,7 @@ test("with the detail pane active, as the TUI's, only alt+t of the tabs' keys is
     detail: { kind: "open", focus: "active", note: null },
   };
   expect(keysIn(state)[6]).toEqual(["alt+t"]);
-  expect(keysIn(state)).toHaveLength(12);
+  expect(keysIn(state)).toHaveLength(13);
 });
 
 test("showing Flow, its keys come first, then the sidebar's, and the conversation's tabs aren't bound", () => {
@@ -149,6 +152,7 @@ test("showing Flow, its keys come first, then the sidebar's, and the conversatio
     ["triggers"],
     ["settings"],
     ["reports"],
+    ["navRail"],
     APP,
   ]);
 });
@@ -171,17 +175,17 @@ test.each<[string, AppState, string[][]]>([
   [
     "on a workspace with no session viewed, the session's keys, the breakdown's and the settings'",
     { ...VIEWING, place: { ...NOWHERE, workspace: "w1" } },
-    [TABS, ["run"], ["triggers"], APP],
+    [TABS, ["run"], ["triggers"], ["navRail"], APP],
   ],
   [
     "on no workspace, the session's keys, the tabs', the breakdown's and the settings'",
     { ...VIEWING, place: NOWHERE },
-    [["run"], ["triggers"], APP],
+    [["run"], ["triggers"], ["navRail"], APP],
   ],
   [
     "on a workspace before the welcome, the session's keys, the tabs', the breakdown's and the settings'",
     { ...VIEWING, serverVersion: null, place: { ...NOWHERE, workspace: "w1" } },
-    [["run"], ["triggers"], APP],
+    [["run"], ["triggers"], ["navRail"], APP],
   ],
   [
     "viewing a session before the welcome, the tabs'",
@@ -199,6 +203,7 @@ test.each<[string, AppState, string[][]]>([
       ["triggers"],
       ["settings"],
       ["reports"],
+      ["navRail"],
       APP,
     ],
   ],
@@ -333,4 +338,14 @@ test("while a held request is asked about, the offer of the repository's keys gi
 test("while the offer to make the session viewed active shows, only its keys are bound", () => {
   const activation = { session: "s1", title: "", message: "", choices: ["Just look"] };
   expect(keysIn({ ...VIEWING, activation })).toEqual([["offer"]]);
+});
+
+test("the nav's toggle is bound on the page, but not under a picker or a modal", () => {
+  const bound = (state: AppState) => keysIn(state).some((layer) => layer.includes("navRail"));
+
+  expect(bound(VIEWING)).toBe(true);
+  expect(bound({ ...INITIAL_STATE, link: VIEWING.link })).toBe(true);
+  expect(bound(PICKING_SESSIONS)).toBe(false);
+  expect(bound({ ...VIEWING, picker: PICKER_OPENED })).toBe(false);
+  expect(bound({ ...VIEWING, shortcuts: { kind: "open", filter: "" } })).toBe(false);
 });

@@ -28,6 +28,7 @@ import type { ExplorerControl } from "../control/explorer";
 import { FlowControl } from "../control/flow-keys";
 import { HaltControl } from "../control/halt-keys";
 import { listKeyLayers } from "../control/key-layers";
+import { NavRailControl } from "../control/nav-keys";
 import { WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
@@ -93,6 +94,7 @@ import {
   findLinkNotice,
   type Notice,
 } from "../state/link";
+import { NAV_RAIL_KEY, readNavMode } from "../state/navRail";
 import { viewedName } from "../state/place";
 import { listMoreActions, type RunAction } from "../state/running";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
@@ -160,7 +162,7 @@ import {
   wordDetailMaker,
 } from "../view/detail";
 import { pagingNote } from "../view/history";
-import { describeNavLists } from "../view/nav";
+import { describeNavLists, NARROWEST_QUERY } from "../view/nav";
 import {
   findViewTab,
   listHoldLines,
@@ -215,16 +217,13 @@ type Dispatch = ActionDispatch<[event: AppEvent]>;
 /** The windows below 1100px wide, where the right panel is a drawer, hidden as one loads. */
 const NARROW_QUERY = "(width < 1100px)";
 
-/** The windows below 760px wide, where the nav is a drawer too, opened by the menu button. */
-const NARROWEST_QUERY = "(width < 760px)";
-
 /** How often Trace's waterfall runs on to now while a span is open. */
 const TRACE_TICK_MS = 5_000;
 
 /**
  * The app, linked to the control plane by a link `startLink` starts, anew on each reconnect,
  * timing how long it's down by `clock`, its commands sent under ids `newId` makes, copying to
- * `clipboard`, keeping the theme chosen and Flow's 2D or 3D in `preferences`, following the
+ * `clipboard`, keeping the theme chosen, Flow's 2D or 3D and the nav's rail in `preferences`, following the
  * system's theme, the window's width and reduced motion through `media`, measuring how much of a
  * held request's card is in view through `inView`, and drawing Flow in 3D through `three` while
  * the browser has `webgl`, as a canvas says when it's left out.
@@ -253,6 +252,7 @@ export function App({
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE, (initial) => ({
     ...initial,
     flow: startFlow(preferences.read(FLOW_3D_KEY), webgl ?? checkWebGL()),
+    navMode: readNavMode(preferences.read(NAV_RAIL_KEY)),
   }));
   const theme = useTheme(preferences, media);
   useNarrowPanel(media, state.generation, dispatch);
@@ -277,6 +277,7 @@ export function App({
   const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard }));
   const [shortcuts] = useState(() => new ShortcutsControl({ dispatch }));
   const [flow] = useState(() => new FlowControl({ dispatch, preferences }));
+  const [navRail] = useState(() => new NavRailControl({ dispatch, preferences, media }));
   const [scene] = useState<SceneWiring>(() => ({ ...three, media }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
@@ -301,6 +302,7 @@ export function App({
     reports,
     shortcuts,
     flow,
+    navRail,
     scene,
   };
   useKeys(listKeyLayers(state, dispatch, controllers));
@@ -468,7 +470,9 @@ function Shell({
     onReports: picking(() => controllers.reports.open(state)),
     onTheme: picking(nav.theme.onStep),
     onDisconnect: picking(nav.onDisconnect),
+    onToggle: () => controllers.navRail.toggle(state),
   };
+  const navMode = nav.narrow ? "full" : state.navMode;
   const drawer = {
     narrow: nav.narrow,
     open,
@@ -488,10 +492,12 @@ function Shell({
   ) : null;
   return (
     <Frame
+      navMode={navMode}
       top={top}
       page={<Page state={state} controllers={controllers} />}
       nav={
         <Nav
+          mode={navMode}
           pill={describeLinkPill(state.link)}
           lists={describeNavLists(state)}
           listActions={wrapClosingDrawer(
@@ -1714,6 +1720,7 @@ interface Controllers {
   readonly reports: ReportsControl;
   readonly shortcuts: ShortcutsControl;
   readonly flow: FlowControl;
+  readonly navRail: NavRailControl;
   readonly scene: SceneWiring;
 }
 

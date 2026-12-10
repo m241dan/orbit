@@ -42,6 +42,14 @@ export const RUNNING_LABEL = "Agents running";
 export const ACTIVE_LABEL = "active";
 /** The label of the nav, holding the workspaces and sessions. */
 export const NAV_LABEL = "Workspaces and sessions";
+/** What collapsing the nav to its rail of icons does, as its toggle and the shortcut sheet say. */
+export const COLLAPSE_NAV_LABEL = "Collapse nav";
+/** What the rail's toggle does: show the nav in full again. */
+export const EXPAND_NAV_LABEL = "Expand nav";
+/** The label of the rail's button opening the session picker. */
+export const SESSIONS_RAIL_LABEL = "Sessions";
+/** The windows below 760px wide, where the nav is a drawer, opened by the menu button, never a rail. */
+export const NARROWEST_QUERY = "(width < 760px)";
 
 /** The label of the `⋯` button opening the menu of the row named `name`. */
 export function wordActionsFor(name: string): string {

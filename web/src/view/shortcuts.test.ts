@@ -125,7 +125,7 @@ test("no column holds more entries than the largest group's plus the mean column
 test("the shortcut groups split by entry count into three balanced columns", () => {
   const counts = splitShortcutColumns(listShortcutGroups()).map(countEntries);
 
-  expect(counts).toEqual([25, 27, 29]);
+  expect(counts).toEqual([26, 27, 29]);
 });
 
 test("splitting one group puts it in the first column", () => {
