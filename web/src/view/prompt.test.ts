@@ -1,4 +1,4 @@
-/** The prompt's words and shape: whom it talks to, its title and placeholder, and its lines. */
+/** The prompt's words: whom it talks to, its title and placeholder, and what sending does. */
 
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
 import {
@@ -8,7 +8,6 @@ import {
   findSeat,
   PLANNER_LABEL,
   promptPlaceholder,
-  promptRows,
   promptTitle,
   type Sending,
   type Submission,
@@ -67,16 +66,6 @@ test("the busy warning names the role answering", () => {
 
 test("the busy warning names the role itself when no one's known to answer", () => {
   expect(busyNote("Planner", null)).toBe("Planner is busy");
-});
-
-test.each([
-  ["", 1],
-  ["one line", 1],
-  ["a\nb", 2],
-  ["1\n2\n3\n4\n5\n6\n7\n8", 8],
-  ["1\n2\n3\n4\n5\n6\n7\n8\n9\n10", 8],
-])("the prompt holding %j shows %i lines", (text, rows) => {
-  expect(promptRows(text)).toBe(rows);
 });
 
 const SENDING: Sending = {

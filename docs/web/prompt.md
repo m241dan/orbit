@@ -1,12 +1,13 @@
 ---
 type: concept
 title: The web app's prompt
-description: The composer at the foot of the web app's centre column, its recipient and settings chips and send button, whom it talks to, its title and placeholder, how it wraps and scrolls long text, grows for pasted newlines, sending with enter, the busy warning, what happens to text that's refused or sent while disconnected, and the banners over it.
+description: The composer at the foot of the web app's centre column, its recipient and settings chips and send button, whom it talks to, its title and placeholder, how it grows with wrapped text and scrolls past 8 lines, sending with enter, the busy warning, what happens to text that's refused or sent while disconnected, and the banners over it.
 covers:
   - web/src/control/prompt-keys.ts
   - web/src/state/prompt.ts
   - web/src/view/prompt.ts
   - web/src/ui/Prompt.tsx
+  - web/src/ui/fitHeight.ts
   - web/src/view/banners.ts
   - web/src/ui/Banners.tsx
 ---
@@ -46,10 +47,12 @@ turn (a refusal other than `busy`, `Not connected` included, frees it again), an
 
 ## Typing
 
-The box has a row per line of its text, up to 8 rows, then scrolls (`promptRows` in
-`web/src/view/prompt.ts` counts newlines only). Long text wraps within its row and scrolls rather
-than growing the box, so the box grows only for pasted text with newlines. Newlines can't be
-typed: `enter` sends, and `shift+enter` does nothing. An `enter` that confirms an input method's
+The box starts a line high and grows a line at a time as its text wraps or holds pasted newlines,
+up to 8 lines, then stays 8 lines high and scrolls, showing no scroll bar below that. It's measured
+as the browser lays it out, its height set from its content's scroll height and capped at 8 lines
+in CSS (`useFitHeight` in `web/src/ui/fitHeight.ts`), and refits when its width changes, as when
+the window is resized or the side panel opens or closes; cleared, as an accepted prompt clears it,
+it shrinks back to one line. Newlines can't be typed: `enter` sends, and `shift+enter` does nothing. An `enter` that confirms an input method's
 conversion, as typing Japanese, Chinese or Korean does, only confirms it. Pasted text keeps its newlines, and is sent
 with them.
 

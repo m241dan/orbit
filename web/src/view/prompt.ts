@@ -1,7 +1,6 @@
 /**
- * The prompt's words and shape, as `orbit.tui.view.prompt`, `seats` and `transcript` say them:
- * whom it talks to, its title and placeholder, the warning when that role is busy, and how many
- * lines it shows.
+ * The prompt's words, as `orbit.tui.view.prompt`, `seats` and `transcript` say them:
+ * whom it talks to, its title and placeholder, and the warning when that role is busy.
  */
 
 import type { AgentEntry } from "../protocol";
@@ -19,9 +18,6 @@ export const RECIPIENT_LABEL = "Next conversation";
 
 /** The label of the composer's send button. */
 export const SEND_LABEL = "Send";
-
-/** The most lines the prompt grows to before it scrolls. */
-export const PROMPT_MAX_ROWS = 8;
 
 /** A conversational role the prompt can talk to, by `name`, shown as `label`, answering in `lane`. */
 export interface Seat {
@@ -112,9 +108,4 @@ export function buildSubmission(sending: Sending): Submission {
   return sending.busy
     ? { kind: "warn", note: busyNote(seat.label, sending.answering) }
     : { kind: "send", agent: seat.name, lane: seat.lane, text };
-}
-
-/** How many lines the prompt shows for `text`: one per line it holds, from one up to eight. */
-export function promptRows(text: string): number {
-  return Math.min(text.split("\n").length, PROMPT_MAX_ROWS);
 }

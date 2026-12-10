@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- [Composer sizing](plans/00065-bugfix-composer-sizing.md) done: the web composer grows with its wrapped text up to 8 lines, refitting when its width changes, and its send arrow is centred ([The web app's prompt](web/prompt.md#typing)).
 - The web composer's send arrow is centred in its circle: `.composer .send` sets `padding: 0`, as `.btn-icon` does, so app.css's old-button padding no longer pushes the icon 8px right ([The prompt](web/prompt.md)).
 - [Composer sizing](plans/00065-bugfix-composer-sizing.md) planned: the web composer grows with wrapped text up to 8 lines, and its send arrow is centred.
 

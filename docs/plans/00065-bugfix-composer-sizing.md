@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Composer sizing requirements
-status: in-progress
+status: done
 date: 2026-12-10
 ---
 

@@ -2246,7 +2246,6 @@ web_nouns = [
     "prettyJson",
     "progressEntry",
     "promptPlaceholder",
-    "promptRows",
     "promptSubmission",
     "promptTitle",
     "prompted",

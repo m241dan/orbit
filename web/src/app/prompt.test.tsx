@@ -1,6 +1,6 @@
 /** The app's prompt, shortcut sheet and window keys: typing, sending, moving between windows. */
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
 import { findCollapse } from "../view/browsing";
@@ -455,16 +455,72 @@ test("pasted newlines are kept and sent", () => {
   send();
 
   expect(box().value).toBe("a\nb");
-  expect(box().rows).toBe(2);
   expect(messages(socket)).toEqual([["planner", "a\nb"]]);
 });
 
-test("the box grows to eight lines, then scrolls", () => {
+/** Have the prompt's box lay its text out `height` pixels high. */
+function layOut(height: number): void {
+  Object.defineProperty(box(), "scrollHeight", { configurable: true, value: height });
+}
+
+test("the box starts a line high and fits its height to its text as it changes", () => {
   viewing();
+  expect(box().rows).toBe(1);
 
-  type("1\n2\n3\n4\n5\n6\n7\n8\n9\n10");
+  layOut(72);
+  type("a long line that wraps onto three");
+  expect(box().style.height).toBe("72px");
 
-  expect(box().rows).toBe(8);
+  layOut(24);
+  type("");
+  expect(box().style.height).toBe("24px");
+});
+
+/** A stand-in `ResizeObserver` that keeps its callback, to call as the box is resized. */
+class FakeResizeObserver {
+  static last: FakeResizeObserver | null = null;
+  readonly callback: ResizeObserverCallback;
+  observed = false;
+
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback;
+    FakeResizeObserver.last = this;
+  }
+
+  observe(): void {
+    this.observed = true;
+  }
+
+  disconnect(): void {
+    this.observed = false;
+  }
+
+  /** Report the box resized to `width` pixels wide, or no entry at all. */
+  resize(width: number | null): void {
+    const entries = width === null ? [] : [{ contentRect: { width, height: 24 } }];
+    act(() => this.callback(entries as unknown as ResizeObserverEntry[], this as never));
+  }
+}
+
+test("the box refits when its width changes, and stops watching once gone", () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  viewing();
+  type("a long line that wraps");
+  const observer = FakeResizeObserver.last as FakeResizeObserver;
+
+  layOut(96);
+  observer.resize(300);
+  expect(box().style.height).toBe("96px");
+  layOut(48);
+  observer.resize(300);
+  observer.resize(null);
+  expect(box().style.height).toBe("96px");
+  observer.resize(600);
+  expect(box().style.height).toBe("48px");
+  expect(observer.observed).toBe(true);
+  cleanup();
+  expect(observer.observed).toBe(false);
+  vi.unstubAllGlobals();
 });
 
 test("shift+enter neither sends nor types a newline", () => {

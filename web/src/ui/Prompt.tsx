@@ -1,9 +1,9 @@
-import { type ReactNode, useCallback, useId } from "react";
+import { type ReactNode, useCallback, useId, useRef } from "react";
 import { type PromptFocus, SEND_KEY } from "../control/prompt-keys";
 import { CYCLE_CONVERSATIONS_KEY } from "../control/tab-keys";
 import { wordKeyedTitle } from "../view/keys";
 import type { Seat } from "../view/prompt";
-import { promptRows, RECIPIENT_LABEL, SEND_LABEL } from "../view/prompt";
+import { RECIPIENT_LABEL, SEND_LABEL } from "../view/prompt";
 import {
   type LinePart,
   PICKER_KEYS_BY_KIND,
@@ -12,6 +12,7 @@ import {
 } from "../view/settings";
 import { SHORTCUTS_HINT } from "../view/shortcuts";
 import { Avatar } from "./EntryView";
+import { useFitHeight } from "./fitHeight";
 import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
 
@@ -48,7 +49,8 @@ export interface ComposerActions {
  * the `seat` it talks to, the `settings` chips once there are any, the `menu` open anchored at
  * its chip, and the send button, each doing what `actions` says; under it a note saying `title`
  * and the refusal `note`, if there is one. It's outlined while it's `selected`, and its text box
- * wraps its text and grows a line at a time up to eight, then scrolls. Typing or pasting calls
+ * wraps its text and grows a line at a time up to eight, then scrolls, refitting as its width
+ * changes. Typing or pasting calls
  * `onType` with the text, focusing it `onSelect`, and what focuses it goes to `onBox`, and `null`
  * once it's gone. Its keys are the app's bindings, so `enter` sends rather than typing a newline.
  */
@@ -82,10 +84,15 @@ export function Prompt({
   readonly onSelect: () => void;
 }) {
   const boxId = useId();
+  const box = useRef<HTMLTextAreaElement | null>(null);
   const attached = useCallback(
-    (box: HTMLTextAreaElement | null) => onBox(box === null ? null : bindFocus(box)),
+    (element: HTMLTextAreaElement | null) => {
+      box.current = element;
+      onBox(element === null ? null : bindFocus(element));
+    },
     [onBox],
   );
+  useFitHeight(box, text);
   return (
     <section className="composer-wrap">
       {banners}
@@ -93,7 +100,7 @@ export function Prompt({
         <textarea
           id={boxId}
           ref={attached}
-          rows={promptRows(text)}
+          rows={1}
           placeholder={placeholder}
           value={text}
           onChange={(event) => onType(event.target.value)}

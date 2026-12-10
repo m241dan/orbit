@@ -3,7 +3,7 @@
  * accepted, kept when refused.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { conversationOf, viewSession } from "./support/journey";
 
 test("enter sends the prompt, cleared once accepted and kept when refused; shift+enter does nothing", {
@@ -65,4 +65,64 @@ test("the send button's arrow is centred in its circle", async ({ page }) => {
   expect(Math.abs(icon.y + icon.height / 2 - (button.y + button.height / 2))).toBeLessThanOrEqual(
     1,
   );
+});
+
+/** The box's height, scroll height, client height and computed line height, in pixels. */
+async function measure(box: Locator): Promise<{
+  height: number;
+  scroll: number;
+  client: number;
+  line: number;
+}> {
+  return box.evaluate((element: HTMLTextAreaElement) => ({
+    height: element.getBoundingClientRect().height,
+    scroll: element.scrollHeight,
+    client: element.clientHeight,
+    line: Number.parseFloat(getComputedStyle(element).lineHeight),
+  }));
+}
+
+const WORDS = "the composer grows a line each time its text wraps onto another ";
+
+test("the box grows with its wrapped text up to eight lines, then scrolls, and shrinks when cleared", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await viewSession(page);
+  const box = page.getByLabel(/^Prompt · planner/);
+  await page.keyboard.press("i");
+  await expect(box).toBeFocused();
+  const empty = await measure(box);
+
+  await box.fill(WORDS.repeat(3));
+  await expect.poll(async () => (await measure(box)).height).toBeGreaterThan(empty.height + 1);
+  const wrapped = await measure(box);
+  expect(wrapped.scroll).toBeLessThanOrEqual(wrapped.client);
+
+  await box.fill(WORDS.repeat(30));
+  const capped = await measure(box);
+  expect(Math.abs(capped.height - 8 * capped.line)).toBeLessThanOrEqual(2);
+  expect(capped.scroll).toBeGreaterThan(capped.client);
+  await page.keyboard.type(WORDS.repeat(5));
+  expect((await measure(box)).height).toBeCloseTo(capped.height, 0);
+
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+  await expect(box).toHaveValue("");
+  await expect.poll(async () => (await measure(box)).height).toBeCloseTo(empty.height, 0);
+});
+
+test("the box refits as its width changes", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await viewSession(page);
+  const box = page.getByLabel(/^Prompt · planner/);
+  await page.keyboard.press("i");
+  await box.fill(WORDS.repeat(3));
+  const wide = await measure(box);
+
+  await page.setViewportSize({ width: 400, height: 900 });
+  await expect.poll(async () => (await measure(box)).height).toBeGreaterThan(wide.height + 1);
+
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect.poll(async () => (await measure(box)).height).toBeCloseTo(wide.height, 0);
 });
