@@ -8,6 +8,7 @@ import type { TaskState } from "../protocol";
 import { countReviewGroups, listReviewGroups, type ReviewGroup } from "./reviews";
 import {
   buildTaskRows,
+  findRoleLane,
   findStatus,
   fitFixIndents,
   type ListedRow,
@@ -46,7 +47,11 @@ export function countTabTasks(tasks: readonly TaskState[]): Readonly<Record<Task
 /** The rows of `tasks` each with its task, each row saying what `context` has of its task. */
 export function listRows(tasks: readonly TaskState[], context: RowContext): ListedRow[] {
   const rows = buildTaskRows(tasks, context);
-  return tasks.map((task, index) => ({ task, row: rows[index] as TaskRow }));
+  return tasks.map((task, index) => ({
+    task,
+    row: rows[index] as TaskRow,
+    lane: findRoleLane(task, context.agents),
+  }));
 }
 
 /**

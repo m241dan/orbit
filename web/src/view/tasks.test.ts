@@ -22,6 +22,7 @@ import {
   stepLane,
   subtitleTaskList,
   type TaskStatus,
+  tagLane,
   tagRole,
   titleReason,
   titleTaskList,
@@ -100,6 +101,14 @@ test.each([
   const state: TaskState = { id: "1", task: { prompt: "go", ...spec } };
   expect(buildTaskRow(state, noted({ lane })).tag).toBe(tag);
   expect(tagRole("gone", null)).toBe("gone");
+});
+
+test.each([
+  ["review", "review"],
+  ["work", ""],
+  [null, ""],
+])("the lane %s alone is tagged %j", (lane, tag) => {
+  expect(tagLane(lane)).toBe(tag);
 });
 
 test.each<[string, TaskState, Partial<RowNotes>, string]>([

@@ -586,6 +586,36 @@ test("a lens row's tag keeps its lane but drops the role its title names", () =>
   expect(describeTitles([group])).toEqual([{ id: "10", title: "Bugs", tag: "review" }]);
 });
 
+test.each<[string, string | undefined, string]>([
+  ["the work lane", "work", ""],
+  ["a lane not known", undefined, ""],
+  ["another lane", "audit", "audit"],
+])("a lens row in %s is tagged with that lane alone", (_name, lane, tag) => {
+  const lens = makeLens("10", "bugs-reviewer", "completed", ["7"]);
+  const agent = { name: "bugs-reviewer", label: "Bugs", conversational: false };
+  const context = {
+    ...CONTEXT,
+    agents: lane === undefined ? [] : [{ ...agent, lane }],
+  };
+  const [group] = listReviewGroups(listRows([lens], context), [lens]) as [ReviewGroup];
+
+  expect(describeTitles([group])).toEqual([{ id: "10", title: "Bugs", tag }]);
+});
+
+test("a fix row on Reviews keeps its role and lane in its tag", () => {
+  const fix = {
+    ...review("13", "fit-review", "pending", "7"),
+    task: { prompt: "Fix", role: "fixer" },
+  };
+  const context = {
+    ...CONTEXT,
+    agents: [{ name: "fixer", label: "Fixer", conversational: false, lane: "audit" }],
+  };
+  const [group] = listReviewGroups(listRows([fix], context), [fix]) as [ReviewGroup];
+
+  expect(describeTitles([group])).toEqual([{ id: "13", title: "Fix", tag: "fixer · audit" }]);
+});
+
 test.each<[string, TaskState[], number]>([
   [
     "20 review tasks in three groups count 3",

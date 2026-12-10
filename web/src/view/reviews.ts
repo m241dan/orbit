@@ -21,6 +21,7 @@ import {
   type ListedRow,
   RUNNING_STATUSES,
   type TaskRow,
+  tagLane,
 } from "./tasks";
 import { countNoun } from "./wording";
 
@@ -83,19 +84,16 @@ const LENS_NAMES: ReadonlyMap<string, string> = new Map(
 );
 
 /**
- * `row` of `task` as the Reviews tab shows it: a lens task titled by its lens, `Bugs`, its tag
- * left with its lane alone, as the title names its role; a merge pass titled `Merge pass`; any
+ * The row of `listed` as the Reviews tab shows it: a lens task titled by its lens, `Bugs`, its tag
+ * naming its lane alone, as the title names its role; a merge pass titled `Merge pass`; any
  * other as it is.
  */
-function retitleReviewRow(task: TaskState, row: TaskRow): TaskRow {
+function retitleReviewRow({ task, row, lane }: ListedRow): TaskRow {
   if (isMergePass(task)) {
     return { ...row, title: MERGE_PASS_TITLE };
   }
-  const role = findRole(task);
-  const lens = LENS_NAMES.get(role);
-  return lens === undefined
-    ? row
-    : { ...row, title: lens, tag: row.tag.slice(role.length).replace(/^ · /, "") };
+  const lens = LENS_NAMES.get(findRole(task));
+  return lens === undefined ? row : { ...row, title: lens, tag: tagLane(lane) };
 }
 
 /**
@@ -153,7 +151,7 @@ function buildGroup(
 ): ReviewGroup {
   const fitted = fitFixIndents(listed);
   const members = fitted.map(({ task }) => task);
-  const rows = fitted.map(({ task, row }) => retitleReviewRow(task, row));
+  const rows = fitted.map(retitleReviewRow);
   const [first] = members as [TaskState];
   const reviewed = first.reviewed ?? [];
   const [shown] = reviewed;

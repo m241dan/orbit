@@ -174,12 +174,17 @@ export function settingsFields(settings: Settings = {}): [string, string] {
   return [settings.model ?? "default", `${level}${web}`];
 }
 
+/** The part of a row's tag naming the `lane` its role runs in: none for the work lane, or a lane not known. */
+export function tagLane(lane: string | null): string {
+  return lane === null || lane === WORK_LANE ? "" : lane;
+}
+
 /**
  * The tag after a row's title naming its `role` and the `lane` that role runs in; just the role
  * for the work lane, or a lane not known.
  */
 export function tagRole(role: string, lane: string | null): string {
-  return lane === null || lane === WORK_LANE ? role : `${role} · ${lane}`;
+  return [role, tagLane(lane)].filter((part) => part !== "").join(" · ");
 }
 
 /** `state`'s row, saying what `notes` say beyond its task. */
@@ -351,17 +356,25 @@ export function buildTaskRows(tasks: readonly TaskState[], context: RowContext):
   return tasks.map((state) => buildTaskRow(state, noteRow(state, context, index)));
 }
 
-/** A row of the task list with the `task` it's of. */
+/** The lane `state`'s role runs in, as the catalog's `agents` say; none for a role not listed. */
+export function findRoleLane(state: TaskState, agents: readonly AgentEntry[]): string | null {
+  const agent = agents.find((each) => each.name === findRole(state));
+  return agent === undefined ? null : findRoleNotes(agent).lane;
+}
+
+/** A row of the task list with the `task` it's of and the `lane` its role runs in, if known. */
 export interface ListedRow {
   readonly task: TaskState;
   readonly row: TaskRow;
+  readonly lane: string | null;
 }
 
 /** `listed`, in their order, a fix indented only under a task among them. */
 export function fitFixIndents(listed: readonly ListedRow[]): ListedRow[] {
   const ids = new Set(listed.map(({ task }) => task.id));
-  return listed.map(({ task, row }) => ({
+  return listed.map(({ task, row, lane }) => ({
     task,
+    lane,
     row: row.fix && !ids.has(task.fixes as string) ? { ...row, fix: false } : row,
   }));
 }
