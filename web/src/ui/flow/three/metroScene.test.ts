@@ -3,13 +3,14 @@
 import {
   BoxGeometry,
   Color,
-  type Mesh,
+  Mesh,
   type MeshStandardMaterial,
   type Object3D,
   OctahedronGeometry,
   SphereGeometry,
   Sprite,
 } from "three";
+import type { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import {
   METRO_STATIONS,
   type Metro,
@@ -62,6 +63,8 @@ function makeLine(
     start: 0,
     branch: null,
     fade: 1,
+    started: null,
+    ended: null,
     ...extra,
   };
 }
@@ -85,6 +88,8 @@ const METRO: Metro = {
   earlier: null,
   stub: null,
   folded: [],
+  window: "session",
+  now: 0,
 };
 
 const TUNNEL = layoutMetro3d(METRO);
@@ -175,7 +180,7 @@ test("lines of one token share one material, and markers of one kind one geometr
   const tunnel = layoutMetro3d({ ...METRO, rows: lines.length, lines, items: ["20"] });
   const parts = [...drawParts(drawMetroScene(tunnel, PALETTE, ASSETS)).values()];
   const markers = parts.flatMap((part) => part.picks) as Mesh[];
-  const tubes = parts.slice(2).map((part) => part.root.children[0]);
+  const tubes = parts.slice(3).map((part) => part.root.children[0]);
 
   expect(markers).toHaveLength(4);
   expect(new Set(markers.map((marker) => marker.material)).size).toBe(1);
@@ -184,10 +189,11 @@ test("lines of one token share one material, and markers of one kind one geometr
   expect(new Set(tubes.map((tube) => (tube as Mesh).material)).size).toBe(1);
 });
 
-test("the trunk, the ticks and each line are parts of their own, a line keyed by its id", () => {
+test("the trunk, the ticks, the now plane and each line are parts of their own, a line keyed by its id", () => {
   expect(CONTENT.parts.map((part) => part.key)).toEqual([
     "trunk",
     "ticks",
+    "now",
     ...TUNNEL.markers.map((marker) => `line:${marker.id}`),
   ]);
   const ticks = PARTS.get("ticks") as ScenePart;
@@ -206,4 +212,27 @@ test("a line's sign changes with what it draws, and another line's stays the sam
   expect(sign(after, "line:10")).not.toBe(sign(CONTENT, "line:10"));
   expect(sign(after, "line:9")).toBe(sign(CONTENT, "line:9"));
   expect(sign(after, "trunk")).toBe(sign(CONTENT, "trunk"));
+});
+
+test("each station a line passes is a small dot in its line's colour, sharing one geometry", () => {
+  const line = PARTS.get("line:9") as ScenePart;
+  const dots = line.root.children.filter(
+    (each) => each instanceof Mesh && each !== findMarker("9") && each !== findTube("9"),
+  ) as Mesh[];
+  const stations = TUNNEL.stations.filter((each) => each.id === "9");
+
+  expect(dots.map((dot) => dot.position.toArray())).toEqual(stations.map((each) => each.at));
+  expect(new Set(dots.map((dot) => dot.geometry)).size).toBe(1);
+  expect(readColour(dots[0])).toBe(COLOURS["--role-2"]);
+});
+
+test("the now plane stands see-through across the trunk at its end, labelled now", () => {
+  const now = PARTS.get("now") as ScenePart;
+  const plane = now.root.children[0] as Mesh;
+
+  expect(plane.position.toArray()).toEqual(TUNNEL.now.at);
+  expect(plane.rotation.y).toBeCloseTo(Math.PI / 2);
+  expect((plane.material as MeshStandardMaterial).transparent).toBe(true);
+  expect(readColour(plane)).toBe(COLOURS["--accent"]);
+  expect((now.root.children[1] as CSS2DObject).element.textContent).toBe("now");
 });

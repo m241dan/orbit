@@ -556,6 +556,17 @@ function wordTick(at: number, step: number, timeZone?: string): TraceTick {
   return { at, label };
 }
 
+/**
+ * The ticks of an axis from `start` to `end`: at round minutes on `timeZone`'s clock, the local one
+ * by default, as many as `MAX_TICKS` at most, each labelled with its time of day, and its date too
+ * from a day's step.
+ */
+export function listAxisTicks(start: number, end: number, timeZone?: string): TraceTick[] {
+  const [wallStart, wallEnd] = readWalls(start, end, timeZone);
+  const step = findTickStep(wallStart, wallEnd);
+  return placeTicks(wallStart, wallEnd, step, timeZone).map((at) => wordTick(at, step, timeZone));
+}
+
 /** The latest time a span of `groups` starts or ends at. */
 function findLatest(groups: readonly TraceGroup[]): number {
   const spans = groups.flatMap((group) => [group.head, ...group.children]);
@@ -578,12 +589,7 @@ function buildAxis(
   }
   const start = from ?? Math.min(...groups.map((group) => group.head.start));
   const end = Math.max(now, findLatest(groups));
-  const [wallStart, wallEnd] = readWalls(start, end, timeZone);
-  const step = findTickStep(wallStart, wallEnd);
-  const ticks = placeTicks(wallStart, wallEnd, step, timeZone).map((at) =>
-    wordTick(at, step, timeZone),
-  );
-  return { start, end, ticks };
+  return { start, end, ticks: listAxisTicks(start, end, timeZone) };
 }
 
 /** The ids of the tasks of `groups`, each once, in the waterfall's order. */

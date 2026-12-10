@@ -108,7 +108,7 @@ export const METRO_SCENE_LABEL = "Metro in 3D";
 /** The title of Metro's legend in 3D, and what it says of the tunnel. */
 export const METRO_LEGEND_TITLE = "Time runs left to right";
 export const METRO_LEGEND_TEXT =
-  "Each task leaves the trunk, rides its own lane on the inner ring, and rejoins it when it lands; its review rides the outer ring, so reviews never crowd the work.";
+  "Each task leaves the trunk when its work starts, rides its own lane on the inner ring past its stations, and rejoins it when its work ends; its review rides the outer ring, so reviews never crowd the work. The plane at the right is now.";
 
 /** The line kinds Metro's legend in 3D lists, each with the colour variable it's drawn in. */
 export const METRO_LEGEND_KINDS: readonly { readonly token: string; readonly label: string }[] = [

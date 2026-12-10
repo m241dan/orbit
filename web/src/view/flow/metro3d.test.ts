@@ -16,20 +16,36 @@ import {
   type Metro3d,
   type Metro3dPath,
   type Metro3dPathKind,
-  STEP,
+  MIN_SPAN,
   TICK_RADIUS,
   TUNNEL_INNER_RADIUS,
   TUNNEL_LANE_GAP,
+  TUNNEL_LENGTH,
   TUNNEL_OUTER_RADIUS,
 } from "./metro3d";
 import type { Point3 } from "./space3d";
+import { type FlowWindow, LIVE_WINDOW } from "./window";
+
+/** The time the tunnel is laid out at, and a minute, in milliseconds. */
+const NOW = Date.parse("2026-12-10T12:00:00Z");
+const MINUTE = 60_000;
+
+/** The time `minutes` before `NOW`. */
+function findTimeAgo(minutes: number): number {
+  return NOW - minutes * MINUTE;
+}
+
+/** Where along the trunk the time `minutes` before `NOW` lands on Live's axis. */
+function placeAgo(minutes: number): number {
+  return ((LIVE_WINDOW - minutes * MINUTE) / LIVE_WINDOW) * TUNNEL_LENGTH;
+}
 
 /** The column of `station`. */
 function findColumn(station: MetroStation): number {
   return METRO_STATIONS.findIndex((each) => each.station === station);
 }
 
-/** The line `id` at `row`, standing at `station` as `reach` says, with `extra` fields. */
+/** The line `id` at `row`, standing at `station` as `reach` says, untimed, with `extra` fields. */
 function makeLine(
   id: string,
   row: number,
@@ -52,12 +68,14 @@ function makeLine(
     start: 0,
     branch: null,
     fade: 1,
+    started: null,
+    ended: null,
     ...extra,
   };
 }
 
-/** The map of `lines`, in order. */
-function makeMetro(...lines: MetroLine[]): Metro {
+/** The map of `lines`, in order, in `window` at `NOW`. */
+function makeWindowMetro(window: FlowWindow, ...lines: MetroLine[]): Metro {
   return {
     columns: METRO_STATIONS.length,
     rows: lines.length,
@@ -67,7 +85,14 @@ function makeMetro(...lines: MetroLine[]): Metro {
     earlier: null,
     stub: null,
     folded: [],
+    window,
+    now: NOW,
   };
+}
+
+/** The map of `lines`, in order, in Live at `NOW`. */
+function makeMetro(...lines: MetroLine[]): Metro {
+  return makeWindowMetro("live", ...lines);
 }
 
 /** The path of `kind` of the line `id` in `tunnel`. */
@@ -92,41 +117,149 @@ function isOnTrunk(point: Point3): boolean {
 
 const REVIEWED = { lenses: { text: "F B", column: 4 } };
 
+/** A line landed `minutes` before `NOW`, having started 20 minutes before it. */
+const LANDED = { started: findTimeAgo(20), ended: findTimeAgo(5) };
+
 test.each<[string, MetroLine, boolean]>([
-  ["a landed line rejoins the trunk", makeLine("7", 0, "done", "passed"), true],
-  ["a landed line still under review rejoins the trunk", makeLine("7", 0, "lenses", "here"), true],
+  ["a landed line rejoins the trunk", makeLine("7", 0, "done", "passed", LANDED), true],
+  [
+    "a landed line still under review rejoins the trunk",
+    makeLine("7", 0, "lenses", "here", LANDED),
+    true,
+  ],
   ["an open line at Code doesn't rejoin", makeLine("7", 0, "code", "here"), false],
-  ["a line held at Land doesn't rejoin", makeLine("7", 0, "land", "held"), false],
+  ["a line held at Land doesn't rejoin", makeLine("7", 0, "land", "held", LANDED), false],
   ["a draft line doesn't rejoin", makeLine("7", 0, "draft", "here"), false],
 ])("%s, leaving it at its start", (_, each, rejoins) => {
   const work = listPoints(layoutMetro3d(makeMetro(each)), "7", "work");
 
-  expect(work[0]).toEqual([0, 0, 0]);
+  expect(isOnTrunk(work[0] as Point3)).toBe(true);
   expect(isOnTrunk(work.at(-1) as Point3)).toBe(rejoins);
   expect(work.slice(1, rejoins ? -1 : undefined).every((point) => !isOnTrunk(point))).toBe(true);
 });
 
-test("a landed line rejoins the trunk at Land", () => {
+test("a line started 20 minutes and landed 5 before now leaves the trunk then and rejoins it then", () => {
   const work = listPoints(
-    layoutMetro3d(makeMetro(makeLine("7", 0, "done", "passed"))),
+    layoutMetro3d(makeMetro(makeLine("7", 0, "done", "passed", LANDED))),
     "7",
     "work",
   );
 
-  expect(work.at(-1)).toEqual([findColumn("land") * STEP, 0, 0]);
+  expect(work[0]?.[0]).toBeCloseTo(placeAgo(20));
+  expect(work.at(-1)?.[0]).toBeCloseTo(placeAgo(5));
 });
 
-test.each<[string, MetroLine, string]>([
-  ["at Code", makeLine("8", 0, "code", "failed"), "code"],
-  ["at Checks", makeLine("8", 0, "checks", "failed"), "checks"],
-  ["at Merge pass", makeLine("8", 0, "merge", "failed", REVIEWED), "merge"],
-])("a line failed %s ends in a red marker there", (_, each, station) => {
-  const tunnel = layoutMetro3d(makeMetro(each));
+test("a running line reaches the now plane, and an untimed one is a stub at it", () => {
+  const tunnel = layoutMetro3d(
+    makeMetro(
+      makeLine("7", 0, "code", "here", { started: findTimeAgo(10) }),
+      makeLine("8", 1, "draft", "here"),
+    ),
+  );
+  const draft = listPoints(tunnel, "8", "work");
+
+  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBe(tunnel.now.at[0]);
+  expect(tunnel.markers.map((marker) => marker.at[0])).toEqual([TUNNEL_LENGTH, TUNNEL_LENGTH]);
+  expect(draft[0]?.[0]).toBeCloseTo(TUNNEL_LENGTH - MIN_SPAN);
+  expect(draft.every((point) => point[0] >= TUNNEL_LENGTH - MIN_SPAN - 1e-9)).toBe(true);
+});
+
+test("a line's station markers lie within its span in station order, the review's after", () => {
+  const tunnel = layoutMetro3d(
+    makeMetro(makeLine("7", 0, "merge", "here", { ...LANDED, ...REVIEWED })),
+  );
+  const stations = tunnel.stations.filter((each) => each.id === "7");
+  const xs = stations.map((each) => each.at[0]);
+
+  expect(stations.map((each) => each.station)).toEqual(
+    METRO_STATIONS.slice(0, findColumn("merge") + 1).map((each) => each.station),
+  );
+  expect(xs).toEqual([...xs].sort((first, second) => first - second));
+  for (const x of xs.slice(0, findColumn("land") + 1)) {
+    expect(x).toBeGreaterThan(placeAgo(20));
+    expect(x).toBeLessThanOrEqual(placeAgo(5) + 1e-9);
+  }
+  expect(xs.at(-1)).toBe(TUNNEL_LENGTH);
+  expect(stations.at(-1)?.token).toBe("--role-4");
+});
+
+test("in Live a line started before the window starts at the axis's left end", () => {
+  const tunnel = layoutMetro3d(
+    makeMetro(makeLine("7", 0, "code", "here", { started: findTimeAgo(45) })),
+  );
+
+  expect(listPoints(tunnel, "7", "work")[0]).toEqual([0, 0, 0]);
+});
+
+test("in Session the axis starts at the earliest start and ends at now, the now plane's x", () => {
+  const tunnel = layoutMetro3d(
+    makeWindowMetro(
+      "session",
+      makeLine("7", 0, "done", "passed", { started: findTimeAgo(120), ended: findTimeAgo(60) }),
+      makeLine("8", 1, "code", "here", { started: findTimeAgo(30) }),
+    ),
+  );
+
+  expect(listPoints(tunnel, "7", "work")[0]?.[0]).toBe(0);
+  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBeCloseTo(TUNNEL_LENGTH / 2);
+  expect(listPoints(tunnel, "8", "work")[0]?.[0]).toBeCloseTo((3 * TUNNEL_LENGTH) / 4);
+  expect(tunnel.now).toEqual({ at: [TUNNEL_LENGTH, 0, 0], size: 2 * TICK_RADIUS });
+});
+
+test("in Session with no line started the axis spans Live's window", () => {
+  const tunnel = layoutMetro3d(
+    makeWindowMetro("session", makeLine("7", 0, "draft", "here")),
+    "UTC",
+  );
+
+  expect(tunnel.ticks.map((tick) => tick.label)).toEqual(["11:30", "11:40", "11:50", "12:00"]);
+});
+
+test("the axis runs on to a time past now when the control plane's clock runs ahead", () => {
+  const ahead = makeLine("7", 0, "done", "passed", {
+    started: findTimeAgo(30),
+    ended: NOW + 30 * MINUTE,
+  });
+  const tunnel = layoutMetro3d(makeMetro(ahead));
+
+  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBe(TUNNEL_LENGTH);
+  expect(listPoints(tunnel, "7", "work")[0]?.[0]).toBe(0);
+});
+
+test("a failed line ends at its end, in a red marker there", () => {
+  const tunnel = layoutMetro3d(
+    makeMetro(
+      makeLine("8", 0, "checks", "failed", { started: findTimeAgo(20), ended: findTimeAgo(10) }),
+    ),
+  );
   const [marker] = tunnel.markers;
 
   expect(marker).toMatchObject({ id: "8", kind: "failed", token: "--error" });
-  expect(marker?.at[0]).toBe(findColumn(station as MetroStation) * STEP);
+  expect(marker?.at[0]).toBeCloseTo(placeAgo(10));
   expect(tunnel.labels[0]?.tone).toBe("error");
+});
+
+test("a finished review runs a short way past its landing; an open one on to now", () => {
+  const tunnel = layoutMetro3d(
+    makeMetro(
+      makeLine("7", 0, "done", "passed", {
+        started: findTimeAgo(30),
+        ended: findTimeAgo(20),
+        ...REVIEWED,
+      }),
+      makeLine("8", 1, "merge", "failed", {
+        started: findTimeAgo(30),
+        ended: findTimeAgo(1),
+        ...REVIEWED,
+      }),
+      makeLine("9", 2, "lenses", "here", { ...LANDED, ...REVIEWED }),
+    ),
+  );
+  const end = (id: string) => listPoints(tunnel, id, "review").at(-1)?.[0] as number;
+
+  expect(end("7")).toBeCloseTo(placeAgo(20) + 2);
+  expect(end("8")).toBeCloseTo(placeAgo(1) + MIN_SPAN);
+  expect(end("9")).toBe(TUNNEL_LENGTH);
 });
 
 test.each<[string, MetroLine, object, string]>([
@@ -139,6 +272,7 @@ test.each<[string, MetroLine, object, string]>([
   ],
   ["at Lenses", makeLine("8", 0, "lenses", "here", REVIEWED), { kind: "head" }, "plain"],
   ["at Merge pass", makeLine("8", 0, "merge", "here", REVIEWED), { kind: "node" }, "plain"],
+  ["failed at Code", makeLine("8", 0, "code", "failed"), { kind: "failed" }, "error"],
   [
     "waiting at Draft",
     makeLine("8", 0, "draft", "here"),
@@ -153,7 +287,7 @@ test.each<[string, MetroLine, object, string]>([
 });
 
 test("a landed line with no review ends at its lane's last point, drawing no review", () => {
-  const tunnel = layoutMetro3d(makeMetro(makeLine("7", 0, "done", "passed")));
+  const tunnel = layoutMetro3d(makeMetro(makeLine("7", 0, "done", "passed", LANDED)));
   const work = listPoints(tunnel, "7", "work");
 
   expect(findPath(tunnel, "7", "review")).toBeUndefined();
@@ -162,7 +296,10 @@ test("a landed line with no review ends at its lane's last point, drawing no rev
 
 test("work paths sit on the inner ring's radius, review activity on the outer", () => {
   const tunnel = layoutMetro3d(
-    makeMetro(makeLine("7", 0, "done", "passed", REVIEWED), makeLine("8", 1, "checks", "here")),
+    makeMetro(
+      makeLine("7", 0, "done", "passed", { ...LANDED, ...REVIEWED }),
+      makeLine("8", 1, "checks", "here"),
+    ),
   );
   const off = (points: readonly Point3[]) => points.filter((point) => !isOnTrunk(point));
 
@@ -243,19 +380,26 @@ test.each([9, 30])("%i lines' labels sit outward on their lanes' side of the tru
   }
 });
 
-const FIX_FROM_MERGE = makeLine("14", 1, "code", "here", {
+const FIX_FROM_MERGE = makeLine("14", 1, "checks", "here", {
+  start: findColumn("code"),
+  started: findTimeAgo(3),
   branch: { from: "7", row: 0, column: findColumn("merge"), label: "fix F1", lane: 0 },
 });
 
-test("a fix filed from 7's merge pass starts on 7's path, amber, its journey from there", () => {
+test("a fix filed from 7's merge pass starts on 7's Merge pass marker, amber, running to now", () => {
   const tunnel = layoutMetro3d(
-    makeMetro(makeLine("7", 0, "done", "passed", REVIEWED), FIX_FROM_MERGE),
+    makeMetro(makeLine("7", 0, "done", "passed", { ...LANDED, ...REVIEWED }), FIX_FROM_MERGE),
   );
   const fix = findPath(tunnel, "14", "fix");
+  const merge = tunnel.stations.find((each) => each.id === "7" && each.station === "merge");
 
   expect(fix?.token).toBe("--warn");
-  expect(listPoints(tunnel, "7", "review")).toContainEqual(fix?.points[0]);
-  expect(fix?.points.at(-1)?.[0]).toBe((findColumn("merge") + findColumn("code")) * STEP);
+  expect(fix?.points[0]).toEqual(merge?.at);
+  expect(fix?.points.at(-1)?.[0]).toBe(TUNNEL_LENGTH);
+  expect(tunnel.stations.filter((each) => each.id === "14").map((each) => each.station)).toEqual([
+    "code",
+    "checks",
+  ]);
 });
 
 test("a fix of failed checks starts on its fixed line's Checks, on the inner ring", () => {
@@ -267,7 +411,7 @@ test("a fix of failed checks starts on its fixed line's Checks, on the inner rin
   expect(listPoints(tunnel, "8", "work")).toContainEqual(listPoints(tunnel, "9", "fix")[0]);
 });
 
-test("a fix of a fix starts where its own fixed line's journey had reached", () => {
+test("a fix of a fix starts on its own fixed line's Checks", () => {
   const second = makeLine("15", 2, "draft", "here", {
     branch: { from: "14", row: 1, column: findColumn("checks"), label: "fix of checks", lane: 0 },
   });
@@ -275,26 +419,22 @@ test("a fix of a fix starts where its own fixed line's journey had reached", () 
     makeMetro(makeLine("7", 0, "done", "passed", REVIEWED), FIX_FROM_MERGE, second),
   );
 
-  expect(listPoints(tunnel, "15", "fix")[0]?.[0]).toBe(
-    (findColumn("merge") + findColumn("checks")) * STEP,
-  );
-  expect(tunnel.trunk.to[0]).toBe(7.5 * STEP);
+  expect(listPoints(tunnel, "14", "fix")).toContainEqual(listPoints(tunnel, "15", "fix")[0]);
 });
 
-test("a fix whose fixed line isn't drawn starts on the trunk; a loop of fixes ends", () => {
+test("a fix whose fixed line isn't drawn, or hasn't reached where it was filed, starts on the trunk", () => {
   const orphan = makeLine("9", 0, "code", "here", {
+    started: findTimeAgo(10),
     branch: { from: "1", row: 5, column: 2, label: "fix of checks", lane: 0 },
   });
-  const loopA = makeLine("2", 1, "code", "here", {
+  const early = makeLine("2", 1, "code", "here", {
     branch: { from: "3", row: 2, column: 2, label: "fix of checks", lane: 0 },
   });
-  const loopB = makeLine("3", 2, "code", "here", {
-    branch: { from: "2", row: 1, column: 2, label: "fix of checks", lane: 0 },
-  });
-  const tunnel = layoutMetro3d(makeMetro(orphan, loopA, loopB));
+  const tunnel = layoutMetro3d(makeMetro(orphan, early, makeLine("3", 2, "code", "here")));
 
-  expect(listPoints(tunnel, "9", "fix")[0]).toEqual([0, 0, 0]);
-  expect(listPoints(tunnel, "2", "fix")[0]?.[0]).toBe(4 * STEP);
+  expect(listPoints(tunnel, "9", "fix")[0]?.[0]).toBeCloseTo(placeAgo(10));
+  expect(isOnTrunk(listPoints(tunnel, "9", "fix")[0] as Point3)).toBe(true);
+  expect(isOnTrunk(listPoints(tunnel, "2", "fix")[0] as Point3)).toBe(true);
 });
 
 test("a line's label names it, cut when long, its full title kept, above its head", () => {
@@ -319,15 +459,16 @@ test("a held or failed line's work takes its warning or error colour, else its h
   expect(tunnel.paths.map((path) => path.token)).toEqual(["--warn", "--error", "--role-5"]);
 });
 
-test("the trunk runs along the time axis through Done, a tick per station, its rings the outline", () => {
-  const tunnel = layoutMetro3d(makeMetro());
+test("the trunk runs along the time axis to now, a tick per round time, its rings the outline", () => {
+  const tunnel = layoutMetro3d(makeMetro(), "UTC");
 
-  expect(tunnel.trunk).toEqual({ from: [-0.5 * STEP, 0, 0], to: [6.5 * STEP, 0, 0] });
-  expect(tunnel.ticks.map((tick) => tick.label)).toEqual(METRO_STATIONS.map((each) => each.label));
-  expect(tunnel.ticks[2]?.at).toEqual([2 * STEP, 0, 0]);
+  expect(tunnel.trunk).toEqual({ from: [0, 0, 0], to: [TUNNEL_LENGTH, 0, 0] });
+  expect(tunnel.ticks.map((tick) => tick.label)).toEqual(["11:30", "11:40", "11:50", "12:00"]);
+  expect(tunnel.ticks[1]?.at[0]).toBeCloseTo(placeAgo(20));
+  expect(tunnel.now.at).toEqual(tunnel.trunk.to);
   const bounds = measureBounds(tunnel.outline);
-  expect(bounds.min[0]).toBe(-0.5 * STEP);
-  expect(bounds.max[0]).toBe(6.5 * STEP);
+  expect(bounds.min[0]).toBe(0);
+  expect(bounds.max[0]).toBe(TUNNEL_LENGTH);
   for (const [, y, z] of tunnel.outline) {
     expect(Math.hypot(y, z)).toBeCloseTo(TICK_RADIUS, 9);
   }

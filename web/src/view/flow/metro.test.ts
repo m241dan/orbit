@@ -905,3 +905,26 @@ test("a rising branch runs up from its source's node into the fix's Code node fr
   expect(route.end).toBe(FRAME.x(findColumn("code")));
   expect(route.path.endsWith(`V${route.bottom}`)).toBe(true);
 });
+
+test("a line carries its task's start and end, and the map the window and time it was built in", () => {
+  const tasks = [
+    task("7", "completed", {
+      started_at: "2026-12-10T11:40:00Z",
+      ended_at: "2026-12-10T11:55:00Z",
+    }),
+    task("8", "pending"),
+  ];
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, "live", now);
+  const times = (id: string) => {
+    const line = metro.lines.find((each) => each.id === id);
+    return [line?.started, line?.ended];
+  };
+
+  expect(times("7")).toEqual([
+    Date.parse("2026-12-10T11:40:00Z"),
+    Date.parse("2026-12-10T11:55:00Z"),
+  ]);
+  expect(times("8")).toEqual([null, null]);
+  expect([metro.window, metro.now]).toEqual(["live", now]);
+});

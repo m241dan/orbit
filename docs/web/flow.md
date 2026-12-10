@@ -484,25 +484,37 @@ does. Session draws no stub.
 
 ### Metro in 3D
 
-Metro's time tunnel (decision 79): `layoutMetro3d(metro)` in `web/src/view/flow/metro3d.ts`,
-pure, lays out `buildMetro`'s model in scene units, every colour a CSS variable named, for the
-adapter to read. Time runs left to right along the scene's `x` axis, one step per station, Draft
-to Done, a fix's steps starting where it was filed:
+Metro's time tunnel (decision 79, and 37 of [the web UI tweaks](../plans/00066-feature-web-ui-tweaks.md)):
+`layoutMetro3d(metro, timeZone?)` in `web/src/view/flow/metro3d.ts`, pure, lays out `buildMetro`'s
+model, which carries each line's task's `started` and `ended` times and the `window` and `now` it
+was built in, in scene units, every colour a CSS variable named, for the adapter to read. Time
+runs left to right along the scene's `x` axis in real time, in both windows: from `LIVE_WINDOW`
+before now in Live, or from the earliest start of the lines drawn in Session (Live's window while
+none started), to now, or to the latest start or end when the control plane's clock runs ahead,
+mapped to a fixed length (`TUNNEL_LENGTH`, 28 units):
 
-- **The trunk**, the accent's colour, runs along the time axis through the last step any line
-  reaches, with a ring and a station's name, `Checks`, at each of the seven stations' steps.
-- **Work**: each line leaves the trunk at its start and rides its own lane of the inner ring, to
-  the station it reached. The lanes sit round the half of the rings facing the camera, in row
+- **The trunk**, the accent's colour, runs along the whole axis, with a ring and a time, `10:40`,
+  at each round time, as many as Trace's axis would have (`listAxisTicks` in `trace.ts`), and a
+  translucent `now` plane, labelled `now`, standing across it at its end.
+- **Work**: each line leaves the trunk at its task's start, clamped to the axis's left end, and
+  rides its own lane of the inner ring to its end, rejoining the trunk there once landed, or on
+  to the `now` plane while it's open; a failed line stops out on its lane at its end. A line with
+  no start, queued or a draft, is a short stub (`MIN_SPAN`) on its lane up to the `now` plane, and
+  no line's lane runs shorter. The lanes sit round the half of the rings facing the camera, in row
   order from the top, each at the angle whose offset across the trunk, as the camera first sees
   it from `VIEW_ANGLES.metro`, is evenly spaced from the others' (`findAcrossPhase` in
-  `framing.ts` gives the rings' phase on the view), so no two lanes read as one, even Metro's 30; once landed it rejoins the
-  trunk at Land. A held line stays out at Land. Its colour is its hue, `--error` when it failed,
-  `--warn` when held.
-- **Review**: a reviewed, landed line's review leaves the trunk at Land for the same lane of the
-  outer ring, through Lenses to the station it reached, in `--role-4`.
-- **Fixes**: a fix starts on the line it fixes, where it was filed, at that line's Merge pass on
-  the outer ring for a fix filed from a finding, at its Checks on the inner ring for a fix of
-  failed checks, and runs amber (`--warn`) from there.
+  `framing.ts` gives the rings' phase on the view), so no two lanes read as one, even Metro's 30.
+  Its colour is its hue, `--error` when it failed, `--warn` when held.
+- **Stations**: each station a line reached, from Draft (a fix's from Code) to Land, is a small
+  dot spaced evenly along its own span in station order, the last at its end, Land on the trunk
+  once landed; the station it reached is marked by its head's marker.
+- **Review**: a reviewed, landed line's review leaves the trunk where its work landed for the same
+  lane of the outer ring, its stations from Lenses to the one it reached spaced along it, on to
+  the `now` plane while it runs, else a short way past the landing, in `--role-4`.
+- **Fixes**: a fix starts at the station dot of the line it fixes where it was filed, that line's
+  Merge pass on the outer ring for a fix filed from a finding, its Checks on the inner ring for a
+  fix of failed checks (on the trunk at its own start when that line isn't drawn or hasn't
+  reached it), and runs amber (`--warn`) from there.
 - **Markers**: each line's head is marked: a red octahedron where a line failed, an amber box where
   it's held, a glowing sphere at the head of work running now (at Code, Checks or Lenses), else
   a plain sphere in its colour.
@@ -513,14 +525,16 @@ to Done, a fix's steps starting where it was filed:
 
 The item order is Metro's `items`, so `j`/`k` step the same lines in 2D and 3D, at most Metro's
 latest 30. The adapter (`drawMetroScene` in `web/src/ui/flow/three/metroScene.ts`) builds the
-tubes, markers, glow sprites and labels in parts the stage keeps by key: the trunk, the ticks,
-and each line's tubes, marker and label, keyed `line:7` and signed by its layout, so a task
-changing redraws only its own line, while a line added or left respaces the lanes and so redraws
-the lines that moved. It makes one material per token for the tubes, one for the markers and one
-glow per token, and one geometry per marker kind, each on first use in a show and shared by every
-object using them, the glow's texture made once by the stage for every scene it shows; and a legend card over the scene says `Time runs left to right`, how the
-tunnel reads, and each line kind in its colour: work, lens review, fix, failed, and an agent
-working now.
+tubes, station dots, markers, glow sprites, the `now` plane and labels in parts the stage keeps by
+key: the trunk, the ticks, the `now` plane, and each line's tubes, station dots, marker and label,
+keyed `line:7` and signed by its layout, so a task changing redraws only its own line, while a line
+added or left respaces the lanes and so redraws the lines that moved. It makes one material per
+token for the tubes and station dots, one for the markers and one glow per token, and one geometry
+per marker kind and one for the dots, each on first use in a show and shared by every object using
+them, the glow's texture made once by the stage for every scene it shows; and a legend card over
+the scene says `Time runs left to right`, that lines leave the trunk when their work starts and
+rejoin it when it ends, the plane at the right being now, and each line kind in its colour: work,
+lens review, fix, failed, and an agent working now.
 
 ## Trace
 

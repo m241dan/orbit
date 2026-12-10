@@ -89,8 +89,9 @@ export interface MetroReason extends MetroNote {
  * if it was reviewed and reported findings, where it branches from, if it's a fix, the column
  * its track starts at, `start`: Code for a fix that branches, where its branch joins it, else Draft,
  * the column it has `reached`, its station's but at least `start`: a queued fix, standing at
- * Draft, has reached Code, where its line starts, and its `fade`, how strongly it's drawn: 1 in
- * flight and in Session, fainter as Live's recent work ages.
+ * Draft, has reached Code, where its line starts, its `fade`, how strongly it's drawn: 1 in
+ * flight and in Session, fainter as Live's recent work ages, and when its task `started` and
+ * `ended`, in milliseconds since the epoch, none while it hasn't.
  */
 export interface MetroLine extends MetroPlace {
   readonly id: string;
@@ -105,6 +106,8 @@ export interface MetroLine extends MetroPlace {
   readonly mergeNote: MetroNote | null;
   readonly branch: MetroBranch | null;
   readonly fade: number;
+  readonly started: number | null;
+  readonly ended: number | null;
 }
 
 /**
@@ -121,8 +124,8 @@ export interface MetroChips {
  * bottom, the `items` `j`/`k` step through, their tasks' ids in line order, then the stub's
  * `LANDED_SPOKE` if there is one, its `chips`, the note on the earlier tasks left out past its
  * limit, if any, `earlier`, and in Live, how many tasks landed before the window, `stub`, one
- * `<n> landed earlier` row at the foot below the lines, or none, and those tasks, `folded`, in
- * task order, as the Landed card lists them.
+ * `<n> landed earlier` row at the foot below the lines, or none, those tasks, `folded`, in
+ * task order, as the Landed card lists them, and the `window` and time, `now`, it was built in.
  */
 export interface Metro {
   readonly columns: number;
@@ -133,6 +136,8 @@ export interface Metro {
   readonly earlier: string | null;
   readonly stub: number | null;
   readonly folded: readonly OrbitalTask[];
+  readonly window: FlowWindow;
+  readonly now: number;
 }
 
 /**
@@ -313,6 +318,8 @@ function buildLine(
     mergeNote,
     branch,
     fade,
+    started: readTime(task.started_at),
+    ended: readTime(task.ended_at),
   };
 }
 
@@ -489,6 +496,8 @@ export function buildMetro(
     earlier: wordEarlier(rest.length - shown.length, "Metro", MAX_METRO_LINES),
     stub,
     folded: history.map(({ task }) => ({ id: task.id, title: extractTitle(task.task.prompt) })),
+    window,
+    now,
   };
 }
 
