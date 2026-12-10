@@ -36,3 +36,57 @@ test("l, j and j reach the agents pane, enter, j and c cancel the second agent, 
   await expect(rows.nth(0)).toContainText("agent-1 coder · task 7 · working");
   await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
 });
+
+/** A box on the page, as Playwright measures it. */
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+test("agent rows put the avatar on their first line, clamp what they do to two lines, and show whole under many tasks", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: Array.from({ length: 14 }, (_, index) => ({
+      id: `${index + 1}`,
+      status: "pending",
+      task: { prompt: `Task number ${index + 1}` },
+    })),
+  });
+  for (const [index, role] of ["coder", "reviewer", "fit-reviewer"].entries()) {
+    const agent = `agent-${index + 1}`;
+    plane.push({ type: "agent_started", agent_id: agent, role, task_id: `${index + 1}` });
+    plane.push({
+      type: "agent_request",
+      agent_id: agent,
+      request_id: `r${index}`,
+      tool: "complete_task",
+      arguments: {},
+    });
+  }
+  const agents = page.getByRole("region", { name: "Agents" });
+  const rows = agents.getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.last()).toContainText("waiting on complete_task");
+
+  for (const row of await rows.all()) {
+    const avatar = (await row.locator(".avatar").boundingBox()) as Box;
+    const id = (await row.locator(".agent-id").boundingBox()) as Box;
+    const what = row.locator(".what");
+    const lineHeight = await what.evaluate((element) =>
+      parseFloat(getComputedStyle(element).lineHeight),
+    );
+    expect(Math.abs(avatar.y - id.y)).toBeLessThanOrEqual(4);
+    expect(((await what.boundingBox()) as Box).height).toBeLessThanOrEqual(lineHeight * 2 + 1);
+  }
+  const body = page.locator("aside.panel > .panel-body");
+  const card = (await agents.boundingBox()) as Box;
+  const view = (await body.boundingBox()) as Box;
+  expect(await body.evaluate((element) => element.scrollTop)).toBe(0);
+  expect(card.y + card.height).toBeLessThanOrEqual(view.y + view.height);
+});

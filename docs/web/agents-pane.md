@@ -19,7 +19,10 @@ hue, its id over what it's doing, its role, its task by id (`base commit` for th
 `planning` for the planner) and whether it's working or waiting on orbit (`waiting on
 complete_task` while its work is verified), as `agent-2` over `reviewer · task 8 · waiting on
 complete_task`, then, once its first turn ends, what it has cost so far (`$0.40`), and its cancel
-button. With none running it says `No agents running`.
+button. The avatar, the cost and the cancel button sit on the row's first line, and what the agent
+is doing takes at most two lines, cut with an ellipsis. The card takes at most 30% of the panel,
+its rows scrolling in it past that, and shows whole at the panel's foot, as the task list above it
+takes the spare height (see [Rows](task-list.md#rows)). With none running it says `No agents running`.
 
 The hue is one of `orbit.css`'s `--role-1` to `--role-6`, from `pickRoleHue` in
 `web/src/view/roles.ts`, a stable hash of the role's name, so a role has the same hue wherever it

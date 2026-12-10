@@ -373,9 +373,8 @@
   padding: 0;
 }
 
-/* The right panel's cards, one under another in its body, which scrolls while the cards, the task
-   list growing with its rows, are taller than it; the rows are laid out from its top. The task
-   list places the row it follows itself, so the browser anchors nothing as the cards change. */
+/* The right panel's cards, one under another in its body, which scrolls while the cards are taller
+   than it; the rows are laid out from its top. */
 aside.panel > .panel-body {
   flex: 1;
   min-height: 0;
@@ -417,6 +416,20 @@ aside.panel > .panel-body > .card {
   max-height: 30%;
 }
 
+/* The task list takes the panel's spare height, its rows scrolling in its own body, so the cards
+   under it show whole at the panel's foot. Its body places its rows' lists, and the list places
+   the row it follows itself, so the browser anchors nothing as the rows change. */
+aside.panel > .panel-body > .card.task-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+}
+
+.task-list > .card-body {
+  flex: 1 1 auto;
+  position: relative;
+  overflow-anchor: none;
+}
+
 .task-rows {
   position: relative;
   list-style: none;
@@ -435,6 +448,7 @@ aside.panel > .panel-body > .card {
 }
 
 .review-group {
+  flex: none;
   box-shadow: none;
 }
 
@@ -599,6 +613,13 @@ aside.panel > .panel-body > .card {
   display: block;
 }
 
+/* The chevrons between the stages sit on their numbers' line: from the stage's 6px padding, a line
+   as tall as the number's, 18px at line height 1.1. */
+.pipe-stage + .pipe-stage::before {
+  top: 6px;
+  line-height: calc(18px * 1.1);
+}
+
 .panel-note {
   margin: 0 var(--space-2);
 }
@@ -621,6 +642,11 @@ aside.panel > .panel-body > .card {
   background: var(--fg-faint);
 }
 
+/* An agent's avatar, cost and cancel button sit on its row's first line. */
+.agent-rows .agent-row {
+  align-items: flex-start;
+}
+
 .agent-rows .agent-row.empty {
   color: var(--fg-muted);
 }
@@ -629,12 +655,20 @@ aside.panel > .panel-body > .card {
   background: var(--accent-soft);
 }
 
-/* An agent's id over what it's doing. */
+/* An agent's id over what it's doing, which takes at most two lines. */
 .agent-who {
   display: flex;
   flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.agent-who .what {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 /* What the tab shown spent, in the conversation's lower right corner, as the TUI's border subtitle. */

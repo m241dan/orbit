@@ -309,12 +309,12 @@ const MANY: TaskState[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
 }));
 
 /**
- * The panel body the task list scrolls in, laid out 80px tall, with each row 40px tall at 40px
- * per row down its list, and the list 40px down the panel body.
+ * The task list's body, which scrolls, laid out 80px tall, with each row 40px tall at 40px per
+ * row down it.
  */
 function layOut(): HTMLElement {
   const list = screen.getByRole("region", { name: /^Task list/ });
-  const body = list.closest(".panel-body") as HTMLElement;
+  const body = list.querySelector(".card-body") as HTMLElement;
   Object.defineProperty(body, "clientHeight", { configurable: true, value: 80 });
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
     this: HTMLElement,
@@ -335,13 +335,13 @@ test("j and k in Flow scroll the task list to the selected row, leaving the list
     press("j");
   }
   expect(findHighlighted()).toBe("8");
-  expect(body.scrollTop).toBe(280);
+  expect(body.scrollTop).toBe(240);
   for (const _ of MANY) {
     press("k");
   }
 
   expect(findHighlighted()).toBe("1");
-  expect(body.scrollTop).toBe(40);
+  expect(body.scrollTop).toBe(0);
   expect(screen.getByRole("region", { name: /^Task list/ }).getAttribute("aria-label")).toBe(
     "Task list",
   );

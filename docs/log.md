@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- The web task list takes the right panel's spare height and scrolls its rows in its own body, following and holding on that body's scrolls rather than the panel body's, so the agents card shows whole at the panel's foot; an agent row's avatar, cost and cancel button sit on its first line and what it's doing is clamped to two lines; the pipeline's `›` chevrons sit on the numbers' line ([The task list](web/task-list.md#following-and-holding), [The agents pane](web/agents-pane.md)).
 - The web working row's call and turn clocks are two fixed-width, right-aligned columns (`callClock` and `turnClock`), so lines with one time and lines with two line up, and an agent with no tool call running but a request to orbit open says `waiting on <tool>`, worded as the agents card words it; a browser test pins the turn clocks' right edges equal ([The working row](web/conversation.md#the-working-row-and-turn-rules)).
 - Every web right-panel card, the task list and agents pane as well as the verification steps, turns its head the accent colour while selected or active, so a selected, inactive window shows its focus; browser tests pin the heads' colour and that no card, Flow or inspector gains a ring ([Moving between windows](web/keys.md#moving-between-windows)).
 - A draft's `Accept` in the web task list sits at the row's right edge: the row's `⋯` menu sits under it, taking no room beside it, so the title wraps only at `Accept` ([The task list](web/task-list.md)).

@@ -402,3 +402,24 @@ test("on Reviews, j from the last row of an open group moves into the next group
   );
   await expect(done.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
 });
+
+test("the pipeline's chevrons sit on their stages' numbers' line", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await viewSession(page);
+  const stages = page.getByRole("region", { name: "Pipeline" }).locator(".pipe-stage");
+  await expect(stages).toHaveCount(6);
+
+  const offsets = await stages.evaluateAll((items) =>
+    items.slice(1).map((stage) => {
+      const chevron = getComputedStyle(stage, "::before");
+      const box = stage.getBoundingClientRect();
+      const centre = box.top + parseFloat(chevron.top) + parseFloat(chevron.lineHeight) / 2;
+      const number = (stage.querySelector(".n") as HTMLElement).getBoundingClientRect();
+      return Math.abs(centre - (number.top + number.height / 2));
+    }),
+  );
+  expect(offsets).toHaveLength(5);
+  for (const offset of offsets) {
+    expect(offset).toBeLessThanOrEqual(3);
+  }
+});

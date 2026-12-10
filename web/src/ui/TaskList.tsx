@@ -43,9 +43,9 @@ export interface TaskListActions {
    */
   readonly onPick: (id: string) => void;
   /**
-   * The panel body the list is in scrolled by the user, by the wheel, its scrollbar, touch or the
-   * keyboard, which holds the list; a card's own body scrolling inside it isn't the panel body
-   * scrolling, nor is the browser clamping or anchoring the panel body as its content changes.
+   * The list's own body scrolled by the user, by the wheel, its scrollbar, touch or the keyboard,
+   * which holds the list; the panel body or another card scrolling isn't the list scrolling, nor is
+   * the browser clamping the list's body as its content changes.
    */
   readonly onHold: () => void;
   /** A row's menu's `Edit` picked, by its task's id. */
@@ -61,10 +61,10 @@ export interface TaskListActions {
  * its region named `title`, showing `rows`, in `groups` when there are, as on Reviews, each a card
  * headed by its status, title and state, then, on Work, the `New task` row, and `note` under
  * them, if any; the row `marked`, if any, as `findMarkedTaskRow` finds it, marked, which shows its
- * focus, not a ring, while it's `selected` or `active`. The card grows with its rows, and the panel body
- * it's in scrolls: it keeps in view the marked row, as the mark moves, else the row of the task it
- * `follows`, if any, as the rows change, scrolling the panel body as little as it takes; the user
- * scrolling the panel body holds it, and scrolling a card's own body doesn't. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
+ * focus, not a ring, while it's `selected` or `active`. The card takes the panel's spare height and
+ * its rows scroll in its own body: it keeps in view the marked row, as the mark moves, else the row
+ * of the task it `follows`, if any, as the rows change, scrolling its body as little as it takes;
+ * the user scrolling its body holds it. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
  */
 export const TaskList = memo(function TaskList({
   tab,
@@ -324,14 +324,13 @@ function findKeptInView(marked: string | null, follows: string | null): KeptInVi
 }
 
 /**
- * Keep the row of the task `kept.target` of `list` in view in the panel body it's in, as
- * `kept.on` says, with the row above it where there's room, scrolling the panel body only when
+ * Keep the row of the task `kept.target` of `list` in view in `list`, the card's body, which
+ * scrolls, as `kept.on` says, with the row above it where there's room, scrolling `list` only when
  * the row is out of its view; nothing for no target, or one not drawn, as in a closed review
  * group. The rows are the items of `list`'s task rows drawn, one list of them or one per open
- * group, found by their task, and their tops are their own list's, which the panel body
- * places, plus their own within it. Each scroll it makes leaves in `followed` the
- * panel body's `scrollTop` it scrolled to, for the scroll event it fires, so that event holds
- * nothing.
+ * group, found by their task, and their tops are their own within `list`, plus their group's list's
+ * when they're in one. Each scroll it makes leaves in `followed` the `scrollTop` of `list` it
+ * scrolled to, for the scroll event it fires, so that event holds nothing.
  */
 function useKeptInView(
   list: { readonly current: HTMLElement | null },
@@ -349,36 +348,38 @@ function useKeptInView(
     if (index === -1) {
       return;
     }
-    const view = element.closest(".panel-body") as HTMLElement;
-    const lines = items.map(
-      (item) =>
-        [
-          (item.parentElement as HTMLElement).offsetTop + item.offsetTop,
-          item.offsetHeight,
-        ] as const,
-    );
-    const top = followTop(lines, index, view.scrollTop, view.clientHeight);
+    const lines = items.map((item) => [findRowTop(item, element), item.offsetHeight] as const);
+    const top = followTop(lines, index, element.scrollTop, element.clientHeight);
     if (top !== null) {
-      scrollFollowing(view, top, followed);
+      scrollFollowing(element, top, followed);
     }
   }, [list, followed, target, on, moved]);
 }
 
 /**
- * Scroll the panel body `view` to `top`, leaving in `followed` the `scrollTop` it lands on, for
+ * The top of the task row `item` within `list`, which places its rows' lists: its own within its
+ * list, plus its list's, a review group's, unless its list is `list`.
+ */
+function findRowTop(item: HTMLElement, list: HTMLElement): number {
+  const rows = item.parentElement as HTMLElement;
+  return (rows === list ? 0 : rows.offsetTop) + item.offsetTop;
+}
+
+/**
+ * Scroll the task list's body `view` to `top`, leaving in `followed` the `scrollTop` it lands on, for
  * the scroll event that fires, unless it didn't move.
  */
 function scrollFollowing(view: HTMLElement, top: number, followed: { current: number | null }) {
   const before = view.scrollTop;
   view.scrollTop = top;
-  // The panel body clamps what it's given, and fires no scroll event when that moves nothing.
+  // The body clamps what it's given, and fires no scroll event when that moves nothing.
   followed.current = view.scrollTop === before ? followed.current : view.scrollTop;
 }
 
 /**
- * What the user last did that may scroll the panel body: nothing yet; a pointer held down on its
+ * What the user last did that may scroll the list's body: nothing yet; a pointer held down on its
  * scrollbar, or a touch on it; or, `at` an event's `timeStamp`, a wheel or a scrolling key over it, or the pointer
- * or touch let go. Or that the panel body scrolled `at` a `timeStamp` with nothing the user did
+ * or touch let go. Or that the list's body scrolled `at` a `timeStamp` with nothing the user did
  * behind it yet, as the browser may fire a wheel's scroll before the wheel.
  */
 type ScrollIntent =
@@ -390,10 +391,10 @@ type ScrollIntent =
 const NO_INTENT: ScrollIntent = { kind: "none" };
 const HELD: ScrollIntent = { kind: "held" };
 
-/** How long after a wheel, a scrolling key or a release the panel body's scrolls are the user's. */
+/** How long after a wheel, a scrolling key or a release the list's body's scrolls are the user's. */
 const INTENT_LASTS_MS = 1000;
 
-/** How long after a scroll of the panel body a wheel, key, pointer or touch can still be behind it. */
+/** How long after a scroll of the list's body a wheel, key, pointer or touch can still be behind it. */
 const INTENT_TRAILS_MS = 250;
 
 /** The keys that scroll the element with focus, as the browser binds them. */
@@ -407,7 +408,7 @@ const SCROLL_KEYS: ReadonlySet<string> = new Set([
   " ",
 ]);
 
-/** Whether a scroll of the panel body `at` an event's `timeStamp` is the user's, as `intent` says. */
+/** Whether a scroll of the list's body `at` an event's `timeStamp` is the user's, as `intent` says. */
 function isUserScroll(intent: ScrollIntent, at: number): boolean {
   switch (intent.kind) {
     case "none":
@@ -421,7 +422,7 @@ function isUserScroll(intent: ScrollIntent, at: number): boolean {
 }
 
 /**
- * Whether what the user did `at` an event's `timeStamp` is behind a scroll of the panel body that
+ * Whether what the user did `at` an event's `timeStamp` is behind a scroll of the list's body that
  * fired just before, as `intent` says.
  */
 function isLateIntent(intent: ScrollIntent, at: number): boolean {
@@ -429,7 +430,7 @@ function isLateIntent(intent: ScrollIntent, at: number): boolean {
 }
 
 /**
- * Whose a scroll of the panel body `view` `at` an event's `timeStamp` is: the list's own, landing
+ * Whose a scroll of the list's body `view` `at` an event's `timeStamp` is: the list's own, landing
  * where its scroll to keep a row in view left it, `followed`; the user's, as `intent` says; or
  * nobody's yet, `"unbacked"`.
  */
@@ -446,23 +447,10 @@ function classifyScroll(
 }
 
 /**
- * Whether the wheel `event` scrolls a card's own body inside the panel body rather than the panel
- * body: the card body it's over can still scroll the way it turns.
- */
-function isCardBodyWheel(event: WheelEvent): boolean {
-  const body = (event.target as Element).closest(".card-body");
-  if (body === null) {
-    return false;
-  }
-  const { scrollTop, clientHeight, scrollHeight } = body;
-  return event.deltaY < 0 ? scrollTop > 0 : Math.ceil(scrollTop) + clientHeight < scrollHeight;
-}
-
-/**
- * Keep in `intent` what the user does that may scroll the panel body `list` is in: a pointer held
- * down on its scrollbar, or a touch on it, until it's let go anywhere; a wheel over it, but not one a card's own body
- * takes; and a key that scrolls it. Each of these, but a release, coming just after a scroll of
- * the panel body nothing backed tells `onHold` of it.
+ * Keep in `intent` what the user does that may scroll `list`, the card's body: a pointer held
+ * down on its scrollbar, or a touch on it, until it's let go anywhere; a wheel over it; and a key
+ * that scrolls it. Each of these, but a release, coming just after a scroll of `list` nothing
+ * backed tells `onHold` of it.
  */
 function useScrollIntent(
   list: { readonly current: HTMLElement | null },
@@ -470,7 +458,7 @@ function useScrollIntent(
   onHold: () => void,
 ): void {
   useEffect(() => {
-    const view = (list.current as HTMLElement).closest(".panel-body") as HTMLElement;
+    const view = list.current as HTMLElement;
     const told = (event: Event, next: ScrollIntent) => {
       if (isLateIntent(intent.current, event.timeStamp)) {
         onHold();
@@ -479,7 +467,7 @@ function useScrollIntent(
     };
     const noted = (event: Event) => told(event, { kind: "recent", at: event.timeStamp });
     const held = (event: Event) => told(event, HELD);
-    // A pointer down on the panel body itself, not a card in it, is on its scrollbar.
+    // A pointer down on the body itself, not a row in it, is on its scrollbar.
     const grabbed = (event: Event) => {
       if (event.target === view) {
         held(event);
@@ -488,11 +476,6 @@ function useScrollIntent(
     const released = (event: Event) => {
       if (intent.current.kind === "held") {
         intent.current = { kind: "recent", at: event.timeStamp };
-      }
-    };
-    const wheeled = (event: WheelEvent) => {
-      if (!isCardBodyWheel(event)) {
-        noted(event);
       }
     };
     const pressed = (event: KeyboardEvent) => {
@@ -504,7 +487,7 @@ function useScrollIntent(
       ["pointerdown", grabbed],
       ["touchstart", held],
       ["touchmove", held],
-      ["wheel", wheeled],
+      ["wheel", noted],
       ["keydown", pressed],
     ] as const;
     const onWindow = ["pointerup", "pointercancel", "touchend", "touchcancel"] as const;
@@ -526,14 +509,13 @@ function useScrollIntent(
 }
 
 /**
- * Tell `onHold` of each scroll the user makes of the panel body `list` is in, by the wheel, its
- * scrollbar, touch or the keyboard: each scroll event of the panel body itself, which a card's own
- * body scrolling doesn't fire, as scroll events don't bubble, that what the user did backs, as
- * `intent` says. The browser scrolls the panel body by itself too, clamping it as its content
+ * Tell `onHold` of each scroll the user makes of `list`, the card's body, by the wheel, its
+ * scrollbar, touch or the keyboard: each scroll event of `list` itself, which the panel body or
+ * another card scrolling doesn't fire, as scroll events don't bubble, that what the user did
+ * backs, as `intent` says. The browser scrolls `list` by itself too, clamping it as its content
  * shrinks or it grows taller; such a scroll, with nothing the user did shortly before, tells
  * nothing, and is left in `intent`, for what the user did just after to back. Nor does a scroll
- * event landing where the list's own scroll to keep a row in view left the panel body, as
- * `followed` says.
+ * event landing where the list's own scroll to keep a row in view left it, as `followed` says.
  */
 function useHeldByScroll(
   list: { readonly current: HTMLElement | null },
@@ -542,7 +524,7 @@ function useHeldByScroll(
   onHold: () => void,
 ): void {
   useEffect(() => {
-    const view = (list.current as HTMLElement).closest(".panel-body") as HTMLElement;
+    const view = list.current as HTMLElement;
     const scrolled = (event: Event) => {
       const scroll = classifyScroll(intent.current, event.timeStamp, followed.current, view);
       followed.current = null;

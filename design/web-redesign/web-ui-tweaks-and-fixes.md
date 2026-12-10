@@ -46,8 +46,8 @@ Where this doc leaves a choice open, take the default it names.
 | Focus | Drop the 1px blue box drawn round the whole selected window (conversation, right panel tab strip, sidebar edge); it cuts across the top bar. Show focus on the row, as the mockups do. | Done |
 | Task list | Pin `Accept` to the row's right edge, so the title stops wrapping early (`Document the limit in the / API guide`). | Done |
 | Working rows | Line up the time columns: `agent-3` shows one time, `agent-4` two. `agent-3` also shows no activity text. | Done |
-| Agents card | Align the avatar to the first line, keep `waiting on complete_task` to two lines, and stop the card being cut off at the panel's foot. | Open |
-| Pipeline counter | Set the `›` separators on the numbers' line, not between number and label. | Open |
+| Agents card | Align the avatar to the first line, keep `waiting on complete_task` to two lines, and stop the card being cut off at the panel's foot. | Done |
+| Pipeline counter | Set the `›` separators on the numbers' line, not between number and label. | Done |
 | Batch view | Run `Open session` to the right edge like `no session yet`; keep the toast clear of the last row; highlight the batch being viewed in the sidebar; add the mockup's filter chips and repository filter. | Open |
 | Shortcut sheet | Keep each section whole in one column (no orphaned `SETTINGS AND LISTS` or `AGENTS` heading) and stop the sheet clipping at the bottom. | Open |
 | Task editor | Keep Effort on one row (`max` wraps; the mockup has it too) and restore `Edit task 11` with its `Draft · edited by planner` subtitle. | Open |

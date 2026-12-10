@@ -92,27 +92,20 @@ test("L narrows the active task list to each lane in turn, then shows every task
   await expect(rows).toHaveCount(3);
 });
 
-test("twelve tasks show in full in the task list card, the panel body scrolling instead", async ({
+test("twelve tasks scroll in the task list card's own body, the panel body showing the cards under it whole", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
-  plane.push({
-    type: "tasks_changed",
-    tasks: Array.from({ length: 12 }, (_, index) => ({
-      id: `${index + 1}`,
-      status: "pending",
-      task: { prompt: `Task number ${index + 1}` },
-    })),
-  });
+  plane.push({ type: "tasks_changed", tasks: twelveTasks(0) });
   const list = page.getByRole("region", { name: /^Task list/ });
   await expect(list.getByRole("listitem")).toHaveCount(12);
   await expect(list.locator(".tid").first()).toHaveText("1");
 
   const rows = list.locator(".task-rows");
-  expect(await rows.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+  expect(await rows.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   const body = page.locator("aside.panel > .panel-body");
-  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
 });
 
 /** Twelve tasks, the one numbered `running` running and the rest pending. */
@@ -124,7 +117,7 @@ function twelveTasks(running: number): TaskState[] {
   }));
 }
 
-test("wheeling the panel body over the agents card holds the task list where it was", async ({
+test("wheeling the task list's body to its end holds the task list where it was", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -132,36 +125,36 @@ test("wheeling the panel body over the agents card holds the task list where it 
   plane.push({ type: "tasks_changed", tasks: twelveTasks(2) });
   const list = page.getByRole("region", { name: /^Task list/ });
   await expect(list.getByRole("listitem")).toHaveCount(12);
-  const body = page.locator("aside.panel > .panel-body");
+  const rows = list.locator(".task-rows");
 
-  await page.locator("aside.panel .card.agents").hover();
+  await list.locator('[data-task="1"]').hover();
   await page.mouse.wheel(0, 5000);
   await expect(list).toHaveAccessibleName("Task list · held");
   await expect
     .poll(() =>
-      body.evaluate((element) => element.scrollTop + element.clientHeight - element.scrollHeight),
+      rows.evaluate((element) => element.scrollTop + element.clientHeight - element.scrollHeight),
     )
     .toBeGreaterThanOrEqual(-1);
-  const scrolled = await body.evaluate((element) => element.scrollTop);
+  const scrolled = await rows.evaluate((element) => element.scrollTop);
   plane.push({ type: "tasks_changed", tasks: twelveTasks(3) });
   await expect(list.locator('[data-task="3"] .status')).toHaveAccessibleName("running");
 
-  expect(await body.evaluate((element) => element.scrollTop)).toBe(scrolled);
+  expect(await rows.evaluate((element) => element.scrollTop)).toBe(scrolled);
 });
 
-test("wheeling the panel body over the task rows holds the task list", async ({ page }) => {
+test("wheeling over the task rows scrolls the task list's body and holds it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
   plane.push({ type: "tasks_changed", tasks: twelveTasks(0) });
   const list = page.getByRole("region", { name: /^Task list/ });
   await expect(list.getByRole("listitem")).toHaveCount(12);
-  const body = page.locator("aside.panel > .panel-body");
-  expect(await body.evaluate((element) => element.scrollTop)).toBe(0);
+  const rows = list.locator(".task-rows");
+  expect(await rows.evaluate((element) => element.scrollTop)).toBe(0);
 
   await list.locator('[data-task="1"]').hover();
   await page.mouse.wheel(0, 300);
 
-  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => rows.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(list).toHaveAccessibleName("Task list · held");
 });
 
@@ -183,42 +176,33 @@ test("wheeling inside the verification card's own body leaves the task list foll
   const steps = page.locator("aside.panel .card.verification .card-body");
   await expect(steps).toContainText("Step 30");
   expect(await steps.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
-  const body = page.locator("aside.panel > .panel-body");
+  const rows = list.locator(".task-rows");
 
   await steps.hover();
-  const before = await body.evaluate((element) => element.scrollTop);
   await page.mouse.wheel(0, 100);
   await expect.poll(() => steps.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  expect(await body.evaluate((element) => element.scrollTop)).toBe(before);
+  expect(await rows.evaluate((element) => element.scrollTop)).toBe(0);
   await expect(list).toHaveAccessibleName("Task list");
 
   plane.push({ type: "tasks_changed", tasks: twelveTasks(11) });
   await expect(list.getByRole("listitem")).toHaveCount(12);
-  await body.evaluate(
-    () => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))),
-  );
+  await settle(page);
   await expect(list).toHaveAccessibleName("Task list");
   await expect(list.locator(".card-head .sub")).toHaveText("following #11");
-  const row = (await list.locator('[data-task="11"]').boundingBox()) as Box;
-  const view = (await body.boundingBox()) as Box;
-  expect(row.y).toBeGreaterThanOrEqual(view.y);
-  expect(row.y + row.height).toBeLessThanOrEqual(view.y + view.height);
+  await expectInView(list.locator('[data-task="11"]'), rows);
 });
 
-test("the panel body follows a running task near the bottom into view", async ({ page }) => {
+test("the task list's body follows a running task near the bottom into view", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
   plane.push({ type: "tasks_changed", tasks: twelveTasks(11) });
   const list = page.getByRole("region", { name: /^Task list/ });
   await expect(list.getByRole("listitem")).toHaveCount(12);
   await expect(list).toHaveAccessibleName("Task list");
-  const body = page.locator("aside.panel > .panel-body");
-  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  const rows = list.locator(".task-rows");
+  expect(await rows.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
 
-  const row = (await list.locator('[data-task="11"]').boundingBox()) as Box;
-  const view = (await body.boundingBox()) as Box;
-  expect(row.y).toBeGreaterThanOrEqual(view.y);
-  expect(row.y + row.height).toBeLessThanOrEqual(view.y + view.height);
+  await expectInView(list.locator('[data-task="11"]'), rows);
 });
 
 /**
@@ -238,7 +222,7 @@ function reviewTasks(running: number): TaskState[] {
 
 /**
  * The Reviews tab chosen at a short window, its `tasks` pushed, every group's rows shown by a click
- * on its disclosure, the panel body overflowing.
+ * on its disclosure, the task list's body overflowing.
  */
 async function viewReviews(page: Page, tasks: TaskState[]) {
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -253,20 +237,23 @@ async function viewReviews(page: Page, tasks: TaskState[]) {
     await disclosure.click();
     await expect(disclosure).toHaveAttribute("aria-expanded", "true");
   }
-  const body = page.locator("aside.panel > .panel-body");
+  const body = list.locator(".review-groups");
   expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   return { plane, list, groups, body };
 }
 
-/** Expect the row `row` to lie within the visible rect of the panel body `body`. */
+/**
+ * Expect the row `row` to lie within the visible rect of the scrolling body `body`, to the pixel,
+ * as the offsets the list follows by are whole pixels.
+ */
 async function expectInView(row: Locator, body: Locator): Promise<void> {
   const box = (await row.boundingBox()) as Box;
   const view = (await body.boundingBox()) as Box;
-  expect(box.y).toBeGreaterThanOrEqual(view.y);
-  expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height);
+  expect(box.y).toBeGreaterThanOrEqual(view.y - 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height + 1);
 }
 
-test("j down the Reviews tab into its last group scrolls the panel body to the highlighted row", {
+test("j down the Reviews tab into its last group scrolls the task list's body to the highlighted row", {
   tag: ["@key:j"],
 }, async ({ page }) => {
   const { groups, body } = await viewReviews(page, reviewTasks(0));
@@ -297,14 +284,14 @@ test("the Reviews tab follows a running task in its last group into view", async
   await expectInView(row, body);
 });
 
-/** The panel body as Work lays it out, following task 12 of twelve, scrolled to its end. */
+/** The task list's body as Work lays it out, following task 12 of twelve, scrolled to its end. */
 async function followAtEnd(page: Page) {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
   plane.push({ type: "tasks_changed", tasks: twelveTasks(12) });
   const list = page.getByRole("region", { name: /^Task list/ });
   await expect(list.locator(".card-head .sub")).toHaveText("following #12");
-  const body = page.locator("aside.panel > .panel-body");
+  const body = list.locator(".task-rows");
   await body.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
@@ -323,7 +310,7 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-test("the panel body clamped as fewer tasks leave it shorter leaves the task list following", async ({
+test("the task list's body clamped as fewer tasks leave it shorter leaves the task list following", async ({
   page,
 }) => {
   const { plane, list, body } = await followAtEnd(page);
@@ -337,7 +324,7 @@ test("the panel body clamped as fewer tasks leave it shorter leaves the task lis
   await expect(list).toHaveAccessibleName("Task list");
 });
 
-test("the window resized under a panel body scrolled to its end leaves the task list following", async ({
+test("the window resized under a task list scrolled to its end leaves the task list following", async ({
   page,
 }) => {
   const { list, body } = await followAtEnd(page);
@@ -352,11 +339,11 @@ test("the window resized under a panel body scrolled to its end leaves the task 
   await expect(list).toHaveAccessibleName("Task list");
 });
 
-test("the panel body anchors no scroll, the task list placing the row it follows", async ({
+test("the task list's body anchors no scroll, the task list placing the row it follows", async ({
   page,
 }) => {
   await viewSession(page);
-  const body = page.locator("aside.panel > .panel-body");
+  const body = page.getByRole("region", { name: /^Task list/ }).locator(".task-rows");
 
   expect(await body.evaluate((element) => getComputedStyle(element).overflowAnchor)).toBe("none");
 });

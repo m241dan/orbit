@@ -127,7 +127,8 @@ Atop the Work tab, over its task list, a card named `Pipeline` counts Work's tas
 (`countPipeline` in `web/src/view/taskTabs.ts`, drawn by `PipelinePanel` in
 `web/src/ui/Panels.tsx` as `alt.css`'s `.pipeline`): Draft (drafts), Queued (pending tasks),
 Coding (running ones), Verifying, Held (those waiting to merge, counted there and not under
-Landed) and Landed (completed ones), in that order with a chevron between each and the next. A
+Landed) and Landed (completed ones), in that order with a chevron between each and the next, on the numbers'
+line. A
 task that gave up, failed, stopped or went unverified stands at no stage, and review tasks, on
 Reviews, never count. Each stage shows its count over its label and reads `1 Coding`; Coding,
 Verifying and Held, the stages of kind `current`, take the tone `active` while their count isn't
@@ -141,8 +142,9 @@ The list is a card, as `orbit.css` draws the right panel's cards (`.card`), head
 `web/src/view/tasks.ts`); nothing while it follows no task and isn't narrowed. The card's region
 keeps the list's title as its accessible name (`Task list · merges held: stress failed`, from
 `titleTaskList`), the name the TUI's border shows; the merge hold that title names shows in the
-top bar's amber pill, and not in the visible head. The card grows with its rows, with no scrollbar
-of its own: the right panel's body (`.panel-body`), holding all its cards, scrolls instead.
+top bar's amber pill, and not in the visible head. On Work and Reviews the card takes the right
+panel's spare height, at least 120px, and its rows scroll in its own body (`.card-body`), so the
+cards under it, the agents pane among them, show whole at the panel's foot.
 Each row says what the TUI's does (see [What a task's row shows](../tasks/task-rows.md)), its
 rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
 
@@ -251,26 +253,24 @@ these change: a transcript event that leaves the tasks alone builds no rows.
 ## Following and holding
 
 The list follows the active task, the topmost running or verifying one of those it shows
-(`findFollowedTask` in `web/src/state/taskRows.ts`, which names none while the list is held): it scrolls the
-right panel's body as little as brings that task's row into view, with the row above it where there's room, and only when it's out
+(`findFollowedTask` in `web/src/state/taskRows.ts`, which names none while the list is held): it scrolls its
+own body as little as brings that task's row into view, with the row above it where there's room, and only when it's out
 of view. With the list selected, `enter` activates and holds it, the highlight on the active task,
 or where it was, or on the first row; `j`/`k` (or the arrows) move the highlight, and `esc` leaves
 the list still held, its title reading `Task list · held` and its head's note `held`. A held list doesn't scroll by itself,
 however the tasks change: while it's active, it scrolls only to bring the highlight into view as
 the highlight moves, so a list scrolled away from its highlight stays where it is. `esc` again, with nothing active, lets go: the list follows again,
-scrolling to the active task at once. Scrolling the right panel's body yourself holds it too, by the mouse wheel over the task list or
-any card that doesn't scroll on its own, its scrollbar, touch or the keyboard, so a card scrolled
-to stays put as the tasks change: the list holds on each scroll of the panel body itself that
-something the user did backs, a wheel over the panel body, a press on its scrollbar, a touch on
-it or a key that scrolls it, within a second before (or while the press or touch lasts), or a
-quarter of a second after, as Chrome may fire a wheel's scroll before the wheel. The scrolls the
-browser makes by itself, clamping the panel body as its cards get shorter (tasks leave the list,
-a tab switch swaps cards) or as it grows taller while scrolled to its end, hold nothing, and the
-panel body anchors no scroll (`overflow-anchor: none`), since the list places the row it follows
-itself. The list's own scrolls to keep a row in view don't hold it, as it notes where each left
-the panel body; nor does scrolling inside a card's own body, such as a long Verification or Agents
-card's: a wheel over a card body that can still scroll its way isn't the user scrolling the panel
-body. And
+scrolling to the active task at once. Scrolling the list's body yourself holds it too, by the mouse wheel over its rows,
+its scrollbar, touch or the keyboard, so rows scrolled to stay put as the tasks change: the list
+holds on each scroll of its body that something the user did backs, a wheel over it, a press on
+its scrollbar, a touch on it or a key that scrolls it, within a second before (or while the press
+or touch lasts), or a quarter of a second after, as Chrome may fire a wheel's scroll before the
+wheel. The scrolls the browser makes by itself, clamping the list's body as its rows get fewer or
+as it grows taller while scrolled to its end, hold nothing, and the list's body anchors no scroll
+(`overflow-anchor: none`), since the list places the row it follows itself. The list's own
+scrolls to keep a row in view don't hold it, as it notes where each left its body; nor does
+scrolling the panel body or another card's own body, such as a long Verification or Agents
+card's. And
 clicking a row of a list that isn't active selects the list, activates and holds it, and
 highlights that row. A click on a row of the active list highlights it and edits its task, or adds
 one on the `New task` row, as a click on the TUI's active list does, so a double click edits

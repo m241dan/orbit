@@ -169,11 +169,11 @@ function runLast(socket: Socket): void {
 }
 
 /**
- * Give the task list's rows the layout of rows 40px tall, in a list 40px down a panel body 80px
- * tall, and return the panel body, which scrolls.
+ * Give the task list's rows the layout of rows 40px tall, in the list's body 80px tall, and return
+ * the list's body, which scrolls.
  */
 function laidOut(): HTMLElement {
-  const body = (taskList() as HTMLElement).closest(".panel-body") as HTMLElement;
+  const body = (taskList() as HTMLElement).querySelector(".card-body") as HTMLElement;
   Object.defineProperty(body, "clientHeight", { configurable: true, value: 80 });
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
     this: HTMLElement,
@@ -299,7 +299,7 @@ test("following brings the running task into view, with the row above it", () =>
 
   runLast(socket);
 
-  expect(list.scrollTop).toBe(200);
+  expect(list.scrollTop).toBe(160);
 });
 
 test("enter, j and esc hold the list; a new running task doesn't move it; esc again follows", () => {
@@ -319,7 +319,7 @@ test("enter, j and esc hold the list; a new running task doesn't move it; esc ag
 
   press("Escape");
   expect(title()).toBe("Task list");
-  expect(list.scrollTop).toBe(200);
+  expect(list.scrollTop).toBe(160);
 });
 
 const MANY = [...TASKS, task("50", "Later", "pending"), task("51", "Last", "pending")];
@@ -337,12 +337,12 @@ test("j and k on the active list scroll the highlighted row into view", () => {
     press("j");
   }
   expect(highlighted()).toBe("51");
-  expect(list.scrollTop).toBe(200);
+  expect(list.scrollTop).toBe(160);
   for (const _ of [1, 2, 3, 4, 5]) {
     press("k");
   }
   expect(highlighted()).toBe("7");
-  expect(list.scrollTop).toBe(40);
+  expect(list.scrollTop).toBe(0);
 });
 
 test("a held, active list scrolled away from its highlight stays put as the tasks change", () => {
@@ -374,10 +374,10 @@ test("a following list scrolls again when a row is added above the task it follo
 
   const added = [...LAST_RUNS.slice(0, 4), task("45", "Between", "pending"), ...LAST_RUNS.slice(4)];
   receive(socket, { type: "tasks_changed", tasks: added });
-  expect(list.scrollTop).toBe(240);
+  expect(list.scrollTop).toBe(200);
 
   receive(socket, { type: "task_changed", task: task("7", "Add a flag", "error") });
-  expect(list.scrollTop).toBe(240);
+  expect(list.scrollTop).toBe(200);
 });
 
 test("a transcript event that changes no task builds no rows and lays none out", () => {
@@ -502,7 +502,7 @@ function fireAt(target: EventTarget, event: Event, at: number): void {
   });
 }
 
-/** Scroll the panel body `body` to `top`, its scroll event firing `at` that `timeStamp`. */
+/** Scroll the list's body `body` to `top`, its scroll event firing `at` that `timeStamp`. */
 function scrollAt(body: HTMLElement, top: number, at: number): void {
   body.scrollTop = top;
   fireAt(body, new Event("scroll"), at);
@@ -513,7 +513,7 @@ function turnWheelAt(target: EventTarget, deltaY: number, at: number): void {
   fireAt(target, new WheelEvent("wheel", { deltaY, bubbles: true }), at);
 }
 
-test("the panel body scrolling by the user holds the list, and the rows changing don't scroll", () => {
+test("the list's body scrolling by the user holds the list, and the rows changing don't scroll", () => {
   const socket = viewing(MANY);
   const body = laidOut();
 
@@ -525,7 +525,7 @@ test("the panel body scrolling by the user holds the list, and the rows changing
   expect(body.scrollTop).toBe(40);
 });
 
-test("a follow the panel body can't scroll for leaves the user's next scroll holding the list", () => {
+test("a follow the list's body can't scroll for leaves the user's next scroll holding the list", () => {
   const socket = viewing(MANY);
   const body = laidOut();
   Object.defineProperty(body, "scrollTop", { configurable: true, get: () => 0, set: () => {} });
@@ -538,7 +538,7 @@ test("a follow the panel body can't scroll for leaves the user's next scroll hol
   expect(title()).toBe("Task list · held");
 });
 
-test("a card's own body scrolling inside the panel body doesn't hold the list", () => {
+test("another card's body scrolling doesn't hold the list", () => {
   viewing();
   const agents = screen.getByRole("region", { name: /^Agents/ });
 
@@ -554,7 +554,7 @@ test("the scroll a following list makes to keep its task in view doesn't hold it
 
   const added = [...LAST_RUNS.slice(0, 4), task("45", "Between", "pending"), ...LAST_RUNS.slice(4)];
   receive(socket, { type: "tasks_changed", tasks: added });
-  expect(body.scrollTop).toBe(240);
+  expect(body.scrollTop).toBe(200);
   fireEvent.scroll(body);
 
   expect(title()).toBe("Task list");
@@ -563,7 +563,7 @@ test("the scroll a following list makes to keep its task in view doesn't hold it
   expect(title()).toBe("Task list · held");
 });
 
-test("the panel body scrolling with nothing the user did, as the browser clamps it, doesn't hold", () => {
+test("the list's body scrolling with nothing the user did, as the browser clamps it, doesn't hold", () => {
   viewing(MANY);
   const body = laidOut();
 
@@ -583,7 +583,7 @@ test("a scroll long after the user's last wheel doesn't hold the list", () => {
   expect(title()).toBe("Task list");
 });
 
-test("a pointer held on the panel body holds the list as it scrolls, until a while after it's let go", () => {
+test("a pointer held on the list's body holds the list as it scrolls, until a while after it's let go", () => {
   viewing(MANY);
   const body = laidOut();
 
@@ -599,7 +599,7 @@ test("a pointer held on the panel body holds the list as it scrolls, until a whi
   expect(title()).toBe("Task list · held");
 });
 
-test("a pointer held on a card in the panel body, not its scrollbar, doesn't hold the list", () => {
+test("a pointer held on a row, not the list's scrollbar, doesn't hold the list", () => {
   viewing(MANY);
   const body = laidOut();
 
@@ -620,7 +620,7 @@ test("a wheel just after the scroll it made, as the browser may fire them, holds
   expect(title()).toBe("Task list · held");
 });
 
-test("a grab of the scrollbar a while after the browser scrolled the panel body doesn't hold", () => {
+test("a grab of the scrollbar a while after the browser scrolled the list's body doesn't hold", () => {
   viewing(MANY);
   const body = laidOut();
 
@@ -631,7 +631,7 @@ test("a grab of the scrollbar a while after the browser scrolled the panel body 
   expect(title()).toBe("Task list");
 });
 
-test("a touch on the panel body holds the list as it scrolls, and while its scroll runs on", () => {
+test("a touch on the list's body holds the list as it scrolls, and while its scroll runs on", () => {
   viewing(MANY);
   const body = laidOut();
 
@@ -644,7 +644,7 @@ test("a touch on the panel body holds the list as it scrolls, and while its scro
   expect(title()).toBe("Task list · held");
 });
 
-test("a key that scrolls the panel body holds the list, and another key doesn't", () => {
+test("a key that scrolls the list's body holds the list, and another key doesn't", () => {
   viewing(MANY);
   const body = laidOut();
 
@@ -656,37 +656,15 @@ test("a key that scrolls the panel body holds the list, and another key doesn't"
   expect(title()).toBe("Task list · held");
 });
 
-/** Give the agents card's own body the layout of 100px of content seen 50px at a time, at `top`. */
-function giveAgentsScroll(top: number): HTMLElement {
-  const agents = screen.getByRole("region", { name: /^Agents/ });
-  const card = agents.querySelector(".card-body") as HTMLElement;
-  Object.defineProperty(card, "clientHeight", { configurable: true, value: 50 });
-  Object.defineProperty(card, "scrollHeight", { configurable: true, value: 100 });
-  card.scrollTop = top;
-  return card;
-}
-
-test("a wheel a card's own body takes doesn't hold the list as the panel body scrolls", () => {
+test("a wheel over another card doesn't hold the list as the list's body scrolls", () => {
   viewing(MANY);
   const body = laidOut();
-  const card = giveAgentsScroll(10);
+  const agents = screen.getByRole("region", { name: /^Agents/ });
 
-  turnWheelAt(card, 40, 100);
-  turnWheelAt(card, -40, 120);
+  turnWheelAt(agents, 40, 100);
   scrollAt(body, 40, 150);
 
   expect(title()).toBe("Task list");
-});
-
-test("a wheel past the end of a card's own body scrolls the panel body, holding the list", () => {
-  viewing(MANY);
-  const body = laidOut();
-  const card = giveAgentsScroll(0);
-
-  turnWheelAt(card, -40, 100);
-  scrollAt(body, 40, 150);
-
-  expect(title()).toBe("Task list · held");
 });
 
 const QUEUED = [
