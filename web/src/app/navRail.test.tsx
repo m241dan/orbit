@@ -82,6 +82,13 @@ function findNavMode(container: HTMLElement): string | undefined {
   return container.querySelector<HTMLElement>(".app")?.dataset.navMode;
 }
 
+/** The rail's icons between the badge and its foot. */
+function findRailItems(): HTMLElement {
+  const items = findNav().querySelector<HTMLElement>(".rail-items");
+  expect(items).not.toBeNull();
+  return items as HTMLElement;
+}
+
 test("alt+b collapses the nav to its rail, keeping the choice, and alt+b again shows it in full", () => {
   const { preferences, container } = viewing();
 
@@ -205,4 +212,39 @@ test("on a narrow window, where the nav is a drawer, alt+b does nothing and a ke
 
   expect(findNavMode(container)).toBe("full");
   expect(within(findNav()).getByRole("group", { name: "Sessions" })).toBeTruthy();
+});
+
+test("the rail's icons are inert while the workspace picker is open", () => {
+  serve(new FakePreferences({ [NAV_RAIL_KEY]: "rail" }));
+
+  expect(findRailItems().hasAttribute("inert")).toBe(true);
+});
+
+test("the rail's icons are inert under the picker its badge opens, and take clicks once it closes", () => {
+  viewing(new FakePreferences({ [NAV_RAIL_KEY]: "rail" }));
+
+  expect(findRailItems().hasAttribute("inert")).toBe(false);
+  fireEvent.click(findButton("auth-service"));
+  expect(findRailItems().hasAttribute("inert")).toBe(true);
+  press({ key: "Escape" });
+
+  expect(findRailItems().hasAttribute("inert")).toBe(false);
+});
+
+test("the rail's icons are inert while the reports cover the page with no picker open", () => {
+  viewing(new FakePreferences({ [NAV_RAIL_KEY]: "rail" }));
+
+  fireEvent.click(findButton("Reports"));
+  expect(screen.getByRole("dialog", { name: "Reports" })).toBeTruthy();
+
+  expect(findRailItems().hasAttribute("inert")).toBe(true);
+});
+
+test("the rail's badge, Sessions, Batches and New session sit among its icons that a cover makes inert", () => {
+  viewing(new FakePreferences({ [NAV_RAIL_KEY]: "rail" }));
+  const items = findRailItems();
+
+  for (const name of ["auth-service", "Sessions", "Batches", "New session"]) {
+    expect(items.contains(findButton(name))).toBe(true);
+  }
 });
