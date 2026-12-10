@@ -56,7 +56,7 @@ The code types are those of the `application` skill (see [Code types](code-types
   `orbit.tui.view`, and other pure modules, such as the protocol types in `src/protocol/`.
   Wording many views share lives in `src/view/wording.ts`, ported from `orbit.wording`:
   `countNoun(count, singular, plural)` counts with an s, or with the plural given (`2 fixes`),
-  `wordNoun` gives the noun alone, and `joinInWords` joins a list in English. Views count with
+  `wordByCount(count, one, many)` gives a word's form for a count, noun or verb, and `joinInWords` joins a list in English. Views count with
   these rather than writing their own plurals. Clock times live in `src/view/clock.ts`:
   `findFormat` builds one `Intl.DateTimeFormat` per time zone and format, `readParts` reads a
   time's parts by type, `findOffset` and `findUtc` turn a zone's wall clock to UTC and back,

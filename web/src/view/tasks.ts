@@ -17,7 +17,7 @@ import {
 } from "./lensStrip";
 import { describeWait } from "./sessions";
 import { isSpent, usageLabel } from "./usage";
-import { countNoun, wordNoun } from "./wording";
+import { countNoun, wordByCount } from "./wording";
 
 /** Where a task stands, as its `TaskState` has it, pending when it says nothing. */
 export type TaskStatus = NonNullable<TaskState["status"]>;
@@ -463,7 +463,7 @@ export function wordHoldReason(holds: readonly MergeHold[]): string {
   const findings = holds.filter(hasFinding).length;
   const parts = [
     ...(sets.length > 0 ? [`${sets.join(", ")} failed`] : []),
-    ...(findings > 0 ? [wordNoun(findings, "blocking finding")] : []),
+    ...(findings > 0 ? [wordByCount(findings, "blocking finding")] : []),
   ];
   return parts.join(", ");
 }

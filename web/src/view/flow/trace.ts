@@ -19,7 +19,7 @@ import {
 import { extractTitle, findStatus, OPEN_STATUSES, QUEUED_STATUSES } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
-import { countNoun, wordNoun } from "../wording";
+import { countNoun, wordByCount } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { wordEarlier, wordFlowItem } from "./words";
 
@@ -269,7 +269,7 @@ export function wordUntimed(count: number): string | null {
   if (count === 0) {
     return null;
   }
-  const verbs = wordNoun(count, "has no times and isn't", "have no times and aren't");
+  const verbs = wordByCount(count, "has no times and isn't", "have no times and aren't");
   return `${countNoun(count, "earlier task")} ${verbs} shown.`;
 }
 

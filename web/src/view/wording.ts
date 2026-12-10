@@ -1,19 +1,19 @@
 /**
- * Wording many views share, ported from `orbit.wording`: a count with its noun, and a list joined
- * in English.
+ * Wording many views share, ported from `orbit.wording`: a word's form for a count, a count with
+ * its noun, and a list joined in English.
  */
 
 /**
- * `singular`, or `plural` (`singular` and an s by default) unless `count` is one: `fix`,
- * `fixes`.
+ * The form of a word for `count`: `one` when it's one, else `many` (`one` and an s by default):
+ * `fix`, `fixes`; `isn't`, `aren't`.
  */
-export function wordNoun(count: number, singular: string, plural = `${singular}s`): string {
-  return count === 1 ? singular : plural;
+export function wordByCount(count: number, one: string, many = `${one}s`): string {
+  return count === 1 ? one : many;
 }
 
-/** `count` and its noun, as `wordNoun` words it: `1 coder`, `2 coders`, `2 fixes`. */
+/** `count` and its noun, as `wordByCount` words it: `1 coder`, `2 coders`, `2 fixes`. */
 export function countNoun(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${wordNoun(count, singular, plural)}`;
+  return `${count} ${wordByCount(count, singular, plural)}`;
 }
 
 /** `words` joined in English, as `a`, `a and b` or `a, b and c`; empty for none. */

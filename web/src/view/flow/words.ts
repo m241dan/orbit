@@ -2,7 +2,7 @@
 
 import type { FlowDimension } from "../../state/flow";
 import type { CentreView } from "../windows";
-import { countNoun, wordNoun } from "../wording";
+import { countNoun, wordByCount } from "../wording";
 import type { Orbital3dState } from "./orbital3d";
 
 /** The label of Flow's drawing area. */
@@ -39,7 +39,7 @@ export function wordEarlier(count: number, keeper: string, limit: number): strin
   if (count === 0) {
     return null;
   }
-  const verb = wordNoun(count, "isn't", "aren't");
+  const verb = wordByCount(count, "isn't", "aren't");
   return `${countNoun(count, "earlier task")} ${verb} shown; ${keeper} keeps the latest ${limit}.`;
 }
 

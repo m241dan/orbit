@@ -1,6 +1,6 @@
-/** The wording many views share: a count with its noun, and a list joined in English. */
+/** The wording many views share: a word's form for a count, a count with its noun, a list. */
 
-import { countNoun, joinInWords, wordNoun } from "./wording";
+import { countNoun, joinInWords, wordByCount } from "./wording";
 
 test.each([
   [1, "coder", undefined, "1 coder"],
@@ -13,9 +13,16 @@ test.each([
 });
 
 test("a noun alone is plural unless its count is one", () => {
-  expect([wordNoun(1, "match", "matches"), wordNoun(0, "match", "matches")]).toEqual([
+  expect([wordByCount(1, "match", "matches"), wordByCount(0, "match", "matches")]).toEqual([
     "match",
     "matches",
+  ]);
+});
+
+test("a verb agrees with its count", () => {
+  expect([wordByCount(1, "isn't", "aren't"), wordByCount(2, "isn't", "aren't")]).toEqual([
+    "isn't",
+    "aren't",
   ]);
 });
 
