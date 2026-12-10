@@ -164,6 +164,28 @@ test("the bars span the area's width, the axis ending at now", () => {
   expect(container.querySelectorAll(".trace-ticks text")).toHaveLength(5);
 });
 
+test("the axis is a header row before the first label, its ticks within its height", () => {
+  const container = draw(buildSampleTrace());
+  const axis = container.querySelector(".trace-axis") as Element;
+  const label = container.querySelector(".trace-label") as Element;
+  const ticks = [...container.querySelectorAll(".trace-ticks text")];
+
+  expect(axis.querySelector(".trace-ticks")).not.toBeNull();
+  expect(axis.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(ticks).toHaveLength(5);
+  expect(ticks.at(-1)?.textContent).toBe("now");
+  expect(ticks.every((tick) => Number(tick.getAttribute("y")) <= 22)).toBe(true);
+});
+
+test("the bars' SVG is as tall as its rows, leaving the axis out", () => {
+  const container = draw(buildSampleTrace());
+  const rows = container.querySelectorAll(".trace-label").length;
+
+  expect(container.querySelector(".trace-bars svg")?.getAttribute("height")).toBe(
+    String(rows * 27),
+  );
+});
+
 test("with no times at all there are no bars and no axis", () => {
   const container = draw(
     buildTrace(selectFlowTasks([TASKS[3] as TaskState], "all", NOTHING_HELD), NOTHING_HELD, T0),

@@ -447,10 +447,12 @@ Trace last drawn, as its `items` read no clock.
 
 `TraceDrawing` in `web/src/ui/flow/TraceDrawing.tsx` draws the Gates card, a grid of coloured
 cells with its legend, each cell's tooltip naming its gate and look (`Security: blocking`), the
-Why card beside it while merges are held, and the waterfall card below: a label per row,
-cut with an ellipsis and whole in its tooltip, beside an SVG of bars on the time axis scaled to
-the area's width and redrawn when it's resized (`useAreaSize` in `web/src/ui/flow/areaSize.ts`,
-which Metro shares). Each group's caret closes and opens its rows without selecting its task. Bar
+Why card beside it while merges are held, stretched to the Gates card's height, and the
+waterfall card below: the time axis's ticks as a header row (`.trace-axis`) that sticks to the
+top of Trace's scroll while the rows pass under it, then a label per row, cut with an ellipsis and
+whole in its tooltip, beside an SVG of bars on the time axis, the bars and ticks scaled to the
+width of the axis's cell and redrawn when it's resized (`useAreaSize` in
+`web/src/ui/flow/areaSize.ts`, which Metro shares). Each group's caret closes and opens its rows without selecting its task. Bar
 colours come from the CSS variables, code `--role-2`, checks `--role-3`, review `--role-4`, the
 path's outlined in `--warn`. The selected task's rows are marked, and a click on a row or a bar
 selects its task. While a span the waterfall draws is open (the Trace's `motion` is

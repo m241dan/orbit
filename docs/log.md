@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Trace 2D's time axis is a header row, `.trace-axis`, above the waterfall's first row rather than under its last, sticking to the top of Trace's scroll while the rows pass under it; its cell is measured for the ticks' and bars' width, and the bars' SVG is as tall as its rows. The Why card stretches to the Gates card's height ([Flow](web/flow.md)).
 - Metro's view model decides where a line has reached: `MetroLine.reached`, its station's column but at least `start`, so a queued fix has reached Code while its `column` stays at Draft; `MetroDrawing` reads it for the track, the dotted line ahead and the node colours, and places labels by the model's `isDraftStart` rather than comparing `start` with 0 ([Flow](web/flow.md)).
 - Metro 2D gives branches at one column separate lanes whenever their verticals, from source row to fix row, overlap, whichever line they leave: a branch turning earlier runs outside those turning later (`MetroBranch.lane`), so fixes filed from two consecutive reviewed tasks no longer run one on top of the other and cross; branches whose verticals don't overlap share the first lane ([Flow](web/flow.md)).
 - Orbital 2D's drawing has a test that ring labels hide inside a fix arc's sector: at the middle of `FIX_FILED`'s arc, clear of every spoke, no ring label is drawn, while the same angle with no arcs draws all four, so `OrbitalDrawing` must pass its arcs to `fitRingLabels` ([Flow](web/flow.md)).

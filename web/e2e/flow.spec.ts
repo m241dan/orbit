@@ -3,6 +3,14 @@
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
+/** A locator's box on the page. */
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 const TASKS = [
   { id: "7", status: "completed", task: { prompt: "Add a flag" } },
   { id: "8", status: "running", task: { prompt: "Fix the parser" } },
@@ -122,6 +130,52 @@ test("3 opens Trace, whose Why card reads the sentence saying why merges are hel
   );
   await expect(flow.locator('.trace-gates tr[data-task="7"]')).toContainText("8e41c2a");
   await expect(flow.locator('.trace-label[data-task="7"] b')).toHaveText("#7 Add a flag");
+});
+
+test("Trace's axis sticks to the top as the waterfall scrolls; the Why card matches the Gates", {
+  tag: ["@key:alt+v", "@key:3"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: Array.from({ length: 30 }, (_, n) => ({
+      id: String(n + 1),
+      status: "completed",
+      commit: `${n + 1}e41c2a99`,
+      started_at: new Date(Date.parse("2026-12-09T10:00:00Z") + n * 60_000).toISOString(),
+      ended_at: new Date(Date.parse("2026-12-09T10:05:00Z") + n * 60_000).toISOString(),
+      task: { prompt: `task ${n + 1}` },
+    })),
+  });
+  plane.push({
+    type: "session_state_changed",
+    session: "s1",
+    active: true,
+    state: "idle",
+    viewers: 1,
+    merge_holds: [{ set: "stress", commit: "1a2b3c4d5e", reason: "stress failed" }],
+    waiting_to_merge: ["30"],
+  });
+  const flow = page.getByRole("region", { name: "Flow" });
+  const trace = flow.locator(".trace");
+
+  await page.keyboard.press("Alt+v");
+  await page.keyboard.press("3");
+  await expect(flow.locator('.trace-label[data-task="30"]')).toBeAttached();
+  await trace.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect.poll(() => trace.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  const traceBox = (await trace.boundingBox()) as Box;
+  const axisBox = (await flow.locator(".trace-axis").boundingBox()) as Box;
+  const why = flow.getByRole("region", { name: "Why merges are held" });
+  const whyBox = (await why.boundingBox()) as Box;
+  const gatesBox = (await flow
+    .getByRole("region", { name: "Gates by landing" })
+    .boundingBox()) as Box;
+
+  expect(Math.abs(axisBox.y - traceBox.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(whyBox.height - gatesBox.height)).toBeLessThanOrEqual(1);
 });
 
 test("1 opens Orbital, drawing a spoke per task, and a click on a spoke selects its task", {

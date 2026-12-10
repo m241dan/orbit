@@ -1094,7 +1094,7 @@ fieldset.views button {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-4);
-  align-items: start;
+  align-items: stretch;
 }
 
 .trace-card {
@@ -1200,6 +1200,22 @@ fieldset.views button {
 .trace-rows {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
+}
+
+/* The axis's header row sticks to the top of Trace's scroll while the rows pass under it, raised
+   by `.trace`'s top padding, which a sticky offset counts from, so it meets the visible top. */
+.trace-axis {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  position: sticky;
+  top: calc(-1 * var(--space-4));
+  z-index: 1;
+  background: var(--bg-surface);
+}
+
+.trace-axis > div {
+  min-width: 0;
 }
 
 .trace-labels {

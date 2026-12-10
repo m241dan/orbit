@@ -13,7 +13,7 @@ import {
 import { tokenText } from "../../view/usage";
 import { useAreaSize } from "./areaSize";
 
-/** The height of a waterfall row, its bar's inset, and the room for the axis's labels under it. */
+/** The height of a waterfall row, its bar's inset, and the height of the axis's header row. */
 const ROW_HEIGHT = 27;
 const BAR_INSET = 5;
 const AXIS_HEIGHT = 22;
@@ -108,8 +108,9 @@ function toggleKey(collapsed: ReadonlySet<string>, key: string): ReadonlySet<str
 
 /**
  * The waterfall card: the notes on earlier tasks left out past its limit and on tasks left out
- * for want of times, then a label and a bar per row, the groups whose caret was clicked closed,
- * the task `chosen` marked; a click on a row or bar told to `onTask`.
+ * for want of times, then the axis's header row, sticking to the top while the rows scroll, and a
+ * label and a bar per row, scaled to the axis's measured width, the groups whose caret was clicked
+ * closed, the task `chosen` marked; a click on a row or bar told to `onTask`.
  */
 function Waterfall({
   trace,
@@ -121,6 +122,8 @@ function Waterfall({
   readonly onTask: (id: string) => void;
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const area = useRef<HTMLDivElement>(null);
+  const { width } = useAreaSize(area);
   const rows = listTraceRows(trace.groups, collapsed);
   const onToggle = (key: string) => setCollapsed((before) => toggleKey(before, key));
   return (
@@ -139,6 +142,20 @@ function Waterfall({
       {trace.earlier === null ? null : <p className="trace-earlier">{trace.earlier}</p>}
       {trace.untimed === null ? null : <p className="trace-untimed">{trace.untimed}</p>}
       <div className="trace-rows">
+        <div className="trace-axis">
+          <span />
+          <div ref={area}>
+            <svg
+              className="trace-svg"
+              width={width}
+              height={AXIS_HEIGHT}
+              viewBox={`0 0 ${width} ${AXIS_HEIGHT}`}
+              aria-hidden="true"
+            >
+              {trace.axis === null ? null : <Ticks axis={trace.axis} width={width} y={15} />}
+            </svg>
+          </div>
+        </div>
         <ol className="trace-labels">
           {rows.map((row) => (
             <RowLabel
@@ -151,7 +168,7 @@ function Waterfall({
             />
           ))}
         </ol>
-        <Bars rows={rows} axis={trace.axis} chosen={chosen} onTask={onTask} />
+        <Bars rows={rows} axis={trace.axis} width={width} chosen={chosen} onTask={onTask} />
       </div>
     </section>
   );
@@ -232,25 +249,25 @@ function placeTime(axis: TraceAxis, width: number, time: number): number {
 }
 
 /**
- * The bars of `rows` on `axis`, an SVG as wide as its area and redrawn on resize, with the
- * axis's ticks under them, the task `chosen` marked; a click on a bar told to `onTask`.
+ * The bars of `rows` on `axis`, an SVG `width` wide, the task `chosen` marked; a click on a bar
+ * told to `onTask`.
  */
 function Bars({
   rows,
   axis,
+  width,
   chosen,
   onTask,
 }: {
   readonly rows: readonly TraceRow[];
   readonly axis: TraceAxis | null;
+  readonly width: number;
   readonly chosen: string | null;
   readonly onTask: (id: string) => void;
 }) {
-  const area = useRef<HTMLDivElement>(null);
-  const { width } = useAreaSize(area);
-  const height = rows.length * ROW_HEIGHT + AXIS_HEIGHT;
+  const height = rows.length * ROW_HEIGHT;
   return (
-    <div className="trace-bars" ref={area}>
+    <div className="trace-bars">
       <svg
         className="trace-svg"
         width={width}
@@ -271,9 +288,6 @@ function Bars({
                 onTask={onTask}
               />
             ))}
-        {axis === null ? null : (
-          <Ticks axis={axis} width={width} y={rows.length * ROW_HEIGHT + 15} />
-        )}
       </svg>
     </div>
   );
