@@ -16,7 +16,7 @@ import {
   routeBranch,
 } from "./metro";
 import { LANDED_SPOKE } from "./orbital";
-import { EDGE_FADE, FADE_STEP, FADE_STEPS, type FlowWindow } from "./window";
+import { EDGE_FADE, FADE_STEP, FADE_STEPS, type FlowWindow, METRO_AXIS_STEP } from "./window";
 
 const NOTHING_HELD: FlowContext = {
   waitingToMerge: [],
@@ -943,5 +943,5 @@ test("a line carries its task's start and end, and the map the window and time i
     Date.parse("2026-12-10T11:55:00Z"),
   ]);
   expect(times("8")).toEqual([null, null]);
-  expect([metro.window, metro.now]).toEqual(["live", now]);
+  expect([metro.window, metro.axisEnd]).toEqual(["live", now + METRO_AXIS_STEP]);
 });

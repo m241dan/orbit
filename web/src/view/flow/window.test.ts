@@ -4,10 +4,13 @@ import type { TaskState } from "../../protocol";
 import type { FlowPlace } from "./stages";
 import {
   EDGE_FADE,
+  FADE_STEP,
   fadeByAge,
+  findAxisEnd,
   findTaskAge,
   LIVE_WINDOW,
   listHistory,
+  METRO_AXIS_STEP,
   readTime,
   type TaskAge,
 } from "./window";
@@ -70,6 +73,20 @@ test.each<[string, number | null, number]>([
   ["past the window is drawn no fainter than the edge", 90 * MINUTE, EDGE_FADE],
 ])("work %s", (_, ago, fade) => {
   expect(fadeByAge(ended(ago), NOW)).toBeCloseTo(fade);
+});
+
+test.each<[string, number, number]>([
+  ["at a step's start ends at the next step", NOW, NOW + METRO_AXIS_STEP],
+  ["a moment into a step ends at its end", NOW + 1, NOW + METRO_AXIS_STEP],
+  ["a moment before a step's end ends there", NOW + METRO_AXIS_STEP - 1, NOW + METRO_AXIS_STEP],
+  ["at the next step's start ends a step later", NOW + METRO_AXIS_STEP, NOW + 2 * METRO_AXIS_STEP],
+  ["at the epoch ends one step after it", 0, METRO_AXIS_STEP],
+])("Metro's 3D axis laid out at a time %s", (_, now, end) => {
+  expect(findAxisEnd(now)).toBe(end);
+});
+
+test("Metro's 3D axis steps a whole number of times per fade step", () => {
+  expect(FADE_STEP % METRO_AXIS_STEP).toBe(0);
 });
 
 test("the edge's fade is about 40%", () => {

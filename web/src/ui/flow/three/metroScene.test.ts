@@ -89,7 +89,7 @@ const METRO: Metro = {
   stub: null,
   folded: [],
   window: "session",
-  now: 0,
+  axisEnd: 0,
 };
 
 const TUNNEL = layoutMetro3d(METRO);

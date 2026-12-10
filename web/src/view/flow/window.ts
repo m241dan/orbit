@@ -76,6 +76,24 @@ export function findFadeStepStart(now: number): number {
 }
 
 /**
+ * How often Metro's 3D time axis moves on, 30 seconds: Live's window over 60, so a step slides the
+ * tunnel by a 60th of its length, about half a scene unit, small enough to read as following now,
+ * while a quiet map rebuilds its 30 lines' tubes at most twice a minute rather than on every
+ * 5-second tick. It divides `FADE_STEP`, so a line stepping fainter never rebuilds them between
+ * the axis's own steps.
+ */
+export const METRO_AXIS_STEP = 30_000;
+
+/**
+ * The instant Metro's 3D time axis ends at, laid out at `now`: the end of the `METRO_AXIS_STEP`
+ * `now` falls in, so every time up to `now` fits on it, and, within a step, a task changing leaves
+ * the axis, and every other line laid out on it, as it was.
+ */
+export function findAxisEnd(now: number): number {
+  return (Math.floor(now / METRO_AXIS_STEP) + 1) * METRO_AXIS_STEP;
+}
+
+/**
  * How strongly `task`'s work is drawn at `now`, one of `FADE_STEPS` even fades from 1 down to
  * `EDGE_FADE`: a step fainter for each whole `FADE_STEP` it had ended by `now` snapped down to its
  * step (`findFadeStepStart`), full if it ended after that or within the step, and `EDGE_FADE`

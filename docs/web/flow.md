@@ -119,10 +119,12 @@ closes the Landed card.
   SVG or the 3D stage on an idle tick, while a started spoke turning or a landed one fading
   redraws it; Metro, likewise
   built once per source and time, keeps its last drawing while its items, in order, its
-  lines' fade steps, its stub's count and its `earlier` note stay the same (`isSameMetro`), so
-  only a recent line stepping fainter or a task folding, even one past the line limit, redraws
-  it; a tick between steps rebuilds neither the SVG nor the 3D scene. In Session, Orbital and Metro draw once per
-  source, and only a Trace with a span open moves.
+  lines' fade steps, its stub's count, its `earlier` note and its 3D axis's step (`axisEnd`, see
+  [Metro in 3D](#metro-in-3d)) stay the same (`isSameMetro`), so only a recent line stepping
+  fainter, a task folding, even one past the line limit, or the axis moving on a step redraws
+  it; a tick between steps rebuilds neither the SVG nor the 3D scene. In Session, Orbital draws
+  once per source, Metro still ticks and redraws as its axis moves on a step, and Trace moves
+  while a span is open.
 - **A task's age** (`findTaskAge(task, place, now)`): `in flight` while it has no `ended_at`, or
   its stage is still open, held at Land, at Lenses or at Merge pass on Flow's own stages, so held
   work never folds away; `recent` once it ended within the window; `history` once it ended before
@@ -493,7 +495,11 @@ was built in, in scene units, every colour a CSS variable named, for the adapter
 runs left to right along the scene's `x` axis in real time, in both windows: from `LIVE_WINDOW`
 before now in Live, or from the earliest start of the lines drawn in Session (Live's window while
 none started), to now, or to the latest start or end when the control plane's clock runs ahead,
-mapped to a fixed length (`TUNNEL_LENGTH`, 28 units):
+mapped to a fixed length (`TUNNEL_LENGTH`, 28 units). Now here is snapped up to the end of its
+30-second step (`METRO_AXIS_STEP` and `findAxisEnd` in `web/src/view/flow/window.ts`, kept as
+the map's `axisEnd` by `buildMetro`), so the tunnel slides left a step, about half a unit, every
+30 seconds in either window, every line redrawing then, and between steps a task changing
+leaves every other line's layout as it was:
 
 - **The trunk**, the accent's colour, runs along the whole axis, with a ring and a time, `10:40`,
   at each round time, as many as Trace's axis would have (`listAxisTicks` in `trace.ts`), and a
@@ -530,7 +536,8 @@ latest 30. The adapter (`drawMetroScene` in `web/src/ui/flow/three/metroScene.ts
 tubes, station dots, markers, glow sprites, the `now` plane and labels in parts the stage keeps by
 key: the trunk, the ticks, the `now` plane, and each line's tubes, station dots, marker and label,
 keyed `line:7` and signed by its layout, so a task changing redraws only its own line, while a line
-added or left respaces the lanes and so redraws the lines that moved. It makes one material per
+added or left respaces the lanes and so redraws the lines that moved, and the axis moving on a
+step redraws every line and the ticks. It makes one material per
 token for the tubes and station dots, one for the markers and one glow per token, and one geometry
 per marker kind and one for the dots, each on first use in a show and shared by every object using
 them, the glow's texture made once by the stage for every scene it shows; and a legend card over

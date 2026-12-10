@@ -1,7 +1,8 @@
 /**
  * Metro in 3D, the time tunnel: Metro's map laid out in scene units around a trunk running along
  * the time axis, `x`, left to right, in real time: from the window's start in Live, or the
- * earliest start in Session, to now, where a `now` plane leads. Each Work line leaves the trunk
+ * earliest start in Session, to now snapped up to its `METRO_AXIS_STEP`, the map's `axisEnd`,
+ * where a `now` plane leads. Each Work line leaves the trunk
  * on its own lane of the inner ring when its work starts, rejoins it when it lands, or runs on to
  * now while open, its stations markers spaced along it in order; its review rides the outer ring;
  * a fix leaves from its fixed line's station where it was filed; an untimed line is a stub at now.
@@ -177,16 +178,17 @@ function placeOnRing(radius: number, angle: number, x: number): Point3 {
 }
 
 /**
- * The time axis of `metro`: from `LIVE_WINDOW` before its time in Live, else from its lines'
- * earliest start, or that window while none started, to its time, or to its latest start or end
- * when the control plane's clock runs ahead of it, so every time fits.
+ * The time axis of `metro`: from `LIVE_WINDOW` before its axis's end in Live, else from its lines'
+ * earliest start, or that window while none started, to its axis's end, `now` snapped up to its
+ * `METRO_AXIS_STEP`, or to its latest start or end when the control plane's clock runs ahead of
+ * it, so every time fits.
  */
 function findAxis(metro: Metro): TimeAxis {
   const times = metro.lines.flatMap((line) => [line.started, line.ended]);
   const starts = metro.lines.flatMap((line) => (line.started === null ? [] : [line.started]));
-  const windowStart = metro.now - LIVE_WINDOW;
+  const windowStart = metro.axisEnd - LIVE_WINDOW;
   const start = metro.window === "live" || starts.length === 0 ? windowStart : Math.min(...starts);
-  const end = Math.max(metro.now, ...times.filter((time) => time !== null));
+  const end = Math.max(metro.axisEnd, ...times.filter((time) => time !== null));
   return { start, end };
 }
 

@@ -1,6 +1,7 @@
 /** Metro's tunnel: where each line's work and review run, its marker, label, ticks and order. */
 
 import type { TaskState } from "../../protocol";
+import type { TaskStatus } from "../tasks";
 import { type FlowContext, selectFlowTasks } from "./filters";
 import { findAxes, measureBounds, type Vector, VIEW_ANGLES } from "./framing";
 import {
@@ -24,7 +25,7 @@ import {
   TUNNEL_OUTER_RADIUS,
 } from "./metro3d";
 import type { Point3 } from "./space3d";
-import { type FlowWindow, LIVE_WINDOW } from "./window";
+import { type FlowWindow, LIVE_WINDOW, METRO_AXIS_STEP } from "./window";
 
 /** The time the tunnel is laid out at, and a minute, in milliseconds. */
 const NOW = Date.parse("2026-12-10T12:00:00Z");
@@ -86,7 +87,7 @@ function makeWindowMetro(window: FlowWindow, ...lines: MetroLine[]): Metro {
     stub: null,
     folded: [],
     window,
-    now: NOW,
+    axisEnd: NOW,
   };
 }
 
@@ -493,4 +494,34 @@ test("the item order equals Metro's", () => {
   const built = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
 
   expect(layoutMetro3d(built).items).toEqual(built.items);
+});
+
+/** What `tunnel` lays out for every line but `id`: their paths, stations, markers and labels. */
+function listOthers(tunnel: Metro3d, id: string): readonly unknown[] {
+  return [tunnel.paths, tunnel.stations, tunnel.markers, tunnel.labels].map((parts) =>
+    parts.filter((part) => part.id !== id),
+  );
+}
+
+test("within one axis step, a line changing leaves every other line laid out as it was", () => {
+  const timed = (id: string, status: TaskStatus, minutes: number): TaskState => ({
+    id,
+    status,
+    task: { prompt: `Task ${id}` },
+    started_at: new Date(findTimeAgo(minutes)).toISOString(),
+  });
+  const before = [timed("7", "completed", 20), timed("8", "running", 10), timed("9", "running", 5)];
+  const after = before.map((task) =>
+    task.id === "8" ? { ...task, status: "verifying" as const } : task,
+  );
+  const layOut = (tasks: TaskState[], now: number) =>
+    layoutMetro3d(
+      buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, "live", now),
+    );
+  const first = layOut(before, NOW + 1_000);
+  const second = layOut(after, NOW + METRO_AXIS_STEP - 1_000);
+
+  expect(listOthers(second, "8")).toEqual(listOthers(first, "8"));
+  expect(second.ticks).toEqual(first.ticks);
+  expect(findPath(second, "8", "work")).not.toEqual(findPath(first, "8", "work"));
 });

@@ -20,7 +20,14 @@ import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { LANDED_SPOKE, type OrbitalTask } from "./orbital";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
-import { type FlowWindow, findTaskAge, listHistory, readTime, stepFadeByAge } from "./window";
+import {
+  type FlowWindow,
+  findAxisEnd,
+  findTaskAge,
+  listHistory,
+  readTime,
+  stepFadeByAge,
+} from "./window";
 import { wordEarlier } from "./words";
 
 /** A station of the Metro map, a column of its own. */
@@ -125,7 +132,8 @@ export interface MetroChips {
  * `LANDED_SPOKE` if there is one, its `chips`, the note on the earlier tasks left out past its
  * limit, if any, `earlier`, and in Live, how many tasks landed before the window, `stub`, one
  * `<n> landed earlier` row at the foot below the lines, or none, those tasks, `folded`, in
- * task order, as the Landed card lists them, and the `window` and time, `now`, it was built in.
+ * task order, as the Landed card lists them, the `window` it was built in, and the instant its 3D
+ * time axis ends at, `axisEnd`, the end of the `METRO_AXIS_STEP` the time it was built at falls in.
  */
 export interface Metro {
   readonly columns: number;
@@ -137,7 +145,7 @@ export interface Metro {
   readonly stub: number | null;
   readonly folded: readonly OrbitalTask[];
   readonly window: FlowWindow;
-  readonly now: number;
+  readonly axisEnd: number;
 }
 
 /**
@@ -497,7 +505,7 @@ export function buildMetro(
     stub,
     folded: history.map(({ task }) => ({ id: task.id, title: extractTitle(task.task.prompt) })),
     window,
-    now,
+    axisEnd: findAxisEnd(now),
   };
 }
 

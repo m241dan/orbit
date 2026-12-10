@@ -436,7 +436,7 @@ function keepSession(): FakePreferences {
   return new FakePreferences({ [FLOW_WINDOW_KEY]: "session" });
 }
 
-test("in Session, Trace ticks only while its drawing has a span open, building Flow's tasks once a change", () => {
+test("in Session, Trace ticks only while its drawing has a span open, and Metro always, building Flow's tasks once a change", () => {
   const fakes = viewing(TIMED, keepSession());
   press("v", true);
   press("3");
@@ -452,7 +452,7 @@ test("in Session, Trace ticks only while its drawing has a span open, building F
   expect(countTraceTicks(fakes)).toBe(0);
   press("2");
   receive(fakes, { type: "task_changed", task: TIMED[2] });
-  expect(countTraceTicks(fakes)).toBe(0);
+  expect(countTraceTicks(fakes)).toBe(1);
   press("3");
   expect(countTraceTicks(fakes)).toBe(1);
 });
@@ -599,7 +599,7 @@ test("while the Landed card is open, an agent starting on another task redoes Fl
   expect(within(findLandedCard() as HTMLElement).getAllByRole("button")).toHaveLength(10);
 });
 
-test("while Live, every tab ticks with the clock; choosing Session keeps it and stops Metro's", () => {
+test("while Live, every tab ticks with the clock; choosing Session keeps it and Metro's tick", () => {
   const preferences = new FakePreferences();
   const fakes = viewing(TASKS, preferences);
   press("v", true);
@@ -612,5 +612,5 @@ test("while Live, every tab ticks with the clock; choosing Session keeps it and 
   fireEvent.click(screen.getByRole("button", { name: "Session" }));
 
   expect(preferences.read(FLOW_WINDOW_KEY)).toBe("session");
-  expect(countTraceTicks(fakes)).toBe(0);
+  expect(countTraceTicks(fakes)).toBe(1);
 });

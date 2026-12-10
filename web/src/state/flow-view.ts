@@ -181,7 +181,7 @@ function drawAt<O>(
   return { source: input.source, now, built: build(input.source, now) };
 }
 
-/** Whether `source`'s window is Live, where Orbital and Metro read the clock. */
+/** Whether `source`'s window is Live, where Orbital reads the clock. */
 function isLive(source: FlowSource): boolean {
   return source.flow.window === "live";
 }
@@ -230,12 +230,14 @@ type MetroDrawing = FlowDrawing & { readonly tab: "metro" };
 
 /**
  * Whether two Metro drawings of one source show the same: the same items, in order, each line as
- * strong, as many tasks folded into the stub and as many left out past the limit. Of one source,
- * the clock moves only which tasks fold, the lines' order and their fade steps, and a source's
- * history only grows, so a stub of the same count folds the same tasks and the rest is the same.
+ * strong, as many tasks folded into the stub and as many left out past the limit, on a 3D axis
+ * ending at the same step. Of one source, the clock moves only which tasks fold, the lines' order,
+ * their fade steps and the axis's step, and a source's history only grows, so a stub of the same
+ * count folds the same tasks and the rest is the same.
  */
 function isSameMetro(last: MetroDrawing, next: MetroDrawing): boolean {
   return (
+    last.metro.axisEnd === next.metro.axisEnd &&
     isSameIds(last.metro.items, next.metro.items) &&
     last.metro.stub === next.metro.stub &&
     last.metro.earlier === next.metro.earlier &&
@@ -244,12 +246,13 @@ function isSameMetro(last: MetroDrawing, next: MetroDrawing): boolean {
 }
 
 /**
- * Metro's map of `source`, built once per source and, while Live, once per time, keeping the last
- * drawing while its lines, their order and fade steps, its stub's count and its note on the tasks
- * left out stay the same, so a tick that steps no line and folds no task redraws nothing.
+ * Metro's map of `source`, built once per source and time, in either window, as its 3D axis
+ * follows now, keeping the last drawing while its lines, their order and fade steps, its stub's
+ * count, its note on the tasks left out and its axis's step stay the same, so a tick that steps
+ * no line, folds no task and crosses no axis step redraws nothing.
  */
 const drawMetro = rememberTimed<MetroDrawing>(
-  isLive,
+  () => true,
   (source, now) => ({
     tab: "metro",
     metro: buildMetro(keepFlowTasks(source), findFlowContext(source), source.flow.window, now),
@@ -274,7 +277,7 @@ export function listFlowTasks(source: FlowSource): readonly TaskState[] {
 /**
  * What Flow's drawing area draws of `source` on the shown tab at `now`, in its window: Orbital's
  * spokes and their lens strips, Metro's map of the session's tasks, or Trace's gates and
- * waterfall. Each tab's drawing is built once per source, and Trace's, or Orbital's and Metro's
+ * waterfall. Each tab's drawing is built once per source, and Trace's, Metro's, or Orbital's
  * while Live, once per time too, Orbital's and Metro's kept while a new time shows the same.
  */
 export function drawFlow(source: FlowSource, now: number): FlowDrawing {
@@ -321,10 +324,15 @@ export function listLandedCard(source: FlowSource): readonly OrbitalTask[] | nul
 
 /**
  * Whether Flow's `drawing` in `window` moves with the clock: on every tab while Live, as work ages
- * through the window; else on Trace, while a span its waterfall draws is open. It reads no clock.
+ * through the window; else on Metro, as its 3D axis follows now, and on Trace, while a span its
+ * waterfall draws is open. It reads no clock.
  */
 export function isFlowMoving(drawing: FlowDrawing, window: FlowWindow): boolean {
-  return window === "live" || (drawing.tab === "trace" && drawing.trace.motion === "running");
+  return (
+    window === "live" ||
+    drawing.tab === "metro" ||
+    (drawing.tab === "trace" && drawing.trace.motion === "running")
+  );
 }
 
 /**

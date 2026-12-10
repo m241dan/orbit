@@ -4,8 +4,10 @@ import type { TaskState } from "../protocol";
 import { findMark } from "../view/browsing";
 import { type FlowTab, selectFlowTasks } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
+import { layoutMetro3d } from "../view/flow/metro3d";
 import { buildOrbital, LANDED_SPOKE } from "../view/flow/orbital";
 import { buildTrace } from "../view/flow/trace";
+import { findAxisEnd, METRO_AXIS_STEP } from "../view/flow/window";
 import {
   type AppEvent,
   type AppState,
@@ -634,7 +636,7 @@ test.each<FlowTab>(["orbital", "metro", "trace"])("while Live, %s moves with the
 
 test.each<[FlowTab, boolean]>([
   ["orbital", false],
-  ["metro", false],
+  ["metro", true],
   ["trace", true],
 ])("while Session, %s moves with the clock: %s", (tab, moving) => {
   const state = showAged(tab, SESSION);
@@ -729,14 +731,55 @@ test("Live redraws Orbital when the landed spoke's words change though the same 
   );
 });
 
-test("Live keeps Metro's drawing while no line fades or folds; Session whatever the time", () => {
+test("Live keeps Metro's drawing while no line fades or folds and its axis stays on one step", () => {
   const steady = AGED.filter((task) => task.id !== "4");
   const shown = after(viewing({ tasks: steady }), FLOW, { kind: "flowTabShown", tab: "metro" });
   const live = readFlowSource(shown);
-  const session = readFlowSource(showAged("metro", SESSION));
 
   expect(drawFlow(live, NOW)).toBe(drawFlow(live, NOW + 5_000));
-  expect(drawFlow(session, NOW)).toBe(drawFlow(session, NOW + 60 * 60_000));
+});
+
+/** The time the last tick of `drawing`'s tunnel stands at along the trunk, if it's Metro's. */
+function readLastTick(drawing: FlowDrawing): number | undefined {
+  return drawing.tab === "metro"
+    ? layoutMetro3d(drawing.metro, "UTC").ticks.at(-1)?.at[0]
+    : undefined;
+}
+
+test.each<[string, AppEvent[]]>([
+  ["Live", []],
+  ["Session", [SESSION]],
+])(
+  "in %s, Metro keeps its drawing within an axis step and moves its axis on the next",
+  (_, events) => {
+    const steady = AGED.filter((task) => task.id !== "4");
+    const shown = after(
+      viewing({ tasks: steady }),
+      FLOW,
+      { kind: "flowTabShown", tab: "metro" },
+      ...events,
+    );
+    const source = readFlowSource(shown);
+    const first = drawFlow(source, NOW);
+    const within = drawFlow(source, NOW + METRO_AXIS_STEP - 1);
+    const next = drawFlow(source, NOW + METRO_AXIS_STEP);
+
+    expect(within).toBe(first);
+    expect(next).not.toBe(first);
+    expect(next.tab === "metro" ? next.metro.axisEnd : null).toBe(
+      findAxisEnd(NOW + METRO_AXIS_STEP),
+    );
+    expect(readLastTick(next)).toBeLessThan(readLastTick(first) as number);
+  },
+);
+
+test("in Session, a quiet Metro drawn an hour later has its axis end at the later step", () => {
+  const session = readFlowSource(showAged("metro", SESSION));
+  const before = drawFlow(session, NOW);
+  const later = drawFlow(session, NOW + 60 * 60_000);
+
+  expect(later).not.toBe(before);
+  expect(later.tab === "metro" ? later.metro.axisEnd : null).toBe(findAxisEnd(NOW + 60 * 60_000));
 });
 
 test("Live keeps Metro's drawing while its recent line's fade stays within one step", () => {
@@ -763,14 +806,14 @@ const SPREAD_AGED: TaskState[] = Array.from({ length: 30 }, (_, at) => ({
   ended_at: new Date(NOW - (12 + 51 * at) * 1_000).toISOString(),
 }));
 
-test("Live keeps Metro's drawing on every tick within a step, however spread its recent lines' ends", () => {
+test("Live keeps Metro's drawing on every tick within an axis step, however spread its recent lines' ends", () => {
   const shown = after(viewing({ tasks: SPREAD_AGED }), FLOW, {
     kind: "flowTabShown",
     tab: "metro",
   });
   const live = readFlowSource(shown);
   const first = drawFlow(live, NOW);
-  const ticks = Array.from({ length: 30 }, (_, at) => NOW + at * 5_000);
+  const ticks = Array.from({ length: METRO_AXIS_STEP / 5_000 }, (_, at) => NOW + at * 5_000);
 
   expect(ticks.every((now) => drawFlow(live, now) === first)).toBe(true);
   expect(drawFlow(live, NOW + 150_000)).not.toBe(first);
