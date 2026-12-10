@@ -5,7 +5,7 @@ from collections.abc import Set
 import pytest
 
 from orbit.agent.domain.batches import ENDED_UNDONE_STATUSES
-from orbit.agent.domain.board import SETTLED
+from orbit.agent.domain.board import LEFT_BY_RUN_STATUSES
 from orbit.protocol import (
     ACTIVE_STATUSES,
     CUT_SHORT_STATUSES,
@@ -29,7 +29,10 @@ from orbit.tui.view.common import WAITS_FOR_CHECKS, WAITS_FOR_CODER
         (CUT_SHORT_STATUSES, {"error", "cancelled"}),
         (FINAL_STATUSES, {"completed", "unverified", "gave_up", "error", "cancelled"}),
         (ENDED_FOR_GOOD_STATUSES, {"completed", "unverified", "gave_up"}),
-        (SETTLED, {"running", "verifying", "draft", "completed", "unverified", "gave_up"}),
+        (
+            LEFT_BY_RUN_STATUSES,
+            {"running", "verifying", "draft", "completed", "unverified", "gave_up"},
+        ),
         (ENDED_UNDONE_STATUSES, {"gave_up", "unverified", "error", "cancelled"}),
         (WAITS_FOR_CODER, {"pending"}),
         (WAITS_FOR_CHECKS, {"running", "verifying"}),

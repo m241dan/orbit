@@ -12,6 +12,7 @@ from orbit.protocol import (
     CODER,
     DRIFT_REVIEWER,
     EXPERIMENTER,
+    FINAL_STATUSES,
     INVALID,
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_REVIEWER,
@@ -55,7 +56,6 @@ from tests.agent_fakes import (
     ACCEPTED,
     HELLO,
     ROLES,
-    SETTLED,
     SURVEYOR,
     SURVEYOR_ROLE,
     Call,
@@ -406,7 +406,9 @@ async def test_a_failing_startup_check_adds_no_draft_while_the_coder_is_disabled
 def super_reviewed(events: list[Event]) -> bool:
     """Whether the board ``events`` last showed has a finished merge pass of a super review."""
     shown = [event.tasks for event in events if isinstance(event, TasksChanged)]
-    return bool(shown) and any(t.task.role == REVIEWER and t.status in SETTLED for t in shown[-1])
+    return bool(shown) and any(
+        t.task.role == REVIEWER and t.status in FINAL_STATUSES for t in shown[-1]
+    )
 
 
 LENS_TASKS = list(SUPER_LENS_REVIEWERS)

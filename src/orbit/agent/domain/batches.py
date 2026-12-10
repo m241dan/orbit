@@ -92,7 +92,7 @@ restart, and ``resume`` tells its planner the batch was resumed."""
 IN_FLIGHT: frozenset[RepoState] = frozenset({"cloning", "waiting", "running"})
 """The repository states that take one of a batch's ``parallel`` places."""
 
-SETTLED: frozenset[RepoState] = frozenset({"done", "stuck", "failed"})
+SETTLED_REPO_STATES: frozenset[RepoState] = frozenset({"done", "stuck", "failed"})
 """The repository states a batch is finished with, once every repository is in one."""
 
 type HandoffOutcome = Literal["landed", "failed"]
@@ -195,7 +195,7 @@ def _queue_new(
 
 def _settle_repos(state: BatchState, repos: Sequence[RepoProgress]) -> BatchState:
     """The state of a batch in ``state`` with ``repos``, as :func:`_settle` settles it."""
-    return _settle(state, settled=all(repo.state in SETTLED for repo in repos))
+    return _settle(state, settled=all(repo.state in SETTLED_REPO_STATES for repo in repos))
 
 
 def update_batch(
@@ -412,7 +412,7 @@ def put_repo(batch: BatchSummary, progress: RepoProgress) -> BatchSummary:
     longer settled after it finished.
     """
     repos = tuple(progress if repo.repo == progress.repo else repo for repo in batch.repos)
-    state = _settle(batch.state, settled=all(repo.state in SETTLED for repo in repos))
+    state = _settle(batch.state, settled=all(repo.state in SETTLED_REPO_STATES for repo in repos))
     return batch.model_copy(update={"repos": repos, "state": state})
 
 
@@ -753,7 +753,7 @@ def resume_batch(batch: BatchSummary, starting: Collection[str]) -> BatchSummary
     repos = tuple(
         progress if progress.repo in starting else resume_repo(progress) for progress in batch.repos
     )
-    state = _settle("running", settled=all(repo.state in SETTLED for repo in repos))
+    state = _settle("running", settled=all(repo.state in SETTLED_REPO_STATES for repo in repos))
     return batch.model_copy(update={"repos": repos, "state": state})
 
 

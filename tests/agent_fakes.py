@@ -1879,9 +1879,6 @@ def gated_planner(gate: asyncio.Event) -> Script:
     return ponders
 
 
-SETTLED = FINAL_STATUSES
-
-
 def suggests(
     *titles: str, replies: list[Reply] | None = None, briefs: list[str] | None = None
 ) -> Script:
@@ -1989,7 +1986,7 @@ async def _quiet(events: list[Event], done: Callable[[list[Event]], bool]) -> No
 
 def _finished(events: list[Event]) -> bool:
     published = boards(events)
-    return bool(published) and all(t.status in SETTLED for t in published[-1])
+    return bool(published) and all(t.status in FINAL_STATUSES for t in published[-1])
 
 
 async def start(session: WorkspaceHost, *prompts: str) -> None:

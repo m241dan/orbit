@@ -189,7 +189,8 @@ chains), `task_times` (when a task and its verification started and ended as its
 changes, ending in one of `FINAL_STATUSES`, which, with `CUT_SHORT_STATUSES`,
 `ENDED_FOR_GOOD_STATUSES`, `ACTIVE_STATUSES`, `UNSETTLED_STATUSES`, `QUEUED_STATUSES` and
 `OPEN_STATUSES` (queued or unsettled),
-`orbit.protocol` defines once; `board.SETTLED`, `batches.ENDED_UNDONE_STATUSES` and the TUI's
+`orbit.protocol` defines once; `board.LEFT_BY_RUN_STATUSES` (those a run leaves alone),
+`batches.ENDED_UNDONE_STATUSES` and the TUI's
 `WAITS_FOR_CODER` and `WAITS_FOR_CHECKS` are derived from them) and what a crash leaves of its tasks (`interrupted`), `endings` (why a task ended
 other than completed: a line for the board and the full text), `refusals` (`Refused`, a
 command the rules won't carry out, and why), `command_targets` (which task, agent, trigger, consultation or tool call a

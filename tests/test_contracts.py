@@ -560,7 +560,7 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 FUNCTION_NAMES = TESTS / "function_names.toml"
 """The verbs a function's name may start with, and the baseline of the noun names orbit's
 functions had when the ratchet began, which may only shrink."""
-NOUN_BASELINE_SIZE = 1689
+NOUN_BASELINE_SIZE = 1688
 """How many noun names the baseline lists; lower it as entries are removed, never raise it."""
 QUESTION_PREFIXES = ("is_", "has_", "can_")
 """What a predicate's name may start with instead of a verb."""

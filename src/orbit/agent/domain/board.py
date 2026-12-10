@@ -34,7 +34,7 @@ from orbit.protocol import (
 )
 
 # Statuses a run leaves alone; any other task is worth (another) run.
-SETTLED: frozenset[TaskStatus] = (
+LEFT_BY_RUN_STATUSES: frozenset[TaskStatus] = (
     ACTIVE_STATUSES | frozenset[TaskStatus]({"draft"}) | ENDED_FOR_GOOD_STATUSES
 )
 
@@ -307,24 +307,24 @@ class TaskBoard:
         exclude: Collection[str] = (),
         first: str | None = None,
     ) -> str | None:
-        """The first task that isn't settled or in ``skip``, if any: only in ``roles`` if
-        given, and never in ``exclude``. A fix that ended in error or was cancelled comes first,
+        """The first runnable task not in ``skip``, if any: only in ``roles`` if given, and
+        never in ``exclude``. A fix that ended in error or was cancelled comes first,
         before another task puts its work aside; then task ``first``, if given, while it's one of
         them; then the board's order."""
-        runnable = self._unsettled(skip, roles, exclude)
+        runnable = self._list_runnable(skip, roles, exclude)
         cut_short = [state.id for state in runnable if _cut_short(state)]
         ids = [state.id for state in runnable]
         return next(iter(cut_short + [i for i in ids if i == first] + ids), None)
 
-    def _unsettled(
+    def _list_runnable(
         self, skip: Collection[str], roles: Collection[str] | None, exclude: Collection[str]
     ) -> list[TaskState]:
-        """The tasks, in order, that aren't settled or in ``skip``: only in ``roles`` if given,
-        and never in ``exclude``."""
+        """The runnable tasks, in order, those not in ``LEFT_BY_RUN_STATUSES`` or ``skip``: only
+        in ``roles`` if given, and never in ``exclude``."""
         return [
             state
             for state in self._tasks
-            if state.status not in SETTLED
+            if state.status not in LEFT_BY_RUN_STATUSES
             and state.id not in skip
             and _in_roles(state.task.role, roles, exclude)
         ]

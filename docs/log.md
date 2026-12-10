@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Each set once named `SETTLED` says what it holds: the board's statuses a run leaves alone are `board.LEFT_BY_RUN_STATUSES`, picked from by `_list_runnable`, apart from the protocol's `UNSETTLED_STATUSES`; the repository states a batch is finished with are `batches.SETTLED_REPO_STATES`; and the tests use `FINAL_STATUSES` in place of their `SETTLED` alias. Every set's members are unchanged ([The backend's code](development/backend.md#domain)).
 - The [screen capture](development/web-frontend.md#screen-captures) checks every scene's final clock readings, agent-4's `0:12` and `3:40`, agent-3's `4:05` and the running Unit tests step's `4m05s`, so a clock that stops moving again fails the capture rather than saving `0:00`.
 - The web conversation's tool-call groups keep the centred column at every width, indented 36px from its left edge and ending at its right, so with the nav collapsed to its rail they no longer start at the timeline's edge; the [screen capture](development/web-frontend.md#screen-captures) checks it in captures 01 and 23, and the captures are regenerated.
 - [Served workspaces](workspaces/served-workspaces.md) quotes a local orbit's refusal of browsing (`LOCAL_BROWSING`) apart from that of adding and removing (`LOCAL_ONLY`), and [Running batches](batches/running-batches.md) lists every `orbit.batch.outcome` a stage's span ends with, `refused`, `failed`, `stopped`, `stuck` and `deleted` beside the auto ending, each with when it happens.

@@ -4,7 +4,7 @@ from datetime import timedelta
 import pytest
 
 from orbit.agent.domain.board import (
-    SETTLED,
+    LEFT_BY_RUN_STATUSES,
     TaskBoard,
     draft_line,
     draft_text,
@@ -42,7 +42,7 @@ def prompts(board: TaskBoard) -> list[str]:
 
 def test_active_tasks_are_unsettled_and_settled() -> None:
     assert ACTIVE_STATUSES <= UNSETTLED_STATUSES
-    assert ACTIVE_STATUSES <= SETTLED
+    assert ACTIVE_STATUSES <= LEFT_BY_RUN_STATUSES
 
 
 def test_final_statuses_are_the_ends_of_a_run_alone() -> None:
