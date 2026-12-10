@@ -7,7 +7,8 @@ import signal
 import subprocess
 import sys
 import uuid
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
 from pathlib import Path
@@ -176,20 +177,11 @@ async def _start_first_to_kill(
     # score is set in the child, as the score is inherited at fork: set from orbit after the
     # start, what the program had started meanwhile would escape it, and the pid might be reused.
     # An interpreter start (about 9ms) is the price; preexec_fn isn't safe with threads.
-    read_end, write_end = os.pipe()
-    try:
-        try:
-            process = await asyncio.create_subprocess_exec(
-                *_wrap_in_marking(command, write_end, options.get("env")),
-                start_new_session=True,
-                pass_fds=(write_end,),
-                **options,
-            )
-        finally:
-            os.close(write_end)
-        report = await asyncio.to_thread(_read_to_end, read_end)
-    finally:
-        os.close(read_end)
+    with _marked(command, options) as marked:
+        process = await asyncio.create_subprocess_exec(
+            *marked.command, start_new_session=True, **marked.options
+        )
+        report = await asyncio.to_thread(marked.read_report)
     if not report:
         return process
     await process.wait()
@@ -197,27 +189,17 @@ async def _start_first_to_kill(
 
 
 def run_first_to_kill(
-    command: Sequence[str], *, timeout: float | None = None, **options: Any
+    command: Sequence[str], *, timeout: timedelta | None = None, **options: Any
 ) -> subprocess.CompletedProcess[bytes]:
     """Run ``command`` to completion, as ``subprocess.run`` would with ``options`` and
     ``timeout``, having made it the OOM killer's first choice before the program runs, as
     :func:`spawned` does; for callers that aren't async. It stays in orbit's session.
 
     Raises ``OSError`` (such as ``FileNotFoundError``) when the program can't be started, and
-    ``subprocess.TimeoutExpired``, having killed it, when it outlasts ``timeout`` seconds."""
-    read_end, write_end = os.pipe()
-    try:
-        try:
-            process = subprocess.Popen(
-                _wrap_in_marking(command, write_end, options.get("env")),
-                pass_fds=(write_end,),
-                **options,
-            )
-        finally:
-            os.close(write_end)
-        report = _read_to_end(read_end)
-    finally:
-        os.close(read_end)
+    ``subprocess.TimeoutExpired``, having killed it, when it outlasts ``timeout``."""
+    with _marked(command, options) as marked:
+        process = subprocess.Popen(marked.command, **marked.options)
+        report = marked.read_report()
     with process:
         if report:
             process.wait()
@@ -225,15 +207,51 @@ def run_first_to_kill(
         return _finish(process, command, timeout)
 
 
+@dataclass(frozen=True)
+class _Marked:
+    """What starts a program marked first to kill: ``command`` and ``options`` to start it
+    with, passing on the write end of the pipe its exec failure is reported to, whose read end
+    is ``read_end``; ``close_writer`` closes orbit's copy of the write end, once."""
+
+    command: tuple[str, ...]
+    options: Mapping[str, Any]
+    read_end: int
+    close_writer: Callable[[], None]
+
+    def read_report(self) -> bytes:
+        """What the started program reports of a failed exec: an errno, or nothing once it
+        has exec'd. Closes orbit's copy of the write end first, so the read can end."""
+        self.close_writer()
+        return _read_to_end(self.read_end)
+
+
+@contextlib.contextmanager
+def _marked(command: Sequence[str], options: Mapping[str, Any]) -> Iterator[_Marked]:
+    """The arguments that start ``command`` with ``options``, marked first to kill and reporting
+    a failed exec to a pipe, whose ends are both closed when the block ends, however it ends."""
+    read_end, write_end = os.pipe()
+    with contextlib.ExitStack() as ends:
+        ends.callback(os.close, read_end)
+        writer = ends.enter_context(contextlib.ExitStack())
+        writer.callback(os.close, write_end)
+        yield _Marked(
+            command=_wrap_in_marking(command, write_end, options.get("env")),
+            options={**options, "pass_fds": (write_end,)},
+            read_end=read_end,
+            close_writer=writer.close,
+        )
+
+
 def _finish(
-    process: subprocess.Popen[bytes], command: Sequence[str], timeout: float | None
+    process: subprocess.Popen[bytes], command: Sequence[str], timeout: timedelta | None
 ) -> subprocess.CompletedProcess[bytes]:
-    """What ``process``, running ``command``, exits with and prints, given ``timeout``
-    seconds; killed, as ``subprocess.run`` kills it, when it outlasts them.
+    """What ``process``, running ``command``, exits with and prints, given ``timeout``; killed,
+    as ``subprocess.run`` kills it, when it outlasts it.
 
     Raises ``subprocess.TimeoutExpired`` when it does."""
+    seconds = None if timeout is None else timeout.total_seconds()
     try:
-        output, errors = process.communicate(timeout=timeout)
+        output, errors = process.communicate(timeout=seconds)
     except subprocess.TimeoutExpired:
         process.kill()
         process.communicate()

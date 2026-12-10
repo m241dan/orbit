@@ -102,7 +102,7 @@ def read_version(executable: str, argument: str) -> str | None:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            timeout=VERSION_WAIT.total_seconds(),
+            timeout=VERSION_WAIT,
         )
     except OSError, subprocess.TimeoutExpired:
         return None

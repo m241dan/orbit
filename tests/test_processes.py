@@ -493,9 +493,24 @@ def test_running_blocking_leaves_no_descriptor_open_in_orbit(tmp_path: Path) -> 
 def test_running_blocking_past_the_timeout_kills_the_program_and_raises(tmp_path: Path) -> None:
     started = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
-        run_first_to_kill(("sleep", "30"), cwd=tmp_path, stdout=subprocess.PIPE, timeout=0.1)
+        run_first_to_kill(
+            ("sleep", "30"),
+            cwd=tmp_path,
+            stdout=subprocess.PIPE,
+            timeout=timedelta(milliseconds=100),
+        )
     # Unkilled, the program would hold the call until its sleep of 30 seconds ends.
     assert time.monotonic() - started < 10
+
+
+def test_running_blocking_past_a_timedelta_timeout_leaves_the_program_killed(
+    tmp_path: Path,
+) -> None:
+    pid_file = tmp_path / "pid"
+    script = f"echo $$ > {pid_file}; exec sleep 30"
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_first_to_kill(("sh", "-c", script), cwd=tmp_path, timeout=timedelta(seconds=1))
+    assert not process_alive(int(pid_file.read_text()))
 
 
 # Stopping everything a program started, what left its process group included

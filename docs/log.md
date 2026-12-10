@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- `processes.run_first_to_kill` takes its `timeout` as a `timedelta` (`read_version` passes `VERSION_WAIT` as it is), and it and `spawned`'s starter share one helper, `_marked`, for the mark-then-exec report pipe: opening it, wrapping the command, passing the write end, reading the report and closing both ends ([The server settings](serving/server-settings.md#memory-and-the-oom-killer)).
 - [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 2 landed: Flow's 2D and 3D drawings keep their labels clear, and the Flow screens are recaptured.
 - Metro 3D's lane test pins every gap across the trunk at the span over one fewer than the lanes, for 9 and 30 lanes, and the smallest gap at Metro's 30 lines at least `LANE_GAP`, 0.18 scene units (the work tube's 0.14 diameter and a margin), which the inner ring's radius of 3 meets and 2.2 wouldn't ([Flow](web/flow.md)).
 - Trace's skyline gives each task a lane of fixed depth, 2 units apart, its head block at the lane's front and its verify, review, lens and merge-pass rows packed behind it as slivers, so a task of ten rows no longer pushes the next ones back; the tallest block is 1.4 units, so from the camera's 35° one block hides at most about one lane; and `merges held` shows once, over the path's head block that ends latest, rather than over every task on the path ([Flow](web/flow.md)).
