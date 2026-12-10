@@ -378,12 +378,18 @@ test("a failed edit shows its output in red under its diff", () => {
   expect(tones(detailBody(edit))).toEqual([["error"]]);
 });
 
-test("an edit with no result shows its empty output dimly under its diff", () => {
-  const edit = call("Edit", { file_path: "a.py", old_string: "a", new_string: "x" }, "", {
-    status: "no_result",
-  });
+test("an edit with no result shows its output dimly under its diff", () => {
+  const edit = call(
+    "Edit",
+    { file_path: "a.py", old_string: "a", new_string: "x" },
+    "Interrupted.",
+    {
+      status: "no_result",
+    },
+  );
 
-  expect(detailBody(edit)).toEqual([]);
+  expect(texts(detailBody(edit))).toEqual(["Interrupted."]);
+  expect(tones(detailBody(edit))).toEqual([["dim"]]);
 });
 
 test("a running edit waits under its diff", () => {
