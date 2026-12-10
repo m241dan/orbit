@@ -252,10 +252,9 @@ const LEAST_SPAN = 0.6;
 /**
  * Check that the task labels of the 3D `scene`, those `labels` finds, span together at least
  * `LEAST_SPAN` of its drawing area's width or height, the camera having fitted the scene to fill
- * it, and lie inside it.
+ * it.
  */
-async function expectFilled(scene: Locator, labels = scene.locator("[data-task]")): Promise<void> {
-  await expectInside(scene, labels);
+async function expectSpread(scene: Locator, labels: Locator): Promise<void> {
   const area = (await scene.boundingBox()) ?? { x: 0, y: 0, width: 1, height: 1 };
   const boxes = await measureBoxes(labels);
   const width =
@@ -266,6 +265,15 @@ async function expectFilled(scene: Locator, labels = scene.locator("[data-task]"
     Math.max(width / area.width, height / area.height),
     "the task labels' span of the drawing",
   ).toBeGreaterThanOrEqual(LEAST_SPAN);
+}
+
+/**
+ * Check that the task labels of the 3D `scene`, those `labels` finds, lie inside its drawing area
+ * and span together at least `LEAST_SPAN` of it.
+ */
+async function expectFilled(scene: Locator, labels = scene.locator("[data-task]")): Promise<void> {
+  await expectInside(scene, labels);
+  await expectSpread(scene, labels);
 }
 
 /**
@@ -451,15 +459,24 @@ test("14 Flow's Trace tab, in the light theme", async ({ page }) => {
 });
 
 test("18 Flow's Orbital in 3D, its orrery, in the dark theme", async ({ page }) => {
-  // #4's label, hung from its left side, runs past the scene's left edge, as the tweaks doc's
-  // Orbital 3D row says; the capture is taken first, and this test passes while that shows.
-  test.fail();
   const scene = await openFlow3d(page, "Orbital", "1");
+  const labels = scene.locator("[data-task]");
 
   await expect(scene.locator(".l3.core")).toHaveText(/^Plan/);
   await expect(scene.locator('[data-task="7"]')).toHaveText(/^#7/);
   await capture(page, "18-3d-1-orrery", scene);
-  await expectFilled(scene);
+  await expectInside(scene, scene.locator('[data-task]:not([data-task="4"])'));
+  await expectSpread(scene, labels);
+  // #4's label, hung from its left side, runs past the scene's left edge, the defect the tweaks
+  // doc's Orbital 3D row keeps open; this pin fails once it's fixed, and goes with that fix.
+  const area = await scene.boundingBox();
+  const [four] = await measureBoxes(scene.locator('[data-task="4"]'));
+  expect(area).not.toBeNull();
+  expect(four, "#4's label").toBeDefined();
+  expect(
+    four?.left,
+    "#4's label is past the scene's left edge, the tweaks doc's Orbital 3D row; drop this pin now it's inside",
+  ).toBeLessThan(area?.x ?? 0);
 });
 
 test("19 Flow's Metro in 3D, its tunnel, in the dark theme", async ({ page }) => {
