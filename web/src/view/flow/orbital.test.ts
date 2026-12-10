@@ -455,6 +455,34 @@ test("in Live, starts older than the window sit just before the landed spoke, a 
   expect(orbital.items).toEqual(["1", "2", LANDED_SPOKE]);
 });
 
+test("in Live, too many old starts to fit share the dial evenly, the last at its end", () => {
+  const tasks = Array.from({ length: 50 }, (_, at) => startAgo(String(at + 1), 45));
+
+  const angles = drawLive(tasks).spokes.map((spoke) => spoke.angle);
+  const gaps = angles.slice(1).map((angle, at) => angle - (angles[at] as number));
+
+  expect(gaps[0]).toBeLessThan(LEAST_GAP);
+  for (const gap of gaps) {
+    expect(gap).toBeCloseTo(gaps[0] as number);
+  }
+  expect(angles.at(-1)).toBe(DIAL_END);
+  expect(Math.min(...angles)).toBeGreaterThanOrEqual(0);
+});
+
+test("in Live, the landed spoke and old starts stop short of a wide unstarted fan", () => {
+  const tasks = [...listTasks(15, "pending"), startAgo("16", 45), ...listEnded(1, 40, 17)];
+
+  const orbital = drawLive(tasks);
+  const angles = mapAngles(orbital);
+  const firstUnstarted = Math.min(
+    ...listTasks(15, "pending").map((each) => angles.get(each.id) as number),
+  );
+
+  expect(firstUnstarted).toBeLessThan(DIAL_END + LEAST_GAP);
+  expect(angles.get(LANDED_SPOKE)).toBe(firstUnstarted - LEAST_GAP);
+  expect(angles.get("16")).toBe(firstUnstarted - 2 * LEAST_GAP);
+});
+
 test("in Live, a start in the future sits at the top", () => {
   expect(mapAngles(drawLive([startAgo("1", -5)])).get("1")).toBe(0);
 });
