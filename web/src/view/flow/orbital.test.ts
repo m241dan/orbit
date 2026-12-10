@@ -735,6 +735,17 @@ test("of two clear centres equally far from the middle, the first across and dow
   expect(findClearCentre(SQUARE, TOP_SPOKES, legend, 100)).toEqual({ cx: 476, cy: 500, unit: 100 });
 });
 
+test("of a sideways and an upward centre equally far from the middle, the first across is the one found", () => {
+  // The label spans 486–514 across and 382–394 down from the middle; this legend shuts it 24px
+  // from the left and from above. Across and down both list the middle before their edges, so
+  // across-outer meets the middle column's upward spot before the leftward one.
+  const legend = { left: 490, top: 370, right: 515, bottom: 412 };
+
+  expect(isFittingAt(SQUARE, TOP_SPOKES, legend, { cx: 476, cy: 500, unit: 100 })).toBe(true);
+  expect(isFittingAt(SQUARE, TOP_SPOKES, legend, { cx: 500, cy: 476, unit: 100 })).toBe(true);
+  expect(findClearCentre(SQUARE, TOP_SPOKES, legend, 100)).toEqual({ cx: 500, cy: 476, unit: 100 });
+});
+
 test("a legend nearer one side of a label moves the centre the shorter way off the middle", () => {
   const legend = findColumn(495, 510);
 
