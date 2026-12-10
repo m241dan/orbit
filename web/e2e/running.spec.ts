@@ -1,7 +1,10 @@
-/** Running, stopping and resetting by key, the browser left from acting on the keys itself. */
+/**
+ * Running, stopping and resetting by key, the browser left from acting on the keys itself, and the
+ * panel header's Run looking enabled while it isn't offered.
+ */
 
 import { expect, type Page, test } from "@playwright/test";
-import { viewSession } from "./support/journey";
+import { servedWith, viewServed, viewSession } from "./support/journey";
 
 declare global {
   interface Window {
@@ -112,4 +115,17 @@ test("ctrl+f, y releases the merge hold, and the browser opens no find bar", {
   expect((await plane.next("release_hold")).payload).toEqual({ type: "release_hold" });
   expect(await page.evaluate(() => window.heldKeys)).toEqual(["KeyF true"]);
   expect(await page.evaluate(() => window.viewedBefore)).toBe(true);
+});
+
+test("the panel header's Run, not offered while the run works, is drawn at full opacity", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  await viewServed(page, { ...servedWith(), snapshots: { s1: { busy: { work: true } } } });
+  const run = page
+    .getByRole("complementary", { name: "Sidebar" })
+    .getByRole("button", { name: "Run tasks" });
+
+  await expect(run).toHaveAttribute("aria-disabled", "true");
+  expect(await run.evaluate((element) => (element as HTMLButtonElement).disabled)).toBe(false);
+  expect(await run.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
 });

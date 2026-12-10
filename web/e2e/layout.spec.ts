@@ -1,4 +1,4 @@
-/** The page's columns: their widths at 1440×900 in both themes, the drawers below 1100px and 760px, the theme following the system's, the top bar's fit and the nav's spinner. */
+/** The page's columns: their widths at 1440×900 in both themes, the drawers below 1100px and 760px, the theme following the system's, the top bar's fit and the nav's spinner track in both themes. */
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Usage } from "../src/protocol";
@@ -366,18 +366,35 @@ async function expectFittedBar(bar: Locator): Promise<void> {
   }
 }
 
-test("in the light theme a workspace's activity spinner draws its track apart from the nav", {
-  tag: ["@key:enter"],
-}, async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.emulateMedia({ colorScheme: "light" });
-  const agents = [{ agent_id: "a1", role: "coder", session: "s2", task_id: "1", workspace: "w2" }];
-  await viewServed(page, { ...servedWith(), agents });
-  const nav = columnsOf(page).nav;
-  const spinner = nav.getByRole("img", { name: "Agents running" });
+/** The colour `var(--border-strong)` resolves to within `locator`, through a probe element's border. */
+function strongBorderWithin(locator: Locator): Promise<string> {
+  return locator.evaluate((element) => {
+    const probe = document.createElement("span");
+    probe.style.border = "1px solid var(--border-strong)";
+    element.append(probe);
+    const colour = getComputedStyle(probe).borderLeftColor;
+    probe.remove();
+    return colour;
+  });
+}
 
-  await expect(spinner).toBeVisible();
-  const track = await spinner.evaluate((element) => getComputedStyle(element).borderLeftColor);
-  const ground = await nav.evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(track).not.toBe(ground);
-});
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`in the ${colorScheme} theme a workspace's activity spinner draws its track in the strong border, apart from the nav`, {
+    tag: ["@key:enter"],
+  }, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme });
+    const agents = [
+      { agent_id: "a1", role: "coder", session: "s2", task_id: "1", workspace: "w2" },
+    ];
+    await viewServed(page, { ...servedWith(), agents });
+    const nav = columnsOf(page).nav;
+    const spinner = nav.getByRole("img", { name: "Agents running" });
+
+    await expect(spinner).toBeVisible();
+    const track = await spinner.evaluate((element) => getComputedStyle(element).borderLeftColor);
+    const ground = await nav.evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(track).toBe(await strongBorderWithin(nav));
+    expect(track).not.toBe(ground);
+  });
+}
