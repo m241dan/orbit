@@ -191,6 +191,12 @@ test.each<[string, TaskState[], string[], string[]]>([
     ["0 Draft", "0 Queued", "0 Coding", "0 Verifying", "1 Held *", "0 Landed"],
   ],
   [
+    "a verifying task listed waiting to merge counts as verifying and not held",
+    [buildTask("1", "verifying")],
+    ["1"],
+    ["0 Draft", "0 Queued", "0 Coding", "1 Verifying *", "0 Held", "0 Landed"],
+  ],
+  [
     "no tasks count nothing, with no stage now",
     [],
     [],

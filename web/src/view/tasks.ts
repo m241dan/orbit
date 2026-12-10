@@ -156,6 +156,14 @@ export function findStatus(state: TaskState): TaskStatus {
   return state.status ?? "pending";
 }
 
+/**
+ * Whether `state`'s task waits to merge: whether it completed and is listed in `waitingToMerge`,
+ * as orbit only holds verified, completed work there.
+ */
+export function isWaitingToMerge(state: TaskState, waitingToMerge: readonly string[]): boolean {
+  return findStatus(state) === "completed" && waitingToMerge.includes(state.id);
+}
+
 /** Whether the why modal can say why `state`'s task ended: whether it has a reason. */
 export function isExplained(state: TaskState): boolean {
   return Boolean(state.reason);
@@ -343,7 +351,7 @@ function noteRow(state: TaskState, context: RowContext, index: ReviewIndex): Row
     ...NO_NOTES,
     ...(wait === undefined ? {} : { waiting: wait.note, waitsWhile: wait.statuses }),
     ...(agent === undefined ? {} : findRoleNotes(agent)),
-    merging: context.waitingToMerge.includes(state.id) ? WAITING_TO_MERGE : null,
+    merging: isWaitingToMerge(state, context.waitingToMerge) ? WAITING_TO_MERGE : null,
     mappedSkills: context.mappedSkills,
     strip: buildIndexedStrip(state.id, index),
     filedFrom: findIndexedFiledFrom(state.id, index),

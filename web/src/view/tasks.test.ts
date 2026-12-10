@@ -12,6 +12,7 @@ import {
   findWaitRows,
   followTop,
   isAcceptable,
+  isWaitingToMerge,
   listLanesPresent,
   mapRoleLanes,
   NO_NOTES,
@@ -256,7 +257,11 @@ test("a row's notes come from the catalog's role, the waits and the merges", () 
     mappedSkills: ["layers"],
     tasks: [],
   };
-  const review: TaskState = { id: "t1", task: { prompt: "r", role: "reviewer" } };
+  const review: TaskState = {
+    id: "t1",
+    status: "completed",
+    task: { prompt: "r", role: "reviewer" },
+  };
   const coded = task("t2");
   const gone = task("t3", "x", { task: { prompt: "x", role: "gone" } });
   const reviewNotes: RowNotes = {
@@ -277,6 +282,24 @@ test("a row's notes come from the catalog's role, the waits and the merges", () 
     buildTaskRow(gone, { ...NO_NOTES, mappedSkills: ["layers"] }),
   ]);
   expect(rows[0]?.tag).toBe("reviewer · review");
+});
+
+test("only a completed task listed waiting to merge is waiting, so its row alone says so", () => {
+  const completed = task("1", "x", { status: "completed" });
+  const verifying = task("2", "x", { status: "verifying" });
+  const unlisted = task("3", "x", { status: "completed" });
+  const waiting = ["1", "2"];
+  const context = { agents: [], waits: [], waitingToMerge: waiting, mappedSkills: [], tasks: [] };
+
+  expect([completed, verifying, unlisted].map((each) => isWaitingToMerge(each, waiting))).toEqual([
+    true,
+    false,
+    false,
+  ]);
+  expect(buildTaskRows([completed, verifying], context).map((row) => row.details)).toEqual([
+    buildTaskRow(completed, { ...NO_NOTES, merging: "waiting to merge" }).details,
+    buildTaskRow(verifying, NO_NOTES).details,
+  ]);
 });
 
 test("a title is a prompt's first line that isn't blank", () => {

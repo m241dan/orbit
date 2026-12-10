@@ -352,7 +352,7 @@ test("14 Flow's Trace tab, in the light theme", async ({ page }) => {
   const flow = await openFlow(page, "light", "Trace", "3");
 
   await expect(flow.getByRole("region", { name: "Why merges are held" })).toContainText(
-    "Merges are held by stress: stress failed. Waiting to merge: #8, #14.",
+    "Merges are held by stress: stress failed. Waiting to merge: #8.",
   );
   await expect(flow.locator('.trace-label[data-task="7"]').first()).toBeVisible();
   await expect(flow.locator('.trace-label[data-task="6"]').first()).toBeVisible();

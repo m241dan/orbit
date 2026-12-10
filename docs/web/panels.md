@@ -153,8 +153,8 @@ The session's `merge_holds` and `waiting_to_merge`, from the `Snapshot` and each
 [task list](task-list.md)'s title names the sets and counts the blocking findings holding merges,
 `Task list · merges held: stress failed`, several sets joined with commas, then `blocking finding`
 or `blocking findings` (`titleTaskList` and `wordMergesHeld` in `web/src/view/tasks.ts`, ported
-from `orbit.tui.view.tasks`' `task_list_title` and `merges_held`), and each task whose work waits
-says `waiting to merge` on its row. Both go once the holds lift and the work lands; releasing a
+from `orbit.tui.view.tasks`' `task_list_title` and `merges_held`), and each completed task whose work waits
+says `waiting to merge` on its row (`isWaitingToMerge`). Both go once the holds lift and the work lands; releasing a
 hold by hand is [`ctrl+f`](running.md), whose confirmation names the sets and findings.
 
 On Checks, under the verification steps, the `Merge holds` card lists each hold: its set, its

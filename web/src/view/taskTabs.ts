@@ -11,6 +11,7 @@ import {
   findRoleLane,
   findStatus,
   fitFixIndents,
+  isWaitingToMerge,
   type ListedRow,
   type RowContext,
   type TaskRow,
@@ -191,7 +192,7 @@ const STATUS_STAGES: Readonly<Partial<Record<TaskStatus, PipelineStage>>> = {
 
 /**
  * Each stage of the pipeline row over Work's `tasks`, in order, with how many of them stand
- * there: those `waitingToMerge` as Held, the rest by status; a task that gave up, failed, stopped
+ * there: the completed ones `waitingToMerge` as Held, the rest by status; a task that gave up, failed, stopped
  * or went unverified stands at none.
  */
 export function countPipeline(
@@ -199,7 +200,7 @@ export function countPipeline(
   waitingToMerge: readonly string[],
 ): StageCount[] {
   const stages = tasks.map((task) =>
-    waitingToMerge.includes(task.id) ? "Held" : STATUS_STAGES[findStatus(task)],
+    isWaitingToMerge(task, waitingToMerge) ? "Held" : STATUS_STAGES[findStatus(task)],
   );
   return PIPELINE_STAGES.map(({ label, kind }) => {
     const count = stages.filter((stage) => stage === label).length;

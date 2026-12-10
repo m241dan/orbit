@@ -91,7 +91,10 @@ test("a merge hold names the holding set in the task list's title and the waitin
     state: "idle",
     viewers: 1,
   } as const;
-  plane.push({ type: "tasks_changed", tasks: [{ id: "7", task: { prompt: "Add login" } }] });
+  plane.push({
+    type: "tasks_changed",
+    tasks: [{ id: "7", status: "completed", task: { prompt: "Add login" } }],
+  });
   await expect(list).toHaveAccessibleName("Task list");
 
   plane.push({

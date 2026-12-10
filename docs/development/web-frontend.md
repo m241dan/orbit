@@ -452,8 +452,8 @@ bugs and tests running and the other three pending; #5's six all clean with no m
 `super-review` task pending. The three Flow captures, opened by `alt+v` and the tab's key (`1`
 Orbital, `2` Metro, `3` Trace), serve those tasks again (`FLOW_SCENE`) with #4 landed as
 `19be4c0`, each task that ran given its start, checks and end between 10:20 and the moment, 10:53,
-and its tokens; agent-3 on #8 and agent-5 on #14; #8 and #14 waiting to merge while `stress` holds
-merges; and no held call, whose modal would cover Flow. The three 3D captures serve the same
+and its tokens; agent-3 on #8 and agent-5 on #14; #8 completed, its checks ended at 10:52, and
+waiting to merge while `stress` holds merges; and no held call, whose modal would cover Flow. The three 3D captures serve the same
 scene in the dark theme with `orbit.flow3d` stored as `3d` and `prefers-reduced-motion: reduce`
 emulated, so the camera holds still and the frames repeat, open Orbital, Metro and Trace by their
 keys, and wait for the 3D host's `data-drawn`, which it sets once the stage has rendered its first

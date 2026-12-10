@@ -374,7 +374,7 @@ const SNAPSHOT: Partial<Snapshot> = {
     { name: "Unit tests", status: "running" },
     { name: "Coverage", status: "pending" },
   ],
-  waiting_to_merge: ["8"],
+  waiting_to_merge: [],
   merge_holds: [{ commit: "8e41c2a", reason: "stress failed", set: "stress" }],
   tool_calls: [
     {
@@ -702,7 +702,7 @@ function costing(run: Run, cost: number): Run {
 
 /**
  * The runs of the Flow scenes' tasks, by their ids, between 10:20 and the mockups' moment, 10:53:
- * #4 to #7 landed, #9 failing its checks, #8 verifying and #14 coding; #5's, #7's and #6's review
+ * #4 to #7 landed, #9 failing its checks, #8 verified and held at Land, and #14 coding; #5's, #7's and #6's review
  * tasks, #6's bugs and tests still running. The pending and the draft tasks haven't run.
  */
 const RUNS: Readonly<Record<string, Run>> = {
@@ -711,7 +711,7 @@ const RUNS: Readonly<Record<string, Run>> = {
   "7": worked(640_000, "10:24", "10:32", "10:36", "10:36"),
   "6": worked(260_000, "10:26", "10:34", "10:38", "10:38"),
   "9": worked(520_000, "10:30", "10:37", "10:41", "10:41"),
-  "8": worked(1_100_000, "10:38", "10:50"),
+  "8": worked(1_100_000, "10:38", "10:50", "10:52", "10:52"),
   "14": costing(worked(150_000, "10:47"), 0.04),
   ...Object.fromEntries(
     ["16", "17", "18", "19", "20", "21"].map((id) => [id, reviewed(40_000, "10:30", "10:35")]),
@@ -738,12 +738,19 @@ const TASK_4: TaskState = {
   usage: { cost_usd: 0.05 },
 };
 
-/** The Work and Reviews scenes' tasks, #4 among them after #5, each with its run. */
+/** `task` completed, as #8 is in the Flow scenes, verified and waiting to merge; else as it is. */
+function completeHeld(task: TaskState): TaskState {
+  return task.id === "8" ? { ...task, status: "completed" } : task;
+}
+
+/** The Work and Reviews scenes' tasks, #4 among them after #5, each with its run, #8 completed. */
 const FLOW_TASKS: TaskState[] = WORK_TASKS.flatMap((task) =>
   task.id === "5" ? [task, TASK_4] : [task],
-).map(addRun);
+)
+  .map(addRun)
+  .map(completeHeld);
 
-/** The agents of the Flow scenes: agent-3 verifying #8, agent-4 reviewing #6, agent-5 on #14. */
+/** The agents of the Flow scenes: agent-3 on #8, agent-4 reviewing #6, agent-5 on #14. */
 const FLOW_AGENTS: AgentRef[] = [
   ...AGENTS,
   { agent_id: "agent-5", role: "coder", task_id: "14", workspace: "w1", session: "s1" },
@@ -751,8 +758,8 @@ const FLOW_AGENTS: AgentRef[] = [
 
 /**
  * What the control plane serves for the Flow scenes: the Work and Reviews scenes' tasks with
- * their runs, #4 added, agent-5 coding #14, and #8 and #14 waiting to merge while `stress` holds
- * merges. No call is held: its card is the conversation's, so over Flow its modal would cover the
+ * their runs, #4 added, agent-5 coding #14, and #8 completed and waiting to merge while `stress`
+ * holds merges. No call is held: its card is the conversation's, so over Flow its modal would cover the
  * page, as the Flow mockups show none.
  */
 export const FLOW_SCENE: Served = {
@@ -766,7 +773,7 @@ export const FLOW_SCENE: Served = {
         ...(SNAPSHOT.agents ?? []),
         { agent_id: "agent-5", role: "coder", task_id: "14", spent: { cost_usd: 0.04 } },
       ],
-      waiting_to_merge: ["8", "14"],
+      waiting_to_merge: ["8"],
       tool_calls: [],
     },
   },

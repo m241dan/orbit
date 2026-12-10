@@ -5,7 +5,7 @@
 
 import type { TaskState } from "../../protocol";
 import { FAILED_STATUSES, type LensLook, type LensStrip } from "../lensStrip";
-import { findStatus } from "../tasks";
+import { findStatus, isWaitingToMerge } from "../tasks";
 
 /** A stage a task can reach: Draft, Code, Checks, Land, Lenses, Merge pass or Done. */
 export type FlowStation = "draft" | "code" | "checks" | "land" | "lenses" | "merge" | "done";
@@ -80,7 +80,7 @@ function placeCompleted(
   strip: LensStrip | null,
   waiting: readonly string[],
 ): FlowPlace {
-  if (waiting.includes(task.id)) {
+  if (isWaitingToMerge(task, waiting)) {
     return { station: "land", reach: "held" };
   }
   return strip === null ? DONE : placeReviewed(strip);

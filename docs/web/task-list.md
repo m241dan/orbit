@@ -137,8 +137,8 @@ drawn by its task; a followed row in a closed group isn't scrolled to.
 Atop the Work tab, over its task list, a card named `Pipeline` counts Work's tasks by stage
 (`countPipeline` in `web/src/view/taskTabs.ts`, drawn by `PipelinePanel` in
 `web/src/ui/Panels.tsx` as `alt.css`'s `.pipeline`): Draft (drafts), Queued (pending tasks),
-Coding (running ones), Verifying, Held (those waiting to merge, counted there and not under
-Landed) and Landed (completed ones), in that order with a chevron between each and the next, on the numbers'
+Coding (running ones), Verifying, Held (completed tasks waiting to merge, counted there and not
+under Landed; a task of another status listed waiting counts by its status, as Flow places it) and Landed (completed ones), in that order with a chevron between each and the next, on the numbers'
 line. A
 task that gave up, failed, stopped or went unverified stands at no stage, and review tasks, on
 Reviews, never count. Each stage shows its count over its label and reads `1 Coding`; Coding,
@@ -177,7 +177,8 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   checks' slot or for memory, as the session's activity says (`waiting: 3 coders busy`, without
   the TUI's `⏳`), `edited by <role>` on a draft a role
   edited, every skill its agent gets (its role's, a `+`, then its own and the project's mapped
-  ones), and `waiting to merge` while merges are held and its verified work waits for them. A
+  ones), and `waiting to merge` while merges are held and its verified work waits for them, only on a
+  completed task (`isWaitingToMerge` in `web/src/view/tasks.ts`, which the pipeline and Flow share). A
   task that landed reads `landed` and the first seven characters of its `commit`, then what it
   spent, alone (`landed 8e41c2a · $0.22`). A fix filed for findings, or one they were merged into,
   reads where it came from in place of its model and tools (`from review of #7`, or
