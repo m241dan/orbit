@@ -2,14 +2,16 @@
 
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "./filters";
-import { measureBounds } from "./framing";
+import { measureBounds, VIEW_ANGLES } from "./framing";
 import { buildTrace, type Trace } from "./trace";
 import {
+  LANE_GAP,
   layoutTrace3d,
+  MAX_HEIGHT,
   MIN_HEIGHT,
-  ROW_GAP,
   SKYLINE_LENGTH,
   type Trace3d,
+  type Trace3dBlock,
   WIRE_LIFT,
 } from "./trace3d";
 
@@ -116,6 +118,12 @@ test("the tallest block stands at most a sixth of the time axis", () => {
   expect(tallest).toBeLessThanOrEqual(SKYLINE_LENGTH / 6);
 });
 
+test("from the camera's elevation the tallest block hides at most about one lane", () => {
+  const rise = (VIEW_ANGLES.trace.elevation * Math.PI) / 180;
+
+  expect(MAX_HEIGHT / Math.tan(rise)).toBeLessThanOrEqual(1.1 * LANE_GAP);
+});
+
 test("blocks are placed along the time axis by their start, rows back in depth", () => {
   const scene = layoutSkyline([makeLanded("7", 0, 30, 10), makeLanded("8", 30, 60, 10)]);
 
@@ -211,6 +219,63 @@ test("each task group is labelled #7 over its roof, review groups not", () => {
   expect(scene.labels[0]?.at[1]).toBeGreaterThan(findSize(scene, "task-7")[1] as number);
 });
 
+/** The landed, verified task `id` with `lenses` lens reviews: ten rows with seven. */
+function makeBusy(id: string, lenses: number): TaskState[] {
+  return [
+    makeVerified(id, 10, 12),
+    ...Array.from({ length: lenses }, (_, n) => makeReview(`${id}r${n}`, id, 12, 20, 10)),
+  ];
+}
+
+/** The tasks of a group of ten rows, #7, then of one row, #8, then #14. */
+const LANED = [...makeBusy("7", 7), makeLanded("8", 20, 30, 10), makeLanded("14", 30, 40, 10)];
+
+/** The block of `scene`'s row `key`. */
+function findBlock(scene: Trace3d, key: string): Trace3dBlock {
+  return scene.blocks.find((block) => block.key === key) as Trace3dBlock;
+}
+
+/** The front and back of `block` in depth. */
+function measureDepth(block: Trace3dBlock): [number, number] {
+  return [block.centre[2] - block.size[2] / 2, block.centre[2] + block.size[2] / 2];
+}
+
+test("consecutive task heads sit a lane apart whether a group has ten rows or one", () => {
+  const scene = layoutSkyline(LANED);
+  const [seven, eight, fourteen] = ["7", "8", "14"].map(
+    (id) => findBlock(scene, `task-${id}`).centre[2],
+  );
+
+  expect(scene.blocks).toHaveLength(12);
+  expect((eight as number) - (seven as number)).toBeCloseTo(LANE_GAP);
+  expect((fourteen as number) - (eight as number)).toBeCloseTo(LANE_GAP);
+});
+
+test("every block of a task's lane lies within it, from its head's front a lane deep", () => {
+  const scene = layoutSkyline(LANED);
+  const [front] = measureDepth(findBlock(scene, "task-7"));
+  const others = scene.blocks.filter(
+    (block) => block.key.startsWith("task-7-") || block.key.startsWith("review-7"),
+  );
+
+  expect(others).toHaveLength(9);
+  for (const block of others) {
+    const [from, to] = measureDepth(block);
+    expect(from).toBeGreaterThanOrEqual(front);
+    expect(to).toBeLessThanOrEqual(front + LANE_GAP);
+  }
+});
+
+test("consecutive row labels sit at least a lane apart", () => {
+  const scene = layoutSkyline(LANED);
+  const depths = scene.rows.map((row) => row.at[2]);
+
+  expect(depths).toHaveLength(3);
+  for (const [index, depth] of depths.slice(1).entries()) {
+    expect(depth - (depths[index] as number)).toBeGreaterThanOrEqual(LANE_GAP - 1e-9);
+  }
+});
+
 test("each task group's row is labelled #7 at the left edge, before the axis, review rows not", () => {
   const scene = layoutSkyline([makeLanded("7", 0, 10, 10), makeReview("9", "7", 12, 20, 10)]);
 
@@ -251,7 +316,7 @@ test("labels and held markers follow a group's kind, not its key", () => {
   const scene = layoutTrace3d(renamed);
 
   expect(scene.labels.map((label) => label.id)).toEqual(["7"]);
-  expect(scene.held.map((marker) => marker.id)).toEqual(["7"]);
+  expect(scene.held?.id).toBe("7");
 });
 
 test("ticks sit at the 2D axis's times and now stands at its end", () => {
@@ -287,25 +352,48 @@ test.each<[string, TaskState[]]>([
   ["three rows", [makeLanded("7", 0, 10, 10), makeReview("9", "7", 12, 20, 10)]],
 ])("each tick's ends span from before the first row to past the last, with %s", (_, tasks) => {
   const scene = layoutSkyline(tasks);
-  const last = Math.max(...scene.blocks.map((block) => block.centre[2]));
+  const first = Math.min(...scene.blocks.map((block) => measureDepth(block)[0]));
+  const last = Math.max(...scene.blocks.map((block) => measureDepth(block)[1]));
 
   expect(scene.ticks.length).toBeGreaterThan(0);
   for (const tick of scene.ticks) {
     const [from, to] = tick.ends;
     expect([from[0], to[0]]).toEqual([tick.at[0], tick.at[0]]);
-    expect(from[2]).toBeLessThan(0);
+    expect(from[2]).toBeLessThan(first);
     expect(to[2]).toBeGreaterThan(last);
-    expect(to[2] - from[2]).toBeLessThan(last + 2 * ROW_GAP);
+    expect(to[2] - from[2]).toBeLessThan(last - first + 2 * LANE_GAP);
   }
+  expect(scene.now?.width).toBeGreaterThan(last - first);
 });
 
-test("merges held mark the path's task groups, and nothing marks them while none are held", () => {
+test("merges held mark the path's task group, and nothing marks it while none are held", () => {
   const tasks = [makeLanded("7", 0, 10, 10), makeLanded("8", 10, 20, 10)];
   const waiting = { ...NOTHING_HELD, waitingToMerge: ["8"] };
   const held = { ...waiting, mergeHolds: [HOLD] };
+  const scene = layoutSkyline(tasks, held);
 
-  expect(layoutSkyline(tasks, held).held.map((marker) => marker.id)).toEqual(["8"]);
-  expect(layoutSkyline(tasks, waiting).held).toEqual([]);
+  expect(scene.held?.id).toBe("8");
+  expect(scene.held?.at[1]).toBeGreaterThan(findSize(scene, "task-8")[1] as number);
+  expect(layoutSkyline(tasks, waiting).held).toBeNull();
+});
+
+test.each<[string, TaskState, TaskState, string]>([
+  ["#14 ends after #8", makeLanded("8", 0, 20, 10), makeLanded("14", 10, 30, 10), "14"],
+  ["#8 ends after #14", makeLanded("8", 0, 40, 10), makeLanded("14", 10, 30, 10), "8"],
+])("with both on the path one held marker shows, when %s, over it", (_, eight, fourteen, id) => {
+  const held = { ...NOTHING_HELD, waitingToMerge: ["8", "14"], mergeHolds: [HOLD] };
+  const scene = layoutSkyline([eight, fourteen], held);
+  const block = findBlock(scene, `task-${id}`);
+
+  expect(scene.held?.id).toBe(id);
+  expect(scene.held?.at[0]).toBe(block.centre[0]);
+  expect(scene.held?.at[2]).toBe(block.centre[2]);
+});
+
+test("while merges are held with nothing on the path, no held marker shows", () => {
+  const held = { ...NOTHING_HELD, mergeHolds: [HOLD] };
+
+  expect(layoutSkyline([makeLanded("7", 0, 10, 10)], held).held).toBeNull();
 });
 
 test("no timed tasks give no blocks, path, labels, rows, ticks, now or shares", () => {
@@ -318,7 +406,7 @@ test("no timed tasks give no blocks, path, labels, rows, ticks, now or shares", 
     rows: [],
     ticks: [],
     now: null,
-    held: [],
+    held: null,
     shares: [],
   });
   expect(scene.anchors.size).toBe(0);

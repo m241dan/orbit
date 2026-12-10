@@ -485,17 +485,19 @@ provers and replay bar): `layoutTrace3d(trace)` in `web/src/view/flow/trace3d.ts
 - **Blocks**: each row of the waterfall, every group open, is a block placed along the time axis,
   `x`, by its span's start, from the axis's start to now over a fixed length, as long as its
   wall time (a span of no time still shows a sliver) and as tall as its task's tokens by square
-  root, the most tokens of any span the tallest, an eighth of the time axis (at most a sixth, so
-  the skyline stays low enough to frame whole), a span of none at a floor height so it still
-  shows; the rows run back in depth, each task's group then its children, a child's block
-  thinner than its head's. Code is `--role-2`, checks `--role-3` and review `--role-4`, as in 2D.
+  root, the most tokens of any span the tallest, 1.4 units, low enough that from the camera's
+  35° one block hides at most about the lane behind it (decision 27 of the web UI tweaks), a
+  span of none at a floor height so it still shows. Each task takes a lane of fixed depth, 2
+  units apart whatever rows it has: its head block at the lane's front, and its verify, review,
+  lens and merge-pass rows packed behind it as slivers within the lane, so a task of ten rows
+  takes no more depth than a task of one. Code is `--role-2`, checks `--role-3` and review `--role-4`, as in 2D.
 - **The path**: the blocks of the spans marked as the path to the hold lifting are outlined, and
   a glowing wire in `--accent` runs across the roofs of the marked groups' heads, in time order.
-- **Ticks and now**: a line across the rows at each of the 2D axis's ticks, labelled as there,
+- **Ticks and now**: a line across the lanes at each of the 2D axis's ticks, labelled as there,
   `10:40`, and a see-through `now` plane at the axis's end.
 - **Labels**: `#7` over each task group's head block, its title in the tooltip, and again at its
-  row's left edge, before the axis's start (`rows`); while merges are held, `merges held` in amber
-  over each task group on the path.
+  lane's left edge, before the axis's start (`rows`); while merges are held, one `merges held` in
+  amber (`held`, none while nothing is on the path), over the path's head block that ends latest.
 - **Where the tokens went**: a card over the scene, `Height is tokens, length is wall time.`, then
   each kind's share of the tokens the group heads carry, `code 60%`, `lens reviews 40%`, in its
   colour, whole percents summing to 100 (largest remainders rounded up); a verify span carries
@@ -508,7 +510,7 @@ outer ring, towers, dots and arcs, the skyline's its blocks' corners and where i
 the times and the rows' `#7`s, are pinned on the ground, so they show whole. The item order is Trace's `items`, so `j`/`k` step the same
 tasks in 2D and 3D. The layout also says where selecting each task flies, its `anchors`, at the
 task's first block, its head's, and gives each tick its line's two ends, overhanging the first
-and last rows. The adapter (`drawTraceScene` in `web/src/ui/flow/three/traceScene.ts`) only maps
+and last lanes. The adapter (`drawTraceScene` in `web/src/ui/flow/three/traceScene.ts`) only maps
 these into Three.js: the blocks, wire, ticks, plane, labels and anchors. It makes one material
 per token for the blocks, one for the wire, one for the outlines and one for the ticks, each on
 first use and shared by every object using it, so a skyline of hundreds of spans makes a handful

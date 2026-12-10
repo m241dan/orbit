@@ -1,7 +1,7 @@
 /**
  * Trace in 3D, the skyline: Trace's waterfall laid out in scene units, each span a block along
  * the time axis, `x`, left to right, as long as its wall time and as tall as its task's tokens,
- * its rows running back in depth, `z`. Colours are CSS variables, named, for the renderer to read.
+ * its tasks' lanes running back in depth, `z`. Colours are CSS variables, named, for the renderer to read.
  */
 
 import { listCorners } from "./framing";
@@ -19,19 +19,24 @@ import {
 /** How long the time axis is in scene units, from its start to now. */
 export const SKYLINE_LENGTH = 32;
 
+/** How far apart two tasks' lanes sit in depth, and how deep each lane is, a gap between them. */
+export const LANE_GAP = 2;
+const LANE_DEPTH = 1.8;
+
 /**
- * How tall the block of the most tokens stands, an eighth of the time axis, under the sixth that
- * keeps the skyline low enough to frame whole, and how tall one of none still shows.
+ * How tall the block of the most tokens stands, low enough that from the camera's 35° it hides
+ * at most about the lane behind it, and how tall one of none still shows.
  */
-export const MAX_HEIGHT = SKYLINE_LENGTH / 8;
+export const MAX_HEIGHT = 1.4;
 export const MIN_HEIGHT = 0.12;
 
-/** How far apart two rows sit in depth. */
-export const ROW_GAP = 1.2;
-
-/** How deep a group's head block is, and a block under it. */
+/**
+ * How deep a task's head block is, at its lane's front, how deep a block behind it in the lane
+ * is at most, and the share of its slot of the lane's rest such a sliver fills.
+ */
 const HEAD_DEPTH = 0.9;
 const CHILD_DEPTH = 0.5;
+const SLIVER_SHARE = 0.8;
 
 /** The shortest a block draws, so a span of no time still shows. */
 const MIN_LENGTH = 0.06;
@@ -43,13 +48,13 @@ const LABEL_RISE = 0.35;
 /** How far above a roof the `merges held` marker sits, over the task's label. */
 const HELD_RISE = 0.85;
 
-/** How far past the last row the ticks' labels sit. */
+/** How far past the last lane the ticks' labels sit. */
 const TICK_SPACE = 1;
 
 /** How far before the axis's start each row's label sits. */
 const ROW_LABEL_SPACE = 1.5;
 
-/** How far past the first and last rows a tick's line runs. */
+/** How far past the first and last lanes a tick's line runs. */
 const TICK_OVERHANG = 0.75;
 
 /** How far the `now` plane stands above the tallest block. */
@@ -109,14 +114,14 @@ export interface Trace3dTick {
   readonly ends: readonly [Point3, Point3];
 }
 
-/** The `now` plane: standing `at` the axis's end, `width` deep across the rows, `height` tall. */
+/** The `now` plane: standing `at` the axis's end, `width` deep across the lanes, `height` tall. */
 export interface Trace3dNow {
   readonly at: Point3;
   readonly width: number;
   readonly height: number;
 }
 
-/** The `merges held` marker over the task `id`'s group, `at`. */
+/** The `merges held` marker of the session's hold, over the task `id`'s block, `at`. */
 export interface Trace3dHeld {
   readonly id: string;
   readonly at: Point3;
@@ -133,7 +138,7 @@ export interface Trace3dShare {
 /**
  * Trace's skyline: a block per span, the marked `path` across its roofs, a label per task group
  * over its roof and another, `rows`, at its row's left edge, the time `ticks`, the `now` plane,
- * the `held` markers while merges are held, the token `shares`, where a selection of each task
+ * the one `held` marker while merges are held, the token `shares`, where a selection of each task
  * flies, its `anchors`, the points outlining its content, `outline`, and the `items` `j`/`k`
  * step through, Trace's own.
  */
@@ -144,7 +149,7 @@ export interface Trace3d {
   readonly rows: readonly Trace3dRowLabel[];
   readonly ticks: readonly Trace3dTick[];
   readonly now: Trace3dNow | null;
-  readonly held: readonly Trace3dHeld[];
+  readonly held: Trace3dHeld | null;
   readonly shares: readonly Trace3dShare[];
   readonly anchors: ReadonlyMap<string, Point3>;
   readonly outline: readonly Point3[];
@@ -161,24 +166,63 @@ function measureHeight(tokens: number, most: number): number {
   return Math.max(MIN_HEIGHT, MAX_HEIGHT * Math.sqrt(tokens / Math.max(1, most)));
 }
 
-/** The depth of the row at `index`. */
-function placeRow(index: number): number {
-  return index * ROW_GAP;
+/** The depth of the head block of the task in lane `lane`. */
+function placeLane(lane: number): number {
+  return lane * LANE_GAP;
 }
 
-/** The block of `row`, the row at `index`, on `axis`, the most tokens of any span `most`. */
-function layBlock(row: TraceRow, index: number, axis: TraceAxis, most: number): Trace3dBlock {
+/** The front and back of the lanes of `count` tasks, in depth. */
+function measureLanes(count: number): [number, number] {
+  const front = -HEAD_DEPTH / 2;
+  return [front, front + placeLane(count - 1) + LANE_DEPTH];
+}
+
+/**
+ * The centre and depth of the row at `slot` of a lane of `count` rows at `lane`: the head at the
+ * lane's front, the rest packed as slivers behind it, within the lane's depth.
+ */
+function placeSlot(lane: number, slot: number, count: number): [number, number] {
+  const head = placeLane(lane);
+  if (slot === 0) {
+    return [head, HEAD_DEPTH];
+  }
+  const share = (LANE_DEPTH - HEAD_DEPTH) / (count - 1);
+  return [
+    head + HEAD_DEPTH / 2 + (slot - 0.5) * share,
+    Math.min(CHILD_DEPTH, share * SLIVER_SHARE),
+  ];
+}
+
+/** Where in its lane a row sits: the `lane`, its `slot` there and how many rows it holds, `count`. */
+interface LaneSlot {
+  readonly lane: number;
+  readonly slot: number;
+  readonly count: number;
+}
+
+/** Where in its task's lane each of `rows` sits, a lane from each task's head to the next. */
+function listSlots(rows: readonly TraceRow[]): LaneSlot[] {
+  const heads = rows.flatMap((row, index) => (isTaskHead(row) ? [index] : []));
+  return heads.flatMap((start, lane) => {
+    const count = (heads[lane + 1] ?? rows.length) - start;
+    return Array.from({ length: count }, (_, slot) => ({ lane, slot, count }));
+  });
+}
+
+/** The block of `row`, at `place` in its lane, on `axis`, the most tokens of any span `most`. */
+function layBlock(row: TraceRow, place: LaneSlot, axis: TraceAxis, most: number): Trace3dBlock {
   const { span } = row;
   const from = placeTime(axis, span.start);
   const to = placeTime(axis, span.end);
   const height = measureHeight(span.tokens, most);
+  const [depth, deep] = placeSlot(place.lane, place.slot, place.count);
   return {
     key: row.key,
     task: span.task,
     kind: span.kind,
     token: KIND_TOKENS[span.kind],
-    centre: [(from + to) / 2, height / 2, placeRow(index)],
-    size: [Math.max(MIN_LENGTH, to - from), height, row.depth === 0 ? HEAD_DEPTH : CHILD_DEPTH],
+    centre: [(from + to) / 2, height / 2, depth],
+    size: [Math.max(MIN_LENGTH, to - from), height, deep],
     mark: span.mark,
   };
 }
@@ -193,15 +237,26 @@ function findStart(block: Trace3dBlock): number {
   return block.centre[0] - block.size[0] / 2;
 }
 
+/** Where on the time axis `block` ends. */
+function findEnd(block: Trace3dBlock): number {
+  return findStart(block) + block.size[0];
+}
+
+/** The marked head blocks of `rows`' `blocks`. */
+function listPathHeads(rows: readonly TraceRow[], blocks: readonly Trace3dBlock[]): Trace3dBlock[] {
+  return blocks.filter((block, index) => block.mark === "path" && rows[index]?.depth === 0);
+}
+
 /** The polyline across the roofs of the marked head blocks of `rows`' `blocks`, in time order. */
 function layPath(rows: readonly TraceRow[], blocks: readonly Trace3dBlock[]): Point3[] {
-  const marked = blocks.filter((block, index) => block.mark === "path" && rows[index]?.depth === 0);
-  const ordered = [...marked].sort((first, second) => findStart(first) - findStart(second));
+  const ordered = listPathHeads(rows, blocks).sort(
+    (first, second) => findStart(first) - findStart(second),
+  );
   return ordered.flatMap((block) => {
     const roof = block.size[1] + WIRE_LIFT;
     return [
       [findStart(block), roof, block.centre[2]] as Point3,
-      [findStart(block) + block.size[0], roof, block.centre[2]] as Point3,
+      [findEnd(block), roof, block.centre[2]] as Point3,
     ];
   });
 }
@@ -268,13 +323,12 @@ export function traceSkyline(skyline: Omit<Trace3d, "outline">): readonly Point3
   ];
 }
 
-/** The `merges held` marker over each task group of `rows` on the path, in `blocks`. */
-function layHeld(rows: readonly TraceRow[], blocks: readonly Trace3dBlock[]): Trace3dHeld[] {
-  return rows.flatMap((row, index) =>
-    isTaskHead(row) && row.span.mark === "path"
-      ? [{ id: row.span.task, at: placeOverRoof(blocks[index] as Trace3dBlock, HELD_RISE) }]
-      : [],
-  );
+/** The one `merges held` marker, over the marked head block of `rows`' `blocks` ending latest. */
+function layHeld(rows: readonly TraceRow[], blocks: readonly Trace3dBlock[]): Trace3dHeld | null {
+  const latest = listPathHeads(rows, blocks)
+    .sort((first, second) => findEnd(first) - findEnd(second))
+    .at(-1);
+  return latest === undefined ? null : { id: latest.task, at: placeOverRoof(latest, HELD_RISE) };
 }
 
 /** The centre of each task's first block of `blocks`, its head's, by the task's id. */
@@ -282,14 +336,14 @@ function placeAnchors(blocks: readonly Trace3dBlock[]): ReadonlyMap<string, Poin
   return new Map(blocks.toReversed().map((block) => [block.task, block.centre]));
 }
 
-/** The tick at `at` on the time axis, labelled `label`, the last row at `depth`. */
-function layTick(at: number, label: string, depth: number): Trace3dTick {
+/** The tick at `at` on the time axis, labelled `label`, across the lanes from `front` to `back`. */
+function layTick(at: number, label: string, [front, back]: [number, number]): Trace3dTick {
   return {
     label,
-    at: [at, 0, depth + TICK_SPACE],
+    at: [at, 0, back + TICK_SPACE],
     ends: [
-      [at, 0, -TICK_OVERHANG],
-      [at, 0, depth + TICK_OVERHANG],
+      [at, 0, front - TICK_OVERHANG],
+      [at, 0, back + TICK_OVERHANG],
     ],
   };
 }
@@ -340,7 +394,7 @@ function layEmpty(items: readonly string[]): Trace3d {
     rows: [],
     ticks: [],
     now: null,
-    held: [],
+    held: null,
     shares: [],
     anchors: new Map(),
     outline: [
@@ -354,9 +408,11 @@ function layEmpty(items: readonly string[]): Trace3d {
 /**
  * Trace's skyline of `trace`, Trace's model: per waterfall row, every group open, a block placed
  * along the time axis by its span's start, as long as its wall time and as tall as its tokens by
- * square root, the rows back in depth; the path across the roofs of the marked groups' heads in
- * time order; a label per task group over its roof and at its row's left edge; a tick at each of the 2D axis's and the `now` plane at its
- * end; the `merges held` marker over the path's task groups while merges are held; the token
+ * square root, each task's rows in a lane of fixed depth, its head at the front and the rest packed
+ * as slivers behind it, the lanes back in depth; the path across the roofs of the marked groups'
+ * heads in time order; a label per task group over its roof and at its lane's left edge; a tick
+ * at each of the 2D axis's and the `now` plane at its end, across the lanes; while merges are
+ * held, one `merges held` marker over the marked head ending latest; the token
  * shares by kind; each task's anchor at its head block; and Trace's own item order. A trace with no timed tasks draws nothing.
  */
 export function layoutTrace3d(trace: Trace): Trace3d {
@@ -366,12 +422,14 @@ export function layoutTrace3d(trace: Trace): Trace3d {
   }
   const rows = listTraceRows(trace.groups, new Set());
   const most = Math.max(...rows.map((row) => row.span.tokens));
-  const blocks = rows.map((row, index) => layBlock(row, index, axis, most));
-  const depth = placeRow(rows.length - 1);
+  const slots = listSlots(rows);
+  const blocks = rows.map((row, index) => layBlock(row, slots[index] as LaneSlot, axis, most));
+  const lanes = measureLanes(rows.filter(isTaskHead).length);
+  const [front, back] = lanes;
   const tallest = Math.max(...blocks.map((block) => block.size[1]));
   const now: Trace3dNow = {
-    at: [SKYLINE_LENGTH, 0, depth / 2],
-    width: depth + 2 * ROW_GAP,
+    at: [SKYLINE_LENGTH, 0, (front + back) / 2],
+    width: back - front + 2 * TICK_OVERHANG,
     height: tallest + NOW_HEADROOM,
   };
   const skyline: Omit<Trace3d, "outline"> = {
@@ -379,9 +437,9 @@ export function layoutTrace3d(trace: Trace): Trace3d {
     path: layPath(rows, blocks),
     labels: layLabels(rows, blocks),
     rows: layRowLabels(rows, blocks),
-    ticks: axis.ticks.map(({ at, label }) => layTick(placeTime(axis, at), label, depth)),
+    ticks: axis.ticks.map(({ at, label }) => layTick(placeTime(axis, at), label, lanes)),
     now,
-    held: trace.why === null ? [] : layHeld(rows, blocks),
+    held: trace.why === null ? null : layHeld(rows, blocks),
     shares: splitShares(rows),
     anchors: placeAnchors(blocks),
     items: trace.items,

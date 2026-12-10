@@ -140,7 +140,7 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
     ...skyline.rows.map((row) => pinLabel(row.text, row.at, "l3 plain row")),
     ...drawNowParts(skyline.now, palette("--accent")),
     ...labels,
-    ...skyline.held.map((held) => pinLabel(MERGES_HELD, held.at, "l3 warn")),
+    ...(skyline.held === null ? [] : [pinLabel(MERGES_HELD, skyline.held.at, "l3 warn")]),
   );
   return makeWhole(
     "trace",

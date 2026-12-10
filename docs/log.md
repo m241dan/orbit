@@ -2,6 +2,8 @@
 
 ## 2026-12-10
 
+- Trace's skyline gives each task a lane of fixed depth, 2 units apart, its head block at the lane's front and its verify, review, lens and merge-pass rows packed behind it as slivers, so a task of ten rows no longer pushes the next ones back; the tallest block is 1.4 units, so from the camera's 35° one block hides at most about one lane; and `merges held` shows once, over the path's head block that ends latest, rather than over every task on the path ([Flow](web/flow.md)).
+
 - Metro 3D spreads its lanes round the half of the rings facing the camera so their offsets across the trunk, as the camera first sees it, are evenly spaced (`findAcrossPhase` in `framing.ts`), rather than evenly round the rings, where lanes at `a` and `−a − 36°` coincided on the view; the rings are wider (inner 3, outer 4.6, ticks 6) so 30 lanes sit apart, and each label sits above its head on the upper side of the trunk and below it on the lower, so the labels of near lines no longer overlap ([Flow](web/flow.md)).
 - Orbital 3D's ring labels sit at the model's `ringLabelAngle`, clear of every spoke and fix arc, rather than at the top on the first spoke; its task labels sit at least just past the Lenses ring and hang from the side their angle faces (`anchorLabel`, moved from `OrbitalDrawing` into `web/src/view/flow/orbital.ts`, read by `pinTaskLabel` as the label's `align`), so labels of short spokes no longer pile round the core ([Flow](web/flow.md)).
 - Trace 2D has a browser test that its bars' SVG and its axis's SVG are as wide as the axis's right cell, within 1px, and its `now` tick ends inside that cell, so measuring a wider element such as `.trace-rows` fails it ([Flow](web/flow.md)).
