@@ -25,7 +25,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   interface, the `Link` a session to a control plane elsewhere reports its state through (in
   `link`, with `NotConnected`), the WebSocket transport's close codes, 401 status, default
   message limit, `bearer_header` and its reader `bearer_token` (in `transport`), which the
-  control plane, the MCP host and `orbit.client` share. It imports no other orbit package. [The orbit protocol](../protocol/index.md) describes the protocol, its conversation rules and
+  control plane, the MCP host and `orbit.client` share. It imports no other orbit package but `orbit.wording`, for `strip_controls` in `batches`. [The orbit protocol](../protocol/index.md) describes the protocol, its conversation rules and
   codes, and `schema/protocol.schema.json` is its JSON Schema.
 - `orbit.client`: the frontends' side of a control plane in another process. `WebSocketSession`
   (in `session`) is a `Session` over a WebSocket (the `websockets` library) that reconnects with
@@ -34,7 +34,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `orbit.protocol`'s `Link`; `read_token` (in `token`) reads the token it shows, and `accepts`
   (in `probe`) asks a control plane whether it takes it; both open the WebSocket through
   `open_connection` (in `upgrade`), which raises `TokenRejected` on a 401. It imports no
-  orbit package but `orbit.protocol`, and only `orbit.cli` and `orbit.web` import it.
+  orbit package but `orbit.protocol` and `orbit.execution`, and only `orbit.cli` and `orbit.web` import it.
 - `orbit.web`: the relay carrying the web frontend's WebSocket to the control plane, which
   meets the rest of orbit only through `orbit.cli`. `serve_web` (in `relay`) serves the built
   app from a `WebConfig`'s assets directory, `/healthz` and `/config.json`, answering only a
@@ -80,7 +80,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   one (`"x" if n == 1 else "xs"`) unless its allow-list names it as also inflecting a verb or
   pronoun.
 - `orbit.telemetry`: the tracing port over the OpenTelemetry SDK, the only package that imports
-  `opentelemetry`, and only `orbit.cli` imports it. `TelemetrySettings` is the user config's
+  `opentelemetry`, and only `orbit.cli` imports it, but for `orbit.agent.external.user_reference`,
+  which reads `TelemetrySettings` (in `settings`, plain pydantic) to describe `[telemetry]`. `TelemetrySettings` is the user config's
   `[telemetry]`; `start_telemetry` gives `Off`, importing nothing of OpenTelemetry, or an
   `OtelTelemetry` (in `otel`), whose spans nest under `orbit.tracing`'s current span and are
   batched to an OTLP, console or `OtlpJsonFileExporter` (in `file_exporter`) exporter, whose

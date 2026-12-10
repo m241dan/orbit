@@ -45,8 +45,9 @@ get it, with where new ports, adapters, messages and tests go.
 - `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx.
 - The domain and the protocol record no telemetry. Tracing goes through `orbit.tracing`, which
   imports no orbit package; only `orbit.telemetry` uses OpenTelemetry, and only the CLI uses
-  `orbit.telemetry` and `orbit.profiling`; only the CLI and `orbit.web` use `orbit.client`, which
-  imports no orbit package but the protocol.
+  `orbit.telemetry` (but for `orbit.agent.external.user_reference`, which reads its
+  `TelemetrySettings`) and `orbit.profiling`; only the CLI and `orbit.web` use `orbit.client`, which
+  imports no orbit package but the protocol and `orbit.execution`.
 - `orbit.execution` imports no orbit package, and neither the domain nor the protocol imports it.
 - `orbit.wording` imports no orbit package, so the domain and the view may both use it.
 - `orbit.web`, the relay carrying the web frontend's WebSocket to the control plane, may use
