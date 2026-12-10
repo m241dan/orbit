@@ -381,8 +381,11 @@ to Done, a fix's steps starting where it was filed:
 
 - **The trunk**, the accent's colour, runs along the time axis through the last step any line
   reaches, with a ring and a station's name, `Checks`, at each of the seven stations' steps.
-- **Work**: each line leaves the trunk at its start and rides its own lane of the inner ring, the
-  lanes evenly around it in row order, to the station it reached; once landed it rejoins the
+- **Work**: each line leaves the trunk at its start and rides its own lane of the inner ring, to
+  the station it reached. The lanes sit round the half of the rings facing the camera, in row
+  order from the top, each at the angle whose offset across the trunk, as the camera first sees
+  it from `VIEW_ANGLES.metro`, is evenly spaced from the others' (`findAcrossPhase` in
+  `framing.ts` gives the rings' phase on the view), so no two lanes read as one, even Metro's 30; once landed it rejoins the
   trunk at Land. A held line stays out at Land. Its colour is its hue, `--error` when it failed,
   `--warn` when held.
 - **Review**: a reviewed, landed line's review leaves the trunk at Land for the same lane of the
@@ -393,8 +396,10 @@ to Done, a fix's steps starting where it was filed:
 - **Markers**: each line's head is marked: a red octahedron where a line failed, an amber box where
   it's held, a glowing sphere at the head of work running now (at Code, Checks or Lenses), else
   a plain sphere in its colour.
-- **Labels**: `#7 token bucket`, cut with an ellipsis, the whole in its tooltip, over each head,
-  red for a failed line and amber for a held one.
+- **Labels**: `#7 token bucket`, cut with an ellipsis, the whole in its tooltip, beside each head,
+  pushed outward on its lane's side of the trunk, above it for a lane on the upper side and below
+  for one on the lower, so the labels of near lanes don't overlap; red for a failed line and
+  amber for a held one.
 
 The item order is Metro's `items`, so `j`/`k` step the same lines in 2D and 3D, at most Metro's
 latest 30. The adapter (`drawMetroScene` in `web/src/ui/flow/three/metroScene.ts`) builds the

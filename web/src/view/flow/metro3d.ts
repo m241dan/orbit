@@ -7,7 +7,7 @@
  * read.
  */
 
-import { sampleCircle } from "./framing";
+import { findAcrossPhase, sampleCircle, VIEW_ANGLES } from "./framing";
 import { cutLabel, METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
 import type { Point3 } from "./space3d";
 import { wordFlowItem } from "./words";
@@ -15,21 +15,27 @@ import { wordFlowItem } from "./words";
 /** How far apart two stations' steps sit along the time axis. */
 export const STEP = 4;
 
-/** The radius of the inner ring, the work lanes, and of the outer ring, the review lanes. */
-export const INNER_RADIUS = 2.2;
-export const OUTER_RADIUS = 4.2;
+/**
+ * The radius of the inner ring, the work lanes, and of the outer ring, the review lanes: wide
+ * enough that Metro's 30 lines' work tubes sit apart across the trunk.
+ */
+export const INNER_RADIUS = 3;
+export const OUTER_RADIUS = 4.6;
 
 /** The radius of the time ticks' rings, around both lanes. */
-export const TICK_RADIUS = 5.6;
+export const TICK_RADIUS = 6;
 
-/** How far above a line's head its label sits. */
+/** How far above or below a line's head its label sits, outward on its lane's side. */
 const LABEL_RISE = 0.45;
 
 /** How many characters of a title a label shows. */
 const LABEL_CHARS = 28;
 
-/** The angle the first lane sits at: straight up. */
-const FIRST_ANGLE = 0;
+/**
+ * The phase of the tunnel's rings as the camera first sees them: a lane at angle `a` lies across
+ * the trunk by its radius times `cos(a + LANE_PHASE)`.
+ */
+const LANE_PHASE = findAcrossPhase(VIEW_ANGLES.metro);
 
 /** What a path draws: a task's `work`, a `fix`'s work from where it was filed, or a `review`. */
 export type Metro3dPathKind = "work" | "fix" | "review";
@@ -101,9 +107,13 @@ const LENSES = STEPS.lenses;
 /** The stations whose `here` is work running now: an agent coding, the checks, the lenses. */
 const RUNNING: ReadonlySet<MetroStation> = new Set(["code", "checks", "lenses"]);
 
-/** Where a line sits: its lane's `angle`, and the step its journey starts at, `origin`. */
+/**
+ * Where a line sits: its lane's `angle`, its `slot` across the trunk as the camera first sees
+ * it, from 1 at the top to -1 at the bottom, and the step its journey starts at, `origin`.
+ */
 interface Lane {
   readonly angle: number;
+  readonly slot: number;
   readonly origin: number;
 }
 
@@ -145,18 +155,30 @@ function findOrigin(
   return findOrigin(from, lines, new Set([...seen, from.id])) + branch.column;
 }
 
-/** The lane of each line of `metro`, by id: evenly around the rings, in row order. */
+/** The slot across the trunk of the lane at `row` of `rows`: evenly from the top down. */
+function findSlot(row: number, rows: number): number {
+  return 1 - (2 * (row + 0.5)) / Math.max(1, rows);
+}
+
+/**
+ * The lane of each line of `metro`, by id, in row order, round the half of the rings facing the
+ * camera, each at the angle whose offset across the trunk, as the camera first sees it, is its
+ * slot's, so the lanes' offsets are evenly spaced.
+ */
 function placeLanes(metro: Metro): ReadonlyMap<string, Lane> {
   const byId = new Map(metro.lines.map((line) => [line.id, line]));
-  const turn = (2 * Math.PI) / Math.max(1, metro.rows);
   return new Map(
-    metro.lines.map((line) => [
-      line.id,
-      {
-        angle: FIRST_ANGLE + line.row * turn,
-        origin: findOrigin(line, byId, new Set([line.id])),
-      },
-    ]),
+    metro.lines.map((line) => {
+      const slot = findSlot(line.row, metro.rows);
+      return [
+        line.id,
+        {
+          angle: Math.acos(slot) - LANE_PHASE,
+          slot,
+          origin: findOrigin(line, byId, new Set([line.id])),
+        },
+      ];
+    }),
   );
 }
 
@@ -275,7 +297,7 @@ function layLine(line: MetroLine, lane: Lane, lanes: ReadonlyMap<string, Lane>) 
     id: line.id,
     text: wordFlowItem(line.id, cutLabel(line.title, LABEL_CHARS)),
     title: wordFlowItem(line.id, line.title),
-    at: [head[0], head[1] + LABEL_RISE, head[2]],
+    at: [head[0], head[1] + (lane.slot >= 0 ? LABEL_RISE : -LABEL_RISE), head[2]],
     tone: pickTone(kind),
   };
   return { paths, marker, label };

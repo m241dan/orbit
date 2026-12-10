@@ -210,10 +210,10 @@ export function decideRefit(framed: Framed | null, hold: Hold, tab: Tab3d, bound
 }
 
 /** A direction in the scene. */
-type Vector = readonly [number, number, number];
+export type Vector = readonly [number, number, number];
 
 /** The camera's axes: towards it from the target, `back`, its `right` and its `up`. */
-interface Axes {
+export interface Axes {
   readonly back: Vector;
   readonly right: Vector;
   readonly up: Vector;
@@ -230,7 +230,7 @@ function move(point: Vector, direction: Vector, by: number): Point3 {
 }
 
 /** The camera's axes viewing from `angle`, its up as near the scene's as it can be. */
-function findAxes(angle: ViewAngle): Axes {
+export function findAxes(angle: ViewAngle): Axes {
   const turn = (angle.azimuth * Math.PI) / 180;
   const rise = (angle.elevation * Math.PI) / 180;
   const back: Vector = [
@@ -245,6 +245,25 @@ function findAxes(angle: ViewAngle): Axes {
     -Math.cos(turn) * Math.sin(rise),
   ];
   return { back, right, up };
+}
+
+/**
+ * How far `direction` reaches on the view across the time axis, viewed from `angle`: along the
+ * normal of the time axis's direction on the view, turned a quarter towards the view's up.
+ */
+function measureAcross(angle: ViewAngle, direction: Vector): number {
+  const { right, up } = findAxes(angle);
+  const along = Math.hypot(right[0], up[0]);
+  return (right[0] * computeDot(up, direction) - up[0] * computeDot(right, direction)) / along;
+}
+
+/**
+ * The phase `φ` of a ring round the time axis viewed from `angle`: a point on the ring at
+ * `a`, turned from the scene's up towards its depth, lies across the time axis on the view by
+ * its radius times a constant times `cos(a + φ)`.
+ */
+export function findAcrossPhase(angle: ViewAngle): number {
+  return Math.atan2(-measureAcross(angle, [0, 0, 1]), measureAcross(angle, [0, 1, 0]));
 }
 
 /** The eight corners of `bounds`. */

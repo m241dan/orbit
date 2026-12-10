@@ -2,7 +2,7 @@
 
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "./filters";
-import { measureBounds } from "./framing";
+import { findAxes, measureBounds, type Vector, VIEW_ANGLES } from "./framing";
 import { buildMetro, METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
 import {
   INNER_RADIUS,
@@ -169,14 +169,51 @@ test("work paths sit on the inner ring's radius, review activity on the outer", 
   expect(findPath(tunnel, "7", "review")?.token).toBe("--role-4");
 });
 
-test("lanes sit evenly around the rings, the first straight up", () => {
-  const tunnel = layoutMetro3d(
-    makeMetro(makeLine("1", 0, "code", "here"), makeLine("2", 1, "code", "here")),
-  );
+/**
+ * How far `point` lies across the trunk as the camera first sees the tunnel: projected with the
+ * metro view's axes onto the normal of the trunk's direction on the view, up positive.
+ */
+function measureAcross(point: Point3): number {
+  const { right, up } = findAxes(VIEW_ANGLES.metro);
+  const onView = (axis: Vector) => axis[0] * point[0] + axis[1] * point[1] + axis[2] * point[2];
+  const along = Math.hypot(right[0], up[0]);
+  return (right[0] * onView(up) - up[0] * onView(right)) / along;
+}
 
-  expect(listPoints(tunnel, "1", "work")[1]?.[1]).toBeCloseTo(INNER_RADIUS);
-  expect(listPoints(tunnel, "1", "work")[1]?.[2]).toBeCloseTo(0);
-  expect(listPoints(tunnel, "2", "work")[1]?.[1]).toBeCloseTo(-INNER_RADIUS);
+/** `count` lines at Code, a row each. */
+function makeLines(count: number): MetroLine[] {
+  return Array.from({ length: count }, (_, row) => makeLine(`${row + 1}`, row, "code", "here"));
+}
+
+test.each([9, 30])(
+  "%i lanes lie evenly spaced across the trunk as the camera first sees them, the first on top",
+  (count) => {
+    const tunnel = layoutMetro3d(makeMetro(...makeLines(count)));
+    const offsets = tunnel.items.map((id) =>
+      measureAcross(listPoints(tunnel, id, "work")[1] as Point3),
+    );
+    const sorted = [...offsets].sort((first, second) => second - first);
+    const gaps = sorted.slice(1).map((offset, at) => (sorted[at] as number) - offset);
+    const span = (sorted[0] as number) - (sorted.at(-1) as number);
+
+    expect(offsets).toEqual(sorted);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual((0.9 * span) / count);
+  },
+);
+
+test.each([9, 30])("%i lines' labels sit outward on their lanes' side of the trunk", (count) => {
+  const tunnel = layoutMetro3d(makeMetro(...makeLines(count)));
+
+  for (const [at, label] of tunnel.labels.entries()) {
+    const head = tunnel.markers[at]?.at as Point3;
+    const lane = measureAcross(head);
+    const push = measureAcross([
+      label.at[0] - head[0],
+      label.at[1] - head[1],
+      label.at[2] - head[2],
+    ]);
+    expect(Math.sign(push)).toBe(lane < -1e-9 ? -1 : 1);
+  }
 });
 
 const FIX_FROM_MERGE = makeLine("14", 1, "code", "here", {

@@ -10,6 +10,7 @@ import {
   type Framed,
   type FrameView,
   type Framing,
+  findAcrossPhase,
   findCentre,
   fitScene,
   type Hold,
@@ -151,6 +152,19 @@ function measureDistance(framing: Framing): number {
 
 /** The furthest from the middle, from -1 to 1, a corner may land inside the margin. */
 const INSIDE = 1 - 2 * FRAME_MARGIN;
+
+test.each<[string, number, number]>([
+  ["the tunnel's view, turned 35° and raised 15°", -35, 18.1],
+  ["a view straight from the side", 0, 0],
+])(
+  "a ring round the time axis lies across it, from %s, phased by its angle",
+  (_, azimuth, phase) => {
+    const degrees =
+      (findAcrossPhase({ azimuth, elevation: azimuth === 0 ? 0 : 15 }) * 180) / Math.PI;
+
+    expect(degrees).toBeCloseTo(phase, 1);
+  },
+);
 
 test("a scene twice as wide moves the camera back so its width still fits within the margin", () => {
   const view = makeView(16 / 9);
