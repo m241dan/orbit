@@ -3,9 +3,17 @@
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "./filters";
 import { findAxes, measureBounds, type Vector, VIEW_ANGLES } from "./framing";
-import { buildMetro, METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
+import {
+  buildMetro,
+  MAX_METRO_LINES,
+  METRO_STATIONS,
+  type Metro,
+  type MetroLine,
+  type MetroStation,
+} from "./metro";
 import {
   INNER_RADIUS,
+  LANE_GAP,
   layoutMetro3d,
   type Metro3d,
   type Metro3dPath,
@@ -185,21 +193,37 @@ function makeLines(count: number): MetroLine[] {
   return Array.from({ length: count }, (_, row) => makeLine(`${row + 1}`, row, "code", "here"));
 }
 
+/** The offsets across the trunk of `count` lanes' work, in the order Metro lists them. */
+function measureLaneOffsets(count: number): number[] {
+  const tunnel = layoutMetro3d(makeMetro(...makeLines(count)));
+  return tunnel.items.map((id) => measureAcross(listPoints(tunnel, id, "work")[1] as Point3));
+}
+
+/** The gaps between neighbouring `offsets`, from the top down. */
+function measureGaps(offsets: readonly number[]): number[] {
+  const sorted = [...offsets].sort((first, second) => second - first);
+  return sorted.slice(1).map((offset, at) => (sorted[at] as number) - offset);
+}
+
 test.each([9, 30])(
   "%i lanes lie evenly spaced across the trunk as the camera first sees them, the first on top",
   (count) => {
-    const tunnel = layoutMetro3d(makeMetro(...makeLines(count)));
-    const offsets = tunnel.items.map((id) =>
-      measureAcross(listPoints(tunnel, id, "work")[1] as Point3),
-    );
+    const offsets = measureLaneOffsets(count);
     const sorted = [...offsets].sort((first, second) => second - first);
-    const gaps = sorted.slice(1).map((offset, at) => (sorted[at] as number) - offset);
     const span = (sorted[0] as number) - (sorted.at(-1) as number);
 
     expect(offsets).toEqual(sorted);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual((0.9 * span) / count);
+    for (const gap of measureGaps(offsets)) {
+      expect(gap).toBeCloseTo(span / (count - 1));
+    }
   },
 );
+
+test("Metro's most lanes sit at least a readable gap apart across the trunk", () => {
+  const gaps = measureGaps(measureLaneOffsets(MAX_METRO_LINES));
+
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(LANE_GAP);
+});
 
 test.each([9, 30])("%i lines' labels sit outward on their lanes' side of the trunk", (count) => {
   const tunnel = layoutMetro3d(makeMetro(...makeLines(count)));

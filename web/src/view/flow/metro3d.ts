@@ -17,10 +17,17 @@ export const STEP = 4;
 
 /**
  * The radius of the inner ring, the work lanes, and of the outer ring, the review lanes: wide
- * enough that Metro's 30 lines' work tubes sit apart across the trunk.
+ * enough that Metro's 30 lines' work lanes sit at least `LANE_GAP` apart across the trunk.
  */
 export const INNER_RADIUS = 3;
 export const OUTER_RADIUS = 4.6;
+
+/**
+ * The smallest gap across the trunk, as the camera first sees it, that keeps two neighbouring
+ * work lanes readable: the diameter of the work tubes the scene draws, 0.14, and a margin of
+ * 0.04 between them.
+ */
+export const LANE_GAP = 0.18;
 
 /** The radius of the time ticks' rings, around both lanes. */
 export const TICK_RADIUS = 6;

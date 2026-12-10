@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- Metro 3D's lane test pins every gap across the trunk at the span over one fewer than the lanes, for 9 and 30 lanes, and the smallest gap at Metro's 30 lines at least `LANE_GAP`, 0.18 scene units (the work tube's 0.14 diameter and a margin), which the inner ring's radius of 3 meets and 2.2 wouldn't ([Flow](web/flow.md)).
 - Trace's skyline gives each task a lane of fixed depth, 2 units apart, its head block at the lane's front and its verify, review, lens and merge-pass rows packed behind it as slivers, so a task of ten rows no longer pushes the next ones back; the tallest block is 1.4 units, so from the camera's 35° one block hides at most about one lane; and `merges held` shows once, over the path's head block that ends latest, rather than over every task on the path ([Flow](web/flow.md)).
 
 - Metro 3D spreads its lanes round the half of the rings facing the camera so their offsets across the trunk, as the camera first sees it, are evenly spaced (`findAcrossPhase` in `framing.ts`), rather than evenly round the rings, where lanes at `a` and `−a − 36°` coincided on the view; the rings are wider (inner 3, outer 4.6, ticks 6) so 30 lanes sit apart, and each label sits above its head on the upper side of the trunk and below it on the lower, so the labels of near lines no longer overlap ([Flow](web/flow.md)).
