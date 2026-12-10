@@ -26,15 +26,15 @@ function startTurns(
   );
 }
 
-/** `agent`'s call `call` running Bash, or orbit's `request`, since `seconds`. */
+/** `agent`'s call `call` running Bash, or its request to orbit's `request` tool, since `seconds`. */
 function calling(
   agent: string | null,
   call: string,
   seconds: number,
-  request = false,
+  request: string | null = null,
 ): StartedCall {
   const event = request
-    ? { type: "agent_request", agent_id: agent, request_id: call, tool: "note", arguments: {} }
+    ? { type: "agent_request", agent_id: agent, request_id: call, tool: request, arguments: {} }
     : {
         type: "tool_call_started",
         agent_id: agent,
@@ -63,8 +63,8 @@ function snapshot(agents: string[], planner: string | null = null, planning = fa
 
 /** The parts of `running`'s line at `seconds`, after its running icon, joined by `|`. */
 function lineText(running: WorkingAgent, label: string, seconds: number): string {
-  const { who, call, more, clocks } = workingLine(running, label, seconds * 1000);
-  return [who, call, more, clocks].join("|");
+  const { who, call, more, callClock, turnClock } = workingLine(running, label, seconds * 1000);
+  return [who, call, more, callClock, turnClock].join("|");
 }
 
 test("nobody runs without a running turn", () => {
@@ -79,24 +79,27 @@ test("each agent with a running turn runs, timed from its latest, oldest first",
   );
 
   expect(working).toEqual([
-    { agent: "agent-3", since: 1000, calls: [] },
-    { agent: "agent-2", since: 2000, calls: [] },
-    { agent: null, since: 3000, calls: [] },
+    { agent: "agent-3", since: 1000, calls: [], requests: [] },
+    { agent: "agent-2", since: 2000, calls: [], requests: [] },
+    { agent: null, since: 3000, calls: [], requests: [] },
   ]);
 });
 
-test("an agent's running tool calls show in the order they started, but not its requests", () => {
+test("an agent's running tool calls and its requests show apart, in the order they started", () => {
   const working = listWorking(startTurns(["agent-2", "t1", 0]), [
     calling("agent-2", "c1", 1),
     calling("agent-3", "c2", 2),
-    calling("agent-2", "r1", 3, true),
+    calling("agent-2", "r1", 3, "note"),
     calling("agent-2", "c3", 4),
+    calling("agent-3", "r2", 5, "ask"),
+    calling("agent-2", "r3", 6, "complete_task"),
   ]);
 
   expect(working[0]?.calls).toEqual([
     { callId: "c1", summary: "Bash uv run pytest", since: 1000 },
     { callId: "c3", summary: "Bash uv run pytest", since: 4000 },
   ]);
+  expect(working[0]?.requests).toEqual(["note", "complete_task"]);
 });
 
 test("the planner is named planner", () => {
@@ -115,10 +118,40 @@ test("clocks read minutes and seconds, then hours", () => {
   ]);
 });
 
-test("a line without calls shows the turn's time", () => {
-  expect(lineText({ agent: "agent-3", since: 2000, calls: [] }, "agent-3", 222)).toBe(
-    "agent-3|||3:40",
+test("a line without calls shows the turn's time, with an empty call clock", () => {
+  expect(lineText({ agent: "agent-3", since: 2000, calls: [], requests: [] }, "agent-3", 222)).toBe(
+    "agent-3||||3:40",
   );
+});
+
+test("a line with only an open request says it waits on that request's tool", () => {
+  const [running] = listWorking(startTurns(["agent-3", "t1", 2]), [
+    calling("agent-3", "r1", 200, "complete_task"),
+  ]);
+  if (running === undefined) {
+    throw new Error("agent-3 should be running");
+  }
+
+  expect(workingLine(running, "agent-3", 222_000)).toEqual({
+    who: "agent-3",
+    call: "waiting on complete_task",
+    more: "",
+    callClock: "",
+    turnClock: "3:40",
+  });
+});
+
+test("a line mid-Read gives the call's clock and the turn's, its request aside", () => {
+  const read = [{ callId: "c1", summary: "Read src/x.py", since: 210_000 }];
+  const running = { agent: "agent-3", since: 2000, calls: read, requests: ["note"] };
+
+  expect(workingLine(running, "agent-3", 222_000)).toEqual({
+    who: "agent-3",
+    call: "Read src/x.py",
+    more: "",
+    callClock: "0:12",
+    turnClock: "3:40",
+  });
 });
 
 test("a line shows the latest call and its time, counting the others running", () => {
@@ -129,12 +162,12 @@ test("a line shows the latest call and its time, counting the others running", (
     { callId: "c3", summary: "Read src/x.py", since: 212_000 },
   ];
 
-  expect(lineText({ agent: "agent-3", since: 2000, calls: one }, "agent-3", 222)).toBe(
-    "agent-3|Bash uv run pytest||0:12 · 3:40",
-  );
-  expect(lineText({ agent: "agent-3", since: 2000, calls: three }, "agent-3", 222)).toBe(
-    "agent-3|Read src/x.py|+2 running|0:10 · 3:40",
-  );
+  expect(
+    lineText({ agent: "agent-3", since: 2000, calls: one, requests: [] }, "agent-3", 222),
+  ).toBe("agent-3|Bash uv run pytest||0:12|3:40");
+  expect(
+    lineText({ agent: "agent-3", since: 2000, calls: three, requests: [] }, "agent-3", 222),
+  ).toBe("agent-3|Read src/x.py|+2 running|0:10|3:40");
 });
 
 test("the row follows turns' starts, stopping at three then summing up the rest", () => {
@@ -144,7 +177,7 @@ test("the row follows turns' starts, stopping at three then summing up the rest"
   );
   const row = workingRow(working, {}, 12_000);
 
-  expect(row.lines.map((line) => `${line.who} ${line.clocks}`)).toEqual([
+  expect(row.lines.map((line) => `${line.who} ${line.turnClock}`)).toEqual([
     "agent-4 0:08",
     "agent-5 0:07",
     "agent-6 0:06",

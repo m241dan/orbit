@@ -9,7 +9,8 @@ const TICK_MS = 1000;
 /**
  * The working strip above the prompt: a line for each agent running in `working`, its running
  * icon, its name, by their `roles`, in bold, what it runs and its clocks, read from `clock` each
- * second; nothing while none runs.
+ * second, the call's and the turn's in columns of their own, so lines with one time and lines
+ * with two line up; nothing while none runs.
  */
 export function WorkingRow({
   working,
@@ -42,7 +43,10 @@ export function WorkingRow({
           <StatusIcon status="running" />
           <span className="who">{line.who}</span>
           <Part className="what" text={line.call} />
-          <Part className="more" text={line.more} /> <span className="t">{line.clocks}</span>
+          <Part className="more" text={line.more} />{" "}
+          <span className="t call-clock">{line.callClock}</span>
+          {line.callClock === "" ? null : " "}
+          <span className="t turn-clock">{line.turnClock}</span>
         </li>
       ))}
       {more === null ? null : <li className="working-row">{more}</li>}

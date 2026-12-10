@@ -1,6 +1,7 @@
 /**
  * The conversation: a reply rendered as markdown, a tool call updated in place in its group,
- * output whose call isn't shown starting collapsed, and a refusal nothing awaits.
+ * output whose call isn't shown starting collapsed, a refusal nothing awaits, and working rows
+ * whose clocks line up.
  */
 
 import { expect, test } from "@playwright/test";
@@ -54,4 +55,31 @@ test("a reply renders as markdown, and a tool call turns from running to done in
 
   plane.refuse("c-elsewhere", "No such stream");
   await expect(entriesOf(page).last()).toHaveText("No such stream");
+});
+
+test("working rows with one time and with two line up their turn clocks", async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({ type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "1" });
+  plane.push({ type: "turn_started", turn_id: "t1" });
+  plane.push({
+    type: "tool_call_started",
+    turn_id: "t1",
+    call_id: "k1",
+    name: "Read",
+    arguments: { file_path: "src/x.py" },
+  });
+  plane.push({ type: "turn_started", agent_id: "agent-3", turn_id: "t2" });
+  const rows = page.getByRole("list", { name: "Working" }).locator(".working-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator(".call-clock")).not.toBeEmpty();
+  await expect(rows.nth(1).locator(".call-clock")).toBeEmpty();
+
+  const rightEdges = await rows
+    .locator(".turn-clock")
+    .evaluateAll((clocks) => clocks.map((clock) => clock.getBoundingClientRect().right));
+  const callLefts = await rows
+    .locator(".call-clock")
+    .evaluateAll((clocks) => clocks.map((clock) => clock.getBoundingClientRect().left));
+  expect(rightEdges[0]).toBe(rightEdges[1]);
+  expect(callLefts[0]).toBe(callLefts[1]);
 });

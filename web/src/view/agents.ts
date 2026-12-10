@@ -114,8 +114,13 @@ function openCall(row: AgentRow, requestId: string, tool: string): AgentRow {
  * that it's working: `coder · task 1 · working`.
  */
 export function describeAgentWork(row: AgentRow): string {
-  const doing = row.openCalls[0] === undefined ? "working" : `waiting on ${row.openCalls[0].tool}`;
+  const doing = row.openCalls[0] === undefined ? "working" : wordWaitingOn(row.openCalls[0].tool);
   return [row.role, wordTask(row.taskId), doing].join(" · ");
+}
+
+/** What an agent with an open request to orbit's `tool` is doing: `waiting on complete_task`. */
+export function wordWaitingOn(tool: string): string {
+  return `waiting on ${tool}`;
 }
 
 /**

@@ -437,7 +437,7 @@ test("the working row shows who runs, its clocks moving, until the turn's rule e
     arguments: { command: "uv run pytest" },
   });
   act(() => clock.advance(3_000));
-  expect(row()?.textContent).toBe("agent-3 Bash uv run pytest 0:03 · 0:15");
+  expect(row()?.textContent).toBe("agent-3 Bash uv run pytest 0:03 0:15");
 
   receive(socket, {
     type: "turn_finished",

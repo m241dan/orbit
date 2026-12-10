@@ -353,7 +353,7 @@ test("it follows the latest output unless scrolled up, and again once back at th
   expect(list.scrollTop).toBe(1200);
 });
 
-const running: Working = [{ agent: null, since: 0, calls: [] }];
+const running: Working = [{ agent: null, since: 0, calls: [], requests: [] }];
 
 /** An agent's call held for approval, as numbered `call`. */
 function holdCall(call: number): ToolCallHeld {

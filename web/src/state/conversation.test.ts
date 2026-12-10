@@ -381,7 +381,7 @@ test("a turn of no agent's starting draws nothing, but runs", () => {
   const shown = live(NO_CONVERSATION, started);
 
   expect(shown.entries).toEqual([]);
-  expect(workingIn(shown)).toEqual([{ agent: null, since: 0, calls: [] }]);
+  expect(workingIn(shown)).toEqual([{ agent: null, since: 0, calls: [], requests: [] }]);
 });
 
 test("errors, notes and resets show as entries of their own kinds", () => {
@@ -758,9 +758,14 @@ test("a snapshot runs its agents mid-turn, and live turns and calls follow who r
     { type: "turn_finished", agent_id: "agent-3", turn_id: "t1", reason: "completed" },
   );
 
-  expect(workingIn(shown)).toEqual([{ agent: "agent-3", since: 0, calls: [] }]);
+  expect(workingIn(shown)).toEqual([{ agent: "agent-3", since: 0, calls: [], requests: [] }]);
   expect(workingIn(after)).toEqual([
-    { agent: "agent-4", since: 0, calls: [{ callId: "k1", summary: "Bash ls", since: 1000 }] },
+    {
+      agent: "agent-4",
+      since: 0,
+      calls: [{ callId: "k1", summary: "Bash ls", since: 1000 }],
+      requests: [],
+    },
   ]);
 });
 
@@ -783,6 +788,7 @@ test("a snapshot's open tool call of an agent mid-turn shows in the working row"
       agent: "agent-3",
       since: 5000,
       calls: [{ callId: "k1", summary: "Read src/x.py", since: 5000 }],
+      requests: [],
     },
   ]);
 });
@@ -824,7 +830,7 @@ test("a seeded turn gives way to its agent's next turn, and ends with it", () =>
   );
   const ended = live(shown, finished("agent-3", "t2"));
 
-  expect(workingIn(started)).toEqual([{ agent: "agent-3", since: 1000, calls: [] }]);
+  expect(workingIn(started)).toEqual([{ agent: "agent-3", since: 1000, calls: [], requests: [] }]);
   expect(Object.keys(started.turns.started)).toHaveLength(1);
   expect(workingIn(ended)).toEqual([]);
 });
@@ -834,7 +840,7 @@ test("a started turn runs until it finishes, or its agent exits", () => {
   const exited = { type: "agent_exited", agent_id: "agent-3", reason: "finished" };
 
   expect(workingIn(live(NO_CONVERSATION, started))).toEqual([
-    { agent: "agent-3", since: 0, calls: [] },
+    { agent: "agent-3", since: 0, calls: [], requests: [] },
   ]);
   expect(workingIn(live(NO_CONVERSATION, started, finished()))).toEqual([]);
   expect(workingIn(live(NO_CONVERSATION, started, called("Bash"), exited))).toEqual([]);
@@ -856,7 +862,9 @@ test("live tool calls show in the row until they finish, and a turn's end drops 
     { callId: "k2", summary: "Read {}", since: 2000 },
   ]);
   expect(workingIn(done)[0]?.calls).toEqual([{ callId: "k2", summary: "Read {}", since: 2000 }]);
-  expect(workingIn(restarted)).toEqual([{ agent: "agent-3", since: 3000, calls: [] }]);
+  expect(workingIn(restarted)).toEqual([
+    { agent: "agent-3", since: 3000, calls: [], requests: [] },
+  ]);
 });
 
 test("calls by an agent with no running turn stay out of the row", () => {
@@ -866,7 +874,7 @@ test("calls by an agent with no running turn stay out of the row", () => {
     called("Bash"),
   );
 
-  expect(workingIn(shown)).toEqual([{ agent: "agent-2", since: 0, calls: [] }]);
+  expect(workingIn(shown)).toEqual([{ agent: "agent-2", since: 0, calls: [], requests: [] }]);
 });
 
 test("a restarted turn moves to the row's end", () => {
@@ -907,7 +915,7 @@ const openTurn = (agent: string | null = "agent-3", turn = "t1") => ({
 test("an agent's turn left open gives way to its next turn, and ends with it", () => {
   const running = live(NO_CONVERSATION, openTurn("agent-3", "t1"), openTurn("agent-3", "t2"));
 
-  expect(workingIn(running)).toEqual([{ agent: "agent-3", since: 1000, calls: [] }]);
+  expect(workingIn(running)).toEqual([{ agent: "agent-3", since: 1000, calls: [], requests: [] }]);
   expect(workingIn(live(running, finished("agent-3", "t2")))).toEqual([]);
 });
 
@@ -936,7 +944,7 @@ test("an agent's next turn ends the tool calls its turn left open, as unfinished
     openTurn("agent-3", "t2"),
   );
 
-  expect(workingIn(shown)).toEqual([{ agent: "agent-3", since: 2000, calls: [] }]);
+  expect(workingIn(shown)).toEqual([{ agent: "agent-3", since: 2000, calls: [], requests: [] }]);
   expect(texts(shown)).toEqual(["tool: agent-3: → Bash ⊘ no result"]);
   expect(shown.entries.map((entry) => entry.spinner)).toEqual([null]);
 });
@@ -961,7 +969,7 @@ test("a turn left open without an agent has its tool calls ended by its next tur
     openTurn(null, "t2"),
   );
 
-  expect(workingIn(shown)).toEqual([{ agent: null, since: 2000, calls: [] }]);
+  expect(workingIn(shown)).toEqual([{ agent: null, since: 2000, calls: [], requests: [] }]);
   expect(texts(shown)).toEqual(["tool: → Bash ⊘ no result"]);
 });
 

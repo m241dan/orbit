@@ -160,13 +160,18 @@ among those it lists running; the calls of agents that aren't show `no result` o
 Below the timeline, above the prompt, the working strip (`.working`) shows what runs right now,
 as the TUI's working row (see [The working row and turn rules](../tui/turn-endings.md)): a line
 (`.working-row`) for each agent under the tab shown, every one under All, whose turn has started
-and not yet ended, oldest turn first, such as `agent-3 Bash uv run pytest 0:12 · 3:40` after a
+and not yet ended, oldest turn first, such as `agent-3 Bash uv run pytest 0:12 3:40` after a
 running `StatusIcon`, the agent's name in bold, naming the planner `planner`, its latest call still
 running (`+2 running` when others run alongside it), how long that call has run and how long the
-turn has; an agent between calls shows just its turn's time. It shows at most three lines, then `+N more`, and takes no room while nothing
-runs. The row isn't tracked apart: `workingIn` in `web/src/state/conversation.ts` derives it from
-the conversation's running turns and tool calls, each holding when it started, so it can't drift
-from the timeline, and requests to orbit stay out of it; `listTabWorking` keeps those whose entries
+turn has. The two times are fixed-width, right-aligned columns (`.call-clock` and `.turn-clock`,
+from `WorkingLine`'s `callClock` and `turnClock`), so lines with one time and lines with two line
+up; an agent between calls leaves the call's column empty and shows just its turn's time, and, with
+a request to orbit open, says what it waits on as the agents card does (`waiting on complete_task`,
+`wordWaitingOn` in `web/src/view/agents.ts`). It shows at most three lines, then `+N more`, and
+takes no room while nothing runs. The row isn't tracked apart: `workingIn` in
+`web/src/state/conversation.ts` derives it from the conversation's running turns, tool calls and
+requests to orbit, each holding when it started, so it can't drift from the timeline;
+`listTabWorking` keeps those whose entries
 go under the tab shown. A Snapshot runs the agents it lists, the
 planner's only while the planner's lane is busy: at the end of its transcript, those agents' open
 turns and calls keep running, so a call still open shows in the row as in the timeline, and an

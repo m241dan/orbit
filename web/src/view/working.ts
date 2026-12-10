@@ -4,6 +4,7 @@
  */
 
 import type { RunningAgent, Snapshot } from "../protocol";
+import { wordWaitingOn } from "./agents";
 import { type ToolCall, toolCallSummary } from "./toolCalls";
 import { nameSpeaker, PLANNER } from "./transcript";
 import { findOwner } from "./turns";
@@ -23,12 +24,14 @@ export interface WorkingCall {
 
 /**
  * An agent (`null` for a turn orbit ended itself, with no agent) whose turn started at `since`
- * and hasn't ended, with its unfinished `calls` in the order they started.
+ * and hasn't ended, with its unfinished `calls` in the order they started, and the tools of its
+ * open `requests` to orbit, in the order they were made.
  */
 export interface WorkingAgent {
   readonly agent: string | null;
   readonly since: number;
   readonly calls: readonly WorkingCall[];
+  readonly requests: readonly string[];
 }
 
 /** The running agents, oldest turn first. */
@@ -76,10 +79,20 @@ function listWorkingCalls(
     }));
 }
 
+/** The tools of `agent`'s requests to orbit among the `calls` running, in the order made. */
+function listWorkingRequests(
+  calls: readonly StartedCall[],
+  agent: string | null,
+): readonly string[] {
+  return calls
+    .filter((running) => running.agent === agent && running.call.kind === "request")
+    .map(({ call }) => call.name);
+}
+
 /**
  * Who runs, oldest turn first: each agent with a running turn, among those `started` by turn
- * key, timed from its latest, with its tool calls among the `calls` running. Requests to orbit
- * don't show.
+ * key, timed from its latest, with its tool calls and its requests to orbit among the `calls`
+ * running.
  */
 export function listWorking(
   started: Readonly<Record<string, number>>,
@@ -91,6 +104,7 @@ export function listWorking(
       agent,
       since: latestStart(started, agent),
       calls: listWorkingCalls(calls, agent),
+      requests: listWorkingRequests(calls, agent),
     }))
     .toSorted((one, other) => one.since - other.since);
 }
@@ -115,29 +129,37 @@ export function elapsedClock(ms: number): string {
 
 /**
  * A working line, after its running icon: `who` it names, the `call` it runs latest, which the
- * row clips to fit, how many `more` calls run beside it, and its `clocks`, that call's time and
- * the turn's.
+ * row clips to fit, or what it waits on with no call running, how many `more` calls run beside
+ * it, that call's time, `callClock` (empty with no call), and the turn's, `turnClock`.
  */
 export interface WorkingLine {
   readonly who: string;
   readonly call: string;
   readonly more: string;
-  readonly clocks: string;
+  readonly callClock: string;
+  readonly turnClock: string;
+}
+
+/** What `running` does with no tool call running: waits on its first open request, if any. */
+function describeIdle(running: WorkingAgent): string {
+  const request = running.requests[0];
+  return request === undefined ? "" : wordWaitingOn(request);
 }
 
 /** `running`'s line at `now`, naming `label`. */
 export function workingLine(running: WorkingAgent, label: string, now: number): WorkingLine {
-  const turn = elapsedClock(now - running.since);
+  const turnClock = elapsedClock(now - running.since);
   const latest = running.calls.at(-1);
   if (latest === undefined) {
-    return { who: label, call: "", more: "", clocks: turn };
+    return { who: label, call: describeIdle(running), more: "", callClock: "", turnClock };
   }
   const others = running.calls.length - 1;
   return {
     who: label,
     call: latest.summary,
     more: others > 0 ? `+${others} running` : "",
-    clocks: `${elapsedClock(now - latest.since)} · ${turn}`,
+    callClock: elapsedClock(now - latest.since),
+    turnClock,
   };
 }
 
