@@ -518,6 +518,44 @@ test("branches at one column whose verticals don't overlap both get lane 0", () 
   expect([findLine(tasks, "8").branch?.lane, findLine(tasks, "10").branch?.lane]).toEqual([0, 0]);
 });
 
+test("a branch overlapping two chained later branches runs outside the outermost of them", () => {
+  const tasks = [
+    task("7", "completed"),
+    task("8", "completed"),
+    review("20", "8", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Edge", task: "9" }],
+    }),
+    task("9", "pending"),
+    task("10", "completed"),
+    review("21", "7", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "11" }],
+    }),
+    task("11", "pending"),
+    review("22", "10", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Leak", task: "12" }],
+    }),
+    task("12", "pending"),
+  ];
+
+  expect(["11", "9", "12"].map((id) => findLine(tasks, id).branch?.lane)).toEqual([1, 2, 0]);
+});
+
+test("a branch leaving the row where another's vertical ends shares its lane", () => {
+  const tasks = [
+    task("7", "completed"),
+    review("20", "7", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one", task: "8" }],
+    }),
+    task("8", "completed"),
+    review("21", "8", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Edge", task: "9" }],
+    }),
+    task("9", "pending"),
+  ];
+
+  expect([findLine(tasks, "8").branch?.lane, findLine(tasks, "9").branch?.lane]).toEqual([0, 0]);
+});
+
 /** The routes of task 7's two fixes' branches, on `frame`. */
 function routeSiblings(frame: MetroFrame) {
   return ["14", "15"].map((id) => {

@@ -50,9 +50,10 @@ export interface MetroPlace extends Omit<FlowPlace, "reach"> {
 /**
  * Where a fix line branches from: the line of the task `from`, at `row`, at the station `column`,
  * with its `label`, `fix F1` or `fix of checks`, and its `lane` among the branches at the same
- * column whose verticals, from source row to fix row, run beside its own: 0 for the lowest fix
- * line's, nearest the column, so an earlier one, turning first, runs outside the later ones
- * without crossing them.
+ * column whose verticals, from source row to fix row, overlap its own: one outside the outermost
+ * lane of the later-turning branches its vertical overlaps, or 0, nearest the column, when it
+ * overlaps none, so an earlier one, turning first, runs outside the later ones without crossing
+ * them.
  */
 export interface MetroBranch {
   readonly from: string;
@@ -290,28 +291,37 @@ export function isDraftStart(line: MetroLine): boolean {
 
 /**
  * Whether `other`'s branch shares the column of `branch`, the branch of the fix line at `row`, and
- * turns later, above a lower row, while its vertical runs beside this one's.
+ * turns later, above a lower row, while its vertical overlaps this one's: it leaves above `row`,
+ * not at it, where this one's vertical ends.
  */
 function isLaterNeighbour(branch: MetroBranch, row: number, other: MetroLine): boolean {
-  return (
-    other.row > row &&
-    other.branch?.column === branch.column &&
-    other.branch.row < row &&
-    branch.row < other.row
-  );
+  return other.row > row && other.branch?.column === branch.column && other.branch.row < row;
 }
 
 /**
- * `line` with its branch's lane among `lines`: how many branches at its column, their verticals
- * beside its own, join lower rows.
+ * The lanes of `lines`' branches, by their fix rows: 0 for a branch whose vertical overlaps no
+ * later-turning branch's at its column, else one outside the outermost of theirs, found from the
+ * latest-turning branch up so each neighbour's lane is known first.
  */
-function placeLane(line: MetroLine, lines: readonly MetroLine[]): MetroLine {
+function placeLanes(lines: readonly MetroLine[]): ReadonlyMap<number, number> {
+  return lines
+    .flatMap((line) => (line.branch === null ? [] : [{ row: line.row, branch: line.branch }]))
+    .toSorted((a, b) => b.row - a.row)
+    .reduce((lanes, { row, branch }) => {
+      const outer = lines
+        .filter((other) => isLaterNeighbour(branch, row, other))
+        .map((other) => lanes.get(other.row) as number);
+      return new Map(lanes).set(row, outer.length === 0 ? 0 : 1 + Math.max(...outer));
+    }, new Map<number, number>());
+}
+
+/** `line` with its branch's lane from `lanes`, by fix row. */
+function placeLane(line: MetroLine, lanes: ReadonlyMap<number, number>): MetroLine {
   const branch = line.branch;
   if (branch === null) {
     return line;
   }
-  const lane = lines.filter((other) => isLaterNeighbour(branch, line.row, other)).length;
-  return { ...line, branch: { ...branch, lane } };
+  return { ...line, branch: { ...branch, lane: lanes.get(line.row) as number } };
 }
 
 /** The capacity chips of `tasks`, the session's: the checks busy or free, the reviews running. */
@@ -337,7 +347,8 @@ export function buildMetro({ tasks, kept, index }: FlowTasks, context: FlowConte
   const shown = work.slice(-MAX_METRO_LINES);
   const rows = new Map(shown.map((task, row) => [task.id, row]));
   const built = shown.map((task, row) => buildLine(task, row, index, context.waitingToMerge, rows));
-  const lines = built.map((line) => placeLane(line, built));
+  const lanes = placeLanes(built);
+  const lines = built.map((line) => placeLane(line, lanes));
   return {
     columns: METRO_STATIONS.length,
     rows: lines.length,
