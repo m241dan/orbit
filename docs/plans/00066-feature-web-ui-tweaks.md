@@ -107,6 +107,38 @@ Status in the tweaks doc to `Done`, and a To check row's to `Done (app: <cause>)
     output (shown only when the call failed), and each edit's diff opens with a
     `@@ -a,b +c,d @@` hunk header once its line numbers are known.
 
+## Phase 2: Flow drawings
+
+21. Ring labels, Orbital 2D and 3D: each ring's label sits in the middle of the widest angular
+    gap clear of every spoke and every fix arc, the gap nearest the top on a tie
+    (`findClearAngle` in `web/src/view/flow/orbital.ts`, shared by both), over a fixed angle at
+    the top, where the first spoke runs.
+22. Orbital 2D's layout keeps every spoke label inside the area and clear of the legend's box,
+    choosing the largest radius that does, so the drawing fills more of the area (over a flat
+    side margin for labels). The rings are drawn stronger, and each spoke marks every ring it has
+    passed with a small dot in the ring's colour, as the mockup does.
+23. Metro 2D's fix branches start at Code, beside their label, as the mockup draws them: a fix
+    line has no track or node before Code, its label and `fix F1` end just left of its Code node,
+    and its dashed branch, in the warning colour, leaves its source column on the column's left,
+    turns above the fix row and drops into the Code node; sibling branches run side by side. The
+    merge note (`3 findings → 2 fixes`) starts just right of its column, so no branch crosses it
+    (over the mockup's centred note, which its own branches cross).
+24. Trace 2D's time axis is a header row that sticks to the top of the waterfall while it
+    scrolls; the Why card stretches to the Gates card's height.
+25. Orbital 3D's task labels sit at least past the Lenses ring, hung from the side their angle
+    faces (the 2D drawing's rule, moved to `web/src/view/flow/`), so labels of short spokes no
+    longer pile round the core.
+26. Metro 3D spreads its lanes so their offsets across the trunk, as the camera first sees
+    them, are evenly spaced and distinct, and each line's label is pushed outward on its lane's
+    side, so labels of near lines don't overlap.
+27. The skyline gives each task group a lane of fixed depth, its lens and merge-pass rows packed
+    as slivers inside it, and lowers the tallest block so one block hides at most about one lane;
+    `merges held` shows once per hold, over the hold's latest-ending path block (over one per
+    path task, which overlapped).
+28. Layout checks live in each view's own tests; the screens spec keeps failing only on data
+    drift. A generic screen-space label nudge is deferred, as the fixes above clear the
+    overlaps the captures show.
+
 ## How it will be built
 
 Phase 1, in landing order:
@@ -132,7 +164,21 @@ Phase 1, in landing order:
 18. The inspector's edit output and hunk headers.
 19. The captures' running clock; recapture every screen.
 
-Phases 2 to 4 are planned once phase 1 lands; the last task of phase 4 sets this record's
+Phase 2, in landing order:
+
+20. This section.
+21. Orbital 2D: `findClearAngle` for ring labels, stronger rings and passed-ring dots.
+22. Orbital 2D: a layout fitting spoke labels clear of the legend.
+23. Metro 2D: fix branches from Code (`MetroLine.start`, `MetroBranch.lane`), the merge note
+    to the right.
+24. Trace 2D: the sticky axis header and the Why card's height.
+25. Orbital 3D: ring labels by `findClearAngle`; task labels past the Lenses ring, anchored by
+    `anchorLabel`.
+26. Metro 3D: lanes spread by projected offset; labels pushed outward.
+27. Skyline: lanes per group, a lower tallest block, one `merges held` per hold.
+28. Recapture the Flow screens.
+
+Phases 3 and 4 are planned once phase 2 lands; the last task of phase 4 sets this record's
 `status: done`.
 
 ## Deferred

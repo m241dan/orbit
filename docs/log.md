@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 2 planned: Flow's 2D and 3D drawings keep labels clear of spokes, branches and each other.
 - The web app's two workspace membership checks, whether the place's workspace is still listed (`servePlace`) and whether the session picker's is (`serveSessions`), use `findWorkspace` too, so no workspace-by-id search is left outside it; what each keeps and closes is unchanged ([Batches in the web app](web/batches.md)).
 - The web app finds a workspace by id one way, `findWorkspace` in `web/src/state/workspaces.ts`, through an index built once per array of workspaces with the first of an id winning; `findRepoWorkspace`, the conversation's layout, the read-only check, a workspace's sessions, the viewed session's name, the task rows and the nav's switcher all use it, in place of searching the workspaces one by one ([Batches in the web app](web/batches.md)).
 - The web batch view derives every repository state once, `REPO_STATES` in `web/src/view/batches.ts`, which the `all` chip and the nav's bar share, the bar grouping states by tone through `listToneStates`; the `CountTone` alias is gone for `PillTone`, and every count, tone and chip is unchanged ([Batches in the web app](web/batches.md)).
