@@ -237,7 +237,10 @@ anchor and its cut text, about 7px a character and 12px high, plus 14px for a no
 largest unit, not below 80px, at which the spokes' guides and every label box lie inside the area
 and every label box keeps clear of the legend's box (`findLegendBox`, 290px wide at the bottom
 left); the centre stays in the middle unless moving it up, down or sideways lets the drawing grow,
-and an area too small even for 80px centres the drawing at it. The
+and an area too small even for 80px centres the drawing at it. Where each spoke's label and note
+are drawn comes from the same module, `placeSpokeLabel(spoke, scale)`: the label's point 14px past
+its guide, its text's baseline 4px under it and its note's 18px, and its anchor, so the drawing and
+the boxes the fit estimates can't drift apart. The
 rings are dashed circles in their role colours (`--role-2` Code, `--role-3` Verify, `--role-4`
 Lenses, `--role-1` Merge pass), drawn strongly enough to read at a glance. Every ring's label sits
 along its ring, centred at the same angle, the model's `ringLabelAngle`: the middle of the widest

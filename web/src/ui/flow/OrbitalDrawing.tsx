@@ -2,7 +2,6 @@ import { useRef } from "react";
 import { cutLabel } from "../../view/flow/metro";
 import {
   ARC_LEGEND,
-  anchorLabel,
   CORE_LABEL,
   CORE_RADIUS,
   findArcSector,
@@ -11,7 +10,6 @@ import {
   fitRingLabels,
   GUIDE_OVERRUN,
   LABEL_CHARS,
-  LABEL_GAP,
   LEGEND_INSET,
   LEGEND_ROW,
   layOrbitalArea,
@@ -26,6 +24,7 @@ import {
   type OrbitalSpoke,
   OUTER_RADIUS,
   placeLegend,
+  placeSpokeLabel,
   wordCoreCount,
 } from "../../view/flow/orbital";
 import { useAreaSize } from "./areaSize";
@@ -230,12 +229,8 @@ function Spoke({
   const from = place({ angle, radius: CORE_RADIUS }, scale);
   const guide = place({ angle, radius: OUTER_RADIUS + GUIDE_OVERRUN }, scale);
   const reached = place({ angle, radius: spoke.radius }, scale);
-  const label = place(
-    { angle, radius: OUTER_RADIUS + GUIDE_OVERRUN + LABEL_GAP / scale.unit },
-    scale,
-  );
+  const label = placeSpokeLabel(spoke, scale);
   const colour = pickSpokeColour(spoke);
-  const anchor = anchorLabel(angle);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a click selects the task, as j/k do.
     <g
@@ -276,11 +271,11 @@ function Spoke({
         r={7}
         style={{ fill: colour }}
       />
-      <text className="orbital-label" x={label.x} y={label.y + 4} textAnchor={anchor}>
+      <text className="orbital-label" x={label.x} y={label.y} textAnchor={label.anchor}>
         {cutLabel(spoke.label, LABEL_CHARS)}
       </text>
-      {spoke.note === null ? null : (
-        <text className="orbital-note" x={label.x} y={label.y + 18} textAnchor={anchor}>
+      {label.noteY === null ? null : (
+        <text className="orbital-note" x={label.x} y={label.noteY} textAnchor={label.anchor}>
           {spoke.note}
         </text>
       )}

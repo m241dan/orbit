@@ -590,16 +590,44 @@ function measureHang(width: number, anchor: OrbitalAlign): number {
   return anchor === "end" ? width : width / 2;
 }
 
+/** Where a spoke's label is drawn: its point's `x`, its text's and its note's baselines, and its anchor. */
+export interface SpokeLabelPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly noteY: number | null;
+  readonly anchor: OrbitalAlign;
+}
+
+/** The point a label hangs from at `angle` with the drawing's centre at the origin and its unit `unit`. */
+function placeLabelPoint(angle: number, unit: number): { readonly x: number; readonly y: number } {
+  const turn = (angle * Math.PI) / 180;
+  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * unit + LABEL_GAP;
+  return { x: Math.sin(turn) * reach, y: -Math.cos(turn) * reach };
+}
+
+/**
+ * Where `spoke`'s label is drawn under `scale`: `LABEL_GAP` past its guide, its text's baseline
+ * `LABEL_RISE` short of its 12px line's foot, and its note's baseline a `NOTE_HEIGHT` line under
+ * that, or none without a note.
+ */
+export function placeSpokeLabel(spoke: LabelledSpoke, scale: OrbitalScale): SpokeLabelPlace {
+  const point = placeLabelPoint(spoke.angle, scale.unit);
+  const y = scale.cy + point.y + LABEL_HEIGHT - LABEL_RISE;
+  return {
+    x: scale.cx + point.x,
+    y,
+    noteY: spoke.note === null ? null : y + NOTE_HEIGHT,
+    anchor: anchorLabel(spoke.angle),
+  };
+}
+
 /**
  * The box `spoke`'s label takes with the drawing's centre at the origin and its unit `unit`: its
  * cut text, about 7px a character and 12px high, hung from its point by its anchor, and its note
- * under it.
+ * under it, as `placeSpokeLabel` draws them.
  */
 function measureLabelBox(spoke: LabelledSpoke, unit: number): ViewBox {
-  const turn = (spoke.angle * Math.PI) / 180;
-  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * unit + LABEL_GAP;
-  const x = Math.sin(turn) * reach;
-  const y = -Math.cos(turn) * reach;
+  const { x, y } = placeLabelPoint(spoke.angle, unit);
   const width = cutLabel(spoke.label, LABEL_CHARS).length * LABEL_CHAR_WIDTH;
   const left = x - measureHang(width, anchorLabel(spoke.angle));
   const below = LABEL_HEIGHT - LABEL_RISE + (spoke.note === null ? 0 : NOTE_HEIGHT);

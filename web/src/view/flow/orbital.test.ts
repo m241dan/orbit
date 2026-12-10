@@ -33,6 +33,7 @@ import {
   type OrbitalSpoke,
   OUTER_RADIUS,
   placeLegend,
+  placeSpokeLabel,
   SPOKE_MARGIN,
   wordCoreCount,
 } from "./orbital";
@@ -717,6 +718,44 @@ test("a label's box hangs from its point by its anchor, a note adding a line und
   expect(right?.bottom).toBeCloseTo(18);
   expect(left?.right).toBeCloseTo(-reach);
   expect(left?.left).toBeCloseTo(-reach - LABEL_CHARS * 7);
+});
+
+test("each label's box holds its baseline and its note's, whatever its anchor", () => {
+  const scale = { cx: 500, cy: 400, unit: 120 };
+  const spokes: LabelledSpoke[] = [
+    { angle: 0, label: "abcd", note: "fix" },
+    { angle: 90, label: "abcd", note: "fix" },
+    { angle: 270, label: "x".repeat(40), note: "fix" },
+    { angle: 45, label: "abcd", note: null },
+  ];
+  const boxes = measureLabelBoxes(spokes, scale);
+  const holds = (box: ViewBox | undefined, x: number, y: number) =>
+    box !== undefined && box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
+
+  spokes.forEach((spoke, at) => {
+    const place = placeSpokeLabel(spoke, scale);
+    expect(holds(boxes[at], place.x, place.y)).toBe(true);
+    expect(place.noteY === null || holds(boxes[at], place.x, place.noteY)).toBe(true);
+  });
+  expect(spokes.map((spoke) => placeSpokeLabel(spoke, scale).anchor)).toEqual([
+    "middle",
+    "start",
+    "end",
+    "start",
+  ]);
+});
+
+test("a label's baseline sits 4px under its point, and its note's 18px", () => {
+  const scale = { cx: 500, cy: 400, unit: 100 };
+  const reach = (OUTER_RADIUS + GUIDE_OVERRUN) * 100 + LABEL_GAP;
+
+  expect(placeSpokeLabel({ angle: 0, label: "abcd", note: "fix" }, scale)).toEqual({
+    x: 500,
+    y: 400 - reach + 4,
+    noteY: 400 - reach + 18,
+    anchor: "middle",
+  });
+  expect(placeSpokeLabel({ angle: 0, label: "abcd", note: null }, scale).noteY).toBeNull();
 });
 
 test("with no spokes the rings fill the area's shorter side, centred", () => {

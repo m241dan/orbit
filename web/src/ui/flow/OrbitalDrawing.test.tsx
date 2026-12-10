@@ -13,6 +13,7 @@ import {
   type Orbital,
   type OrbitalArc,
   OUTER_RADIUS,
+  placeSpokeLabel,
 } from "../../view/flow/orbital";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 
@@ -294,5 +295,31 @@ test("the drawing redraws to the area's size, its outer ring the fitted one and 
   expect(outer()).toBe(String(OUTER_RADIUS * fitted.unit));
   observer.resize({ width: 200, height: 200 });
   expect(outer()).toBe(String(0.9 * 80));
+  vi.unstubAllGlobals();
+});
+
+/** The `x` and `y` drawn on the element `selector` finds in `spoke`, or none without one. */
+function readPoint(spoke: Element, selector: string): { x: string; y: string } | null {
+  const text = spoke.querySelector(selector);
+  return text === null
+    ? null
+    : { x: String(text.getAttribute("x")), y: String(text.getAttribute("y")) };
+}
+
+test("each spoke's label and note are drawn where the view places them", () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const orbital = buildFor(FIX_FILED);
+  const container = draw(orbital);
+  const scale = layOrbitalArea({ width: 1384, height: 844 }, orbital.spokes, findLegendBox(844));
+
+  (FakeResizeObserver.last as FakeResizeObserver).resize({ width: 1384, height: 844 });
+  for (const spoke of orbital.spokes) {
+    const place = placeSpokeLabel(spoke, scale);
+    const drawn = findSpoke(container, spoke.id);
+    expect(readPoint(drawn, ".orbital-label")).toEqual({ x: String(place.x), y: String(place.y) });
+    expect(readPoint(drawn, ".orbital-note")).toEqual(
+      place.noteY === null ? null : { x: String(place.x), y: String(place.noteY) },
+    );
+  }
   vi.unstubAllGlobals();
 });
