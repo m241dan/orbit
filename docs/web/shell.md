@@ -109,9 +109,11 @@ badge of its initials, or `+` before one is open, opening the workspace picker a
 does; Sessions, opening the session picker as `ctrl+p` does; Batches, opening the workspace
 picker, which lists the batches; New session, opening the session picker on its name box, as
 the full nav's does; then, at its foot, Reports, Theme and the connection pill as its dot alone.
-Each icon has its whole label as its `aria-label` and its tooltip, with its key where it has one
-(`Sessions (ctrl+p)`, `Reports (ctrl+k)`, `Theme: System`), and Sessions and New session are
-disabled until a session is viewed, as the full nav's are hidden. The rail's icons are inert
+Each icon has its plain name as its `aria-label` (`Sessions`, `Reports`, `Theme`, the
+workspace's name on the badge), and its tooltip adds its key where it has one, or the theme
+chosen (`Sessions (ctrl+p)`, `Reports (ctrl+k)`, `Theme: System`), where Batches and New session
+have their name alone. Sessions and New session are disabled until a session is viewed, as the
+full nav's are hidden. The rail's icons are inert
 while a picker covers the page, as the lists are.
 
 The mode is app state, `navMode` in `web/src/state/app.ts`, `full` or `rail`

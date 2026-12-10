@@ -333,7 +333,10 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 - `layout`: measure the nav, the conversation and the sidebar at 1440×900 in both themes, check
   the headings' bold weight and that their font stack lists `Liberation Sans` before
   `system-ui`, as `shell.css` puts it, the sidebar's drawer at 1000px and the nav's at 700px, and the theme following the system's until
-  the Theme button picks one.
+  the Theme button picks one;
+- `navRail`: at 1440×900 collapse the nav with `alt+b` to a 56px rail, the centre taking the
+  width, and see it kept across a reload; and at 700px wide, where the nav is a drawer, see
+  `alt+b` change nothing.
 
 Each later task brings journeys for what it builds.
 
