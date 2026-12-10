@@ -113,7 +113,7 @@ test("a window selected draws no ring round it, and the verification steps' head
   await expect(steps.locator(".card-head")).toHaveCSS("color", accent);
 });
 
-test("the task list and agents pane turn their head the accent colour while selected, and add no ring while active", {
+test("the task list and agents pane turn their head the accent colour while selected, keep it while active, and add no ring", {
   tag: ["@key:enter", "@key:l", "@key:j", "@key:esc"],
 }, async ({ page }) => {
   await viewSession(page);
@@ -131,6 +131,7 @@ test("the task list and agents pane turn their head the accent colour while sele
   await expect(agents.locator(".card-head")).not.toHaveCSS("color", accent);
   await page.keyboard.press("Enter");
   await expect(tasks).toHaveClass(/active/);
+  await expect(tasks.locator(".card-head")).toHaveCSS("color", accent);
   await expect(tasks).toHaveCSS("box-shadow", resting);
   await page.keyboard.press("Escape");
   await page.keyboard.press("j");
@@ -140,6 +141,7 @@ test("the task list and agents pane turn their head the accent colour while sele
   await expect(tasks.locator(".card-head")).not.toHaveCSS("color", accent);
   await page.keyboard.press("Enter");
   await expect(agents).toHaveClass(/active/);
+  await expect(agents.locator(".card-head")).toHaveCSS("color", accent);
   await expect(agents).toHaveCSS("box-shadow", resting);
 });
 
