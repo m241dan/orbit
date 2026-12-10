@@ -284,12 +284,13 @@ test("each button's title ends with its key, which only the menu items show as a
   ]);
 });
 
-test("the panel header's Run is disabled while the run works, as ctrl+r does nothing then", () => {
+test("the panel header's Run looks enabled while the run works, though a click does nothing", () => {
   const socket = viewing({ busy: { work: true } });
 
   fireEvent.click(runButton());
 
-  expect(runButton().disabled).toBe(true);
+  expect(runButton().getAttribute("aria-disabled")).toBe("true");
+  expect(runButton().disabled).toBe(false);
   expect(button("Stop run").disabled).toBe(false);
   expect(sent(socket)).toEqual([]);
 });
@@ -303,7 +304,19 @@ test("under a confirm the buttons are disabled, and the ⋯ menu closes", () => 
   expect(screen.queryByRole("menu", { name: "More actions" })).toBeNull();
   expect(button("More actions").disabled).toBe(true);
   expect(button("Stop run").disabled).toBe(true);
-  expect(runButton().disabled).toBe(true);
+  expect(runButton().getAttribute("aria-disabled")).toBe("true");
+});
+
+test("the top bar's Stop run shows its label", () => {
+  viewing();
+
+  expect(button("Stop run").textContent).toBe("Stop run");
+});
+
+test("the panel header's Run is enabled while it's offered", () => {
+  viewing();
+
+  expect(runButton().hasAttribute("aria-disabled")).toBe(false);
 });
 
 test("the sidebar toggle hides the sidebar as ctrl+b does, and shows it again", () => {

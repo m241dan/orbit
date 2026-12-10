@@ -49,8 +49,8 @@ export interface TopBarActions {
  * The bar at the top of the centre: `lead`, such as the nav's menu button, the session's name,
  * the switch between the conversation and Flow, `views`, and its `status` pills, then the toolbar
  * of `actions`: Stop run, `triggers`, the `⋯` menu of Stop turn, Reset and, while merges are held,
- * Release hold, and the sidebar toggle, each an icon with its key said only in its title, so the
- * session's name has the room to show whole.
+ * Release hold, and the sidebar toggle, Stop run and Triggers with their labels beside their icons,
+ * each with its key said only in its title; on a narrow bar the session's name gives way first.
  */
 export function TopBar({
   lead,
@@ -86,13 +86,13 @@ export function TopBar({
       <div className="topbar-actions" role="toolbar" aria-label={ACTIONS_LABEL}>
         <button
           type="button"
-          className="btn btn-icon"
+          className="btn"
           title={wordKeyedTitle(stopRun.description, stopRun.key)}
           disabled={!actions.offered.has("stopRun")}
           onClick={() => actions.onAct("stopRun")}
         >
           <Icon name="STOP" />
-          <span className="unseen-label">{stopRun.label}</span>
+          {stopRun.label}
         </button>
         {triggers}
         <MoreMenu actions={actions} />

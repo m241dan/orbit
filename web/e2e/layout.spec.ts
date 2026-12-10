@@ -1,4 +1,4 @@
-/** The page's columns: their widths at 1440×900 in both themes, the drawers below 1100px and 760px, and the theme following the system's. */
+/** The page's columns: their widths at 1440×900 in both themes, the drawers below 1100px and 760px, the theme following the system's, the top bar's fit and the nav's spinner. */
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Usage } from "../src/protocol";
@@ -305,7 +305,7 @@ test("at 1440×900 a long session name and the most spend are cut, the pill, tab
   }
 });
 
-test("at 1440×900 the session name shows whole beside the running and merge-hold pills", {
+test("at 1440×900 the session name gives way to both pills and the labelled Stop run and Triggers", {
   tag: ["@key:enter"],
 }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -329,30 +329,55 @@ test("at 1440×900 the session name shows whole beside the running and merge-hol
   await expect(bar.getByRole("status", { name: "Run in progress · 2 agents" })).toHaveText(
     "2 agents",
   );
-  await expect(bar.getByRole("button", { name: /^Triggers/ })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Triggers" })).toHaveText("Triggers");
+  await expect(bar.getByRole("button", { name: /^Stop run/ })).toHaveText("Stop run");
   await expect(bar.locator(".pill.warn")).toHaveText("Merges held: stress failed");
-  await expectWholeBar(bar);
+  await expectFittedBar(bar);
   await expect(bar.getByRole("button", { name: /^Stop run/ }).locator("kbd")).toHaveCount(0);
   await bar.getByRole("button", { name: "Flow" }).click();
   await expect(page.getByRole("region", { name: "Flow" })).toBeVisible();
-  await expectWholeBar(bar);
+  await expectFittedBar(bar);
   await expect(heading).toHaveText("auth rework");
 });
 
 /**
- * Checks the top `bar` shows the view switch's labels and the session's name whole, its toolbar
- * ending within it.
+ * Checks the top `bar`, 816px wide, shows the view switch's labels and cuts the session's name with
+ * an ellipsis, every part of it and every button of its toolbar within it.
  */
-async function expectWholeBar(bar: Locator): Promise<void> {
+async function expectFittedBar(bar: Locator): Promise<void> {
   const heading = bar.locator("h1");
+  const toolbar = bar.getByRole("toolbar", { name: "Actions" });
   await expect(bar.getByRole("group", { name: "View" }).getByRole("button")).toHaveText([
     "Conversation",
     "Flow",
   ]);
   await expect(heading).toHaveText("auth rework");
-  const widths = await heading.evaluate((element) => [element.scrollWidth, element.clientWidth]);
-  expect(widths[0]).toBe(widths[1]);
+  expect(await isCutWithEllipsis(heading)).toBe(true);
   const barBox = await boxOf(bar);
-  const toolbar = await boxOf(bar.getByRole("toolbar", { name: "Actions" }));
-  expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(barBox.x + barBox.width);
+  expect(barBox.width).toBeCloseTo(816, 0);
+  const parts = [
+    ...(await bar.locator(":scope > *").all()),
+    ...(await toolbar.getByRole("button").all()),
+  ];
+  for (const part of parts) {
+    const box = await boxOf(part);
+    expect(box.x).toBeGreaterThanOrEqual(barBox.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(barBox.x + barBox.width + 0.5);
+  }
 }
+
+test("in the light theme a workspace's activity spinner draws its track apart from the nav", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+  const agents = [{ agent_id: "a1", role: "coder", session: "s2", task_id: "1", workspace: "w2" }];
+  await viewServed(page, { ...servedWith(), agents });
+  const nav = columnsOf(page).nav;
+  const spinner = nav.getByRole("img", { name: "Agents running" });
+
+  await expect(spinner).toBeVisible();
+  const track = await spinner.evaluate((element) => getComputedStyle(element).borderLeftColor);
+  const ground = await nav.evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(track).not.toBe(ground);
+});

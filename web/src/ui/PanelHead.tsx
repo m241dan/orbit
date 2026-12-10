@@ -19,8 +19,9 @@ const TAB_STEPS: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowLeft: 
  * each shows, of `counts`, `view` selected, a pick, by a click or the tablist's arrow keys, told
  * to `onView`; what the session has `spent`, if anything, cut with an ellipsis where the tabs and
  * Run leave it no room, its title saying it whole; and the accent Run button, called `Run tasks`,
- * its key in its tooltip only so the spend has room, enabled while `runOffered`, a click told to
- * `onRun`.
+ * its key in its tooltip only so the spend has room, a click told to `onRun` while `runOffered`
+ * and doing nothing otherwise, when it's `aria-disabled` yet looks enabled, as its key does
+ * nothing then.
  */
 export function PanelHead({
   view,
@@ -49,8 +50,8 @@ export function PanelHead({
         className="btn btn-accent btn-sm"
         aria-label={run.description}
         title={wordKeyedTitle(run.description, run.key)}
-        disabled={!runOffered}
-        onClick={onRun}
+        aria-disabled={runOffered ? undefined : true}
+        onClick={runOffered ? onRun : undefined}
       >
         <Icon name="PLAY" />
         {run.label}

@@ -67,8 +67,9 @@ does (see [the pickers](pickers.md#in-the-nav)):
   disabled. Each row's `⋯` menu holds Rename and Delete, enabled as the picker enables them. A pick
   refused says why under the heading.
 - **Workspaces**, the workspaces the workspace picker lists (those no batch holds), each with an
-  avatar of its initials, its hue one of the six role colours, picked from its name, and a running
-  status dot while agents run there; a click opens its session picker, and its `⋯` menu's Remove
+  avatar of its initials, its hue one of the six role colours, picked from its name, and a
+  spinner, `Agents running`, while agents run there, its whole ring drawn, a track in the strong
+  border colour under its turning accent arc, so it shows on the nav in both themes; a click opens its session picker, and its `⋯` menu's Remove
   asks the workspace picker's remove question. Last, `Add a path or URL…` opens the explorer.
 - **Batches**, each batch with its name, how many of its repositories are done of all (`3/10`) and
   a bar of its repositories by state, done, running, held (`waiting` or `stuck`) and failed; a
@@ -120,24 +121,26 @@ shown pressed, each tooltip naming `alt+v` (see [Flow](flow.md#the-switch)), a r
 the session viewed runs, `2 agents`, titled `Run in progress · 2 agents` (see
 [Running, stopping and resetting](running.md#the-running-pill)), and an amber `Merges held: stress
 failed` pill while merges are held (`wordHoldPill` in `web/src/view/tasks.ts`). At its right, in
-a toolbar labelled `Actions`: Stop run, an icon alone, the Triggers button, a bolt and a chevron
-named `Triggers`, opening its menu, a `⋯` menu of Stop turn, Reset and, while merges are held, Release hold,
+a toolbar labelled `Actions`: Stop run, its icon and label, the Triggers button, a bolt, the label
+`Triggers` and a chevron, opening its menu, a `⋯` menu of Stop turn, Reset and, while merges are held, Release hold,
 and the sidebar toggle, `Toggle sidebar`, which hides the sidebar or shows it again as `ctrl+b`
 does (see
 [Running, stopping and resetting](running.md)). The pills never shrink: on a narrow centre the
 session's name gives way first, cut with an ellipsis, so `Merges held: stress failed` shows in
 full at 1440px (decision 56). The toolbar's buttons carry no key badges, their keys said in their
-tooltips (decision 63); Stop run and Triggers show their icons alone, as the mockups draw them,
-their labels read by assistive technology and said in their tooltips; and the bar's padding and
-gaps are tighter than the mockup's, so a name such as `auth rework` shows whole there beside the
-labelled switch and both pills (decisions 73 and 80).
+tooltips (decision 63); Stop run and Triggers show their labels beside their icons, and the bar's
+padding and gaps are tighter than the mockup's, so on the 816px bar of a 1440px window everything
+fits, the session's name giving way first beside the labelled switch and both pills (decision 12
+of the web UI tweaks, revising the web redesign's decision 80).
 
 The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`), fitting the
 sidebar's 360px: the Work, Reviews and Checks tabs on one line, Work and Reviews with their counts
 as small badges, `Work 7`, `Reviews 3` (see [The web app's panels](panels.md)), what the session
 has spent, cut with an ellipsis where the tabs and Run leave it no room, its tooltip saying it
 whole (see [The task list](task-list.md#what-the-session-has-spent)), and the accent Run button,
-its key in its tooltip only, so the spend shows whole beside the tabs at 360px.
+its key in its tooltip only, so the spend shows whole beside the tabs at 360px. While Run isn't
+offered, as while the run works, it still looks enabled, marked `aria-disabled`, and a click does
+nothing, as `ctrl+r` does then.
 The top bar's Stop run and sidebar toggle end their tooltips with their keys, named as
 [the keys](keys.md) name them, `Stop run (ctrl+s)`, `Toggle sidebar (ctrl+b)` (worded by
 `wordKeyedTitle` in `web/src/view/keys.ts`, which confirmations' messages also end with their

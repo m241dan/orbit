@@ -262,9 +262,13 @@ h2.nav-section {
   background: var(--role-6);
 }
 
-.nav-status {
+/* The workspace activity spinner draws its whole ring, its track the strong border, which shows
+   on the sidebar in both themes where the running ring's soft tint doesn't (decision 11). */
+.status.running.nav-status {
   width: 12px;
   height: 12px;
+  border-color: var(--border-strong);
+  border-top-color: var(--running);
 }
 
 .nav-note,
@@ -301,8 +305,8 @@ h2.nav-section {
 }
 
 /* The top bar's parts sit closer than the mockup's, its actions pushed right by their margin
-   rather than a spacer and its gaps, so the session's name shows whole beside the labelled view
-   switch and both pills at 1440px (decisions 63 and 80). */
+   rather than a spacer and its gaps, the session's name giving way first on a narrow bar
+   (decision 63; decision 12 of the web UI tweaks). */
 .topbar {
   gap: 6px;
   padding: 0 var(--space-4);
@@ -317,10 +321,10 @@ h2.nav-section {
   margin-left: auto;
 }
 
-/* The Triggers button: its bolt and chevron alone, close together (decision 80). */
+/* The Triggers button: its bolt, label and chevron (decision 12 of the web UI tweaks). */
 .btn-trigger {
-  gap: 2px;
-  padding: 0 6px;
+  gap: 4px;
+  padding: 0 var(--space-2);
 }
 
 /* The top bar's pills never shrink: on a narrow centre the session's name gives way first. */

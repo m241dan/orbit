@@ -760,8 +760,7 @@ aside.panel > .panel-body > .card.task-list {
 
 /* The top bar's switch between the conversation and Flow: a fieldset, so no legend or margins,
    that never shrinks. Its buttons show their icons and labels, as the mockups draw them
-   (decision 73); Stop run shows its icon alone, its label read by assistive technology and said
-   in its tooltip. */
+   (decision 73). */
 fieldset.views {
   flex: none;
   margin: 0;
@@ -770,15 +769,6 @@ fieldset.views {
 
 fieldset.views button {
   padding: 4px 8px;
-}
-
-.unseen-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 /* Flow takes the conversation's place edge to edge: its tool row over its drawing area. */

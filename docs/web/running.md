@@ -37,10 +37,10 @@ and `ctrl+s` doesn't save it. While you're typing in the prompt, `ctrl+r`, `ctrl
 `ctrl+f` still act, as they do in the TUI's prompt; `ctrl+x` is left to the box, where it cuts.
 
 The buttons and menu items send the same commands, through `RunControl.act`, each enabled while
-its key would act: Run not while the run works, and none while a picker, modal or the task editor
+its key would act: Run not while the run works (it then still looks enabled, marked
+`aria-disabled`, a click doing nothing), and none while a picker, modal or the task editor
 covers the page. The accent Run button, called `Run tasks`, sits in the right panel's header; Stop
-run in the top bar, an icon alone as the mockups draw it, its label read by assistive technology
-and said in its tooltip; Stop turn, Reset and Release hold in the top bar's `⋯` menu, Release hold
+run in the top bar, its icon and label; Stop turn, Reset and Release hold in the top bar's `⋯` menu, Release hold
 listed only while merges are held. The `⋯` button is disabled while none of its items acts, and
 its menu closes once the page is covered. Stop run, the sidebar toggle, Run and the menus' items
 end their tooltips with their keys, named as [the keys](keys.md) name them: `Stop run (ctrl+s)`,
@@ -72,8 +72,8 @@ While the session viewed runs, the top bar shows a running pill (see
 `1 agent`, counting the agents its agents pane lists, its title and accessible name `Run in
 progress · 2 agents`, and `Run in progress` alone while none runs (`wordRunPill` in
 `web/src/view/sessions.ts`, from `findViewedRunning` in `web/src/state/app.ts`; decisions 51 and
-80). The Triggers button shows a bolt and a chevron alone, its accessible name and title
-`Triggers`, so the session's name shows whole beside both pills.
+80). The Triggers button shows a bolt, its label and a chevron, its accessible name and title
+`Triggers`, the session's name giving way first beside both pills.
 
 ## The confirms
 
