@@ -500,8 +500,8 @@ does. Session draws no stub.
 
 Metro's time tunnel (decision 79, and 37 of [the web UI tweaks](../plans/00066-feature-web-ui-tweaks.md)):
 `layoutMetro3d(metro, timeZone?)` in `web/src/view/flow/metro3d.ts`, pure, lays out `buildMetro`'s
-model, which carries each line's task's `started` and `ended` times and the `window` and `now` it
-was built in, in scene units, every colour a CSS variable named, for the adapter to read. Time
+model, which carries each line's task's `started` and `ended` times, the `window` it was built
+in and its `axisEnd`, the end of the 30-second step the build time falls in, in scene units, every colour a CSS variable named, for the adapter to read. Time
 runs left to right along the scene's `x` axis in real time, in both windows: from `LIVE_WINDOW`
 before now in Live, or from the earliest start of the lines drawn in Session (Live's window while
 none started), to now, or to the latest start or end when the control plane's clock runs ahead,
