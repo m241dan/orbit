@@ -3,7 +3,14 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
-import { ARC_LEGEND, buildOrbital, ORBITAL_LEGEND, type Orbital } from "../../view/flow/orbital";
+import {
+  ARC_LEGEND,
+  buildOrbital,
+  findArcSector,
+  ORBITAL_LEGEND,
+  type Orbital,
+  type OrbitalArc,
+} from "../../view/flow/orbital";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 
 const NOTHING_HELD: FlowContext = {
@@ -87,6 +94,18 @@ test("a ring label that would cross a spoke isn't drawn, though its ring is", ()
 
   expect(container.querySelectorAll(".orbital-ring")).toHaveLength(4);
   expect(container.querySelectorAll(".orbital-ring-label")).toHaveLength(0);
+});
+
+test("a ring label inside a fix arc's sector isn't drawn, though it would clear every spoke", () => {
+  const filed = buildFor(FIX_FILED);
+  const sector = findArcSector(filed.arcs[0] as OrbitalArc);
+  const orbital = { ...filed, ringLabelAngle: (sector.start + sector.end) / 2 };
+  const container = draw(orbital);
+  const unarced = draw({ ...orbital, arcs: [] });
+
+  expect(container.querySelectorAll(".orbital-ring")).toHaveLength(4);
+  expect(container.querySelectorAll(".orbital-ring-label")).toHaveLength(0);
+  expect(unarced.querySelectorAll(".orbital-ring-label")).toHaveLength(4);
 });
 
 test("a ring label in the lower half is turned to read upright", () => {
