@@ -218,8 +218,8 @@ function listPassed(ring: OrbitalRing | null): typeof ORBITAL_RINGS {
 /**
  * The spoke of `spoke`: a faint guide out past the outer ring, the line in its colour from the
  * core to the ring its task reached, a small dot in each passed ring's colour, its node there, and its label past the outer ring, cut to
- * its space with the whole in its tooltip, its note under it; `chosen` emphasised, a click told
- * to `onTask`.
+ * its space with the whole in its tooltip, its note under it, all as strong as its fade; `chosen`
+ * emphasised, a click told to `onTask`.
  */
 function Spoke({
   spoke,
@@ -245,6 +245,7 @@ function Spoke({
       data-task={spoke.id}
       data-outcome={spoke.outcome}
       aria-current={chosen ? "true" : undefined}
+      opacity={spoke.fade}
       onClick={() => onTask(spoke.id)}
     >
       <title>{spoke.label}</title>

@@ -131,7 +131,7 @@ export interface Orbital3dRing {
 
 /**
  * A spoke: its item `id`, its `angle` as in 2D, a tube `from` the core `to` the ring its task
- * reached, its task's `state`, coloured by `token`.
+ * reached, its task's `state`, coloured by `token`, as strong as its `fade` in 2D.
  */
 export interface Orbital3dSpoke {
   readonly id: string;
@@ -140,6 +140,7 @@ export interface Orbital3dSpoke {
   readonly to: Point3;
   readonly state: Orbital3dState;
   readonly token: string;
+  readonly fade: number;
 }
 
 /** How a label reads: `plain`, an `error`'s, or a `warning`'s. */
@@ -262,6 +263,7 @@ function laySpoke(spoke: OrbitalSpoke, state: Orbital3dState): Orbital3dSpoke {
     to: placePoint(spoke),
     state,
     token: STATE_TOKENS[state],
+    fade: spoke.fade,
   };
 }
 

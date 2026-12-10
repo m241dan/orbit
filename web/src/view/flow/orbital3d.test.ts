@@ -112,6 +112,43 @@ test("three spokes sit at the 2D angles, on the ground", () => {
   }
 });
 
+/** A fixed now for Live: noon on 10 December 2026. */
+const NOW = Date.UTC(2026, 11, 10, 12);
+
+/** The time `minutes` before `NOW`, as a task carries it. */
+function writeAgo(minutes: number): string {
+  return new Date(NOW - minutes * 60_000).toISOString();
+}
+
+test("in Live, spokes in 3D sit at the model's angles and carry its fades and lengths", () => {
+  const tasks = [
+    task("1", "running", { started_at: writeAgo(20) }),
+    task("2", "completed", { started_at: writeAgo(25), ended_at: writeAgo(15) }),
+    task("3", "pending"),
+  ];
+  const orbital = buildOrbital(
+    selectFlowTasks(tasks, "all", NOTHING_HELD),
+    NOTHING_HELD,
+    "live",
+    NOW,
+  );
+
+  const orrery = layoutOrbital3d(orbital, listOrbitalStrips(orbital, buildReviewIndex(tasks)));
+
+  expect(orrery.spokes.map((spoke) => spoke.angle)).toEqual(
+    orbital.spokes.map((spoke) => spoke.angle),
+  );
+  expect(orrery.spokes.map((spoke) => measureAngle(spoke.to))).toEqual(
+    orbital.spokes.map((spoke) => expect.closeTo(spoke.angle)),
+  );
+  expect(orrery.spokes.map((spoke) => spoke.fade)).toEqual(
+    orbital.spokes.map((spoke) => spoke.fade),
+  );
+  expect(orrery.spokes.map((spoke) => measureRadius(spoke.to))).toEqual(
+    orbital.spokes.map((spoke) => expect.closeTo(spoke.radius * ORRERY_SCALE)),
+  );
+});
+
 test("a task at Verify reaches the Verify ring's radius", () => {
   const orrery = lay([task("1", "verifying")]);
   const verify = orrery.rings.find((ring) => ring.ring === "verify");

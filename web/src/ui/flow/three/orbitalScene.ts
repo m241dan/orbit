@@ -49,10 +49,12 @@ const RING_POINTS = 128;
 
 /**
  * What an orrery's objects share, each made once on first use however many objects use it: the
- * material of each token's spokes and lens blocks, `solid`, and of its rings, `line`.
+ * material of each token's spokes and lens blocks, `solid`, of its spokes faded to an opacity,
+ * `faded`, and of its rings, `line`.
  */
 interface Shelf {
   readonly solid: (token: string) => MeshStandardMaterial;
+  readonly faded: (token: string) => (fade: number) => MeshStandardMaterial;
   readonly line: (token: string) => LineBasicMaterial;
 }
 
@@ -63,6 +65,7 @@ interface Shelf {
 function makeShelf(palette: Palette): Shelf {
   return {
     solid: makeOnce((token) => makeMaterial(palette(token))),
+    faded: makeOnce((token) => makeOnce((fade) => makeMaterial(palette(token), { opacity: fade }))),
     line: makeOnce((token) => new LineBasicMaterial({ color: palette(token) })),
   };
 }
@@ -76,10 +79,18 @@ function drawGroundRing(ring: Orbital3dRing, shelf: Shelf): LineLoop {
   );
 }
 
-/** The tube of `spoke`, in its token's material from `shelf`, naming its item for picking. */
+/** The material of `spoke` from `shelf`: its token's, faded to its fade below full strength. */
+function pickSpokeMaterial(spoke: Orbital3dSpoke, shelf: Shelf): MeshStandardMaterial {
+  return spoke.fade === 1 ? shelf.solid(spoke.token) : shelf.faded(spoke.token)(spoke.fade);
+}
+
+/** The tube of `spoke`, in its material from `shelf`, naming its item for picking. */
 function drawSpoke(spoke: Orbital3dSpoke, shelf: Shelf): Mesh {
   const curve = new LineCurve3(placeVector(spoke.from), placeVector(spoke.to));
-  const mesh = new Mesh(new TubeGeometry(curve, 4, SPOKE_RADIUS, 8), shelf.solid(spoke.token));
+  const mesh = new Mesh(
+    new TubeGeometry(curve, 4, SPOKE_RADIUS, 8),
+    pickSpokeMaterial(spoke, shelf),
+  );
   mesh.userData.item = spoke.id;
   return mesh;
 }

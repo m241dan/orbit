@@ -32,12 +32,13 @@ const COLOURS: Readonly<Record<string, string>> = {
 
 const PALETTE: Palette = (token) => new Color(COLOURS[token] ?? "#888888");
 
-/** The spoke `id` at `angle`, its task in `state`, coloured by `token`. */
+/** The spoke `id` at `angle`, its task in `state`, coloured by `token`, as strong as `fade`. */
 function makeSpoke(
   id: string,
   angle: number,
   state: Orbital3dState,
   token: string,
+  fade = 1,
 ): Orbital3dSpoke {
   const turn = (angle * Math.PI) / 180;
   return {
@@ -47,6 +48,7 @@ function makeSpoke(
     to: [Math.sin(turn) * 5, 0, -Math.cos(turn) * 5],
     state,
     token,
+    fade,
   };
 }
 
@@ -226,6 +228,30 @@ test("the agents' dots share one material and one geometry", () => {
 function drawPart(orrery: Orbital3d, palette: Palette): ScenePart {
   return drawFirstPart(drawOrbitalScene(orrery, palette));
 }
+
+test("faded spokes are see-through as their fade, sharing a material per token and fade", () => {
+  const part = drawPart(
+    {
+      ...ORRERY,
+      spokes: [
+        makeSpoke("7", 0, "landed", "--ok", 0.6),
+        makeSpoke("8", 30, "landed", "--ok", 0.6),
+        makeSpoke("9", 60, "landed", "--ok"),
+      ],
+    },
+    PALETTE,
+  );
+  const [first, second, full] = ["7", "8", "9"].map(
+    (id) => part.picks.find((each) => each.userData.item === id) as Mesh,
+  ) as [Mesh, Mesh, Mesh];
+  const material = first.material as MeshStandardMaterial;
+
+  expect(material.opacity).toBe(0.6);
+  expect(material.transparent).toBe(true);
+  expect(readColour(first)).toBe(COLOURS["--ok"]);
+  expect(second.material).toBe(material);
+  expect((full.material as MeshStandardMaterial).opacity).toBe(1);
+});
 
 /** `PALETTE`, and the tokens it has been asked for. */
 function recordPalette(): { readonly palette: Palette; readonly asked: Set<string> } {

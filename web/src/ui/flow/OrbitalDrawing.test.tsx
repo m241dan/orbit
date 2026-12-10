@@ -352,3 +352,28 @@ test("choosing another spoke keeps the layout, and a resize lays it out again", 
   );
   vi.unstubAllGlobals();
 });
+
+/** A fixed now for Live: noon on 10 December 2026. */
+const NOW = Date.UTC(2026, 11, 10, 12);
+
+/** The time `minutes` before `NOW`, as a task carries it. */
+function writeAgo(minutes: number): string {
+  return new Date(NOW - minutes * 60_000).toISOString();
+}
+
+test("in Live, a recently landed spoke is faded, a running one at full strength", () => {
+  const tasks: TaskState[] = [
+    { id: "1", status: "completed", task: { prompt: "Landed" }, ended_at: writeAgo(15) },
+    { id: "2", status: "running", task: { prompt: "Running" }, started_at: writeAgo(5) },
+  ];
+  const orbital = buildOrbital(
+    selectFlowTasks(tasks, "all", NOTHING_HELD),
+    NOTHING_HELD,
+    "live",
+    NOW,
+  );
+  const container = draw(orbital);
+
+  expect(Number(findSpoke(container, "1").getAttribute("opacity"))).toBeLessThan(1);
+  expect(Number(findSpoke(container, "2").getAttribute("opacity"))).toBe(1);
+});

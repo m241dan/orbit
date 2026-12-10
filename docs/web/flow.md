@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's Flow view
-description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips, the 2D · 3D switch and the Live · Session switch, what each filter keeps, 2D and 3D with v, the choice kept, Live's window and each task's age in it, WebGL missing or lost and reduced motion, Orbital's orrery, Metro's time tunnel and Trace's skyline in 3D, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke and the Landed card any tab's summary of earlier work opens, Metro's map of stations, lines, branches and capacity chips, its lines by last activity in Live, fading, over a landed earlier stub, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k, enter and v, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
+description: The Flow view in the conversation's place, shown by alt+v or the top bar's Conversation · Flow switch, its tool row of the Orbital, Metro and Trace tabs, the All, Work, Review and Needs attention filter chips, the 2D · 3D switch and the Live · Session switch, what each filter keeps, 2D and 3D with v, the choice kept, Live's window and each task's age in it, WebGL missing or lost and reduced motion, Orbital's orrery, Metro's time tunnel and Trace's skyline in 3D, Orbital's rings, spokes, agent dots and fix arcs with its landed spoke, its spokes by start time in Live, fading, and the Landed card any tab's summary of earlier work opens, Metro's map of stations, lines, branches and capacity chips, its lines by last activity in Live, fading, over a landed earlier stub, Trace's gates by landing, the sentence on why merges are held and its span waterfall, its keys 1/2/3, j/k, enter and v, the selection it shares with the task list and the conversation, the state kept across Snapshots, the empty state, the drawing dimmed while the link is down, and working the same read-only.
 covers:
   - web/src/view/flow/filters.ts
   - web/src/view/flow/words.ts
@@ -114,8 +114,10 @@ closes the Landed card.
 - **The window** is `LIVE_WINDOW`, 30 minutes, fixed, and follows now: while Live, every tab
   draws again on the 5-second clock Trace's waterfall runs on (`isFlowMoving` is true for every
   tab), and `drawFlow` builds Trace's and Orbital's drawings once per source and time, Orbital
-  keeping its last drawing, the same object, until a task crosses the window's edge and folds
-  (`isSameOrbital`), so neither the SVG nor the 3D stage rebuilds on an idle tick; Metro, likewise
+  keeping its last drawing, the same object, while its spokes, in order, keep their words, angles
+  and fades (`isSameOrbital`), so a session of only unstarted or folded work doesn't rebuild the
+  SVG or the 3D stage on an idle tick, while a started spoke turning or a landed one fading
+  redraws it; Metro, likewise
   built once per source and time, keeps its last drawing while its items, in order, and its
   lines' fades stay the same (`isSameMetro`), so only a recent line fading or a task folding
   redraws it. In Session, Orbital and Metro draw once per
@@ -254,7 +256,7 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
 - **Rings**: Code, Verify, Lenses and Merge pass, at fixed radii outward. Hidden scenarios and
   Prove, in the mockup, wait for the features they draw.
 - **Spokes**: one per Work task the filter keeps (fixes included, review tasks drawing none),
-  evenly around in task order, labelled `#7 token bucket`, a fix (`fixes` set, or filed from a
+  in Session evenly around in task order (`placeAround`), labelled `#7 token bucket`, a fix (`fixes` set, or filed from a
   finding) noted `fix` under its label. A spoke reaches the ring of the stage its task reached,
   by the rule Metro places its lines by (`placeTask` in `web/src/view/flow/stages.ts`, which both
   share): a queued task reaches no ring yet, ending at the core; running, Code; verifying, or
@@ -263,6 +265,20 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
   the same rule (Metro's [table](#metro)): Code or Verify for a failed, given-up, unverified or
   cancelled task, Lenses for a landed task with a lens failed and no findings, Merge pass for one
   whose merge pass failed; a landed one is marked landed.
+- **Live's dial** (decision 36): while [Live](#live-and-session), spokes sit by start time
+  (`started_at`) round the dial, so a new task, starting at the top, doesn't move the others. A
+  started spoke's angle is its start's age over the window of the way to the dial's end,
+  `DIAL_END`, 330° (`clamp(age / LIVE_WINDOW, 0, 1) × DIAL_END`), so a start older than the window
+  sits at the end; the landed spoke sits at the end, those starts just before it. Unstarted tasks
+  sit counter-clockwise just before the top, the newest nearest it, `LEAST_GAP` (8°) apart, closer
+  when many would reach past a quarter turn. The started spokes are kept `LEAST_GAP` apart, older
+  ones pushed clockwise, never past the landed spoke or the unstarted ones (the gap narrowed evenly
+  if even that can't fit them); spokes and `items` run clockwise from the top.
+- **Fading**: each spoke carries a `fade`, from `fadeByAge`: 1 in flight and in Session, fainter as
+  Live's recent work ages, down to about 40% at the window's edge. A recent landed spoke's length
+  is scaled by its fade, never below half the Merge pass ring's radius (`LANDED_LEAST_SHARE`), so
+  its node stays clear of the core; a recent failed one fades at its full length. 2D draws a
+  spoke's group at its fade's opacity, 3D its tube.
 - **Agents**: a dot per running agent, labelled with its id, on the spoke of the task it works on
   at the ring that task reached, or, for a lens or merge pass agent, on the spoke of the task it
   reviews at Lenses or Merge pass.
@@ -270,7 +286,7 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
   that task's spoke at Merge pass to its own at Code, carrying the fix's task id (`fix`). A fix
   whose reviewed task the filter drops has no arc.
 - **The landed spoke**: with more than 15 spokes (`MAX_SPOKES`), the landed tasks fold into one
-  spoke at the top, `10 landed` (its item id `landed`, `LANDED_SPOKE`), the rest keeping theirs;
+  spoke, at the top in Session and at the dial's end in Live, `10 landed` (its item id `landed`, `LANDED_SPOKE`), the rest keeping theirs;
   with 15 or fewer, or none landed, nothing folds. While [Live](#live-and-session), the landed tasks
   whose work is history fold into it too (failed ones keep their spokes), whatever their count, and it reads `3 landed earlier`;
   the cap then applies to the rest. An arc with one end folded runs from or to the landed spoke;
@@ -342,7 +358,8 @@ named:
 - **Rings**: Code, Verify, Lenses and Merge pass as flat circles at the 2D radii, in their 2D
   colours, each labelled just outside it at the 2D drawing's ring label angle (`ringLabelAngle`,
   from `findClearAngle`), in the widest gap clear of every spoke and fix arc, clear of the core.
-- **Spokes**: each a tube from the core to the ring its task reached, at its 2D angle, coloured
+- **Spokes**: each a tube from the core to the ring its task reached, at its 2D angle and length,
+  see-through as its 2D `fade` (one material per colour and fade), coloured
   by its task's state: `--running` running, `--ok` landed, `--error` failed a gate, `--warn` held
   by a blocking finding (an open task whose strip blocks), and `--fg-faint` waiting before Code.
   Its label, `#7 token bucket` cut with an ellipsis, the whole in its tooltip, sits just past its

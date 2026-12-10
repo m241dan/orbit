@@ -11,6 +11,7 @@ import {
   anchorLabel,
   buildOrbital,
   CORE_RADIUS,
+  DIAL_END,
   findArcSector,
   findBend,
   findClearAngle,
@@ -19,8 +20,10 @@ import {
   fitRingLabels,
   GUIDE_OVERRUN,
   LABEL_GAP,
+  LANDED_LEAST_SHARE,
   LANDED_SPOKE,
   type LabelledSpoke,
+  LEAST_GAP,
   LEGEND_INSET,
   layOrbitalArea,
   MIN_RADIUS,
@@ -378,6 +381,139 @@ test("in Live, a task held at Land long after it ended keeps its spoke", () => {
   const orbital = buildOrbital(selectFlowTasks(tasks, "all", context), context, "live", NOW);
 
   expect(orbital.items).toEqual(["1"]);
+});
+
+/** The time `minutes` before `NOW`, as a task carries it. */
+function writeAgo(minutes: number): string {
+  return new Date(NOW - minutes * 60_000).toISOString();
+}
+
+/** Running task `id`, started `minutes` before `NOW`. */
+function startAgo(id: string, minutes: number): TaskState {
+  return task(id, "running", { started_at: writeAgo(minutes) });
+}
+
+/** The angles of `orbital`'s spokes, by id. */
+function mapAngles(orbital: Orbital): ReadonlyMap<string, number> {
+  return new Map(orbital.spokes.map((spoke) => [spoke.id, spoke.angle]));
+}
+
+test("in Live, a task started 3 minutes ago sits at a smaller angle than one started 20 ago", () => {
+  const angles = mapAngles(drawLive([startAgo("1", 20), startAgo("2", 3)]));
+
+  expect(angles.get("2")).toBeLessThan(angles.get("1") as number);
+  expect(angles.get("1")).toBeCloseTo((20 / 30) * DIAL_END);
+});
+
+test("in Live, adding a task started now leaves the other spokes' angles unchanged", () => {
+  const before = [startAgo("1", 20), startAgo("2", 3), task("3", "pending")];
+
+  const was = mapAngles(drawLive(before));
+  const is = mapAngles(drawLive([...before, startAgo("4", 0)]));
+
+  expect(is.get("4")).toBe(0);
+  expect([...was].map(([id]) => is.get(id))).toEqual([...was.values()]);
+});
+
+test("in Live, two tasks started the same second end up at least the least gap apart", () => {
+  const angles = mapAngles(drawLive([startAgo("1", 10), startAgo("2", 10)]));
+
+  expect(
+    Math.abs((angles.get("1") as number) - (angles.get("2") as number)),
+  ).toBeGreaterThanOrEqual(LEAST_GAP);
+  expect(angles.get("2")).toBeLessThan(angles.get("1") as number);
+});
+
+test("in Live, unstarted tasks sit just before the top, the newest nearest it", () => {
+  const angles = mapAngles(drawLive([task("1", "pending"), task("2", "draft"), startAgo("3", 5)]));
+
+  expect(angles.get("2")).toBeGreaterThan(270);
+  expect(angles.get("2")).toBeLessThan(360);
+  expect(angles.get("1")).toBeGreaterThan(270);
+  expect(angles.get("1")).toBeLessThan(angles.get("2") as number);
+});
+
+test("in Live, many unstarted tasks still sit within a quarter turn before the top", () => {
+  const angles = drawLive(listTasks(15, "pending")).spokes.map((spoke) => spoke.angle);
+
+  expect(Math.min(...angles)).toBeGreaterThan(270);
+  expect(Math.max(...angles)).toBeLessThan(360);
+});
+
+test("in Live, a start older than the window sits at the dial's end", () => {
+  expect(mapAngles(drawLive([startAgo("1", 45)])).get("1")).toBe(DIAL_END);
+});
+
+test("in Live, starts older than the window sit just before the landed spoke, a gap apart", () => {
+  const orbital = drawLive([startAgo("1", 45), startAgo("2", 50), ...listEnded(1, 40, 3)]);
+  const angles = mapAngles(orbital);
+
+  expect(angles.get(LANDED_SPOKE)).toBe(DIAL_END);
+  expect(angles.get("2")).toBe(DIAL_END - LEAST_GAP);
+  expect(angles.get("1")).toBe(DIAL_END - 2 * LEAST_GAP);
+  expect(orbital.items).toEqual(["1", "2", LANDED_SPOKE]);
+});
+
+test("in Live, a start in the future sits at the top", () => {
+  expect(mapAngles(drawLive([startAgo("1", -5)])).get("1")).toBe(0);
+});
+
+test("in Live, spokes and items run clockwise from the top by start", () => {
+  const orbital = drawLive([startAgo("1", 25), task("2", "pending"), startAgo("3", 2)]);
+
+  expect(orbital.items).toEqual(["3", "1", "2"]);
+  expect(orbital.items).toEqual(orbital.spokes.map((spoke) => spoke.id));
+});
+
+test("in Live, a spoke started near another older one pushes the older clockwise", () => {
+  const angles = mapAngles(drawLive([startAgo("1", 0.5), startAgo("2", 0)]));
+
+  expect(angles.get("2")).toBe(0);
+  expect(angles.get("1")).toBe(LEAST_GAP);
+});
+
+/** Landed task `id`, started 20 and ended `minutes` before `NOW`. */
+function landAgo(id: string, minutes: number): TaskState {
+  return task(id, "completed", { started_at: writeAgo(20), ended_at: writeAgo(minutes) });
+}
+
+test("in Live, a recently landed spoke fades and is shorter than at full strength", () => {
+  const orbital = drawLive([landAgo("1", 15), startAgo("2", 5)]);
+  const landed = orbital.spokes.find((spoke) => spoke.id === "1") as OrbitalSpoke;
+  const session = draw([landAgo("1", 15)]).spokes[0] as OrbitalSpoke;
+
+  expect(landed.fade).toBeLessThan(1);
+  expect(landed.radius).toBeLessThan(session.radius);
+  expect(landed.radius).toBeCloseTo(session.radius * landed.fade);
+});
+
+test("in Live, a spoke landed near the window's edge never shrinks below its least share", () => {
+  const spoke = drawLive([landAgo("1", 29)]).spokes[0] as OrbitalSpoke;
+
+  expect(spoke.radius).toBeCloseTo(0.9 * LANDED_LEAST_SHARE);
+});
+
+test("in Live, an open spoke and the landed spoke keep full strength and length", () => {
+  const orbital = drawLive([startAgo("1", 5), ...listEnded(1, 40, 2)]);
+
+  expect(orbital.spokes.map((spoke) => spoke.fade)).toEqual([1, 1]);
+  expect(orbital.spokes.map((spoke) => spoke.radius)).toEqual([0.3, 0.9]);
+});
+
+test("in Live, a recently failed spoke fades but keeps its length", () => {
+  const failed = task("1", "error", { started_at: writeAgo(20), ended_at: writeAgo(15) });
+
+  const spoke = drawLive([failed]).spokes[0] as OrbitalSpoke;
+
+  expect(spoke.fade).toBeLessThan(1);
+  expect(spoke.radius).toBe(findSpoke([failed], "1").radius);
+});
+
+test("in Session, spokes keep even spacing and full strength, however recent", () => {
+  const orbital = draw([landAgo("1", 15), startAgo("2", 5), task("3", "pending")]);
+
+  expect(orbital.spokes.map((spoke) => spoke.angle)).toEqual([0, 120, 240]);
+  expect(orbital.spokes.map((spoke) => spoke.fade)).toEqual([1, 1, 1]);
 });
 
 test("an arc from a folded task starts at the landed spoke", () => {

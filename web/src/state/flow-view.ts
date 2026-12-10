@@ -195,14 +195,19 @@ function isSameIds(before: readonly string[], after: readonly string[]): boolean
 }
 
 /**
- * Whether two Orbital drawings of one source show the same: the same spokes, in order, and the
- * same words on the landed spoke. Of one source, the clock moves only which tasks fold and
- * whether any landed earlier, so the rest is the same too.
+ * Whether two Orbital drawings of one source show the same: the same spokes, in order, each with
+ * the same words, angle and fade. Of one source, the clock moves only which tasks fold, whether
+ * any landed earlier, and in Live the spokes' angles and fades, so the rest is the same too.
  */
 function isSameOrbital(last: OrbitalDrawing, next: OrbitalDrawing): boolean {
   return (
-    last.orbital.spokes[0]?.label === next.orbital.spokes[0]?.label &&
-    isSameIds(last.orbital.items, next.orbital.items)
+    isSameIds(last.orbital.items, next.orbital.items) &&
+    last.orbital.spokes.every((spoke, at) => {
+      const other = next.orbital.spokes[at];
+      return (
+        spoke.label === other?.label && spoke.angle === other.angle && spoke.fade === other.fade
+      );
+    })
   );
 }
 

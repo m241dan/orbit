@@ -4,7 +4,7 @@ import type { TaskState } from "../protocol";
 import { findMark } from "../view/browsing";
 import { type FlowTab, selectFlowTasks } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
-import { buildOrbital } from "../view/flow/orbital";
+import { buildOrbital, LANDED_SPOKE } from "../view/flow/orbital";
 import { buildTrace } from "../view/flow/trace";
 import {
   type AppEvent,
@@ -17,6 +17,7 @@ import {
   reduce,
   WEBGL_LOST,
 } from "./app";
+import type { FlowDrawing } from "./flow";
 import {
   drawFlow,
   findFlowContext,
@@ -449,7 +450,7 @@ function buildItems(tab: FlowTab, state: AppState): readonly string[] {
   const context = findFlowContext(readFlowSource(state));
   const tasks = selectFlowTasks(TIMED_CROWDED, "all", context);
   const items = {
-    orbital: () => buildOrbital(tasks, context).items,
+    orbital: () => buildOrbital(tasks, context, state.flow.window).items,
     metro: () => buildMetro(tasks, context, state.flow.window).items,
     trace: () => buildTrace(tasks, context, 0).items,
   };
@@ -641,14 +642,19 @@ test.each<[FlowTab, boolean]>([
   expect(isFlowMoving(drawFlow(readFlowSource(state), NOW), "session")).toBe(moving);
 });
 
+/** The words on the landed spoke of `drawing`, if it's Orbital's and has one. */
+function readLandedLabel(drawing: FlowDrawing): string | undefined {
+  return drawing.tab === "orbital"
+    ? drawing.orbital.spokes.find((spoke) => spoke.id === LANDED_SPOKE)?.label
+    : undefined;
+}
+
 test("in Live, Orbital's landed spoke says `3 landed earlier`, its card listing those three", () => {
   const shown = showAged("orbital");
   const drawing = drawFlow(readFlowSource(shown), NOW);
   const opened = after(shown, LANDED);
 
-  expect(drawing.tab === "orbital" ? drawing.orbital.spokes[0]?.label : null).toBe(
-    "3 landed earlier",
-  );
+  expect(readLandedLabel(drawing)).toBe("3 landed earlier");
   expect(listCard(opened)).toEqual(["1", "2", "3"]);
 });
 
@@ -665,12 +671,29 @@ test("in Session, the same tasks are spokes as before, with no landed spoke", ()
   ]);
 });
 
-test("Live keeps Orbital's drawing while no task crosses the window's edge; Session whatever the time", () => {
-  const live = readFlowSource(showAged("orbital"));
+test("Live keeps Orbital's drawing while no spoke moves or fades and no task crosses the window's edge; Session whatever the time", () => {
+  const still = [
+    ...AGED.slice(0, 3),
+    { id: "5", status: "running" as const, task: { prompt: "Q" } },
+  ];
+  const live = readFlowSource(
+    after(viewing({ tasks: still }), FLOW, { kind: "flowTabShown", tab: "orbital" }),
+  );
   const session = readFlowSource(showAged("orbital", SESSION));
 
   expect(drawFlow(live, NOW)).toBe(drawFlow(live, NOW + 5_000));
   expect(drawFlow(session, NOW)).toBe(drawFlow(session, NOW + 5_000));
+});
+
+test("Live redraws Orbital as a started spoke turns round the dial with the clock", () => {
+  const live = readFlowSource(showAged("orbital"));
+  const before = drawFlow(live, NOW);
+  const later = drawFlow(live, NOW + 5_000);
+
+  expect(later).not.toBe(before);
+  expect(later.tab === "orbital" ? later.orbital.items : null).toEqual(
+    before.tab === "orbital" ? before.orbital.items : null,
+  );
 });
 
 test("Live redraws Orbital once a landed task crosses the window's edge, folding it", () => {
@@ -679,9 +702,7 @@ test("Live redraws Orbital once a landed task crosses the window's edge, folding
   const crossed = drawFlow(live, NOW + 25 * 60_000);
 
   expect(crossed).not.toBe(before);
-  expect(crossed.tab === "orbital" ? crossed.orbital.spokes[0]?.label : null).toBe(
-    "4 landed earlier",
-  );
+  expect(readLandedLabel(crossed)).toBe("4 landed earlier");
   expect(crossed.tab === "orbital" ? crossed.orbital.folded.map((task) => task.id) : null).toEqual([
     "1",
     "2",

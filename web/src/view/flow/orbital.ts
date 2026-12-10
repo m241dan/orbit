@@ -19,7 +19,14 @@ import type { FlowContext, FlowTasks } from "./filters";
 import type { AreaSize, ViewBox } from "./framing";
 import { FLAT_LABEL_FONT, measureLabelWidth, ORBITAL_LABEL_CHARS, RING_LABEL_FONT } from "./labels";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
-import { type FlowWindow, listHistory } from "./window";
+import {
+  type FlowWindow,
+  fadeByAge,
+  findTaskAge,
+  LIVE_WINDOW,
+  listHistory,
+  readTime,
+} from "./window";
 import { wordFlowItem, wordLandedEarlier } from "./words";
 
 /** A ring of Orbital, a stage of its own. */
@@ -245,7 +252,8 @@ export interface OrbitalTask {
 /**
  * A spoke: its item `id`, its task's or `LANDED_SPOKE`, its `angle`, its `label`, `#7 token
  * bucket` or `10 landed`, its `note`, `fix` under a fix, the `ring` its task reached, none before
- * Code, the `radius` it reaches, and its task's `outcome`.
+ * Code, the `radius` it reaches, its task's `outcome`, and its `fade`, how strongly it's drawn: 1
+ * in flight and in Session, fainter as Live's recent work ages.
  */
 export interface OrbitalSpoke {
   readonly id: string;
@@ -255,6 +263,7 @@ export interface OrbitalSpoke {
   readonly ring: OrbitalRing | null;
   readonly radius: number;
   readonly outcome: OrbitalOutcome;
+  readonly fade: number;
 }
 
 /** A running `agent`, on the `spoke` of its task, at its stage's `ring`, at the point `at`. */
@@ -336,16 +345,40 @@ function isFix(task: TaskState, index: ReviewIndex): boolean {
   return Boolean(task.fixes) || index.filed.has(task.id);
 }
 
-/** The spoke of `placed`'s task, as the session's review `index` has it. */
-function buildTaskSpoke({ task, place }: Placed, index: ReviewIndex): Unplaced {
+/**
+ * The least share of the Merge pass ring's radius a recent landed spoke shrinks to as it fades,
+ * so its node stays clear of the core and still reads as landed.
+ */
+export const LANDED_LEAST_SHARE = 0.5;
+
+/**
+ * The radius a spoke reaching `ring` with `outcome` reaches, drawn as strongly as `fade`: a
+ * landed spoke's shortened by its fade, never below `LANDED_LEAST_SHARE` of its ring's; any
+ * other's its ring's.
+ */
+function measureReach(ring: OrbitalRing | null, outcome: OrbitalOutcome, fade: number): number {
+  const radius = findRadius(ring);
+  return outcome === "landed" ? radius * Math.max(fade, LANDED_LEAST_SHARE) : radius;
+}
+
+/** How strongly `placed`'s spoke is drawn in `window` at `now`: faded with age if it's Live's recent work. */
+function fadeSpoke({ task, place }: Placed, window: FlowWindow, now: number): number {
+  return window === "live" && findTaskAge(task, place, now) === "recent" ? fadeByAge(task, now) : 1;
+}
+
+/** The spoke of `placed`'s task, as the session's review `index` has it, drawn as strongly as `fade`. */
+function buildTaskSpoke(placed: Placed, index: ReviewIndex, fade: number): Unplaced {
+  const { task, place } = placed;
   const ring = STATION_RINGS[place.station];
+  const outcome = findOutcome(place);
   return {
     id: task.id,
     label: wordFlowItem(task.id, extractTitle(task.task.prompt)),
     note: isFix(task, index) ? FIX_NOTE : null,
     ring,
-    radius: findRadius(ring),
-    outcome: findOutcome(place),
+    radius: measureReach(ring, outcome, fade),
+    outcome,
+    fade,
   };
 }
 
@@ -367,6 +400,7 @@ function buildLandedSpoke({ tasks, earlier }: Folded): Unplaced {
     ring: "merge",
     radius: RADII.merge,
     outcome: "landed",
+    fade: 1,
   };
 }
 
@@ -403,15 +437,109 @@ function placeAround(spokes: readonly Unplaced[]): OrbitalSpoke[] {
   return spokes.map((spoke, at) => ({ ...spoke, angle: (at * 360) / spokes.length }));
 }
 
-/** The spokes of `placed`: the landed spoke first, if any `folded`, then a spoke per other task. */
+/** Where Live's dial ends, in degrees clockwise from the top: the landed spoke and the oldest starts sit there. */
+export const DIAL_END = 330;
+
+/** The least gap Live keeps between spokes, in degrees. */
+export const LEAST_GAP = 8;
+
+/** How far before the top Live's unstarted tasks reach at most, in degrees. */
+const UNSTARTED_SPAN = 90;
+
+/** A spoke before it's given its angle, and when its task started, none before it has. */
+interface Timed {
+  readonly spoke: Unplaced;
+  readonly started: number | null;
+}
+
+/**
+ * `spokes`, the unstarted tasks' in task order, given their angles just before the top, a least
+ * gap apart, the newest nearest the top, the gap narrowed so they stay within `UNSTARTED_SPAN`.
+ */
+function placeUnstarted(spokes: readonly Unplaced[]): OrbitalSpoke[] {
+  const step = Math.min(LEAST_GAP, UNSTARTED_SPAN / (spokes.length + 1));
+  return spokes.map((spoke, at) => ({ ...spoke, angle: 360 - step * (spokes.length - at) }));
+}
+
+/**
+ * `ideals`, angles in order clockwise, each pushed clockwise to keep a least gap from the one
+ * before, and none past `limit`: those the push would carry past it stack back from it, the gap
+ * narrowed evenly when even that can't fit them all.
+ */
+function keepApart(ideals: readonly number[], limit: number): number[] {
+  const gap = Math.min(LEAST_GAP, limit / Math.max(1, ideals.length - 1));
+  // Each pushed angle is the farthest any earlier ideal reaches with a gap per step since it.
+  const lifted = ideals.map((ideal, at) => ideal - gap * at);
+  return lifted.map((_, at) =>
+    Math.min(
+      gap * at + Math.max(...lifted.slice(0, at + 1)),
+      limit - gap * (ideals.length - 1 - at),
+    ),
+  );
+}
+
+/** The angle a start at `started` takes at `now`: its age over `LIVE_WINDOW` of the way to `DIAL_END`, none past `limit`. */
+function placeStart(started: number, limit: number, now: number): number {
+  return Math.min(keepBetween((now - started) / LIVE_WINDOW, 0, 1) * DIAL_END, limit);
+}
+
+/**
+ * `timed`'s started spokes given their angles at `now`, up to `limit`: each its start's age over
+ * `LIVE_WINDOW` of the way round to `DIAL_END`, a start older than the window at the end, ordered
+ * by start, the newest at the top, the newer task first on a tie, then spaced apart.
+ */
+function placeStarts(timed: readonly Timed[], limit: number, now: number): OrbitalSpoke[] {
+  const ordered = timed
+    .flatMap(({ spoke, started }, at) => (started === null ? [] : [{ spoke, at, started }]))
+    .toSorted((one, other) => other.started - one.started || other.at - one.at);
+  const angles = keepApart(
+    ordered.map(({ started }) => placeStart(started, limit, now)),
+    limit,
+  );
+  return ordered.map(({ spoke }, at) => ({ ...spoke, angle: angles[at] as number }));
+}
+
+/**
+ * `timed`'s spokes and the `landed` spoke, if any, given their angles in Live at `now`, clockwise
+ * from the top: the started ones by start, the landed spoke at the dial's end, short of the
+ * unstarted ones, which sit just before the top. A new task starts at the top, so the others
+ * keep their angles.
+ */
+function placeByStart(
+  timed: readonly Timed[],
+  landed: Unplaced | null,
+  now: number,
+): OrbitalSpoke[] {
+  const waiting = placeUnstarted(
+    timed.filter(({ started }) => started === null).map(({ spoke }) => spoke),
+  );
+  const end = Math.min(DIAL_END, ...waiting.map((spoke) => spoke.angle - LEAST_GAP));
+  const started = placeStarts(timed, landed === null ? end : end - LEAST_GAP, now);
+  return [...started, ...(landed === null ? [] : [{ ...landed, angle: end }]), ...waiting];
+}
+
+/**
+ * The spokes of `placed` in `window` at `now`: in Session, the landed spoke first, if any
+ * `folded`, then a spoke per other task, evenly around; in Live, placed by start, each spoke
+ * faded with its work's age.
+ */
 function buildSpokes(
   placed: readonly Placed[],
   folded: Folded,
   index: ReviewIndex,
+  { window, now }: { readonly window: FlowWindow; readonly now: number },
 ): OrbitalSpoke[] {
-  const kept = placed.filter((each) => !folded.tasks.has(each));
-  const landed = folded.tasks.size > 0 ? [buildLandedSpoke(folded)] : [];
-  return placeAround([...landed, ...kept.map((each) => buildTaskSpoke(each, index))]);
+  const timed = placed
+    .filter((each) => !folded.tasks.has(each))
+    .map((each) => ({
+      spoke: buildTaskSpoke(each, index, fadeSpoke(each, window, now)),
+      started: readTime(each.task.started_at),
+    }));
+  const landed = folded.tasks.size > 0 ? buildLandedSpoke(folded) : null;
+  if (window === "live") {
+    return placeByStart(timed, landed, now);
+  }
+  return placeAround([...(landed === null ? [] : [landed]), ...timed.map(({ spoke }) => spoke)]);
 }
 
 /** The spoke a task is drawn on, by its id: its own, the landed spoke if folded, or none. */
@@ -509,7 +637,9 @@ export function findArcSector(arc: OrbitalArc): OrbitalSector {
  * task reached, as Metro places it from `flow`'s review index and `context`; past `MAX_SPOKES`,
  * the landed ones folded into one spoke at the top; a dot per running agent on its task's spoke;
  * and an arc per fix filed from a finding. In Live, the `window`, the tasks whose work is history at
- * `now` fold into the landed spoke too, whatever their count, and it reads `<n> landed earlier`.
+ * `now` fold into the landed spoke too, whatever their count, and it reads `<n> landed earlier`;
+ * the spokes sit by start round the dial, the landed spoke at its end, and recent work fades, a
+ * landed spoke shortening as it does.
  */
 export function buildOrbital(
   { tasks, kept, index }: FlowTasks,
@@ -523,7 +653,7 @@ export function buildOrbital(
     place: placeTask(task, buildIndexedStrip(task.id, index), context.waitingToMerge),
   }));
   const folded = foldPlaced(placed, window, now);
-  const spokes = buildSpokes(placed, folded, index);
+  const spokes = buildSpokes(placed, folded, index, { window, now });
   const spokeOf = mapSpokes(placed, folded.tasks, spokes);
   const arcs = shown.flatMap((task) => buildArc(task, index, spokeOf) ?? []);
   return {
