@@ -82,6 +82,8 @@ async function measure(box: Locator): Promise<{
   }));
 }
 
+const LINES = Array.from({ length: 9 }, (_, index) => `line ${index + 1}`);
+
 const WORDS = "the composer grows a line each time its text wraps onto another ";
 
 test("the box grows with its wrapped text up to eight lines, then scrolls, and shrinks when cleared", async ({
@@ -110,6 +112,23 @@ test("the box grows with its wrapped text up to eight lines, then scrolls, and s
   await page.keyboard.press("Delete");
   await expect(box).toHaveValue("");
   await expect.poll(async () => (await measure(box)).height).toBeCloseTo(empty.height, 0);
+});
+
+test("eight lines fit the box without a scroll bar, and a ninth scrolls it", async ({ page }) => {
+  await viewSession(page);
+  const box = page.getByLabel(/^Prompt · planner/);
+  await page.keyboard.press("i");
+  await expect(box).toBeFocused();
+
+  await box.fill(LINES.slice(0, 8).join("\n"));
+  const eight = await measure(box);
+  expect(eight.scroll).toBeLessThanOrEqual(eight.client);
+  expect(Math.abs(eight.height - 8 * eight.line)).toBeLessThanOrEqual(1);
+
+  await box.fill(LINES.join("\n"));
+  const nine = await measure(box);
+  expect(nine.scroll).toBeGreaterThan(nine.client);
+  expect(nine.height).toBeCloseTo(eight.height, 0);
 });
 
 test("the box refits as its width changes", async ({ page }) => {

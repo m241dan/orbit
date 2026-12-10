@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- The web composer's box sets `padding: 0`, so text on exactly 8 lines fits under its 8-line cap with no scroll bar: the browser's default 2px padding had counted inside the border-box cap and the scroll height, clipping the 8th line ([The web app's prompt](web/prompt.md#typing)).
 - [Composer sizing](plans/00065-bugfix-composer-sizing.md) done: the web composer grows with its wrapped text up to 8 lines, refitting when its width changes, and its send arrow is centred ([The web app's prompt](web/prompt.md#typing)).
 - The web composer's send arrow is centred in its circle: `.composer .send` sets `padding: 0`, as `.btn-icon` does, so app.css's old-button padding no longer pushes the icon 8px right ([The prompt](web/prompt.md)).
 - [Composer sizing](plans/00065-bugfix-composer-sizing.md) planned: the web composer grows with wrapped text up to 8 lines, and its send arrow is centred.

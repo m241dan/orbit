@@ -50,7 +50,8 @@ turn (a refusal other than `busy`, `Not connected` included, frees it again), an
 The box starts a line high and grows a line at a time as its text wraps or holds pasted newlines,
 up to 8 lines, then stays 8 lines high and scrolls, showing no scroll bar below that. It's measured
 as the browser lays it out, its height set from its content's scroll height and capped at 8 lines
-in CSS (`useFitHeight` in `web/src/ui/fitHeight.ts`), and refits when its width changes, as when
+in CSS (`useFitHeight` in `web/src/ui/fitHeight.ts`); the box has no padding, so the cap holds 8 whole
+lines whatever the browser's default padding, and refits when its width changes, as when
 the window is resized or the side panel opens or closes; cleared, as an accepted prompt clears it,
 it shrinks back to one line. Newlines can't be typed: `enter` sends, and `shift+enter` does nothing. An `enter` that confirms an input method's
 conversion, as typing Japanese, Chinese or Korean does, only confirms it. Pasted text keeps its newlines, and is sent
