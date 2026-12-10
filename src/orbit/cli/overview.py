@@ -110,14 +110,14 @@ def update(
         typer.echo(usage_error, err=True)
         raise typer.Exit(2)
     user_config = resolve_config_dir(config_dir, os.environ)
-    state = resolve_state_dir(state, os.environ)
+    state_dir = resolve_state_dir(state, os.environ)
     root = resolve_workspace(workspace)
     committing: Committing = "no_commit" if no_commit else "commit"
     bundled = _is_bundled(root)
     asked = _Asked(committing, choose_bundling(bundled, no_bundle, convert_docs))
-    found = find_running_orbit(state, user_config)
+    found = find_running_orbit(state_dir, user_config)
     if found is None:
-        outcome = _run_here(Directories(root, state, user_config), asked)
+        outcome = _run_here(Directories(root, state_dir, user_config), asked)
     else:
         outcome = _write_handed_off(ctx, found, user_config, root, asked)
     raise typer.Exit(exit_code(outcome))

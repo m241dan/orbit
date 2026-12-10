@@ -106,8 +106,8 @@ def chat(
     given = ClientFiles(token_file, ca, cert, key)
     flags = Backend(model, tools, web, worktree, review, usage, new, name, given_runtime(runtime))
     target = named_target(connect, remote, user_config, given)
-    state = resolve_state_dir(state, os.environ)
-    run = TelemetryRun("orbit-chat", user_config, state, os.environ)
+    state_dir = resolve_state_dir(state, os.environ)
+    run = TelemetryRun("orbit-chat", user_config, state_dir, os.environ)
     if target is not None:
         _refuse_local(local, target.flag)
         refuse_state_dir(ctx, target.flag)
@@ -117,7 +117,7 @@ def chat(
         _join(replace(joining, repository=repository), target.url, where, run)
         return
     root = resolve_workspace(workspace)
-    found = None if local else _discovered(state, given, user_config)
+    found = None if local else _discovered(state_dir, given, user_config)
     if found is not None:
         joining = joining_for(ctx, found.files, user_config, _opening(flags))
         joining = replace(joining, repository=str(root))
@@ -130,7 +130,7 @@ def chat(
     # The only place the backend and frontend meet, and where the backend's external
     # adapters are plugged into its ports.
     profile = profile.expanduser().resolve() if profile else None
-    directories = Directories(root, state, user_config)
+    directories = Directories(root, state_dir, user_config)
     picking = not flags.fresh
     # The TUI captures the warnings logged while it runs; those as telemetry stops go to stderr.
     with run_telemetry(run) as telemetry:

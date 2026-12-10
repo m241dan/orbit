@@ -105,10 +105,10 @@ def serve(
     frontends show a client certificate that CA signed rather than the token.
     """
     profile = profile.expanduser().resolve() if profile else None
-    state = resolve_state_dir(state, os.environ)
+    state_dir = resolve_state_dir(state, os.environ)
     user_config = resolve_config_dir(config_dir, os.environ)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
-    with _sole_serve(state):
+    with _sole_serve(state_dir):
         _default_user_config(user_config)
         added = [_added(text) for text in add or ()]
         cert, key, client_ca = (_absolute(path) for path in (cert, key, client_ca))
@@ -118,15 +118,15 @@ def serve(
         token = _frontend_token(token_file, settings)
         runtime = given_runtime(runtime)
         flags = Backend(model, tools, web, worktree, review, usage, False, None, runtime)
-        clone_dir = _clone_dir(settings, state)
-        run = TelemetryRun("orbit-serve", user_config, state, os.environ)
+        clone_dir = _clone_dir(settings, state_dir)
+        run = TelemetryRun("orbit-serve", user_config, state_dir, os.environ)
         collector = find_agent_collector(run)
         with (
             run_telemetry(run) as telemetry,
             serve_workspaces(
                 replace(flags, telemetry=telemetry, gauges=telemetry.gauges, collector=collector),
                 added,
-                state,
+                state_dir,
                 user_config,
                 clone_dir,
             ) as serving,
@@ -136,7 +136,7 @@ def serve(
                 settings,
                 token,
                 _current_revoked(user_config, settings.revoked),
-                RunFile(state),
+                RunFile(state_dir),
                 _local_tls(settings, Path.cwd()),
                 _banner(serving.workspaces, token_file, settings),
                 serving.served,
