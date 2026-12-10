@@ -13,10 +13,11 @@ from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
     CUT_SHORT_STATUSES,
-    FINAL_STATUSES,
+    ENDED_FOR_GOOD_STATUSES,
     INVALID,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
+    QUEUED_STATUSES,
     REVIEW_ORIGIN,
     UNKNOWN,
     UNSETTLED_STATUSES,
@@ -34,11 +35,8 @@ from orbit.protocol import (
 
 # Statuses a run leaves alone; any other task is worth (another) run.
 SETTLED: frozenset[TaskStatus] = (
-    ACTIVE_STATUSES | frozenset[TaskStatus]({"draft"}) | (FINAL_STATUSES - CUT_SHORT_STATUSES)
+    ACTIVE_STATUSES | frozenset[TaskStatus]({"draft"}) | ENDED_FOR_GOOD_STATUSES
 )
-
-# Statuses of a task queued but yet to start: still to run, or a draft waiting to be accepted.
-_QUEUED: frozenset[TaskStatus] = frozenset({"pending", "draft"})
 
 # What clears a task's reason for ending badly.
 _NO_REASON = {"reason": "", "reason_detail": ""}
@@ -184,7 +182,7 @@ class TaskBoard:
             (
                 index
                 for index, state in enumerate(self._tasks)
-                if state.status in _QUEUED and state.batch is None
+                if state.status in QUEUED_STATUSES and state.batch is None
             ),
             len(self._tasks),
         )

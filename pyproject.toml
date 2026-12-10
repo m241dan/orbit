@@ -101,8 +101,6 @@ allowed-confusables = ["❯", "–"]
 "tests/test_protocol_modules.py" = ["PLC2701"]
 # the review ledger's mutable batch, checked field for field against its snapshot.
 "tests/test_reviews.py" = ["PLC2701"]
-# the domain's own status sets, checked against the protocol's.
-"tests/test_task_statuses.py" = ["PLC2701"]
 
 [tool.mypy]
 strict = true

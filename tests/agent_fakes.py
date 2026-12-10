@@ -100,6 +100,7 @@ from orbit.protocol import (
     AGENT_FAILED,
     BUILT_IN_ROLE_NAMES,
     CODER,
+    FINAL_STATUSES,
     LENS_REVIEWERS,
     PLANNER,
     PROTOCOL_VERSION,
@@ -1878,7 +1879,7 @@ def gated_planner(gate: asyncio.Event) -> Script:
     return ponders
 
 
-SETTLED = {"completed", "unverified", "gave_up", "error", "cancelled"}
+SETTLED = FINAL_STATUSES
 
 
 def suggests(

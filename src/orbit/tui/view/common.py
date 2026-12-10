@@ -9,7 +9,16 @@ from typing import Literal
 
 from rich.cells import cell_len, set_cell_size
 
-from orbit.protocol import Activity, ActivityKind, SessionSummary, Settings, StepStatus, TaskStatus
+from orbit.protocol import (
+    ACTIVE_STATUSES,
+    UNSETTLED_STATUSES,
+    Activity,
+    ActivityKind,
+    SessionSummary,
+    Settings,
+    StepStatus,
+    TaskStatus,
+)
 from orbit.wording import counted, word_memory_wait
 
 EntryKind = Literal[
@@ -135,10 +144,10 @@ def _describe_memory_wait(wait: Activity) -> str:
     return MEMORY_WAIT if free is None or needed is None else word_memory_wait(free, needed)
 
 
-WAITS_FOR_CODER: frozenset[TaskStatus] = frozenset({"pending"})
+WAITS_FOR_CODER: frozenset[TaskStatus] = UNSETTLED_STATUSES - ACTIVE_STATUSES
 """The statuses a task stands at while it waits for a coder: it hasn't started."""
 
-WAITS_FOR_CHECKS: frozenset[TaskStatus] = frozenset({"running", "verifying"})
+WAITS_FOR_CHECKS: frozenset[TaskStatus] = ACTIVE_STATUSES
 """The statuses a task stands at while its checks wait for a slot: its work-lane agent's
 ``run_check`` as it runs, or its verification."""
 

@@ -286,6 +286,13 @@ FINAL_STATUSES: frozenset[TaskStatus] = CUT_SHORT_STATUSES | frozenset[TaskStatu
 """Statuses of a task whose run has ended, however it ended: not one still to run, nor a
 draft."""
 
+ENDED_FOR_GOOD_STATUSES: frozenset[TaskStatus] = FINAL_STATUSES - CUT_SHORT_STATUSES
+"""Statuses of a task whose run ended without being cut short: it won't run again."""
+
+QUEUED_STATUSES: frozenset[TaskStatus] = frozenset({"pending", "draft"})
+"""Statuses of a task queued but yet to start: still to run, or a draft waiting to be
+accepted."""
+
 QueuedAs = Literal["task", "review"]
 """What orbit queued a task as: a ``review`` it booked into its review lane, reviewing work it
 picked (the commits that landed, or the codebase at one) and suggesting into a batch of its own,

@@ -22,6 +22,7 @@ from orbit.protocol import (
     ACTIVE_STATUSES,
     PLAN_TASK,
     PLANNER,
+    QUEUED_STATUSES,
     UNSETTLED_STATUSES,
     AcceptTask,
     AgentStarted,
@@ -66,7 +67,7 @@ TASK_REMOVED = "A bundle task was taken off the task list."
 _ASKS: Mapping[Bundling, str] = {"beside": BESIDE, "convert": CONVERT}
 """What ``orbit overview`` asks the planner for each way of bootstrapping."""
 
-_UNSETTLED_OR_DRAFT: frozenset[TaskStatus] = UNSETTLED_STATUSES | frozenset[TaskStatus]({"draft"})
+_YET_TO_SETTLE: frozenset[TaskStatus] = UNSETTLED_STATUSES | QUEUED_STATUSES
 """The statuses of a bundle task yet to settle: drafts, and those pending, running or verifying."""
 
 
@@ -255,7 +256,7 @@ def _settle(running: Running, board: Board, task_id: str) -> _Settled:
     task = board.tasks.get(task_id)
     if task is None:
         return BundleFailed(TASK_REMOVED)
-    if task.status in _UNSETTLED_OR_DRAFT:
+    if task.status in _YET_TO_SETTLE:
         return "unsettled"
     if task.status != "completed":
         return BundleFailed(_word_failure(task))
