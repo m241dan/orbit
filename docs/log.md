@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-10
+
+- [Composer sizing](plans/00065-bugfix-composer-sizing.md) planned: the web composer grows with wrapped text up to 8 lines, and its send arrow is centred.
+
 ## 2026-12-09
 
 - When an agent's turn or a verification step ends, orbit kills every process still running that descends from it, as well as its process group: an agent's shell tool runs each command in a session of its own, so a flake hunt of 24 parallel test runs outlived the agent CLI the OOM killer took and kept the server thrashing. `spawned` and `run_process` in `orbit.agent.external.processes` take `reach=Reach.EVERYTHING_STARTED`, which adds a fresh tag to the child's `ORBIT_PROCESS_TAGS` and, on every way out, kills what carries it (`kill_tagged`, up to 10 passes, about 2ms a pass over 250 processes); `cli_turns.started` and `checks.run_step` use it, and git keeps stopping only its group, as it detaches its own background work ([The server settings](serving/server-settings.md#memory-and-the-oom-killer)). The `python` skill now tells agents to run one pytest at a time and to repeat a flaky test in a loop on one worker (`-n 0`), as each suite's `-n auto` already spreads over every core.

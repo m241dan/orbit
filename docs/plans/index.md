@@ -1,5 +1,6 @@
 # Plans
 
+- [Composer sizing requirements](00065-bugfix-composer-sizing.md): the web composer's box grows as its text wraps, up to 8 lines, and its send arrow sits centred in its circle.
 - [Web redesign requirements](00064-feature-web-redesign.md): the web client's TUI-style look replaced by a Claude-app-style shell, a task list keeping work apart from reviews, and a Flow view drawing the session's workflow in 2D and 3D.
 - [Crashed agent requirements](00063-bugfix-crashed-agent.md): a task whose agent crashes, at a usage limit or otherwise, is never verified and completed by that exit.
 - [Fix work gone requirements](00062-bugfix-fix-work-gone.md): a fix gives up when the work it fixes was put aside, even while other tasks' commits wait on orbit/coder.
