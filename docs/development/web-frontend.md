@@ -469,9 +469,12 @@ still so the frames repeat, open Orbital, Metro and Trace by their
 keys, and wait for the 3D host's `data-drawn`, which it sets once the stage has rendered its first
 frame; Chromium's headless WebGL draws them with no launch flag. The pieces the Flow mockups show that the
 client defers (Hidden scenarios, Prove and its provers, #16, ETA chips) are absent.
-A capture fails only when its scene can't be reached or its data
-drifts from the mockup's, never on looks: the session's failed Bash line must read `exit 1` in the
-error tone, the Edit's `+14` and `−2`, and the panel head the spend; the inspector's diff must
+A capture fails only when its scene can't be reached, its data
+drifts from the mockup's or, in one geometry check, the session's tool-call groups leave their
+column; it never fails on other looks: the session's failed Bash line must read `exit 1` in the
+error tone, the Edit's `+14` and `−2`, and the panel head the spend; in captures 01 and 23 every
+tool-call group must lie inside the task card's column, its left edge right of the card's and its
+right edge no further right than the card's; the inspector's diff must
 number the first removed and the first added line 23; the batch's count cards must match; the
 Work tab must show the pipeline row, #7's lens strip with `3 findings` and `→ fixes #14, #15`, and
 no review row, and the Reviews tab the group `Review of #7` with F1 reading `filed as #14`; Orbital the `Plan` core and a
