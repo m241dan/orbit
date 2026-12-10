@@ -439,17 +439,21 @@ aside.panel > .panel-body > .card.task-list {
   overflow-wrap: anywhere;
 }
 
-/* The Reviews tab's groups, a card per review or origin inside the task list's card, as alt-a-reviews.html
-   lays out its reviews. */
+/* The Reviews tab's groups, one per review or origin, flat inside the task list's card with a
+   divider between them, in alt-a-reviews.html's order of head, strip and findings. */
 .review-groups {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 
 .review-group {
   flex: none;
-  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.review-group + .review-group {
+  border-top: 1px solid var(--border);
 }
 
 .review-group > .card-head {
@@ -468,8 +472,12 @@ aside.panel > .panel-body > .card.task-list {
   color: var(--fg-faint);
 }
 
+/* Inside a group the strip sits on the list's own background, the divider setting it apart. */
 .review-group > .review-strip {
   margin: var(--space-1) var(--space-2) 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .review-group > .group-findings {

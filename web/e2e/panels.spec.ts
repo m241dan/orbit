@@ -107,7 +107,7 @@ test("a merge hold names the holding set in the task list's title and the waitin
   await expect(list).toHaveAccessibleName("Task list");
 });
 
-test("the Reviews tab, picked by click, draws its tasks in a card per origin, newest first", {
+test("the Reviews tab, picked by click, draws its tasks in a group per origin, newest first", {
   tag: ["@key:j"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
@@ -138,7 +138,7 @@ test("the Reviews tab, picked by click, draws its tasks in a card per origin, ne
   await expect(groups.nth(1).getByRole("img").first()).toHaveAccessibleName("running");
   await expect(groups.nth(0).getByRole("listitem")).toHaveCount(0);
   await groups.nth(0).getByRole("button", { name: "2 review tasks" }).click();
-  await expect(groups.nth(0).getByRole("listitem")).toHaveText([/^1 Review 1/, /^3 Review 3/]);
+  await expect(groups.nth(0).getByRole("listitem")).toHaveText([/^1 Merge pass/, /^3 Merge pass/]);
 
   await groups.nth(0).getByRole("listitem").last().click();
   await page.keyboard.press("j");
@@ -319,7 +319,7 @@ const REVIEWED_TASKS: TaskState[] = [
   lensOf("6", "q2", "bugs-reviewer", "running"),
 ];
 
-test("a done Reviews group shows its strip and findings over its folded rows, a running one its rows", {
+test("a Reviews group shows its strip and findings over its folded rows, running or done, its lens rows titled by lens", {
   tag: ["@key:enter"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
@@ -336,12 +336,14 @@ test("a done Reviews group shows its strip and findings over its folded rows, a 
   ]);
   await expect(disclosure).toHaveAttribute("aria-expanded", "false");
   await expect(done.getByRole("listitem")).toHaveCount(0);
-  await expect(running.getByRole("listitem")).toHaveText([/^q1 /, /^q2 /]);
+  await expect(running.getByRole("listitem")).toHaveCount(0);
 
   await disclosure.click();
+  await running.getByRole("button", { name: "2 review tasks" }).click();
 
   await expect(disclosure).toHaveAttribute("aria-expanded", "true");
   await expect(done.getByRole("listitem")).toHaveCount(6);
+  await expect(running.getByRole("listitem")).toHaveText([/^q1 Fit/, /^q2 Bugs/]);
 });
 
 test("on Reviews, a click closes a done group holding the highlight, and j/k reopen it on entry", {
@@ -354,6 +356,7 @@ test("on Reviews, a click closes a done group holding the highlight, and j/k reo
   const running = list.getByRole("group", { name: "Review of #6" });
   const done = list.getByRole("group", { name: "Review of #7" });
   const disclosure = done.getByRole("button", { name: "6 review tasks" });
+  await running.getByRole("button", { name: "2 review tasks" }).click();
   await running.getByRole("listitem").last().click();
   await page.keyboard.press("j");
   await expect(disclosure).toHaveAttribute("aria-expanded", "true");
@@ -393,6 +396,7 @@ test("on Reviews, j from the last row of an open group moves into the next group
   await expect(list.getByRole("group").first()).toHaveAccessibleName("Review of #6");
   await expect(done.getByRole("listitem")).toHaveCount(0);
 
+  await running.getByRole("button", { name: "2 review tasks" }).click();
   await running.getByRole("listitem").last().click();
   await page.keyboard.press("j");
 

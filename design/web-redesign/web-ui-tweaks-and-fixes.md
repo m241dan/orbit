@@ -51,7 +51,7 @@ Where this doc leaves a choice open, take the default it names.
 | Batch view | Run `Open session` to the right edge like `no session yet`; keep the toast clear of the last row; highlight the batch being viewed in the sidebar; add the mockup's filter chips and repository filter. | Done |
 | Shortcut sheet | Keep each section whole in one column (no orphaned `SETTINGS AND LISTS` or `AGENTS` heading) and stop the sheet clipping at the bottom. | Done |
 | Task editor | Keep Effort on one row (`max` wraps; the mockup has it too) and restore `Edit task 11` with its `Draft · edited by planner` subtitle. | Done |
-| Reviews tab | Drop the card-in-card nesting; open the review collapsed, and title each review task by its lens, not `Review 3c19f0e` six times. | Open |
+| Reviews tab | Drop the card-in-card nesting; open the review collapsed, and title each review task by its lens, not `Review 3c19f0e` six times. | Done |
 | Sidebar | Draw workspace activity spinners whole, not as clipped arcs. | Open |
 | Top bar | Restore the `Stop run` and `Triggers` labels; make the Run button stop looking disabled. | Open |
 | Left nav | Let the left nav collapse to a 56px icon rail (the brand, the workspace's badge, sessions, batches, new workspace, and Reports, Theme and the connection dot at its foot, as the Flow mockups draw it), the centre taking the width. A button at the nav's top toggles it, and `alt+b` does too, anywhere no modal or picker is open, not while typing; it's web only, so the keys parity test lists it as a difference from the TUI, and the shortcut sheet and `docs/web/keys.md` name it. The rail's icons keep their tooltips and clicks; `h`/`j`/`k`/`l` skip the nav's lists while collapsed. The choice is kept in the browser's storage, like the theme. Below 760px, where the nav is already a drawer, the toggle does nothing new. | Open |
@@ -77,7 +77,7 @@ These look wrong in the captures but may come from the capture fixture rather th
 | Many task rows say `0 tok`; zero would read better left out. | Open |
 | Task #9 failed but shows a grey minus icon, not the red `!`, and its reason has no `why?` link. | Open |
 | Tasks #8 and #14 say `waiting to merge` with a running spinner, while Metro draws them running at Checks and Code; the counter says 0 verifying while Metro's chip says `checks busy`. | Open |
-| The Reviews tab counts 20 (review tasks) while three reviews show. | Open |
+| The Reviews tab counts 20 (review tasks) while three reviews show. | Done (app: counted review tasks) |
 | Times read `0:00` and `0s` in the working rows and the verification card. | Open |
 | The inspector dumps the raw tool result (`Here's the result of running cat -n…`, with `→` markers) under the diff, and the diff lost its hunk header. | Open |
 

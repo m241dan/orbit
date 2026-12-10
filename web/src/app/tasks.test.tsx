@@ -854,13 +854,13 @@ test("a reviewed row is drawn again when its strip changes, and not when another
   expect(listSquares("7")[0]).toBe("Fit: failed");
 });
 
-test("Reviews groups by the task reviewed, its card showing its head, strip and findings, its rows folded", () => {
+test("Reviews groups by the task reviewed, each group showing its head, strip and findings, its rows folded", () => {
   viewing([
     ...REVIEWED,
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
   ]);
 
-  fireEvent.click(findPanelTab("Reviews 5"));
+  fireEvent.click(findPanelTab("Reviews 2"));
   const groups = within(taskList() as HTMLElement).getAllByRole("group");
   expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual([
     "Super review",
@@ -883,6 +883,7 @@ test("Reviews groups by the task reviewed, its card showing its head, strip and 
   expect(card.querySelectorAll("li")).toHaveLength(0);
   expect(groups[0]?.querySelector(".finding")).toBeNull();
   expect(groups[0]?.querySelector(".review-strip")).toBeNull();
+  expect((taskList() as HTMLElement).querySelector(".review-groups .card")).toBeNull();
 });
 
 test("j moves across the rows of every Reviews group in the order drawn, opening the group it enters and leaving it open", () => {
@@ -890,7 +891,7 @@ test("j moves across the rows of every Reviews group in the order drawn, opening
     ...REVIEWED,
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
   ]);
-  fireEvent.click(findPanelTab("Reviews 5"));
+  fireEvent.click(findPanelTab("Reviews 2"));
   press("l");
   press("Enter");
   const first = highlighted();
@@ -911,7 +912,7 @@ test("a Reviews group clicked closed stays closed when the list is left and acti
     ...REVIEWED,
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
   ]);
-  fireEvent.click(findPanelTab("Reviews 5"));
+  fireEvent.click(findPanelTab("Reviews 2"));
   press("l");
   press("Enter");
   press("j");

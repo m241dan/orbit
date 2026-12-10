@@ -15,6 +15,16 @@ test("each tab counts the session's tasks it shows", () => {
   expect(countTabs(tasks)).toEqual({ work: 2, reviews: 1 });
 });
 
+test("Reviews counts 20 review tasks in three reviews as 3", () => {
+  const reviewed = (id: number) => ({
+    ...task(`${id}`, "running", "review"),
+    reviewed: [`${id % 3}`],
+  });
+  const tasks = Array.from({ length: 20 }, (_, index) => reviewed(index + 10));
+
+  expect(countTabs([task("1", "pending"), ...tasks])).toEqual({ work: 1, reviews: 3 });
+});
+
 test("the pipeline counts only Work's tasks, those waiting to merge as Held", () => {
   const tasks = [
     task("1", "pending"),

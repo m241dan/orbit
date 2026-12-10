@@ -455,18 +455,18 @@ function findGroupHead(group: HTMLElement): string[] {
   );
 }
 
-test("Reviews groups its rows by origin, the group with the newest task first", () => {
+test("Reviews groups its rows by origin, the group with the newest task first, each closed", () => {
   viewing({ tasks: REVIEWS });
 
   pickView("Reviews");
 
   expect(listGroups()).toEqual([
     ["pending", "Merge pass", "waiting", "2 review tasks"],
-    ["running", "Fit review", "1 of 1 running", "1 review task", "2"],
+    ["running", "Fit review", "1 of 1 running", "1 review task"],
   ]);
 });
 
-test("on Reviews, a click on a group's disclosure shows its rows, and another hides them", () => {
+test("on Reviews, a click on a group's disclosure shows its rows, and another on a running one too", () => {
   viewing({ tasks: REVIEWS });
   pickView("Reviews");
   const [waiting, running] = within(panel("Task list")).getAllByRole("group") as [
@@ -480,7 +480,13 @@ test("on Reviews, a click on a group's disclosure shows its rows, and another hi
   expect(listGroups()[0]).toEqual(["pending", "Merge pass", "waiting", "2 review tasks", "1", "3"]);
   fireEvent.click(findDisclosure(running));
 
-  expect(listGroups()[1]).toEqual(["running", "Fit review", "1 of 1 running", "1 review task"]);
+  expect(listGroups()[1]).toEqual([
+    "running",
+    "Fit review",
+    "1 of 1 running",
+    "1 review task",
+    "2",
+  ]);
 });
 
 test("on Reviews, j from the last row of the first group highlights the first of the second", () => {

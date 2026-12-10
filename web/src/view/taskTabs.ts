@@ -5,7 +5,7 @@
  */
 
 import type { TaskState } from "../protocol";
-import { listReviewGroups, type ReviewGroup } from "./reviews";
+import { countReviewGroups, listReviewGroups, type ReviewGroup } from "./reviews";
 import {
   buildTaskRows,
   findStatus,
@@ -35,9 +35,12 @@ export function filterTab(tasks: readonly TaskState[], tab: TaskTab): readonly T
   return tasks.filter((state) => findTaskTab(state) === tab);
 }
 
-/** How many of `tasks` show on each tab. */
+/** What each tab counts of `tasks`: the tasks Work shows, and the reviews Reviews groups. */
 export function countTabTasks(tasks: readonly TaskState[]): Readonly<Record<TaskTab, number>> {
-  return { work: filterTab(tasks, "work").length, reviews: filterTab(tasks, "reviews").length };
+  return {
+    work: filterTab(tasks, "work").length,
+    reviews: countReviewGroups(filterTab(tasks, "reviews")),
+  };
 }
 
 /** The rows of `tasks` each with its task, each row saying what `context` has of its task. */

@@ -8,12 +8,20 @@ import {
   buildLensStrip,
   FAILED_STATUSES,
   groupByKey,
+  LENSES,
   type LensStrip,
   listIds,
   MERGE_PASS_ORIGIN,
 } from "./lensStrip";
 import type { ShownStatus } from "./status";
-import { findStatus, fitFixIndents, type ListedRow, RUNNING_STATUSES, type TaskRow } from "./tasks";
+import {
+  findRole,
+  findStatus,
+  fitFixIndents,
+  type ListedRow,
+  RUNNING_STATUSES,
+  type TaskRow,
+} from "./tasks";
 import { countNoun } from "./wording";
 
 /** The origin a review task that names none groups under. */
@@ -59,6 +67,35 @@ function findOrigin(task: TaskState): string {
 function findGroupKey(task: TaskState): string {
   const reviewed = task.reviewed ?? [];
   return reviewed.length > 0 ? `reviewed:${reviewed.join(",")}` : `origin:${findOrigin(task)}`;
+}
+
+/** How many groups the Reviews tab's `tasks` make, by the tasks they reviewed or their origin. */
+export function countReviewGroups(tasks: readonly TaskState[]): number {
+  return new Set(tasks.map(findGroupKey)).size;
+}
+
+/** The title a merge pass's row takes. */
+const MERGE_PASS_TITLE = "Merge pass";
+
+/** Each lens's name by its review task's role. */
+const LENS_NAMES: ReadonlyMap<string, string> = new Map(
+  LENSES.map(({ role, name }) => [role, name] as const),
+);
+
+/**
+ * `row` of `task` as the Reviews tab shows it: a lens task titled by its lens, `Bugs`, its tag
+ * left with its lane alone, as the title names its role; a merge pass titled `Merge pass`; any
+ * other as it is.
+ */
+function retitleReviewRow(task: TaskState, row: TaskRow): TaskRow {
+  if (isMergePass(task)) {
+    return { ...row, title: MERGE_PASS_TITLE };
+  }
+  const role = findRole(task);
+  const lens = LENS_NAMES.get(role);
+  return lens === undefined
+    ? row
+    : { ...row, title: lens, tag: row.tag.slice(role.length).replace(/^ · /, "") };
 }
 
 /**
@@ -116,7 +153,7 @@ function buildGroup(
 ): ReviewGroup {
   const fitted = fitFixIndents(listed);
   const members = fitted.map(({ task }) => task);
-  const rows = fitted.map(({ row }) => row);
+  const rows = fitted.map(({ task, row }) => retitleReviewRow(task, row));
   const [first] = members as [TaskState];
   const reviewed = first.reviewed ?? [];
   const [shown] = reviewed;
@@ -184,9 +221,9 @@ export function toggleGroupDisclosure(group: ReviewGroup, opening: GroupOpening)
   return { ...opening, chosen: disclosure === "open" ? "closed" : "open" };
 }
 
-/** Whether `group`'s rows show: as `opening` last set it, if anything did; else open while it runs. */
-export function findGroupDisclosure(group: ReviewGroup, opening: GroupOpening): GroupDisclosure {
-  return opening.chosen ?? (group.state === "running" ? "open" : "closed");
+/** Whether `group`'s rows show: as `opening` last set it, if anything did; else closed. */
+export function findGroupDisclosure(_group: ReviewGroup, opening: GroupOpening): GroupDisclosure {
+  return opening.chosen ?? "closed";
 }
 
 /** The words of `group`'s disclosure: `6 review tasks`, `1 review task`. */

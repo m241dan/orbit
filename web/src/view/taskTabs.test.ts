@@ -81,7 +81,7 @@ test("each task shows on the tab orbit queued it for, Work when it doesn't say",
   expect(filterTab(tasks, "reviews").map((each) => each.id)).toEqual(["2"]);
 });
 
-test("each tab counts the tasks it shows", () => {
+test("Work counts its tasks and Reviews its groups", () => {
   expect(countTabTasks([task("1", "task"), task("2", "review"), task("3")])).toEqual({
     work: 2,
     reviews: 1,

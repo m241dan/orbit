@@ -136,8 +136,8 @@ export const TaskList = memo(function TaskList({
 
 /**
  * The task list card's body on `tab`, handed to `placed` as it's drawn and gone: `rows` as `shown` says, then the `New task` row
- * where `tab` ends with it, as Work does; or, when there are `groups`, as on Reviews, a card for
- * each.
+ * where `tab` ends with it, as Work does; or, when there are `groups`, as on Reviews, each
+ * divided from the next.
  */
 function TaskListBody({
   tab,
@@ -203,11 +203,11 @@ function TaskRowViews({
 }
 
 /**
- * The card of the Reviews tab's `group`: its status icon, its title, `Review of #7` or its origin
+ * The Reviews tab's `group`, divided from the one above: its status icon, its title, `Review of #7` or its origin
  * in words, the short commit it reviewed, if any, its state muted beside it, its lens strip and
  * findings, if it reviewed tasks, then its rows, as `shown` says, under a `6 review tasks`
- * disclosure, open while the group runs until the user chooses otherwise, a click on it toggling
- * it and the highlight moving onto one of its rows opening it.
+ * disclosure, closed until the user chooses otherwise, a click on it toggling it and the highlight
+ * moving onto one of its rows opening it.
  */
 function ReviewGroupCard({
   group,
@@ -229,7 +229,7 @@ function ReviewGroupCard({
   const disclosure = findGroupDisclosure(group, followed);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset groups form fields, and a labelled section would be a landmark beside the page's own.
-    <div className="card review-group" role="group" aria-label={title}>
+    <div className="review-group" role="group" aria-label={title}>
       <div className="card-head">
         <StatusIcon status={findGroupStatus(group)} />
         <span className="group-title">{title}</span>
@@ -618,7 +618,7 @@ const TaskRowView = memo(function TaskRowView({
       </div>
       <RowActions id={id} acceptable={acceptable} menu={menu} onMenu={onMenu} actions={actions} />
       <div className="t-meta">
-        <span className="role-tag">{tag}</span>
+        {tag === "" ? null : <span className="role-tag">{tag}</span>}
         {details}
         {blocking ? (
           <>

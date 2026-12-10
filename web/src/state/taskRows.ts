@@ -169,7 +169,7 @@ export function buildShownTaskList(state: TaskRowsState): ShownTaskList {
   };
 }
 
-/** How many of the session's `tasks` each tab of the task list holds. */
+/** What each tab of the task list counts of the session's `tasks`: Work's tasks, the reviews. */
 export function countTabs(tasks: readonly TaskState[]): Readonly<Record<TaskTab, number>> {
   return countTabTasks(tasks);
 }

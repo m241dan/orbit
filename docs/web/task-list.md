@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group's rows folded under a disclosure unless it runs or the highlight enters it, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group flat with a divider between, its rows folded under a disclosure until the highlight enters it, lens tasks titled by their lens, the tab counting reviews, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
@@ -57,7 +57,10 @@ and whether the line under its head is the following note or the review line. Th
 keys, the drawn rows and groups and the card's head all read that description, and the card draws
 the `New task` row only where it says so, so the `New task` row the highlight can land on is
 always the one drawn. A tab's count shows on its button when the view
-shows a task list (`findViewCount` in `web/src/view/panels.ts`), so Checks has none.
+shows a task list (`findViewCount` in `web/src/view/panels.ts`), so Checks has none: Work counts
+its tasks, and Reviews its reviews, the groups its tasks make (`countTabTasks` in
+`web/src/view/taskTabs.ts`, with `countReviewGroups` in `web/src/view/reviews.ts`), so twenty
+review tasks in three reviews count 3.
 
 Switching tabs widens the list to every lane and puts its highlight on a row of the new tab, as
 entering the list would: the active task's, else the row it was on if the new tab shows it, else
@@ -74,8 +77,9 @@ The Reviews tab groups its rows by the tasks their review tasks reviewed (`listR
 one group, a merge pass with its review, as it carries its review's `reviewed`. A task whose
 `reviewed` is empty (a super review, a set report, or a review from before orbit filled
 `reviewed`) groups by its `origin` instead: `fit-review`, `super-review` and the like, a task
-naming none grouping as `review`. Each group is a card inside the task list's card, as
-`alt-a-reviews.html` lays out its reviews, headed by its status icon, its title and its state
+naming none grouping as `review`. The groups sit flat in the task list's card, no card of their
+own, each divided from the one above by a line (`.review-group + .review-group`), in the order
+`alt-a-reviews.html` lays out a review's parts, headed by its status icon, its title and its state
 muted beside it (`wordReviewGroup`):
 
 - A reviewed group's title is `Review of #7`, with the reviewed task's short commit faint beside
@@ -92,7 +96,8 @@ muted beside it (`wordReviewGroup`):
 
 The icon shows how far the group has got by its rows (`findGroupStatus`). Under a reviewed
 group's head come its lens strip, the one Work draws (see [The lens strip](#the-lens-strip)),
-built from the group's own tasks for its first reviewed task, then its findings
+built from the group's own tasks for its first reviewed task, with no border or background of
+its own there, then its findings
 (`listGroupFindings`): every finding its review tasks reported, by id (`F2` before `F10`), each
 with its id, its title, a `blocking` tag in red (`.sev-block`) when it's blocking, and a muted
 line of its lens in words and its outcome, `security · filed as #14`. The outcomes read
@@ -102,7 +107,7 @@ later as itself. The findings are no list items, so the group's rows stay its on
 come its rows, drawn as on Work, under a disclosure button counting them, `6 review tasks`
 (`1 review task` for one; `wordGroupDisclosure`), so a group leads with its strip and findings, as
 `alt-a-reviews.html` shows it (decision 64). Whether the rows show is `findGroupDisclosure`: as the
-group's opening was last set, else open while the group runs and closed otherwise. The highlight
+group's opening was last set, else closed, running or not. The highlight
 moving onto one of the group's rows opens it (`followGroupMark`), so `j`/`k` open the group they
 enter, and a click on the disclosure toggles it (`toggleGroupDisclosure`), its chevron pointing
 down while open (`aria-expanded`). The click wins over the highlight: it closes a group holding
@@ -112,6 +117,12 @@ highlight's moving opens a group: the list left for another window, or Flow togg
 again with the highlight where it was leaves a closed group closed. A group's rows keep the
 list's order, and the groups go newest first, by where their newest task stands in the list. A
 fix indents under the task it fixes only when that task is in its group.
+
+A lens task's row is titled by its lens, by its role (`bugs-reviewer` as `Bugs`, from `LENSES` in
+`web/src/view/lensStrip.ts`), rather than its prompt's `Review 3c19f0e` on every lens, and its tag
+drops the role the title names, keeping its lane (`review`), or showing no tag for none; a merge
+pass's row is titled `Merge pass`; every other row, a fix among them, keeps its prompt's title
+and its tag.
 
 The groups sit inside the task list card's region, so its name and keys stay as they are: the
 keys move through every row across the groups in the order they're drawn (`listShownTasks` in

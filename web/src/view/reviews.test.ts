@@ -5,6 +5,7 @@
 
 import type { FindingState, TaskState } from "../protocol";
 import {
+  countReviewGroups,
   findGroupDisclosure,
   findGroupStatus,
   followGroupMark,
@@ -439,7 +440,7 @@ function groupOfTwo(status: TaskStatus): ReviewGroup {
 
 test.each<[string, TaskStatus, GroupDisclosure | undefined, GroupDisclosure]>([
   ["a done group with nothing chosen", "completed", undefined, "closed"],
-  ["a running group with nothing chosen", "running", undefined, "open"],
+  ["a running group with nothing chosen", "running", undefined, "closed"],
   ["a done group the user opened", "completed", "open", "open"],
   ["a running group the user closed", "running", "closed", "closed"],
 ])("findGroupDisclosure: %s is %s", (_name, status, chosen, expected) => {
@@ -479,6 +480,13 @@ test.each<[string, GroupOpening, string | null, GroupOpening]>([
   ],
 ])("followGroupMark: %s", (_name, opening, marked, expected) => {
   expect(followGroupMark(groupOfTwo("completed"), opening, marked)).toEqual(expected);
+});
+
+test("marking a row of a running group nothing set opens it", () => {
+  const group = groupOfTwo("running");
+  const opening = followGroupMark(group, { chosen: undefined, marked: null }, "2");
+
+  expect(findGroupDisclosure(group, opening)).toBe("open");
 });
 
 test("followGroupMark keeps a group closed around the highlight while the highlight stays", () => {
@@ -522,10 +530,10 @@ test.each<[string, TaskStatus, GroupOpening, GroupDisclosure]>([
     "open",
   ],
   [
-    "a click closes a running group the highlight is outside of",
+    "a click opens a running group the highlight is outside of",
     "running",
     { chosen: undefined, marked: "9" },
-    "closed",
+    "open",
   ],
 ])("toggleGroupDisclosure: %s", (_name, status, opening, expected) => {
   const group = groupOfTwo(status);
@@ -544,4 +552,58 @@ test.each<[number, string]>([
   const [group] = groupTasks(...tasks) as [ReviewGroup];
 
   expect(wordGroupDisclosure(group)).toBe(expected);
+});
+
+/** Each row of `groups`' id with its title and tag. */
+function describeTitles(groups: readonly ReviewGroup[]) {
+  return groups.flatMap((group) => group.rows.map(({ id, title, tag }) => ({ id, title, tag })));
+}
+
+test("lens rows are titled by their lens and a merge pass as one, and a fix keeps its title", () => {
+  const groups = groupTasks(
+    makeLens("10", "bugs-reviewer", "completed", ["7"]),
+    makeLens("11", "tests-reviewer", "completed", ["7"]),
+    makeMergePass("12", "completed", ["7"]),
+    { ...review("13", "fit-review", "pending", "7"), task: { prompt: "Fix the bucket\nmore" } },
+  );
+
+  expect(describeTitles(groups)).toEqual([
+    { id: "13", title: "Fix the bucket", tag: "coder" },
+    { id: "10", title: "Bugs", tag: "" },
+    { id: "11", title: "Tests", tag: "" },
+    { id: "12", title: "Merge pass", tag: "coder" },
+  ]);
+});
+
+test("a lens row's tag keeps its lane but drops the role its title names", () => {
+  const lens = makeLens("10", "bugs-reviewer", "completed", ["7"]);
+  const context = {
+    ...CONTEXT,
+    agents: [{ name: "bugs-reviewer", label: "Bugs", conversational: false, lane: "review" }],
+  };
+  const [group] = listReviewGroups(listRows([lens], context), [lens]) as [ReviewGroup];
+
+  expect(describeTitles([group])).toEqual([{ id: "10", title: "Bugs", tag: "review" }]);
+});
+
+test.each<[string, TaskState[], number]>([
+  [
+    "20 review tasks in three groups count 3",
+    [
+      ...makeSixLenses(10, ["7"], []),
+      makeMergePass("16", "completed", ["7"]),
+      ...makeSixLenses(20, ["8"], []),
+      ...makeSixLenses(30, ["9"], []),
+      makeMergePass("36", "completed", ["9"]),
+    ],
+    3,
+  ],
+  ["no review tasks count none", [], 0],
+  [
+    "tasks by origin count a group per origin",
+    [review("1", "a"), review("2", "a"), review("3", "b")],
+    2,
+  ],
+])("countReviewGroups: %s", (_name, tasks, expected) => {
+  expect(countReviewGroups(tasks)).toBe(expected);
 });
