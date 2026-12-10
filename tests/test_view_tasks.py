@@ -42,7 +42,7 @@ from orbit.tui.view.tasks import (
     ticking,
     usage_unknown_roles,
 )
-from orbit.tui.view.usage import cost_text, usage_label
+from orbit.tui.view.usage import NO_COST, cost_text, usage_label
 
 
 def test_planner_prompt_splits_into_title_and_body_and_joins_back() -> None:
@@ -366,7 +366,7 @@ def test_session_usage_subtitle_shows_what_was_spent() -> None:
 
 
 def test_session_usage_subtitle_shows_a_cost_without_tokens() -> None:
-    assert session_usage_subtitle(Usage(cost_usd=2.5)) == "session: 0 tok · $2.50"
+    assert session_usage_subtitle(Usage(cost_usd=2.5)) == "session: $2.50"
 
 
 def test_a_cost_in_dollars_only_reads_as_dollars() -> None:
@@ -394,8 +394,16 @@ def test_usage_spent_only_in_credits_reads_as_credits_alone() -> None:
     assert usage_label(Usage(credits=0.62)) == "0.62 credits"
 
 
-def test_usage_with_no_tokens_or_credits_still_reads_as_tokens_and_cost() -> None:
-    assert usage_label(Usage(turns=1)) == "0 tok · $0.00"
+def test_usage_with_a_cost_and_no_tokens_reads_as_its_cost_alone() -> None:
+    assert usage_label(Usage(cost_usd=0.22)) == "$0.22"
+
+
+def test_usage_with_tokens_and_a_cost_reads_as_both() -> None:
+    assert usage_label(Usage(input_tokens=1_200, cost_usd=0.22)) == "1.2k tok · $0.22"
+
+
+def test_usage_with_no_tokens_or_cost_reads_as_no_cost() -> None:
+    assert usage_label(Usage(turns=1)) == NO_COST
 
 
 def test_only_a_draft_can_be_accepted() -> None:

@@ -74,7 +74,7 @@ These look wrong in the captures but may come from the capture fixture rather th
 | Detail | Status |
 | --- | --- |
 | The agent's message shows in grey italics with boxed inline code, and its header (avatar, name, role, time) and the pinned task card above it are missing. | Done (app: notices by the same agent carried the speaker on; fixture: message mid-turn, card scrolled out) |
-| Many task rows say `0 tok`; zero would read better left out. | Open |
+| Many task rows say `0 tok`; zero would read better left out. | Done (app: usageLabel printed zero tokens) |
 | Task #9 failed but shows a grey minus icon, not the red `!`, and its reason has no `why?` link. | Open |
 | Tasks #8 and #14 say `waiting to merge` with a running spinner, while Metro draws them running at Checks and Code; the counter says 0 verifying while Metro's chip says `checks busy`. | Open |
 | The Reviews tab counts 20 (review tasks) while three reviews show. | Done (app: counted review tasks) |

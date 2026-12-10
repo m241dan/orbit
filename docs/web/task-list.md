@@ -244,7 +244,8 @@ and earlier pages replay are in the saved total already, so they add nothing, an
 another session starts afresh from what that one saved. It's worded (`subtitleTaskList` in
 `web/src/view/tasks.ts`) as the TUI's border subtitle is (see
 [Spending](../tasks/spending.md#on-the-task-list)), without its `session:`: `1.2M tok · $0.84`,
-`0.62 credits` for credits alone with no tokens, or `1.5k tok · $0.30 · 0.62 credits` for both,
+only the cost with no tokens (`$0.22`, or `0.62 credits` for credits alone), or
+`1.5k tok · $0.30 · 0.62 credits` for both,
 cut with an ellipsis where the header leaves it no room.
 A session that has spent nothing shows nothing there. It's the same whatever lane the list is
 narrowed to.

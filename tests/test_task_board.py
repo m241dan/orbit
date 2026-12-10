@@ -485,7 +485,7 @@ def test_a_saved_spend_replaces_the_total_and_turns_add_to_it() -> None:
     assert view.usage == "session: 2k tok · $2.00"
     tasks.reset_usage(Usage(cost_usd=2.0))
     tasks.count(Usage(cost_usd=0.5))
-    assert view.usage == "session: 0 tok · $2.50"
+    assert view.usage == "session: $2.50"
 
 
 def test_a_turn_that_spent_nothing_shows_no_total() -> None:

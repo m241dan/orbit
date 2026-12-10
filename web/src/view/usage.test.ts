@@ -1,6 +1,6 @@
 /** How tokens and cost read. */
 
-import { addUsage, costText, isSpent, tokenText, totalTokens, usageLabel } from "./usage";
+import { addUsage, costText, isSpent, NO_COST, tokenText, totalTokens, usageLabel } from "./usage";
 
 test.each([
   [0, "0"],
@@ -36,6 +36,12 @@ test("the label says tokens and cost, $0.00 for none, and credits alone without 
   expect(usageLabel({ input_tokens: 1_200_000, cost_usd: 0.84 })).toBe("1.2M tok · $0.84");
   expect(usageLabel({ output_tokens: 10 })).toBe("10 tok · $0.00");
   expect(usageLabel({ credits: 0.62 })).toBe("0.62 credits");
+});
+
+test("a usage with no tokens shows only its cost, NO_COST for none", () => {
+  expect(usageLabel({ cost_usd: 0.22 })).toBe("$0.22");
+  expect(usageLabel({ input_tokens: 1_200, cost_usd: 0.22 })).toBe("1.2k tok · $0.22");
+  expect(usageLabel({ input_tokens: 0, cost_usd: 0 })).toBe(NO_COST);
 });
 
 test("a usage is spent once anything in it isn't zero", () => {

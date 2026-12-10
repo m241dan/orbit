@@ -55,15 +55,13 @@ export function costText(usage: Usage): string {
 }
 
 /**
- * Tokens and cost, shortly: `1.2M tok · $0.84`, or just `0.62 credits` for credits with no
- * tokens, since a runtime that charges credits may not count tokens.
+ * Tokens and cost, shortly: `1.2M tok · $0.84`, or just the cost (`$0.22`, `0.62 credits`, or
+ * `NO_COST` for none) with no tokens, since a runtime may not count them.
  */
 export function usageLabel(usage: Usage): string {
   const tokens = totalTokens(usage);
-  if ((usage.credits ?? 0) > 0 && tokens === 0) {
-    return costText(usage);
-  }
-  return `${tokenText(tokens)} tok · ${costText(usage) || NO_COST}`;
+  const cost = costText(usage) || NO_COST;
+  return tokens === 0 ? cost : `${tokenText(tokens)} tok · ${cost}`;
 }
 
 /** The kinds of usage, each counted. */

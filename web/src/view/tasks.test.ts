@@ -382,7 +382,7 @@ test("the subtitle shows the tokens and dollars the session spent", () => {
 });
 
 test("the subtitle shows a cost without tokens", () => {
-  expect(subtitleTaskList({ cost_usd: 2.5 })).toBe("0 tok · $2.50");
+  expect(subtitleTaskList({ cost_usd: 2.5 })).toBe("$2.50");
 });
 
 test("the subtitle shows credits alone when only credits were spent", () => {

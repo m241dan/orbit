@@ -15,8 +15,8 @@ def cost_text(usage: Usage) -> str:
 
 
 def usage_label(usage: Usage) -> str:
-    """Tokens and cost, shortly: ``1.2M tok · $0.84``, or just ``0.62 credits`` for credits
-    with no tokens, since a runtime that charges credits may not count tokens."""
-    if usage.credits and not usage.tokens:
-        return cost_text(usage)
-    return f"{token_text(usage.tokens)} tok · {cost_text(usage) or NO_COST}"
+    """Tokens and cost, shortly: ``1.2M tok · $0.84``, or just the cost (``$0.22``,
+    ``0.62 credits``, or ``NO_COST`` for none) with no tokens, since a runtime may not count
+    them."""
+    cost = cost_text(usage) or NO_COST
+    return f"{token_text(usage.tokens)} tok · {cost}" if usage.tokens else cost

@@ -20,8 +20,9 @@ its agents spend (see
 [A role's runtime](../configuration/runtime.md)), and the task list's
 subtitle shows the open session's total (`session: 1.2M tok · $0.84`). A runtime that charges in
 credits, such as Kiro, has them shown apart from dollars rather than converted: `0.62 credits`
-alone, with no token count, for credits alone (such a runtime doesn't report tokens), and
-`1.2M tok · $0.84 · 0.62 credits` for a total holding both. The total is everything the session's
+for credits alone, and `1.2M tok · $0.84 · 0.62 credits` for a total holding both. A usage with
+no tokens shows only its cost, with no token count (`$0.22`, `0.62 credits`, or `$0.00` for
+none), since a runtime may not report tokens. The total is everything the session's
 agents have spent, the planner's turns and tasks since removed included. It's saved with the
 session, so a session opened again (or listed with `ctrl+p`) shows the same total; a new session
 starts with none, and shows no total. Token counts are rounded as in a turn's rule (see

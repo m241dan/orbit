@@ -259,7 +259,7 @@ test("removing a task that has spent leaves the spend as it was", () => {
   receive(socket, { type: "tasks_changed", tasks: [task("12", "Fix the parser", "running")] });
 
   expect(rows()).toHaveLength(1);
-  expect(spend()).toBe("0 tok · $1.00");
+  expect(spend()).toBe("$1.00");
 });
 
 /** The task list's visible head: its title, then its note, if any. */
