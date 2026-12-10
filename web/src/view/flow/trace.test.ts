@@ -783,6 +783,37 @@ test("with nothing before the window Live has no earlier row", () => {
   expect(result.items).toEqual(["2", "3", "4"]);
 });
 
+/** A task `id` whose checks failed, having run from minute 20 to 31 minutes before `NOW`. */
+const FAILED_EARLIER = task("9", "unverified", {
+  commit: "9abcdef0123",
+  started_at: writeTime(20),
+  ended_at: writeTime(29),
+});
+
+test("in Live a task whose checks failed before the window keeps its own group", () => {
+  const result = traceLive([FAILED_EARLIER]);
+
+  expect(result.groups.map((group) => group.key)).toEqual(["task-9"]);
+  expect(result.history).toBeNull();
+});
+
+test("in Live only the landed task beside a failed one folds into the earlier row", () => {
+  const result = traceLive([makeLanded("1", 0, 10), FAILED_EARLIER]);
+
+  expect(result.groups.map((group) => group.key)).toEqual(["task-9"]);
+  expect(result.history).toEqual({
+    label: "1 landed earlier",
+    tasks: [{ id: "1", title: "Task 1" }],
+  });
+});
+
+test("in Session neither a failed nor a landed task before the window folds", () => {
+  const result = trace([makeLanded("1", 0, 10), FAILED_EARLIER]);
+
+  expect(result.groups.map((group) => group.key)).toEqual(["task-1", "task-9"]);
+  expect(result.history).toBeNull();
+});
+
 test("groups come in start order whatever the task order", () => {
   const shuffled = [WINDOWED[3], WINDOWED[2], WINDOWED[0], WINDOWED[1]] as TaskState[];
 

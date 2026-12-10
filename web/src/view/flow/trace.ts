@@ -30,7 +30,15 @@ import { countNoun, wordByCount } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { LANDED_SPOKE, type OrbitalTask } from "./orbital";
 import { placeTask } from "./stages";
-import { type FlowWindow, findTaskAge, LIVE_WINDOW, readTime, type TaskAge } from "./window";
+import {
+  type AgedTask,
+  type FlowWindow,
+  findTaskAge,
+  LIVE_WINDOW,
+  listHistory,
+  readTime,
+  type TaskAge,
+} from "./window";
 import { wordEarlier, wordFlowItem, wordLandedEarlier } from "./words";
 
 /**
@@ -412,9 +420,8 @@ function buildTaskGroup(task: TaskState, start: number, context: SpanContext): B
   };
 }
 
-/** A task, how old its work is, and when it started, if it did. */
-interface AgedTrace {
-  readonly task: TaskState;
+/** A task, where it stands on Flow's stages, and how old its work is. */
+interface AgedTrace extends AgedTask {
   readonly age: TaskAge;
 }
 
@@ -601,11 +608,11 @@ function listAgedTasks(
 ): AgedTrace[] {
   return shown.map((task) => {
     const place = placeTask(task, buildIndexedStrip(task.id, index), context.waitingToMerge);
-    return { task, age: findTaskAge(task, place, now) };
+    return { task, place, age: findTaskAge(task, place, now) };
   });
 }
 
-/** The `earlier` row of the tasks of `history`; none for none. */
+/** The `earlier` row of the landed tasks of `history`; none for none. */
 function buildHistory(history: readonly AgedTrace[]): TraceHistory | null {
   if (history.length === 0) {
     return null;
@@ -616,13 +623,18 @@ function buildHistory(history: readonly AgedTrace[]): TraceHistory | null {
   };
 }
 
-/** The tasks of `aged` split in `window`: those whose work is history in Live, and the rest. */
+/**
+ * The tasks of `aged` split in `window` at `now`: those that landed before the window in Live, and
+ * the rest, failed tasks among them however long ago they ended.
+ */
 function splitHistory(
   aged: readonly AgedTrace[],
   window: FlowWindow,
+  now: number,
 ): [history: AgedTrace[], rest: AgedTrace[]] {
-  const isHistory = (each: AgedTrace) => window === "live" && each.age === "history";
-  return [aged.filter(isHistory), aged.filter((each) => !isHistory(each))];
+  const history = window === "live" ? listHistory(aged, now) : [];
+  const folded = new Set(history);
+  return [history, aged.filter((each) => !folded.has(each))];
 }
 
 /** Where the axis starts in `window` at `now`: the window's edge in Live; none in Session. */
@@ -673,7 +685,7 @@ export function buildTrace(
   const shown = filterTab(kept, "work");
   const waiting = listWaitingToMerge(tasks, context.waitingToMerge);
   const path = new Set([...waiting, ...listOpenBlockingFixes(tasks, index)]);
-  const [older, rest] = splitHistory(listAgedTasks(shown, index, context, now), window);
+  const [older, rest] = splitHistory(listAgedTasks(shown, index, context, now), window, now);
   const timed = listTimedTasks(rest);
   const latest = sortByStart(timed.slice(-MAX_TRACE_TASKS));
   const from = findWindowStart(window, now);

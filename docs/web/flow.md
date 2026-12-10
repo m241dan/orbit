@@ -530,11 +530,12 @@ same order from the Trace last drawn, as its `items` read no clock.
   order, each with its verify and review, so redrawing it each tick stays cheap however long the
   session runs and the axis starts at the earliest span it keeps; the earlier ones are counted
   in a note, `2 earlier tasks aren't shown; the waterfall keeps the latest 30.`, and drop out of
-  the `items` too. The gates keep a row for every landed task. While Live, the tasks whose work is
-  history leave the waterfall, its cap and its untimed note before any of that, and are one
+  the `items` too. The gates keep a row for every landed task. While Live, the tasks that landed and
+  whose work is history (`listHistory`, as Orbital folds them) leave the waterfall, its cap and its untimed note before any of that, and are one
   `earlier` row (`history`), `1 landed earlier`, first, with no bar and no caret; its item is
   `landed`, first in the `items`, and selecting it opens the Landed card listing those tasks, as
-  Orbital's landed spoke does. Session keeps every task's groups.
+  Orbital's landed spoke does; a failed task keeps its own group however long ago it ended.
+  Session keeps every task's groups.
   The prover and hidden-scenario spans and the ETA chips wait for their features.
 
 `TraceDrawing` in `web/src/ui/flow/TraceDrawing.tsx` draws the Gates card, a grid of coloured
