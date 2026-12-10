@@ -59,23 +59,32 @@ export const TOAST_TIMEOUT_MS = 5_000;
 type RepoState = RepoProgress["state"];
 type BatchState = BatchSummary["state"];
 
-/** The counts a batch's line gives besides those done, each with the states it counts, in order. */
+/** The repository states counted as running: those running a stage and those being cloned. */
+export const RUNNING_STATES: readonly RepoState[] = ["running", "cloning"];
+/**
+ * The repository states the batch page counts as waiting: for another session to be idle, or in
+ * line; a batch's line counts only those `waiting`, as the TUI's does.
+ */
+export const WAITING_STATES: readonly RepoState[] = ["waiting", "queued"];
+/** The repository states needing attention: stuck short of a stage's goal, or failed. */
+export const ATTENTION_STATES: readonly RepoState[] = ["stuck", "failed"];
+/** The repository states counted as done. */
+export const DONE_STATES: readonly RepoState[] = ["done"];
+
+/** How many of `batch`'s repositories are in one of `states`. */
+export function countRepos(batch: BatchSummary, states: readonly RepoState[]): number {
+  return batch.repos.filter((progress) => states.includes(progress.state)).length;
+}
+
+/**
+ * The counts a batch's line gives besides those done, each with the states it counts, in order;
+ * queued repositories go uncounted, as in the TUI's line.
+ */
 const COUNTED: readonly (readonly [string, readonly RepoState[]])[] = [
-  ["running", ["running", "cloning"]],
+  ["running", RUNNING_STATES],
   ["waiting", ["waiting"]],
   ["stuck", ["stuck"]],
   ["failed", ["failed"]],
-];
-
-/** The repository states the batch page counts as running. */
-const RUNNING: readonly RepoState[] = ["running", "cloning"];
-
-/** The counts the batch page gives besides those done, each with the states it counts and its tone. */
-const PAGE_COUNTS: readonly (readonly [string, readonly RepoState[], CountTone])[] = [
-  ["Running", RUNNING, "running"],
-  ["Waiting", ["waiting", "queued"], "plain"],
-  ["Stuck", ["stuck"], "warn"],
-  ["Failed", ["failed"], "error"],
 ];
 
 /** The tone of each batch state's pill on its page. */
@@ -85,7 +94,10 @@ export const BATCH_TONES: Readonly<Record<BatchState, "running" | "warn" | "ok">
   finished: "ok",
 };
 
-/** The tone of each repository state's pill on the batch page. */
+/**
+ * The tone each repository state shows in, wherever it shows: its pill, the batch page's count of
+ * it and the progress bar, where the plain ones are left as the track.
+ */
 export const REPO_TONES: Readonly<Record<RepoState, PillTone>> = {
   queued: "plain",
   waiting: "plain",
@@ -98,6 +110,17 @@ export const REPO_TONES: Readonly<Record<RepoState, PillTone>> = {
 
 /** The tone of a pill on the batch page: plain, or that of the state it shows. */
 export type PillTone = "plain" | "running" | "warn" | "ok" | "error";
+
+/**
+ * The counts the batch page gives besides those done, each with the states it counts and its tone,
+ * the one their pills show.
+ */
+const PAGE_COUNTS: readonly (readonly [string, readonly RepoState[], CountTone])[] = [
+  ["Running", RUNNING_STATES, REPO_TONES.running],
+  ["Waiting", WAITING_STATES, REPO_TONES.waiting],
+  ["Stuck", ["stuck"], REPO_TONES.stuck],
+  ["Failed", ["failed"], REPO_TONES.failed],
+];
 
 /** The look of each repository state as an icon. */
 const REPO_LOOKS: Readonly<Record<RepoState, StatusLook>> = {
@@ -159,12 +182,10 @@ export function dropBatch(kept: readonly BatchSummary[], name: string): BatchSum
  * `37/100 done`, `4 running`, `2 stuck`.
  */
 export function wordBatchParts(batch: BatchSummary): string[] {
-  const count = (states: readonly RepoState[]) =>
-    batch.repos.filter((progress) => states.includes(progress.state)).length;
-  const counts = COUNTED.map(([label, states]) => [label, count(states)] as const);
+  const counts = COUNTED.map(([label, states]) => [label, countRepos(batch, states)] as const);
   return [
     batch.state,
-    `${count(["done"])}/${batch.repos.length} done`,
+    `${countDone(batch)}/${batch.repos.length} done`,
     ...counts.filter(([, number]) => number > 0).map(([label, number]) => `${number} ${label}`),
   ];
 }
@@ -216,8 +237,15 @@ export interface Served {
  * its entry.
  */
 export function nameRepo(progress: RepoProgress, workspaces: readonly Served[]): string {
-  const entry = workspaces.find((workspace) => workspace.id === progress.workspace_id);
-  return entry === undefined ? progress.repo : entry.label;
+  return findRepoWorkspace(progress, workspaces)?.label ?? progress.repo;
+}
+
+/** The workspace among `workspaces` serving `progress`'s repository, if it's served. */
+export function findRepoWorkspace(
+  progress: RepoProgress,
+  workspaces: readonly Served[],
+): Served | null {
+  return workspaces.find((workspace) => workspace.id === progress.workspace_id) ?? null;
 }
 
 /** The look of a repository's state as an icon, named by the state itself. */
@@ -232,8 +260,8 @@ export interface BatchCount {
   readonly tone: CountTone;
 }
 
-/** The tone of a count on the batch page: plain, or that of the states it counts. */
-export type CountTone = "plain" | "running" | "warn" | "error";
+/** The tone of a count on the batch page: that of the states it counts, as their pills show. */
+export type CountTone = PillTone;
 
 /**
  * The counts the batch page gives of `batch`'s repositories after those done: running, waiting
@@ -242,7 +270,7 @@ export type CountTone = "plain" | "running" | "warn" | "error";
 export function listBatchCounts(batch: BatchSummary): BatchCount[] {
   return PAGE_COUNTS.map(([label, states, tone]) => ({
     label,
-    count: batch.repos.filter((progress) => states.includes(progress.state)).length,
+    count: countRepos(batch, states),
     tone,
   }));
 }
@@ -273,9 +301,9 @@ const CHIP_LABELS: Readonly<Record<RepoChip, string>> = {
 /** The states each chip keeps. */
 const CHIP_STATES: Readonly<Record<RepoChip, readonly RepoState[]>> = {
   all: Object.keys(REPO_TONES) as RepoState[],
-  attention: ["stuck", "failed"],
-  running: RUNNING,
-  done: ["done"],
+  attention: ATTENTION_STATES,
+  running: RUNNING_STATES,
+  done: DONE_STATES,
 };
 
 /** A chip over the batch page's table: which it is, what it says, and how many it keeps of all. */
@@ -290,7 +318,7 @@ export function listRepoChips(batch: BatchSummary): ChipCount[] {
   return CHIPS.map((chip) => ({
     chip,
     label: CHIP_LABELS[chip],
-    count: batch.repos.filter((progress) => CHIP_STATES[chip].includes(progress.state)).length,
+    count: countRepos(batch, CHIP_STATES[chip]),
   }));
 }
 
@@ -320,7 +348,7 @@ export function wordNoMatch(shown: readonly RepoProgress[]): string | null {
 
 /** How many of `batch`'s repositories are done. */
 export function countDone(batch: BatchSummary): number {
-  return batch.repos.filter((progress) => progress.state === "done").length;
+  return countRepos(batch, DONE_STATES);
 }
 
 /** The name of the session the batch `name` runs in, in each of its repositories. */
@@ -337,9 +365,9 @@ export function findBatchSession(
   name: string,
   workspaces: readonly Served[],
 ): Attach | null {
-  const entry = workspaces.find((workspace) => workspace.id === progress.workspace_id);
+  const entry = findRepoWorkspace(progress, workspaces);
   const session = entry?.sessions.find((summary) => summary.name === nameBatchSession(name));
-  if (entry === undefined || session === undefined) {
+  if (entry === null || session === undefined) {
     return null;
   }
   return { type: "attach", workspace: entry.id, session: session.id };
@@ -367,9 +395,12 @@ function findHubWorkspace(batch: BatchSummary, workspaces: readonly Served[]): s
   return findAddedWorkspace(workspaces, hub)?.id ?? null;
 }
 
-/** The question stopping `batch` now asks: `Cancel the running work in 3 repositories?`. */
+/**
+ * The question stopping `batch` now asks: `Cancel the running work in 3 repositories?`, counting
+ * those running as the batch page does, cloning ones too.
+ */
 export function wordStopNow(batch: BatchSummary): string {
-  const running = batch.repos.filter((progress) => progress.state === "running").length;
+  const running = countRepos(batch, RUNNING_STATES);
   return `Cancel the running work in ${countNoun(running, "repository", "repositories")}?`;
 }
 

@@ -38,7 +38,9 @@ Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck
 
 After its name come its state (`running`, `stopped` or `finished`), how many of its repositories
 are `done`, then how many are running (`running` or `cloning`), `waiting`, `stuck` and `failed`,
-each left out while it's zero. While a batch exists, the workspaces it holds are left out of the
+each left out while it's zero. Unlike the batch page's `Waiting` card, the line doesn't count
+`queued` repositories as waiting: it words a batch as the TUI's line does, and its done count
+already says how many are left. While a batch exists, the workspaces it holds are left out of the
 list: each of its repositories' once served, and its hub's, the workspace at its `hub` path.
 Deleting the batch brings them back.
 
@@ -49,9 +51,9 @@ and it has no `Remove` button.
 ## In the nav
 
 The nav's Batches (see [the shell](shell.md#the-nav)) list each batch with its name, how many of
-its repositories are done of all, such as `3/10`, and a bar of its repositories by state: done
-(green), running or cloning (blue), waiting or stuck (amber) and failed (red), queued ones left as
-the bar's track (`countBatch` and `listBatchParts` in `web/src/view/nav.ts`). A click opens the
+its repositories are done of all, such as `3/10`, and a bar of its repositories by state, each in
+its pill's tone (`REPO_TONES`): done (green), running or cloning (blue), stuck (amber) and failed
+(red), queued and waiting ones, plain, left as the bar's track (`countBatch` and `listBatchParts` in `web/src/view/nav.ts`). A click opens the
 workspace picker and its batch view in its place, as `enter` on the batch's row in the workspace picker
 does (`WorkspacePicking.pickBatch`). The batch the batch view shows has `aria-current="page"`, as
 the session viewed does (`viewed` on `NavBatch`).
@@ -108,7 +110,8 @@ then `Running` (`running` or `cloning`), `Waiting` (`waiting` or `queued`), `Stu
 `Repository` (a `StatusIcon` of the state's look, named by the state, `findRepoLook`, before its
 workspace's label once it's served, else its list entry, `nameRepo`), `Stage` (counted from 1
 with its title, `2/4 Find bugs`), `State` (the state as a pill in its tone, `REPO_TONES`: running
-and cloning blue, stuck amber, done green, failed red, queued and waiting plain; then, muted, the
+and cloning blue, stuck amber, done green, failed red, queued and waiting plain, the tone each
+state shows in on the cards and the bar too; then, muted, the
 reason for one `waiting`, `stuck` or `failed`, such as `stuck` `the planner planned nothing more`,
 or the phase a running one's run is in, `phase 3`, `wordRepoDetail`), and an `Open session`
 button, which does what `enter` on its row does, or, for a repository without its batch session
@@ -148,7 +151,7 @@ The keys, and the buttons in the page's head, act on the batch as the TUI's do:
 | Key | Button | Does | While the batch is |
 |---|---|---|---|
 | `s` | `Stop` | stops it, letting the running phases finish (`StopBatch`, `mode="finish"`) | `running` |
-| `S` | `Stop now` | asks `Cancel the running work in <n> repositories?`, and on `y` stops it now (`mode="now"`) | `running` or `stopped` |
+| `S` | `Stop now` | asks `Cancel the running work in <n> repositories?`, counting those `running` or `cloning`, as the `Running` card does, and on `y` stops it now (`mode="now"`) | `running` or `stopped` |
 | `r` | `Resume` | resumes it (`ResumeBatch`) | `stopped` or `finished` |
 | `x` | `Delete` | asks `Delete batch <name>? Its sessions are kept.`, and on `y` deletes it (`DeleteBatch`) | any state |
 
@@ -174,7 +177,11 @@ rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`, are pure fun
 `wordRepoDetail`, `REPO_TONES`, `findRepoLook`, `countDone`, `listBatchCounts`, `listRepoChips`,
 `filterRepos`, `wordNoMatch`, `findBatchedWorkspaces`, `findBatchSession`,
 `canAct`, `confirmStopNow`, `confirmDeleteBatch`, `putBatch`, `dropBatch` and
-`wordBatchFinish`. The app's state (`web/src/state/app.ts`) keeps the `batches` and the
+`wordBatchFinish`. The repository states are grouped there once, `RUNNING_STATES` (`running`,
+`cloning`), `WAITING_STATES` (`waiting`, `queued`), `ATTENTION_STATES` (`stuck`, `failed`) and
+`DONE_STATES`, counted by `countRepos`, and each state's tone is `REPO_TONES` alone, which the
+pills, the cards and the nav's bar all read; `findRepoWorkspace` finds the workspace serving a
+repository, for its name and its batch session. The app's state (`web/src/state/app.ts`) keeps the `batches` and the
 `toasts` (`web/src/state/toasts.ts`), and the open workspace picker its `batch` view
 (`web/src/state/batches.ts`: the batch it shows, its filter, its highlight among the rows shown,
 its note and what it asks), which `followBatchView` closes once the batch is gone and keeps on its

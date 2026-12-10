@@ -10,7 +10,16 @@ import {
 } from "../state/app";
 import { openBatchView } from "../state/batches";
 import { NOWHERE } from "../state/place";
-import { wordBatch } from "./batches";
+import {
+  ATTENTION_STATES,
+  countRepos,
+  DONE_STATES,
+  listBatchCounts,
+  REPO_TONES,
+  RUNNING_STATES,
+  WAITING_STATES,
+  wordBatch,
+} from "./batches";
 import { START_BATCH_LABEL } from "./batchStart";
 import {
   countBatch,
@@ -220,7 +229,7 @@ test("a batch counts its repositories done of all", () => {
   expect(countBatch(makeBatch(["done", "done", "done", ...Array(7).fill("queued")]))).toBe("3/10");
 });
 
-test("a batch's bar has a part per tone its repositories show, queued ones left as the track", () => {
+test("a batch's bar has a part per tone its repositories show, queued and waiting ones left as the track", () => {
   const batch = makeBatch([
     "done",
     "running",
@@ -235,9 +244,30 @@ test("a batch's bar has a part per tone its repositories show, queued ones left 
   expect(listBatchParts(batch)).toEqual([
     { tone: "ok", share: 12.5 },
     { tone: "running", share: 25 },
-    { tone: "warn", share: 25 },
+    { tone: "warn", share: 12.5 },
     { tone: "error", share: 12.5 },
   ]);
+});
+
+test.each([
+  ["done", DONE_STATES, 1],
+  ["running", RUNNING_STATES, 2],
+  ["needing attention", ATTENTION_STATES, 2],
+  ["waiting", WAITING_STATES, 2],
+])("a batch's bar counts its %s repositories together", (_, states, count) => {
+  const batch = makeBatch(["done", "running", "cloning", "stuck", "failed", "waiting", "queued"]);
+
+  expect(countRepos(batch, states)).toBe(count);
+  expect(countBatch(batch)).toBe(`${countRepos(batch, DONE_STATES)}/7`);
+});
+
+test("a waiting repository shows plain in its pill, its page count and the bar, as the track", () => {
+  const batch = makeBatch(["waiting", "stuck"]);
+
+  expect(countRepos(batch, WAITING_STATES)).toBe(1);
+  expect(REPO_TONES.waiting).toBe("plain");
+  expect(listBatchCounts(batch).find(({ label }) => label === "Waiting")?.tone).toBe("plain");
+  expect(listBatchParts(batch)).toEqual([{ tone: "warn", share: 50 }]);
 });
 
 test("a batch without repositories has an empty bar", () => {

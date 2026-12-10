@@ -14,7 +14,7 @@ import {
   listUnbatched,
   type Workspace,
 } from "../state/app";
-import { wordBatch } from "./batches";
+import { countDone, countRepos, REPO_TONES, wordBatch } from "./batches";
 import { START_BATCH_LABEL } from "./batchStart";
 import { pickRoleHue } from "./roles";
 import { canOpen, findDeleteRefusal, findRenameRefusal, type PickerRow } from "./sessions";
@@ -147,13 +147,11 @@ export interface DescribedRow {
   readonly removable: boolean;
 }
 
-/** The tone each repository state shows in, in the bar's order; queued ones show as the track. */
-const TONES: readonly (readonly [BatchTone, readonly RepoProgress["state"][]])[] = [
-  ["ok", ["done"]],
-  ["running", ["running", "cloning"]],
-  ["warn", ["waiting", "stuck"]],
-  ["error", ["failed"]],
-];
+/** The tones the bar shows, in its order; the repositories in plain states show as the track. */
+const BAR_TONES: readonly BatchTone[] = ["ok", "running", "warn", "error"];
+
+/** Every repository state. */
+const REPO_STATES = Object.keys(REPO_TONES) as RepoProgress["state"][];
 
 /**
  * The initials of the workspace `label`: the first letters of its first two words, or the first
@@ -172,16 +170,18 @@ export function findHue(label: string): number {
 
 /** How many of `batch`'s repositories are done of how many it has, such as `3/10`. */
 export function countBatch(batch: BatchSummary): string {
-  const done = batch.repos.filter((progress) => progress.state === "done").length;
-  return `${done}/${batch.repos.length}`;
+  return `${countDone(batch)}/${batch.repos.length}`;
 }
 
 /** The parts of `batch`'s progress bar, by tone, leaving out the tones none of its repositories show. */
 export function listBatchParts(batch: BatchSummary): BatchPart[] {
   const total = batch.repos.length;
-  return TONES.map(([tone, states]) => ({
+  return BAR_TONES.map((tone) => ({
     tone,
-    count: batch.repos.filter((progress) => states.includes(progress.state)).length,
+    count: countRepos(
+      batch,
+      REPO_STATES.filter((state) => REPO_TONES[state] === tone),
+    ),
   }))
     .filter(({ count }) => count > 0)
     .map(({ tone, count }) => ({ tone, share: (count / total) * 100 }));

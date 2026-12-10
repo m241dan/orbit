@@ -2,23 +2,29 @@
 
 import type { BatchSummary, RepoProgress } from "../protocol";
 import {
+  ATTENTION_STATES,
   canAct,
   confirmDeleteBatch,
   confirmStopNow,
   countDone,
+  countRepos,
+  DONE_STATES,
   dropBatch,
   filterRepos,
   findBatch,
   findBatchedWorkspaces,
   findBatchSession,
   findRepoLook,
+  findRepoWorkspace,
   listBatchCounts,
   listRepoChips,
   NO_FILTER,
   nameRepo,
   putBatch,
   REPO_TONES,
+  RUNNING_STATES,
   TOAST_LOOKS,
+  WAITING_STATES,
   wordBatch,
   wordBatchFinish,
   wordBatchMeta,
@@ -77,6 +83,33 @@ test("a batch row counts done, running and stuck, leaving out zero counts", () =
   expect(wordBatch(batch(repos))).toBe(
     "Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck",
   );
+});
+
+test("a batch row counts only those waiting as waiting, and the batch page those queued too", () => {
+  const counted = batch(makeCounted({ done: 37, waiting: 1, queued: 62 }));
+
+  expect(wordBatch(counted)).toBe("Batch bug-sweep · running · 37/100 done · 1 waiting");
+  expect(listBatchCounts(counted)[1]).toEqual({ label: "Waiting", count: 63, tone: "plain" });
+});
+
+test.each<[string, readonly State[], number]>([
+  ["running", RUNNING_STATES, 3],
+  ["waiting", WAITING_STATES, 5],
+  ["attention", ATTENTION_STATES, 3],
+  ["done", DONE_STATES, 2],
+])("the %s repositories are counted together", (_, states, count) => {
+  const counted = batch(
+    makeCounted({ done: 2, running: 2, cloning: 1, queued: 4, waiting: 1, stuck: 2, failed: 1 }),
+  );
+
+  expect(countRepos(counted, states)).toBe(count);
+});
+
+test("a repository's workspace is the one serving it, none before it's served", () => {
+  expect(
+    findRepoWorkspace(makeProgress("/src/two", "running", { workspace: "W2" }), [W1, W2]),
+  ).toBe(W2);
+  expect(findRepoWorkspace(makeProgress("/src/two"), [W1, W2])).toBeNull();
 });
 
 test("a batch row counts failed, cloning and waiting and says its state", () => {
@@ -299,6 +332,13 @@ test("stopping now asks how many repositories' running work it cancels", () => {
   expect(confirmStopNow(batch([makeProgress("/a", "running")])).message).toContain(
     "in 1 repository?",
   );
+});
+
+test("stopping now counts the repositories being cloned as running, as the batch page does", () => {
+  const counted = batch(makeCounted({ running: 1, cloning: 2, queued: 3 }));
+
+  expect(confirmStopNow(counted).message).toContain("in 3 repositories?");
+  expect(listBatchCounts(counted)[0]?.count).toBe(3);
 });
 
 test("deleting asks naming the batch and saying its sessions are kept", () => {
