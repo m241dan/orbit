@@ -50,6 +50,21 @@ _MAX_BYTES: dict[AttachmentKind, int] = {
     "image": MAX_IMAGE_BYTES,
 }
 
+_MEDIA_TYPES = {
+    ".md": "text/markdown",
+    ".txt": "text/plain",
+    ".toml": "application/toml",
+    ".json": "application/json",
+    ".yaml": "application/yaml",
+    ".yml": "application/yaml",
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
+
 _NOT_OF_KIND: dict[AttachmentKind, str] = {
     "text": "not UTF-8 text without NUL bytes",
     "pdf": "not a PDF",
@@ -93,6 +108,13 @@ def find_kind_by_name(name: str) -> AttachmentKind | None:
     if extension in PDF_EXTENSIONS:
         return "pdf"
     return "image" if extension in IMAGE_EXTENSIONS else None
+
+
+def find_media_type(name: str) -> str:
+    """The media type the file ``name`` is sent with, by its extension, ignoring case;
+    ``application/octet-stream`` for any other extension."""
+    extension = posixpath.splitext(name)[1].lower()
+    return _MEDIA_TYPES.get(extension, "application/octet-stream")
 
 
 def sniff_kind(name: str, data: bytes) -> KindSniff:

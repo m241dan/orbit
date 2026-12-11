@@ -26,6 +26,7 @@ from orbit.protocol import (
     TurnStarted,
     Usage,
 )
+from orbit.tui.view.attaching import show_sent
 from orbit.tui.view.common import EntryKind
 from orbit.tui.view.events import (
     ACTIVITY_EVENTS,
@@ -297,8 +298,10 @@ class ConversationFeed:
                 assert_never(event)
 
     def _render_user(self, event: MessageSent) -> None:
-        """Show the user's message as a prompt to its agent."""
-        self.append(event.text, "prompt", event.agent)
+        """Show the user's message as a prompt to its agent, with the files it carried under
+        it."""
+        files = [(file.name, file.size) for file in event.attachments]
+        self.append(show_sent(event.text, files), "prompt", event.agent)
 
     def _render_progress(self, event: TaskProgress) -> None:
         """Note a task run's progress in the transcript: under the tab its agent writes into,

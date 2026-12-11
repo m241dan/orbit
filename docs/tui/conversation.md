@@ -57,6 +57,10 @@ band across the conversation's width, at normal weight, and renders as markdown 
 more than 15 lines starts collapsed (`❯ ▸ first line (+N lines)`), and an expanded one of several
 lines is marked `❯ ▾`.
 
+A prompt that carried files shows a `📎 spec.md · 12 KB` line under it for each, the file's name
+and size, as its `MessageSent` names them, when sent and replayed alike; a message of files alone
+shows just those lines. See [The prompt](prompt.md) for attaching them.
+
 ## Collapsing and moving through it
 
 An entry of more than one line can be collapsed to its first line, plain, and a count of the rest

@@ -17,7 +17,7 @@ The keys the app answers to:
 | Key | Action |
 |---|---|
 | `h` `j` `k` `l` | Move between windows (the selected one is highlighted); while the conversation's detail pane is open, `j` from the conversation selects the pane, and from the pane `k` goes back, `j` to the prompt and `l` to the task list |
-| `i` | Jump to the prompt, which talks to the conversational role whose tab is shown, or the planner on any other tab, and start typing (vim-style insert mode): long text wraps and the box grows up to 8 lines, then scrolls; `enter` sends, pasted text keeps its newlines, `esc` stops typing |
+| `i` | Jump to the prompt, which talks to the conversational role whose tab is shown, or the planner on any other tab, and start typing (vim-style insert mode): long text wraps and the box grows up to 8 lines, then scrolls; `enter` sends, pasted text keeps its newlines, `@path` attaches a file on this machine for the planner, `tab` after an `@` completes its path, `esc` stops typing (see [The prompt](prompt.md)) |
 | `enter` | On the conversation: activate it (`j`/`k` move between entries, `k` on the first loading earlier ones, `enter` collapses or expands the one marked `▌` in the left gutter, or opens the detail pane on a tool call or request, `J`/`K` scroll the open detail pane, `y` copies its call's whole output, `tab` activates it, `esc` closes the detail pane if it's open, else leaves and holds the marked entry); again, resume at the held entry |
 | `enter` | On the conversation's detail pane: activate it (`j`/`k` scroll it, `y` copies its call's whole output, `esc` leaves with the pane still open) |
 | `enter` | On the task list: activate and hold it (`j`/`k` move, `enter` edits a task or adds one on `+ new task`, `a` accepts a draft, `x` removes a task, `f` shows why a task failed or stopped, `L` narrows it to each lane its tasks run in, in turn, then shows them all again, `esc` leaves, the list still held) |
@@ -25,7 +25,7 @@ The keys the app answers to:
 | `enter` | On the prompt, while viewing a session read-only: ask whether to make it the active session (see [Read-only views](../sessions/read-only-views.md)) |
 | `t` | Hide agents' dim messages, still thinking out loud, in every tab; again, show them (works with the conversation activated too) |
 | `ctrl+b` | Hide the sidebar so the conversation takes the full width (`h`/`j`/`k`/`l` skip its windows meanwhile); again, show it as it was (not while typing) |
-| `tab` / `shift+tab` | Show the next tab, or the previous one (see [The conversation's tabs](../tasks/tabs.md)); not while typing, with a window activated or with a picker open |
+| `tab` / `shift+tab` | Show the next tab, or the previous one (see [The conversation's tabs](../tasks/tabs.md)); not while typing (where, after an `@`, it completes the path), with a window activated or with a picker open |
 | `ctrl+t` | Jump to the **planner** tab; again, to each other conversational role's tab in turn, and from the last, back to the tab you were on (with the built-in roles alone, the planner tab, the experimenter's, and back) |
 | `ctrl+r` | Run the tasks that haven't completed yet (without task checks, their work lands unverified; see [Verification steps](../verification/steps.md)) |
 | `ctrl+g` | Ask for a super review of the whole codebase now (works while tasks run; hidden while the `style-reviewer`, `drift-reviewer` and `scaling-reviewer` are all disabled) |

@@ -20,6 +20,7 @@ from orbit.tui.detail import DetailPane
 from orbit.tui.event_stream import event_batches
 from orbit.tui.footer import KeyFooter
 from orbit.tui.link import LinkHost
+from orbit.tui.local_files import DiskFiles
 from orbit.tui.panels import UsagePanel, VerificationPanel
 from orbit.tui.reason import ReasonScreen
 from orbit.tui.reports import ReportsHost
@@ -42,7 +43,7 @@ from orbit.tui.view.spend import SPENDING_HINT, SPENDING_TITLE
 from orbit.tui.view.task_editor import SavedTask, TaskChoices
 from orbit.tui.view.transcript import prompt_placeholder
 from orbit.tui.warning_capture import WarningCapture
-from orbit.tui.widgets import ChatPrompt, StatusLine, TextScreen, confirm, mark_selected
+from orbit.tui.widgets import ChatPrompt, NoteLine, StatusLine, TextScreen, confirm, mark_selected
 from orbit.tui.workspaces import WorkspacesHost
 
 _PLAIN_OPENING = Opening()
@@ -64,6 +65,7 @@ class OrbitApp(App[None], inherit_bindings=False):
     }
     DetailPane.selected { border: none; border-top: solid $accent; }
     DetailPane:focus { border-top: heavy $accent; }
+    #attachments, #candidates { padding: 0 1; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         # Priority, so it beats the prompt's own ctrl+c (copy).
@@ -144,6 +146,10 @@ class OrbitApp(App[None], inherit_bindings=False):
         self._link_status = StatusLine(id="link-status")
         self._viewing = StatusLine(id="viewing")
         self._paused = StatusLine(id="paused")
+        # Above the prompt: the files its @ tokens attach, and the paths tab may complete to.
+        self._attached = NoteLine(id="attachments")
+        self._candidates = NoteLine(id="candidates")
+        self._files = DiskFiles()
         self._halt = StorageHaltHost(self.push_screen, self._send, self._halt_status.show).halt
         self._link_host = LinkHost(
             self.push_screen, self.exit, self._link_status.show, self.set_timer
@@ -164,7 +170,14 @@ class OrbitApp(App[None], inherit_bindings=False):
                 yield self._link_status
                 yield self._viewing
                 yield self._paused
-                yield ChatPrompt(placeholder=prompt_placeholder(PLANNER_SEAT.label), id="prompt")
+                yield self._candidates
+                yield self._attached
+                yield ChatPrompt(
+                    placeholder=prompt_placeholder(PLANNER_SEAT.label),
+                    id="prompt",
+                    files=self._files,
+                    show_candidates=self._candidates.show,
+                )
             with Vertical(id="side"):
                 yield TaskList(id="task-list")
                 yield VerificationPanel(id="verification-steps")
@@ -209,6 +222,8 @@ class OrbitApp(App[None], inherit_bindings=False):
             marks=prompt.marks,
             viewing=self._viewing,
             paused=self._paused,
+            attached=self._attached,
+            files=self._files,
             tasks=self._task_list.board,
             steps=self.query_one(VerificationPanel).verification,
             usage=self.query_one(UsagePanel),
@@ -308,6 +323,15 @@ class OrbitApp(App[None], inherit_bindings=False):
     async def _submit(self, message: ChatPrompt.Submitted) -> None:
         await self._frontend.submit(message.text)
 
+    @on(ChatPrompt.Changed, "#prompt")
+    def _follow_prompt(self) -> None:
+        self._show_attached()
+
+    @work(exclusive=True, group="attached")
+    async def _show_attached(self) -> None:
+        """Show the files the prompt's text attaches above it; a newer call cancels this one."""
+        await self._frontend.refresh_attached(self._prompt.text)
+
     # Window navigation only applies at the top level, when no window is active.
 
     def action_move(self, direction: str) -> None:
@@ -390,6 +414,8 @@ class OrbitApp(App[None], inherit_bindings=False):
     @on(Tabs.TabActivated, "#conversation-tabs")
     def _show_tab(self, event: Tabs.TabActivated) -> None:
         self._frontend.tab_shown(event.tab.id or "", event.tab.label_text)
+        # Whether the prompt's files may be sent depends on whom it talks to.
+        self._show_attached()
 
     @on(ConversationTabs.Relabelled)
     def _retitle_tab(self, message: ConversationTabs.Relabelled) -> None:

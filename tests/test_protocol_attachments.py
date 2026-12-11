@@ -14,6 +14,7 @@ from orbit.protocol.attachments import (
     check_names_and_sizes,
     check_pages,
     find_kind_by_name,
+    find_media_type,
     sniff_kind,
 )
 
@@ -47,6 +48,22 @@ MB = 1_000_000
 )
 def test_find_kind_by_name_follows_the_extension(name: str, kind: AttachmentKind | None) -> None:
     assert find_kind_by_name(name) == kind
+
+
+@pytest.mark.parametrize(
+    ("name", "media_type"),
+    [
+        ("spec.md", "text/markdown"),
+        ("notes.TXT", "text/plain"),
+        ("shot.jpeg", "image/jpeg"),
+        ("spec.pdf", "application/pdf"),
+        ("spec.docx", "application/octet-stream"),
+    ],
+)
+def test_find_media_type_follows_the_extension_as_the_web_app_does(
+    name: str, media_type: str
+) -> None:
+    assert find_media_type(name) == media_type
 
 
 @pytest.mark.parametrize(

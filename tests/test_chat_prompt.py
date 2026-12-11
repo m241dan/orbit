@@ -4,6 +4,7 @@ from textual.pilot import Pilot
 from textual.widgets.text_area import Location
 
 from orbit.tui.widgets import ChatPrompt
+from tests.local_files_fakes import MemoryFiles
 
 WIDTH = 40  # 36 columns of text inside the border and padding.
 
@@ -20,6 +21,48 @@ class ChatApp(App[None]):
     def _sent(self, message: ChatPrompt.Submitted) -> None:
         self.sent.append(message.text)
         message.prompt.clear()
+
+
+class FilesApp(ChatApp):
+    """A prompt completing paths from ``files``, recording the candidates it shows."""
+
+    def __init__(self, files: MemoryFiles) -> None:
+        super().__init__()
+        self.files = files
+        self.candidates: list[str | None] = []
+
+    def compose(self) -> ComposeResult:
+        yield ChatPrompt(id="prompt", files=self.files, show_candidates=self.candidates.append)
+
+
+class TypingFiles(MemoryFiles):
+    """Files whose listing takes long enough for the user to type ``typed`` in ``prompt``."""
+
+    def __init__(self, typed: str) -> None:
+        super().__init__()
+        self.typed = typed
+        self.prompt: ChatPrompt | None = None
+
+    async def list_names(self, folder: str) -> tuple[str, ...]:
+        assert self.prompt is not None
+        self.prompt.insert(self.typed)
+        return await super().list_names(folder)
+
+
+def holding_docs[Files: MemoryFiles](files: Files) -> Files:
+    """``files``, holding the folder ``docs/`` with ``spec.md``, and ``done.md``."""
+    files.folders = {"": ("docs/", "done.md"), "docs": ("spec.md",)}
+    return files
+
+
+async def typed_and_tabbed(app: FilesApp, pilot: Pilot[None], text: str) -> ChatPrompt:
+    """The prompt, once ``text`` was typed in it and tab pressed."""
+    prompt = app.query_one(ChatPrompt)
+    prompt.enter_insert_mode()
+    prompt.insert(text)
+    await pilot.press("tab")
+    await pilot.pause()
+    return prompt
 
 
 def rows(prompt: ChatPrompt) -> int:
@@ -149,3 +192,61 @@ async def test_shrinks_as_pasted_lines_are_deleted() -> None:
         await delete_back_to(pilot, prompt, (1, 0))
         assert prompt.text == "one"
         assert rows(prompt) == 1
+
+
+async def test_tab_after_an_at_completes_the_path_typed() -> None:
+    app = FilesApp(holding_docs(MemoryFiles()))
+    async with app.run_test(size=(WIDTH, 30)) as pilot:
+        prompt = await typed_and_tabbed(app, pilot, "see @doc")
+        assert prompt.text == "see @docs/"
+        await pilot.press(*"sp", "tab")
+        await pilot.pause()
+        assert prompt.text == "see @docs/spec.md"
+        assert prompt.cursor_location == (0, 17)
+        assert app.focused is prompt
+        assert app.candidates == []
+
+
+async def test_tab_completes_after_an_at_on_a_later_line() -> None:
+    app = FilesApp(holding_docs(MemoryFiles()))
+    async with app.run_test(size=(WIDTH, 30)) as pilot:
+        prompt = await typed_and_tabbed(app, pilot, "one\nsee @docs/s")
+        assert prompt.text == "one\nsee @docs/spec.md"
+
+
+async def test_tab_shows_several_matches_until_the_text_changes() -> None:
+    app = FilesApp(holding_docs(MemoryFiles()))
+    async with app.run_test(size=(WIDTH, 30)) as pilot:
+        prompt = await typed_and_tabbed(app, pilot, "@do")
+        assert prompt.text == "@do"
+        assert app.candidates == ["docs/  done.md"]
+        await pilot.press("n")
+        await pilot.pause()
+        assert app.candidates == ["docs/  done.md", None]
+        await pilot.press("e")
+        await pilot.pause()
+        assert app.candidates == ["docs/  done.md", None]
+
+
+async def test_tab_matching_nothing_leaves_the_text() -> None:
+    app = FilesApp(holding_docs(MemoryFiles()))
+    async with app.run_test(size=(WIDTH, 30)) as pilot:
+        prompt = await typed_and_tabbed(app, pilot, "@x")
+        assert prompt.text == "@x"
+        assert app.candidates == []
+
+
+async def test_tab_away_from_an_at_types_nothing() -> None:
+    app = FilesApp(holding_docs(MemoryFiles()))
+    async with app.run_test(size=(WIDTH, 30)) as pilot:
+        prompt = await typed_and_tabbed(app, pilot, "see do")
+        assert prompt.text == "see do"
+
+
+async def test_text_typed_while_the_folder_is_listed_isnt_completed_over() -> None:
+    files = holding_docs(TypingFiles("c"))
+    app = FilesApp(files)
+    async with app.run_test(size=(WIDTH, 30)) as pilot:
+        files.prompt = app.query_one(ChatPrompt)
+        prompt = await typed_and_tabbed(app, pilot, "@do")
+        assert prompt.text == "@doc"

@@ -45,6 +45,15 @@ from orbit.protocol import (
 from orbit.tui.view.actions import ActionName, action
 from orbit.tui.view.agents import AgentsList
 from orbit.tui.view.approvals import ApprovalQueue, ApprovalsView
+from orbit.tui.view.attaching import (
+    AttachedLine,
+    Attaching,
+    AttachRefused,
+    LocalFiles,
+    PromptFiles,
+    Unattached,
+    show_sent,
+)
 from orbit.tui.view.auto_end import ToastSeverity
 from orbit.tui.view.commands import CommandDesk, Send
 from orbit.tui.view.common import EntryKind
@@ -214,12 +223,13 @@ class PromptBox(Protocol):
 @dataclass(frozen=True)
 class Parts:
     """What the frontend shows in and asks of: the ``app``; the ``conversation``, the
-    ``paging`` above it and the ``tabs`` over it; the ``prompt``, its ``marks`` and the
-    ``viewing`` and ``paused`` lines by it; the sidebar's ``tasks``, ``steps``, ``usage`` and
-    ``agents``; where the pickers of a session (``place``) and a workspace (``workspaces``),
-    consultations held for ``approvals`` and the settings ``pickers`` show; the
-    storage ``halt`` and the ``takeover`` offer; the ``reports`` list; and the ``clock`` turns are
-    timed by."""
+    ``paging`` above it and the ``tabs`` over it; the ``prompt``, its ``marks``, the
+    ``viewing`` and ``paused`` lines by it, the ``attached`` line above it naming the files its
+    ``@`` tokens attach, and the local ``files`` they name; the sidebar's ``tasks``,
+    ``steps``, ``usage`` and ``agents``; where the pickers of a session (``place``) and a
+    workspace (``workspaces``), consultations held for ``approvals`` and the settings
+    ``pickers`` show; the storage ``halt`` and the ``takeover`` offer; the ``reports`` list;
+    and the ``clock`` turns are timed by."""
 
     app: AppView
     conversation: ConversationPane
@@ -229,6 +239,8 @@ class Parts:
     marks: PromptMarks
     viewing: StatusPane
     paused: StatusPane
+    attached: AttachedLine
+    files: LocalFiles
     tasks: TaskBoard
     steps: VerificationSteps
     usage: UsagePane
@@ -264,6 +276,7 @@ class Frontend:
             parts.conversation, lambda: parts.tasks.session_usage, self._task_usage, self._tab_of
         )
         self.router = EventRouter(self._panes(), self._handlers(), self._hooks())
+        self.attaching = PromptFiles(parts.files, parts.attached, lambda: parts.prompt.text)
 
     def _task_usage(self, agent: str) -> Usage | None:
         """What agent ``agent``'s task has cost, if it runs one on the task list."""
@@ -379,30 +392,37 @@ class Frontend:
 
     # Talking to the conversational roles.
 
+    async def refresh_attached(self, text: str) -> None:
+        """Show the files the prompt's ``text`` attaches, or why they can't be sent, above it."""
+        await self.attaching.show(text, self.router.seats.target.name)
+
     async def submit(self, text: str) -> None:
-        """Send the prompt ``text`` to the conversational role the prompt talks to, unless it's
-        blank or that role is busy, which keeps it to send again once the role is free."""
-        text = text.strip()
-        if not text:
+        """Send the prompt ``text``, with the files its ``@`` tokens attach, to the
+        conversational role the prompt talks to, unless it's blank, its files can't be sent,
+        which is shown above it, or that role is busy, which keeps it to send again once the
+        role is free."""
+        typed = text.strip()
+        if not typed:
             return
-        seats = self.router.seats
-        seat = seats.target
+        seat = self.router.seats.target
+        attached = await self.attaching.attach(typed, seat.name)
+        if isinstance(attached, AttachRefused):
+            return
         if self.router.busy(seat.lane):
-            self._app.warn(busy_note(seat.label, seats.answering(seat.lane)))
+            self._app.warn(busy_note(seat.label, self.router.seats.answering(seat.lane)))
             return
         self._parts.prompt.normal_mode()
         # Busy from now, not from TurnStarted, so a second prompt can't race the turn.
         self.router.set_busy(seat.lane, True)
         # A newer prompt supersedes an earlier one: only its outcome frees the role.
         outcome = Awaited(
-            accepted=lambda: self._sent(text),
+            accepted=lambda: self._sent(typed),
             code=partial(self._unsend, seat.lane),
             supersedes=True,
         )
+        command, shown = _message(seat.name, typed, attached)
         with action("submit_prompt"):
-            await self._show_and_send(
-                (text, "prompt"), seat.name, SendMessage(agent=seat.name, text=text), outcome
-            )
+            await self._show_and_send((shown, "prompt"), seat.name, command, outcome)
 
     async def _show_and_send(
         self, shown: tuple[str, EntryKind], agent: str, command: Command, awaited: Awaited
@@ -713,3 +733,13 @@ class Frontend:
     async def _request_depth(self, depth: PlannerDepth | None) -> None:
         # The display updates when the backend confirms with PlannerDepthChanged.
         await self._act("pick_depth", SetPlannerDepth(depth=depth))
+
+
+def _message(agent: str, typed: str, attached: Unattached | Attaching) -> tuple[SendMessage, str]:
+    """The message sending the prompt ``typed`` to ``agent``, with the files it ``attached``,
+    and what it shows in the conversation."""
+    if not isinstance(attached, Attaching):
+        return SendMessage(agent=agent, text=typed), typed
+    files = [(file.name, file.size) for file in attached.files]
+    message = SendMessage(agent=agent, text=attached.text, attachments=attached.attachments)
+    return message, show_sent(attached.text, files)

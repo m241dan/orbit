@@ -32,6 +32,7 @@ from orbit.tui.view.tab_strip import ALL_TAB_ID, OPENING, TabStrip
 from orbit.tui.view.takeover import TakeoverOffer
 from orbit.tui.view.task_editor import SavedTask, TaskChoices
 from orbit.tui.view.tasks import TaskBoard
+from tests.local_files_fakes import MemoryFiles
 from tests.navigation_fakes import Modals, WorkspaceViews
 from tests.transcript_fakes import Window
 from tests.view_fakes import (
@@ -299,7 +300,8 @@ class Shell:
         self.app = AppShell(self.prompt, self.window)
         self.strip = Strip(self)
         self.marks = Marks()
-        self.viewing, self.paused = Line(), Line()
+        self.viewing, self.paused, self.attached = Line(), Line(), Line()
+        self.files = MemoryFiles()
         self.task_view, self.steps_view, self.agents_view = TaskView(), StepsView(), AgentsView()
         self.usage, self.paging = Usage(), Paging()
         self.modals = Modals(self.send)
@@ -329,6 +331,8 @@ class Shell:
             marks=self.prompt_marks,
             viewing=self.viewing,
             paused=self.paused,
+            attached=self.attached,
+            files=self.files,
             tasks=self.tasks,
             steps=self.steps,
             usage=self.usage,
@@ -392,6 +396,12 @@ class Shell:
         """Type ``text`` in the prompt, as the user does, and press enter."""
         self.prompt.text, self.prompt.typing = text, True
         await self.frontend.submit(self.prompt.text)
+        await self.settle()
+
+    async def type(self, text: str) -> None:
+        """Type ``text`` in the prompt, as the user does, without sending it."""
+        self.prompt.text, self.prompt.typing = text, True
+        await self.frontend.refresh_attached(text)
         await self.settle()
 
     async def click_tab(self, label: str) -> None:
