@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 4 planned: text files, PDFs and images attached in the web composer or the TUI reach the planner, stored under the workspace's .orbit/uploads/.
 - The development area's Screen captures section now describes Flow's earlier landed tasks #1–#3, `FOLLOW_AGAIN`, the `--disable-partial-raster` launch flag, capture `15-flow-trace-session-light` and the Flow captures' `3 landed earlier` checks. Behaviour is unchanged ([Web frontend](development/web-frontend.md)).
 - Tests now cover Flow's clock following 3D Metro in Session at the app level: `web/src/app/flow.test.tsx` checks that Metro on Session waits on no tick in 2D, one after switching to 3D and none again back in 2D, so `FlowBox` passing a literal `"2d"` to `isFlowMoving` or leaving `shown.dimension` out of its deps fails; its `viewing` takes an optional `three` wiring for that. Behaviour is unchanged ([Flow](web/flow.md)).
 - Flow's "Metro in 3D" now says Metro's `axisEnd` is a time in ms, and scene units are `layoutMetro3d`'s layout, not the model's. Behaviour is unchanged ([Flow](web/flow.md)).

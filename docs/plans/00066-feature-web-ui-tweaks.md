@@ -179,6 +179,66 @@ Status in the tweaks doc to `Done`, and a To check row's to `Done (app: <cause>)
 
 Deferred: a key for the window switch; animation of lines sliding into the trunk.
 
+## Phase 4: attaching docs for the planner
+
+40. `SendMessage` gains an optional `attachments` list, each a `name`, a `media_type` and its
+    `content` in base64, riding the existing WebSocket (over a new HTTP endpoint). Its `text` may
+    be empty when it carries attachments. `MessageSent` gains `attachments`, each the stored
+    `name`, `media_type` and `size` in bytes, never the content (over echoing content: it would
+    fill the event log and replays). Both are additive and optional, so the protocol version
+    stays (as phase 1 of the web redesign's additive fields did); an older backend drops them.
+41. Kinds and limits, written once in `orbit.protocol.attachments` and kept in step by hand in
+    the web app as `web/src/link/closes.ts` is with `orbit.web.closes`: text (`.md`, `.txt`,
+    `.toml`, `.json`, `.yaml`, `.yml`; valid UTF-8 without NUL bytes) at most 5 MB; PDFs (content
+    starting `%PDF-`) at most 20 MB and 100 pages; images (`.png`, `.jpg`, `.jpeg`, `.gif`,
+    `.webp`, by their magic bytes) at most 5 MB; at most 5 files and 40 MB per message. The kind
+    is decided by content, the extension having to agree. Frontends check names, sizes and counts
+    before sending; the control plane checks everything again, PDF pages included.
+42. Only the planner takes attachments: a `SendMessage` with attachments to another role is
+    refused, `<Role> can't take attachments; only the planner reads them.` (over handing them to
+    any role: tasks must stay self-contained). The web composer's attach button is disabled, with
+    that reason as its tooltip, while it talks to another role.
+43. The control plane refuses the whole message (`CommandRefused`, `invalid`) naming the first
+    file at fault and why (`spec.docx: not a text file, PDF or image`, `big.pdf: over 100 pages`,
+    `6 files: at most 5 per message`); nothing is stored then.
+44. Accepted files are stored as they are in the workspace's `.orbit/uploads/`, one file each,
+    under a stable name `<date>-<slug>.<ext>` (`2026-12-10-web-ui-fixes.md`, the date the UTC
+    day it arrived, `-2`, `-3` … on a clash), written whole before the turn starts; a failed
+    write refuses the message and removes what was written. The directory is excluded through
+    the repository's `.git/info/exclude`, as orbit's verifier excludes its files (over editing
+    the user's `.gitignore`). Nothing is committed, so coders' worktrees never see uploads.
+45. The planner's turn names its attachments: the prompt opens with a note listing each stored
+    path and kind (`Attached: .orbit/uploads/2026-12-10-web-ui-fixes.md (text)`); queued turns
+    merged into one keep all their attachments. The planner reads them with its runtime's read
+    tool, from the checkout it runs in; later phases re-read them by the same name.
+46. The planner's instructions say to plan from attached docs as from a long prompt, at every
+    depth, cite an upload by its path in the plan's record, and write every task to stand alone,
+    since coders never see uploads.
+47. Runtimes declare which kinds they read (`Capabilities.attachments`): Claude Code reads text,
+    PDFs and images; Kiro text only until probed. For a runtime without PDFs, orbit stores the
+    PDF's extracted text beside it (`<name>.pdf.txt`) and names that too; an image for such a
+    runtime is refused, `Kiro can't read images.` PDF pages and text come from `pypdf`, a new
+    dependency used only in External.
+48. Uploads stay until removed by hand, and go when their workspace is removed with purge.
+49. Web composer: a paperclip button beside Send and dropping files on the composer attach them;
+    each shows as a chip above the text box, `name · size`, with a ✕ removing it; a file the
+    composer refuses isn't attached and the refusal shows in the prompt's note; `enter` sends
+    the text with the chips; the chips clear with the text once accepted, by the rule the text
+    clears by. No key (over a key: none is needed for a button).
+50. TUI: `@path` in the prompt attaches a file on the TUI's own machine (relative to its working
+    directory, `~` expanded, `@"…"` for paths with spaces); `tab` while typing completes the
+    path after `@` from local files and folders; a line above the prompt shows each attached
+    file as `name · size` or its refusal; deleting the token removes it; on send the tokens are
+    taken out of the text and the files sent in `attachments`. An `@` not followed by an
+    existing file stays text. No attach key (over a key: the web's key table would have to
+    match).
+51. A sent message shows its attachments under it in both frontends' conversations, as chips on
+    the web and a `📎 name · size` line in the TUI, from `MessageSent`, live and on replay.
+
+Deferred: habitats' read-only copy of uploads for the planner's user (habitats aren't built);
+probing which kinds Kiro's read tool takes; removing uploads from a frontend; checking the 40 MB
+against a lowered `max_message_mb` before sending.
+
 ## How it will be built
 
 Phase 1, in landing order:
@@ -232,7 +292,19 @@ Phase 3, in landing order:
 35. The 3D camera following now in Live.
 36. The fixture's earlier work; recapture the Flow screens.
 
-Phase 4 is planned once phase 3 lands; its last task sets this record's `status: done`.
+Phase 4, in landing order:
+
+37. This section.
+38. The protocol: `Attachment`, `AttachedFile`, `SendMessage.attachments`,
+    `MessageSent.attachments`, and `orbit.protocol.attachments` (kinds, limits, `sniff_kind`,
+    `check_attachments`, wording); the schema and web types regenerated.
+39. The backend: checking, storing in `.orbit/uploads/`, the excluded directory, the planner's
+    prompt note and instructions, `Capabilities.attachments`, PDF text for runtimes without
+    PDFs, `MessageSent` with the stored files.
+40. Purge removes the workspace's uploads.
+41. The web composer's attach button, drop and chips; chips on sent messages.
+42. The TUI's `@path`, its completion and chips line; the attachments line on sent messages.
+43. Close the plan: the tweaks doc's Features row, this record's `status: done`.
 
 ## Deferred
 
