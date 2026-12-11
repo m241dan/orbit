@@ -105,7 +105,7 @@ Today no view lets finished work leave. Metro places a row per Work task in task
 
 | Feature | Status |
 | --- | --- |
-| **Upload a doc to the planner chat.** Attach a file (a spec, a design doc like this one) in the web composer and send it with a message, so the planner can read and analyse it. Today a doc reaches the planner only by committing it to git and having orbit pull it, as auto runs did. | Open |
+| **Upload a doc to the planner chat.** Attach a file (a spec, a design doc like this one) in the web composer and send it with a message, so the planner can read and analyse it. Today a doc reaches the planner only by committing it to git and having orbit pull it, as auto runs did. | Done |
 
 ### How it would fit
 

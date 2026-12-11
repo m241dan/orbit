@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Web UI tweaks requirements
-status: in-progress
+status: done
 date: 2026-12-10
 ---
 
