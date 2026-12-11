@@ -18,8 +18,8 @@ none is let through the handshake, for the health checks, but turned away from t
 and every other path, with HTTP 401. Either way `orbit serve` prints a line saying why. The
 certificate is the client's identity: the token isn't asked for, and any sent is ignored, so
 `orbit serve` neither reads nor makes the token file, and its directory's permissions don't matter. Each
-connect line names the certificate's subject and SHA-256 fingerprint, such as `orbit-chat
-connected from 192.168.1.30:51234 as CN=laptop (3F:A2:…:9C)`.
+connect line names the certificate's subject and SHA-256 fingerprint, such as `orbit-tui 0.1.0
+connected from 192.168.1.30:51234 as CN=laptop (3F:A2:…:9C).`
 
 `orbit certs client` issues a certificate for each client machine, signed by the CA `orbit certs
 init` made, which `init`'s lines name as `client_ca` too:

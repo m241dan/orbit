@@ -31,12 +31,12 @@ use = ["cpp"]
 
 Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) maps `src` and `tests` to
 `application`, `python` and its own two skills in [`.orbit/skills/`](../../.orbit/skills/),
-`layers` and `orbit`.
+`layers` and `orbit`, and `web` to `application`.
 
 The entries' `paths` also decide what counts as code for the `code-changed` guard, and which files
 a super review samples (see [Guards](../triggers/guards.md) and
 [Super reviews](../reviews/super-reviews.md)). The reference config shows a commented-out entry
-after the roles, and `orbit config show` lists the entries as `skills.1.paths`, `skills.1.use`
+after the roles and the shipped triggers, before the MCP examples, and `orbit config show` lists the entries as `skills.1.paths`, `skills.1.use`
 and so on (see [Seeing the configuration in effect](../configuration/config-show.md)).
 
 ## How they're checked
