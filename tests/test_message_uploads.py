@@ -1,6 +1,7 @@
 """Messages to the planner carrying files: checked, stored in the workspace's uploads directory
 before the turn starts, and named in the turn's prompt and in the message as sent."""
 
+import asyncio
 import base64
 from collections.abc import Sequence
 from dataclasses import replace
@@ -8,9 +9,11 @@ from datetime import date
 from pathlib import Path
 
 from orbit.agent import ControlPlane, PlaneParts, WorkspaceHost
-from orbit.agent.application.ports import StoredUpload, Upload, UploadFailed
+from orbit.agent.application.ports import StoredUpload, Upload, UploadFailed, Uploads
 from orbit.agent.domain.runtimes import KIRO
+from orbit.agent.external.file_uploads import FileUploads
 from orbit.protocol import (
+    BUSY,
     INTERNAL,
     INVALID,
     PLANNER,
@@ -32,6 +35,7 @@ from tests.agent_fakes import (
     chats,
     close,
     events_until,
+    gated_planner,
     refused,
     send,
     session_for,
@@ -40,6 +44,7 @@ from tests.agent_fakes import (
 from tests.git_repo import init_repo
 from tests.pdf_files import make_pdf
 from tests.telemetry_helpers import Traced
+from tests.waiting import eventually
 
 TODAY = "2026-10-17"
 """The UTC day the sessions' clock, starting at ``START``, says files arrive on."""
@@ -207,6 +212,48 @@ async def test_files_that_cant_be_stored_refuse_the_message_and_free_the_prompt(
     assert BusyChanged(busy=False, lane="planner") in events
     assert not any(isinstance(event, MessageSent) for event in events)
     assert launcher.launches == []
+
+
+IN_THE_PLANNERS_LANE = {**ROLES, ARCHITECT: ARCHITECT_ROLE.model_copy(update={"lane": "planner"})}
+"""The built-in roles and the architect, answering in the planner's lane."""
+
+
+async def busy_refusal(root: Path, uploads: Uploads | None = None) -> CommandRefused:
+    """The refusal of a message with a file to the planner, in a session in ``root`` storing
+    with ``uploads``, if given, as the architect answers in the planner's lane."""
+    stores = FileUploads(str(root)) if uploads is None else uploads
+    session, _, launcher = session_for(root=str(root), roles=IN_THE_PLANNERS_LANE, uploads=stores)
+    gate = asyncio.Event()
+    launcher.planner_turns = [gated_planner(gate)]
+    await send(session, SendMessage(agent=ARCHITECT, text="Design."))
+    await eventually(lambda: launcher.launches, poll=0)
+    found = await refusal(session, message(attachment("spec.md", SPEC)))
+    gate.set()
+    assert len(launcher.launches) == 1
+    return found
+
+
+async def test_a_message_while_another_role_answers_in_the_lane_is_refused_storing_nothing(
+    tmp_path: Path,
+) -> None:
+    found = await busy_refusal(tmp_path)
+    assert found == refused(BUSY, "The architect is already answering.")
+    assert uploads_in(tmp_path) == []
+
+
+class UnremovableUploads(FileUploads):
+    """Uploads stored in a directory, from which none can be removed."""
+
+    async def remove(self, stored: Sequence[StoredUpload]) -> None:
+        raise UploadFailed("Couldn't remove the attachments in /work: read-only")
+
+
+async def test_files_that_cant_be_removed_as_the_message_is_refused_leave_the_refusal_as_it_was(
+    tmp_path: Path,
+) -> None:
+    found = await busy_refusal(tmp_path, UnremovableUploads(str(tmp_path)))
+    assert found == refused(BUSY, "The architect is already answering.")
+    assert uploads_in(tmp_path) == [f"{TODAY}-spec.md"]
 
 
 async def test_a_pdf_for_claude_code_is_stored_alone_and_named_as_a_pdf(tmp_path: Path) -> None:

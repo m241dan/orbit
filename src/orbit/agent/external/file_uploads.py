@@ -33,6 +33,21 @@ class FileUploads:
         exclude = None if common is None else Path(common) / "info" / "exclude"
         return await asyncio.to_thread(self._store, uploads, day, exclude)
 
+    async def remove(self, stored: Sequence[StoredUpload]) -> None:
+        await asyncio.to_thread(self._remove, stored)
+
+    def _remove(self, stored: Sequence[StoredUpload]) -> None:
+        """Remove ``stored`` as :meth:`remove` does."""
+        directory = Path(self._root) / UPLOADS_DIR
+        names = [name for each in stored for name in (each.name, each.text) if name is not None]
+        try:
+            for name in names:
+                (directory / name).unlink(missing_ok=True)
+        except OSError as error:
+            raise UploadFailed(
+                f"Couldn't remove the attachments in {directory}: {error}"
+            ) from error
+
     def _store(
         self, uploads: Sequence[Upload], day: date, exclude: Path | None
     ) -> tuple[StoredUpload, ...]:

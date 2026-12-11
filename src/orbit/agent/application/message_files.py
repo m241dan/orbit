@@ -1,6 +1,6 @@
 """The files a message carries: decoded and checked as it arrives, then, once the planner can take
 its turn, checked against what the planner's runtime reads and stored in the workspace, before
-the turn starts."""
+the turn starts, and removed again if the turn is refused after all."""
 
 from collections.abc import Sequence
 from datetime import date
@@ -51,7 +51,7 @@ def decode_message(command: SendMessage) -> tuple[DecodedFile, ...]:
 class MessageFiles:
     """Stores the decoded ``files`` of a message to the role ``role``, with ``agents``, which
     the role's seat has once it can take a turn, as arriving on ``day``, keeping what they were
-    stored as."""
+    stored as until :meth:`discard` removes them."""
 
     def __init__(
         self, files: Sequence[DecodedFile], agents: Agents | None, role: str, day: date
@@ -61,6 +61,7 @@ class MessageFiles:
         self._role = role
         self._day = day
         self.sent: tuple[AttachedFile, ...] = ()  # The files as stored, once they are.
+        self._stored: tuple[StoredUpload, ...] = ()  # What store wrote, for discard to remove.
 
     async def store(self) -> tuple[AttachedPath, ...]:
         """Store the files, each with the text of a PDF the role's runtime can't read beside
@@ -76,12 +77,27 @@ class MessageFiles:
             stored = await agents.uploads.store(uploads, self._day)
         except UploadFailed as failure:
             raise Refused(INTERNAL, str(failure)) from failure
+        self._stored = stored
         pairs = tuple(zip(self._files, stored, strict=True))
         self.sent = tuple(
             AttachedFile(name=kept.name, media_type=each.media_type, size=len(each.data))
             for each, kept in pairs
         )
         return tuple(path for each, kept in pairs for path in _list_paths(each, kept))
+
+    async def discard(self) -> None:
+        """Remove the files :meth:`store` stored, as the turn naming them is refused after all,
+        recording on the span current, the command's, a failure to remove them; nothing before
+        they're stored."""
+        stored, self._stored, self.sent = self._stored, (), ()
+        if not stored:
+            return
+        agents = self._agents
+        assert agents is not None  # Files were stored with them.
+        try:
+            await agents.uploads.remove(stored)
+        except UploadFailed as failure:
+            current_span().error(str(failure), failure)
 
     async def _prepare(self, agents: Agents) -> tuple[Upload, ...]:
         """The files to store, refused as :meth:`store` says for one the role's runtime can't

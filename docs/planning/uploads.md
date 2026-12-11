@@ -17,7 +17,11 @@ commands decode and check them as the message arrives (`decode_message`, recordi
 `orbit.attachments.count` and `orbit.attachments.bytes` on the command's span), and the planner's
 seat stores them (`MessageFiles.store`) once it can take the turn, after the session is saved and
 before the turn starts or joins the planner's line. A refusal at any step stores nothing and
-sends no `MessageSent`; one while storing frees the prompt, as the seat's other refusals do.
+sends no `MessageSent`; one while storing frees the prompt, as the seat's other refusals do. The
+two refusals that can still follow the store, a switch from another connection replacing the
+planner meanwhile and another role answering in the planner's lane, remove the files stored
+(`MessageFiles.discard`, through `Uploads.remove`), a PDF's text with them; a failure to remove
+them is recorded on the command's span, and the message is refused as before.
 
 ## Where they're stored
 

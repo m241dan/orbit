@@ -381,6 +381,11 @@ class Uploads(Protocol):
         Raises :class:`UploadFailed` if any can't be stored, having removed those it wrote."""
         ...
 
+    async def remove(self, stored: Sequence[StoredUpload]) -> None:
+        """Remove each of ``stored``, with its text beside it, if any, skipping those already
+        gone. Raises :class:`UploadFailed` if any can't be removed."""
+        ...
+
 
 class PdfUnreadable(Exception):
     """A PDF's pages couldn't be read."""

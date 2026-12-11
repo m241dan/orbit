@@ -85,3 +85,27 @@ async def test_an_uploads_directory_that_cant_be_made_fails(tmp_path: Path) -> N
     (tmp_path / ".orbit").write_text("a file, not a directory")
     with pytest.raises(UploadFailed, match="Couldn't store the attachments"):
         await FileUploads(str(tmp_path)).store([SPEC], DAY)
+
+
+async def test_removing_stored_files_removes_each_with_its_text(tmp_path: Path) -> None:
+    uploads = FileUploads(str(tmp_path))
+    pdf = Upload("a.pdf", b"%PDF", "Hello")
+    stored = await uploads.store([SPEC, pdf], DAY)
+    await uploads.store([SPEC], DAY)
+    await uploads.remove(stored)
+    assert sorted(path.name for path in uploads_dir(tmp_path).iterdir()) == ["2026-12-10-spec-2.md"]
+
+
+async def test_removing_files_already_gone_skips_them(tmp_path: Path) -> None:
+    uploads = FileUploads(str(tmp_path))
+    await uploads.remove([StoredUpload("2026-12-10-gone.md", "2026-12-10-gone.md.txt")])
+    assert not uploads_dir(tmp_path).exists()
+
+
+async def test_files_that_cant_be_removed_fail_naming_the_directory(tmp_path: Path) -> None:
+    uploads = FileUploads(str(tmp_path))
+    [stored] = await uploads.store([SPEC], DAY)
+    (uploads_dir(tmp_path) / stored.name).unlink()
+    (uploads_dir(tmp_path) / stored.name).mkdir()
+    with pytest.raises(UploadFailed, match=r"Couldn't remove the attachments in .*uploads"):
+        await uploads.remove([stored])

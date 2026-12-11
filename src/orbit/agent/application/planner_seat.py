@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Literal
+from typing import Literal, Protocol
 
 from orbit.agent.application.approvals import Timer
 from orbit.agent.application.closing import close_all
@@ -99,14 +99,32 @@ async def _unheard(turn: EndedTurn) -> None:
     """Do nothing as a turn ends."""
 
 
-async def _attach_nothing() -> tuple[AttachedPath, ...]:
-    """Store nothing, for a message without files."""
-    return ()
+class Attach(Protocol):
+    """Stores the files a message carries, once its turn can be taken, and removes them again
+    if the turn is refused after all."""
+
+    async def store(self) -> tuple[AttachedPath, ...]:
+        """Store the files, returning the paths the turn names. Raises :class:`Refused` when
+        they can't be taken or stored, having stored nothing."""
+        ...
+
+    async def discard(self) -> None:
+        """Remove the files :meth:`store` stored."""
+        ...
 
 
-Attach = Callable[[], Awaitable[tuple[AttachedPath, ...]]]
-"""Stores the files a message carries, once its turn can be taken; returns the paths the turn
-names. Raises :class:`Refused` when they can't be taken or stored, having stored nothing."""
+class _NoFiles:
+    """What stores nothing, for a message without files."""
+
+    async def store(self) -> tuple[AttachedPath, ...]:
+        return ()
+
+    async def discard(self) -> None:
+        pass
+
+
+NO_FILES: Attach = _NoFiles()
+"""What attaches nothing, for a message without files."""
 
 
 def _under(span: Span) -> Callable[[], AbstractContextManager[Span]]:
@@ -344,18 +362,29 @@ class PlannerSeat:
         another runtime than its role's."""
         return self._planner is not None and self._has_conversation(self._planner)
 
-    async def submit(self, text: str, settings: Settings, attach: Attach = _attach_nothing) -> None:
+    async def submit(self, text: str, settings: Settings, attach: Attach = NO_FILES) -> None:
         """Start a turn of the planner's conversation on ``text`` with ``settings``, in its
         own lane, traced as a child of the span current, the command's asking for it, naming the
         files ``attach`` stores; refused without a planner, while the conversation opened is
         from another runtime than its role's, while a role in its lane answers, naming that
         role, once saving the session halted it, or as ``attach`` refuses, freeing the
-        prompt."""
+        prompt. A refusal after the files are stored has ``attach`` remove them."""
         await self._ready()
         self._hooks.use()
         await self._hooks.save()
         self._hooks.check()  # The save may have halted the session.
         attached = await self._attach(attach)
+        try:
+            await self._take(text, settings, attached)
+        except Refused:
+            await attach.discard()
+            raise
+
+    async def _take(
+        self, text: str, settings: Settings, attached: tuple[AttachedPath, ...]
+    ) -> None:
+        """Start the turn :meth:`submit` asks for, naming the files ``attached``, or put it in
+        the seat's line; refused as :meth:`submit` says once the files are stored."""
         # A switch from another connection may have replaced the planner during the awaits.
         planner = await self._ready()
         parent = current_span()
@@ -370,7 +399,7 @@ class PlannerSeat:
     async def _attach(self, attach: Attach) -> tuple[AttachedPath, ...]:
         """The paths of the files ``attach`` stores, freeing the prompt as it refuses them."""
         try:
-            return await attach()
+            return await attach.store()
         except Refused:
             await self._free_prompt()
             raise

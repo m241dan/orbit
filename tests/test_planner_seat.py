@@ -1,7 +1,7 @@
 """The planner's seat: its turns, its conversation across switches and resets, and its close."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 
@@ -492,13 +492,19 @@ async def test_dropping_carry_ons_keeps_the_other_waiting_turns_in_order() -> No
     assert not seated_.seat.running
 
 
-def attaching(path: str) -> Callable[[], Awaitable[tuple[AttachedPath, ...]]]:
-    """What stores a message's one file, as text at ``path``."""
+@dataclass
+class Attaching:
+    """What stores a message's one file, as text at ``path``, noting whether it was
+    ``discarded``."""
 
-    async def attach() -> tuple[AttachedPath, ...]:
-        return (AttachedPath(path, "text"),)
+    path: str
+    discarded: bool = False
 
-    return attach
+    async def store(self) -> tuple[AttachedPath, ...]:
+        return (AttachedPath(self.path, "text"),)
+
+    async def discard(self) -> None:
+        self.discarded = True
 
 
 async def test_messages_waiting_in_line_each_keep_the_files_stored_for_them() -> None:
@@ -508,8 +514,9 @@ async def test_messages_waiting_in_line_each_keep_the_files_stored_for_them() ->
     await seated_.seat.submit("Plan.", Settings())
     span = current_span()
     seated_.seat.wait(WaitingTurn("Check X", Settings(), lambda: nullcontext(span)))
-    await seated_.seat.submit("Second.", Settings(), attaching(".orbit/uploads/a.md"))
-    await seated_.seat.submit("Third.", Settings(), attaching(".orbit/uploads/b.md"))
+    second, third = Attaching(".orbit/uploads/a.md"), Attaching(".orbit/uploads/b.md")
+    await seated_.seat.submit("Second.", Settings(), second)
+    await seated_.seat.submit("Third.", Settings(), third)
     gate.set()
     for _ in range(3):
         await seated_.turn_ended()
@@ -520,6 +527,29 @@ async def test_messages_waiting_in_line_each_keep_the_files_stored_for_them() ->
         "Attached: .orbit/uploads/a.md (text)\n\nSecond.",
         "Attached: .orbit/uploads/b.md (text)\n\nThird.",
     ]
+    assert not (second.discarded or third.discarded)
+
+
+async def test_a_message_started_at_once_keeps_the_files_stored_for_it() -> None:
+    seated_ = seated()
+    seated_.launcher.planner_turns = [chats]
+    files = Attaching(".orbit/uploads/a.md")
+    await seated_.seat.submit("Plan.", Settings(), files)
+    await seated_.turn_ended()
+    assert seated_.launcher.launches[0].prompt.startswith("Attached: .orbit/uploads/a.md (text)")
+    assert not files.discarded
+
+
+async def test_a_planner_switched_away_as_a_submit_saves_has_its_stored_files_discarded() -> None:
+    seated_ = seated()
+    seated_.saving.append(lambda: seated_.seat.replace(ON_KIRO))
+    files = Attaching(".orbit/uploads/a.md")
+    with pytest.raises(Refused) as refused:
+        await seated_.seat.submit("Plan.", Settings(), files)
+    message = runtime_changed_message(PLANNER, "kiro", "claude")
+    assert (refused.value.code, str(refused.value)) == (INVALID, message)
+    assert files.discarded
+    assert (seated_.launcher.launches, seated_.seat.turn) == ([], None)
 
 
 async def test_a_reset_ends_the_conversation_and_saves() -> None:

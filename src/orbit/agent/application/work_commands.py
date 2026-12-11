@@ -335,14 +335,14 @@ class WorkCommands:
         role's settings, its files stored first, publishing the message, with the files as
         stored, once accepted; refused for any other agent, and for files as
         :func:`~orbit.agent.application.message_files.decode_message` and
-        :meth:`MessageFiles.store` refuse them, with nothing stored."""
+        :meth:`MessageFiles.store` refuse them; every refusal leaves nothing stored."""
         problem = f"Agent {command.agent!r} can't be messaged"
         seat = self._parts.seats.seat(command.agent, problem, "the agents you can message are")
         decoded = decode_message(command)
         desk = self._parts.desk
         day = self._parts.clock().astimezone(UTC).date()
         files = MessageFiles(decoded, desk.agents if desk else None, command.agent, day)
-        await seat.submit(command.text, self._parts.settings.of(command.agent), files.store)
+        await seat.submit(command.text, self._parts.settings.of(command.agent), files)
         self._parts.wait.hear_message(command.agent)
         # Put at once, before the turn just started runs, so the log has it ahead of the answer.
         self._parts.events.put_nowait(
