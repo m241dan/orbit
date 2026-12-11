@@ -3,7 +3,7 @@ the control plane give, mirrored in the web app's ``web/src/link/attachments.ts`
 
 Frontends check names, sizes and counts before sending (:func:`check_names_and_sizes`); the
 control plane checks everything again, content included (:func:`check_attachments`), and counts a
-PDF's pages itself. A size in MB is a million bytes."""
+PDF's pages itself, wording a refusal with :func:`check_pages`. A size in MB is a million bytes."""
 
 import posixpath
 from collections.abc import Callable, Sequence
@@ -116,7 +116,8 @@ def check_names_and_sizes(files: Sequence[tuple[str, int]]) -> AttachmentCheck:
 def check_attachments(files: Sequence[tuple[str, bytes]]) -> AttachmentCheck:
     """Whether the ``files``, each a name and its content, may be sent, by everything
     :func:`check_names_and_sizes` checks and then each file's content; refused naming the first
-    at fault. A PDF's pages are left to the caller."""
+    at fault. A PDF's pages are left to the caller, who counts them and words a refusal with
+    :func:`check_pages`."""
     sized = check_names_and_sizes([(name, len(data)) for name, data in files])
     if isinstance(sized, AttachmentsRefused):
         return sized
@@ -124,6 +125,14 @@ def check_attachments(files: Sequence[tuple[str, bytes]]) -> AttachmentCheck:
     return next(
         (each for each in sniffs if isinstance(each, AttachmentsRefused)), AttachmentsAccepted()
     )
+
+
+def check_pages(name: str, pages: int) -> AttachmentCheck:
+    """Whether the PDF ``name`` of ``pages`` pages may be sent; refused when it has more than
+    :data:`MAX_PDF_PAGES`."""
+    if pages > MAX_PDF_PAGES:
+        return AttachmentsRefused(reason=f"{name}: over {MAX_PDF_PAGES} pages")
+    return AttachmentsAccepted()
 
 
 def word_size(size: int) -> str:

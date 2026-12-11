@@ -12,6 +12,7 @@ from orbit.protocol.attachments import (
     KindSniffed,
     check_attachments,
     check_names_and_sizes,
+    check_pages,
     find_kind_by_name,
     sniff_kind,
     word_size,
@@ -123,6 +124,26 @@ def test_check_names_and_sizes_refuses_a_message_over_40_mb_in_all() -> None:
     )
 
 
+def test_check_names_and_sizes_refuses_the_count_before_any_name() -> None:
+    files = [("spec.docx", 10), *[(f"n{index}.md", 10) for index in range(5)]]
+
+    assert check_names_and_sizes(files) == AttachmentsRefused(
+        reason="6 files: at most 5 per message"
+    )
+
+
+def test_check_names_and_sizes_refuses_a_file_over_its_limit_before_the_total() -> None:
+    files = [("a.pdf", MAX_PDF_BYTES), ("b.pdf", MAX_PDF_BYTES), ("big.png", 6 * MB)]
+
+    assert check_names_and_sizes(files) == AttachmentsRefused(reason="big.png: over 5 MB")
+
+
+def test_check_names_and_sizes_accepts_exactly_40_mb_in_all() -> None:
+    files = [("a.pdf", 20_000_000), ("b.pdf", 20_000_000)]
+
+    assert check_names_and_sizes(files) == AttachmentsAccepted()
+
+
 def test_check_names_and_sizes_accepts_five_small_files() -> None:
     files = [(f"n{index}.md", 1_000) for index in range(5)]
 
@@ -155,6 +176,14 @@ def test_check_attachments_refuses_more_than_five_files() -> None:
     files = [(f"n{index}.md", b"hi") for index in range(6)]
 
     assert check_attachments(files) == AttachmentsRefused(reason="6 files: at most 5 per message")
+
+
+def test_check_pages_refuses_a_pdf_over_100_pages() -> None:
+    assert check_pages("big.pdf", 101) == AttachmentsRefused(reason="big.pdf: over 100 pages")
+
+
+def test_check_pages_accepts_a_pdf_of_exactly_100_pages() -> None:
+    assert check_pages("spec.pdf", 100) == AttachmentsAccepted()
 
 
 @pytest.mark.parametrize(
