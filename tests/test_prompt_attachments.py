@@ -16,6 +16,7 @@ from orbit.protocol import (
     EventEnvelope,
     MessageSent,
     SendMessage,
+    SessionSummary,
 )
 from tests.frontend_fakes import Shell
 from tests.session_apps import with_agents
@@ -73,6 +74,21 @@ async def test_a_prompt_whose_role_changes_while_its_files_are_read_sends_nothin
     assert not shell.frontend.router.busy("design")
     assert shell.tab_entries(PLANNER) == []
     assert shell.tab_entries(ARCHITECT) == []
+    assert shell.prompt.text == "review @docs/spec.md"
+
+
+async def test_a_prompt_whose_session_changes_while_its_files_are_read_sends_nothing() -> None:
+    shell = holding_spec()
+    await shell.feed(TALKING)
+    await shell.click_tab(PLANNER)
+    other = SNAPSHOT.model_copy(
+        update={"session": SessionSummary(id="s2", name="elsewhere"), "busy": {}}
+    )
+    await submit_meanwhile(shell, "review @docs/spec.md", lambda: shell.feed(other))
+    assert shell.frontend.router.seats.target.name == PLANNER
+    assert shell.wire.changes == []
+    assert not shell.frontend.router.busy(PLANNER_LANE)
+    assert shell.tab_entries(PLANNER) == []
     assert shell.prompt.text == "review @docs/spec.md"
 
 

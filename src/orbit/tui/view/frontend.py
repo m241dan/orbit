@@ -400,15 +400,15 @@ class Frontend:
     async def submit(self, text: str) -> None:
         """Send the prompt ``text``, with the files its ``@`` tokens attach, to the
         conversational role the prompt talks to, unless it's blank, its files can't be sent,
-        which is shown above it, the prompt's role or text changed while its files were read,
-        which keeps it to send again, or that role is busy, which keeps it to send again once
-        the role is free."""
+        which is shown above it, the prompt's role or text, or the workspace or session viewed,
+        changed while its files were read, which keeps it to send again, or that role is busy,
+        which keeps it to send again once the role is free."""
         typed = text.strip()
         if not typed:
             return
-        seat = self.router.seats.target
+        seat, viewing = self.router.seats.target, self._find_viewed()
         attached = await self.attaching.attach(typed, seat.name)
-        if isinstance(attached, AttachRefused) or not self._is_still_meant(seat, typed):
+        if isinstance(attached, AttachRefused) or not self._is_still_meant(seat, typed, viewing):
             return
         if self.router.busy(seat.lane):
             self._app.warn(busy_note(seat.label, self.router.seats.answering(seat.lane)))
@@ -426,10 +426,22 @@ class Frontend:
         with action("submit_prompt"):
             await self._show_and_send((shown, "prompt"), seat.name, command, outcome)
 
-    def _is_still_meant(self, seat: Seat, typed: str) -> bool:
-        """Whether the prompt still talks to ``seat`` and holds ``typed``, as it did before its
-        files were read."""
-        return self.router.seats.target == seat and self._parts.prompt.text.strip() == typed
+    def _find_viewed(self) -> tuple[str | None, str | None]:
+        """The workspace this frontend is on and the session it views."""
+        place = self.navigation.place
+        return place.workspace, place.attached
+
+    def _is_still_meant(
+        self, seat: Seat, typed: str, viewing: tuple[str | None, str | None]
+    ) -> bool:
+        """Whether the prompt still talks to ``seat`` and holds ``typed``, in the workspace and
+        session ``viewing`` names, as it did before its files were read."""
+        # Seats compare by value, so another workspace's planner tab equals this one's.
+        return (
+            self.router.seats.target == seat
+            and self._parts.prompt.text.strip() == typed
+            and self._find_viewed() == viewing
+        )
 
     async def _show_and_send(
         self, shown: tuple[str, EntryKind], agent: str, command: Command, awaited: Awaited
