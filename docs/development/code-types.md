@@ -42,7 +42,8 @@ get it, with where new ports, adapters, messages and tests go.
   I/O; each new headless rules module joins that contract's list and the Domain row above.
 - The backend is layered external > application > domain, and uses no UI library (textual,
   rich, typer). The domain does no I/O.
-- `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx.
+- `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx, and the
+  only place that reads PDFs, with pypdf, through `pypdf_reader`.
 - The domain and the protocol record no telemetry. Tracing goes through `orbit.tracing`, which
   imports no orbit package; only `orbit.telemetry` uses OpenTelemetry, and only the CLI uses
   `orbit.telemetry` (but for `orbit.agent.external.user_reference`, which reads its
