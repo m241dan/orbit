@@ -23,8 +23,9 @@ limit reached`), which pauses the run too. Kiro's limits reset monthly and its e
 reset time, so a run its limit stopped tries again every hour (see
 [Usage limits](../tasks/usage-limits.md)). Any other error fails the task with Kiro's own message.
 
-Labelled or not, the wording rules still tell a usage limit. Kiro's wordings for its limits and
-outages are mostly guessed, so if one of
+The `SERVER_ERROR` label always makes an error an outage, even one that mentions a limit; only an
+error not labelled `SERVER_ERROR` and naming no outage is a usage limit when it mentions a limit, a
+quota or credits. Kiro's wordings for its limits and outages are mostly guessed, so if one of
 them fails a task rather than pausing the run, or an error that's neither pauses it, please report
 its message. Which runtime's work a pause stops is in [Pauses](../tasks/pauses.md).
 

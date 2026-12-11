@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- Kiro's limits and errors concept says the `SERVER_ERROR` label always makes an error an outage, even one mentioning a limit, and only an unlabelled error naming no outage is a usage limit when it mentions a limit, a quota or credits, as `kiro_failure` checks. Behaviour is unchanged ([Kiro's limits and errors](runtimes/kiro-errors.md)).
 - The conversations concept says a planner reset that keeps its role publishes an `ErrorOccurred` coded `invalid` saying why, not a `Notice`, and keeps it too when the role read has no launcher for its runtime in this session or a model that doesn't resolve, as `_reread_role` does. Behaviour is unchanged ([Conversations](protocol/conversations.md)).
 - The lanes concept and `review_lane_clashes`' docstring name the knowledge reviewers among the review lane's roles, and with the `reviewer` disabled reviews fall back to the first enabled one's lane: per-commit lens reviewers, then the super review's, then the knowledge reviewers. Behaviour is unchanged ([Lanes](configuration/lanes.md)).
 - The task and agent span concepts name `killed` among the verification results (`orbit.verify.result`, the `orbit.verify.step` event's `result`, `orbit.verify.step.result`), `orbit.verify.failed_step` naming a step killed too, and list the `orbit.trigger.bundle_failed` event, noted when git can't list a landed commit's tracked files for a `bundle-present`-guarded trigger, which fires anyway. Behaviour is unchanged ([Task spans](telemetry/task-spans.md), [Agent spans](telemetry/agent-spans.md)).
