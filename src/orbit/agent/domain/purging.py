@@ -21,12 +21,13 @@ class PurgeRefused(Refused):
 
 @dataclass(frozen=True)
 class Purged:
-    """What purging the ``workspace`` deleted: its ``sessions``, its ``fallback_files`` and,
-    for a clone orbit made, the ``clone`` directory."""
+    """What purging the ``workspace`` deleted: its ``sessions``, its ``fallback_files``, the
+    files in its ``uploads`` directory and, for a clone orbit made, the ``clone`` directory."""
 
     workspace: RegisteredWorkspace
     sessions: int
     fallback_files: int
+    uploads: int
     clone: str | None
 
 

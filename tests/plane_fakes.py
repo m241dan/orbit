@@ -237,7 +237,7 @@ class FakeSource:
             raise WorkspaceUnavailable(self.purge_fails, INTERNAL)
         self.purged.append(workspace_id)
         workspace = RegisteredWorkspace(workspace_id, f"/src/{workspace_id}", False, False)
-        return Purged(workspace, sessions=0, fallback_files=0, clone=None)
+        return Purged(workspace, sessions=0, fallback_files=0, uploads=0, clone=None)
 
 
 async def welcomed(plane: ControlPlane) -> SessionConnection:

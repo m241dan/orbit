@@ -41,7 +41,10 @@ is refused, `internal`.
 In a git repository, the first store adds `.orbit/uploads/` to the repository's
 `.git/info/exclude`, under the comment `# Files sent to orbit's planner:`, once; the user's
 `.gitignore` is left alone. Nothing is committed, so coders' worktrees never see an upload.
-Uploads stay until removed by hand.
+Uploads stay until removed by hand, or until their workspace is purged: removing it with `purge`
+or forgetting it with `orbit db forget` deletes `.orbit/uploads/` with what it holds (and nothing
+else of `.orbit/`) before its records, counted in what the purge deleted, as its fallback files
+are (see [Purging](../serving/purging.md)); removing it without `purge` keeps them.
 
 ## What the planner hears
 

@@ -3,6 +3,7 @@ the repository's git exclude file keeps out of git."""
 
 import asyncio
 import os
+import shutil
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -105,3 +106,15 @@ def _name_files(name: str, upload: Upload) -> list[tuple[str, bytes]]:
     itself, and its text beside it, if any."""
     text = [] if upload.text is None else [(name_pdf_text(name), upload.text.encode())]
     return [(name, upload.data), *text]
+
+
+def remove_uploads(root: Path) -> int:
+    """How many files the uploads directory of the workspace at ``root`` held, having deleted
+    it and all it holds, if it's there, and nothing else of the workspace's ``.orbit``; raises
+    ``OSError`` if it can't."""
+    directory = root / UPLOADS_DIR
+    if not directory.exists():
+        return 0
+    files = sum(1 for each in directory.rglob("*") if not each.is_dir())
+    shutil.rmtree(directory)
+    return files

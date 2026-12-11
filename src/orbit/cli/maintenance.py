@@ -85,6 +85,8 @@ def _forgotten_note(purged: Purged) -> str:
         counted(purged.sessions, "session"),
         counted(purged.fallback_files, "fallback file"),
     ]
+    if purged.uploads:
+        deleted.append(counted(purged.uploads, "upload"))
     if purged.clone is not None:
         deleted.append(f"its clone {purged.clone}")
     return f"Forgot {purged.workspace.path}: deleted {join_in_words(deleted)}."

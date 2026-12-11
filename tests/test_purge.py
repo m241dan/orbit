@@ -19,13 +19,15 @@ CLONE = RegisteredWorkspace("w", "/clones/proj", served=False, managed=True)
 class FakePurging:
     """Purging the ``workspace`` registered, if any, at its path or id, held by another orbit
     as ``holder`` says, if one does, losing what ``lost`` says, failing to remove its clone as
-    ``clone_fails`` says, if it does; each step is noted in ``steps``, in order."""
+    ``clone_fails`` says and its uploads as ``uploads_fail`` says, if it does; each step is
+    noted in ``steps``, in order."""
 
     def __init__(self, workspace: RegisteredWorkspace | None = PROJECT) -> None:
         self.workspace = workspace
         self.holder: str | None = None
         self.lost: list[str] = []
         self.clone_fails: str | None = None
+        self.uploads_fail: str | None = None
         self.steps: list[str] = []
 
     async def find(self, key: str) -> RegisteredWorkspace | None:
@@ -58,6 +60,12 @@ class FakePurging:
     async def remove_session_locks(self, workspace_id: str) -> None:
         self.steps.append("session locks")
 
+    async def remove_uploads(self, path: str) -> int:
+        self.steps.append(f"uploads {path}")
+        if self.uploads_fail is not None:
+            raise OSError(self.uploads_fail)
+        return 4
+
     async def remove_clone(self, path: str) -> None:
         self.steps.append(f"clone {path}")
         if self.clone_fails is not None:
@@ -73,7 +81,7 @@ async def test_a_workspace_is_stopped_then_its_files_then_its_records_deleted_wh
 
     purged = await purge(purging, "/src/proj")
 
-    assert purged == Purged(PROJECT, sessions=3, fallback_files=2, clone=None)
+    assert purged == Purged(PROJECT, sessions=3, fallback_files=2, uploads=4, clone=None)
     assert purging.steps == [
         "find /src/proj",
         "hold",
@@ -81,6 +89,7 @@ async def test_a_workspace_is_stopped_then_its_files_then_its_records_deleted_wh
         "stop",
         "fallback files",
         "session locks",
+        "uploads /src/proj",
         "records",
         "let go",
     ]
@@ -92,8 +101,13 @@ async def test_a_managed_clone_has_its_directory_deleted_before_its_records() ->
     purged = await purge(purging, "w")
 
     assert purged.clone == "/clones/proj"
-    assert purging.steps[4:7] == ["fallback files", "session locks", "clone /clones/proj"]
-    assert purging.steps[7:] == ["records", "let go"]
+    assert purging.steps[4:8] == [
+        "fallback files",
+        "session locks",
+        "uploads /clones/proj",
+        "clone /clones/proj",
+    ]
+    assert purging.steps[8:] == ["records", "let go"]
 
 
 async def test_the_loss_check_runs_once_per_purge() -> None:
@@ -153,3 +167,16 @@ async def test_a_clone_that_cant_be_deleted_keeps_its_records_so_purging_again_w
     purging.clone_fails = None
     purged = await purge(purging, "w")
     assert purged.clone == "/clones/proj" and purging.steps[-2:] == ["records", "let go"]
+
+
+async def test_uploads_that_cant_be_deleted_keep_its_records_so_purging_again_works() -> None:
+    purging = FakePurging()
+    purging.uploads_fail = "Permission denied"
+
+    with pytest.raises(OSError, match="Permission denied"):
+        await purge(purging, "w")
+    assert "records" not in purging.steps
+
+    purging.uploads_fail = None
+    purged = await purge(purging, "w")
+    assert purged.uploads == 4 and purging.steps[-2:] == ["records", "let go"]

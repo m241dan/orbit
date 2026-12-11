@@ -153,6 +153,11 @@ class WorkspaceDeletion(Protocol):
         """Let go of the session locks of the workspace ``workspace_id`` and remove them."""
         ...
 
+    async def remove_uploads(self, path: str) -> int:
+        """Delete the uploads directory of the workspace at ``path`` and all it holds, if it's
+        there, and nothing else of its orbit files; returns how many files it deleted."""
+        ...
+
     async def remove_clone(self, path: str) -> None:
         """Delete the directory of the clone orbit made at ``path``, if it's there."""
         ...

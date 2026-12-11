@@ -28,13 +28,14 @@ async def purge(purging: WorkspacePurging, key: str) -> Purged:
 
 async def erase(deletion: WorkspaceDeletion, workspace: RegisteredWorkspace) -> Purged:
     """What deleting what orbit keeps of ``workspace`` through ``deletion`` deleted: its files
-    first, its fallback files, session locks and, if it's a clone orbit made, its directory,
-    never a directory orbit didn't clone into, then its records, so a failure partway leaves it
-    registered for purging again."""
+    first, its fallback files, session locks, uploads and, if it's a clone orbit made, its
+    directory, never a directory orbit didn't clone into, then its records, so a failure partway
+    leaves it registered for purging again."""
     files = await deletion.remove_fallback_files(workspace)
     await deletion.remove_session_locks(workspace.id)
+    uploads = await deletion.remove_uploads(workspace.path)
     clone = workspace.path if workspace.managed else None
     if clone is not None:
         await deletion.remove_clone(clone)
     sessions = await deletion.remove_records(workspace.id)
-    return Purged(workspace, sessions, files, clone)
+    return Purged(workspace, sessions, files, uploads, clone)

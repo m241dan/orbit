@@ -14,14 +14,16 @@ covers:
 `orbit db forget PATH` deletes everything orbit keeps of the workspace at `PATH`, or the repository
 `PATH` is in, as `orbit chat` finds it (or with the id `PATH`): its saved sessions and their
 events, its review count, its record moves, its reports, its turns' usage, its session locks in
-`locks/`, its fallback files, in the state directory and the repository, and its entry, so orbit
+`locks/`, its fallback files, in the state directory and the repository, its uploads (the
+workspace's `.orbit/uploads/`, and nothing else of its `.orbit/`), and its entry, so orbit
 starts afresh there next time; for a clone `orbit serve` made, it deletes the clone's directory
 too, and never a directory orbit didn't clone into.
 
 Files go before the records, so a file it can't delete leaves the workspace registered, and
 running it again finishes the job. A clone's directory is first moved aside, to `.<name>.purging`
 beside it, and deleted there, so one only partly deleted is finished off too. It says what it
-deleted, such as `Forgot /home/me/code/old: deleted 3 sessions and 0 fallback files.`, and takes
+deleted, such as `Forgot /home/me/code/old: deleted 3 sessions and 0 fallback files.`, naming
+the uploads only when there were some (`… 0 fallback files and 2 uploads.`), and takes
 `--state-dir` as `chat` does.
 
 It refuses, with status 2 and deleting nothing:

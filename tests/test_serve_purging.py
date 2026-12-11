@@ -112,6 +112,57 @@ async def test_purging_a_workspace_deletes_its_records_and_keeps_its_directory(
     assert not (state / "locks" / b).exists()
 
 
+def uploaded(root: Path) -> Path:
+    """The uploads directory of the workspace at ``root``, holding two uploads, beside its
+    ``.orbit/config.toml``."""
+    uploads = root / ".orbit" / "uploads"
+    uploads.mkdir(parents=True)
+    (uploads / "2026-12-10-spec.md").write_text("spec")
+    (uploads / "2026-12-10-notes.md").write_text("notes")
+    (root / ".orbit" / "config.toml").write_text("")
+    return uploads
+
+
+async def test_removing_a_workspace_without_purge_keeps_its_uploads(
+    stack: ExitStack, store: SqliteStore, tmp_path: Path
+) -> None:
+    project = init_repo(tmp_path / "a")
+    uploads = uploaded(project)
+    plane = serving(stack, store, tmp_path / "clones")
+    connection = await welcomed(plane)
+    ids = await added(connection, project)
+
+    await say(connection, "remove", RemoveWorkspace(workspace=ids[str(project)]))
+    outcome = payloads(taken(connection))[-1]
+    await plane.close()
+    stack.close()
+
+    assert outcome == CommandAccepted(command_id="remove")
+    assert sorted(each.name for each in uploads.iterdir()) == [
+        "2026-12-10-notes.md",
+        "2026-12-10-spec.md",
+    ]
+
+
+async def test_purging_a_workspace_deletes_its_uploads_keeping_its_orbit_config(
+    stack: ExitStack, store: SqliteStore, tmp_path: Path
+) -> None:
+    project = init_repo(tmp_path / "a")
+    uploads = uploaded(project)
+    plane = serving(stack, store, tmp_path / "clones")
+    connection = await welcomed(plane)
+    ids = await added(connection, project)
+
+    await say(connection, "purge", RemoveWorkspace(workspace=ids[str(project)], purge=True))
+    outcome = payloads(taken(connection))[-1]
+    await plane.close()
+    stack.close()
+
+    assert outcome == CommandAccepted(command_id="purge")
+    assert not uploads.exists()
+    assert (project / ".orbit" / "config.toml").is_file()
+
+
 async def test_a_clone_is_purged_only_once_its_commits_are_pushed(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:

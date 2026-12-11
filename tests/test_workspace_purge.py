@@ -1,7 +1,7 @@
-"""Purging a workspace from the store: its records, session locks and fallback files, and a
-managed clone's directory, unless that would lose work, deleting the files before the records;
-other workspaces untouched. Forgetting one, as ``orbit db forget`` does, holds its workspace
-lock, and refuses one a running server serves or another orbit holds."""
+"""Purging a workspace from the store: its records, session locks, fallback files and uploads,
+and a managed clone's directory, unless that would lose work, deleting the files before the
+records; other workspaces untouched. Forgetting one, as ``orbit db forget`` does, holds its
+workspace lock, and refuses one a running server serves or another orbit holds."""
 
 import os
 import shutil
@@ -224,7 +224,7 @@ async def test_purging_a_clean_managed_clone_deletes_its_directory(
     purged = await purge_workspace(store, workspace_id)
 
     assert purged == Purged(
-        RegisteredWorkspace(workspace_id, str(clone), False, True), 1, 2, str(clone)
+        RegisteredWorkspace(workspace_id, str(clone), False, True), 1, 2, 0, str(clone)
     )
     assert list(clone.parent.iterdir()) == []
     assert rows(state, workspace_id)["workspaces"] == 0
@@ -382,6 +382,74 @@ async def test_fallback_files_that_cant_be_deleted_leave_it_registered_for_a_ret
     assert (purged.sessions, purged.fallback_files, purged.clone) == (1, 2, None)
     assert rows(state, workspace_id) == dict.fromkeys(rows(state, workspace_id), 0)
     assert leftovers(state, tmp_path / "project", workspace_id) == []
+
+
+def uploaded(root: Path) -> Path:
+    """The uploads directory of the workspace at ``root``, holding two uploads, beside its
+    ``.orbit/config.toml``."""
+    uploads = root / ".orbit" / "uploads"
+    uploads.mkdir(parents=True)
+    (uploads / "2026-12-10-spec.md").write_text("spec")
+    (uploads / "2026-12-10-spec.pdf.txt").write_text("spec")
+    (root / ".orbit" / "config.toml").write_text("")
+    return uploads
+
+
+async def test_purging_deletes_its_uploads_counting_them_and_keeps_its_orbit_config(
+    store: SqliteStore, tmp_path: Path
+) -> None:
+    workspace_id = await used(store, tmp_path / "project")
+    uploads = uploaded(tmp_path / "project")
+
+    purged = await purge_workspace(store, workspace_id)
+
+    assert purged.uploads == 2
+    assert not uploads.exists()
+    assert (tmp_path / "project" / ".orbit" / "config.toml").is_file()
+
+
+async def test_purging_a_workspace_with_no_uploads_directory_counts_none(
+    store: SqliteStore, tmp_path: Path
+) -> None:
+    workspace_id = await used(store, tmp_path / "project")
+
+    purged = await purge_workspace(store, workspace_id)
+
+    assert purged.uploads == 0
+    assert not (tmp_path / "project" / ".orbit" / "uploads").exists()
+
+
+async def test_forgetting_a_workspace_deletes_its_uploads(
+    store: SqliteStore, tmp_path: Path
+) -> None:
+    await used(store, tmp_path / "project")
+    uploads = uploaded(tmp_path / "project")
+
+    purged = await forget_workspace(store, str(tmp_path / "project"))
+
+    assert purged.uploads == 2 and not uploads.exists()
+
+
+async def test_uploads_that_cant_be_deleted_leave_it_registered_for_a_retry(
+    store: SqliteStore, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace_id = await used(store, tmp_path / "project")
+    uploads = uploaded(tmp_path / "project")
+
+    def refused(path: str | Path, *args: object, **kwargs: object) -> None:
+        raise PermissionError(f"Can't delete {path}")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(shutil, "rmtree", refused)
+        with pytest.raises(PermissionError):
+            await purge_workspace(store, workspace_id)
+    assert rows(state, workspace_id) == dict.fromkeys(rows(state, workspace_id), 1)
+    assert uploads.is_dir()
+
+    purged = await purge_workspace(store, workspace_id)
+
+    assert purged.uploads == 2 and not uploads.exists()
+    assert rows(state, workspace_id) == dict.fromkeys(rows(state, workspace_id), 0)
 
 
 async def test_a_workspace_is_found_by_a_directory_in_its_repository(

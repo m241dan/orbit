@@ -115,6 +115,19 @@ def test_a_workspace_is_found_by_its_id_and_its_fallback_files_go(
     assert registered(state) == [] and not fallback.exists()
 
 
+def test_a_workspace_is_forgotten_with_its_uploads(state: Path, tmp_path: Path) -> None:
+    used(state, tmp_path / "project")
+    uploads = tmp_path / "project" / ".orbit" / "uploads"
+    uploads.mkdir(parents=True)
+    (uploads / "2026-12-10-spec.md").write_text("spec")
+
+    result = runner.invoke(app, ["db", "forget", str(tmp_path / "project")])
+
+    message = f"Forgot {tmp_path / 'project'}: deleted 1 session, 0 fallback files and 1 upload.\n"
+    assert result.exit_code == 0 and result.stdout == message
+    assert not uploads.exists()
+
+
 def test_a_clean_clone_is_purged_with_its_directory(state: Path, tmp_path: Path) -> None:
     clone = cloned(tmp_path)
     used(state, clone, 0, managed=True)

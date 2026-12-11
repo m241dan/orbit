@@ -1,8 +1,8 @@
 """Purging a workspace registered in the store, as :func:`purge` orders it: finding it, holding
 its workspace lock, checking what deleting its clone would lose and deleting its fallback files,
-session locks and, for a clone orbit made, its directory, then its records and registration last,
-so a purge that fails partway can be run again; and forgetting one, as ``orbit db forget`` does,
-refusing one a running server serves or another orbit holds."""
+session locks, uploads and, for a clone orbit made, its directory, then its records and
+registration last, so a purge that fails partway can be run again; and forgetting one, as
+``orbit db forget`` does, refusing one a running server serves or another orbit holds."""
 
 import asyncio
 import shutil
@@ -15,6 +15,7 @@ from orbit.agent.domain.purging import Purged, PurgeRefused, locked_refusal, ser
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.fallback_files import remove_fallback_files
+from orbit.agent.external.file_uploads import remove_uploads
 from orbit.agent.external.repository import orbit_dir
 from orbit.agent.external.run_file import running_server
 from orbit.agent.external.sqlite_store import SqliteStore
@@ -74,6 +75,12 @@ class StorePurging:
     async def remove_session_locks(self, workspace_id: str) -> None:
         """Let go of the session locks of the workspace ``workspace_id`` and remove them."""
         await self._store.remove_locks(workspace_id)
+
+    async def remove_uploads(self, path: str) -> int:
+        """Delete the uploads directory of the workspace at ``path``, as
+        :func:`~orbit.agent.external.file_uploads.remove_uploads` does; returns how many files
+        it held."""
+        return await asyncio.to_thread(remove_uploads, Path(path))
 
     async def remove_clone(self, path: str) -> None:
         """Delete the directory of the clone at ``path`` and all it holds, if it's there."""
