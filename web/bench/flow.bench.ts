@@ -5,7 +5,9 @@
  * finding, so 1,800 tasks, every one but the fixes timed. Each run hands Flow a fresh copy of the
  * tasks, as a task event does, so nothing built for the last one is reused: `drawFlow` on each
  * tab, Trace's moving state with its drawing, Orbital's drawing with its Landed card open, and
- * `layoutMetro3d` over Metro's map.
+ * `layoutMetro3d` over Metro's map. Beside them, Live's quiet tick, as `useClockedDrawing` in
+ * `src/ui/ticking.ts` redraws every `TRACE_TICK_MS`: the same source drawn again five seconds on,
+ * on each tab, Metro in 2D and 3D.
  */
 
 import type { TaskState } from "../src/protocol";
@@ -18,6 +20,7 @@ import { makeReviewedSession } from "./reviewedSession";
 
 const T0 = Date.parse("2026-12-01T09:00:00Z");
 const NOW = T0 + 1_800 * 60_000;
+const TICK = 5_000;
 
 /** The `index`th `task`, started and ended a minute apart from the one before, unless queued. */
 function stampTimes(task: TaskState, index: number): TaskState {
@@ -42,6 +45,14 @@ function showTab(tab: FlowTab): Flow {
 }
 
 const TABS: readonly FlowTab[] = ["orbital", "metro", "trace"];
+
+/** Each tab Live's tick redraws, by name, with Metro in both its dimensions. */
+const TICKED: readonly (readonly [string, Flow])[] = [
+  ["orbital", showTab("orbital")],
+  ["metro 2d", { ...showTab("metro"), dimension: "2d" }],
+  ["metro 3d", { ...showTab("metro"), dimension: "3d" }],
+  ["trace", showTab("trace")],
+];
 
 // Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
 describe(`Flow on a task event in a session of ${tasks.length} tasks`, () => {
@@ -80,4 +91,21 @@ describe(`Flow on a task event in a session of ${tasks.length} tasks`, () => {
       layoutMetro3d(metro);
     }).run();
   });
+});
+
+describe(`Flow on Live's tick in a session of ${tasks.length} tasks`, () => {
+  for (const [name, flow] of TICKED) {
+    test(`redrawing ${name} five seconds on`, async ({ bench }) => {
+      // One source throughout, drawn at each run five seconds from the last, so every run is a
+      // tick: `rememberTimed`'s same-source path at a new time, never `keepFlowTasks`'s rebuild.
+      const source = readSource({ ...flow, window: "live" });
+      const times = [NOW, NOW + TICK];
+      const ticks = { count: 0 };
+      drawFlow(source, NOW);
+      await bench(`tick ${name}`, () => {
+        ticks.count += 1;
+        drawFlow(source, times[ticks.count % 2] ?? NOW);
+      }).run();
+    });
+  }
 });
