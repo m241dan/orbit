@@ -530,10 +530,16 @@ leaves every other line's layout as it was:
   Its colour is its hue, `--error` when it failed, `--warn` when held.
 - **Stations**: each station a line reached, from Draft (a fix's from Code) to Land, is a small
   dot spaced evenly along its own span in station order, the last at its end, Land on the trunk
-  once landed; the station it reached is marked by its head's marker.
+  once landed; the station it reached is marked by its head's marker. No dot reaches the `now`
+  plane: the last stops short of it by `NOW_SLIVER`, or by half the room left when its span
+  starts nearer now than twice that (`placeLastStop`), so every dot, and so every point a fix or
+  review branches from, sits before now and leaves room after it.
 - **Review**: a reviewed, landed line's review leaves the trunk where its work landed for the same
   lane of the outer ring, its stations from Lenses to the one it reached spaced along it, on to
-  the `now` plane while it runs, else a short way past the landing, in `--role-4`.
+  the `now` plane while it runs, else a short way past the landing, in `--role-4`. It starts at
+  the Land dot and runs at least `MIN_SPAN` but never past now, so a line that landed less than
+  `MIN_SPAN` before now has a shorter review, its dots squeezed between the landing and now in
+  station order.
 - **Fixes**: a fix starts at the station dot of the line it fixes where it was filed, that line's
   Merge pass on the outer ring for a fix filed from a finding, its Checks on the inner ring for a
   fix of failed checks (on the trunk at its own start when that line isn't drawn or hasn't
@@ -542,7 +548,9 @@ leaves every other line's layout as it was:
   earlier than that dot's `x` and at least `MIN_SPAN` long, up to the `now` plane: a fix
   branching less than `MIN_SPAN` before now runs shorter, its dots squeezed between the branch
   point and now, so its tube never runs back in time nor past now; a fix started after the dot
-  keeps its real-time start.
+  keeps its real-time start. Since the branch dot sits short of now, even a fix branching from a
+  line's station at now, such as the Checks a line runs now, has its dots in station order after
+  it, each at its own `x`.
 - **Markers**: each line's head is marked: a red octahedron where a line failed, an amber box where
   it's held, a glowing sphere at the head of work running now (at Code, Checks or Lenses), else
   a plain sphere in its colour.

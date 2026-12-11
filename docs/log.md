@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-11
+
+- Metro 3D's review and fix dots stay between their start and now: `findReviewSpan` in `web/src/view/flow/metro3d.ts` starts a review at its Land dot and caps it at now, so a line landed less than `MIN_SPAN` before now no longer has review dots, and a fix's branch point, past the `now` plane; and `placeLastStop` keeps every line's last dot `NOW_SLIVER` short of now (half the room left when its span starts nearer), so a fix or review starting at a station at now still spaces its dots in order, each at its own `x` ([Flow](web/flow.md)).
+
 ## 2026-12-10
 
 - Tests now cover how Flow's 3D scenes get the window: `web/src/app/flow3d.test.tsx` checks that in Live, Trace's camera follows its `now` plane when a lane is added and in Session it stays put, that in Session Metro's camera stays put as the clock runs on, and that switching from Session to Live after a drag fits Metro's and Trace's cameras again from their tab's angle. `web/src/ui/flow/FlowView.test.tsx` checks the same refit when only `window` changes, so a `MetroScene` or `TraceScene` dropping `window` from its `useMemo` deps fails. The camera helpers (`readCameraPosition`, `readCameraAngle`, `turnByDrag`) live in `web/src/testing/three.ts`. Behaviour is unchanged ([Flow](web/flow.md)).

@@ -18,6 +18,7 @@ import {
   type Metro3dPath,
   type Metro3dPathKind,
   MIN_SPAN,
+  NOW_SLIVER,
   TICK_LABEL_RISE,
   TICK_RADIUS,
   TUNNEL_INNER_RADIUS,
@@ -27,6 +28,9 @@ import {
 } from "./metro3d";
 import type { Point3 } from "./space3d";
 import { type FlowWindow, LIVE_WINDOW, METRO_AXIS_STEP } from "./window";
+
+/** Where a line's last stop up to now sits: `NOW_SLIVER` short of it. */
+const UP_TO_NOW = TUNNEL_LENGTH - NOW_SLIVER;
 
 /** The time the tunnel is laid out at, and a minute, in milliseconds. */
 const NOW = Date.parse("2026-12-10T12:00:00Z");
@@ -151,7 +155,7 @@ test("a line started 20 minutes and landed 5 before now leaves the trunk then an
   expect(work.at(-1)?.[0]).toBeCloseTo(placeAgo(5));
 });
 
-test("a running line reaches the now plane, and an untimed one is a stub at it", () => {
+test("a running line runs up to the now plane, and an untimed one is a stub at it", () => {
   const tunnel = layoutMetro3d(
     makeMetro(
       makeLine("7", 0, "code", "here", { started: findTimeAgo(10) }),
@@ -160,8 +164,8 @@ test("a running line reaches the now plane, and an untimed one is a stub at it",
   );
   const draft = listPoints(tunnel, "8", "work");
 
-  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBe(tunnel.now.at[0]);
-  expect(tunnel.markers.map((marker) => marker.at[0])).toEqual([TUNNEL_LENGTH, TUNNEL_LENGTH]);
+  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBe(UP_TO_NOW);
+  expect(tunnel.markers.map((marker) => marker.at[0])).toEqual([UP_TO_NOW, UP_TO_NOW]);
   expect(draft[0]?.[0]).toBeCloseTo(TUNNEL_LENGTH - MIN_SPAN);
   expect(draft.every((point) => point[0] >= TUNNEL_LENGTH - MIN_SPAN - 1e-9)).toBe(true);
 });
@@ -191,8 +195,8 @@ test.each<[string, MetroLine, number]>([
 test("a timed line held at Land runs on to the now plane, its marker there", () => {
   const tunnel = layoutMetro3d(makeMetro(makeLine("7", 0, "land", "held", LANDED)));
 
-  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBe(TUNNEL_LENGTH);
-  expect(tunnel.markers.map((marker) => marker.at[0])).toEqual([TUNNEL_LENGTH]);
+  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBe(UP_TO_NOW);
+  expect(tunnel.markers.map((marker) => marker.at[0])).toEqual([UP_TO_NOW]);
 });
 
 test("a line's station markers lie within its span in station order, the review's after", () => {
@@ -210,7 +214,7 @@ test("a line's station markers lie within its span in station order, the review'
     expect(x).toBeGreaterThan(placeAgo(20));
     expect(x).toBeLessThanOrEqual(placeAgo(5) + 1e-9);
   }
-  expect(xs.at(-1)).toBe(TUNNEL_LENGTH);
+  expect(xs.at(-1)).toBe(UP_TO_NOW);
   expect(stations.at(-1)?.token).toBe("--role-4");
 });
 
@@ -262,7 +266,7 @@ test("the axis runs on to a time past now when the control plane's clock runs ah
   });
   const tunnel = layoutMetro3d(makeMetro(ahead));
 
-  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBe(TUNNEL_LENGTH);
+  expect(listPoints(tunnel, "7", "work").at(-1)?.[0]).toBe(UP_TO_NOW);
   expect(listPoints(tunnel, "7", "work")[0]?.[0]).toBe(0);
 });
 
@@ -279,7 +283,7 @@ test("a failed line ends at its end, in a red marker there", () => {
   expect(tunnel.labels[0]?.tone).toBe("error");
 });
 
-test("a finished review runs a short way past its landing; an open one on to now", () => {
+test("a finished review runs a short way past its landing, up to now; an open one on to now", () => {
   const tunnel = layoutMetro3d(
     makeMetro(
       makeLine("7", 0, "done", "passed", {
@@ -298,8 +302,8 @@ test("a finished review runs a short way past its landing; an open one on to now
   const end = (id: string) => listPoints(tunnel, id, "review").at(-1)?.[0] as number;
 
   expect(end("7")).toBeCloseTo(placeAgo(20) + 2);
-  expect(end("8")).toBeCloseTo(placeAgo(1) + MIN_SPAN);
-  expect(end("9")).toBe(TUNNEL_LENGTH);
+  expect(end("8")).toBe(UP_TO_NOW);
+  expect(end("9")).toBe(UP_TO_NOW);
 });
 
 test.each<[string, MetroLine, object, string]>([
@@ -435,7 +439,7 @@ test("a fix filed from 7's merge pass starts on 7's Merge pass marker, amber, ru
 
   expect(fix?.token).toBe("--warn");
   expect(fix?.points[0]).toEqual(merge?.at);
-  expect(fix?.points.at(-1)?.[0]).toBe(TUNNEL_LENGTH);
+  expect(fix?.points.at(-1)?.[0]).toBe(UP_TO_NOW);
   expect(tunnel.stations.filter((each) => each.id === "14").map((each) => each.station)).toEqual([
     "code",
     "checks",
@@ -562,6 +566,55 @@ test.each<[string, MetroLine, MetroStation]>([
 
   expect(checks?.at[0]).toBeGreaterThan(TUNNEL_LENGTH - MIN_SPAN);
   expect(xs[0]).toBe(checks?.at[0]);
+  expect(isHeldToNow(xs, dots)).toBe(true);
+});
+
+test("a reviewed line landed less than MIN_SPAN before now keeps its review and fix up to now", () => {
+  const source = makeLine("7", 0, "merge", "here", {
+    started: findTimeAgo(20),
+    ended: NOW - (MIN_SPAN / 2 / TUNNEL_LENGTH) * LIVE_WINDOW,
+    ...REVIEWED,
+  });
+  const fix = makeLine("9", 1, "code", "here", {
+    start: findColumn("code"),
+    started: findTimeAgo(1 / 60),
+    branch: { from: "7", row: 0, column: findColumn("merge"), label: "fix F1", lane: 0 },
+  });
+  const tunnel = layoutMetro3d(makeMetro(source, fix));
+  const review = listXs(tunnel, "7", "review");
+  const merge = tunnel.stations.find((each) => each.id === "7" && each.station === "merge");
+  const { xs, dots } = listXs(tunnel, "9", "fix");
+
+  expect(isHeldToNow(review.xs, review.dots)).toBe(true);
+  expect(xs[0]).toBe(merge?.at[0]);
+  expect(isHeldToNow(xs, dots)).toBe(true);
+  expect(dots.every((x) => x > (merge?.at[0] as number))).toBe(true);
+});
+
+test("a fix of checks running now that has reached Checks keeps its dots apart, up to now", () => {
+  const fix = makeLine("9", 1, "checks", "here", {
+    start: findColumn("code"),
+    started: findTimeAgo(1 / 60),
+    branch: { from: "8", row: 0, column: findColumn("checks"), label: "fix of checks", lane: 0 },
+  });
+  const tunnel = layoutMetro3d(makeMetro(makeLine("8", 0, "checks", "here"), fix));
+  const checks = tunnel.stations.find((each) => each.id === "8" && each.station === "checks");
+  const { xs, dots } = listXs(tunnel, "9", "fix");
+
+  expect(dots).toHaveLength(2);
+  expect(isHeldToNow(xs, dots)).toBe(true);
+  expect(dots.every((x) => x > (checks?.at[0] as number))).toBe(true);
+});
+
+test("a line landed at now keeps its open review's dots apart, up to now", () => {
+  const source = makeLine("7", 0, "merge", "here", {
+    started: findTimeAgo(20),
+    ended: NOW,
+    ...REVIEWED,
+  });
+  const { xs, dots } = listXs(layoutMetro3d(makeMetro(source)), "7", "review");
+
+  expect(xs).toHaveLength(3);
   expect(isHeldToNow(xs, dots)).toBe(true);
 });
 

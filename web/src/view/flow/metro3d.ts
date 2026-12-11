@@ -28,6 +28,12 @@ export const MIN_SPAN = 1.2;
 const REVIEW_SPAN = 2;
 
 /**
+ * How far short of now a line's last stop sits, at the most: half the room left when its span
+ * starts nearer now than twice this, so every stop, and so every branch point, sits before now.
+ */
+export const NOW_SLIVER = 0.05;
+
+/**
  * The radius of the inner ring, the work lanes, and of the outer ring, the review lanes: wide
  * enough that Metro's 30 lines' work lanes sit at least `TUNNEL_LANE_GAP` apart across the trunk.
  */
@@ -232,11 +238,21 @@ function findSpan(line: MetroLine, axis: TimeAxis): Span {
 /**
  * `span` held from starting before `floor`, a fix's branch point, up to now, so its path never
  * runs back in time nor past now: still `MIN_SPAN` long at the least, but shorter, ending at now,
- * when it branches less than `MIN_SPAN` before now.
+ * when it branches less than `MIN_SPAN` before now. Since every stop, the branch point among
+ * them, sits short of now (`placeLastStop`), the span always has room for its stops after it.
  */
 function holdSpan(span: Span, floor: number): Span {
-  const from = Math.max(span.from, Math.min(floor, TUNNEL_LENGTH));
+  const from = Math.max(span.from, floor);
   return { from, to: Math.max(span.to, Math.min(TUNNEL_LENGTH, from + MIN_SPAN)) };
+}
+
+/**
+ * The `x` of the last stop along `span`: its end, but never closer to now than `NOW_SLIVER`, nor
+ * than half the room between its start and now, so it stays after its start and short of now.
+ */
+function placeLastStop(span: Span): number {
+  const room = TUNNEL_LENGTH - span.from;
+  return Math.min(span.to, TUNNEL_LENGTH - Math.min(NOW_SLIVER, room / 2));
 }
 
 /** The steps from `first` to `last`, both kept. */
@@ -244,9 +260,12 @@ function listSteps(first: number, last: number): readonly number[] {
   return Array.from({ length: Math.max(0, last - first + 1) }, (_, at) => first + at);
 }
 
-/** The `x` of the `at`th of `count` stops spaced along `span`, past its start, the last at its end. */
+/**
+ * The `x` of the `at`th of `count` stops spaced along `span`, past its start, the last at its
+ * last stop's `x`.
+ */
 function placeAlong(span: Span, at: number, count: number): number {
-  return span.from + ((at + 1) / count) * (span.to - span.from);
+  return span.from + ((at + 1) / count) * (placeLastStop(span) - span.from);
 }
 
 /** The station at `column`. */
@@ -273,13 +292,16 @@ function placeWorkStops(line: MetroLine, lane: Lane, span: Span): readonly Stop[
 }
 
 /**
- * Where `line`'s review runs once its work, along `work`, landed: from there to now while it
- * runs, else `REVIEW_SPAN` on, up to now; never shorter than `MIN_SPAN`.
+ * Where `line`'s review runs once its work, along `work`, landed, at its Land stop: from there to
+ * now while it runs, else `REVIEW_SPAN` on; `MIN_SPAN` long at the least, but never past now, so
+ * shorter, ending at now, when it landed less than `MIN_SPAN` before now. Its Land stop sits short
+ * of now (`placeLastStop`), so the span always has room for its stops after it.
  */
 function findReviewSpan(line: MetroLine, work: Span): Span {
   const open = line.reach === "here" || line.reach === "held";
-  const to = open ? TUNNEL_LENGTH : Math.min(TUNNEL_LENGTH, work.to + REVIEW_SPAN);
-  return { from: work.to, to: Math.max(to, work.to + MIN_SPAN) };
+  const from = placeLastStop(work);
+  const to = open ? TUNNEL_LENGTH : from + REVIEW_SPAN;
+  return { from, to: Math.min(TUNNEL_LENGTH, Math.max(to, from + MIN_SPAN)) };
 }
 
 /**
@@ -446,7 +468,9 @@ function layLine(line: MetroLine, lane: Lane, stops: ReadonlyMap<string, Stops>)
   const own = stops.get(line.id) as Stops;
   const work = [placeStart(line, own.span, stops), ...own.work.map((stop) => stop.at)];
   const review =
-    own.review.length > 0 ? [placeOnTrunk(own.span.to), ...own.review.map((stop) => stop.at)] : [];
+    own.review.length > 0
+      ? [placeOnTrunk(placeLastStop(own.span)), ...own.review.map((stop) => stop.at)]
+      : [];
   const kind = pickMarkerKind(line);
   const head = findHead(work, review, isLanded(line));
   const paths: Metro3dPath[] = [
