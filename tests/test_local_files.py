@@ -2,6 +2,7 @@
 the working directory with ``~`` expanded, and the in-memory stand-in, which both keep the same
 contract."""
 
+import base64
 from pathlib import Path
 
 import pytest
@@ -42,13 +43,13 @@ async def test_a_file_has_its_size_and_anything_else_none(files: LocalFiles) -> 
     assert sizes == {"spec.md": len(SPEC), "docs/notes.md": 1, "docs": None, "missing.md": None}
 
 
-async def test_a_file_reads_as_its_content(files: LocalFiles) -> None:
-    assert await files.read("spec.md") == SPEC
+async def test_a_file_reads_as_its_content_in_base64(files: LocalFiles) -> None:
+    assert await files.read_encoded("spec.md") == base64.b64encode(SPEC).decode("ascii")
 
 
 async def test_reading_what_isnt_a_file_names_it(files: LocalFiles) -> None:
     with pytest.raises(FileUnreadable, match=r"^missing\.md: "):
-        await files.read("missing.md")
+        await files.read_encoded("missing.md")
 
 
 async def test_a_folder_lists_its_entries_folders_with_a_slash(files: LocalFiles) -> None:
@@ -66,5 +67,5 @@ async def test_the_disk_expands_the_home_folder(
     files = on_disk(tmp_path, monkeypatch)
     monkeypatch.setenv("HOME", str(tmp_path / "docs"))
     assert await files.find_sizes(["~/notes.md"]) == {"~/notes.md": 1}
-    assert await files.read("~/notes.md") == b"n"
+    assert await files.read_encoded("~/notes.md") == "bg=="
     assert await files.list_names("~") == ("notes.md",)

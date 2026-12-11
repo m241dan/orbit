@@ -2,6 +2,7 @@
 event loop, paths relative to the working directory and ``~`` expanded."""
 
 import asyncio
+import base64
 import stat
 from collections.abc import Sequence
 from pathlib import Path
@@ -15,8 +16,8 @@ class DiskFiles:
     async def find_sizes(self, paths: Sequence[str]) -> dict[str, int | None]:
         return await asyncio.to_thread(find_sizes, paths)
 
-    async def read(self, path: str) -> bytes:
-        return await asyncio.to_thread(read_file, path)
+    async def read_encoded(self, path: str) -> str:
+        return await asyncio.to_thread(read_encoded, path)
 
     async def list_names(self, folder: str) -> tuple[str, ...]:
         return await asyncio.to_thread(list_names, folder)
@@ -42,6 +43,12 @@ def read_file(path: str) -> bytes:
         return Path(path).expanduser().read_bytes()
     except OSError as exc:
         raise FileUnreadable(f"{path}: {exc.strerror or exc}") from exc
+
+
+def read_encoded(path: str) -> str:
+    """The content of the file at ``path`` in base64; raises :class:`FileUnreadable` naming it
+    and why."""
+    return base64.b64encode(read_file(path)).decode("ascii")
 
 
 def list_names(folder: str) -> tuple[str, ...]:

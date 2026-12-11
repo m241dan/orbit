@@ -1,6 +1,7 @@
 """The files on the TUI's machine, as the prompt's ``@`` tokens find them, held in memory."""
 
 import asyncio
+import base64
 from collections.abc import Sequence
 
 from orbit.tui.view.attaching import FileUnreadable
@@ -26,13 +27,13 @@ class MemoryFiles:
         content = self.contents.get(path)
         return None if content is None else len(content)
 
-    async def read(self, path: str) -> bytes:
+    async def read_encoded(self, path: str) -> str:
         self.reading.set()
         await self.gate.wait()
         content = self.contents.get(path)
         if content is None or path in self.unreadable:
             raise FileUnreadable(f"{path}: Permission denied")
-        return content
+        return base64.b64encode(content).decode("ascii")
 
     async def list_names(self, folder: str) -> tuple[str, ...]:
         return self.folders.get(folder, ())

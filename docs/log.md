@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- The TUI's prompt base64-encodes the files it attaches in the same worker thread that reads them, so a large send no longer freezes the TUI: `LocalFiles.read` becomes `read_encoded`, returning the file's base64 text, in `DiskFiles` and the in-memory fake alike ([The prompt](tui/prompt.md)).
 - A Textual pilot test, `tests/test_app_attachments.py`, pins the app wiring that keeps the TUI prompt's attachments line current: typing `@docs/spec.md` on the planner's tab shows `spec.md · 14 KB`, deleting the token hides it, and showing the architect's tab without typing says `Architect can't take attachments; only the planner reads them.` Behaviour is unchanged ([The prompt](tui/prompt.md)).
 - The TUI's prompt sends nothing when its role or its text changes while the files its `@` tokens attach are read: `Frontend.submit` checks again after the read that the target seat and the draft are the ones it started with, so the message no longer goes to the role switched away from, marking its lane busy and showing there, and the draft stays to send again. Prompts without files send as before ([The prompt](tui/prompt.md)).
 - Tests pin which note the web composer shows when files are attached: a refusal by name or size wins over a file that couldn't be read, and `promptFilesAttached` checks the files read again against the prompt's role and the files attached by then, its refusal winning over the read-failure note it carries. Behaviour is unchanged ([The web app's prompt](web/prompt.md)).

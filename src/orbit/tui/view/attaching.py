@@ -3,7 +3,6 @@ in the text, which attach a file, the line above the prompt naming them or their
 text sent without them, the path completed after an ``@``, and the controller that asks the
 TUI's machine about the files through :class:`LocalFiles`."""
 
-import base64
 import posixpath
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -191,8 +190,9 @@ class LocalFiles(Protocol):
         """The size in bytes of each of ``paths``, or none for one naming no file."""
         ...
 
-    async def read(self, path: str) -> bytes:
-        """The content of the file at ``path``; raises :class:`FileUnreadable`."""
+    async def read_encoded(self, path: str) -> str:
+        """The content of the file at ``path`` in base64, read and encoded off the event loop;
+        raises :class:`FileUnreadable`."""
         ...
 
     async def list_names(self, folder: str) -> tuple[str, ...]:
@@ -277,7 +277,7 @@ class PromptFiles:
         if isinstance(check, AttachmentsRefused):
             return AttachRefused(check.reason)
         try:
-            contents = [await self._files.read(file.token.path) for file in files]
+            contents = [await self._files.read_encoded(file.token.path) for file in files]
         except FileUnreadable as exc:
             return AttachRefused(str(exc))
         attachments = tuple(
@@ -286,10 +286,6 @@ class PromptFiles:
         return Attaching(strip_attached(text, files), tuple(files), attachments)
 
 
-def _encode(name: str, content: bytes) -> Attachment:
-    """The attachment of the file ``name`` holding ``content``, in base64."""
-    return Attachment(
-        name=name,
-        media_type=find_media_type(name),
-        content=base64.b64encode(content).decode("ascii"),
-    )
+def _encode(name: str, content: str) -> Attachment:
+    """The attachment of the file ``name`` holding ``content``, already in base64."""
+    return Attachment(name=name, media_type=find_media_type(name), content=content)
