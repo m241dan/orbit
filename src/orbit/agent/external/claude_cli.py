@@ -211,11 +211,11 @@ def agent_args(launch: AgentLaunch) -> list[str]:
 
 
 def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
-    """The environment ``agent``'s CLI runs in: orbit's own, without its effort level, with the
-    agent's token, and with the ``telemetry`` variables, if any, in place of the OTLP headers
-    orbit's holds."""
+    """The environment ``agent``'s CLI runs in: orbit's own, without its effort level, OTLP
+    headers, content opt-ins and trace context, with the agent's token, and with the
+    ``telemetry`` variables, if any."""
     return {
-        **_inherited(telemetry),
+        **_inherited(),
         TOKEN_VARIABLE: agent.token,
         "ENABLE_TOOL_SEARCH": "false",  # Load orbit's tools up front, not on first use.
         # The user's auto-memory is about their own sessions; an agent's context is its task.
@@ -226,12 +226,11 @@ def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
     }
 
 
-def _inherited(telemetry: Mapping[str, str]) -> dict[str, str]:
-    """Orbit's environment, as an agent inherits it: without its effort level, and without the
-    OTLP headers, the variables putting content in its telemetry and a trace context when the
-    agent sends ``telemetry`` to orbit's collector."""
-    unsent = (*OTLP_HEADER_VARIABLES, *UNSENT_VARIABLES)
-    dropped = (EFFORT_VARIABLE, *(unsent if telemetry else ()))
+def _inherited() -> dict[str, str]:
+    """Orbit's environment, as an agent inherits it: without its effort level, the OTLP headers,
+    the variables putting content in its telemetry and a trace context, whatever the
+    exporter."""
+    dropped = (EFFORT_VARIABLE, *OTLP_HEADER_VARIABLES, *UNSENT_VARIABLES)
     return {name: value for name, value in os.environ.items() if name not in dropped}
 
 

@@ -17,6 +17,7 @@ from orbit.agent.domain.usage_limits import limit_hit
 from orbit.agent.external.claude_cli import (
     AGENT_RULES,
     TOOL_TIMEOUT_MS,
+    agent_env,
     agent_telemetry_env,
     tool_rules,
     translate,
@@ -1109,10 +1110,13 @@ def test_an_agent_sending_telemetry_to_orbits_collector_gets_none_of_the_content
 ) -> None:
     for name in CONTENT_VARIABLES:
         monkeypatch.setenv(name, "http://elsewhere:4318" if name.endswith("ENDPOINT") else "1")
+    monkeypatch.setenv("ORBIT_UNRELATED", "kept")
 
     env = ClaudeCliRunner(endpoint="http://c:4317").env(LAUNCH)
 
     assert not set(CONTENT_VARIABLES) & set(env)
+    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://c:4317"
+    assert env["ORBIT_UNRELATED"] == "kept"
 
 
 @pytest.mark.usefixtures("untelemetered")
@@ -1154,17 +1158,37 @@ async def test_the_planners_telemetry_names_no_task(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("untelemetered")
-async def test_without_a_collector_an_agent_sends_no_telemetry_and_keeps_its_environment(
+async def test_without_a_collector_an_agent_sends_no_telemetry_nor_orbits_headers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "x-key=yours")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "x-key=orbits")
     runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
 
     await run_agent(runner)
 
     env = calls(scenario)[0]["env"]
     assert not set(TELEMETRY_VARIABLES) & set(env)
-    assert env["OTEL_EXPORTER_OTLP_HEADERS"] == "x-key=yours"
+    assert "OTEL_EXPORTER_OTLP_HEADERS" not in env
+
+
+@pytest.mark.usefixtures("untelemetered")
+def test_without_a_collector_an_agent_inherits_no_headers_opt_ins_or_trace_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    unsent = {
+        "OTEL_EXPORTER_OTLP_HEADERS": "x-key=orbits",
+        "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-key=orbits",
+        "OTEL_LOG_USER_PROMPTS": "1",
+        "BETA_TRACING_ENDPOINT": "http://elsewhere:4318",
+        "TRACEPARENT": PARENT,
+    }
+    for name, value in {**unsent, "ORBIT_UNRELATED": "kept"}.items():
+        monkeypatch.setenv(name, value)
+
+    env = agent_env(AGENT, {})
+
+    assert not set(unsent) & set(env)
+    assert env["ORBIT_UNRELATED"] == "kept"
 
 
 def test_the_cli_can_do_everything_orbit_asks_of_a_runtime_at_every_level() -> None:
