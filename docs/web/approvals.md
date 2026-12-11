@@ -74,8 +74,9 @@ decided first, says nothing.
 ## Queued and settled
 
 Several held at once are asked about one at a time, in the order they were held, each once: the
-next shows as the one shown is decided or settled (`queueHeld`, `followHeld` and `dropHeld`, the
-queue the app's state keeps as `held`, in `web/src/state/app.ts`). Every tab of the app viewing the
+next shows as the one shown is decided or settled (`queueHeld`, `followHeld` and `dropHeld` in
+`web/src/view/approvals.ts`, called on the queue the app's state keeps as `held` in
+`web/src/state/app.ts`). Every tab of the app viewing the
 session asks; `ApprovalDecided` or `ToolCallDecided`, whether another frontend decided, the request
 expired or the agent's call was withdrawn, removes its card and modal here too, or drops it from
 those waiting, without a note, as the TUI does. Only the session viewed's requests and decisions count.

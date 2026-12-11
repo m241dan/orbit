@@ -291,7 +291,9 @@ these listeners onto the body drawn, and scrolling it holds the list on either t
 clicking a row of a list that isn't active selects the list, activates and holds it, and
 highlights that row. A click on a row of the active list highlights it and edits its task, or adds
 one on the `New task` row, as a click on the TUI's active list does, so a double click edits
-too; a click on a row's `⋯` menu only highlights the row (`pickTaskRow` in `web/src/state/app.ts`). The highlight moves onto the
+too (`pickTaskRow` in `web/src/state/app.ts`). A click on a row's `⋯` menu never edits: it
+selects the list, activates and holds it, and highlights the row, whether the list was active or
+not (`clickTaskRow`, handling its `taskClicked`). The highlight moves onto the
 `New task` row after the last task, and starts there on a list with no tasks. A new `Snapshot`
 follows again, with all the lanes shown, keeping the highlight only on a task it still lists, as
 the highlight is also [Flow](flow.md#selection)'s selection (`keepTaskList` in

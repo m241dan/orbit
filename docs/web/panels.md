@@ -29,7 +29,8 @@ session viewed, each a card as `orbit.css` draws the right panel's (`.card`, hea
 - **Reviews**: the task list's review rows alone.
 - **Checks**: the verification steps first, then the [merge holds card](#merge-holds).
 
-Work and Reviews show how many tasks each holds, `Work 2`, `Reviews 1`; Checks no count. The tabs
+Work counts its tasks and Reviews its reviews, the groups its tasks make (`countTabTasks` in
+`web/src/view/taskTabs.ts`), `Work 2`, `Reviews 1`; Checks no count. The tabs
 are a `tablist`, the tab shown selected and alone in the tab order; a click picks one, and with a
 tab focused the left and right arrows move along them, round from the last to the first, without
 the page's keys hearing them, so no app key switches tabs. The cards sit in the right panel's body
