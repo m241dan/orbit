@@ -190,6 +190,23 @@ test("a file dropped on the architect's tab isn't attached, and the note says wh
   expect(listChips()).toEqual([]);
 });
 
+test("files dropped on the architect's tab are refused without being read", async () => {
+  viewing();
+  fireEvent.click(screen.getByRole("tab", { name: "architect" }));
+  const composer = box().closest(".composer-wrap") as HTMLElement;
+  const files = makeFiles({ "spec.md": "# Spec", "notes.txt": "notes" });
+  const reads = files.map((file) => vi.spyOn(file, "arrayBuffer"));
+
+  await act(async () => {
+    fireEvent.drop(composer, { dataTransfer: { files } });
+  });
+
+  await waitFor(() =>
+    expect(note()).toBe("Architect can't take attachments; only the planner reads them."),
+  );
+  expect(reads.map((read) => read.mock.calls.length)).toEqual([0, 0]);
+});
+
 test("enter sends the text with the files attached", async () => {
   const socket = viewing();
   type("Build this");

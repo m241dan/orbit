@@ -90,22 +90,26 @@ on the composer are attached too; there's no key for it. Each file attached show
 the text box, `name · size` (`spec.md · 12 KB`, sizes as `wordSize` in
 `web/src/link/attachments.ts` words them), with a ✕ removing it.
 
-The files are read in the browser (`PromptControl.attachFiles` in
-`web/src/control/prompt-keys.ts`), their content encoded in base64 and their media type taken from
-the extension (`findMediaType` in `web/src/view/attachments.ts`), and each is checked, in turn,
-against the limits the control plane holds (see
-[Attachments](../protocol/conversations.md#attachments)) with those already attached
-(`checkAttaching`): a known extension, its kind's size, at most 5 files and 40 MB in all. A file
-refused isn't attached, and the prompt's note says why, naming the first refused
-(`spec.docx: not a text file, PDF or image`, `notes.md: over 5 MB`,
-`6 files: at most 5 per message`); attaching clears the note otherwise. The control plane checks
-the content again when the prompt is sent, and its refusal shows in the note, the text and files
-staying.
+Which files are attached is decided first, on their names and sizes alone, before any is read
+(`choosePromptAttaching` in `web/src/state/app.ts`, over `chooseAttaching` in
+`web/src/state/prompt.ts`): while the prompt talks to a role that takes no attachments, none is,
+else each is checked, in turn, against the limits the control plane holds (see
+[Attachments](../protocol/conversations.md#attachments)) with those already attached and those
+taken before it in the same pick or drop (`checkAttaching`): a known extension, its kind's size,
+at most 5 files and 40 MB in all. A file refused isn't attached, and the prompt's note says why,
+naming the first refused (`spec.docx: not a text file, PDF or image`, `notes.md: over 5 MB`,
+`6 files: at most 5 per message`); attaching clears the note otherwise. Only the files taken are
+then read in the browser (`PromptControl.attachFiles` in `web/src/control/prompt-keys.ts`), so at
+most a message's 40 MB is ever read, their content encoded in base64 and their media type taken
+from the extension (`findMediaType` in `web/src/view/attachments.ts`). A file that can't be read is
+left out, the others that read attached, and the note says `Can't read the files attached: …`
+unless a refusal already holds it. The control plane checks the content again when the prompt is
+sent, and its refusal shows in the note, the text and files staying.
 
 Only the planner takes attachments: while the prompt talks to another role, the attach button is
 disabled, titled with the reason the control plane gives (`refuseAttaching`), such as
 `Architect can't take attachments; only the planner reads them.`, and files dropped on the
-composer aren't attached, the note saying that reason.
+composer aren't read or attached, the note saying that reason.
 
 A sent prompt shows its files as chips under its bubble (see
 [Your prompts](conversation.md#your-prompts)).

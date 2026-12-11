@@ -243,8 +243,10 @@ import {
   viewPlace,
 } from "./place";
 import {
+  type Attaching,
   acceptPrompt,
   attachFiles,
+  chooseAttaching,
   NO_PROMPT,
   type PromptState,
   removeFile,
@@ -706,8 +708,15 @@ export type AppEvent =
       readonly text: string;
       readonly files: readonly PromptFile[];
     }
-  /** The user picked or dropped `files` to attach to the prompt. */
-  | { readonly kind: "promptFilesAttached"; readonly files: readonly PromptFile[] }
+  /**
+   * The user picked or dropped files to attach to the prompt, `files` those read of them, and
+   * `note` why the first of the rest was refused or not read; nothing for `null`.
+   */
+  | {
+      readonly kind: "promptFilesAttached";
+      readonly files: readonly PromptFile[];
+      readonly note: string | null;
+    }
   /** The user removed the file attached to the prompt at `index`. */
   | { readonly kind: "promptFileRemoved"; readonly index: number }
   /**
@@ -1501,6 +1510,31 @@ export function answeringIn(state: AppState, lane: string): string | null {
 /** Whether the lane of the role the prompt talks to in `state` is busy. */
 export function isSeatBusy(state: AppState, seat: Seat): boolean {
   return state.conversation.busy[seat.lane] === true;
+}
+
+/**
+ * Which of `files` the prompt in `state` may attach, by their names and sizes alone, before any is
+ * read: none while it talks to a role that takes no attachments, else each in turn that may join
+ * those attached, the note saying why the first of the rest was refused.
+ */
+export function choosePromptAttaching<F extends Pick<PromptFile, "name" | "size">>(
+  state: AppState,
+  files: readonly F[],
+): Attaching<F> {
+  return chooseAttaching(state.prompt.files, files, refuseAttaching(findPromptSeat(state).name));
+}
+
+/**
+ * `state` with the `files` read attached to its prompt as they may be still, the note saying why
+ * the first was refused, else `note`, why one offered wasn't read or attached.
+ */
+function attachReadFiles(
+  state: AppState,
+  files: readonly PromptFile[],
+  note: string | null,
+): AppState {
+  const attached = attachFiles(state.prompt, files, refuseAttaching(findPromptSeat(state).name));
+  return { ...state, prompt: { ...attached, note: attached.note ?? note } };
 }
 
 /** What sending the prompt in `state` does: nothing, a warning, or a message to its role. */
@@ -2957,10 +2991,7 @@ const HANDLERS: Handlers = {
     ...state,
     prompt: acceptPrompt(state.prompt, text, files),
   }),
-  promptFilesAttached: (state, { files }) => ({
-    ...state,
-    prompt: attachFiles(state.prompt, files, refuseAttaching(findPromptSeat(state).name)),
-  }),
+  promptFilesAttached: (state, { files, note }) => attachReadFiles(state, files, note),
   promptFileRemoved: (state, { index }) => ({ ...state, prompt: removeFile(state.prompt, index) }),
   laneMarked: (state, { lane, busy }) => ({
     ...state,

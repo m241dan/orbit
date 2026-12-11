@@ -1636,7 +1636,7 @@ function PromptBox({
         onRecipient: () => dispatch({ kind: "conversationsCycled" }),
         onSettings: settings.open,
         onSend: () => prompt.submit(state),
-        onAttach: prompt.attachFiles,
+        onAttach: (files) => prompt.attachFiles(state, files),
         onRemove: prompt.removeFile,
       }}
       onBox={prompt.attach}

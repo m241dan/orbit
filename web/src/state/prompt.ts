@@ -37,6 +37,37 @@ export function acceptPrompt(
   return same ? { ...prompt, text: "", files: [], note: null } : prompt;
 }
 
+/** Which of the files offered may be attached: those `accepted`, and the `note` saying why the first of the rest was refused. */
+export interface Attaching<F> {
+  readonly accepted: readonly F[];
+  readonly note: string | null;
+}
+
+/**
+ * Which of `files` may join those `attached`, by their names and sizes alone: each in turn that
+ * may join those attached and those accepted before it, the note saying why the first of the rest
+ * was refused, or none when all were accepted; while the prompt talks to a role that takes no
+ * attachments, `refusal` says why, none accepted.
+ */
+export function chooseAttaching<F extends Pick<PromptFile, "name" | "size">>(
+  attached: readonly Pick<PromptFile, "size">[],
+  files: readonly F[],
+  refusal: string | null,
+): Attaching<F> {
+  if (refusal !== null) {
+    return { accepted: [], note: refusal };
+  }
+  return files.reduce(
+    (each: Attaching<F>, file) => {
+      const why = checkAttaching([...attached, ...each.accepted], file.name, file.size);
+      return why === null
+        ? { accepted: each.accepted.concat(file), note: each.note }
+        : { accepted: each.accepted, note: each.note ?? why };
+    },
+    { accepted: [], note: null },
+  );
+}
+
 /**
  * `prompt` with each of `files` attached in turn that may join those attached before it, its note
  * saying why the first of the rest was refused, or none when all were attached; while it talks to
@@ -47,19 +78,8 @@ export function attachFiles(
   files: readonly PromptFile[],
   refusal: string | null,
 ): PromptState {
-  if (refusal !== null) {
-    return { ...prompt, note: refusal };
-  }
-  const attached = files.reduce(
-    (each: Pick<PromptState, "files" | "note">, file) => {
-      const why = checkAttaching(each.files, file.name, file.size);
-      return why === null
-        ? { files: each.files.concat(file), note: each.note }
-        : { files: each.files, note: each.note ?? why };
-    },
-    { files: prompt.files, note: null },
-  );
-  return { ...prompt, ...attached };
+  const { accepted, note } = chooseAttaching(prompt.files, files, refusal);
+  return { ...prompt, files: prompt.files.concat(accepted), note };
 }
 
 /** `prompt` without the file attached at `index`. */

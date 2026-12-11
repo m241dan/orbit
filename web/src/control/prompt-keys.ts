@@ -5,7 +5,13 @@
  * TUI's `Frontend.activate` does.
  */
 
-import { type AppEvent, type AppState, isViewedReadOnly, promptSubmission } from "../state/app";
+import {
+  type AppEvent,
+  type AppState,
+  choosePromptAttaching,
+  isViewedReadOnly,
+  promptSubmission,
+} from "../state/app";
 import { findMediaType, listAttachments, type PromptFile } from "../view/attachments";
 import { BUSY } from "../view/outcomes";
 import { ACTIVATE_CHOICE, JUST_LOOK_CHOICE } from "../view/sessions";
@@ -23,9 +29,13 @@ export interface PromptFocus {
   blur(): void;
 }
 
-/** A file picked or dropped to attach, as a `File` is: its name, and a way to read its bytes. */
+/**
+ * A file picked or dropped to attach, as a `File` is: its name, its size in bytes, and a way to
+ * read its bytes.
+ */
 export interface PickedAttachment {
   readonly name: string;
+  readonly size: number;
   readonly arrayBuffer: () => Promise<ArrayBuffer>;
 }
 
@@ -63,20 +73,30 @@ export class PromptControl {
   };
 
   /**
-   * Read the `files` picked or dropped and attach those the prompt takes, its note saying why one
-   * isn't attached, or that they can't be read.
+   * Attach those of the `files` picked or dropped that the prompt in `state` takes, deciding by
+   * their names and sizes before reading only those it takes, its note saying why the first of
+   * the rest isn't attached, or that one can't be read.
    */
-  readonly attachFiles = async (files: readonly PickedAttachment[]): Promise<void> => {
+  readonly attachFiles = async (
+    state: AppState,
+    files: readonly PickedAttachment[],
+  ): Promise<void> => {
     if (files.length === 0) {
       return;
     }
-    const dispatch = this.#deps.dispatch;
-    try {
-      const read = await Promise.all(files.map(readFile));
-      dispatch({ kind: "promptFilesAttached", files: read });
-    } catch (error) {
-      dispatch({ kind: "promptNoted", note: `Can't read the files attached: ${String(error)}` });
+    const { accepted, note } = choosePromptAttaching(state, files);
+    if (accepted.length === 0) {
+      this.#deps.dispatch({ kind: "promptNoted", note });
+      return;
     }
+    const settled = await Promise.allSettled(accepted.map(readFile));
+    const read = settled.flatMap((each) => (each.status === "fulfilled" ? [each.value] : []));
+    const failed = settled.find(
+      (each): each is PromiseRejectedResult => each.status === "rejected",
+    );
+    const unread =
+      failed === undefined ? null : `Can't read the files attached: ${String(failed.reason)}`;
+    this.#deps.dispatch({ kind: "promptFilesAttached", files: read, note: note ?? unread });
   };
 
   /** Remove the file attached to the prompt at `index`. */

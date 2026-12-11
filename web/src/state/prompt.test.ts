@@ -1,7 +1,14 @@
 /** The prompt's state: attaching files, clearing it once accepted, and who answers in each lane. */
 
 import type { PromptFile } from "../view/attachments";
-import { acceptPrompt, attachFiles, NO_PROMPT, removeFile, stepAnswering } from "./prompt";
+import {
+  acceptPrompt,
+  attachFiles,
+  chooseAttaching,
+  NO_PROMPT,
+  removeFile,
+  stepAnswering,
+} from "./prompt";
 
 const LANES = { planner: "planner", architect: "architect" };
 
@@ -79,6 +86,28 @@ test("files attached while the role takes none are refused with its reason", () 
 
   expect(attachFiles(NO_PROMPT, [makeFile("a.md")], refusal)).toEqual({
     ...NO_PROMPT,
+    note: refusal,
+  });
+});
+
+test("files are chosen by name and size against those attached and those chosen before", () => {
+  const offered = [
+    { name: "a.pdf", size: 15_000_000 },
+    { name: "b.pdf", size: 15_000_000 },
+    { name: "c.pdf", size: 15_000_000 },
+  ];
+
+  expect(chooseAttaching([{ size: 5_000_000 }], offered, null)).toEqual({
+    accepted: offered.slice(0, 2),
+    note: "4 files: over 40 MB per message",
+  });
+});
+
+test("no file is chosen while the role takes none, its reason the note", () => {
+  const refusal = "Architect can't take attachments; only the planner reads them.";
+
+  expect(chooseAttaching([], [{ name: "a.md", size: 1 }], refusal)).toEqual({
+    accepted: [],
     note: refusal,
   });
 });
