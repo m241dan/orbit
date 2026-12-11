@@ -9,6 +9,9 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.trace import StatusCode
+
 from orbit.agent import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.ports import StoredUpload, Upload, UploadFailed, Uploads
 from orbit.agent.domain.runtimes import KIRO
@@ -26,7 +29,7 @@ from orbit.protocol import (
     MessageSent,
     SendMessage,
 )
-from orbit.tracing import SpanName
+from orbit.tracing import NoTelemetry, SpanName, Telemetry
 from tests.agent_fakes import (
     COMMAND_ID,
     EVERYTHING,
@@ -84,7 +87,7 @@ async def answered(session: WorkspaceHost, command: SendMessage) -> list[Event]:
     return await until_idle(session, None)
 
 
-async def refusal(session: WorkspaceHost, command: SendMessage) -> CommandRefused:
+async def refusal(session: WorkspaceHost | ControlPlane, command: SendMessage) -> CommandRefused:
     """The refusal of ``command`` by ``session``."""
     await send(session, command)
     events = await events_until(session, lambda e: isinstance(e, CommandRefused))
@@ -222,21 +225,31 @@ async def test_files_that_cant_be_stored_refuse_the_message_and_free_the_prompt(
     assert launcher.launches == []
 
 
+NO_TELEMETRY = NoTelemetry()
+"""Telemetry recording nothing."""
+
 IN_THE_PLANNERS_LANE = {**ROLES, ARCHITECT: ARCHITECT_ROLE.model_copy(update={"lane": "planner"})}
 """The built-in roles and the architect, answering in the planner's lane."""
 
 
-async def busy_refusal(root: Path, uploads: Uploads | None = None) -> CommandRefused:
+async def busy_refusal(
+    root: Path, uploads: Uploads | None = None, telemetry: Telemetry = NO_TELEMETRY
+) -> CommandRefused:
     """The refusal of a message with a file to the planner, in a session in ``root`` storing
-    with ``uploads``, if given, as the architect answers in the planner's lane."""
+    with ``uploads``, if given, as the architect answers in the planner's lane, through a
+    control plane tracing with ``telemetry``."""
     stores = FileUploads(str(root)) if uploads is None else uploads
-    session, _, launcher = session_for(root=str(root), roles=IN_THE_PLANNERS_LANE, uploads=stores)
+    host, _, launcher = session_for(
+        root=str(root), roles=IN_THE_PLANNERS_LANE, uploads=stores, telemetry=telemetry
+    )
+    plane = ControlPlane([host], parts=PlaneParts(telemetry=telemetry))
     gate = asyncio.Event()
     launcher.planner_turns = [gated_planner(gate)]
-    await send(session, SendMessage(agent=ARCHITECT, text="Design."))
+    await send(plane, SendMessage(agent=ARCHITECT, text="Design."))
     await eventually(lambda: launcher.launches, poll=0)
-    found = await refusal(session, message(attachment("spec.md", SPEC)))
+    found = await refusal(plane, message(attachment("spec.md", SPEC)))
     gate.set()
+    await close(plane)
     assert len(launcher.launches) == 1
     return found
 
@@ -256,12 +269,29 @@ class UnremovableUploads(FileUploads):
         raise UploadFailed("Couldn't remove the attachments in /work: read-only")
 
 
+def refused_message_span(traced: Traced) -> ReadableSpan:
+    """The span of the one ``SendMessage`` command ``traced`` saw refused."""
+    [span] = [
+        span
+        for span in traced.spans(SpanName.COMMAND)
+        if dict(span.attributes or {}).items()
+        >= {("orbit.command.type", "send_message"), ("orbit.command.outcome", "refused")}
+    ]
+    return span
+
+
 async def test_files_that_cant_be_removed_as_the_message_is_refused_leave_the_refusal_as_it_was(
     tmp_path: Path,
 ) -> None:
-    found = await busy_refusal(tmp_path, UnremovableUploads(str(tmp_path)))
+    traced = Traced()
+    found = await busy_refusal(tmp_path, UnremovableUploads(str(tmp_path)), traced.telemetry)
     assert found == refused(BUSY, "The architect is already answering.")
     assert uploads_in(tmp_path) == [f"{TODAY}-spec.md"]
+    span = refused_message_span(traced)
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.status.description == "Couldn't remove the attachments in /work: read-only"
+    [exception] = [event for event in span.events if event.name == "exception"]
+    assert (exception.attributes or {})["exception.message"] == span.status.description
 
 
 async def test_a_pdf_for_claude_code_is_stored_alone_and_named_as_a_pdf(tmp_path: Path) -> None:
