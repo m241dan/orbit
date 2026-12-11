@@ -446,7 +446,7 @@ review turn (`REVIEW_STARTED`) is pushed live 3m40s before the moment and its Re
 (`REVIEW_READ`) 12s before, the clock fast-forwarded between them, each push checked to have
 reached the working row; then the clock stops at the moment (`setFixedTime`, its timers running),
 so the working rows read `4:05` for agent-3 and `0:12 · 3:40` for agent-4, the running check
-`4m05s`, and the sessions' ages `2d`, `5d` and `Nov 28`. Every scene checks those clock readings
+`4m05s`. Every scene checks those four clock readings
 once the clock stops, so a clock that stood still again, saving `0:00` and `0s`, fails it. Every scene emulates
 `prefers-reduced-motion: reduce` and each screenshot stops the page's animations, so each run
 saves the same images. Each test sets the theme by the stored `orbit.theme` choice, opens its
@@ -459,7 +459,7 @@ screen by the keys a user presses (or, for the panel's tabs, by clicking them), 
 Flow's Trace in the Session window in the light theme, `18-3d-1-orrery.png`,
 `19-3d-2-tunnel.png`, `21-3d-4-skyline.png` and `23-nav-rail-dark.png`, the session with the nav
 collapsed to its rail by `alt+b`; the batch's capture shows the
-toast of the batch `nightly-docs` finishing 12 of 12. The last two serve the same moment with the
+toast of the batch `nightly-docs` finishing 12 of 12. Captures 07 and 08 serve the same moment with the
 tasks of `alt-a-work.html` and `alt-a-reviews.html` (`WORK_SCENE`), queued as tasks: #5–#9 and
 #11, with #5, #6 and #7 landed as `a77d2b1`, `3c19f0e` and `8e41c2a`, and fixes #14 (running, and
 blocking by its finding) and #15 (pending) naming #7 in `fixes`; then the review tasks, on their
@@ -468,7 +468,7 @@ lens roles (`fit-reviewer`, `bugs-reviewer`, `tests-reviewer`, `logic-reviewer`,
 done, its security review reporting F1 (blocking, filed as #14) and F3 (dismissed `covered by
 task 12`) and its bugs review F2 (merged into #15), and its `merge-pass` done; #6's with fit done,
 bugs and tests running and the other three pending; #5's six all clean with no merge pass; and a
-`super-review` task pending. The three Flow captures, opened by `alt+v` and the tab's key (`1`
+`super-review` task pending. The four 2D Flow captures, 11, 12, 14 and 15, opened through `openFlow` by `alt+v` and the tab's key (`1`
 Orbital, `2` Metro, `3` Trace), serve those tasks again (`FLOW_SCENE`) with #4 landed as
 `19be4c0` and #1–#3 landed as `e09a6d2`, `b81c3f4` and `5d20e7a`, each task that ran given its
 start, checks, end and tokens: #1–#3 between 09:40 and 10:12, before Live's 30-minute window, so
@@ -486,8 +486,11 @@ tile, as after a tab's label changes width, can smooth a rounded corner a shade 
 one, and repainting whole tiles saves the same image. The pieces the Flow mockups show that the
 client defers (Hidden scenarios, Prove and its provers, #16, ETA chips) are absent.
 A capture fails only when its scene can't be reached, its data
-drifts from the mockup's or, in one geometry check, the session's tool-call groups leave their
-column; it never fails on other looks: the session's failed Bash line must read `exit 1` in the
+drifts from the mockup's or a geometry check fails: the session's tool-call groups leave their
+column, capture 01's panel head (`expectPanelHead`) shows other than its tabs `Work N`,
+`Reviews N` and `Checks`, then only the whole spend and Run, or a 3D scene's labels leave its
+drawing area (`expectInside`) or span less than 60% of its width or height together
+(`expectSpread`, `LEAST_SPAN`); it never fails on other looks: the session's failed Bash line must read `exit 1` in the
 error tone, the Edit's `+14` and `−2`, and the panel head the spend; in captures 01 and 23 every
 tool-call group must lie inside the task card's column, its left edge right of the card's and its
 right edge no further right than the card's; the inspector's diff must
@@ -498,7 +501,9 @@ spoke labelled `#7`, Metro #7's line reaching Done and the fix branches of #14 a
 the sentence saying why merges are held and rows for #7 and #6, and Orbital, Metro and Trace each
 `3 landed earlier`; capture 15 must show `Session` pressed, no `earlier` row and labels for #1, #2
 and #3. Each 3D scene must show its
-canvas, drawn, and a label: the orrery its `Plan` core and `#7`, the tunnel and the skyline `#7`.
+canvas, drawn, and a label: the orrery its `Plan` core and `#7`, the tunnel and the skyline `#7`;
+every scene's task labels must lie inside its drawing area and spread across it, and the
+skyline's rows and at least two of its time ticks inside it too.
 Pieces the client doesn't draw yet are simply
 absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 

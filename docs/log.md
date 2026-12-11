@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- The web app's concept describes the screen captures as `screens.spec.ts` runs them: captures 07 and 08 use `WORK_SCENE`, the four 2D Flow captures are 11, 12, 14 and 15, the clocks checked are `0:12`, `3:40`, `4:05` and `4m05s` (no session ages), and the geometry checks include capture 01's panel head and the 3D labels' `expectInside` and `expectSpread`. Behaviour is unchanged ([The web app's code](development/web-frontend.md#screen-captures)).
 - The spans concept lists every `orbit.batch.outcome` a batch stage's span records: the auto ending, `refused`, `failed`, `stopped`, `stuck` and `deleted`, as Running batches does. Behaviour is unchanged ([Spans](telemetry/spans.md)).
 - Flow's 3D Metro and Trace draw Live's `<n> landed earlier` summary, as 2D and Orbital 3D do: the tunnel a sphere at its foot at the axis's start, the skyline its history row first, in a lane in front of the tasks'. Each is the item `landed`, so `j`/`k` reaching it highlights it, a double-click picks it and `enter` opens the Landed card; none shows while nothing folds (`Summary3d` in `web/src/view/flow/summary3d.ts`) ([Flow](web/flow.md#metro-in-3d)).
 - The web views shorten a commit's hash through one helper, `shortenCommit` in `web/src/view/wording.ts`, in place of Trace's and the panels' own `SHORT_COMMIT` and the tasks' and reviews' inline cuts. The shown text is unchanged ([The web app's code](development/web-frontend.md)).
