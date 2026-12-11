@@ -199,6 +199,17 @@ export function extractTitle(text: string): string {
   return text.trim().split(/\r?\n/, 1).join("").trim();
 }
 
+/** A task by its `id` and its `title`, as the cards listing tasks show it. */
+export interface TitledTask {
+  readonly id: string;
+  readonly title: string;
+}
+
+/** Each of `tasks` by its id and its prompt's title, in order. */
+export function listTitles(tasks: readonly TaskState[]): TitledTask[] {
+  return tasks.map((task) => ({ id: task.id, title: extractTitle(task.task.prompt) }));
+}
+
 /** How `settings` show their model and their tools: `default`, `read + web`. */
 export function settingsFields(settings: Settings = {}): [string, string] {
   const level = settings.workspace_level ?? DEFAULT_LEVEL;

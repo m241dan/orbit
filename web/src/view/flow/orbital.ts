@@ -12,7 +12,7 @@ import {
   MERGE_PASS_ORIGIN,
   type ReviewIndex,
 } from "../lensStrip";
-import { extractTitle } from "../tasks";
+import { extractTitle, listTitles } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun, cutText } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
@@ -22,10 +22,11 @@ import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import {
   type FlowWindow,
   fadeByAge,
-  findTaskAge,
+  fadeInWindow,
+  isLanded,
   LIVE_WINDOW,
-  listHistory,
   readTime,
+  splitLive,
 } from "./window";
 import { wordFlowItem, wordLandedEarlier } from "./words";
 
@@ -332,7 +333,7 @@ function findOutcome(place: FlowPlace): OrbitalOutcome {
   if (place.reach === "failed") {
     return "failed";
   }
-  return place.station === "done" ? "landed" : "open";
+  return isLanded(place) ? "landed" : "open";
 }
 
 /** The radius of `ring`, or the core's before Code. */
@@ -363,7 +364,7 @@ function measureReach(ring: OrbitalRing | null, outcome: OrbitalOutcome, fade: n
 
 /** How strongly `placed`'s spoke is drawn in `window` at `now`: faded with age if it's Live's recent work. */
 function fadeSpoke({ task, place }: Placed, window: FlowWindow, now: number): number {
-  return window === "live" && findTaskAge(task, place, now) === "recent" ? fadeByAge(task, now) : 1;
+  return fadeInWindow(task, place, window, now, fadeByAge);
 }
 
 /** The spoke of `placed`'s task, as the session's review `index` has it, drawn as strongly as `fade`. */
@@ -404,17 +405,12 @@ function buildLandedSpoke({ tasks, earlier }: Folded): Unplaced {
   };
 }
 
-/** Whether `placed`'s task landed. */
-function isLanded(placed: Placed): boolean {
-  return findOutcome(placed.place) === "landed";
-}
-
 /**
  * The tasks of `placed` folded into the landed spoke: the landed ones, once there are more than
  * `MAX_SPOKES` and any landed; none otherwise.
  */
 function listFolded(placed: readonly Placed[]): readonly Placed[] {
-  return placed.length > MAX_SPOKES ? placed.filter(isLanded) : [];
+  return placed.length > MAX_SPOKES ? placed.filter(({ place }) => isLanded(place)) : [];
 }
 
 /**
@@ -423,12 +419,12 @@ function listFolded(placed: readonly Placed[]): readonly Placed[] {
  * of the rest, those `listFolded` folds; in Session, those `listFolded` folds.
  */
 function foldPlaced(placed: readonly Placed[], window: FlowWindow, now: number): Folded {
-  const history = new Set(window === "live" ? listHistory(placed, now) : []);
-  // A set, so telling kept from folded stays linear past MAX_SPOKES with most tasks landed.
-  const capped = new Set(listFolded(placed.filter((each) => !history.has(each))));
+  const { history, rest } = splitLive(placed, window, now);
+  // Sets, so telling kept from folded stays linear past MAX_SPOKES with most tasks landed.
+  const folded = new Set([...history, ...listFolded(rest)]);
   return {
-    tasks: new Set(placed.filter((each) => history.has(each) || capped.has(each))),
-    earlier: history.size > 0,
+    tasks: new Set(placed.filter((each) => folded.has(each))),
+    earlier: history.length > 0,
   };
 }
 
@@ -687,10 +683,7 @@ export function buildOrbital(
     spokes,
     agents: buildAgents(tasks, context, spokeOf),
     arcs,
-    folded: [...folded.tasks].map(({ task }) => ({
-      id: task.id,
-      title: extractTitle(task.task.prompt),
-    })),
+    folded: listTitles([...folded.tasks].map(({ task }) => task)),
     items: spokes.map((spoke) => spoke.id),
     ringLabelAngle: findClearAngle(
       spokes.map((spoke) => spoke.angle),

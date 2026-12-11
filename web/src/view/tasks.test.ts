@@ -15,6 +15,7 @@ import {
   isAcceptable,
   isWaitingToMerge,
   listLanesPresent,
+  listTitles,
   listWaitingToMerge,
   mapRoleLanes,
   NO_NOTES,
@@ -555,4 +556,16 @@ test("a blocking fix that landed no longer says it blocks", () => {
 test("a task's actions button and menu are named for its id", () => {
   expect(wordTaskActions("t7")).toBe("Actions for task t7");
   expect(wordTaskMenu("t7")).toBe("Task t7");
+});
+
+test("titles list each task by its id and its prompt's title, in order", () => {
+  const tasks: TaskState[] = [
+    { id: "2", task: { prompt: "\n  Add it  \nmore" } },
+    { id: "1", task: { prompt: "Fix it" } },
+  ];
+
+  expect(listTitles(tasks)).toEqual([
+    { id: "2", title: "Add it" },
+    { id: "1", title: "Fix it" },
+  ]);
 });

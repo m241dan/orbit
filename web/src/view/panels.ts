@@ -5,7 +5,7 @@
 
 import type { MergeHold, StepState, TaskState } from "../protocol";
 import { durationText } from "./rules";
-import { extractTitle, listWaitingToMerge } from "./tasks";
+import { listTitles, listWaitingToMerge } from "./tasks";
 import { TAB_HEADS, type TaskTab } from "./taskTabs";
 import { textLines } from "./transcript";
 import type { SidebarWindow } from "./windows";
@@ -144,10 +144,11 @@ export function listWaitingLines(
   tasks: readonly TaskState[],
 ): WaitingLine[] {
   const order = new Map(listWaitingToMerge(tasks, waiting).map((id, rank) => [id, rank]));
-  return tasks
-    .filter((task) => order.has(task.id))
-    .toSorted((one, other) => Number(order.get(one.id)) - Number(order.get(other.id)))
-    .map((task) => ({ id: task.id, title: extractTitle(task.task.prompt) }));
+  return listTitles(
+    tasks
+      .filter((task) => order.has(task.id))
+      .toSorted((one, other) => Number(order.get(one.id)) - Number(order.get(other.id))),
+  );
 }
 
 /** How many of a failed set's output's last lines the panel shows, as `orbit.protocol` has it. */

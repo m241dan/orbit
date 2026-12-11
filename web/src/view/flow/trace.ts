@@ -20,6 +20,7 @@ import {
 import {
   extractTitle,
   findStatus,
+  listTitles,
   listWaitingToMerge,
   OPEN_STATUSES,
   QUEUED_STATUSES,
@@ -35,8 +36,8 @@ import {
   type FlowWindow,
   findTaskAge,
   LIVE_WINDOW,
-  listHistory,
   readTime,
+  splitLive,
   type TaskAge,
 } from "./window";
 import { wordEarlier, wordFlowItem, wordLandedEarlier } from "./words";
@@ -625,22 +626,8 @@ function buildHistory(history: readonly AgedTrace[]): TraceHistory | null {
   }
   return {
     label: wordLandedEarlier(history.length),
-    tasks: history.map(({ task }) => ({ id: task.id, title: extractTitle(task.task.prompt) })),
+    tasks: listTitles(history.map(({ task }) => task)),
   };
-}
-
-/**
- * The tasks of `aged` split in `window` at `now`: those that landed before the window in Live, and
- * the rest, failed tasks among them however long ago they ended.
- */
-function splitHistory(
-  aged: readonly AgedTrace[],
-  window: FlowWindow,
-  now: number,
-): [history: AgedTrace[], rest: AgedTrace[]] {
-  const history = window === "live" ? listHistory(aged, now) : [];
-  const folded = new Set(history);
-  return [history, aged.filter((each) => !folded.has(each))];
 }
 
 /** Where the axis starts in `window` at `now`: the window's edge in Live; none in Session. */
@@ -691,7 +678,11 @@ export function buildTrace(
   const shown = filterTab(kept, "work");
   const waiting = listWaitingToMerge(tasks, context.waitingToMerge);
   const path = new Set([...waiting, ...listOpenBlockingFixes(tasks, index)]);
-  const [older, rest] = splitHistory(listAgedTasks(shown, index, context, now), window, now);
+  const { history: older, rest } = splitLive(
+    listAgedTasks(shown, index, context, now),
+    window,
+    now,
+  );
   const timed = listTimedTasks(rest);
   const latest = sortByStart(timed.slice(-MAX_TRACE_TASKS));
   const from = findWindowStart(window, now);

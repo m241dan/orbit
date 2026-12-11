@@ -6,12 +6,14 @@ import {
   EDGE_FADE,
   FADE_STEP,
   fadeByAge,
+  fadeInWindow,
   findAxisEnd,
   findTaskAge,
   LIVE_WINDOW,
   listHistory,
   METRO_AXIS_STEP,
   readTime,
+  splitLive,
   type TaskAge,
 } from "./window";
 
@@ -122,4 +124,53 @@ test("a time reads as milliseconds since the epoch, and no time as none", () => 
   expect(readTime(null)).toBeNull();
   expect(readTime(undefined)).toBeNull();
   expect(readTime("")).toBeNull();
+});
+
+/** The ids of `aged`'s tasks, in order. */
+function listIds(aged: readonly { task: TaskState }[]): string[] {
+  return aged.map(({ task }) => task.id);
+}
+
+const MIXED = [
+  { task: ended(40 * MINUTE, "1"), place: DONE },
+  { task: ended(40 * MINUTE, "2"), place: { station: "checks", reach: "failed" } as FlowPlace },
+  { task: ended(10 * MINUTE, "3"), place: DONE },
+  { task: ended(50 * MINUTE, "4"), place: DONE },
+  { task: ended(null, "5"), place: { station: "code", reach: "here" } as FlowPlace },
+];
+
+test("Session splits every task into the rest, in order, folding none", () => {
+  const split = splitLive(MIXED, "session", NOW);
+
+  expect(listIds(split.history)).toEqual([]);
+  expect(listIds(split.rest)).toEqual(["1", "2", "3", "4", "5"]);
+});
+
+test("Live folds the landed tasks past the window into history, in order", () => {
+  expect(listIds(splitLive(MIXED, "live", NOW).history)).toEqual(["1", "4"]);
+});
+
+test("Live keeps failed old tasks and recent ones in the rest, in order", () => {
+  expect(listIds(splitLive(MIXED, "live", NOW).rest)).toEqual(["2", "3", "5"]);
+});
+
+/** A fader drawing everything at a quarter. */
+const fadeToQuarter = () => 0.25;
+
+test("the window's fade is full outside Live", () => {
+  expect(fadeInWindow(ended(10 * MINUTE), DONE, "session", NOW, fadeToQuarter)).toBe(1);
+});
+
+test.each<[string, number | null, FlowPlace]>([
+  ["in flight", null, { station: "code", reach: "here" }],
+  ["history", 40 * MINUTE, DONE],
+])("the window's fade is full in Live for work that's %s", (_, ago, place) => {
+  expect(fadeInWindow(ended(ago), place, "live", NOW, fadeToQuarter)).toBe(1);
+});
+
+test("the window's fade is the fader's for Live's recent work", () => {
+  const task = ended(10 * MINUTE);
+  const fade = (faded: TaskState, at: number) => (faded === task && at === NOW ? 0.25 : 0);
+
+  expect(fadeInWindow(task, DONE, "live", NOW, fade)).toBe(0.25);
 });

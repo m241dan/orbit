@@ -131,7 +131,12 @@ closes the Landed card.
   its stage is still open, held at Land, at Lenses or at Merge pass on Flow's own stages, so held
   work never folds away; `recent` once it ended within the window; `history` once it ended before
   it. `listHistory` lists the tasks that landed and are history; a failed task never joins it,
-  however long ago it ended, and keeps its own spoke. `ended_at` is the landing time; times are read by `readTime`, which Trace
+  however long ago it ended, and keeps its own spoke. A task has landed (`isLanded`) when it
+  stands at Done, the one rule Orbital's outcomes read too. Every tab splits its tasks with
+  `splitLive(tasks, window, now)`, its `history` and its `rest`, each in task order, nothing
+  folding in Session, and fades recent work through `fadeInWindow`, given its own fader (Metro's
+  stepped, Orbital's linear); the folded tasks are listed by `listTitles` in
+  `web/src/view/tasks.ts`, as the waiting-to-merge card's lines are. `ended_at` is the landing time; times are read by `readTime`, which Trace
   uses too. Recent work fades with age (`fadeByAge`: 1 at now, down linearly to 0.4,
   `EDGE_FADE`, at the window's edge, and never fainter).
 - **History folds** into one summary per tab, `3 landed earlier` (`wordLandedEarlier`), whose

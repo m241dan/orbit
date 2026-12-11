@@ -14,7 +14,7 @@ import {
   type ReviewIndex,
 } from "../lensStrip";
 import { pickRoleHue } from "../roles";
-import { ACTIVE_STATUSES, extractTitle, findStatus } from "../tasks";
+import { ACTIVE_STATUSES, extractTitle, findStatus, listTitles } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
@@ -22,10 +22,10 @@ import { LANDED_SPOKE, type OrbitalTask } from "./orbital";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
 import {
   type FlowWindow,
+  fadeInWindow,
   findAxisEnd,
-  findTaskAge,
-  listHistory,
   readTime,
+  splitLive,
   stepFadeByAge,
 } from "./window";
 import { wordEarlier } from "./words";
@@ -430,26 +430,11 @@ function orderByActivity(placed: readonly PlacedTask[], now: number): PlacedTask
 }
 
 /**
- * The lines Metro draws of `placed` in `window` at `now`, before those past its limit are left
- * out, and the tasks folded into its stub: in Live, the landed ones whose work is history fold,
- * and the rest run by last activity; in Session, every task, in task order, and none fold.
+ * The lines Metro draws of `rest` in `window` at `now`, before those past its limit are left out:
+ * in Live, by last activity; in Session, in task order.
  */
-function splitHistory(
-  placed: readonly PlacedTask[],
-  window: FlowWindow,
-  now: number,
-): [rest: PlacedTask[], history: PlacedTask[]] {
-  if (window === "session") {
-    return [[...placed], []];
-  }
-  const history = new Set(listHistory(placed, now));
-  return [
-    orderByActivity(
-      placed.filter((each) => !history.has(each)),
-      now,
-    ),
-    [...history],
-  ];
+function orderLines(rest: readonly PlacedTask[], window: FlowWindow, now: number): PlacedTask[] {
+  return window === "live" ? orderByActivity(rest, now) : [...rest];
 }
 
 /**
@@ -457,9 +442,7 @@ function splitHistory(
  * Live's recent work, so the map changes only as a line steps.
  */
 function fadeLine({ task, place }: PlacedTask, window: FlowWindow, now: number): number {
-  return window === "live" && findTaskAge(task, place, now) === "recent"
-    ? stepFadeByAge(task, now)
-    : 1;
+  return fadeInWindow(task, place, window, now, stepFadeByAge);
 }
 
 /**
@@ -486,7 +469,8 @@ export function buildMetro(
   now = 0,
 ): Metro {
   const placed = placeTasks(filterTab(kept, "work"), index, context.waitingToMerge);
-  const [rest, history] = splitHistory(placed, window, now);
+  const { history, rest: unordered } = splitLive(placed, window, now);
+  const rest = orderLines(unordered, window, now);
   const shown = capLines(rest, window);
   const rows = new Map(shown.map(({ task }, row) => [task.id, row]));
   const built = shown.map((each, row) =>
@@ -503,7 +487,7 @@ export function buildMetro(
     chips: buildChips(tasks),
     earlier: wordEarlier(rest.length - shown.length, "Metro", MAX_METRO_LINES),
     stub,
-    folded: history.map(({ task }) => ({ id: task.id, title: extractTitle(task.task.prompt) })),
+    folded: listTitles(history.map(({ task }) => task)),
     window,
     axisEnd: findAxisEnd(now),
   };

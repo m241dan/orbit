@@ -108,8 +108,11 @@ export function stepFadeByAge(task: TaskState, now: number): number {
   return 1 - ((1 - EDGE_FADE) * step) / last;
 }
 
-/** Whether a task standing at `place` landed: at Done, not failed anywhere on the way. */
-function isLanded(place: FlowPlace): boolean {
+/**
+ * Whether a task standing at `place` landed: at Done, not failed anywhere on the way, as a task
+ * only ever stands at Done having passed every stage.
+ */
+export function isLanded(place: FlowPlace): boolean {
   return place.station === "done";
 }
 
@@ -121,4 +124,39 @@ export function listHistory<T extends AgedTask>(tasks: readonly T[], now: number
   return tasks.filter(
     ({ task, place }) => isLanded(place) && findTaskAge(task, place, now) === "history",
   );
+}
+
+/** The tasks of a window split: those folded into its `history`, and the `rest`, each in order. */
+export interface LiveSplit<T> {
+  readonly history: T[];
+  readonly rest: T[];
+}
+
+/**
+ * The tasks of `tasks` split in `window` at `now`: in Live, those `listHistory` lists fold into
+ * `history`, failed tasks staying in `rest` however long ago they ended; in Session, none fold.
+ */
+export function splitLive<T extends AgedTask>(
+  tasks: readonly T[],
+  window: FlowWindow,
+  now: number,
+): LiveSplit<T> {
+  const history = window === "live" ? listHistory(tasks, now) : [];
+  // A set, so telling history from the rest stays linear however many tasks there are.
+  const folded = new Set(history);
+  return { history, rest: tasks.filter((each) => !folded.has(each)) };
+}
+
+/**
+ * How strongly `task`'s work, standing at `place`, is drawn in `window` at `now`: as `fade` has
+ * it if it's Live's recent work, else in full.
+ */
+export function fadeInWindow(
+  task: TaskState,
+  place: FlowPlace,
+  window: FlowWindow,
+  now: number,
+  fade: (task: TaskState, now: number) => number,
+): number {
+  return window === "live" && findTaskAge(task, place, now) === "recent" ? fade(task, now) : 1;
 }

@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- Flow's Live window rules are written once in `web/src/view/flow/window.ts`: `splitLive` splits every tab's tasks into `history` and `rest` (Metro's and Trace's own `splitHistory` and Orbital's inline split are gone), `fadeInWindow` fades Live's recent work with the fader each view passes, and Orbital reads `isLanded` from there; `listTitles` in `web/src/view/tasks.ts` lists the folded tasks and the waiting-to-merge card's lines. Behaviour is unchanged ([Flow](web/flow.md)).
 - [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) done: the web app matches its mockups, Flow follows a 30-minute Live window, and text files, PDFs and images attached in the web composer or the TUI reach the planner.
 - The TUI prompt's `@path` completion moved from the `ChatPrompt` widget into `PathCompleter`, a controller in `orbit.tui.view.attaching` driving a prompt Protocol, so fast fake-view tests cover a unique completion, several candidates, no match, a stale listing and hiding candidates on edit; `ChatPrompt` now requires its `files` and no longer builds `DiskFiles` itself. Behaviour is unchanged ([The prompt](tui/prompt.md)).
 - The TUI's prompt base64-encodes the files it attaches in the same worker thread that reads them, so a large send no longer freezes the TUI: `LocalFiles.read` becomes `read_encoded`, returning the file's base64 text, in `DiskFiles` and the in-memory fake alike ([The prompt](tui/prompt.md)).
