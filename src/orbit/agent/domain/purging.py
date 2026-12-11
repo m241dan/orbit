@@ -8,7 +8,7 @@ from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import INVALID
-from orbit.wording import counted
+from orbit.wording import counted, join_in_words
 
 
 class PurgeRefused(Refused):
@@ -29,6 +29,20 @@ class Purged:
     fallback_files: int
     uploads: int
     clone: str | None
+
+
+def word_forgotten(purged: Purged) -> str:
+    """What's said once ``purged`` is purged: what was deleted, naming its sessions and fallback
+    files always, its uploads only when there were some and, for a clone, its directory last."""
+    uploads = [counted(purged.uploads, "upload")] if purged.uploads else []
+    clone = [f"its clone {purged.clone}"] if purged.clone is not None else []
+    deleted = [
+        counted(purged.sessions, "session"),
+        counted(purged.fallback_files, "fallback file"),
+        *uploads,
+        *clone,
+    ]
+    return f"Forgot {purged.workspace.path}: deleted {join_in_words(deleted)}."
 
 
 def clone_losses(

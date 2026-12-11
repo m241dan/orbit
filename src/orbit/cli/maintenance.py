@@ -19,10 +19,10 @@ from orbit.agent import (
     forget_workspace,
     resolve_config_dir,
     resolve_state_dir,
+    word_forgotten,
 )
 from orbit.cli.errors import exit_on
 from orbit.cli.options import ConfigDirOption, StateDirOption
-from orbit.wording import counted, join_in_words
 
 
 def version() -> None:
@@ -66,7 +66,7 @@ def forget(
     state_dir = resolve_state_dir(state, os.environ)
     with exit_on(PurgeRefused, StoreError, OSError):
         purged = asyncio.run(_forgotten(state_dir, workspace))
-    typer.echo(_forgotten_note(purged))
+    typer.echo(word_forgotten(purged))
 
 
 async def _forgotten(state: Path, key: str) -> Purged:
@@ -78,19 +78,6 @@ async def _forgotten(state: Path, key: str) -> Purged:
         return await forget_workspace(store, key)
     finally:
         await store.close()
-
-
-def _forgotten_note(purged: Purged) -> str:
-    """What's said once ``purged`` is purged: what was deleted."""
-    deleted = [
-        counted(purged.sessions, "session"),
-        counted(purged.fallback_files, "fallback file"),
-    ]
-    if purged.uploads:
-        deleted.append(counted(purged.uploads, "upload"))
-    if purged.clone is not None:
-        deleted.append(f"its clone {purged.clone}")
-    return f"Forgot {purged.workspace.path}: deleted {join_in_words(deleted)}."
 
 
 def rotate(config_dir: ConfigDirOption = None) -> None:

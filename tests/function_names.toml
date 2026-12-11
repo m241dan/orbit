@@ -612,7 +612,6 @@ nouns = [
     "_followed",
     "_footer_key",
     "_forgotten",
-    "_forgotten_note",
     "_found",
     "_front_matter_problem",
     "_frontend_token",

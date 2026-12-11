@@ -1,16 +1,19 @@
-"""The rules for purging a workspace: what deleting a clone would lose, and refusing then or
-while another orbit owns it."""
+"""The rules for purging a workspace: what deleting a clone would lose, refusing then or while
+another orbit owns it, and what forgetting one says it deleted."""
 
 import pytest
 
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import (
+    Purged,
     check_purgeable,
     clone_losses,
     owned_refusal,
     unchecked_clone,
+    word_forgotten,
 )
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import INVALID
 
 
@@ -72,3 +75,30 @@ def test_a_workspace_whose_owner_cant_be_read_is_refused_as_another_orbits() -> 
     assert owned_refusal("/c/proj", WorkspaceOwner()) == (
         "Can't purge /c/proj: another orbit owns its repository."
     )
+
+
+WORKSPACE = RegisteredWorkspace("w", "/src/old", served=False, managed=False)
+
+
+@pytest.mark.parametrize(
+    ("sessions", "fallback_files", "uploads", "clone", "expected"),
+    [
+        (3, 0, 0, None, "3 sessions and 0 fallback files"),
+        (1, 2, 0, None, "1 session and 2 fallback files"),
+        (0, 0, 1, None, "0 sessions, 0 fallback files and 1 upload"),
+        (2, 1, 2, None, "2 sessions, 1 fallback file and 2 uploads"),
+        (1, 0, 0, "/clones/old", "1 session, 0 fallback files and its clone /clones/old"),
+        (
+            2,
+            0,
+            3,
+            "/clones/old",
+            "2 sessions, 0 fallback files, 3 uploads and its clone /clones/old",
+        ),
+    ],
+)
+def test_forgetting_names_what_was_deleted_uploads_only_when_some(
+    sessions: int, fallback_files: int, uploads: int, clone: str | None, expected: str
+) -> None:
+    purged = Purged(WORKSPACE, sessions, fallback_files, uploads, clone)
+    assert word_forgotten(purged) == f"Forgot /src/old: deleted {expected}."

@@ -24,7 +24,9 @@ Files go before the records, so a file it can't delete leaves the workspace regi
 running it again finishes the job. A clone's directory is first moved aside, to `.<name>.purging`
 beside it, and deleted there, so one only partly deleted is finished off too. It says what it
 deleted, such as `Forgot /home/me/code/old: deleted 3 sessions and 0 fallback files.`, naming
-the uploads only when there were some (`… 0 fallback files and 2 uploads.`), and takes
+the uploads only when there were some (`… 0 fallback files and 2 uploads.`) and a clone's
+directory last (`… and its clone /clones/old.`), worded by Domain's `word_forgotten` beside
+`Purged`, and takes
 `--state-dir` as `chat` does.
 
 It refuses, with status 2 and deleting nothing:

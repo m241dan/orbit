@@ -88,7 +88,7 @@ from orbit.agent.domain.config_report import (
 from orbit.agent.domain.config_update import InstructionLines, instructions_setting
 from orbit.agent.domain.layers import Layer
 from orbit.agent.domain.ownership import WorkspaceOwner
-from orbit.agent.domain.purging import Purged, PurgeRefused
+from orbit.agent.domain.purging import Purged, PurgeRefused, word_forgotten
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.role_runtimes import runtime_roles
 from orbit.agent.domain.roles import Role
@@ -408,5 +408,6 @@ __all__ = [
     "top_level",
     "update_config",
     "update_user_config",
+    "word_forgotten",
     "write_workspace_tree",
 ]
