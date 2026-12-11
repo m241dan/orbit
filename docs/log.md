@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- `traceScene.test.ts` checks that Trace 3D's summary slab is among the skyline's picks as the item `landed`, and that a skyline without a summary has no such pick. Behaviour is unchanged ([Flow](web/flow.md#metro-in-3d)).
 - The web views declare a task by its id and title once, as `TitledTask` beside `listTitles` in `web/src/view/tasks.ts`: Flow's history, Orbital's folded tasks, the Landed card and the waiting-to-merge card use it in place of their own `id`/`title` types. Behaviour is unchanged ([Flow](web/flow.md)).
 - The TUI drops a prompt with files when the workspace or session viewed changes while its files are read, as [The prompt](tui/prompt.md) says: `Frontend.submit` compares the workspace and session shown before and after the read, along with the role and the text, since another workspace's planner tab equals this one's by value; the draft stays in the prompt.
 - The panels, task list and approvals concepts name the right count, function and module: Reviews counts its review groups (`countTabTasks`), a click on a row's `⋯` menu goes to `clickTaskRow`, which selects, activates and holds the list and highlights the row, while `pickTaskRow` handles a click on the row itself, and `queueHeld`, `followHeld` and `dropHeld` live in `web/src/view/approvals.ts`. Behaviour is unchanged ([Panels](web/panels.md), [The task list](web/task-list.md), [Approvals](web/approvals.md)).
