@@ -192,6 +192,24 @@ class Settings(_Message):
         return Settings.model_validate(self.model_dump(exclude={"tool_access"}) | dict(changes))
 
 
+class Attachment(_Message):
+    """A file sent with a message: its ``name``, its ``media_type`` as the frontend reports it,
+    and its ``content`` in base64. ``orbit.protocol.attachments`` says which files may be sent."""
+
+    name: str = Field(min_length=1)
+    media_type: str
+    content: str
+
+
+class AttachedFile(_Message):
+    """A file a message carried, as stored: its ``name``, its ``media_type`` and its ``size`` in
+    bytes, never its content."""
+
+    name: str = Field(min_length=1)
+    media_type: str
+    size: int = Field(ge=0)
+
+
 class TaskSpec(_Message):
     """One queued prompt, run in its own fresh context with its own settings.
 

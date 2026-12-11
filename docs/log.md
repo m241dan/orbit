@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- `SendMessage` may carry `attachments` (name, media type, base64 content), with empty text then, and `MessageSent` echoes them as `AttachedFile`s (name, media type, size); `orbit.protocol.attachments` holds the kinds, limits and refusals frontends and the control plane share, mirrored in `web/src/link/attachments.ts`. Nothing sends or takes them yet ([Conversations](protocol/conversations.md)).
 - [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 4 planned: text files, PDFs and images attached in the web composer or the TUI reach the planner, stored under the workspace's .orbit/uploads/.
 - The development area's Screen captures section now describes Flow's earlier landed tasks #1–#3, `FOLLOW_AGAIN`, the `--disable-partial-raster` launch flag, capture `15-flow-trace-session-light` and the Flow captures' `3 landed earlier` checks. Behaviour is unchanged ([Web frontend](development/web-frontend.md)).
 - Tests now cover Flow's clock following 3D Metro in Session at the app level: `web/src/app/flow.test.tsx` checks that Metro on Session waits on no tick in 2D, one after switching to 3D and none again back in 2D, so `FlowBox` passing a literal `"2d"` to `isFlowMoving` or leaving `shown.dimension` out of its deps fails; its `viewing` takes an optional `three` wiring for that. Behaviour is unchanged ([Flow](web/flow.md)).

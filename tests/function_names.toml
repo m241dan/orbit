@@ -320,6 +320,7 @@ verbs = [
     "simplify",
     "skip",
     "sleep",
+    "sniff",
     "sort",
     "spawn",
     "speak",

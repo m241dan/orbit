@@ -4,12 +4,12 @@ They're a discriminated union on ``type``, so they can be serialized to JSON and
 process boundary without changes.
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, TypeAdapter
+from pydantic import Field, TypeAdapter, model_validator
 
 from orbit.protocol.batches import BatchSpec
-from orbit.protocol.models import PlannerDepth, Settings, TaskSpec, _Message
+from orbit.protocol.models import Attachment, PlannerDepth, Settings, TaskSpec, _Message
 from orbit.protocol.names import PLANNER, WORK_LANE, BusyLane
 
 
@@ -28,11 +28,19 @@ class Hello(_Message):
 
 
 class SendMessage(_Message):
-    """Send ``text`` to the conversational agent ``agent``, which answers in its own lane."""
+    """Send ``text`` and the files ``attachments`` to the conversational agent ``agent``, which
+    answers in its own lane; ``text`` may be empty only when the message carries files."""
 
     type: Literal["send_message"] = "send_message"
     agent: str = Field(min_length=1)
-    text: str = Field(min_length=1)
+    text: str
+    attachments: tuple[Attachment, ...] = Field(default=(), exclude_if=lambda files: not files)
+
+    @model_validator(mode="after")
+    def _say_something(self) -> Self:
+        if not self.attachments and not self.text.strip():
+            raise ValueError("A message needs text or attachments.")
+        return self
 
 
 class CancelTurn(_Message):

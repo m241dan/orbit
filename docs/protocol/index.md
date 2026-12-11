@@ -29,7 +29,7 @@
 - [Settings](settings.md): a `Settings` and its workspace levels, `UpdateSettings` and
   `SetPlannerDepth`.
 - [Stopping work](stopping-work.md): `CancelTurn`, `CancelAgent` and `ReleaseHold`.
-- [Conversations](conversations.md): `SendMessage`, `MessageSent` and `ResetConversation`.
+- [Conversations](conversations.md): `SendMessage` and its attachments, `MessageSent` and `ResetConversation`.
 - [Consultations](consultations.md): consulting another role, its replies, and approvals past the
   hourly limit.
 - [Held tool calls](held-tool-calls.md): MCP tool calls held for the user's approval.

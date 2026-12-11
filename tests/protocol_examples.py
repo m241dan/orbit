@@ -27,6 +27,8 @@ from orbit.protocol import (
     ApprovalRequested,
     AssistantMessage,
     Attach,
+    AttachedFile,
+    Attachment,
     AutoEnded,
     BatchChanged,
     BatchDeleted,
@@ -280,6 +282,13 @@ REPORT_TIME = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
 COMMANDS: tuple[CommandEnvelope, ...] = (
     command(Hello(client="tui", protocol_version=3, since=4)),
     command(SendMessage(agent=PLANNER, text="hello")),
+    command(
+        SendMessage(
+            agent=PLANNER,
+            text="",
+            attachments=(Attachment(name="notes.md", media_type="text/markdown", content="aGk="),),
+        )
+    ),
     command(CancelTurn(lane=PLANNER_LANE)),
     command(UpdateSettings(settings=SETTINGS)),
     command(UpdateSettings(role="architect", settings=SETTINGS)),
@@ -389,6 +398,14 @@ EVENTS: tuple[EventEnvelope, ...] = (
         )
     ),
     event(MessageSent(command_id="c1", agent=PLANNER, text="hello")),
+    event(
+        MessageSent(
+            command_id="c2",
+            agent=PLANNER,
+            text="Plan from these.",
+            attachments=(AttachedFile(name="notes.md", media_type="text/markdown", size=2),),
+        )
+    ),
     event(ConversationReset(agent=PLANNER)),
     event(AutoEnded(outcome="done", phases=2, summary="The flag works.")),
     event(

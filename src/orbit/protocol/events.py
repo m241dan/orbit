@@ -25,6 +25,7 @@ from orbit.protocol.models import (
     DEFAULT_PLANNER_DEPTH,
     TOOL_ACCESS_OF_LEVEL,
     Activity,
+    AttachedFile,
     Effort,
     MergeHold,
     MergeResult,
@@ -384,13 +385,14 @@ class UsageChanged(_Message):
 
 
 class MessageSent(_Message):
-    """The user's message ``text`` to the agent ``agent``, sent as command ``command_id``, was
-    accepted; the agent's turn on it follows."""
+    """The user's message ``text`` to the agent ``agent``, with the files ``attachments`` as
+    stored, sent as command ``command_id``, was accepted; the agent's turn on it follows."""
 
     type: Literal["message_sent"] = "message_sent"
     command_id: str
     agent: str
     text: str
+    attachments: tuple[AttachedFile, ...] = Field(default=(), exclude_if=lambda files: not files)
 
 
 class ConversationReset(_Message):

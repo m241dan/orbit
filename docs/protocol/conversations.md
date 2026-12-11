@@ -1,11 +1,13 @@
 ---
 type: concept
 title: Conversations
-description: SendMessage, the MessageSent echo of what the user said, ResetConversation, for the planner and the other conversational roles, ReasoningMessage, an agent's reasoning kept but not shown, and AutoEnded, the auto depth's goal ending or auto stopping.
+description: SendMessage and its attachments, the MessageSent echo of what the user said, ResetConversation, for the planner and the other conversational roles, ReasoningMessage, an agent's reasoning kept but not shown, and AutoEnded, the auto depth's goal ending or auto stopping.
 covers:
   - src/orbit/agent/application/work_commands.py
+  - src/orbit/protocol/attachments.py
   - src/orbit/protocol/commands.py
   - src/orbit/protocol/events.py
+  - web/src/link/attachments.ts
 ---
 
 # Conversations
@@ -38,6 +40,36 @@ It carries the `command_id` of the command it accepts, so a frontend can tell it
 another frontend's. The TUI shows its user's prompt as soon as it's sent, and skips the echo of a
 command it sent itself; it shows every other `MessageSent`, live or in a transcript, as it shows
 its own: as a prompt under the agent's tab.
+
+## Attachments
+
+`SendMessage` may carry `attachments`, each an `Attachment(name, media_type, content)` with the
+file's content in base64; its `text` may then be empty, though a message with neither text nor
+attachments, or only blank text, is invalid. `MessageSent` echoes them as `attachments`, each an
+`AttachedFile(name, media_type, size)`: the stored name and the size in bytes, never the content,
+so the event log and replays stay small. Both default to none and are left off the wire when
+empty, so a message without files is sent as it was, an older peer drops the field, and
+`PROTOCOL_VERSION` stays. No frontend sends attachments yet, and the backend doesn't yet take them.
+
+`orbit.protocol.attachments` writes the rules down once, and the web app mirrors its kinds and
+limits as plain constants in `web/src/link/attachments.ts`, which `tests/test_web_attachments.py`
+holds equal to them:
+
+| Kind | Extensions | Content | Most |
+|---|---|---|---|
+| `text` | `.md`, `.txt`, `.toml`, `.json`, `.yaml`, `.yml` | UTF-8 without NUL bytes | 5 MB |
+| `pdf` | `.pdf` | starts `%PDF-` | 20 MB and 100 pages |
+| `image` | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` | PNG, JPEG, GIF or WebP magic bytes | 5 MB |
+
+A message carries at most 5 files and 40 MB in all, an MB being a million bytes. The extension,
+ignoring case, names the kind (`find_kind_by_name`), and the content must show it (`sniff_kind`).
+Frontends check names, sizes and counts before sending (`check_names_and_sizes`); the control
+plane checks all of that and each file's content (`check_attachments`), and counts a PDF's pages
+itself. Each returns `AttachmentsAccepted` or `AttachmentsRefused`, whose `reason` names the first
+file at fault and why, the count first and the total last: `6 files: at most 5 per message`,
+`spec.docx: not a text file, PDF or image`, `big.md: over 5 MB`, `x.pdf: not a PDF`,
+`5 files: over 40 MB per message`. `word_size` words a size for a file's chip: whole bytes under
+1 KB, whole KB under 1 MB, then MB to a tenth, rounding half up (`12 KB`, `3.4 MB`, `5 MB`).
 
 ## Resetting a conversation
 

@@ -641,6 +641,57 @@
       "title": "Attach",
       "type": "object"
     },
+    "AttachedFile": {
+      "description": "A file a message carried, as stored: its ``name``, its ``media_type`` and its ``size`` in\nbytes, never its content.",
+      "properties": {
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "size": {
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "media_type",
+        "size"
+      ],
+      "title": "AttachedFile",
+      "type": "object"
+    },
+    "Attachment": {
+      "description": "A file sent with a message: its ``name``, its ``media_type`` as the frontend reports it,\nand its ``content`` in base64. ``orbit.protocol.attachments`` says which files may be sent.",
+      "properties": {
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "media_type",
+        "content"
+      ],
+      "title": "Attachment",
+      "type": "object"
+    },
     "AutoEnded": {
       "description": "The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the\nplanner's ``summary`` says, empty when auto stopped; sent to the connections viewing the\nsession.",
       "properties": {
@@ -2361,11 +2412,19 @@
       "type": "object"
     },
     "MessageSent": {
-      "description": "The user's message ``text`` to the agent ``agent``, sent as command ``command_id``, was\naccepted; the agent's turn on it follows.",
+      "description": "The user's message ``text`` to the agent ``agent``, with the files ``attachments`` as\nstored, sent as command ``command_id``, was accepted; the agent's turn on it follows.",
       "properties": {
         "agent": {
           "title": "Agent",
           "type": "string"
+        },
+        "attachments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AttachedFile"
+          },
+          "title": "Attachments",
+          "type": "array"
         },
         "command_id": {
           "title": "Command Id",
@@ -3034,15 +3093,22 @@
       "type": "object"
     },
     "SendMessage": {
-      "description": "Send ``text`` to the conversational agent ``agent``, which answers in its own lane.",
+      "description": "Send ``text`` and the files ``attachments`` to the conversational agent ``agent``, which\nanswers in its own lane; ``text`` may be empty only when the message carries files.",
       "properties": {
         "agent": {
           "minLength": 1,
           "title": "Agent",
           "type": "string"
         },
+        "attachments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "title": "Attachments",
+          "type": "array"
+        },
         "text": {
-          "minLength": 1,
           "title": "Text",
           "type": "string"
         },

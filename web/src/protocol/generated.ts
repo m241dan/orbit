@@ -23,6 +23,8 @@ export interface ProtocolMessages {
   ApprovalRequested?: ApprovalRequested;
   AssistantMessage?: AssistantMessage;
   Attach?: Attach;
+  AttachedFile?: AttachedFile;
+  Attachment?: Attachment;
   AutoEnded?: AutoEnded;
   BatchChanged?: BatchChanged;
   BatchDeleted?: BatchDeleted;
@@ -362,6 +364,24 @@ export interface Attach {
   workspace: string;
 }
 /**
+ * A file a message carried, as stored: its ``name``, its ``media_type`` and its ``size`` in
+ * bytes, never its content.
+ */
+export interface AttachedFile {
+  media_type: string;
+  name: string;
+  size: number;
+}
+/**
+ * A file sent with a message: its ``name``, its ``media_type`` as the frontend reports it,
+ * and its ``content`` in base64. ``orbit.protocol.attachments`` says which files may be sent.
+ */
+export interface Attachment {
+  content: string;
+  media_type: string;
+  name: string;
+}
+/**
  * The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the
  * planner's ``summary`` says, empty when auto stopped; sent to the connections viewing the
  * session.
@@ -661,10 +681,12 @@ export interface Hello {
   type: "hello";
 }
 /**
- * Send ``text`` to the conversational agent ``agent``, which answers in its own lane.
+ * Send ``text`` and the files ``attachments`` to the conversational agent ``agent``, which
+ * answers in its own lane; ``text`` may be empty only when the message carries files.
  */
 export interface SendMessage {
   agent: string;
+  attachments?: Attachment[];
   text: string;
   type: "send_message";
 }
@@ -1388,11 +1410,12 @@ export interface UsageLimit {
   resets_at?: string | null;
 }
 /**
- * The user's message ``text`` to the agent ``agent``, sent as command ``command_id``, was
- * accepted; the agent's turn on it follows.
+ * The user's message ``text`` to the agent ``agent``, with the files ``attachments`` as
+ * stored, sent as command ``command_id``, was accepted; the agent's turn on it follows.
  */
 export interface MessageSent {
   agent: string;
+  attachments?: AttachedFile[];
   command_id: string;
   text: string;
   type: "message_sent";

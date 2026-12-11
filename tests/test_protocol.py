@@ -28,6 +28,8 @@ from orbit.protocol import (
     AgentStarted,
     AssistantMessage,
     Attach,
+    AttachedFile,
+    Attachment,
     BusyChanged,
     CancelAgent,
     CancelTurn,
@@ -38,6 +40,7 @@ from orbit.protocol import (
     ErrorOccurred,
     FireTrigger,
     History,
+    MessageSent,
     NewSession,
     OpenRequest,
     PlannerDepthChanged,
@@ -102,6 +105,54 @@ def test_rejects_unknown_fields() -> None:
 def test_rejects_empty_prompt() -> None:
     with pytest.raises(ValidationError):
         SendMessage(agent=PLANNER, text="")
+
+
+def test_rejects_a_blank_prompt_without_attachments() -> None:
+    with pytest.raises(ValidationError):
+        SendMessage(agent=PLANNER, text="  ")
+
+
+def test_a_message_with_attachments_may_have_no_text() -> None:
+    attachment = Attachment(name="notes.md", media_type="text/markdown", content="aGk=")
+
+    message = SendMessage(agent=PLANNER, text="", attachments=(attachment,))
+
+    assert message.attachments == (attachment,)
+
+
+def test_a_message_without_attachments_leaves_them_off_the_wire() -> None:
+    message = SendMessage(agent=PLANNER, text="hi")
+
+    assert message.attachments == ()
+    assert command_adapter.validate_json(message.model_dump_json()) == message
+
+
+def test_rejects_an_attachment_with_no_name() -> None:
+    with pytest.raises(ValidationError):
+        Attachment(name="", media_type="text/plain", content="")
+
+
+def test_rejects_an_attached_file_of_negative_size() -> None:
+    with pytest.raises(ValidationError):
+        AttachedFile(name="notes.md", media_type="text/markdown", size=-1)
+
+
+def test_message_sent_carries_no_attachments_unless_given() -> None:
+    assert MessageSent(command_id="c1", agent=PLANNER, text="hi").attachments == ()
+
+
+def test_messages_without_attachments_leave_the_field_out_of_their_dump() -> None:
+    assert "attachments" not in SendMessage(agent=PLANNER, text="hi").model_dump()
+    assert "attachments" not in MessageSent(command_id="c1", agent=PLANNER, text="hi").model_dump()
+
+
+def test_message_sent_dumps_its_attached_files() -> None:
+    attached = AttachedFile(name="notes.md", media_type="text/markdown", size=2)
+    event = MessageSent(command_id="c1", agent=PLANNER, text="", attachments=(attached,))
+
+    assert event.model_dump()["attachments"] == (
+        {"name": "notes.md", "media_type": "text/markdown", "size": 2},
+    )
 
 
 def test_rejects_message_to_no_agent() -> None:
