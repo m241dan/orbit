@@ -1,6 +1,6 @@
-/** The wording many views share: a word's form for a count, a count with its noun, a list, a cut. */
+/** The wording many views share: a word's form for a count, a count with its noun, a list, a cut, a commit. */
 
-import { countNoun, cutText, joinInWords, wordByCount } from "./wording";
+import { countNoun, cutText, joinInWords, shortenCommit, wordByCount } from "./wording";
 
 test.each([
   [1, "coder", undefined, "1 coder"],
@@ -42,4 +42,12 @@ test.each<[string, number, string]>([
   ["🚀🚀🚀🚀", 3, "🚀🚀…"],
 ])("%j cut to %d characters reads %j", (text, limit, expected) => {
   expect(cutText(text, limit)).toBe(expected);
+});
+
+test("a full commit hash shortens to its first seven characters", () => {
+  expect(shortenCommit("0123456789abcdef0123456789abcdef01234567")).toBe("0123456");
+});
+
+test("a commit hash already shorter than seven characters stays as it is", () => {
+  expect(shortenCommit("abc12")).toBe("abc12");
 });

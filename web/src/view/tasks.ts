@@ -17,7 +17,7 @@ import {
 } from "./lensStrip";
 import { describeWait } from "./sessions";
 import { isSpent, usageLabel } from "./usage";
-import { countNoun, wordByCount } from "./wording";
+import { countNoun, shortenCommit, wordByCount } from "./wording";
 
 /** Where a task stands, as its `TaskState` has it, pending when it says nothing. */
 export type TaskStatus = NonNullable<TaskState["status"]>;
@@ -256,7 +256,7 @@ export function buildTaskRow(state: TaskState, notes: RowNotes = NO_NOTES): Task
  */
 export function describeDetails(state: TaskState, notes: RowNotes = NO_NOTES): string {
   if (state.commit) {
-    return `landed ${state.commit.slice(0, 7)}${describeSpent(state, notes.usageUnknown)}`;
+    return `landed ${shortenCommit(state.commit)}${describeSpent(state, notes.usageUnknown)}`;
   }
   return [
     describeLead(state, notes.filedFrom),

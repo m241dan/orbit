@@ -26,7 +26,7 @@ import {
 } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
-import { countNoun, wordByCount } from "../wording";
+import { countNoun, shortenCommit, wordByCount } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { LANDED_SPOKE } from "./orbital";
 import { placeTask } from "./stages";
@@ -185,9 +185,6 @@ export interface Trace {
  */
 export const MAX_TRACE_TASKS = 30;
 
-/** How many characters of a commit the gates show. */
-const SHORT_COMMIT = 7;
-
 /** A minute and a day, in milliseconds. */
 const MINUTE_MS = 60_000;
 const DAY_MS = 1440 * MINUTE_MS;
@@ -253,7 +250,7 @@ function buildGateRow(task: TaskState, commit: string, index: ReviewIndex): Gate
   const checks = lookChecks(task);
   return {
     id: task.id,
-    commit: commit.slice(0, SHORT_COMMIT),
+    commit: shortenCommit(commit),
     cells: [
       { look: checks, label: `Checks: ${checks}` },
       ...buildLensCells(strip),

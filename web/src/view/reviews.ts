@@ -23,7 +23,7 @@ import {
   type TaskRow,
   tagLane,
 } from "./tasks";
-import { countNoun } from "./wording";
+import { countNoun, shortenCommit } from "./wording";
 
 /** The origin a review task that names none groups under. */
 export const DEFAULT_REVIEW_ORIGIN = "review";
@@ -309,7 +309,7 @@ export function wordReviewGroup(group: ReviewGroup): ReviewGroupHead {
   }
   return {
     title: `Review of ${listIds(group.reviewed)}`,
-    commit: group.commit?.slice(0, 7) ?? "",
+    commit: group.commit === null ? "" : shortenCommit(group.commit),
     state: wordReviewedState(group),
   };
 }

@@ -9,6 +9,7 @@ import { listTitles, listWaitingToMerge } from "./tasks";
 import { TAB_HEADS, type TaskTab } from "./taskTabs";
 import { textLines } from "./transcript";
 import type { SidebarWindow } from "./windows";
+import { shortenCommit } from "./wording";
 
 /** Where a step stands, pending when its `StepState` says nothing. */
 export type StepStatus = NonNullable<StepState["status"]>;
@@ -114,15 +115,12 @@ export interface HoldLine {
   readonly finding: string | null;
 }
 
-/** How many of a commit's hash's characters the merge holds card shows. */
-const SHORT_COMMIT = 7;
-
 /** The lines of `holds`, in order. */
 export function listHoldLines(holds: readonly MergeHold[]): HoldLine[] {
   return holds.map((hold) => ({
     set: hold.set,
     reason: hold.reason,
-    commit: hold.commit.slice(0, SHORT_COMMIT),
+    commit: shortenCommit(hold.commit),
     finding: hold.finding ?? null,
   }));
 }

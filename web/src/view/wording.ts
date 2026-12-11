@@ -1,6 +1,6 @@
 /**
  * Wording many views share, ported from `orbit.wording`: a word's form for a count, a count with
- * its noun, a list joined in English, and text cut to fit.
+ * its noun, a list joined in English, text cut to fit, and a commit's short hash.
  */
 
 /**
@@ -33,4 +33,9 @@ export function cutText(text: string, limit: number): string {
   return characters.length <= limit
     ? text
     : `${characters.slice(0, Math.max(0, limit - 1)).join("")}…`;
+}
+
+/** The first seven characters of `commit`, as the views show a commit's hash. */
+export function shortenCommit(commit: string): string {
+  return commit.slice(0, 7);
 }
