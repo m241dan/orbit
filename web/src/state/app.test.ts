@@ -2,7 +2,8 @@
 
 import type { LinkState } from "../link/state";
 import type { DirectoryListing, EventEnvelope, TaskState } from "../protocol";
-import { role, SHIPPED_TRIGGERS } from "../testing/tabs";
+import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
+import type { PromptFile } from "../view/attachments";
 import { findMark } from "../view/browsing";
 import { confirmReset } from "../view/confirm";
 import type { FlowFilter, FlowTab } from "../view/flow/filters";
@@ -1332,4 +1333,76 @@ test("Flow moves on Trace's Needs attention when the running task's agent has a 
 
 test("Flow stands still on Trace's Needs attention with nothing held", () => {
   expect(isFlowMoving(drawFlow(readFlowOn("trace", "attention"), 0), "session", "2d")).toBe(false);
+});
+
+const ARCHITECT_REFUSAL = "Architect can't take attachments; only the planner reads them.";
+const UNREAD = "Can't read the files attached: Error: gone";
+
+/** A text file named `name`, read to attach. */
+function readFile(name: string): PromptFile {
+  return { name, mediaType: "text/markdown", size: 1, content: "YQ==" };
+}
+
+/** The app viewing s1 on w1, whose roles are the shipped ones, showing the tab keyed `key`. */
+function showTab(key: string | null): AppState {
+  const workspaces = [
+    { id: "w1", label: "mine", sessions: [{ id: "s1" }], agents: WORKSPACE_ROLES },
+  ];
+  const envelope = (payload: object, session: string | null): AppEvent =>
+    ({
+      kind: "received",
+      envelope: { seq: 1, workspace: session && "w1", session, payload },
+      at: 0,
+    }) as AppEvent;
+  return after(
+    envelope({ type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null),
+    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
+    envelope({ type: "snapshot", session: { id: "s1", name: "today" } }, "s1"),
+    { kind: "tabShown", key },
+  );
+}
+
+/** The app viewing s1 on the planner's tab, with `count` files attached already. */
+function holdFiles(count: number): AppState {
+  const state = showTab("planner");
+  const files = Array.from({ length: count }, (_, index) => readFile(`held${index}.md`));
+  return { ...state, prompt: { ...state.prompt, files } };
+}
+
+test.each([
+  ["the prompt now talks to the architect", showTab("architect"), ARCHITECT_REFUSAL, 0],
+  ["five files are attached already", holdFiles(5), "6 files: at most 5 per message", 5],
+])("files read once %s aren't attached, the refusal noted", (_, state, refusal, count) => {
+  const attached = reduce(state, {
+    kind: "promptFilesAttached",
+    files: [readFile("a.md")],
+    note: null,
+  });
+
+  expect(attached.prompt.files).toHaveLength(count);
+  expect(attached.prompt.note).toBe(refusal);
+});
+
+test.each([
+  ["the prompt now talks to the architect", showTab("architect"), ARCHITECT_REFUSAL],
+  ["five files are attached already", holdFiles(5), "6 files: at most 5 per message"],
+])("a refusal once %s wins over the note of a file that couldn't be read", (_, state, refusal) => {
+  const attached = reduce(state, {
+    kind: "promptFilesAttached",
+    files: [readFile("a.md")],
+    note: UNREAD,
+  });
+
+  expect(attached.prompt.note).toBe(refusal);
+});
+
+test("files read with none refused are attached, the note of one that couldn't be read kept", () => {
+  const attached = reduce(showTab("planner"), {
+    kind: "promptFilesAttached",
+    files: [readFile("a.md")],
+    note: UNREAD,
+  });
+
+  expect(attached.prompt.files.map(({ name }) => name)).toEqual(["a.md"]);
+  expect(attached.prompt.note).toBe(UNREAD);
 });

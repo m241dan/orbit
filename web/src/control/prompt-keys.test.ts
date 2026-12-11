@@ -183,6 +183,22 @@ test("only the files taken are read, the note naming the first refused", async (
   expect(big.reads).toEqual([]);
 });
 
+test("a file refused wins the note over one that can't be read", async () => {
+  const { prompt, state } = preparePrompt();
+  const big = pickRecorded("big.pdf", 21_000_000);
+  const unreadable = {
+    name: "gone.md",
+    size: 4,
+    arrayBuffer: () => Promise.reject(new Error("gone")),
+  };
+
+  await prompt.attachFiles(state(), [pick("a.md", "a"), big.picked, unreadable]);
+
+  expect(state().prompt.files.map(({ name }) => name)).toEqual(["a.md"]);
+  expect(state().prompt.note).toBe("big.pdf: over 20 MB");
+  expect(big.reads).toEqual([]);
+});
+
 test("a file that can't be read is left out, the others that read attached", async () => {
   const { prompt, state } = preparePrompt();
   const unreadable = {
