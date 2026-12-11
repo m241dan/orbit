@@ -97,7 +97,8 @@ planner or another, so its next message starts a fresh one, leaving the others' 
 saved conversation from another runtime than the agent's is dropped, so its next message starts
 one on its runtime.
 Resetting the planner also re-reads its role from the project's config, keeping the role it
-has, with a `Notice` saying why, when the config is invalid. It publishes
+has, with an `ErrorOccurred` coded `invalid` saying why, when the config is invalid or the role
+read can't run: no launcher for its runtime in this session, or a model that doesn't resolve. It publishes
 `ConversationReset(agent)` and saves the session; with no conversation yet, a `Notice` says
 there's nothing to reset (`The planner has no conversation to reset.`). It's refused as
 `SendMessage` to it is, and with `busy` while the agent answers: `The planner is answering;
