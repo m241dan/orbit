@@ -120,6 +120,14 @@ async def test_a_repository_without_an_exclude_file_gets_one(tmp_path: Path) -> 
     assert exclude == f"{EXCLUDE_COMMENT}\n.orbit/uploads/\n"
 
 
+async def test_an_exclude_file_that_cant_be_read_fails_the_store(tmp_path: Path) -> None:
+    root = init_repo(tmp_path / "repo")
+    (root / ".git" / "info" / "exclude").write_bytes(b"# \xff\n")
+    with pytest.raises(UploadFailed, match=r"Couldn't store the attachments in .*uploads: .*utf-8"):
+        await FileUploads(str(root)).store([SPEC], DAY)
+    assert not uploads_dir(root).exists()
+
+
 async def test_outside_a_repository_nothing_is_excluded(tmp_path: Path) -> None:
     await FileUploads(str(tmp_path)).store([SPEC], DAY)
     assert not (tmp_path / ".git").exists()

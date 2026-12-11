@@ -6,6 +6,8 @@ covers:
   - src/orbit/agent/application/message_files.py
   - src/orbit/agent/domain/uploads.py
   - src/orbit/agent/external/file_uploads.py
+  - src/orbit/agent/external/git_excludes.py
+  - src/orbit/agent/domain/exclude_lines.py
   - src/orbit/agent/external/pypdf_reader.py
 ---
 

@@ -5,6 +5,8 @@ description: The coder's worktree under .git/orbit that agents work in apart fro
 covers:
   - src/orbit/agent/external/git_tree.py
   - src/orbit/agent/external/worktree_locks.py
+  - src/orbit/agent/external/git_excludes.py
+  - src/orbit/agent/domain/exclude_lines.py
   - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/application/role_workspace.py
   - src/orbit/agent/application/snapshots.py
@@ -24,6 +26,10 @@ worktrees one command at a time, as git fails on one while another is registerin
 worktree, across all the sessions one orbit runs (the lock lives in that orbit's process, so a
 second orbit on the repository, such as a read-only one, doesn't share it); saved sessions live in the store (see
 [Saving sessions](../sessions/saving.md)).
+
+Files the verification steps create that git doesn't ignore are added to the repository's
+`.git/info/exclude`, sorted, under the comment `# Created by orbit's verification checks:`, each
+once; an exclude file that already lists them all is left as it is.
 
 ## The base and the setup command
 

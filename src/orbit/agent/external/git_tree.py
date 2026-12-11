@@ -29,6 +29,7 @@ from orbit.agent.domain.coder_tree import (
 )
 from orbit.agent.domain.commits import Commit
 from orbit.agent.external.git import GitResult, git
+from orbit.agent.external.git_excludes import ExcludeFailed, add_excludes
 from orbit.agent.external.processes import run_process, start_failure
 from orbit.agent.external.repository import ORBIT_DIR, find_git_common_dir
 from orbit.agent.external.whole_files import write_whole
@@ -90,13 +91,8 @@ def _add_ignores(exclude: Path, paths: Collection[str]) -> None:
     Raises ``TreeFailed`` when the file can't be read or written.
     """
     try:
-        exclude.parent.mkdir(exist_ok=True)
-        lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
-        new = sorted(set(paths) - set(lines))
-        if IGNORE_HEADER not in lines:
-            new.insert(0, IGNORE_HEADER)
-        write_whole(exclude, "\n".join([*lines, *new]) + "\n")
-    except (OSError, UnicodeDecodeError) as error:
+        add_excludes(exclude, IGNORE_HEADER, paths)
+    except ExcludeFailed as error:
         raise TreeFailed(f"Couldn't ignore files in {exclude}: {error}") from error
 
 

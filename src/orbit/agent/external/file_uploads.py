@@ -9,8 +9,9 @@ from pathlib import Path
 
 from orbit.agent.application.ports import StoredUpload, Upload, UploadFailed
 from orbit.agent.domain.uploads import UPLOADS_DIR, UPLOADS_EXCLUDE, name_pdf_text, name_upload
+from orbit.agent.external.git_excludes import ExcludeFailed, add_excludes
 from orbit.agent.external.repository import find_git_common_dir
-from orbit.agent.external.whole_files import create_whole_bytes, write_whole
+from orbit.agent.external.whole_files import create_whole_bytes
 
 EXCLUDE_COMMENT = "# Files sent to orbit's planner:"
 """The line above the uploads line orbit adds to the repository's git exclude file."""
@@ -58,10 +59,10 @@ class FileUploads:
         directory = Path(self._root) / UPLOADS_DIR
         try:
             if exclude is not None:
-                _exclude_uploads(exclude)
+                add_excludes(exclude, EXCLUDE_COMMENT, [UPLOADS_EXCLUDE])
             directory.mkdir(parents=True, exist_ok=True)
             taken = set(os.listdir(directory))
-        except (OSError, UnicodeDecodeError) as error:
+        except (OSError, ExcludeFailed) as error:
             raise UploadFailed(f"Couldn't store the attachments in {directory}: {error}") from error
         written: list[Path] = []
         try:
@@ -104,12 +105,3 @@ def _name_files(name: str, upload: Upload) -> list[tuple[str, bytes]]:
     itself, and its text beside it, if any."""
     text = [] if upload.text is None else [(name_pdf_text(name), upload.text.encode())]
     return [(name, upload.data), *text]
-
-
-def _exclude_uploads(exclude: Path) -> None:
-    """Add the uploads line to the git exclude file ``exclude``, under orbit's comment, unless
-    it's there."""
-    exclude.parent.mkdir(exist_ok=True)
-    lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
-    if UPLOADS_EXCLUDE not in lines:
-        write_whole(exclude, "\n".join([*lines, EXCLUDE_COMMENT, UPLOADS_EXCLUDE]) + "\n")

@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- The verifier's ignored paths and the uploads line reach `.git/info/exclude` through one rule, Domain's `add_exclude_lines` (its header once, each path once, sorted, after the lines already there), read and written by External's `git_excludes.add_excludes`, whose `ExcludeFailed` each caller turns into `TreeFailed` or `UploadFailed` as before. An exclude file already holding the lines is no longer rewritten, and the uploads comment is no longer repeated when the uploads line was removed by hand ([Uploads](planning/uploads.md)).
 - The import contracts in [Code types](development/code-types.md), the layers skill and the overview now say only `orbit.agent.external` reads PDFs, with pypdf, through `pypdf_reader`, matching `pyproject.toml`'s contract. Behaviour is unchanged.
 - Uploads are created exclusively (`create_whole_bytes`), so two messages storing a file of the same name on the same day at once each keep their own file under its own name instead of the second replacing the first; a file appearing at the chosen name after the listing moves the upload to the next free name, and a failed store removes only the files it created. A PDF's text name comes from Domain's `name_pdf_text` ([Uploads](planning/uploads.md)).
 - A message to the planner refused after its files are stored, as a switch replaced the planner meanwhile or another role answers in the planner's lane, no longer leaves them in `.orbit/uploads/`: the seat has `MessageFiles.discard` remove them through the new `Uploads.remove` ([Uploads](planning/uploads.md)).
