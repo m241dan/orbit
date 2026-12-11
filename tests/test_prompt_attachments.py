@@ -2,10 +2,13 @@
 a prompt with files sends and shows, its refusals, and the files a sent message shows under it,
 live and replayed."""
 
+import asyncio
 import base64
+from collections.abc import Awaitable, Callable
 
 from orbit.protocol import (
     PLANNER,
+    PLANNER_LANE,
     AgentEntry,
     AttachedFile,
     Attachment,
@@ -35,6 +38,20 @@ def holding_spec() -> Shell:
     return shell
 
 
+async def submit_meanwhile(
+    shell: Shell, text: str, meanwhile: Callable[[], Awaitable[None]]
+) -> None:
+    """Submit ``text`` in ``shell`` and do ``meanwhile`` while its files are read."""
+    shell.files.gate.clear()
+    submitting = asyncio.create_task(shell.submit(text))
+    async with asyncio.timeout(5):
+        await shell.files.reading.wait()
+    await meanwhile()
+    shell.files.gate.set()
+    async with asyncio.timeout(5):
+        await submitting
+
+
 async def test_a_prompt_with_a_file_sends_it_without_its_token() -> None:
     shell = holding_spec()
     await shell.submit("Plan this @docs/spec.md please")
@@ -44,6 +61,32 @@ async def test_a_prompt_with_a_file_sends_it_without_its_token() -> None:
         SendMessage(agent=PLANNER, text="Plan this please", attachments=(attachment,))
     ]
     assert shell.shown() == [f"Plan this please\n\n{SPEC_LINE}"]
+
+
+async def test_a_prompt_whose_role_changes_while_its_files_are_read_sends_nothing() -> None:
+    shell = holding_spec()
+    await shell.feed(TALKING)
+    await shell.click_tab(PLANNER)
+    await submit_meanwhile(shell, "review @docs/spec.md", lambda: shell.click_tab(ARCHITECT))
+    assert shell.wire.changes == []
+    assert not shell.frontend.router.busy(PLANNER_LANE)
+    assert not shell.frontend.router.busy("design")
+    assert shell.tab_entries(PLANNER) == []
+    assert shell.tab_entries(ARCHITECT) == []
+    assert shell.prompt.text == "review @docs/spec.md"
+
+
+async def test_a_prompt_edited_while_its_files_are_read_sends_nothing() -> None:
+    shell = holding_spec()
+
+    async def edit() -> None:
+        shell.prompt.text = "review @docs/spec.md and more"
+
+    await submit_meanwhile(shell, "review @docs/spec.md", edit)
+    assert shell.wire.commands == []
+    assert not shell.frontend.router.busy(PLANNER_LANE)
+    assert shell.shown() == []
+    assert shell.prompt.text == "review @docs/spec.md and more"
 
 
 async def test_a_prompt_whose_at_names_no_file_sends_as_typed() -> None:

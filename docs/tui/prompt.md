@@ -46,6 +46,8 @@ in quotes. Hidden entries match only a part starting `.`. Elsewhere `tab` does w
 `enter` takes the tokens out of the text (`Plan this @docs/spec.md please` sends `Plan this
 please`) and sends the files with it, read and base64-encoded off the event loop; a message may be
 files alone. When they can't be sent, or one can't be read, nothing is sent: the text stays and the
-line above the prompt says why. The sent prompt shows a `📎 spec.md · 12 KB` line per file under
+line above the prompt says why. Switching the prompt's role (`ctrl+t`, another tab, another
+workspace) or editing its text while the files are read sends nothing either, and the draft stays
+to send again. The sent prompt shows a `📎 spec.md · 12 KB` line per file under
 it (see [The conversation](conversation.md)).
 

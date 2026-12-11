@@ -85,6 +85,7 @@ from orbit.tui.view.router import (
     TranscriptPane,
     UsagePane,
 )
+from orbit.tui.view.seats import Seat
 from orbit.tui.view.settings import Picked, Pickers
 from orbit.tui.view.spend import UsageCorner
 from orbit.tui.view.storage import StorageHalt
@@ -399,14 +400,15 @@ class Frontend:
     async def submit(self, text: str) -> None:
         """Send the prompt ``text``, with the files its ``@`` tokens attach, to the
         conversational role the prompt talks to, unless it's blank, its files can't be sent,
-        which is shown above it, or that role is busy, which keeps it to send again once the
-        role is free."""
+        which is shown above it, the prompt's role or text changed while its files were read,
+        which keeps it to send again, or that role is busy, which keeps it to send again once
+        the role is free."""
         typed = text.strip()
         if not typed:
             return
         seat = self.router.seats.target
         attached = await self.attaching.attach(typed, seat.name)
-        if isinstance(attached, AttachRefused):
+        if isinstance(attached, AttachRefused) or not self._is_still_meant(seat, typed):
             return
         if self.router.busy(seat.lane):
             self._app.warn(busy_note(seat.label, self.router.seats.answering(seat.lane)))
@@ -423,6 +425,11 @@ class Frontend:
         command, shown = _message(seat.name, typed, attached)
         with action("submit_prompt"):
             await self._show_and_send((shown, "prompt"), seat.name, command, outcome)
+
+    def _is_still_meant(self, seat: Seat, typed: str) -> bool:
+        """Whether the prompt still talks to ``seat`` and holds ``typed``, as it did before its
+        files were read."""
+        return self.router.seats.target == seat and self._parts.prompt.text.strip() == typed
 
     async def _show_and_send(
         self, shown: tuple[str, EntryKind], agent: str, command: Command, awaited: Awaited
