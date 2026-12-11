@@ -25,13 +25,16 @@ them is recorded on the command's span, and the message is refused as before.
 
 ## Where they're stored
 
-Each file is stored as it is, whole (`write_whole_bytes`), in the workspace's `.orbit/uploads/`,
+Each file is stored as it is, whole and created exclusively (`create_whole_bytes`), in the workspace's `.orbit/uploads/`,
 the checkout the planner runs in, under `<date>-<slug><ext>`: the UTC day it arrived, from the
 session's clock, the slug its name's stem lowercased with each run of other characters a `-`
 (`upload` when nothing is left), and its extension lowercased. A clash with a stored file, or
 another of the same message, numbers it on from `-2` (`2026-12-10-spec.md`,
-`2026-12-10-spec-2.md`). A file that fails to store removes those of its message already written,
-and the message is refused, `internal`.
+`2026-12-10-spec-2.md`). A file is never overwritten: one that appears at the chosen name after
+the directory is listed, such as from another message stored at the same time, is left alone and
+the next free name used (for a PDF whose text name is taken, its PDF is removed again and both
+move on). A file that fails to store removes only those its own message created, and the message
+is refused, `internal`.
 
 In a git repository, the first store adds `.orbit/uploads/` to the repository's
 `.git/info/exclude`, under the comment `# Files sent to orbit's planner:`, once; the user's

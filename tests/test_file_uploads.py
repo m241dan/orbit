@@ -1,14 +1,17 @@
 """Tests for storing the files messages carry in the workspace, against real directories and a
 throwaway git repository."""
 
+import asyncio
+import threading
 from datetime import date
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.application.ports import StoredUpload, Upload, UploadFailed
-from orbit.agent.external.file_uploads import EXCLUDE_COMMENT, FileUploads
-from orbit.agent.external.whole_files import write_whole_bytes
+from orbit.agent.domain.uploads import name_pdf_text
+from orbit.agent.external.file_uploads import EXCLUDE_COMMENT, FileUploads, Write
+from orbit.agent.external.whole_files import create_whole_bytes
 from tests.git_repo import init_repo
 
 DAY = date(2026, 12, 10)
@@ -18,6 +21,18 @@ SPEC = Upload("spec.md", b"# Spec\n\nBuild it.\n")
 
 def uploads_dir(root: Path) -> Path:
     return root / ".orbit" / "uploads"
+
+
+def write_after_another(name: str, data: bytes) -> Write:
+    """Creates files as orbit does, but first has another store create ``name`` with ``data``,
+    as if it got there after the listing."""
+
+    def write(path: Path, content: bytes) -> None:
+        if path.name == name and not path.exists():
+            path.write_bytes(data)
+        create_whole_bytes(path, content)
+
+    return write
 
 
 async def test_a_file_is_stored_byte_identical_under_its_dated_name(tmp_path: Path) -> None:
@@ -39,6 +54,50 @@ async def test_a_pdfs_text_is_stored_beside_it(tmp_path: Path) -> None:
     stored = await FileUploads(str(tmp_path)).store([Upload("a.pdf", b"%PDF-", "Hello")], DAY)
     assert stored == (StoredUpload("2026-12-10-a.pdf", "2026-12-10-a.pdf.txt"),)
     assert (uploads_dir(tmp_path) / "2026-12-10-a.pdf.txt").read_text() == "Hello"
+    assert stored[0].text == name_pdf_text(stored[0].name)
+
+
+async def test_concurrent_stores_of_one_name_each_keep_their_own_file(tmp_path: Path) -> None:
+    arrived = threading.Barrier(2, timeout=5)
+    waited: set[int] = set()
+
+    def write_together(path: Path, data: bytes) -> None:
+        # Both stores have listed the directory before either writes.
+        if threading.get_ident() not in waited:
+            waited.add(threading.get_ident())
+            arrived.wait()
+        create_whole_bytes(path, data)
+
+    uploads = FileUploads(str(tmp_path), write_together)
+    first, second = await asyncio.gather(
+        uploads.store([Upload("spec.md", b"first")], DAY),
+        uploads.store([Upload("spec.md", b"second")], DAY),
+    )
+    assert {first[0].name, second[0].name} == {"2026-12-10-spec.md", "2026-12-10-spec-2.md"}
+    assert (uploads_dir(tmp_path) / first[0].name).read_bytes() == b"first"
+    assert (uploads_dir(tmp_path) / second[0].name).read_bytes() == b"second"
+
+
+async def test_a_file_made_after_the_listing_is_kept_and_the_next_name_used(
+    tmp_path: Path,
+) -> None:
+    uploads = FileUploads(str(tmp_path), write_after_another("2026-12-10-spec.md", b"other"))
+    assert await uploads.store([SPEC], DAY) == (StoredUpload("2026-12-10-spec-2.md"),)
+    assert (uploads_dir(tmp_path) / "2026-12-10-spec.md").read_bytes() == b"other"
+    assert (uploads_dir(tmp_path) / "2026-12-10-spec-2.md").read_bytes() == SPEC.data
+
+
+async def test_a_pdf_whose_text_name_is_taken_after_the_listing_moves_to_the_next_name(
+    tmp_path: Path,
+) -> None:
+    write = write_after_another("2026-12-10-a.pdf.txt", b"other")
+    stored = await FileUploads(str(tmp_path), write).store([Upload("a.pdf", b"%PDF-", "Hi")], DAY)
+    assert stored == (StoredUpload("2026-12-10-a-2.pdf", "2026-12-10-a-2.pdf.txt"),)
+    assert sorted(path.name for path in uploads_dir(tmp_path).iterdir()) == [
+        "2026-12-10-a-2.pdf",
+        "2026-12-10-a-2.pdf.txt",
+        "2026-12-10-a.pdf.txt",
+    ]
 
 
 async def test_the_repository_ignores_the_uploads_with_one_line_however_many_stores(
@@ -73,12 +132,27 @@ async def test_a_failed_second_write_removes_the_first_and_fails(tmp_path: Path)
         writes.append(path)
         if len(writes) > 1:
             raise OSError("No space left on device")
-        write_whole_bytes(path, data)
+        create_whole_bytes(path, data)
 
     uploads = FileUploads(str(tmp_path), write_once)
     with pytest.raises(UploadFailed, match="No space left on device"):
         await uploads.store([SPEC, Upload("b.md", b"b")], DAY)
     assert list(uploads_dir(tmp_path).iterdir()) == []
+
+
+async def test_a_failed_store_removes_only_the_files_it_created(tmp_path: Path) -> None:
+    another = write_after_another("2026-12-10-spec.md", b"other")
+
+    def write_then_fail(path: Path, data: bytes) -> None:
+        if path.name == "2026-12-10-b.md":
+            raise OSError("No space left on device")
+        another(path, data)
+
+    uploads = FileUploads(str(tmp_path), write_then_fail)
+    with pytest.raises(UploadFailed, match="No space left on device"):
+        await uploads.store([SPEC, Upload("b.md", b"b")], DAY)
+    assert [path.name for path in uploads_dir(tmp_path).iterdir()] == ["2026-12-10-spec.md"]
+    assert (uploads_dir(tmp_path) / "2026-12-10-spec.md").read_bytes() == b"other"
 
 
 async def test_an_uploads_directory_that_cant_be_made_fails(tmp_path: Path) -> None:

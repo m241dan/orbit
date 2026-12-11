@@ -94,6 +94,11 @@ def name_upload(name: str, day: date, taken: Collection[str]) -> str:
     return next(each for each in candidates if not _is_taken(each, taken))
 
 
+def name_pdf_text(stored: str) -> str:
+    """The name the text of the PDF stored as ``stored`` is stored under, beside it."""
+    return f"{stored}{PDF_TEXT_SUFFIX}"
+
+
 def find_upload_path(stored: str) -> str:
     """The path in the workspace of the file stored as ``stored``."""
     return f"{UPLOADS_DIR}/{stored}"
@@ -138,7 +143,7 @@ def _number_suffix(number: int) -> str:
 
 def _is_taken(name: str, taken: Collection[str]) -> bool:
     """Whether ``name``, or the name of a PDF's text beside it, is among ``taken``."""
-    return name in taken or f"{name}{PDF_TEXT_SUFFIX}" in taken
+    return name in taken or name_pdf_text(name) in taken
 
 
 def _decode_all(attachments: Sequence[Attachment]) -> tuple[DecodedFile, ...] | AttachmentsRefused:

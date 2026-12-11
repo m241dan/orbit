@@ -18,13 +18,6 @@ def write_whole(path: Path, text: str, mode: int | None = None) -> None:
         _write_synced(temporary, text)
 
 
-def write_whole_bytes(path: Path, data: bytes, mode: int | None = None) -> None:
-    """Write ``data`` to ``path`` as :func:`write_whole` writes text. Raises ``OSError`` when
-    it can't."""
-    with replacing(path, mode) as temporary:
-        _write_synced_bytes(temporary, data)
-
-
 def write_private(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` as :func:`write_whole` does, readable and writable by its
     owner alone; the directory is made owner-only if it has to be made. Raises ``OSError`` when
@@ -48,6 +41,17 @@ def create_whole(path: Path, text: str, mode: int | None = None) -> None:
     temporary = _create_beside(path, mode)
     try:
         _write_synced(temporary, text)
+        os.link(temporary, path)
+    finally:
+        temporary.unlink()
+
+
+def create_whole_bytes(path: Path, data: bytes, mode: int | None = None) -> None:
+    """Write ``data`` to ``path`` as :func:`create_whole` writes text, only if there's no file
+    there yet. Raises ``FileExistsError`` if there is one, and ``OSError`` when it can't."""
+    temporary = _create_beside(path, mode)
+    try:
+        _write_synced_bytes(temporary, data)
         os.link(temporary, path)
     finally:
         temporary.unlink()

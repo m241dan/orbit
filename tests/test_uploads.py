@@ -13,6 +13,7 @@ from orbit.agent.domain.uploads import (
     decode_files,
     find_upload_path,
     make_slug,
+    name_pdf_text,
     name_upload,
     word_attached,
     word_no_attachments,
@@ -57,6 +58,10 @@ def test_a_clash_numbers_the_name_from_two() -> None:
 
 def test_a_name_whose_pdf_text_is_taken_counts_as_taken() -> None:
     assert name_upload("a.pdf", DAY, {"2026-12-10-a.pdf.txt"}) == "2026-12-10-a-2.pdf"
+
+
+def test_a_pdfs_text_is_named_by_the_pdfs_stored_name_and_txt() -> None:
+    assert name_pdf_text("2026-12-10-a.pdf") == "2026-12-10-a.pdf.txt"
 
 
 def test_an_uploads_path_is_in_the_uploads_directory() -> None:

@@ -10,6 +10,7 @@ import pytest
 from orbit.agent.external.whole_files import (
     create_private,
     create_whole,
+    create_whole_bytes,
     write_private,
     write_whole,
 )
@@ -97,6 +98,21 @@ def test_a_whole_file_that_exists_is_not_replaced_by_creating_it(tmp_path: Path)
     with pytest.raises(FileExistsError):
         create_whole(path, "second")
     assert path.read_text() == "first"
+    assert [p.name for p in tmp_path.iterdir()] == ["target"]
+
+
+def test_created_whole_bytes_are_written_as_they_are(tmp_path: Path) -> None:
+    create_whole_bytes(tmp_path / "target", b"\x00\xff")
+    assert (tmp_path / "target").read_bytes() == b"\x00\xff"
+    assert [p.name for p in tmp_path.iterdir()] == ["target"]
+
+
+def test_whole_bytes_that_exist_are_not_replaced_by_creating_them(tmp_path: Path) -> None:
+    path = tmp_path / "target"
+    path.write_bytes(b"first")
+    with pytest.raises(FileExistsError):
+        create_whole_bytes(path, b"second")
+    assert path.read_bytes() == b"first"
     assert [p.name for p in tmp_path.iterdir()] == ["target"]
 
 
