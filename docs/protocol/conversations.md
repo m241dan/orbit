@@ -8,6 +8,7 @@ covers:
   - src/orbit/protocol/commands.py
   - src/orbit/protocol/events.py
   - web/src/link/attachments.ts
+  - web/src/link/attachments.cases.json
 ---
 
 # Conversations
@@ -55,7 +56,12 @@ empty, so a message without files is sent as it was, an older peer drops the fie
 
 `orbit.protocol.attachments` writes the rules down once, and the web app mirrors its kinds and
 limits as plain constants in `web/src/link/attachments.ts`, which `tests/test_web_attachments.py`
-holds equal to them, beside `wordSize`, `word_size`'s twin:
+holds equal to them, beside `wordSize`, `word_size`'s twin. The rules' cases are written once too,
+in `web/src/link/attachments.cases.json`: sizes and their words, files and the refusal of each
+(per kind, one at its limit and one a byte over), and roles and theirs. pytest checks
+`word_size`, `check_names_and_sizes` and `check_role` against them, and vitest the web app's
+`wordSize`, `checkAttaching` and `refuseAttaching`, so a rule or wording changed on one side
+fails that side's tests:
 
 | Kind | Extensions | Content | Most |
 |---|---|---|---|
@@ -75,8 +81,9 @@ whose `reason` names the first file at fault and why, the count first and the to
 KB under 1 MB, then MB to a tenth, rounding half up (`12 KB`, `3.4 MB`, `5 MB`).
 
 The control plane refuses a message with files, whole, before any is stored and before the turn
-starts, in this order: with `invalid` for any role but the planner (`Architect can't take
-attachments; only the planner reads them.`), naming the first file whose content isn't base64
+starts, in this order: with `invalid` for any role but the planner, as `check_role` says
+(`Architect can't take attachments; only the planner reads them.`, the role's first letter upper
+case and the rest as it is), naming the first file whose content isn't base64
 (`spec.md: not valid base64`) or that `check_attachments` refuses; then, once the planner can take
 the turn, naming a kind its runtime can't read (`Kiro can't read images.`), a PDF it can't read
 (`bad.pdf: not a readable PDF`) or one of more than 100 pages (`big.pdf: over 100 pages`); and with

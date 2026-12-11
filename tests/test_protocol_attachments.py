@@ -15,7 +15,6 @@ from orbit.protocol.attachments import (
     check_pages,
     find_kind_by_name,
     sniff_kind,
-    word_size,
 )
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
@@ -184,24 +183,3 @@ def test_check_pages_refuses_a_pdf_over_100_pages() -> None:
 
 def test_check_pages_accepts_a_pdf_of_exactly_100_pages() -> None:
     assert check_pages("spec.pdf", 100) == AttachmentsAccepted()
-
-
-@pytest.mark.parametrize(
-    ("size", "words"),
-    [
-        (0, "0 B"),
-        (999, "999 B"),
-        (1_000, "1 KB"),
-        (12_000, "12 KB"),
-        (12_499, "12 KB"),
-        (12_500, "13 KB"),
-        (999_499, "999 KB"),
-        (999_500, "1 MB"),
-        (3_400_000, "3.4 MB"),
-        (3_449_999, "3.4 MB"),
-        (5_000_000, "5 MB"),
-        (40_000_000, "40 MB"),
-    ],
-)
-def test_word_size_rounds_to_whole_kb_and_tenths_of_a_mb(size: int, words: str) -> None:
-    assert word_size(size) == words

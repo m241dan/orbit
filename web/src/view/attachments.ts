@@ -1,7 +1,8 @@
 /**
  * The files the composer attaches, as `orbit.protocol.attachments`' `check_names_and_sizes` checks
  * them: which may be added to those attached, why one is refused, the media type each is sent
- * with, and the words of their chips, in the composer and on the prompts sent.
+ * with, and the words of their chips, in the composer and on the prompts sent. Its refusals pass
+ * the cases in `../link/attachments.cases.json`, which Python's tests check too.
  */
 
 import {
@@ -117,11 +118,11 @@ export function checkAttaching(
 }
 
 /**
- * Why the role named `role` takes no attachments, as the control plane refuses them; none for the
- * planner, which reads them.
+ * Why the role named `role` takes no attachments, as `check_role` refuses them, its name's first
+ * letter upper case and the rest as it is; none for the planner, which reads them.
  */
 export function refuseAttaching(role: string): string | null {
-  const named = `${role.charAt(0).toUpperCase()}${role.slice(1)}`;
+  const named = `${role.slice(0, 1).toUpperCase()}${role.slice(1)}`;
   return role === PLANNER ? null : `${named} can't take attachments; only the planner reads them.`;
 }
 

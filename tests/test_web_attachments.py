@@ -1,12 +1,26 @@
 """The web app's attachment kinds and limits, in ``web/src/link/attachments.ts``, are
-``orbit.protocol.attachments``' own."""
+``orbit.protocol.attachments``' own, and its rules pass the cases in
+``web/src/link/attachments.cases.json`` that the web app's tests check too."""
 
+import json
 import re
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from orbit.protocol import attachments
+from orbit.protocol.attachments import (
+    AttachmentCheck,
+    AttachmentsRefused,
+    check_names_and_sizes,
+    check_role,
+    word_size,
+)
 
-ATTACHMENTS_TS = Path(__file__).parent.parent / "web" / "src" / "link" / "attachments.ts"
+LINK = Path(__file__).parent.parent / "web" / "src" / "link"
+ATTACHMENTS_TS = LINK / "attachments.ts"
+CASES: dict[str, list[dict[str, Any]]] = json.loads((LINK / "attachments.cases.json").read_text())
 
 _EXPORTED_NUMBER = re.compile(r"^export const (\w+) = ([\d_]+);$", re.MULTILINE)
 _EXPORTED_LIST = re.compile(r"^export const (\w+) = \[([^\]]*)\] as const;$", re.MULTILINE)
@@ -53,3 +67,30 @@ def test_a_list_missing_from_the_web_app_no_longer_matches() -> None:
     )
 
     assert parse_constants(missing) != python_constants()
+
+
+def word_refusal(check: AttachmentCheck) -> str | None:
+    """The reason ``check`` refuses with, or none when it accepts."""
+    return check.reason if isinstance(check, AttachmentsRefused) else None
+
+
+@pytest.mark.parametrize("case", CASES["sizes"], ids=lambda case: str(case["size"]))
+def test_word_size_says_each_shared_size_as_the_web_app_does(case: dict[str, Any]) -> None:
+    assert word_size(case["size"]) == case["words"]
+
+
+@pytest.mark.parametrize("case", CASES["checks"], ids=lambda case: case["case"])
+def test_check_names_and_sizes_gives_each_shared_check_the_web_app_gives(
+    case: dict[str, Any],
+) -> None:
+    attached = [(each["name"], each["size"]) for each in case["attached"]]
+
+    assert (
+        word_refusal(check_names_and_sizes([*attached, (case["name"], case["size"])]))
+        == (case["reason"])
+    )
+
+
+@pytest.mark.parametrize("case", CASES["roles"], ids=lambda case: case["role"])
+def test_check_role_gives_each_shared_role_the_web_app_gives(case: dict[str, Any]) -> None:
+    assert word_refusal(check_role(case["role"])) == case["refusal"]

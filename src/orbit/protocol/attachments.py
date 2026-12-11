@@ -3,12 +3,16 @@ the control plane give, mirrored in the web app's ``web/src/link/attachments.ts`
 
 Frontends check names, sizes and counts before sending (:func:`check_names_and_sizes`); the
 control plane checks everything again, content included (:func:`check_attachments`), and counts a
-PDF's pages itself, wording a refusal with :func:`check_pages`. A size in MB is a million bytes."""
+PDF's pages itself, wording a refusal with :func:`check_pages`. Only the planner takes files
+(:func:`check_role`). A size in MB is a million bytes; ``web/src/link/attachments.cases.json``
+holds the cases both sides' tests check."""
 
 import posixpath
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
+
+from orbit.protocol.names import PLANNER
 
 AttachmentKind = Literal["text", "pdf", "image"]
 """The kind of an attached file: text, a PDF or an image."""
@@ -133,6 +137,19 @@ def check_pages(name: str, pages: int) -> AttachmentCheck:
     if pages > MAX_PDF_PAGES:
         return AttachmentsRefused(reason=f"{name}: over {MAX_PDF_PAGES} pages")
     return AttachmentsAccepted()
+
+
+def check_role(role: str) -> AttachmentCheck:
+    """Whether the role ``role`` may be sent files; refused for any role but the planner."""
+    if role == PLANNER:
+        return AttachmentsAccepted()
+    return AttachmentsRefused(reason=word_no_attachments(role))
+
+
+def word_no_attachments(role: str) -> str:
+    """Why the role ``role``, not the planner, is refused a message with files, its name's first
+    letter upper case and the rest as it is: ``Architect can't take attachments; …``."""
+    return f"{role[:1].upper()}{role[1:]} can't take attachments; only the planner reads them."
 
 
 def word_size(size: int) -> str:

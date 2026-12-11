@@ -107,7 +107,7 @@ unless a refusal already holds it. The control plane checks the content again wh
 sent, and its refusal shows in the note, the text and files staying.
 
 Only the planner takes attachments: while the prompt talks to another role, the attach button is
-disabled, titled with the reason the control plane gives (`refuseAttaching`), such as
+disabled, titled with the reason the control plane's `check_role` gives (`refuseAttaching`), such as
 `Architect can't take attachments; only the planner reads them.`, and files dropped on the
 composer aren't read or attached, the note saying that reason.
 

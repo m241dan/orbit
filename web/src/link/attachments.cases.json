@@ -1,0 +1,260 @@
+{
+  "sizes": [
+    {
+      "size": 0,
+      "words": "0 B"
+    },
+    {
+      "size": 999,
+      "words": "999 B"
+    },
+    {
+      "size": 1000,
+      "words": "1 KB"
+    },
+    {
+      "size": 12000,
+      "words": "12 KB"
+    },
+    {
+      "size": 12499,
+      "words": "12 KB"
+    },
+    {
+      "size": 12500,
+      "words": "13 KB"
+    },
+    {
+      "size": 999499,
+      "words": "999 KB"
+    },
+    {
+      "size": 999500,
+      "words": "1 MB"
+    },
+    {
+      "size": 3400000,
+      "words": "3.4 MB"
+    },
+    {
+      "size": 3449999,
+      "words": "3.4 MB"
+    },
+    {
+      "size": 5000000,
+      "words": "5 MB"
+    },
+    {
+      "size": 20000000,
+      "words": "20 MB"
+    },
+    {
+      "size": 40000000,
+      "words": "40 MB"
+    }
+  ],
+  "checks": [
+    {
+      "case": "a first file is accepted",
+      "attached": [],
+      "name": "spec.md",
+      "size": 0,
+      "reason": null
+    },
+    {
+      "case": "a sixth file is refused",
+      "attached": [
+        {
+          "name": "a.md",
+          "size": 10
+        },
+        {
+          "name": "b.md",
+          "size": 10
+        },
+        {
+          "name": "c.md",
+          "size": 10
+        },
+        {
+          "name": "d.md",
+          "size": 10
+        },
+        {
+          "name": "e.md",
+          "size": 10
+        }
+      ],
+      "name": "f.md",
+      "size": 10,
+      "reason": "6 files: at most 5 per message"
+    },
+    {
+      "case": "the count is refused before any name",
+      "attached": [
+        {
+          "name": "a.md",
+          "size": 10
+        },
+        {
+          "name": "b.md",
+          "size": 10
+        },
+        {
+          "name": "c.md",
+          "size": 10
+        },
+        {
+          "name": "d.md",
+          "size": 10
+        },
+        {
+          "name": "e.md",
+          "size": 10
+        }
+      ],
+      "name": "spec.docx",
+      "size": 10,
+      "reason": "6 files: at most 5 per message"
+    },
+    {
+      "case": "a Word document is refused",
+      "attached": [],
+      "name": "spec.docx",
+      "size": 10,
+      "reason": "spec.docx: not a text file, PDF or image"
+    },
+    {
+      "case": "a name without an extension is refused",
+      "attached": [],
+      "name": "notes",
+      "size": 1,
+      "reason": "notes: not a text file, PDF or image"
+    },
+    {
+      "case": "a dotfile has no extension",
+      "attached": [],
+      "name": ".md",
+      "size": 1,
+      "reason": ".md: not a text file, PDF or image"
+    },
+    {
+      "case": "a name of dots has no extension",
+      "attached": [],
+      "name": "..md",
+      "size": 1,
+      "reason": "..md: not a text file, PDF or image"
+    },
+    {
+      "case": "a text file at its limit is accepted",
+      "attached": [],
+      "name": "notes.md",
+      "size": 5000000,
+      "reason": null
+    },
+    {
+      "case": "a text file a byte over its limit is refused",
+      "attached": [],
+      "name": "notes.md",
+      "size": 5000001,
+      "reason": "notes.md: over 5 MB"
+    },
+    {
+      "case": "an image at its limit is accepted",
+      "attached": [],
+      "name": "shot.png",
+      "size": 5000000,
+      "reason": null
+    },
+    {
+      "case": "an image a byte over its limit is refused, its extension in any case",
+      "attached": [],
+      "name": "shot.PNG",
+      "size": 5000001,
+      "reason": "shot.PNG: over 5 MB"
+    },
+    {
+      "case": "a PDF of 12 MB is accepted",
+      "attached": [],
+      "name": "spec.pdf",
+      "size": 12000000,
+      "reason": null
+    },
+    {
+      "case": "a PDF at its limit is accepted",
+      "attached": [],
+      "name": "spec.pdf",
+      "size": 20000000,
+      "reason": null
+    },
+    {
+      "case": "a PDF a byte over its limit is refused",
+      "attached": [],
+      "name": "big.pdf",
+      "size": 20000001,
+      "reason": "big.pdf: over 20 MB"
+    },
+    {
+      "case": "a file bringing the message to exactly 40 MB is accepted",
+      "attached": [
+        {
+          "name": "a.pdf",
+          "size": 20000000
+        },
+        {
+          "name": "b.pdf",
+          "size": 18000000
+        }
+      ],
+      "name": "c.md",
+      "size": 2000000,
+      "reason": null
+    },
+    {
+      "case": "a file taking the message over 40 MB is refused",
+      "attached": [
+        {
+          "name": "a.pdf",
+          "size": 20000000
+        },
+        {
+          "name": "b.pdf",
+          "size": 19000000
+        }
+      ],
+      "name": "c.md",
+      "size": 2000000,
+      "reason": "3 files: over 40 MB per message"
+    },
+    {
+      "case": "a file over its own limit is refused before the total",
+      "attached": [
+        {
+          "name": "a.pdf",
+          "size": 20000000
+        },
+        {
+          "name": "b.pdf",
+          "size": 19000000
+        }
+      ],
+      "name": "big.md",
+      "size": 6000000,
+      "reason": "big.md: over 5 MB"
+    }
+  ],
+  "roles": [
+    {
+      "role": "planner",
+      "refusal": null
+    },
+    {
+      "role": "architect",
+      "refusal": "Architect can't take attachments; only the planner reads them."
+    },
+    {
+      "role": "myReviewer",
+      "refusal": "MyReviewer can't take attachments; only the planner reads them."
+    }
+  ]
+}

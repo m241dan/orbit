@@ -1,6 +1,7 @@
 /**
  * The kinds of files a message may carry and their limits, mirroring `orbit.protocol.attachments`;
- * `tests/test_web_attachments.py` holds the two equal. A size in MB is a million bytes.
+ * `tests/test_web_attachments.py` holds the two equal. A size in MB is a million bytes; `wordSize`
+ * passes the cases in `attachments.cases.json`, which Python's tests check too.
  */
 
 /** The extensions of text files, which must be UTF-8 without NUL bytes. */

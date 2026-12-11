@@ -16,7 +16,6 @@ from orbit.agent.domain.uploads import (
     name_pdf_text,
     name_upload,
     word_attached,
-    word_no_attachments,
     word_unreadable_kind,
 )
 from orbit.protocol import Attachment
@@ -76,12 +75,6 @@ def test_the_attached_note_names_each_path_and_kind_on_a_line() -> None:
     assert word_attached(attached) == (
         "Attached: .orbit/uploads/2026-12-10-spec.md (text)\n"
         "Attached: .orbit/uploads/2026-12-10-a.pdf (pdf)"
-    )
-
-
-def test_a_role_other_than_the_planner_is_refused_attachments_by_name() -> None:
-    assert word_no_attachments("architect") == (
-        "Architect can't take attachments; only the planner reads them."
     )
 
 

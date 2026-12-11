@@ -109,11 +109,6 @@ def word_attached(attached: Sequence[AttachedPath]) -> str:
     return "\n".join(f"Attached: {each.path} ({each.kind})" for each in attached)
 
 
-def word_no_attachments(role: str) -> str:
-    """Why the role ``role``, not the planner, is refused a message with files."""
-    return f"{role.capitalize()} can't take attachments; only the planner reads them."
-
-
 def word_unreadable_kind(runtime: str, kind: AttachmentKind) -> str:
     """Why a file of ``kind`` is refused for a planner on the runtime named ``runtime``, which
     can't read it: ``Kiro can't read images.``"""

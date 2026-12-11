@@ -20,11 +20,15 @@ from orbit.agent.domain.uploads import (
     check_readable,
     decode_files,
     find_upload_path,
-    word_no_attachments,
     word_unreadable_pdf,
 )
-from orbit.protocol import INTERNAL, INVALID, PLANNER, AttachedFile, SendMessage
-from orbit.protocol.attachments import AttachmentKind, AttachmentsRefused, check_pages
+from orbit.protocol import INTERNAL, INVALID, AttachedFile, SendMessage
+from orbit.protocol.attachments import (
+    AttachmentKind,
+    AttachmentsRefused,
+    check_pages,
+    check_role,
+)
 from orbit.tracing import AttributeKey, current_span
 
 
@@ -35,8 +39,9 @@ def decode_message(command: SendMessage) -> tuple[DecodedFile, ...]:
     decode or pass :func:`~orbit.protocol.attachments.check_attachments`."""
     if not command.attachments:
         return ()
-    if command.agent != PLANNER:
-        raise Refused(INVALID, word_no_attachments(command.agent))
+    role_check = check_role(command.agent)
+    if isinstance(role_check, AttachmentsRefused):
+        raise Refused(INVALID, role_check.reason)
     decoded = decode_files(command.attachments)
     if isinstance(decoded, AttachmentsRefused):
         raise Refused(INVALID, decoded.reason)
