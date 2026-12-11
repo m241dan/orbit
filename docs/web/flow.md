@@ -224,7 +224,8 @@ through `makeOnce`, once a key on first asking, and `makeLazily`, once on first 
 - It shows a scene as keyed parts (`PlannedPart` in `stage.ts`, each with a `sign` saying all it
   draws) and updates by key: showing the next scene keeps each part whose sign is unchanged, its
   objects and labels the same instances, draws the new and changed ones, and frees those changed
-  or gone. Metro's parts are its trunk, its ticks and each line; Orbital and Trace are drawn whole,
+  or gone. Metro's parts are its trunk, its ticks, its `now` plane, Live's summary while there's
+  history, and each line; Orbital and Trace are drawn whole,
   afresh on every show (`makeWhole`). Recolouring draws every part afresh.
 - It counts which parts hold each geometry, material and texture, and frees one once no part
   shown holds it, so a part dropped frees what only it used, each once; it disposes everything,
@@ -260,8 +261,8 @@ out the tasks Flow shows (`listFlowTasks`, from a `FlowSource` of the session's 
 its whole conversation) again only when the tasks, Flow's filter, the merge holds, the work
 waiting to merge, the held requests or the agents' tasks change: `web/src/state/flow-view.ts`
 remembers the last `FlowTasks` it built, and each tab's last drawing with the time it drew at
-(Trace's, and Orbital's while Live, built again when the time moves, Orbital's kept while it
-shows the same), so
+(Trace's, Orbital's while Live, and Metro's while Live or in 3D, built again when the time
+moves, Orbital's and Metro's kept while they show the same), so
 the drawing area, the Landed card and `j`/`k`'s order of one source share a single build. A transcript
 event, or an agent opening a call or spending more, leaves the list and Flow's drawing as they
 are: `FlowBox` in `web/src/app/App.tsx` keeps the agents' rows it had while `isSameFlowAgents`
@@ -501,7 +502,8 @@ reads that map's `items` for `j`/`k`.
 `ResizeObserver`); it grows taller and scrolls when its lines need more room. Its colours come
 from the CSS variables: each line a stable per-task role hue (`--role-1` to `--role-6`), a failed
 one `--error`, a held one `--warn`. Each line's label, `#7 token bucket`, is cut with an ellipsis
-to the three columns it may span, the whole in the line's `<title>` tooltip. Each line's group is
+to its space, the three columns a line starting at Draft may span, or the room left of a fix's
+Code node for a branching fix, the whole in the line's `<title>` tooltip. Each line's group is
 drawn at its `fade` as its opacity, so Live's recent work fades with age. The selected task's
 line is emphasised (`aria-current`), and a click on a line or one of its station nodes selects
 its task, as `j`/`k` do. In Live, the stub of its `history` (the tasks that landed before the

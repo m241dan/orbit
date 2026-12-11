@@ -143,8 +143,8 @@ standing in for theirs.
 | `h` `j` `k` `l` | viewing a session, no picker open, no window active, not while typing | Move between windows (see [Moving between windows](#moving-between-windows)) |
 | `alt+v` | viewing a session, no modal or picker open, not while typing | Show [Flow](flow.md) in the conversation's place; again, the conversation |
 | `1` / `2` / `3` | Flow selected, not while typing | Show Flow's Orbital, Metro or Trace tab |
-| `j` / `k` | Flow selected, not while typing | Select the next or previous task of the tab shown, highlighting it in the task list, on its tab (see [Selection](flow.md#selection)) |
-| `enter` | Flow selected, not while typing | Show the right panel, if `ctrl+b` hid it, held on the selected task's row |
+| `j` / `k` | Flow selected, not while typing | Select the next or previous task of the tab shown, highlighting it in the task list, on its tab, or the tab's summary item, `landed` (see [Selection](flow.md#selection)) |
+| `enter` | Flow selected, not while typing | Show the right panel, if `ctrl+b` hid it, held on the selected task's row; on the summary item, open the [Landed card](flow.md#orbital) instead |
 | `v` | Flow selected, not while typing; unbound while the browser has no WebGL | Draw Flow in 3D, keeping the choice; again, in 2D (see [2D and 3D](flow.md#2d-and-3d)) |
 | `j`, `down` | workspace or session picker | Move the highlight down |
 | `k`, `up` | workspace or session picker | Move the highlight up |
@@ -311,8 +311,9 @@ keys; while a settings picker is open, only its keys; while the reports are open
 while the shortcut sheet shows, only its `esc` (each a cover, in `findCover`'s order); with
 nothing covering the page and the session picker open, only its keys, then the app's; with the
 workspace picker open, only its keys (the explorer's while it's open over the picker, or the batch view's while that page fills the centre column and the picker hides, the picker's controller handing them to it), then the app's;
-otherwise, viewing a session, the detail pane's, the conversation's, the task list's, the agents
-pane's and the prompt's, then, on a workspace, the tabs' (while a window is active, only `alt+t`,
+otherwise, while a request is held, its card's keys first, then, viewing a session and showing
+the conversation, the detail pane's, the conversation's, the task list's, the agents pane's and the prompt's, or, while
+[Flow](flow.md) shows, Flow's, the task list's and the agents pane's, then, on a workspace, the tabs' (while a window is active, only `alt+t`,
 and `t` in the active conversation), then, viewing a session with no window active, `u` and moving
 between windows, then running and stopping and firing triggers, then, viewing a session, the
 settings pickers' and `ctrl+k`, then `alt+b`, collapsing the nav to its rail
