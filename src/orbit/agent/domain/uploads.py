@@ -13,7 +13,6 @@ from datetime import date
 
 from orbit.protocol import Attachment
 from orbit.protocol.attachments import (
-    MAX_PDF_PAGES,
     AttachmentKind,
     AttachmentsRefused,
     check_attachments,
@@ -124,11 +123,6 @@ def word_unreadable_kind(runtime: str, kind: AttachmentKind) -> str:
 def word_bad_base64(name: str) -> str:
     """Why the file ``name``, whose content isn't valid base64, is refused."""
     return f"{name}: not valid base64"
-
-
-def word_too_many_pages(name: str) -> str:
-    """Why the PDF ``name``, with more pages than a PDF may have, is refused."""
-    return f"{name}: over {MAX_PDF_PAGES} pages"
 
 
 def word_unreadable_pdf(name: str) -> str:

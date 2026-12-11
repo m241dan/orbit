@@ -21,11 +21,10 @@ from orbit.agent.domain.uploads import (
     decode_files,
     find_upload_path,
     word_no_attachments,
-    word_too_many_pages,
     word_unreadable_pdf,
 )
 from orbit.protocol import INTERNAL, INVALID, PLANNER, AttachedFile, SendMessage
-from orbit.protocol.attachments import MAX_PDF_PAGES, AttachmentKind, AttachmentsRefused
+from orbit.protocol.attachments import AttachmentKind, AttachmentsRefused, check_pages
 from orbit.tracing import AttributeKey, current_span
 
 
@@ -120,8 +119,9 @@ async def _prepare_one(
         return Upload(file.name, file.data)
     try:
         pages = await pdfs.count_pages(file.data)
-        if pages > MAX_PDF_PAGES:
-            raise Refused(INVALID, word_too_many_pages(file.name))
+        counted = check_pages(file.name, pages)
+        if isinstance(counted, AttachmentsRefused):
+            raise Refused(INVALID, counted.reason)
         text = None if "pdf" in kinds else await pdfs.extract_text(file.data)
     except PdfUnreadable as failure:
         raise Refused(INVALID, word_unreadable_pdf(file.name)) from failure

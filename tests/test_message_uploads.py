@@ -186,6 +186,13 @@ async def test_a_pdf_of_too_many_pages_is_refused_by_name(tmp_path: Path) -> Non
     assert found == refused(INVALID, "big.pdf: over 100 pages")
 
 
+async def test_a_pdf_of_exactly_as_many_pages_as_allowed_is_stored(tmp_path: Path) -> None:
+    session, _ = planner_session(tmp_path)
+    full = attachment("full.pdf", make_pdf(*["page"] * 100), "application/pdf")
+    await answered(session, message(full))
+    assert uploads_in(tmp_path) == [f"{TODAY}-full.pdf"]
+
+
 async def test_a_pdf_that_cant_be_read_is_refused_by_name(tmp_path: Path) -> None:
     found = await refused_files(tmp_path, attachment("bad.pdf", b"%PDF-1.4 x", "application/pdf"))
     assert found == refused(INVALID, "bad.pdf: not a readable PDF")

@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- The control plane refuses a PDF of more than 100 pages through `orbit.protocol.attachments`' `check_pages`, so the page limit and its wording (`big.pdf: over 100 pages`) live only there; Domain's `word_too_many_pages` is gone, and a test pins that a PDF of exactly 100 pages is stored ([Uploads](planning/uploads.md)).
 - The verifier's ignored paths and the uploads line reach `.git/info/exclude` through one rule, Domain's `add_exclude_lines` (its header once, each path once, sorted, after the lines already there), read and written by External's `git_excludes.add_excludes`, whose `ExcludeFailed` each caller turns into `TreeFailed` or `UploadFailed` as before. An exclude file already holding the lines is no longer rewritten, and the uploads comment is no longer repeated when the uploads line was removed by hand ([Uploads](planning/uploads.md)).
 - The import contracts in [Code types](development/code-types.md), the layers skill and the overview now say only `orbit.agent.external` reads PDFs, with pypdf, through `pypdf_reader`, matching `pyproject.toml`'s contract. Behaviour is unchanged.
 - Uploads are created exclusively (`create_whole_bytes`), so two messages storing a file of the same name on the same day at once each keep their own file under its own name instead of the second replacing the first; a file appearing at the chosen name after the listing moves the upload to the next free name, and a failed store removes only the files it created. A PDF's text name comes from Domain's `name_pdf_text` ([Uploads](planning/uploads.md)).

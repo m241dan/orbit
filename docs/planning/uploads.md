@@ -64,4 +64,5 @@ PDFs and images; Kiro reads text only, until its reading of PDFs and images is p
 runtime without PDFs, a PDF is stored with its text beside it, `<name>.pdf.txt`, and the note
 names both (`… .pdf (pdf)`, then `… .pdf.txt (text)`); an image is refused, `Kiro can't read
 images.` A PDF's pages are counted, and its text extracted, with pypdf (`PypdfReader`), the only
-module that imports it.
+module that imports it; a PDF of more than 100 pages is refused before its text is extracted,
+worded by `orbit.protocol.attachments`' `check_pages`.
