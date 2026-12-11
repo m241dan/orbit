@@ -61,7 +61,8 @@ def forget(
     state: StateDirOption = None,
 ) -> None:
     """Delete everything orbit keeps of the workspace at PATH: its saved sessions and their
-    events, its session locks and fallback files, and, for a clone orbit made, its directory."""
+    events, its session locks and fallback files, its uploads (its .orbit/uploads/,
+    and nothing else of its .orbit/), and, for a clone orbit made, its directory."""
     state_dir = resolve_state_dir(state, os.environ)
     with exit_on(PurgeRefused, StoreError, OSError):
         purged = asyncio.run(_forgotten(state_dir, workspace))

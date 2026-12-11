@@ -841,11 +841,12 @@ export interface TakeOwnership {
  * ``busy`` while it runs work or another connection views one of its sessions, ``invalid`` by
  * a local orbit, and the code the store gives, still served, if it can't stop flagging it
  * served. With ``purge``, under the same refusals, its records are deleted too: its sessions,
- * events, logs, review count, record moves, session locks, fallback files and registry entry,
- * and, for a clone orbit made, its directory; refused too, removing nothing, with ``busy``
- * while another orbit owns its repository, with ``invalid``, listing what would be lost, while
- * that clone holds work its remote doesn't, and with the code the failure gives if what it
- * would lose can't be found out. If deleting fails once it's removed, it's refused with the
+ * events, logs, review count, record moves, session locks, fallback files, uploads (its
+ * ``.orbit/uploads/``, and nothing else of its ``.orbit/``) and registry entry, and, for a
+ * clone orbit made, its directory; refused too, removing nothing, with ``busy`` while another
+ * orbit owns its repository, with ``invalid``, listing what would be lost, while that clone
+ * holds work its remote doesn't, and with the code the failure gives if what it would lose
+ * can't be found out. If deleting fails once it's removed, it's refused with the
  * code the failure gives (``Removed …, but couldn't purge it: …; run orbit db forget … to
  * finish.``): it stays removed, so purging it again can't finish, but ``orbit db forget`` on
  * the server's machine can.
