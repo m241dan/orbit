@@ -748,6 +748,7 @@ async def test_a_cancelled_conversation_turn_still_remembers_kiros_session(
 
 def test_kiro_over_acp_can_do_what_kiro_can() -> None:
     assert KiroAcpRunner.capabilities == CAPABILITIES
+    assert KiroAcpRunner.capabilities.attachments == frozenset({"text"})
     assert KiroAcpRunner.full_model_ids.matches("claude-sonnet-4.5")
 
 

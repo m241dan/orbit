@@ -3,6 +3,7 @@ before the turn starts, and named in the turn's prompt and in the message as sen
 
 import asyncio
 import base64
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
@@ -297,6 +298,17 @@ async def test_an_image_for_kiro_is_refused_and_nothing_is_stored(tmp_path: Path
     session, kiro = kiro_session(tmp_path)
     found = await refusal(session, message(attachment("shot.png", PNG, "image/png")))
     assert found == refused(INVALID, "Kiro can't read images.")
+    assert uploads_in(tmp_path) == []
+    assert kiro.launches == []
+
+
+async def test_a_pdf_whose_text_cant_be_read_for_kiro_is_refused_and_nothing_is_stored(
+    tmp_path: Path,
+) -> None:
+    session, kiro = kiro_session(tmp_path)
+    bogus = re.sub(rb"/Length (\d+) >>", rb"/Length \1 /Filter /Bogus >>", make_pdf("Hi"))
+    found = await refusal(session, message(attachment("odd.pdf", bogus, "application/pdf")))
+    assert found == refused(INVALID, "odd.pdf: not a readable PDF")
     assert uploads_in(tmp_path) == []
     assert kiro.launches == []
 

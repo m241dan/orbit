@@ -37,6 +37,7 @@ from orbit.protocol import (
     Usage,
     WorkspaceLevel,
 )
+from orbit.protocol.attachments import AttachmentKind
 from tests.process_checks import gone
 from tests.waiting import eventually
 
@@ -1173,6 +1174,7 @@ def test_the_cli_can_do_everything_orbit_asks_of_a_runtime_at_every_level() -> N
     assert capabilities.workspace_levels == frozenset(get_args(WorkspaceLevel))
     assert capabilities.web
     assert capabilities.effort == frozenset(get_args(Effort))
+    assert capabilities.attachments == frozenset(get_args(AttachmentKind))
 
 
 def test_the_cli_tells_its_usage_limits_and_api_outages_with_no_reset_time() -> None:
