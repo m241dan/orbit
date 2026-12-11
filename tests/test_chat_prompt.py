@@ -15,7 +15,7 @@ class ChatApp(App[None]):
         self.sent: list[str] = []
 
     def compose(self) -> ComposeResult:
-        yield ChatPrompt(placeholder="Press i to type", id="prompt")
+        yield ChatPrompt(placeholder="Press i to type", id="prompt", files=MemoryFiles())
 
     @on(ChatPrompt.Submitted)
     def _sent(self, message: ChatPrompt.Submitted) -> None:

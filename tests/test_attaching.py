@@ -1,6 +1,6 @@
 """The rules of attaching files with ``@path`` in the TUI's prompt: the tokens, which attach a
 file, the line above the prompt, the text sent, what a sent message shows and the path tab
-completes."""
+completes, and the controller completing it."""
 
 import pytest
 
@@ -9,6 +9,7 @@ from orbit.tui.view.attaching import (
     AtToken,
     AtWord,
     LocalFile,
+    PathCompleter,
     complete_at_word,
     find_at_tokens,
     find_at_word,
@@ -19,6 +20,7 @@ from orbit.tui.view.attaching import (
     word_attached,
 )
 from orbit.tui.view.explorer import Completion
+from tests.local_files_fakes import FakePrompt, MemoryFiles, TypingFolders
 
 MB = 1_000_000
 
@@ -170,3 +172,58 @@ def test_a_quoted_folder_completes_open() -> None:
 def test_quoted_candidates_stay_open() -> None:
     names = ("my a.md", "my b.md")
     assert complete_at_word(AtWord(0, "m", "quoted"), names) == Completion('@"my ', names)
+
+
+def docs_folders[Files: MemoryFiles](files: Files) -> Files:
+    """``files``, holding the folder ``docs/`` with ``spec.md``, and ``done.md``."""
+    files.folders = {"": ("docs/", "done.md"), "docs": ("spec.md",)}
+    return files
+
+
+async def test_the_completer_puts_the_one_match_in_place() -> None:
+    prompt = FakePrompt("see @docs/s and more", cursor=11)
+    await PathCompleter(docs_folders(MemoryFiles()), prompt).complete()
+    assert prompt.text == "see @docs/spec.md and more"
+    assert prompt.cursor == 17
+    assert prompt.candidates == []
+
+
+async def test_the_completer_shows_several_candidates() -> None:
+    prompt = FakePrompt("@do")
+    await PathCompleter(docs_folders(MemoryFiles()), prompt).complete()
+    assert prompt.text == "@do"
+    assert prompt.candidates == ["docs/  done.md"]
+
+
+async def test_the_completer_matching_nothing_leaves_the_text() -> None:
+    prompt = FakePrompt("@x")
+    await PathCompleter(docs_folders(MemoryFiles()), prompt).complete()
+    assert prompt.text == "@x"
+    assert prompt.candidates == []
+
+
+async def test_the_completer_changes_nothing_when_typed_on_while_listing() -> None:
+    prompt = FakePrompt("@do")
+    await PathCompleter(docs_folders(TypingFolders(prompt, "c")), prompt).complete()
+    assert prompt.text == "@doc"
+    assert prompt.candidates == []
+
+
+async def test_editing_after_candidates_hides_them_once() -> None:
+    prompt = FakePrompt("@do")
+    completer = PathCompleter(docs_folders(MemoryFiles()), prompt)
+    await completer.complete()
+    completer.edited("@do")
+    assert prompt.candidates == ["docs/  done.md"]
+    completer.edited("@don")
+    completer.edited("@done")
+    assert prompt.candidates == ["docs/  done.md", None]
+
+
+async def test_the_completer_completes_only_after_an_at() -> None:
+    prompt = FakePrompt("see do")
+    completer = PathCompleter(docs_folders(MemoryFiles()), prompt)
+    assert not completer.can_complete()
+    await completer.complete()
+    assert prompt.text == "see do"
+    assert PathCompleter(MemoryFiles(), FakePrompt("see @do")).can_complete()

@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- The TUI prompt's `@path` completion moved from the `ChatPrompt` widget into `PathCompleter`, a controller in `orbit.tui.view.attaching` driving a prompt Protocol, so fast fake-view tests cover a unique completion, several candidates, no match, a stale listing and hiding candidates on edit; `ChatPrompt` now requires its `files` and no longer builds `DiskFiles` itself. Behaviour is unchanged ([The prompt](tui/prompt.md)).
 - The TUI's prompt base64-encodes the files it attaches in the same worker thread that reads them, so a large send no longer freezes the TUI: `LocalFiles.read` becomes `read_encoded`, returning the file's base64 text, in `DiskFiles` and the in-memory fake alike ([The prompt](tui/prompt.md)).
 - A Textual pilot test, `tests/test_app_attachments.py`, pins the app wiring that keeps the TUI prompt's attachments line current: typing `@docs/spec.md` on the planner's tab shows `spec.md · 14 KB`, deleting the token hides it, and showing the architect's tab without typing says `Architect can't take attachments; only the planner reads them.` Behaviour is unchanged ([The prompt](tui/prompt.md)).
 - The TUI's prompt sends nothing when its role or its text changes while the files its `@` tokens attach are read: `Frontend.submit` checks again after the read that the target seat and the draft are the ones it started with, so the message no longer goes to the role switched away from, marking its lane busy and showing there, and the draft stays to send again. Prompts without files send as before ([The prompt](tui/prompt.md)).

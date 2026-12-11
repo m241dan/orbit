@@ -37,3 +37,37 @@ class MemoryFiles:
 
     async def list_names(self, folder: str) -> tuple[str, ...]:
         return self.folders.get(folder, ())
+
+
+class FakePrompt:
+    """A prompt holding ``text``, its cursor at ``cursor`` (the end by default), recording the
+    ``candidates`` lines it shows."""
+
+    def __init__(self, text: str, cursor: int | None = None) -> None:
+        self.text = text
+        self.cursor = len(text) if cursor is None else cursor
+        self.candidates: list[str | None] = []
+
+    def read_before_cursor(self) -> str:
+        return self.text[: self.cursor]
+
+    def replace_before_cursor(self, start: int, text: str) -> None:
+        self.text = self.text[:start] + text + self.text[self.cursor :]
+        self.cursor = start + len(text)
+
+    def show_candidates(self, candidates: str | None) -> None:
+        self.candidates.append(candidates)
+
+
+class TypingFolders(MemoryFiles):
+    """Files whose listing takes long enough for the user to type ``typed`` at the end of
+    ``prompt``."""
+
+    def __init__(self, prompt: FakePrompt, typed: str) -> None:
+        super().__init__()
+        self.prompt = prompt
+        self.typed = typed
+
+    async def list_names(self, folder: str) -> tuple[str, ...]:
+        self.prompt.replace_before_cursor(self.prompt.cursor, self.typed)
+        return await super().list_names(folder)

@@ -41,7 +41,10 @@ its file. There's no attach key.
 `tab` while typing, with the cursor after an `@`, completes the path from the files and folders
 on this machine: one match completes, a folder with its trailing `/` and a file without, and
 several show above the prompt (`docs/  done.md`) until the text changes; a name with a space goes
-in quotes. Hidden entries match only a part starting `.`. Elsewhere `tab` does what it did.
+in quotes. Hidden entries match only a part starting `.`. Elsewhere `tab` does what it did. A
+listing that comes back after the user typed on completes nothing. `PathCompleter` in
+`orbit.tui.view.attaching` holds these rules, against a prompt Protocol, and `ChatPrompt` only
+forwards `tab` and its edits to it.
 
 `enter` takes the tokens out of the text (`Plan this @docs/spec.md please` sends `Plan this
 please`) and sends the files with it, read and base64-encoded off the event loop; a message may be

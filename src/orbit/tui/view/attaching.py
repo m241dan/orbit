@@ -18,7 +18,7 @@ from orbit.protocol.attachments import (
     find_media_type,
     word_size,
 )
-from orbit.tui.view.explorer import Completion
+from orbit.tui.view.explorer import Completion, candidates_line
 
 ATTACHMENT_MARKER = "📎"
 """The marker in front of each file a sent message shows under it."""
@@ -289,3 +289,63 @@ class PromptFiles:
 def _encode(name: str, content: str) -> Attachment:
     """The attachment of the file ``name`` holding ``content``, already in base64."""
     return Attachment(name=name, media_type=find_media_type(name), content=content)
+
+
+class CompletingPrompt(Protocol):
+    """The prompt whose path after an ``@`` is completed, and the line showing the paths it may
+    go on to."""
+
+    @property
+    def text(self) -> str:
+        """The whole text typed."""
+        ...
+
+    def read_before_cursor(self) -> str:
+        """The text before the cursor."""
+        ...
+
+    def replace_before_cursor(self, start: int, text: str) -> None:
+        """Put ``text`` in place of what's between ``start``, an offset into the text before the
+        cursor, and the cursor, leaving the cursor after it."""
+
+    def show_candidates(self, candidates: str | None) -> None:
+        """Show the ``candidates`` line, or hide it for none."""
+
+
+class PathCompleter:
+    """Completes the path typed after an ``@`` in ``prompt`` from the entries of its folder in
+    ``files``, showing the candidates while there are several, until the text changes."""
+
+    def __init__(self, files: LocalFiles, prompt: CompletingPrompt) -> None:
+        self._files = files
+        self._prompt = prompt
+        self._candidates_for: str | None = None  # The text the candidates shown complete.
+
+    def can_complete(self) -> bool:
+        """Whether the cursor is after an ``@``, so there's a path to complete."""
+        return find_at_word(self._prompt.read_before_cursor()) is not None
+
+    async def complete(self) -> None:
+        """Complete the path after the ``@`` the cursor is after, once its folder is listed,
+        unless the user typed on meanwhile; nothing when the cursor isn't after one."""
+        before = self._prompt.read_before_cursor()
+        word = find_at_word(before)
+        if word is None:
+            return
+        names = await self._files.list_names(find_word_folder(word))
+        completion = complete_at_word(word, names)
+        if completion is not None and self._prompt.read_before_cursor() == before:
+            self._put(word, completion)
+
+    def edited(self, text: str) -> None:
+        """Hide the candidates shown once the prompt's ``text`` isn't what they complete."""
+        if self._candidates_for is not None and text != self._candidates_for:
+            self._candidates_for = None
+            self._prompt.show_candidates(None)
+
+    def _put(self, word: AtWord, completion: Completion) -> None:
+        """Put ``completion`` in place of ``word``, and show its candidates, if it has any."""
+        self._prompt.replace_before_cursor(word.start, completion.text)
+        if completion.candidates:
+            self._candidates_for = self._prompt.text
+            self._prompt.show_candidates(candidates_line(completion.candidates))

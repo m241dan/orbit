@@ -16,15 +16,8 @@ from textual.widget import Widget
 from textual.widgets import Input, OptionList, Static, TextArea
 from textual.widgets.option_list import Option
 
-from orbit.tui.local_files import DiskFiles
 from orbit.tui.modal import Push
-from orbit.tui.view.attaching import (
-    AtWord,
-    LocalFiles,
-    complete_at_word,
-    find_at_word,
-    find_word_folder,
-)
+from orbit.tui.view.attaching import LocalFiles, PathCompleter
 from orbit.tui.view.common import (
     SPINNER_FPS,
     kept_highlight,
@@ -32,7 +25,6 @@ from orbit.tui.view.common import (
     picked_row,
 )
 from orbit.tui.view.confirm import confirm_hint
-from orbit.tui.view.explorer import Completion, candidates_line
 from orbit.tui.view.prompt import PromptMarks
 from orbit.tui.view.typing_list import TypingList
 
@@ -195,14 +187,13 @@ class ChatPrompt(ModalTextArea):
         *,
         placeholder: str = "",
         id: str | None = None,
-        files: LocalFiles | None = None,
+        files: LocalFiles,
         show_candidates: Callable[[str | None], None] = _hide_candidates,
     ) -> None:
         super().__init__(soft_wrap=True, show_line_numbers=False, placeholder=placeholder, id=id)
         self.marks = PromptMarks(self)
-        self._files = files or DiskFiles()
         self._show_candidates = show_candidates
-        self._candidates_for: str | None = None  # The text the candidates shown complete.
+        self._completer = PathCompleter(files, self)
 
     def on_mount(self) -> None:
         self.marks.show_busy(False)
@@ -224,39 +215,28 @@ class ChatPrompt(ModalTextArea):
         self.post_message(self.Submitted(self, self.text))
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        return action != "complete_path" or self._find_word() is not None
+        return action != "complete_path" or self._completer.can_complete()
 
     async def action_complete_path(self) -> None:
-        before = self._read_before_cursor()
-        word = find_at_word(before)
-        assert word is not None  # check_action keeps tab to a cursor after an @.
-        names = await self._files.list_names(find_word_folder(word))
-        completion = complete_at_word(word, names)
-        # The user may have typed on while the folder was listed.
-        if completion is not None and self._read_before_cursor() == before:
-            self._complete(word, completion)
+        await self._completer.complete()
 
     def on_text_area_changed(self) -> None:
-        if self._candidates_for is not None and self.text != self._candidates_for:
-            self._candidates_for = None
-            self._show_candidates(None)
+        self._completer.edited(self.text)
 
-    def _read_before_cursor(self) -> str:
+    def read_before_cursor(self) -> str:
         """The text before the cursor."""
         return self.get_text_range((0, 0), self.cursor_location)
 
-    def _find_word(self) -> AtWord | None:
-        """The path typed after the ``@`` the cursor is after, if it's after one."""
-        return find_at_word(self._read_before_cursor())
+    def replace_before_cursor(self, start: int, text: str) -> None:
+        """Put ``text`` in place of what's between ``start``, an offset into the text before the
+        cursor, and the cursor, leaving the cursor after it."""
+        head = self.read_before_cursor()[:start]
+        location = (head.count("\n"), len(head) - head.rfind("\n") - 1)
+        self.replace(text, location, self.cursor_location, maintain_selection_offset=False)
 
-    def _complete(self, word: AtWord, completion: Completion) -> None:
-        """Put ``completion`` in place of ``word``, and show its candidates, if it has any."""
-        head = self._read_before_cursor()[: word.start]
-        start = (head.count("\n"), len(head) - head.rfind("\n") - 1)
-        self.replace(completion.text, start, self.cursor_location, maintain_selection_offset=False)
-        if completion.candidates:
-            self._candidates_for = self.text
-            self._show_candidates(candidates_line(completion.candidates))
+    def show_candidates(self, candidates: str | None) -> None:
+        """Show the ``candidates`` line, or hide it for none."""
+        self._show_candidates(candidates)
 
 
 class PromptBox(ModalTextArea):
