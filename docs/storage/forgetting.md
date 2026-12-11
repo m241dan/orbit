@@ -15,7 +15,8 @@ covers:
 `PATH` is in, as `orbit chat` finds it (or with the id `PATH`): its saved sessions and their
 events, its review count, its record moves, its reports, its turns' usage, its session locks in
 `locks/`, its fallback files, in the state directory and the repository, its uploads (the
-workspace's `.orbit/uploads/`, and nothing else of its `.orbit/`), and its entry, so orbit
+workspace's `.orbit/uploads/`, and nothing else of its `.orbit/`; a symlinked `.orbit` or
+`.orbit/uploads` isn't followed, and counts 0 uploads), and its entry, so orbit
 starts afresh there next time; for a clone `orbit serve` made, it deletes the clone's directory
 too, and never a directory orbit didn't clone into.
 

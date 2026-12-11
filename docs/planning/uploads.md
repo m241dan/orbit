@@ -45,6 +45,10 @@ Uploads stay until removed by hand, or until their workspace is purged: removing
 or forgetting it with `orbit db forget` deletes `.orbit/uploads/` with what it holds (and nothing
 else of `.orbit/`) before its records, counted in what the purge deleted, as its fallback files
 are (see [Purging](../serving/purging.md)); removing it without `purge` keeps them.
+A `.orbit` or `.orbit/uploads` that is a symlink, as a repository may commit, or anything else
+that isn't a real directory, is never followed: storing an upload through it fails with
+`UploadFailed` and writes nothing, removing one fails the same way, and a purge deletes nothing
+there, not even the link, and counts 0 uploads.
 
 ## What the planner hears
 

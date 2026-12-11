@@ -14,7 +14,8 @@ covers:
 A frontend removing a workspace can have its records deleted too, with
 `RemoveWorkspace`'s `purge`: under the same refusals as removing, its sessions, their events, its
 review count, record moves, reports, session locks, fallback files, uploads (its `.orbit/uploads/`,
-and nothing else of its `.orbit/`, whose config and skills stay) and registry entry go, so adding
+and nothing else of its `.orbit/`, whose config and skills stay; a symlinked `.orbit` or
+`.orbit/uploads` isn't followed, so nothing outside the workspace goes and 0 uploads are counted) and registry entry go, so adding
 it again starts afresh, and so does a managed clone's directory. A directory orbit didn't clone into is never
 deleted. A clone holding work that exists nowhere else, uncommitted changes, stashes or commits on
 any branch, or on a detached HEAD, that its remote doesn't have, isn't purged: the refusal lists

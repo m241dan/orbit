@@ -191,3 +191,40 @@ async def test_files_that_cant_be_removed_fail_naming_the_directory(tmp_path: Pa
     (uploads_dir(tmp_path) / stored.name).mkdir()
     with pytest.raises(UploadFailed, match=r"Couldn't remove the attachments in .*uploads"):
         await uploads.remove([stored])
+
+
+async def test_a_store_through_a_symlinked_orbit_directory_fails_writing_nothing(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / "project").mkdir()
+    (tmp_path / "project" / ".orbit").symlink_to(outside)
+    with pytest.raises(UploadFailed, match="symlink"):
+        await FileUploads(str(tmp_path / "project")).store([SPEC], DAY)
+    assert list(outside.iterdir()) == []
+
+
+async def test_a_store_through_a_symlinked_uploads_directory_fails_writing_nothing(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / "project" / ".orbit").mkdir(parents=True)
+    uploads_dir(tmp_path / "project").symlink_to(outside)
+    with pytest.raises(UploadFailed, match="symlink"):
+        await FileUploads(str(tmp_path / "project")).store([SPEC], DAY)
+    assert list(outside.iterdir()) == []
+
+
+async def test_removing_through_a_symlinked_uploads_directory_fails_removing_nothing(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "2026-12-10-spec.md").write_text("theirs")
+    (tmp_path / "project" / ".orbit").mkdir(parents=True)
+    uploads_dir(tmp_path / "project").symlink_to(outside)
+    with pytest.raises(UploadFailed, match="Couldn't remove the attachments"):
+        await FileUploads(str(tmp_path / "project")).remove([StoredUpload("2026-12-10-spec.md")])
+    assert (outside / "2026-12-10-spec.md").read_text() == "theirs"

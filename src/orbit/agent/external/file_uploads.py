@@ -4,6 +4,7 @@ the repository's git exclude file keeps out of git."""
 import asyncio
 import os
 import shutil
+import stat
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -41,10 +42,12 @@ class FileUploads:
         await asyncio.to_thread(self._remove, stored)
 
     def _remove(self, stored: Sequence[StoredUpload]) -> None:
-        """Remove ``stored`` as :meth:`remove` does."""
+        """Remove ``stored`` as :meth:`remove` does, refusing to remove anything through a
+        symlinked ``.orbit`` or uploads directory."""
         directory = Path(self._root) / UPLOADS_DIR
         names = [name for each in stored for name in (each.name, each.text) if name is not None]
         try:
+            _check_confined(Path(self._root))
             for name in names:
                 (directory / name).unlink(missing_ok=True)
         except OSError as error:
@@ -56,9 +59,11 @@ class FileUploads:
         self, uploads: Sequence[Upload], day: date, exclude: Path | None
     ) -> tuple[StoredUpload, ...]:
         """Store ``uploads`` as :meth:`store` does, the uploads line added to ``exclude`` first,
-        if there's a repository."""
+        if there's a repository, refusing to write through a symlinked ``.orbit`` or uploads
+        directory."""
         directory = Path(self._root) / UPLOADS_DIR
         try:
+            _check_confined(Path(self._root))
             if exclude is not None:
                 add_excludes(exclude, EXCLUDE_COMMENT, [UPLOADS_EXCLUDE])
             directory.mkdir(parents=True, exist_ok=True)
@@ -111,10 +116,39 @@ def _name_files(name: str, upload: Upload) -> list[tuple[str, bytes]]:
 def remove_uploads(root: Path) -> int:
     """How many files the uploads directory of the workspace at ``root`` held, having deleted
     it and all it holds, if it's there, and nothing else of the workspace's ``.orbit``; raises
-    ``OSError`` if it can't."""
+    ``OSError`` if it can't. When ``.orbit`` or the uploads directory is a symlink, or something
+    else that isn't a directory, it deletes nothing, not even the link, and returns 0."""
     directory = root / UPLOADS_DIR
-    if not directory.exists():
+    if not is_confined(root) or not directory.exists():
         return 0
     files = sum(1 for each in directory.rglob("*") if not each.is_dir())
     shutil.rmtree(directory)
     return files
+
+
+def is_confined(root: Path) -> bool:
+    """Whether each directory on the way to the uploads directory of the workspace at
+    ``root``, the uploads directory included, is a real directory or not there, so that the
+    uploads directory lies inside ``root``; raises ``OSError`` if one can't be looked at."""
+    steps = Path(UPLOADS_DIR).parts
+    paths = [root.joinpath(*steps[: index + 1]) for index in range(len(steps))]
+    return all(_is_directory_or_absent(path) for path in paths) and (
+        (root / UPLOADS_DIR).resolve().is_relative_to(root.resolve())
+    )
+
+
+def _check_confined(root: Path) -> None:
+    """Raise ``NotADirectoryError`` unless the uploads directory of the workspace at ``root``
+    is confined to it, as :func:`is_confined` says."""
+    if not is_confined(root):
+        raise NotADirectoryError(
+            f"{root / UPLOADS_DIR} or the directory above it is a symlink or not a directory"
+        )
+
+
+def _is_directory_or_absent(path: Path) -> bool:
+    """Whether ``path`` is a real directory, not a symlink to one, or not there."""
+    try:
+        return stat.S_ISDIR(path.lstat().st_mode)
+    except FileNotFoundError:
+        return True

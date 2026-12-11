@@ -430,6 +430,41 @@ async def test_forgetting_a_workspace_deletes_its_uploads(
     assert purged.uploads == 2 and not uploads.exists()
 
 
+def outside_uploads(outside: Path) -> Path:
+    """``outside``, made a directory outside any workspace holding an uploads directory with
+    a file in it."""
+    (outside / "uploads").mkdir(parents=True)
+    (outside / "uploads" / "theirs.md").write_text("theirs")
+    return outside
+
+
+async def test_purging_a_workspace_whose_orbit_is_a_symlink_keeps_the_links_target(
+    store: SqliteStore, tmp_path: Path
+) -> None:
+    outside = outside_uploads(tmp_path / "outside")
+    (tmp_path / "project").mkdir()
+    (tmp_path / "project" / ".orbit").symlink_to(outside)
+    workspace_id = await used(store, tmp_path / "project")
+
+    purged = await purge_workspace(store, workspace_id)
+
+    assert purged.uploads == 0
+    assert (outside / "uploads" / "theirs.md").read_text() == "theirs"
+
+
+async def test_forgetting_a_workspace_whose_uploads_is_a_symlink_keeps_the_links_target(
+    store: SqliteStore, tmp_path: Path
+) -> None:
+    await used(store, tmp_path / "project")
+    outside = outside_uploads(tmp_path / "outside")
+    (tmp_path / "project" / ".orbit" / "uploads").symlink_to(outside / "uploads")
+
+    purged = await forget_workspace(store, str(tmp_path / "project"))
+
+    assert purged.uploads == 0
+    assert (outside / "uploads" / "theirs.md").read_text() == "theirs"
+
+
 async def test_uploads_that_cant_be_deleted_leave_it_registered_for_a_retry(
     store: SqliteStore, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
