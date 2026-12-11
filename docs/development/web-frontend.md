@@ -455,7 +455,8 @@ screen by the keys a user presses (or, for the panel's tabs, by clicking them), 
 `01-session-light.png`, `02-session-dark.png`, `03-inspector-dark.png`,
 `04-task-editor-light.png`, `05-shortcuts-dark.png`, `06-batch-light.png`,
 `07-alt-a-work-list-light.png`, `08-alt-a-reviews-tab-dark.png`, `11-flow-orbital-dark.png`,
-`12-flow-metro-light.png`, `14-flow-trace-light.png`, `18-3d-1-orrery.png`,
+`12-flow-metro-light.png`, `14-flow-trace-light.png`, `15-flow-trace-session-light.png`,
+Flow's Trace in the Session window in the light theme, `18-3d-1-orrery.png`,
 `19-3d-2-tunnel.png`, `21-3d-4-skyline.png` and `23-nav-rail-dark.png`, the session with the nav
 collapsed to its rail by `alt+b`; the batch's capture shows the
 toast of the batch `nightly-docs` finishing 12 of 12. The last two serve the same moment with the
@@ -469,13 +470,20 @@ task 12`) and its bugs review F2 (merged into #15), and its `merge-pass` done; #
 bugs and tests running and the other three pending; #5's six all clean with no merge pass; and a
 `super-review` task pending. The three Flow captures, opened by `alt+v` and the tab's key (`1`
 Orbital, `2` Metro, `3` Trace), serve those tasks again (`FLOW_SCENE`) with #4 landed as
-`19be4c0`, each task that ran given its start, checks and end between 10:20 and the moment, 10:53,
-and its tokens; agent-3 on #8 and agent-5 on #14; #8 completed, its checks ended at 10:52, and
-waiting to merge while `stress` holds merges; and no held call, whose modal would cover Flow. The three 3D captures serve the same
+`19be4c0` and #1–#3 landed as `e09a6d2`, `b81c3f4` and `5d20e7a`, each task that ran given its
+start, checks, end and tokens: #1–#3 between 09:40 and 10:12, before Live's 30-minute window, so
+Live folds them into its summary, and the others between 10:20 and the moment, 10:53; agent-3 on #8 and agent-5 on #14; #8 completed, its checks ended at 10:52, and
+waiting to merge while `stress` holds merges; and no held call, whose modal would cover Flow. Before each Flow capture `openFlow` pushes
+`FOLLOW_AGAIN`, #14 changed to what the scene already shows it as, once the page has settled, so
+the task list follows #14 again with its rows laid out, where its first follow can run before the
+list is tall enough to scroll, and checks #14's row in view, so each run scrolls the list alike.
+Capture 15 stores the window choice `orbit.flowWindow` as `session` before opening Trace. The three 3D captures serve the same
 scene in the dark theme with `orbit.flow3d` stored as `3d`, reduced motion holding the camera
 still so the frames repeat, open Orbital, Metro and Trace by their
 keys, and wait for the 3D host's `data-drawn`, which it sets once the stage has rendered its first
-frame; Chromium's headless WebGL draws them with no launch flag. The pieces the Flow mockups show that the
+frame. Every capture runs Chromium with `--disable-partial-raster`, since a repaint of part of a
+tile, as after a tab's label changes width, can smooth a rounded corner a shade apart from a whole
+one, and repainting whole tiles saves the same image. The pieces the Flow mockups show that the
 client defers (Hidden scenarios, Prove and its provers, #16, ETA chips) are absent.
 A capture fails only when its scene can't be reached, its data
 drifts from the mockup's or, in one geometry check, the session's tool-call groups leave their
@@ -487,7 +495,9 @@ number the first removed and the first added line 23; the batch's count cards mu
 Work tab must show the pipeline row, #7's lens strip with `3 findings` and `→ fixes #14, #15`, and
 no review row, and the Reviews tab the group `Review of #7` with F1 reading `filed as #14`; Orbital the `Plan` core and a
 spoke labelled `#7`, Metro #7's line reaching Done and the fix branches of #14 and #15, and Trace
-the sentence saying why merges are held and rows for #7 and #6. Each 3D scene must show its
+the sentence saying why merges are held and rows for #7 and #6, and Orbital, Metro and Trace each
+`3 landed earlier`; capture 15 must show `Session` pressed, no `earlier` row and labels for #1, #2
+and #3. Each 3D scene must show its
 canvas, drawn, and a label: the orrery its `Plan` core and `#7`, the tunnel and the skyline `#7`.
 Pieces the client doesn't draw yet are simply
 absent. It is no task check, and Vitest leaves `e2e-screens/` out.
