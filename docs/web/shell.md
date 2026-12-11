@@ -76,8 +76,8 @@ does (see [the pickers](pickers.md#in-the-nav)):
   border colour under its turning accent arc, so it shows on the nav in both themes; a click opens its session picker, and its `⋯` menu's Remove
   asks the workspace picker's remove question. Last, `Add a path or URL…` opens the explorer.
 - **Batches**, each batch with its name, how many of its repositories are done of all (`3/10`) and
-  a bar of its repositories by state, done, running, held (`waiting` or `stuck`) and failed; a
-  click opens its batch view (see [Batches](batches.md#in-the-nav)), and the batch it shows has
+  a bar of its repositories by state, done, running, stuck and failed, with queued and waiting
+  ones left as the bar's track; a click opens its batch view (see [Batches](batches.md#in-the-nav)), and the batch it shows has
   `aria-current="page"`, as the session viewed does. `No batches yet.` while there
   are none.
 

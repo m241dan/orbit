@@ -313,7 +313,7 @@ nothing covering the page and the session picker open, only its keys, then the a
 workspace picker open, only its keys (the explorer's while it's open over the picker, or the batch view's while that page fills the centre column and the picker hides, the picker's controller handing them to it), then the app's;
 otherwise, while a request is held, its card's keys first, then, viewing a session and showing
 the conversation, the detail pane's, the conversation's, the task list's, the agents pane's and the prompt's, or, while
-[Flow](flow.md) shows, Flow's, the task list's and the agents pane's, then, on a workspace, the tabs' (while a window is active, only `alt+t`,
+[Flow](flow.md) shows, Flow's, the task list's and the agents pane's, then, on a workspace showing the conversation (not Flow), the tabs' (while a window is active, only `alt+t`,
 and `t` in the active conversation), then, viewing a session with no window active, `u` and moving
 between windows, then running and stopping and firing triggers, then, viewing a session, the
 settings pickers' and `ctrl+k`, then `alt+b`, collapsing the nav to its rail
