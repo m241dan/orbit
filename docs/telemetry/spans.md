@@ -96,8 +96,11 @@ span: it goes to log records tied to spans by trace and span id (see
   [Connection spans](connection-spans.md)).
 - Each stage a batch's repository runs is one span, `orbit.batch.stage`, starting its own trace:
   the batch's name (`orbit.batch.name`), the workspace (`orbit.workspace.id`), the stage's index
-  (`orbit.batch.stage`) and how it ended (`orbit.batch.outcome`: the auto ending, `refused` or
-  `failed`) (see [Running batches](../batches/running-batches.md)).
+  (`orbit.batch.stage`) and how it ended (`orbit.batch.outcome`: the auto ending once saved;
+  `refused` when a command sent for the stage was refused; `failed` when starting it failed
+  partway; `stopped` when the batch stopped while its commands were being sent; `stuck` when its
+  batch session left `auto` or was lost; or `deleted` when its batch was deleted) (see
+  [Running batches](../batches/running-batches.md)).
 
 Work that runs on in the background links to what started it rather than nesting under it: each
 task's span links to the `RunTasks` command that started its run, or to the review whose

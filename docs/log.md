@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- The spans concept lists every `orbit.batch.outcome` a batch stage's span records: the auto ending, `refused`, `failed`, `stopped`, `stuck` and `deleted`, as Running batches does. Behaviour is unchanged ([Spans](telemetry/spans.md)).
 - Flow's 3D Metro and Trace draw Live's `<n> landed earlier` summary, as 2D and Orbital 3D do: the tunnel a sphere at its foot at the axis's start, the skyline its history row first, in a lane in front of the tasks'. Each is the item `landed`, so `j`/`k` reaching it highlights it, a double-click picks it and `enter` opens the Landed card; none shows while nothing folds (`Summary3d` in `web/src/view/flow/summary3d.ts`) ([Flow](web/flow.md#metro-in-3d)).
 - The web views shorten a commit's hash through one helper, `shortenCommit` in `web/src/view/wording.ts`, in place of Trace's and the panels' own `SHORT_COMMIT` and the tasks' and reviews' inline cuts. The shown text is unchanged ([The web app's code](development/web-frontend.md)).
 - `web/bench/flow.bench.ts` times Live's quiet tick on each Flow tab (Orbital, Metro 2D and 3D, Trace): the same source drawn again five seconds on. It costs nearly a task event's work, 2.19 ms against 2.83 ms on Orbital, 0.88 ms against 1.60 ms on Metro and 2.21 ms against 2.78 ms on Trace, as each tick re-places every task before the unchanged drawing is kept ([The web app's code](development/web-frontend.md#benchmarks)).
