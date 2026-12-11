@@ -2,9 +2,11 @@
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskState } from "../protocol";
-import { FLOW_WINDOW_KEY } from "../state/flow";
+import { FLOW_3D_KEY, FLOW_WINDOW_KEY } from "../state/flow";
 import { type FakeClock, FakePreferences, type FakeSockets, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
+import { makeFakeThree } from "../testing/three";
+import type { ThreeWiring } from "../ui/flow/three/wiring";
 import { selectFlowTasks } from "../view/flow/filters";
 import type { TaskStatus } from "../view/tasks";
 import { App } from "./App";
@@ -50,17 +52,25 @@ const TASKS: TaskState[] = [
 
 /**
  * The app over fake sockets and a fake clock, keeping `preferences`, viewing s1 on w1, its
- * Snapshot listing `tasks`.
+ * Snapshot listing `tasks`, drawing Flow in 3D through `three`, the browser having WebGL, when
+ * it's given.
  */
 function viewing(
   tasks: readonly TaskState[] = TASKS,
   preferences: FakePreferences = new FakePreferences(),
+  three?: ThreeWiring,
 ): Fakes {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
   render(
-    <App startLink={start} clock={fakes.clock} newId={() => "c1"} preferences={preferences} />,
+    <App
+      startLink={start}
+      clock={fakes.clock}
+      newId={() => "c1"}
+      preferences={preferences}
+      {...(three && { webgl: "available", three })}
+    />,
   );
   greetLink(fakes);
   receive(
@@ -455,6 +465,25 @@ test("in Session, Trace ticks only while its drawing has a span open, and 2D Met
   expect(countTraceTicks(fakes)).toBe(0);
   press("3");
   expect(countTraceTicks(fakes)).toBe(1);
+});
+
+test("in Session, Metro ticks with the clock in 3D, and stops again back in 2D", async () => {
+  const { three } = makeFakeThree();
+  const preferences = new FakePreferences({ [FLOW_WINDOW_KEY]: "session", [FLOW_3D_KEY]: "2d" });
+  const fakes = viewing(TIMED, preferences, three);
+  press("v", true);
+  press("2");
+  expect(countTraceTicks(fakes)).toBe(0);
+
+  press("v");
+  await act(async () => {
+    await three.load();
+  });
+
+  expect(screen.queryByRole("figure", { name: "Metro in 3D" })).not.toBeNull();
+  expect(countTraceTicks(fakes)).toBe(1);
+  press("v");
+  expect(countTraceTicks(fakes)).toBe(0);
 });
 
 test("in Session, while the only open task draws no span, Trace's waterfall stands still", () => {

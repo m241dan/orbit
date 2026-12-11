@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- Tests now cover Flow's clock following 3D Metro in Session at the app level: `web/src/app/flow.test.tsx` checks that Metro on Session waits on no tick in 2D, one after switching to 3D and none again back in 2D, so `FlowBox` passing a literal `"2d"` to `isFlowMoving` or leaving `shown.dimension` out of its deps fails; its `viewing` takes an optional `three` wiring for that. Behaviour is unchanged ([Flow](web/flow.md)).
 - Flow's "Metro in 3D" now says Metro's `axisEnd` is a time in ms, and scene units are `layoutMetro3d`'s layout, not the model's. Behaviour is unchanged ([Flow](web/flow.md)).
 - Metro 3D's review and fix dots stay between their start and now: `findReviewSpan` in `web/src/view/flow/metro3d.ts` starts a review at its Land dot and caps it at now, so a line landed less than `MIN_SPAN` before now no longer has review dots, and a fix's branch point, past the `now` plane; and `placeLastStop` keeps every line's last dot `NOW_SLIVER` short of now (half the room left when its span starts nearer), so a fix or review starting at a station at now still spaces its dots in order, each at its own `x` ([Flow](web/flow.md)).
 
