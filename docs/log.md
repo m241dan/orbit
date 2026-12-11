@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- The task and agent span concepts name `killed` among the verification results (`orbit.verify.result`, the `orbit.verify.step` event's `result`, `orbit.verify.step.result`), `orbit.verify.failed_step` naming a step killed too, and list the `orbit.trigger.bundle_failed` event, noted when git can't list a landed commit's tracked files for a `bundle-present`-guarded trigger, which fires anyway. Behaviour is unchanged ([Task spans](telemetry/task-spans.md), [Agent spans](telemetry/agent-spans.md)).
 - Claude agents never inherit orbit's OTLP headers, content opt-ins (`OTEL_LOG_*`, `ENABLE_BETA_TRACING_DETAILED`, `BETA_TRACING_ENDPOINT`) or its own `TRACEPARENT`/`TRACESTATE`, whatever the exporter: `_inherited` in `claude_cli.py` drops them with `exporter = "none"`, `"console"` or `"file"` too, as Kiro's runner already did ([Agent telemetry](telemetry/agent-telemetry.md)).
 - `traceScene.test.ts` checks that Trace 3D's summary slab is among the skyline's picks as the item `landed`, and that a skyline without a summary has no such pick. Behaviour is unchanged ([Flow](web/flow.md#metro-in-3d)).
 - The web views declare a task by its id and title once, as `TitledTask` beside `listTitles` in `web/src/view/tasks.ts`: Flow's history, Orbital's folded tasks, the Landed card and the waiting-to-merge card use it in place of their own `id`/`title` types. Behaviour is unchanged ([Flow](web/flow.md)).

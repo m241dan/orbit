@@ -157,6 +157,6 @@ exited without claiming its task done, have no span.
 | Attribute | Type | Meaning |
 | --- | --- | --- |
 | `orbit.verify.step.name` | string | The step's name, such as `Unit tests`. |
-| `orbit.verify.step.result` | string | How it came out: `passed` or `failed`; absent when it was cut short. |
+| `orbit.verify.step.result` | string | How it came out: `passed`, `failed` or `killed`; absent when it was cut short. |
 
 The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.

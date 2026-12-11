@@ -37,8 +37,8 @@ verification fails has its own.
 | `gen_ai.usage.cache_read.input_tokens` | int | Input tokens read from the cache over those turns. |
 | `orbit.cost.usd` | double | What those turns cost, in US dollars. |
 | `orbit.cost.credits` | double | What those turns cost in credits, for a runtime that charges in them, such as Kiro; absent when they cost none. |
-| `orbit.verify.result` | string | How the task's last verification came out: `passed`, `failed` or `skipped`; absent when it wasn't verified. |
-| `orbit.verify.failed_step` | string | The step that last failed verification, if one did, even if a later verification passed. |
+| `orbit.verify.result` | string | How the task's last verification came out: `passed`, `failed`, `killed` (the system killed a step every time it ran) or `skipped`; absent when it wasn't verified. |
+| `orbit.verify.failed_step` | string | The step that last failed or was killed in verification, if one did or was, even if a later verification passed. |
 | `orbit.merge.result` | string | What came of merging the task's work: `merged`, `rebased`, `conflict`, `blocked` or `detached`; absent when it wasn't merged. |
 | `orbit.task.status` | string | The task's final status, such as `completed`, `unverified`, `gave_up`, `error` or `cancelled`; `pending` if the run stopped before it started. |
 | `orbit.task.reason` | string | Why the task ended badly, in one line, such as `Gave up: …` or `Unit tests failed`; absent when it didn't. |
@@ -58,10 +58,11 @@ Events:
 
 | Event | Attributes | Meaning |
 | --- | --- | --- |
-| `orbit.verify.step` | `name` (string), `result` (string: `passed` or `failed`), `duration_ms` (double) | A verification step of the task's ran, for that long. The steps an agent runs itself aren't events. |
+| `orbit.verify.step` | `name` (string), `result` (string: `passed`, `failed` or `killed`), `duration_ms` (double) | A verification step of the task's ran, for that long. The steps an agent runs itself aren't events. |
 | `orbit.task.gave_up` | | The agent gave up; `orbit.task.reason` says why. |
 | `orbit.merge.conflict` | | The task's work conflicted with the base branch. |
 | `orbit.trigger.paths_failed` | `orbit.trigger` (string), `error` (string) | Git couldn't list the paths the task's commit changed, so the trigger named, which has `paths`, fired all the same; `error` is git's. A batch's review notes it on the span current as the batch is done. |
+| `orbit.trigger.bundle_failed` | `orbit.trigger` (string), `error` (string) | Git couldn't list the files the landed commit tracks, so the trigger named, which `bundle-present` guards, fired all the same; `error` is git's. |
 | `orbit.trigger.bundle_unread` | `orbit.trigger` (string), `error` (string) | Git couldn't read the docs bundle at the commit of the knowledge review or sweep the trigger named queued as the task landed, so it goes ahead without concepts; `error` is git's. |
 | `exception` | `exception.type`, `exception.message` | The task ended in error. |
 
