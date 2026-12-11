@@ -39,10 +39,11 @@ role, then its lane when that isn't `work`, and `L` narrows the list to each lan
 ## The review lane
 
 Orbit's reviews run in one lane, the one the enabled review roles (the lens reviewers, per-commit
-and the super review's, and the `reviewer`) share, so the config is refused, naming them and their
-lanes, if they're in different lanes, the merging lane included; a disabled one can be in any
-lane. With the `reviewer` disabled, reviews run in the first enabled lens reviewer's lane, the
-per-commit ones first.
+and the super review's, the knowledge reviewers and the `reviewer`) share, so the config is
+refused, naming them and their lanes, if they're in different lanes, the merging lane included; a
+disabled one can be in any lane. With the `reviewer` disabled, reviews run in the first enabled
+review role's lane: the per-commit lens reviewers first, then the super review's, then the
+knowledge reviewers.
 
 ## Lanes and other roles
 

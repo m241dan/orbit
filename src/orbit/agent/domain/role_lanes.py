@@ -56,9 +56,9 @@ def worktree_lane_clashes(roles: Mapping[str, Role]) -> list[str]:
 
 def review_lane_clashes(roles: Mapping[str, Role]) -> list[str]:
     """Why the enabled review roles among ``roles`` (the lens reviewers, per-commit and the super
-    review's, and the reviewer) can't be where they are, if they're in different lanes, naming
-    them by lane: orbit's reviews keep their rules only in the review lane, which runs one lane's
-    roles."""
+    review's, the knowledge reviewers and the reviewer) can't be where they are, if they're in
+    different lanes, naming them by lane: orbit's reviews keep their rules only in the review
+    lane, which runs one lane's roles."""
     reviewers = {
         name: role for name, role in roles.items() if role.enabled and name in REVIEW_ROLES
     }
