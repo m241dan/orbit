@@ -450,6 +450,7 @@ async def test_purging_a_workspace_whose_orbit_is_a_symlink_keeps_the_links_targ
 
     assert purged.uploads == 0
     assert (outside / "uploads" / "theirs.md").read_text() == "theirs"
+    assert (tmp_path / "project" / ".orbit").is_symlink()
 
 
 async def test_forgetting_a_workspace_whose_uploads_is_a_symlink_keeps_the_links_target(
@@ -463,6 +464,7 @@ async def test_forgetting_a_workspace_whose_uploads_is_a_symlink_keeps_the_links
 
     assert purged.uploads == 0
     assert (outside / "uploads" / "theirs.md").read_text() == "theirs"
+    assert (tmp_path / "project" / ".orbit" / "uploads").is_symlink()
 
 
 async def test_uploads_that_cant_be_deleted_leave_it_registered_for_a_retry(
