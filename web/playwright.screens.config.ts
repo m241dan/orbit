@@ -26,7 +26,13 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
+        // A repaint of part of a tile, as after a tab's label changes width, can smooth a rounded
+        // corner a shade apart from a whole one; repainting whole tiles saves the same image.
+        launchOptions: { args: ["--disable-partial-raster"] },
+      },
     },
   ],
   webServer: {

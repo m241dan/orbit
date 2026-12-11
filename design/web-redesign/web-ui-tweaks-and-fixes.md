@@ -85,7 +85,7 @@ These look wrong in the captures but may come from the capture fixture rather th
 
 | Tweak | Status |
 | --- | --- |
-| **Flow moves with time.** A Live window for every Flow tab: running work stays big, landed work fades and folds into a summary such as `24 landed earlier`, and the view follows now. Replaces the fixed caps of 15 spokes and 30 lines. Details below. | Open |
+| **Flow moves with time.** A Live window for every Flow tab: running work stays big, landed work fades and folds into a summary such as `24 landed earlier`, and the view follows now. Replaces the fixed caps of 15 spokes and 30 lines. Details below. | Done |
 
 ### Flow time window
 

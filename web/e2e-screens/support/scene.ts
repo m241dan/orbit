@@ -711,11 +711,14 @@ function costing(run: Run, cost: number): Run {
 }
 
 /**
- * The runs of the Flow scenes' tasks, by their ids, between 10:20 and the mockups' moment, 10:53:
- * #4 to #7 landed, #9 failing its checks, #8 verified and held at Land, and #14 coding; #5's, #7's and #6's review
+ * The runs of the Flow scenes' tasks, by their ids, between 09:40 and the mockups' moment, 10:53:
+ * #1 to #3 landed by 10:15, before Live's window, #4 to #7 landed, #9 failing its checks, #8 verified and held at Land, and #14 coding; #5's, #7's and #6's review
  * tasks, #6's bugs and tests still running. The pending and the draft tasks haven't run.
  */
 const RUNS: Readonly<Record<string, Run>> = {
+  "1": worked(120_000, "09:40", "09:45", "09:48", "09:48"),
+  "2": worked(160_000, "09:50", "09:56", "09:59", "09:59"),
+  "3": worked(200_000, "10:01", "10:08", "10:12", "10:12"),
   "4": worked(180_000, "10:20", "10:24", "10:26", "10:26"),
   "5": worked(210_000, "10:22", "10:27", "10:30", "10:30"),
   "7": worked(640_000, "10:24", "10:32", "10:36", "10:36"),
@@ -748,14 +751,36 @@ const TASK_4: TaskState = {
   usage: { cost_usd: 0.05 },
 };
 
+/** #1 to #3, newest first, landed before Live's window, so in Live they fold into its summary. */
+const EARLIER_TASKS: TaskState[] = [
+  {
+    ...work("3", "Add the limiter's bucket", "completed"),
+    commit: "5d20e7a",
+    usage: { cost_usd: 0.05 },
+  },
+  {
+    ...work("2", "Name the limiter's errors", "completed"),
+    commit: "b81c3f4",
+    usage: { cost_usd: 0.04 },
+  },
+  {
+    ...work("1", "Sketch the rate limiter", "completed"),
+    commit: "e09a6d2",
+    usage: { cost_usd: 0.03 },
+  },
+];
+
 /** `task` completed, as #8 is in the Flow scenes, verified and waiting to merge; else as it is. */
 function completeHeld(task: TaskState): TaskState {
   return task.id === "8" ? { ...task, status: "completed" } : task;
 }
 
-/** The Work and Reviews scenes' tasks, #4 among them after #5, each with its run, #8 completed. */
+/**
+ * The Work and Reviews scenes' tasks, #4 then #3 to #1 among them after #5, each with its run, #8
+ * completed.
+ */
 const FLOW_TASKS: TaskState[] = WORK_TASKS.flatMap((task) =>
-  task.id === "5" ? [task, TASK_4] : [task],
+  task.id === "5" ? [task, TASK_4, ...EARLIER_TASKS] : [task],
 )
   .map(addRun)
   .map(completeHeld);
@@ -768,7 +793,7 @@ const FLOW_AGENTS: AgentRef[] = [
 
 /**
  * What the control plane serves for the Flow scenes: the Work and Reviews scenes' tasks with
- * their runs, #4 added, agent-5 coding #14, and #8 completed and waiting to merge while `stress`
+ * their runs, #4 and the earlier #1 to #3 added, agent-5 coding #14, and #8 completed and waiting to merge while `stress`
  * holds merges. No call is held: its card is the conversation's, so over Flow its modal would cover the
  * page, as the Flow mockups show none.
  */
@@ -787,4 +812,14 @@ export const FLOW_SCENE: Served = {
       tool_calls: [],
     },
   },
+};
+
+/**
+ * #14 changed to what the Flow scenes already show it as, which the Flow captures push once the
+ * page has settled, so the task list follows #14 again with its rows laid out, where its first
+ * follow can run before the list is tall enough to scroll.
+ */
+export const FOLLOW_AGAIN: Payload = {
+  type: "task_changed",
+  task: FLOW_TASKS.find((task) => task.id === "14") as TaskState,
 };

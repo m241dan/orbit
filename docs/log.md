@@ -8,6 +8,7 @@
 
 ## 2026-12-10
 
+- [Web UI tweaks](plans/00066-feature-web-ui-tweaks.md) phase 3 landed: Flow's Live window shows the last 30 minutes and folds older work into a summary on every tab.
 - Tests now cover how Flow's 3D scenes get the window: `web/src/app/flow3d.test.tsx` checks that in Live, Trace's camera follows its `now` plane when a lane is added and in Session it stays put, that in Session Metro's camera stays put as the clock runs on, and that switching from Session to Live after a drag fits Metro's and Trace's cameras again from their tab's angle. `web/src/ui/flow/FlowView.test.tsx` checks the same refit when only `window` changes, so a `MetroScene` or `TraceScene` dropping `window` from its `useMemo` deps fails. The camera helpers (`readCameraPosition`, `readCameraAngle`, `turnByDrag`) live in `web/src/testing/three.ts`. Behaviour is unchanged ([Flow](web/flow.md)).
 - In Live, the turning 3D camera keeps its angle as it follows now on Metro and Trace: `decideRefit` in `web/src/view/flow/framing.ts` names a refit caused only by the `now` plane moving a `follow` (a new `Refit` variant), and the stage fits it from the camera's current angle (`selectFitAngle`, `readViewAngle`) where it used to snap back to `VIEW_ANGLES` on every tick; first shows, tab and window switches and much-changed bounds still fit from the tab's angle ([Flow](web/flow.md)).
 - Flow's "Metro in 3D" now says `buildMetro`'s model carries its `window` and `axisEnd`, no longer a `now` it was replaced by. Behaviour is unchanged ([Flow](web/flow.md)).

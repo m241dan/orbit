@@ -9,10 +9,11 @@ import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ControlPlane } from "../e2e/support/controlPlane";
 import { callsOf, viewServed } from "../e2e/support/journey";
-import { FLOW_3D_KEY } from "../src/state/flow";
+import { FLOW_3D_KEY, FLOW_WINDOW_KEY } from "../src/state/flow";
 import { THEME_KEY, type Theme } from "../src/view/theme";
 import {
   FLOW_SCENE,
+  FOLLOW_AGAIN,
   MOMENT,
   NIGHTLY_FINISHED,
   REVIEW_READ,
@@ -184,11 +185,31 @@ function panelTab(page: Page, name: string): Locator {
 }
 
 /**
+ * Whether the row of the task `id` lies whole inside the task list's view, to within the pixel the
+ * list rounds its height to.
+ */
+async function isRowInView(page: Page, id: string): Promise<boolean> {
+  return page.evaluate((task) => {
+    const body = document.querySelector(".task-list .card-body");
+    const row = body?.querySelector(`li[data-task="${task}"]`);
+    if (body === null || body === undefined || row === null || row === undefined) {
+      return false;
+    }
+    const view = body.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    return view.top - 1 < box.top && box.bottom < view.bottom + 1;
+  }, id);
+}
+
+/**
  * Flow's drawing area, opened on the Flow scene in `theme` by `alt+v` and the key of its tab
- * `tab`, which is checked to show.
+ * `tab`, which is checked to show, the task list checked to follow #14 once `FOLLOW_AGAIN` has
+ * had it follow again with its rows laid out, so each run scrolls it alike.
  */
 async function openFlow(page: Page, theme: Theme, tab: string, key: string): Promise<Locator> {
-  await openScene(page, theme, FLOW_SCENE);
+  const plane = await openScene(page, theme, FLOW_SCENE);
+  plane.push(FOLLOW_AGAIN);
+  await expect.poll(() => isRowInView(page, "14")).toBe(true);
   const flow = page.getByRole("region", { name: "Flow" });
   await page.keyboard.press("Alt+v");
   await expect(flow).toBeVisible();
@@ -433,6 +454,7 @@ test("11 Flow's Orbital tab, in the dark theme", async ({ page }) => {
   await expect(flow.locator(".orbital-core-label")).toHaveText("Plan");
   const spoke = flow.locator('.orbital-spoke[data-task="7"] .orbital-label');
   await expect(spoke).toHaveText(/^#7 /);
+  await expect(flow.locator(".orbital-spoke .orbital-label")).toContainText(["3 landed earlier"]);
   await capture(page, "11-flow-orbital-dark", flow.getByRole("img", { name: "Orbital" }));
 });
 
@@ -444,6 +466,7 @@ test("12 Flow's Metro tab, in the light theme", async ({ page }) => {
   await expect(line("7").locator(".metro-reached.passed")).toHaveCount(1);
   await expect(line("14").locator(".metro-note.branch")).toHaveText("fix F1");
   await expect(line("15").locator(".metro-note.branch")).toHaveText("fix F2");
+  await expect(flow.locator(".metro-stub")).toContainText("3 landed earlier");
   await capture(page, "12-flow-metro-light", flow.getByRole("img", { name: "Metro" }));
 });
 
@@ -455,7 +478,26 @@ test("14 Flow's Trace tab, in the light theme", async ({ page }) => {
   );
   await expect(flow.locator('.trace-label[data-task="7"]').first()).toBeVisible();
   await expect(flow.locator('.trace-label[data-task="6"]').first()).toBeVisible();
+  await expect(flow.locator(".trace-earlier-row")).toHaveText("3 landed earlier");
   await capture(page, "14-flow-trace-light", flow.getByRole("img", { name: "Trace" }));
+});
+
+test("15 Flow's Trace tab in Session, in the light theme", async ({ page }) => {
+  await page.addInitScript(
+    (storageKey) => localStorage.setItem(storageKey, "session"),
+    FLOW_WINDOW_KEY,
+  );
+  const flow = await openFlow(page, "light", "Trace", "3");
+
+  await expect(page.getByRole("button", { name: "Session", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(flow.locator(".trace-earlier-row")).toHaveCount(0);
+  for (const id of ["1", "2", "3"]) {
+    await expect(flow.locator(`.trace-label[data-task="${id}"]`).first()).toBeVisible();
+  }
+  await capture(page, "15-flow-trace-session-light", flow.getByRole("img", { name: "Trace" }));
 });
 
 test("18 Flow's Orbital in 3D, its orrery, in the dark theme", async ({ page }) => {
