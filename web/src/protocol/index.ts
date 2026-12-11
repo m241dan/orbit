@@ -15,6 +15,8 @@ export type {
   ApprovalRequested,
   AssistantMessage,
   Attach,
+  AttachedFile,
+  Attachment,
   BatchChanged,
   BatchDeleted,
   BatchFinished,

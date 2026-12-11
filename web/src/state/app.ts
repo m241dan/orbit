@@ -35,6 +35,7 @@ import {
   tellDecided,
   tellHeld,
 } from "../view/approvals";
+import { type PromptFile, refuseAttaching } from "../view/attachments";
 import { type Banner, listBanners } from "../view/banners";
 import {
   dropBatch,
@@ -241,7 +242,14 @@ import {
   viewedName,
   viewPlace,
 } from "./place";
-import { acceptPrompt, NO_PROMPT, type PromptState, stepAnswering } from "./prompt";
+import {
+  acceptPrompt,
+  attachFiles,
+  NO_PROMPT,
+  type PromptState,
+  removeFile,
+  stepAnswering,
+} from "./prompt";
 import {
   askDeleteReport,
   dropReport,
@@ -692,8 +700,16 @@ export type AppEvent =
   | { readonly kind: "promptTyped"; readonly text: string }
   /** The prompt says `note` by it, such as why a prompt was refused; nothing for `null`. */
   | { readonly kind: "promptNoted"; readonly note: string | null }
-  /** A prompt of `text`, trimmed, was accepted. */
-  | { readonly kind: "promptAccepted"; readonly text: string }
+  /** A prompt of `text`, trimmed, with the `files` attached, was accepted. */
+  | {
+      readonly kind: "promptAccepted";
+      readonly text: string;
+      readonly files: readonly PromptFile[];
+    }
+  /** The user picked or dropped `files` to attach to the prompt. */
+  | { readonly kind: "promptFilesAttached"; readonly files: readonly PromptFile[] }
+  /** The user removed the file attached to the prompt at `index`. */
+  | { readonly kind: "promptFileRemoved"; readonly index: number }
   /**
    * A prompt was sent to a role answering in `lane`, marking it `busy` from then, or was refused
    * or not sent, freeing it.
@@ -1492,6 +1508,7 @@ export function promptSubmission(state: AppState): Submission {
   const seat = findPromptSeat(state);
   return buildSubmission({
     text: state.prompt.text,
+    files: state.prompt.files,
     seat,
     readOnly: isViewedReadOnly(state),
     busy: isSeatBusy(state, seat),
@@ -2936,7 +2953,15 @@ const HANDLERS: Handlers = {
   detailNoted: (state, { note }) => noteDetail(state, note),
   promptTyped: (state, { text }) => ({ ...state, prompt: { ...state.prompt, text } }),
   promptNoted: (state, { note }) => ({ ...state, prompt: { ...state.prompt, note } }),
-  promptAccepted: (state, { text }) => ({ ...state, prompt: acceptPrompt(state.prompt, text) }),
+  promptAccepted: (state, { text, files }) => ({
+    ...state,
+    prompt: acceptPrompt(state.prompt, text, files),
+  }),
+  promptFilesAttached: (state, { files }) => ({
+    ...state,
+    prompt: attachFiles(state.prompt, files, refuseAttaching(findPromptSeat(state).name)),
+  }),
+  promptFileRemoved: (state, { index }) => ({ ...state, prompt: removeFile(state.prompt, index) }),
   laneMarked: (state, { lane, busy }) => ({
     ...state,
     conversation: markBusy(state.conversation, lane, busy),

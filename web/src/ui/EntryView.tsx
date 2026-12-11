@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from "react";
 import type { TaskState } from "../protocol";
 import type { Entry } from "../state/conversation";
+import { SENT_FILES_LABEL } from "../view/attachments";
 import type { Collapse } from "../view/browsing";
 import { findRoleInitial, pickRoleHue } from "../view/roles";
 import { COLLAPSE_LABEL, findLook, readNotice, readRule, readTaskCard } from "../view/timeline";
@@ -69,15 +70,31 @@ export const EntryView = memo(function EntryView({
   }
 });
 
-/** Your prompt, as markdown in a bubble on the right. */
+/**
+ * Your prompt, as markdown in a bubble on the right, with a chip under it for each file it
+ * carried; a prompt of only files shows just the chips.
+ */
 function Bubble({ drawn }: { readonly drawn: Drawn }) {
+  const { text, parts } = drawn.entry;
   return (
     <Item drawn={drawn} className="user-msg">
-      <div className="bubble">
-        <Collapsible text={drawn.entry.text} drawn={drawn}>
-          <Markdown text={drawn.entry.text} />
-        </Collapsible>
-      </div>
+      {text === "" ? null : (
+        <div className="bubble">
+          <Collapsible text={text} drawn={drawn}>
+            <Markdown text={text} />
+          </Collapsible>
+        </div>
+      )}
+      {parts?.part === "files" ? (
+        <ul className="sent-files" aria-label={SENT_FILES_LABEL}>
+          {parts.files.map((file, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a prompt's files keep their order, and may share a name.
+            <li key={`${index}:${file}`} className="chip">
+              {file}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </Item>
   );
 }

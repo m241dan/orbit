@@ -40,7 +40,8 @@ export type NoticeTone = "plain" | "warn" | "error";
 /**
  * What an entry is drawn from beside its text: a notice's `words`, its text without the glyph
  * leading it, the `status` its icon shows, if any, and its `tone`; a rule's `words` and the
- * `tokens` its turn read and wrote, if it says; or a task header's `title`.
+ * `tokens` its turn read and wrote, if it says; a task header's `title`; or the chips of the
+ * `files` a prompt of yours carried, `name · size`.
  */
 export type EntryParts =
   | {
@@ -50,7 +51,8 @@ export type EntryParts =
       readonly tone: NoticeTone;
     }
   | { readonly part: "rule"; readonly words: string; readonly tokens: string | null }
-  | { readonly part: "header"; readonly title: string };
+  | { readonly part: "header"; readonly title: string }
+  | { readonly part: "files"; readonly files: readonly string[] };
 
 /** An entry's `text`, the `kind` it's styled as, and the `parts` it's drawn from, if any. */
 export interface Shown {

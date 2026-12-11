@@ -1,6 +1,20 @@
-import { type ReactNode, useCallback, useId, useRef } from "react";
-import { type PromptFocus, SEND_KEY } from "../control/prompt-keys";
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type ReactNode,
+  useCallback,
+  useId,
+  useRef,
+} from "react";
+import { type PickedAttachment, type PromptFocus, SEND_KEY } from "../control/prompt-keys";
 import { CYCLE_CONVERSATIONS_KEY } from "../control/tab-keys";
+import {
+  ATTACH_LABEL,
+  ATTACHED_FILES_LABEL,
+  type PromptFile,
+  wordFile,
+  wordRemoveLabel,
+} from "../view/attachments";
 import { wordKeyedTitle } from "../view/keys";
 import type { Seat } from "../view/prompt";
 import { RECIPIENT_LABEL, SEND_LABEL } from "../view/prompt";
@@ -41,14 +55,20 @@ export interface ComposerActions {
   readonly onSettings: (picker: PickerKind) => void;
   /** Send the prompt, as `enter` does. */
   readonly onSend: () => void;
+  /** Attach the files picked with the attach button or dropped on the composer. */
+  readonly onAttach: (files: readonly PickedAttachment[]) => void;
+  /** Remove the file attached at `index`, as its chip's ✕ does. */
+  readonly onRemove: (index: number) => void;
 }
 
 /**
- * The composer at the foot of the centre column, under the `banners`: its text box, labelled
- * `title`, holding `text` and saying `placeholder` while it's empty, then a row with the chip of
- * the `seat` it talks to, the `settings` chips once there are any, the `menu` open anchored at
- * its chip, and the send button, each doing what `actions` says; under it a note saying `title`
- * and the refusal `note`, if there is one. It's outlined while it's `selected`, and its text box
+ * The composer at the foot of the centre column, under the `banners`: a chip for each of the
+ * `files` attached, its ✕ removing it, its text box, labelled `title`, holding `text` and saying
+ * `placeholder` while it's empty, then a row with the chip of the `seat` it talks to, the
+ * `settings` chips once there are any, the `menu` open anchored at its chip, the attach button,
+ * disabled with `attachRefusal` as its title while that says why the seat takes no files, and the
+ * send button, each doing what `actions` says; under it a note saying `title` and the refusal
+ * `note`, if there is one. Files dropped on it are attached too. It's outlined while it's `selected`, and its text box
  * wraps its text and grows a line at a time up to eight, then scrolls, refitting as its width
  * changes. Typing or pasting calls
  * `onType` with the text, focusing it `onSelect`, and what focuses it goes to `onBox`, and `null`
@@ -59,6 +79,8 @@ export function Prompt({
   title,
   placeholder,
   text,
+  files,
+  attachRefusal,
   note,
   selected,
   seat,
@@ -73,6 +95,8 @@ export function Prompt({
   readonly title: string;
   readonly placeholder: string;
   readonly text: string;
+  readonly files: readonly PromptFile[];
+  readonly attachRefusal: string | null;
   readonly note: string | null;
   readonly selected: boolean;
   readonly seat: Seat;
@@ -93,10 +117,20 @@ export function Prompt({
     [onBox],
   );
   useFitHeight(box, text);
+  const onDrop = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    actions.onAttach([...event.dataTransfer.files]);
+  };
   return (
-    <section className="composer-wrap">
+    // biome-ignore lint/a11y/noStaticElementInteractions: dropping files is a pointer's shortcut; the attach button does the same from the keyboard.
+    <section
+      className="composer-wrap"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={onDrop}
+    >
       {banners}
       <div className={`composer${selected ? " selected" : ""}`}>
+        <FileChips files={files} onRemove={actions.onRemove} />
         <textarea
           id={boxId}
           ref={attached}
@@ -118,6 +152,7 @@ export function Prompt({
           </button>
           <SettingsChips parts={settings ?? []} menu={menu} onSettings={actions.onSettings} />
           <span className="spacer" />
+          <AttachButton refusal={attachRefusal} onAttach={actions.onAttach} />
           <button
             type="button"
             className="send"
@@ -142,6 +177,71 @@ export function Prompt({
         </span>
       </div>
     </section>
+  );
+}
+
+/** A chip for each of the `files` attached, `name · size`, its ✕ calling `onRemove` with its place. */
+function FileChips({
+  files,
+  onRemove,
+}: {
+  readonly files: readonly PromptFile[];
+  readonly onRemove: (index: number) => void;
+}) {
+  if (files.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="composer-files" aria-label={ATTACHED_FILES_LABEL}>
+      {files.map((file, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: files may share a name, and each is removed by its place.
+        <li key={`${index}:${file.name}`} className="chip file">
+          {wordFile(file)}
+          <button
+            type="button"
+            aria-label={wordRemoveLabel(file.name)}
+            onClick={() => onRemove(index)}
+          >
+            <Icon name="CROSS" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The attach button, opening the browser's file chooser, whose files go to `onAttach`; disabled,
+ * titled with the `refusal`, while it says why the seat takes no files.
+ */
+function AttachButton({
+  refusal,
+  onAttach,
+}: {
+  readonly refusal: string | null;
+  readonly onAttach: (files: readonly PickedAttachment[]) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const onChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.currentTarget.files ?? [])];
+    // Cleared, so choosing the same file again, as after removing it, is a change too.
+    event.currentTarget.value = "";
+    onAttach(files);
+  };
+  return (
+    <>
+      <input ref={input} type="file" multiple hidden onChange={onChange} />
+      <button
+        type="button"
+        className="attach"
+        title={refusal ?? ATTACH_LABEL}
+        aria-label={ATTACH_LABEL}
+        disabled={refusal !== null}
+        onClick={() => input.current?.click()}
+      >
+        <Icon name="ATTACH" />
+      </button>
+    </>
   );
 }
 

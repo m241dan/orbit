@@ -141,6 +141,7 @@ import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { reviewLine } from "../view/agents";
 import { askHeld, type HeldQueue, listHeldChoices, nameHeld, tellHeld } from "../view/approvals";
+import { refuseAttaching } from "../view/attachments";
 import {
   type BatchAction,
   confirmDeleteBatch,
@@ -1624,6 +1625,8 @@ function PromptBox({
       title={promptTitle(seat.name, isSeatBusy(state, seat), isWorkspaceReadOnly(state))}
       placeholder={promptPlaceholder(seat.label)}
       text={state.prompt.text}
+      files={state.prompt.files}
+      attachRefusal={refuseAttaching(seat.name)}
       note={state.prompt.note}
       selected={state.selected === "prompt"}
       seat={seat}
@@ -1633,6 +1636,8 @@ function PromptBox({
         onRecipient: () => dispatch({ kind: "conversationsCycled" }),
         onSettings: settings.open,
         onSend: () => prompt.submit(state),
+        onAttach: prompt.attachFiles,
+        onRemove: prompt.removeFile,
       }}
       onBox={prompt.attach}
       onType={prompt.type}

@@ -68,8 +68,11 @@ test("the busy warning names the role itself when no one's known to answer", () 
   expect(busyNote("Planner", null)).toBe("Planner is busy");
 });
 
+const SPEC = { name: "spec.md", mediaType: "text/markdown", size: 2, content: "aGk=" };
+
 const SENDING: Sending = {
   text: "hello",
+  files: [],
   seat: { name: "planner", label: "Planner", lane: "planner" },
   readOnly: false,
   busy: false,
@@ -87,13 +90,28 @@ test.each<[string, Partial<Sending>, Submission]>([
     { busy: true, answering: "Architect" },
     { kind: "warn", note: "Architect is busy" },
   ],
-  ["a free lane", {}, { kind: "send", agent: "planner", lane: "planner", text: "hello" }],
+  [
+    "a free lane",
+    {},
+    { kind: "send", agent: "planner", lane: "planner", text: "hello", files: [] },
+  ],
   [
     "padded text",
     { text: "  hi\n" },
-    { kind: "send", agent: "planner", lane: "planner", text: "hi" },
+    { kind: "send", agent: "planner", lane: "planner", text: "hi", files: [] },
   ],
   ["blank text while busy", { text: " ", busy: true }, { kind: "none" }],
+  [
+    "only a file",
+    { text: " ", files: [SPEC] },
+    { kind: "send", agent: "planner", lane: "planner", text: "", files: [SPEC] },
+  ],
+  ["only a file while read-only", { text: "", files: [SPEC], readOnly: true }, { kind: "none" }],
+  [
+    "only a file while busy",
+    { text: "", files: [SPEC], busy: true },
+    { kind: "warn", note: "Planner is busy" },
+  ],
 ])("sending the prompt with %s does %j", (_name, sending, submission) => {
   expect(buildSubmission({ ...SENDING, ...sending })).toEqual(submission);
 });

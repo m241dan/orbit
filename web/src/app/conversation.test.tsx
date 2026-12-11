@@ -115,6 +115,54 @@ test("a snapshot's transcript shows the prompt, then the reply rendered as markd
   expect(reply?.querySelector("pre code.hljs .hljs-keyword")?.textContent).toBe("const");
 });
 
+const SENT = {
+  type: "message_sent",
+  agent: "planner",
+  command_id: "c1",
+  text: "Build this",
+  attachments: [
+    { name: "spec.md", media_type: "text/markdown", size: 12_000 },
+    { name: "shot.png", media_type: "image/png", size: 3_400_000 },
+  ],
+};
+
+/** The chips of the files `entry` carried, as they read. */
+function listSentFiles(entry: HTMLElement | undefined): string[] {
+  const list = within(entry as HTMLElement).getByRole("list", { name: "Files sent" });
+  return within(list)
+    .getAllByRole("listitem")
+    .map((chip) => chip.textContent);
+}
+
+test("a replayed prompt shows its two files as chips under its bubble", () => {
+  const socket = viewing();
+
+  snapshot(socket, SENT);
+
+  const [prompt] = entries();
+  expect(prompt?.querySelector(".bubble")?.textContent).toBe("Build this");
+  expect(listSentFiles(prompt)).toEqual(["spec.md · 12 KB", "shot.png · 3.4 MB"]);
+});
+
+test("a live prompt shows its two files as chips under its bubble", () => {
+  const socket = viewing();
+  snapshot(socket);
+
+  receive(socket, SENT);
+
+  expect(listSentFiles(entries()[0])).toEqual(["spec.md · 12 KB", "shot.png · 3.4 MB"]);
+});
+
+test("a prompt of only files shows just the chips", () => {
+  const socket = viewing();
+
+  snapshot(socket, { ...SENT, text: "" });
+
+  const [prompt] = entries();
+  expect(prompt?.querySelector(".bubble")).toBeNull();
+  expect(listSentFiles(prompt)).toEqual(["spec.md · 12 KB", "shot.png · 3.4 MB"]);
+});
+
 test("a second snapshot replaces the entries", () => {
   const socket = viewing();
   snapshot(socket, said("first"));

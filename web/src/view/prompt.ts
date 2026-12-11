@@ -4,6 +4,7 @@
  */
 
 import type { AgentEntry } from "../protocol";
+import type { PromptFile } from "./attachments";
 import { conversationLanes } from "./tabs";
 import { PLANNER } from "./transcript";
 
@@ -69,7 +70,7 @@ export function busyNote(label: string, answering: string | null): string {
 
 /**
  * What sending the prompt does: nothing, a warning `note` by the prompt, or a message of `text`
- * to the role named `agent`, answering in `lane`.
+ * and the `files` attached to the role named `agent`, answering in `lane`.
  */
 export type Submission =
   | { readonly kind: "none" }
@@ -79,15 +80,17 @@ export type Submission =
       readonly agent: string;
       readonly lane: string;
       readonly text: string;
+      readonly files: readonly PromptFile[];
     };
 
 /**
- * The prompt as it's sent: its `text`, the `seat` it talks to, whether the session's viewed
+ * The prompt as it's sent: its `text`, the `files` attached to it, the `seat` it talks to, whether the session's viewed
  * `readOnly`, whether the seat's lane is `busy`, and the label of the role `answering` there, if
  * it's known.
  */
 export interface Sending {
   readonly text: string;
+  readonly files: readonly PromptFile[];
   readonly seat: Seat;
   readonly readOnly: boolean;
   readonly busy: boolean;
@@ -95,17 +98,17 @@ export interface Sending {
 }
 
 /**
- * What sending the prompt as `sending` says does: nothing for blank text or a session viewed
- * read-only, a warning naming the role answering while the seat's lane is busy, else the text,
- * trimmed, to the seat's role.
+ * What sending the prompt as `sending` says does: nothing for blank text with no files attached
+ * or a session viewed read-only, a warning naming the role answering while the seat's lane is
+ * busy, else the text, trimmed, and the files to the seat's role.
  */
 export function buildSubmission(sending: Sending): Submission {
   const text = sending.text.trim();
-  if (text === "" || sending.readOnly) {
+  const { files, seat } = sending;
+  if ((text === "" && files.length === 0) || sending.readOnly) {
     return { kind: "none" };
   }
-  const { seat } = sending;
   return sending.busy
     ? { kind: "warn", note: busyNote(seat.label, sending.answering) }
-    : { kind: "send", agent: seat.name, lane: seat.lane, text };
+    : { kind: "send", agent: seat.name, lane: seat.lane, text, files };
 }

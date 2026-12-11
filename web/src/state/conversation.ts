@@ -22,6 +22,7 @@ import type {
   TurnFinished,
   Usage,
 } from "../protocol";
+import { showPrompt } from "../view/attachments";
 import {
   followVerification,
   NO_VERIFICATION,
@@ -587,7 +588,7 @@ type Shows = {
 // What each event the conversation shows, logged or live, makes of it; it shows no others.
 const SHOWS: Shows = {
   message_sent: (conversation, event) =>
-    append(conversation, showPlain(event.text, "prompt"), event.agent),
+    append(conversation, showPrompt(event.text, event.attachments ?? []), event.agent),
   assistant_message: think,
   tool_call_started: startCall,
   tool_call_finished: (conversation, event) => finishCall(conversation, event, outputEntry(event)),

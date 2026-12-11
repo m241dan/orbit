@@ -1,11 +1,12 @@
 ---
 type: concept
 title: The web app's prompt
-description: The composer at the foot of the web app's centre column, its recipient and settings chips and send button, whom it talks to, its title and placeholder, how it grows with wrapped text and scrolls past 8 lines, sending with enter, the busy warning, what happens to text that's refused or sent while disconnected, and the banners over it.
+description: The composer at the foot of the web app's centre column, its recipient and settings chips, attach and send buttons, the files attached as chips, whom it talks to, its title and placeholder, how it grows with wrapped text and scrolls past 8 lines, sending with enter, the busy warning, what happens to text that's refused or sent while disconnected, and the banners over it.
 covers:
   - web/src/control/prompt-keys.ts
   - web/src/state/prompt.ts
   - web/src/view/prompt.ts
+  - web/src/view/attachments.ts
   - web/src/ui/Prompt.tsx
   - web/src/ui/fitHeight.ts
   - web/src/view/banners.ts
@@ -26,6 +27,8 @@ Under the text box, a row holds:
   conversational role, as `alt+t` does (see [The web app's tabs](tabs.md));
 - the settings chips, `model <b>fable</b>`, `effort`, `depth` and `new tasks`, each opening its
   picker as a menu above it (see [The web app's settings](settings.md));
+- the attach button, a paperclip titled `Attach files`, left of the send button (see
+  [Attaching files](#attaching-files));
 - the send button, titled `Send (enter)`, doing what `enter` does, its arrow centred in its circle.
 
 Under the composer, a note says its title, `Prompt · planner · busy`, which labels the text box,
@@ -59,8 +62,9 @@ with them.
 
 ## Sending
 
-`enter` sends `SendMessage(agent=<role>, text)` through the desk, the text trimmed; an empty or
-blank text sends nothing. While the session viewed is read-only, `enter` asks whether to make it
+`enter` sends `SendMessage(agent=<role>, text)` through the desk, the text trimmed, with the files
+attached as its `attachments` when there are some; a blank text with no files attached sends
+nothing, and with files it sends `text: ""`. While the session viewed is read-only, `enter` asks whether to make it
 the active session instead, sending nothing it holds (see
 [Read-only views and orbits in the web app](read-only.md)). Whether it sends nothing, warns or sends is decided by `buildSubmission`
 in `web/src/view/prompt.ts`, and `PromptControl` in `web/src/control/prompt-keys.ts` carries it
@@ -71,11 +75,39 @@ out.
   itself; the text stays to send again once it's free.
 - A refused prompt keeps its text and shows the refusal by the prompt; one sent while the link is
   down is refused with `Not connected` the same way.
-- The box clears once the prompt is accepted, and only if its text, trimmed, is still the text
-  sent, so text edited meanwhile stays (`acceptPrompt` in `web/src/state/prompt.ts`). Sending
-  again clears the note.
+- The box and its file chips clear once the prompt is accepted, and only if its text, trimmed, is
+  still the text sent and its files are those sent, so text edited or files attached meanwhile
+  stay (`acceptPrompt` in `web/src/state/prompt.ts`). Sending again clears the note.
 
 An accepted prompt shows in the conversation as your prompt, once its `MessageSent` comes (see
+[Your prompts](conversation.md#your-prompts)).
+
+## Attaching files
+
+Files reach the planner attached to a prompt (see [Uploads](../planning/uploads.md)). The paperclip
+button opens the browser's file chooser, taking several files at once, and files dropped anywhere
+on the composer are attached too; there's no key for it. Each file attached shows as a chip above
+the text box, `name · size` (`spec.md · 12 KB`, sizes as `wordSize` in
+`web/src/link/attachments.ts` words them), with a ✕ removing it.
+
+The files are read in the browser (`PromptControl.attachFiles` in
+`web/src/control/prompt-keys.ts`), their content encoded in base64 and their media type taken from
+the extension (`findMediaType` in `web/src/view/attachments.ts`), and each is checked, in turn,
+against the limits the control plane holds (see
+[Attachments](../protocol/conversations.md#attachments)) with those already attached
+(`checkAttaching`): a known extension, its kind's size, at most 5 files and 40 MB in all. A file
+refused isn't attached, and the prompt's note says why, naming the first refused
+(`spec.docx: not a text file, PDF or image`, `notes.md: over 5 MB`,
+`6 files: at most 5 per message`); attaching clears the note otherwise. The control plane checks
+the content again when the prompt is sent, and its refusal shows in the note, the text and files
+staying.
+
+Only the planner takes attachments: while the prompt talks to another role, the attach button is
+disabled, titled with the reason the control plane gives (`refuseAttaching`), such as
+`Architect can't take attachments; only the planner reads them.`, and files dropped on the
+composer aren't attached, the note saying that reason.
+
+A sent prompt shows its files as chips under its bubble (see
 [Your prompts](conversation.md#your-prompts)).
 
 ## The banners

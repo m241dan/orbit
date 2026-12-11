@@ -82,6 +82,26 @@
   overflow-wrap: anywhere;
 }
 
+/* The files a prompt carried, as chips under its bubble, at the right. */
+.user-msg {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.sent-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+}
+
+.sent-files .chip {
+  cursor: default;
+}
+
 /* The marked entry's accent bar, on every look of entry, not only orbit.css's `.entry`. */
 .timeline > [aria-current="true"] {
   background: var(--bg-subtle);
@@ -1601,4 +1621,10 @@ fieldset.views button {
 .card.selected > .card-head,
 .card.active > .card-head {
   color: var(--accent);
+}
+
+/* The ✕ removing a file attached in the composer, smaller than the icons beside it. */
+.chip.file .ico {
+  width: 12px;
+  height: 12px;
 }

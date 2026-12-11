@@ -49,13 +49,13 @@ attachments, or only blank text, is invalid. `MessageSent` echoes them as `attac
 `AttachedFile(name, media_type, size)`: the stored name and the size in bytes, never the content,
 so the event log and replays stay small. Both default to none and are left off the wire when
 empty, so a message without files is sent as it was, an older peer drops the field, and
-`PROTOCOL_VERSION` stays. No frontend sends attachments yet; the backend takes them for the
-planner alone, stores them in its workspace and names them in its turn (see
+`PROTOCOL_VERSION` stays. The web composer sends them (see
+[Attaching files](../web/prompt.md#attaching-files)); the backend takes them for the planner alone, stores them in its workspace and names them in its turn (see
 [Uploads](../planning/uploads.md)).
 
 `orbit.protocol.attachments` writes the rules down once, and the web app mirrors its kinds and
 limits as plain constants in `web/src/link/attachments.ts`, which `tests/test_web_attachments.py`
-holds equal to them:
+holds equal to them, beside `wordSize`, `word_size`'s twin:
 
 | Kind | Extensions | Content | Most |
 |---|---|---|---|

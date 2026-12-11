@@ -29,3 +29,21 @@ export const MAX_FILES = 5;
 
 /** The most bytes a message's files may hold in all. */
 export const MAX_MESSAGE_BYTES = 40_000_000;
+
+/**
+ * `size` bytes in words, as `word_size` says them: whole bytes under 1 KB, whole KB, rounded half
+ * up, under 1 MB, and MB to a tenth, rounded half up, without a trailing `.0`: `12 KB`, `3.4 MB`.
+ */
+export function wordSize(size: number): string {
+  if (size < 1_000) {
+    return `${size} B`;
+  }
+  const kilobytes = Math.floor((size + 500) / 1_000);
+  if (kilobytes < 1_000) {
+    return `${kilobytes} KB`;
+  }
+  const tenths = Math.floor((size + 50_000) / 100_000);
+  const tenth = tenths % 10;
+  const whole = (tenths - tenth) / 10;
+  return tenth === 0 ? `${whole} MB` : `${whole}.${tenth} MB`;
+}

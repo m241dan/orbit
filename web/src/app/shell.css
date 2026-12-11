@@ -499,6 +499,54 @@ aside.panel > .panel-head {
   color: var(--warn);
 }
 
+/* The files attached, as chips above the text box, each with a ✕ removing it, and the paperclip
+   button left of the send button, faint while the role it talks to takes no files. */
+.composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}
+
+.chip.file {
+  cursor: default;
+}
+
+.chip.file button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.composer .attach {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.composer .attach:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.composer .attach:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
 /* The banners over the composer, and under the window when there's no composer. */
 .banners {
   margin-top: auto;

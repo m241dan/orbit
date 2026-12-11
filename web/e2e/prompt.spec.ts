@@ -1,6 +1,6 @@
 /**
  * The prompt: typing and sending to the planner, busy from the moment it sends, cleared once
- * accepted, kept when refused.
+ * accepted, kept when refused; and a file attached with the chooser sent with it.
  */
 
 import { expect, type Locator, test } from "@playwright/test";
@@ -52,6 +52,42 @@ test("enter sends the prompt, cleared once accepted and kept when refused; shift
   expect(plane.sent("send_message")).toHaveLength(3);
   plane.accept(resent.command_id);
   await expect(box).toHaveValue("");
+});
+
+test("a file attached with the chooser is sent with the prompt, its chip cleared once accepted", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.hold("send_message");
+  const chips = page.getByRole("list", { name: "Attached files" });
+
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await (await chooser).setFiles({
+    name: "spec.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# Spec"),
+  });
+  await expect(chips).toHaveText("spec.md · 6 B");
+
+  await page.getByLabel(/^Prompt · planner/).click();
+  await page.keyboard.type("Build this");
+  await page.keyboard.press("Enter");
+  const sent = await plane.next("send_message");
+  expect(sent.payload).toEqual({
+    type: "send_message",
+    agent: "planner",
+    text: "Build this",
+    attachments: [
+      {
+        name: "spec.md",
+        media_type: "text/markdown",
+        content: Buffer.from("# Spec").toString("base64"),
+      },
+    ],
+  });
+  plane.accept(sent.command_id);
+  await expect(chips).toHaveCount(0);
 });
 
 test("the send button's arrow is centred in its circle", async ({ page }) => {

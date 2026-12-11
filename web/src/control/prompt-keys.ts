@@ -1,10 +1,12 @@
 /**
  * The prompt, as the TUI's `ChatPrompt` and `Frontend.submit` work: typing in it, jumping to it
- * and away, and sending its text to the conversational role it talks to; while the session viewed
- * is read-only, offering to make it the active one, as the TUI's `Frontend.activate` does.
+ * and away, attaching files to it, and sending its text and files to the conversational role it
+ * talks to; while the session viewed is read-only, offering to make it the active one, as the
+ * TUI's `Frontend.activate` does.
  */
 
 import { type AppEvent, type AppState, isViewedReadOnly, promptSubmission } from "../state/app";
+import { findMediaType, listAttachments, type PromptFile } from "../view/attachments";
 import { BUSY } from "../view/outcomes";
 import { ACTIVATE_CHOICE, JUST_LOOK_CHOICE } from "../view/sessions";
 import type { Binding } from "./bindings";
@@ -21,9 +23,15 @@ export interface PromptFocus {
   blur(): void;
 }
 
+/** A file picked or dropped to attach, as a `File` is: its name, and a way to read its bytes. */
+export interface PickedAttachment {
+  readonly name: string;
+  readonly arrayBuffer: () => Promise<ArrayBuffer>;
+}
+
 /** What the prompt reaches: the desk to send through, and the app's state. */
 export interface PromptDeps {
-  readonly desk: CommandDesk;
+  readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
 }
 
@@ -54,6 +62,28 @@ export class PromptControl {
     this.#deps.dispatch({ kind: "promptTyped", text });
   };
 
+  /**
+   * Read the `files` picked or dropped and attach those the prompt takes, its note saying why one
+   * isn't attached, or that they can't be read.
+   */
+  readonly attachFiles = async (files: readonly PickedAttachment[]): Promise<void> => {
+    if (files.length === 0) {
+      return;
+    }
+    const dispatch = this.#deps.dispatch;
+    try {
+      const read = await Promise.all(files.map(readFile));
+      dispatch({ kind: "promptFilesAttached", files: read });
+    } catch (error) {
+      dispatch({ kind: "promptNoted", note: `Can't read the files attached: ${String(error)}` });
+    }
+  };
+
+  /** Remove the file attached to the prompt at `index`. */
+  readonly removeFile = (index: number): void => {
+    this.#deps.dispatch({ kind: "promptFileRemoved", index });
+  };
+
   /** Select the prompt and focus its box, to type in it. */
   insert(): void {
     this.select();
@@ -63,9 +93,9 @@ export class PromptControl {
   /**
    * Do what sending the prompt in `state` does: while the session viewed is read-only, offer to
    * make it the active one; else as `promptSubmission` decides, nothing, a warning by the prompt,
-   * or its message sent to the role it talks to, whose lane is busy from then, as the TUI's is,
-   * until `BusyChanged` frees it or a refusal other than `busy` does. The text stays until the
-   * prompt is accepted, and a refusal shows by the prompt.
+   * or its message, with the files attached, sent to the role it talks to, whose lane is busy
+   * from then, as the TUI's is, until `BusyChanged` frees it or a refusal other than `busy` does.
+   * The text and files stay until the prompt is accepted, and a refusal shows by the prompt.
    */
   submit(state: AppState): void {
     if (isViewedReadOnly(state)) {
@@ -81,14 +111,15 @@ export class PromptControl {
       dispatch({ kind: "promptNoted", note: submission.note });
       return;
     }
-    const { agent, lane, text } = submission;
+    const { agent, lane, text, files } = submission;
     dispatch({ kind: "promptNoted", note: null });
     // Busy from now, not from BusyChanged, so a second prompt can't race the turn.
     dispatch({ kind: "laneMarked", lane, busy: true });
+    const attachments = files.length === 0 ? {} : { attachments: listAttachments(files) };
     this.#deps.desk.send(
-      { type: "send_message", agent, text },
+      { type: "send_message", agent, text, ...attachments },
       {
-        accepted: () => dispatch({ kind: "promptAccepted", text }),
+        accepted: () => dispatch({ kind: "promptAccepted", text, files }),
         why: (why) => dispatch({ kind: "promptNoted", note: why }),
         code: (code) => freeLane(dispatch, lane, code),
         supersedes: true,
@@ -153,4 +184,26 @@ function freeLane(dispatch: (event: AppEvent) => void, lane: string, code: strin
   if (code !== BUSY) {
     dispatch({ kind: "laneMarked", lane, busy: false });
   }
+}
+
+/** The file `picked`, read: its name, media type, size and content in base64. */
+async function readFile(picked: PickedAttachment): Promise<PromptFile> {
+  const bytes = new Uint8Array(await picked.arrayBuffer());
+  return {
+    name: picked.name,
+    mediaType: findMediaType(picked.name),
+    size: bytes.length,
+    content: encodeBase64(bytes),
+  };
+}
+
+/** How many bytes go to `String.fromCharCode` at once, kept under engines' argument limits. */
+const BASE64_CHUNK = 0x8000;
+
+/** `bytes` in base64. */
+function encodeBase64(bytes: Uint8Array): string {
+  const chunks = Array.from({ length: Math.ceil(bytes.length / BASE64_CHUNK) }, (_, index) =>
+    String.fromCharCode(...bytes.subarray(index * BASE64_CHUNK, (index + 1) * BASE64_CHUNK)),
+  );
+  return btoa(chunks.join(""));
 }

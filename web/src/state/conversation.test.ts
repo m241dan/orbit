@@ -90,6 +90,38 @@ test("a snapshot's transcript shows the user's prompt, then the reply, under fre
   expect(shown.entries.map((entry) => entry.speaker)).toEqual([null, null]);
 });
 
+const SENT_FILES = [
+  { name: "spec.md", media_type: "text/markdown", size: 12_000 },
+  { name: "shot.png", media_type: "image/png", size: 3_400_000 },
+];
+
+test("a prompt's files show as chips under it, live and replayed", () => {
+  const sent = {
+    type: "message_sent",
+    agent: "planner",
+    command_id: "c1",
+    text: "Build this",
+    attachments: SENT_FILES,
+  };
+  const files = { part: "files", files: ["spec.md · 12 KB", "shot.png · 3.4 MB"] };
+
+  const replayed = viewed(snapshot([sent])).entries;
+  const shown = live(viewed(snapshot([])), sent).entries;
+
+  expect(replayed.map(({ text, parts }) => ({ text, parts }))).toEqual([
+    { text: "Build this", parts: files },
+  ]);
+  expect(shown.map(({ text, parts }) => ({ text, parts }))).toEqual([
+    { text: "Build this", parts: files },
+  ]);
+});
+
+test("a prompt with no files has no chips", () => {
+  const sent = { type: "message_sent", agent: "planner", command_id: "c1", text: "Hi" };
+
+  expect(viewed(snapshot([{ ...sent, attachments: [] }])).entries[0]?.parts).toBeNull();
+});
+
 test("a snapshot without a transcript, agents, tasks or steps shows nothing", () => {
   const bare = { type: "snapshot", session: { id: "s1", name: "today" } } as unknown as Snapshot;
 

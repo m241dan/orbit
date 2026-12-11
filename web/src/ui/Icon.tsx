@@ -12,6 +12,7 @@ export const ICON_PATHS = {
   PANEL: "M3 5h18v14H3zM15 5v14",
   PLAY: "M7 5l12 7-12 7z",
   SEND: "M12 19V5M6 11l6-6 6 6",
+  ATTACH: "M21 11l-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.9-2.9l8.5-8.4",
   SESSION: "M4 5h16v11H9l-5 4z",
   BATCH: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
   DOCUMENT: "M7 3h7l5 5v13H7zM14 3v5h5",

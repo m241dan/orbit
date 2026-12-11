@@ -210,7 +210,10 @@ hidden, so the tab strip sits right under the top bar, as the mockup has it.
 
 ## Your prompts
 
-Each of your prompts is a bubble on the right, with no marker before it. One of more than 15
+Each of your prompts is a bubble on the right, with no marker before it. The files it carried,
+as its `MessageSent` names them, live and replayed, show as chips under the bubble, `name · size`
+(`spec.md · 12 KB`, `showPrompt` in `web/src/view/attachments.ts`); a prompt of only files shows
+just the chips (see [Attaching files](prompt.md#attaching-files)). One of more than 15
 lines starts collapsed, behind a caret, as `first line (+N lines)`; an expanded prompt of several
 lines has a caret turned down. Like any entry of several lines, it collapses and expands as below.
 
