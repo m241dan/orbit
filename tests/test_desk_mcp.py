@@ -25,9 +25,11 @@ from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import Role, RoleTools
 from orbit.agent.domain.tools import ORBIT_TOOLS
 from orbit.agent.external.environment_credentials import EnvironmentCredentials
+from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.mcp_stdio import StdioConnector
 from orbit.agent.external.processes import process_alive
+from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import (
     INTERNAL,
     DecideToolCall,
@@ -102,6 +104,8 @@ def desk_with(
         ROLES,
         root="/work/root",
         temp_dirs=FakeTempDirs(),
+        uploads=FileUploads("/work/root"),
+        pdfs=PypdfReader(),
         mcp=proxying if mcp else None,
     )
     return AgentDesk(agents, Recorded(), **options)

@@ -44,6 +44,8 @@ checkout, and uses the model you picked with `ctrl+o`, which is saved with the s
 `default` picked, it uses the planner role's model, if `.orbit/config.toml` or your `config.toml`
 sets one (see
 [Your machine's model, effort and runtime](../configuration/user-layer.md)).
+A message may carry files, which orbit stores in your checkout's `.orbit/uploads/` and names
+at the top of the planner's turn, for it to read and plan from (see [Uploads](uploads.md)).
 When a fact can only be found by running code, it asks a consultant rather than you (see
 [Consultants](consultants.md)). Before planning, and when you ask where things stand, it reads the
 session's whole task list, queued, running and landed, so it doesn't propose work that's already

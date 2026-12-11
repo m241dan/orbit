@@ -18,6 +18,13 @@ def write_whole(path: Path, text: str, mode: int | None = None) -> None:
         _write_synced(temporary, text)
 
 
+def write_whole_bytes(path: Path, data: bytes, mode: int | None = None) -> None:
+    """Write ``data`` to ``path`` as :func:`write_whole` writes text. Raises ``OSError`` when
+    it can't."""
+    with replacing(path, mode) as temporary:
+        _write_synced_bytes(temporary, data)
+
+
 def write_private(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` as :func:`write_whole` does, readable and writable by its
     owner alone; the directory is made owner-only if it has to be made. Raises ``OSError`` when
@@ -91,5 +98,13 @@ def _write_synced(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` and wait until it's on disk."""
     with path.open("w", encoding="utf-8") as file:
         file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def _write_synced_bytes(path: Path, data: bytes) -> None:
+    """Write ``data`` to ``path`` and wait until it's on disk."""
+    with path.open("wb") as file:
+        file.write(data)
         file.flush()
         os.fsync(file.fileno())

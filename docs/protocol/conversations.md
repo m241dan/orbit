@@ -49,7 +49,9 @@ attachments, or only blank text, is invalid. `MessageSent` echoes them as `attac
 `AttachedFile(name, media_type, size)`: the stored name and the size in bytes, never the content,
 so the event log and replays stay small. Both default to none and are left off the wire when
 empty, so a message without files is sent as it was, an older peer drops the field, and
-`PROTOCOL_VERSION` stays. No frontend sends attachments yet, and the backend doesn't yet take them.
+`PROTOCOL_VERSION` stays. No frontend sends attachments yet; the backend takes them for the
+planner alone, stores them in its workspace and names them in its turn (see
+[Uploads](../planning/uploads.md)).
 
 `orbit.protocol.attachments` writes the rules down once, and the web app mirrors its kinds and
 limits as plain constants in `web/src/link/attachments.ts`, which `tests/test_web_attachments.py`
@@ -70,6 +72,15 @@ file at fault and why, the count first and the total last: `6 files: at most 5 p
 `spec.docx: not a text file, PDF or image`, `big.md: over 5 MB`, `x.pdf: not a PDF`,
 `5 files: over 40 MB per message`. `word_size` words a size for a file's chip: whole bytes under
 1 KB, whole KB under 1 MB, then MB to a tenth, rounding half up (`12 KB`, `3.4 MB`, `5 MB`).
+
+The control plane refuses a message with files, whole, before any is stored and before the turn
+starts, in this order: with `invalid` for any role but the planner (`Architect can't take
+attachments; only the planner reads them.`), naming the first file whose content isn't base64
+(`spec.md: not valid base64`) or that `check_attachments` refuses; then, once the planner can take
+the turn, naming a kind its runtime can't read (`Kiro can't read images.`), a PDF it can't read
+(`bad.pdf: not a readable PDF`) or one of more than 100 pages (`big.pdf: over 100 pages`); and with
+`internal` when the files can't be stored. The `MessageSent` of an accepted message names each
+file by the name it's stored under.
 
 ## Resetting a conversation
 

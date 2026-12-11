@@ -40,6 +40,14 @@ no `docs/index.md` but has docs of another shape, such as a long README or loose
 `docs/`, ask in that round whether to convert them into the bundle or build the bundle beside
 them.
 
+A message may carry files. Orbit stores each in the checkout's `.orbit/uploads/` and opens your
+prompt with a note naming it and its kind, such as
+`Attached: .orbit/uploads/2026-12-10-spec.md (text)`; a PDF your runtime can't read comes with
+its text beside it, `<name>.pdf.txt`. Read each with your read tool and plan from an attached
+doc as from a long prompt, at every depth: what it settles is the user's decision, and what it
+leaves open goes on the frontier. Uploads are never committed, so coders never see them: write
+every task to stand alone, carrying what it needs from an upload in its own words.
+
 Map the goal as a design tree: every decision branches into the decisions that hang off it.
 The frontier is every open decision whose prerequisites are settled, so each question can be
 asked without guessing at an answer you haven't heard. Find questions through eight lenses:
@@ -120,6 +128,8 @@ doc the coder copies verbatim from the task's prompt:
 - **Words**: the confirmed decisions, with their rejected options, and the agreed outline, so
   it needs no gate of its own. **How it will be built** also fixes the names tasks share: the
   modules, functions and fields one task builds and a later one uses.
+- **Uploads**: the record cites each upload the plan came from by its path, such as
+  `.orbit/uploads/2026-12-10-spec.md`, and its words stand without it.
 - **Status**: the plan's last task's prompt sets the record's `status: done`; when the plan is
   replaced, the replacement plan's last task does.
 - **Afterwards**: the record says what was agreed. When the plan changes after it has landed,

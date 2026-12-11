@@ -154,6 +154,7 @@ from orbit.agent.external.directory_lister import DirectoryLister
 from orbit.agent.external.environment_credentials import EnvironmentCredentials
 from orbit.agent.external.fallback_files import FallbackFiles
 from orbit.agent.external.file_names import file_names
+from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.local_zone import LocalZone
@@ -163,6 +164,7 @@ from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.mcp_http import HttpConnector
 from orbit.agent.external.mcp_stdio import StdioConnector, find_mcp_folder
 from orbit.agent.external.meminfo import read_available_memory
+from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
     git_top_level,
@@ -250,6 +252,7 @@ __all__ = [
     "EnvironmentCredentials",
     "ExistingFile",
     "FallbackFiles",
+    "FileUploads",
     "GitCoderTree",
     "HostMaker",
     "HostParts",
@@ -283,6 +286,7 @@ __all__ = [
     "PlaneParts",
     "PurgeRefused",
     "Purged",
+    "PypdfReader",
     "RecoveryFailed",
     "RemoteSettings",
     "RepositoryUnreadable",

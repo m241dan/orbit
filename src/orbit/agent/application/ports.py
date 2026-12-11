@@ -5,7 +5,7 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -344,6 +344,57 @@ class TempDirs(Protocol):
 
     async def remove(self, path: str) -> None:
         """Remove the temporary directory at ``path``, with everything in it, as far as it can."""
+        ...
+
+
+class UploadFailed(Exception):
+    """The files a message carries couldn't all be stored; none of them was kept."""
+
+
+@dataclass(frozen=True)
+class Upload:
+    """A file to store: its ``name`` as sent, its content, ``data``, and the ``text`` to store
+    beside it, a PDF's for a planner that can't read PDFs, if any."""
+
+    name: str
+    data: bytes
+    text: str | None = None
+
+
+@dataclass(frozen=True)
+class StoredUpload:
+    """A file as stored, by the ``name`` it's stored under, and the name of the ``text`` stored
+    beside it, if any."""
+
+    name: str
+    text: str | None = None
+
+
+class Uploads(Protocol):
+    """Stores the files messages to the planner carry, in the workspace's uploads directory,
+    which git ignores."""
+
+    async def store(self, uploads: Sequence[Upload], day: date) -> tuple[StoredUpload, ...]:
+        """Store each of ``uploads`` whole, under the name
+        :func:`~orbit.agent.domain.uploads.name_upload` gives it on ``day``, with its text
+        beside it, if any, having git ignore the directory; returns them as stored, in order.
+        Raises :class:`UploadFailed` if any can't be stored, having removed those it wrote."""
+        ...
+
+
+class PdfUnreadable(Exception):
+    """A PDF's pages couldn't be read."""
+
+
+class PdfReader(Protocol):
+    """Reads PDFs. Its methods raise :class:`PdfUnreadable` for content they can't read."""
+
+    async def count_pages(self, data: bytes) -> int:
+        """The number of pages of the PDF ``data``."""
+        ...
+
+    async def extract_text(self, data: bytes) -> str:
+        """The text of the PDF ``data``, page by page."""
         ...
 
 

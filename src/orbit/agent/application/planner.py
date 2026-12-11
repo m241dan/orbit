@@ -59,6 +59,7 @@ from orbit.agent.domain.tools import (
     REMOVE_DRAFT,
     REPORT_PROGRESS,
 )
+from orbit.agent.domain.uploads import AttachedPath, word_attached
 from orbit.agent.domain.usage_limits import RuntimeStop, outage_note
 from orbit.agent.domain.verification import steps_note
 from orbit.protocol import (
@@ -122,6 +123,7 @@ class PlannerChat:
         self._agent: Agent | None = None
         self._told: tuple[str, ...] | None = None  # The steps the planner last heard about.
         self._notes: list[str] = []  # What it's been told, until a turn surely delivers it.
+        self._attached: tuple[AttachedPath, ...] = ()  # The files the turn running names.
         # What it has heard of its depth, and the note of a change among the notes, if pending.
         self._depth_notes = NOTHING_HEARD
         self._saved: str | None = None  # The saved conversation, until a turn resumes it.
@@ -262,8 +264,11 @@ class PlannerChat:
         for the CLI's default."""
         return settings.model or self._desk.agents.roles[self._role].model
 
-    async def answer(self, text: str, settings: Settings) -> TurnEndReason:
-        """Run a turn of the planner's on ``text``, publishing its events; returns how it ended.
+    async def answer(
+        self, text: str, settings: Settings, attached: tuple[AttachedPath, ...] = ()
+    ) -> TurnEndReason:
+        """Run a turn of the planner's on ``text``, its prompt naming the stored files
+        ``attached`` first, publishing its events; returns how it ended.
 
         A turn cancelled before its TurnFinished is out ends as cancelled rather than raising,
         and one that fails or runs out of its role's time then ends in error. Once its
@@ -276,7 +281,7 @@ class PlannerChat:
         """
         self._usage, self._proposed, self._done = Usage(), [], None
         self._said, self._error, self._span = "", None, current_span()
-        self._failed = None
+        self._failed, self._attached = None, attached
         reason: TurnEndReason = "cancelled"  # What a turn cancelled again as it ends escapes as.
         try:
             reason = await self._answer(text, settings)
@@ -480,10 +485,14 @@ class PlannerChat:
         return self._root
 
     def _compose_prompt(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
-        """The prompt to send: a note of ``steps`` and the machine's size, when any of it is
-        known, if the planner hasn't heard the steps, then ``notes``, then ``prompt``."""
+        """The prompt to send: the note naming the files the turn's message carries, if any,
+        then a note of ``steps`` and the machine's size, when any of it is known, if the planner
+        hasn't heard the steps, then ``notes``, then ``prompt``, unless it's empty, as a message
+        carrying files may be."""
+        attached = (word_attached(self._attached),) if self._attached else ()
         heard = () if steps == self._told else (self._word_steps_and_machine(steps),)
-        return "\n\n".join((*heard, *notes, prompt))
+        said = (prompt,) if prompt else ()
+        return "\n\n".join((*attached, *heard, *notes, *said))
 
     def _word_steps_and_machine(self, steps: tuple[str, ...]) -> str:
         """The note of ``steps``, then the line of the machine's size after a blank line, when

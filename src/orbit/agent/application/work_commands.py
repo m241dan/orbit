@@ -3,6 +3,7 @@ work."""
 
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Protocol, assert_never
 
 from orbit.agent.application.conversation_seats import ConversationSeats
@@ -11,13 +12,14 @@ from orbit.agent.application.failures import command_failure
 from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.lanes import OPEN_GATE, SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
+from orbit.agent.application.message_files import MessageFiles, decode_message
 from orbit.agent.application.outbox import EventSink
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.startup_check import AGENT_ID as STARTUP_AGENT
 from orbit.agent.application.startup_check import StartupCheck
-from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.tasks import Tasks, read_utc_clock
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.work_turns import WorkTurns
@@ -135,8 +137,9 @@ class CommandParts:
     session's ``gate`` says whether another orbit owns the
     repository; its ``lanes`` are the lanes work runs in, by name; the named ``sets``' runs,
     if any, are cancelled as agents are; the ``holds`` on merges, if any, are released by
-    hand; the ``triggers`` engine, if any, fires a trigger on ``manual`` by hand; and the
-    planner's ``wait`` to carry on a cut-off turn hears what the user did."""
+    hand; the ``triggers`` engine, if any, fires a trigger on ``manual`` by hand; the
+    planner's ``wait`` to carry on a cut-off turn hears what the user did; and the ``clock``
+    dates the files messages carry, by the UTC day they arrive."""
 
     settings: SessionSettings
     events: EventSink
@@ -155,6 +158,7 @@ class CommandParts:
     holds: MergeHolds | None = None
     triggers: TriggerEngine | None = None
     wait: PlannerWait = field(default_factory=_NoPlannerWait)
+    clock: Callable[[], datetime] = read_utc_clock
 
 
 class WorkCommands:
@@ -328,14 +332,26 @@ class WorkCommands:
 
     async def _send_message(self, command: SendMessage, command_id: str) -> None:
         """Start a turn of the conversational role the message names with its text, with that
-        role's settings, publishing the message once accepted; refused for any other agent."""
+        role's settings, its files stored first, publishing the message, with the files as
+        stored, once accepted; refused for any other agent, and for files as
+        :func:`~orbit.agent.application.message_files.decode_message` and
+        :meth:`MessageFiles.store` refuse them, with nothing stored."""
         problem = f"Agent {command.agent!r} can't be messaged"
         seat = self._parts.seats.seat(command.agent, problem, "the agents you can message are")
-        await seat.submit(command.text, self._parts.settings.of(command.agent))
+        decoded = decode_message(command)
+        desk = self._parts.desk
+        day = self._parts.clock().astimezone(UTC).date()
+        files = MessageFiles(decoded, desk.agents if desk else None, command.agent, day)
+        await seat.submit(command.text, self._parts.settings.of(command.agent), files.store)
         self._parts.wait.hear_message(command.agent)
         # Put at once, before the turn just started runs, so the log has it ahead of the answer.
         self._parts.events.put_nowait(
-            MessageSent(command_id=command_id, agent=command.agent, text=command.text)
+            MessageSent(
+                command_id=command_id,
+                agent=command.agent,
+                text=command.text,
+                attachments=files.sent,
+            )
         )
 
     def _roles(self) -> Mapping[str, Role]:

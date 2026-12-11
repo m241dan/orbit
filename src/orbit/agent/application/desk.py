@@ -25,6 +25,7 @@ from orbit.agent.application.ports import (
     CoderTree,
     Copies,
     FileNames,
+    PdfReader,
     PlannerRoleReader,
     Publish,
     ReadChecks,
@@ -32,6 +33,7 @@ from orbit.agent.application.ports import (
     TempDirs,
     Tool,
     ToolListing,
+    Uploads,
 )
 from orbit.agent.application.skill_delivery import SkillDelivery
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
@@ -167,7 +169,8 @@ class Agents:
     ``planner_depths`` are the texts the planner is told for each of its depths, by depth, the one
     in effect after its instructions; without them, it's told none. ``runtime_names`` are how the
     notes name each runtime, by its name, as its launcher describes it; a runtime without one
-    goes by its name.
+    goes by its name. ``uploads`` stores the files messages to the planner carry, in the
+    workspace, and ``pdfs`` reads the PDFs among them.
     """
 
     host: AgentHost
@@ -183,6 +186,8 @@ class Agents:
     file_names: FileNames | None = None
     root: str = field(kw_only=True)
     temp_dirs: TempDirs = field(kw_only=True)
+    uploads: Uploads = field(kw_only=True)
+    pdfs: PdfReader = field(kw_only=True)
     pause: LimitPause = field(default_factory=LimitPause)
     personal: frozenset[str] = field(default=frozenset(), kw_only=True)
     models: Mapping[str, ModelAliases] = field(default_factory=dict, kw_only=True)

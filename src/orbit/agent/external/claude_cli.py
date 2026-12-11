@@ -58,6 +58,7 @@ from orbit.protocol import (
     Usage,
     WorkspaceLevel,
 )
+from orbit.protocol.attachments import AttachmentKind
 from orbit.tracing import AttributeKey, drop_unknown
 
 STREAM_ARGS = ("-p", "--output-format", "stream-json", "--verbose")
@@ -108,8 +109,8 @@ LEVEL_ARGS: dict[WorkspaceLevel, tuple[str, ...]] = {
     "shell": ("--permission-mode", "bypassPermissions"),
 }
 """The flags giving an agent each workspace level, besides the tools it may use."""
-# The CLI resumes sessions, reports usage, caps turns, and takes every workspace level, web
-# access and effort.
+# The CLI resumes sessions, reports usage, caps turns, takes every workspace level, web access
+# and effort, and reads text, PDFs and images.
 CAPABILITIES = Capabilities(
     resume=True,
     usage=True,
@@ -117,6 +118,7 @@ CAPABILITIES = Capabilities(
     workspace_levels=frozenset(get_args(WorkspaceLevel)),
     web=True,
     effort=frozenset(get_args(Effort)),
+    attachments=frozenset(get_args(AttachmentKind)),
 )
 # What a ``result`` message reports about the turn's cost: token counts under ``usage``, and
 # totals named differently from Usage's fields.

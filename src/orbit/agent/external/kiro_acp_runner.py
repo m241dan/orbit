@@ -82,7 +82,8 @@ the ACP agent engine V3 needs."""
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
 # Kiro resumes sessions, reports credits, and takes every workspace level, web access and
-# effort, though a model may ignore the effort; it caps no turns.
+# effort, though a model may ignore the effort; it caps no turns, and reads attached text only
+# until its reading of PDFs and images is probed.
 CAPABILITIES = Capabilities(
     resume=True,
     usage=True,
@@ -90,6 +91,7 @@ CAPABILITIES = Capabilities(
     workspace_levels=frozenset(get_args(WorkspaceLevel)),
     web=True,
     effort=frozenset(get_args(Effort)),
+    attachments=frozenset({"text"}),
 )
 # Kiro's model ids, such as glm-5 and claude-sonnet-4.5; a bare word, such as opus, is more
 # likely a mistyped alias.

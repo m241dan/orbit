@@ -463,7 +463,7 @@ class WorkspaceHost:
         self._autopilot = self._make_autopilot()
         self._switcher = self._session_switcher(parts.pick_session)
         self._resume = self._storage_resume()
-        self._commands = self._work_commands()
+        self._commands = self._work_commands(parts.clock)
         self._handover = self._make_handover(parts.check_at_startup)
         self._greeting = self._host_greeting()
         self._history = SessionHistory(self._keeper, self._events)
@@ -724,8 +724,9 @@ class WorkspaceHost:
         if dropped:
             self._events.put_nowait(Notice(message=queued_dropped_note(dropped)))
 
-    def _work_commands(self) -> WorkCommands:
-        """What handles the work commands on this session."""
+    def _work_commands(self, clock: Clock) -> WorkCommands:
+        """What handles the work commands on this session, dating the files messages carry by
+        ``clock``."""
         parts = CommandParts(
             self._settings,
             self._events,
@@ -744,6 +745,7 @@ class WorkspaceHost:
             self._holds,
             self._triggers,
             self._autopilot,
+            clock,
         )
         return WorkCommands(parts)
 

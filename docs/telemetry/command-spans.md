@@ -33,6 +33,8 @@ trace context.
 | `orbit.decision` | string | The decision the command makes, refused or not: `added` (`AddTask`), `accepted` (`AcceptTask`), `edited` (`EditTask`), `removed` (`RemoveTask`), `cancelled` (`CancelAgent`, `CancelTurn`), `released` (`ReleaseHold`), or the user's own decision for a `DecideApproval` or `DecideToolCall` (`allow`, `allow_hour`, `deny`); absent for other commands. |
 | `orbit.command.outcome` | string | How the command came out: `accepted`, as a `Hello` answered by `Welcome` is, or `refused`. |
 | `orbit.command.code` | string | A refused command's code, such as `busy` or `invalid`; absent when it was accepted. |
+| `orbit.attachments.count` | int | The files a `SendMessage` to the planner carries, once they decode and pass the checks; absent for a message without files. |
+| `orbit.attachments.bytes` | int | Those files' size in all, in bytes, decoded; absent with them. |
 
 Which task, agent, trigger, consultation or tool call a command targets, and which decision it
 makes, are Domain rules of the command alone, in `orbit.agent.domain.command_targets`

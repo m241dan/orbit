@@ -1,0 +1,121 @@
+"""The files a message carries: decoded and checked as it arrives, then, once the planner can take
+its turn, checked against what the planner's runtime reads and stored in the workspace, before
+the turn starts."""
+
+from collections.abc import Sequence
+from datetime import date
+
+from orbit.agent.application.desk import Agents
+from orbit.agent.application.ports import (
+    PdfReader,
+    PdfUnreadable,
+    StoredUpload,
+    Upload,
+    UploadFailed,
+)
+from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.uploads import (
+    AttachedPath,
+    DecodedFile,
+    check_readable,
+    decode_files,
+    find_upload_path,
+    word_no_attachments,
+    word_too_many_pages,
+    word_unreadable_pdf,
+)
+from orbit.protocol import INTERNAL, INVALID, PLANNER, AttachedFile, SendMessage
+from orbit.protocol.attachments import MAX_PDF_PAGES, AttachmentKind, AttachmentsRefused
+from orbit.tracing import AttributeKey, current_span
+
+
+def decode_message(command: SendMessage) -> tuple[DecodedFile, ...]:
+    """The files ``command`` carries, decoded, recording their count and size on the span
+    current, the command's; none for a message without files. Refused, as invalid, for a
+    message with files to any role but the planner, or naming the first file that doesn't
+    decode or pass :func:`~orbit.protocol.attachments.check_attachments`."""
+    if not command.attachments:
+        return ()
+    if command.agent != PLANNER:
+        raise Refused(INVALID, word_no_attachments(command.agent))
+    decoded = decode_files(command.attachments)
+    if isinstance(decoded, AttachmentsRefused):
+        raise Refused(INVALID, decoded.reason)
+    size = sum(len(each.data) for each in decoded)
+    current_span().set_attributes(
+        {AttributeKey.ATTACHMENTS_COUNT: len(decoded), AttributeKey.ATTACHMENTS_BYTES: size}
+    )
+    return decoded
+
+
+class MessageFiles:
+    """Stores the decoded ``files`` of a message to the role ``role``, with ``agents``, which
+    the role's seat has once it can take a turn, as arriving on ``day``, keeping what they were
+    stored as."""
+
+    def __init__(
+        self, files: Sequence[DecodedFile], agents: Agents | None, role: str, day: date
+    ) -> None:
+        self._files = tuple(files)
+        self._agents = agents
+        self._role = role
+        self._day = day
+        self.sent: tuple[AttachedFile, ...] = ()  # The files as stored, once they are.
+
+    async def store(self) -> tuple[AttachedPath, ...]:
+        """Store the files, each with the text of a PDF the role's runtime can't read beside
+        it, and return the paths the role's turn names, in order; none without files. Refused,
+        as invalid, naming the first file the runtime can't read, or a PDF that can't be read
+        or has too many pages, and as internal when they can't be stored, with nothing kept."""
+        if not self._files:
+            return ()
+        agents = self._agents
+        assert agents is not None  # A seat that takes turns has agents.
+        uploads = await self._prepare(agents)
+        try:
+            stored = await agents.uploads.store(uploads, self._day)
+        except UploadFailed as failure:
+            raise Refused(INTERNAL, str(failure)) from failure
+        pairs = tuple(zip(self._files, stored, strict=True))
+        self.sent = tuple(
+            AttachedFile(name=kept.name, media_type=each.media_type, size=len(each.data))
+            for each, kept in pairs
+        )
+        return tuple(path for each, kept in pairs for path in _list_paths(each, kept))
+
+    async def _prepare(self, agents: Agents) -> tuple[Upload, ...]:
+        """The files to store, refused as :meth:`store` says for one the role's runtime can't
+        read."""
+        runtime = agents.roles[self._role].runtime
+        kinds = agents.launcher(self._role).capabilities.attachments
+        unread = check_readable(self._files, kinds, agents.word_runtime(runtime))
+        if unread is not None:
+            raise Refused(INVALID, unread.reason)
+        return tuple([await _prepare_one(each, agents.pdfs, kinds) for each in self._files])
+
+
+async def _prepare_one(
+    file: DecodedFile, pdfs: PdfReader, kinds: frozenset[AttachmentKind]
+) -> Upload:
+    """``file`` to store: a PDF once its pages are counted, with its text for a runtime that
+    reads ``kinds``, without PDFs; refused for a PDF that can't be read or has too many
+    pages."""
+    if file.kind != "pdf":
+        return Upload(file.name, file.data)
+    try:
+        pages = await pdfs.count_pages(file.data)
+        if pages > MAX_PDF_PAGES:
+            raise Refused(INVALID, word_too_many_pages(file.name))
+        text = None if "pdf" in kinds else await pdfs.extract_text(file.data)
+    except PdfUnreadable as failure:
+        raise Refused(INVALID, word_unreadable_pdf(file.name)) from failure
+    return Upload(file.name, file.data, text)
+
+
+def _list_paths(file: DecodedFile, stored: StoredUpload) -> tuple[AttachedPath, ...]:
+    """The paths a turn names for ``file``, stored as ``stored``: its own, and that of the text
+    beside it, if any."""
+    own = AttachedPath(find_upload_path(stored.name), file.kind)
+    if stored.text is None:
+        return (own,)
+    return own, AttachedPath(find_upload_path(stored.text), "text")

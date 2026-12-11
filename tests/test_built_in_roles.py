@@ -913,3 +913,18 @@ def test_no_shipped_instruction_or_skill_points_agents_at_the_readme_for_behavio
     phrase: str,
 ) -> None:
     assert not any(phrase in text for text in shipped_texts())
+
+
+PLANNER_READS_ATTACHMENTS = (
+    "Read each with your read tool and plan from an attached doc as from a long prompt, at every"
+    " depth",
+    "Uploads are never committed, so coders never see them: write every task to stand alone,"
+    " carrying what it needs from an upload in its own words.",
+    "- **Uploads**: the record cites each upload the plan came from by its path",
+)
+
+
+def test_the_planner_plans_from_attached_docs_and_keeps_tasks_standing_alone() -> None:
+    text = planner_text()
+    for passage in PLANNER_READS_ATTACHMENTS:
+        assert passage in text, passage

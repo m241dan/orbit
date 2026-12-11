@@ -1,0 +1,58 @@
+---
+type: concept
+title: Uploads
+description: The files a message to the planner carries, stored in the workspace's .orbit/uploads/ under dated names, kept out of git, and named in the planner's turn, with a PDF's text beside it for a runtime that can't read PDFs.
+covers:
+  - src/orbit/agent/application/message_files.py
+  - src/orbit/agent/domain/uploads.py
+  - src/orbit/agent/external/file_uploads.py
+  - src/orbit/agent/external/pypdf_reader.py
+---
+
+# Uploads
+
+Only the planner takes the files a `SendMessage` carries (see
+[Conversations](../protocol/conversations.md) for the kinds, limits and refusals). The work
+commands decode and check them as the message arrives (`decode_message`, recording
+`orbit.attachments.count` and `orbit.attachments.bytes` on the command's span), and the planner's
+seat stores them (`MessageFiles.store`) once it can take the turn, after the session is saved and
+before the turn starts or joins the planner's line. A refusal at any step stores nothing and
+sends no `MessageSent`; one while storing frees the prompt, as the seat's other refusals do.
+
+## Where they're stored
+
+Each file is stored as it is, whole (`write_whole_bytes`), in the workspace's `.orbit/uploads/`,
+the checkout the planner runs in, under `<date>-<slug><ext>`: the UTC day it arrived, from the
+session's clock, the slug its name's stem lowercased with each run of other characters a `-`
+(`upload` when nothing is left), and its extension lowercased. A clash with a stored file, or
+another of the same message, numbers it on from `-2` (`2026-12-10-spec.md`,
+`2026-12-10-spec-2.md`). A file that fails to store removes those of its message already written,
+and the message is refused, `internal`.
+
+In a git repository, the first store adds `.orbit/uploads/` to the repository's
+`.git/info/exclude`, under the comment `# Files sent to orbit's planner:`, once; the user's
+`.gitignore` is left alone. Nothing is committed, so coders' worktrees never see an upload.
+Uploads stay until removed by hand.
+
+## What the planner hears
+
+The turn's prompt opens with a note naming each stored file by its path and kind, one line each,
+ahead of the steps note and anything else orbit tells it:
+
+```
+Attached: .orbit/uploads/2026-12-10-web-ui-fixes.md (text)
+```
+
+A message of files alone is prompted with the note alone. A message that waits in the planner's
+line keeps its files until its turn runs. The planner reads them with its runtime's read tool;
+its instructions say to plan from an attached doc as from a long prompt, at every depth, cite an
+upload by its path in the plan's record, and write every task to stand alone.
+
+## What each runtime reads
+
+`Capabilities.attachments` says which kinds a runtime's agents read: Claude Code reads text,
+PDFs and images; Kiro reads text only, until its reading of PDFs and images is probed. For a
+runtime without PDFs, a PDF is stored with its text beside it, `<name>.pdf.txt`, and the note
+names both (`… .pdf (pdf)`, then `… .pdf.txt (text)`); an image is refused, `Kiro can't read
+images.` A PDF's pages are counted, and its text extracted, with pypdf (`PypdfReader`), the only
+module that imports it.

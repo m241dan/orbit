@@ -93,8 +93,10 @@ from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_tot
 from orbit.agent.domain.verification import MAX_FALLBACK_FIXES, CheckSet
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
+from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.mcp_host import list_every_tool
+from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.runtimes import list_runtime_names
 from orbit.protocol import (
     AGENT_FAILED,
@@ -156,6 +158,7 @@ from orbit.protocol import (
     encode,
     replace_task,
 )
+from orbit.protocol.attachments import AttachmentKind
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
@@ -305,6 +308,7 @@ EVERYTHING = Capabilities(
     workspace_levels=frozenset(get_args(WorkspaceLevel)),
     web=True,
     effort=frozenset(get_args(Effort)),
+    attachments=frozenset(get_args(AttachmentKind)),
 )
 """What a runtime that can do everything orbit asks, at every level, can do."""
 
@@ -318,10 +322,11 @@ LIMITED = Capabilities(
     workspace_levels=frozenset({"read"}),
     web=True,
     effort=frozenset(),
+    attachments=frozenset({"text"}),
 )
 """What :data:`LIMITED_RUNTIME` can do: run an agent at the workspace level ``read``, with web
-access, and nothing more; it carries no conversation on, reports no usage and takes no
-effort."""
+access, reading attached text, and nothing more; it carries no conversation on, reports no usage
+and takes no effort."""
 
 KNOWN_CAPABILITIES = {CLAUDE: EVERYTHING, LIMITED_RUNTIME: LIMITED}
 """What Claude Code and :data:`LIMITED_RUNTIME` can do, by runtime."""
@@ -1160,9 +1165,10 @@ def agents_for(
     unless given) or ``checks``, else built as :func:`checks_for` says from the ``task_checks``,
     ``sets`` and ``triggers`` among them; agents work in ``root``, ``.`` unless given, or in
     ``temp_dirs``, new :class:`FakeTempDirs` unless given, and have ``exit_grace``, half a
-    second unless given, to exit; the notes name the runtimes orbit knows as orbit does, and
-    any other by its name. The launcher runs the roles on Claude, and ``launchers``
-    among ``options``, by runtime, those on others.
+    second unless given, to exit; the files messages carry are stored in ``root`` and their PDFs
+    read with pypdf, unless ``uploads`` and ``pdfs`` are given; the notes name the runtimes orbit
+    knows as orbit does, and any other by its name. The launcher runs the roles on Claude, and
+    ``launchers`` among ``options``, by runtime, those on others.
     """
     host = host or FakeHost()
     launcher = ScriptedLauncher(host, *scripts, reviewers=reviewers)
@@ -1182,7 +1188,8 @@ def agents_for(
         "root": ".",
         "runtime_names": list_runtime_names(),
     }
-    options = {**defaults, "temp_dirs": FakeTempDirs(), **options}
+    options = {**defaults, "temp_dirs": FakeTempDirs(), "pdfs": PypdfReader(), **options}
+    options.setdefault("uploads", FileUploads(options["root"]))
     return Agents(host, launchers, lambda: f"{tokens}-{next(numbers)}", **options), launcher
 
 

@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.28.1",
     "mcp>=2.3.0",
     "pydantic>=2.14.0",
+    "pypdf>=7.3.1",
     "pyyaml>=6.0.3",
     "textual>=8.2.8",
     "tomlkit>=0.15.1",
@@ -480,6 +481,24 @@ source_modules = [
     "orbit.cli",
 ]
 forbidden_modules = ["mcp", "uvicorn", "starlette", "httpx", "httpx2"]
+allow_indirect_imports = true
+
+# PDFs are read through one adapter, so its library stays at the edge.
+[[tool.importlinter.contracts]]
+name = "Only external adapters read PDFs"
+type = "forbidden"
+source_modules = [
+    "orbit.agent.application",
+    "orbit.agent.domain",
+    "orbit.protocol",
+    "orbit.tui",
+    "orbit.headless",
+    "orbit.client",
+    "orbit.cli",
+    "orbit.web",
+    "orbit.execution",
+]
+forbidden_modules = ["pypdf"]
 allow_indirect_imports = true
 
 # The frontend's presentation rules are plain functions; the widgets are what touch Textual.

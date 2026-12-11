@@ -77,6 +77,8 @@ class AttributeKey:
     COMMAND_ID: Final = "orbit.command.id"
     COMMAND_OUTCOME: Final = "orbit.command.outcome"
     COMMAND_CODE: Final = "orbit.command.code"
+    ATTACHMENTS_COUNT: Final = "orbit.attachments.count"
+    ATTACHMENTS_BYTES: Final = "orbit.attachments.bytes"
     CONSULTATION_ID: Final = "orbit.consultation.id"
     TOOL_CALL_ID: Final = "orbit.tool_call.id"
     DECISION: Final = "orbit.decision"

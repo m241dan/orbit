@@ -34,6 +34,7 @@ from orbit.agent.domain.sessions import (
     runtime_changed,
     runtime_changed_message,
 )
+from orbit.agent.domain.uploads import AttachedPath
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -98,6 +99,16 @@ async def _unheard(turn: EndedTurn) -> None:
     """Do nothing as a turn ends."""
 
 
+async def _attach_nothing() -> tuple[AttachedPath, ...]:
+    """Store nothing, for a message without files."""
+    return ()
+
+
+Attach = Callable[[], Awaitable[tuple[AttachedPath, ...]]]
+"""Stores the files a message carries, once its turn can be taken; returns the paths the turn
+names. Raises :class:`Refused` when they can't be taken or stored, having stored nothing."""
+
+
 def _under(span: Span) -> Callable[[], AbstractContextManager[Span]]:
     """What makes ``span``, already started, current for a waiting turn."""
     return lambda: nullcontext(span)
@@ -118,7 +129,8 @@ class WaitingTurn:
     ``opened`` makes current, telling ``answered`` how it ended, its reply and why it gave none,
     if it didn't, under that span still, and ``placed`` its place in line: 1 once it runs next,
     or runs. When ``root``, the turn's span starts its own trace instead, linked to each of
-    ``links``. Its ``source`` says what it answers."""
+    ``links``. Its ``source`` says what it answers, and ``attached`` names the files stored for
+    it."""
 
     text: str
     settings: Settings
@@ -128,6 +140,7 @@ class WaitingTurn:
     links: tuple[Span, ...] = ()
     root: bool = False
     source: TurnSource = "consultation"
+    attached: tuple[AttachedPath, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -331,26 +344,36 @@ class PlannerSeat:
         another runtime than its role's."""
         return self._planner is not None and self._has_conversation(self._planner)
 
-    async def submit(self, text: str, settings: Settings) -> None:
+    async def submit(self, text: str, settings: Settings, attach: Attach = _attach_nothing) -> None:
         """Start a turn of the planner's conversation on ``text`` with ``settings``, in its
-        own lane, traced as a child of the span current, the command's asking for it; refused
-        without a planner, while the conversation opened is from another runtime than its
-        role's, while a role in its lane answers, naming that role, or once saving the session
-        halted it."""
+        own lane, traced as a child of the span current, the command's asking for it, naming the
+        files ``attach`` stores; refused without a planner, while the conversation opened is
+        from another runtime than its role's, while a role in its lane answers, naming that
+        role, once saving the session halted it, or as ``attach`` refuses, freeing the
+        prompt."""
         await self._ready()
         self._hooks.use()
         await self._hooks.save()
         self._hooks.check()  # The save may have halted the session.
-        # A switch from another connection may have replaced the planner during the save.
+        attached = await self._attach(attach)
+        # A switch from another connection may have replaced the planner during the awaits.
         planner = await self._ready()
-        if self._waiting():
-            self.wait(WaitingTurn(text, settings, _under(current_span()), source="message"))
-            return
         parent = current_span()
-        turn = WaitingTurn(text, settings, _under(parent), source="message")
+        turn = WaitingTurn(text, settings, _under(parent), source="message", attached=attached)
+        if self._waiting():
+            self.wait(turn)
+            return
         work = self._answer(planner, turn, parent)
         self._turn = await self._turns.start(work, self._refusal)
         self._waited, self._source = False, turn.source
+
+    async def _attach(self, attach: Attach) -> tuple[AttachedPath, ...]:
+        """The paths of the files ``attach`` stores, freeing the prompt as it refuses them."""
+        try:
+            return await attach()
+        except Refused:
+            await self._free_prompt()
+            raise
 
     async def _ready(self) -> PlannerChat:
         """The planner, to take a turn; refused, freeing the prompt, without one, or while the
@@ -475,7 +498,7 @@ class PlannerSeat:
         with self._hooks.tracing.turn(
             parent, planner.model(turn.settings), turn.links, root=turn.root
         ):
-            reason = await planner.answer(turn.text, turn.settings)
+            reason = await planner.answer(turn.text, turn.settings, turn.attached)
         await self._hooks.save()
         if turn.source in _REPORTED:
             stop = planner.find_stop(reason)

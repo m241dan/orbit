@@ -76,6 +76,13 @@ counted apart from dollars and never converted, so a task row shows `0.62 credit
 holding both `$0.84 · 0.62 credits` (see [What tasks spend](../tasks/spending.md)). Spans carry
 them as `orbit.cost.credits` and metrics as `orbit.credits` (see [Metrics](../telemetry/metrics.md)).
 
+## Attached files
+
+Kiro reads attached text only (`Capabilities.attachments`), until its reading of PDFs and images
+is probed: a PDF sent to a planner on Kiro is stored with its text beside it, `<name>.pdf.txt`,
+and its turn names both, and an image is refused, `Kiro can't read images.` (see
+[Uploads](../planning/uploads.md)).
+
 Kiro's models and effort are in [Kiro's models and effort](kiro-models.md).
 [docs/plans/00032-feature-kiro-runtime.md](../plans/00032-feature-kiro-runtime.md) records the
 requirements, and the [ACP runtime plan](../plans/00057-feature-acp-runtime.md) the move to ACP.

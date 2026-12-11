@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
 from orbit.protocol import DEFAULT_RUNTIME, Effort, WorkspaceLevel
+from orbit.protocol.attachments import AttachmentKind
 from orbit.wording import join_in_words
 
 CLAUDE = DEFAULT_RUNTIME
@@ -167,8 +168,8 @@ FailureKind = Literal["usage_limit", "api_unavailable"]
 class Capabilities:
     """What a runtime can do: carry a conversation on (``resume``), report what its agents'
     turns cost and its usage limits (``usage``), cap an agent's turns (``max_turns``) and give an
-    agent web access (``web``), and the ``workspace_levels`` and levels of ``effort`` it can run
-    an agent at."""
+    agent web access (``web``), the ``workspace_levels`` and levels of ``effort`` it can run
+    an agent at, and the kinds of attached files, ``attachments``, its agents read."""
 
     resume: bool
     usage: bool
@@ -176,6 +177,7 @@ class Capabilities:
     workspace_levels: frozenset[WorkspaceLevel]
     web: bool
     effort: frozenset[Effort]
+    attachments: frozenset[AttachmentKind]
 
 
 @dataclass(frozen=True)

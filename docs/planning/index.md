@@ -14,6 +14,8 @@
   tools, and the pages of the session's task list they show.
 - [Plan records and the docs bundle](plan-records.md): the numbered record each plan writes, and
   keeping the bundle true.
+- [Uploads](uploads.md): the files a message to the planner carries, stored in
+  `.orbit/uploads/` and named in its turn.
 - [Resetting the planner](resetting.md): `ctrl+n`, and a conversation saved on another runtime.
 - [Consultants](consultants.md): how a role asks the experimenter or another consultant, and the
   hourly limit.

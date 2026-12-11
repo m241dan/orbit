@@ -18,6 +18,10 @@ share with the repository, stays out of agents' context), and without `CLAUDE_CO
 (an agent's effort is orbit's `--effort`, from its task, session or role as `.orbit/config.toml`
 and your `config.toml` set it, or the CLI's default; see [Effort](../configuration/effort.md)).
 
+Claude Code reads every kind of attached file, text, PDFs and images (`Capabilities.attachments`),
+so a planner on it reads what a message carries as it's stored (see
+[Uploads](../planning/uploads.md)).
+
 The agent's token reaches the CLI in `ORBIT_AGENT_TOKEN`, which the MCP config references (see
 [How agents reach orbit](reaching-orbit.md)). Which of Claude Code's built-in tools an agent has,
 and the mode it starts in, follow its workspace level and web access (see

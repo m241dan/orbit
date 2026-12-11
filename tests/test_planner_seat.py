@@ -1,7 +1,7 @@
 """The planner's seat: its turns, its conversation across switches and resets, and its close."""
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 
@@ -29,6 +29,7 @@ from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import disabled_note
 from orbit.agent.domain.runtimes import CLAUDE, Failure, not_running
 from orbit.agent.domain.sessions import SavedConversation, runtime_changed_message
+from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import (
     BUSY,
@@ -489,6 +490,36 @@ async def test_dropping_carry_ons_keeps_the_other_waiting_turns_in_order() -> No
         "Check Y",
     ]
     assert not seated_.seat.running
+
+
+def attaching(path: str) -> Callable[[], Awaitable[tuple[AttachedPath, ...]]]:
+    """What stores a message's one file, as text at ``path``."""
+
+    async def attach() -> tuple[AttachedPath, ...]:
+        return (AttachedPath(path, "text"),)
+
+    return attach
+
+
+async def test_messages_waiting_in_line_each_keep_the_files_stored_for_them() -> None:
+    seated_ = seated()
+    gate = asyncio.Event()
+    seated_.launcher.planner_turns = [gated_planner(gate), chats, chats, chats]
+    await seated_.seat.submit("Plan.", Settings())
+    span = current_span()
+    seated_.seat.wait(WaitingTurn("Check X", Settings(), lambda: nullcontext(span)))
+    await seated_.seat.submit("Second.", Settings(), attaching(".orbit/uploads/a.md"))
+    await seated_.seat.submit("Third.", Settings(), attaching(".orbit/uploads/b.md"))
+    gate.set()
+    for _ in range(3):
+        await seated_.turn_ended()
+        seated_.seat.advance()  # As its session's lanes do, once the lane is free.
+    await seated_.turn_ended()
+    prompts = [launch.prompt for launch in seated_.launcher.launches]
+    assert prompts[2:] == [
+        "Attached: .orbit/uploads/a.md (text)\n\nSecond.",
+        "Attached: .orbit/uploads/b.md (text)\n\nThird.",
+    ]
 
 
 async def test_a_reset_ends_the_conversation_and_saves() -> None:
