@@ -6,6 +6,7 @@
 
 import { listCorners } from "./framing";
 import type { Point3 } from "./space3d";
+import { laySummary, type Summary3d } from "./summary3d";
 import {
   listTraceRows,
   SPAN_LEGEND,
@@ -15,6 +16,7 @@ import {
   type TraceRow,
   type TraceSpan,
 } from "./trace";
+import type { FlowHistory } from "./window";
 
 /** How long the time axis is in scene units, from its start to now. */
 export const SKYLINE_LENGTH = 32;
@@ -138,9 +140,9 @@ export interface Trace3dShare {
 /**
  * Trace's skyline: a block per span, the marked `path` across its roofs, a label per task group
  * over its roof and another, `rows`, at its row's left edge, the time `ticks`, the `now` plane,
- * the one `held` marker while merges are held, the token `shares`, where a selection of each task
- * flies, its `anchors`, the points outlining its content, `outline`, and the `items` `j`/`k`
- * step through, Trace's own.
+ * the one `held` marker while merges are held, the token `shares`, Live's `landed earlier`
+ * `summary`, if any, where a selection of each task, and of the summary, flies, its `anchors`, the
+ * points outlining its content, `outline`, and the `items` `j`/`k` step through, Trace's own.
  */
 export interface Trace3d {
   readonly blocks: readonly Trace3dBlock[];
@@ -151,6 +153,7 @@ export interface Trace3d {
   readonly now: Trace3dNow | null;
   readonly held: Trace3dHeld | null;
   readonly shares: readonly Trace3dShare[];
+  readonly summary: Summary3d | null;
   readonly anchors: ReadonlyMap<string, Point3>;
   readonly outline: readonly Point3[];
   readonly items: readonly string[];
@@ -171,10 +174,26 @@ function placeLane(lane: number): number {
   return lane * LANE_GAP;
 }
 
-/** The front and back of the lanes of `count` tasks, in depth. */
-function measureLanes(count: number): [number, number] {
+/**
+ * The front and back of the lanes of `count` tasks, in depth, from the summary's lane in front of
+ * them when there's a `summary`.
+ */
+function measureLanes(count: number, summary: Summary3d | null): [number, number] {
   const front = -HEAD_DEPTH / 2;
-  return [front, front + placeLane(count - 1) + LANE_DEPTH];
+  return [
+    summary === null ? front : front + placeLane(-1),
+    front + placeLane(count - 1) + LANE_DEPTH,
+  ];
+}
+
+/**
+ * The `landed earlier` summary of `history`, the first row, in its own lane in front of the
+ * tasks': its marker on the ground at the axis's start, its label at the rows' left edge; none
+ * for none.
+ */
+function laySummaryRow(history: FlowHistory | null): Summary3d | null {
+  const depth = placeLane(-1);
+  return laySummary(history, [0, MIN_HEIGHT / 2, depth], [-ROW_LABEL_SPACE, 0, depth]);
 }
 
 /**
@@ -312,14 +331,16 @@ function listBlockCorners(block: Trace3dBlock): readonly Point3[] {
 
 /**
  * The points outlining what `skyline` draws: every block's corners, and where its axis's labels,
- * the times and the rows' `#7`s, are pinned on the ground, so the axis shows whole; the labels
- * over the roofs, the markers and the `now` plane left out.
+ * the times and the rows' `#7`s, are pinned on the ground, so the axis shows whole, and the
+ * summary's marker and label; the labels over the roofs, the markers and the `now` plane left out.
  */
 export function traceSkyline(skyline: Omit<Trace3d, "outline">): readonly Point3[] {
+  const summary = skyline.summary;
   return [
     ...skyline.blocks.flatMap(listBlockCorners),
     ...skyline.ticks.map((tick) => tick.at),
     ...skyline.rows.map((row) => row.at),
+    ...(summary === null ? [] : [summary.at, summary.label]),
   ];
 }
 
@@ -331,9 +352,18 @@ function layHeld(rows: readonly TraceRow[], blocks: readonly Trace3dBlock[]): Tr
   return latest === undefined ? null : { id: latest.task, at: placeOverRoof(latest, HELD_RISE) };
 }
 
-/** The centre of each task's first block of `blocks`, its head's, by the task's id. */
-function placeAnchors(blocks: readonly Trace3dBlock[]): ReadonlyMap<string, Point3> {
-  return new Map(blocks.toReversed().map((block) => [block.task, block.centre]));
+/**
+ * The centre of each task's first block of `blocks`, its head's, by the task's id, and the
+ * `summary`'s marker by its id.
+ */
+function placeAnchors(
+  blocks: readonly Trace3dBlock[],
+  summary: Summary3d | null,
+): ReadonlyMap<string, Point3> {
+  return new Map([
+    ...(summary === null ? [] : [[summary.id, summary.at] as const]),
+    ...blocks.toReversed().map((block) => [block.task, block.centre] as const),
+  ]);
 }
 
 /** The tick at `at` on the time axis, labelled `label`, across the lanes from `front` to `back`. */
@@ -385,8 +415,9 @@ function splitShares(rows: readonly TraceRow[]): Trace3dShare[] {
   }));
 }
 
-/** The skyline with nothing to draw, stepping through `items`. */
-function layEmpty(items: readonly string[]): Trace3d {
+/** The skyline with no task to draw, but `trace`'s summary of its history, if any. */
+function layEmpty(trace: Trace): Trace3d {
+  const summary = laySummaryRow(trace.history);
   return {
     blocks: [],
     path: [],
@@ -396,12 +427,14 @@ function layEmpty(items: readonly string[]): Trace3d {
     now: null,
     held: null,
     shares: [],
-    anchors: new Map(),
+    summary,
+    anchors: placeAnchors([], summary),
     outline: [
       [0, 0, 0],
       [SKYLINE_LENGTH, 0, 0],
+      ...(summary === null ? [] : [summary.at, summary.label]),
     ],
-    items,
+    items: trace.items,
   };
 }
 
@@ -413,18 +446,21 @@ function layEmpty(items: readonly string[]): Trace3d {
  * heads in time order; a label per task group over its roof and at its lane's left edge; a tick
  * at each of the 2D axis's and the `now` plane at its end, across the lanes; while merges are
  * held, one `merges held` marker over the marked head ending latest; the token
- * shares by kind; each task's anchor at its head block; and Trace's own item order. A trace with no timed tasks draws nothing.
+ * shares by kind; in Live, its history's `landed earlier` summary first, in a lane in front of
+ * the tasks'; each task's anchor at its head block, and the summary's at its marker; and Trace's
+ * own item order. A trace with no timed tasks draws nothing but its summary.
  */
 export function layoutTrace3d(trace: Trace): Trace3d {
   const axis = trace.axis;
   if (axis === null) {
-    return layEmpty(trace.items);
+    return layEmpty(trace);
   }
+  const summary = laySummaryRow(trace.history);
   const rows = listTraceRows(trace.groups, new Set());
   const most = Math.max(...rows.map((row) => row.span.tokens));
   const slots = listSlots(rows);
   const blocks = rows.map((row, index) => layBlock(row, slots[index] as LaneSlot, axis, most));
-  const lanes = measureLanes(rows.filter(isTaskHead).length);
+  const lanes = measureLanes(rows.filter(isTaskHead).length, summary);
   const [front, back] = lanes;
   const tallest = Math.max(...blocks.map((block) => block.size[1]));
   const now: Trace3dNow = {
@@ -441,7 +477,8 @@ export function layoutTrace3d(trace: Trace): Trace3d {
     now,
     held: trace.why === null ? null : layHeld(rows, blocks),
     shares: splitShares(rows),
-    anchors: placeAnchors(blocks),
+    summary,
+    anchors: placeAnchors(blocks, summary),
     items: trace.items,
   };
   return { ...skyline, outline: traceSkyline(skyline) };

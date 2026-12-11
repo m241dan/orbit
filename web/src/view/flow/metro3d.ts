@@ -14,6 +14,7 @@ import { findAcrossPhase, sampleCircle, VIEW_ANGLES } from "./framing";
 import { TUNNEL_LABEL_CHARS } from "./labels";
 import { METRO_STATIONS, type Metro, type MetroLine, type MetroStation } from "./metro";
 import type { Point3 } from "./space3d";
+import { laySummary, type Summary3d } from "./summary3d";
 import { listAxisTicks } from "./trace";
 import { LIVE_WINDOW } from "./window";
 import { wordFlowItem } from "./words";
@@ -58,6 +59,12 @@ const NOW_LABEL_RISE = 0.9;
 
 /** How far above or below a line's head its label sits, outward on its lane's side. */
 const LABEL_RISE = 0.45;
+
+/**
+ * How far below the trunk Live's `landed earlier` summary sits at the axis's start, at the foot
+ * past the review lanes and inside the ticks' rings.
+ */
+const SUMMARY_DROP = TUNNEL_OUTER_RADIUS + 0.8;
 
 /**
  * The phase of the tunnel's rings as the camera first sees them: a lane at angle `a` lies across
@@ -129,8 +136,8 @@ export interface Metro3dNow {
 /**
  * Metro's tunnel: the `trunk` from `from` to `to`, a path per line's work and review, the
  * `stations` each line passes, a marker and a label per line, the time `ticks`, the `now` plane,
- * the points outlining the tunnel's rings, `outline`, and the `items` `j`/`k` step through,
- * Metro's own.
+ * the points outlining the tunnel's rings, `outline`, Live's `landed earlier` `summary`, if any,
+ * and the `items` `j`/`k` step through, Metro's own.
  */
 export interface Metro3d {
   readonly trunk: { readonly from: Point3; readonly to: Point3 };
@@ -141,6 +148,7 @@ export interface Metro3d {
   readonly ticks: readonly Metro3dTick[];
   readonly now: Metro3dNow;
   readonly outline: readonly Point3[];
+  readonly summary: Summary3d | null;
   readonly items: readonly string[];
 }
 
@@ -513,11 +521,20 @@ function layNow(at: Point3): Metro3dNow {
 }
 
 /**
+ * The `landed earlier` summary of `metro`'s history, at the foot below the trunk at the axis's
+ * start, its label under it; none while it has none.
+ */
+function laySummaryAtFoot(metro: Metro): Summary3d | null {
+  return laySummary(metro.history, [0, -SUMMARY_DROP, 0], [0, -SUMMARY_DROP - LABEL_RISE, 0]);
+}
+
+/**
  * Metro's tunnel of `metro`, Metro's map, its ticks labelled in `timeZone`, the local one by
  * default: the trunk along the time axis, from the window's start in Live or the earliest start in
  * Session to now; per line its work on the inner ring from its start to its end, its review on
  * the outer, its stations, its marker and its label; a tick at each round time; the `now` plane
- * at the axis's end; and Metro's own item order.
+ * at the axis's end; in Live, its history's `landed earlier` summary at the foot, at the axis's
+ * start; and Metro's own item order.
  */
 export function layoutMetro3d(metro: Metro, timeZone?: string): Metro3d {
   const axis = findAxis(metro);
@@ -537,6 +554,7 @@ export function layoutMetro3d(metro: Metro, timeZone?: string): Metro3d {
     })),
     now: layNow(trunk.to),
     outline: traceTunnel(trunk.from, trunk.to),
+    summary: laySummaryAtFoot(metro),
     items: metro.items,
   };
 }

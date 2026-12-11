@@ -63,6 +63,7 @@ const SKYLINE: Trace3d = {
   now: null,
   held: null,
   shares: [],
+  summary: null,
   anchors: new Map(),
   outline: [
     [0, 0, 0],

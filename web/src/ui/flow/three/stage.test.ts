@@ -23,6 +23,7 @@ import { type FlowContext, selectFlowTasks } from "../../../view/flow/filters";
 import { fitScene, measureMargin, VIEW_ANGLES } from "../../../view/flow/framing";
 import { buildMetro } from "../../../view/flow/metro";
 import { layoutMetro3d } from "../../../view/flow/metro3d";
+import { LANDED_SPOKE } from "../../../view/flow/orbital";
 import type { Point3 } from "../../../view/flow/space3d";
 import { buildTrace } from "../../../view/flow/trace";
 import { layoutTrace3d, type Trace3d } from "../../../view/flow/trace3d";
@@ -614,6 +615,7 @@ const SKYLINE: Trace3d = {
   now: null,
   held: null,
   shares: [],
+  summary: null,
   anchors: new Map(),
   outline: [
     [0, 0, 0],
@@ -756,4 +758,76 @@ test("in Live, Trace's camera following now keeps the angle it has turned to", (
   expect(readAzimuth(stage, renderer)).toBeCloseTo(turned, 0);
   expect(Math.abs(x)).toBeLessThan(1);
   expect(Math.abs(y)).toBeLessThan(1);
+});
+
+/** Two tasks at 12:00 on the day, one landed long before Live's window, one landed within it. */
+const LIVE_NOW = Date.parse("2026-12-09T12:00:00Z");
+const LIVE_TASKS: TaskState[] = [
+  {
+    id: "7",
+    status: "completed",
+    task: { prompt: "token bucket" },
+    started_at: "2026-12-09T10:00:00Z",
+    ended_at: "2026-12-09T10:20:00Z",
+  },
+  {
+    id: "8",
+    status: "completed",
+    task: { prompt: "wire limiter" },
+    started_at: "2026-12-09T11:40:00Z",
+    ended_at: "2026-12-09T11:50:00Z",
+  },
+];
+const LIVE_HELD: FlowContext = { ...CONTEXT, waitingToMerge: [] };
+
+test.each<[string, () => Scene3d]>([
+  [
+    "Metro",
+    () => ({
+      tab: "metro",
+      window: "live",
+      tunnel: layoutMetro3d(
+        buildMetro(selectFlowTasks(LIVE_TASKS, "all", LIVE_HELD), LIVE_HELD, "live", LIVE_NOW),
+      ),
+    }),
+  ],
+  [
+    "Trace",
+    () => ({
+      tab: "trace",
+      window: "live",
+      skyline: layoutTrace3d(
+        buildTrace(selectFlowTasks(LIVE_TASKS, "all", LIVE_HELD), LIVE_HELD, LIVE_NOW, "live"),
+      ),
+    }),
+  ],
+])("in Live, %s draws its history's summary, selected as the landed item", (_, scene) => {
+  const { stage, host } = open("reduced");
+  stage.show(scene());
+
+  stage.focus(LANDED_SPOKE);
+
+  const summary = host.querySelector(`.l3[data-task="${LANDED_SPOKE}"]`);
+  expect(summary?.textContent).toBe("1 landed earlier");
+  expect(summary?.classList.contains("sel")).toBe(true);
+  expect(host.querySelector('.l3[data-task="8"]')?.classList.contains("sel")).toBe(false);
+});
+
+test("a double-click on Live Metro's summary picks the landed item", () => {
+  const { stage, renderer, picked } = open("reduced");
+  stage.resize({ width: 800, height: 600 });
+  stage.show({
+    tab: "metro",
+    window: "live",
+    tunnel: layoutMetro3d(
+      buildMetro(selectFlowTasks(LIVE_TASKS, "all", LIVE_HELD), LIVE_HELD, "live", LIVE_NOW),
+    ),
+  });
+  stage.focus(LANDED_SPOKE);
+
+  renderer.domElement.dispatchEvent(
+    new MouseEvent("dblclick", { clientX: 400, clientY: 300, bubbles: true }),
+  );
+
+  expect(picked).toEqual([LANDED_SPOKE]);
 });

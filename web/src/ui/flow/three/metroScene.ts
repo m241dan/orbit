@@ -1,7 +1,7 @@
 /**
  * Metro's tunnel in Three.js: the trunk, a tube per path, a dot per station a line passes, a marker
- * per line's head, glowing where work runs now, the time ticks' rings, the `now` plane and the
- * labels, from `layoutMetro3d`'s layout.
+ * per line's head, glowing where work runs now, the time ticks' rings, the `now` plane, the
+ * labels and Live's `landed earlier` summary, from `layoutMetro3d`'s layout.
  */
 
 import {
@@ -36,6 +36,7 @@ import {
   TICK_RADIUS,
 } from "../../../view/flow/metro3d";
 import type { Point3 } from "../../../view/flow/space3d";
+import type { Summary3d } from "../../../view/flow/summary3d";
 import { NOW_LABEL } from "../../../view/flow/words";
 import {
   drawRing,
@@ -175,6 +176,29 @@ function drawNow(now: Metro3dNow, palette: Palette): ScenePart {
   return { root, picks: [], pulses: [], anchors: new Map(), labels: new Map() };
 }
 
+/**
+ * Live's `landed earlier` `summary`, a node in the landed colour from `shelf`, picked as its item,
+ * and its label, selected with it.
+ */
+function drawSummary(summary: Summary3d, shelf: Shelf): ScenePart {
+  const marker = new Mesh(shelf.shape("node"), shelf.marker("--ok"));
+  marker.position.set(...summary.at);
+  marker.userData.item = summary.id;
+  const label = pinTaskLabel({
+    id: summary.id,
+    text: summary.text,
+    title: summary.text,
+    at: summary.label,
+  });
+  return {
+    root: new Group().add(marker, label),
+    picks: [marker],
+    pulses: [],
+    anchors: new Map([[summary.id, placeVector(summary.at)]]),
+    labels: new Map([[summary.id, label.element]]),
+  };
+}
+
 /** What the tunnel draws of one line: its `paths`, its `stations`, its `marker` and its `label`. */
 interface LaidLine {
   readonly paths: readonly Metro3dPath[];
@@ -217,7 +241,8 @@ function drawLine(line: LaidLine, shelf: Shelf): ScenePart {
  * Metro's tunnel of `tunnel` in the colours of `palette`, in parts the stage keeps while they
  * don't change: the trunk, the ticks with their labels, the `now` plane, and each line's tubes,
  * station dots, marker, picked by double-clicks, and label, keyed by its id and signed by what it
- * draws, so one line's change redraws only that line. Its glows are drawn with `assets`' texture.
+ * draws, so one line's change redraws only that line, and Live's `landed earlier` summary, picked
+ * and selected as its item, while there's history. Its glows are drawn with `assets`' texture.
  * Each token's materials, each kind of marker's geometry and the stations' dot are made once a
  * show and shared by every object using them.
  */
@@ -232,6 +257,17 @@ export function drawMetroScene(
     sign: JSON.stringify(line),
     draw: () => drawLine(line, shelf),
   }));
+  const summary = tunnel.summary;
+  const summaries =
+    summary === null
+      ? []
+      : [
+          {
+            key: "summary",
+            sign: JSON.stringify(summary),
+            draw: () => drawSummary(summary, shelf),
+          },
+        ];
   return {
     parts: [
       {
@@ -242,6 +278,7 @@ export function drawMetroScene(
       { key: "ticks", sign: JSON.stringify(tunnel.ticks), draw: () => drawTicks(tunnel, palette) },
       { key: "now", sign: JSON.stringify(tunnel.now), draw: () => drawNow(tunnel.now, palette) },
       ...lines,
+      ...summaries,
     ],
     outline: tunnel.outline,
   };

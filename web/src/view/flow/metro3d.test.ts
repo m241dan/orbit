@@ -26,6 +26,7 @@ import {
   TUNNEL_LENGTH,
   TUNNEL_OUTER_RADIUS,
 } from "./metro3d";
+import { LANDED_SPOKE } from "./orbital";
 import type { Point3 } from "./space3d";
 import { type FlowWindow, LIVE_WINDOW, METRO_AXIS_STEP } from "./window";
 
@@ -733,4 +734,44 @@ test("within one axis step, a line changing leaves every other line laid out as 
   expect(listOthers(second, "8")).toEqual(listOthers(first, "8"));
   expect(second.ticks).toEqual(first.ticks);
   expect(findPath(second, "8", "work")).not.toEqual(findPath(first, "8", "work"));
+});
+
+/** The task `id`, landed, having run from `start` to `end` minutes before `NOW`. */
+function makeLandedAgo(id: string, start: number, end: number): TaskState {
+  return {
+    id,
+    status: "completed",
+    task: { prompt: `Task ${id}` },
+    started_at: new Date(findTimeAgo(start)).toISOString(),
+    ended_at: new Date(findTimeAgo(end)).toISOString(),
+  };
+}
+
+/** Metro's tunnel of `tasks` in Live at `NOW`, nothing held. */
+function layOutLive(tasks: TaskState[]): Metro3d {
+  return layoutMetro3d(
+    buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, "live", NOW),
+  );
+}
+
+test("in Live, the tasks landed before the window are one summary at the foot, the landed item last", () => {
+  const tunnel = layOutLive([
+    makeLandedAgo("7", 90, 80),
+    makeLandedAgo("8", 70, 60),
+    makeLandedAgo("9", 20, 10),
+  ]);
+  const summary = tunnel.summary;
+
+  expect(summary).toMatchObject({ id: LANDED_SPOKE, count: 2, text: "2 landed earlier" });
+  expect(tunnel.items.at(-1)).toBe(LANDED_SPOKE);
+  expect(tunnel.markers.map((marker) => marker.id)).toEqual(["9"]);
+  expect(summary?.at[0]).toBe(0);
+  expect(summary?.at[1]).toBeLessThan(-TUNNEL_OUTER_RADIUS);
+  expect(summary?.label[1]).toBeLessThan(summary?.at[1] ?? 0);
+  expect(Math.hypot(...(summary?.label ?? [0, 0, 0]))).toBeLessThan(TICK_RADIUS);
+});
+
+test("with no history, Live's tunnel draws no summary", () => {
+  expect(layOutLive([makeLandedAgo("9", 20, 10)]).summary).toBeNull();
+  expect(layoutMetro3d(makeMetro(makeLine("7", 0, "code", "here"))).summary).toBeNull();
 });

@@ -16,6 +16,7 @@ covers:
   - web/src/view/flow/trace3d.ts
   - web/src/view/flow/framing.ts
   - web/src/view/flow/space3d.ts
+  - web/src/view/flow/summary3d.ts
   - web/src/state/flow.ts
   - web/src/state/flow-view.ts
   - web/src/ui/flow/FlowView.tsx
@@ -143,7 +144,8 @@ closes the Landed card.
   item keeps the id `landed`; selecting it and pressing `enter`, or clicking it, opens the
   [Landed card](#orbital) listing that tab's history (`listLandedCard`, for whichever tab shows).
   Orbital's [landed spoke](#orbital), Metro's [history stub](#metro) and Trace's
-  [history row](#trace) are their summaries. Metro and Trace carry it as `history`, a
+  [history row](#trace) are their summaries, and in 3D the orrery's landed spoke and the
+  `summary` part of the [tunnel](#metro-in-3d) and the [skyline](#trace-in-3d). Metro and Trace carry it as `history`, a
   `FlowHistory` (`buildHistory`: its `label` and its `tasks`), none when nothing folds.
 - **The caps** (15 spokes, 30 lines, 30 Trace tasks) stay in both windows, applied after history
   folds. Metro's and Trace's note on the tasks a cap leaves out is their `leftOut`
@@ -567,11 +569,18 @@ redrawing then, and between steps a task changing leaves every other line's layo
   pushed outward on its lane's side of the trunk, above it for a lane on the upper side and below
   for one on the lower, so the labels of near lanes don't overlap; red for a failed line and
   amber for a held one.
+- **The summary**: in Live, the tasks that landed before the window are one `3 landed earlier`
+  summary (`Metro3d.summary`, a `Summary3d` from `laySummary` in
+  `web/src/view/flow/summary3d.ts`: the item `landed`, its `count`, its text, its marker and its
+  label's points), as 2D's stub at the foot: a sphere in `--ok` below the trunk at the axis's
+  start, past the review lanes and inside the ticks' rings, labelled under it. None while nothing
+  folds.
 
 The item order is Metro's `items`, so `j`/`k` step the same lines in 2D and 3D, at most Metro's
 latest 30. The adapter (`drawMetroScene` in `web/src/ui/flow/three/metroScene.ts`) builds the
 tubes, station dots, markers, glow sprites, the `now` plane and labels in parts the stage keeps by
-key: the trunk, the ticks, the `now` plane, and each line's tubes, station dots, marker and label,
+key: the trunk, the ticks, the `now` plane, Live's summary, keyed `summary`, its marker picked and
+its label selected as the item `landed`, and each line's tubes, station dots, marker and label,
 keyed `line:7` and signed by its layout, so a task changing redraws only its own line, while a line
 added or left respaces the lanes and so redraws the lines that moved, and the axis moving on a
 step redraws every line and the ticks. It makes one material per
@@ -682,6 +691,11 @@ provers and replay bar): `layoutTrace3d(trace)` in `web/src/view/flow/trace3d.ts
 - **Labels**: `#7` over each task group's head block, its title in the tooltip, and again at its
   lane's left edge, before the axis's start (`rows`); while merges are held, one `merges held` in
   amber (`held`, none while nothing is on the path), over the path's head block that ends latest.
+- **The summary**: in Live, the history row first, `3 landed earlier` (`Trace3d.summary`, the
+  same `Summary3d` as the tunnel's), in a lane of its own in front of the tasks', the ticks and
+  the `now` plane running across it: a low slab in `--ok` on the ground at the axis's start, and
+  its label at the rows' left edge. Its anchor is its marker, and the outline holds both. None
+  while nothing folds; a Live trace with only history draws just the summary.
 - **Where the tokens went**: a card over the scene, `Height is tokens, length is wall time.`, then
   each kind's share of the tokens the group heads carry, `code 60%`, `lens reviews 40%`, in its
   colour, whole percents summing to 100 (largest remainders rounded up); a verify span carries
@@ -695,7 +709,8 @@ the times and the rows' `#7`s, are pinned on the ground, so they show whole. The
 tasks in 2D and 3D. The layout also says where selecting each task flies, its `anchors`, at the
 task's first block, its head's, and gives each tick its line's two ends, overhanging the first
 and last lanes. The adapter (`drawTraceScene` in `web/src/ui/flow/three/traceScene.ts`) only maps
-these into Three.js: the blocks, wire, ticks, plane, labels and anchors. It makes one material
+these into Three.js: the blocks, wire, ticks, plane, labels, the summary, its slab picked and its
+label selected as the item `landed`, and anchors. It makes one material
 per token for the blocks, one for the wire, one for the outlines and one for the ticks, each on
 first use and shared by every object using it, so a skyline of hundreds of spans makes a handful
 of materials, and the stage frees each once.

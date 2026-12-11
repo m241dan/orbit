@@ -3,6 +3,7 @@
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "./filters";
 import { measureBounds, VIEW_ANGLES } from "./framing";
+import { LANDED_SPOKE } from "./orbital";
 import { buildTrace, type Trace } from "./trace";
 import {
   LANE_DEPTH,
@@ -436,6 +437,7 @@ test("no timed tasks give no blocks, path, labels, rows, ticks, now or shares", 
     now: null,
     held: null,
     shares: [],
+    summary: null,
   });
   expect(scene.anchors.size).toBe(0);
 });
@@ -448,4 +450,44 @@ test("the item order is buildTrace's", () => {
   ]);
 
   expect(layoutTrace3d(model).items).toEqual(model.items);
+});
+
+/** The Live Trace of `tasks` at `NOW`, nothing held. */
+function traceLive(tasks: readonly TaskState[]): Trace {
+  return buildTrace(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, NOW, "live", "UTC");
+}
+
+test("in Live, the tasks landed before the window are one summary, the landed item, first in front", () => {
+  const model = traceLive([
+    makeLanded("7", 0, 10, 10),
+    makeLanded("8", 5, 15, 10),
+    makeLanded("9", 40, 50, 10),
+  ]);
+  const scene = layoutTrace3d(model);
+  const head = scene.blocks.find((block) => block.task === "9") as Trace3dBlock;
+
+  expect(scene.summary).toMatchObject({ id: LANDED_SPOKE, count: 2, text: "2 landed earlier" });
+  expect(scene.items[0]).toBe(LANDED_SPOKE);
+  expect(scene.summary?.at[2]).toBeLessThan(head.centre[2] - head.size[2] / 2);
+  expect(scene.summary?.label[2]).toBe(scene.summary?.at[2]);
+  expect(scene.anchors.get(LANDED_SPOKE)).toEqual(scene.summary?.at);
+  expect(scene.outline).toEqual(expect.arrayContaining([scene.summary?.at, scene.summary?.label]));
+  expect(scene.ticks[0]?.ends[0][2]).toBeLessThan(scene.summary?.at[2] ?? 0);
+});
+
+test("with no history, Live's skyline draws no summary", () => {
+  const scene = layoutTrace3d(traceLive([makeLanded("9", 40, 50, 10)]));
+
+  expect(scene.summary).toBeNull();
+  expect(scene.anchors.has(LANDED_SPOKE)).toBe(false);
+});
+
+test("in Live with only history, the skyline draws its summary and nothing else", () => {
+  const scene = layoutTrace3d(traceLive([makeLanded("7", 0, 10, 10)]));
+
+  expect(scene.blocks).toEqual([]);
+  expect(scene.summary).toMatchObject({ id: LANDED_SPOKE, count: 1 });
+  expect(scene.anchors.get(LANDED_SPOKE)).toEqual(scene.summary?.at);
+  expect(scene.outline).toEqual(expect.arrayContaining([scene.summary?.at, scene.summary?.label]));
+  expect(scene.items).toEqual([LANDED_SPOKE]);
 });

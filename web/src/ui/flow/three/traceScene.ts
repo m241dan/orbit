@@ -1,7 +1,8 @@
 /**
  * Trace's skyline in Three.js: a block per span, outlined on the path to the hold lifting, the
  * path's glowing wire across their roofs, the time ticks, the `now` plane, the task groups' labels,
- * their rows' and the `merges held` markers, from `layoutTrace3d`'s layout.
+ * their rows' and the `merges held` markers, and Live's `landed earlier` summary, from
+ * `layoutTrace3d`'s layout.
  */
 
 import {
@@ -20,7 +21,9 @@ import {
   PlaneGeometry,
   TubeGeometry,
 } from "three";
+import type { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Point3 } from "../../../view/flow/space3d";
+import type { Summary3d } from "../../../view/flow/summary3d";
 import type { Trace3d, Trace3dBlock, Trace3dNow, Trace3dTick } from "../../../view/flow/trace3d";
 import { MERGES_HELD, NOW_LABEL } from "../../../view/flow/words";
 import {
@@ -122,16 +125,49 @@ function drawNowParts(now: Trace3dNow | null, colour: Color): Object3D[] {
   ];
 }
 
+/** The block of a summary's marker: a span's height of none, a head block's depth, a slab across. */
+const SUMMARY_SIZE: Point3 = [0.6, 0.12, 0.9];
+
+/** What a summary draws: the item it is, `id`, its `marker` and its `label`. */
+interface DrawnSummary {
+  readonly id: string;
+  readonly marker: Mesh;
+  readonly label: CSS2DObject;
+}
+
+/**
+ * Live's `landed earlier` `summary`, if any: its marker, a low block in the landed colour from
+ * `shelf`, picked as its item, and its row's label, selected with it.
+ */
+function drawSummary(summary: Summary3d | null, shelf: Shelf): readonly DrawnSummary[] {
+  if (summary === null) {
+    return [];
+  }
+  const marker = new Mesh(new BoxGeometry(...SUMMARY_SIZE), shelf.block("--ok"));
+  marker.position.set(...summary.at);
+  marker.userData.item = summary.id;
+  const label = pinTaskLabel({
+    id: summary.id,
+    text: summary.text,
+    title: summary.text,
+    at: summary.label,
+  });
+  label.element.classList.add("row");
+  return [{ id: summary.id, marker, label }];
+}
+
 /**
  * Trace's skyline of `skyline` in the colours of `palette`: a block per span, picked by
  * double-clicks, the path's wire, the ticks, the `now` plane, and the labels of each task group,
- * over its roof and at its row's left edge, tick and `merges held` marker. Each token's block
+ * over its roof and at its row's left edge, tick and `merges held` marker, and Live's `landed
+ * earlier` summary first, picked and selected as its item. Each token's block
  * material, and the wire's, the outlines' and the ticks', are made once and shared.
  */
 export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent {
   const shelf = makeShelf(palette);
   const blocks = skyline.blocks.map((block) => drawBlock(block, shelf));
   const labels = skyline.labels.map(pinTaskLabel);
+  const summary = drawSummary(skyline.summary, shelf);
   const root = new Group().add(
     ...blocks,
     ...drawWire(skyline.path, shelf),
@@ -141,17 +177,21 @@ export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent
     ...drawNowParts(skyline.now, palette("--accent")),
     ...labels,
     ...(skyline.held === null ? [] : [pinLabel(MERGES_HELD, skyline.held.at, "l3 warn")]),
+    ...summary.flatMap(({ marker, label }) => [marker, label]),
   );
   return makeWhole(
     "trace",
     {
       root,
-      picks: blocks,
+      picks: [...blocks, ...summary.map(({ marker }) => marker)],
       pulses: [],
       anchors: new Map(
         [...skyline.anchors].map(([id, anchor]) => [id, placeVector(anchor)] as const),
       ),
-      labels: mapLabels(skyline.labels, labels),
+      labels: new Map([
+        ...mapLabels(skyline.labels, labels),
+        ...summary.map(({ id, label }) => [id, label.element] as const),
+      ]),
     },
     skyline.outline,
   );
