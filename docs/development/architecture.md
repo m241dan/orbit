@@ -52,8 +52,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   cut reason, or 4502 when it sent no close frame it can pass on), `choose_refusal_close` (the
   code and cut reason for a `Refusal` — `TokenRefusal`, `HandshakeRefusal` or `Unreachable` —
   that `relay` makes of `orbit.client`'s errors when no upstream opens) and `cut_reason`; it imports
-  only `orbit.web.closes`, which imports nothing. It uses `orbit.client`, `orbit.protocol`,
-  `orbit.execution` and websockets, and neither the backend nor the other frontends.
+  only `orbit.web.closes`, which imports nothing. It uses `orbit.client`, `orbit.execution` and
+  websockets, and may use `orbit.protocol`, but neither the backend nor the other frontends.
 - `orbit.tracing`: the tracing port, standard library only. `Telemetry` starts `Span`s, each a
   child of the current span, which a `ContextVar` keeps (`current_span`), so it follows the
   code across awaits and into the tasks started under it, and linked to any others it's given;
@@ -126,7 +126,12 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for both chat
   and serve, `status_report` what `orbit status` reports and how it prints it, `config_text` how
   `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how
-  they exit; its `__init__` registers the commands on the app. `orbit status` joins a control
+  they exit; `joining` how a frontend reaches a control plane, the one it was asked to join or
+  the one `discover_control_plane` finds running here, with the token or client certificate it
+  shows it; `served` the workspaces `orbit serve` serves, added with `--add` or cloned while
+  it's served; `telemetry` starting the telemetry the user config asks for and stopping it on
+  exit; and `runtimes` the runtimes agents run on, by name, and the launchers a workspace's
+  enabled roles need, once each executable is found on `PATH` and recent enough; its `__init__` registers the commands on the app. `orbit status` joins a control
   plane as `orbit chat --connect` does, through an `orbit.client.WebSocketSession`, on an event
   loop of its own. `orbit overview` hands `orbit.headless`'s workflow the session of the `orbit
   serve` that `discover_control_plane` finds, or else of a backend it builds as chat does, on

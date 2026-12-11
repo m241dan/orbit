@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- The development concepts' module maps are complete: [Architecture](development/architecture.md) names the CLI's `joining`, `served`, `telemetry` and `runtimes` modules and says `orbit.web` may use `orbit.protocol`, which it doesn't import, and [The frontend's code](development/frontend.md) names the view's `attaching` and the TUI's `local_files`. Behaviour is unchanged.
 - Kiro's limits and errors concept says the `SERVER_ERROR` label always makes an error an outage, even one mentioning a limit, and only an unlabelled error naming no outage is a usage limit when it mentions a limit, a quota or credits, as `kiro_failure` checks. Behaviour is unchanged ([Kiro's limits and errors](runtimes/kiro-errors.md)).
 - The conversations concept says a planner reset that keeps its role publishes an `ErrorOccurred` coded `invalid` saying why, not a `Notice`, and keeps it too when the role read has no launcher for its runtime in this session or a model that doesn't resolve, as `_reread_role` does. Behaviour is unchanged ([Conversations](protocol/conversations.md)).
 - The lanes concept and `review_lane_clashes`' docstring name the knowledge reviewers among the review lane's roles, and with the `reviewer` disabled reviews fall back to the first enabled one's lane: per-commit lens reviewers, then the super review's, then the knowledge reviewers. Behaviour is unchanged ([Lanes](configuration/lanes.md)).

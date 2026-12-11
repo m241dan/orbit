@@ -25,7 +25,9 @@ first command, whose trace context the envelopes it sends carry (`carrying`), an
 each window and modal has a model (`conversation`, `log`, `tab_strip`, `prompt`, `tasks`,
 `agents`, `panels`, `detail_views`, `working`, `history`, `task_editor`, `reason`,
 `approvals`, `reports`, `batches`, `seats`, `settings`, `storage`, `takeover`, `link` and
-`windows`); and the rest are the rules they share
+`windows`); `attaching` holds the rules and controller for the prompt's `@path`
+attachments, which asks the TUI's machine about the files through its `LocalFiles` port; and
+the rest are the rules they share
 for what each piece reads as (`events`, `transcript`, `tool_calls`, `tabs`, `detail`, `diffs`,
 `diff_numbers`, `progress`, `rules`, `turns`, `sessions`, `workspaces`, `triggers`, `confirm`,
 `outcomes`, `spend`, `usage`, `batch_end`, `auto_end` and `common`). The widgets and modals show those models (`transcript`,
@@ -35,6 +37,8 @@ for what each piece reads as (`events`, `transcript`, `tool_calls`, `tabs`, `det
 `list_pane` for the list pane the lists share, `modal` for the slot holding a host's one modal,
 `footer` for the key footer and `widgets` for the building blocks they share; `batch_files`
 reads a batch file and its repository list on the TUI's machine, as `orbit batch start` does;
+`local_files` holds `DiskFiles`, the `LocalFiles` adapter reading the files the prompt's `@`
+tokens attach, off the event loop;
 `warning_capture` holds back orbit's and OpenTelemetry's warnings while the TUI draws on the
 terminal; `event_stream` batches the backend's events so a flood still lets the screen repaint,
 and `app` is the Textual
