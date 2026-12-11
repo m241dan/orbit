@@ -4,7 +4,7 @@
  */
 
 import type { TaskState } from "../../protocol";
-import { listTitles } from "../tasks";
+import { listTitles, type TitledTask } from "../tasks";
 import type { FlowPlace } from "./stages";
 import { wordLandedEarlier } from "./words";
 
@@ -128,19 +128,13 @@ export function listHistory<T extends AgedTask>(tasks: readonly T[], now: number
   );
 }
 
-/** A task as the Landed card lists it: its `id` and its `title`. */
-export interface FlowTaskRef {
-  readonly id: string;
-  readonly title: string;
-}
-
 /**
  * A view's history in Live, the landed tasks folded away because their work is history: its
  * `label`, `3 landed earlier`, and its `tasks`, in task order, as the Landed card lists them.
  */
 export interface FlowHistory {
   readonly label: string;
-  readonly tasks: readonly FlowTaskRef[];
+  readonly tasks: readonly TitledTask[];
 }
 
 /** The tasks of a window split: those folded into its `history`, and the `rest`, each in order. */

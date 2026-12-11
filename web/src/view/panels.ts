@@ -5,7 +5,7 @@
 
 import type { MergeHold, StepState, TaskState } from "../protocol";
 import { durationText } from "./rules";
-import { listTitles, listWaitingToMerge } from "./tasks";
+import { listTitles, listWaitingToMerge, type TitledTask } from "./tasks";
 import { TAB_HEADS, type TaskTab } from "./taskTabs";
 import { textLines } from "./transcript";
 import type { SidebarWindow } from "./windows";
@@ -125,12 +125,6 @@ export function listHoldLines(holds: readonly MergeHold[]): HoldLine[] {
   }));
 }
 
-/** A task waiting to merge, by its `id` and `title`. */
-export interface WaitingLine {
-  readonly id: string;
-  readonly title: string;
-}
-
 /**
  * The tasks `waiting` to merge, in the order they land, each by its id and its title among
  * `tasks`: only those `tasks` has completed, as `listWaitingToMerge` says, so the card agrees
@@ -140,7 +134,7 @@ export interface WaitingLine {
 export function listWaitingLines(
   waiting: readonly string[],
   tasks: readonly TaskState[],
-): WaitingLine[] {
+): TitledTask[] {
   const order = new Map(listWaitingToMerge(tasks, waiting).map((id, rank) => [id, rank]));
   return listTitles(
     tasks

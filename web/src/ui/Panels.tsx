@@ -19,9 +19,9 @@ import {
   VERIFICATION_TITLE,
   type Verification,
   WAITING_TO_MERGE_TITLE,
-  type WaitingLine,
 } from "../view/panels";
 import { OPEN_SPENDING_LABEL } from "../view/spend";
+import type { TitledTask } from "../view/tasks";
 import type { StageCount } from "../view/taskTabs";
 import { Kbd } from "./Kbd";
 import { StatusIcon } from "./StatusIcon";
@@ -107,7 +107,7 @@ export function MergeHoldsPanel({
   waiting,
 }: {
   readonly holds: readonly HoldLine[];
-  readonly waiting: readonly WaitingLine[];
+  readonly waiting: readonly TitledTask[];
 }) {
   return (
     <Panel title={MERGE_HOLDS_TITLE} className="merge-holds">
@@ -130,7 +130,7 @@ export function MergeHoldsPanel({
 }
 
 /** The tasks `waiting` to merge, each by its id and title, under their heading; nothing for none. */
-function WaitingLines({ waiting }: { readonly waiting: readonly WaitingLine[] }) {
+function WaitingLines({ waiting }: { readonly waiting: readonly TitledTask[] }) {
   if (waiting.length === 0) {
     return null;
   }

@@ -12,7 +12,7 @@ import {
   MERGE_PASS_ORIGIN,
   type ReviewIndex,
 } from "../lensStrip";
-import { extractTitle, listTitles } from "../tasks";
+import { extractTitle, listTitles, type TitledTask } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun, cutText } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
@@ -20,7 +20,6 @@ import type { AreaSize, ViewBox } from "./framing";
 import { FLAT_LABEL_FONT, measureLabelWidth, ORBITAL_LABEL_CHARS, RING_LABEL_FONT } from "./labels";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import {
-  type FlowTaskRef,
   type FlowWindow,
   fadeByAge,
   fadeInWindow,
@@ -293,7 +292,7 @@ export interface Orbital {
   readonly spokes: readonly OrbitalSpoke[];
   readonly agents: readonly OrbitalAgent[];
   readonly arcs: readonly OrbitalArc[];
-  readonly folded: readonly FlowTaskRef[];
+  readonly folded: readonly TitledTask[];
   readonly items: readonly string[];
   readonly ringLabelAngle: number;
 }

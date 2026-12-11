@@ -136,7 +136,7 @@ closes the Landed card.
   stands at Done, the one rule Orbital's outcomes read too. Every tab splits its tasks with
   `splitLive(tasks, window, now)`, its `history` and its `rest`, each in task order, nothing
   folding in Session, and fades recent work through `fadeInWindow`, given its own fader (Metro's
-  stepped, Orbital's linear); the folded tasks are listed as `FlowTaskRef`s, an id and a title,
+  stepped, Orbital's linear); the folded tasks are listed as `TitledTask`s, an id and a title,
   by `listTitles` in `web/src/view/tasks.ts`, as the waiting-to-merge card's lines are. `ended_at` is the landing time; times are read by `readTime`, which Trace
   uses too. Recent work fades with age (`fadeByAge`: 1 at now, down linearly to 0.4,
   `EDGE_FADE`, at the window's edge, and never fainter).

@@ -1,18 +1,18 @@
-import type { FlowTaskRef } from "../../view/flow/window";
+import type { TitledTask } from "../../view/tasks";
 import { countNoun } from "../../view/wording";
 
 /** The Landed card's heading, and its region's name. */
 export const LANDED_TITLE = "Landed";
 
 /**
- * The Landed card at the top of the right panel, listing the `tasks` folded into Orbital's landed
- * spoke by id and title, counted beside its heading; a click on one told to `onTask`.
+ * The Landed card at the top of the right panel, listing the `tasks` of the current tab's folded
+ * history by id and title, counted beside its heading; a click on one told to `onTask`.
  */
 export function LandedCard({
   tasks,
   onTask,
 }: {
-  readonly tasks: readonly FlowTaskRef[];
+  readonly tasks: readonly TitledTask[];
   readonly onTask: (id: string) => void;
 }) {
   return (

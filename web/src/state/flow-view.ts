@@ -12,7 +12,8 @@ import { buildMetro } from "../view/flow/metro";
 import { buildOrbital } from "../view/flow/orbital";
 import { listOrbitalStrips } from "../view/flow/orbital3d";
 import { buildTrace } from "../view/flow/trace";
-import type { FlowHistory, FlowTaskRef } from "../view/flow/window";
+import type { FlowHistory } from "../view/flow/window";
+import type { TitledTask } from "../view/tasks";
 import type { AppState } from "./app";
 import {
   type Flow,
@@ -308,7 +309,7 @@ export function drawFlow(source: FlowSource, now: number): FlowDrawing {
 }
 
 /** The tasks `history` holds; none for none. */
-function listHistoryTasks(history: FlowHistory | null): readonly FlowTaskRef[] {
+function listHistoryTasks(history: FlowHistory | null): readonly TitledTask[] {
   return history?.tasks ?? [];
 }
 
@@ -317,7 +318,7 @@ function listHistoryTasks(history: FlowHistory | null): readonly FlowTaskRef[] {
  * drawing as `drawFlow` built it: Orbital's landed spoke's, Metro's history's, or Trace's
  * history's.
  */
-function listSummarised(source: FlowSource): readonly FlowTaskRef[] {
+function listSummarised(source: FlowSource): readonly TitledTask[] {
   switch (source.flow.tab) {
     case "orbital":
       return drawOrbital({ source, now: null }).orbital.folded;
@@ -333,7 +334,7 @@ function listSummarised(source: FlowSource): readonly FlowTaskRef[] {
  * earlier work, Orbital's landed spoke, or Metro's or Trace's history, while it's chosen and open in
  * Flow; none otherwise.
  */
-export function listLandedCard(source: FlowSource): readonly FlowTaskRef[] | null {
+export function listLandedCard(source: FlowSource): readonly TitledTask[] | null {
   const { flow } = source;
   if (flow.view !== "flow" || !isFoldChosen(flow) || flow.fold !== "open") {
     return null;
