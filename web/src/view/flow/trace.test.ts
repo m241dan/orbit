@@ -323,7 +323,7 @@ test("past the limit the waterfall keeps the latest tasks, noting those left out
   const kept = tasks.slice(2).map((each) => `task-${each.id}`);
 
   expect(result.groups.map((group) => group.key)).toEqual(kept);
-  expect(result.earlier).toBe(
+  expect(result.leftOut).toBe(
     `2 earlier tasks aren't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
   );
   expect(result.axis?.start).toBe(Date.parse(writeTime(2)));
@@ -346,14 +346,14 @@ test("a task left out keeps its review out too, and untimed tasks don't count to
 
   expect(result.groups.some((group) => group.key === "review-1")).toBe(false);
   expect(result.items).not.toContain("r1");
-  expect(result.earlier).toBe(
+  expect(result.leftOut).toBe(
     `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
   );
   expect(result.untimed).toBe("1 earlier task has no times and isn't shown.");
 });
 
 test("within the limit there's no note on tasks left out", () => {
-  expect(trace([makeLanded("1", 0, 1)]).earlier).toBeNull();
+  expect(trace([makeLanded("1", 0, 1)]).leftOut).toBeNull();
 });
 
 test("a task waiting to merge is marked on the path, others not", () => {
@@ -722,7 +722,7 @@ function traceLive(tasks: readonly TaskState[]): Trace {
   return buildTrace(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, NOW, "live");
 }
 
-test("in Live the axis spans the window and the work before it is one earlier row, first", () => {
+test("in Live the axis spans the window and the work before it is one history row, first", () => {
   const result = traceLive(WINDOWED);
 
   expect(result.axis?.start).toBe(NOW - LIVE_WINDOW);
@@ -734,7 +734,7 @@ test("in Live the axis spans the window and the work before it is one earlier ro
   expect(result.items).toEqual([LANDED_SPOKE, "2", "3", "4"]);
 });
 
-test("in Live the cap applies to the tasks left after the earlier ones fold out", () => {
+test("in Live the cap applies to the tasks left after the history folds out", () => {
   const older = ["h1", "h2", "h3"].map((id, n) => makeLanded(id, n, n + 1));
   const recent = Array.from({ length: MAX_TRACE_TASKS + 1 }, (_, n) =>
     makeLanded(String(n + 1), 30 + n * 0.5, 50),
@@ -744,7 +744,7 @@ test("in Live the cap applies to the tasks left after the earlier ones fold out"
   expect(result.groups.map((group) => group.key)).toEqual(
     recent.slice(1).map((each) => `task-${each.id}`),
   );
-  expect(result.earlier).toBe(
+  expect(result.leftOut).toBe(
     `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
   );
   expect(result.history).toEqual({
@@ -760,7 +760,7 @@ test("in Live a span that started before the window is clipped to its edge", () 
   expect(head?.end).toBe(Date.parse(writeTime(40)));
 });
 
-test("in Session all four are groups on an axis from the earliest start, with no earlier row", () => {
+test("in Session all four are groups on an axis from the earliest start, with no history row", () => {
   const result = trace(WINDOWED);
 
   expect(result.groups.map((group) => group.key)).toEqual(["task-1", "task-2", "task-3", "task-4"]);
@@ -769,14 +769,14 @@ test("in Session all four are groups on an axis from the earliest start, with no
   expect(result.windowGates).toBeNull();
 });
 
-test("in Live an untimed task that landed before the window folds into the earlier row", () => {
+test("in Live an untimed task that landed before the window folds into the history row", () => {
   const result = traceLive([...WINDOWED, task("5", "completed", { ended_at: writeTime(5) })]);
 
   expect(result.history?.label).toBe("2 landed earlier");
   expect(result.untimed).toBeNull();
 });
 
-test("with nothing before the window Live has no earlier row", () => {
+test("with nothing before the window Live has no history row", () => {
   const result = traceLive(WINDOWED.slice(1));
 
   expect(result.history).toBeNull();
@@ -797,7 +797,7 @@ test("in Live a task whose checks failed before the window keeps its own group",
   expect(result.history).toBeNull();
 });
 
-test("in Live only the landed task beside a failed one folds into the earlier row", () => {
+test("in Live only the landed task beside a failed one folds into the history row", () => {
   const result = traceLive([makeLanded("1", 0, 10), FAILED_EARLIER]);
 
   expect(result.groups.map((group) => group.key)).toEqual(["task-9"]);

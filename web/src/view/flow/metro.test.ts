@@ -648,7 +648,7 @@ test("with no more lines than the limit nothing is left out", () => {
   const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
 
   expect(metro.lines).toHaveLength(MAX_METRO_LINES);
-  expect(metro.earlier).toBeNull();
+  expect(metro.leftOut).toBeNull();
 });
 
 test("past the limit the map keeps the latest lines, rows from 0, and says how many are left out", () => {
@@ -658,7 +658,7 @@ test("past the limit the map keeps the latest lines, rows from 0, and says how m
   expect(metro.items).toEqual(tasks.slice(2).map((each) => each.id));
   expect(metro.lines.map((line) => line.row)).toEqual(tasks.slice(2).map((_, row) => row));
   expect(metro.rows).toBe(MAX_METRO_LINES);
-  expect(metro.earlier).toBe(
+  expect(metro.leftOut).toBe(
     `2 earlier tasks aren't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
   );
 });
@@ -671,7 +671,7 @@ test("one earlier task left out reads in the singular, and a fix of it has no br
   ];
   const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD);
 
-  expect(metro.earlier).toBe(
+  expect(metro.leftOut).toBe(
     `1 earlier task isn't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
   );
   expect(metro.lines.at(-1)?.branch).toBeNull();
@@ -748,8 +748,10 @@ test("in Live the lines run by last activity, a queued one first, history foldin
   expect(metro.items).toEqual(["4", "3", "2", LANDED_SPOKE]);
   expect(metro.lines.map((line) => line.row)).toEqual([0, 1, 2]);
   expect(metro.rows).toBe(3);
-  expect(metro.stub).toBe(1);
-  expect(metro.folded).toEqual([{ id: "1", title: "Task 1" }]);
+  expect(metro.history).toEqual({
+    label: "1 landed earlier",
+    tasks: [{ id: "1", title: "Task 1" }],
+  });
 });
 
 test("in Live a recent line fades and a line in flight is drawn at full strength", () => {
@@ -846,8 +848,7 @@ test("in Session the lines run in task order, at full strength, with no stub", (
 
   expect(metro.items).toEqual(["1", "2", "3", "4"]);
   expect(metro.lines.map((line) => line.fade)).toEqual([1, 1, 1, 1]);
-  expect(metro.stub).toBeNull();
-  expect(metro.folded).toEqual([]);
+  expect(metro.history).toBeNull();
 });
 
 test("in Live, a task held at Land long after it ended keeps its line at full strength", () => {
@@ -856,7 +857,7 @@ test("in Live, a task held at Land long after it ended keeps its line at full st
 
   expect(metro.items).toEqual(["1"]);
   expect(metro.lines[0]?.fade).toBe(1);
-  expect(metro.stub).toBeNull();
+  expect(metro.history).toBeNull();
 });
 
 test("in Live, a task failed before the window keeps its line, below newer work", () => {
@@ -884,7 +885,7 @@ test("in Live past the limit the map keeps the latest active lines and says how 
   const metro = buildAt(tasks, "live");
 
   expect(metro.items).toEqual(tasks.slice(0, MAX_METRO_LINES).map((each) => each.id));
-  expect(metro.earlier).toBe(
+  expect(metro.leftOut).toBe(
     `2 earlier tasks aren't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
   );
 });

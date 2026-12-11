@@ -459,7 +459,7 @@ test("past the map's limit its note says how many earlier tasks are left out", (
   const container = draw(map(many));
 
   expect(container.querySelectorAll(".metro-line")).toHaveLength(MAX_METRO_LINES);
-  expect(container.querySelector(".metro-earlier")?.textContent).toBe(
+  expect(container.querySelector(".metro-left-out")?.textContent).toBe(
     `1 earlier task isn't shown; Metro keeps the latest ${MAX_METRO_LINES}.`,
   );
 });
@@ -467,7 +467,7 @@ test("past the map's limit its note says how many earlier tasks are left out", (
 test("within the map's limit there's no note on tasks left out", () => {
   expect(
     draw(map([{ id: "7", status: "running", task: { prompt: "x" } }])).querySelector(
-      ".metro-earlier",
+      ".metro-left-out",
     ),
   ).toBeNull();
 });

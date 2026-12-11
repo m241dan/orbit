@@ -10,7 +10,7 @@ import {
   routeBranch,
 } from "../../view/flow/metro";
 import { LANDED_SPOKE } from "../../view/flow/orbital";
-import { wordFlowItem, wordLandedEarlier } from "../../view/flow/words";
+import { wordFlowItem } from "../../view/flow/words";
 import { cutText } from "../../view/wording";
 import { useAreaSize } from "./areaSize";
 
@@ -70,11 +70,11 @@ interface Scale {
 }
 
 /**
- * How `metro`'s columns and rows scale to `size`, a row for each line and one for its stub, if
- * it has one, growing taller when they need it.
+ * How `metro`'s columns and rows scale to `size`, a row for each line and one for its history's stub,
+ * if it has one, growing taller when they need it.
  */
 function layMetro(metro: Metro, size: AreaSize): Scale {
-  const rows = metro.rows + (metro.stub === null ? 0 : 1);
+  const rows = metro.rows + (metro.history === null ? 0 : 1);
   const step = (size.width - LEFT - RIGHT) / Math.max(1, metro.columns - 1);
   const room = (size.height - TOP - BOTTOM) / Math.max(1, rows);
   const gap = Math.min(MAX_ROW_GAP, Math.max(MIN_ROW_GAP, room));
@@ -97,8 +97,8 @@ function pickLineColour(line: MetroLine): string {
 
 /**
  * The Metro tab's drawing of `metro`, an SVG scaled to its area's size and redrawn on resize: the
- * station heads, a line per task, each as strong as its fade, Live's stub of the work that
- * landed earlier at the foot, if any, the item `chosen` emphasised, the capacity chips, and over
+ * station heads, a line per task, each as strong as its fade, Live's stub of its history, the work
+ * that landed earlier, at the foot, if any, the item `chosen` emphasised, the capacity chips, and over
  * them the note on the earlier tasks left out, if any; a click on a line or its nodes, or on the
  * stub, told to `onTask`.
  */
@@ -115,7 +115,7 @@ export function MetroDrawing({
   const scale = layMetro(metro, useAreaSize(area));
   return (
     <div className="metro" ref={area}>
-      {metro.earlier === null ? null : <p className="metro-earlier">{metro.earlier}</p>}
+      {metro.leftOut === null ? null : <p className="metro-left-out">{metro.leftOut}</p>}
       <svg
         className="metro-map"
         width={scale.width}
@@ -410,7 +410,7 @@ function BranchLabel({ line, scale }: { readonly line: MetroLine; readonly scale
 }
 
 /**
- * The stub of `metro`'s work that landed before Live's window, at the foot below its lines, if it
+ * The stub of `metro`'s history, the work that landed before Live's window, at the foot below its lines, if it
  * has one: its label, `3 landed earlier`, ending before a short track into Done, `chosen`
  * emphasised; a click told to `onTask` as Orbital's landed spoke's, opening the Landed card.
  */
@@ -425,10 +425,10 @@ function Stub({
   readonly chosen: boolean;
   readonly onTask: (id: string) => void;
 }) {
-  if (metro.stub === null) {
+  if (metro.history === null) {
     return null;
   }
-  const label = wordLandedEarlier(metro.stub);
+  const { label } = metro.history;
   const y = scale.y(metro.rows);
   const start = scale.x(metro.columns - 2) + STUB_INSET;
   const done = scale.x(metro.columns - 1);

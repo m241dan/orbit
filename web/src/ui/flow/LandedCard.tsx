@@ -1,4 +1,4 @@
-import type { OrbitalTask } from "../../view/flow/orbital";
+import type { FlowTaskRef } from "../../view/flow/window";
 import { countNoun } from "../../view/wording";
 
 /** The Landed card's heading, and its region's name. */
@@ -12,7 +12,7 @@ export function LandedCard({
   tasks,
   onTask,
 }: {
-  readonly tasks: readonly OrbitalTask[];
+  readonly tasks: readonly FlowTaskRef[];
   readonly onTask: (id: string) => void;
 }) {
   return (

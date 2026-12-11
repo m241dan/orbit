@@ -202,7 +202,7 @@ test("with every task timed there's no note on tasks left out", () => {
   );
 
   expect(container.querySelector(".trace-untimed")).toBeNull();
-  expect(container.querySelector(".trace-earlier")).toBeNull();
+  expect(container.querySelector(".trace-left-out")).toBeNull();
 });
 
 test("past the waterfall's limit its note says how many earlier tasks are left out", () => {
@@ -217,7 +217,7 @@ test("past the waterfall's limit its note says how many earlier tasks are left o
     buildTrace(selectFlowTasks(many, "all", NOTHING_HELD), NOTHING_HELD, T0 + 60 * 60_000),
   );
 
-  expect(container.querySelector(".trace-earlier")?.textContent).toBe(
+  expect(container.querySelector(".trace-left-out")?.textContent).toBe(
     `1 earlier task isn't shown; the waterfall keeps the latest ${MAX_TRACE_TASKS}.`,
   );
   expect(container.querySelector('.trace-label[data-task="1"]')).toBeNull();
@@ -317,7 +317,7 @@ test("an opened caret stays open when the drawing redraws with a fresh trace", (
   );
 });
 
-test("the earlier row comes first, and a click on it selects the summary", () => {
+test("the history row comes first, and a click on it selects the summary", () => {
   const chosen: string[] = [];
   const container = draw(buildWindowed(), LANDED_SPOKE, (id) => {
     chosen.push(id);
@@ -330,7 +330,7 @@ test("the earlier row comes first, and a click on it selects the summary", () =>
   expect(chosen).toEqual([LANDED_SPOKE]);
 });
 
-test("the bars leave the earlier row's lane empty, the first bar on the row below", () => {
+test("the bars leave the history row's lane empty, the first bar on the row below", () => {
   const container = draw(buildWindowed());
   const rows = container.querySelectorAll(".trace-label").length;
   const lane = container.querySelector('.trace-bar[data-task="2"] .trace-lane') as Element;

@@ -478,7 +478,7 @@ test("14 Flow's Trace tab, in the light theme", async ({ page }) => {
   );
   await expect(flow.locator('.trace-label[data-task="7"]').first()).toBeVisible();
   await expect(flow.locator('.trace-label[data-task="6"]').first()).toBeVisible();
-  await expect(flow.locator(".trace-earlier-row")).toHaveText("3 landed earlier");
+  await expect(flow.locator(".trace-history-row")).toHaveText("3 landed earlier");
   await capture(page, "14-flow-trace-light", flow.getByRole("img", { name: "Trace" }));
 });
 
@@ -493,7 +493,7 @@ test("15 Flow's Trace tab in Session, in the light theme", async ({ page }) => {
     "aria-pressed",
     "true",
   );
-  await expect(flow.locator(".trace-earlier-row")).toHaveCount(0);
+  await expect(flow.locator(".trace-history-row")).toHaveCount(0);
   for (const id of ["1", "2", "3"]) {
     await expect(flow.locator(`.trace-label[data-task="${id}"]`).first()).toBeVisible();
   }

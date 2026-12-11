@@ -14,13 +14,15 @@ import {
   type ReviewIndex,
 } from "../lensStrip";
 import { pickRoleHue } from "../roles";
-import { ACTIVE_STATUSES, extractTitle, findStatus, listTitles } from "../tasks";
+import { ACTIVE_STATUSES, extractTitle, findStatus } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
-import { LANDED_SPOKE, type OrbitalTask } from "./orbital";
+import { LANDED_SPOKE } from "./orbital";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
 import {
+  buildHistory,
+  type FlowHistory,
   type FlowWindow,
   fadeInWindow,
   findAxisEnd,
@@ -28,7 +30,7 @@ import {
   splitLive,
   stepFadeByAge,
 } from "./window";
-import { wordEarlier } from "./words";
+import { wordLeftOut } from "./words";
 
 /** A station of the Metro map, a column of its own. */
 export type MetroStation = FlowStation;
@@ -128,11 +130,10 @@ export interface MetroChips {
 
 /**
  * The Metro map: its `columns`, a station each, its `rows`, a line each, the `lines` top to
- * bottom, the `items` `j`/`k` step through, their tasks' ids in line order, then the stub's
- * `LANDED_SPOKE` if there is one, its `chips`, the note on the earlier tasks left out past its
- * limit, if any, `earlier`, and in Live, how many tasks landed before the window, `stub`, one
- * `<n> landed earlier` row at the foot below the lines, or none, those tasks, `folded`, in
- * task order, as the Landed card lists them, the `window` it was built in, and the instant its 3D
+ * bottom, the `items` `j`/`k` step through, their tasks' ids in line order, then the history
+ * stub's `LANDED_SPOKE` if there is one, its `chips`, the note on the earlier tasks left out past
+ * its limit, if any, `leftOut`, and in Live, the tasks that landed before the window, its
+ * `history`, one `<n> landed earlier` stub at the foot below the lines, or none, the `window` it was built in, and the instant its 3D
  * time axis ends at, `axisEnd`, the end of the `METRO_AXIS_STEP` the time it was built at falls in.
  */
 export interface Metro {
@@ -141,9 +142,8 @@ export interface Metro {
   readonly lines: readonly MetroLine[];
   readonly items: readonly string[];
   readonly chips: MetroChips;
-  readonly earlier: string | null;
-  readonly stub: number | null;
-  readonly folded: readonly OrbitalTask[];
+  readonly leftOut: string | null;
+  readonly history: FlowHistory | null;
   readonly window: FlowWindow;
   readonly axisEnd: number;
 }
@@ -469,7 +469,7 @@ export function buildMetro(
   now = 0,
 ): Metro {
   const placed = placeTasks(filterTab(kept, "work"), index, context.waitingToMerge);
-  const { history, rest: unordered } = splitLive(placed, window, now);
+  const { history: older, rest: unordered } = splitLive(placed, window, now);
   const rest = orderLines(unordered, window, now);
   const shown = capLines(rest, window);
   const rows = new Map(shown.map(({ task }, row) => [task.id, row]));
@@ -478,16 +478,15 @@ export function buildMetro(
   );
   const lanes = placeLanes(built);
   const lines = built.map((line) => placeLane(line, lanes));
-  const stub = history.length > 0 ? history.length : null;
+  const history = buildHistory(older);
   return {
     columns: METRO_STATIONS.length,
     rows: lines.length,
     lines,
-    items: [...lines.map((line) => line.id), ...(stub === null ? [] : [LANDED_SPOKE])],
+    items: [...lines.map((line) => line.id), ...(history === null ? [] : [LANDED_SPOKE])],
     chips: buildChips(tasks),
-    earlier: wordEarlier(rest.length - shown.length, "Metro", MAX_METRO_LINES),
-    stub,
-    folded: listTitles(history.map(({ task }) => task)),
+    leftOut: wordLeftOut(rest.length - shown.length, "Metro", MAX_METRO_LINES),
+    history,
     window,
     axisEnd: findAxisEnd(now),
   };

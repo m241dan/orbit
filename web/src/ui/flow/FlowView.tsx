@@ -452,7 +452,7 @@ function MetroScene({
       onLost={actions.onLost}
     >
       <MetroLegend />
-      {metro.earlier === null ? null : <p className="flow-note">{metro.earlier}</p>}
+      {metro.leftOut === null ? null : <p className="flow-note">{metro.leftOut}</p>}
     </FlowScene>
   );
 }

@@ -10,10 +10,10 @@ import {
   SPAN_LEGEND,
   type Trace,
   type TraceAxis,
-  type TraceHistory,
   type TraceRow,
   type TraceSpan,
 } from "../../view/flow/trace";
+import type { FlowHistory } from "../../view/flow/window";
 import { tokenText } from "../../view/usage";
 import { useAreaSize } from "./areaSize";
 
@@ -30,7 +30,7 @@ const MIN_BAR = 3;
  * The Trace tab's drawing of `trace`: the Gates by landing card, the Why merges are held card
  * beside it while merges are held, and the waterfall below, its bars scaled to its area's width
  * and redrawn on resize, its groups collapsible by their caret, the item `chosen` marked; a click
- * on a row or a bar told to `onTask`, the `earlier` row's as Orbital's landed spoke's.
+ * on a row or a bar told to `onTask`, the history row's as Orbital's landed spoke's.
  */
 export function TraceDrawing({
   trace,
@@ -143,7 +143,7 @@ function toggleChoice(
 /**
  * The waterfall card: the notes on earlier tasks left out past its limit and on tasks left out
  * for want of times, then the axis's header row, sticking to the top while the rows scroll, the
- * `earlier` row first in Live, and a label and a bar per row, scaled to the axis's measured
+ * history row first in Live, and a label and a bar per row, scaled to the axis's measured
  * width, each group open or collapsed as the user chose with its caret, else as it first shows,
  * the item `chosen` marked; a click on a row or bar told to `onTask`.
  */
@@ -176,7 +176,7 @@ function Waterfall({
           ))}
         </span>
       </div>
-      {trace.earlier === null ? null : <p className="trace-earlier">{trace.earlier}</p>}
+      {trace.leftOut === null ? null : <p className="trace-left-out">{trace.leftOut}</p>}
       {trace.untimed === null ? null : <p className="trace-untimed">{trace.untimed}</p>}
       <div className="trace-rows">
         <div className="trace-axis">
@@ -195,7 +195,7 @@ function Waterfall({
         </div>
         <ol className="trace-labels">
           {history === null ? null : (
-            <EarlierLabel history={history} chosen={chosen === LANDED_SPOKE} onTask={onTask} />
+            <HistoryLabel history={history} chosen={chosen === LANDED_SPOKE} onTask={onTask} />
           )}
           {rows.map((row) => (
             <RowLabel
@@ -212,7 +212,7 @@ function Waterfall({
           rows={rows}
           axis={trace.axis}
           width={width}
-          earlier={history === null ? 0 : 1}
+          historyRows={history === null ? 0 : 1}
           chosen={chosen}
           onTask={onTask}
         />
@@ -222,22 +222,22 @@ function Waterfall({
 }
 
 /**
- * The label of the `earlier` row of `history`, `3 landed earlier`, `chosen` marked; a click told
+ * The label of the row of `history`, `3 landed earlier`, `chosen` marked; a click told
  * to `onTask` as Orbital's landed spoke's, opening the Landed card.
  */
-function EarlierLabel({
+function HistoryLabel({
   history,
   chosen,
   onTask,
 }: {
-  readonly history: TraceHistory;
+  readonly history: FlowHistory;
   readonly chosen: boolean;
   readonly onTask: (id: string) => void;
 }) {
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Flow's keys are bound on the page.
     <li
-      className="trace-label depth-0 trace-earlier-row"
+      className="trace-label depth-0 trace-history-row"
       data-task={LANDED_SPOKE}
       aria-current={chosen ? "true" : undefined}
       onClick={() => onTask(LANDED_SPOKE)}
@@ -322,25 +322,25 @@ function placeTime(axis: TraceAxis, width: number, time: number): number {
 }
 
 /**
- * The bars of `rows` on `axis`, an SVG `width` wide, below the `earlier` rows' empty lanes, as
- * many as `earlier`, the task `chosen` marked; a click on a bar told to `onTask`.
+ * The bars of `rows` on `axis`, an SVG `width` wide, below the history rows' empty lanes, as
+ * many as `historyRows`, the task `chosen` marked; a click on a bar told to `onTask`.
  */
 function Bars({
   rows,
   axis,
   width,
-  earlier,
+  historyRows,
   chosen,
   onTask,
 }: {
   readonly rows: readonly TraceRow[];
   readonly axis: TraceAxis | null;
   readonly width: number;
-  readonly earlier: number;
+  readonly historyRows: number;
   readonly chosen: string | null;
   readonly onTask: (id: string) => void;
 }) {
-  const height = (earlier + rows.length) * ROW_HEIGHT;
+  const height = (historyRows + rows.length) * ROW_HEIGHT;
   return (
     <div className="trace-bars">
       <svg
@@ -357,7 +357,7 @@ function Bars({
               <Bar
                 key={row.key}
                 span={row.span}
-                y={(earlier + index) * ROW_HEIGHT}
+                y={(historyRows + index) * ROW_HEIGHT}
                 x={(time) => placeTime(axis, width, time)}
                 chosen={row.span.task === chosen}
                 onTask={onTask}

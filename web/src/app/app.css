@@ -880,7 +880,7 @@ fieldset.views button {
   display: block;
 }
 
-.metro-earlier {
+.metro-left-out {
   margin: var(--space-2) var(--space-4) 0;
   font-size: var(--text-xs);
   color: var(--fg-muted);
@@ -1179,8 +1179,8 @@ fieldset.views button {
   cursor: pointer;
 }
 
-/* The earlier row, Live's summary of the work that landed before the window. */
-.trace-earlier-row b {
+/* The history row, Live's summary of the work that landed before the window. */
+.trace-history-row b {
   color: var(--fg-muted);
 }
 
@@ -1251,7 +1251,7 @@ fieldset.views button {
   margin: 0 0 0 var(--space-4);
 }
 
-.trace-earlier,
+.trace-left-out,
 .trace-untimed {
   margin: 0 0 var(--space-2);
   font-size: var(--text-xs);

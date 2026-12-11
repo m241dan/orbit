@@ -119,7 +119,7 @@ closes the Landed card.
   SVG or the 3D stage on an idle tick, while a started spoke turning or a landed one fading
   redraws it; Metro, likewise
   built once per source and time, keeps its last drawing while its items, in order, its
-  lines' fade steps, its stub's count, its `earlier` note and, in 3D only, its axis's step
+  lines' fade steps, its `history`'s count, its `leftOut` note and, in 3D only, its axis's step
   (`axisEnd`, see [Metro in 3D](#metro-in-3d)) stay the same (`isSameMetro`), so only a recent
   line stepping fainter, a task folding, even one past the line limit, or in 3D the axis moving
   on a step redraws it; a tick between steps rebuilds neither the SVG nor the 3D scene, and the
@@ -135,17 +135,19 @@ closes the Landed card.
   stands at Done, the one rule Orbital's outcomes read too. Every tab splits its tasks with
   `splitLive(tasks, window, now)`, its `history` and its `rest`, each in task order, nothing
   folding in Session, and fades recent work through `fadeInWindow`, given its own fader (Metro's
-  stepped, Orbital's linear); the folded tasks are listed by `listTitles` in
-  `web/src/view/tasks.ts`, as the waiting-to-merge card's lines are. `ended_at` is the landing time; times are read by `readTime`, which Trace
+  stepped, Orbital's linear); the folded tasks are listed as `FlowTaskRef`s, an id and a title,
+  by `listTitles` in `web/src/view/tasks.ts`, as the waiting-to-merge card's lines are. `ended_at` is the landing time; times are read by `readTime`, which Trace
   uses too. Recent work fades with age (`fadeByAge`: 1 at now, down linearly to 0.4,
   `EDGE_FADE`, at the window's edge, and never fainter).
 - **History folds** into one summary per tab, `3 landed earlier` (`wordLandedEarlier`), whose
   item keeps the id `landed`; selecting it and pressing `enter`, or clicking it, opens the
   [Landed card](#orbital) listing that tab's history (`listLandedCard`, for whichever tab shows).
-  Orbital's [landed spoke](#orbital), Metro's [stub row](#metro) and Trace's
-  [`earlier` row](#trace) are their summaries.
+  Orbital's [landed spoke](#orbital), Metro's [history stub](#metro) and Trace's
+  [history row](#trace) are their summaries. Metro and Trace carry it as `history`, a
+  `FlowHistory` (`buildHistory`: its `label` and its `tasks`), none when nothing folds.
 - **The caps** (15 spokes, 30 lines, 30 Trace tasks) stay in both windows, applied after history
-  folds.
+  folds. Metro's and Trace's note on the tasks a cap leaves out is their `leftOut`
+  (`wordLeftOut`).
 
 ### The 3D host
 
@@ -314,7 +316,8 @@ the `items` `j`/`k` step through, the spokes' ids clockwise from the top. `drawF
 - **The landed spoke**: with more than 15 spokes (`MAX_SPOKES`), the landed tasks fold into one
   spoke, at the top in Session and at the dial's end in Live, `10 landed` (its item id `landed`, `LANDED_SPOKE`), the rest keeping theirs;
   with 15 or fewer, or none landed, nothing folds. While [Live](#live-and-session), the landed tasks
-  whose work is history fold into it too (failed ones keep their spokes), whatever their count, and it reads `3 landed earlier`;
+  whose work is history fold into it too (failed ones keep their spokes), whatever their count, and it reads `3 landed earlier`
+  (its label `landed-earlier` rather than `landed`);
   the cap then applies to the rest. An arc with one end folded runs from or to the landed spoke;
   one with both ends folded, a landed fix of a landed task, draws nothing.
 
@@ -421,8 +424,8 @@ Metro draws the work as a metro map (decisions 24, 25, 32, 69 and 72, and 35 of
 `buildMetro(tasks, context, window, now)` in `web/src/view/flow/metro.ts`, is pure: from the
 session's Flow tasks and the filter's context, in Flow's window at `now`, it lays the map out in
 abstract units, a column per station and a row per line (`rows` counts the lines), with the
-`items` `j`/`k` step through, the lines' task ids top to bottom, then `landed` for the stub, if
-there is one. It places every mark by its station's column, the notes and chips included, so the
+`items` `j`/`k` step through, the lines' task ids top to bottom, then `landed` for the history stub,
+if there is one. It places every mark by its station's column, the notes and chips included, so the
 drawing repeats no column of its own. `drawFlow` in `web/src/state/flow-view.ts` builds it for the drawing area, and `orderFlow`
 reads that map's `items` for `j`/`k`.
 
@@ -432,7 +435,7 @@ reads that map's `items` for `j`/`k`.
   Session, in task order, as the task list orders them, so a fix comes after the task it fixes;
   at most the latest 30 (`MAX_METRO_LINES`), as Trace keeps its latest 30, so the 3D tunnel's
   lanes stay apart. In Live, the tasks that landed before the window (`listHistory`) leave their
-  rows and fold into the stub, and the rest run by last activity, the latest at the top: a task's
+  rows and fold into the history stub, and the rest run by last activity, the latest at the top: a task's
   `ended_at`, else its `started_at`, a task with neither, as a queued one, counting as now, and
   on a tie the newer task first; the cap keeps the 30 at the top. Each line carries its `fade`:
   for Live's recent work `stepFadeByAge`, one of 12 even fades (`FADE_STEPS`) from 1 down to
@@ -442,7 +445,7 @@ reads that map's `items` for `j`/`k`.
   as Orbital's `fadeByAge` at the edge; every line
   reads the same snapped clock, so all of them step on the same tick, at most once per 2.5
   minutes however many lines there are; 1 for work in flight and in Session.
-  Past that, the map's `earlier` note says how many are left out, `2 earlier tasks aren't shown;
+  Past that, the map's `leftOut` note says how many are left out, `2 earlier tasks aren't shown;
   Metro keeps the latest 30.`, over the 2D map and at the bottom left of the 3D tunnel, and a fix
   of a task left out has no branch. 2D and 3D draw, and `j`/`k` step through, the same lines. Each carries
   its task's id and title, the station it reached and how (`placeTask` in
@@ -499,8 +502,8 @@ one `--error`, a held one `--warn`. Each line's label, `#7 token bucket`, is cut
 to the three columns it may span, the whole in the line's `<title>` tooltip. Each line's group is
 drawn at its `fade` as its opacity, so Live's recent work fades with age. The selected task's
 line is emphasised (`aria-current`), and a click on a line or one of its station nodes selects
-its task, as `j`/`k` do. In Live, the stub (`stub`, the count of tasks that landed before the
-window, and `folded`, those tasks for the Landed card) is a muted row at the foot below the
+its task, as `j`/`k` do. In Live, the stub of its `history` (the tasks that landed before the
+window, for the Landed card, and its label) is a muted row at the foot below the
 lines, `3 landed earlier` ending before a short track into Done; `j`/`k` reach it last, and
 selecting it, `enter` or a click opens the [Landed card](#orbital), as Orbital's landed spoke
 does. Session draws no stub.
@@ -632,7 +635,7 @@ same order from the Trace last drawn, as its `items` read no clock.
   in a note, `2 earlier tasks aren't shown; the waterfall keeps the latest 30.`, and drop out of
   the `items` too. The gates keep a row for every landed task. While Live, the tasks that landed and
   whose work is history (`listHistory`, as Orbital folds them) leave the waterfall, its cap and its untimed note before any of that, and are one
-  `earlier` row (`history`), `1 landed earlier`, first, with no bar and no caret; its item is
+  history row (`history`), `1 landed earlier`, first, with no bar and no caret; its item is
   `landed`, first in the `items`, and selecting it opens the Landed card listing those tasks, as
   Orbital's landed spoke does; a failed task keeps its own group however long ago it ended.
   Session keeps every task's groups.
@@ -646,7 +649,7 @@ top of Trace's scroll while the rows pass under it, then a label per row, cut wi
 whole in its tooltip, beside an SVG of bars on the time axis, the bars and ticks scaled to the
 width of the axis's cell and redrawn when it's resized (`useAreaSize` in
 `web/src/ui/flow/areaSize.ts`, which Metro shares). A browser test in `web/e2e/flow.spec.ts` holds the bars' SVG and the
-axis's SVG to that cell's width and the `now` tick inside it, as jsdom measures nothing. Each group's caret closes and opens its rows without selecting its task. The `earlier` row's label comes first and its lane is left empty. Bar
+axis's SVG to that cell's width and the `now` tick inside it, as jsdom measures nothing. Each group's caret closes and opens its rows without selecting its task. The history row's label comes first and its lane is left empty. Bar
 colours come from the CSS variables, code `--role-2`, checks `--role-3`, review `--role-4`, the
 path's outlined in `--warn`. The selected task's rows are marked, and a click on a row or a bar
 selects its task. While a span the waterfall draws is open (the Trace's `motion` is
@@ -707,12 +710,12 @@ selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`)
 - `1`, `2` and `3` show Orbital, Metro and Trace.
 - `j` and `k` step the selection through the shown tab's items, in the order the tab gives
   (`orderFlow` in `web/src/state/flow-view.ts`): on Metro its map's lines, top to bottom, then, in
-  Live, its stub row; on Trace, in Live,
-  its [`earlier` row](#trace) first, then the waterfall's tasks, top to bottom, each once; on Orbital its spokes, clockwise from the top,
+  Live, its history stub; on Trace, in Live,
+  its [history row](#trace) first, then the waterfall's tasks, top to bottom, each once; on Orbital its spokes, clockwise from the top,
   the landed spoke included.
   With nothing selected, either selects the first.
 - `enter` shows the selected task in the right panel, as [Selection](#selection) says, or, on
-  Orbital's landed spoke, Metro's [stub row](#metro) or Trace's [`earlier` row](#trace), the
+  Orbital's landed spoke, Metro's [history stub](#metro) or Trace's [history row](#trace), the
   [Landed card](#orbital).
 - `v` switches between 2D and 3D, while the browser has WebGL (see [2D and 3D](#2d-and-3d)).
 

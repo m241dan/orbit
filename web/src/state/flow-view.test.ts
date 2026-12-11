@@ -828,7 +828,7 @@ test("Live redraws Metro as a recent line fades a step, and folds it once it cro
   const crossed = drawFlow(live, NOW + 25 * 60_000);
 
   expect(faded).not.toBe(before);
-  expect(crossed.tab === "metro" ? crossed.metro.stub : null).toBe(4);
+  expect(crossed.tab === "metro" ? crossed.metro.history?.tasks.length : null).toBe(4);
 });
 
 /** 30 recent Work tasks, ended 12 to 1,521 seconds before `NOW`, 51 seconds apart. */
@@ -880,20 +880,15 @@ test("Live redraws Metro when a task past its limit folds, though its lines stay
   const crossed = drawFlow(live, NOW + 60_000);
 
   expect(crossed).not.toBe(before);
-  expect(before.tab === "metro" ? [before.metro.stub, before.metro.earlier] : null).toEqual([
-    3,
-    "1 earlier task isn't shown; Metro keeps the latest 30.",
-  ]);
-  expect(crossed.tab === "metro" ? [crossed.metro.stub, crossed.metro.earlier] : null).toEqual([
-    4,
-    null,
-  ]);
-  expect(crossed.tab === "metro" ? crossed.metro.folded.map((task) => task.id) : null).toEqual([
-    "h1",
-    "h2",
-    "h3",
-    "31",
-  ]);
+  expect(
+    before.tab === "metro" ? [before.metro.history?.tasks.length, before.metro.leftOut] : null,
+  ).toEqual([3, "1 earlier task isn't shown; Metro keeps the latest 30."]);
+  expect(
+    crossed.tab === "metro" ? [crossed.metro.history?.tasks.length, crossed.metro.leftOut] : null,
+  ).toEqual([4, null]);
+  expect(
+    crossed.tab === "metro" ? crossed.metro.history?.tasks.map((task) => task.id) : null,
+  ).toEqual(["h1", "h2", "h3", "31"]);
   expect(listCard(state)).toEqual(["h1", "h2", "h3", "31"]);
 });
 
@@ -917,11 +912,11 @@ test("in Live, Metro's stub's Landed card lists the three that landed before the
   const state = showAged("metro", LANDED);
   const drawing = drawFlow(readFlowSource(state), NOW);
 
-  expect(drawing.tab === "metro" ? drawing.metro.stub : null).toBe(3);
+  expect(drawing.tab === "metro" ? drawing.metro.history?.tasks.length : null).toBe(3);
   expect(listCard(state)).toEqual(["1", "2", "3"]);
 });
 
-test("in Live, Trace's earlier row's Landed card lists the three that landed before the window", () => {
+test("in Live, Trace's history row's Landed card lists the three that landed before the window", () => {
   const state = showAged("trace", LANDED);
   const drawing = drawFlow(readFlowSource(state), NOW);
 
@@ -929,8 +924,16 @@ test("in Live, Trace's earlier row's Landed card lists the three that landed bef
   expect(listCard(state)).toEqual(["1", "2", "3"]);
 });
 
-test("in Session, Trace has no earlier row and lists no Landed card", () => {
+test("in Session, Trace has no history row and lists no Landed card", () => {
   const state = showAged("trace", SESSION, LANDED);
+
+  drawFlow(readFlowSource(state), NOW);
+
+  expect(listCard(state)).toBeNull();
+});
+
+test("in Session, Metro has no history stub and lists no Landed card", () => {
+  const state = showAged("metro", SESSION, LANDED);
 
   drawFlow(readFlowSource(state), NOW);
 

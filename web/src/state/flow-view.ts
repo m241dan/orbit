@@ -9,9 +9,10 @@ import type { TaskState } from "../protocol";
 import type { AgentRow } from "../view/agents";
 import { type FlowContext, type FlowTasks, selectFlowTasks } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
-import { buildOrbital, type OrbitalTask } from "../view/flow/orbital";
+import { buildOrbital } from "../view/flow/orbital";
 import { listOrbitalStrips } from "../view/flow/orbital3d";
 import { buildTrace } from "../view/flow/trace";
+import type { FlowHistory, FlowTaskRef } from "../view/flow/window";
 import type { AppState } from "./app";
 import {
   type Flow,
@@ -243,18 +244,18 @@ function isMetroTimed(source: FlowSource): boolean {
 
 /**
  * Whether two Metro drawings of one source show the same as `source` shows them: the same items,
- * in order, each line as strong, as many tasks folded into the stub and as many left out past the
+ * in order, each line as strong, as many tasks in its history and as many left out past the
  * limit, and in 3D on an axis ending at the same step, which 2D doesn't draw. Of one source, the
  * clock moves only which tasks fold, the lines' order, their fade steps and the axis's step, and a
- * source's history only grows, so a stub of the same count folds the same tasks and the rest is
+ * source's history only grows, so a history of the same count holds the same tasks and the rest is
  * the same.
  */
 function isSameMetro(last: MetroDrawing, next: MetroDrawing, source: FlowSource): boolean {
   return (
     (source.flow.dimension === "2d" || last.metro.axisEnd === next.metro.axisEnd) &&
     isSameIds(last.metro.items, next.metro.items) &&
-    last.metro.stub === next.metro.stub &&
-    last.metro.earlier === next.metro.earlier &&
+    last.metro.history?.tasks.length === next.metro.history?.tasks.length &&
+    last.metro.leftOut === next.metro.leftOut &&
     last.metro.lines.every((line, at) => line.fade === next.metro.lines[at]?.fade)
   );
 }
@@ -262,7 +263,7 @@ function isSameMetro(last: MetroDrawing, next: MetroDrawing, source: FlowSource)
 /**
  * Metro's map of `source`, built once per source and, while Live or in 3D, where its axis follows
  * now, once per time, keeping the last drawing while its lines, their order and fade steps, its
- * stub's count, its note on the tasks left out and, in 3D, its axis's step stay the same, so a
+ * history's count, its note on the tasks left out and, in 3D, its axis's step stay the same, so a
  * tick that steps no line, folds no task and crosses no axis step it draws redraws nothing.
  */
 const drawMetro = rememberTimed<MetroDrawing>(
@@ -306,28 +307,33 @@ export function drawFlow(source: FlowSource, now: number): FlowDrawing {
   }
 }
 
+/** The tasks `history` holds; none for none. */
+function listHistoryTasks(history: FlowHistory | null): readonly FlowTaskRef[] {
+  return history?.tasks ?? [];
+}
+
 /**
  * The tasks the shown tab of `source` folds into its summary of earlier work, read from its
- * drawing as `drawFlow` built it: Orbital's landed spoke's, Metro's stub's, or Trace's `earlier`
- * row's.
+ * drawing as `drawFlow` built it: Orbital's landed spoke's, Metro's history's, or Trace's
+ * history's.
  */
-function listSummarised(source: FlowSource): readonly OrbitalTask[] {
+function listSummarised(source: FlowSource): readonly FlowTaskRef[] {
   switch (source.flow.tab) {
     case "orbital":
       return drawOrbital({ source, now: null }).orbital.folded;
     case "trace":
-      return drawTrace({ source, now: null }).trace.history?.tasks ?? [];
+      return listHistoryTasks(drawTrace({ source, now: null }).trace.history);
     case "metro":
-      return drawMetro({ source, now: null }).metro.folded;
+      return listHistoryTasks(drawMetro({ source, now: null }).metro.history);
   }
 }
 
 /**
  * The tasks the Landed card lists of `source`: those the shown tab folds into its summary of
- * earlier work, Orbital's landed spoke, Metro's stub or Trace's `earlier` row, while it's chosen and open in
+ * earlier work, Orbital's landed spoke, or Metro's or Trace's history, while it's chosen and open in
  * Flow; none otherwise.
  */
-export function listLandedCard(source: FlowSource): readonly OrbitalTask[] | null {
+export function listLandedCard(source: FlowSource): readonly FlowTaskRef[] | null {
   const { flow } = source;
   if (flow.view !== "flow" || !isFoldChosen(flow) || flow.fold !== "open") {
     return null;

@@ -4,7 +4,9 @@
  */
 
 import type { TaskState } from "../../protocol";
+import { listTitles } from "../tasks";
 import type { FlowPlace } from "./stages";
+import { wordLandedEarlier } from "./words";
 
 /** How much of the session Flow shows: `live`, the last `LIVE_WINDOW` and what's open, or all of it. */
 export type FlowWindow = "live" | "session";
@@ -126,6 +128,21 @@ export function listHistory<T extends AgedTask>(tasks: readonly T[], now: number
   );
 }
 
+/** A task as the Landed card lists it: its `id` and its `title`. */
+export interface FlowTaskRef {
+  readonly id: string;
+  readonly title: string;
+}
+
+/**
+ * A view's history in Live, the landed tasks folded away because their work is history: its
+ * `label`, `3 landed earlier`, and its `tasks`, in task order, as the Landed card lists them.
+ */
+export interface FlowHistory {
+  readonly label: string;
+  readonly tasks: readonly FlowTaskRef[];
+}
+
 /** The tasks of a window split: those folded into its `history`, and the `rest`, each in order. */
 export interface LiveSplit<T> {
   readonly history: T[];
@@ -145,6 +162,17 @@ export function splitLive<T extends AgedTask>(
   // A set, so telling history from the rest stays linear however many tasks there are.
   const folded = new Set(history);
   return { history, rest: tasks.filter((each) => !folded.has(each)) };
+}
+
+/** The history of the landed tasks of `history`, a window split's; none for none. */
+export function buildHistory(history: readonly AgedTask[]): FlowHistory | null {
+  if (history.length === 0) {
+    return null;
+  }
+  return {
+    label: wordLandedEarlier(history.length),
+    tasks: listTitles(history.map(({ task }) => task)),
+  };
 }
 
 /**

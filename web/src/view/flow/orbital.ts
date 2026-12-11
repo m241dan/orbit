@@ -20,6 +20,7 @@ import type { AreaSize, ViewBox } from "./framing";
 import { FLAT_LABEL_FONT, measureLabelWidth, ORBITAL_LABEL_CHARS, RING_LABEL_FONT } from "./labels";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import {
+  type FlowTaskRef,
   type FlowWindow,
   fadeByAge,
   fadeInWindow,
@@ -244,12 +245,6 @@ export function fitRingLabels(
   ).map(({ ring }) => ring);
 }
 
-/** A task as the Landed card lists it: its `id` and its `title`. */
-export interface OrbitalTask {
-  readonly id: string;
-  readonly title: string;
-}
-
 /**
  * A spoke: its item `id`, its task's or `LANDED_SPOKE`, its `angle`, its `label`, `#7 token
  * bucket` or `10 landed`, its `note`, `fix` under a fix, the `ring` its task reached, none before
@@ -298,7 +293,7 @@ export interface Orbital {
   readonly spokes: readonly OrbitalSpoke[];
   readonly agents: readonly OrbitalAgent[];
   readonly arcs: readonly OrbitalArc[];
-  readonly folded: readonly OrbitalTask[];
+  readonly folded: readonly FlowTaskRef[];
   readonly items: readonly string[];
   readonly ringLabelAngle: number;
 }
@@ -383,20 +378,23 @@ function buildTaskSpoke(placed: Placed, index: ReviewIndex, fade: number): Unpla
   };
 }
 
-/** The tasks folded into the landed spoke, and whether any landed before Live's window. */
+/**
+ * Which label the landed spoke takes: `landed`, `10 landed`, or `landed-earlier`, `10 landed
+ * earlier`, once any of its tasks is Live's history.
+ */
+type LandedLabel = "landed" | "landed-earlier";
+
+/** The tasks folded into the landed spoke, and the `label` it takes. */
 interface Folded {
   readonly tasks: ReadonlySet<Placed>;
-  readonly earlier: boolean;
+  readonly label: LandedLabel;
 }
 
-/**
- * The spoke `folded`'s tasks fold into, at Merge pass: `10 landed`, or `10 landed earlier` once
- * any landed before Live's window.
- */
-function buildLandedSpoke({ tasks, earlier }: Folded): Unplaced {
+/** The spoke `folded`'s tasks fold into, at Merge pass, reading as its `label` says. */
+function buildLandedSpoke({ tasks, label }: Folded): Unplaced {
   return {
     id: LANDED_SPOKE,
-    label: earlier ? wordLandedEarlier(tasks.size) : `${tasks.size} landed`,
+    label: label === "landed-earlier" ? wordLandedEarlier(tasks.size) : `${tasks.size} landed`,
     note: null,
     ring: "merge",
     radius: RADII.merge,
@@ -424,7 +422,7 @@ function foldPlaced(placed: readonly Placed[], window: FlowWindow, now: number):
   const folded = new Set([...history, ...listFolded(rest)]);
   return {
     tasks: new Set(placed.filter((each) => folded.has(each))),
-    earlier: history.length > 0,
+    label: history.length > 0 ? "landed-earlier" : "landed",
   };
 }
 

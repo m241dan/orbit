@@ -36,7 +36,7 @@ export function wordFlowItem(id: string, title: string): string {
  * The earlier tasks left out past a drawing's limit, `count` of them, as `keeper`, which keeps the
  * latest `limit`, says it: none for none.
  */
-export function wordEarlier(count: number, keeper: string, limit: number): string | null {
+export function wordLeftOut(count: number, keeper: string, limit: number): string | null {
   if (count === 0) {
     return null;
   }

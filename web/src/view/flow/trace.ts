@@ -2,7 +2,7 @@
  * The Trace tab's view model: the gates each landed task passed, newest landing first, the
  * sentence saying why merges are held, and the waterfall of the tasks' spans on one time axis,
  * the path to the hold lifting marked, for its renderer to scale; in Live, the axis spans the
- * window and the work that landed before it is one `earlier` row.
+ * window and the work that landed before it, its history, is one row.
  */
 
 import type { FindingState, MergeHold, TaskState } from "../../protocol";
@@ -20,7 +20,6 @@ import {
 import {
   extractTitle,
   findStatus,
-  listTitles,
   listWaitingToMerge,
   OPEN_STATUSES,
   QUEUED_STATUSES,
@@ -29,10 +28,12 @@ import { filterTab } from "../taskTabs";
 import { totalTokens } from "../usage";
 import { countNoun, wordByCount } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
-import { LANDED_SPOKE, type OrbitalTask } from "./orbital";
+import { LANDED_SPOKE } from "./orbital";
 import { placeTask } from "./stages";
 import {
   type AgedTask,
+  buildHistory,
+  type FlowHistory,
   type FlowWindow,
   findTaskAge,
   LIVE_WINDOW,
@@ -40,7 +41,7 @@ import {
   splitLive,
   type TaskAge,
 } from "./window";
-import { wordEarlier, wordFlowItem, wordLandedEarlier } from "./words";
+import { wordFlowItem, wordLeftOut } from "./words";
 
 /**
  * How a gate's cell looks: checks passed, failed, running or pending; a lens clean, with a
@@ -136,15 +137,6 @@ export interface TraceGroup {
 /** A group as built, before how it first shows is added. */
 type BuiltGroup = Omit<TraceGroup, "initially">;
 
-/**
- * The waterfall's `earlier` row in Live: its `label`, `3 landed earlier`, and the `tasks` whose
- * work landed before the window, in task order, as the Landed card lists them.
- */
-export interface TraceHistory {
-  readonly label: string;
-  readonly tasks: readonly OrbitalTask[];
-}
-
 /** A tick of the time axis: the time it's `at`, in milliseconds since the epoch, and its `label`. */
 export interface TraceTick {
   readonly at: number;
@@ -167,9 +159,9 @@ export type TraceMotion = "running" | "still";
 /**
  * The Trace tab: the `gates` of every landing, those of the landings inside Live's window,
  * `windowGates`, none in Session, the sentence saying `why` merges are held, if they are, the
- * waterfall's `earlier` row of the work that landed before Live's window, `history`, if any, its
+ * waterfall's row of the work that landed before Live's window, its `history`, if any, its
  * `groups` on its `axis` (none while no span has times), the note on the earlier tasks left out
- * past the waterfall's limit, if any, `earlier`, the note on the tasks left out for want of
+ * past the waterfall's limit, if any, `leftOut`, the note on the tasks left out for want of
  * times, if any, `untimed`, the `items` `j`/`k` step through, and whether the waterfall is in
  * `motion`.
  */
@@ -177,10 +169,10 @@ export interface Trace {
   readonly gates: readonly GateRow[];
   readonly windowGates: readonly GateRow[] | null;
   readonly why: string | null;
-  readonly history: TraceHistory | null;
+  readonly history: FlowHistory | null;
   readonly groups: readonly TraceGroup[];
   readonly axis: TraceAxis | null;
-  readonly earlier: string | null;
+  readonly leftOut: string | null;
   readonly untimed: string | null;
   readonly items: readonly string[];
   readonly motion: TraceMotion;
@@ -619,17 +611,6 @@ function listAgedTasks(
   });
 }
 
-/** The `earlier` row of the landed tasks of `history`; none for none. */
-function buildHistory(history: readonly AgedTrace[]): TraceHistory | null {
-  if (history.length === 0) {
-    return null;
-  }
-  return {
-    label: wordLandedEarlier(history.length),
-    tasks: listTitles(history.map(({ task }) => task)),
-  };
-}
-
 /** Where the axis starts in `window` at `now`: the window's edge in Live; none in Session. */
 function findWindowStart(window: FlowWindow, now: number): number | null {
   return window === "live" ? now - LIVE_WINDOW : null;
@@ -649,8 +630,8 @@ function buildWindowGates(
     : null;
 }
 
-/** The ids `j`/`k` step through: the `earlier` row's first, if there's `history`, then `groups`'. */
-function listTraceItems(history: TraceHistory | null, groups: readonly TraceGroup[]): string[] {
+/** The ids `j`/`k` step through: the `history` row's first, if there's one, then `groups`'. */
+function listTraceItems(history: FlowHistory | null, groups: readonly TraceGroup[]): string[] {
   return [...(history === null ? [] : [LANDED_SPOKE]), ...listItems(groups)];
 }
 
@@ -658,7 +639,7 @@ function listTraceItems(history: TraceHistory | null, groups: readonly TraceGrou
  * The Trace of `flow`'s tasks, the session's, at `now`, in `window`: the gates of the Work tasks
  * its filter kept that landed, newest landing first, their reviews read from `flow`'s review
  * index, and in Live those of the landings inside the window too; why merges are held, as
- * `context` says, naming the completed tasks it lists waiting to merge; in Live, the `earlier` row
+ * `context` says, naming the completed tasks it lists waiting to merge; in Live, the history row
  * of the tasks whose work landed before the window; and, of the latest `MAX_TRACE_TASKS` of the
  * rest with times, in task order, the groups of their spans, their reviews' and their verifies',
  * by start, on an axis from the earliest start, or in Live the window's edge, to now, spans
@@ -697,7 +678,7 @@ export function buildTrace(
     history,
     groups,
     axis: buildAxis(groups, now, from, timeZone),
-    earlier: wordEarlier(timed.length - latest.length, "the waterfall", MAX_TRACE_TASKS),
+    leftOut: wordLeftOut(timed.length - latest.length, "the waterfall", MAX_TRACE_TASKS),
     untimed: wordUntimed(rest.filter(({ task }) => isUntimed(task)).length),
     items,
     motion: findMotion(tasks, items),

@@ -85,9 +85,8 @@ const METRO: Metro = {
   lines: LINES,
   items: LINES.map((each) => each.id),
   chips: { checks: { text: "", column: 2 }, reviews: { text: "", column: 4 } },
-  earlier: null,
-  stub: null,
-  folded: [],
+  leftOut: null,
+  history: null,
   window: "session",
   axisEnd: 0,
 };
