@@ -502,18 +502,19 @@ does. Session draws no stub.
 
 ### Metro in 3D
 
-Metro's time tunnel (decision 79, and 37 of [the web UI tweaks](../plans/00066-feature-web-ui-tweaks.md)):
-`layoutMetro3d(metro, timeZone?)` in `web/src/view/flow/metro3d.ts`, pure, lays out `buildMetro`'s
-model, which carries each line's task's `started` and `ended` times, the `window` it was built
-in and its `axisEnd`, the end of the 30-second step the build time falls in, in scene units, every colour a CSS variable named, for the adapter to read. Time
-runs left to right along the scene's `x` axis in real time, in both windows: from `LIVE_WINDOW`
-before now in Live, or from the earliest start of the lines drawn in Session (Live's window while
-none started), to now, or to the latest start or end when the control plane's clock runs ahead,
-mapped to a fixed length (`TUNNEL_LENGTH`, 28 units). Now here is snapped up to the end of its
-30-second step (`METRO_AXIS_STEP` and `findAxisEnd` in `web/src/view/flow/window.ts`, kept as
-the map's `axisEnd` by `buildMetro`), so the tunnel slides left a step, about half a unit, every
-30 seconds in either window, every line redrawing then, and between steps a task changing
-leaves every other line's layout as it was:
+Metro's time tunnel (decision 79, and 37 of [the web UI
+tweaks](../plans/00066-feature-web-ui-tweaks.md)): `layoutMetro3d(metro, timeZone?)` in
+`web/src/view/flow/metro3d.ts`, pure, lays out `buildMetro`'s model in scene units, every colour
+a CSS variable named, for the adapter to read. The model carries each line's task's `started`
+and `ended` times, the `window` it was built in and its `axisEnd`, a time (ms) at the end of the
+30-second step the build time falls in. Time runs left to right along the scene's `x` axis in
+real time, in both windows: from `LIVE_WINDOW` before now in Live, or from the earliest start of
+the lines drawn in Session (Live's window while none started), to now, or to the latest start or
+end when the control plane's clock runs ahead, mapped to a fixed length (`TUNNEL_LENGTH`, 28
+units). Now here is snapped up to the end of its 30-second step (`METRO_AXIS_STEP` and
+`findAxisEnd` in `web/src/view/flow/window.ts`, kept as the map's `axisEnd` by `buildMetro`), so
+the tunnel slides left a step, about half a unit, every 30 seconds in either window, every line
+redrawing then, and between steps a task changing leaves every other line's layout as it was:
 
 - **The trunk**, the accent's colour, runs along the whole axis, with a ring and a time, `10:40`,
   at each round time, as many as Trace's axis would have (`listAxisTicks` in `trace.ts`), and a
