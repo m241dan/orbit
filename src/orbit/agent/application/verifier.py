@@ -46,6 +46,7 @@ from orbit.protocol import (
     TaskSpec,
     VerificationChanged,
     VerificationFinished,
+    VerificationResult,
     VerificationSkipped,
     VerificationStarted,
 )
@@ -419,13 +420,18 @@ class Verifier:
 
 
 def _describe_finish(task_id: str, step: int, status: StepReport) -> VerificationFinished:
-    """Step ``step`` of task ``task_id`` finished as ``status`` reports: a reused step passed."""
-    return VerificationFinished(
-        task_id=task_id,
-        step=step,
-        passed=status in ("passed", "reused"),
-        run="reused" if status == "reused" else "fresh",
-    )
+    """Step ``step`` of task ``task_id`` finished as ``status`` reports."""
+    return VerificationFinished(task_id=task_id, step=step, result=_choose_result(status))
+
+
+def _choose_result(status: StepReport) -> VerificationResult:
+    """The result of a step that finished as ``status`` reports: passed or reused as it says, and
+    failed otherwise."""
+    match status:
+        case "passed" | "reused":
+            return status
+        case _:
+            return "failed"
 
 
 def _choose_trees(

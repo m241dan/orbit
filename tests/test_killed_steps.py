@@ -147,7 +147,7 @@ async def test_a_step_killed_every_time_fails_the_task_with_no_fix() -> None:
         StepState(name="Lint", status="passed"),
         StepState(name="Unit tests", status="failed"),
     )
-    assert VerificationFinished(task_id=task.id, step=1, passed=False) in events
+    assert VerificationFinished(task_id=task.id, step=1, result="failed") in events
     assert len(launcher.launches) == 1
     assert [describe_retry(STEP, 1), describe_retry(STEP, 2)] == [
         note for note in notes(events) if "killed" in note

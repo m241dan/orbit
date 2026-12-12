@@ -2,7 +2,7 @@
 roles, task origins, finding outcomes, pause reasons, dispositions, auto outcomes and
 pseudo-tasks both sides refer to."""
 
-PROTOCOL_VERSION = 5
+PROTOCOL_VERSION = 6
 """The protocol's major version, which a ``Hello`` must name to be welcomed."""
 
 

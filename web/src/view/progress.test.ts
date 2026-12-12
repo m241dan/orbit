@@ -31,19 +31,19 @@ test("a header of a task the list doesn't hold reads its id alone, untitled", ()
 
 test.each([
   [
-    { type: "verification_finished", task_id: "8", step: 0, passed: true },
+    { type: "verification_finished", task_id: "8", step: 0, result: "passed" },
     "✅ Verification passed: Lint",
     "verify",
     { words: "Verification passed: Lint", status: "passed", tone: "plain" },
   ],
   [
-    { type: "verification_finished", task_id: "8", step: 0, passed: true, run: "reused" },
+    { type: "verification_finished", task_id: "8", step: 0, result: "reused" },
     "🔁 Verification reused: Lint",
     "verify",
     { words: "Verification reused: Lint", status: "reused", tone: "plain" },
   ],
   [
-    { type: "verification_finished", task_id: "8", step: 1, passed: false },
+    { type: "verification_finished", task_id: "8", step: 1, result: "failed" },
     "❌ Verification failed: step 2",
     "error",
     { words: "Verification failed: step 2", status: "failed", tone: "error" },

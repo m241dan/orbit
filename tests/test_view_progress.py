@@ -33,7 +33,7 @@ def test_a_task_off_the_list_is_headed_by_its_id() -> None:
 def test_verification_notes_name_the_step_they_index() -> None:
     started = VerificationStarted(task_id="7", step=1)
     assert progress_entry(started, CODER_TASK, STEPS) == ("🔍 Verifying: Tests…", "verify")
-    failed = VerificationFinished(task_id="7", step=0, passed=False)
+    failed = VerificationFinished(task_id="7", step=0, result="failed")
     assert progress_entry(failed, CODER_TASK, STEPS) == (
         "❌ Verification failed: Lint",
         "error",
@@ -44,7 +44,7 @@ def test_verification_notes_of_steps_not_shown_name_them_by_number() -> None:
     # A viewed session's log, or one from before the steps changed, indexes steps not shown.
     started = VerificationStarted(task_id="7", step=0)
     assert progress_entry(started, CODER_TASK, ()) == ("🔍 Verifying: step 1…", "verify")
-    passed = VerificationFinished(task_id="7", step=2, passed=True)
+    passed = VerificationFinished(task_id="7", step=2, result="passed")
     assert progress_entry(passed, CODER_TASK, STEPS) == (
         "✅ Verification passed: step 3",
         "verify",
@@ -52,7 +52,7 @@ def test_verification_notes_of_steps_not_shown_name_them_by_number() -> None:
 
 
 def test_a_reused_step_is_noted_reused_not_passed() -> None:
-    reused = VerificationFinished(task_id="7", step=1, passed=True, run="reused")
+    reused = VerificationFinished(task_id="7", step=1, result="reused")
     assert progress_entry(reused, CODER_TASK, STEPS) == (
         "🔁 Verification reused: Tests",
         "verify",
@@ -85,13 +85,17 @@ def test_task_progress_entries() -> None:
         "⏩ Verification skipped: no files changed",
         "verify",
     )
-    assert verification_finished_entry("Lint", True, "fresh") == (
+    assert verification_finished_entry("Lint", "passed") == (
         "✅ Verification passed: Lint",
         "verify",
     )
-    assert verification_finished_entry("Lint", False, "fresh") == (
+    assert verification_finished_entry("Lint", "failed") == (
         "❌ Verification failed: Lint",
         "error",
+    )
+    assert verification_finished_entry("Lint", "reused") == (
+        "🔁 Verification reused: Lint",
+        "verify",
     )
 
 

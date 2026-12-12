@@ -220,20 +220,43 @@ class VerificationSkipped(_Message):
     reason: SkipReason
 
 
-StepRun = Literal["fresh", "reused"]
-"""How a step's result came about: verification ran the step, or it reused the agent's own final
-passing run of it."""
+VerificationResult = Literal["passed", "failed", "reused"]
+"""How a verification step ended: verification ran it and it passed or failed, or it reused the
+agent's own final passing run of it, which counts as a pass."""
 
 
 class VerificationFinished(_Message):
-    """Step ``step`` (an index into the steps) finished checking task ``task_id``, ``passed`` or
-    not, from a ``run`` verification made afresh or reused; a reused step has passed."""
+    """Step ``step`` (an index into the steps) finished checking task ``task_id`` with
+    ``result``. An older peer's finish, or one a session logged before ``result``, says
+    ``passed`` instead, with a ``run`` of ``reused`` for a reused step, and reads as the result
+    those meant."""
 
     type: Literal["verification_finished"] = "verification_finished"
     task_id: str
     step: int
-    passed: bool
-    run: StepRun = "fresh"
+    result: VerificationResult
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_older_finish(cls, data: Any) -> Any:
+        return _translate_older_finish(data)
+
+
+def _translate_older_finish(data: Any) -> Any:
+    """``data`` with an older finish's ``passed`` and ``run`` read as their ``result``; any other
+    ``data`` as it is."""
+    if not isinstance(data, dict) or "result" in data or not isinstance(data.get("passed"), bool):
+        return data
+    rest = {name: value for name, value in data.items() if name not in ("passed", "run")}
+    return rest | {"result": _choose_older_result(data["passed"], data.get("run"))}
+
+
+def _choose_older_result(passed: bool, run: object) -> VerificationResult:
+    """The result an older finish meant by ``passed`` and ``run``: a reused run passed, and any
+    other ran afresh."""
+    if run == "reused":
+        return "reused"
+    return "passed" if passed else "failed"
 
 
 class ErrorOccurred(_Message):

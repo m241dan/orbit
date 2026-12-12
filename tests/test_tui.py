@@ -601,8 +601,8 @@ def task_notes(task_id: str) -> list[Event]:
     return [
         TaskStarted(task_id=task_id),
         VerificationStarted(task_id=task_id, step=0),
-        VerificationFinished(task_id=task_id, step=0, passed=False),
-        VerificationFinished(task_id=task_id, step=0, passed=True),
+        VerificationFinished(task_id=task_id, step=0, result="failed"),
+        VerificationFinished(task_id=task_id, step=0, result="passed"),
         VerificationSkipped(task_id=task_id, reason="no_changes"),
         TaskMerged(task_id=task_id, result="merged"),
     ]

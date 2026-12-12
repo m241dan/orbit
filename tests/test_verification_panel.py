@@ -59,9 +59,9 @@ async def test_verification_progress_is_reported_in_the_transcript() -> None:
             pilot,
             report("pending", "pending"),
             VerificationStarted(task_id="1", step=0),
-            VerificationFinished(task_id="1", step=0, passed=True),
+            VerificationFinished(task_id="1", step=0, result="passed"),
             VerificationStarted(task_id="1", step=1),
-            VerificationFinished(task_id="1", step=1, passed=False),
+            VerificationFinished(task_id="1", step=1, result="failed"),
         )
         assert entries(app) == [
             ("🔍 Verifying: Unit tests…", "verify"),

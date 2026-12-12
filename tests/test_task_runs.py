@@ -321,7 +321,7 @@ async def test_verification_progress_is_reported_step_by_step() -> None:
         steps("running"),
         VerificationStarted(task_id="1", step=0),
         steps("passed"),
-        VerificationFinished(task_id="1", step=0, passed=True),
+        VerificationFinished(task_id="1", step=0, result="passed"),
         TasksChanged(tasks=(state("completed"),)),
     ]
 
@@ -482,7 +482,9 @@ async def test_one_agent_fixes_failing_steps_one_after_another(tmp_path: Path) -
     events = await asyncio.wait_for(run(session), 10)
 
     assert len(launcher.launches) == 1
-    failed = [e.step for e in events if isinstance(e, VerificationFinished) and not e.passed]
+    failed = [
+        e.step for e in events if isinstance(e, VerificationFinished) and e.result == "failed"
+    ]
     assert failed == [0, 1, 2]
     assert statuses(events) == ["completed"]
     assert board(events)[0].attempt == 3

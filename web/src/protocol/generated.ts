@@ -4,7 +4,7 @@
  */
 
 /** The protocol version these types describe. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 export interface ProtocolMessages {
   AcceptTask?: AcceptTask;
@@ -1337,12 +1337,13 @@ export interface VerificationSkipped {
   type: "verification_skipped";
 }
 /**
- * Step ``step`` (an index into the steps) finished checking task ``task_id``, ``passed`` or
- * not, from a ``run`` verification made afresh or reused; a reused step has passed.
+ * Step ``step`` (an index into the steps) finished checking task ``task_id`` with
+ * ``result``. An older peer's finish, or one a session logged before ``result``, says
+ * ``passed`` instead, with a ``run`` of ``reused`` for a reused step, and reads as the result
+ * those meant.
  */
 export interface VerificationFinished {
-  passed: boolean;
-  run?: "fresh" | "reused";
+  result: "passed" | "failed" | "reused";
   step: number;
   task_id: string;
   type: "verification_finished";

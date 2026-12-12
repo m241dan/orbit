@@ -21,6 +21,7 @@ from orbit.protocol import (
     ToolCallStarted,
     TurnEndReason,
     VerificationFinished,
+    VerificationResult,
     VerificationStarted,
 )
 from orbit.tracing import Attributes, AttributeValue, NoSpan, SpanEventName, use_span
@@ -104,9 +105,9 @@ class Verified:
         """The steps verification ran, after the agent's ``ran`` runs."""
         return self.runs[ran:]
 
-    def finished(self) -> list[tuple[int, bool]]:
-        """Each step verification finished, by number, and whether it passed."""
-        return [(e.step, e.passed) for e in self.events if isinstance(e, VerificationFinished)]
+    def finished(self) -> list[tuple[int, VerificationResult]]:
+        """Each step verification finished, by number, and its result."""
+        return [(e.step, e.result) for e in self.events if isinstance(e, VerificationFinished)]
 
     def started(self) -> list[int]:
         """The number of each step verification started running."""
@@ -185,7 +186,7 @@ async def test_steps_the_agent_ran_last_in_order_are_reused_not_run_again() -> N
 
     assert verified.verified(3) == []
     assert verified.started() == []
-    assert verified.finished() == [(0, True), (1, True), (2, True)]
+    assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "reused")]
     assert verified.span.steps() == [
         (STEP.name, "reused", 0),
         (LINT.name, "reused", 0),
@@ -209,7 +210,7 @@ async def test_picked_steps_the_agent_ran_are_reused_past_one_the_change_drops()
     verified = await verify(runs_every_check, True, True, True, checks=PICKING, changed=change_src)
 
     assert verified.verified(3) == []
-    assert verified.finished() == [(0, True), (1, True), (2, True)]
+    assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "reused")]
     assert verified.span.steps() == [
         (STEP.name, "reused", 0),
         (LINT.name, "reused", 0),
@@ -226,7 +227,7 @@ async def test_steps_run_without_the_first_are_all_run_again() -> None:
     verified = await verify(runs_all_but_the_first, True, True, True, True, True)
 
     assert verified.verified(2) == [STEP.name, LINT.name, TYPES.name]
-    assert verified.finished() == [(0, True), (1, True), (2, True)]
+    assert verified.finished() == [(0, "passed"), (1, "passed"), (2, "passed")]
 
 
 async def runs_bash_after_the_checks(call: Call, feed: Feed, workspace: Workspace) -> None:
@@ -260,7 +261,7 @@ async def test_the_leading_steps_run_are_reused_and_the_rest_run() -> None:
 
     assert verified.verified(2) == [TYPES.name]
     assert verified.started() == [2]
-    assert verified.finished() == [(0, True), (1, True), (2, True)]
+    assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "passed")]
     assert [(name, result) for name, result, _ in verified.span.steps()] == [
         (STEP.name, "reused"),
         (LINT.name, "reused"),
@@ -269,18 +270,11 @@ async def test_the_leading_steps_run_are_reused_and_the_rest_run() -> None:
     assert [reply.text.startswith(PASSED) for reply in verified.replies] == [True]
 
 
-async def test_a_reused_step_finishes_marked_reused_and_one_run_does_not() -> None:
-    verified = await verify(runs_the_first_two, True, True, True)
-
-    runs = [(e.step, e.run) for e in verified.events if isinstance(e, VerificationFinished)]
-    assert runs == [(0, "reused"), (1, "reused"), (2, "fresh")]
-
-
 async def test_a_step_failing_after_those_reused_is_reported_as_the_failure() -> None:
     verified = await verify(runs_the_first_two, True, True, False)
 
     assert verified.verified(2) == [TYPES.name]
-    assert verified.finished() == [(0, True), (1, True), (2, False)]
+    assert verified.finished() == [(0, "reused"), (1, "reused"), (2, "failed")]
     [reply] = verified.replies
     assert TYPES.name in reply.text
     assert not reply.text.startswith(PASSED)

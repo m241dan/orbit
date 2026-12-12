@@ -5003,19 +5003,15 @@
       "type": "object"
     },
     "VerificationFinished": {
-      "description": "Step ``step`` (an index into the steps) finished checking task ``task_id``, ``passed`` or\nnot, from a ``run`` verification made afresh or reused; a reused step has passed.",
+      "description": "Step ``step`` (an index into the steps) finished checking task ``task_id`` with\n``result``. An older peer's finish, or one a session logged before ``result``, says\n``passed`` instead, with a ``run`` of ``reused`` for a reused step, and reads as the result\nthose meant.",
       "properties": {
-        "passed": {
-          "title": "Passed",
-          "type": "boolean"
-        },
-        "run": {
-          "default": "fresh",
+        "result": {
           "enum": [
-            "fresh",
+            "passed",
+            "failed",
             "reused"
           ],
-          "title": "Run",
+          "title": "Result",
           "type": "string"
         },
         "step": {
@@ -5036,7 +5032,7 @@
       "required": [
         "task_id",
         "step",
-        "passed",
+        "result",
         "type"
       ],
       "title": "VerificationFinished",
@@ -5311,5 +5307,5 @@
     }
   ],
   "title": "Orbit protocol",
-  "x-protocol-version": 5
+  "x-protocol-version": 6
 }

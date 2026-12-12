@@ -25,6 +25,12 @@ Each `StepState`'s `status` is `pending`, `running`, `passed`, `failed`, `cancel
 it counts as passed wherever a pass does. It came in `PROTOCOL_VERSION` 5 (see
 [Compatibility](compatibility.md)).
 
+A finished step's `VerificationFinished` says how it ended in one `result`,
+`VerificationResult`: `passed` or `failed` for a step verification ran, or `reused` for one it
+reused, the same words its `StepState` ends with. Each frontend reads it as one note: the TUI
+and the web app say `✅ Verification passed`, `❌ Verification failed` (an error) or
+`🔁 Verification reused`, so a reused step never reads as a fresh pass.
+
 ## A task's verification
 
 When a task starts, its `TaskStarted` comes after a `VerificationChanged` with every configured
@@ -43,15 +49,17 @@ unverified, with no `VerificationSkipped` or `VerificationStarted` (see
   (no step's `paths` match the files it changed). The task counts as verified.
 - **Run**: the task's `TaskChanged` to `verifying`, then, for each step picked, in order, a
   `VerificationChanged` with it running and `VerificationStarted(task_id, step)`, then, once it
-  ends, a `VerificationChanged` with its result and `VerificationFinished(task_id, step, passed)`.
+  ends, a `VerificationChanged` with its result and `VerificationFinished(task_id, step, result)`.
   `step` is an index into the steps of those `VerificationChanged`s, which hold only the steps
   picked for this task, not every one configured. The first step that fails ends the run, its
-  `VerificationFinished` saying `passed` false and the rest staying pending; a step the system
+  `VerificationFinished` saying `result` `failed` and the rest staying pending; a step the system
   killed runs again before it counts as failed (see [Fixing failed checks](../verification/fixes.md)).
   A step verification reuses rather than runs gets no `VerificationStarted`: its
-  `VerificationChanged` marks it `reused`, and its `VerificationFinished` says `passed` true and
-  `run` `reused`. Every other `VerificationFinished` has `run` `fresh`, its default, so one an
-  older orbit sent or a session logged before reuse reads as a step that ran.
+  `VerificationChanged` marks it `reused`, and its `VerificationFinished` says `result`
+  `reused`. A `VerificationFinished` a session logged before version 6 says `passed` instead,
+  with `run` `reused` for a reused step, and reads as the `result` those meant: `reused` for a
+  reused run, and otherwise `passed` or `failed` as `passed` says, so one logged before reuse
+  reads as a step that ran.
 
 The verdict then goes to the agent in `complete_task`'s reply. Cancelling the task while a step
 runs publishes a `VerificationChanged` marking it cancelled, and no `VerificationFinished`.

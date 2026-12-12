@@ -33,10 +33,10 @@ test("the verification panel follows a task's steps, then a set's failed run", {
   plane.push({ type: "verification_started", task_id: "7", step: 0 });
   await expect(lines).toHaveText([/^Lint \d+s$/, "Unit tests"]);
   plane.push({ type: "verification_changed", steps: steps("passed", "running") });
-  plane.push({ type: "verification_finished", task_id: "7", step: 0, passed: true });
+  plane.push({ type: "verification_finished", task_id: "7", step: 0, result: "passed" });
   await expect(lines).toHaveText(["Lint", /^Unit tests \d+s$/]);
   plane.push({ type: "verification_changed", steps: steps("passed", "failed") });
-  plane.push({ type: "verification_finished", task_id: "7", step: 1, passed: false });
+  plane.push({ type: "verification_finished", task_id: "7", step: 1, result: "failed" });
   await expect(lines).toHaveText(["Lint", "Unit tests"]);
 
   const output = Array.from({ length: 30 }, (_, index) => `FAILED test_${index + 1}`).join("\n");

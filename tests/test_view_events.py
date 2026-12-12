@@ -63,7 +63,7 @@ def test_coalesce_collapses_consecutive_task_lists_to_the_last() -> None:
         TaskStarted(task_id="1"),
         VerificationStarted(task_id="1", step=0),
         VerificationSkipped(task_id="1", reason="no_changes"),
-        VerificationFinished(task_id="1", step=0, passed=True),
+        VerificationFinished(task_id="1", step=0, result="passed"),
         TaskMerged(task_id="1", result="merged"),
     ],
 )
@@ -95,7 +95,7 @@ def test_coalesce_collapses_consecutive_verification_steps_to_the_last() -> None
 def test_coalesce_keeps_verification_steps_a_verification_note_reads() -> None:
     for note in (
         VerificationStarted(task_id="1", step=0),
-        VerificationFinished(task_id="1", step=0, passed=True),
+        VerificationFinished(task_id="1", step=0, result="passed"),
     ):
         events: list[Event] = [steps_changed("Lint"), note, steps_changed("Test")]
         assert coalesce(events) == events

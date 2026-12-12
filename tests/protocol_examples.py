@@ -373,7 +373,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(StartupChecked(passed=False, step="Unit tests", output="1 failed")),
     event(VerificationStarted(task_id="t1", step=2)),
     event(VerificationSkipped(task_id="t1", reason="no_changes")),
-    event(VerificationFinished(task_id="t1", step=2, passed=True)),
+    event(VerificationFinished(task_id="t1", step=2, result="passed")),
     event(ErrorOccurred(turn_id="turn-1", agent_id="agent-1", code="internal", message="boom")),
     event(ErrorOccurred(code="git_failed", message="Couldn't clone x: denied", url="x")),
     event(AgentStarted(agent_id="agent-1", role="coder", task_id="t1")),

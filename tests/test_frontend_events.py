@@ -44,7 +44,7 @@ async def test_the_frontend_opens_with_a_hello_from_the_tui() -> None:
     first, second = shell.wire.sent
     assert isinstance(first.payload, Hello)
     assert first.payload.client.startswith("orbit-tui ")
-    assert first.payload.protocol_version == PROTOCOL_VERSION == 5
+    assert first.payload.protocol_version == PROTOCOL_VERSION == 6
     assert first.payload.since is None
     assert second.payload == SendMessage(agent=PLANNER, text="hi")
 
@@ -121,8 +121,8 @@ BURST: list[Event] = [
     TasksChanged(tasks=(task("2", "reviewer"), task("3"))),
     TaskStarted(task_id="2"),
     VerificationStarted(task_id="2", step=0),
-    VerificationFinished(task_id="2", step=0, passed=False),
-    VerificationFinished(task_id="2", step=0, passed=True),
+    VerificationFinished(task_id="2", step=0, result="failed"),
+    VerificationFinished(task_id="2", step=0, result="passed"),
     VerificationSkipped(task_id="2", reason="no_changes"),
     TaskMerged(task_id="2", result="merged"),
 ]

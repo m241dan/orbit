@@ -81,10 +81,18 @@ function verificationFinishedEntry(
   steps: readonly StepState[],
 ): Shown {
   const name = stepName(steps, event.step);
-  if (event.run === "reused") {
-    return showNotice("verify", `Verification reused: ${name}`, { glyph: "🔁", status: "reused" });
+  switch (event.result) {
+    case "reused":
+      return showNotice("verify", `Verification reused: ${name}`, {
+        glyph: "🔁",
+        status: "reused",
+      });
+    case "passed":
+      return showNotice("verify", `Verification passed: ${name}`, {
+        glyph: "✅",
+        status: "passed",
+      });
+    case "failed":
+      return showNotice("error", `Verification failed: ${name}`, { glyph: "❌", status: "failed" });
   }
-  return event.passed
-    ? showNotice("verify", `Verification passed: ${name}`, { glyph: "✅", status: "passed" })
-    : showNotice("error", `Verification failed: ${name}`, { glyph: "❌", status: "failed" });
 }

@@ -46,3 +46,8 @@ Version 4 removed `BatchesChanged`, which carried every batch kept whenever one 
 Version 5 added `reused` to a verification step's `status`, a new value in a `Literal` field (see
 [Verification events](verification-events.md)). `VerificationFinished`'s `run` came within version
 5, as a new field defaulting to `fresh`.
+
+Version 6 replaced `VerificationFinished`'s `passed` and `run` with one `result`, `passed`,
+`failed` or `reused`, so a reused step that failed can't be said. A finish a session logged
+before still reads, its `passed` and `run` read as the `result` they meant (see
+[Verification events](verification-events.md)).

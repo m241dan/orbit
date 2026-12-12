@@ -38,6 +38,7 @@ from orbit.protocol import (
     EditTask,
     Effort,
     ErrorOccurred,
+    EventEnvelope,
     FireTrigger,
     History,
     MessageSent,
@@ -73,11 +74,13 @@ from orbit.protocol import (
     UsageLimit,
     VerificationChanged,
     VerificationFinished,
+    VerificationResult,
     VerificationSkipped,
     VerificationStarted,
     WorkspaceEntry,
     command_adapter,
     decode_command,
+    decode_event,
     event_adapter,
     with_state,
 )
@@ -307,19 +310,40 @@ def test_state_and_log_events_round_trip() -> None:
         VerificationChanged(steps=(StepState(name="Types", status="reused"),)),
         TaskStarted(task_id="2"),
         VerificationChanged(steps=(StepState(name="Unit tests", status="failed"),)),
-        VerificationFinished(task_id="1", step=0, passed=False),
-        VerificationFinished(task_id="1", step=1, passed=True, run="reused"),
+        VerificationFinished(task_id="1", step=0, result="failed"),
+        VerificationFinished(task_id="1", step=1, result="reused"),
     )
     for event in events:
         assert event_adapter.validate_json(event.model_dump_json()) == event
 
 
-def test_a_verification_finish_without_its_run_was_a_fresh_run() -> None:
-    # Logged before reuse, or sent by an older orbit, a finish names no run.
-    old = '{"type": "verification_finished", "task_id": "1", "step": 0, "passed": true}'
-    assert event_adapter.validate_json(old) == VerificationFinished(
-        task_id="1", step=0, passed=True, run="fresh"
-    )
+@pytest.mark.parametrize(
+    ("older", "result"),
+    [
+        ('"passed": true', "passed"),
+        ('"passed": false', "failed"),
+        ('"passed": true, "run": "fresh"', "passed"),
+        ('"passed": false, "run": "fresh"', "failed"),
+        ('"passed": true, "run": "reused"', "reused"),
+    ],
+)
+def test_an_older_verification_finish_reads_as_the_result_it_meant(
+    older: str, result: VerificationResult
+) -> None:
+    # Sent by an older orbit, or logged before results, a finish says passed, and maybe its run.
+    old = f'{{"type": "verification_finished", "task_id": "1", "step": 0, {older}}}'
+    expected = VerificationFinished(task_id="1", step=0, result=result)
+    assert event_adapter.validate_json(old) == expected
+    assert decode_event(f'{{"seq": 1, "payload": {old}}}') == EventEnvelope(seq=1, payload=expected)
+
+
+def test_a_verification_finish_without_a_result_or_a_pass_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        event_adapter.validate_json('{"type": "verification_finished", "task_id": "1", "step": 0}')
+    with pytest.raises(ValidationError):
+        event_adapter.validate_json(
+            '{"type": "verification_finished", "task_id": "1", "step": 0, "passed": "yes"}'
+        )
 
 
 def test_rejects_unknown_task_status() -> None:

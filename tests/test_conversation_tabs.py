@@ -62,8 +62,8 @@ def task_notes(task_id: str) -> list[Event]:
     return [
         TaskStarted(task_id=task_id),
         VerificationStarted(task_id=task_id, step=0),
-        VerificationFinished(task_id=task_id, step=0, passed=False),
-        VerificationFinished(task_id=task_id, step=0, passed=True),
+        VerificationFinished(task_id=task_id, step=0, result="failed"),
+        VerificationFinished(task_id=task_id, step=0, result="passed"),
         VerificationSkipped(task_id=task_id, reason="no_changes"),
         TaskMerged(task_id=task_id, result="merged"),
     ]
@@ -450,7 +450,7 @@ async def test_notes_on_no_listed_pinned_task_stay_under_all() -> None:
     await shell.feed(
         # The startup check verifies the base commit, not a task of the list.
         VerificationStarted(task_id=STARTUP_TASK, step=0),
-        VerificationFinished(task_id=STARTUP_TASK, step=0, passed=True),
+        VerificationFinished(task_id=STARTUP_TASK, step=0, result="passed"),
         # A task removed meanwhile, or never listed.
         *task_notes("9"),
         # A task in a role with no pinned tab.
