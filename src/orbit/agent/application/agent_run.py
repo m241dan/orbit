@@ -495,7 +495,7 @@ class AgentRun:
                 raise
             return self._refuse_check(ticket, "The run ended before the check finished.")
         outcome = checked.outcome
-        self._window = record_check_run(self._window, _check_run(step, checked))
+        self._window = record_check_run(self._window, ticket, _check_run(step, checked))
         if isinstance(outcome, StepKilled):
             return Reply(describe_kill(step))
         return Reply(check_reply(step, isinstance(outcome, StepPassed), outcome.output))

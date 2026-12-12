@@ -1,6 +1,8 @@
 """The check window: which tool calls clear it, how check runs are matched to their starts, and
 how many leading steps may be reused."""
 
+from dataclasses import replace
+
 import pytest
 
 from orbit.agent.domain.check_reuse import (
@@ -34,6 +36,9 @@ CLAUDE_NAMES = OrbitToolNames(
     report_progress="mcp__orbit__report_progress",
     complete_task="mcp__orbit__complete_task",
 )
+
+
+LINT_0 = CheckTicket("Lint", 0)
 
 
 def _run(step: str, result: CheckResult = "passed") -> CheckRun:
@@ -94,7 +99,7 @@ def test_a_check_start_appends_a_pending_entry_at_its_position() -> None:
 
 def test_a_foreign_start_after_a_check_run_clears_it() -> None:
     checked = record_check_run(
-        record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint")), _run("Lint")
+        record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint")), LINT_0, _run("Lint")
     )
 
     window = record_call_start(checked, "f1", ForeignCall())
@@ -134,7 +139,7 @@ def test_a_check_started_after_the_foreign_call_finished_is_clear() -> None:
 @pytest.mark.parametrize("kind", [SafeCall(), CompletionCall()])
 def test_safe_and_completion_starts_leave_the_entries_in_place(kind: CallKind) -> None:
     checked = record_check_run(
-        record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint")), _run("Lint")
+        record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint")), LINT_0, _run("Lint")
     )
 
     window = record_call_start(checked, "s1", kind)
@@ -144,7 +149,7 @@ def test_safe_and_completion_starts_leave_the_entries_in_place(kind: CallKind) -
     assert window.position == 2
 
 
-def test_a_check_run_fills_the_earliest_pending_entry_of_its_step() -> None:
+def test_a_check_run_fills_the_entry_of_its_ticket() -> None:
     started = record_call_start(
         record_call_start(
             record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint")), "c2", CheckCall("Tests")
@@ -154,30 +159,105 @@ def test_a_check_run_fills_the_earliest_pending_entry_of_its_step() -> None:
     )
     run = _run("Lint", "failed")
 
-    window = record_check_run(started, run)
+    window = record_check_run(started, CheckTicket("Lint", 1), run)
 
-    assert [entry.run for entry in window.entries] == [run, None, None]
+    assert [entry.run for entry in window.entries] == [None, None, run]
 
 
-def test_a_second_run_of_a_step_fills_its_next_pending_entry() -> None:
+def test_runs_of_a_step_fill_their_own_entries_in_any_order() -> None:
     started = record_call_start(
         record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint")), "c2", CheckCall("Lint")
     )
     first = _run("Lint", "failed")
     second = _run("Lint")
 
-    window = record_check_run(record_check_run(started, first), second)
+    window = record_check_run(
+        record_check_run(started, CheckTicket("Lint", 1), second), LINT_0, first
+    )
 
     assert [entry.run for entry in window.entries] == [first, second]
 
 
-def test_a_check_run_with_no_pending_entry_of_its_step_leaves_the_window() -> None:
+def test_a_check_run_whose_entry_a_foreign_call_cleared_leaves_the_window() -> None:
     started = record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint"))
-    filled = record_check_run(started, _run("Lint"))
+    cleared = record_call_start(started, "read", ForeignCall())
 
-    assert record_check_run(started, _run("Tests")) == started
-    assert record_check_run(filled, _run("Lint")) == filled
-    assert record_check_run(EMPTY_WINDOW, _run("Lint")) == EMPTY_WINDOW
+    assert record_check_run(cleared, LINT_0, _run("Lint")) == cleared
+
+
+def test_a_check_run_before_its_start_is_held_until_the_start_adds_its_entry() -> None:
+    run = _run("Lint")
+    holding = record_check_run(EMPTY_WINDOW, LINT_0, run)
+
+    window = record_call_start(holding, "c1", CheckCall("Lint"))
+
+    assert holding.held == {LINT_0: run}
+    assert holding.entries == ()
+    assert window.held == {}
+    assert [(entry.call_id, entry.position, entry.run) for entry in window.entries] == [
+        ("c1", 0, run)
+    ]
+
+
+def test_a_held_run_lands_on_its_own_entry_not_an_earlier_late_start() -> None:
+    build = VerificationStep(name="build", command=("make",))
+    test = VerificationStep(name="test", command=("pytest",))
+    early = CheckRun(
+        step="build",
+        command=build.command,
+        result="failed",
+        tree_before="t1",
+        tree_after="t1",
+        environment=HOST_ENVIRONMENT,
+    )
+    tested = CheckRun(
+        step="test",
+        command=test.command,
+        result="passed",
+        tree_before="t1",
+        tree_after="t1",
+        environment=HOST_ENVIRONMENT,
+    )
+    holding = record_check_run(EMPTY_WINDOW, CheckTicket("build", 0), early)
+    started = _starts(holding, CheckCall("build"), CheckCall("test"))
+    ran_tests = _starts(
+        record_check_run(started, CheckTicket("test", 0), tested), CheckCall("build")
+    )
+
+    rebuilt = replace(early, result="passed")
+
+    window = record_check_run(ran_tests, CheckTicket("build", 1), rebuilt)
+
+    assert [(entry.step, entry.position, entry.run) for entry in window.entries] == [
+        ("build", 0, early),
+        ("test", 1, tested),
+        ("build", 2, rebuilt),
+    ]
+    assert count_reusable_steps(window, (build, test), "t1", HOST_ENVIRONMENT) == 0
+
+
+def test_a_held_run_outlasts_a_foreign_call_and_lands_on_the_new_entry() -> None:
+    run = _run("Lint")
+    holding = record_check_run(EMPTY_WINDOW, LINT_0, run)
+    cleared = record_call_start(holding, "read", ForeignCall())
+
+    window = record_call_start(cleared, "c1", CheckCall("Lint"))
+
+    assert [(entry.position, entry.started, entry.run) for entry in window.entries] == [
+        (1, "foreign_in_flight", run)
+    ]
+    assert window.held == {}
+
+
+def test_a_held_run_of_another_ticket_stays_held_past_a_start() -> None:
+    later = CheckTicket("Lint", 1)
+    run = _run("Lint")
+    holding = record_check_run(EMPTY_WINDOW, later, run)
+
+    window = record_call_start(holding, "c1", CheckCall("Lint"))
+
+    assert window.held == {later: run}
+    assert [entry.run for entry in window.entries] == [None]
 
 
 def test_finishing_an_unknown_call_leaves_the_window() -> None:
@@ -194,7 +274,8 @@ def test_windows_are_unchanged_by_every_function() -> None:
     record_call_start(started, "f2", ForeignCall())
     record_call_start(started, "c2", CheckCall("Lint"))
     record_call_finish(started, "f1")
-    record_check_run(started, _run("Lint"))
+    record_check_run(started, LINT_0, _run("Lint"))
+    record_check_run(started, CheckTicket("Lint", 1), _run("Lint"))
     admit_check_call(started, "Lint")
     retire_check_call(started, CheckTicket("Lint", 0))
     retire_check_call(started, CheckTicket("Lint", 1))
@@ -232,8 +313,9 @@ def _step_run(
 
 def _checked(window: CheckWindow, run: CheckRun) -> CheckWindow:
     """The ``window`` after a ``run_check`` of ``run``'s step started and its ``run`` came back."""
+    ticket = CheckTicket(run.step, window.starts.get(run.step, 0))
     started = record_call_start(window, f"c{window.position}", CheckCall(run.step))
-    return record_check_run(started, run)
+    return record_check_run(started, ticket, run)
 
 
 def _window(*runs: CheckRun) -> CheckWindow:
@@ -409,7 +491,9 @@ def test_admitting_check_calls_numbers_them_by_step() -> None:
 def test_retiring_a_later_call_of_a_step_leaves_the_earlier_ones_entry() -> None:
     started = _starts(EMPTY_WINDOW, CheckCall("A"), CheckCall("B"), CheckCall("A"))
 
-    window = record_check_run(retire_check_call(started, CheckTicket("A", 1)), _step_run("A"))
+    window = record_check_run(
+        retire_check_call(started, CheckTicket("A", 1)), CheckTicket("A", 0), _step_run("A")
+    )
 
     assert [(entry.step, entry.position, entry.run is not None) for entry in window.entries] == [
         ("A", 0, True),
@@ -446,7 +530,7 @@ def test_a_start_after_the_retired_one_adds_its_entry_and_takes_the_run() -> Non
     owing = retire_check_call(EMPTY_WINDOW, CheckTicket("build", 0))
     started = _starts(owing, CheckCall("build"), CheckCall("build"))
 
-    window = record_check_run(started, _step_run("build"))
+    window = record_check_run(started, CheckTicket("build", 1), _step_run("build"))
 
     assert [(entry.number, entry.position, entry.run is not None) for entry in window.entries] == [
         (1, 1, True)

@@ -384,3 +384,38 @@ async def test_cancelling_a_later_test_check_keeps_the_running_tests_start() -> 
         ("build", 1, True),
     ]
     assert await reusable(window, tree) <= 1
+
+
+async def test_a_build_check_run_before_its_start_arrives_lands_on_its_own_entry() -> None:
+    tree = WorkTree()
+    runs: list[AgentRun] = []
+    replies: list[Reply] = []
+
+    async def builds_before_its_start(event: Event) -> None:
+        # Published before the stream reports the build's start: the call is answered first.
+        if isinstance(event, AssistantMessage) and not replies:
+            await runs[0].handle("get_task", {})
+            replies.append(await runs[0].handle("run_check", {"step": BUILD.name}))
+
+    async def tests_then_builds(call: Call) -> TurnEndReason:
+        await runs_tests_then_build(call)
+        return "completed"
+
+    runs.append(
+        build_test_run(
+            tests_then_builds,
+            Steps(*(True,) * 6),
+            tree,
+            publish=builds_before_its_start,
+        )
+    )
+    await asyncio.wait_for(runs[0].run(None, "."), 5)
+
+    window = runs[0].check_window
+    assert [reply.is_error for reply in replies] == [False]
+    assert [(entry.call_id, entry.position, entry.run is not None) for entry in window.entries] == [
+        ("build-1", 0, True),
+        ("test", 1, True),
+        ("build-2", 2, True),
+    ]
+    assert window.held == {}

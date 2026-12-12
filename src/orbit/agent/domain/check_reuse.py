@@ -110,10 +110,11 @@ class CheckWindow:
     call's start, the ids of the foreign calls ``in_flight``, and the check ``entries``, in the
     order they started. Over the whole run, it also counts the ``starts`` of each step's checks
     the stream reported and the ``calls`` Orbit received, and keeps the ``owed`` tickets of calls
-    retired before the stream reported their start.
+    retired before the stream reported their start and the ``held`` runs, by ticket, of calls
+    whose run Orbit recorded before the stream reported their start.
 
-    Owed tickets outlast foreign calls: the start of an owed call can still arrive, and only its
-    own start, the one of its step and number, consumes it."""
+    Owed tickets and held runs outlast foreign calls: the start of their call can still arrive,
+    and only its own start, the one of its step and number, consumes them."""
 
     position: int
     in_flight: frozenset[str]
@@ -121,6 +122,7 @@ class CheckWindow:
     starts: Mapping[str, int] = field(default_factory=dict)
     calls: Mapping[str, int] = field(default_factory=dict)
     owed: frozenset[CheckTicket] = frozenset()
+    held: Mapping[CheckTicket, CheckRun] = field(default_factory=dict)
 
 
 EMPTY_WINDOW = CheckWindow(position=0, in_flight=frozenset(), entries=())
@@ -165,7 +167,8 @@ def _start_check(
     window: CheckWindow, advanced: CheckWindow, call_id: str, step: str
 ) -> CheckWindow:
     """The ``advanced`` ``window`` after the check call ``call_id`` of ``step`` started: its start
-    counted, and a pending entry added for it, or, when its call was retired, its ticket paid."""
+    counted, and an entry added for it, with its run if Orbit already recorded one, or, when its
+    call was retired, its ticket paid."""
     ticket = CheckTicket(step, window.starts.get(step, 0))
     counted = replace(advanced, starts={**window.starts, step: ticket.number + 1})
     if ticket in window.owed:
@@ -176,8 +179,10 @@ def _start_check(
         number=ticket.number,
         position=window.position,
         started="foreign_in_flight" if window.in_flight else "clear",
+        run=window.held.get(ticket),
     )
-    return replace(counted, entries=(*window.entries, entry))
+    held = {key: run for key, run in window.held.items() if key != ticket}
+    return replace(counted, entries=(*window.entries, entry), held=held)
 
 
 def admit_check_call(window: CheckWindow, step: str) -> tuple[CheckWindow, CheckTicket]:
@@ -195,15 +200,17 @@ def record_call_finish(window: CheckWindow, call_id: str) -> CheckWindow:
     return replace(window, in_flight=window.in_flight - {call_id})
 
 
-def record_check_run(window: CheckWindow, run: CheckRun) -> CheckWindow:
-    """The ``window`` with ``run`` attached to the earliest entry of its step that has no run yet;
-    with no such entry, the ``window`` as it was."""
-    pending = _find_pending(window.entries, run.step)
-    if pending is None:
-        return window
+def record_check_run(window: CheckWindow, ticket: CheckTicket, run: CheckRun) -> CheckWindow:
+    """The ``window`` with ``run`` attached to the entry of the call with ``ticket``, or as it was
+    when a foreign call cleared that entry; when the stream hasn't reported that call's start
+    yet, the ``window`` holding ``run`` for ``ticket``, so its start adds its entry with the run."""
+    if ticket.number >= window.starts.get(ticket.step, 0):
+        return replace(window, held={**window.held, ticket: run})
     entries = tuple(
-        replace(entry, run=run) if index == pending else entry
-        for index, entry in enumerate(window.entries)
+        replace(entry, run=run)
+        if (entry.step, entry.number) == (ticket.step, ticket.number)
+        else entry
+        for entry in window.entries
     )
     return replace(window, entries=entries)
 
@@ -221,14 +228,6 @@ def retire_check_call(window: CheckWindow, ticket: CheckTicket) -> CheckWindow:
             for entry in window.entries
             if (entry.step, entry.number) != (ticket.step, ticket.number)
         ),
-    )
-
-
-def _find_pending(entries: tuple[CheckEntry, ...], step: str) -> int | None:
-    """The index of the earliest of ``entries`` for ``step`` that has no run yet, if any."""
-    return next(
-        (index for index, entry in enumerate(entries) if entry.step == step and entry.run is None),
-        None,
     )
 
 
