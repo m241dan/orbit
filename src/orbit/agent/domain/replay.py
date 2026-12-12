@@ -148,15 +148,6 @@ def join_page(
     return LogPage(tuple(kept), kept[0].seq if len(earlier) > limit else page.resume_seq)
 
 
-def find_agent_ids(envelopes: Sequence[EventEnvelope]) -> frozenset[str]:
-    """The ids of the agents the events among ``envelopes`` are of."""
-    return frozenset(
-        agent_id
-        for envelope in envelopes
-        if isinstance(agent_id := getattr(envelope.payload, "agent_id", None), str)
-    )
-
-
 def find_role_agent_ids(envelopes: Sequence[EventEnvelope], role: str) -> frozenset[str]:
     """The ids of the agents the ``AgentStarted`` events among ``envelopes`` started in the role
     ``role``."""

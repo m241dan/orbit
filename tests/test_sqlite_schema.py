@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
-from orbit.agent.external import sqlite_schema
+from orbit.agent.external import sqlite_log, sqlite_schema
 from orbit.agent.external.sqlite_schema import MIGRATIONS, StoreError, transaction
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import register
@@ -482,4 +482,45 @@ async def test_a_version_18_database_upgrades_to_keep_batches(
     finally:
         await store.close()
     with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (19,)
+        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
+            len(MIGRATIONS),
+        )
+
+
+def query_plan(state: Path, query: str, parameters: tuple[object, ...]) -> list[str]:
+    """The details of SQLite's plan for ``query`` with ``parameters`` over the store's
+    database in ``state``."""
+    with database(state) as connection:
+        rows = connection.execute(f"EXPLAIN QUERY PLAN {query}", parameters).fetchall()
+    return [str(detail) for (*_, detail) in rows]
+
+
+ROLE_AGENTS_PLAN = [
+    "SEARCH events USING INDEX events_type (workspace_id=? AND session_id=? AND type=?)"
+]
+
+
+async def test_a_new_database_finds_a_roles_agents_by_the_events_type_index(
+    state: Path,
+) -> None:
+    await (await SqliteStore.open(state)).close()
+    assert query_plan(state, sqlite_log._ROLE_AGENTS, ("w", "s", "coder")) == ROLE_AGENTS_PLAN
+
+
+async def test_a_version_19_database_upgrades_to_find_a_roles_agents_by_the_events_type_index(
+    monkeypatch: pytest.MonkeyPatch, state: Path
+) -> None:
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:19])
+        sqlite_schema.open_database(state / "orbit.db").close()
+    await (await SqliteStore.open(state)).close()
+    assert query_plan(state, sqlite_log._ROLE_AGENTS, ("w", "s", "coder")) == ROLE_AGENTS_PLAN
+
+
+async def test_a_stretch_of_the_log_is_still_read_by_seq_on_the_primary_key(state: Path) -> None:
+    await (await SqliteStore.open(state)).close()
+    scanned = f"SELECT seq, json {sqlite_log._SCANNED}"
+    assert query_plan(state, scanned, ("w", "s", "coder", 10, 5)) == [
+        "SEARCH events USING INDEX sqlite_autoindex_events_1 "
+        "(workspace_id=? AND session_id=? AND seq<?)"
+    ]

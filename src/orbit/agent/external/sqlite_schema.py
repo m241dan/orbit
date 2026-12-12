@@ -185,6 +185,11 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             record TEXT NOT NULL
         )""",
     ),
+    (
+        # Each session's events by type, so finding a role's agents reads only the session's
+        # agent_started rows rather than all of its log.
+        "CREATE INDEX events_type ON events (workspace_id, session_id, type)",
+    ),
 )
 
 

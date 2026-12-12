@@ -10,7 +10,6 @@ from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,
     can_replay,
-    find_agent_ids,
     find_role_agent_ids,
     in_order,
     join_page,
@@ -156,11 +155,6 @@ ROLES_STARTED = [started(1, PLANNER_AGENT, "planner"), started(2, CODER_AGENT, "
 def test_a_roles_agents_are_those_started_in_it() -> None:
     assert find_role_agent_ids(ROLES_STARTED, "planner") == {PLANNER_AGENT}
     assert find_role_agent_ids(ROLES_STARTED, "experimenter") == frozenset()
-
-
-def test_the_agents_events_are_of_are_those_naming_one() -> None:
-    assert find_agent_ids([*ROLES_STARTED, *notices(3, 4)]) == {PLANNER_AGENT, CODER_AGENT}
-    assert find_agent_ids(notices(1, 2)) == frozenset()
 
 
 @pytest.mark.parametrize(

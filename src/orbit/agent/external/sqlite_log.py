@@ -30,7 +30,8 @@ _ROLE_AGENTS = """SELECT json_extract(json, '$.payload.agent_id') FROM events
     WHERE workspace_id = ?1 AND session_id = ?2 AND type = 'agent_started'
     AND json_extract(json, '$.payload.role') = ?3"""
 """The ids of the agents a session's ``AgentStarted`` events started in a role, with the
-workspace, the session and the role as the parameters numbered 1, 2 and 3."""
+workspace, the session and the role as the parameters numbered 1, 2 and 3; the ``events_type``
+index keeps it to the session's ``agent_started`` rows."""
 
 _ROLE_NAMING_TYPES = {
     field: tuple(sorted(kind for kind, named in ROLE_NAMING_FIELDS.items() if named == field))
