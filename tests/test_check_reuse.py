@@ -11,11 +11,13 @@ from orbit.agent.domain.check_reuse import (
     CheckEntry,
     CheckResult,
     CheckRun,
+    CheckTicket,
     CheckWindow,
     CompletionCall,
     ForeignCall,
     OrbitToolNames,
     SafeCall,
+    admit_check_call,
     classify_call,
     count_reusable_steps,
     name_orbit_tools,
@@ -83,7 +85,10 @@ def test_a_check_start_appends_a_pending_entry_at_its_position() -> None:
     assert window == CheckWindow(
         position=1,
         in_flight=frozenset(),
-        entries=(CheckEntry(call_id="c1", step="Lint", position=0, started="clear", run=None),),
+        entries=(
+            CheckEntry(call_id="c1", step="Lint", number=0, position=0, started="clear", run=None),
+        ),
+        starts={"Lint": 1},
     )
 
 
@@ -184,12 +189,15 @@ def test_finishing_an_unknown_call_leaves_the_window() -> None:
 def test_windows_are_unchanged_by_every_function() -> None:
     foreign = record_call_start(EMPTY_WINDOW, "f1", ForeignCall())
     started = record_call_start(foreign, "c1", CheckCall("Lint"))
-    snapshot = CheckWindow(started.position, started.in_flight, started.entries)
+    snapshot = CheckWindow(started.position, started.in_flight, started.entries, {"Lint": 1})
 
     record_call_start(started, "f2", ForeignCall())
     record_call_start(started, "c2", CheckCall("Lint"))
     record_call_finish(started, "f1")
     record_check_run(started, _run("Lint"))
+    admit_check_call(started, "Lint")
+    retire_check_call(started, CheckTicket("Lint", 0))
+    retire_check_call(started, CheckTicket("Lint", 1))
 
     assert started == snapshot
     assert CheckWindow(position=0, in_flight=frozenset(), entries=()) == EMPTY_WINDOW
@@ -382,25 +390,38 @@ def test_a_pending_run_does_not_count() -> None:
 
 def test_a_retired_check_call_takes_no_later_run_of_its_step() -> None:
     started = record_call_start(EMPTY_WINDOW, "c0", CheckCall("A"))
-    window = _ran(retire_check_call(started, "A"), _step_run("B"), _step_run("A"))
+    window = _ran(retire_check_call(started, CheckTicket("A", 0)), _step_run("B"), _step_run("A"))
 
     assert [(entry.step, entry.position) for entry in window.entries] == [("B", 1), ("A", 2)]
     assert count_reusable_steps(window, STEPS[:2], "t1", HOST_ENVIRONMENT) == 1  # A, not B
 
 
-def test_retiring_a_step_with_no_pending_entry_leaves_the_window() -> None:
-    ran = _window(_step_run("A"))
-    pending_b = record_call_start(ran, "c1", CheckCall("B"))
+def test_admitting_check_calls_numbers_them_by_step() -> None:
+    first_a, a0 = admit_check_call(EMPTY_WINDOW, "A")
+    first_b, b0 = admit_check_call(first_a, "B")
+    window, a1 = admit_check_call(first_b, "A")
 
-    assert retire_check_call(pending_b, "A") == pending_b
-    assert retire_check_call(EMPTY_WINDOW, "A") == EMPTY_WINDOW
+    assert (a0, b0, a1) == (CheckTicket("A", 0), CheckTicket("B", 0), CheckTicket("A", 1))
+    assert window.calls == {"A": 2, "B": 1}
+    assert window.entries == ()
 
 
-def test_retiring_removes_only_the_earliest_pending_entry_of_its_step() -> None:
+def test_retiring_a_later_call_of_a_step_leaves_the_earlier_ones_entry() -> None:
+    started = _starts(EMPTY_WINDOW, CheckCall("A"), CheckCall("B"), CheckCall("A"))
+
+    window = record_check_run(retire_check_call(started, CheckTicket("A", 1)), _step_run("A"))
+
+    assert [(entry.step, entry.position, entry.run is not None) for entry in window.entries] == [
+        ("A", 0, True),
+        ("B", 1, False),
+    ]
+
+
+def test_retiring_removes_only_the_entry_of_its_call() -> None:
     ran = _window(_step_run("A"))
     started = _starts(ran, CheckCall("B"), CheckCall("A"), CheckCall("A"))
 
-    window = retire_check_call(started, "A")
+    window = retire_check_call(started, CheckTicket("A", 1))
 
     assert [(entry.step, entry.position) for entry in window.entries] == [
         ("A", 0),
@@ -409,6 +430,49 @@ def test_retiring_removes_only_the_earliest_pending_entry_of_its_step() -> None:
     ]
     assert window.entries[0] == started.entries[0]
     assert window.position == started.position
+
+
+def test_a_call_retired_before_its_start_adds_no_entry_when_its_start_arrives() -> None:
+    owing = retire_check_call(EMPTY_WINDOW, CheckTicket("build", 0))
+
+    window = record_call_start(owing, "c0", CheckCall("build"))
+
+    assert window.entries == ()
+    assert window.owed == frozenset()
+    assert window.position == 1
+
+
+def test_a_start_after_the_retired_one_adds_its_entry_and_takes_the_run() -> None:
+    owing = retire_check_call(EMPTY_WINDOW, CheckTicket("build", 0))
+    started = _starts(owing, CheckCall("build"), CheckCall("build"))
+
+    window = record_check_run(started, _step_run("build"))
+
+    assert [(entry.number, entry.position, entry.run is not None) for entry in window.entries] == [
+        (1, 1, True)
+    ]
+
+
+def test_an_owed_retirement_outlasts_a_foreign_call() -> None:
+    owing = retire_check_call(EMPTY_WINDOW, CheckTicket("A", 0))
+    cleared = record_call_start(owing, "read", ForeignCall())
+
+    window = record_call_start(cleared, "c1", CheckCall("A"))
+
+    assert window.entries == ()
+    assert window.owed == frozenset()
+
+
+def test_retiring_a_call_whose_entry_a_foreign_call_cleared_owes_nothing() -> None:
+    started = record_call_start(EMPTY_WINDOW, "c0", CheckCall("A"))
+    cleared = record_call_start(started, "read", ForeignCall())
+
+    window = record_call_start(
+        retire_check_call(cleared, CheckTicket("A", 0)), "c2", CheckCall("A")
+    )
+
+    assert window.owed == frozenset()
+    assert [(entry.number, entry.position) for entry in window.entries] == [(1, 2)]
 
 
 def _starts(window: CheckWindow, *kinds: CheckCall) -> CheckWindow:

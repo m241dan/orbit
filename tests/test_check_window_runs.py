@@ -6,7 +6,7 @@ import asyncio
 from orbit.agent import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import Reply, StepKilled, StepOutcome, StepPassed
+from orbit.agent.application.ports import Publish, Reply, StepKilled, StepOutcome, StepPassed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.board import TaskBoard
@@ -17,8 +17,9 @@ from orbit.agent.domain.check_reuse import (
     CheckWindow,
     count_reusable_steps,
 )
-from orbit.protocol import Event, TaskSpec, ToolCallStarted, TurnEndReason
+from orbit.protocol import AssistantMessage, Event, TaskSpec, ToolCallStarted, TurnEndReason
 from tests.agent_fakes import STEP, Call, FakeTree, Script, Steps, agents_for
+from tests.loop_quiet import quiet_within
 
 CHECK_STARTED = ToolCallStarted(
     turn_id="agent-1",
@@ -209,17 +210,38 @@ class HangsFirstBuild:
         return StepPassed("all good")
 
 
-def build_test_run(script: Script, runner: Steps | HangsFirstBuild, tree: WorkTree) -> AgentRun:
+class HoldsFirstTest:
+    """A step runner whose first ``test`` runs until ``released``, setting ``began`` once it's
+    running, and whose other steps pass."""
+
+    def __init__(self) -> None:
+        self.began = asyncio.Event()
+        self.released = asyncio.Event()
+
+    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
+        if step == TEST and not self.began.is_set():
+            self.began.set()
+            await self.released.wait()
+        return StepPassed("all good")
+
+
+def build_test_run(
+    script: Script,
+    runner: Steps | HangsFirstBuild | HoldsFirstTest,
+    tree: WorkTree,
+    stream: tuple[Event, ...] = BUILD_TEST_BUILD,
+    publish: Publish = ignore,
+) -> AgentRun:
     """A coder's run in ``tree`` whose agent plays ``script`` after its stream reports
-    :data:`BUILD_TEST_BUILD`, its ``build`` and ``test`` steps run by ``runner``."""
+    ``stream``, its ``build`` and ``test`` steps run by ``runner``, publishing to ``publish``."""
     agents, launcher = agents_for(script, task_checks=(BUILD, TEST))
-    launcher.streams = [BUILD_TEST_BUILD]
+    launcher.streams = [stream]
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, ignore)
     verification = Verification(runner, tree.fingerprint)
     verifier = Verifier(verification, lambda: (BUILD, TEST), tasks, ignore, tree)
-    return AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
+    return AgentRun(task_id, tasks, verifier, AgentDesk(agents, publish))
 
 
 async def reusable(window: CheckWindow, tree: WorkTree) -> int:
@@ -298,3 +320,67 @@ async def test_a_build_check_the_runs_end_interrupts_leaves_no_pending_build() -
 
     assert ended == Reply("The run ended before the check finished.", is_error=True)
     assert [entry.call_id for entry in agent_run.check_window.entries] == ["test", "build-2"]
+
+
+async def test_a_build_check_refused_before_its_start_arrives_takes_no_later_build_run() -> None:
+    tree = WorkTree()
+    runs: list[AgentRun] = []
+    replies: list[Reply] = []
+
+    async def refuses_build_before_its_start(event: Event) -> None:
+        # Published before the stream reports the build's start: the call is answered first.
+        if isinstance(event, AssistantMessage):
+            replies.append(await runs[0].handle("run_check", {"step": BUILD.name}))
+
+    async def tests_then_builds(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await runs_tests_then_build(call)
+        return "completed"
+
+    runs.append(
+        build_test_run(
+            tests_then_builds,
+            Steps(True, True, True, True),
+            tree,
+            publish=refuses_build_before_its_start,
+        )
+    )
+    await asyncio.wait_for(runs[0].run(None, "."), 5)
+
+    assert [reply.is_error for reply in replies] == [True]
+    assert builds_before_tests(runs[0].check_window) == []
+    assert await reusable(runs[0].check_window, tree) <= 1
+
+
+async def test_cancelling_a_later_test_check_keeps_the_running_tests_start() -> None:
+    tree = WorkTree()
+    runner = HoldsFirstTest()
+
+    async def cancels_second_test(call: Call) -> TurnEndReason:
+        await call("get_task")
+        testing = asyncio.ensure_future(call("run_check", step=TEST.name))
+        await asyncio.wait_for(runner.began.wait(), 5)
+        building = asyncio.ensure_future(call("run_check", step=BUILD.name))
+        retesting = asyncio.ensure_future(call("run_check", step=TEST.name))
+        await quiet_within(1)  # Both queued behind the running test.
+        retesting.cancel()
+        await asyncio.gather(retesting, return_exceptions=True)
+        runner.released.set()
+        await asyncio.wait_for(asyncio.gather(testing, building), 5)
+        await call("complete_task", summary="done")
+        return "completed"
+
+    stream = (
+        started_check("test-a", TEST),
+        started_check("build", BUILD),
+        started_check("test-b", TEST),
+    )
+    agent_run = build_test_run(cancels_second_test, runner, tree, stream)
+    await asyncio.wait_for(agent_run.run(None, "."), 5)
+
+    window = agent_run.check_window
+    assert [(entry.call_id, entry.position, entry.run is not None) for entry in window.entries] == [
+        ("test-a", 0, True),
+        ("build", 1, True),
+    ]
+    assert await reusable(window, tree) <= 1

@@ -33,8 +33,10 @@ from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
     HOST_ENVIRONMENT,
     CheckRun,
+    CheckTicket,
     CheckWindow,
     OrbitToolNames,
+    admit_check_call,
     classify_call,
     name_check_step,
     record_call_finish,
@@ -464,22 +466,23 @@ class AgentRun:
         return await asyncio.shield(answer)
 
     async def _run_check(self, arguments: dict[str, Any]) -> Reply:
+        self._window, ticket = admit_check_call(self._window, name_check_step(arguments))
         steps = {step.name: step for step in self._visible_steps()}
         if not steps:
-            return self._refuse_check(name_check_step(arguments), NO_STEPS)
+            return self._refuse_check(ticket, NO_STEPS)
         step = steps.get(str(arguments.get("step", "")))
         if step is None:
-            return self._refuse_check(name_check_step(arguments), unknown_step(tuple(steps)))
+            return self._refuse_check(ticket, unknown_step(tuple(steps)))
         refusal = self._work.request_check()
         if refusal is not None:
-            return self._refuse_check(step.name, refusal)
+            return self._refuse_check(ticket, refusal)
         self._check_runs += 1
         self._span.set_attributes({AttributeKey.CHECK_RUNS: self._check_runs})
-        return await self._checked(step)
+        return await self._checked(step, ticket)
 
-    async def _checked(self, step: VerificationStep) -> Reply:
-        """The result of running ``step`` for the agent, in a task the run stops if it ends
-        first, timed under the span of the agent's call, the current one."""
+    async def _checked(self, step: VerificationStep, ticket: CheckTicket) -> Reply:
+        """The result of running ``step`` for the agent's call with ``ticket``, in a task the run
+        stops if it ends first, timed under the span of the agent's call, the current one."""
         check = asyncio.create_task(self._run_one(step, current_span()))
         self._checks.add(check)
         # Kept until it has ended, not just the call, so the run's end waits for it.
@@ -488,19 +491,19 @@ class AgentRun:
             checked = await check
         except asyncio.CancelledError:
             if cancelling():  # The call was cancelled, not the run ended.
-                self._window = retire_check_call(self._window, step.name)
+                self._window = retire_check_call(self._window, ticket)
                 raise
-            return self._refuse_check(step.name, "The run ended before the check finished.")
+            return self._refuse_check(ticket, "The run ended before the check finished.")
         outcome = checked.outcome
         self._window = record_check_run(self._window, _check_run(step, checked))
         if isinstance(outcome, StepKilled):
             return Reply(describe_kill(step))
         return Reply(check_reply(step, isinstance(outcome, StepPassed), outcome.output))
 
-    def _refuse_check(self, step: str, message: str) -> Reply:
-        """The error ``message`` for a ``run_check`` of ``step`` that won't run it, its entry
-        retired from the check window so no later run of ``step`` attaches to it."""
-        self._window = retire_check_call(self._window, step)
+    def _refuse_check(self, ticket: CheckTicket, message: str) -> Reply:
+        """The error ``message`` for the ``run_check`` with ``ticket`` that won't run its step,
+        its entry retired from the check window so no later run of the step attaches to it."""
+        self._window = retire_check_call(self._window, ticket)
         return Reply(message, is_error=True)
 
     async def _run_one(self, step: VerificationStep, request: Span) -> _Checked:

@@ -1245,7 +1245,9 @@ def finished_call(call_id: str) -> ToolCallFinished:
 CHECK_STARTED = started_call("check", "mcp__orbit__run_check", step="Unit tests")
 """The agent's ``run_check`` of ``Unit tests``, started."""
 
-UNIT_TESTS_PENDING = (CheckEntry(call_id="check", step="Unit tests", position=0, started="clear"),)
+UNIT_TESTS_PENDING = (
+    CheckEntry(call_id="check", step="Unit tests", number=0, position=0, started="clear"),
+)
 """The window's entries after :data:`CHECK_STARTED`, its run not recorded."""
 
 
