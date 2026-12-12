@@ -877,12 +877,33 @@ export function conversationWithEarlier(
   });
 }
 
+/** The events a conversation shows: under All from the seq `shared` on, and `confined` to tabs. */
+interface ShownSeqs {
+  readonly shared: number;
+  readonly confined: ReadonlySet<number | null>;
+}
+
+/** The seqs `entries`, whose first shown under All too sits at `split`, show already. */
+function findShownSeqs(entries: readonly Entry[], split: number): ShownSeqs {
+  return {
+    shared: findOldestSeq(entries) ?? Number.POSITIVE_INFINITY,
+    confined: new Set(entries.slice(0, split).map((entry) => entry.seq)),
+  };
+}
+
+/** Whether `entry`, added by an event, shows an event `shown` holds already. */
+function isShownAlready(entry: Entry, shown: ShownSeqs): boolean {
+  return entry.seq !== null && (entry.seq >= shown.shared || shown.confined.has(entry.seq));
+}
+
 /**
  * `conversation` with `envelopes`, the events of the conversational role `role` before every one
  * its tab shows, read from its log at `now` as `conversationWithEarlier` reads them, shown under
  * its tab alone, above every entry shown under All, in the order of their seqs among the others
  * confined to their tab; those its tab rule puts under another tab, as from a peer that doesn't
- * page by role, show nowhere. Past `MAX_ENTRIES`, its newest entries are dropped.
+ * page by role, show nowhere. Those of events it shows already, under All or confined to a tab,
+ * are dropped, so no event shows twice in a tab. Past `MAX_ENTRIES`, its newest entries are
+ * dropped.
  */
 export function prependRoleEarlier(
   conversation: Conversation,
@@ -892,11 +913,12 @@ export function prependRoleEarlier(
   layout: Layout,
 ): Conversation {
   const earlier = buildEarlier(conversation, envelopes, now, layout);
-  const brought = earlier.entries
-    .filter((entry) => entry.tab === role)
-    .map((entry): Entry => ({ ...entry, scope: "tab" }));
   const { entries } = conversation;
   const split = findFirstShared(entries);
+  const shown = findShownSeqs(entries, split);
+  const brought = earlier.entries
+    .filter((entry) => entry.tab === role && !isShownAlready(entry, shown))
+    .map((entry): Entry => ({ ...entry, scope: "tab" }));
   const confined = [...brought, ...entries.slice(0, split)].sort(
     (one, other) => findSortingSeq(one) - findSortingSeq(other),
   );

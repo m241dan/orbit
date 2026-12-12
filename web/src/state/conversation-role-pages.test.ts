@@ -164,3 +164,34 @@ test("a confined entry no event added stays above unfiltered pages, and before a
   expect(described(unfiltered.entries.slice(0, 2))).toEqual(["null later tab", "60 a all"]);
   expect(described(role.entries.slice(0, 2))).toEqual(["null later tab", "50 b tab"]);
 });
+
+test("a role's page drops the events an unfiltered page already shows under its tab", () => {
+  const shown = live(NO_CONVERSATION, [1000], [sent("latest")]);
+  const unfiltered = conversationWithEarlier(
+    shown,
+    enveloped([800, 850, 900], [sent("coding", "coder"), sent("shared"), sent("more", "coder")]),
+    0,
+    NO_LAYOUT,
+  );
+
+  const paged = pageRole(unfiltered, [700, 850], [sent("early"), sent("shared")]);
+
+  expect(described(filterTabEntries(paged.entries, "planner", "shown"))).toEqual([
+    "700 early tab",
+    "850 shared all",
+    "1000 latest all",
+  ]);
+});
+
+test("a role's page drops the events its tab already shows confined", () => {
+  const confined = pageRole(SHOWN, [50, 80], [sent("first"), sent("second")]);
+
+  const paged = pageRole(confined, [40, 50], [sent("older"), sent("first")]);
+
+  expect(described(filterTabEntries(paged.entries, "planner", "shown"))).toEqual([
+    "40 older tab",
+    "50 first tab",
+    "80 second tab",
+    "110 later all",
+  ]);
+});

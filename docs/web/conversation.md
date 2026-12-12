@@ -293,7 +293,9 @@ The entries a role's page brings show under the role's tab alone, never under Al
 `scope` is `tab`; see [Which tab an entry goes under](tabs.md#which-tab-an-entry-goes-under)),
 above every entry the transcript and unfiltered pages brought, in the order of their seqs. Those
 of its events the tab rule puts under another tab, as from an older backend ignoring `role`, show
-nowhere. An unfiltered page reaching back over them replaces them: those with a seq at or after the
+nowhere, and so do those of events the conversation shows already: at or after the oldest event
+it shows under All, as when an unfiltered page answered first, or confined to a tab. An
+unfiltered page reaching back over them replaces them: those with a seq at or after the
 page's oldest event go, and the page's entries, which show under All and their tab, go below the
 rest of them and above every other entry, so no event shows twice in a tab.
 
