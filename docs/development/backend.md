@@ -114,7 +114,7 @@ paused, which
 `CoderSlots` (in `coder_slots`) first, and each is traced as an `orbit.task` span by
 `TaskTracing` (in `task_trace`), current while it runs so what runs it records on it, and
 linked to the span that started its run, which `WorkTurns` keeps for the run.
-`AgentRun` (in `agent_run`) sees one task through one agent, keeping its check window (`check_window`), empty at the start of every run, from the tool calls the agent's stream reports by the names its launcher's `orbit_tools` gives Orbit's tools, and recording on each `run_check` start how the step came out (killed every time counts as failed) with the tree's fingerprints before and after it, the after one taken once git ignores the files the step created; `AgentDesk` (in `desk`) launches agents and routes their calls by token,
+`AgentRun` (in `agent_run`) sees one task through one agent, keeping its check window (`check_window`), empty at the start of every run, from the tool calls the agent's stream reports by the names its launcher's `orbit_tools` gives Orbit's tools, and recording on each `run_check` start how the step came out (killed every time counts as failed) with the tree's fingerprints before and after it, the after one taken once git ignores the files the step created, and retiring the pending start of a `run_check` that doesn't run its step (refused, cancelled by the agent, or cut short by the run's end) so no later run of the step attaches to it; `AgentDesk` (in `desk`) launches agents and routes their calls by token,
 delivering each the skills it's given, in its instructions and through `read_skill`, with
 `SkillDelivery` (in `skill_delivery`), tracing each agent's process as an `orbit.agent.process` span and each of its calls as an
 `orbit.agent.request` child of it with `AgentTracing` (in `agent_trace`), and passing calls
@@ -196,7 +196,7 @@ other than completed: a line for the board and the full text), `refusals` (`Refu
 command the rules won't carry out, and why), `command_targets` (which task, agent, trigger, consultation or tool call a
 command targets, and the decision it makes, as its span records them), `verification` (`StepProgress`, each
 verification step's status, kept by the `Verifier` and the startup check; when a task needs
-verifying, how many fixes to try per step, and the fix prompt), `check_reuse` (the check window: an agent's tool calls since its last foreign call, each classified by the runtime's names for Orbit's tools, `OrbitToolNames`, which `name_orbit_tools` builds from a runtime's naming, with the `run_check` runs matched to their starts, and `count_reusable_steps`, how many leading picked steps its runs let verification count as passed; verification doesn't read it yet), `usage_limits` (whether an
+verifying, how many fixes to try per step, and the fix prompt), `check_reuse` (the check window: an agent's tool calls since its last foreign call, each classified by the runtime's names for Orbit's tools, `OrbitToolNames`, which `name_orbit_tools` builds from a runtime's naming, with the `run_check` runs matched to their starts and `retire_check_call` dropping the start of one that won't run, and `count_reusable_steps`, how many leading picked steps its runs let verification count as passed; verification doesn't read it yet), `usage_limits` (whether an
 agent's error says it hit Claude's usage limit, and when a run a runtime's limit or outage
 stopped starts again),
 `AgentTask` (in `agent_task`:

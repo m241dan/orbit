@@ -36,9 +36,11 @@ from orbit.agent.domain.check_reuse import (
     CheckWindow,
     OrbitToolNames,
     classify_call,
+    name_check_step,
     record_call_finish,
     record_call_start,
     record_check_run,
+    retire_check_call,
 )
 from orbit.agent.domain.endings import error, task_ending, timeout_ending
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
@@ -464,13 +466,13 @@ class AgentRun:
     async def _run_check(self, arguments: dict[str, Any]) -> Reply:
         steps = {step.name: step for step in self._visible_steps()}
         if not steps:
-            return Reply(NO_STEPS, is_error=True)
+            return self._refuse_check(name_check_step(arguments), NO_STEPS)
         step = steps.get(str(arguments.get("step", "")))
         if step is None:
-            return Reply(unknown_step(tuple(steps)), is_error=True)
+            return self._refuse_check(name_check_step(arguments), unknown_step(tuple(steps)))
         refusal = self._work.request_check()
         if refusal is not None:
-            return Reply(refusal, is_error=True)
+            return self._refuse_check(step.name, refusal)
         self._check_runs += 1
         self._span.set_attributes({AttributeKey.CHECK_RUNS: self._check_runs})
         return await self._checked(step)
@@ -486,13 +488,20 @@ class AgentRun:
             checked = await check
         except asyncio.CancelledError:
             if cancelling():  # The call was cancelled, not the run ended.
+                self._window = retire_check_call(self._window, step.name)
                 raise
-            return Reply("The run ended before the check finished.", is_error=True)
+            return self._refuse_check(step.name, "The run ended before the check finished.")
         outcome = checked.outcome
         self._window = record_check_run(self._window, _check_run(step, checked))
         if isinstance(outcome, StepKilled):
             return Reply(describe_kill(step))
         return Reply(check_reply(step, isinstance(outcome, StepPassed), outcome.output))
+
+    def _refuse_check(self, step: str, message: str) -> Reply:
+        """The error ``message`` for a ``run_check`` of ``step`` that won't run it, its entry
+        retired from the check window so no later run of ``step`` attaches to it."""
+        self._window = retire_check_call(self._window, step)
+        return Reply(message, is_error=True)
 
     async def _run_one(self, step: VerificationStep, request: Span) -> _Checked:
         assert self._verifier is not None  # Checks are refused without one.

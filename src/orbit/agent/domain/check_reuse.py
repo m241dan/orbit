@@ -112,13 +112,18 @@ def classify_call(name: str, arguments: Mapping[str, object], names: OrbitToolNa
     """The kind of the call to the tool ``name`` with ``arguments``, by the runtime's ``names``
     for Orbit's tools; a name matching none of them is foreign."""
     if name == names.run_check:
-        step = arguments.get("step")
-        return CheckCall(step if isinstance(step, str) else "")
+        return CheckCall(name_check_step(arguments))
     if name in (names.get_task, names.report_progress):
         return SafeCall()
     if name == names.complete_task:
         return CompletionCall()
     return ForeignCall()
+
+
+def name_check_step(arguments: Mapping[str, object]) -> str:
+    """The step a ``run_check`` call with ``arguments`` names, empty when it names none."""
+    step = arguments.get("step")
+    return step if isinstance(step, str) else ""
 
 
 def record_call_start(window: CheckWindow, call_id: str, kind: CallKind) -> CheckWindow:
@@ -162,6 +167,16 @@ def record_check_run(window: CheckWindow, run: CheckRun) -> CheckWindow:
         for index, entry in enumerate(window.entries)
     )
     return replace(window, entries=entries)
+
+
+def retire_check_call(window: CheckWindow, step: str) -> CheckWindow:
+    """The ``window`` without the earliest entry of ``step`` that has no run yet, a ``run_check``
+    that won't run it, so no later run attaches to it; with no such entry, the ``window`` as it
+    was."""
+    pending = _find_pending(window.entries, step)
+    if pending is None:
+        return window
+    return replace(window, entries=window.entries[:pending] + window.entries[pending + 1 :])
 
 
 def _find_pending(entries: tuple[CheckEntry, ...], step: str) -> int | None:

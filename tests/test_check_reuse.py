@@ -22,6 +22,7 @@ from orbit.agent.domain.check_reuse import (
     record_call_finish,
     record_call_start,
     record_check_run,
+    retire_check_call,
 )
 from orbit.agent.domain.verification import VerificationStep
 
@@ -377,3 +378,43 @@ def test_a_pending_run_does_not_count() -> None:
     window = record_call_start(ran, "c", CheckCall("C"))
 
     assert _reusable(window) == 2
+
+
+def test_a_retired_check_call_takes_no_later_run_of_its_step() -> None:
+    started = record_call_start(EMPTY_WINDOW, "c0", CheckCall("A"))
+    window = _ran(retire_check_call(started, "A"), _step_run("B"), _step_run("A"))
+
+    assert [(entry.step, entry.position) for entry in window.entries] == [("B", 1), ("A", 2)]
+    assert count_reusable_steps(window, STEPS[:2], "t1", HOST_ENVIRONMENT) == 1  # A, not B
+
+
+def test_retiring_a_step_with_no_pending_entry_leaves_the_window() -> None:
+    ran = _window(_step_run("A"))
+    pending_b = record_call_start(ran, "c1", CheckCall("B"))
+
+    assert retire_check_call(pending_b, "A") == pending_b
+    assert retire_check_call(EMPTY_WINDOW, "A") == EMPTY_WINDOW
+
+
+def test_retiring_removes_only_the_earliest_pending_entry_of_its_step() -> None:
+    ran = _window(_step_run("A"))
+    started = _starts(ran, CheckCall("B"), CheckCall("A"), CheckCall("A"))
+
+    window = retire_check_call(started, "A")
+
+    assert [(entry.step, entry.position) for entry in window.entries] == [
+        ("A", 0),
+        ("B", 1),
+        ("A", 3),
+    ]
+    assert window.entries[0] == started.entries[0]
+    assert window.position == started.position
+
+
+def _starts(window: CheckWindow, *kinds: CheckCall) -> CheckWindow:
+    """The ``window`` after a call of each of ``kinds`` started in turn."""
+    return (
+        _starts(record_call_start(window, f"c{window.position}", kinds[0]), *kinds[1:])
+        if kinds
+        else window
+    )
