@@ -141,14 +141,15 @@ class CheckEntry:
 
 @dataclass(frozen=True)
 class CheckWindow:
-    """An agent's tool calls since its last foreign call: the stream ``position`` of the next
-    call's start, the ids of the foreign calls ``in_flight``, and the check ``entries``, in the
-    order they started. Over the whole run, it also counts the ``starts`` of each step's checks
-    the stream reported, the ``calls`` Orbit received, and, by summary, the ``completions``, the
-    ``complete_task`` starts the stream reported, and the ``claims``, the ``complete_task`` calls
-    Orbit received, and keeps the ``owed`` tickets of calls
-    retired before the stream reported their start and the ``held`` runs, by ticket, of calls
-    whose run Orbit recorded before the stream reported their start.
+    """An agent's tool calls since its last foreign call: ``position`` is the stream position of
+    the next call's start; ``in_flight`` holds the ids of the foreign calls in flight; and
+    ``entries`` holds the check entries, in the order they started. Over the whole run, ``starts``
+    counts, by step, the check starts the stream reported; ``calls`` counts, by step, the
+    ``run_check`` calls Orbit received; ``owed`` holds the tickets of calls retired before the
+    stream reported their start; ``held`` holds, by ticket, the runs Orbit recorded before the
+    stream reported their call's start; ``completions`` counts, by summary, the ``complete_task``
+    starts the stream reported; and ``claims`` counts, by summary, the ``complete_task`` calls
+    Orbit received.
 
     Owed tickets and held runs outlast foreign calls: the start of their call can still arrive,
     and only its own start, the one of its step and number, consumes them."""
@@ -265,6 +266,16 @@ def is_completion_reported(window: CheckWindow, ticket: CompletionTicket) -> boo
     return window.completions.get(ticket.summary, 0) > ticket.number
 
 
+def _is_check_reported(window: CheckWindow, ticket: CheckTicket) -> bool:
+    """Whether the stream has reported the start of the ``run_check`` call with ``ticket``."""
+    return window.starts.get(ticket.step, 0) > ticket.number
+
+
+def _is_entry_of(entry: CheckEntry, ticket: CheckTicket) -> bool:
+    """Whether ``entry`` is the one of the ``run_check`` call with ``ticket``."""
+    return (entry.step, entry.number) == (ticket.step, ticket.number)
+
+
 def record_call_finish(window: CheckWindow, call_id: str) -> CheckWindow:
     """The ``window`` after the call ``call_id`` finished, no longer in flight; a call not in
     flight leaves it as it was."""
@@ -277,12 +288,10 @@ def record_check_run(window: CheckWindow, ticket: CheckTicket, run: CheckRun) ->
     """The ``window`` with ``run`` attached to the entry of the call with ``ticket``, or as it was
     when a foreign call cleared that entry; when the stream hasn't reported that call's start
     yet, the ``window`` holding ``run`` for ``ticket``, so its start adds its entry with the run."""
-    if ticket.number >= window.starts.get(ticket.step, 0):
+    if not _is_check_reported(window, ticket):
         return replace(window, held={**window.held, ticket: run})
     entries = tuple(
-        replace(entry, run=run)
-        if (entry.step, entry.number) == (ticket.step, ticket.number)
-        else entry
+        replace(entry, run=run) if _is_entry_of(entry, ticket) else entry
         for entry in window.entries
     )
     return replace(window, entries=entries)
@@ -292,15 +301,11 @@ def retire_check_call(window: CheckWindow, ticket: CheckTicket) -> CheckWindow:
     """The ``window`` without the entry of the call with ``ticket``, a ``run_check`` that won't
     run its step, so no later run attaches to it; when the stream hasn't reported that call's
     start yet, the ``window`` owing ``ticket``, so its start adds no entry."""
-    if ticket.number >= window.starts.get(ticket.step, 0):
+    if not _is_check_reported(window, ticket):
         return replace(window, owed=window.owed | {ticket})
     return replace(
         window,
-        entries=tuple(
-            entry
-            for entry in window.entries
-            if (entry.step, entry.number) != (ticket.step, ticket.number)
-        ),
+        entries=tuple(entry for entry in window.entries if not _is_entry_of(entry, ticket)),
     )
 
 

@@ -646,3 +646,33 @@ def test_a_rejected_completion_start_reports_no_call_orbit_received() -> None:
     window = _starts(EMPTY_WINDOW, CompletionCall(None))
 
     assert not is_completion_reported(window, CompletionTicket("Done", 0))
+
+
+@pytest.mark.parametrize(
+    ("number", "held", "ran"),
+    [(2, {CheckTicket("Lint", 2)}, []), (1, set(), [1])],
+)
+def test_a_run_is_held_until_the_start_of_its_number_is_reported(
+    number: int, held: set[CheckTicket], ran: list[int]
+) -> None:
+    started = _starts(EMPTY_WINDOW, CheckCall("Lint"), CheckCall("Lint"))
+
+    window = record_check_run(started, CheckTicket("Lint", number), _step_run("Lint"))
+
+    assert set(window.held) == held
+    assert [entry.number for entry in window.entries if entry.run is not None] == ran
+
+
+@pytest.mark.parametrize(
+    ("number", "owed", "left"),
+    [(2, {CheckTicket("Lint", 2)}, [0, 1]), (1, set(), [0])],
+)
+def test_a_retirement_is_owed_until_the_start_of_its_number_is_reported(
+    number: int, owed: set[CheckTicket], left: list[int]
+) -> None:
+    started = _starts(EMPTY_WINDOW, CheckCall("Lint"), CheckCall("Lint"))
+
+    window = retire_check_call(started, CheckTicket("Lint", number))
+
+    assert window.owed == owed
+    assert [entry.number for entry in window.entries] == left
