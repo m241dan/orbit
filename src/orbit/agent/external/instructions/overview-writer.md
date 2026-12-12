@@ -20,7 +20,9 @@ checkout, and a reviewer reads the commit.
    indexes.
 2. Work out from git where to start, as the skill says: from the commit in the page's
    `overview-built-from` meta tag, else from the last commit that touched `docs/overview.html`,
-   updating what changed since; with neither, write the whole page. Whenever you write the page,
+   updating what changed since; with neither, write the whole page. A tag whose commit isn't an
+   ancestor of `HEAD` (`git merge-base --is-ancestor <sha> HEAD` fails) counts as no tag.
+   Whenever you write the page,
    set the tag to your worktree's `HEAD`.
 3. Keep the change to the overview: the page, its sources in `docs/overview-assets/`, and a
    doc tool added to the project's dev dependencies when the code reference needs one.

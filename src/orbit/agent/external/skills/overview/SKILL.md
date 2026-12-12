@@ -71,7 +71,9 @@ page itself, when nothing builds it). An update reads that tag and starts from t
 the commits and changed files since it, update only the sections they affect, rerun the reference
 script and refresh the artifacts whose sources changed. Only a page without the tag falls back to
 the last commit that touched it, `git log -1 --format=%H -- docs/overview.html`; with neither,
-write the whole page.
+write the whole page. A tag whose commit isn't an ancestor of `HEAD`, so that
+`git merge-base --is-ancestor <sha> HEAD` fails, as it does for a sha git can't resolve, counts
+as no tag.
 
 Whenever you write or update the page, set the tag to `git rev-parse HEAD` of your worktree, the
 commit your work starts from. Other edits to the page, such as fix tasks, leave the tag as it is.

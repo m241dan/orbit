@@ -31,7 +31,8 @@ Its `SKILL.md` tells the writer:
   searchable fragment, falling back to the language's basic means when the tool can't be added;
 - to update only the sections the commits since the one in the page's
   `<meta name="overview-built-from">` tag affect, falling back to the last commit touching
-  `docs/overview.html` when the page has no tag, and writing the whole page with neither; and on
+  `docs/overview.html` when the page has no tag or its commit isn't an ancestor of `HEAD`
+  (`git merge-base --is-ancestor <sha> HEAD` fails, as it does for a sha git can't resolve), and writing the whole page with neither; and on
   every write to set the tag to `git rev-parse HEAD` of its worktree, while other edits to the
   page leave it as it is;
 - to pass the checker before completing, or give up with its output.

@@ -43,7 +43,9 @@ The `overview-writer` (see [Roles](../configuration/roles.md)) works as a coder 
 worktree, verified, its commit landing (see [How work lands](landing.md)). It reads the skill first,
 then works out from git where to start: from the commit in the page's `overview-built-from`
 meta tag, else from the last commit that touched `docs/overview.html`, it updates the sections
-the commits since then affect, and with neither it writes the whole page. Every time it writes
+the commits since then affect, and with neither it writes the whole page. A tag whose commit
+isn't an ancestor of `HEAD`, so that `git merge-base --is-ancestor <sha> HEAD` fails, as it does
+for a sha git can't resolve, counts as no tag. Every time it writes
 the page it sets the tag to its worktree's `HEAD`, the commit its work starts from. It passes the skill's checker before completing, and its summary says what
 changed and any fallback or placeholder it used.
 
