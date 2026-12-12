@@ -16,14 +16,17 @@ from orbit.agent.domain.check_reuse import (
     CheckTicket,
     CheckWindow,
     CompletionCall,
+    CompletionTicket,
     ForeignCall,
     OrbitToolNames,
     ProcessIdentity,
     SafeCall,
     admit_check_call,
+    admit_completion_call,
     check_processes,
     classify_call,
     count_reusable_steps,
+    is_completion_reported,
     name_orbit_tools,
     record_call_finish,
     record_call_start,
@@ -63,7 +66,9 @@ def _run(step: str, result: CheckResult = "passed") -> CheckRun:
         ("mcp__orbit__run_check", {"step": 3}, CheckCall("")),
         ("mcp__orbit__get_task", {}, SafeCall()),
         ("mcp__orbit__report_progress", {"note": "tests"}, SafeCall()),
-        ("mcp__orbit__complete_task", {"summary": "Done"}, CompletionCall()),
+        ("mcp__orbit__complete_task", {"summary": "Done"}, CompletionCall("Done")),
+        ("mcp__orbit__complete_task", {}, CompletionCall(None)),
+        ("mcp__orbit__complete_task", {"summary": 3}, CompletionCall(None)),
         ("Read", {"file_path": "a.py"}, ForeignCall()),
         ("Bash", {"command": "ls"}, ForeignCall()),
         ("Edit", {}, ForeignCall()),
@@ -138,7 +143,7 @@ def test_a_check_started_after_the_foreign_call_finished_is_clear() -> None:
     assert [entry.started for entry in window.entries] == ["foreign_in_flight", "clear"]
 
 
-@pytest.mark.parametrize("kind", [SafeCall(), CompletionCall()])
+@pytest.mark.parametrize("kind", [SafeCall(), CompletionCall("Done")])
 def test_safe_and_completion_starts_leave_the_entries_in_place(kind: CallKind) -> None:
     checked = record_check_run(
         record_call_start(EMPTY_WINDOW, "c1", CheckCall("Lint")), LINT_0, _run("Lint")
@@ -151,23 +156,25 @@ def test_safe_and_completion_starts_leave_the_entries_in_place(kind: CallKind) -
     assert window.position == 2
 
 
-def test_a_completion_start_counts_one_completion() -> None:
-    window = record_call_start(EMPTY_WINDOW, "done", CompletionCall())
+def test_completion_starts_are_counted_by_summary() -> None:
+    window = _starts(
+        EMPTY_WINDOW, CompletionCall("Done"), CompletionCall(None), CompletionCall("Done")
+    )
 
-    assert window.completions == 1
+    assert window.completions == {"Done": 2, None: 1}
 
 
 def test_a_foreign_start_after_a_completion_keeps_its_count() -> None:
-    completed = record_call_start(EMPTY_WINDOW, "done", CompletionCall())
+    completed = record_call_start(EMPTY_WINDOW, "done", CompletionCall("Done"))
 
     window = record_call_start(completed, "f1", ForeignCall())
 
-    assert window.completions == 1
+    assert window.completions == {"Done": 1}
 
 
 @pytest.mark.parametrize("kind", [SafeCall(), CheckCall("Lint"), ForeignCall()])
 def test_other_starts_count_no_completion(kind: CallKind) -> None:
-    assert record_call_start(EMPTY_WINDOW, "c1", kind).completions == 0
+    assert record_call_start(EMPTY_WINDOW, "c1", kind).completions == {}
 
 
 def test_a_check_run_fills_the_entry_of_its_ticket() -> None:
@@ -294,11 +301,12 @@ def test_windows_are_unchanged_by_every_function() -> None:
 
     record_call_start(started, "f2", ForeignCall())
     record_call_start(started, "c2", CheckCall("Lint"))
-    record_call_start(started, "done", CompletionCall())
+    record_call_start(started, "done", CompletionCall("Done"))
     record_call_finish(started, "f1")
     record_check_run(started, LINT_0, _run("Lint"))
     record_check_run(started, CheckTicket("Lint", 1), _run("Lint"))
     admit_check_call(started, "Lint")
+    admit_completion_call(started, "Done")
     retire_check_call(started, CheckTicket("Lint", 0))
     retire_check_call(started, CheckTicket("Lint", 1))
 
@@ -480,7 +488,7 @@ def test_the_earliest_qualifying_run_of_a_step_after_the_previous_is_taken(
 def test_safe_and_completion_calls_after_the_runs_keep_them() -> None:
     ran = _window(_step_run("A"), _step_run("B"), _step_run("C"))
     task = record_call_finish(record_call_start(ran, "task", SafeCall()), "task")
-    window = record_call_start(task, "done", CompletionCall())
+    window = record_call_start(task, "done", CompletionCall("Done"))
 
     assert _reusable(window) == 3
 
@@ -581,7 +589,7 @@ def test_retiring_a_call_whose_entry_a_foreign_call_cleared_owes_nothing() -> No
     assert [(entry.number, entry.position) for entry in window.entries] == [(1, 2)]
 
 
-def _starts(window: CheckWindow, *kinds: CheckCall) -> CheckWindow:
+def _starts(window: CheckWindow, *kinds: CallKind) -> CheckWindow:
     """The ``window`` after a call of each of ``kinds`` started in turn."""
     return (
         _starts(record_call_start(window, f"c{window.position}", kinds[0]), *kinds[1:])
@@ -616,3 +624,30 @@ def test_a_failed_scan_leaves_the_processes_unknown(
     baseline: frozenset[ProcessIdentity] | None, now: frozenset[ProcessIdentity] | None
 ) -> None:
     assert check_processes(baseline, now) == "unknown"
+
+
+def test_admitting_completion_calls_numbers_them_by_summary() -> None:
+    first, done_0 = admit_completion_call(EMPTY_WINDOW, "Done")
+    second, again_0 = admit_completion_call(first, "Again")
+    window, done_1 = admit_completion_call(second, "Done")
+
+    assert (done_0, again_0, done_1) == (
+        CompletionTicket("Done", 0),
+        CompletionTicket("Again", 0),
+        CompletionTicket("Done", 1),
+    )
+    assert window.claims == {"Done": 2, "Again": 1}
+    assert window.completions == {}
+
+
+def test_a_completion_is_reported_once_its_own_start_arrives() -> None:
+    window = _starts(EMPTY_WINDOW, CompletionCall("Done"))
+
+    assert is_completion_reported(window, CompletionTicket("Done", 0))
+    assert not is_completion_reported(window, CompletionTicket("Done", 1))
+
+
+def test_a_rejected_completion_start_reports_no_call_orbit_received() -> None:
+    window = _starts(EMPTY_WINDOW, CompletionCall(None))
+
+    assert not is_completion_reported(window, CompletionTicket("Done", 0))

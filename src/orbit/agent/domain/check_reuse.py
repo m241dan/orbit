@@ -53,7 +53,11 @@ class SafeCall:
 
 @dataclass(frozen=True)
 class CompletionCall:
-    """The ``complete_task`` call, which neither clears the window nor counts as a run."""
+    """A ``complete_task`` call with ``summary``, which neither clears the window nor counts as a
+    run; ``None`` when it carries no string summary, as a call rejected for its arguments before
+    it reaches Orbit does."""
+
+    summary: str | None
 
 
 CallKind = ForeignCall | CheckCall | SafeCall | CompletionCall
@@ -91,6 +95,17 @@ class CheckTicket:
 
 
 @dataclass(frozen=True)
+class CompletionTicket:
+    """A ``complete_task`` call with ``summary`` as Orbit received it, the ``number``-th with that
+    summary in the run, counting from 0, which pairs it with the ``number``-th ``complete_task``
+    start with that summary the stream reports. A call rejected for its arguments never reaches
+    Orbit, and carries no string summary, so its start pairs with no call Orbit received."""
+
+    summary: str | None
+    number: int
+
+
+@dataclass(frozen=True)
 class CheckEntry:
     """A ``run_check`` call in the window: its ``call_id``, its ``step``, the ``number``-th start
     of that step in the run, the ``position`` of its start in the stream, whether a foreign call
@@ -109,8 +124,9 @@ class CheckWindow:
     """An agent's tool calls since its last foreign call: the stream ``position`` of the next
     call's start, the ids of the foreign calls ``in_flight``, and the check ``entries``, in the
     order they started. Over the whole run, it also counts the ``starts`` of each step's checks
-    the stream reported, the ``calls`` Orbit received, and the ``completions``, the
-    ``complete_task`` starts the stream reported, and keeps the ``owed`` tickets of calls
+    the stream reported, the ``calls`` Orbit received, and, by summary, the ``completions``, the
+    ``complete_task`` starts the stream reported, and the ``claims``, the ``complete_task`` calls
+    Orbit received, and keeps the ``owed`` tickets of calls
     retired before the stream reported their start and the ``held`` runs, by ticket, of calls
     whose run Orbit recorded before the stream reported their start.
 
@@ -124,7 +140,8 @@ class CheckWindow:
     calls: Mapping[str, int] = field(default_factory=dict)
     owed: frozenset[CheckTicket] = frozenset()
     held: Mapping[CheckTicket, CheckRun] = field(default_factory=dict)
-    completions: int = 0
+    completions: Mapping[str | None, int] = field(default_factory=dict)
+    claims: Mapping[str | None, int] = field(default_factory=dict)
 
 
 EMPTY_WINDOW = CheckWindow(position=0, in_flight=frozenset(), entries=())
@@ -148,7 +165,7 @@ def classify_call(name: str, arguments: Mapping[str, object], names: OrbitToolNa
     if name in (names.get_task, names.report_progress):
         return SafeCall()
     if name == names.complete_task:
-        return CompletionCall()
+        return CompletionCall(name_summary(arguments))
     return ForeignCall()
 
 
@@ -158,19 +175,27 @@ def name_check_step(arguments: Mapping[str, object]) -> str:
     return step if isinstance(step, str) else ""
 
 
+def name_summary(arguments: Mapping[str, object]) -> str | None:
+    """The summary a ``complete_task`` call with ``arguments`` gives, ``None`` when it gives no
+    string."""
+    summary = arguments.get("summary")
+    return summary if isinstance(summary, str) else None
+
+
 def record_call_start(window: CheckWindow, call_id: str, kind: CallKind) -> CheckWindow:
     """The ``window`` after the call ``call_id`` of ``kind`` started: a foreign call clears the
     entries and joins those in flight, a check call adds a pending entry for its step unless its
-    call was already retired, a completion call is counted, and every start advances the
-    position."""
+    call was already retired, a completion call is counted by its summary, and every start
+    advances the position."""
     advanced = replace(window, position=window.position + 1)
     match kind:
         case ForeignCall():
             return replace(advanced, in_flight=window.in_flight | {call_id}, entries=())
         case CheckCall(step=step):
             return _start_check(window, advanced, call_id, step)
-        case CompletionCall():
-            return replace(advanced, completions=window.completions + 1)
+        case CompletionCall(summary=summary):
+            count = window.completions.get(summary, 0) + 1
+            return replace(advanced, completions={**window.completions, summary: count})
         case SafeCall():
             return advanced
         case _:
@@ -204,6 +229,20 @@ def admit_check_call(window: CheckWindow, step: str) -> tuple[CheckWindow, Check
     call's ticket."""
     ticket = CheckTicket(step, window.calls.get(step, 0))
     return replace(window, calls={**window.calls, step: ticket.number + 1}), ticket
+
+
+def admit_completion_call(
+    window: CheckWindow, summary: str | None
+) -> tuple[CheckWindow, CompletionTicket]:
+    """The ``window`` with Orbit's receipt of a ``complete_task`` call with ``summary`` counted,
+    and that call's ticket."""
+    ticket = CompletionTicket(summary, window.claims.get(summary, 0))
+    return replace(window, claims={**window.claims, summary: ticket.number + 1}), ticket
+
+
+def is_completion_reported(window: CheckWindow, ticket: CompletionTicket) -> bool:
+    """Whether the stream has reported the start of the ``complete_task`` call with ``ticket``."""
+    return window.completions.get(ticket.summary, 0) > ticket.number
 
 
 def record_call_finish(window: CheckWindow, call_id: str) -> CheckWindow:

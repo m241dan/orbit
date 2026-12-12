@@ -37,13 +37,17 @@ class Watch:
         """Whether the run has taken a claim and waits for its ``complete_task`` start."""
         run = self.run
         assert run is not None
-        return run._completion_calls > run.check_window.completions and run._inbox.empty()
+        window = run.check_window
+        unreported = any(
+            count > window.completions.get(summary, 0) for summary, count in window.claims.items()
+        )
+        return unreported and run._inbox.empty()
 
     def reported(self, completions: int) -> bool:
         """Whether the stream has reported ``completions`` ``complete_task`` starts."""
         run = self.run
         assert run is not None
-        return run.check_window.completions == completions
+        return sum(run.check_window.completions.values()) == completions
 
 
 class FedLauncher(ScriptedLauncher):
@@ -81,15 +85,25 @@ def started(call_id: str, tool: str, **arguments: object) -> ToolCallStarted:
     )
 
 
-def completion(call_id: str = "done") -> ToolCallStarted:
-    """The agent's ``complete_task`` call ``call_id``, started."""
-    return started(call_id, "complete_task", summary="done")
+def completion(call_id: str = "done", summary: str = "done") -> ToolCallStarted:
+    """The agent's ``complete_task`` call ``call_id`` with ``summary``, started."""
+    return started(call_id, "complete_task", summary=summary)
+
+
+REJECTED = started("rejected", "complete_task")
+"""A ``complete_task`` call without a summary, started; rejected for its arguments, it never
+reaches orbit."""
 
 
 FOREIGN = ToolCallStarted(
     turn_id="agent-1", agent_id="agent-1", call_id="read", name="Read", arguments={}
 )
 """A foreign call, started."""
+
+EDIT = ToolCallStarted(
+    turn_id="agent-1", agent_id="agent-1", call_id="edit", name="Edit", arguments={}
+)
+"""Another foreign call, started."""
 
 
 class FakeLiveProcesses:

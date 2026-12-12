@@ -43,14 +43,18 @@ from orbit.agent.domain.check_reuse import (
     CheckRun,
     CheckTicket,
     CheckWindow,
+    CompletionTicket,
     OrbitToolNames,
     ProcessCheck,
     ProcessIdentity,
     Reuse,
     admit_check_call,
+    admit_completion_call,
     check_processes,
     classify_call,
+    is_completion_reported,
     name_check_step,
+    name_summary,
     record_call_finish,
     record_call_start,
     record_check_run,
@@ -115,12 +119,11 @@ class _Baseline:
 @dataclass(frozen=True)
 class _Claim:
     """A claim that the task is done: the call waiting for orbit's verdict, its span, and its
-    ``ordinal`` among the ``complete_task`` calls Orbit received, refused ones included, which is
-    that of its start among those the stream reports."""
+    ``ticket``, which pairs it with its start among those the stream reports."""
 
     answer: asyncio.Future[Reply]
     request: Span
-    ordinal: int
+    ticket: CompletionTicket
 
 
 @dataclass(frozen=True)
@@ -200,7 +203,6 @@ class AgentRun:
         self._check_runs = 0
         self._window = EMPTY_WINDOW  # The agent's tool calls since its last foreign call.
         self._window_moved = asyncio.Event()  # Set as the stream changes the window.
-        self._completion_calls = 0  # The complete_task calls received so far, refused or not.
         self._reuses: tuple[Reuse | None, ...] = ()  # What each verification may count from.
         self._publish = self._noting
         self._error: str | None = None  # The first error published while the agent ran.
@@ -441,7 +443,7 @@ class AgentRun:
         may be reused only for a claim."""
         answer = None if claim is None else claim.answer
         try:
-            reuse = None if claim is None else await self._find_reuse(claim.ordinal)
+            reuse = None if claim is None else await self._find_reuse(claim.ticket)
             request = None if claim is None else claim.request
             failure = await self._check(before, request, reuse)
             reply = self._work.passed() if failure is None else await self._failed(failure)
@@ -461,8 +463,8 @@ class AgentRun:
                 self._task_id, before, self._root, Claim(request, reuse), self._fixing
             )
 
-    async def _find_reuse(self, ordinal: int) -> Reuse | None:
-        """What the verification of the claim made by the ``ordinal``-th ``complete_task`` call
+    async def _find_reuse(self, ticket: CompletionTicket) -> Reuse | None:
+        """What the verification of the claim made by the ``complete_task`` call with ``ticket``
         may count passes from: the check window once the stream reported that call's start,
         within :data:`COMPLETION_WAIT`, if it did and the agent left no process running; none
         otherwise."""
@@ -470,7 +472,7 @@ class AgentRun:
             return None
         try:
             async with asyncio.timeout(COMPLETION_WAIT.total_seconds()):
-                await self._await_completions(ordinal)
+                await self._await_completion(ticket)
         except TimeoutError:
             return None
         if await self._check_processes() != "clear":
@@ -483,9 +485,10 @@ class AgentRun:
         checks = self._verifier is not None and self.role.verify
         return checks and self._baseline is not None and self._baseline.processes is not None
 
-    async def _await_completions(self, ordinal: int) -> None:
-        """Wait until the stream has reported the ``ordinal``-th ``complete_task`` start."""
-        while self._window.completions < ordinal:
+    async def _await_completion(self, ticket: CompletionTicket) -> None:
+        """Wait until the stream has reported the start of the ``complete_task`` call with
+        ``ticket``."""
+        while not is_completion_reported(self._window, ticket):
             self._window_moved.clear()
             await self._window_moved.wait()
 
@@ -546,9 +549,8 @@ class AgentRun:
         return check_processes(baseline, await self._list_processes())
 
     async def _complete_task(self, arguments: dict[str, Any]) -> Reply:
-        # Counted before any refusal: the stream reports every call's start, refused or not.
-        self._completion_calls += 1
-        ordinal = self._completion_calls
+        # Admitted before any refusal: the stream reports every call's start, refused or not.
+        self._window, ticket = admit_completion_call(self._window, name_summary(arguments))
         refusal = self._desk.completion_refusal(self._task_id)
         if refusal is not None:
             return Reply(refusal, is_error=True)
@@ -556,7 +558,7 @@ class AgentRun:
         if not claim.verify:
             return Reply(claim.reply or "", is_error=True)
         answer: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
-        self._inbox.put_nowait(_Claim(answer, current_span(), ordinal))
+        self._inbox.put_nowait(_Claim(answer, current_span(), ticket))
         # Shielded: if the agent disconnects, the claim is still verified.
         return await asyncio.shield(answer)
 

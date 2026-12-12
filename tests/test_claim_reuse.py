@@ -20,7 +20,9 @@ from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import STEP, FakeHost, Steps, agents_for
 from tests.claim_fakes import (
     BUILD,
+    EDIT,
     FOREIGN,
+    REJECTED,
     RUNTIME,
     Call,
     FakeLiveProcesses,
@@ -102,7 +104,7 @@ async def test_a_claim_reported_before_it_arrives_reuses_the_window_as_it_stood(
 
     assert reuse is not None
     assert reuse.environment == HOST_ENVIRONMENT
-    assert reuse.window.completions == 1
+    assert reuse.window.completions == {"done": 1}
     assert [(entry.step, entry.run is not None) for entry in reuse.window.entries] == [
         (STEP.name, True)
     ]
@@ -112,7 +114,7 @@ async def test_a_claim_whose_start_arrives_within_the_wait_reuses_the_window() -
     [reuse] = await reuses_of(claims_before_its_start, True)
 
     assert reuse is not None
-    assert (reuse.window.completions, reuse.environment) == (1, HOST_ENVIRONMENT)
+    assert (reuse.window.completions, reuse.environment) == ({"done": 1}, HOST_ENVIRONMENT)
 
 
 @pytest.mark.usefixtures("short_wait")
@@ -127,7 +129,7 @@ async def claims_twice(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
     feed(completion("done-1"))
     await call("complete_task", summary="done")
     await call("complete_task", summary="done again")
-    feed(completion("done-2"))
+    feed(completion("done-2", "done again"))
     return "completed"
 
 
@@ -136,7 +138,7 @@ async def test_a_second_claim_waits_for_its_own_start() -> None:
     first, second = await reuses_of(claims_twice, False, True)
 
     assert first is not None
-    assert first.window.completions == 1
+    assert first.window.completions == {"done": 1}
     assert second is None
 
 
@@ -146,7 +148,7 @@ async def refuses_then_claims_without_its_start(
     """Claims the task done before fetching it, that refused call's start reported, then fetches
     it and claims it done, the claim's start reported only once answered."""
     feed(completion("early"))
-    await call("complete_task", summary="early")
+    await call("complete_task", summary="done")
     await eventually(lambda: watch.reported(1), poll=0)
     await call("get_task")
     await call("complete_task", summary="done")
@@ -166,7 +168,7 @@ async def refuses_then_claims_after_a_foreign_call(
     step and claims the task done, a foreign start and then the claim's reported once the run
     waits."""
     feed(completion("early"))
-    await call("complete_task", summary="early")
+    await call("complete_task", summary="done")
     await eventually(lambda: watch.reported(1), poll=0)
     await call("get_task")
     feed(started("check", "run_check", step=STEP.name))
@@ -183,7 +185,7 @@ async def test_a_claim_after_a_refused_call_reuses_the_window_its_start_left() -
     [reuse] = await reuses_of(refuses_then_claims_after_a_foreign_call, True, True)
 
     assert reuse is not None
-    assert reuse.window.completions == 2
+    assert reuse.window.completions == {"done": 2}
     assert reuse.window.entries == ()
     assert reuse.window.in_flight == {FOREIGN.call_id}
 
@@ -194,12 +196,12 @@ async def claims_refused_while_verifying(call: Call, feed: Feed, watch: Watch) -
     await call("get_task")
     claiming = asyncio.create_task(call("complete_task", summary="done"))
     await eventually(watch.waiting, poll=0)
-    await call("complete_task", summary="meanwhile")
+    await call("complete_task", summary="done")
     feed(completion("done-1"))
     feed(completion("done-2"))
     await claiming
     await eventually(lambda: watch.reported(2), poll=0)
-    await call("complete_task", summary="done again")
+    await call("complete_task", summary="done")
     feed(completion("done-3"))
     return "completed"
 
@@ -210,6 +212,56 @@ async def test_a_call_refused_while_verifying_doesnt_let_the_next_claim_skip_its
 
     assert first is not None
     assert second is None
+
+
+async def claims_after_a_rejected_call_without_its_start(
+    call: Call, feed: Feed, watch: Watch
+) -> TurnEndReason:
+    """Starts a ``complete_task`` call rejected for its arguments, then fetches the task, runs
+    the step after a foreign call, and claims the task done, the claim's start reported, after
+    another foreign call, only once answered."""
+    feed(REJECTED)
+    await eventually(lambda: watch.reported(1), poll=0)
+    await call("get_task")
+    feed(FOREIGN)
+    feed(started("check", "run_check", step=STEP.name))
+    await call("run_check", step=STEP.name)
+    await call("complete_task", summary="done")
+    feed(EDIT)
+    feed(completion())
+    return "completed"
+
+
+@pytest.mark.usefixtures("short_wait")
+async def test_a_claim_after_a_rejected_call_waits_for_its_own_start() -> None:
+    assert await reuses_of(claims_after_a_rejected_call_without_its_start, True, True) == (None,)
+
+
+async def claims_after_a_rejected_call(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
+    """Starts a ``complete_task`` call rejected for its arguments, then fetches the task, runs
+    the step after a foreign call, and claims the task done, another foreign start and then the
+    claim's reported once the run waits."""
+    feed(REJECTED)
+    await eventually(lambda: watch.reported(1), poll=0)
+    await call("get_task")
+    feed(FOREIGN)
+    feed(started("check", "run_check", step=STEP.name))
+    await call("run_check", step=STEP.name)
+    claiming = asyncio.create_task(call("complete_task", summary="done"))
+    await eventually(watch.waiting, poll=0)
+    feed(EDIT)
+    feed(completion())
+    await claiming
+    return "completed"
+
+
+async def test_a_claim_after_a_rejected_call_reuses_the_window_its_start_left() -> None:
+    [reuse] = await reuses_of(claims_after_a_rejected_call, True, True)
+
+    assert reuse is not None
+    assert reuse.window.completions == {None: 1, "done": 1}
+    assert reuse.window.entries == ()
+    assert reuse.window.in_flight == {FOREIGN.call_id, EDIT.call_id}
 
 
 @pytest.mark.parametrize(
