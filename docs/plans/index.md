@@ -1,5 +1,6 @@
 # Plans
 
+- [Overview catch-up requirements](00067-bugfix-overview-catch-up.md): an overview update starts from the commit recorded in the page, each front end gets its own screenshot script, and the page's starting point is set back so the next update covers the web frontend.
 - [Web UI tweaks requirements](00066-feature-web-ui-tweaks.md): the web app matches its mockups, Flow follows a 30-minute Live window, and docs can be attached for the planner, from design/web-redesign/web-ui-tweaks-and-fixes.md.
 - [Composer sizing requirements](00065-bugfix-composer-sizing.md): the web composer's box grows as its text wraps, up to 8 lines, and its send arrow sits centred in its circle.
 - [Web redesign requirements](00064-feature-web-redesign.md): the web client's TUI-style look replaced by a Claude-app-style shell, a task list keeping work apart from reviews, and a Flow view drawing the session's workflow in 2D and 3D.

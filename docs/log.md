@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-12
+
+- [Overview catch-up](plans/00067-bugfix-overview-catch-up.md) planned: an overview update starts from the commit recorded in the page, each front end gets its own screenshot script, and the page's starting point is set back so the next update covers the web frontend.
+
 ## 2026-12-11
 
 - The shell concept says the nav's batch bar shows done, running, stuck and failed repositories, queued and waiting ones left as its track (`BAR_TONES`, `REPO_TONES`), and Keys says the tabs' keys are bound only on a workspace showing the conversation, not Flow (`isTabStripShown`). Behaviour is unchanged ([The shell](web/shell.md#the-nav), [Keys](web/keys.md)).

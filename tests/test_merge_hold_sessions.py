@@ -16,6 +16,7 @@ from orbit.protocol import (
     STORAGE_FAILED,
     ActivateSession,
     AddTask,
+    BusyChanged,
     ErrorOccurred,
     Event,
     MergeHold,
@@ -398,6 +399,8 @@ async def test_a_switch_keeps_the_work_waiting_with_the_session_left_until_it_op
     await eventually(lambda: holds.held)
     await start(session, "Add A.")
     await eventually(lambda: status(session, "1")() == "completed")
+    # A switch is refused until the lane has ended its run, a little after the task completes.
+    await eventually(lambda: BusyChanged(busy=False, lane="work") in seen.events)
 
     await send(session, NewSession(name="other"))
     await eventually(lambda: board_of(session).tasks == ())
