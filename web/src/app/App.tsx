@@ -285,6 +285,7 @@ export function App({
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
+  useFillRoles(state, browsing);
   const notice = findLinkNotice(state.link, state.asking);
   const controllers = {
     workspaces,
@@ -1879,6 +1880,18 @@ function useMatches(media: Media, query: string): boolean {
 /** Watch the control-plane stream through `workspaces` while `watching`, and stop after. */
 function useWatch(watching: boolean, workspaces: WorkspacePicking): void {
   useEffect(() => (watching ? workspaces.watch() : undefined), [watching, workspaces]);
+}
+
+/**
+ * Fill through `browsing` each conversational role's tab that `state` shows empty, once per
+ * Snapshot, as its conversation's generation says, and not again as live events come.
+ */
+function useFillRoles(state: AppState, browsing: ConversationBrowsing): void {
+  const current = useRef(state);
+  current.current = state;
+  const { generation } = state.conversation;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each Snapshot's generation fills anew.
+  useEffect(() => browsing.fill(current.current), [generation, browsing]);
 }
 
 /** Run the bindings among `layers` on the keys pressed anywhere on the page. */

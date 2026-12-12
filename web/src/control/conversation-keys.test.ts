@@ -177,8 +177,50 @@ test("a refused page tells the state why", () => {
 
   expect(events).toEqual([
     { kind: "earlierAsked", role: null },
-    { kind: "earlierRefused", role: null, why: "locked" },
+    { kind: "earlierRefused", role: null, why: "locked", generation: 0 },
   ]);
+});
+
+test("filling asks for a page of each conversational role whose tab shows nothing", () => {
+  const { browsing, sent, events } = browsingOver();
+  const state: AppState = {
+    ...VIEWING,
+    rolePaging: { planner: { kind: "more", session: "s1", oldest: 101 } },
+  };
+
+  browsing.fill(state);
+
+  expect(events).toEqual([{ kind: "earlierAsked", role: "planner" }]);
+  expect(sent.map((envelope) => envelope.payload)).toEqual([
+    { type: "history", session: "s1", before_seq: 101, limit: 200, role: "planner" },
+  ]);
+});
+
+test("filling asks for nothing when no role's paging may ask", () => {
+  const { browsing, sent } = browsingOver();
+
+  browsing.fill(VIEWING);
+
+  expect(sent).toEqual([]);
+});
+
+test("a role's page asked before a Snapshot isn't superseded by one asked after it", () => {
+  const { browsing, events, refuse } = browsingOver();
+  const asking: AppState = {
+    ...VIEWING,
+    rolePaging: { planner: { kind: "more", session: "s1", oldest: 101 } },
+  };
+  browsing.fill(asking);
+  browsing.fill({ ...asking, conversation: { ...asking.conversation, generation: 1 } });
+
+  refuse();
+
+  expect(events.at(-1)).toEqual({
+    kind: "earlierRefused",
+    role: "planner",
+    why: "locked",
+    generation: 0,
+  });
 });
 
 test("nothing is asked while a page loads", () => {

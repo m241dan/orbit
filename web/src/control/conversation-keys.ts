@@ -10,6 +10,7 @@ import {
   findShownKey,
   findShownRole,
   listBrowsedEntries,
+  listUnfilledRoles,
 } from "../state/app";
 import { isAtFirst } from "../view/browsing";
 import { type AskedBy, requestEarlier } from "../view/history";
@@ -56,22 +57,41 @@ export class ConversationBrowsing {
 
   /**
    * Ask for the page of events before those the tab shown in `state` shows, as the user asks
-   * `by`, of its role's alone on a conversational role's tab, unless one loads or none remain; a
-   * refusal shows why at the top of that tab. A newer page of the same paging supersedes it, and
-   * one of another role's paging doesn't.
+   * `by`, of its role's alone on a conversational role's tab, unless one loads or none remain.
    */
   earlier(state: AppState, by: AskedBy): void {
-    const role = findShownRole(state);
+    this.#ask(state, findShownRole(state), by);
+  }
+
+  /**
+   * Ask for a page of each conversational role's earlier events whose tab in `state` shows none,
+   * as each Snapshot does, before the oldest event its transcript holds.
+   */
+  fill(state: AppState): void {
+    for (const role of listUnfilledRoles(state)) {
+      this.#ask(state, role, "key");
+    }
+  }
+
+  /**
+   * Ask for the page of events before those `role`'s tab in `state` shows, of `role`'s alone, or
+   * unfiltered for `null`, as the user asks `by`, unless one loads or none remain; a refusal shows
+   * why at the top of that tab. A newer page of the same paging asked while the conversation is
+   * in the same generation supersedes it, and one of another role's paging, or asked after a
+   * Snapshot, doesn't, so a refusal from before that Snapshot reaches the state.
+   */
+  #ask(state: AppState, role: string | null, by: AskedBy): void {
     const request = requestEarlier(findPaging(state, role), by, role);
     if (request === null) {
       return;
     }
     const dispatch = this.#deps.dispatch;
+    const { generation } = state.conversation;
     dispatch({ kind: "earlierAsked", role });
     this.#deps.desk.send(request, {
-      why: (why) => dispatch({ kind: "earlierRefused", role, why }),
+      why: (why) => dispatch({ kind: "earlierRefused", role, why, generation }),
       supersedes: true,
-      scope: role ?? "",
+      scope: `${generation}/${role ?? ""}`,
     });
   }
 

@@ -1,10 +1,10 @@
 /**
- * The conversation's tabs: where a coder's message and its working line show, switching tabs and
- * hiding thinking.
+ * The conversation's tabs: where a coder's message and its working line show, switching tabs,
+ * hiding thinking, and the planner's tab filled with its earlier messages on reopening a session.
  */
 
 import { expect, test } from "@playwright/test";
-import { conversationOf, viewSession } from "./support/journey";
+import { conversationOf, servedWith, viewServed, viewSession } from "./support/journey";
 
 test("a coder's message shows under coder, not planner, t hides thinking, shift+tab goes back", {
   tag: ["@key:enter", "@key:alt+t", "@key:t", "@key:shift+tab"],
@@ -65,4 +65,35 @@ test("a coder's message shows under coder, not planner, t hides thinking, shift+
     "false",
   );
   expect(await focused()).toBe(focusedBefore);
+});
+
+test("reopening a session whose last 500 events are a coder's shows the planner's earlier message", async ({
+  page,
+}) => {
+  const coding = Array.from({ length: 499 }, (_, index) => ({
+    type: "progress_noted" as const,
+    agent_id: "agent-3",
+    task_id: "1",
+    note: `step ${index + 1}`,
+  }));
+  const served = servedWith(
+    { type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "1" },
+    ...coding,
+  );
+  const plane = await viewServed(page, {
+    ...served,
+    firstSeq: 1000,
+    rolePages: {
+      planner: [
+        { type: "message_sent", agent: "planner", command_id: "m1", text: "Plan the login" },
+      ],
+    },
+  });
+  const conversation = conversationOf(page);
+
+  await conversation.getByRole("tab", { name: /planner/ }).click();
+
+  await expect(conversation.getByText("Plan the login")).toBeVisible();
+  const asked = plane.sent("history").map((envelope) => envelope.payload);
+  expect(asked).toEqual([expect.objectContaining({ role: "planner", limit: 200 })]);
 });

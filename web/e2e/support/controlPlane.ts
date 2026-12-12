@@ -12,7 +12,8 @@
  * it; it keeps batches, starting, stopping, resuming and deleting them as the commands say, and
  * finishes one when a journey says. It activates the session an `ActivateSession` names, listing
  * it as the active one, and offers a read-only workspace's repository when a journey says,
- * taking it over or letting it go as `TakeOwnership` answers.
+ * taking it over or letting it go as `TakeOwnership` answers. It answers a `History` with the
+ * events a journey gave its role, if any, in one last page.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
@@ -65,6 +66,13 @@ export interface Served {
   readonly triggers?: readonly TriggerEntry[];
   /** The events each session's Snapshot holds, by the session's id, oldest first. */
   readonly transcripts?: Readonly<Record<string, readonly Payload[]>>;
+  /**
+   * The events each conversational role's `History` page holds, by role, oldest first, just
+   * before the seq it asks before; every page is the last, and empty for any other.
+   */
+  readonly rolePages?: Readonly<Record<string, readonly Payload[]>>;
+  /** The seq the first event sent takes, 1 by default, leaving earlier ones for role pages. */
+  readonly firstSeq?: number;
   /** What else each session's Snapshot says, such as what it spent, by the session's id. */
   readonly snapshots?: Readonly<Record<string, Partial<Snapshot>>>;
   /** The latest usage limits, sent after each Snapshot as the handshake sends them. */
@@ -85,6 +93,11 @@ type Answer = (envelope: CommandEnvelope) => void;
 /** The workspace and session `envelope` names. */
 function whereOf(envelope: CommandEnvelope): Where {
   return { workspace: envelope.workspace ?? null, session: envelope.session ?? null };
+}
+
+/** The seq before the first event sent, as `served` says it starts. */
+function seqBefore(served: Served): number {
+  return (served.firstSeq ?? 1) - 1;
 }
 
 /** `envelope`'s command, which the caller knows is of the type `T`. */
@@ -152,6 +165,7 @@ export class ControlPlane {
 
   private constructor(served: Served) {
     this.#served = served;
+    this.#seq = seqBefore(served);
     this.#workspaces = served.workspaces;
     this.#reports = served.reports ?? [];
     this.#batches = served.batches ?? [];
@@ -686,10 +700,20 @@ export class ControlPlane {
     this.#accepted(envelope);
   }
 
-  /** Answer a `History` with an empty last page, then accept it. */
+  /**
+   * Answer a `History` with the last page, holding its role's events just before the seq it asks
+   * before, if a journey gave its role any, else none, then accept it.
+   */
   #paged(envelope: CommandOf<"history">): void {
+    const { session, before_seq: before, role } = envelope.payload;
+    const payloads = this.#served.rolePages?.[role ?? ""] ?? [];
+    const events = payloads.map((payload, index) => ({
+      seq: before - payloads.length + index,
+      session,
+      payload,
+    }));
     this.push(
-      { type: "history_page", session: envelope.payload.session, events: [], more: false },
+      { type: "history_page", session, role: role ?? null, events, more: false },
       whereOf(envelope),
     );
     this.#accepted(envelope);

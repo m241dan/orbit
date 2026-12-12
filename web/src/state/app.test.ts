@@ -26,6 +26,7 @@ import {
   listSessionRows,
   listSessions,
   listTabs,
+  listUnfilledRoles,
   PICKER_OPENED,
   reduce,
 } from "./app";
@@ -1461,4 +1462,115 @@ test("files read with none refused are attached, the note of one that couldn't b
 
   expect(attached.prompt.files.map(({ name }) => name)).toEqual(["a.md"]);
   expect(attached.prompt.note).toBe(UNREAD);
+});
+
+/** The Snapshot of s2 on w2 whose transcript holds `payloads`, from seq 700. */
+function buildSnapshot(...payloads: object[]): AppEvent {
+  const transcript = enveloped(700, payloads);
+  const payload = { type: "snapshot", session: { id: "s2", name: "s2" }, transcript };
+  return { kind: "received", envelope: { seq: 900, payload }, at: 0 } as AppEvent;
+}
+
+/** The app viewing s2 on w2, whose roles are the planner and the architect, shown `shown`. */
+function openWithArchitect(shown: AppEvent): AppState {
+  const catalogued = received({
+    type: "catalog",
+    agents: [],
+    lanes: [],
+    triggers: [],
+    workspaces: [
+      {
+        id: "w2",
+        label: "w2",
+        sessions: [{ id: "s2", name: "s2", active: true }],
+        agents: [ARCHITECT],
+      },
+    ],
+  });
+  return after(catalogued, { kind: "attachSent", attach: ATTACH }, shown);
+}
+
+/** The planner's page of s2, holding a prompt from seq 100, and saying `more` remain. */
+function buildPlannerPage(more: boolean): AppEvent {
+  const events = enveloped(100, prompts(1));
+  return received({ type: "history_page", session: "s2", role: "planner", more, events });
+}
+
+const NOTICE = { type: "notice", message: "coding" };
+
+test("each conversational role whose tab shows nothing is left to fill after a Snapshot", () => {
+  expect(listUnfilledRoles(openWithArchitect(buildSnapshot(NOTICE)))).toEqual([
+    "planner",
+    "architect",
+  ]);
+});
+
+test("a role whose tab shows an entry isn't left to fill", () => {
+  expect(listUnfilledRoles(openWithArchitect(buildSnapshot(...prompts(1))))).toEqual(["architect"]);
+});
+
+test("no role is left to fill before a Snapshot, after an empty one, or while its page loads", () => {
+  const asked = reduce(openWithArchitect(buildSnapshot(NOTICE)), {
+    kind: "earlierAsked",
+    role: "planner",
+  });
+
+  expect(listUnfilledRoles(INITIAL_STATE)).toEqual([]);
+  expect(listUnfilledRoles(openWithArchitect(buildSnapshot()))).toEqual([]);
+  expect(listUnfilledRoles(asked)).toEqual(["architect"]);
+});
+
+test("a page asked before a Snapshot of the same session is ignored, and the next one shows", () => {
+  const asked: AppEvent = { kind: "earlierAsked", role: "planner" };
+  const reasked = [asked, buildSnapshot(NOTICE), asked].reduce(
+    reduce,
+    openWithArchitect(buildSnapshot(NOTICE)),
+  );
+
+  const late = reduce(reasked, buildPlannerPage(true));
+
+  expect(late.conversation.entries).toEqual(reasked.conversation.entries);
+  expect(late.rolePaging.planner?.kind).toBe("loading");
+  const shown = reduce(late, buildPlannerPage(false));
+  expect(shown.rolePaging.planner).toEqual(NO_PAGING);
+  expect(shown.conversation.entries.length).toBeGreaterThan(late.conversation.entries.length);
+});
+
+test("a refusal of a page asked before a Snapshot refuses nothing, and the next page shows", () => {
+  const before = openWithArchitect(buildSnapshot(NOTICE));
+  const { generation } = before.conversation;
+  const reasked = [
+    { kind: "earlierAsked", role: "planner" },
+    buildSnapshot(NOTICE),
+    { kind: "earlierAsked", role: "planner" },
+    { kind: "earlierRefused", role: "planner", why: "locked", generation },
+  ] as AppEvent[];
+  const refused = reasked.reduce(reduce, before);
+
+  expect(refused.rolePaging.planner?.kind).toBe("loading");
+  expect(reduce(refused, buildPlannerPage(false)).rolePaging.planner).toEqual(NO_PAGING);
+});
+
+test("a Snapshot of another session awaits no page that loaded for the session before", () => {
+  const loading = reduce(openWithArchitect(buildSnapshot(NOTICE)), {
+    kind: "earlierAsked",
+    role: null,
+  });
+  expect(reduce(loading, snapshot("s1")).latePages).toEqual({});
+  expect(reduce(loading, buildSnapshot(NOTICE)).latePages).toEqual({ "": 1 });
+});
+
+test("a refusal from before a Snapshot that left no page late changes no paging", () => {
+  const shown = openWithArchitect(buildSnapshot(NOTICE));
+  const refused: AppEvent = {
+    kind: "earlierRefused",
+    role: "planner",
+    why: "locked",
+    generation: 0,
+  };
+
+  const state = reduce(shown, refused);
+
+  expect(state.rolePaging).toEqual(shown.rolePaging);
+  expect(state.latePages).toEqual({ planner: 0 });
 });

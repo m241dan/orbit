@@ -1,8 +1,9 @@
 /** Moving through the app's conversation by key: marks, collapsing, holding, and paging back. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { AgentEntry } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
-import { WORKSPACE_ROLES } from "../testing/tabs";
+import { role, WORKSPACE_ROLES } from "../testing/tabs";
 import { App } from "./App";
 import { startLink } from "./connect";
 
@@ -31,6 +32,27 @@ function envelopes(first: number, payloads: readonly object[]): object[] {
  * whose transcript holds `payloads`, from seq 101.
  */
 function viewing(...payloads: object[]): Socket {
+  return viewingWith(WORKSPACE_ROLES, envelopes(101, payloads));
+}
+
+/** The Snapshot of s1 whose transcript holds `transcript`. */
+function buildSnapshot(transcript: readonly object[]): object {
+  return {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    agents: [],
+    busy: {},
+    tasks: [],
+    steps: [],
+    transcript,
+  };
+}
+
+/**
+ * The app over fake sockets, welcomed, served w1 with the roles `agents`, and shown the Snapshot
+ * of s1 whose transcript holds `transcript`.
+ */
+function viewingWith(agents: readonly AgentEntry[], transcript: readonly object[]): Socket {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
@@ -55,7 +77,7 @@ function viewing(...payloads: object[]): Socket {
           id: "w1",
           label: "mine",
           sessions: [{ id: "s1", name: "today", active: true }],
-          agents: WORKSPACE_ROLES,
+          agents,
         },
       ],
     },
@@ -64,15 +86,7 @@ function viewing(...payloads: object[]): Socket {
   );
   fireEvent.keyDown(document.body, { key: "Enter" });
   fireEvent.keyDown(document.body, { key: "Enter" });
-  receive(socket, {
-    type: "snapshot",
-    session: { id: "s1", name: "today" },
-    agents: [],
-    busy: {},
-    tasks: [],
-    steps: [],
-    transcript: envelopes(101, payloads),
-  });
+  receive(socket, buildSnapshot(transcript));
   return socket;
 }
 
@@ -109,11 +123,14 @@ function findMarked(): string | null {
   return item?.textContent ?? null;
 }
 
-/** The History commands sent on `socket`, with their command ids. */
+/**
+ * The History commands of the unfiltered paging sent on `socket`, with their command ids, leaving
+ * out those asking for a role's events, as each Snapshot does for an empty role's tab.
+ */
 function histories(socket: Socket): object[] {
   return socket()
     .commands()
-    .filter((envelope) => envelope.payload.type === "history")
+    .filter((envelope) => envelope.payload.type === "history" && !("role" in envelope.payload))
     .map((envelope) => ({ id: envelope.command_id, ...envelope.payload }));
 }
 
@@ -302,7 +319,7 @@ test("k on the first entry asks for the history before it, and shows that it loa
   press("k");
 
   expect(histories(socket)).toEqual([
-    { id: "c4", type: "history", session: "s1", before_seq: 101, limit: 200 },
+    { id: "c6", type: "history", session: "s1", before_seq: 101, limit: 200 },
   ]);
   expect(note()).toBe("Loading earlier messages…");
   press("k");
@@ -408,12 +425,7 @@ test("a refused History shows its reason, and k asks again", () => {
   press("Enter");
   press("k");
 
-  receive(
-    socket,
-    { type: "command_refused", command_id: "c4", code: "internal", message: "database locked" },
-    null,
-    null,
-  );
+  refuseHistory(socket, findLatestHistoryId(socket));
 
   expect(note()).toBe("database locked");
   press("k");
@@ -474,6 +486,22 @@ function listAsked(socket: Socket): object[] {
     .filter((payload) => payload.type === "history");
 }
 
+/** The History commands sent on `socket` asking for `role`'s events, or unfiltered for `null`. */
+function filterAsked(socket: Socket, role: string | null): object[] {
+  return listAsked(socket).filter((payload) => ("role" in payload ? payload.role : null) === role);
+}
+
+/** The command id of the first History sent on `socket` asking for `role`'s events. */
+function findHistoryId(socket: Socket, role: string): string {
+  const asked = socket()
+    .commands()
+    .find((envelope) => envelope.payload.type === "history" && envelope.payload.role === role);
+  if (asked === undefined) {
+    throw new Error(`No History of ${role} was sent.`);
+  }
+  return asked.command_id;
+}
+
 /** Show the tab named `name`, and enter the conversation there. */
 function enterTab(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
@@ -502,7 +530,7 @@ function receivePlannerPage(
   });
 }
 
-test("k in the planner's empty tab asks for the planner's page before the oldest event held", () => {
+test("a Snapshot asks for each empty conversational role's page before the oldest event held", () => {
   const socket = viewing(notice("one"), notice("two"));
   enterTab("planner");
 
@@ -510,10 +538,26 @@ test("k in the planner's empty tab asks for the planner's page before the oldest
 
   expect(listAsked(socket)).toEqual([
     { type: "history", session: "s1", before_seq: 101, limit: 200, role: "planner" },
+    { type: "history", session: "s1", before_seq: 101, limit: 200, role: "architect" },
   ]);
   expect(note()).toBe("Loading earlier messages…");
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
   expect(note()).toBeNull();
+});
+
+test("k in the planner's empty tab asks again once its page was refused", () => {
+  const socket = viewing(notice("one"));
+  refuseHistory(socket, findHistoryId(socket, "planner"));
+  enterTab("planner");
+  expect(note()).toBe("database locked");
+
+  press("k");
+
+  expect(filterAsked(socket, "planner")).toEqual([
+    { type: "history", session: "s1", before_seq: 101, limit: 200, role: "planner" },
+    { type: "history", session: "s1", before_seq: 101, limit: 200, role: "planner" },
+  ]);
+  expect(note()).toBe("Loading earlier messages…");
 });
 
 test("the planner's page shows under its tab alone, and k on its first asks from it", () => {
@@ -544,7 +588,7 @@ test("k on the planner's first entry asks from it, not from an earlier event All
 
   press("k");
 
-  expect(listAsked(socket)).toEqual([
+  expect(filterAsked(socket, "planner")).toEqual([
     { type: "history", session: "s1", before_seq: 102, limit: 200, role: "planner" },
   ]);
 });
@@ -575,7 +619,7 @@ test("the planner's last page says it has no earlier messages, and k asks no mor
 
   expect(note()).toBe("No earlier planner messages");
   press("k");
-  expect(listAsked(socket)).toHaveLength(1);
+  expect(filterAsked(socket, "planner")).toHaveLength(1);
 });
 
 test("the planner's last page saying earlier events were trimmed says so", () => {
@@ -596,24 +640,19 @@ test("k on the first entry of the coder's tab asks for the unfiltered page", () 
 
   press("k");
 
-  expect(listAsked(socket)).toEqual([
+  expect(filterAsked(socket, null)).toEqual([
     { type: "history", session: "s1", before_seq: 101, limit: 200 },
   ]);
 });
 
 test("a page for a role not loading is ignored, and a refusal shows in its own tab alone", () => {
-  const socket = viewing(notice("one"));
+  const socket = viewing(notice("one"), asked("two"));
   receivePlannerPage(socket, 51, [asked("a")]);
-  expect(texts()).toEqual(["one"]);
+  expect(texts()).toEqual(["one", "two"]);
 
   enterTab("planner");
   press("k");
-  receive(
-    socket,
-    { type: "command_refused", command_id: "c4", code: "internal", message: "database locked" },
-    null,
-    null,
-  );
+  refuseHistory(socket, findHistoryId(socket, "planner"));
 
   expect(note()).toBe("database locked");
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
@@ -637,7 +676,8 @@ test("a new snapshot starts the planner's paging afresh, dropping its page's ent
   });
 
   expect(texts()).toEqual([]);
-  expect(note()).toBeNull();
+  expect(note()).toBe("Loading earlier messages…");
+  expect(filterAsked(socket, "planner")).toHaveLength(2);
 });
 
 /** Have `socket` receive the refusal of the command `id`, saying "database locked". */
@@ -687,8 +727,7 @@ test("a refused unfiltered page shows under All though a planner page was asked 
 test("a refused planner page shows under its tab though an unfiltered page was asked after it", () => {
   const socket = viewing(notice("one"));
   enterTab("planner");
-  press("k");
-  const planner = findLatestHistoryId(socket);
+  const planner = findHistoryId(socket, "planner");
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
   press("Enter");
   press("k");
@@ -698,4 +737,87 @@ test("a refused planner page shows under its tab though an unfiltered page was a
   expect(note()).toBe("Loading earlier messages…");
   fireEvent.click(screen.getByRole("tab", { name: "planner" }));
   expect(note()).toBe("database locked");
+});
+
+/** A workspace's roles: the planner and the experimenter conversational, then the coder. */
+const FILLED_ROLES: readonly AgentEntry[] = [
+  role("planner", true, "planner"),
+  role("experimenter", true),
+  role("coder"),
+];
+
+const CODING = [started, said("coding"), finished];
+
+/** A role's page of s1 asked for after a Snapshot. */
+function buildFill(role: string): object {
+  return { type: "history", session: "s1", before_seq: 700, limit: 200, role };
+}
+
+test("a Snapshot of coder events alone asks for each conversational role's page, once", () => {
+  const socket = viewingWith(FILLED_ROLES, envelopes(700, CODING));
+
+  receive(socket, notice("later"));
+
+  expect(listAsked(socket)).toEqual([buildFill("planner"), buildFill("experimenter")]);
+});
+
+test("a Snapshot holding a planner message asks for the experimenter's page alone", () => {
+  const socket = viewingWith(FILLED_ROLES, envelopes(700, [...CODING, asked("plan")]));
+
+  expect(listAsked(socket)).toEqual([buildFill("experimenter")]);
+});
+
+test("a Snapshot of an empty transcript asks for no role's page", () => {
+  const socket = viewingWith(FILLED_ROLES, []);
+
+  expect(listAsked(socket)).toEqual([]);
+});
+
+test("the planner's page shows in its tab without a key pressed", () => {
+  const socket = viewingWith(FILLED_ROLES, envelopes(700, CODING));
+
+  receivePlannerPage(socket, 51, [asked("earlier plan")], { more: false });
+
+  fireEvent.click(screen.getByRole("tab", { name: "planner" }));
+  expect(texts()).toEqual(["earlier plan"]);
+});
+
+test("the planner's empty last page says it has no earlier messages", () => {
+  const socket = viewingWith(FILLED_ROLES, envelopes(700, CODING));
+
+  receivePlannerPage(socket, 51, [], { more: false });
+
+  fireEvent.click(screen.getByRole("tab", { name: "planner" }));
+  expect(texts()).toEqual([]);
+  expect(note()).toBe("No earlier planner messages");
+});
+
+test("a second Snapshot while the planner's page loads ignores that page and asks again", () => {
+  const socket = viewingWith(FILLED_ROLES, envelopes(700, CODING));
+
+  receive(socket, buildSnapshot(envelopes(800, CODING)));
+  receivePlannerPage(socket, 51, [asked("late")], { more: false });
+
+  fireEvent.click(screen.getByRole("tab", { name: "planner" }));
+  expect(texts()).toEqual([]);
+  expect(note()).toBe("Loading earlier messages…");
+  expect(filterAsked(socket, "planner")).toEqual([
+    buildFill("planner"),
+    { ...buildFill("planner"), before_seq: 800 },
+  ]);
+  receivePlannerPage(socket, 61, [asked("current")], { more: false });
+  expect(texts()).toEqual(["current"]);
+});
+
+test("a refusal of the planner's page asked before a second Snapshot leaves the new one loading", () => {
+  const socket = viewingWith(FILLED_ROLES, envelopes(700, CODING));
+  const first = findHistoryId(socket, "planner");
+
+  receive(socket, buildSnapshot(envelopes(800, CODING)));
+  refuseHistory(socket, first);
+
+  fireEvent.click(screen.getByRole("tab", { name: "planner" }));
+  expect(note()).toBe("Loading earlier messages…");
+  receivePlannerPage(socket, 61, [asked("current")], { more: false });
+  expect(texts()).toEqual(["current"]);
 });

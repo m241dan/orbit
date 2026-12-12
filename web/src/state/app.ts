@@ -496,6 +496,11 @@ export interface AppState {
   readonly paging: Paging;
   /** How far back each conversational role's tab shows its role's events, by role. */
   readonly rolePaging: Readonly<Record<string, Paging>>;
+  /**
+   * How many pages each paging, by role, `""` for the unfiltered one, still awaits from requests
+   * sent before a Snapshot of the same session started it afresh, which are ignored as they come.
+   */
+  readonly latePages: Readonly<Record<string, number>>;
   /** The window selected, whose keys work. */
   readonly selected: WindowName;
   /** The conversation's detail pane, showing the call of the entry it marks. */
@@ -820,8 +825,16 @@ export type AppEvent =
    * conversational role `role`'s alone when given.
    */
   | { readonly kind: "earlierAsked"; readonly role: string | null }
-  /** The page of earlier events asked for, of `role`'s alone when given, was refused as `why` says. */
-  | { readonly kind: "earlierRefused"; readonly role: string | null; readonly why: string }
+  /**
+   * The page of earlier events asked for, of `role`'s alone when given, while the conversation
+   * was in its `generation`, was refused as `why` says.
+   */
+  | {
+      readonly kind: "earlierRefused";
+      readonly role: string | null;
+      readonly why: string;
+      readonly generation: number;
+    }
   /** The user asked for an action that asks `confirm` first. */
   | { readonly kind: "confirmOpened"; readonly confirm: Confirm }
   /** The user answered the confirmation, or cancelled it. */
@@ -933,6 +946,7 @@ export const INITIAL_STATE: AppState = {
   browsing: NO_BROWSING,
   paging: NO_PAGING,
   rolePaging: {},
+  latePages: {},
   selected: "conversation",
   detail: DETAIL_CLOSED,
   prompt: NO_PROMPT,
@@ -1505,6 +1519,70 @@ export function findPaging(state: AppState, role: string | null): Paging {
   return rebasePaging(paging, oldest);
 }
 
+/**
+ * The conversational roles whose tabs in `state` show no entries and whose paging may ask for
+ * their role's earlier events, which a Snapshot fills with a page each; none when the transcript
+ * held nothing, or before any Snapshot.
+ */
+export function listUnfilledRoles(state: AppState): readonly string[] {
+  const { entries } = state.conversation;
+  return Object.keys(conversationLanes(computeLayout(state).agents)).filter(
+    (role) =>
+      filterTabEntries(entries, role, "shown").length === 0 &&
+      findPaging(state, role).kind === "more",
+  );
+}
+
+/** The key of `role`'s paging among `AppState.latePages`, `""` for the unfiltered one. */
+function nameLatePaging(role: string | null): string {
+  return role ?? "";
+}
+
+/** `state` with one page fewer awaited late by the paging of `role`, none below none. */
+function forgetLatePage(state: AppState, role: string | null): AppState {
+  const key = nameLatePaging(role);
+  const late = Math.max((state.latePages[key] ?? 0) - 1, 0);
+  return { ...state, latePages: { ...state.latePages, [key]: late } };
+}
+
+/** Whether `page` is one its paging in `state` awaits late, asked before a Snapshot of its session. */
+function isLatePage(state: AppState, page: HistoryPage): boolean {
+  const late = state.latePages[nameLatePaging(page.role ?? null)] ?? 0;
+  return late > 0 && page.session === state.place.session;
+}
+
+/**
+ * `state` once the page of earlier events of `role` asked for while the conversation was in
+ * `generation` was refused as `why` says: its paging refused, or, asked before a Snapshot
+ * started it afresh, one late page fewer awaited.
+ */
+function refuseEarlier(
+  state: AppState,
+  role: string | null,
+  why: string,
+  generation: number,
+): AppState {
+  return generation === state.conversation.generation
+    ? changePaging(state, role, (paging) => refusePaging(paging, why))
+    : forgetLatePage(state, role);
+}
+
+/**
+ * The pages each paging of `state` awaits late once a Snapshot of `session` starts them afresh:
+ * one more for each loading a page of that session, none for another session's.
+ */
+function countLatePages(state: AppState, session: string): Readonly<Record<string, number>> {
+  const kept = session === state.place.session ? state.latePages : {};
+  const pagings = [["", state.paging] as const, ...Object.entries(state.rolePaging)];
+  const loading = pagings.filter(
+    ([, paging]) => paging.kind === "loading" && paging.session === session,
+  );
+  return {
+    ...kept,
+    ...Object.fromEntries(loading.map(([key]) => [key, (kept[key] ?? 0) + 1])),
+  };
+}
+
 /** What shows at the top of the tab `state` shows, from its own paging. */
 export function findPagingNote(state: AppState): string | null {
   const role = findShownRole(state);
@@ -1526,10 +1604,14 @@ function changePaging(
 /**
  * `state` once `page`, received `at`, comes: its events shown above the conversation's, if it's
  * the page the paging of its role, or the unfiltered one, waits for, the marks staying on their
- * entries, but those on entries it drops, which move to the newest their tab keeps.
+ * entries, but those on entries it drops, which move to the newest their tab keeps; a page that
+ * paging awaits late, asked for before a Snapshot started it afresh, is ignored.
  */
 function showPage(state: AppState, page: HistoryPage, at: number): AppState {
   const role = page.role ?? null;
+  if (isLatePage(state, page)) {
+    return forgetLatePage(state, role);
+  }
   const paging = receivePage(findPaging(state, role), page);
   if (paging === null) {
     return state;
@@ -2389,6 +2471,7 @@ function viewing(
     browsing: NO_BROWSING,
     paging: readPaging(snapshot),
     rolePaging: resetRolePaging(snapshot, layout, conversation.entries),
+    latePages: countLatePages(state, snapshot.session.id),
     detail: DETAIL_CLOSED,
     selected: withoutDetail(state.selected),
     prompt: { ...state.prompt, answering: {} },
@@ -3145,8 +3228,7 @@ const HANDLERS: Handlers = {
   entryToggled: (state, { id }) => toggleEntryById(state, id),
   groupToggled: (state, { id }) => toggleGroupById(state, id),
   earlierAsked: (state, { role }) => changePaging(state, role, askEarlier),
-  earlierRefused: (state, { role, why }) =>
-    changePaging(state, role, (paging) => refusePaging(paging, why)),
+  earlierRefused: (state, { role, why, generation }) => refuseEarlier(state, role, why, generation),
   confirmOpened: (state, { confirm }) => ({ ...state, confirm }),
   confirmClosed: (state) => ({ ...state, confirm: null }),
   activationAsked: (state) => ({ ...state, activation: findActivation(state) }),

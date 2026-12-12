@@ -284,9 +284,10 @@ else the first event of the last page it received, so a page that brought none o
 as from an older backend ignoring `role` or a page of turn events alone, still moves the next
 page back past it (`rebasePaging` in `web/src/view/history.ts` only ever lowers it). The rules are All's: one page at a time per paging, a refusal
 showing at the top of that tab alone with `k` asking again, and scrolling asking once per page.
-Pagings load side by side: a `History` supersedes only an earlier one of its own paging (the
-`scope` it's awaited under, the role or none), so a refusal of All's page still reaches All while
-a role's page loads, and the other way round. A `HistoryPage` goes to the paging its `role` names, none naming the unfiltered one, and is ignored
+Pagings load side by side: a `History` supersedes only an earlier one of its own paging asked
+since the same Snapshot (the `scope` it's awaited under, the conversation's `generation` and the
+role or none), so a refusal of All's page still reaches All while a role's page loads, and the
+other way round. A `HistoryPage` goes to the paging its `role` names, none naming the unfiltered one, and is ignored
 when that paging isn't loading.
 
 The entries a role's page brings show under the role's tab alone, never under All (their
@@ -305,6 +306,19 @@ trimmed, `No earlier <role> messages`, such as `No earlier planner messages` (`w
 `web/src/view/history.ts`). All and the other tabs show nothing once their paging ends. Each
 Snapshot drops the entries role pages brought, and starts each conversational role's paging from
 the oldest entry its tab shows, or its transcript's oldest event when the tab shows none.
+
+Reopening a session fills each conversational role's empty tab with its role's last page, so the
+planner's earlier messages show though the transcript's last 500 events are all other agents'
+work. After each Snapshot, the app sends one `History` with `role` set, `before_seq` the oldest
+event the transcript holds and `limit` 200, for each conversational role whose tab shows no
+entries (`listUnfilledRoles` in `web/src/state/app.ts`), its tab showing `Loading earlier
+messages…` until the page comes; a role whose tab shows entries asks for nothing, nor does any
+after an empty transcript. It does so once per Snapshot, keyed on the conversation's
+`generation`, not again as live events come (`useFillRoles` in `web/src/app/App.tsx`). Each role's
+request stands alone: a refusal shows at the top of that role's tab, and `k` asks again. A
+Snapshot of the same session arriving while a page loads starts its paging afresh and the page
+asked before it is ignored when it comes (`AppState.latePages` counts those still due, by
+paging), and a refusal of it refuses nothing.
 
 ### The cap on its entries
 
