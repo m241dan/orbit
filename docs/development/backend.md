@@ -196,7 +196,7 @@ other than completed: a line for the board and the full text), `refusals` (`Refu
 command the rules won't carry out, and why), `command_targets` (which task, agent, trigger, consultation or tool call a
 command targets, and the decision it makes, as its span records them), `verification` (`StepProgress`, each
 verification step's status, kept by the `Verifier` and the startup check; when a task needs
-verifying, how many fixes to try per step, and the fix prompt), `usage_limits` (whether an
+verifying, how many fixes to try per step, and the fix prompt), `check_reuse` (the check window: an agent's tool calls since its last foreign call, each classified by the runtime's names for Orbit's tools, `OrbitToolNames`, with the `run_check` runs matched to their starts; nothing uses it yet), `usage_limits` (whether an
 agent's error says it hit Claude's usage limit, and when a run a runtime's limit or outage
 stopped starts again),
 `AgentTask` (in `agent_task`:
