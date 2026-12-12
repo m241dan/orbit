@@ -127,11 +127,11 @@ def write_screens(suite_status: int) -> int:
 def main() -> int:
     """Run the suite, write its chosen screens and fragment, and restore drift; the exit status.
 
-    The suite rewrites its tracked screens as it goes, so drift is restored however it ends.
+    The suite rewrites its tracked screens as it goes, so drift is restored however it
+    ends, an interrupted run included.
     """
-    suite = subprocess.run(SUITE, check=False)
     try:
-        return write_screens(suite.returncode)
+        return write_screens(subprocess.run(SUITE, check=False).returncode)
     finally:
         report_drift()
 
