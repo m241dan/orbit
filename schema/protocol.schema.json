@@ -4979,11 +4979,20 @@
       "type": "object"
     },
     "VerificationFinished": {
-      "description": "Step ``step`` (an index into the steps) finished checking task ``task_id``.",
+      "description": "Step ``step`` (an index into the steps) finished checking task ``task_id``, ``passed`` or\nnot, from a ``run`` verification made afresh or reused; a reused step has passed.",
       "properties": {
         "passed": {
           "title": "Passed",
           "type": "boolean"
+        },
+        "run": {
+          "default": "fresh",
+          "enum": [
+            "fresh",
+            "reused"
+          ],
+          "title": "Run",
+          "type": "string"
         },
         "step": {
           "title": "Step",

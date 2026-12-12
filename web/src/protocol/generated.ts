@@ -1335,10 +1335,12 @@ export interface VerificationSkipped {
   type: "verification_skipped";
 }
 /**
- * Step ``step`` (an index into the steps) finished checking task ``task_id``.
+ * Step ``step`` (an index into the steps) finished checking task ``task_id``, ``passed`` or
+ * not, from a ``run`` verification made afresh or reused; a reused step has passed.
  */
 export interface VerificationFinished {
   passed: boolean;
+  run?: "fresh" | "reused";
   step: number;
   task_id: string;
   type: "verification_finished";

@@ -408,8 +408,7 @@ class Verifier:
                 await self._publish(VerificationStarted(task_id=task_id, step=number))
                 return
             _record_step(steps[number].name, status, _measure(status, started))
-            passed = status in ("passed", "reused")
-            await self._publish(VerificationFinished(task_id=task_id, step=number, passed=passed))
+            await self._publish(_describe_finish(task_id, number, status))
 
         async def on_run(number: int, status: StepReport) -> None:
             await on_step(reused + number, status)
@@ -417,6 +416,16 @@ class Verifier:
         for number in range(reused):
             await on_step(number, "reused")
         return await first_failure(steps[reused:], run_step, root, on_run)
+
+
+def _describe_finish(task_id: str, step: int, status: StepReport) -> VerificationFinished:
+    """Step ``step`` of task ``task_id`` finished as ``status`` reports: a reused step passed."""
+    return VerificationFinished(
+        task_id=task_id,
+        step=step,
+        passed=status in ("passed", "reused"),
+        run="reused" if status == "reused" else "fresh",
+    )
 
 
 def _choose_trees(

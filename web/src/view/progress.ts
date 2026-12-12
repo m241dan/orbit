@@ -72,12 +72,18 @@ export function progressEntry(
   }
 }
 
-/** A verification step's result, the step named as `steps` name it. */
+/**
+ * A verification step's result, the step named as `steps` name it: reused, passed or failed; a
+ * reused step never reads as a fresh pass.
+ */
 function verificationFinishedEntry(
   event: VerificationFinished,
   steps: readonly StepState[],
 ): Shown {
   const name = stepName(steps, event.step);
+  if (event.run === "reused") {
+    return showNotice("verify", `Verification reused: ${name}`, { glyph: "🔁", status: "reused" });
+  }
   return event.passed
     ? showNotice("verify", `Verification passed: ${name}`, { glyph: "✅", status: "passed" })
     : showNotice("error", `Verification failed: ${name}`, { glyph: "❌", status: "failed" });

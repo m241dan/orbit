@@ -220,13 +220,20 @@ class VerificationSkipped(_Message):
     reason: SkipReason
 
 
+StepRun = Literal["fresh", "reused"]
+"""How a step's result came about: verification ran the step, or it reused the agent's own final
+passing run of it."""
+
+
 class VerificationFinished(_Message):
-    """Step ``step`` (an index into the steps) finished checking task ``task_id``."""
+    """Step ``step`` (an index into the steps) finished checking task ``task_id``, ``passed`` or
+    not, from a ``run`` verification made afresh or reused; a reused step has passed."""
 
     type: Literal["verification_finished"] = "verification_finished"
     task_id: str
     step: int
     passed: bool
+    run: StepRun = "fresh"
 
 
 class ErrorOccurred(_Message):

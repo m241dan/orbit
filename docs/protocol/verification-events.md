@@ -48,6 +48,10 @@ unverified, with no `VerificationSkipped` or `VerificationStarted` (see
   picked for this task, not every one configured. The first step that fails ends the run, its
   `VerificationFinished` saying `passed` false and the rest staying pending; a step the system
   killed runs again before it counts as failed (see [Fixing failed checks](../verification/fixes.md)).
+  A step verification reuses rather than runs gets no `VerificationStarted`: its
+  `VerificationChanged` marks it `reused`, and its `VerificationFinished` says `passed` true and
+  `run` `reused`. Every other `VerificationFinished` has `run` `fresh`, its default, so one an
+  older orbit sent or a session logged before reuse reads as a step that ran.
 
 The verdict then goes to the agent in `complete_task`'s reply. Cancelling the task while a step
 runs publishes a `VerificationChanged` marking it cancelled, and no `VerificationFinished`.

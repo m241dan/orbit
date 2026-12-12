@@ -37,6 +37,12 @@ test.each([
     { words: "Verification passed: Lint", status: "passed", tone: "plain" },
   ],
   [
+    { type: "verification_finished", task_id: "8", step: 0, passed: true, run: "reused" },
+    "🔁 Verification reused: Lint",
+    "verify",
+    { words: "Verification reused: Lint", status: "reused", tone: "plain" },
+  ],
+  [
     { type: "verification_finished", task_id: "8", step: 1, passed: false },
     "❌ Verification failed: step 2",
     "error",

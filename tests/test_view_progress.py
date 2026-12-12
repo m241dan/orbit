@@ -51,6 +51,14 @@ def test_verification_notes_of_steps_not_shown_name_them_by_number() -> None:
     )
 
 
+def test_a_reused_step_is_noted_reused_not_passed() -> None:
+    reused = VerificationFinished(task_id="7", step=1, passed=True, run="reused")
+    assert progress_entry(reused, CODER_TASK, STEPS) == (
+        "🔁 Verification reused: Tests",
+        "verify",
+    )
+
+
 def test_a_skipped_verification_says_why() -> None:
     skipped = VerificationSkipped(task_id="7", reason="no_changes")
     assert progress_entry(skipped, None, ()) == (
@@ -77,8 +85,14 @@ def test_task_progress_entries() -> None:
         "⏩ Verification skipped: no files changed",
         "verify",
     )
-    assert verification_finished_entry("Lint", True) == ("✅ Verification passed: Lint", "verify")
-    assert verification_finished_entry("Lint", False) == ("❌ Verification failed: Lint", "error")
+    assert verification_finished_entry("Lint", True, "fresh") == (
+        "✅ Verification passed: Lint",
+        "verify",
+    )
+    assert verification_finished_entry("Lint", False, "fresh") == (
+        "❌ Verification failed: Lint",
+        "error",
+    )
 
 
 def test_no_steps_skip_reason_reads_naturally() -> None:

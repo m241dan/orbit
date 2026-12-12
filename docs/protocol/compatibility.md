@@ -44,4 +44,5 @@ Version 4 removed `BatchesChanged`, which carried every batch kept whenever one 
 [Batches on the wire](batches.md)).
 
 Version 5 added `reused` to a verification step's `status`, a new value in a `Literal` field (see
-[Verification events](verification-events.md)).
+[Verification events](verification-events.md)). `VerificationFinished`'s `run` came within version
+5, as a new field defaulting to `fresh`.

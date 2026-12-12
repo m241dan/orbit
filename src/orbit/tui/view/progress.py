@@ -4,6 +4,7 @@ from typing import assert_never
 
 from orbit.protocol import (
     SkipReason,
+    StepRun,
     StepState,
     TaskMerged,
     TaskStarted,
@@ -57,8 +58,8 @@ def verification_entry(
             return verification_started_entry(step_name(steps, step))
         case VerificationSkipped(reason=reason):
             return verification_skipped_entry(reason)
-        case VerificationFinished(step=step, passed=passed):
-            return verification_finished_entry(step_name(steps, step), passed)
+        case VerificationFinished(step=step, passed=passed, run=run):
+            return verification_finished_entry(step_name(steps, step), passed, run)
         case _:
             assert_never(event)
 
@@ -87,7 +88,11 @@ def verification_skipped_entry(reason: SkipReason) -> tuple[str, EntryKind]:
     return f"⏩ Verification skipped: {SKIP_REASONS[reason]}", "verify"
 
 
-def verification_finished_entry(name: str, passed: bool) -> tuple[str, EntryKind]:
+def verification_finished_entry(name: str, passed: bool, run: StepRun) -> tuple[str, EntryKind]:
+    """Step ``name``'s result as an entry: reused, passed or failed, as ``run`` and ``passed``
+    say; a reused step never reads as a fresh pass."""
+    if run == "reused":
+        return f"🔁 Verification reused: {name}", "verify"
     if passed:
         return f"✅ Verification passed: {name}", "verify"
     return f"❌ Verification failed: {name}", "error"

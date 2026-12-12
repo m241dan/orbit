@@ -238,6 +238,13 @@ async def test_the_leading_steps_run_are_reused_and_the_rest_run() -> None:
     assert [reply.text.startswith(PASSED) for reply in verified.replies] == [True]
 
 
+async def test_a_reused_step_finishes_marked_reused_and_one_run_does_not() -> None:
+    verified = await verify(runs_the_first_two, True, True, True)
+
+    runs = [(e.step, e.run) for e in verified.events if isinstance(e, VerificationFinished)]
+    assert runs == [(0, "reused"), (1, "reused"), (2, "fresh")]
+
+
 async def test_a_step_failing_after_those_reused_is_reported_as_the_failure() -> None:
     verified = await verify(runs_the_first_two, True, True, False)
 

@@ -301,9 +301,18 @@ def test_state_and_log_events_round_trip() -> None:
         TaskStarted(task_id="2"),
         VerificationChanged(steps=(StepState(name="Unit tests", status="failed"),)),
         VerificationFinished(task_id="1", step=0, passed=False),
+        VerificationFinished(task_id="1", step=1, passed=True, run="reused"),
     )
     for event in events:
         assert event_adapter.validate_json(event.model_dump_json()) == event
+
+
+def test_a_verification_finish_without_its_run_was_a_fresh_run() -> None:
+    # Logged before reuse, or sent by an older orbit, a finish names no run.
+    old = '{"type": "verification_finished", "task_id": "1", "step": 0, "passed": true}'
+    assert event_adapter.validate_json(old) == VerificationFinished(
+        task_id="1", step=0, passed=True, run="fresh"
+    )
 
 
 def test_rejects_unknown_task_status() -> None:
