@@ -329,12 +329,13 @@ class StartBatch(_Message):
     Refused with ``invalid``, giving the first error's message, for a spec that breaks a batch
     file's rules. Accepted, the batch is kept in state ``running``, each repository ``queued``
     at its first stage but for one in another batch not finished, ``failed`` ``in batch
-    <name>``, and ``BatchChanged`` follows. For a name a batch has already, that batch is
-    updated instead: entries it lacks are appended, those the spec lacks dropped while still
-    queued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has
-    passed a stage, stages may only be added at the end, else it's refused with ``invalid``.
-    Its ``CommandAccepted`` then counts, in ``batch_update``, the entries appended, those
-    dropped, and those kept though the spec lacks them, as they had started."""
+    <name>``, and ``BatchChanged`` follows; when every repository fails so, the batch is kept
+    ``finished`` at once, and ``BatchFinished`` follows that. For a name a batch has already,
+    that batch is updated instead: entries it lacks are appended, those the spec lacks dropped
+    while still queued, and it takes the spec's ``parallel``, ``hub`` and stages; once a
+    repository has passed a stage, stages may only be added at the end, else it's refused with
+    ``invalid``. Its ``CommandAccepted`` then counts, in ``batch_update``, the entries
+    appended, those dropped, and those kept though the spec lacks them, as they had started."""
 
     type: Literal["start_batch"] = "start_batch"
     spec: BatchSpec

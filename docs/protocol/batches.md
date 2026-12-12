@@ -37,13 +37,14 @@ to run batches.`
 {"workspace":null,"traceparent":null,"tracestate":null,"command_id":"b1","session":null,"payload":{"type":"start_batch","spec":{"name":"bug-sweep","repos":["/code/one"],"parallel":4,"hub":null,"stages":[{"title":"Analyse","goal":"Survey it.","done":"A bundle describes it.","handoff":null}]}}}
 ```
 
-Accepted, the batch is kept in the store as a `BatchSummary(name, spec, state, repos)`, its
-`state` `running` and each repository a `RepoProgress(repo, workspace_id, stage, state, reason,
-phase, added)`: `queued` at stage 0, phase 0, but for one a batch not `finished` lists already,
-which is `failed` with the reason `in batch <name>`: the same entry, or a path to the same
-repository, by top level or fingerprint. Then `BatchChanged(batch)`, the batch as it's now
-kept, and that one alone, reaches every connection welcomed, attached or not, and the
-`CommandAccepted` follows. Every later change to a batch, such as a repository moving on, is told
+Accepted, the batch is kept in the store as a `BatchSummary(name, spec, state, repos)`, each
+repository a `RepoProgress(repo, workspace_id, stage, state, reason, phase, added)`: `queued` at
+stage 0, phase 0, but for one a batch not `finished` lists already, which is `failed` with the
+reason `in batch <name>`: the same entry, or a path to the same repository, by top level or
+fingerprint. Its `state` is `running`, or `finished` at once when every repository failed so.
+Then `BatchChanged(batch)`, the batch as it's now kept, and that one alone, reaches every
+connection welcomed, attached or not, followed, for a batch that started `finished`, by its
+`BatchFinished`, and the `CommandAccepted` follows. Every later change to a batch, such as a repository moving on, is told
 the same way, one `BatchChanged` per change carrying only the batch changed, and a batch deleted
 as `BatchDeleted(name)`; only the `Catalog` carries every batch kept. For a start that updated a batch kept, that `CommandAccepted` carries
 `batch_update`, a `BatchUpdate(added, dropped, kept)` counting the entries appended, the

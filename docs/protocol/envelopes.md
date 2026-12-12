@@ -53,7 +53,14 @@ An event travels in an `EventEnvelope`:
   belong to no session, carry `null` and are never logged, and every other event carries the
   open session's id, but for the answers to a connection viewing another session (its
   `Snapshot`, `CommandAccepted` and `CommandRefused`), which carry that session's id and are
-  never logged. Every event of a session is kept in the store's event log but for
+  never logged. A connection's first `Attach` is answered as a part of its greeting, stamped as
+  the open session: its `CommandAccepted` carries the open session's id, and only its `Snapshot`
+  the id of the session it views. Events stamped by the control plane carry no session either,
+  whatever their type: those answering a connection attached to no workspace yet, or no longer
+  (one detached as its workspace was removed), such as its `Welcome`, the `CommandRefused`
+  saying `Send Hello first.`, and the `CommandAccepted` of a `Watch`, `ListDirectory`,
+  `AddWorkspace` or `StartBatch` sent before `Attach`, carry `null`, and their `workspace` is
+  `null` too. Every event of a session is kept in the store's event log but for
   `CONNECTION_EVENTS` (`Welcome`, `Catalog`, `Snapshot`, `HistoryPage`, `AgentsChanged`,
   `UsageTotals`, `DirectoryListing`, `ReportsListed` and `ReportShown`), which answer one
   connection or the connections watching a stream, and a connection's greeting (see
@@ -64,7 +71,8 @@ An event travels in an `EventEnvelope`:
   `DirectoryListing`),
   which carry
   `null`, as does the `ErrorOccurred` telling of a failed clone (see
-  [Workspaces](workspaces.md)), whose `session` is `null` too.
+  [Workspaces](workspaces.md)), whose `session` is `null` too, and every event answering a
+  connection attached to no workspace, whatever its type, as `session` says.
 - `traceparent` and `tracestate`, as on commands. With telemetry on, every event carries the
   trace context of the span current as it's published, if there is one: a command's outcome, and
   what handling it published, that of the command's span.
