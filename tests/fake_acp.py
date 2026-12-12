@@ -15,13 +15,13 @@ the agent's is written as it is, and its reply is the next ``in``. With ``ignore
 ``session/cancel`` is taken without a word. On reaching line ``exit_at``, or once the transcript
 is done and stdin closes or SIGTERM comes, it writes ``stderr`` and exits with ``exit``.
 
-Each run records ``{"argv", "pid", "cwd", "env", "received", "configs"}`` in a file of its own,
-``SCENARIO.json.calls.<start>-<pid>``, replacing it whole as messages arrive, so runs that overlap
-keep their own records: ``received`` is every message the client sent, and ``configs`` the agent
-configs in ``agents_dir`` that ``session/new`` or ``session/set_mode`` named, as they were then.
-``<start>`` is the run's monotonic start time, zero-padded, so ``read_calls`` gives the records in
-start order. A SIGTERM adds ``terminated_at``, the ``time.monotonic()`` it came at, before the
-run finishes.
+Each run records ``{"argv", "pid", "cwd", "env", "tags", "received", "configs"}`` in a file of
+its own, ``SCENARIO.json.calls.<start>-<pid>``, replacing it whole as messages arrive, so runs that
+overlap keep their own records: ``tags`` are the process tags it carries, ``received`` is every
+message the client sent, and ``configs`` the agent configs in ``agents_dir`` that ``session/new``
+or ``session/set_mode`` named, as they were then. ``<start>`` is the run's monotonic start time,
+zero-padded, so ``read_calls`` gives the records in start order. A SIGTERM adds
+``terminated_at``, the ``time.monotonic()`` it came at, before the run finishes.
 """
 
 import json
@@ -192,6 +192,7 @@ def start_run(scenario_path: Path) -> Run:
         pid=os.getpid(),
         cwd=os.getcwd(),
         env={name: os.environ[name] for name in RECORDED_ENV if name in os.environ},
+        tags=os.environ.get("ORBIT_PROCESS_TAGS", "").split(),
         received=[],
         configs={},
     )

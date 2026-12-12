@@ -1,0 +1,129 @@
+"""Stray processes: each launch carries the tag its desk makes, and an agent's run takes a baseline
+of its tagged processes at its first ``get_task``, against which a later scan finds strays."""
+
+import asyncio
+from typing import Any
+
+from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.ports import ProcessScanFailed
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.check_reuse import ProcessCheck, ProcessIdentity
+from orbit.protocol import Event, TaskSpec, TurnEndReason
+from tests.agent_fakes import Call, agents_for, claims_done
+
+RUNTIME = frozenset({ProcessIdentity(pid=10, start_ticks=1)})
+"""The runtime and its MCP servers, up by the agent's first ``get_task``."""
+
+BUILD = ProcessIdentity(pid=11, start_ticks=2)
+"""A process the agent started and left running."""
+
+FAILED = None
+"""A scan that raises :class:`ProcessScanFailed`."""
+
+
+class FakeLiveProcesses:
+    """Live processes that answer each scan with the next of ``scans``, raising
+    :class:`ProcessScanFailed` for :data:`FAILED`, and record the tags scanned for."""
+
+    def __init__(self, *scans: frozenset[ProcessIdentity] | None) -> None:
+        self.scans = list(scans)
+        self.tags: list[str] = []
+
+    async def __call__(self, tag: str) -> frozenset[ProcessIdentity]:
+        self.tags.append(tag)
+        scan = self.scans.pop(0)
+        if scan is None:
+            raise ProcessScanFailed("No /proc.")
+        return scan
+
+
+async def ignore(event: Event) -> None:
+    """Publish ``event`` nowhere."""
+
+
+async def asks_twice(call: Call) -> TurnEndReason:
+    """Fetches the task twice, then claims it done."""
+    await call("get_task")
+    await call("get_task")
+    await call("complete_task", summary="done")
+    return "completed"
+
+
+async def finished_run(**options: Any) -> AgentRun:
+    """A coder's run, finished, whose agent fetches its task twice; ``options`` go to
+    :class:`Agents`, its processes tagged ``tag-1`` unless they say otherwise."""
+    agents, _ = agents_for(asks_twice, **{"new_process_tag": lambda: "tag-1", **options})
+    tasks = TaskBoard()
+    task_id = tasks.add(TaskSpec(prompt="a"))
+    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
+    await asyncio.wait_for(agent_run.run(None, "."), 5)
+    return agent_run
+
+
+async def check_after_run(*scans: frozenset[ProcessIdentity] | None) -> ProcessCheck:
+    """What a finished run makes of its processes, scanned as ``scans`` say."""
+    agent_run = await finished_run(live_processes=FakeLiveProcesses(*scans))
+    return await agent_run._check_processes()
+
+
+async def test_each_launch_carries_the_tag_its_desk_makes() -> None:
+    tags = iter(["tag-1", "tag-2"])
+    agents, launcher = agents_for(claims_done, claims_done, new_process_tag=lambda: next(tags))
+    tasks = Tasks(TaskBoard(), ignore)
+    desk = AgentDesk(agents, ignore)
+    for prompt in ("a", "b"):
+        task_id = tasks.board.add(TaskSpec(prompt=prompt))
+        await asyncio.wait_for(AgentRun(task_id, tasks, None, desk).run(None, "."), 5)
+
+    assert [launch.process_tag for launch in launcher.launches] == ["tag-1", "tag-2"]
+
+
+def test_agents_make_a_fresh_tag_for_each_launch() -> None:
+    agents, _ = agents_for()
+    assert isinstance(agents, Agents)
+    first, second = agents.new_process_tag(), agents.new_process_tag()
+    assert first != second
+    assert len(first) == 32
+
+
+async def test_the_baseline_is_taken_at_the_first_get_task_only() -> None:
+    live = FakeLiveProcesses(RUNTIME)
+    await finished_run(live_processes=live)
+    assert live.tags == ["tag-1"]
+
+
+async def test_the_baseline_processes_alone_are_clear() -> None:
+    assert await check_after_run(RUNTIME, RUNTIME) == "clear"
+
+
+async def test_a_process_beyond_the_baseline_is_a_stray() -> None:
+    assert await check_after_run(RUNTIME, RUNTIME | {BUILD}) == "strays"
+
+
+async def test_a_baseline_scan_that_fails_leaves_the_processes_unknown() -> None:
+    assert await check_after_run(FAILED, RUNTIME) == "unknown"
+
+
+async def test_a_later_scan_that_fails_leaves_the_processes_unknown() -> None:
+    assert await check_after_run(RUNTIME, FAILED) == "unknown"
+
+
+async def test_without_a_scanner_the_processes_are_unknown() -> None:
+    agent_run = await finished_run()
+    assert await agent_run._check_processes() == "unknown"
+
+
+async def never_asks(call: Call) -> TurnEndReason:
+    """Exits without fetching its task."""
+    return "completed"
+
+
+async def test_without_a_get_task_the_processes_are_unknown() -> None:
+    agents, _ = agents_for(never_asks, live_processes=FakeLiveProcesses(RUNTIME))
+    tasks = TaskBoard()
+    task_id = tasks.add(TaskSpec(prompt="a"))
+    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
+    await asyncio.wait_for(agent_run.run(None, "."), 5)
+    assert await agent_run._check_processes() == "unknown"

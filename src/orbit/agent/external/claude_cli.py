@@ -487,7 +487,9 @@ class ClaudeCliRunner(Conversations):
         if resume:
             args += ["--resume", resume]
         args += agent_args(launch)
-        command = CliCommand(tuple(args), self.env(launch), launch.cwd, MISSING_HINT)
+        command = CliCommand(
+            tuple(args), self.env(launch), launch.cwd, MISSING_HINT, launch.process_tag
+        )
         return _Turn(command, launch.prompt, launch.agent.id)
 
     def env(self, launch: AgentLaunch) -> dict[str, str]:

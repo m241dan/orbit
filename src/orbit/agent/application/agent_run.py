@@ -14,7 +14,14 @@ from typing import Any, Literal, assert_never
 
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.outcomes import Outcome, ended
-from orbit.agent.application.ports import Reply, StepKilled, StepOutcome, StepPassed, Tool
+from orbit.agent.application.ports import (
+    ProcessScanFailed,
+    Reply,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    Tool,
+)
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.agent_task import (
@@ -36,7 +43,10 @@ from orbit.agent.domain.check_reuse import (
     CheckTicket,
     CheckWindow,
     OrbitToolNames,
+    ProcessCheck,
+    ProcessIdentity,
     admit_check_call,
+    check_processes,
     classify_call,
     name_check_step,
     record_call_finish,
@@ -86,6 +96,14 @@ from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
 Wake = Literal["gave_up"]
 """Why the run loop wakes up, other than a claim that the task is done or the agent's exit."""
+
+
+@dataclass(frozen=True)
+class _Baseline:
+    """The agent's tagged ``processes`` at its first ``get_task``: none when they couldn't be
+    told."""
+
+    processes: frozenset[ProcessIdentity] | None
 
 
 @dataclass(frozen=True)
@@ -189,6 +207,8 @@ class AgentRun:
         self._failed_state: object = None  # The tree when verification last failed.
         self._agent: Agent | None = None
         self._root = desk.agents.root
+        self._process_tag = ""  # The tag the agent's processes carry, once launched.
+        self._baseline: _Baseline | None = None  # Taken at the agent's first get_task.
         self._tools: dict[str, Tool] = {
             GET_TASK: self._get_task,
             COMPLETE_TASK: self._complete_task,
@@ -311,6 +331,7 @@ class AgentRun:
         launch = await self._desk.launch(
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
+        self._process_tag = launch.process_tag
         launcher = self._desk.agents.launcher(self.agent.role)
         with self._desk.traced(self.agent, self._within) as process:
             async for event in launcher.run_agent(self._desk.give_launch(launch, process)):
@@ -450,8 +471,28 @@ class AgentRun:
         return visible_steps(self._verifier.task_checks, verify=self.role.verify)
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
+        if self._baseline is None:
+            # By the first get_task, the runtime and its MCP servers are up.
+            scanned = _Baseline(await self._list_processes())
+            self._baseline = self._baseline or scanned
         steps = [step.name for step in self._visible_steps()]
         return Reply(self._work.get_task(steps, self.role.runs_checks))
+
+    async def _list_processes(self) -> frozenset[ProcessIdentity] | None:
+        """The live processes carrying the agent's tag; none when they can't be told."""
+        live_processes = self._desk.agents.live_processes
+        if live_processes is None:
+            return None
+        try:
+            return await live_processes(self._process_tag)
+        except ProcessScanFailed:
+            return None
+
+    async def _check_processes(self) -> ProcessCheck:
+        """Whether the agent has left processes running beyond those of its first
+        ``get_task``: unknown when it never called it, or either scan failed."""
+        baseline = None if self._baseline is None else self._baseline.processes
+        return check_processes(baseline, await self._list_processes())
 
     async def _complete_task(self, arguments: dict[str, Any]) -> Reply:
         refusal = self._desk.completion_refusal(self._task_id)

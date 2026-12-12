@@ -11,7 +11,7 @@ from typing import Any, Literal, Protocol
 
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.certificate_list import ListedCertificate
-from orbit.agent.domain.check_reuse import OrbitToolNames
+from orbit.agent.domain.check_reuse import OrbitToolNames, ProcessIdentity
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
@@ -272,7 +272,8 @@ class AgentLaunch:
     working in the directory ``cwd`` for the workspace ``workspace_id``, in its session
     ``session_id``. ``instructions`` describe its role, and ``tools`` are the orbit tools it may
     call. ``traceparent`` and ``tracestate`` are the W3C trace context of the agent's process
-    span, if it's traced, for the runtime's own spans to join as its children."""
+    span, if it's traced, for the runtime's own spans to join as its children. ``process_tag`` is
+    the tag every process the agent starts carries, a fresh one when it's empty."""
 
     agent: Agent
     url: str
@@ -285,6 +286,15 @@ class AgentLaunch:
     session_id: str = ""
     traceparent: str | None = None
     tracestate: str | None = None
+    process_tag: str = ""
+
+
+class ProcessScanFailed(RuntimeError):
+    """The live processes couldn't be listed, so which carry a tag can't be told."""
+
+
+LiveProcesses = Callable[[str], Awaitable[frozenset[ProcessIdentity]]]
+"""The live processes carrying a tag. Raises :class:`ProcessScanFailed` when it can't tell."""
 
 
 class ResumeFailed(RuntimeError):

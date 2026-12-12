@@ -11,6 +11,7 @@ import re
 import sys
 import time
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -290,6 +291,14 @@ async def test_kiro_runs_without_orbits_otlp_headers(
 
     [call] = read_calls(scenario)
     assert call["env"] == {"ORBIT_TEST_KEPT": "1"}
+
+
+async def test_kiro_carries_its_launchs_process_tag(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+    await run_agent(runner, replace(launch_of(CODER), process_tag="tag-9"))
+
+    [call] = read_calls(scenario)
+    assert call["tags"][-1] == "tag-9"
 
 
 async def test_the_config_is_removed_and_kiro_stopped_once_the_turn_ends(tmp_path: Path) -> None:

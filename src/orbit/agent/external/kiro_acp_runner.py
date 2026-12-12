@@ -315,7 +315,8 @@ class _Turn:
     async def _start(self, stack: contextlib.AsyncExitStack) -> asyncio.subprocess.Process:
         """The running ``kiro-cli acp``, stopped when ``stack`` closes."""
         args = (*self._kiro.command, *ACP_ARGS)
-        command = CliCommand(args, build_kiro_env(), self._launch.cwd, MISSING_HINT)
+        launch = self._launch
+        command = CliCommand(args, build_kiro_env(), launch.cwd, MISSING_HINT, launch.process_tag)
         return await started(stack, command, asyncio.subprocess.PIPE)
 
     def _configure(self, stack: contextlib.AsyncExitStack) -> str:

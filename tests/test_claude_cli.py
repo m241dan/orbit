@@ -391,6 +391,16 @@ async def test_runner_passes_settings_as_flags(
     assert own_args(call) == [*STREAM, *extra_args]
 
 
+async def test_the_cli_carries_its_launchs_process_tag(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, stdout=lines(RESULT))
+    launch = AgentLaunch(
+        AGENT, URL, "hi", Settings(), ".", "Plan.", ("x",), WORKSPACE_ID, process_tag="tag-9"
+    )
+    _ = [event async for event in runner.converse("t", launch)]
+    [call] = calls(scenario)
+    assert call["tags"][-1] == "tag-9"
+
+
 async def test_runner_resumes_session_on_next_turn(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, stdout=lines(*TRANSCRIPT))
     await run(runner, "first")

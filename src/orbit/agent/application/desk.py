@@ -25,6 +25,7 @@ from orbit.agent.application.ports import (
     CoderTree,
     Copies,
     FileNames,
+    LiveProcesses,
     PdfReader,
     PlannerRoleReader,
     Publish,
@@ -134,6 +135,11 @@ async def report_progress(
     return Reply("Noted.")
 
 
+def make_process_tag() -> str:
+    """A fresh tag for the processes of one launch."""
+    return uuid.uuid4().hex
+
+
 @dataclass(frozen=True)
 class Agents:
     """How tasks are run through agents.
@@ -170,7 +176,10 @@ class Agents:
     in effect after its instructions; without them, it's told none. ``runtime_names`` are how the
     notes name each runtime, by its name, as its launcher describes it; a runtime without one
     goes by its name. ``uploads`` stores the files messages to the planner carry, in the
-    workspace, and ``pdfs`` reads the PDFs among them.
+    workspace, and ``pdfs`` reads the PDFs among them. ``new_process_tag`` makes the tag every
+    process a launch's agent starts carries, a fresh one for each launch, and ``live_processes``
+    lists the live processes carrying a tag, for telling the processes an agent left running;
+    without it, that can't be told.
     """
 
     host: AgentHost
@@ -200,6 +209,8 @@ class Agents:
     read_checks: ReadChecks | None = field(default=None, kw_only=True)
     planner_depths: Mapping[PlannerDepth, str] = field(default_factory=dict, kw_only=True)
     runtime_names: Mapping[str, str] = field(default_factory=dict, kw_only=True)
+    new_process_tag: Callable[[], str] = field(default=make_process_tag, kw_only=True)
+    live_processes: LiveProcesses | None = field(default=None, kw_only=True)
 
     @property
     def triggers(self) -> Mapping[str, Trigger]:
@@ -391,6 +402,7 @@ class AgentDesk:
             role.granted_tools,
             self._workspace_id,
             self.session(),
+            process_tag=self.agents.new_process_tag(),
         )
         self._launches[agent.id] = launch
         return launch

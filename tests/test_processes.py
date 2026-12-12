@@ -10,9 +10,12 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.ports import ProcessScanFailed
+from orbit.agent.domain.check_reuse import ProcessIdentity
 from orbit.agent.external import processes
 from orbit.agent.external.processes import (
     Reach,
+    list_tagged_processes,
     process_alive,
     run_first_to_kill,
     run_process,
@@ -602,6 +605,50 @@ async def test_without_proc_everything_started_still_runs(
     monkeypatch.setattr(processes, "PROC", tmp_path / "no-proc")
     result = await run_process(("echo", "ran"), tmp_path, reach=Reach.EVERYTHING_STARTED)
     assert result == (0, b"ran\n")
+
+
+async def test_a_given_tag_is_carried_and_what_it_started_is_killed(tmp_path: Path) -> None:
+    code = f"import os; print(os.environ[{processes.TAGS_VARIABLE!r}].split()[-1]); {DETACHED}"
+    async with spawned(
+        (sys.executable, "-c", code),
+        reach=Reach.EVERYTHING_STARTED,
+        tag="t",
+        stdout=asyncio.subprocess.PIPE,
+    ) as process:
+        output, _ = await process.communicate()
+    tag, sleeper = output.decode().split()
+    assert tag == "t"
+    assert await gone(int(sleeper))
+
+
+async def test_a_tagged_process_is_listed_until_it_is_killed(tmp_path: Path) -> None:
+    env = {**os.environ, processes.TAGS_VARIABLE: "listed-tag"}
+    sleeper = subprocess.Popen(["sleep", "30"], env=env)
+    try:
+        listed = await list_tagged_processes("listed-tag")
+        assert [identity.pid for identity in listed] == [sleeper.pid]
+        assert all(identity.start_ticks > 0 for identity in listed)
+    finally:
+        sleeper.kill()
+        sleeper.wait()
+    assert await list_tagged_processes("listed-tag") == frozenset()
+
+
+async def test_a_process_whose_start_time_cant_be_read_is_left_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for pid in (11, 12, 13):
+        write_environ(tmp_path, pid, b"ORBIT_PROCESS_TAGS=mine\0")
+    (tmp_path / "11" / "stat").write_text(f"11 (a) b) S {' '.join(['7'] * 18)} 4321 0\n")
+    (tmp_path / "12" / "stat").write_text("12 (short) S 1\n")
+    monkeypatch.setattr(processes, "PROC", tmp_path)
+    assert await list_tagged_processes("mine") == frozenset({ProcessIdentity(11, 4321)})
+
+
+async def test_listing_without_proc_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(processes, "PROC", tmp_path / "no-proc")
+    with pytest.raises(ProcessScanFailed):
+        await list_tagged_processes("mine")
 
 
 def write_environ(proc: Path, pid: int, environ: bytes | None) -> None:

@@ -90,12 +90,14 @@ class StderrTail:
 @dataclass(frozen=True)
 class CliCommand:
     """How a turn's CLI runs: as ``args``, with the environment ``env``, in ``cwd``.
-    ``missing_hint`` follows the message saying the program is missing."""
+    ``missing_hint`` follows the message saying the program is missing. ``process_tag`` is the
+    tag the CLI and every process it starts carry, a fresh one when it's empty."""
 
     args: tuple[str, ...]
     env: Mapping[str, str]
     cwd: str
     missing_hint: str
+    process_tag: str = ""
 
 
 async def started(
@@ -113,6 +115,7 @@ async def started(
                 command.args,
                 # An agent's shell tool starts each command in a session of its own.
                 reach=Reach.EVERYTHING_STARTED,
+                tag=command.process_tag or None,
                 env=command.env,
                 cwd=command.cwd,
                 stdin=stdin,

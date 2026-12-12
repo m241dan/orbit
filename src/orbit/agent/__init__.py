@@ -164,6 +164,7 @@ from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.mcp_http import HttpConnector
 from orbit.agent.external.mcp_stdio import StdioConnector, find_mcp_folder
 from orbit.agent.external.meminfo import read_available_memory
+from orbit.agent.external.processes import list_tagged_processes
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
@@ -372,6 +373,7 @@ __all__ = [
     "list_named_paths",
     "list_runtime_names",
     "list_server_names",
+    "list_tagged_processes",
     "list_tracked_files",
     "local_tls",
     "not_on_path",

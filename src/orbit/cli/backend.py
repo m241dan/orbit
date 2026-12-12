@@ -56,6 +56,7 @@ from orbit.agent import (
     in_git_work_tree,
     list_changed_paths,
     list_runtime_names,
+    list_tagged_processes,
     open_workspace,
     read_checks,
     read_config,
@@ -346,7 +347,8 @@ def _agents(config: OrbitConfig, root: Path, backend: Backend, config_dir: Path)
     checks as it says, in the coder tree if ``backend`` asks for a worktree and the workspace is a
     git work tree, reviewing landed work if it asks to, sending their own telemetry to its
     collector, reading the planner's role, and the checks a landing changes, again over the user
-    config in ``config_dir``, with its runtime, and telling them this machine's size.
+    config in ``config_dir``, with its runtime, telling them this machine's size, and listing
+    the live processes each agent's tag marks.
 
     Raises :class:`WorkspaceUnavailable` if a runtime the enabled roles run on isn't on PATH.
     """
@@ -377,6 +379,7 @@ def _agents(config: OrbitConfig, root: Path, backend: Backend, config_dir: Path)
         machine=read_machine(),
         read_checks=lambda checked: read_checks(checked, config_dir, runtime),
         runtime_names=list_runtime_names(),
+        live_processes=list_tagged_processes,
     )
 
 

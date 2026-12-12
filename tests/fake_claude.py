@@ -5,9 +5,10 @@ Usage: python fake_claude.py SCENARIO.json [claude args...]
 The scenario is ``{"stdout": [str, ...], "stderr": str, "exit": int, "hang": bool, "spawn": bool}``.
 With ``"exit_at_once": true`` it writes ``stderr`` and exits with ``exit`` before reading its
 stdin or recording the call, like a CLI rejecting its arguments. Otherwise each run appends
-``{"argv": [...], "stdin": str, "pid": int, "env": {...}, "cwd": str}`` to ``SCENARIO.json.calls``;
-``env`` holds the variables in ``RECORDED_ENV`` that are set. With ``"spawn": true`` it first
-starts a sleeping child, like a command the agent ran, and records its pid as ``child``.
+``{"argv": [...], "stdin": str, "pid": int, "env": {...}, "tags": [...], "cwd": str}`` to
+``SCENARIO.json.calls``; ``env`` holds the variables in ``RECORDED_ENV`` that are set, and
+``tags`` the process tags it carries. With ``"spawn": true`` it first starts a sleeping child,
+like a command the agent ran, and records its pid as ``child``.
 """
 
 import json
@@ -47,6 +48,7 @@ def record_call(scenario_path: Path, spawn: bool) -> None:
         "stdin": sys.stdin.read(),
         "pid": os.getpid(),
         "env": env,
+        "tags": os.environ.get("ORBIT_PROCESS_TAGS", "").split(),
         "cwd": os.getcwd(),
     }
     if spawn:
