@@ -25,7 +25,8 @@ names the file, or says that neither place could be written.
 Once the cause is fixed, "Try again" retries the writes that failed: the session record as it is
 now, taking its lock first if that failed, a saved session's rename whose save failed (dropped,
 with an error, if that session was deleted or another orbit has it open since), the super review
-count, the record moves and the event log. When they work, the events in the fallback file and
+count, the turns' usage, the record moves, the merge holds, the schedules' last-fired times and
+the event log. When they work, the events in the fallback file and
 those still waiting are appended to the log in `seq` order in one go, skipping any it already
 holds, the fallback file is deleted and the halt is lifted: commands are accepted again, the
 reviews waiting on the board start, a run the usage limit or an API outage had stopped starts again

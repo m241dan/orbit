@@ -12,7 +12,8 @@ covers:
 While the session is halted because a write to the store failed (see `storage_failed` under
 [Codes](codes.md), and [Storage failures](../storage/storage-failures.md)), `ResumeStorage()`
 retries the writes that failed: the session record as it is now, the review count, the turns'
-usage not yet recorded, the record moves not yet kept and appending to the event log. When they
+usage not yet recorded, the record moves not yet kept, the merge holds, the schedules' last-fired
+times and appending to the event log. When they
 work, the events parked in the fallback file and those still queued are appended in `seq` order,
 skipping any the log holds already, the fallback file is deleted, the halt is lifted (commands
 are accepted again, and later Snapshots' `storage_halt` is null) and the command is answered with

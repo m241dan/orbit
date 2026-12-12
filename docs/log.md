@@ -2,6 +2,7 @@
 
 ## 2026-12-12
 
+- [Resuming storage](protocol/resuming-storage.md), [Recovering unsaved events](storage/recovering.md) and [Saving sessions](sessions/saving.md) name all seven writes whose failure halts a session, the turns' usage, merge holds and schedules' last-fired times included, as [Storage failures](storage/storage-failures.md) does. Behaviour is unchanged.
 - The code-types map names `orbit.protocol.attachments` beside `orbit.protocol.batches` as shared pure rules and wording, and counts the TUI's disk adapters of the view's ports (`local_files`, `batch_files`) as External beside its widgets ([Code types](development/code-types.md)). Behaviour is unchanged.
 - Attachment wording functions are named for what they word: the domain's planner note is `word_attached_note`, the TUI's line above the prompt `word_attached_line`, and a sent prompt's text `word_sent`; the TUI's `_message` is `_build_message`, and `capture_web.py`'s `report_drift` is `report_and_restore_drift`. Behaviour and wording are unchanged.
 - `check_readable` in `orbit.agent.domain.uploads` returns an `AttachmentCheck`, as the protocol's attachment checks do, and decoding a file's base64 returns its refusal rather than none; the protocol's `_check_name_and_size` is `_find_refusal_of`. Refusals and their wording are unchanged.

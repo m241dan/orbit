@@ -46,9 +46,9 @@ change to one task costs the same however many tasks the session has had; a task
 task added or taken off before it moves it, has just its position written. A session's first
 save, as when it's opened or started, writes every task's row.
 
-A failed write to the store, whether the record, the event log or the review count, halts the
-session rather than carrying on: events that couldn't be saved are parked in a fallback file until
-"Try again" (`ResumeStorage`) succeeds and appends them to the log (see
+A failed write to the store, whether the event log, the record, the review count, the turns'
+usage, the record moves, the merge holds or the schedules' last-fired times, halts the session
+rather than carrying on: events that couldn't be saved are parked in a fallback file until "Try again" (`ResumeStorage`) succeeds and appends them to the log (see
 [Storage failures](../storage/storage-failures.md)).
 
 ## When
