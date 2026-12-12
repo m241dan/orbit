@@ -1,7 +1,8 @@
 """The wording the backend and the frontends share: words joined as `a, b and c` or `a, b or c`,
 what releasing merge holds leaves undone, what is said when no verification steps are
 configured, text from outside cleaned of control characters, a noun made plural unless its
-count is one, alone or after the count, and a wait for free memory in GB."""
+count is one, alone or after the count, a wait for free memory in GB, and a commit's short
+form."""
 
 import pytest
 
@@ -12,6 +13,7 @@ from orbit.wording import (
     counted,
     join_in_words,
     noun,
+    shorten_commit,
     strip_controls,
     word_gigabytes,
     word_memory_wait,
@@ -183,3 +185,12 @@ def test_a_wait_for_memory_says_how_much_is_free_and_needed() -> None:
         word_memory_wait(1_200_000_000, 2_000_000_000)
         == "waiting for memory: 1.2 GB free, needs 2 GB"
     )
+
+
+def test_a_full_commit_is_shortened_to_its_first_seven_characters() -> None:
+    assert shorten_commit("0123456789abcdef0123456789abcdef01234567") == "0123456"
+
+
+@pytest.mark.parametrize("commit", ["0123456", "abc", ""])
+def test_a_commit_seven_characters_or_shorter_comes_back_unchanged(commit: str) -> None:
+    assert shorten_commit(commit) == commit

@@ -31,6 +31,7 @@ from orbit.protocol import (
     TaskState,
     extract_title,
 )
+from orbit.wording import shorten_commit
 
 # Characters of diff quoted in a review task; a reviewer can read files for more.
 DIFF_LIMIT = 30000
@@ -481,7 +482,7 @@ def finished_values(
     ``{trigger}`` is the caller's."""
     return {
         "title": _merge_title(job),
-        "commit": job.commits[-1][:7],
+        "commit": shorten_commit(job.commits[-1]),
         "findings": _paragraphs([_finding_paragraph(finding) for finding in findings]),
         "cap": str(cap),
         "queued": _paragraphs(_pending(briefing.pending)),
@@ -494,7 +495,7 @@ def _quoted_messages(job: ReviewJob, messages: Sequence[str]) -> str:
     """Each of ``messages``, those of ``job``'s commits in order, indented under the line
     naming its commit, trimmed past :data:`MESSAGES_LIMIT` characters."""
     quoted = [
-        f"Reviewed commit {commit[:7]}:\n{indent(message, '    ')}"
+        f"Reviewed commit {shorten_commit(commit)}:\n{indent(message, '    ')}"
         for commit, message in zip(job.commits, messages, strict=False)
     ]
     return _cut(_paragraphs(quoted), MESSAGES_LIMIT, "messages")
@@ -503,11 +504,13 @@ def _quoted_messages(job: ReviewJob, messages: Sequence[str]) -> str:
 def _merge_title(job: ReviewJob) -> str:
     """The first line of the task merging the findings of ``job``'s review."""
     if job.whole:
-        return f"Merge the findings of the super review at {job.commits[0][:7]}"
+        return f"Merge the findings of the super review at {shorten_commit(job.commits[0])}"
     if job.check_set is not None:
-        return f"Merge the findings of the {job.check_set} report at {job.commits[0][:7]}"
+        return (
+            f"Merge the findings of the {job.check_set} report at {shorten_commit(job.commits[0])}"
+        )
     if job.batch is None:
-        return f"Merge the findings of the review of commit {job.commits[0][:7]}"
+        return f"Merge the findings of the review of commit {shorten_commit(job.commits[0])}"
     return (
         f"Merge the findings of the review of the {len(job.commits)} commits made for review"
         f" {job.batch}"
@@ -980,7 +983,7 @@ def review_values(
     whole codebase of its ``kind``.
     """
     shared = {
-        "commit": job.commits[-1][:7],
+        "commit": shorten_commit(job.commits[-1]),
         "cap": str(cap),
         "queued": _paragraphs(_pending(pending)),
     }
@@ -1135,9 +1138,9 @@ def _cut(text: str, limit: int, noun: str) -> str:
 def _review_title(job: ReviewJob) -> str:
     """The first line of ``job``'s review task."""
     if job.whole:
-        return f"Super review of the codebase at {job.commits[0][:7]}"
+        return f"Super review of the codebase at {shorten_commit(job.commits[0])}"
     if job.batch is None:
-        return f"Review commit {job.commits[0][:7]}"
+        return f"Review commit {shorten_commit(job.commits[0])}"
     return f"Review the {len(job.commits)} commits made for review {job.batch}"
 
 

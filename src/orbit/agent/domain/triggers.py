@@ -55,7 +55,7 @@ from orbit.protocol import (
     has_bundle,
     is_orbit_review,
 )
-from orbit.wording import join_in_words
+from orbit.wording import join_in_words, shorten_commit
 
 EventName = Literal[
     "session_started",
@@ -1306,7 +1306,7 @@ def set_finished_values(outcome: SetOutcome) -> dict[str, str]:
     return {
         "set": outcome.name,
         "status": outcome.status,
-        "commit": outcome.commit[:7],
+        "commit": shorten_commit(outcome.commit),
         "output": output,
     }
 

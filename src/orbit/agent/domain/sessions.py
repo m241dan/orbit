@@ -53,7 +53,7 @@ from orbit.protocol import (
     Usage,
     levels_of_tool_access,
 )
-from orbit.wording import noun
+from orbit.wording import noun, shorten_commit
 
 FORMAT_VERSION = 41
 """The version of the record format this orbit writes, and the newest it reads."""
@@ -921,7 +921,9 @@ def unreviewed_notes(record: SessionRecord, cancelled: Sequence[str]) -> tuple[s
     if not cancelled or record.reviews is None:
         return ()
     jobs = record.reviews.jobs
-    commits = dict.fromkeys(commit[:7] for task in cancelled for commit in jobs[task].commits)
+    commits = dict.fromkeys(
+        shorten_commit(commit) for task in cancelled for commit in jobs[task].commits
+    )
     return (
         f"Reviews queued before lens reviewers were cancelled; unreviewed: {', '.join(commits)}.",
     )

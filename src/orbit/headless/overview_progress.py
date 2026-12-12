@@ -75,7 +75,7 @@ from orbit.protocol import (
     TokenRefused,
     WorkspaceEntry,
 )
-from orbit.wording import strip_controls
+from orbit.wording import shorten_commit, strip_controls
 
 OVERVIEW_SESSION = "overview"
 """The name of the session ``orbit overview`` starts when it runs orbit itself."""
@@ -302,7 +302,7 @@ def _word_ending(outcome: Outcome) -> str:
     """What says ``orbit overview`` ended in ``outcome``."""
     match outcome:
         case Landed(commit=commit):
-            return f"Landed {OVERVIEW_PAGE} in {commit[:7]}."
+            return f"Landed {OVERVIEW_PAGE} in {shorten_commit(commit)}."
         case Written(committing=committing):
             return _word_written(committing)
         case Failed(message=message):

@@ -18,6 +18,9 @@ _CLEANING = str.maketrans(
 """What cleaning text of control characters makes of each C0 and C1 control character, and of
 DEL: a space for one that breaks or spaces a line, nothing for the rest."""
 
+SHORT_COMMIT_LENGTH = 7
+"""The characters of a commit's hash shown wherever a commit is named."""
+
 Conjunction = Literal["and", "or"]
 """The word that joins the last of a list to the rest: all of them, or any one."""
 
@@ -65,6 +68,13 @@ def word_undone(sets: Sequence[str], lenses: Sequence[str] = ()) -> str:
         *([word_unfixed(lenses)] if lenses else []),
     ]
     return " and ".join(clauses)
+
+
+def shorten_commit(commit: str) -> str:
+    """The short form of ``commit``, its first :data:`SHORT_COMMIT_LENGTH` characters, as a
+    commit is shown in titles, prompts and messages; a hash already that short comes back
+    unchanged."""
+    return commit[:SHORT_COMMIT_LENGTH]
 
 
 def strip_controls(text: str) -> str:
