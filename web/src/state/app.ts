@@ -72,6 +72,7 @@ import type { FlowFilter, FlowTab } from "../view/flow/filters";
 import { LANDED_SPOKE } from "../view/flow/orbital";
 import {
   askEarlier,
+  losePaging,
   NO_PAGING,
   type Paging,
   pagingNote,
@@ -996,11 +997,25 @@ export function toWorkspace(entry: WorkspaceEntry): Workspace {
 
 /**
  * `state` once the link moves to `link`: no longer awaiting a `NewSession` once it isn't
- * connected, so the next `Catalog` opens the workspace picker again.
+ * connected, so the next `Catalog` opens the workspace picker again, nor any page of earlier
+ * events, whose request went with the connection.
  */
 function moveLink(state: AppState, link: LinkState): AppState {
-  const place = link.kind === "connected" ? state.place : losePlace(state.place);
-  return { ...state, link, asking: decideAsking(state, link), place };
+  const moved = { ...state, link, asking: decideAsking(state, link) };
+  return link.kind === "connected"
+    ? moved
+    : { ...forgetPages(moved), place: losePlace(state.place) };
+}
+
+/**
+ * `state` awaiting no page of earlier events, late or loading, as once its connection drops:
+ * each paging loading may be asked again.
+ */
+function forgetPages(state: AppState): AppState {
+  const rolePaging = Object.fromEntries(
+    Object.entries(state.rolePaging).map(([role, paging]) => [role, losePaging(paging)]),
+  );
+  return { ...state, paging: losePaging(state.paging), rolePaging, latePages: {} };
 }
 
 /**

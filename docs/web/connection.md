@@ -50,7 +50,9 @@ workspace and session the last `Snapshot` showed, then the last `Watch`, unless 
 nothing. Meanwhile an amber banner, a `status`, says `Reconnecting to <url>…`, `<url>` being the control
 plane's, not the relay's: over the composer while a session is viewed, else at the foot of the
 centre column (see [The banners](prompt.md#the-banners)). While no socket is open,
-any other command is refused with "Not connected". Once a retry's socket opens, an `Attach`
+any other command is refused with "Not connected", and a page of earlier events loading when it
+dropped is no longer awaited, so its paging may ask again (see
+[Paging back through history](conversation.md#paging-back-through-history)). Once a retry's socket opens, an `Attach`
 goes out on it to wait at the relay, sent again if the relay closes it, such as with `4502`, but
 any other command is still refused with "Not connected" until the control plane speaks and
 the banner goes and the pill says `connected`, as the relay closing the socket would

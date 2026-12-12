@@ -319,7 +319,10 @@ after an empty transcript. It does so once per Snapshot, keyed on the conversati
 request stands alone: a refusal shows at the top of that role's tab, and `k` asks again. A
 Snapshot of the same session arriving while a page loads starts its paging afresh and the page
 asked before it is ignored when it comes (`AppState.latePages` counts those still due, by
-paging), and a refusal of it refuses nothing.
+paging), and a refusal of it refuses nothing. A page asked on a connection that drops isn't
+awaited: once the link leaves `connected`, `latePages` empties and each paging still loading may
+ask again, so the Snapshot answering the re-sent `Attach` counts nothing late and the page asked
+after it shows.
 
 ### The cap on its entries
 

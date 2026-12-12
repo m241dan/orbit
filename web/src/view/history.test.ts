@@ -4,6 +4,7 @@ import type { HistoryPage, Snapshot } from "../protocol";
 import {
   askEarlier,
   LOADING_EARLIER,
+  losePaging,
   NO_PAGING,
   type Paging,
   pagingNote,
@@ -82,6 +83,11 @@ test("after a refusal the key asks again, but scrolling doesn't", () => {
 test("asking with nothing to ask for, or a refusal of nothing loading, changes nothing", () => {
   expect(askEarlier(NO_PAGING)).toBe(NO_PAGING);
   expect(refusePaging(more, "locked")).toBe(more);
+});
+
+test("a page whose request was lost may be asked for again, and other pagings are kept", () => {
+  expect(losePaging(askEarlier(more))).toEqual(more);
+  expect(losePaging(NO_PAGING)).toBe(NO_PAGING);
 });
 
 test("a page pages back from its oldest event while more remain", () => {

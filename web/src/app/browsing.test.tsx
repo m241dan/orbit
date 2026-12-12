@@ -2,7 +2,7 @@
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { AgentEntry } from "../protocol";
-import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
 import { App } from "./App";
 import { startLink } from "./connect";
@@ -53,6 +53,14 @@ function buildSnapshot(transcript: readonly object[]): object {
  * of s1 whose transcript holds `transcript`.
  */
 function viewingWith(agents: readonly AgentEntry[], transcript: readonly object[]): Socket {
+  return openViewing(agents, transcript).socket;
+}
+
+/** `viewingWith`'s app, its sockets and the clock they reconnect by. */
+function openViewing(
+  agents: readonly AgentEntry[],
+  transcript: readonly object[],
+): { socket: Socket; clock: FakeClock } {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
@@ -87,7 +95,7 @@ function viewingWith(agents: readonly AgentEntry[], transcript: readonly object[
   fireEvent.keyDown(document.body, { key: "Enter" });
   fireEvent.keyDown(document.body, { key: "Enter" });
   receive(socket, buildSnapshot(transcript));
-  return socket;
+  return { socket, clock: fakes.clock };
 }
 
 const notice = (message: string) => ({ type: "notice", message });
@@ -820,4 +828,20 @@ test("a refusal of the planner's page asked before a second Snapshot leaves the 
   expect(note()).toBe("Loading earlier messages…");
   receivePlannerPage(socket, 61, [asked("current")], { more: false });
   expect(texts()).toEqual(["current"]);
+});
+
+test("a planner page asked before the link dropped leaves the page asked after the re-Attach shown", () => {
+  const { socket, clock } = openViewing(FILLED_ROLES, envelopes(700, CODING));
+
+  act(() => socket().closeWith(1006));
+  act(() => clock.runNext());
+  act(() => socket().open());
+  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null, null);
+  receive(socket, buildSnapshot(envelopes(700, CODING)));
+  receivePlannerPage(socket, 51, [asked("earlier plan")], { more: false });
+
+  fireEvent.click(screen.getByRole("tab", { name: "planner" }));
+  expect(filterAsked(socket, "planner")).toEqual([buildFill("planner")]);
+  expect(texts()).toEqual(["earlier plan"]);
+  expect(note()).not.toBe("Loading earlier messages…");
 });

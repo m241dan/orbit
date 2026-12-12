@@ -120,6 +120,11 @@ export function refusePaging(paging: Paging, why: string): Paging {
   return paging.kind === "loading" ? { ...paging, kind: "refused", why } : paging;
 }
 
+/** `paging` once the page it loads can't come, its request lost with the link: askable again. */
+export function losePaging(paging: Paging): Paging {
+  return paging.kind === "loading" ? { ...paging, kind: "more" } : paging;
+}
+
 /**
  * How far back the conversation goes once `page` is shown above it; `null` when `page` isn't
  * one `paging` waits for. An empty page ends the paging, as it moves nothing back, and the last

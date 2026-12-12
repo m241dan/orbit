@@ -1560,6 +1560,56 @@ test("a Snapshot of another session awaits no page that loaded for the session b
   expect(reduce(loading, buildSnapshot(NOTICE)).latePages).toEqual({ "": 1 });
 });
 
+test("a role's page asked before the link dropped isn't awaited, and the page asked anew shows", () => {
+  const asked: AppEvent = { kind: "earlierAsked", role: "planner" };
+  const dropped: AppEvent = { kind: "linkChanged", state: RECONNECTING };
+  const connected: AppEvent = { kind: "linkChanged", state: CONNECTED };
+  const reattached = [asked, dropped, connected, buildSnapshot(NOTICE)].reduce(
+    reduce,
+    openWithArchitect(buildSnapshot(NOTICE)),
+  );
+
+  const shown = [asked, buildPlannerPage(false)].reduce(reduce, reattached);
+
+  expect(reattached.latePages.planner ?? 0).toBe(0);
+  expect(shown.rolePaging.planner).toEqual(NO_PAGING);
+  expect(shown.conversation.entries.length).toBeGreaterThan(reattached.conversation.entries.length);
+});
+
+test("the unfiltered page asked before the link dropped isn't awaited, and the one asked anew shows", () => {
+  const asked: AppEvent = { kind: "earlierAsked", role: null };
+  const page = received({
+    type: "history_page",
+    session: "s2",
+    more: false,
+    events: enveloped(100, prompts(1)),
+  });
+  const dropped: AppEvent = { kind: "linkChanged", state: RECONNECTING };
+  const reattached = [asked, dropped, buildSnapshot(NOTICE)].reduce(
+    reduce,
+    openWithArchitect(buildSnapshot(NOTICE)),
+  );
+
+  const shown = [asked, page].reduce(reduce, reattached);
+
+  expect(reattached.latePages[""] ?? 0).toBe(0);
+  expect(shown.paging).toEqual(NO_PAGING);
+  expect(shown.conversation.entries.length).toBeGreaterThan(reattached.conversation.entries.length);
+});
+
+test("pages loading or late when the link drops are awaited no more, so they may be asked again", () => {
+  const asked: AppEvent = { kind: "earlierAsked", role: "planner" };
+  const loading = [asked, buildSnapshot(NOTICE), asked].reduce(
+    reduce,
+    openWithArchitect(buildSnapshot(NOTICE)),
+  );
+
+  const dropped = reduce(loading, { kind: "linkChanged", state: RECONNECTING });
+
+  expect(dropped.rolePaging.planner?.kind).toBe("more");
+  expect(dropped.latePages).toEqual({});
+});
+
 test("a refusal from before a Snapshot that left no page late changes no paging", () => {
   const shown = openWithArchitect(buildSnapshot(NOTICE));
   const refused: AppEvent = {
