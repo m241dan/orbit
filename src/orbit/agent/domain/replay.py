@@ -1,7 +1,7 @@
 """When a reconnecting frontend can catch up on the events it missed, rather than starting over
 from a Snapshot."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from orbit.protocol import (
@@ -15,6 +15,21 @@ from orbit.protocol import (
     EventEnvelope,
     MessageSent,
 )
+
+ROLE_NAMING_FIELDS: Mapping[str, str] = {
+    kind.model_fields["type"].default: field
+    for kind, field in (
+        (AgentStarted, "role"),
+        (MessageSent, "agent"),
+        (ConversationReset, "agent"),
+        (ConsultationAsked, "asker"),
+        (ConsultationAnswered, "asker"),
+        (ApprovalRequested, "asker"),
+    )
+}
+"""The payload field naming the role an event of each ``type`` names as its own: the role an
+agent was started in, the agent a message or reset went to, or the asker of a consultation or
+approval. The SQLite log builds its condition for a role's events from it."""
 
 
 @dataclass(frozen=True)
@@ -110,19 +125,7 @@ def select_role_events(
 
 
 def _find_named_role(event: Event) -> str | None:
-    """The role ``event`` names as its own: the role an agent was started in, the agent a
-    message or reset went to, or the asker of a consultation or approval; ``None`` for any
-    other event."""
-    match event:
-        case AgentStarted(role=named):
-            return named
-        case MessageSent(agent=named) | ConversationReset(agent=named):
-            return named
-        case (
-            ConsultationAsked(asker=named)
-            | ConsultationAnswered(asker=named)
-            | ApprovalRequested(asker=named)
-        ):
-            return named
-        case _:
-            return None
+    """The role ``event`` names as its own, by :data:`ROLE_NAMING_FIELDS`; ``None`` for an event
+    of any other type."""
+    field = ROLE_NAMING_FIELDS.get(event.type)
+    return None if field is None else str(getattr(event, field))

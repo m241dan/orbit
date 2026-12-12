@@ -46,6 +46,8 @@ from tests.connection_helpers import taken
 from tests.role_events import (
     CODER_AGENT,
     PLANNER_AGENT,
+    answered,
+    approval_asked,
     asked,
     called,
     finished,
@@ -162,6 +164,8 @@ def test_a_roles_agents_are_those_started_in_it() -> None:
         sent_to(6, "planner"),
         reset(7, "planner"),
         asked(8, "planner"),
+        answered(9, "planner"),
+        approval_asked(10, "planner"),
     ],
 )
 def test_a_roles_events_are_kept(envelope: EventEnvelope) -> None:
@@ -179,6 +183,9 @@ def test_a_roles_events_are_kept(envelope: EventEnvelope) -> None:
         task_started(7),
         sent_to(8, "experimenter"),
         asked(9, "experimenter"),
+        answered(10, "experimenter"),
+        approval_asked(11, "experimenter"),
+        reset(12, "experimenter"),
     ],
 )
 def test_other_events_are_dropped(envelope: EventEnvelope) -> None:

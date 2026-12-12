@@ -11,7 +11,18 @@ from orbit.agent.application.ports import ReadFailed, SessionStore
 from orbit.agent.domain.sessions import Unreadable
 from orbit.protocol import EventEnvelope
 from tests.agent_fakes import FakeStore, notice, reasoning
-from tests.role_events import CODER_AGENT, PLANNER_AGENT, said, sent_to, started, thought
+from tests.role_events import (
+    CODER_AGENT,
+    PLANNER_AGENT,
+    answered,
+    approval_asked,
+    asked,
+    reset,
+    said,
+    sent_to,
+    started,
+    thought,
+)
 from tests.store_views import WHEN, Opener, database, record
 
 
@@ -195,6 +206,26 @@ async def test_a_roles_page_counts_only_its_events_against_its_limit(subject: Su
         True,
     )
     assert await store.before("a", 6, 2, role="planner") == ([PLANNERS[0], PLANNERS[1]], False)
+
+
+async def test_a_roles_page_holds_the_events_naming_it_and_none_naming_another(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    named = [
+        reset(1, "planner"),
+        reset(2, "experimenter"),
+        asked(3, "planner"),
+        asked(4, "experimenter"),
+        answered(5, "planner"),
+        answered(6, "experimenter"),
+        approval_asked(7, "planner"),
+        approval_asked(8, "experimenter"),
+    ]
+    await store.append("a", named)
+    events, more = await store.before("a", len(named) + 1, 200, role="planner")
+    assert events == named[::2]
+    assert not more
 
 
 async def test_a_roles_agents_are_those_its_session_started_in_it(subject: Subject) -> None:

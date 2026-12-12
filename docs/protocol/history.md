@@ -34,8 +34,9 @@ started, `MessageSent` and `ConversationReset` whose `agent` is the role, and
 On a role's page `limit` counts only those, `more` says whether earlier events of the role remain,
 and `trimmed`, on its page with no more before it, says whether the session's log was trimmed,
 as on any page. An agent whose `AgentStarted` was trimmed from the log can't be told to be the
-role's, so its remaining events aren't on the role's pages. The SQLite log picks a role's events
-in its query, with `json_extract` over the stored envelopes, and the backend picks those of its
-events still waiting to be logged by the same rule, `select_role_events` in
-`orbit.agent.domain.replay`. The TUI asks for the page before the oldest event it shows when the
+role's, so its remaining events aren't on the role's pages. Which event types name a role, and
+by which payload field, is written once, as `ROLE_NAMING_FIELDS` in `orbit.agent.domain.replay`:
+the SQLite log builds its query's condition from it, picking a role's events with `json_extract`
+over the stored envelopes, and the backend picks those of its events still waiting to be logged
+by the same table, with `select_role_events`. The TUI asks for the page before the oldest event it shows when the
 cursor moves up past the top of the conversation, one request at a time.

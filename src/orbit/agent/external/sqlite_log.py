@@ -12,7 +12,7 @@ import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from orbit.agent.domain.replay import LogBounds
+from orbit.agent.domain.replay import ROLE_NAMING_FIELDS, LogBounds
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.protocol import HIDDEN_EVENT_TYPES, EventEnvelope, ProtocolError, decode_event, encode
 
@@ -31,15 +31,29 @@ _ROLE_AGENTS = """SELECT json_extract(json, '$.payload.agent_id') FROM events
 """The ids of the agents a session's ``AgentStarted`` events started in a role, with the
 workspace, the session and the role as the parameters numbered 1, 2 and 3."""
 
-_OF_ROLE = f"""(json_extract(json, '$.payload.agent_id') IN ({_ROLE_AGENTS})
-    OR (type = 'agent_started' AND json_extract(json, '$.payload.role') = ?3)
-    OR (type IN ('message_sent', 'conversation_reset')
-        AND json_extract(json, '$.payload.agent') = ?3)
-    OR (type IN ('consultation_asked', 'consultation_answered', 'approval_requested')
-        AND json_extract(json, '$.payload.asker') = ?3))"""
+_ROLE_NAMING_TYPES = {
+    field: tuple(sorted(kind for kind, named in ROLE_NAMING_FIELDS.items() if named == field))
+    for field in sorted(set(ROLE_NAMING_FIELDS.values()))
+}
+"""The types of the events naming a role as their own, by the payload field that names it."""
+
+
+def _name_role(field: str, kinds: tuple[str, ...]) -> str:
+    """The condition on an ``events`` row that it's of one of the types ``kinds``, with them as
+    its unnumbered parameters, and its payload's ``field`` is the role, parameter 3."""
+    placeholders = ", ".join("?" * len(kinds))
+    return f"(type IN ({placeholders}) AND json_extract(json, '$.payload.{field}') = ?3)"
+
+
+_OF_ROLE_TYPES = tuple(kind for kinds in _ROLE_NAMING_TYPES.values() for kind in kinds)
+_OF_ROLE = "(json_extract(json, '$.payload.agent_id') IN ({}) OR {})".format(
+    _ROLE_AGENTS,
+    " OR ".join(_name_role(field, kinds) for field, kinds in _ROLE_NAMING_TYPES.items()),
+)
 """The condition on an ``events`` row that it's one of a role's events, as
 :func:`~orbit.agent.domain.replay.select_role_events` picks them, with the workspace, the
-session and the role as the parameters numbered 1, 2 and 3."""
+session and the role as the parameters numbered 1, 2 and 3, and :data:`_OF_ROLE_TYPES` as the
+unnumbered ones that follow."""
 
 
 @dataclass(frozen=True)
@@ -161,11 +175,19 @@ def before(
     this orbit doesn't know, and whether earlier shown ones remain; only ``page.role``'s events
     when it names one."""
     # The role is always the third parameter, unused without one.
-    of_role = "" if page.role is None else f"AND {_OF_ROLE}"
+    of_role, of_role_types = ("", ()) if page.role is None else (f"AND {_OF_ROLE}", _OF_ROLE_TYPES)
     rows = connection.execute(
         f"""SELECT seq, json FROM events WHERE workspace_id = ?1 AND session_id = ?2
         AND seq < ?4 {of_role} AND {_SHOWN} ORDER BY seq DESC LIMIT ?""",
-        (workspace, session_id, page.role, page.before_seq, *_HIDDEN_TYPES, page.limit + 1),
+        (
+            workspace,
+            session_id,
+            page.role,
+            page.before_seq,
+            *of_role_types,
+            *_HIDDEN_TYPES,
+            page.limit + 1,
+        ),
     )
     json_rows = _json_rows(rows)
     return _decoded(json_rows[: page.limit]), len(json_rows) > page.limit

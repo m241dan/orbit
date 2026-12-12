@@ -2,7 +2,9 @@
 
 from orbit.protocol import (
     AgentStarted,
+    ApprovalRequested,
     AssistantMessage,
+    ConsultationAnswered,
     ConsultationAsked,
     ConversationReset,
     EventEnvelope,
@@ -60,6 +62,24 @@ def asked(seq: int, asker: str) -> EventEnvelope:
     """A consultation the role ``asker`` asked the reviewer, at ``seq`` of the session ``a``."""
     payload = ConsultationAsked(
         consultation=seq, asker=asker, consultant="reviewer", title="Is it right?", position=1
+    )
+    return EventEnvelope(seq=seq, session="a", payload=payload)
+
+
+def answered(seq: int, asker: str) -> EventEnvelope:
+    """The reviewer's answer to a consultation the role ``asker`` asked, at ``seq`` of the
+    session ``a``."""
+    payload = ConsultationAnswered(
+        consultation=seq, asker=asker, consultant="reviewer", title="Is it right?", reply="Yes."
+    )
+    return EventEnvelope(seq=seq, session="a", payload=payload)
+
+
+def approval_asked(seq: int, asker: str) -> EventEnvelope:
+    """The user's approval asked for a consultation of the reviewer by the role ``asker``, past
+    its hourly limit, at ``seq`` of the session ``a``."""
+    payload = ApprovalRequested(
+        consultation=seq, asker=asker, consultant="reviewer", title="Is it right?", asked=10
     )
     return EventEnvelope(seq=seq, session="a", payload=payload)
 
