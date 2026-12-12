@@ -37,7 +37,7 @@ def test_the_steps_reported_show_with_their_status() -> None:
         report("pending", "running", "passed", "failed", "cancelled", "skipped", "reused")
     )
     assert (
-        steps.shown == "⏳ Unit tests\n◜  Lint · 0s\n✅ Types\n❌ Docs\n🛑 Build\n⏩ Size\n♻️ Bench"
+        steps.shown == "⏳ Unit tests\n◜  Lint · 0s\n✅ Types\n❌ Docs\n🛑 Build\n⏩ Size\n🔁 Bench"
     )
 
 

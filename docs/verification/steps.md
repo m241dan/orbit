@@ -22,7 +22,7 @@ When an agent claims its task is done, orbit runs the task checks (the verificat
 set, below) in the working directory, in order, stopping at the first failure. While that happens
 the task shows 🔍, the conversation notes each step as it starts and ends, and the panel under the
 task list shows each step's progress on the current task (⏳ pending, ◜ running (spinning) with its
-elapsed time, ✅ passed, ❌ failed, 🛑 cancelled, ⏩ skipped, ♻️ reused). Verification marks a step
+elapsed time, ✅ passed, ❌ failed, 🛑 cancelled, ⏩ skipped, 🔁 reused). Verification marks a step
 reused when it counts the coder's own final passing `run_check` of it instead of running it (the
 rule is in [Check reuse](../plans/00068-feature-check-reuse.md)); a reused step counts as passed,
 but never looks like a fresh pass. Each step is a command that must exit successfully. A failure goes back to the agent to fix (see [Fixing failed checks](fixes.md)).

@@ -1,6 +1,7 @@
 from typing import get_args
 
 import pytest
+from rich.cells import cell_len
 
 from orbit.protocol import (
     SessionSummary,
@@ -9,6 +10,7 @@ from orbit.protocol import (
 )
 from orbit.tui.view.common import (
     STATUS_ICONS,
+    STEP_ICONS,
     ListHints,
     active_session,
     coder_place,
@@ -25,6 +27,12 @@ def test_every_task_status_has_an_icon_except_running_which_spins() -> None:
     assert statuses - set(STATUS_ICONS) == {"running"}
     assert STATUS_ICONS["gave_up"] == "🏳"
     assert STATUS_ICONS["draft"] == "📝"
+
+
+@pytest.mark.parametrize("icon", STEP_ICONS.values())
+def test_every_step_icon_is_two_cells_wide_without_a_variation_selector(icon: str) -> None:
+    assert cell_len(icon) == 2
+    assert "\ufe0f" not in icon
 
 
 @pytest.mark.parametrize(

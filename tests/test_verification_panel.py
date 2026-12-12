@@ -46,7 +46,7 @@ async def test_panel_shows_the_steps_the_backend_reports() -> None:
         )
         assert (
             steps(app)
-            == "⏳ Unit tests\n◜  Lint · 0s\n✅ Types\n❌ Docs\n🛑 Build\n⏩ Size\n♻️ Bench"
+            == "⏳ Unit tests\n◜  Lint · 0s\n✅ Types\n❌ Docs\n🛑 Build\n⏩ Size\n🔁 Bench"
         )
 
 
