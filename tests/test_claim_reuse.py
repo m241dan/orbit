@@ -48,7 +48,13 @@ class Watch:
         """Whether the run has taken a claim and waits for its ``complete_task`` start."""
         run = self.run
         assert run is not None
-        return run._claims > run.check_window.completions and run._inbox.empty()
+        return run._completion_calls > run.check_window.completions and run._inbox.empty()
+
+    def reported(self, completions: int) -> bool:
+        """Whether the stream has reported ``completions`` ``complete_task`` starts."""
+        run = self.run
+        assert run is not None
+        return run.check_window.completions == completions
 
 
 class FedLauncher(ScriptedLauncher):
@@ -214,6 +220,78 @@ async def test_a_second_claim_waits_for_its_own_start() -> None:
 
     assert first is not None
     assert first.window.completions == 1
+    assert second is None
+
+
+async def refuses_then_claims_without_its_start(
+    call: Call, feed: Feed, watch: Watch
+) -> TurnEndReason:
+    """Claims the task done before fetching it, that refused call's start reported, then fetches
+    it and claims it done, the claim's start reported only once answered."""
+    feed(completion("early"))
+    await call("complete_task", summary="early")
+    await eventually(lambda: watch.reported(1), poll=0)
+    await call("get_task")
+    await call("complete_task", summary="done")
+    feed(completion())
+    return "completed"
+
+
+@pytest.mark.usefixtures("short_wait")
+async def test_a_claim_after_a_refused_call_waits_for_its_own_start() -> None:
+    assert await reuses_of(refuses_then_claims_without_its_start, True) == (None,)
+
+
+async def refuses_then_claims_after_a_foreign_call(
+    call: Call, feed: Feed, watch: Watch
+) -> TurnEndReason:
+    """Claims the task done before fetching it, that refused call's start reported, then runs the
+    step and claims the task done, a foreign start and then the claim's reported once the run
+    waits."""
+    feed(completion("early"))
+    await call("complete_task", summary="early")
+    await eventually(lambda: watch.reported(1), poll=0)
+    await call("get_task")
+    feed(started("check", "run_check", step=STEP.name))
+    await call("run_check", step=STEP.name)
+    claiming = asyncio.create_task(call("complete_task", summary="done"))
+    await eventually(watch.waiting, poll=0)
+    feed(FOREIGN)
+    feed(completion())
+    await claiming
+    return "completed"
+
+
+async def test_a_claim_after_a_refused_call_reuses_the_window_its_start_left() -> None:
+    [reuse] = await reuses_of(refuses_then_claims_after_a_foreign_call, True, True)
+
+    assert reuse is not None
+    assert reuse.window.completions == 2
+    assert reuse.window.entries == ()
+    assert reuse.window.in_flight == {FOREIGN.call_id}
+
+
+async def claims_refused_while_verifying(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
+    """Claims the task done, claims it again while the first claim waits, both starts reported,
+    then claims it a third time, that start reported only once answered."""
+    await call("get_task")
+    claiming = asyncio.create_task(call("complete_task", summary="done"))
+    await eventually(watch.waiting, poll=0)
+    await call("complete_task", summary="meanwhile")
+    feed(completion("done-1"))
+    feed(completion("done-2"))
+    await claiming
+    await eventually(lambda: watch.reported(2), poll=0)
+    await call("complete_task", summary="done again")
+    feed(completion("done-3"))
+    return "completed"
+
+
+@pytest.mark.usefixtures("short_wait")
+async def test_a_call_refused_while_verifying_doesnt_let_the_next_claim_skip_its_start() -> None:
+    first, second = await reuses_of(claims_refused_while_verifying, False, True)
+
+    assert first is not None
     assert second is None
 
 

@@ -114,10 +114,13 @@ class _Baseline:
 
 @dataclass(frozen=True)
 class _Claim:
-    """A claim that the task is done: the call waiting for orbit's verdict, and its span."""
+    """A claim that the task is done: the call waiting for orbit's verdict, its span, and its
+    ``ordinal`` among the ``complete_task`` calls Orbit received, refused ones included, which is
+    that of its start among those the stream reports."""
 
     answer: asyncio.Future[Reply]
     request: Span
+    ordinal: int
 
 
 @dataclass(frozen=True)
@@ -197,7 +200,7 @@ class AgentRun:
         self._check_runs = 0
         self._window = EMPTY_WINDOW  # The agent's tool calls since its last foreign call.
         self._window_moved = asyncio.Event()  # Set as the stream changes the window.
-        self._claims = 0  # The claims that the task is done queued so far.
+        self._completion_calls = 0  # The complete_task calls received so far, refused or not.
         self._reuses: tuple[Reuse | None, ...] = ()  # What each verification may count from.
         self._publish = self._noting
         self._error: str | None = None  # The first error published while the agent ran.
@@ -385,7 +388,7 @@ class AgentRun:
                 await self._exited(before, item.reason)
                 return
             if isinstance(item, _Claim):
-                await self._verify(before, item.answer, item.request)
+                await self._verify(before, item)
 
     async def _end_checks(self) -> None:
         """Stop the checks the agent's calls are still running: once the run is over, its tree
@@ -433,19 +436,19 @@ class AgentRun:
         assert self._verifier is not None  # Only a verification failure records a state.
         return await self._verifier.fingerprint(self._root) == self._failed_state
 
-    async def _verify(
-        self, before: object, claim: asyncio.Future[Reply] | None, request: Span | None = None
-    ) -> None:
-        """Check the work, then answer ``claim`` (if the agent made one, in the call whose span is
-        ``request``) with the verdict; passes may be reused only for a claim."""
+    async def _verify(self, before: object, claim: _Claim | None) -> None:
+        """Check the work, then answer ``claim``, if the agent made one, with the verdict; passes
+        may be reused only for a claim."""
+        answer = None if claim is None else claim.answer
         try:
-            reuse = None if claim is None else await self._find_reuse()
+            reuse = None if claim is None else await self._find_reuse(claim.ordinal)
+            request = None if claim is None else claim.request
             failure = await self._check(before, request, reuse)
             reply = self._work.passed() if failure is None else await self._failed(failure)
         except BaseException as exc:
-            _fail(claim, exc)
+            _fail(answer, exc)
             raise
-        _answer(claim, Reply(reply))
+        _answer(answer, Reply(reply))
 
     async def _check(
         self, before: object, request: Span | None, reuse: Reuse | None
@@ -458,15 +461,16 @@ class AgentRun:
                 self._task_id, before, self._root, request, self._fixing
             )
 
-    async def _find_reuse(self) -> Reuse | None:
-        """What the latest claim's verification may count passes from: the check window once the
-        stream reported that claim's ``complete_task`` start, within :data:`COMPLETION_WAIT`, if
-        it did and the agent left no process running; none otherwise."""
+    async def _find_reuse(self, ordinal: int) -> Reuse | None:
+        """What the verification of the claim made by the ``ordinal``-th ``complete_task`` call
+        may count passes from: the check window once the stream reported that call's start,
+        within :data:`COMPLETION_WAIT`, if it did and the agent left no process running; none
+        otherwise."""
         if not self._can_reuse():
             return None
         try:
             async with asyncio.timeout(COMPLETION_WAIT.total_seconds()):
-                await self._await_completions()
+                await self._await_completions(ordinal)
         except TimeoutError:
             return None
         if await self._check_processes() != "clear":
@@ -479,9 +483,9 @@ class AgentRun:
         checks = self._verifier is not None and self.role.verify
         return checks and self._baseline is not None and self._baseline.processes is not None
 
-    async def _await_completions(self) -> None:
-        """Wait until the stream has reported the ``complete_task`` start of every claim made."""
-        while self._window.completions < self._claims:
+    async def _await_completions(self, ordinal: int) -> None:
+        """Wait until the stream has reported the ``ordinal``-th ``complete_task`` start."""
+        while self._window.completions < ordinal:
             self._window_moved.clear()
             await self._window_moved.wait()
 
@@ -542,6 +546,9 @@ class AgentRun:
         return check_processes(baseline, await self._list_processes())
 
     async def _complete_task(self, arguments: dict[str, Any]) -> Reply:
+        # Counted before any refusal: the stream reports every call's start, refused or not.
+        self._completion_calls += 1
+        ordinal = self._completion_calls
         refusal = self._desk.completion_refusal(self._task_id)
         if refusal is not None:
             return Reply(refusal, is_error=True)
@@ -549,8 +556,7 @@ class AgentRun:
         if not claim.verify:
             return Reply(claim.reply or "", is_error=True)
         answer: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
-        self._claims += 1
-        self._inbox.put_nowait(_Claim(answer, current_span()))
+        self._inbox.put_nowait(_Claim(answer, current_span(), ordinal))
         # Shielded: if the agent disconnects, the claim is still verified.
         return await asyncio.shield(answer)
 
