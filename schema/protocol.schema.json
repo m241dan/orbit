@@ -2232,7 +2232,7 @@
       "type": "object"
     },
     "History": {
-      "description": "Ask for the events of the session ``session`` logged before ``before_seq``: the latest\n``limit`` of them, at most 500, answered with ``HistoryPage``. Refused for a session that\nisn't this workspace's.",
+      "description": "Ask for the events of the session ``session`` logged before ``before_seq``: the latest\n``limit`` of them, at most 500, answered with ``HistoryPage``; with a ``role``, only that\nrole's events, ``limit`` counting only those. Refused for a session that isn't this\nworkspace's.",
       "properties": {
         "before_seq": {
           "minimum": 1,
@@ -2245,6 +2245,18 @@
           "minimum": 1,
           "title": "Limit",
           "type": "integer"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
         },
         "session": {
           "title": "Session",
@@ -2266,7 +2278,7 @@
       "type": "object"
     },
     "HistoryPage": {
-      "description": "The events of the session ``session`` that ``History`` asked for, oldest first, in the\nenvelopes they were sent in; ``more`` says whether older ones remain, and ``trimmed``\nwhether older ones were removed from the log.",
+      "description": "The events of the session ``session`` that ``History`` asked for, oldest first, in the\nenvelopes they were sent in, only the ``role``'s when it asked for one's; ``more`` says\nwhether older ones remain, and ``trimmed`` whether older ones were removed from the log.",
       "properties": {
         "events": {
           "items": {
@@ -2278,6 +2290,18 @@
         "more": {
           "title": "More",
           "type": "boolean"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
         },
         "session": {
           "title": "Session",

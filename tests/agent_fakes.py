@@ -71,7 +71,7 @@ from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.replay import LogBounds, shown
+from orbit.agent.domain.replay import LogBounds, find_role_agent_ids, select_role_events, shown
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import ReviewLimits, SuperReviewCount
 from orbit.agent.domain.roles import Role, built_in_roles
@@ -761,12 +761,24 @@ class FakeStore:
         ]
 
     async def before(
-        self, session_id: str, before_seq: int, limit: int
+        self, session_id: str, before_seq: int, limit: int, role: str | None = None
     ) -> tuple[list[EventEnvelope], bool]:
         await asyncio.sleep(0)  # Reading takes a while.
-        logged = self.logged
-        earlier = shown([e for e in logged if e.session == session_id and e.seq < before_seq])
+        logged = [e for e in self.logged if e.session == session_id]
+        earlier = shown([e for e in self._of_role(logged, role) if e.seq < before_seq])
         return earlier[-limit:], len(earlier) > limit
+
+    async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
+        await asyncio.sleep(0)  # Reading takes a while.
+        return find_role_agent_ids([e for e in self.logged if e.session == session_id], role)
+
+    @staticmethod
+    def _of_role(logged: list[EventEnvelope], role: str | None) -> list[EventEnvelope]:
+        """Those of a session's events ``logged`` that are the ``role``'s, or all of them when
+        it's ``None``."""
+        if role is None:
+            return logged
+        return select_role_events(logged, role, find_role_agent_ids(logged, role))
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         await self._read(self.after_failure)

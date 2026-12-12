@@ -6,7 +6,15 @@ from pathlib import Path
 import pytest
 
 from orbit.agent import ControlPlane, HostParts, WorkspaceHost
-from orbit.agent.domain.replay import LogBounds, can_replay, in_order, latest, pending_bounds
+from orbit.agent.domain.replay import (
+    LogBounds,
+    can_replay,
+    find_role_agent_ids,
+    in_order,
+    latest,
+    pending_bounds,
+    select_role_events,
+)
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     PROTOCOL_VERSION,
@@ -35,6 +43,19 @@ from tests.agent_fakes import (
     served,
 )
 from tests.connection_helpers import taken
+from tests.role_events import (
+    CODER_AGENT,
+    PLANNER_AGENT,
+    asked,
+    called,
+    finished,
+    noticed,
+    reset,
+    said,
+    sent_to,
+    started,
+    task_started,
+)
 from tests.session_builders import OPEN, store_logging
 from tests.store_views import OwnView, database, open_view
 
@@ -119,6 +140,64 @@ def test_envelopes_in_order_are_by_seq_each_once() -> None:
 def test_the_latest_are_the_last_up_to_the_limit() -> None:
     assert latest(notices(1, 6), 2) == notices(4, 6)
     assert latest(notices(1, 3), 5) == notices(1, 3)
+
+
+# A role's events
+
+ROLES_STARTED = [started(1, PLANNER_AGENT, "planner"), started(2, CODER_AGENT, "coder")]
+
+
+def test_a_roles_agents_are_those_started_in_it() -> None:
+    assert find_role_agent_ids(ROLES_STARTED, "planner") == {PLANNER_AGENT}
+    assert find_role_agent_ids(ROLES_STARTED, "experimenter") == frozenset()
+
+
+@pytest.mark.parametrize(
+    "envelope",
+    [
+        started(1, PLANNER_AGENT, "planner"),
+        said(3, PLANNER_AGENT),
+        called(4, PLANNER_AGENT),
+        finished(5, PLANNER_AGENT),
+        sent_to(6, "planner"),
+        reset(7, "planner"),
+        asked(8, "planner"),
+    ],
+)
+def test_a_roles_events_are_kept(envelope: EventEnvelope) -> None:
+    assert select_role_events([envelope], "planner", frozenset({PLANNER_AGENT})) == [envelope]
+
+
+@pytest.mark.parametrize(
+    "envelope",
+    [
+        started(2, CODER_AGENT, "coder"),
+        said(3, CODER_AGENT),
+        called(4, CODER_AGENT),
+        finished(5, CODER_AGENT),
+        noticed(6),
+        task_started(7),
+        sent_to(8, "experimenter"),
+        asked(9, "experimenter"),
+    ],
+)
+def test_other_events_are_dropped(envelope: EventEnvelope) -> None:
+    assert select_role_events([envelope], "planner", frozenset({PLANNER_AGENT})) == []
+
+
+def test_a_roles_events_keep_their_order() -> None:
+    envelopes = [
+        *ROLES_STARTED,
+        said(3, CODER_AGENT),
+        said(4, PLANNER_AGENT),
+        sent_to(5, "planner"),
+    ]
+    agent_ids = find_role_agent_ids(envelopes, "planner")
+    assert select_role_events(envelopes, "planner", agent_ids) == [
+        envelopes[0],
+        envelopes[3],
+        envelopes[4],
+    ]
 
 
 # What the session sends

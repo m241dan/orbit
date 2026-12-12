@@ -313,6 +313,7 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     command(DeleteSession(session_id="s1")),
     command(ResetConversation(agent=PLANNER)),
     command(History(session="s1", before_seq=101, limit=50)),
+    command(History(session="s1", before_seq=101, role=PLANNER)),
     command(ResumeStorage()),
     command(TakeOwnership(take=True)),
     command(AddWorkspace(path="/src/orbit")),
@@ -524,6 +525,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
             more=True,
         )
     ),
+    event(HistoryPage(session="s1", events=(), more=False, role=PLANNER)),
     event(
         Catalog(
             workspaces=(

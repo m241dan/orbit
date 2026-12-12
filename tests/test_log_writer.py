@@ -62,6 +62,7 @@ from tests.agent_fakes import (
 )
 from tests.keeper_fakes import Published
 from tests.loop_quiet import quiet_within
+from tests.role_events import CODER_AGENT, PLANNER_AGENT, said, started
 from tests.session_builders import failing_startup, opened, saved, store_with, switching
 from tests.store_views import OwnView, big, database, open_view
 from tests.waiting import eventually
@@ -856,6 +857,37 @@ async def test_events_before_a_seq_say_more_remain_when_the_log_holds_more() -> 
     assert await writer.before("a", 3, 1) == ([notice(2)], True)
 
 
+async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> None:
+    log = GatedLog()
+    log.logged = [started(1, PLANNER_AGENT, "planner"), said(2, CODER_AGENT)]
+    writer = LogWriter(log, Published())
+    writer.add("a", said(3, PLANNER_AGENT))
+    await log.waiting.wait()  # 3 is being written.
+    writer.add("a", said(4, CODER_AGENT))
+    writer.add("a", started(5, "agent-3", "planner"))
+    writer.add("a", said(6, "agent-3"))
+    page = [
+        started(1, PLANNER_AGENT, "planner"),
+        said(3, PLANNER_AGENT),
+        started(5, "agent-3", "planner"),
+        said(6, "agent-3"),
+    ]
+
+    assert await writer.before("a", 10, 10, role="planner") == (page, False)
+    assert await writer.before("a", 6, 1, role="planner") == ([page[2]], True)
+    log.gate.set()
+    await writer.close()
+    assert await writer.before("a", 10, 10, role="planner") == (page, False)
+
+
+async def test_a_roles_page_of_a_log_whose_agents_cant_be_read_raises() -> None:
+    log = UnreadableAgents()
+    writer = LogWriter(log, Published())
+
+    with pytest.raises(ReadFailed):
+        await writer.before("a", 10, 10, role="planner")
+
+
 async def test_recent_and_earlier_events_leave_out_hidden_ones_still_queued() -> None:
     log = GatedLog()
     log.logged = [notice(1), reasoning(2)]
@@ -951,8 +983,15 @@ class Unreadable(FakeStore):
         self.after_failure = self.bounds_failure = "database is locked"
 
     async def before(
-        self, session_id: str, before_seq: int, limit: int
+        self, session_id: str, before_seq: int, limit: int, role: str | None = None
     ) -> tuple[list[EventEnvelope], bool]:
+        raise ReadFailed("database is locked")
+
+
+class UnreadableAgents(FakeStore):
+    """A log whose roles' agents can't be read back."""
+
+    async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
         raise ReadFailed("database is locked")
 
 
@@ -1451,6 +1490,26 @@ async def test_history_pages_a_saved_session_other_than_the_one_open() -> None:
         HistoryPage(session="auth", events=(notice(1, "auth"),), more=False),
         CommandAccepted(command_id=COMMAND_ID),
     ]
+
+
+async def test_history_of_a_role_holds_only_its_events_and_names_it() -> None:
+    store = store_with(saved("auth"))
+    store.logged = [
+        started(1, PLANNER_AGENT, "planner", "auth"),
+        said(2, CODER_AGENT, "auth"),
+        said(3, PLANNER_AGENT, "auth"),
+    ]
+    session = stored_session(store)
+
+    planners = await history(session, History(session="auth", before_seq=10, role="planner"))
+    every = await history(session, History(session="auth", before_seq=10))
+    await session.close()
+
+    assert planners[0] == HistoryPage(
+        session="auth", events=(store.logged[0], store.logged[2]), more=False, role="planner"
+    )
+    assert every[0] == HistoryPage(session="auth", events=tuple(store.logged), more=False)
+    assert isinstance(every[0], HistoryPage) and every[0].role is None
 
 
 async def test_history_of_a_session_that_isnt_this_workspaces_is_refused(

@@ -10,6 +10,7 @@ which counts as another session's.
 
 import sqlite3
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from orbit.agent.domain.replay import LogBounds
 from orbit.agent.external.sqlite_schema import transaction
@@ -22,6 +23,33 @@ _HIDDEN_TYPES = tuple(sorted(HIDDEN_EVENT_TYPES))
 _SHOWN = f"type NOT IN ({', '.join('?' * len(_HIDDEN_TYPES))})"
 """The condition on an ``events`` row that its type is shown, with :data:`_HIDDEN_TYPES` as its
 parameters."""
+
+
+_ROLE_AGENTS = """SELECT json_extract(json, '$.payload.agent_id') FROM events
+    WHERE workspace_id = ?1 AND session_id = ?2 AND type = 'agent_started'
+    AND json_extract(json, '$.payload.role') = ?3"""
+"""The ids of the agents a session's ``AgentStarted`` events started in a role, with the
+workspace, the session and the role as the parameters numbered 1, 2 and 3."""
+
+_OF_ROLE = f"""(json_extract(json, '$.payload.agent_id') IN ({_ROLE_AGENTS})
+    OR (type = 'agent_started' AND json_extract(json, '$.payload.role') = ?3)
+    OR (type IN ('message_sent', 'conversation_reset')
+        AND json_extract(json, '$.payload.agent') = ?3)
+    OR (type IN ('consultation_asked', 'consultation_answered', 'approval_requested')
+        AND json_extract(json, '$.payload.asker') = ?3))"""
+"""The condition on an ``events`` row that it's one of a role's events, as
+:func:`~orbit.agent.domain.replay.select_role_events` picks them, with the workspace, the
+session and the role as the parameters numbered 1, 2 and 3."""
+
+
+@dataclass(frozen=True)
+class PageAsked:
+    """A page of a session's log asked for: its last ``limit`` events before ``before_seq``,
+    only the ``role``'s when it names one."""
+
+    before_seq: int
+    limit: int
+    role: str | None = None
 
 
 class UndecodableEvent(Exception):
@@ -126,18 +154,30 @@ def recent(
 
 
 def before(
-    connection: sqlite3.Connection, workspace: str, session_id: str, before_seq: int, limit: int
+    connection: sqlite3.Connection, workspace: str, session_id: str, page: PageAsked
 ) -> tuple[list[EventEnvelope], bool]:
-    """The session ``session_id``'s last ``limit`` events in the workspace ``workspace`` before
-    ``before_seq`` of the types frontends show, oldest first, but for those of types this orbit
-    doesn't know, and whether earlier shown ones remain."""
+    """The session ``session_id``'s last ``page.limit`` events in the workspace ``workspace``
+    before ``page.before_seq`` of the types frontends show, oldest first, but for those of types
+    this orbit doesn't know, and whether earlier shown ones remain; only ``page.role``'s events
+    when it names one."""
+    # The role is always the third parameter, unused without one.
+    of_role = "" if page.role is None else f"AND {_OF_ROLE}"
     rows = connection.execute(
-        f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND seq < ?
-        AND {_SHOWN} ORDER BY seq DESC LIMIT ?""",
-        (workspace, session_id, before_seq, *_HIDDEN_TYPES, limit + 1),
+        f"""SELECT seq, json FROM events WHERE workspace_id = ?1 AND session_id = ?2
+        AND seq < ?4 {of_role} AND {_SHOWN} ORDER BY seq DESC LIMIT ?""",
+        (workspace, session_id, page.role, page.before_seq, *_HIDDEN_TYPES, page.limit + 1),
     )
     json_rows = _json_rows(rows)
-    return _decoded(json_rows[:limit]), len(json_rows) > limit
+    return _decoded(json_rows[: page.limit]), len(json_rows) > page.limit
+
+
+def read_role_agents(
+    connection: sqlite3.Connection, workspace: str, session_id: str, role: str
+) -> frozenset[str]:
+    """The ids of the agents the session ``session_id``'s ``AgentStarted`` events in the
+    workspace ``workspace`` started in the role ``role``."""
+    rows = connection.execute(_ROLE_AGENTS, (workspace, session_id, role))
+    return frozenset(str(agent_id) for (agent_id,) in rows)
 
 
 def after(

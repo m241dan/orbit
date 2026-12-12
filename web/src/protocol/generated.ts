@@ -806,12 +806,14 @@ export interface ResetConversation {
 }
 /**
  * Ask for the events of the session ``session`` logged before ``before_seq``: the latest
- * ``limit`` of them, at most 500, answered with ``HistoryPage``. Refused for a session that
- * isn't this workspace's.
+ * ``limit`` of them, at most 500, answered with ``HistoryPage``; with a ``role``, only that
+ * role's events, ``limit`` counting only those. Refused for a session that isn't this
+ * workspace's.
  */
 export interface History {
   before_seq: number;
   limit?: number;
+  role?: string | null;
   session: string;
   type: "history";
 }
@@ -1625,12 +1627,13 @@ export interface SessionRef {
 }
 /**
  * The events of the session ``session`` that ``History`` asked for, oldest first, in the
- * envelopes they were sent in; ``more`` says whether older ones remain, and ``trimmed``
- * whether older ones were removed from the log.
+ * envelopes they were sent in, only the ``role``'s when it asked for one's; ``more`` says
+ * whether older ones remain, and ``trimmed`` whether older ones were removed from the log.
  */
 export interface HistoryPage {
   events: EventEnvelope[];
   more: boolean;
+  role?: string | null;
   session: string;
   trimmed?: boolean;
   type: "history_page";

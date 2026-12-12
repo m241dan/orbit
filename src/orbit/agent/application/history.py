@@ -16,14 +16,19 @@ class SessionHistory:
         self._events = events
 
     async def page(self, command: History) -> HistoryPage:
-        """The page of events ``command`` asks for; refused for a session that isn't this
-        workspace's. Raises :class:`ReadFailed` when the log can't be read."""
+        """The page of events ``command`` asks for, only its role's when it names one; refused
+        for a session that isn't this workspace's. Raises :class:`ReadFailed` when the log can't
+        be read."""
         session_id = command.session
         if not await self._known(session_id):
             raise Refused(UNKNOWN, missing_message(session_id))
-        page = await self._events.history(session_id, command.before_seq, command.limit)
+        page = await self._events.history(
+            session_id, command.before_seq, command.limit, command.role
+        )
         events, more, trimmed = page
-        return HistoryPage(session=session_id, events=events, more=more, trimmed=trimmed)
+        return HistoryPage(
+            session=session_id, events=events, more=more, trimmed=trimmed, role=command.role
+        )
 
     async def _known(self, session_id: str) -> bool:
         """Whether the session ``session_id`` is the one open or a saved one."""

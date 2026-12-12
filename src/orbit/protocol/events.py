@@ -609,14 +609,15 @@ class Snapshot(_Message):
 
 class HistoryPage(_Message):
     """The events of the session ``session`` that ``History`` asked for, oldest first, in the
-    envelopes they were sent in; ``more`` says whether older ones remain, and ``trimmed``
-    whether older ones were removed from the log."""
+    envelopes they were sent in, only the ``role``'s when it asked for one's; ``more`` says
+    whether older ones remain, and ``trimmed`` whether older ones were removed from the log."""
 
     type: Literal["history_page"] = "history_page"
     session: str
     events: tuple[EventEnvelope, ...]
     more: bool
     trimmed: bool = False
+    role: str | None = None
     _dropped_oldest: int | None = PrivateAttr(default=None)
 
     @field_validator("events", mode="before")

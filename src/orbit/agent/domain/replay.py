@@ -4,7 +4,17 @@ from a Snapshot."""
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from orbit.protocol import HIDDEN_EVENT_TYPES, EventEnvelope
+from orbit.protocol import (
+    HIDDEN_EVENT_TYPES,
+    AgentStarted,
+    ApprovalRequested,
+    ConsultationAnswered,
+    ConsultationAsked,
+    ConversationReset,
+    Event,
+    EventEnvelope,
+    MessageSent,
+)
 
 
 @dataclass(frozen=True)
@@ -74,3 +84,45 @@ def shown(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
 def latest(envelopes: Sequence[EventEnvelope], limit: int) -> list[EventEnvelope]:
     """The last ``limit`` of ``envelopes``, which are in order."""
     return list(envelopes[max(0, len(envelopes) - limit) :])
+
+
+def find_role_agent_ids(envelopes: Sequence[EventEnvelope], role: str) -> frozenset[str]:
+    """The ids of the agents the ``AgentStarted`` events among ``envelopes`` started in the role
+    ``role``."""
+    return frozenset(
+        envelope.payload.agent_id
+        for envelope in envelopes
+        if isinstance(envelope.payload, AgentStarted) and envelope.payload.role == role
+    )
+
+
+def select_role_events(
+    envelopes: Sequence[EventEnvelope], role: str, agent_ids: frozenset[str]
+) -> list[EventEnvelope]:
+    """Those of ``envelopes``, in their order, that are the role ``role``'s events, its agents
+    being ``agent_ids``: its agents' events, and those naming it as theirs."""
+    return [
+        envelope
+        for envelope in envelopes
+        if getattr(envelope.payload, "agent_id", None) in agent_ids
+        or _find_named_role(envelope.payload) == role
+    ]
+
+
+def _find_named_role(event: Event) -> str | None:
+    """The role ``event`` names as its own: the role an agent was started in, the agent a
+    message or reset went to, or the asker of a consultation or approval; ``None`` for any
+    other event."""
+    match event:
+        case AgentStarted(role=named):
+            return named
+        case MessageSent(agent=named) | ConversationReset(agent=named):
+            return named
+        case (
+            ConsultationAsked(asker=named)
+            | ConsultationAnswered(asker=named)
+            | ApprovalRequested(asker=named)
+        ):
+            return named
+        case _:
+            return None

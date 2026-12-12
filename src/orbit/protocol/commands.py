@@ -222,13 +222,15 @@ class ResetConversation(_Message):
 
 class History(_Message):
     """Ask for the events of the session ``session`` logged before ``before_seq``: the latest
-    ``limit`` of them, at most 500, answered with ``HistoryPage``. Refused for a session that
-    isn't this workspace's."""
+    ``limit`` of them, at most 500, answered with ``HistoryPage``; with a ``role``, only that
+    role's events, ``limit`` counting only those. Refused for a session that isn't this
+    workspace's."""
 
     type: Literal["history"] = "history"
     session: str
     before_seq: int = Field(ge=1)
     limit: int = Field(default=200, ge=1, le=500)
+    role: str | None = None
 
 
 class ResumeStorage(_Message):

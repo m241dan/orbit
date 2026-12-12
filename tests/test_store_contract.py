@@ -11,6 +11,7 @@ from orbit.agent.application.ports import ReadFailed, SessionStore
 from orbit.agent.domain.sessions import Unreadable
 from orbit.protocol import EventEnvelope
 from tests.agent_fakes import FakeStore, notice, reasoning
+from tests.role_events import CODER_AGENT, PLANNER_AGENT, said, sent_to, started, thought
 from tests.store_views import WHEN, Opener, database, record
 
 
@@ -156,6 +157,51 @@ async def test_hidden_events_stay_logged_for_reading_after_a_seq(subject: Subjec
     store = subject.store
     await store.append("a", [notice(1), reasoning(2)])
     assert await store.after("a", 0) == [notice(1), reasoning(2)]
+
+
+PLANNERS = [started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT), thought(3, PLANNER_AGENT)]
+"""The planner's start, a message and its reasoning, hidden, at the start of the session ``a``."""
+
+
+async def logged_with_a_busy_coder(store: SessionStore) -> int:
+    """Log the planner's events, then 600 of a coder's after a message to the planner, in the
+    session ``a``, and the planner's in another session; returns the last ``seq`` logged."""
+    coders = [said(seq, CODER_AGENT) for seq in range(7, 607)]
+    await store.append(
+        "b", [started(4, PLANNER_AGENT, "planner", "b"), said(5, PLANNER_AGENT, "b")]
+    )
+    await store.append(
+        "a", [*PLANNERS, sent_to(6, "planner"), started(607, CODER_AGENT, "coder"), *coders[:-1]]
+    )
+    await store.append("a", [said(608, PLANNER_AGENT), coders[-1]])
+    return 608
+
+
+async def test_a_roles_page_holds_only_its_shown_events_in_the_session(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    last = await logged_with_a_busy_coder(store)
+    events, more = await store.before("a", last + 1, 200, role="planner")
+    assert events == [PLANNERS[0], PLANNERS[1], sent_to(6, "planner"), said(608, PLANNER_AGENT)]
+    assert not more
+
+
+async def test_a_roles_page_counts_only_its_events_against_its_limit(subject: Subject) -> None:
+    store = subject.store
+    last = await logged_with_a_busy_coder(store)
+    assert await store.before("a", last + 1, 2, role="planner") == (
+        [sent_to(6, "planner"), said(608, PLANNER_AGENT)],
+        True,
+    )
+    assert await store.before("a", 6, 2, role="planner") == ([PLANNERS[0], PLANNERS[1]], False)
+
+
+async def test_a_roles_agents_are_those_its_session_started_in_it(subject: Subject) -> None:
+    store = subject.store
+    await logged_with_a_busy_coder(store)
+    assert await store.read_role_agents("a", "planner") == {PLANNER_AGENT}
+    assert await store.read_role_agents("a", "experimenter") == frozenset()
 
 
 def _mixed(seq: int) -> EventEnvelope:

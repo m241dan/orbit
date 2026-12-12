@@ -4,6 +4,7 @@ title: Paging through history
 description: History and the HistoryPage that answers it, for reading a session's logged events further back than the Snapshot's transcript.
 covers:
   - src/orbit/agent/application/history.py
+  - src/orbit/agent/domain/replay.py
 ---
 
 # Paging through history
@@ -22,5 +23,19 @@ naming the database and the error, so the frontend can ask again; without a stor
 empty and `more` is false. Neither the transcript nor a page holds the events no frontend shows,
 `HIDDEN_EVENT_TYPES` such as `ReasoningMessage`, derived from `HiddenEvent` in `orbit.protocol`
 where both frontends and the backend read it, nor counts them against its limit, and `more`
-is false when only such events remain earlier. The TUI asks for the page before the oldest event it shows when the
+is false when only such events remain earlier.
+
+`History` may name a `role`, such as `planner`, to page back through that role's events alone,
+and its `HistoryPage` echoes the `role` asked for; without one, `role` is none on both and the
+page holds every shown event, as an older peer's `History` asks. A role's events are each
+`AgentStarted` whose `role` is it, every event whose `agent_id` is one of the agents those
+started, `MessageSent` and `ConversationReset` whose `agent` is the role, and
+`ConsultationAsked`, `ConsultationAnswered` and `ApprovalRequested` whose `asker` is the role.
+On a role's page `limit` counts only those, `more` says whether earlier events of the role remain,
+and `trimmed`, on its page with no more before it, says whether the session's log was trimmed,
+as on any page. An agent whose `AgentStarted` was trimmed from the log can't be told to be the
+role's, so its remaining events aren't on the role's pages. The SQLite log picks a role's events
+in its query, with `json_extract` over the stored envelopes, and the backend picks those of its
+events still waiting to be logged by the same rule, `select_role_events` in
+`orbit.agent.domain.replay`. The TUI asks for the page before the oldest event it shows when the
 cursor moves up past the top of the conversation, one request at a time.

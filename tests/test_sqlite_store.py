@@ -533,6 +533,7 @@ type Outcome = type[StoreFailed] | Callable[[Path], object]
         (lambda store: store.append("abc", [big_notice()]), StorageFailed),
         (lambda store: store.recent("abc", 10), ReadFailed),
         (lambda store: store.before("abc", 10, 10), ReadFailed),
+        (lambda store: store.read_role_agents("abc", "planner"), ReadFailed),
         (lambda store: store.after("abc", 0), ReadFailed),
         (lambda store: store.bounds("abc", 0), ReadFailed),
         (lambda store: store.trim("abc", 10, 5), StorageFailed),

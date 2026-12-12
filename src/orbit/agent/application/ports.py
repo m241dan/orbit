@@ -667,11 +667,18 @@ class EventLog(SeqMark, Protocol):
         ...
 
     async def before(
-        self, session_id: str, before_seq: int, limit: int
+        self, session_id: str, before_seq: int, limit: int, role: str | None = None
     ) -> tuple[list[EventEnvelope], bool]:
         """The last ``limit`` events logged of the session ``session_id`` before ``before_seq`` of
-        the types frontends show, oldest first, and whether earlier shown ones remain. Raises
-        :class:`ReadFailed` when they can't be read."""
+        the types frontends show, oldest first, and whether earlier shown ones remain; with a
+        ``role``, only that role's events, as
+        :func:`~orbit.agent.domain.replay.select_role_events` picks them, given its agents
+        logged anywhere in the session. Raises :class:`ReadFailed` when they can't be read."""
+        ...
+
+    async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
+        """The ids of the agents the logged ``AgentStarted`` events of the session ``session_id``
+        started in the role ``role``. Raises :class:`ReadFailed` when they can't be read."""
         ...
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:

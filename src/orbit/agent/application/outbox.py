@@ -224,15 +224,16 @@ class Outbox:
             return _unread(error)
 
     async def history(
-        self, session_id: str, before_seq: int, limit: int
+        self, session_id: str, before_seq: int, limit: int, role: str | None = None
     ) -> tuple[tuple[EventEnvelope, ...], bool, bool]:
         """The last ``limit`` events of the session ``session_id`` before ``before_seq`` of the
-        types frontends show, oldest first, logged or still to be, whether earlier shown ones
-        remain, and, when none do, whether earlier ones were trimmed from the log; none without
-        a log. Raises :class:`ReadFailed` when the log can't be read."""
+        types frontends show, oldest first, logged or still to be, only the ``role``'s when one
+        is given, whether earlier shown ones remain, and, when none do, whether earlier ones
+        were trimmed from the log; none without a log. Raises :class:`ReadFailed` when the log
+        can't be read."""
         if self._writer is None:
             return (), False, False
-        earlier, more = await self._writer.before(session_id, before_seq, limit)
+        earlier, more = await self._writer.before(session_id, before_seq, limit, role)
         trimmed = not more and await self._writer.trimmed(session_id)
         return tuple(earlier), more, trimmed
 

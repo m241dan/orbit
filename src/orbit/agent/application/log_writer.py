@@ -7,7 +7,15 @@ from dataclasses import dataclass
 from orbit.agent.application.failures import ReportedOnce, outcome, unexpected
 from orbit.agent.application.ports import EventLog, Fallback, Publish, StoreFailed
 from orbit.agent.domain.refusals import stopped_on
-from orbit.agent.domain.replay import LogBounds, in_order, latest, pending_bounds, shown
+from orbit.agent.domain.replay import (
+    LogBounds,
+    find_role_agent_ids,
+    in_order,
+    latest,
+    pending_bounds,
+    select_role_events,
+    shown,
+)
 from orbit.agent.domain.storage import trim_target
 from orbit.agent.domain.storage_halt import SeqSpan, lost_spans
 from orbit.protocol import SAVE_FAILED, EventEnvelope
@@ -139,17 +147,34 @@ class LogWriter:
         return latest(in_order(shown([*logged, *before, *self._unwritten(session_id)])), limit)
 
     async def before(
-        self, session_id: str, before_seq: int, limit: int
+        self, session_id: str, before_seq: int, limit: int, role: str | None = None
     ) -> tuple[list[EventEnvelope], bool]:
         """The last ``limit`` events of the session ``session_id`` before ``before_seq`` of the
         types frontends show, oldest first, logged or still to be written, each once, and whether
-        earlier shown ones remain. Raises :class:`ReadFailed` when the log can't be read."""
+        earlier shown ones remain; only the ``role``'s events when one is given. Raises
+        :class:`ReadFailed` when the log can't be read."""
         # Read on both sides of the log's read, as recent does.
         pending = self._unwritten(session_id)
-        logged, more = await self._log.before(session_id, before_seq, limit)
-        found = in_order(shown([*logged, *pending, *self._unwritten(session_id)]))
+        logged, more = await self._log.before(session_id, before_seq, limit, role)
+        unwritten = [*pending, *self._unwritten(session_id)]
+        wanted = (
+            unwritten
+            if role is None
+            else await self._select_role_events(session_id, role, unwritten)
+        )
+        found = in_order(shown([*logged, *wanted]))
         earlier = [envelope for envelope in found if envelope.seq < before_seq]
         return latest(earlier, limit), more or len(earlier) > limit
+
+    async def _select_role_events(
+        self, session_id: str, role: str, unwritten: Sequence[EventEnvelope]
+    ) -> list[EventEnvelope]:
+        """Those of the session ``session_id``'s events ``unwritten`` that are the role
+        ``role``'s, its agents being those started in it, logged or among ``unwritten``. Raises
+        :class:`ReadFailed` when the log can't be read."""
+        logged_agents = await self._log.read_role_agents(session_id, role)
+        agent_ids = logged_agents | find_role_agent_ids(unwritten, role)
+        return select_role_events(unwritten, role, agent_ids)
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         """The events of the session ``session_id`` after ``after_seq``, oldest first, logged or

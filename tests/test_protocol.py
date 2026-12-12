@@ -77,6 +77,7 @@ from orbit.protocol import (
     VerificationStarted,
     WorkspaceEntry,
     command_adapter,
+    decode_command,
     event_adapter,
     with_state,
 )
@@ -260,6 +261,12 @@ def test_reset_conversation_needs_an_agent() -> None:
 
 def test_history_asks_for_200_events_unless_given() -> None:
     assert History(session="s1", before_seq=10).limit == 200
+
+
+def test_an_older_peers_history_without_a_role_asks_for_every_roles_events() -> None:
+    text = '{"command_id": "c1", "payload": {"type": "history", "session": "s1", "before_seq": 10}}'
+    command = decode_command(text).payload
+    assert isinstance(command, History) and command.role is None
 
 
 @pytest.mark.parametrize("limit", [1, 500])

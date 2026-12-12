@@ -308,17 +308,28 @@ class SqliteStore:
         )
 
     async def before(
-        self, workspace: str, session_id: str, before_seq: int, limit: int
+        self, workspace: str, session_id: str, before_seq: int, limit: int, role: str | None
     ) -> tuple[list[EventEnvelope], bool]:
         """The last ``limit`` events logged of the session ``session_id`` in the workspace
         ``workspace`` before ``before_seq`` of the types frontends show, oldest first, but for
-        those of types this orbit doesn't know, and whether earlier shown ones remain. Raises
-        :class:`ReadFailed` when they can't be read, as when one of them isn't a valid
-        envelope."""
+        those of types this orbit doesn't know, and whether earlier shown ones remain; only the
+        ``role``'s events when one is given. Raises :class:`ReadFailed` when they can't be read,
+        as when one of them isn't a valid envelope."""
         check_session_id(session_id)
         message = f"Couldn't read the events of the session {session_id} from"
+        page = sqlite_log.PageAsked(before_seq, limit, role)
         return await self._or_raise(
-            message, self._log(sqlite_log.before), workspace, session_id, before_seq, limit
+            message, self._log(sqlite_log.before), workspace, session_id, page
+        )
+
+    async def read_role_agents(self, workspace: str, session_id: str, role: str) -> frozenset[str]:
+        """The ids of the agents the logged ``AgentStarted`` events of the session
+        ``session_id`` in the workspace ``workspace`` started in the role ``role``. Raises
+        :class:`ReadFailed` when they can't be read."""
+        check_session_id(session_id)
+        message = f"Couldn't read the {role}'s agents of the session {session_id} from"
+        return await self._or_raise(
+            message, self._log(sqlite_log.read_role_agents), workspace, session_id, role
         )
 
     async def after(self, workspace: str, session_id: str, after_seq: int) -> list[EventEnvelope]:
@@ -900,9 +911,12 @@ class WorkspaceStore:
         return await self._store.recent(self._id, session_id, limit)
 
     async def before(
-        self, session_id: str, before_seq: int, limit: int
+        self, session_id: str, before_seq: int, limit: int, role: str | None = None
     ) -> tuple[list[EventEnvelope], bool]:
-        return await self._store.before(self._id, session_id, before_seq, limit)
+        return await self._store.before(self._id, session_id, before_seq, limit, role)
+
+    async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
+        return await self._store.read_role_agents(self._id, session_id, role)
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         return await self._store.after(self._id, session_id, after_seq)

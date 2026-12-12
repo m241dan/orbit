@@ -52,7 +52,7 @@ A Snapshot's transcript holds a session's last 500 shown events. When coders, re
 ## How it will be built
 
 1. Record this plan.
-2. Let `History` page by role: `History.role` and `HistoryPage.role`; `EventLog.before(session_id, before_seq, limit, role=None)` and a new `EventLog.role_agents(session_id, role) -> frozenset[str]`; the Domain rules `role_agent_ids(envelopes, role)` and `select_role_events(envelopes, role, agent_ids)` in `orbit.agent.domain.replay`, which the log writer applies to its pending events and the SQLite query mirrors; `Outbox.history` and `SessionHistory.page` pass the role on.
+2. Let `History` page by role: `History.role` and `HistoryPage.role`; `EventLog.before(session_id, before_seq, limit, role=None)` and a new `EventLog.read_role_agents(session_id, role) -> frozenset[str]`; the Domain rules `find_role_agent_ids(envelopes, role)` and `select_role_events(envelopes, role, agent_ids)` in `orbit.agent.domain.replay`, which the log writer applies to its pending events and the SQLite query mirrors; `Outbox.history` and `SessionHistory.page` pass the role on.
 3. Page a conversational role's tab by its role in the web app: `AppState.rolePaging` (each conversational role's `Paging`, by role), `requestEarlier(paging, by, role)` sending `History.role`, entries confined to one tab, an unfiltered page replacing them, `k` in an empty tab, and each tab's note, `wordNoEarlier(role)` among them.
 4. Fill each empty conversational role's tab after a Snapshot, and mark this plan done.
 
