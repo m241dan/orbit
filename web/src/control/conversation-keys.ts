@@ -57,7 +57,8 @@ export class ConversationBrowsing {
   /**
    * Ask for the page of events before those the tab shown in `state` shows, as the user asks
    * `by`, of its role's alone on a conversational role's tab, unless one loads or none remain; a
-   * refusal shows why at the top of that tab.
+   * refusal shows why at the top of that tab. A newer page of the same paging supersedes it, and
+   * one of another role's paging doesn't.
    */
   earlier(state: AppState, by: AskedBy): void {
     const role = findShownRole(state);
@@ -70,6 +71,7 @@ export class ConversationBrowsing {
     this.#deps.desk.send(request, {
       why: (why) => dispatch({ kind: "earlierRefused", role, why }),
       supersedes: true,
+      scope: role ?? "",
     });
   }
 

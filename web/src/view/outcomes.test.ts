@@ -23,6 +23,30 @@ test("a superseding command takes the place of the earlier one of its kind", () 
   expect([...outcomes.awaiting.keys()]).toEqual(["c2"]);
 });
 
+test("a superseding command of another scope keeps the earlier one of its kind awaited", () => {
+  const outcomes = awaiting(
+    awaiting(NO_OUTCOMES, "c1", "history", { supersedes: true, scope: "" }),
+    "c2",
+    "history",
+    { supersedes: true, scope: "planner" },
+  );
+
+  expect([...outcomes.awaiting.keys()]).toEqual(["c1", "c2"]);
+  expect(outcomes.superseded.size).toBe(0);
+});
+
+test("a superseding command of the same scope takes the place of the earlier one", () => {
+  const outcomes = awaiting(
+    awaiting(NO_OUTCOMES, "c1", "history", { supersedes: true, scope: "planner" }),
+    "c2",
+    "history",
+    { supersedes: true, scope: "planner" },
+  );
+
+  expect([...outcomes.awaiting.keys()]).toEqual(["c2"]);
+  expect([...outcomes.superseded]).toEqual(["c1"]);
+});
+
 test.each([
   ["of another kind", "watch", true, true],
   ["not superseding", "attach", true, false],

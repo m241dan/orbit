@@ -19,7 +19,7 @@ export const BUSY = "busy";
  * What to do once a command is `accepted`, told its `CommandAccepted`, and once it's `refused` or isn't sent, after which
  * `why`, if given, takes the message saying why, in place of it being shown elsewhere, and
  * `code` the refusal's code; when it `supersedes`, it's awaited in place of any earlier command
- * of its kind that does too.
+ * of its kind and `scope`, such as the paging a `History` asks for, that does too.
  */
 export interface Awaited {
   readonly accepted?: (accepted: CommandAccepted) => void;
@@ -27,6 +27,7 @@ export interface Awaited {
   readonly why?: (message: string) => void;
   readonly code?: (code: string) => void;
   readonly supersedes?: boolean;
+  readonly scope?: string;
 }
 
 /** A command whose outcome is awaited: its kind, and what awaits it. */
@@ -55,8 +56,8 @@ export type Settled = Awaited | typeof SUPERSEDED | null;
 
 /**
  * `outcomes` also awaiting the outcome of `commandId`, a command of the `kind`, as `awaited`;
- * one that supersedes takes the place of any earlier superseding command of that kind, so only
- * the latest counts, and the earlier is remembered as superseded.
+ * one that supersedes takes the place of any earlier superseding command of that kind and scope,
+ * so only the latest counts, and the earlier is remembered as superseded.
  */
 export function awaiting(
   outcomes: Outcomes,
@@ -65,7 +66,10 @@ export function awaiting(
   awaited: Awaited,
 ): Outcomes {
   const isSuperseded = (entry: Awaiting) =>
-    awaited.supersedes === true && entry.awaited.supersedes === true && entry.kind === kind;
+    awaited.supersedes === true &&
+    entry.awaited.supersedes === true &&
+    entry.kind === kind &&
+    entry.awaited.scope === awaited.scope;
   const entries = [...outcomes.awaiting];
   const kept = entries.filter(([, entry]) => !isSuperseded(entry));
   const dropped = entries.filter(([, entry]) => isSuperseded(entry)).map(([key]) => key);

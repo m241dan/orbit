@@ -339,6 +339,7 @@ a send names, as the commands of a pick name the picked workspace and the sessio
 there), and matches `CommandAccepted` and
 `CommandRefused` to what awaits them by id, a newer `Attach` superseding the older's follow-up.
 What awaits each outcome is kept by `web/src/view/outcomes.ts`, ported from
-`orbit.tui.view.outcomes`, along with the ids of the commands a newer one superseded, each
+`orbit.tui.view.outcomes`, along with the ids of the commands a newer one of their kind, and
+`scope` where it's given, superseded, each
 forgotten once its outcome arrives: that late outcome, acceptance or refusal, is left out, not
 shown as a note, while a refusal nothing ever awaited still is.

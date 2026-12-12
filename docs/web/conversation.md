@@ -283,8 +283,10 @@ the role's tab's first entry, or scrolling it to its top, sends `History` with `
 else the first event of the last page it received, so a page that brought none of its entries,
 as from an older backend ignoring `role` or a page of turn events alone, still moves the next
 page back past it (`rebasePaging` in `web/src/view/history.ts` only ever lowers it). The rules are All's: one page at a time per paging, a refusal
-showing at the top of that tab alone with `k` asking again, and scrolling asking once per page. A
-`HistoryPage` goes to the paging its `role` names, none naming the unfiltered one, and is ignored
+showing at the top of that tab alone with `k` asking again, and scrolling asking once per page.
+Pagings load side by side: a `History` supersedes only an earlier one of its own paging (the
+`scope` it's awaited under, the role or none), so a refusal of All's page still reaches All while
+a role's page loads, and the other way round. A `HistoryPage` goes to the paging its `role` names, none naming the unfiltered one, and is ignored
 when that paging isn't loading.
 
 The entries a role's page brings show under the role's tab alone, never under All (their

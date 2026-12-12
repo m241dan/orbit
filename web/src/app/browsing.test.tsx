@@ -639,3 +639,63 @@ test("a new snapshot starts the planner's paging afresh, dropping its page's ent
   expect(texts()).toEqual([]);
   expect(note()).toBeNull();
 });
+
+/** Have `socket` receive the refusal of the command `id`, saying "database locked". */
+function refuseHistory(socket: Socket, id: string): void {
+  const message = "database locked";
+  receive(
+    socket,
+    { type: "command_refused", command_id: id, code: "internal", message },
+    null,
+    null,
+  );
+}
+
+/** The command id of the latest History sent on `socket`. */
+function findLatestHistoryId(socket: Socket): string {
+  const latest = histories(socket).at(-1) as { id: string } | undefined;
+  if (latest === undefined) {
+    throw new Error("No History was sent.");
+  }
+  return latest.id;
+}
+
+test("a refused unfiltered page shows under All though a planner page was asked after it", () => {
+  const socket = viewing(notice("one"));
+  press("Enter");
+  press("k");
+  const unfiltered = findLatestHistoryId(socket);
+  enterTab("planner");
+  press("k");
+
+  refuseHistory(socket, unfiltered);
+  receivePlannerPage(socket, 51, [asked("a")]);
+
+  expect(texts()).toEqual(["a"]);
+  fireEvent.click(screen.getByRole("tab", { name: "All" }));
+  expect(note()).toBe("database locked");
+  press("Enter");
+  press("k");
+  expect(listAsked(socket).at(-1)).toEqual({
+    type: "history",
+    session: "s1",
+    before_seq: 101,
+    limit: 200,
+  });
+});
+
+test("a refused planner page shows under its tab though an unfiltered page was asked after it", () => {
+  const socket = viewing(notice("one"));
+  enterTab("planner");
+  press("k");
+  const planner = findLatestHistoryId(socket);
+  fireEvent.click(screen.getByRole("tab", { name: "All" }));
+  press("Enter");
+  press("k");
+
+  refuseHistory(socket, planner);
+
+  expect(note()).toBe("Loading earlier messages…");
+  fireEvent.click(screen.getByRole("tab", { name: "planner" }));
+  expect(note()).toBe("database locked");
+});
