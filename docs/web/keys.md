@@ -100,7 +100,7 @@ standing in for theirs.
 | `esc` | usage breakdown | Close it |
 | `enter` | conversation selected, no picker open | Activate it, marking the latest entry with the accent bar down its left side unless the tab holds a mark; again, collapse or expand the marked entry, or open the [detail pane](detail-pane.md) on a tool call or request (see [Moving through it](conversation.md#moving-through-it)) |
 | `j`, `down` | conversation, active | Move the mark down |
-| `k`, `up` | conversation, active | Move the mark up; on the first entry, load earlier ones (see [Paging back through history](conversation.md#paging-back-through-history)) |
+| `k`, `up` | conversation, active | Move the mark up; on the first entry, or in a tab showing none, load earlier ones (on a conversational role's tab, that role's alone) (see [Paging back through history](conversation.md#paging-back-through-history)) |
 | `esc` | conversation selected, no picker open | Close the detail pane if it's open; else leave, holding the marked entry, so the conversation stops following new output; with nothing active, let go of it, closing the detail pane, and follow the latest output again |
 | `J` / `K` | conversation selected, detail pane open | Scroll the [detail pane](detail-pane.md) a line down or up |
 | `y` | conversation or detail pane selected, detail pane open | Copy the whole of the pane's call to the clipboard |
