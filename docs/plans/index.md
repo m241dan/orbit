@@ -1,5 +1,6 @@
 # Plans
 
+- [Role history requirements](00069-bugfix-role-history.md): the web app fetches each conversational role's own earlier messages when a reopened session's last 500 events hold none of them, pages back through a role's tab by that role alone, and says when there are no earlier ones.
 - [Check reuse requirements](00068-feature-check-reuse.md): verification counts a coder's own passing run_check runs, made in config order as the last thing before complete_task with nothing else in between, instead of running those steps again, and shows them as reused.
 - [Overview catch-up requirements](00067-bugfix-overview-catch-up.md): an overview update starts from the commit recorded in the page, each front end gets its own screenshot script, and the page's starting point is set back so the next update covers the web frontend.
 - [Web UI tweaks requirements](00066-feature-web-ui-tweaks.md): the web app matches its mockups, Flow follows a 30-minute Live window, and docs can be attached for the planner, from design/web-redesign/web-ui-tweaks-and-fixes.md.
