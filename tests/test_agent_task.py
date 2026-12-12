@@ -9,6 +9,7 @@ from orbit.agent.domain.agent_task import (
     ExitOutcome,
     Limits,
     Phase,
+    task_brief,
     unknown_step,
     visible_steps,
 )
@@ -54,6 +55,27 @@ def test_the_brief_names_the_checks_and_how_many_the_agent_may_run() -> None:
         " `Ruff lint`, `Unit tests, full coverage`." in brief
     )
     assert "run each of them with run_check" in brief and "7 runs in all" in brief
+
+
+REUSE_SENTENCE = (
+    " Run them in the listed order as the last thing before complete_task, with no other tool"
+    " calls in between: orbit then counts those passes and doesn't run those checks again."
+)
+
+
+def test_the_brief_asks_for_the_checks_last_and_in_order_after_the_run_count() -> None:
+    brief = task_brief(TaskSpec(prompt="Add a flag."), ("Ruff lint",), max_checks=7)
+    assert brief.endswith(f"you have 7 runs in all.{REUSE_SENTENCE}")
+
+
+def test_the_brief_asks_for_no_ordered_checks_when_the_agent_may_not_run_them() -> None:
+    brief = task_brief(TaskSpec(prompt="Add a flag."), ("Ruff lint",), max_checks=0)
+    assert REUSE_SENTENCE not in brief
+
+
+def test_the_brief_asks_for_no_ordered_checks_without_steps() -> None:
+    brief = task_brief(TaskSpec(prompt="Add a flag."), (), max_checks=7)
+    assert REUSE_SENTENCE not in brief
 
 
 def test_an_agent_without_run_check_is_told_the_checks_but_not_to_run_them() -> None:

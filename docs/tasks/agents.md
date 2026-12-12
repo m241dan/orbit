@@ -31,7 +31,11 @@ if it failed and just its last line if it passed; note what it's doing with `rep
 call `give_up` with a reason when the task can't be done. Every list of step names an agent sees,
 in `get_task`'s reply and in `run_check`'s refusal of a name that isn't a step (`No step by that
 name; the steps are: …`), quotes each name in backticks (`` `Ruff lint`, `Unit tests` ``), so a
-name with a comma in it still reads as one name.
+name with a comma in it still reads as one name. When the agent may run checks, the reply also
+asks it to run them in the listed order as the last thing before `complete_task`, with no other
+tool calls in between, telling it that orbit then counts those passes and doesn't run those checks
+again: only an unbroken, ordered run at the end shows the passes belong to the work being
+verified.
 
 ## Edge cases
 

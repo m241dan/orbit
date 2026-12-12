@@ -105,7 +105,9 @@ def task_brief(task: TaskSpec, steps: Sequence[str] = (), max_checks: int = 0) -
         if max_checks:
             brief += (
                 " Before calling complete_task, run each of them with run_check, naming it; you"
-                f" have {max_checks} runs in all."
+                f" have {max_checks} runs in all. Run them in the listed order as the last thing"
+                " before complete_task, with no other tool calls in between: orbit then counts"
+                " those passes and doesn't run those checks again."
             )
     return brief
 
