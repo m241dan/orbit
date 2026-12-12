@@ -9,11 +9,13 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import Publish, Reply, StepKilled, StepOutcome, StepPassed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
+from orbit.agent.domain.agent_task import unknown_step
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
     HOST_ENVIRONMENT,
     CheckEntry,
     CheckRun,
+    CheckTicket,
     CheckWindow,
     count_reusable_steps,
 )
@@ -419,3 +421,48 @@ async def test_a_build_check_run_before_its_start_arrives_lands_on_its_own_entry
         ("build-2", 2, True),
     ]
     assert window.held == {}
+
+
+NUMBERED = VerificationStep(name="1", command=("make",))
+"""A step whose name a non-string step argument would turn into if read as a string."""
+
+
+async def test_a_check_naming_a_non_string_step_is_refused_and_its_ticket_retired() -> None:
+    replies: list[Reply] = []
+
+    async def checks_a_number(call: Call) -> TurnEndReason:
+        await call("get_task")
+        replies.append(await call("run_check", step=1))
+        await call("complete_task", summary="done")
+        return "completed"
+
+    agents, _ = agents_for(checks_a_number, task_checks=(NUMBERED,))
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="a"))
+    tasks = Tasks(board, ignore)
+    verifier = Verifier(Verification(Steps(True)), lambda: (NUMBERED,), tasks, ignore)
+    agent_run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
+    await asyncio.wait_for(agent_run.run(None, "."), 5)
+
+    window = agent_run.check_window
+    assert replies == [Reply(unknown_step((NUMBERED.name,)), is_error=True)]
+    assert (window.calls, window.owed) == ({"": 1}, frozenset({CheckTicket("", 0)}))
+    assert (window.entries, window.held) == ((), {})
+
+
+async def test_a_claim_with_a_non_string_summary_claims_an_empty_summary_ticketed_as_none() -> None:
+    async def claims_a_number(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("complete_task", summary=5)
+        return "completed"
+
+    agents, _ = agents_for(claims_a_number, task_checks=(STEP,))
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="a"))
+    tasks = Tasks(board, ignore)
+    verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, ignore)
+    agent_run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
+    outcome = await asyncio.wait_for(agent_run.run(None, "."), 5)
+
+    assert outcome.summaries == ("",)
+    assert agent_run.check_window.claims == {None: 1}

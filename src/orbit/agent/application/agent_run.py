@@ -550,11 +550,12 @@ class AgentRun:
 
     async def _complete_task(self, arguments: dict[str, Any]) -> Reply:
         # Admitted before any refusal: the stream reports every call's start, refused or not.
-        self._window, ticket = admit_completion_call(self._window, name_summary(arguments))
+        summary = name_summary(arguments)
+        self._window, ticket = admit_completion_call(self._window, summary)
         refusal = self._desk.completion_refusal(self._task_id)
         if refusal is not None:
             return Reply(refusal, is_error=True)
-        claim = self._work.claim_done(str(arguments.get("summary", "")))
+        claim = self._work.claim_done(summary or "")
         if not claim.verify:
             return Reply(claim.reply or "", is_error=True)
         answer: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
@@ -563,11 +564,12 @@ class AgentRun:
         return await asyncio.shield(answer)
 
     async def _run_check(self, arguments: dict[str, Any]) -> Reply:
-        self._window, ticket = admit_check_call(self._window, name_check_step(arguments))
+        step_name = name_check_step(arguments)
+        self._window, ticket = admit_check_call(self._window, step_name)
         steps = {step.name: step for step in self._visible_steps()}
         if not steps:
             return self._refuse_check(ticket, NO_STEPS)
-        step = steps.get(str(arguments.get("step", "")))
+        step = steps.get(step_name)
         if step is None:
             return self._refuse_check(ticket, unknown_step(tuple(steps)))
         refusal = self._work.request_check()
