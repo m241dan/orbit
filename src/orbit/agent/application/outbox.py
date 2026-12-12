@@ -7,7 +7,7 @@ from typing import Protocol
 from orbit.agent.application.content_trace import FindAgent, find_no_agent, record_event
 from orbit.agent.application.log_writer import LogWriter, Overflow
 from orbit.agent.application.ports import EventLog, ReadFailed, StoreFailed
-from orbit.agent.domain.replay import can_replay
+from orbit.agent.domain.replay import LogPage, PagedRole, can_replay
 from orbit.agent.domain.storage import StorageSettings, cut_fields
 from orbit.agent.domain.storage_halt import SeqSpan
 from orbit.protocol import (
@@ -233,9 +233,24 @@ class Outbox:
         can't be read."""
         if self._writer is None:
             return (), False, False
-        earlier, more = await self._writer.before(session_id, before_seq, limit, role)
-        trimmed = not more and await self._writer.trimmed(session_id)
-        return tuple(earlier), more, trimmed
+        paged = None if role is None else await self._writer.read_role(session_id, role)
+        page = await self._read_page(self._writer, session_id, before_seq, limit, paged)
+        trimmed = not page.more and await self._writer.trimmed(session_id)
+        return page.events, page.more, trimmed
+
+    @staticmethod
+    async def _read_page(
+        writer: LogWriter, session_id: str, before_seq: int, limit: int, role: PagedRole | None
+    ) -> LogPage:
+        """The first page with events of those ``writer`` reads of the session ``session_id``,
+        from ``before_seq`` back, or the last, empty, when none has any. A frontend asks for a
+        page before the oldest event it was sent, so an empty page that may resume is followed
+        here, one read at a time, letting the log's writes in between. Raises
+        :class:`ReadFailed` when the log can't be read."""
+        page = await writer.before(session_id, before_seq, limit, role)
+        while not page.events and page.resume_seq is not None:
+            page = await writer.before(session_id, page.resume_seq, limit, role)
+        return page
 
     async def missed(self, session_id: str, since: int) -> tuple[EventEnvelope, ...] | None:
         """The events of the session ``session_id`` after ``since`` and up to the last stamped,

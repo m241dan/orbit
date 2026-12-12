@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import EventLog, ReadFailed, StorageFailed
-from orbit.agent.domain.replay import LogBounds, can_replay
+from orbit.agent.domain.replay import LogBounds, LogPage, can_replay
 from orbit.agent.external import sqlite_log, sqlite_schema
 from orbit.agent.external.workspace_registry import register
 from orbit.protocol import EventEnvelope, TasksChanged, decode_event, encode
@@ -281,12 +281,16 @@ async def test_events_before_a_seq_are_the_latest_before_it_oldest_first_and_whe
     await store.append("abc", [notice(seq) for seq in range(1, 1201)])
     await store.append("def", [notice(1201, "def")])
 
-    assert await store.before("abc", 1201, 500) == ([notice(s) for s in range(701, 1201)], True)
-    assert await store.before("abc", 701, 500) == ([notice(s) for s in range(201, 701)], True)
-    assert await store.before("abc", 201, 500) == ([notice(s) for s in range(1, 201)], False)
-    assert await store.before("abc", 201, 200) == ([notice(s) for s in range(1, 201)], False)
-    assert await store.before("abc", 1, 500) == ([], False)
-    assert await store.before("ghi", 10, 500) == ([], False)
+    assert await store.before("abc", 1201, 500) == LogPage(
+        tuple(notice(s) for s in range(701, 1201)), 701
+    )
+    assert await store.before("abc", 701, 500) == LogPage(
+        tuple(notice(s) for s in range(201, 701)), 201
+    )
+    assert await store.before("abc", 201, 500) == LogPage(tuple(notice(s) for s in range(1, 201)))
+    assert await store.before("abc", 201, 200) == LogPage(tuple(notice(s) for s in range(1, 201)))
+    assert await store.before("abc", 1, 500) == LogPage(())
+    assert await store.before("ghi", 10, 500) == LogPage(())
 
 
 async def test_events_before_a_seq_of_types_this_orbit_doesnt_know_are_left_out(
@@ -299,7 +303,7 @@ async def test_events_before_a_seq_of_types_this_orbit_doesnt_know_are_left_out(
             "UPDATE events SET json = replace(json, '\"notice\"', '\"later\"') WHERE seq = 2"
         )
 
-    assert await store.before("abc", 4, 2) == ([notice(3)], True)
+    assert await store.before("abc", 4, 2) == LogPage((notice(3),), 2)
 
 
 async def test_events_before_a_seq_that_cant_be_read_raise_naming_the_database(
@@ -530,7 +534,7 @@ async def test_the_oldest_page_after_trimming_has_nothing_more(
     await store.trim("abc", MB, MB * 9 // 10)
     first = (await store.recent("abc", 1000))[0].seq
 
-    assert await store.before("abc", first + 1, 500) == ([big(first)], False)
+    assert await store.before("abc", first + 1, 500) == LogPage((big(first),))
     assert await store.bounds("abc", first) == LogBounds(
         first_seq=first, others_seq=0, own_seq=first
     )
@@ -549,7 +553,7 @@ async def test_a_log_whose_newest_event_alone_reaches_the_target_keeps_that_even
     assert await store.recent("abc", 10) == [big(2)]
     assert await store.trimmed("abc")
     assert stored_sizes(state)["abc"] == (len(encode(big(2)).encode()), 1)
-    assert await store.before("abc", 2, 10) == ([], False)
+    assert await store.before("abc", 2, 10) == LogPage(())
     assert await store.bounds("abc", 2) == LogBounds(first_seq=2, others_seq=0, own_seq=2)
     assert await store.bounds("abc", 1) == LogBounds(first_seq=2, others_seq=0, own_seq=1)
 

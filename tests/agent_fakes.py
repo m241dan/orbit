@@ -71,7 +71,16 @@ from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.replay import LogBounds, find_role_agent_ids, select_role_events, shown
+from orbit.agent.domain.replay import (
+    LogBounds,
+    LogPage,
+    PagedRole,
+    find_role_agent_ids,
+    in_order,
+    join_page,
+    select_role_events,
+    shown,
+)
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import ReviewLimits, SuperReviewCount
 from orbit.agent.domain.roles import Role, built_in_roles
@@ -100,6 +109,7 @@ from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.mcp_host import list_every_tool
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.runtimes import list_runtime_names
+from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
 from orbit.protocol import (
     AGENT_FAILED,
     BUILT_IN_ROLE_NAMES,
@@ -761,24 +771,37 @@ class FakeStore:
         ]
 
     async def before(
-        self, session_id: str, before_seq: int, limit: int, role: str | None = None
-    ) -> tuple[list[EventEnvelope], bool]:
+        self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
+    ) -> LogPage:
         await asyncio.sleep(0)  # Reading takes a while.
         logged = [e for e in self.logged if e.session == session_id]
-        earlier = shown([e for e in self._of_role(logged, role) if e.seq < before_seq])
-        return earlier[-limit:], len(earlier) > limit
+        scanned, resume = self._scan(logged, before_seq, role)
+        return join_page(LogPage((), resume), self._of_role(scanned, role), before_seq, limit)
+
+    @staticmethod
+    def _scan(
+        logged: list[EventEnvelope], before_seq: int, role: PagedRole | None
+    ) -> tuple[list[EventEnvelope], int | None]:
+        """The events of a session's ``logged`` before ``before_seq`` a page reads, oldest first,
+        and where the next read resumes when the page stops short of the rest: a role's page
+        reads no more of the log than the SQLite store's does."""
+        before = in_order([e for e in logged if e.seq < before_seq])
+        if role is None:
+            return before, None
+        scanned = before[-ROLE_SCAN_ROWS:]
+        return scanned, scanned[0].seq if len(scanned) == ROLE_SCAN_ROWS else None
 
     async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
         await asyncio.sleep(0)  # Reading takes a while.
         return find_role_agent_ids([e for e in self.logged if e.session == session_id], role)
 
     @staticmethod
-    def _of_role(logged: list[EventEnvelope], role: str | None) -> list[EventEnvelope]:
+    def _of_role(logged: list[EventEnvelope], role: PagedRole | None) -> list[EventEnvelope]:
         """Those of a session's events ``logged`` that are the ``role``'s, or all of them when
         it's ``None``."""
         if role is None:
             return logged
-        return select_role_events(logged, role, find_role_agent_ids(logged, role))
+        return select_role_events(logged, role.name, role.agent_ids)
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         await self._read(self.after_failure)

@@ -9,12 +9,14 @@ from orbit.agent.application.ports import EventLog, Fallback, Publish, StoreFail
 from orbit.agent.domain.refusals import stopped_on
 from orbit.agent.domain.replay import (
     LogBounds,
-    find_agent_ids,
+    LogPage,
+    PagedRole,
     find_role_agent_ids,
     in_order,
+    join_page,
     latest,
     pending_bounds,
-    select_role_events,
+    select_paged_role_events,
     shown,
 )
 from orbit.agent.domain.storage import trim_target
@@ -147,41 +149,31 @@ class LogWriter:
         logged = await self._log.recent(session_id, limit)
         return latest(in_order(shown([*logged, *before, *self._unwritten(session_id)])), limit)
 
-    async def before(
-        self, session_id: str, before_seq: int, limit: int, role: str | None = None
-    ) -> tuple[list[EventEnvelope], bool]:
-        """The last ``limit`` events of the session ``session_id`` before ``before_seq`` of the
-        types frontends show, oldest first, logged or still to be written, each once, and whether
-        earlier shown ones remain; only the ``role``'s events when one is given. Raises
-        :class:`ReadFailed` when the log can't be read."""
+    async def read_role(self, session_id: str, role: str) -> PagedRole:
+        """The role ``role`` of the session ``session_id``, with the ids of the agents started
+        in it, logged or still to be written. Raises :class:`ReadFailed` when the log can't be
+        read."""
         # Read on both sides of the log's read, as recent does.
         pending = self._unwritten(session_id)
-        logged, more = await self._log.before(session_id, before_seq, limit, role)
-        unwritten = [*pending, *self._unwritten(session_id)]
-        wanted = (
-            unwritten
-            if role is None
-            else await self._select_role_events(session_id, role, unwritten)
-        )
-        found = in_order(shown([*logged, *wanted]))
-        earlier = [envelope for envelope in found if envelope.seq < before_seq]
-        return latest(earlier, limit), more or len(earlier) > limit
+        logged = await self._log.read_role_agents(session_id, role)
+        unwritten = find_role_agent_ids([*pending, *self._unwritten(session_id)], role)
+        return PagedRole(role, logged | unwritten)
 
-    async def _select_role_events(
-        self, session_id: str, role: str, unwritten: Sequence[EventEnvelope]
-    ) -> list[EventEnvelope]:
-        """Those of the session ``session_id``'s events ``unwritten`` that are the role
-        ``role``'s, its agents being those started in it, logged or among ``unwritten``. Raises
-        :class:`ReadFailed` when the log can't be read."""
-        unwritten_agents = find_role_agent_ids(unwritten, role)
-        # Reading the role's logged agents is a pass over the session's log, so it's read only
-        # when an agent of ``unwritten`` wasn't started among them.
-        logged_agents = (
-            await self._log.read_role_agents(session_id, role)
-            if find_agent_ids(unwritten) - unwritten_agents
-            else frozenset[str]()
-        )
-        return select_role_events(unwritten, role, logged_agents | unwritten_agents)
+    async def before(
+        self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
+    ) -> LogPage:
+        """The page of the last ``limit`` events of the session ``session_id`` before
+        ``before_seq`` of the types frontends show, oldest first, logged or still to be written,
+        each once, and where earlier shown ones remain to be read from; only the ``role``'s
+        events when one is given, its agents being those it names and any started in it still
+        to be written, a page the log may stop short of them. Raises :class:`ReadFailed` when
+        the log can't be read."""
+        # Read on both sides of the log's read, as recent does.
+        pending = self._unwritten(session_id)
+        logged = await self._log.before(session_id, before_seq, limit, role)
+        unwritten = [*pending, *self._unwritten(session_id)]
+        wanted = unwritten if role is None else select_paged_role_events(unwritten, role)
+        return join_page(logged, wanted, before_seq, limit)
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         """The events of the session ``session_id`` after ``after_seq``, oldest first, logged or

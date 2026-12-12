@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.replay import LogBounds
+from orbit.agent.domain.replay import LogBounds, LogPage
 from orbit.agent.external import sqlite_log
 from orbit.agent.external.sqlite_log import PageAsked
 from orbit.agent.external.sqlite_schema import open_database, transaction
@@ -67,13 +67,11 @@ def test_max_seq_counts_seqs_reserved_and_appended(connection: sqlite3.Connectio
 
 def test_before_and_after_read_around_a_seq(connection: sqlite3.Connection) -> None:
     sqlite_log.append(connection, WORKSPACE, "a", [notice(seq) for seq in range(1, 6)])
-    assert sqlite_log.before(connection, WORKSPACE, "a", PageAsked(4, 2)) == (
-        [notice(2), notice(3)],
-        True,
+    assert sqlite_log.before(connection, WORKSPACE, "a", PageAsked(4, 2)) == LogPage(
+        (notice(2), notice(3)), 2
     )
-    assert sqlite_log.before(connection, WORKSPACE, "a", PageAsked(3, 2)) == (
-        [notice(1), notice(2)],
-        False,
+    assert sqlite_log.before(connection, WORKSPACE, "a", PageAsked(3, 2)) == LogPage(
+        (notice(1), notice(2))
     )
     assert sqlite_log.after(connection, WORKSPACE, "a", 3) == [notice(4), notice(5)]
 
@@ -169,5 +167,5 @@ def test_logged_proposal_events_an_older_orbit_wrote_are_skipped_on_every_read(
     connection.execute("UPDATE events SET json = ? WHERE seq = 2", (CHECKS_PROPOSED,))
     connection.execute("UPDATE events SET json = ? WHERE seq = 3", (PROPOSAL_DECIDED,))
     assert sqlite_log.recent(connection, WORKSPACE, "a", 10) == [notice(1), notice(4)]
-    assert sqlite_log.before(connection, WORKSPACE, "a", PageAsked(4, 10)) == ([notice(1)], False)
+    assert sqlite_log.before(connection, WORKSPACE, "a", PageAsked(4, 10)) == LogPage((notice(1),))
     assert sqlite_log.after(connection, WORKSPACE, "a", 1) == [notice(4)]

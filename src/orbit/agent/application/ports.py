@@ -21,7 +21,7 @@ from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged
-from orbit.agent.domain.replay import LogBounds
+from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.roles import Role
@@ -667,13 +667,14 @@ class EventLog(SeqMark, Protocol):
         ...
 
     async def before(
-        self, session_id: str, before_seq: int, limit: int, role: str | None = None
-    ) -> tuple[list[EventEnvelope], bool]:
-        """The last ``limit`` events logged of the session ``session_id`` before ``before_seq`` of
-        the types frontends show, oldest first, and whether earlier shown ones remain; with a
-        ``role``, only that role's events, as
-        :func:`~orbit.agent.domain.replay.select_role_events` picks them, given its agents
-        logged anywhere in the session. Raises :class:`ReadFailed` when they can't be read."""
+        self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
+    ) -> LogPage:
+        """The page of the last ``limit`` events logged of the session ``session_id`` before
+        ``before_seq`` of the types frontends show, and where earlier shown ones remain to be
+        read from, if they may; with a ``role``, only that role's events, as
+        :func:`~orbit.agent.domain.replay.select_role_events` picks them, given its agents, a
+        page that may stop short of them, with fewer events than ``limit`` or none, to bound
+        the log a page reads. Raises :class:`ReadFailed` when they can't be read."""
         ...
 
     async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:

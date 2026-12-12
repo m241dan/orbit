@@ -8,11 +8,12 @@ never logged, and each workspace's ``forgotten_seq`` the highest deleted with a 
 which counts as another session's.
 """
 
+import json
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from orbit.agent.domain.replay import ROLE_NAMING_FIELDS, LogBounds
+from orbit.agent.domain.replay import ROLE_NAMING_FIELDS, LogBounds, LogPage, PagedRole
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.protocol import HIDDEN_EVENT_TYPES, EventEnvelope, ProtocolError, decode_event, encode
 
@@ -46,24 +47,36 @@ def _name_role(field: str, kinds: tuple[str, ...]) -> str:
 
 
 _OF_ROLE_TYPES = tuple(kind for kinds in _ROLE_NAMING_TYPES.values() for kind in kinds)
-_OF_ROLE = "(json_extract(json, '$.payload.agent_id') IN ({}) OR {})".format(
-    _ROLE_AGENTS,
+_OF_ROLE = "({} OR {})".format(
+    "json_extract(json, '$.payload.agent_id') IN (SELECT value FROM json_each(?6))",
     " OR ".join(_name_role(field, kinds) for field, kinds in _ROLE_NAMING_TYPES.items()),
 )
 """The condition on an ``events`` row that it's one of a role's events, as
-:func:`~orbit.agent.domain.replay.select_role_events` picks them, with the workspace, the
-session and the role as the parameters numbered 1, 2 and 3, and :data:`_OF_ROLE_TYPES` as the
-unnumbered ones that follow."""
+:func:`~orbit.agent.domain.replay.select_role_events` picks them, with the role as the
+parameter numbered 3, the ids of its agents, a JSON array, as the one numbered 6, and
+:data:`_OF_ROLE_TYPES` as the unnumbered ones that follow; so no unnumbered parameter may come
+before it in a query."""
+
+
+ROLE_SCAN_ROWS = 2_000
+"""The most rows of a session's log one page of a role's events reads, hidden events and
+other roles' included, so that a role seldom or never in the log costs a page a bounded pass
+over the stored JSON, and the database's thread is soon free for the writes waiting on it."""
+
+_SCANNED = """FROM events WHERE workspace_id = ?1 AND session_id = ?2 AND seq < ?4
+    ORDER BY seq DESC LIMIT ?5"""
+"""Where a session's last rows before a ``seq`` come from, with the workspace, the session, the
+``seq`` and how many as the parameters numbered 1, 2, 4 and 5."""
 
 
 @dataclass(frozen=True)
 class PageAsked:
     """A page of a session's log asked for: its last ``limit`` events before ``before_seq``,
-    only the ``role``'s when it names one."""
+    only the ``role``'s when there's one."""
 
     before_seq: int
     limit: int
-    role: str | None = None
+    role: PagedRole | None = None
 
 
 class UndecodableEvent(Exception):
@@ -169,28 +182,67 @@ def recent(
 
 def before(
     connection: sqlite3.Connection, workspace: str, session_id: str, page: PageAsked
-) -> tuple[list[EventEnvelope], bool]:
-    """The session ``session_id``'s last ``page.limit`` events in the workspace ``workspace``
-    before ``page.before_seq`` of the types frontends show, oldest first, but for those of types
-    this orbit doesn't know, and whether earlier shown ones remain; only ``page.role``'s events
-    when it names one."""
-    # The role is always the third parameter, unused without one.
-    of_role, of_role_types = ("", ()) if page.role is None else (f"AND {_OF_ROLE}", _OF_ROLE_TYPES)
+) -> LogPage:
+    """The page of the session ``session_id``'s last ``page.limit`` events in the workspace
+    ``workspace`` before ``page.before_seq`` of the types frontends show, oldest first, but for
+    those of types this orbit doesn't know, and where earlier shown ones remain to be read from;
+    only ``page.role``'s events when it names one, read from no more than
+    :data:`ROLE_SCAN_ROWS` rows."""
+    if page.role is None:
+        return _read_shown_before(connection, workspace, session_id, page)
+    return _read_role_before(connection, workspace, session_id, page, page.role)
+
+
+def _read_shown_before(
+    connection: sqlite3.Connection, workspace: str, session_id: str, page: PageAsked
+) -> LogPage:
+    """The page :func:`before` reads without a role."""
     rows = connection.execute(
-        f"""SELECT seq, json FROM events WHERE workspace_id = ?1 AND session_id = ?2
-        AND seq < ?4 {of_role} AND {_SHOWN} ORDER BY seq DESC LIMIT ?""",
+        f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND seq < ?
+        AND {_SHOWN} ORDER BY seq DESC LIMIT ?""",
+        (workspace, session_id, page.before_seq, *_HIDDEN_TYPES, page.limit + 1),
+    )
+    return _page(_json_rows(rows), page.limit, None)
+
+
+def _read_role_before(
+    connection: sqlite3.Connection,
+    workspace: str,
+    session_id: str,
+    page: PageAsked,
+    role: PagedRole,
+) -> LogPage:
+    """The page :func:`before` reads of ``role``'s events, from the last :data:`ROLE_SCAN_ROWS`
+    rows before ``page.before_seq``; when those are all it read and they hold no more than
+    ``page.limit`` of the role's, it resumes from the oldest of them."""
+    scanned = (workspace, session_id, role.name, page.before_seq, ROLE_SCAN_ROWS)
+    rows = connection.execute(
+        f"""WITH scanned AS (SELECT seq, type, json {_SCANNED}) SELECT seq, json FROM scanned
+        WHERE {_OF_ROLE} AND {_SHOWN} ORDER BY seq DESC LIMIT ?""",
         (
-            workspace,
-            session_id,
-            page.role,
-            page.before_seq,
-            *of_role_types,
+            *scanned,
+            json.dumps(sorted(role.agent_ids)),
+            *_OF_ROLE_TYPES,
             *_HIDDEN_TYPES,
             page.limit + 1,
         ),
     )
     json_rows = _json_rows(rows)
-    return _decoded(json_rows[: page.limit]), len(json_rows) > page.limit
+    if len(json_rows) > page.limit:
+        return _page(json_rows, page.limit, None)
+    (count, oldest) = connection.execute(
+        f"SELECT count(*), min(seq) FROM (SELECT seq {_SCANNED})", scanned
+    ).fetchone()
+    return _page(json_rows, page.limit, oldest if count == ROLE_SCAN_ROWS else None)
+
+
+def _page(rows: Sequence[JsonRow], limit: int, resume_seq: int | None) -> LogPage:
+    """The page of the last ``limit`` of the events whose ``seq`` and JSON ``rows`` hold, latest
+    first: resuming from the oldest of those when ``rows`` hold more than ``limit``, else from
+    ``resume_seq``."""
+    kept = rows[:limit]
+    resume = kept[-1][0] if len(rows) > limit else resume_seq
+    return LogPage(tuple(_decoded(kept)), resume)
 
 
 def read_role_agents(

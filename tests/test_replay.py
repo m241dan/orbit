@@ -8,10 +8,12 @@ import pytest
 from orbit.agent import ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.domain.replay import (
     LogBounds,
+    LogPage,
     can_replay,
     find_agent_ids,
     find_role_agent_ids,
     in_order,
+    join_page,
     latest,
     pending_bounds,
     select_role_events,
@@ -41,6 +43,7 @@ from tests.agent_fakes import (
     frontend,
     notice,
     publish,
+    reasoning,
     served,
 )
 from tests.connection_helpers import taken
@@ -429,3 +432,14 @@ async def test_a_frontend_that_saw_unlogged_events_before_a_restart_gets_a_snaps
     await store.close()
 
     assert kinds(sent[:3]) == [Welcome, Catalog, Snapshot]
+
+
+def test_a_page_joins_the_unwritten_events_before_its_seq_and_from_where_it_resumes() -> None:
+    page = LogPage((notice(5), notice(6)), 5)
+    unwritten = [notice(3), reasoning(7), notice(8), notice(9)]
+    assert join_page(page, unwritten, 9, 10) == LogPage((notice(5), notice(6), notice(8)), 5)
+
+
+def test_a_joined_page_past_its_limit_resumes_from_its_oldest_event() -> None:
+    page = LogPage((notice(1), notice(2)))
+    assert join_page(page, [notice(3)], 10, 2) == LogPage((notice(2), notice(3)), 2)

@@ -5,6 +5,7 @@ description: History and the HistoryPage that answers it, for reading a session'
 covers:
   - src/orbit/agent/application/history.py
   - src/orbit/agent/domain/replay.py
+  - src/orbit/agent/external/sqlite_log.py
 ---
 
 # Paging through history
@@ -31,12 +32,19 @@ page holds every shown event, as an older peer's `History` asks. A role's events
 `AgentStarted` whose `role` is it, every event whose `agent_id` is one of the agents those
 started, `MessageSent` and `ConversationReset` whose `agent` is the role, and
 `ConsultationAsked`, `ConsultationAnswered` and `ApprovalRequested` whose `asker` is the role.
-On a role's page `limit` counts only those, `more` says whether earlier events of the role remain,
-and `trimmed`, on its page with no more before it, says whether the session's log was trimmed,
-as on any page. An agent whose `AgentStarted` was trimmed from the log can't be told to be the
+On a role's page `limit` counts only those, `more` says whether earlier events of the role may
+remain, and `trimmed`, on its page with no more before it, says whether the session's log was
+trimmed, as on any page. A role's page may come back short, with fewer events than `limit`, and
+`more` true: the SQLite log reads at most `ROLE_SCAN_ROWS` (2,000) rows of the log for one read
+of a role's events, so a role seldom in a long log doesn't hold the database's single thread,
+and the event writes waiting on it, for a pass over the whole log. The frontend asks for the
+next page before the page's oldest event, as on any page. A read that finds none of the role's
+events in its rows is followed by the next, from the oldest row it read, one read at a time with
+the writes let in between, so a page is empty only with `more` false, as for a role that never
+spoke in the session; the role's agents are read once for all of a page's reads. An agent whose `AgentStarted` was trimmed from the log can't be told to be the
 role's, so its remaining events aren't on the role's pages. Which event types name a role, and
 by which payload field, is written once, as `ROLE_NAMING_FIELDS` in `orbit.agent.domain.replay`:
 the SQLite log builds its query's condition from it, picking a role's events with `json_extract`
-over the stored envelopes, and the backend picks those of its events still waiting to be logged
+over the stored envelopes, its agents' ids bound as a parameter, and the backend picks those of its events still waiting to be logged
 by the same table, with `select_role_events`. The TUI asks for the page before the oldest event it shows when the
 cursor moves up past the top of the conversation, one request at a time.

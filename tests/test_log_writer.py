@@ -9,8 +9,9 @@ import pytest
 from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.log_writer import LogWriter, Overflow
 from orbit.agent.application.ports import ReadFailed, StoreFailed
-from orbit.agent.domain.replay import LogBounds
+from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.storage import StorageSettings
+from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
 from orbit.protocol import (
     INTERNAL,
     PROTOCOL_VERSION,
@@ -842,9 +843,9 @@ async def test_events_before_a_seq_are_the_logged_ones_then_those_still_queued()
     writer.add("a", notice(5))
     writer.add("a", notice(6))
 
-    assert await writer.before("a", 6, 10) == ([notice(1), notice(2), notice(4), notice(5)], False)
-    assert await writer.before("a", 6, 2) == ([notice(4), notice(5)], True)
-    assert await writer.before("a", 2, 1) == ([notice(1)], False)
+    assert await writer.before("a", 6, 10) == LogPage((notice(1), notice(2), notice(4), notice(5)))
+    assert await writer.before("a", 6, 2) == LogPage((notice(4), notice(5)), 4)
+    assert await writer.before("a", 2, 1) == LogPage((notice(1),))
     log.gate.set()
     await writer.close()
 
@@ -854,7 +855,7 @@ async def test_events_before_a_seq_say_more_remain_when_the_log_holds_more() -> 
     log.logged = [notice(1), notice(2), notice(3)]
     writer = LogWriter(log, Published())
 
-    assert await writer.before("a", 3, 1) == ([notice(2)], True)
+    assert await writer.before("a", 3, 1) == LogPage((notice(2),), 2)
 
 
 async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> None:
@@ -866,50 +867,68 @@ async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> N
     writer.add("a", said(4, CODER_AGENT))
     writer.add("a", started(5, "agent-3", "planner"))
     writer.add("a", said(6, "agent-3"))
-    page = [
+    page = (
         started(1, PLANNER_AGENT, "planner"),
         said(3, PLANNER_AGENT),
         started(5, "agent-3", "planner"),
         said(6, "agent-3"),
-    ]
+    )
 
-    assert await writer.before("a", 10, 10, role="planner") == (page, False)
-    assert await writer.before("a", 6, 1, role="planner") == ([page[2]], True)
+    role = PagedRole("planner", frozenset({PLANNER_AGENT}))
+
+    assert await writer.before("a", 10, 10, role) == LogPage(page)
+    assert await writer.before("a", 6, 1, role) == LogPage((page[2],), 5)
     log.gate.set()
     await writer.close()
-    assert await writer.before("a", 10, 10, role="planner") == (page, False)
+    assert await writer.before("a", 10, 10, await writer.read_role("a", "planner")) == LogPage(page)
 
 
-async def test_a_roles_page_with_a_queued_event_of_a_log_whose_agents_cant_be_read_raises() -> None:
+async def test_a_roles_agents_are_those_logged_and_those_still_queued() -> None:
+    log = GatedLog()
+    log.logged = [started(1, PLANNER_AGENT, "planner"), started(2, CODER_AGENT, "coder")]
+    writer = LogWriter(log, Published())
+    writer.add("a", started(3, "agent-3", "planner"))
+    await log.waiting.wait()  # 3 is being written.
+    writer.add("a", started(4, "agent-4", "planner"))
+
+    role = await writer.read_role("a", "planner")
+    log.gate.set()
+    await writer.close()
+
+    assert role == PagedRole("planner", frozenset({PLANNER_AGENT, "agent-3", "agent-4"}))
+
+
+async def test_a_role_whose_logged_agents_cant_be_read_raises() -> None:
     log = UnreadableAgents()
     log.gate.set()
     writer = LogWriter(log, Published())
-    writer.add("a", said(1, PLANNER_AGENT))
 
     with pytest.raises(ReadFailed):
-        await writer.before("a", 10, 10, role="planner")
+        await writer.read_role("a", "planner")
     await writer.close()
 
 
-async def test_a_roles_page_with_nothing_queued_doesnt_read_its_agents() -> None:
+async def test_a_roles_page_takes_its_agents_from_the_role_without_reading_them() -> None:
     log = UnreadableAgents()
     log.gate.set()
-    log.logged = [started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT)]
+    log.logged = [said(1, PLANNER_AGENT), said(2, CODER_AGENT)]
     writer = LogWriter(log, Published())
+    role = PagedRole("planner", frozenset({PLANNER_AGENT}))
 
-    assert await writer.before("a", 10, 10, role="planner") == (log.logged, False)
+    assert await writer.before("a", 10, 10, role) == LogPage((said(1, PLANNER_AGENT),))
 
 
-async def test_a_roles_page_whose_queued_agents_started_queued_doesnt_read_its_agents() -> None:
+async def test_a_roles_page_holds_the_queued_events_of_its_agents_started_queued() -> None:
     log = UnreadableAgents()
     writer = LogWriter(log, Published())
     writer.add("a", started(1, PLANNER_AGENT, "planner"))
     await log.waiting.wait()  # 1 is being written.
     writer.add("a", said(2, PLANNER_AGENT))
     writer.add("a", notice(3))
-    page = [started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT)]
+    page = (started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT))
+    role = PagedRole("planner", frozenset())
 
-    assert await writer.before("a", 10, 10, role="planner") == (page, False)
+    assert await writer.before("a", 10, 10, role) == LogPage(page)
     log.gate.set()
     await writer.close()
 
@@ -925,8 +944,8 @@ async def test_recent_and_earlier_events_leave_out_hidden_ones_still_queued() ->
     writer.add("a", reasoning(6))
 
     assert await writer.recent("a", 2) == [notice(3), notice(5)]
-    assert await writer.before("a", 7, 2) == ([notice(3), notice(5)], True)
-    assert await writer.before("a", 5, 2) == ([notice(1), notice(3)], False)
+    assert await writer.before("a", 7, 2) == LogPage((notice(3), notice(5)), 3)
+    assert await writer.before("a", 5, 2) == LogPage((notice(1), notice(3)))
     log.gate.set()
     await writer.close()
 
@@ -1009,8 +1028,8 @@ class Unreadable(FakeStore):
         self.after_failure = self.bounds_failure = "database is locked"
 
     async def before(
-        self, session_id: str, before_seq: int, limit: int, role: str | None = None
-    ) -> tuple[list[EventEnvelope], bool]:
+        self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
+    ) -> LogPage:
         raise ReadFailed("database is locked")
 
 
@@ -1536,6 +1555,41 @@ async def test_history_of_a_role_holds_only_its_events_and_names_it() -> None:
     )
     assert every[0] == HistoryPage(session="auth", events=tuple(store.logged), more=False)
     assert isinstance(every[0], HistoryPage) and every[0].role is None
+
+
+def far_behind_a_busy_coder() -> FakeStore:
+    """A store with the saved session ``auth``, whose planner spoke before more of a coder's
+    events than a role's page reads."""
+    store = store_with(saved("auth"))
+    coders = [said(seq, CODER_AGENT, "auth") for seq in range(4, ROLE_SCAN_ROWS + 104)]
+    store.logged = [
+        started(1, PLANNER_AGENT, "planner", "auth"),
+        said(2, PLANNER_AGENT, "auth"),
+        started(3, CODER_AGENT, "coder", "auth"),
+        *coders,
+    ]
+    return store
+
+
+async def test_history_of_a_role_far_behind_reads_back_until_it_finds_its_events() -> None:
+    store = far_behind_a_busy_coder()
+    session = stored_session(store)
+
+    answer = await history(session, History(session="auth", before_seq=10_000, role="planner"))
+    await session.close()
+
+    assert answer[0] == HistoryPage(
+        session="auth", events=tuple(store.logged[:2]), more=False, role="planner"
+    )
+
+
+async def test_history_of_a_role_never_in_the_log_is_empty_with_no_more() -> None:
+    session = stored_session(far_behind_a_busy_coder())
+
+    answer = await history(session, History(session="auth", before_seq=10_000, role="experimenter"))
+    await session.close()
+
+    assert answer[0] == HistoryPage(session="auth", events=(), more=False, role="experimenter")
 
 
 async def test_history_of_a_session_that_isnt_this_workspaces_is_refused(

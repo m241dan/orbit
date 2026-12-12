@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ReadFailed, SessionStore
+from orbit.agent.domain.replay import LogPage, PagedRole
 from orbit.agent.domain.sessions import Unreadable
+from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
 from orbit.protocol import EventEnvelope
 from tests.agent_fakes import FakeStore, notice, reasoning
 from tests.role_events import (
@@ -153,7 +155,7 @@ async def test_events_before_a_seq_leave_out_hidden_ones_and_count_only_those_sh
 ) -> None:
     store = subject.store
     await store.append("a", [_mixed(seq) for seq in range(1, 8)])
-    assert await store.before("a", 7, 2) == ([notice(3), notice(5)], True)
+    assert await store.before("a", 7, 2) == LogPage((notice(3), notice(5)), 3)
 
 
 async def test_events_before_a_seq_with_only_hidden_ones_earlier_say_none_remain(
@@ -161,13 +163,18 @@ async def test_events_before_a_seq_with_only_hidden_ones_earlier_say_none_remain
 ) -> None:
     store = subject.store
     await store.append("a", [reasoning(1), reasoning(2), notice(3), reasoning(4)])
-    assert await store.before("a", 5, 1) == ([notice(3)], False)
+    assert await store.before("a", 5, 1) == LogPage((notice(3),))
 
 
 async def test_hidden_events_stay_logged_for_reading_after_a_seq(subject: Subject) -> None:
     store = subject.store
     await store.append("a", [notice(1), reasoning(2)])
     assert await store.after("a", 0) == [notice(1), reasoning(2)]
+
+
+async def read_role(store: SessionStore, role: str) -> PagedRole:
+    """The role ``role`` of the session ``a``, with the agents ``store`` logged it started."""
+    return PagedRole(role, await store.read_role_agents("a", role))
 
 
 PLANNERS = [started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT), thought(3, PLANNER_AGENT)]
@@ -193,19 +200,20 @@ async def test_a_roles_page_holds_only_its_shown_events_in_the_session(
 ) -> None:
     store = subject.store
     last = await logged_with_a_busy_coder(store)
-    events, more = await store.before("a", last + 1, 200, role="planner")
-    assert events == [PLANNERS[0], PLANNERS[1], sent_to(6, "planner"), said(608, PLANNER_AGENT)]
-    assert not more
+    assert await store.before(
+        "a", last + 1, 200, role=await read_role(store, "planner")
+    ) == LogPage((PLANNERS[0], PLANNERS[1], sent_to(6, "planner"), said(608, PLANNER_AGENT)))
 
 
 async def test_a_roles_page_counts_only_its_events_against_its_limit(subject: Subject) -> None:
     store = subject.store
     last = await logged_with_a_busy_coder(store)
-    assert await store.before("a", last + 1, 2, role="planner") == (
-        [sent_to(6, "planner"), said(608, PLANNER_AGENT)],
-        True,
+    assert await store.before("a", last + 1, 2, role=await read_role(store, "planner")) == LogPage(
+        (sent_to(6, "planner"), said(608, PLANNER_AGENT)), 6
     )
-    assert await store.before("a", 6, 2, role="planner") == ([PLANNERS[0], PLANNERS[1]], False)
+    assert await store.before("a", 6, 2, role=await read_role(store, "planner")) == LogPage(
+        (PLANNERS[0], PLANNERS[1])
+    )
 
 
 async def test_a_roles_page_holds_the_events_naming_it_and_none_naming_another(
@@ -223,9 +231,52 @@ async def test_a_roles_page_holds_the_events_naming_it_and_none_naming_another(
         approval_asked(8, "experimenter"),
     ]
     await store.append("a", named)
-    events, more = await store.before("a", len(named) + 1, 200, role="planner")
-    assert events == named[::2]
-    assert not more
+    assert await store.before(
+        "a", len(named) + 1, 200, role=await read_role(store, "planner")
+    ) == LogPage(tuple(named[::2]))
+
+
+async def logged_far_behind_a_busy_coder(store: SessionStore) -> int:
+    """Log the planner's events, then more of a coder's than a role's page reads, in the
+    session ``a``; returns the last ``seq`` logged."""
+    coders = [said(seq, CODER_AGENT) for seq in range(5, ROLE_SCAN_ROWS + 505)]
+    await store.append("a", [*PLANNERS, started(4, CODER_AGENT, "coder"), *coders])
+    return coders[-1].seq
+
+
+async def follow_pages(store: SessionStore, page: LogPage, role: PagedRole) -> list[LogPage]:
+    """The pages of the ``role``'s events in the session ``a`` that follow ``page``, each read
+    from where the one before it resumes, until one has no more."""
+    if page.resume_seq is None:
+        return []
+    following = await store.before("a", page.resume_seq, 200, role)
+    return [following, *await follow_pages(store, following, role)]
+
+
+async def test_a_roles_page_stops_short_of_its_events_far_behind_and_resumes_towards_them(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    last = await logged_far_behind_a_busy_coder(store)
+    role = await read_role(store, "planner")
+    first = await store.before("a", last + 1, 200, role)
+    pages = await follow_pages(store, first, role)
+    assert first == LogPage((), last + 1 - ROLE_SCAN_ROWS)
+    assert [event for page in pages for event in page.events] == [PLANNERS[0], PLANNERS[1]]
+    assert not pages[-1].more
+
+
+async def test_a_role_never_in_the_log_has_empty_pages_until_none_remain(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    last = await logged_far_behind_a_busy_coder(store)
+    role = await read_role(store, "experimenter")
+    first = await store.before("a", last + 1, 200, role)
+    pages = await follow_pages(store, first, role)
+    assert first.events == () and first.more
+    assert all(page.events == () for page in pages)
+    assert not pages[-1].more
 
 
 async def test_a_roles_agents_are_those_its_session_started_in_it(subject: Subject) -> None:

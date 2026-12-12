@@ -35,7 +35,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
 )
 from orbit.agent.domain.merge_holds import AnyHold
-from orbit.agent.domain.replay import LogBounds
+from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.repository_state import (
     fired_json,
@@ -308,13 +308,20 @@ class SqliteStore:
         )
 
     async def before(
-        self, workspace: str, session_id: str, before_seq: int, limit: int, role: str | None
-    ) -> tuple[list[EventEnvelope], bool]:
-        """The last ``limit`` events logged of the session ``session_id`` in the workspace
-        ``workspace`` before ``before_seq`` of the types frontends show, oldest first, but for
-        those of types this orbit doesn't know, and whether earlier shown ones remain; only the
-        ``role``'s events when one is given. Raises :class:`ReadFailed` when they can't be read,
-        as when one of them isn't a valid envelope."""
+        self,
+        workspace: str,
+        session_id: str,
+        before_seq: int,
+        limit: int,
+        role: PagedRole | None,
+    ) -> LogPage:
+        """The page of the last ``limit`` events logged of the session ``session_id`` in the
+        workspace ``workspace`` before ``before_seq`` of the types frontends show, oldest first,
+        but for those of types this orbit doesn't know, and where earlier shown ones remain to
+        be read from; only the ``role``'s events when one is given, read from a bounded part of
+        the log, :data:`~orbit.agent.external.sqlite_log.ROLE_SCAN_ROWS` rows. Raises
+        :class:`ReadFailed` when they can't be read, as when one of them isn't a valid
+        envelope."""
         check_session_id(session_id)
         message = f"Couldn't read the events of the session {session_id} from"
         page = sqlite_log.PageAsked(before_seq, limit, role)
@@ -911,8 +918,8 @@ class WorkspaceStore:
         return await self._store.recent(self._id, session_id, limit)
 
     async def before(
-        self, session_id: str, before_seq: int, limit: int, role: str | None = None
-    ) -> tuple[list[EventEnvelope], bool]:
+        self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
+    ) -> LogPage:
         return await self._store.before(self._id, session_id, before_seq, limit, role)
 
     async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:

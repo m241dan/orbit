@@ -29,6 +29,13 @@ Events no frontend shows, `HIDDEN_EVENT_TYPES` in `orbit.protocol`, the `type` n
 telemetry, but the transcript on opening and each page of history leave them out: the 500 and
 the 200 count only events shown, and a page says no more remain when only hidden ones lie earlier.
 
+A page of one role's events, as the web app asks for a conversational role's tab (see [Paging
+through history](../protocol/history.md)), reads the log a stretch of at most 2,000 rows at a
+time, `ROLE_SCAN_ROWS` in `orbit.agent.external.sqlite_log`, each `EventLog.before` returning a
+`LogPage` whose `resume_seq` says where the next read starts, so it may come back short with more
+to come; a stretch with none of the role's events is followed by the next before the page is
+sent, so writes to the log wait at most one stretch's reading.
+
 When the event log can't be read, such as while the database stays locked, the conversation opens
 empty, followed by an error saying its events couldn't be read and why, so an empty conversation
 isn't taken for the session's.

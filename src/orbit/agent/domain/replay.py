@@ -44,6 +44,31 @@ class LogBounds:
     own_seq: int | None
 
 
+@dataclass(frozen=True)
+class PagedRole:
+    """A role whose events a page of a session's log holds: its ``name``, and the ``agent_ids``
+    of the agents the session started in it, read once for every page a request reads."""
+
+    name: str
+    agent_ids: frozenset[str]
+
+
+@dataclass(frozen=True)
+class LogPage:
+    """A page read back from a session's log: its ``events``, oldest first, and ``resume_seq``,
+    the ``seq`` to read the page before it from, when earlier shown events may remain; none
+    when none do. A page of a role's events may hold fewer than asked, or none, and still have
+    a ``resume_seq``, when the log's reading stopped short of them."""
+
+    events: tuple[EventEnvelope, ...]
+    resume_seq: int | None = None
+
+    @property
+    def more(self) -> bool:
+        """Whether earlier shown events may remain, to read from ``resume_seq``."""
+        return self.resume_seq is not None
+
+
 def can_replay(since: int, last_seq: int, bounds: LogBounds) -> bool:
     """Whether a frontend that saw the events up to ``since`` catches up on replaying the open
     session's after it, given the ``bounds`` of the open session's log: the last it saw of any
@@ -99,6 +124,28 @@ def shown(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
 def latest(envelopes: Sequence[EventEnvelope], limit: int) -> list[EventEnvelope]:
     """The last ``limit`` of ``envelopes``, which are in order."""
     return list(envelopes[max(0, len(envelopes) - limit) :])
+
+
+def select_paged_role_events(
+    envelopes: Sequence[EventEnvelope], role: PagedRole
+) -> list[EventEnvelope]:
+    """Those of ``envelopes``, in their order, that are ``role``'s events, its agents being
+    those it names and those started in it among ``envelopes``."""
+    agent_ids = role.agent_ids | find_role_agent_ids(envelopes, role.name)
+    return select_role_events(envelopes, role.name, agent_ids)
+
+
+def join_page(
+    page: LogPage, unwritten: Sequence[EventEnvelope], before_seq: int, limit: int
+) -> LogPage:
+    """``page``, read from the log, with those of the events ``unwritten`` that belong on it:
+    those shown before ``before_seq`` and none before where ``page`` resumes, each once, its
+    last ``limit``, resuming from the oldest of those when there are more."""
+    floor = 0 if page.resume_seq is None else page.resume_seq
+    found = in_order(shown([*page.events, *unwritten]))
+    earlier = [envelope for envelope in found if floor <= envelope.seq < before_seq]
+    kept = latest(earlier, limit)
+    return LogPage(tuple(kept), kept[0].seq if len(earlier) > limit else page.resume_seq)
 
 
 def find_agent_ids(envelopes: Sequence[EventEnvelope]) -> frozenset[str]:
