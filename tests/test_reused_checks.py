@@ -10,7 +10,7 @@ from typing import Any
 from orbit.agent import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import Reply
+from orbit.agent.application.ports import ChangedPaths, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.board import TaskBoard
@@ -41,6 +41,12 @@ LINT = VerificationStep(name="Lint", command=("ruff", "check"))
 TYPES = VerificationStep(name="Types", command=("mypy",))
 CHECKS = (STEP, LINT, TYPES)
 """The task checks, in config order."""
+
+WEB = VerificationStep(name="Web", command=("npm", "test"), paths=("web/**",))
+"""A step only a change to the web app calls for."""
+
+PICKING = (WEB, *CHECKS)
+"""Task checks led by one a change outside the web app drops."""
 
 BASH = ToolCallStarted(
     turn_id="agent-1", agent_id="agent-1", call_id="bash", name="Bash", arguments={}
@@ -121,9 +127,21 @@ async def runs_checks(
         await run_check(call, feed, step, number + offset)
 
 
-async def verify(script: Script, *results: bool, live: FakeLiveProcesses | None = None) -> Verified:
-    """Have an agent play ``script`` in a coder's tree, then claim its task done, each step run
-    coming out as ``results`` say, the agent's first, and its processes scanned by ``live``."""
+async def change_src(root: str, before: str, after: str) -> list[str] | None:
+    """The paths a change outside the web app touched."""
+    return ["src/orbit/cli.py"]
+
+
+async def verify(
+    script: Script,
+    *results: bool,
+    live: FakeLiveProcesses | None = None,
+    checks: tuple[VerificationStep, ...] = CHECKS,
+    changed: ChangedPaths | None = None,
+) -> Verified:
+    """Have an agent play ``script`` in a coder's tree with ``checks``, then claim its task done,
+    each step run coming out as ``results`` say, the agent's first, its processes scanned by
+    ``live`` and the paths it changed told by ``changed``, if given."""
     workspace = Workspace()
     replies: list[Reply] = []
     events: list[Event] = []
@@ -142,7 +160,7 @@ async def verify(script: Script, *results: bool, live: FakeLiveProcesses | None 
     host = FakeHost()
     agents, _ = agents_for(
         host=host,
-        task_checks=CHECKS,
+        task_checks=checks,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
         live_processes=live or FakeLiveProcesses(),
     )
@@ -150,8 +168,8 @@ async def verify(script: Script, *results: bool, live: FakeLiveProcesses | None 
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, publish)
     steps = Steps(*results)
-    verification = Verification(steps, workspace)
-    verifier = Verifier(verification, lambda: CHECKS, tasks, publish, FakeTree())
+    verification = Verification(steps, workspace, changed_paths=changed)
+    verifier = Verifier(verification, lambda: checks, tasks, publish, FakeTree())
     run = watch.run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, publish))
     with use_span(EventSpan("task")) as span:
         await asyncio.wait_for(run.run("base", "."), 10)
@@ -185,6 +203,19 @@ async def test_a_reused_step_is_shown_reused() -> None:
         if event.type == "verification_changed"
     ]
     assert ["reused", "reused", "reused"] in statuses
+
+
+async def test_picked_steps_the_agent_ran_are_reused_past_one_the_change_drops() -> None:
+    verified = await verify(runs_every_check, True, True, True, checks=PICKING, changed=change_src)
+
+    assert verified.verified(3) == []
+    assert verified.finished() == [(0, True), (1, True), (2, True)]
+    assert verified.span.steps() == [
+        (STEP.name, "reused", 0),
+        (LINT.name, "reused", 0),
+        (TYPES.name, "reused", 0),
+    ]
+    assert [reply.text.startswith(PASSED) for reply in verified.replies] == [True]
 
 
 async def runs_all_but_the_first(call: Call, feed: Feed, workspace: Workspace) -> None:
