@@ -2,6 +2,7 @@
 
 ## 2026-12-12
 
+- `docs/overview.html` and its template `docs/overview-assets/page.html` record the commit the overview was built from in an `overview-built-from` meta tag, seeded with `7a8be38`, the last overview-writer update, so the next "Update overview" covers the web frontend; the [Overview catch-up](plans/00067-bugfix-overview-catch-up.md) plan is done.
 - `docs/overview-assets/capture_web.py` restores drift in the suite's tracked screens when the suite run itself is interrupted (Ctrl-C), not only once it has returned, so a half-run suite's rewritten PNGs don't reach the overview-writer's commit ([Overview catch-up](plans/00067-bugfix-overview-catch-up.md)).
 - The `overview` skill asks for a screenshot of every user-facing front end the project has (a TUI, a web app, a CLI, a desktop app), each from its own capture script in `docs/overview-assets/`, reusing the scenes of an existing screen-capture or visual-test suite, and for a capture and a section for any front end added since the last overview ([The overview skill](skills/overview.md)).
 - `docs/overview-assets/capture_web.py` reports and restores drift in the suite's tracked screens however the suite ends, a failed run or a missing screen included, so the overview-writer's commit carries no rewritten PNGs; exit statuses are unchanged and a failed capture still writes nothing ([Overview catch-up](plans/00067-bugfix-overview-catch-up.md)).

@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Overview catch-up requirements
-status: in-progress
+status: done
 date: 2026-12-12
 ---
 
