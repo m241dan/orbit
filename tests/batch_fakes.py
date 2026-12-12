@@ -90,3 +90,29 @@ class GatedBatchStore(FakeBatchStore):
         self.saving.set()
         await self.gate.wait()
         await super().save_batch(batch)
+
+
+class HeldFailureStore(FakeBatchStore):
+    """A :class:`FakeBatchStore` whose next save ``held`` picks, once it's set, waits for
+    ``gate``, with ``holding`` set meanwhile, then calls ``on_release`` and fails, ``held``
+    forgotten; each save kept is noted in ``saved`` by its first repository's state."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.held: Callable[[BatchSummary], bool] | None = None
+        self.gate = asyncio.Event()
+        self.holding = asyncio.Event()
+        self.on_release: Callable[[], None] = lambda: None
+        self.saved: list[RepoState] = []
+
+    async def save_batch(self, batch: BatchSummary) -> None:
+        if self.held is not None and self.held(batch):
+            self.held = None
+            self.holding.set()
+            await self.gate.wait()
+            self.on_release()
+            raise StorageFailed(
+                "disk I/O error", "orbit.db", "disk I/O error", StorageErrorKind.UNKNOWN
+            )
+        await super().save_batch(batch)
+        self.saved.append(batch.repos[0].state)

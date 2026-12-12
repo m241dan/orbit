@@ -47,7 +47,14 @@ from orbit.protocol import (
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
 from orbit.tracing import SpanName
 from tests.agent_fakes import HELLO, Call, FakeLock, attach_to
-from tests.batch_fakes import STAGES, FakeBatchStore, GatedBatchStore, progress, summary
+from tests.batch_fakes import (
+    STAGES,
+    FakeBatchStore,
+    GatedBatchStore,
+    HeldFailureStore,
+    progress,
+    summary,
+)
 from tests.batch_runner_fakes import AgentSource, EndedSpans, Running, batch_host
 from tests.connection_helpers import say, taken
 from tests.loop_quiet import quiet_within
@@ -918,6 +925,52 @@ async def test_a_waiting_repository_started_again_before_its_unsaved_free_is_ret
     kept = running.store.kept["bug-sweep"].repos[0]
     assert (kept.state, kept.workspace_id) == ("running", "one")
     assert not {"queued", "stuck"} & set(saved[restarted:])
+
+
+async def test_a_repository_freed_as_its_failed_start_ends_is_started_by_that_end() -> None:
+    host, launcher = batch_host("one")
+    turn_gate = asyncio.Event()
+
+    async def busy(call: Call) -> TurnEndReason:
+        await turn_gate.wait()
+        return "completed"
+
+    launcher.planner_turns = [busy, *launcher.planner_turns]
+    store = HeldFailureStore()
+    running = Running(AgentSource(), store, hosts=(host,))
+    await running.begin()
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "plan", SendMessage(agent=PLANNER, text="Look around."))
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "waiting")
+
+    def release() -> None:
+        # Woken before the start's job ends, the runner looks at its unsaved free in flight.
+        store.save_fails = None
+        running.runner.wake()
+
+    store.save_fails = "disk I/O error"
+    store.fails_for = lambda batch: batch.repos[0].state == "running"
+    store.held = lambda batch: batch.repos[0].state == "queued"
+    store.on_release = release
+    restarted = len(store.saved)
+    turn_gate.set()
+    await asyncio.wait_for(store.holding.wait(), 5)
+    await host.outbox.put(OwnershipTaken())
+    await running.sleeps.wake()
+    await quiet_within(0.5)
+    in_flight = store.saved[restarted:]
+    store.gate.set()
+    started = await running.until(lambda batch: batch.repos[0].state == "running")
+    await quiet_within(0.5)
+    await user.close()
+    await running.close()
+
+    assert in_flight == []
+    assert (started.repos[0].workspace_id, started.repos[0].reason) == ("one", "")
+    assert not {"queued", "stuck"} & set(store.saved[restarted:])
 
 
 async def _end_unsaved(running: Running, caplog: pytest.LogCaptureFixture, *outcomes: str) -> None:
