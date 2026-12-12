@@ -74,10 +74,12 @@ ignoring case, names the kind (`find_kind_by_name`), and the content must show i
 Frontends check names, sizes and counts before sending (`check_names_and_sizes`); the control plane
 checks all of that and each file's content (`check_attachments`), and counts a PDF's pages itself,
 wording a refusal with `check_pages`. Each returns `AttachmentsAccepted` or `AttachmentsRefused`,
-whose `reason` names the first file at fault and why, the count first and the total last:
-`6 files: at most 5 per message`, `spec.docx: not a text file, PDF or image`, `big.md: over 5 MB`,
-`x.pdf: not a PDF`, `5 files: over 40 MB per message`, and `check_pages`'s
-`big.pdf: over 100 pages`. `word_size` words a size for a file's chip: whole bytes under 1 KB, whole
+whose `reason` names the first file at fault and why, checked in this order: the count, each
+file's name and size, the total, then, by the control plane's `check_attachments` alone, each
+file's content: `6 files: at most 5 per message`, `spec.docx: not a text file, PDF or image`,
+`big.md: over 5 MB`, `5 files: over 40 MB per message`, `x.pdf: not a PDF`, and `check_pages`'s
+`big.pdf: over 100 pages`. So three 15 MB `.pdf` files, one not really a PDF, are refused with
+`3 files: over 40 MB per message`. `word_size` words a size for a file's chip: whole bytes under 1 KB, whole
 KB under 1 MB, then MB to a tenth, rounding half up (`12 KB`, `3.4 MB`, `5 MB`).
 
 The control plane refuses a message with files, whole, before any is stored and before the turn

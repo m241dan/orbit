@@ -59,7 +59,7 @@ ahead of the steps note and anything else orbit tells it:
 Attached: .orbit/uploads/2026-12-10-web-ui-fixes.md (text)
 ```
 
-A message of files alone is prompted with the note alone. A message that waits in the planner's
+A message of files alone is prompted with no text of the user's. A message that waits in the planner's
 line keeps its files until its turn runs. The planner reads them with its runtime's read tool;
 its instructions say to plan from an attached doc as from a long prompt, at every depth, cite an
 upload by its path in the plan's record, and write every task to stand alone.
