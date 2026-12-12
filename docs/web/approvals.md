@@ -51,8 +51,9 @@ in view with an `IntersectionObserver` (`measureInBrowser` in `web/src/link/inVi
 one counts as nothing in view), and `placeHeld` decides, from that share and whether the
 conversation shows (`isConversationOpen` in `web/src/state/app.ts`), whether it shows as a card
 alone or with the modal too. The outcome is kept in the app's state per request (`heldPlace`,
-`findHeldShow`), decided once as each request reaches the card, so scrolling afterwards opens or
-closes nothing; the next one in the queue is placed anew as it takes the card. A placement
+`findHeldShow`), decided as each request reaches the card, so scrolling afterwards opens or
+closes nothing; opening Flow is the one later change, turning a request shown as a card alone
+into the card and the modal (`showCardModal` in `openFlow`), as Flow covers the conversation; the next one in the queue is placed anew as it takes the card. A placement
 belongs to the session viewed, as a request's number counts only within its session: viewing
 another session, or none, drops it, so that session's request is placed anew, while a fresh
 `Snapshot` of the same session keeps it, and a reconnect opens or closes nothing. So too the
@@ -63,7 +64,9 @@ The modal (`ApprovalModal`, styled with `orbit.css`'s dialog classes) asks the s
 for each choice, by its key and label, and its key decides it too; `esc` doesn't answer, as the
 request waits for one. It takes the focus as it opens, so its keys work even if you were typing,
 and no button is focused, so a stray `enter` decides nothing. While it shows, only its keys are
-bound, over a confirm or any other modal.
+bound, over a confirm or any other modal but the link notice and the storage-halt modal: those
+come first in `COVERS` (`web/src/state/app.ts`), the first cover that applies winning, so while
+either shows, its keys are bound instead.
 
 Deciding on the card or the modal removes both and sends `DecideApproval(consultation, decision)`
 or `DecideToolCall(call, decision)` (see [Consultations](../protocol/consultations.md) and

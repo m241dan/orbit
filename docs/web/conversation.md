@@ -123,8 +123,10 @@ call succeeded and `✗` when it failed (`✓ 88 lines`, `✗ exit 1`; the tones
 a read's lines (`88 lines`), an edit's lines added and removed leaving out unchanged
 ones (`+14 −2`, in the diff colours, summed over a MultiEdit, counted as the TUI's `difflib` diff
 counts them, in `web/src/view/diffs.ts`), a write's lines (`+41`), a search's matches
-(`4 matches`, `1 match`, `0 matches`), and otherwise the output's lines; a failed command's exit
-code (`exit 1`) or a failure's lines in the error colour (`.result.err`). While it runs, a
+(`4 matches`, `1 match`, `0 matches`), a Bash command's no words, only its `✓`, and otherwise
+the output's lines; a failed Bash command's exit code (`exit 1`), or nothing past its `✗` when
+the output names none, never its lines, and another failed call's lines, in the error colour
+(`.result.err`). While it runs, a
 running `StatusIcon` stands in for the result, turned by CSS, so nothing redraws the line. A call
 still running when its turn ends, or its agent exits, shows `no result`. The words come from
 `readCallResult` in `web/src/view/toolCalls.ts`; the TUI's glyph line, `toolResultSummary`, is

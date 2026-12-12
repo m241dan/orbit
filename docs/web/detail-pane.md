@@ -107,8 +107,9 @@ accent colour, as it has no rows to show focus on.
   selects it.
 - `esc` on the active conversation closes the open pane, staying active; `esc` on the conversation
   with nothing active lets go of its mark, which closes the pane too.
-- Switching tabs closes it, and so does a new Snapshot. Whenever it closes, the conversation is
-  selected again.
+- Switching tabs closes it, and so does a new Snapshot. Whenever it closes while it's selected,
+  the conversation is selected again; with another window selected, such as the prompt, that
+  window stays selected.
 
 `web/src/control/detail-keys.ts` binds these keys, ahead of the conversation's and the tabs', and
 scrolls the pane through the `PaneScroller` port, declared in `web/src/control/scroller.ts`,
