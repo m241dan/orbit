@@ -18,6 +18,7 @@ from orbit.agent.domain.check_reuse import (
     SafeCall,
     classify_call,
     count_reusable_steps,
+    name_orbit_tools,
     record_call_finish,
     record_call_start,
     record_check_run,
@@ -65,6 +66,10 @@ def test_classify_call_names_each_call_by_its_runtime_name(
     name: str, arguments: dict[str, object], kind: CallKind
 ) -> None:
     assert classify_call(name, arguments, CLAUDE_NAMES) == kind
+
+
+def test_name_orbit_tools_names_each_of_orbits_tools_as_the_runtime_does() -> None:
+    assert name_orbit_tools(lambda tool: f"mcp__orbit__{tool}") == CLAUDE_NAMES
 
 
 def test_empty_window_has_no_position_calls_or_entries() -> None:

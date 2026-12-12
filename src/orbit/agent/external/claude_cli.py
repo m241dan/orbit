@@ -24,6 +24,7 @@ from urllib.parse import quote
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.agents import Agent, attribute_task
+from orbit.agent.domain.check_reuse import name_orbit_tools
 from orbit.agent.domain.runtimes import (
     Capabilities,
     Failure,
@@ -428,6 +429,7 @@ class ClaudeCliRunner(Conversations):
     ``description`` says what it is."""
 
     capabilities = CAPABILITIES
+    orbit_tools = name_orbit_tools(orbit_tool_name)
     full_model_ids = starting_with(MODEL_ID_PREFIX)
     description = DESCRIPTION
 

@@ -24,6 +24,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.check_reuse import EMPTY_WINDOW, CheckEntry
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.verification import failure_report
 from orbit.agent.external.mcp_host import list_every_tool
@@ -48,6 +49,8 @@ from orbit.protocol import (
     Settings,
     TaskGaveUp,
     TaskSpec,
+    ToolCallFinished,
+    ToolCallStarted,
     TurnEndReason,
     TurnFinished,
     Usage,
@@ -65,10 +68,12 @@ from tests.agent_fakes import (
     FakeWorkspace,
     GatedHost,
     Steps,
+    agents_for,
     board,
     boards,
     chats,
     checking,
+    claims_done,
     desk_for,
     ended_unverified,
     gives_up,
@@ -1218,3 +1223,87 @@ async def test_the_running_agents_report_what_their_finished_turns_cost() -> Non
     reopened = desk.open(HangingTarget(), "coder", "1")
     assert reopened.id != coder.id
     assert [a.spent for a in desk.running] == [Usage()]
+
+
+def started_call(call_id: str, name: str, **arguments: Any) -> ToolCallStarted:
+    """The agent's call ``call_id`` to the tool ``name`` with ``arguments``, started."""
+    return ToolCallStarted(
+        turn_id="agent-1", agent_id="agent-1", call_id=call_id, name=name, arguments=arguments
+    )
+
+
+def finished_call(call_id: str) -> ToolCallFinished:
+    """The agent's call ``call_id``, finished."""
+    return ToolCallFinished(turn_id="agent-1", agent_id="agent-1", call_id=call_id, output="")
+
+
+CHECK_STARTED = started_call("check", "mcp__orbit__run_check", step="Unit tests")
+"""The agent's ``run_check`` of ``Unit tests``, started."""
+
+UNIT_TESTS_PENDING = (CheckEntry(call_id="check", step="Unit tests", position=0, started="clear"),)
+"""The window's entries after :data:`CHECK_STARTED`, its run not recorded."""
+
+
+async def run_streaming(*stream: Event) -> AgentRun:
+    """A coder's run, finished, whose agent's stream reports ``stream`` before it claims done."""
+    agents, launcher = agents_for(claims_done)
+    launcher.streams = [stream]
+    tasks = TaskBoard()
+    task_id = tasks.add(TaskSpec(prompt="a"))
+    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
+    await asyncio.wait_for(agent_run.run(None, "."), 5)
+    return agent_run
+
+
+async def test_an_agents_check_call_leaves_a_pending_entry_in_its_window() -> None:
+    agent_run = await run_streaming(CHECK_STARTED, finished_call("check"))
+
+    assert agent_run.check_window.entries == UNIT_TESTS_PENDING
+    assert agent_run.check_window.in_flight == frozenset()
+
+
+async def test_a_foreign_call_after_a_check_clears_the_window_and_is_in_flight() -> None:
+    agent_run = await run_streaming(
+        CHECK_STARTED, finished_call("check"), started_call("bash", "Bash", command="ls")
+    )
+
+    assert agent_run.check_window.entries == ()
+    assert agent_run.check_window.in_flight == frozenset({"bash"})
+
+
+async def test_a_foreign_call_is_out_of_flight_once_it_finishes() -> None:
+    agent_run = await run_streaming(
+        CHECK_STARTED, started_call("bash", "Bash", command="ls"), finished_call("bash")
+    )
+
+    assert agent_run.check_window.entries == ()
+    assert agent_run.check_window.in_flight == frozenset()
+
+
+async def test_get_task_and_report_progress_calls_leave_the_windows_entries() -> None:
+    agent_run = await run_streaming(
+        CHECK_STARTED,
+        finished_call("check"),
+        started_call("get", "mcp__orbit__get_task"),
+        finished_call("get"),
+        started_call("note", "mcp__orbit__report_progress", note="tests"),
+        finished_call("note"),
+    )
+
+    assert agent_run.check_window.entries == UNIT_TESTS_PENDING
+    assert agent_run.check_window.position == 3
+
+
+async def test_a_second_run_of_the_same_task_starts_with_an_empty_window() -> None:
+    agents, launcher = agents_for(claims_done)
+    launcher.streams = [(CHECK_STARTED,)]
+    tasks = Tasks(TaskBoard(), ignore)
+    task_id = tasks.board.add(TaskSpec(prompt="a"))
+    desk = AgentDesk(agents, ignore)
+    first = AgentRun(task_id, tasks, None, desk)
+    await asyncio.wait_for(first.run(None, "."), 5)
+
+    second = AgentRun(task_id, tasks, None, desk)
+
+    assert first.check_window.entries == UNIT_TESTS_PENDING
+    assert second.check_window == EMPTY_WINDOW

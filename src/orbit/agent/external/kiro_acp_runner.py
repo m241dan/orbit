@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from typing import Any, Self, get_args
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
+from orbit.agent.domain.check_reuse import name_orbit_tools
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
 from orbit.agent.domain.runtimes import (
     Capabilities,
@@ -48,7 +49,11 @@ from orbit.agent.external.cli_turns import (
     started,
 )
 from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
-from orbit.agent.external.kiro_agents import KiroAgentFiles, build_kiro_acp_agent_config
+from orbit.agent.external.kiro_agents import (
+    KiroAgentFiles,
+    build_kiro_acp_agent_config,
+    kiro_tool_name,
+)
 from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
@@ -143,6 +148,7 @@ class KiroAcpRunner(Conversations):
     full model ids are those ``full_model_ids`` takes, and ``description`` says what it is."""
 
     capabilities = CAPABILITIES
+    orbit_tools = name_orbit_tools(kiro_tool_name)
     full_model_ids = FULL_MODEL_IDS
     description = DESCRIPTION
 

@@ -1,10 +1,11 @@
 """The check window: an agent's tool calls since its last foreign call, with the check runs Orbit
 made for it, from which verification may count the agent's final passes as its own."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, assert_never
 
+from orbit.agent.domain.tools import COMPLETE_TASK, GET_TASK, REPORT_PROGRESS, RUN_CHECK
 from orbit.agent.domain.verification import VerificationStep
 
 HOST_ENVIRONMENT = "host"
@@ -20,6 +21,16 @@ class OrbitToolNames:
     get_task: str
     report_progress: str
     complete_task: str
+
+
+def name_orbit_tools(name: Callable[[str], str]) -> OrbitToolNames:
+    """Orbit's tools as a runtime reports them, each by the ``name`` it gives Orbit's tool."""
+    return OrbitToolNames(
+        run_check=name(RUN_CHECK),
+        get_task=name(GET_TASK),
+        report_progress=name(REPORT_PROGRESS),
+        complete_task=name(COMPLETE_TASK),
+    )
 
 
 @dataclass(frozen=True)

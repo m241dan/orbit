@@ -11,6 +11,7 @@ import pytest
 from orbit.agent import ClaudeCliRunner
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.check_reuse import name_orbit_tools
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.tools import ORBIT_TOOLS
 from orbit.agent.domain.usage_limits import limit_hit
@@ -19,6 +20,7 @@ from orbit.agent.external.claude_cli import (
     TOOL_TIMEOUT_MS,
     agent_env,
     agent_telemetry_env,
+    orbit_tool_name,
     tool_rules,
     translate,
 )
@@ -1189,6 +1191,11 @@ def test_without_a_collector_an_agent_inherits_no_headers_opt_ins_or_trace_conte
 
     assert not set(unsent) & set(env)
     assert env["ORBIT_UNRELATED"] == "kept"
+
+
+def test_the_cli_reports_orbits_tools_by_their_mcp_names() -> None:
+    assert ClaudeCliRunner.orbit_tools == name_orbit_tools(orbit_tool_name)
+    assert ClaudeCliRunner.orbit_tools.run_check == "mcp__orbit__run_check"
 
 
 def test_the_cli_can_do_everything_orbit_asks_of_a_runtime_at_every_level() -> None:

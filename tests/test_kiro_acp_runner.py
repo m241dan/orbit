@@ -752,6 +752,11 @@ def test_kiro_over_acp_can_do_what_kiro_can() -> None:
     assert KiroAcpRunner.full_model_ids.matches("claude-sonnet-4.5")
 
 
+def test_kiro_over_acp_reports_orbits_tools_by_their_kiro_names() -> None:
+    assert KiroAcpRunner.orbit_tools.run_check == "@orbit/run_check"
+    assert KiroAcpRunner.orbit_tools.complete_task == "@orbit/complete_task"
+
+
 def test_kiros_failures_are_told_from_its_errors() -> None:
     runner = KiroAcpRunner()
     outage = (

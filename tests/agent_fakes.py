@@ -65,6 +65,7 @@ from orbit.agent.application.work_turns import WorkTurns
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, HostParts
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.check_reuse import name_orbit_tools
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import AnyHold
@@ -93,6 +94,7 @@ from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_tot
 from orbit.agent.domain.verification import MAX_FALLBACK_FIXES, CheckSet
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
+from orbit.agent.external.claude_cli import orbit_tool_name
 from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.mcp_host import list_every_tool
@@ -353,12 +355,14 @@ runtime."""
 class ScriptedLauncher:
     """Each launch plays the next script as the agent, calling orbit through the host: of
     ``reviewers`` for the reviewer's agents, else of ``scripts``, the lens reviewers' included,
-    per-commit and the super review's. It can do what ``capabilities`` say, everything at first, and
-    tells the failure each error message in ``failures`` is, and any other as Claude Code's."""
+    per-commit and the super review's. It can do what ``capabilities`` say, everything at first,
+    reports Orbit's tools by the ``orbit_tools`` names, Claude's at first, and tells the failure
+    each error message in ``failures`` is, and any other as Claude Code's."""
 
     def __init__(self, host: FakeHost, *scripts: Script, reviewers: Sequence[Script] = ()) -> None:
         self.host = host
         self.capabilities = EVERYTHING
+        self.orbit_tools = name_orbit_tools(orbit_tool_name)
         self.failures: dict[str, Failure] = {}
         self.scripts = list(scripts)
         self.reviewers = list(reviewers)
@@ -375,6 +379,9 @@ class ScriptedLauncher:
         self.usages: list[tuple[Usage, ...]] = []
         # The tools each launch's agent calls, by name, one launch at a time; none once out.
         self.tool_calls: list[tuple[str, ...]] = []
+        # The events each launch's stream reports after its tool calls, one launch at a time;
+        # none once out.
+        self.streams: list[tuple[Event, ...]] = []
         # The error each launch's turn reports before it finishes, one launch at a time; none
         # once out, as the CLI reports one for a turn that ends in error.
         self.turn_errors: list[str] = []
@@ -417,6 +424,7 @@ class ScriptedLauncher:
                 )
                 for n, name in enumerate(names)
             ),
+            *(self.streams.pop(0) if self.streams else ()),
         ]
 
     def conversation(self, agent_id: str) -> str | None:

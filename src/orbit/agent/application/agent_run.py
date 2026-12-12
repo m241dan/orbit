@@ -29,6 +29,14 @@ from orbit.agent.domain.agent_task import (
 )
 from orbit.agent.domain.agents import Agent, bootstrap_prompt
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.check_reuse import (
+    EMPTY_WINDOW,
+    CheckWindow,
+    OrbitToolNames,
+    classify_call,
+    record_call_finish,
+    record_call_start,
+)
 from orbit.agent.domain.endings import error, task_ending, timeout_ending
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
 from orbit.agent.domain.refusals import Refused
@@ -62,6 +70,8 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     TaskGaveUp,
+    ToolCallFinished,
+    ToolCallStarted,
     TurnFinished,
     Usage,
 )
@@ -131,6 +141,7 @@ class AgentRun:
         self._span = current_span()
         self._within = self._span  # The span the agent's process is traced under.
         self._check_runs = 0
+        self._window = EMPTY_WINDOW  # The agent's tool calls since its last foreign call.
         self._publish = self._noting
         self._error: str | None = None  # The first error published while the agent ran.
         self._given_up = ""  # Why the agent gave up, if it did.
@@ -163,6 +174,11 @@ class AgentRun:
     def agent(self) -> Agent:
         assert self._agent is not None  # Set when the run starts.
         return self._agent
+
+    @property
+    def check_window(self) -> CheckWindow:
+        """The agent's tool calls since its last foreign call, with its check runs."""
+        return self._window
 
     @property
     def role(self) -> Role:
@@ -269,6 +285,7 @@ class AgentRun:
         with self._desk.traced(self.agent, self._within) as process:
             async for event in launcher.run_agent(self._desk.give_launch(launch, process)):
                 process.saw(event)
+                self._window = _record_call(self._window, event, launcher.orbit_tools)
                 with process.trace_publishing(event):
                     await self._publish(event)
                 if isinstance(event, TurnFinished) and event.usage is not None:
@@ -493,3 +510,15 @@ class AgentRun:
         )
         self._inbox.put_nowait("gave_up")
         return Reply(reply)
+
+
+def _record_call(window: CheckWindow, event: Event, names: OrbitToolNames) -> CheckWindow:
+    """The ``window`` after ``event``: a tool call's start or finish, by the runtime's ``names``
+    for Orbit's tools, changes it, and any other event leaves it as it was."""
+    match event:
+        case ToolCallStarted(call_id=call_id, name=name, arguments=arguments):
+            return record_call_start(window, call_id, classify_call(name, arguments, names))
+        case ToolCallFinished(call_id=call_id):
+            return record_call_finish(window, call_id)
+        case _:
+            return window

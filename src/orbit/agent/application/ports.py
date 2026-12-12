@@ -11,6 +11,7 @@ from typing import Any, Literal, Protocol
 
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.certificate_list import ListedCertificate
+from orbit.agent.domain.check_reuse import OrbitToolNames
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
@@ -298,6 +299,11 @@ class AgentLauncher(Protocol):
     @property
     def capabilities(self) -> Capabilities:
         """What the launcher's runtime can do."""
+        ...
+
+    @property
+    def orbit_tools(self) -> OrbitToolNames:
+        """The names the runtime's stream reports Orbit's tools by."""
         ...
 
     def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
