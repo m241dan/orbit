@@ -36,7 +36,11 @@ Every overview has these, each an element with its id:
 Be creative with whatever explains this project best: architecture, dataflow and sequence
 diagrams, screenshots, animated walkthroughs, interactive feature maps. Capture screenshots the
 way the project allows: Textual's pilot and `save_screenshot` for a TUI, a headless browser for a
-web app, the images the project already has.
+web app, the images the project already has. Every user-facing front end the project has (a
+TUI, a web app, a CLI, a desktop app) gets its own screenshot, made by its own capture script in
+`docs/overview-assets/`. When the project already has a screen-capture or visual-test suite,
+reuse its scenes rather than staging new ones. When a front end was added since the last
+overview, add its capture script and a section for it.
 
 ## Constraints
 

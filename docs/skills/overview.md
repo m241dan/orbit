@@ -21,7 +21,9 @@ Its `SKILL.md` tells the writer:
 - the required core, each an element with its id: `overview-what`, `overview-features`,
   `overview-architecture`, `overview-layout`, `overview-reference`, `overview-start`,
   `overview-nav` (a sidebar with search) and `overview-present` (a full-screen presentation
-  mode), and to be creative beyond it, with diagrams, screenshots and walkthroughs;
+  mode), and to be creative beyond it, with diagrams, screenshots and walkthroughs, each
+  user-facing front end getting its own screenshot from its own capture script in
+  `docs/overview-assets/`, reusing an existing capture suite's scenes where there is one;
 - the constraints: one self-contained file of at most 5 MB that loads nothing from the network,
   with no script importing or fetching anything from it at run time, artifact sources kept in `docs/overview-assets/` and inlined, its own CSS and JS with diagrams
   as inline SVG, and a pinned third-party library only where a section needs one, with the reason
