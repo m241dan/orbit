@@ -1,5 +1,6 @@
 # Plans
 
+- [Check reuse requirements](00068-feature-check-reuse.md): verification counts a coder's own passing run_check runs, made in config order as the last thing before complete_task with nothing else in between, instead of running those steps again, and shows them as reused.
 - [Overview catch-up requirements](00067-bugfix-overview-catch-up.md): an overview update starts from the commit recorded in the page, each front end gets its own screenshot script, and the page's starting point is set back so the next update covers the web frontend.
 - [Web UI tweaks requirements](00066-feature-web-ui-tweaks.md): the web app matches its mockups, Flow follows a 30-minute Live window, and docs can be attached for the planner, from design/web-redesign/web-ui-tweaks-and-fixes.md.
 - [Composer sizing requirements](00065-bugfix-composer-sizing.md): the web composer's box grows as its text wraps, up to 8 lines, and its send arrow sits centred in its circle.
