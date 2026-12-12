@@ -23,7 +23,7 @@ import {
 
 /** Steps named `Unit tests`, `Lint`, … in order, each of the `statuses` given. */
 function report(...statuses: StepStatus[]): StepState[] {
-  const names = ["Unit tests", "Lint", "Types", "Docs", "Build", "Size"];
+  const names = ["Unit tests", "Lint", "Types", "Docs", "Build", "Size", "Bench"];
   return statuses.map((status, index) => ({ name: names[index] ?? "", status }));
 }
 
@@ -45,7 +45,7 @@ function shown(verification: Verification, now: number): string[] {
 
 test("the steps show with their status, the running one with how long it has run", () => {
   const steps = reported(
-    report("pending", "running", "passed", "failed", "cancelled", "skipped"),
+    report("pending", "running", "passed", "failed", "cancelled", "skipped", "reused"),
     5_000,
   );
 
@@ -56,6 +56,7 @@ test("the steps show with their status, the running one with how long it has run
     "failed Docs",
     "cancelled Build",
     "skipped Size",
+    "reused Bench",
   ]);
 });
 

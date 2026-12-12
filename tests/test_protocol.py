@@ -297,6 +297,7 @@ def test_state_and_log_events_round_trip() -> None:
         VerificationStarted(task_id="3", step=0),
         VerificationSkipped(task_id="2", reason="no_changes"),
         VerificationChanged(steps=(StepState(name="Lint", status="skipped"),)),
+        VerificationChanged(steps=(StepState(name="Types", status="reused"),)),
         TaskStarted(task_id="2"),
         VerificationChanged(steps=(StepState(name="Unit tests", status="failed"),)),
         VerificationFinished(task_id="1", step=0, passed=False),

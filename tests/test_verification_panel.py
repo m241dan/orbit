@@ -28,7 +28,7 @@ def steps(app: OrbitApp) -> str:
 
 
 def report(*statuses: StepStatus) -> VerificationChanged:
-    names = ("Unit tests", "Lint", "Types", "Docs", "Build", "Size")
+    names = ("Unit tests", "Lint", "Types", "Docs", "Build", "Size", "Bench")
     return VerificationChanged(
         steps=tuple(StepState(name=n, status=s) for n, s in zip(names, statuses, strict=False))
     )
@@ -42,9 +42,12 @@ async def test_panel_shows_the_steps_the_backend_reports() -> None:
         await feed_events(
             session,
             pilot,
-            report("pending", "running", "passed", "failed", "cancelled", "skipped"),
+            report("pending", "running", "passed", "failed", "cancelled", "skipped", "reused"),
         )
-        assert steps(app) == "⏳ Unit tests\n◜  Lint · 0s\n✅ Types\n❌ Docs\n🛑 Build\n⏩ Size"
+        assert (
+            steps(app)
+            == "⏳ Unit tests\n◜  Lint · 0s\n✅ Types\n❌ Docs\n🛑 Build\n⏩ Size\n♻️ Bench"
+        )
 
 
 async def test_verification_progress_is_reported_in_the_transcript() -> None:

@@ -58,6 +58,7 @@ STEP_ICONS: dict[StepStatus, str] = {
     "failed": "❌",
     "cancelled": "🛑",
     "skipped": "⏩",
+    "reused": "♻️",
 }
 
 

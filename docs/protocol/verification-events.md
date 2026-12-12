@@ -19,6 +19,12 @@ page is what a frontend reads of it. The steps' progress as a whole comes in
 change and not at all while no steps are configured; the events below say what happened to one
 task or one run, beside it.
 
+Each `StepState`'s `status` is `pending`, `running`, `passed`, `failed`, `cancelled`, `skipped` or
+`reused`. `reused` marks a step verification counted as passed from the coder's own final passing
+`run_check` of it, instead of running it (see [Check reuse](../plans/00068-feature-check-reuse.md));
+it counts as passed wherever a pass does. It came in `PROTOCOL_VERSION` 5 (see
+[Compatibility](compatibility.md)).
+
 ## A task's verification
 
 When a task starts, its `TaskStarted` comes after a `VerificationChanged` with every configured

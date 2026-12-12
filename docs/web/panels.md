@@ -60,7 +60,9 @@ them, or the `Snapshot`'s `steps`, `steps_title` and `steps_output` (see
 [Verification steps](../verification/steps.md)). Each step is a row (`.step`) with its status icon
 and its name, the icon from the rule a task's status takes (`findStatusLook` in
 `web/src/view/status.ts`, see [the task list](task-list.md#rows)): pending is `pending`, passed
-`done`, failed `failed`, cancelled `stopped`, skipped `skipped`, each named by its word. A running
+`done`, failed `failed`, cancelled `stopped`, skipped `skipped`, each named by its word, and
+reused `done` named `reused`, so a step verification counted from the coder's own final passing
+run never reads as a fresh pass. A running
 step's icon turns, by CSS alone, and its row ends with how long it has run (`.dur`), as a turn's
 time reads (`12s`, `2m05s`), timed from when the app was told it started and moving on each second
 while it runs. The panels, the conversation's working strip and Flow's Trace redraw on the

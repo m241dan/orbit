@@ -473,7 +473,7 @@ class SessionRef(_Message):
     name: str
 
 
-StepStatus = Literal["pending", "running", "passed", "failed", "cancelled", "skipped"]
+StepStatus = Literal["pending", "running", "passed", "failed", "cancelled", "skipped", "reused"]
 
 
 class StepState(_Message):

@@ -21,7 +21,7 @@ class Steps:
 
 
 def report(*statuses: StepStatus) -> tuple[StepState, ...]:
-    names = ("Unit tests", "Lint", "Types", "Docs", "Build", "Size")
+    names = ("Unit tests", "Lint", "Types", "Docs", "Build", "Size", "Bench")
     return tuple(StepState(name=n, status=s) for n, s in zip(names, statuses, strict=False))
 
 
@@ -33,8 +33,12 @@ def test_with_no_steps_ticking_draws_nothing_new() -> None:
 
 def test_the_steps_reported_show_with_their_status() -> None:
     steps = Steps()
-    steps.steps.show(report("pending", "running", "passed", "failed", "cancelled", "skipped"))
-    assert steps.shown == "⏳ Unit tests\n◜  Lint · 0s\n✅ Types\n❌ Docs\n🛑 Build\n⏩ Size"
+    steps.steps.show(
+        report("pending", "running", "passed", "failed", "cancelled", "skipped", "reused")
+    )
+    assert (
+        steps.shown == "⏳ Unit tests\n◜  Lint · 0s\n✅ Types\n❌ Docs\n🛑 Build\n⏩ Size\n♻️ Bench"
+    )
 
 
 def test_a_running_step_shows_how_long_it_has_been_running() -> None:

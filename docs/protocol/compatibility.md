@@ -42,3 +42,6 @@ workspace id; `Attach` and `ActivateSession` replace `OpenSession`, and the `Cat
 Version 4 removed `BatchesChanged`, which carried every batch kept whenever one changed; one
 `BatchChanged` per change, carrying that batch alone, and `BatchDeleted` replace it (see
 [Batches on the wire](batches.md)).
+
+Version 5 added `reused` to a verification step's `status`, a new value in a `Literal` field (see
+[Verification events](verification-events.md)).

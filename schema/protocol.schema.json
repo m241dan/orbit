@@ -3948,7 +3948,8 @@
             "passed",
             "failed",
             "cancelled",
-            "skipped"
+            "skipped",
+            "reused"
           ],
           "title": "Status",
           "type": "string"
@@ -5277,5 +5278,5 @@
     }
   ],
   "title": "Orbit protocol",
-  "x-protocol-version": 4
+  "x-protocol-version": 5
 }

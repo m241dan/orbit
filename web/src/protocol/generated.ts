@@ -4,7 +4,7 @@
  */
 
 /** The protocol version these types describe. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 export interface ProtocolMessages {
   AcceptTask?: AcceptTask;
@@ -1306,7 +1306,7 @@ export interface VerificationChanged {
  */
 export interface StepState {
   name: string;
-  status?: "pending" | "running" | "passed" | "failed" | "cancelled" | "skipped";
+  status?: "pending" | "running" | "passed" | "failed" | "cancelled" | "skipped" | "reused";
 }
 /**
  * The verification steps ran once on the base commit at startup. Unless they all

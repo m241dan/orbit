@@ -13,6 +13,7 @@ test.each<[ShownStatus, StatusShown]>([
   ["verifying", { look: "running", word: "verifying" }],
   ["cancelled", { look: "stopped", word: "stopped" }],
   ["skipped", { look: "skipped", word: "skipped" }],
+  ["reused", { look: "done", word: "reused" }],
   ["unverified", { look: "failed", word: "unverified" }],
   ["draft", { look: "draft", word: "draft" }],
 ])("a status of %s looks as %o", (status, shown) => {

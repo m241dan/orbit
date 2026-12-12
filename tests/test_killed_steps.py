@@ -93,6 +93,7 @@ def test_only_a_check_run_ended_by_a_kill_raises_no_triggers() -> None:
         ("failed", "failed"),
         ("cancelled", "cancelled"),
         ("skipped", "skipped"),
+        ("reused", "reused"),
     ],
 )
 def test_the_panel_shows_a_killed_step_as_failed_and_every_other_report_as_it_is(

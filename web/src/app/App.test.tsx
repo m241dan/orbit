@@ -53,7 +53,7 @@ test("opening sends Hello first, and Welcome then Catalog lists the workspaces",
   expect(sockets.last.commands()[0]?.payload).toEqual({
     type: "hello",
     client: "orbit-web 1.2",
-    protocol_version: 4,
+    protocol_version: 5,
   });
   expect(screen.queryByText("Connecting…")).toBeNull();
   expect(within(screen.getByRole("main")).getByText("mine")).toBeTruthy();
