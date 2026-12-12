@@ -36,7 +36,9 @@ time, `ROLE_SCAN_ROWS` in `orbit.agent.external.sqlite_log`, each `EventLog.befo
 to come; a stretch with none of the role's events is followed by the next before the page is
 sent, so writes to the log wait at most one stretch's reading. The role's agents, read once per
 page from the `AgentStarted` events logged in the role, come from an index of each session's
-events by type, so that read touches only the session's `agent_started` rows.
+events by type, so that read touches only the session's `agent_started` rows. The Snapshot's
+last events and the pages of history still read the log by `seq` on its primary key, as tests of
+their query plans hold.
 
 When the event log can't be read, such as while the database stays locked, the conversation opens
 empty, followed by an error saying its events couldn't be read and why, so an empty conversation

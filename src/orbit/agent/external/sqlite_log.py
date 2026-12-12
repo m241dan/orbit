@@ -69,6 +69,16 @@ _SCANNED = """FROM events WHERE workspace_id = ?1 AND session_id = ?2 AND seq < 
 """Where a session's last rows before a ``seq`` come from, with the workspace, the session, the
 ``seq`` and how many as the parameters numbered 1, 2, 4 and 5."""
 
+_RECENT = f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND {_SHOWN}
+    ORDER BY seq DESC LIMIT ?"""
+"""A session's last rows of the types frontends show, with the workspace, the session,
+:data:`_HIDDEN_TYPES` and how many as its parameters, in that order."""
+
+_SHOWN_BEFORE = f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ?
+    AND seq < ? AND {_SHOWN} ORDER BY seq DESC LIMIT ?"""
+"""A session's last rows before a ``seq`` of the types frontends show, with the workspace, the
+session, the ``seq``, :data:`_HIDDEN_TYPES` and how many as its parameters, in that order."""
+
 
 @dataclass(frozen=True)
 class PageAsked:
@@ -174,8 +184,7 @@ def recent(
     """The session ``session_id``'s last ``limit`` events in the workspace ``workspace`` of the
     types frontends show, oldest first, but for those of types this orbit doesn't know."""
     rows = connection.execute(
-        f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND {_SHOWN}
-        ORDER BY seq DESC LIMIT ?""",
+        _RECENT,
         (workspace, session_id, *_HIDDEN_TYPES, limit),
     )
     return _decoded(_json_rows(rows))
@@ -199,8 +208,7 @@ def _read_shown_before(
 ) -> LogPage:
     """The page :func:`before` reads without a role."""
     rows = connection.execute(
-        f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND seq < ?
-        AND {_SHOWN} ORDER BY seq DESC LIMIT ?""",
+        _SHOWN_BEFORE,
         (workspace, session_id, page.before_seq, *_HIDDEN_TYPES, page.limit + 1),
     )
     return _page(_json_rows(rows), page.limit, None)
