@@ -69,7 +69,7 @@ Phase 1, the rule as pure domain code:
 
 1. Write this record.
 2. Add the check window: `orbit.agent.domain.check_reuse` with `OrbitToolNames`, the call kinds `ForeignCall`, `CheckCall`, `SafeCall` and `CompletionCall`, `classify_call`, `CheckRun`, `CheckWindow`, `EMPTY_WINDOW`, `HOST_ENVIRONMENT`, and `record_call_start`, `record_call_finish`, `record_check_run`.
-3. Add `reusable_steps(window, picked, tree_now, environment) -> int`, the number of leading picked steps that may be reused.
+3. Add `count_reusable_steps(window, picked, tree_now, environment) -> int`, the number of leading picked steps that may be reused.
 
 Phase 2, recording the window in the agent's run:
 

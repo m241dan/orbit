@@ -1,4 +1,5 @@
-"""The check window: which tool calls clear it, and how check runs are matched to their starts."""
+"""The check window: which tool calls clear it, how check runs are matched to their starts, and
+how many leading steps may be reused."""
 
 import pytest
 
@@ -16,10 +17,12 @@ from orbit.agent.domain.check_reuse import (
     OrbitToolNames,
     SafeCall,
     classify_call,
+    count_reusable_steps,
     record_call_finish,
     record_call_start,
     record_check_run,
 )
+from orbit.agent.domain.verification import VerificationStep
 
 CLAUDE_NAMES = OrbitToolNames(
     run_check="mcp__orbit__run_check",
@@ -184,3 +187,169 @@ def test_windows_are_unchanged_by_every_function() -> None:
 
     assert started == snapshot
     assert CheckWindow(position=0, in_flight=frozenset(), entries=()) == EMPTY_WINDOW
+
+
+STEPS = (
+    VerificationStep(name="A", command=("make", "a")),
+    VerificationStep(name="B", command=("make", "b")),
+    VerificationStep(name="C", command=("make", "c")),
+)
+COMMANDS = {step.name: step.command for step in STEPS}
+
+
+def _step_run(
+    step: str,
+    result: CheckResult = "passed",
+    trees: tuple[object, object] = ("t1", "t1"),
+    command: tuple[str, ...] | None = None,
+    environment: str = HOST_ENVIRONMENT,
+) -> CheckRun:
+    """A run of the picked ``step`` with ``result`` on ``trees``, before and after, with its
+    configured command unless ``command`` is given, in ``environment``."""
+    return CheckRun(
+        step=step,
+        command=COMMANDS.get(step, ("other",)) if command is None else command,
+        result=result,
+        tree_before=trees[0],
+        tree_after=trees[1],
+        environment=environment,
+    )
+
+
+def _checked(window: CheckWindow, run: CheckRun) -> CheckWindow:
+    """The ``window`` after a ``run_check`` of ``run``'s step started and its ``run`` came back."""
+    started = record_call_start(window, f"c{window.position}", CheckCall(run.step))
+    return record_check_run(started, run)
+
+
+def _window(*runs: CheckRun) -> CheckWindow:
+    """The window after each of ``runs`` ran in turn, from an empty one."""
+    return _ran(EMPTY_WINDOW, *runs)
+
+
+def _ran(window: CheckWindow, *runs: CheckRun) -> CheckWindow:
+    """The ``window`` after each of ``runs`` ran in turn."""
+    return _ran(_checked(window, runs[0]), *runs[1:]) if runs else window
+
+
+def _reusable(window: CheckWindow, tree_now: object = "t1") -> int:
+    """How many of A, B and C may be reused from ``window`` on ``tree_now`` on the host."""
+    return count_reusable_steps(window, STEPS, tree_now, HOST_ENVIRONMENT)
+
+
+def test_every_step_run_in_order_and_passing_is_reused() -> None:
+    assert _reusable(_window(_step_run("A"), _step_run("B"), _step_run("C"))) == 3
+
+
+def test_nothing_is_reused_from_an_empty_window() -> None:
+    assert _reusable(EMPTY_WINDOW) == 0
+
+
+def test_nothing_is_reused_when_no_steps_are_picked() -> None:
+    window = _window(_step_run("A"))
+
+    assert count_reusable_steps(window, (), "t1", HOST_ENVIRONMENT) == 0
+
+
+def test_steps_after_a_missing_first_step_are_not_reused() -> None:
+    assert _reusable(_window(_step_run("B"), _step_run("C"))) == 0
+
+
+def test_reuse_stops_at_the_first_step_without_a_run() -> None:
+    assert _reusable(_window(_step_run("A"), _step_run("C"))) == 1
+
+
+def test_a_step_run_before_an_earlier_step_is_not_reused() -> None:
+    assert _reusable(_window(_step_run("B"), _step_run("A"), _step_run("C"))) == 1
+
+
+def test_a_step_that_failed_then_passed_is_not_reused() -> None:
+    window = _window(_step_run("A", "failed"), _step_run("A"), _step_run("B"), _step_run("C"))
+
+    assert _reusable(window) == 0
+
+
+def test_a_step_that_passed_then_failed_is_not_reused() -> None:
+    window = _window(_step_run("A"), _step_run("B"), _step_run("B", "failed"), _step_run("C"))
+
+    assert _reusable(window) == 1
+
+
+def test_a_step_that_changed_the_tree_is_not_reused() -> None:
+    window = _window(_step_run("A", trees=("t0", "t1")), _step_run("B"), _step_run("C"))
+
+    assert _reusable(window) == 0
+
+
+def test_runs_on_another_tree_than_now_are_not_reused() -> None:
+    assert _reusable(_window(_step_run("A"), _step_run("B"), _step_run("C")), "t2") == 0
+
+
+@pytest.mark.parametrize(
+    ("trees", "tree_now"),
+    [((None, "t1"), "t1"), (("t1", None), "t1"), ((None, None), None), (("t1", "t1"), None)],
+)
+def test_a_tree_that_could_not_be_fingerprinted_is_not_reused(
+    trees: tuple[object, object], tree_now: object
+) -> None:
+    window = _window(_step_run("A", trees=trees), _step_run("B", trees=trees))
+
+    assert _reusable(window, tree_now) == 0
+
+
+def test_a_run_of_another_command_is_not_reused() -> None:
+    assert _reusable(_window(_step_run("A", command=("make", "old")), _step_run("B"))) == 0
+
+
+def test_a_run_in_another_environment_is_not_reused() -> None:
+    assert _reusable(_window(_step_run("A", environment="sha256:abc"), _step_run("B"))) == 0
+
+
+def test_a_first_run_started_with_a_foreign_call_in_flight_is_not_reused() -> None:
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall())
+    first = _checked(bash, _step_run("A"))
+    window = _ran(record_call_finish(first, "bash"), _step_run("B"), _step_run("C"))
+
+    assert window.in_flight == frozenset()
+    assert _reusable(window) == 0
+
+
+def test_a_foreign_call_after_the_runs_clears_them() -> None:
+    ran = _window(_step_run("A"), _step_run("B"), _step_run("C"))
+    window = record_call_finish(record_call_start(ran, "read", ForeignCall()), "read")
+
+    assert _reusable(window) == 0
+
+
+def test_nothing_is_reused_with_a_foreign_call_in_flight_now() -> None:
+    ran = _window(_step_run("A"), _step_run("B"), _step_run("C"))
+    window = CheckWindow(ran.position + 1, frozenset({"bash"}), ran.entries)
+
+    assert _reusable(window) == 0
+
+
+def test_runs_of_steps_not_picked_do_not_block_reuse() -> None:
+    window = _window(_step_run("A"), _step_run("Docs"), _step_run("B"), _step_run("C"))
+
+    assert _reusable(window) == 3
+
+
+def test_the_earliest_passing_run_of_a_step_is_taken() -> None:
+    window = _window(_step_run("A"), _step_run("A"), _step_run("B"), _step_run("C"))
+
+    assert _reusable(window) == 3
+
+
+def test_safe_and_completion_calls_after_the_runs_keep_them() -> None:
+    ran = _window(_step_run("A"), _step_run("B"), _step_run("C"))
+    task = record_call_finish(record_call_start(ran, "task", SafeCall()), "task")
+    window = record_call_start(task, "done", CompletionCall())
+
+    assert _reusable(window) == 3
+
+
+def test_a_pending_run_does_not_count() -> None:
+    ran = _window(_step_run("A"), _step_run("B"))
+    window = record_call_start(ran, "c", CheckCall("C"))
+
+    assert _reusable(window) == 2

@@ -1,9 +1,11 @@
 """The check window: an agent's tool calls since its last foreign call, with the check runs Orbit
 made for it, from which verification may count the agent's final passes as its own."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, assert_never
+
+from orbit.agent.domain.verification import VerificationStep
 
 HOST_ENVIRONMENT = "host"
 """The environment of a step run on the host, not in a habitat."""
@@ -157,3 +159,90 @@ def _find_pending(entries: tuple[CheckEntry, ...], step: str) -> int | None:
         (index for index, entry in enumerate(entries) if entry.step == step and entry.run is None),
         None,
     )
+
+
+@dataclass(frozen=True)
+class _Conditions:
+    """What a reusable run must match now: the fingerprint of the tree, ``tree_now``, and the
+    ``environment`` verification runs in."""
+
+    tree_now: object
+    environment: str
+
+
+def count_reusable_steps(
+    window: CheckWindow, picked: Sequence[VerificationStep], tree_now: object, environment: str
+) -> int:
+    """How many leading steps of ``picked``, the steps verification would run in config order,
+    may count as passed without running, from the runs in ``window`` on the tree ``tree_now`` in
+    ``environment``; none while a foreign call is in flight."""
+    if window.in_flight:
+        return 0
+    return _count_leading(window.entries, picked, _Conditions(tree_now, environment), None)
+
+
+def _count_leading(
+    entries: tuple[CheckEntry, ...],
+    picked: Sequence[VerificationStep],
+    conditions: _Conditions,
+    after: int | None,
+) -> int:
+    """How many leading steps of ``picked`` have a reusable run in ``entries``, each started
+    after the previous one's, the first after position ``after`` (``None`` for the first step of
+    all)."""
+    if not picked:
+        return 0
+    position = _find_reusable(entries, picked[0], conditions, after)
+    if position is None:
+        return 0
+    return 1 + _count_leading(entries, picked[1:], conditions, position)
+
+
+def _find_reusable(
+    entries: tuple[CheckEntry, ...],
+    step: VerificationStep,
+    conditions: _Conditions,
+    after: int | None,
+) -> int | None:
+    """The position of the earliest entry of ``step`` whose run may be reused, started after
+    ``after`` (or, for the first step, with no foreign call in flight), if any; none when a run
+    of ``step`` failed."""
+    runs = _find_runs(entries, step.name)
+    if any(run.result == "failed" for _, run in runs):
+        return None
+    return next(
+        (
+            entry.position
+            for entry, run in runs
+            if _is_sound(run, step, conditions) and _is_in_order(entry, after)
+        ),
+        None,
+    )
+
+
+def _find_runs(entries: tuple[CheckEntry, ...], step: str) -> list[tuple[CheckEntry, CheckRun]]:
+    """The entries of ``step`` that have a run, each with its run, in the order they started."""
+    return [(entry, entry.run) for entry in entries if entry.step == step and entry.run is not None]
+
+
+def _is_sound(run: CheckRun, step: VerificationStep, conditions: _Conditions) -> bool:
+    """Whether ``run`` passed with ``step``'s command in the ``conditions``' environment, leaving
+    the tree as it is now."""
+    return (
+        run.result == "passed"
+        and run.command == step.command
+        and run.environment == conditions.environment
+        and _is_same_tree(run, conditions.tree_now)
+    )
+
+
+def _is_same_tree(run: CheckRun, tree_now: object) -> bool:
+    """Whether ``run``'s trees before and after are both ``tree_now``, all fingerprinted."""
+    trees = (run.tree_before, run.tree_after, tree_now)
+    return None not in trees and run.tree_before == run.tree_after == tree_now
+
+
+def _is_in_order(entry: CheckEntry, after: int | None) -> bool:
+    """Whether ``entry`` started after position ``after``, or, with no ``after``, with no foreign
+    call in flight."""
+    return entry.started == "clear" if after is None else entry.position > after
