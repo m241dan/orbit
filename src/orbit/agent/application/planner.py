@@ -30,7 +30,6 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, refuse_finish_goal
 from orbit.agent.domain.board import TaskBoard, draft_line, draft_text
-from orbit.agent.domain.check_reuse import mark_orbit_tool
 from orbit.agent.domain.consultations import CANCELLED, failed
 from orbit.agent.domain.depth_notes import (
     NO_PLANNER_NOTES,
@@ -59,6 +58,7 @@ from orbit.agent.domain.tools import (
     READ_DRAFT,
     REMOVE_DRAFT,
     REPORT_PROGRESS,
+    mark_orbit_tool,
 )
 from orbit.agent.domain.uploads import AttachedPath, word_attached_note
 from orbit.agent.domain.usage_limits import RuntimeStop, outage_note

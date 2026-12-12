@@ -27,10 +27,9 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
     CheckEntry,
-    OrbitToolNames,
-    name_orbit_tools,
 )
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
+from orbit.agent.domain.tools import OrbitToolNames, name_orbit_tools
 from orbit.agent.domain.verification import failure_report
 from orbit.agent.external.mcp_host import list_every_tool
 from orbit.protocol import (

@@ -24,7 +24,6 @@ from urllib.parse import quote
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.agents import Agent, attribute_task
-from orbit.agent.domain.check_reuse import name_orbit_tools
 from orbit.agent.domain.runtimes import (
     Capabilities,
     Failure,
@@ -32,7 +31,7 @@ from orbit.agent.domain.runtimes import (
     describe_missing_executable,
     starting_with,
 )
-from orbit.agent.domain.tools import orbit_tool_grant
+from orbit.agent.domain.tools import name_orbit_tools, orbit_tool_grant
 from orbit.agent.domain.usage_limits import claude_failure
 from orbit.agent.external.cli_turns import (
     OTLP_HEADER_VARIABLES,

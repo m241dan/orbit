@@ -1,8 +1,10 @@
 """Orbit's tools: the names of those its MCP server offers agents, and which of them an agent may
 call, granted or withheld, as each runtime is told."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+
+from orbit.protocol import Event, ToolCallStarted
 
 GET_TASK = "get_task"
 COMPLETE_TASK = "complete_task"
@@ -65,3 +67,23 @@ def orbit_tool_grant(tools: Sequence[str]) -> OrbitToolGrant:
     """Which of orbit's tools an agent granted ``tools`` may call: those, in their order, and
     none of orbit's others, in orbit's."""
     return OrbitToolGrant(tuple(tools), tuple(tool for tool in ORBIT_TOOLS if tool not in tools))
+
+
+OrbitToolNames = Mapping[str, str]
+"""Orbit's own name for each of its tools, by the name a runtime's stream reports it by, such as
+``run_check`` by Claude's ``mcp__orbit__run_check``."""
+
+
+def name_orbit_tools(name: Callable[[str], str]) -> OrbitToolNames:
+    """Orbit's tools as a runtime reports them, each by the ``name`` it gives Orbit's tool."""
+    return {name(tool): tool for tool in ORBIT_TOOLS}
+
+
+def mark_orbit_tool(event: Event, names: OrbitToolNames) -> Event:
+    """``event``, a tool call's start carrying Orbit's own name for the tool when the runtime's
+    ``names`` say it's one of Orbit's; any other event as it is."""
+    match event:
+        case ToolCallStarted(name=name) if name in names:
+            return event.model_copy(update={"orbit_tool": names[name]})
+        case _:
+            return event

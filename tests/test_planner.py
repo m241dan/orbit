@@ -13,10 +13,10 @@ from orbit.agent.application.planner import RESUME_FAILED_NOTE, PlannerChat
 from orbit.agent.application.ports import Reply, ResumeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.check_reuse import name_orbit_tools
 from orbit.agent.domain.machine import Bytes, Machine, describe_machine
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import KIRO, Failure
+from orbit.agent.domain.tools import name_orbit_tools
 from orbit.agent.domain.usage_limits import outage_note
 from orbit.agent.domain.verification import steps_note
 from orbit.protocol import (

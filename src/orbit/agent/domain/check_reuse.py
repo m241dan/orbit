@@ -1,42 +1,20 @@
 """The check window: an agent's tool calls since its last foreign call, with the check runs Orbit
 made for it, from which verification may count the agent's final passes as its own."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal, assert_never
 
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
     GET_TASK,
-    ORBIT_TOOLS,
     REPORT_PROGRESS,
     RUN_CHECK,
 )
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import Event, ToolCallStarted
 
 HOST_ENVIRONMENT = "host"
 """The environment of a step run on the host, not in a habitat."""
-
-
-OrbitToolNames = Mapping[str, str]
-"""Orbit's own name for each of its tools, by the name a runtime's stream reports it by, such as
-``run_check`` by Claude's ``mcp__orbit__run_check``."""
-
-
-def name_orbit_tools(name: Callable[[str], str]) -> OrbitToolNames:
-    """Orbit's tools as a runtime reports them, each by the ``name`` it gives Orbit's tool."""
-    return {name(tool): tool for tool in ORBIT_TOOLS}
-
-
-def mark_orbit_tool(event: Event, names: OrbitToolNames) -> Event:
-    """``event``, a tool call's start carrying Orbit's own name for the tool when the runtime's
-    ``names`` say it's one of Orbit's; any other event as it is."""
-    match event:
-        case ToolCallStarted(name=name) if name in names:
-            return event.model_copy(update={"orbit_tool": names[name]})
-        case _:
-            return event
 
 
 @dataclass(frozen=True)

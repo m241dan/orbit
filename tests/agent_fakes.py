@@ -65,7 +65,6 @@ from orbit.agent.application.work_turns import WorkTurns
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, HostParts
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.check_reuse import name_orbit_tools
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import AnyHold
@@ -96,6 +95,7 @@ from orbit.agent.domain.runtimes import (
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.task_rows import TaskRows
+from orbit.agent.domain.tools import name_orbit_tools
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import claude_failure

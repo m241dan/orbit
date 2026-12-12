@@ -42,7 +42,6 @@ from orbit.agent.domain.check_reuse import (
     CheckTicket,
     CompletionTicket,
     Reuse,
-    mark_orbit_tool,
     name_check_step,
     name_summary,
 )
@@ -60,6 +59,7 @@ from orbit.agent.domain.tools import (
     REPORT_PROGRESS,
     RUN_CHECK,
     SUGGEST_TASK,
+    mark_orbit_tool,
 )
 from orbit.agent.domain.triggers import trigger_tab
 from orbit.agent.domain.verification import (

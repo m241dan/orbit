@@ -28,7 +28,6 @@ from datetime import datetime, timedelta
 from typing import Any, Self, get_args
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
-from orbit.agent.domain.check_reuse import name_orbit_tools
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
 from orbit.agent.domain.runtimes import (
     Capabilities,
@@ -38,6 +37,7 @@ from orbit.agent.domain.runtimes import (
     RuntimeDescription,
     describe_missing_executable,
 )
+from orbit.agent.domain.tools import name_orbit_tools
 from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
 from orbit.agent.external.cli_turns import (

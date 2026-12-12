@@ -1,4 +1,15 @@
-from orbit.agent.domain.tools import DRAFT_TOOLS, ORBIT_TOOLS, OrbitToolGrant, orbit_tool_grant
+from orbit.agent.domain.tools import (
+    DRAFT_TOOLS,
+    ORBIT_TOOLS,
+    OrbitToolGrant,
+    mark_orbit_tool,
+    name_orbit_tools,
+    orbit_tool_grant,
+)
+from orbit.protocol import ToolCallFinished, ToolCallStarted
+
+CLAUDE_NAMES = {f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS}
+"""Orbit's own name for each of its tools, by Claude's name for it."""
 
 
 def test_orbit_tools_are_the_twenty_two_in_order() -> None:
@@ -72,3 +83,28 @@ def test_an_orbit_tool_grant_of_every_tool_withholds_none() -> None:
 
 def test_an_orbit_tool_grant_of_no_tools_withholds_every_one() -> None:
     assert orbit_tool_grant(()) == OrbitToolGrant((), ORBIT_TOOLS)
+
+
+def test_name_orbit_tools_names_each_of_orbits_tools_as_the_runtime_does() -> None:
+    assert name_orbit_tools(lambda tool: f"mcp__orbit__{tool}") == CLAUDE_NAMES
+
+
+def _started(name: str) -> ToolCallStarted:
+    """A start of the call ``c1`` to the tool ``name``, with no arguments."""
+    return ToolCallStarted(turn_id="t", call_id="c1", name=name, arguments={})
+
+
+def test_mark_orbit_tool_names_a_start_of_one_of_orbits_tools_by_orbits_name() -> None:
+    marked = mark_orbit_tool(_started("mcp__orbit__give_up"), CLAUDE_NAMES)
+
+    assert marked == _started("mcp__orbit__give_up").model_copy(update={"orbit_tool": "give_up"})
+
+
+def test_mark_orbit_tool_leaves_a_start_of_a_foreign_tool_unmarked() -> None:
+    assert mark_orbit_tool(_started("Bash"), CLAUDE_NAMES) == _started("Bash")
+
+
+def test_mark_orbit_tool_leaves_an_event_other_than_a_start_as_it_is() -> None:
+    finished = ToolCallFinished(turn_id="t", call_id="c1", output="")
+
+    assert mark_orbit_tool(finished, CLAUDE_NAMES) is finished
