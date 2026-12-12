@@ -1271,8 +1271,8 @@ async def run_streaming(
 async def test_an_agents_check_call_leaves_a_pending_entry_in_its_window() -> None:
     agent_run = await run_streaming(CHECK_STARTED, finished_call("check"))
 
-    assert agent_run.check_window.entries == UNIT_TESTS_PENDING
-    assert agent_run.check_window.in_flight == frozenset()
+    assert agent_run._run_window.window.entries == UNIT_TESTS_PENDING
+    assert agent_run._run_window.window.in_flight == frozenset()
 
 
 async def test_a_foreign_call_after_a_check_clears_the_window_and_is_in_flight() -> None:
@@ -1280,8 +1280,8 @@ async def test_a_foreign_call_after_a_check_clears_the_window_and_is_in_flight()
         CHECK_STARTED, finished_call("check"), started_call("bash", "Bash", command="ls")
     )
 
-    assert agent_run.check_window.entries == ()
-    assert agent_run.check_window.in_flight == frozenset({"bash"})
+    assert agent_run._run_window.window.entries == ()
+    assert agent_run._run_window.window.in_flight == frozenset({"bash"})
 
 
 async def test_a_foreign_call_is_out_of_flight_once_it_finishes() -> None:
@@ -1289,8 +1289,8 @@ async def test_a_foreign_call_is_out_of_flight_once_it_finishes() -> None:
         CHECK_STARTED, started_call("bash", "Bash", command="ls"), finished_call("bash")
     )
 
-    assert agent_run.check_window.entries == ()
-    assert agent_run.check_window.in_flight == frozenset()
+    assert agent_run._run_window.window.entries == ()
+    assert agent_run._run_window.window.in_flight == frozenset()
 
 
 async def test_get_task_and_report_progress_calls_leave_the_windows_entries() -> None:
@@ -1303,8 +1303,8 @@ async def test_get_task_and_report_progress_calls_leave_the_windows_entries() ->
         finished_call("note"),
     )
 
-    assert agent_run.check_window.entries == UNIT_TESTS_PENDING
-    assert agent_run.check_window.position == 3
+    assert agent_run._run_window.window.entries == UNIT_TESTS_PENDING
+    assert agent_run._run_window.window.position == 3
 
 
 KIRO_NAMES = name_orbit_tools(lambda tool: f"@orbit/{tool}")
@@ -1318,7 +1318,7 @@ async def test_a_check_call_by_the_launchers_own_tool_name_leaves_a_pending_entr
         orbit_tools=KIRO_NAMES,
     )
 
-    assert agent_run.check_window.entries == UNIT_TESTS_PENDING
+    assert agent_run._run_window.window.entries == UNIT_TESTS_PENDING
 
 
 async def test_a_start_of_orbits_tool_by_the_launchers_name_is_published_marked_as_orbits() -> None:
@@ -1349,8 +1349,8 @@ async def test_a_claude_named_check_call_is_foreign_to_a_launcher_with_other_nam
         orbit_tools=KIRO_NAMES,
     )
 
-    assert agent_run.check_window.entries == ()
-    assert agent_run.check_window.in_flight == frozenset({"claude"})
+    assert agent_run._run_window.window.entries == ()
+    assert agent_run._run_window.window.in_flight == frozenset({"claude"})
 
 
 async def test_a_second_run_of_the_same_task_starts_with_an_empty_window() -> None:
@@ -1365,5 +1365,5 @@ async def test_a_second_run_of_the_same_task_starts_with_an_empty_window() -> No
     second = AgentRun(task_id, tasks, None, desk)
     await asyncio.wait_for(second.run(None, "."), 5)
 
-    assert first.check_window.entries == UNIT_TESTS_PENDING
-    assert second.check_window == EMPTY_WINDOW
+    assert first._run_window.window.entries == UNIT_TESTS_PENDING
+    assert second._run_window.window == EMPTY_WINDOW

@@ -10,19 +10,18 @@ disconnects while waiting for the result.
 import asyncio
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Any, Literal, assert_never
 
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import (
-    ProcessScanFailed,
     Reply,
     StepKilled,
     StepOutcome,
     StepPassed,
     Tool,
 )
+from orbit.agent.application.run_window import RunWindow
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Claim, Failure, Verifier
 from orbit.agent.domain.agent_task import (
@@ -38,28 +37,14 @@ from orbit.agent.domain.agent_task import (
 from orbit.agent.domain.agents import Agent, bootstrap_prompt
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
-    EMPTY_WINDOW,
     HOST_ENVIRONMENT,
     CheckRun,
     CheckTicket,
-    CheckWindow,
     CompletionTicket,
-    OrbitToolNames,
-    ProcessCheck,
-    ProcessIdentity,
     Reuse,
-    admit_check_call,
-    admit_completion_call,
-    check_processes,
-    classify_call,
-    is_completion_reported,
     mark_orbit_tool,
     name_check_step,
     name_summary,
-    record_call_finish,
-    record_call_start,
-    record_check_run,
-    retire_check_call,
 )
 from orbit.agent.domain.endings import error, task_ending, timeout_ending
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
@@ -94,27 +79,13 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     TaskGaveUp,
-    ToolCallFinished,
-    ToolCallStarted,
     TurnFinished,
     Usage,
 )
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
-COMPLETION_WAIT = timedelta(seconds=5)
-"""How long a claim's verification waits for the stream to report its ``complete_task`` start,
-without which nothing is reused."""
-
 Wake = Literal["gave_up"]
 """Why the run loop wakes up, other than a claim that the task is done or the agent's exit."""
-
-
-@dataclass(frozen=True)
-class _Baseline:
-    """The agent's tagged ``processes`` at its first ``get_task``: none when they couldn't be
-    told."""
-
-    processes: frozenset[ProcessIdentity] | None
 
 
 @dataclass(frozen=True)
@@ -202,9 +173,7 @@ class AgentRun:
         self._span = current_span()
         self._within = self._span  # The span the agent's process is traced under.
         self._check_runs = 0
-        self._window = EMPTY_WINDOW  # The agent's tool calls since its last foreign call.
-        self._window_moved = asyncio.Event()  # Set as the stream changes the window.
-        self._reuses: tuple[Reuse | None, ...] = ()  # What each verification may count from.
+        self._run_window = RunWindow(desk.agents.live_processes)  # This run's alone.
         self._publish = self._noting
         self._error: str | None = None  # The first error published while the agent ran.
         self._given_up = ""  # Why the agent gave up, if it did.
@@ -223,7 +192,6 @@ class AgentRun:
         self._agent: Agent | None = None
         self._root = desk.agents.root
         self._process_tag = ""  # The tag the agent's processes carry, once launched.
-        self._baseline: _Baseline | None = None  # Taken at the agent's first get_task.
         self._tools: dict[str, Tool] = {
             GET_TASK: self._get_task,
             COMPLETE_TASK: self._complete_task,
@@ -239,17 +207,6 @@ class AgentRun:
     def agent(self) -> Agent:
         assert self._agent is not None  # Set when the run starts.
         return self._agent
-
-    @property
-    def check_window(self) -> CheckWindow:
-        """The agent's tool calls since its last foreign call, with its check runs."""
-        return self._window
-
-    @property
-    def reuses(self) -> tuple[Reuse | None, ...]:
-        """What each verification of this run, in turn, may count passes from: none when
-        nothing may be reused."""
-        return self._reuses
 
     @property
     def role(self) -> Role:
@@ -358,8 +315,7 @@ class AgentRun:
             async for reported in launcher.run_agent(self._desk.give_launch(launch, process)):
                 event = mark_orbit_tool(reported, launcher.orbit_tools)
                 process.saw(event)
-                self._window = _record_call(self._window, event, launcher.orbit_tools)
-                self._window_moved.set()
+                self._run_window.see(event, launcher.orbit_tools)
                 with process.trace_publishing(event):
                     await self._publish(event)
                 if isinstance(event, TurnFinished) and event.usage is not None:
@@ -445,7 +401,7 @@ class AgentRun:
         may be reused only for a claim."""
         answer = None if claim is None else claim.answer
         try:
-            reuse = None if claim is None else await self._find_reuse(claim.ticket)
+            reuse = await self._find_reuse(claim)
             request = None if claim is None else claim.request
             failure = await self._check(before, request, reuse)
             reply = self._work.passed() if failure is None else await self._failed(failure)
@@ -459,40 +415,18 @@ class AgentRun:
     ) -> Failure | Killed | None:
         if self._verifier is None or not self.role.verify:
             return None
-        self._reuses = (*self._reuses, reuse)
         async with self._checking:
             return await self._verifier.check(
                 self._task_id, before, self._root, Claim(request, reuse), self._fixing
             )
 
-    async def _find_reuse(self, ticket: CompletionTicket) -> Reuse | None:
-        """What the verification of the claim made by the ``complete_task`` call with ``ticket``
-        may count passes from: the check window once the stream reported that call's start,
-        within :data:`COMPLETION_WAIT`, if it did and the agent left no process running; none
-        otherwise."""
-        if not self._can_reuse():
-            return None
-        try:
-            async with asyncio.timeout(COMPLETION_WAIT.total_seconds()):
-                await self._await_completion(ticket)
-        except TimeoutError:
-            return None
-        if await self._check_processes() != "clear":
-            return None
-        return Reuse(self._window, HOST_ENVIRONMENT)
-
-    def _can_reuse(self) -> bool:
-        """Whether a claim's verification could reuse passes: it checks the work, and the agent's
-        processes at its first ``get_task`` are known, without which strays can't be told."""
+    async def _find_reuse(self, claim: _Claim | None) -> Reuse | None:
+        """What the verification of ``claim`` may count passes from: none without a claim, or
+        when the verification won't check the work."""
         checks = self._verifier is not None and self.role.verify
-        return checks and self._baseline is not None and self._baseline.processes is not None
-
-    async def _await_completion(self, ticket: CompletionTicket) -> None:
-        """Wait until the stream has reported the start of the ``complete_task`` call with
-        ``ticket``."""
-        while not is_completion_reported(self._window, ticket):
-            self._window_moved.clear()
-            await self._window_moved.wait()
+        if claim is None or not checks:
+            return None
+        return await self._run_window.find_reuse(claim.ticket)
 
     async def _failed(self, failure: Failure | Killed) -> str:
         if isinstance(failure, Killed):
@@ -527,33 +461,14 @@ class AgentRun:
         return visible_steps(self._verifier.task_checks, verify=self.role.verify)
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
-        if self._baseline is None:
-            # By the first get_task, the runtime and its MCP servers are up.
-            scanned = _Baseline(await self._list_processes())
-            self._baseline = self._baseline or scanned
+        await self._run_window.take_baseline(self._process_tag)
         steps = [step.name for step in self._visible_steps()]
         return Reply(self._work.get_task(steps, self.role.runs_checks))
-
-    async def _list_processes(self) -> frozenset[ProcessIdentity] | None:
-        """The live processes carrying the agent's tag; none when they can't be told."""
-        live_processes = self._desk.agents.live_processes
-        if live_processes is None:
-            return None
-        try:
-            return await live_processes(self._process_tag)
-        except ProcessScanFailed:
-            return None
-
-    async def _check_processes(self) -> ProcessCheck:
-        """Whether the agent has left processes running beyond those of its first
-        ``get_task``: unknown when it never called it, or either scan failed."""
-        baseline = None if self._baseline is None else self._baseline.processes
-        return check_processes(baseline, await self._list_processes())
 
     async def _complete_task(self, arguments: dict[str, Any]) -> Reply:
         # Admitted before any refusal: the stream reports every call's start, refused or not.
         summary = name_summary(arguments)
-        self._window, ticket = admit_completion_call(self._window, summary)
+        ticket = self._run_window.admit_completion(summary)
         refusal = self._desk.completion_refusal(self._task_id)
         if refusal is not None:
             return Reply(refusal, is_error=True)
@@ -567,7 +482,7 @@ class AgentRun:
 
     async def _run_check(self, arguments: dict[str, Any]) -> Reply:
         step_name = name_check_step(arguments)
-        self._window, ticket = admit_check_call(self._window, step_name)
+        ticket = self._run_window.admit_check(step_name)
         steps = {step.name: step for step in self._visible_steps()}
         if not steps:
             return self._refuse_check(ticket, NO_STEPS)
@@ -592,11 +507,11 @@ class AgentRun:
             checked = await check
         except asyncio.CancelledError:
             if cancelling():  # The call was cancelled, not the run ended.
-                self._window = retire_check_call(self._window, ticket)
+                self._run_window.retire(ticket)
                 raise
             return self._refuse_check(ticket, "The run ended before the check finished.")
         outcome = checked.outcome
-        self._window = record_check_run(self._window, ticket, _check_run(step, checked))
+        self._run_window.record(ticket, _check_run(step, checked))
         if isinstance(outcome, StepKilled):
             return Reply(describe_kill(step))
         return Reply(check_reply(step, isinstance(outcome, StepPassed), outcome.output))
@@ -604,7 +519,7 @@ class AgentRun:
     def _refuse_check(self, ticket: CheckTicket, message: str) -> Reply:
         """The error ``message`` for the ``run_check`` with ``ticket`` that won't run its step,
         its entry retired from the check window so no later run of the step attaches to it."""
-        self._window = retire_check_call(self._window, ticket)
+        self._run_window.retire(ticket)
         return Reply(message, is_error=True)
 
     async def _run_one(self, step: VerificationStep, request: Span) -> _Checked:
@@ -655,15 +570,3 @@ class AgentRun:
         )
         self._inbox.put_nowait("gave_up")
         return Reply(reply)
-
-
-def _record_call(window: CheckWindow, event: Event, names: OrbitToolNames) -> CheckWindow:
-    """The ``window`` after ``event``: a tool call's start or finish, by the runtime's ``names``
-    for Orbit's tools, changes it, and any other event leaves it as it was."""
-    match event:
-        case ToolCallStarted(call_id=call_id, name=name, arguments=arguments):
-            return record_call_start(window, call_id, classify_call(name, arguments, names))
-        case ToolCallFinished(call_id=call_id):
-            return record_call_finish(window, call_id)
-        case _:
-            return window

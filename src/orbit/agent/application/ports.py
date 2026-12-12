@@ -11,7 +11,7 @@ from typing import Any, Literal, Protocol
 
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.certificate_list import ListedCertificate
-from orbit.agent.domain.check_reuse import OrbitToolNames, ProcessIdentity
+from orbit.agent.domain.check_reuse import OrbitToolNames
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
@@ -28,6 +28,7 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import Capabilities, Failure
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.storage_halt import StorageErrorKind
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.usage import UsageFetch
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData

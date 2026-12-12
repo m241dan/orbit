@@ -78,7 +78,7 @@ async def window_after(
     verifier = Verifier(verification, lambda: (STEP,), tasks, ignore, tree)
     agent_run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
     await asyncio.wait_for(agent_run.run(None, "."), 5)
-    return agent_run.check_window
+    return agent_run._run_window.window
 
 
 def recorded(window: CheckWindow) -> CheckRun:
@@ -278,8 +278,8 @@ async def test_a_refused_build_check_takes_no_later_build_run() -> None:
     agent_run = build_test_run(refused_first, Steps(True, True, True, True), tree)
     await asyncio.wait_for(agent_run.run(None, "."), 5)
 
-    assert builds_before_tests(agent_run.check_window) == []
-    assert await reusable(agent_run.check_window, tree) <= 1
+    assert builds_before_tests(agent_run._run_window.window) == []
+    assert await reusable(agent_run._run_window.window, tree) <= 1
 
 
 async def test_a_build_check_the_agent_cancels_takes_no_later_build_run() -> None:
@@ -298,8 +298,8 @@ async def test_a_build_check_the_agent_cancels_takes_no_later_build_run() -> Non
     agent_run = build_test_run(cancels_first, runner, tree)
     await asyncio.wait_for(agent_run.run(None, "."), 5)
 
-    assert builds_before_tests(agent_run.check_window) == []
-    assert await reusable(agent_run.check_window, tree) <= 1
+    assert builds_before_tests(agent_run._run_window.window) == []
+    assert await reusable(agent_run._run_window.window, tree) <= 1
 
 
 async def test_a_build_check_the_runs_end_interrupts_leaves_no_pending_build() -> None:
@@ -321,7 +321,7 @@ async def test_a_build_check_the_runs_end_interrupts_leaves_no_pending_build() -
     ended = await asyncio.wait_for(checking[0], 5)
 
     assert ended == Reply("The run ended before the check finished.", is_error=True)
-    assert [entry.call_id for entry in agent_run.check_window.entries] == ["test", "build-2"]
+    assert [entry.call_id for entry in agent_run._run_window.window.entries] == ["test", "build-2"]
 
 
 async def test_a_build_check_refused_before_its_start_arrives_takes_no_later_build_run() -> None:
@@ -350,8 +350,8 @@ async def test_a_build_check_refused_before_its_start_arrives_takes_no_later_bui
     await asyncio.wait_for(runs[0].run(None, "."), 5)
 
     assert [reply.is_error for reply in replies] == [True]
-    assert builds_before_tests(runs[0].check_window) == []
-    assert await reusable(runs[0].check_window, tree) <= 1
+    assert builds_before_tests(runs[0]._run_window.window) == []
+    assert await reusable(runs[0]._run_window.window, tree) <= 1
 
 
 async def test_cancelling_a_later_test_check_keeps_the_running_tests_start() -> None:
@@ -380,7 +380,7 @@ async def test_cancelling_a_later_test_check_keeps_the_running_tests_start() -> 
     agent_run = build_test_run(cancels_second_test, runner, tree, stream)
     await asyncio.wait_for(agent_run.run(None, "."), 5)
 
-    window = agent_run.check_window
+    window = agent_run._run_window.window
     assert [(entry.call_id, entry.position, entry.run is not None) for entry in window.entries] == [
         ("test-a", 0, True),
         ("build", 1, True),
@@ -413,7 +413,7 @@ async def test_a_build_check_run_before_its_start_arrives_lands_on_its_own_entry
     )
     await asyncio.wait_for(runs[0].run(None, "."), 5)
 
-    window = runs[0].check_window
+    window = runs[0]._run_window.window
     assert [reply.is_error for reply in replies] == [False]
     assert [(entry.call_id, entry.position, entry.run is not None) for entry in window.entries] == [
         ("build-1", 0, True),
@@ -444,7 +444,7 @@ async def test_a_check_naming_a_non_string_step_is_refused_and_its_ticket_retire
     agent_run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
     await asyncio.wait_for(agent_run.run(None, "."), 5)
 
-    window = agent_run.check_window
+    window = agent_run._run_window.window
     assert replies == [Reply(unknown_step((NUMBERED.name,)), is_error=True)]
     assert (window.calls, window.owed) == ({"": 1}, frozenset({CheckTicket("", 0)}))
     assert (window.entries, window.held) == ((), {})
@@ -465,4 +465,4 @@ async def test_a_claim_with_a_non_string_summary_claims_an_empty_summary_tickete
     outcome = await asyncio.wait_for(agent_run.run(None, "."), 5)
 
     assert outcome.summaries == ("",)
-    assert agent_run.check_window.claims == {None: 1}
+    assert agent_run._run_window.window.claims == {None: 1}

@@ -9,7 +9,7 @@ from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.ports import ProcessScanFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.check_reuse import ProcessCheck, ProcessIdentity
+from orbit.agent.domain.stray_processes import ProcessCheck, ProcessIdentity
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import Call, agents_for, claims_done
 
@@ -65,7 +65,7 @@ async def finished_run(**options: Any) -> AgentRun:
 async def check_after_run(*scans: frozenset[ProcessIdentity] | None) -> ProcessCheck:
     """What a finished run makes of its processes, scanned as ``scans`` say."""
     agent_run = await finished_run(live_processes=FakeLiveProcesses(*scans))
-    return await agent_run._check_processes()
+    return await agent_run._run_window.check_processes()
 
 
 async def test_each_launch_carries_the_tag_its_desk_makes() -> None:
@@ -112,7 +112,7 @@ async def test_a_later_scan_that_fails_leaves_the_processes_unknown() -> None:
 
 async def test_without_a_scanner_the_processes_are_unknown() -> None:
     agent_run = await finished_run()
-    assert await agent_run._check_processes() == "unknown"
+    assert await agent_run._run_window.check_processes() == "unknown"
 
 
 async def never_asks(call: Call) -> TurnEndReason:
@@ -126,4 +126,4 @@ async def test_without_a_get_task_the_processes_are_unknown() -> None:
     task_id = tasks.add(TaskSpec(prompt="a"))
     agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
     await asyncio.wait_for(agent_run.run(None, "."), 5)
-    assert await agent_run._check_processes() == "unknown"
+    assert await agent_run._run_window.check_processes() == "unknown"

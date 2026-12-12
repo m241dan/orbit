@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 
 from orbit.agent import Verification
-from orbit.agent.application import agent_run as agent_run_module
+from orbit.agent.application import run_window as run_window_module
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import Reply
@@ -25,6 +25,7 @@ from tests.claim_fakes import (
     REJECTED,
     RUNTIME,
     Call,
+    ClaimsVerifier,
     FakeLiveProcesses,
     FedLauncher,
     FedScript,
@@ -57,10 +58,10 @@ async def reuses_of(
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, ignore)
-    verifier = Verifier(Verification(Steps(*results)), lambda: (STEP,), tasks, ignore, None)
+    verifier = ClaimsVerifier(Verification(Steps(*results)), lambda: (STEP,), tasks, ignore, None)
     run = watch.run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
     await asyncio.wait_for(run.run(None, "."), 10)
-    return run.reuses
+    return verifier.reuses
 
 
 async def claims_after_its_start(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
@@ -96,7 +97,7 @@ async def claims_without_its_start(call: Call, feed: Feed, watch: Watch) -> Turn
 @pytest.fixture
 def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     """Have a claim wait a moment for its ``complete_task`` start."""
-    monkeypatch.setattr(agent_run_module, "COMPLETION_WAIT", timedelta(seconds=0.05))
+    monkeypatch.setattr(run_window_module, "COMPLETION_WAIT", timedelta(seconds=0.05))
 
 
 async def test_a_claim_reported_before_it_arrives_reuses_the_window_as_it_stood() -> None:

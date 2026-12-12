@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from orbit.agent.application.ports import ProcessScanFailed
-from orbit.agent.domain.check_reuse import ProcessIdentity
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.execution.cancelling import shielded
 
 # How long a stopped program's process group has to exit after SIGTERM before it's SIGKILLed.

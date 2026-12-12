@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.ports import ProcessScanFailed
-from orbit.agent.domain.check_reuse import ProcessIdentity
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external import processes
 from orbit.agent.external.processes import (
     Reach,

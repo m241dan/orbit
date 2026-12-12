@@ -389,27 +389,3 @@ def _is_in_order(entry: CheckEntry, after: int | None) -> bool:
     """Whether ``entry`` started after position ``after``, or, with no ``after``, with no foreign
     call in flight."""
     return entry.started == "clear" if after is None else entry.position > after
-
-
-@dataclass(frozen=True)
-class ProcessIdentity:
-    """A live process: its ``pid``, and the clock ticks since boot it started at, ``start_ticks``,
-    which tell it from a later process given the same pid."""
-
-    pid: int
-    start_ticks: int
-
-
-ProcessCheck = Literal["clear", "strays", "unknown"]
-"""Whether the agent left a process running beyond those it had at its first ``get_task``:
-``"clear"`` when it didn't, ``"strays"`` when it did, and ``"unknown"`` when it can't be told."""
-
-
-def check_processes(
-    baseline: frozenset[ProcessIdentity] | None, now: frozenset[ProcessIdentity] | None
-) -> ProcessCheck:
-    """Whether the agent's processes ``now`` hold any beyond its ``baseline``: unknown when
-    either scan is ``None``, having failed."""
-    if baseline is None or now is None:
-        return "unknown"
-    return "clear" if now <= baseline else "strays"
