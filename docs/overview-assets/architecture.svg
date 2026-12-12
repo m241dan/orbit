@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" class="diagram" role="img" aria-labelledby="arch-title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 610" class="diagram" role="img" aria-labelledby="arch-title">
   <title id="arch-title">Orbit's packages and how they meet</title>
   <defs>
     <marker id="arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -80,6 +80,17 @@
     <text x="139" y="457" class="d-title">orbit.wording</text>
     <text x="139" y="477" class="d-sub">shared phrasing</text>
   </g>
+  <!-- The browser -->
+  <g class="d-node d-front" data-part="webapp" tabindex="0">
+    <rect x="24" y="526" width="230" height="64" rx="12"/>
+    <text x="139" y="552" class="d-title">web/</text>
+    <text x="139" y="572" class="d-sub">browser app · React · TypeScript</text>
+  </g>
+  <g class="d-node d-ext" data-part="web" tabindex="0">
+    <rect x="330" y="526" width="300" height="64" rx="12"/>
+    <text x="480" y="552" class="d-title">orbit.web</text>
+    <text x="480" y="572" class="d-sub">orbit web's relay · serves the app</text>
+  </g>
   <!-- Edges -->
   <path class="d-edge" d="M380,72 C300,100 200,100 160,128" marker-end="url(#arch-arrow)"/>
   <path class="d-edge" d="M480,72 L480,128" marker-end="url(#arch-arrow)"/>
@@ -89,6 +100,9 @@
   <path class="d-edge d-flow" d="M254,354 L328,320" marker-end="url(#arch-arrow)"/>
   <path class="d-edge d-flow" d="M704,230 L632,230" marker-end="url(#arch-arrow)"/>
   <path class="d-edge d-flow" d="M632,256 L704,256" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge d-flow" d="M254,558 L328,558" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge d-flow" d="M352,526 C320,470 300,420 256,374" marker-end="url(#arch-arrow)"/>
+  <text x="291" y="550" class="d-edge-label">/ws</text>
   <text x="668" y="222" class="d-edge-label">events</text>
   <text x="668" y="274" class="d-edge-label">commands</text>
 </svg>

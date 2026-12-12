@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="overview-built-from" content="7a8be38077d78aa07c8ced72a5c62fa4b5505a9a">
+<meta name="overview-built-from" content="5bc452c9bff3fe7d21a2f9efdd8aac6840c86e86">
 <title>orbit — project overview</title>
 <!-- Built by docs/overview-assets/build_overview.py from page.html; edit the sources there. -->
 <style>
@@ -86,6 +86,12 @@ section.page { padding: 64px clamp(24px, 5vw, 72px); border-bottom: 1px solid va
 .card.hide { display: none; }
 .shot { margin-top: 28px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); background: #1e1e1e; }
 .shot svg { display: block; width: 100%; height: auto; }
+.web-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 18px; margin-top: 24px; }
+.web-screen { margin: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); background: var(--panel, transparent); }
+.web-screen img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+.web-screen figcaption { padding: 10px 14px; font-size: 13px; color: var(--muted, inherit); }
+.web-screen.zoom { position: fixed; inset: 3vh 3vw; z-index: 50; overflow: auto; background: var(--bg, #000); }
+.web-screen.zoom img { cursor: zoom-out; }
 .caption { color: var(--muted); font-size: .88rem; margin-top: 10px; }
 
 /* Flow */
@@ -240,11 +246,12 @@ body.presenting #present-progress { display: block; }
   <ol id="nav-list">
     <li><a href="#overview-what"><span class="n">01</span>What it is</a></li>
     <li><a href="#overview-features"><span class="n">02</span>Features</a></li>
-    <li><a href="#overview-flow"><span class="n">03</span>A task's journey</a></li>
-    <li><a href="#overview-architecture"><span class="n">04</span>Architecture</a></li>
-    <li><a href="#overview-layout"><span class="n">05</span>Code layout</a></li>
-    <li><a href="#overview-reference"><span class="n">06</span>Code reference</a></li>
-    <li><a href="#overview-start"><span class="n">07</span>Getting started</a></li>
+    <li><a href="#overview-web"><span class="n">03</span>The web app</a></li>
+    <li><a href="#overview-flow"><span class="n">04</span>A task's journey</a></li>
+    <li><a href="#overview-architecture"><span class="n">05</span>Architecture</a></li>
+    <li><a href="#overview-layout"><span class="n">06</span>Code layout</a></li>
+    <li><a href="#overview-reference"><span class="n">07</span>Code reference</a></li>
+    <li><a href="#overview-start"><span class="n">08</span>Getting started</a></li>
   </ol>
   <div class="nav-foot">
     <button class="btn primary" id="overview-present" type="button" title="Present (p)">▶ Present</button>
@@ -266,13 +273,16 @@ body.presenting #present-progress { display: block; }
   <p class="lede">It's for developers who want to hand real work to agents without giving up the
   quality gates they'd hold a colleague to: tests, types, lint, import contracts and review. It runs
   in-process from <code>orbit chat</code>, or as a shared control plane with <code>orbit serve</code>
-  that several machines join over TLS.</p>
+  that several machines join over TLS, from the terminal or from the browser app
+  <code>orbit web</code> serves, and that runs <strong>batches</strong>: one staged goal across many
+  repositories.</p>
   <div class="stats">
     <div class="stat"><b>15</b><span>built-in agent roles</span></div>
     <div class="stat"><b>20</b><span>skills shipped to agents</span></div>
-    <div class="stat"><b>372</b><span>Python modules</span></div>
-    <div class="stat"><b>72k</b><span>lines of source</span></div>
-    <div class="stat"><b>9.5k</b><span>tests, 100% branch coverage</span></div>
+    <div class="stat"><b>430</b><span>Python modules</span></div>
+    <div class="stat"><b>88k</b><span>lines of Python</span></div>
+    <div class="stat"><b>40k</b><span>lines of TypeScript in the web app</span></div>
+    <div class="stat"><b>15.6k</b><span>Python tests, 100% branch coverage</span></div>
     <div class="stat"><b>18</b><span>areas in the docs bundle</span></div>
   </div>
   <div class="pillars">
@@ -312,6 +322,12 @@ body.presenting #present-progress { display: block; }
     <article class="card" data-area="Serving"><span class="tag">Serving</span><h4><code>orbit serve</code></h4><p>The control plane on its own, serving many workspaces over a WebSocket, with TLS or mutual TLS, and <code>/healthz</code> and <code>/readyz</code> health endpoints.</p><a href="serving/index.md">serving/index.md →</a></article>
     <article class="card" data-area="Serving"><span class="tag">Serving</span><h4>Remote chats</h4><p><code>orbit chat --connect</code> or <code>--remote</code> joins a running control plane and reconnects when the link drops; <code>orbit status</code> shows what it's doing.</p><a href="serving/connecting.md">serving/connecting.md →</a></article>
     <article class="card" data-area="Serving"><span class="tag">Serving</span><h4>The container stack</h4><p><code>deploy/setup.sh</code> and podman-compose run <code>orbit serve</code> behind nginx on loopback, serving a folder of projects at their own paths, with your sessions imported by <code>import-state.sh</code>.</p><a href="serving/container.md">serving/container.md →</a></article>
+    <article class="card" data-area="Batches"><span class="tag">Batches</span><h4>Batch files</h4><p>A TOML file names a goal in stages, a repository list and an optional hub; <code>orbit batch init</code> writes one and <code>orbit batch check</code> checks it by the rules the server applies.</p><a href="batches/batch-files.md">batches/batch-files.md →</a></article>
+    <article class="card" data-area="Batches"><span class="tag">Batches</span><h4>Running batches</h4><p><code>orbit batch start</code> hands a batch to <code>orbit serve</code>, which runs each repository's stages in its own <code>batch: &lt;name&gt;</code> session and carries on after restarts; <code>status NAME --follow</code>, <code>stop</code>, <code>resume</code> and <code>delete</code> steer it.</p><a href="batches/running-batches.md">batches/running-batches.md →</a></article>
+    <article class="card" data-area="Batches"><span class="tag">Batches</span><h4>Handoffs to the hub</h4><p>A stage that ends done can hand work to the batch's hub repository, where it becomes a task in the hub's batch session.</p><a href="batches/handoffs.md">batches/handoffs.md →</a></article>
+    <article class="card" data-area="Web"><span class="tag">Web</span><h4>The web app</h4><p>A browser frontend with the TUI's conversation, task list, panels, agents, approvals, reports and pickers, light and dark themes, and keys held to the TUI's by a parity test.</p><a href="web/index.md">web/index.md →</a></article>
+    <article class="card" data-area="Web"><span class="tag">Web</span><h4>The Flow view</h4><p>The work drawn three ways, Orbital, Metro and Trace, in 2D or in 3D with Three.js loaded lazily, sharing its selection with the task list and the conversation.</p><a href="web/flow.md">web/flow.md →</a></article>
+    <article class="card" data-area="Web"><span class="tag">Web</span><h4><code>orbit web</code></h4><p>Serves the built app on loopback and relays each browser WebSocket to an <code>orbit serve</code>, checking <code>Host</code> and <code>Origin</code> so no other page can drive orbit through it.</p><a href="serving/orbit-web.md">serving/orbit-web.md →</a></article>
     <article class="card" data-area="Storage"><span class="tag">Storage</span><h4>Sessions and the store</h4><p>One SQLite database per user keeps every repository's sessions and event logs; sessions are locked, saved, backed up and restored.</p><a href="storage/index.md">storage/index.md →</a></article>
     <article class="card" data-area="TUI"><span class="tag">TUI</span><h4>The terminal UI</h4><p>A conversation timeline with tabs per role, the task list, verification and agents panes, vim-style keys and pickers for sessions and workspaces.</p><a href="tui/index.md">tui/index.md →</a></article>
     <article class="card" data-area="Protocol"><span class="tag">Protocol</span><h4>The orbit protocol</h4><p>Frontends send commands and read events in envelopes with sequence numbers and trace context; every command gets one accepted or refused outcome.</p><a href="protocol/index.md">protocol/index.md →</a></article>
@@ -324,9 +340,20 @@ body.presenting #present-progress { display: block; }
   <p class="caption">The TUI driven by the tests' fake session: the conversation with role tabs, the task list with a landed, a running, a pending and a draft task, and the verification and agents panes. Captured with Textual's pilot by <code>overview-assets/capture_tui.py</code>.</p>
 </section>
 
+<!-- ============================== WEB ============================== -->
+<section class="page" id="overview-web" data-title="The web app">
+  <div class="kicker">03 · The web app</div>
+  <h2>The web app</h2>
+  <p class="lede">The same control plane from a browser. <code>orbit web</code> serves the React app in <code>web/</code> and relays its WebSocket to a running <code>orbit serve</code>; the app speaks the orbit protocol through types generated from its JSON Schema, so it sees what the TUI sees and sends the same commands. Beside the conversation sit the Work, Reviews and Checks tabs, and <kbd>alt+v</kbd> swaps the conversation for the Flow view.</p>
+  <div class="web-shots">
+    <!-- @include web.html -->
+  </div>
+  <p class="caption">Screens from the web app's own screen-capture suite (<code>web/e2e-screens</code>), run against a stand-in control plane and copied by <code>overview-assets/capture_web.py</code>. See <a href="web/index.md">the web app</a> and <a href="development/web-frontend.md">its code</a>.</p>
+</section>
+
 <!-- ============================== FLOW ============================== -->
 <section class="page" id="overview-flow" data-title="A task's journey">
-  <div class="kicker">03 · Walkthrough</div>
+  <div class="kicker">04 · Walkthrough</div>
   <h2>A task's journey</h2>
   <p class="lede">From a sentence you type to a reviewed commit on your branch. Step through it, or press play.</p>
   <div class="flow">
@@ -348,9 +375,9 @@ body.presenting #present-progress { display: block; }
 
 <!-- ============================== ARCHITECTURE ============================== -->
 <section class="page" id="overview-architecture" data-title="Architecture">
-  <div class="kicker">04 · Architecture</div>
+  <div class="kicker">05 · Architecture</div>
   <h2>Architecture</h2>
-  <p class="lede">A frontend and a backend that never import each other. They meet only in <code>orbit.cli</code>, the composition root, through <code>orbit.protocol</code>'s commands and events, so the same backend serves the TUI in-process, the headless <code>orbit overview</code>, and remote chats over a WebSocket. Click a part to read about it.</p>
+  <p class="lede">A frontend and a backend that never import each other. They meet only in <code>orbit.cli</code>, the composition root, through <code>orbit.protocol</code>'s commands and events, so the same backend serves the TUI in-process, the headless <code>orbit overview</code> and <code>orbit batch</code>, remote chats over a WebSocket, and the browser app through the <code>orbit.web</code> relay. Click a part to read about it.</p>
   <div class="arch">
     <div class="diagram-wrap"><!-- @include architecture.svg --></div>
     <aside class="side-panel" id="arch-panel" aria-live="polite"></aside>
@@ -360,10 +387,10 @@ body.presenting #present-progress { display: block; }
   <table>
     <thead><tr><th>Type</th><th>Holds</th><th>Where it lives in orbit</th></tr></thead>
     <tbody>
-      <tr><td><span class="type-badge t-domain">Domain</span></td><td>Decisions, rules, transformations; no I/O, time and randomness as parameters</td><td><code>orbit.agent.domain</code>, the plain functions of <code>orbit.tui.view</code>, <code>orbit.headless</code>'s <code>overview_progress</code>, <code>overview_policy</code>, <code>bundle_progress</code> and <code>task_landing</code>, <code>orbit.protocol</code></td></tr>
-      <tr><td><span class="type-badge t-app">Application</span></td><td>Workflows over ports, with fakes in tests</td><td><code>orbit.agent.application</code> (ports in <code>ports.py</code>), the controllers of <code>orbit.tui.view</code>, <code>orbit.headless.overview_run</code></td></tr>
-      <tr><td><span class="type-badge t-ext">External</span></td><td>One thin adapter per outside system</td><td><code>orbit.agent.external</code>, <code>orbit.telemetry</code>, <code>orbit.client</code>, the Textual widgets of <code>orbit.tui</code></td></tr>
-      <tr><td><span class="type-badge t-exec">Execution</span></td><td>How work runs: cancelling, shielding, background tasks, turn slots, threads</td><td><code>orbit.execution</code></td></tr>
+      <tr><td><span class="type-badge t-domain">Domain</span></td><td>Decisions, rules, transformations; no I/O, time and randomness as parameters</td><td><code>orbit.agent.domain</code>, the plain functions of <code>orbit.tui.view</code>, <code>orbit.headless</code>'s <code>overview_progress</code>, <code>overview_policy</code>, <code>bundle_progress</code>, <code>task_landing</code>, <code>batch_status</code> and <code>batch_progress</code>, <code>orbit.tracing.redaction</code>, <code>orbit.web.rules</code> and <code>closes</code>, <code>orbit.protocol</code> with its shared batch and attachment rules</td></tr>
+      <tr><td><span class="type-badge t-app">Application</span></td><td>Workflows over ports, with fakes in tests</td><td><code>orbit.agent.application</code> (ports in <code>ports.py</code>), the controllers of <code>orbit.tui.view</code>, the workflows of <code>orbit.headless</code> (<code>overview_run</code>, <code>batch_run</code>)</td></tr>
+      <tr><td><span class="type-badge t-ext">External</span></td><td>One thin adapter per outside system</td><td><code>orbit.agent.external</code>, <code>orbit.telemetry</code>, <code>orbit.client</code>, <code>orbit.web.relay</code>, the Textual widgets of <code>orbit.tui</code> and its port adapters</td></tr>
+      <tr><td><span class="type-badge t-exec">Execution</span></td><td>How work runs: cancelling, shielding, background tasks, turn slots, threads, keyed jobs, slots, racing and sleeping</td><td><code>orbit.execution</code></td></tr>
       <tr><td><span class="type-badge t-entry">Entry</span></td><td>Builds, configures and starts everything</td><td><code>orbit.cli</code>, <code>orbit.__main__</code></td></tr>
     </tbody>
   </table>
@@ -375,7 +402,9 @@ body.presenting #present-progress { display: block; }
     <li><code>orbit.agent.external</code> is the only place that uses mcp, uvicorn, starlette or httpx, and the only place that reads PDFs, with pypdf, through <code>pypdf_reader</code>.</li>
     <li>Only <code>orbit.telemetry</code> uses OpenTelemetry; tracing elsewhere goes through the <code>orbit.tracing</code> port.</li>
     <li><code>orbit.execution</code>, <code>orbit.tracing</code> and <code>orbit.wording</code> import no orbit package.</li>
-    <li>Only the CLI uses <code>orbit.client</code>, <code>orbit.telemetry</code> and <code>orbit.profiling</code>.</li>
+    <li>Only the CLI and <code>orbit.web</code> use <code>orbit.client</code>; only the CLI uses <code>orbit.telemetry</code> and <code>orbit.profiling</code>.</li>
+    <li><code>orbit.web</code> uses only the client, the protocol, execution and websockets; its rules, <code>orbit.web.rules</code>, do no I/O.</li>
+    <li>The web app's <code>web/src/link/closes.ts</code> and <code>attachments.ts</code> mirror <code>orbit.web.closes</code> and <code>orbit.protocol.attachments</code>, held in step by shared cases.</li>
     <li>Test modules never import each other.</li>
   </ul>
   <p class="caption">Checked by <code>lint-imports</code> from <code>[tool.importlinter]</code> in <code>pyproject.toml</code>. See <a href="development/code-types.md">development/code-types.md</a> and <a href="development/architecture.md">development/architecture.md</a>.</p>
@@ -383,14 +412,16 @@ body.presenting #present-progress { display: block; }
 
 <!-- ============================== LAYOUT ============================== -->
 <section class="page" id="overview-layout" data-title="Code layout">
-  <div class="kicker">05 · Layout</div>
+  <div class="kicker">06 · Layout</div>
   <h2>How the code is laid out</h2>
-  <p class="lede">One package, <code>src/orbit</code>, with tests flat in <code>tests/</code>, benchmarks in <code>benchmarks/</code> and the docs bundle in <code>docs/</code>. Bars show each part's lines of Python; open a package for its parts.</p>
+  <p class="lede">One Python package, <code>src/orbit</code>, and the web app in <code>web/</code>, with tests flat in <code>tests/</code>, benchmarks in <code>benchmarks/</code> and the docs bundle in <code>docs/</code>. Bars show each part's lines of Python; open a package for its parts.</p>
   <div class="tree" id="layout-tree"></div>
   <h3>Beside the code</h3>
   <table>
     <tbody>
-      <tr><td><code>tests/</code></td><td>About 500 test modules and 9,500 tests, flat; agents played by a stand-in <code>claude</code> driven by JSON scenarios, git by throwaway repositories.</td></tr>
+      <tr><td><code>web/</code></td><td>The browser app in TypeScript, about 40,000 lines in 211 modules under <code>src/</code> (<code>link</code>, <code>control</code>, <code>state</code>, <code>view</code>, <code>ui</code>, <code>app</code>, <code>protocol</code>), with 2,700 Vitest tests at 100% coverage, Playwright journeys in <code>e2e/</code>, a full-stack test in <code>e2e-stack/</code> and the screen captures in <code>e2e-screens/</code>.</td></tr>
+      <tr><td><code>design/</code></td><td>The web redesign's mock-ups, stylesheets and the screens its capture suite compares against.</td></tr>
+      <tr><td><code>tests/</code></td><td>About 570 test modules and 15,600 tests, flat; agents played by a stand-in <code>claude</code> driven by JSON scenarios, git by throwaway repositories.</td></tr>
       <tr><td><code>benchmarks/</code></td><td>pytest-benchmark suites for the hot paths, run as the <code>bench</code> set every ten landings.</td></tr>
       <tr><td><code>docs/</code></td><td>The docs bundle in the Open Knowledge Format: an area per directory, one concept per file, plans and a log; this page and its sources in <code>overview-assets/</code>.</td></tr>
       <tr><td><code>schema/</code></td><td>The protocol's generated JSON Schema.</td></tr>
@@ -402,7 +433,7 @@ body.presenting #present-progress { display: block; }
 
 <!-- ============================== REFERENCE ============================== -->
 <section class="page" id="overview-reference" data-title="Code reference">
-  <div class="kicker">06 · Reference</div>
+  <div class="kicker">07 · Reference</div>
   <h2>Code reference</h2>
   <p class="lede">Every public class, function and documented constant of every module, with its signature and the first paragraph of its docstring, read by <a href="https://pdoc.dev">pdoc</a> and condensed by <code>overview-assets/build-reference.py</code>. Packages and modules fold; the search opens what matches.</p>
   <div class="ref-tools">
@@ -416,7 +447,7 @@ body.presenting #present-progress { display: block; }
 
 <!-- ============================== START ============================== -->
 <section class="page" id="overview-start" data-title="Getting started">
-  <div class="kicker">07 · Getting started</div>
+  <div class="kicker">08 · Getting started</div>
   <h2>Getting started</h2>
   <p class="lede">Orbit needs <a href="https://docs.astral.sh/uv/">uv</a> and the <a href="https://docs.claude.com/en/docs/claude-code">Claude Code CLI</a> (<code>claude</code>) on your <code>PATH</code>; it runs on Python 3.14, which uv fetches if needed. Roles you put on Kiro need <code>kiro-cli</code> instead.</p>
   <div class="start-grid">
@@ -454,13 +485,28 @@ orbit status</code></pre>
       <p class="caption">TLS and mutual TLS with <code>orbit certs</code>; see <a href="serving/index.md">serving</a>. To host it in containers, run <code>deploy/setup.sh</code> then <code>podman-compose up -d</code> (see <a href="serving/container.md">hosting in a container</a>).</p>
     </div>
     <div class="step-card">
-      <h3><span>5</span>Write this overview</h3>
+      <h3><span>5</span>Open it in a browser</h3>
+      <pre><code>npm --prefix web ci &amp;&amp; npm --prefix web run build
+orbit web                 # relay to the orbit serve running here
+# then open http://127.0.0.1:8433/</code></pre>
+      <p class="caption">Or <code>--connect</code> / <code>--remote</code> a control plane elsewhere; see <a href="serving/orbit-web.md">running orbit web</a>.</p>
+    </div>
+    <div class="step-card">
+      <h3><span>6</span>Run a batch</h3>
+      <pre><code>orbit batch init bug-sweep.toml    # a batch file to fill in
+orbit batch check bug-sweep.toml
+orbit batch start bug-sweep.toml   # on the running orbit serve
+orbit batch status bug-sweep --follow</code></pre>
+      <p class="caption">One staged goal across many repositories; see <a href="batches/index.md">batches</a>.</p>
+    </div>
+    <div class="step-card">
+      <h3><span>7</span>Write this overview</h3>
       <pre><code>orbit overview               # write or update docs/overview.html
 orbit overview --no-bundle   # from the code, no docs bundle first</code></pre>
       <p class="caption">Or press <kbd>ctrl+a</kbd> in the TUI to queue an <code>overview-writer</code> task.</p>
     </div>
     <div class="step-card">
-      <h3><span>6</span>Develop orbit itself</h3>
+      <h3><span>8</span>Develop orbit itself</h3>
       <pre><code>uv sync &amp;&amp; uv run pre-commit install
 uv run pytest --cov      # 100% coverage
 uv run ruff check . &amp;&amp; uv run mypy
@@ -598,7 +644,7 @@ uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 
   const PARTS = {
     cli: { type: "Entry", title: "orbit.cli", text: "The composition root, and the only place the two sides are wired together. It plugs the external adapters into a WorkspaceHost, builds a ControlPlane around it and hands it to the TUI, running the backend on its own thread and event loop through ThreadedSession.", items: ["one module per command: chat, serve, status, overview, init, certs, config", "orbit serve hands the ControlPlane to ControlPlaneServer instead", "orbit chat --connect builds no backend: a WebSocketSession instead"] },
     tui: { type: "External + Application + Domain", title: "orbit.tui", text: "The Textual frontend. Its view package holds the decisions without importing Textual: the Frontend, the event router, the CommandDesk and a model per window; the widgets only lay out what the models return.", items: ["view: presentation rules and controllers", "widgets: transcript, tasks, agents, panels, pickers", "event_stream batches floods so the screen still repaints"] },
-    headless: { type: "Application + Domain", title: "orbit.headless", text: "Frontends without a user interface. write_overview runs orbit overview over a Connection port, speaking only the protocol, as the TUI does.", items: ["overview_progress: what each event means, the line printed, the exit code", "overview_policy: option conflicts and refused hand-offs", "bundle_progress: bootstrapping a docs bundle first", "task_landing: when a followed task has settled"] },
+    headless: { type: "Application + Domain", title: "orbit.headless", text: "Frontends without a user interface. write_overview runs orbit overview, and batch_run orbit batch, over a Connection port, speaking only the protocol, as the TUI does.", items: ["batch_status and batch_progress: what orbit batch prints of the batches", "overview_progress: what each event means, the line printed, the exit code", "overview_policy: option conflicts and refused hand-offs", "bundle_progress: bootstrapping a docs bundle first", "task_landing: when a followed task has settled"] },
     client: { type: "External", title: "orbit.client", text: "The frontends' side of a control plane in another process: a Session over a WebSocket that reconnects with backoff, resends its Hello with since, and reports the link's state.", items: ["read_token and accepts probe a control plane", "raises TokenRejected on a 401", "imports nothing of orbit's but the protocol"] },
     protocol: { type: "Domain (wire models)", title: "orbit.protocol", text: "Pydantic models: Commands in, Events out, the Session interface, envelopes with seq numbers, sessions, workspaces and trace context, and the transport's close codes. It imports no other orbit package.", items: ["names configured things, not built-in roles", "additive versioning with PROTOCOL_VERSION", "JSON Schema in schema/protocol.schema.json"] },
     agent: { type: "Backend", title: "orbit.agent", text: "The backend, in three layers that import only downwards, with no UI imports. One WorkspaceHost per workspace, behind a ControlPlane that frontends connect to.", items: ["external › application › domain", "orbit's own MCP server for its agents", "SQLite store for sessions and event logs"] },
@@ -608,6 +654,8 @@ uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 
     execution: { type: "Execution", title: "orbit.execution", text: "How work runs, knowing nothing of what the work is: cancelling and shielding, Background (reports a crash rather than losing it), SideBySide, TurnSlot and ThreadedSession.", items: ["imports no orbit package", "neither the domain nor the protocol imports it"] },
     tracing: { type: "Port", title: "orbit.tracing", text: "The tracing port, standard library only: Telemetry starts Spans nested through a ContextVar, carries trace context in envelopes, and Gauges reports live values. NoTelemetry records nothing but still nests spans.", items: ["imports no orbit package", "the domain and protocol record no telemetry"] },
     telemetry: { type: "External", title: "orbit.telemetry", text: "The tracing port over the OpenTelemetry SDK, the only package importing opentelemetry: spans batched to OTLP, the console or rotated JSON files, metrics derived from spans, observable gauges.", items: ["optional extras: telemetry, telemetry-grpc", "only orbit.cli imports it"] },
+    web: { type: "External + Domain", title: "orbit.web", text: "The relay orbit web runs: it serves the built web app and carries each browser WebSocket, frame for frame, to a WebSocket of its own to the control plane, opened through orbit.client. Its rules decide each request from its Host, route, Origin and method.", items: ["rules: what each request gets, with no I/O", "closes: close codes shared with the web app", "Host and Origin checked against DNS rebinding"] },
+    webapp: { type: "TypeScript frontend", title: "web/", text: "The browser app: React 19 bundled by Vite, strict TypeScript, Vitest, Biome and Playwright. Its protocol types are generated from orbit's JSON Schema, and its keys are held to the TUI's by a parity test.", items: ["link: the WebSocket session and its reconnects", "state and view: rules with no DOM", "ui and app: the components and the shell", "Flow in 2D, or 3D with Three.js loaded lazily"] },
     wording: { type: "Shared wording", title: "orbit.wording", text: "Wording the backend's domain and the frontend's view share, standard library only, such as join_in_words joining words as “a, b and c”.", items: ["imports no orbit package"] },
   };
   const panel = $("#arch-panel");
@@ -624,28 +672,33 @@ uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 
   });
   showPart("protocol");
 
+  /* ---------- Web screens ---------- */
+  $$(".web-screen").forEach(fig => fig.addEventListener("click", () => fig.classList.toggle("zoom")));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") $$(".web-screen.zoom").forEach(f => f.classList.remove("zoom")); });
+
   /* ---------- Layout tree ---------- */
   const TREE = [
-    ["agent", "the backend", 47444, [
-      ["application", "workflows and their ports", 20672],
-      ["domain", "rules, no I/O", 14873],
-      ["external", "adapters; instructions/ and skills/ ship as data", 11556],
+    ["agent", "the backend", 55300, [
+      ["application", "workflows and their ports", 24421],
+      ["domain", "rules, no I/O", 17343],
+      ["external", "adapters; instructions/ and skills/ ship as data", 13123],
     ]],
-    ["tui", "the Textual frontend", 15026, [
-      ["view", "decisions, models and rules, no Textual", 11287],
-      ["*.py widgets", "widgets and modals that show the models, and the app", 3739],
+    ["tui", "the Textual frontend", 16361, [
+      ["view", "decisions, models and rules, no Textual", 12349],
+      ["*.py widgets", "widgets and modals that show the models, and the app", 4012],
     ]],
-    ["cli", "the composition root: one module per command", 4000],
-    ["protocol", "wire models, Session, Link, transport constants, schema", 3097],
-    ["headless", "orbit overview without a UI", 1296],
-    ["telemetry", "OpenTelemetry adapter", 1067],
-    ["client", "WebSocket session to a remote control plane", 865],
-    ["execution", "how work runs: Background, SideBySide, TurnSlot, threads", 550],
-    ["tracing", "the tracing port, standard library only", 251],
+    ["cli", "the composition root: one module per command", 4538],
+    ["protocol", "wire models, Session, Link, shared batch and attachment rules", 4197],
+    ["headless", "orbit overview and orbit batch without a UI", 1766],
+    ["telemetry", "OpenTelemetry adapter", 1552],
+    ["tracing", "the tracing port, names and redaction", 1161],
+    ["execution", "how work runs: Background, SideBySide, Slots, racing", 922],
+    ["client", "WebSocket session to a remote control plane", 875],
+    ["web", "orbit web's relay, its rules and close codes", 654],
     ["profiling.py", "--profile and blocked-loop logs", 119],
-    ["wording.py", "shared phrasing", 62],
+    ["wording.py", "shared phrasing", 100],
   ];
-  const max = 47444;
+  const max = 55300;
   function row(name, desc, lines) {
     const w = Math.max(1, Math.round(Math.sqrt(lines / max) * 100));
     return `<span class="nm">${esc(name)}</span><span class="ds">${esc(desc)}</span><span class="bar"><i style="width:${w}%"></i><b>${lines.toLocaleString()}</b></span>`;
@@ -654,7 +707,7 @@ uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 
     if (!kids) return `<div class="leaf">${row(name, desc, lines)}</div>`;
     return `<details${name === "agent" ? " open" : ""}><summary>${row(name + "/", desc, lines)}</summary>${kids.map(node).join("")}</details>`;
   }
-  $("#layout-tree").innerHTML = `<details open><summary>${row("src/orbit/", "the orbit package", 73786)}</summary>${TREE.map(node).join("")}</details>`;
+  $("#layout-tree").innerHTML = `<details open><summary>${row("src/orbit/", "the orbit package", 87554)}</summary>${TREE.map(node).join("")}</details>`;
 
   /* ---------- Reference search ---------- */
   const ref = $(".ref");
