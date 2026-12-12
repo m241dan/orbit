@@ -4,6 +4,7 @@ title: Verification steps
 description: The task checks orbit runs when an agent claims its task is done, their format in .orbit/config.toml, the paths that narrow which run, the verification panel, and when verification is skipped.
 covers:
   - src/orbit/agent/domain/verification.py
+  - src/orbit/agent/domain/check_reuse.py
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/application/verifier.py
   - src/orbit/agent/application/check_slots.py
