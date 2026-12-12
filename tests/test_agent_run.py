@@ -24,7 +24,12 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.check_reuse import EMPTY_WINDOW, CheckEntry
+from orbit.agent.domain.check_reuse import (
+    EMPTY_WINDOW,
+    CheckEntry,
+    OrbitToolNames,
+    name_orbit_tools,
+)
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.verification import failure_report
 from orbit.agent.external.mcp_host import list_every_tool
@@ -1244,10 +1249,13 @@ UNIT_TESTS_PENDING = (CheckEntry(call_id="check", step="Unit tests", position=0,
 """The window's entries after :data:`CHECK_STARTED`, its run not recorded."""
 
 
-async def run_streaming(*stream: Event) -> AgentRun:
-    """A coder's run, finished, whose agent's stream reports ``stream`` before it claims done."""
+async def run_streaming(*stream: Event, orbit_tools: OrbitToolNames | None = None) -> AgentRun:
+    """A coder's run, finished, whose agent's stream reports ``stream`` before it claims done,
+    its launcher naming Orbit's tools ``orbit_tools``, Claude's names when none."""
     agents, launcher = agents_for(claims_done)
     launcher.streams = [stream]
+    if orbit_tools is not None:
+        launcher.orbit_tools = orbit_tools
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
     agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
@@ -1294,6 +1302,32 @@ async def test_get_task_and_report_progress_calls_leave_the_windows_entries() ->
     assert agent_run.check_window.position == 3
 
 
+KIRO_NAMES = name_orbit_tools(lambda tool: f"@orbit/{tool}")
+"""Orbit's tools as a runtime naming them ``@orbit/<tool>`` reports them."""
+
+
+async def test_a_check_call_by_the_launchers_own_tool_name_leaves_a_pending_entry() -> None:
+    agent_run = await run_streaming(
+        started_call("check", "@orbit/run_check", step="Unit tests"),
+        finished_call("check"),
+        orbit_tools=KIRO_NAMES,
+    )
+
+    assert agent_run.check_window.entries == UNIT_TESTS_PENDING
+
+
+async def test_a_claude_named_check_call_is_foreign_to_a_launcher_with_other_names() -> None:
+    agent_run = await run_streaming(
+        started_call("check", "@orbit/run_check", step="Unit tests"),
+        finished_call("check"),
+        started_call("claude", "mcp__orbit__run_check", step="Unit tests"),
+        orbit_tools=KIRO_NAMES,
+    )
+
+    assert agent_run.check_window.entries == ()
+    assert agent_run.check_window.in_flight == frozenset({"claude"})
+
+
 async def test_a_second_run_of_the_same_task_starts_with_an_empty_window() -> None:
     agents, launcher = agents_for(claims_done)
     launcher.streams = [(CHECK_STARTED,)]
@@ -1304,6 +1338,7 @@ async def test_a_second_run_of_the_same_task_starts_with_an_empty_window() -> No
     await asyncio.wait_for(first.run(None, "."), 5)
 
     second = AgentRun(task_id, tasks, None, desk)
+    await asyncio.wait_for(second.run(None, "."), 5)
 
     assert first.check_window.entries == UNIT_TESTS_PENDING
     assert second.check_window == EMPTY_WINDOW
