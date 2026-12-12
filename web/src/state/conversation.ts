@@ -35,6 +35,7 @@ import {
   type Layout,
   NO_SEATING,
   pinnedKeys,
+  type Scope,
   type Seating,
   seatAgent,
   seatAgents,
@@ -91,7 +92,9 @@ import { findById } from "./ids";
  * paging back can ask again for the events before it once older entries are dropped; `null` for
  * one no event added, such as a refusal. A task's header names the `task` it heads, so it can
  * show where the task stands now; any other entry names none. A notice, rule or task header keeps
- * the `parts` it's drawn from beside its text; any other entry has none.
+ * the `parts` it's drawn from beside its text; any other entry has none. Its `scope` says whether
+ * it shows under All too, or, brought by a page of its role's own events, under its tab alone;
+ * those confined to their tab sit above every other entry, in the order of their seqs.
  */
 export interface Entry {
   readonly id: number;
@@ -107,6 +110,7 @@ export interface Entry {
   readonly call: ToolCall | null;
   readonly tab: string | null;
   readonly task: string | null;
+  readonly scope: Scope;
 }
 
 /**
@@ -218,6 +222,7 @@ function append(
     call: null,
     tab,
     task: null,
+    scope: "all",
   };
   return dropOldest({
     ...conversation,
@@ -355,9 +360,13 @@ export function isOldestDropped(before: readonly Entry[], after: readonly Entry[
   return first !== undefined && after[0]?.id !== first.id;
 }
 
-/** The seq of the oldest event `entries` show; `null` when no event added any of them. */
-export function findOldestSeq(entries: readonly Entry[]): number | null {
-  return entries.find((entry) => entry.seq !== null)?.seq ?? null;
+/**
+ * The seq of the oldest event `entries` show under All (`null`), or under the tab keyed `tab`;
+ * `null` when no event added any of them. Each tab shows its entries in the order of their seqs.
+ */
+export function findOldestSeq(entries: readonly Entry[], tab: string | null = null): number | null {
+  const shows = (entry: Entry) => (tab === null ? entry.scope === "all" : entry.tab === tab);
+  return entries.find((entry) => entry.seq !== null && shows(entry))?.seq ?? null;
 }
 
 /**
@@ -803,18 +812,16 @@ export function listTabWorking(conversation: Conversation, key: string | null): 
 }
 
 /**
- * `conversation` with `envelopes`, the events of the session it shows before every one it shows,
- * read from its log at `now`, shown above its entries as they were shown when they happened, its
- * tabs following `layout`; their calls still running shown as having no result, since their
- * results, if any, are shown already. What follows its turns and calls is its own. Past
- * `MAX_ENTRIES`, its newest entries are dropped, leaving those the user pages back through.
+ * The entries `envelopes`, events of the session `conversation` shows, read from its log at
+ * `now`, show as they were shown when they happened, its tabs following `layout`, their calls
+ * still running shown as having no result; with the id the next entry takes after them.
  */
-export function conversationWithEarlier(
+function buildEarlier(
   conversation: Conversation,
   envelopes: readonly EventEnvelope[],
   now: number,
   layout: Layout,
-): Conversation {
+): Pick<Conversation, "entries" | "nextId"> {
   const start: Conversation = {
     ...conversation,
     entries: startBuilding(),
@@ -827,9 +834,75 @@ export function conversationWithEarlier(
     start,
   );
   const earlier = endCallsWhere(shown, () => true);
+  return { entries: stopBuilding(earlier.entries), nextId: earlier.nextId };
+}
+
+/** The seq `entry` sorts by among those confined to their tab: first when no event added it. */
+function findSortingSeq(entry: Entry): number {
+  return entry.seq ?? Number.MIN_SAFE_INTEGER;
+}
+
+/** Where the first of `entries` that shows under All too sits; past them all when none does. */
+function findFirstShared(entries: readonly Entry[]): number {
+  const index = entries.findIndex((entry) => entry.scope === "all");
+  return index === -1 ? entries.length : index;
+}
+
+/**
+ * `conversation` with `envelopes`, the events of the session it shows before every one it shows
+ * under All, read from its log at `now`, shown as they were shown when they happened, its tabs
+ * following `layout`; their calls still running shown as having no result, since their results,
+ * if any, are shown already. What follows its turns and calls is its own. They go below the
+ * entries confined to their tab, those of which from the oldest of `envelopes` on they replace,
+ * so no event shows twice in a tab. Past `MAX_ENTRIES`, its newest entries are dropped, leaving
+ * those the user pages back through.
+ */
+export function conversationWithEarlier(
+  conversation: Conversation,
+  envelopes: readonly EventEnvelope[],
+  now: number,
+  layout: Layout,
+): Conversation {
+  const earlier = buildEarlier(conversation, envelopes, now, layout);
+  const { entries } = conversation;
+  const split = findFirstShared(entries);
+  const oldest = envelopes[0]?.seq ?? Number.POSITIVE_INFINITY;
+  const confined = entries
+    .slice(0, split)
+    .filter((entry) => entry.seq === null || entry.seq < oldest);
   return dropNewest({
     ...conversation,
-    entries: [...stopBuilding(earlier.entries), ...conversation.entries],
+    entries: [...confined, ...earlier.entries, ...entries.slice(split)],
+    nextId: earlier.nextId,
+  });
+}
+
+/**
+ * `conversation` with `envelopes`, the events of the conversational role `role` before every one
+ * its tab shows, read from its log at `now` as `conversationWithEarlier` reads them, shown under
+ * its tab alone, above every entry shown under All, in the order of their seqs among the others
+ * confined to their tab; those its tab rule puts under another tab, as from a peer that doesn't
+ * page by role, show nowhere. Past `MAX_ENTRIES`, its newest entries are dropped.
+ */
+export function prependRoleEarlier(
+  conversation: Conversation,
+  role: string,
+  envelopes: readonly EventEnvelope[],
+  now: number,
+  layout: Layout,
+): Conversation {
+  const earlier = buildEarlier(conversation, envelopes, now, layout);
+  const brought = earlier.entries
+    .filter((entry) => entry.tab === role)
+    .map((entry): Entry => ({ ...entry, scope: "tab" }));
+  const { entries } = conversation;
+  const split = findFirstShared(entries);
+  const confined = [...brought, ...entries.slice(0, split)].sort(
+    (one, other) => findSortingSeq(one) - findSortingSeq(other),
+  );
+  return dropNewest({
+    ...conversation,
+    entries: [...confined, ...entries.slice(split)],
     nextId: earlier.nextId,
   });
 }

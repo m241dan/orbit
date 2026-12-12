@@ -15,6 +15,7 @@ const FIELDS = {
   parts: null,
   agent: null,
   turn: null,
+  scope: "all" as const,
   speaker: null,
   spinner: null,
   call: null,
@@ -129,7 +130,7 @@ test("k on the first entry asks for the page before the oldest event shown", () 
 
   press(browsing.keys(marking(1)), "k");
 
-  expect(events).toEqual([{ kind: "earlierAsked" }]);
+  expect(events).toEqual([{ kind: "earlierAsked", role: null }]);
   expect(sent.map((envelope) => envelope.payload)).toEqual([
     { type: "history", session: "s1", before_seq: 101, limit: 200 },
   ]);
@@ -146,7 +147,23 @@ test("k on a group's first drawn call asks for earlier entries when a request op
 
   press(browsing.keys(state), "k");
 
-  expect(events).toEqual([{ kind: "earlierAsked" }]);
+  expect(events).toEqual([{ kind: "earlierAsked", role: null }]);
+  expect(sent.map((envelope) => envelope.payload)).toEqual([
+    { type: "history", session: "s1", before_seq: 101, limit: 200 },
+  ]);
+});
+
+test("k in a tab showing no entries asks for its earlier page", () => {
+  const { browsing, sent, events } = browsingOver();
+  const state: AppState = {
+    ...VIEWING,
+    conversation: NO_CONVERSATION,
+    browsing: { ...NO_BROWSING, focus: "active" },
+  };
+
+  press(browsing.keys(state), "k");
+
+  expect(events).toEqual([{ kind: "earlierAsked", role: null }]);
   expect(sent.map((envelope) => envelope.payload)).toEqual([
     { type: "history", session: "s1", before_seq: 101, limit: 200 },
   ]);
@@ -158,7 +175,10 @@ test("a refused page tells the state why", () => {
 
   refuse();
 
-  expect(events).toEqual([{ kind: "earlierAsked" }, { kind: "earlierRefused", why: "locked" }]);
+  expect(events).toEqual([
+    { kind: "earlierAsked", role: null },
+    { kind: "earlierRefused", role: null, why: "locked" },
+  ]);
 });
 
 test("nothing is asked while a page loads", () => {

@@ -51,6 +51,11 @@ role's, so a fix a merge pass files for the coder reads under **coder**; those o
 with no pinned tab, or not listed, show under All only, as do notices. A consultation shows under
 its asker's tab.
 
+The one exception is an entry a page of one conversational role's events brought (see [Paging back
+through history](conversation.md#paging-back-through-history)): it shows under that role's tab
+alone, never under All, so All doesn't show the role's messages with the other agents' events
+between them missing. Each entry's `scope` says which it is, `all` or `tab`.
+
 Whether the speaker changed is judged within the tab shown, so under All, where agents interleave,
 messages are headed more often. Agents of one role at work in the same trigger's tab at once are
 named by their role, numbered in the order they started (`bugs-reviewer`, `bugs-reviewer 2`), a

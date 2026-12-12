@@ -24,7 +24,16 @@ import {
 
 /** An entry `id` showing `text`, with `fields` set. */
 function makeEntry(id: number, text = "one", fields: Partial<Browsed> = {}): Browsed {
-  return { id, kind: "assistant", text, action: "toggle", tab: null, turn: null, ...fields };
+  return {
+    id,
+    kind: "assistant",
+    text,
+    action: "toggle",
+    tab: null,
+    turn: null,
+    scope: "all",
+    ...fields,
+  };
 }
 
 const shown = [makeEntry(1), makeEntry(2), makeEntry(3)];

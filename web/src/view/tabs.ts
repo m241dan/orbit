@@ -433,27 +433,39 @@ export function markUnread(
 /** Whether agents' dim messages, still thinking out loud, show. */
 export type Thinking = "shown" | "hidden";
 
-/** What filtering reads of an entry: the tab it goes under, and the turn it's thinking in. */
+/**
+ * Where an entry shows: under its tab and All, or, brought by a page of its role's own events,
+ * under its tab alone.
+ */
+export type Scope = "all" | "tab";
+
+/**
+ * What filtering reads of an entry: the tab it goes under, the turn it's thinking in, and where
+ * it shows, its `scope`.
+ */
 export interface Filed {
   readonly tab: string | null;
   readonly turn: string | null;
+  readonly scope: Scope;
 }
 
 /**
- * The `entries` the tab keyed `key` shows, All (`null`) every one, leaving out the messages
- * still thinking out loud while `thinking` is hidden; `entries` themselves when it leaves none
- * out.
+ * The `entries` the tab keyed `key` shows, All (`null`) every one but those confined to their
+ * tab, leaving out the messages still thinking out loud while `thinking` is hidden; `entries`
+ * themselves when it leaves none out.
  */
 export function filterTabEntries<Entry extends Filed>(
   entries: readonly Entry[],
   key: string | null,
   thinking: Thinking,
 ): readonly Entry[] {
-  if (key === null && thinking === "shown") {
+  if (key === null && thinking === "shown" && entries[0]?.scope !== "tab") {
     return entries;
   }
   return entries.filter(
-    (entry) => (key === null || entry.tab === key) && (thinking === "shown" || entry.turn === null),
+    (entry) =>
+      (key === null ? entry.scope === "all" : entry.tab === key) &&
+      (thinking === "shown" || entry.turn === null),
   );
 }
 

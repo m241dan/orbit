@@ -74,7 +74,9 @@ import {
   askEarlier,
   NO_PAGING,
   type Paging,
+  pagingNote,
   readPaging,
+  rebasePaging,
   receivePage,
   refusePaging,
   reopenPaging,
@@ -185,6 +187,7 @@ import {
   isOldestDropped,
   markBusy,
   NO_CONVERSATION,
+  prependRoleEarlier,
   showRefusal,
 } from "./conversation";
 import {
@@ -486,8 +489,13 @@ export interface AppState {
   readonly tabs: TabView;
   /** How the user moves through the conversation: its marks and collapsed entries. */
   readonly browsing: Browsing;
-  /** How far back the conversation shows its session, and whether a page of it loads. */
+  /**
+   * How far back the conversation shows its session, and whether a page of it loads, as All and
+   * every tab that isn't a conversational role's page back through it.
+   */
   readonly paging: Paging;
+  /** How far back each conversational role's tab shows its role's events, by role. */
+  readonly rolePaging: Readonly<Record<string, Paging>>;
   /** The window selected, whose keys work. */
   readonly selected: WindowName;
   /** The conversation's detail pane, showing the call of the entry it marks. */
@@ -807,10 +815,13 @@ export type AppEvent =
   | { readonly kind: "entryToggled"; readonly id: number }
   /** The user collapsed or expanded the group of tool calls `id`, clicking its head. */
   | { readonly kind: "groupToggled"; readonly id: number }
-  /** The app asked for the page of the session's events before those it shows. */
-  | { readonly kind: "earlierAsked" }
-  /** The page of earlier events asked for was refused, as `why` says. */
-  | { readonly kind: "earlierRefused"; readonly why: string }
+  /**
+   * The app asked for the page of the session's events before those it shows, of the
+   * conversational role `role`'s alone when given.
+   */
+  | { readonly kind: "earlierAsked"; readonly role: string | null }
+  /** The page of earlier events asked for, of `role`'s alone when given, was refused as `why` says. */
+  | { readonly kind: "earlierRefused"; readonly role: string | null; readonly why: string }
   /** The user asked for an action that asks `confirm` first. */
   | { readonly kind: "confirmOpened"; readonly confirm: Confirm }
   /** The user answered the confirmation, or cancelled it. */
@@ -921,6 +932,7 @@ export const INITIAL_STATE: AppState = {
   tabs: NO_TAB_VIEW,
   browsing: NO_BROWSING,
   paging: NO_PAGING,
+  rolePaging: {},
   selected: "conversation",
   detail: DETAIL_CLOSED,
   prompt: NO_PROMPT,
@@ -1469,28 +1481,70 @@ export function listBrowsedEntries(state: AppState): readonly Entry[] {
 }
 
 /**
+ * The conversational role whose tab `state` shows, which pages back by its role's events alone;
+ * `null` on All and every other tab.
+ */
+export function findShownRole(state: AppState): string | null {
+  const tab = findShownTab(listTabs(state), state.tabs.active);
+  return tab.lane === null ? null : tab.key;
+}
+
+/**
+ * How far back the tab of the conversational role `role` shows its events in `state`, asking from
+ * the oldest event its tab shows, else the oldest the conversation holds; the unfiltered paging
+ * for `null`.
+ */
+export function findPaging(state: AppState, role: string | null): Paging {
+  if (role === null) {
+    return state.paging;
+  }
+  const { entries } = state.conversation;
+  const oldest = findOldestSeq(entries, role) ?? findOldestSeq(entries);
+  const paging = state.rolePaging[role] ?? reopenPaging(NO_PAGING, state.place.session, oldest);
+  return rebasePaging(paging, oldest);
+}
+
+/** What shows at the top of the tab `state` shows, from its own paging. */
+export function findPagingNote(state: AppState): string | null {
+  const role = findShownRole(state);
+  return pagingNote(findPaging(state, role), role);
+}
+
+/** `state` with the paging of `role`, the unfiltered one for `null`, changed by `change`. */
+function changePaging(
+  state: AppState,
+  role: string | null,
+  change: (paging: Paging) => Paging,
+): AppState {
+  const paging = change(findPaging(state, role));
+  return role === null
+    ? { ...state, paging }
+    : { ...state, rolePaging: { ...state.rolePaging, [role]: paging } };
+}
+
+/**
  * `state` once `page`, received `at`, comes: its events shown above the conversation's, if it's
- * the page the paging waits for, the marks staying on their entries, but those on the newest
- * entries it drops past the cap, which move to the newest kept.
+ * the page the paging of its role, or the unfiltered one, waits for, the marks staying on their
+ * entries, but those on entries it drops, which move to the newest their tab keeps.
  */
 function showPage(state: AppState, page: HistoryPage, at: number): AppState {
-  const paging = receivePage(state.paging, page);
+  const role = page.role ?? null;
+  const paging = receivePage(findPaging(state, role), page);
   if (paging === null) {
     return state;
   }
-  const conversation = conversationWithEarlier(
-    state.conversation,
-    page.events,
-    at,
-    computeLayout(state),
-  );
+  const layout = computeLayout(state);
+  const conversation =
+    role === null
+      ? conversationWithEarlier(state.conversation, page.events, at, layout)
+      : prependRoleEarlier(state.conversation, role, page.events, at, layout);
   const browsing = forgetDropped(
     state.browsing,
     conversation.entries,
     state.tabs.thinking,
     "newest",
   );
-  return { ...state, conversation, paging, browsing };
+  return changePaging({ ...state, conversation, browsing }, role, () => paging);
 }
 
 /** The seat the prompt talks to in `state`: the shown tab's conversational role's, else the planner's. */
@@ -1866,19 +1920,32 @@ function followInConversation(state: AppState, envelope: EventEnvelope, at: numb
   const before = state.conversation.entries;
   const tabs = markOutput(state.tabs, envelope.payload.type, before, conversation.entries);
   const followed = keepEndedGroupsShown({ ...state, conversation, tabs }, state.conversation);
-  return isOldestDropped(before, conversation.entries) ? keepAfterDropping(followed) : followed;
+  return isOldestDropped(before, conversation.entries)
+    ? keepAfterDropping(followed, before)
+    : followed;
 }
 
 /**
- * `state` once its conversation dropped its oldest entries: the marks on them moved to the
- * oldest kept, their collapses forgotten, and the paging asking for them again.
+ * `state` once its conversation dropped the oldest of its entries `before`: the marks on them
+ * moved to the oldest kept, their collapses forgotten, and the paging asking for them again, as
+ * does that of each conversational role whose tab showed any of them.
  */
-function keepAfterDropping(state: AppState): AppState {
+function keepAfterDropping(state: AppState, before: readonly Entry[]): AppState {
   const { entries } = state.conversation;
+  const session = state.place.session;
+  const kept = before.findIndex((entry) => entry.id === entries[0]?.id);
+  const dropped = new Set(before.slice(0, Math.max(kept, 0)).map((entry) => entry.tab));
+  const reopened = Object.keys(state.rolePaging)
+    .filter((role) => dropped.has(role))
+    .map((role) => {
+      const oldest = findOldestSeq(entries, role) ?? findOldestSeq(entries);
+      return [role, reopenPaging(findPaging(state, role), session, oldest)] as const;
+    });
   return {
     ...state,
     browsing: forgetDropped(state.browsing, entries, state.tabs.thinking, "oldest"),
-    paging: reopenPaging(state.paging, state.place.session, findOldestSeq(entries)),
+    paging: reopenPaging(state.paging, session, findOldestSeq(entries)),
+    rolePaging: { ...state.rolePaging, ...Object.fromEntries(reopened) },
   };
 }
 
@@ -2276,6 +2343,18 @@ function claimWorkspace(state: AppState): AppState {
 }
 
 /**
+ * How far back each conversational role's tab among `layout`'s shows its role's events once
+ * `snapshot` comes: as far as its transcript, earlier events of the role being asked for from its
+ * oldest event, by role.
+ */
+function resetRolePaging(snapshot: Snapshot, layout: Layout): Readonly<Record<string, Paging>> {
+  const paging = readPaging(snapshot);
+  return Object.fromEntries(
+    Object.keys(conversationLanes(layout.agents)).map((role) => [role, paging]),
+  );
+}
+
+/**
  * `state` once `snapshot` comes `at`, for `workspace` if its envelope names one: viewing its
  * session, its conversation showing the snapshot's transcript, its tabs laid out for that
  * workspace and nothing unread, the Flow view kept but for a selected task that's gone, with
@@ -2299,6 +2378,7 @@ function viewing(
     tabs,
     browsing: NO_BROWSING,
     paging: readPaging(snapshot),
+    rolePaging: resetRolePaging(snapshot, layout),
     detail: DETAIL_CLOSED,
     selected: withoutDetail(state.selected),
     prompt: { ...state.prompt, answering: {} },
@@ -3054,8 +3134,9 @@ const HANDLERS: Handlers = {
   entryMarked: (state, { id }) => clickEntry(state, id),
   entryToggled: (state, { id }) => toggleEntryById(state, id),
   groupToggled: (state, { id }) => toggleGroupById(state, id),
-  earlierAsked: (state) => ({ ...state, paging: askEarlier(state.paging) }),
-  earlierRefused: (state, { why }) => ({ ...state, paging: refusePaging(state.paging, why) }),
+  earlierAsked: (state, { role }) => changePaging(state, role, askEarlier),
+  earlierRefused: (state, { role, why }) =>
+    changePaging(state, role, (paging) => refusePaging(paging, why)),
   confirmOpened: (state, { confirm }) => ({ ...state, confirm }),
   confirmClosed: (state) => ({ ...state, confirm: null }),
   activationAsked: (state) => ({ ...state, activation: findActivation(state) }),

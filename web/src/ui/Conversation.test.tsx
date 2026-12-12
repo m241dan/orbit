@@ -39,6 +39,7 @@ function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry>
     parts: null,
     agent: null,
     turn: null,
+    scope: "all",
     speaker: null,
     spinner: null,
     action: "toggle",

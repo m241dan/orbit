@@ -8,11 +8,13 @@ import {
   type Paging,
   pagingNote,
   readPaging,
+  rebasePaging,
   receivePage,
   refusePaging,
   reopenPaging,
   requestEarlier,
   TRIMMED_EARLIER,
+  wordNoEarlier,
 } from "./history";
 
 /** A Snapshot of s1 whose transcript's events have the seqs `seqs`. */
@@ -56,7 +58,7 @@ test("a snapshot's transcript pages back from its oldest event, and an empty one
 });
 
 test("the request asks for 200 events before the oldest shown", () => {
-  expect(requestEarlier(more, "key")).toEqual({
+  expect(requestEarlier(more, "key", null)).toEqual({
     type: "history",
     session: "s1",
     before_seq: 7,
@@ -65,15 +67,15 @@ test("the request asks for 200 events before the oldest shown", () => {
 });
 
 test("nothing is asked while a page loads or none remain", () => {
-  expect(requestEarlier(askEarlier(more), "key")).toBeNull();
-  expect(requestEarlier(NO_PAGING, "key")).toBeNull();
+  expect(requestEarlier(askEarlier(more), "key", null)).toBeNull();
+  expect(requestEarlier(NO_PAGING, "key", null)).toBeNull();
 });
 
 test("after a refusal the key asks again, but scrolling doesn't", () => {
   const refused = refusePaging(askEarlier(more), "locked");
 
-  expect(requestEarlier(refused, "key")?.before_seq).toBe(7);
-  expect(requestEarlier(refused, "scroll")).toBeNull();
+  expect(requestEarlier(refused, "key", null)?.before_seq).toBe(7);
+  expect(requestEarlier(refused, "scroll", null)).toBeNull();
   expect(askEarlier(refused).kind).toBe("loading");
 });
 
@@ -121,8 +123,8 @@ test("an untrimmed last page ends the paging with no note", () => {
 });
 
 test("nothing earlier is asked for once paging reaches trimmed events", () => {
-  expect(requestEarlier(trimmed, "key")).toBeNull();
-  expect(requestEarlier(trimmed, "scroll")).toBeNull();
+  expect(requestEarlier(trimmed, "key", null)).toBeNull();
+  expect(requestEarlier(trimmed, "scroll", null)).toBeNull();
   expect(askEarlier(trimmed)).toBe(trimmed);
 });
 
@@ -148,4 +150,31 @@ test("dropping entries after a refusal keeps it, asking from the oldest event st
 test("dropping entries no event added, or viewing no session, leaves the paging as it was", () => {
   expect(reopenPaging(trimmed, "s1", null)).toBe(trimmed);
   expect(reopenPaging(trimmed, null, 40)).toBe(trimmed);
+});
+
+test("a role's request asks for that role's events alone", () => {
+  expect(requestEarlier(more, "key", "planner")).toEqual({
+    type: "history",
+    session: "s1",
+    before_seq: 7,
+    limit: 200,
+    role: "planner",
+  });
+});
+
+test("a role's tab whose paging ended untrimmed says it has no earlier messages", () => {
+  expect(wordNoEarlier("planner")).toBe("No earlier planner messages");
+  expect(pagingNote(NO_PAGING, "planner")).toBe("No earlier planner messages");
+  expect(pagingNote(trimmed, "planner")).toBe(TRIMMED_EARLIER);
+  expect(pagingNote(more, "planner")).toBeNull();
+});
+
+test("rebasing asks from the given event while it may ask, and changes nothing otherwise", () => {
+  const refused = refusePaging(askEarlier(more), "locked");
+
+  expect(rebasePaging(more, 3)).toEqual({ ...more, oldest: 3 });
+  expect(rebasePaging(refused, 3)).toEqual({ ...refused, oldest: 3 });
+  expect(rebasePaging(more, null)).toBe(more);
+  expect(rebasePaging(askEarlier(more), 3)).toEqual(askEarlier(more));
+  expect(rebasePaging(NO_PAGING, 3)).toBe(NO_PAGING);
 });

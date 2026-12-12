@@ -3,7 +3,14 @@
  * binds while it's selected, what clicking it does, and asking for earlier entries.
  */
 
-import { type AppEvent, type AppState, findShownKey, listBrowsedEntries } from "../state/app";
+import {
+  type AppEvent,
+  type AppState,
+  findPaging,
+  findShownKey,
+  findShownRole,
+  listBrowsedEntries,
+} from "../state/app";
 import { isAtFirst } from "../view/browsing";
 import { type AskedBy, requestEarlier } from "../view/history";
 import type { Binding } from "./bindings";
@@ -48,18 +55,20 @@ export class ConversationBrowsing {
   };
 
   /**
-   * Ask for the page of events before those `state` shows, as the user asks `by`, unless one
-   * loads or none remain; a refusal shows why at the top of the conversation.
+   * Ask for the page of events before those the tab shown in `state` shows, as the user asks
+   * `by`, of its role's alone on a conversational role's tab, unless one loads or none remain; a
+   * refusal shows why at the top of that tab.
    */
   earlier(state: AppState, by: AskedBy): void {
-    const request = requestEarlier(state.paging, by);
+    const role = findShownRole(state);
+    const request = requestEarlier(findPaging(state, role), by, role);
     if (request === null) {
       return;
     }
     const dispatch = this.#deps.dispatch;
-    dispatch({ kind: "earlierAsked" });
+    dispatch({ kind: "earlierAsked", role });
     this.#deps.desk.send(request, {
-      why: (why) => dispatch({ kind: "earlierRefused", why }),
+      why: (why) => dispatch({ kind: "earlierRefused", role, why }),
       supersedes: true,
     });
   }
@@ -67,7 +76,7 @@ export class ConversationBrowsing {
   /**
    * The keys the conversation binds in `state` while it's selected: `enter` activates it, or collapses or expands the marked entry, `esc` leaves,
    * holding the mark, or lets go of it, and while it's active `j`/`k` move the mark, `k` on the
-   * first entry asking for earlier ones.
+   * first entry, or in a tab showing none, asking for earlier ones.
    */
   keys(state: AppState): Binding[] {
     if (state.selected !== "conversation") {
@@ -85,9 +94,10 @@ export class ConversationBrowsing {
     return [...always, ...bindMoves(step)];
   }
 
-  /** Move the mark up in `state`, or from the first entry, ask for earlier ones. */
+  /** Move the mark up in `state`, or from the first entry, or in a tab showing none, ask for earlier ones. */
   #up(state: AppState): void {
-    if (isAtFirst(state.browsing, findShownKey(state), listBrowsedEntries(state))) {
+    const shown = listBrowsedEntries(state);
+    if (shown.length === 0 || isAtFirst(state.browsing, findShownKey(state), shown)) {
       this.earlier(state, "key");
     } else {
       this.#deps.dispatch({ kind: "markMoved", by: -1 });

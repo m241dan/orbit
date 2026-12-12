@@ -269,8 +269,36 @@ session's start, and nothing earlier is asked for, by key or by scrolling.
 
 Scrolling the timeline to its top with the mouse asks for the page too, once per page: not while
 one loads, nor after a refusal, which only `k` asks again; the timeline's own scrolling, such as
-bringing a mark on the first entry into view, doesn't ask. Each Snapshot starts the paging afresh
-from its transcript, forgetting a page still loading and the line saying events were trimmed.
+bringing a mark on the first entry into view, doesn't ask. In a tab showing no entries, `k` asks
+for that tab's page as it does on a first entry. Each Snapshot starts the paging afresh from its
+transcript, forgetting a page still loading and the line saying events were trimmed.
+
+### A conversational role's tab
+
+A conversational role's tab, such as the planner's, pages back through its role's events alone,
+with a paging of its own (`AppState.rolePaging`, by role); All and every other tab, the coder's,
+the reviewer's, the triggers' and the temporary ones, share the unfiltered paging above. `k` on
+the role's tab's first entry, or scrolling it to its top, sends `History` with `role` set, and
+`before_seq` the seq of the oldest entry the tab shows, or, while it shows none, of the oldest
+event the conversation holds. The rules are All's: one page at a time per paging, a refusal
+showing at the top of that tab alone with `k` asking again, and scrolling asking once per page. A
+`HistoryPage` goes to the paging its `role` names, none naming the unfiltered one, and is ignored
+when that paging isn't loading.
+
+The entries a role's page brings show under the role's tab alone, never under All (their
+`scope` is `tab`; see [Which tab an entry goes under](tabs.md#which-tab-an-entry-goes-under)),
+above every entry the transcript and unfiltered pages brought, in the order of their seqs. Those
+of its events the tab rule puts under another tab, as from an older backend ignoring `role`, show
+nowhere. An unfiltered page reaching back over them replaces them: those with a seq at or after the
+page's oldest event go, and the page's entries, which show under All and their tab, go below the
+rest of them and above every other entry, so no event shows twice in a tab.
+
+Each tab shows its own paging's note at the top: `Loading earlier messages…`, the refusal's reason,
+or `Older events were removed (session_log_mb)`; and once a role's paging ends with nothing
+trimmed, `No earlier <role> messages`, such as `No earlier planner messages` (`wordNoEarlier` in
+`web/src/view/history.ts`). All and the other tabs show nothing once their paging ends. Each
+Snapshot drops the entries role pages brought, and starts each conversational role's paging from
+its transcript's oldest event, as it does the unfiltered one.
 
 ### The cap on its entries
 
@@ -286,6 +314,9 @@ notes the `seq` of the event that added it.
   the working row, and finishing later shows its output as an entry of its own, and a consultation's new place in line shows
   afresh. While the timeline is scrolled up or holds a mark, it scrolls up by as much as the
   dropped entries took, so what you read stays in place.
+- Entries a role's page brought count against the cap like any other. When entries of a
+  conversational role's tab drop, that role's paging asks again from the oldest entry its tab
+  still shows, or the oldest the conversation holds when it shows none, as All's does.
 - A page prepended past the cap drops the newest entries instead, so the entries you page back to
   stay where you read them, at the top, and the page isn't dropped as soon as it comes; marks on
   dropped entries move to the newest entry their tab still shows. Live entries then come after

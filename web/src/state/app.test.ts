@@ -7,6 +7,7 @@ import type { PromptFile } from "../view/attachments";
 import { findMark } from "../view/browsing";
 import { confirmReset } from "../view/confirm";
 import type { FlowFilter, FlowTab } from "../view/flow/filters";
+import { NO_PAGING } from "../view/history";
 import { pickerRows } from "../view/sessions";
 import {
   type AppEvent,
@@ -16,6 +17,7 @@ import {
   findHeld,
   findHeldShow,
   findLostSince,
+  findPaging,
   findViewingMark,
   INITIAL_STATE,
   isPageOpen,
@@ -28,7 +30,7 @@ import {
   reduce,
 } from "./app";
 import { openBatchView } from "./batches";
-import { MAX_ENTRIES } from "./conversation";
+import { type Entry, MAX_ENTRIES } from "./conversation";
 import { drawFlow, isFlowMoving, readFlowSource } from "./flow-view";
 import { NOWHERE } from "./place";
 import { openReports, REPORTS_CLOSED } from "./reports";
@@ -964,6 +966,60 @@ test("a live event past the cap moves marks off what it drops, and pages back fo
   expect(state.conversation.entries[0]?.id).toBe(2);
   expect(findMark(state.browsing, null)).toBe(2);
   expect(state.paging).toEqual({ kind: "more", session: "s2", oldest: 2 });
+});
+
+test("a Snapshot pages each conversational role's tab back from its transcript's oldest", () => {
+  const state = after(...FULL_W2);
+
+  expect(state.rolePaging).toEqual({ planner: { kind: "more", session: "s2", oldest: 1 } });
+});
+
+test("a live event past the cap reopens the paging of a role whose tab's entries it drops", () => {
+  const ended = { ...after(...FULL_W2), rolePaging: { planner: NO_PAGING, architect: NO_PAGING } };
+
+  const state = reduce(ended, livePrompt(MAX_ENTRIES + 2));
+
+  expect(state.rolePaging).toEqual({
+    planner: { kind: "more", session: "s2", oldest: 2 },
+    architect: NO_PAGING,
+  });
+});
+
+test("a role whose tab the cap empties pages back from the oldest entry the conversation keeps", () => {
+  const full = after(...FULL_W2);
+  const [first, ...rest] = full.conversation.entries;
+  const architect = { ...(first as Entry), tab: "architect" };
+  const ended = {
+    ...full,
+    conversation: { ...full.conversation, entries: [architect, ...rest] },
+    rolePaging: { architect: NO_PAGING },
+  };
+
+  const state = reduce(ended, livePrompt(MAX_ENTRIES + 2));
+
+  expect(state.rolePaging).toEqual({ architect: { kind: "more", session: "s2", oldest: 2 } });
+});
+
+test("a role the Snapshot didn't know pages back from the conversation's oldest event", () => {
+  const state = { ...after(...FULL_W2), rolePaging: {} };
+
+  expect(findPaging(state, "architect")).toEqual({ kind: "more", session: "s2", oldest: 1 });
+});
+
+test("a role's paging reopened past the cap keeps a refusal, asking from the oldest kept", () => {
+  const refused = {
+    ...after(...FULL_W2),
+    rolePaging: { planner: { kind: "refused", session: "s2", oldest: 1, why: "locked" } as const },
+  };
+
+  const state = reduce(refused, livePrompt(MAX_ENTRIES + 2));
+
+  expect(state.rolePaging.planner).toEqual({
+    kind: "refused",
+    session: "s2",
+    oldest: 2,
+    why: "locked",
+  });
 });
 
 test("a live event within the cap leaves the marks and the paging as they were", () => {

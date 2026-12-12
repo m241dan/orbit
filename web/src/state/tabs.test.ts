@@ -14,6 +14,7 @@ function entry(id: number, tab: string | null): Entry {
     parts: null,
     agent: null,
     turn: null,
+    scope: "all",
     speaker: null,
     spinner: null,
     action: "toggle",

@@ -11,6 +11,11 @@ export const LOADING_EARLIER = "Loading earlier messages…";
 /** Shown at the top of the conversation once paging reaches events trimmed from the log. */
 export const TRIMMED_EARLIER = "Older events were removed (session_log_mb)";
 
+/** Shown at the top of a conversational role's tab once its paging finds no earlier events. */
+export function wordNoEarlier(role: string): string {
+  return `No earlier ${role} messages`;
+}
+
 /** How many earlier events a page asks for. */
 export const PAGE_LIMIT = 200;
 
@@ -68,6 +73,15 @@ export function reopenPaging(
 }
 
 /**
+ * `paging` asking for the events before the one `oldest`, by its seq, where it may ask for them;
+ * as it is while it may not, or with no `oldest`.
+ */
+export function rebasePaging(paging: Paging, oldest: number | null): Paging {
+  const askable = paging.kind === "more" || paging.kind === "refused";
+  return askable && oldest !== null ? { ...paging, oldest } : paging;
+}
+
+/**
  * How the user asks for earlier events: with `k` on the first entry, which asks again after a
  * refusal, or by scrolling to the top with the mouse, which asks once per page.
  */
@@ -75,19 +89,21 @@ export type AskedBy = "key" | "scroll";
 
 /**
  * The `History` asking for the page before the oldest event shown in `paging`, as the user asks
- * `by`; none while one loads, when no earlier events remain, or by scrolling after a refusal.
+ * `by`, of the conversational role `role`'s events alone when given; none while one loads, when
+ * no earlier events remain, or by scrolling after a refusal.
  */
-export function requestEarlier(paging: Paging, by: AskedBy): History | null {
+export function requestEarlier(paging: Paging, by: AskedBy, role: string | null): History | null {
   const askable = paging.kind === "more" || (paging.kind === "refused" && by === "key");
   if (!askable) {
     return null;
   }
-  return {
+  const asked: History = {
     type: "history",
     session: paging.session,
     before_seq: paging.oldest,
     limit: PAGE_LIMIT,
   };
+  return role === null ? asked : { ...asked, role };
 }
 
 /** `paging` once its earlier page is asked for: loading, if it could be asked for. */
@@ -119,11 +135,14 @@ export function receivePage(paging: Paging, page: HistoryPage): Paging | null {
 }
 
 /**
- * What shows at the top of the conversation in `paging`: that a page loads, why it was refused,
- * or that earlier events were trimmed from the log.
+ * What shows at the top of a tab in `paging`: that a page loads, why it was refused, that earlier
+ * events were trimmed from the log, or, for the tab of the conversational role `role`, once its
+ * paging ends, that it has no earlier messages.
  */
-export function pagingNote(paging: Paging): string | null {
+export function pagingNote(paging: Paging, role: string | null = null): string | null {
   switch (paging.kind) {
+    case "none":
+      return role === null ? null : wordNoEarlier(role);
     case "loading":
       return LOADING_EARLIER;
     case "refused":

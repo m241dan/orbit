@@ -17,6 +17,7 @@ import {
   numberByRole,
   pinnedKey,
   pinnedKeys,
+  type Scope,
   type Seated,
   type Seating,
   seatAgent,
@@ -333,9 +334,9 @@ test("unread tabs gain those of new output but All's, the one shown and those al
   expect(markUnread(unread, [null, "coder"], null)).toBe(unread);
 });
 
-/** An entry under `tab`, thinking in `turn` if given. */
-function filed(tab: string | null, turn: string | null = null) {
-  return { tab, turn };
+/** An entry under `tab`, thinking in `turn` if given, shown as `scope` says. */
+function filed(tab: string | null, turn: string | null = null, scope: Scope = "all") {
+  return { tab, turn, scope };
 }
 
 test("a tab shows its own entries, All every one, leaving out thinking while it's hidden", () => {
@@ -348,4 +349,12 @@ test("a tab shows its own entries, All every one, leaving out thinking while it'
   ]);
   expect(filterTabEntries(entries, "coder", "hidden")).toEqual([filed("coder")]);
   expect(filterTabEntries(entries, null, "hidden")).toHaveLength(3);
+});
+
+test("an entry confined to its tab shows under that tab alone, never under All", () => {
+  const confined = filed("planner", null, "tab");
+  const entries = [confined, filed("planner"), filed("coder")];
+
+  expect(filterTabEntries(entries, null, "shown")).toEqual([filed("planner"), filed("coder")]);
+  expect(filterTabEntries(entries, "planner", "shown")).toEqual([confined, filed("planner")]);
 });

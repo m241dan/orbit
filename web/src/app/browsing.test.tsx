@@ -463,3 +463,151 @@ test("a new snapshot lets go of the marks", () => {
 
   expect(findMarked()).toBeNull();
 });
+
+const asked = (text: string) => ({ type: "message_sent", agent: "planner", text });
+
+/** The History commands sent on `socket`, without their command ids. */
+function listAsked(socket: Socket): object[] {
+  return socket()
+    .commands()
+    .map((envelope) => envelope.payload)
+    .filter((payload) => payload.type === "history");
+}
+
+/** Show the tab named `name`, and enter the conversation there. */
+function enterTab(name: string): void {
+  fireEvent.click(screen.getByRole("tab", { name }));
+  press("Enter");
+}
+
+/** The texts of the entries shown. */
+function texts(): (string | null)[] {
+  return items().map((item) => item.textContent);
+}
+
+/** Have `socket` receive the planner's page of `payloads`, from seq `first`, with `fields`. */
+function receivePlannerPage(
+  socket: Socket,
+  first: number,
+  payloads: readonly object[],
+  fields: object = {},
+): void {
+  receive(socket, {
+    type: "history_page",
+    session: "s1",
+    role: "planner",
+    more: true,
+    events: envelopes(first, payloads),
+    ...fields,
+  });
+}
+
+test("k in the planner's empty tab asks for the planner's page before the oldest event held", () => {
+  const socket = viewing(notice("one"), notice("two"));
+  enterTab("planner");
+
+  press("k");
+
+  expect(listAsked(socket)).toEqual([
+    { type: "history", session: "s1", before_seq: 101, limit: 200, role: "planner" },
+  ]);
+  expect(note()).toBe("Loading earlier messages…");
+  fireEvent.click(screen.getByRole("tab", { name: "All" }));
+  expect(note()).toBeNull();
+});
+
+test("the planner's page shows under its tab alone, and k on its first asks from it", () => {
+  const socket = viewing(notice("one"));
+  enterTab("planner");
+  press("k");
+
+  receivePlannerPage(socket, 51, [asked("a"), asked("b"), asked("c")]);
+
+  expect(texts()).toHaveLength(3);
+  expect(note()).toBeNull();
+  fireEvent.click(within(items()[0] as HTMLElement).getByText("a"));
+  press("k");
+  expect(listAsked(socket).at(-1)).toEqual({
+    type: "history",
+    session: "s1",
+    before_seq: 51,
+    limit: 200,
+    role: "planner",
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "All" }));
+  expect(texts()).toEqual(["one"]);
+});
+
+test("the planner's last page says it has no earlier messages, and k asks no more", () => {
+  const socket = viewing(notice("one"));
+  enterTab("planner");
+  press("k");
+
+  receivePlannerPage(socket, 51, [], { more: false });
+
+  expect(note()).toBe("No earlier planner messages");
+  press("k");
+  expect(listAsked(socket)).toHaveLength(1);
+});
+
+test("the planner's last page saying earlier events were trimmed says so", () => {
+  const socket = viewing(notice("one"));
+  enterTab("planner");
+  press("k");
+
+  receivePlannerPage(socket, 51, [asked("a")], { more: false, trimmed: true });
+
+  expect(note()).toBe("Older events were removed (session_log_mb)");
+});
+
+test("k on the first entry of the coder's tab asks for the unfiltered page", () => {
+  const socket = viewing(started, said("coding"), finished);
+  enterTab("coder");
+  press("k");
+  press("k");
+
+  press("k");
+
+  expect(listAsked(socket)).toEqual([
+    { type: "history", session: "s1", before_seq: 101, limit: 200 },
+  ]);
+});
+
+test("a page for a role not loading is ignored, and a refusal shows in its own tab alone", () => {
+  const socket = viewing(notice("one"));
+  receivePlannerPage(socket, 51, [asked("a")]);
+  expect(texts()).toEqual(["one"]);
+
+  enterTab("planner");
+  press("k");
+  receive(
+    socket,
+    { type: "command_refused", command_id: "c4", code: "internal", message: "database locked" },
+    null,
+    null,
+  );
+
+  expect(note()).toBe("database locked");
+  fireEvent.click(screen.getByRole("tab", { name: "All" }));
+  expect(note()).toBeNull();
+});
+
+test("a new snapshot starts the planner's paging afresh, dropping its page's entries", () => {
+  const socket = viewing(notice("one"));
+  enterTab("planner");
+  press("k");
+  receivePlannerPage(socket, 51, [asked("a")], { more: false });
+
+  receive(socket, {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    agents: [],
+    busy: {},
+    tasks: [],
+    steps: [],
+    transcript: envelopes(101, [notice("one")]),
+  });
+
+  expect(texts()).toEqual([]);
+  expect(note()).toBeNull();
+});

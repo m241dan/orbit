@@ -62,6 +62,7 @@ import {
   findHeldShow,
   findLostSince,
   findMarkedTaskRow,
+  findPagingNote,
   findPromptSeat,
   findSettingsLine,
   findSettingsMenu,
@@ -160,7 +161,6 @@ import {
   readDetailHead,
   wordDetailMaker,
 } from "../view/detail";
-import { pagingNote } from "../view/history";
 import { NARROWEST_QUERY } from "../view/nav";
 import {
   findViewTab,
@@ -1566,7 +1566,7 @@ function ConversationBox({
       active={tabs.active}
       thinking={tabs.thinking}
       browsing={state.browsing}
-      note={pagingNote(state.paging)}
+      note={findPagingNote(state)}
       onTab={showTab}
       onSelect={browsing.select}
       onMark={browsing.mark}
