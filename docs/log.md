@@ -2,6 +2,7 @@
 
 ## 2026-12-12
 
+- An overview update starts from the commit in the page's `<meta name="overview-built-from">` tag, falling back to the last commit that touched `docs/overview.html` only when the page has no tag, and writing the whole page with neither; the overview-writer sets the tag to its worktree's `HEAD` on every write, and other edits leave it, as the `overview` skill and the writer's instructions say ([The overview skill](skills/overview.md), [The project overview](tasks/project-overview.md)).
 - [Overview catch-up](plans/00067-bugfix-overview-catch-up.md) planned: an overview update starts from the commit recorded in the page, each front end gets its own screenshot script, and the page's starting point is set back so the next update covers the web frontend.
 
 ## 2026-12-11

@@ -41,9 +41,10 @@ so a project without a docs bundle gets an overview written from its code.
 
 The `overview-writer` (see [Roles](../configuration/roles.md)) works as a coder does, in the
 worktree, verified, its commit landing (see [How work lands](landing.md)). It reads the skill first,
-then works out from git whether this is a first run: with no commit that touched
-`docs/overview.html` it writes the whole page, and otherwise it updates the sections the commits
-since then affect. It passes the skill's checker before completing, and its summary says what
+then works out from git where to start: from the commit in the page's `overview-built-from`
+meta tag, else from the last commit that touched `docs/overview.html`, it updates the sections
+the commits since then affect, and with neither it writes the whole page. Every time it writes
+the page it sets the tag to its worktree's `HEAD`, the commit its work starts from. It passes the skill's checker before completing, and its summary says what
 changed and any fallback or placeholder it used.
 
 Firing `overview` while the project's config disables the `overview-writer` is refused, coded

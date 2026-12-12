@@ -29,8 +29,11 @@ Its `SKILL.md` tells the writer:
 - to build the code reference with a project-local `docs/overview-assets/build-reference.<ext>`,
   which runs the language's own doc tool and condenses its output into one collapsible,
   searchable fragment, falling back to the language's basic means when the tool can't be added;
-- to update only the sections the commits since the last one touching `docs/overview.html`
-  affect, or write the whole page when there's none;
+- to update only the sections the commits since the one in the page's
+  `<meta name="overview-built-from">` tag affect, falling back to the last commit touching
+  `docs/overview.html` when the page has no tag, and writing the whole page with neither; and on
+  every write to set the tag to `git rev-parse HEAD` of its worktree, while other edits to the
+  page leave it as it is;
 - to pass the checker before completing, or give up with its output.
 
 ## The checker

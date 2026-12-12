@@ -18,8 +18,10 @@ checkout, and a reviewer reads the commit.
    2–3 alternative words, such as `rg -i '^(title|description):.*(fix|placement)' docs`, and
    read only the files that match. When nothing matches, browse `docs/index.md` and the area
    indexes.
-2. Work out from git whether this is a first run, as the skill says: with no commit that
-   touched `docs/overview.html`, write the whole page; otherwise update what changed since.
+2. Work out from git where to start, as the skill says: from the commit in the page's
+   `overview-built-from` meta tag, else from the last commit that touched `docs/overview.html`,
+   updating what changed since; with neither, write the whole page. Whenever you write the page,
+   set the tag to your worktree's `HEAD`.
 3. Keep the change to the overview: the page, its sources in `docs/overview-assets/`, and a
    doc tool added to the project's dev dependencies when the code reference needs one.
 4. Pass the skill's checker before you call `complete_task`. If it can't pass, give up with its

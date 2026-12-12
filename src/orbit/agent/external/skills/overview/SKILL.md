@@ -49,6 +49,8 @@ web app, the images the project already has.
   pinned third-party library only when a section needs one, inlined within the cap, with the
   reason in an HTML comment beside it.
 - Shrink artifacts to fit: compress images, crop screenshots, simplify or drop what costs most.
+- The page's `<head>` carries the `overview-built-from` meta tag, naming the commit it was built
+  from (see Updating).
 
 ## Code reference
 
@@ -63,10 +65,16 @@ and say so in your summary.
 
 ## Updating
 
-Find the last commit that touched the page with
-`git log -1 --format=%H -- docs/overview.html`. Read the commits and changed files since then,
-update only the sections they affect, rerun the reference script and refresh the artifacts whose
-sources changed. With no such commit, write the whole page.
+The page records the commit it was built from in
+`<meta name="overview-built-from" content="<full sha>">`, in the `<head>` of its source page (the
+page itself, when nothing builds it). An update reads that tag and starts from that commit: read
+the commits and changed files since it, update only the sections they affect, rerun the reference
+script and refresh the artifacts whose sources changed. Only a page without the tag falls back to
+the last commit that touched it, `git log -1 --format=%H -- docs/overview.html`; with neither,
+write the whole page.
+
+Whenever you write or update the page, set the tag to `git rev-parse HEAD` of your worktree, the
+commit your work starts from. Other edits to the page, such as fix tasks, leave the tag as it is.
 
 An artifact that can't be produced gets a placeholder or another approach, said in your summary;
 it doesn't fail the run.
