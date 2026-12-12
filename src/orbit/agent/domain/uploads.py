@@ -13,7 +13,9 @@ from datetime import date
 
 from orbit.protocol import Attachment
 from orbit.protocol.attachments import (
+    AttachmentCheck,
     AttachmentKind,
+    AttachmentsAccepted,
     AttachmentsRefused,
     check_attachments,
     find_kind_by_name,
@@ -66,13 +68,13 @@ def decode_files(attachments: Sequence[Attachment]) -> tuple[DecodedFile, ...] |
 
 def check_readable(
     files: Sequence[DecodedFile], kinds: Collection[AttachmentKind], runtime: str
-) -> AttachmentsRefused | None:
-    """Why the planner, on the runtime named ``runtime`` that reads ``kinds``, can't take the
-    first of ``files`` it can't read, if any; a PDF is always taken, its text stored beside it
-    for a runtime that can't read PDFs."""
+) -> AttachmentCheck:
+    """Whether the planner, on the runtime named ``runtime`` that reads ``kinds``, can take
+    ``files``; refused naming the kind of the first it can't read. A PDF is always taken, its
+    text stored beside it for a runtime that can't read PDFs."""
     unread = next((each for each in files if each.kind not in {*kinds, "pdf"}), None)
     if unread is None:
-        return None
+        return AttachmentsAccepted()
     return AttachmentsRefused(reason=word_unreadable_kind(runtime, unread.kind))
 
 
@@ -146,18 +148,19 @@ def _decode_all(attachments: Sequence[Attachment]) -> tuple[DecodedFile, ...] | 
 
 def _decode_one(attachment: Attachment) -> DecodedFile | AttachmentsRefused:
     """The file ``attachment``, decoded; refused when it isn't valid base64."""
-    data = _decode(attachment.content)
-    if data is None:
-        return AttachmentsRefused(reason=word_bad_base64(attachment.name))
+    data = _decode(attachment)
+    if isinstance(data, AttachmentsRefused):
+        return data
     return DecodedFile(attachment.name, attachment.media_type, data, _find_kind(attachment.name))
 
 
-def _decode(content: str) -> bytes | None:
-    """The bytes the base64 ``content`` holds; none when it isn't valid base64."""
+def _decode(attachment: Attachment) -> bytes | AttachmentsRefused:
+    """The bytes the base64 content of ``attachment`` holds; refused when it isn't valid
+    base64."""
     try:
-        return base64.b64decode(content, validate=True)
+        return base64.b64decode(attachment.content, validate=True)
     except binascii.Error:
-        return None
+        return AttachmentsRefused(reason=word_bad_base64(attachment.name))
 
 
 def _find_kind(name: str) -> AttachmentKind:

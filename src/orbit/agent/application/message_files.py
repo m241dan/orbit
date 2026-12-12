@@ -108,9 +108,9 @@ class MessageFiles:
         read."""
         runtime = agents.roles[self._role].runtime
         kinds = agents.launcher(self._role).capabilities.attachments
-        unread = check_readable(self._files, kinds, agents.word_runtime(runtime))
-        if unread is not None:
-            raise Refused(INVALID, unread.reason)
+        readable = check_readable(self._files, kinds, agents.word_runtime(runtime))
+        if isinstance(readable, AttachmentsRefused):
+            raise Refused(INVALID, readable.reason)
         return tuple([await _prepare_one(each, agents.pdfs, kinds) for each in self._files])
 
 

@@ -19,7 +19,7 @@ from orbit.agent.domain.uploads import (
     word_unreadable_kind,
 )
 from orbit.protocol import Attachment
-from orbit.protocol.attachments import AttachmentsRefused
+from orbit.protocol.attachments import AttachmentsAccepted, AttachmentsRefused
 
 DAY = date(2026, 12, 10)
 
@@ -105,7 +105,7 @@ TEXT = DecodedFile("spec.md", "text/markdown", b"# Spec", "text")
 
 
 def test_a_runtime_reading_text_only_takes_text_and_pdfs() -> None:
-    assert check_readable([TEXT, PDF], {"text"}, "Kiro") is None
+    assert check_readable([TEXT, PDF], {"text"}, "Kiro") == AttachmentsAccepted()
 
 
 def test_a_runtime_reading_text_only_is_refused_an_image() -> None:
@@ -115,7 +115,7 @@ def test_a_runtime_reading_text_only_is_refused_an_image() -> None:
 
 
 def test_a_runtime_reading_everything_takes_an_image() -> None:
-    assert check_readable([IMAGE], {"text", "pdf", "image"}, "Claude Code") is None
+    assert check_readable([IMAGE], {"text", "pdf", "image"}, "Claude Code") == AttachmentsAccepted()
 
 
 def test_a_kind_a_runtime_cant_read_is_named_in_words() -> None:

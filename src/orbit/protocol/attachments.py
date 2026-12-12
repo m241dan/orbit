@@ -224,12 +224,12 @@ _IS_OF_KIND: dict[AttachmentKind, Callable[[bytes], bool]] = {
 
 def _find_name_or_size_refusal(files: Sequence[tuple[str, int]]) -> AttachmentsRefused | None:
     """The refusal of the first of ``files`` whose name or size can't be sent, if any."""
-    refusals = (_check_name_and_size(name, size) for name, size in files)
+    refusals = (_find_refusal_of(name, size) for name, size in files)
     return next((each for each in refusals if each is not None), None)
 
 
-def _check_name_and_size(name: str, size: int) -> AttachmentsRefused | None:
-    """Why the file ``name`` of ``size`` bytes can't be sent, or none when it can."""
+def _find_refusal_of(name: str, size: int) -> AttachmentsRefused | None:
+    """The refusal of the file ``name`` of ``size`` bytes, if it can't be sent."""
     kind = find_kind_by_name(name)
     if kind is None:
         return _refuse_unknown(name)
