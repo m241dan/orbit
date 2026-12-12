@@ -151,6 +151,25 @@ def test_safe_and_completion_starts_leave_the_entries_in_place(kind: CallKind) -
     assert window.position == 2
 
 
+def test_a_completion_start_counts_one_completion() -> None:
+    window = record_call_start(EMPTY_WINDOW, "done", CompletionCall())
+
+    assert window.completions == 1
+
+
+def test_a_foreign_start_after_a_completion_keeps_its_count() -> None:
+    completed = record_call_start(EMPTY_WINDOW, "done", CompletionCall())
+
+    window = record_call_start(completed, "f1", ForeignCall())
+
+    assert window.completions == 1
+
+
+@pytest.mark.parametrize("kind", [SafeCall(), CheckCall("Lint"), ForeignCall()])
+def test_other_starts_count_no_completion(kind: CallKind) -> None:
+    assert record_call_start(EMPTY_WINDOW, "c1", kind).completions == 0
+
+
 def test_a_check_run_fills_the_entry_of_its_ticket() -> None:
     started = record_call_start(
         record_call_start(
@@ -275,6 +294,7 @@ def test_windows_are_unchanged_by_every_function() -> None:
 
     record_call_start(started, "f2", ForeignCall())
     record_call_start(started, "c2", CheckCall("Lint"))
+    record_call_start(started, "done", CompletionCall())
     record_call_finish(started, "f1")
     record_check_run(started, LINT_0, _run("Lint"))
     record_check_run(started, CheckTicket("Lint", 1), _run("Lint"))

@@ -109,7 +109,8 @@ class CheckWindow:
     """An agent's tool calls since its last foreign call: the stream ``position`` of the next
     call's start, the ids of the foreign calls ``in_flight``, and the check ``entries``, in the
     order they started. Over the whole run, it also counts the ``starts`` of each step's checks
-    the stream reported and the ``calls`` Orbit received, and keeps the ``owed`` tickets of calls
+    the stream reported, the ``calls`` Orbit received, and the ``completions``, the
+    ``complete_task`` starts the stream reported, and keeps the ``owed`` tickets of calls
     retired before the stream reported their start and the ``held`` runs, by ticket, of calls
     whose run Orbit recorded before the stream reported their start.
 
@@ -123,10 +124,20 @@ class CheckWindow:
     calls: Mapping[str, int] = field(default_factory=dict)
     owed: frozenset[CheckTicket] = frozenset()
     held: Mapping[CheckTicket, CheckRun] = field(default_factory=dict)
+    completions: int = 0
 
 
 EMPTY_WINDOW = CheckWindow(position=0, in_flight=frozenset(), entries=())
 """The window of a run with no calls yet."""
+
+
+@dataclass(frozen=True)
+class Reuse:
+    """What verification may count passes from: the agent's check ``window`` as it stood once its
+    claim's ``complete_task`` start arrived, and the ``environment`` verification runs in."""
+
+    window: CheckWindow
+    environment: str
 
 
 def classify_call(name: str, arguments: Mapping[str, object], names: OrbitToolNames) -> CallKind:
@@ -150,14 +161,17 @@ def name_check_step(arguments: Mapping[str, object]) -> str:
 def record_call_start(window: CheckWindow, call_id: str, kind: CallKind) -> CheckWindow:
     """The ``window`` after the call ``call_id`` of ``kind`` started: a foreign call clears the
     entries and joins those in flight, a check call adds a pending entry for its step unless its
-    call was already retired, and every start advances the position."""
+    call was already retired, a completion call is counted, and every start advances the
+    position."""
     advanced = replace(window, position=window.position + 1)
     match kind:
         case ForeignCall():
             return replace(advanced, in_flight=window.in_flight | {call_id}, entries=())
         case CheckCall(step=step):
             return _start_check(window, advanced, call_id, step)
-        case SafeCall() | CompletionCall():
+        case CompletionCall():
+            return replace(advanced, completions=window.completions + 1)
+        case SafeCall():
             return advanced
         case _:
             assert_never(kind)

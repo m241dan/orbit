@@ -10,6 +10,7 @@ disconnects while waiting for the result.
 import asyncio
 from contextlib import suppress
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any, Literal, assert_never
 
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
@@ -45,6 +46,7 @@ from orbit.agent.domain.check_reuse import (
     OrbitToolNames,
     ProcessCheck,
     ProcessIdentity,
+    Reuse,
     admit_check_call,
     check_processes,
     classify_call,
@@ -93,6 +95,10 @@ from orbit.protocol import (
     Usage,
 )
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
+
+COMPLETION_WAIT = timedelta(seconds=5)
+"""How long a claim's verification waits for the stream to report its ``complete_task`` start,
+without which nothing is reused."""
 
 Wake = Literal["gave_up"]
 """Why the run loop wakes up, other than a claim that the task is done or the agent's exit."""
@@ -190,6 +196,9 @@ class AgentRun:
         self._within = self._span  # The span the agent's process is traced under.
         self._check_runs = 0
         self._window = EMPTY_WINDOW  # The agent's tool calls since its last foreign call.
+        self._window_moved = asyncio.Event()  # Set as the stream changes the window.
+        self._claims = 0  # The claims that the task is done queued so far.
+        self._reuses: tuple[Reuse | None, ...] = ()  # What each verification may count from.
         self._publish = self._noting
         self._error: str | None = None  # The first error published while the agent ran.
         self._given_up = ""  # Why the agent gave up, if it did.
@@ -229,6 +238,12 @@ class AgentRun:
     def check_window(self) -> CheckWindow:
         """The agent's tool calls since its last foreign call, with its check runs."""
         return self._window
+
+    @property
+    def reuses(self) -> tuple[Reuse | None, ...]:
+        """What each verification of this run, in turn, may count passes from: none when
+        nothing may be reused."""
+        return self._reuses
 
     @property
     def role(self) -> Role:
@@ -337,6 +352,7 @@ class AgentRun:
             async for event in launcher.run_agent(self._desk.give_launch(launch, process)):
                 process.saw(event)
                 self._window = _record_call(self._window, event, launcher.orbit_tools)
+                self._window_moved.set()
                 with process.trace_publishing(event):
                     await self._publish(event)
                 if isinstance(event, TurnFinished) and event.usage is not None:
@@ -421,22 +437,53 @@ class AgentRun:
         self, before: object, claim: asyncio.Future[Reply] | None, request: Span | None = None
     ) -> None:
         """Check the work, then answer ``claim`` (if the agent made one, in the call whose span is
-        ``request``) with the verdict."""
+        ``request``) with the verdict; passes may be reused only for a claim."""
         try:
-            failure = await self._check(before, request)
+            reuse = None if claim is None else await self._find_reuse()
+            failure = await self._check(before, request, reuse)
             reply = self._work.passed() if failure is None else await self._failed(failure)
         except BaseException as exc:
             _fail(claim, exc)
             raise
         _answer(claim, Reply(reply))
 
-    async def _check(self, before: object, request: Span | None) -> Failure | Killed | None:
+    async def _check(
+        self, before: object, request: Span | None, reuse: Reuse | None
+    ) -> Failure | Killed | None:
         if self._verifier is None or not self.role.verify:
             return None
+        self._reuses = (*self._reuses, reuse)
         async with self._checking:
             return await self._verifier.check(
                 self._task_id, before, self._root, request, self._fixing
             )
+
+    async def _find_reuse(self) -> Reuse | None:
+        """What the latest claim's verification may count passes from: the check window once the
+        stream reported that claim's ``complete_task`` start, within :data:`COMPLETION_WAIT`, if
+        it did and the agent left no process running; none otherwise."""
+        if not self._can_reuse():
+            return None
+        try:
+            async with asyncio.timeout(COMPLETION_WAIT.total_seconds()):
+                await self._await_completions()
+        except TimeoutError:
+            return None
+        if await self._check_processes() != "clear":
+            return None
+        return Reuse(self._window, HOST_ENVIRONMENT)
+
+    def _can_reuse(self) -> bool:
+        """Whether a claim's verification could reuse passes: it checks the work, and the agent's
+        processes at its first ``get_task`` are known, without which strays can't be told."""
+        checks = self._verifier is not None and self.role.verify
+        return checks and self._baseline is not None and self._baseline.processes is not None
+
+    async def _await_completions(self) -> None:
+        """Wait until the stream has reported the ``complete_task`` start of every claim made."""
+        while self._window.completions < self._claims:
+            self._window_moved.clear()
+            await self._window_moved.wait()
 
     async def _failed(self, failure: Failure | Killed) -> str:
         if isinstance(failure, Killed):
@@ -502,6 +549,7 @@ class AgentRun:
         if not claim.verify:
             return Reply(claim.reply or "", is_error=True)
         answer: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
+        self._claims += 1
         self._inbox.put_nowait(_Claim(answer, current_span()))
         # Shielded: if the agent disconnects, the claim is still verified.
         return await asyncio.shield(answer)
