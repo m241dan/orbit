@@ -31,11 +31,14 @@ from orbit.agent.domain.agents import Agent, bootstrap_prompt
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
+    HOST_ENVIRONMENT,
+    CheckRun,
     CheckWindow,
     OrbitToolNames,
     classify_call,
     record_call_finish,
     record_call_start,
+    record_check_run,
 )
 from orbit.agent.domain.endings import error, task_ending, timeout_ending
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
@@ -87,6 +90,29 @@ class _Claim:
 
     answer: asyncio.Future[Reply]
     request: Span
+
+
+@dataclass(frozen=True)
+class _Checked:
+    """How a step the agent asked for came out, its ``outcome``, with the fingerprints of the
+    tree before and after it ran, ``tree_before`` and ``tree_after``."""
+
+    outcome: StepOutcome
+    tree_before: object
+    tree_after: object
+
+
+def _check_run(step: VerificationStep, checked: _Checked) -> CheckRun:
+    """The run of ``step`` on the host that came out as ``checked``: passed only if it passed,
+    so a step killed every time failed."""
+    return CheckRun(
+        step=step.name,
+        command=step.command,
+        result="passed" if isinstance(checked.outcome, StepPassed) else "failed",
+        tree_before=checked.tree_before,
+        tree_after=checked.tree_after,
+        environment=HOST_ENVIRONMENT,
+    )
 
 
 @dataclass(frozen=True)
@@ -153,7 +179,7 @@ class AgentRun:
         self._stream_task: asyncio.Task[None] | None = None  # The agent's process, once launched.
         self._inbox: asyncio.Queue[_Claim | _Exit | Wake] = asyncio.Queue()
         self._checking = asyncio.Lock()  # One verification step at a time.
-        self._checks: set[asyncio.Task[StepOutcome]] = set()  # The agent's, in flight.
+        self._checks: set[asyncio.Task[_Checked]] = set()  # The agent's, in flight.
         self._failure: Failure | None = None
         self._killed: Killed | None = None  # The step killed every time, which failed the task.
         self._failed_state: object = None  # The tree when verification last failed.
@@ -457,19 +483,25 @@ class AgentRun:
         # Kept until it has ended, not just the call, so the run's end waits for it.
         check.add_done_callback(self._checks.discard)
         try:
-            outcome = await check
+            checked = await check
         except asyncio.CancelledError:
             if cancelling():  # The call was cancelled, not the run ended.
                 raise
             return Reply("The run ended before the check finished.", is_error=True)
+        outcome = checked.outcome
+        self._window = record_check_run(self._window, _check_run(step, checked))
         if isinstance(outcome, StepKilled):
             return Reply(describe_kill(step))
         return Reply(check_reply(step, isinstance(outcome, StepPassed), outcome.output))
 
-    async def _run_one(self, step: VerificationStep, request: Span) -> StepOutcome:
+    async def _run_one(self, step: VerificationStep, request: Span) -> _Checked:
         assert self._verifier is not None  # Checks are refused without one.
         async with self._checking:
-            return await self._verifier.run_one(step, self._root, self._task_id, request)
+            before = await self._verifier.fingerprint(self._root)
+            outcome = await self._verifier.run_one(step, self._root, self._task_id, request)
+            # After run_one has git ignore the files the step created.
+            after = await self._verifier.fingerprint(self._root)
+        return _Checked(outcome, before, after)
 
     async def _report_progress(self, arguments: dict[str, Any]) -> Reply:
         return await report_progress(self._publish, self.agent.id, self._task_id, arguments)

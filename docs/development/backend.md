@@ -114,7 +114,7 @@ paused, which
 `CoderSlots` (in `coder_slots`) first, and each is traced as an `orbit.task` span by
 `TaskTracing` (in `task_trace`), current while it runs so what runs it records on it, and
 linked to the span that started its run, which `WorkTurns` keeps for the run.
-`AgentRun` (in `agent_run`) sees one task through one agent, keeping its check window (`check_window`), empty at the start of every run, from the tool calls the agent's stream reports by the names its launcher's `orbit_tools` gives Orbit's tools; `AgentDesk` (in `desk`) launches agents and routes their calls by token,
+`AgentRun` (in `agent_run`) sees one task through one agent, keeping its check window (`check_window`), empty at the start of every run, from the tool calls the agent's stream reports by the names its launcher's `orbit_tools` gives Orbit's tools, and recording on each `run_check` start how the step came out (killed every time counts as failed) with the tree's fingerprints before and after it, the after one taken once git ignores the files the step created; `AgentDesk` (in `desk`) launches agents and routes their calls by token,
 delivering each the skills it's given, in its instructions and through `read_skill`, with
 `SkillDelivery` (in `skill_delivery`), tracing each agent's process as an `orbit.agent.process` span and each of its calls as an
 `orbit.agent.request` child of it with `AgentTracing` (in `agent_trace`), and passing calls
