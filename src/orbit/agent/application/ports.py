@@ -314,7 +314,8 @@ class AgentLauncher(Protocol):
 
     @property
     def orbit_tools(self) -> OrbitToolNames:
-        """The names the runtime's stream reports Orbit's tools by."""
+        """Orbit's own name for each of its tools, by the name the runtime's stream reports it
+        by."""
         ...
 
     def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:

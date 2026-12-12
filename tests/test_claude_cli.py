@@ -1205,7 +1205,7 @@ def test_without_a_collector_an_agent_inherits_no_headers_opt_ins_or_trace_conte
 
 def test_the_cli_reports_orbits_tools_by_their_mcp_names() -> None:
     assert ClaudeCliRunner.orbit_tools == name_orbit_tools(orbit_tool_name)
-    assert ClaudeCliRunner.orbit_tools.run_check == "mcp__orbit__run_check"
+    assert ClaudeCliRunner.orbit_tools["mcp__orbit__run_check"] == "run_check"
 
 
 def test_the_cli_can_do_everything_orbit_asks_of_a_runtime_at_every_level() -> None:

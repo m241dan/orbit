@@ -18,7 +18,6 @@ from orbit.agent.domain.check_reuse import (
     CompletionCall,
     CompletionTicket,
     ForeignCall,
-    OrbitToolNames,
     SafeCall,
     admit_check_call,
     admit_completion_call,
@@ -36,13 +35,8 @@ from orbit.agent.domain.tools import ORBIT_TOOLS
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import ToolCallFinished, ToolCallStarted
 
-CLAUDE_NAMES = OrbitToolNames(
-    run_check="mcp__orbit__run_check",
-    get_task="mcp__orbit__get_task",
-    report_progress="mcp__orbit__report_progress",
-    complete_task="mcp__orbit__complete_task",
-    tools={f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS},
-)
+CLAUDE_NAMES = {f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS}
+"""Orbit's own name for each of its tools, by Claude's name for it."""
 
 
 LINT_0 = CheckTicket("Lint", 0)
@@ -61,28 +55,26 @@ def _run(step: str, result: CheckResult = "passed") -> CheckRun:
 
 
 @pytest.mark.parametrize(
-    ("name", "arguments", "kind"),
+    ("orbit_tool", "arguments", "kind"),
     [
-        ("mcp__orbit__run_check", {"step": "Unit tests"}, CheckCall("Unit tests")),
-        ("mcp__orbit__run_check", {}, CheckCall("")),
-        ("mcp__orbit__run_check", {"step": 3}, CheckCall("")),
-        ("mcp__orbit__get_task", {}, SafeCall()),
-        ("mcp__orbit__report_progress", {"note": "tests"}, SafeCall()),
-        ("mcp__orbit__complete_task", {"summary": "Done"}, CompletionCall("Done")),
-        ("mcp__orbit__complete_task", {}, CompletionCall(None)),
-        ("mcp__orbit__complete_task", {"summary": 3}, CompletionCall(None)),
-        ("Read", {"file_path": "a.py"}, ForeignCall()),
-        ("Bash", {"command": "ls"}, ForeignCall()),
-        ("Edit", {}, ForeignCall()),
-        ("Task", {"prompt": "look"}, ForeignCall()),
-        ("mcp__orbit__suggest_task", {}, ForeignCall()),
-        ("mcp__orbit__give_up", {"reason": "stuck"}, ForeignCall()),
+        ("run_check", {"step": "Unit tests"}, CheckCall("Unit tests")),
+        ("run_check", {}, CheckCall("")),
+        ("run_check", {"step": 3}, CheckCall("")),
+        ("get_task", {}, SafeCall()),
+        ("report_progress", {"note": "tests"}, SafeCall()),
+        ("complete_task", {"summary": "Done"}, CompletionCall("Done")),
+        ("complete_task", {}, CompletionCall(None)),
+        ("complete_task", {"summary": 3}, CompletionCall(None)),
+        ("suggest_task", {}, ForeignCall()),
+        ("give_up", {"reason": "stuck"}, ForeignCall()),
+        (None, {"file_path": "a.py"}, ForeignCall()),
+        (None, {"step": "Unit tests"}, ForeignCall()),
     ],
 )
-def test_classify_call_names_each_call_by_its_runtime_name(
-    name: str, arguments: dict[str, object], kind: CallKind
+def test_classify_call_names_each_call_by_orbits_name_for_its_tool(
+    orbit_tool: str | None, arguments: dict[str, object], kind: CallKind
 ) -> None:
-    assert classify_call(name, arguments, CLAUDE_NAMES) == kind
+    assert classify_call(orbit_tool, arguments) == kind
 
 
 def test_name_orbit_tools_names_each_of_orbits_tools_as_the_runtime_does() -> None:

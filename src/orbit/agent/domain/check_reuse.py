@@ -19,36 +19,22 @@ HOST_ENVIRONMENT = "host"
 """The environment of a step run on the host, not in a habitat."""
 
 
-@dataclass(frozen=True)
-class OrbitToolNames:
-    """The names a runtime's stream reports Orbit's tools by: ``run_check``, ``get_task``,
-    ``report_progress`` and ``complete_task``, such as Claude's ``mcp__orbit__run_check``, and
-    Orbit's own name for each of its ``tools`` by the name the stream reports it by."""
-
-    run_check: str
-    get_task: str
-    report_progress: str
-    complete_task: str
-    tools: Mapping[str, str]
+OrbitToolNames = Mapping[str, str]
+"""Orbit's own name for each of its tools, by the name a runtime's stream reports it by, such as
+``run_check`` by Claude's ``mcp__orbit__run_check``."""
 
 
 def name_orbit_tools(name: Callable[[str], str]) -> OrbitToolNames:
     """Orbit's tools as a runtime reports them, each by the ``name`` it gives Orbit's tool."""
-    return OrbitToolNames(
-        run_check=name(RUN_CHECK),
-        get_task=name(GET_TASK),
-        report_progress=name(REPORT_PROGRESS),
-        complete_task=name(COMPLETE_TASK),
-        tools={name(tool): tool for tool in ORBIT_TOOLS},
-    )
+    return {name(tool): tool for tool in ORBIT_TOOLS}
 
 
 def mark_orbit_tool(event: Event, names: OrbitToolNames) -> Event:
     """``event``, a tool call's start carrying Orbit's own name for the tool when the runtime's
     ``names`` say it's one of Orbit's; any other event as it is."""
     match event:
-        case ToolCallStarted(name=name) if name in names.tools:
-            return event.model_copy(update={"orbit_tool": names.tools[name]})
+        case ToolCallStarted(name=name) if name in names:
+            return event.model_copy(update={"orbit_tool": names[name]})
         case _:
             return event
 
@@ -178,14 +164,14 @@ class Reuse:
     environment: str
 
 
-def classify_call(name: str, arguments: Mapping[str, object], names: OrbitToolNames) -> CallKind:
-    """The kind of the call to the tool ``name`` with ``arguments``, by the runtime's ``names``
-    for Orbit's tools; a name matching none of them is foreign."""
-    if name == names.run_check:
+def classify_call(orbit_tool: str | None, arguments: Mapping[str, object]) -> CallKind:
+    """The kind of the call with ``arguments`` to the tool Orbit names ``orbit_tool``; a call to
+    any other of Orbit's tools, or to a tool that isn't Orbit's (``None``), is foreign."""
+    if orbit_tool == RUN_CHECK:
         return CheckCall(name_check_step(arguments))
-    if name in (names.get_task, names.report_progress):
+    if orbit_tool in (GET_TASK, REPORT_PROGRESS):
         return SafeCall()
-    if name == names.complete_task:
+    if orbit_tool == COMPLETE_TASK:
         return CompletionCall(name_summary(arguments))
     return ForeignCall()
 

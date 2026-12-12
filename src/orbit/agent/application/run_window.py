@@ -18,7 +18,6 @@ from orbit.agent.domain.check_reuse import (
     CheckTicket,
     CheckWindow,
     CompletionTicket,
-    OrbitToolNames,
     Reuse,
     admit_check_call,
     admit_completion_call,
@@ -62,11 +61,11 @@ class RunWindow:
         """The agent's tool calls since its last foreign call, with its check runs."""
         return self._window
 
-    def see(self, event: Event, names: OrbitToolNames) -> None:
-        """Record ``event`` from the agent's stream, by the runtime's ``names`` for Orbit's
-        tools: a tool call's start or finish changes the window, and any other event leaves it
-        as it was."""
-        self._window = _record_call(self._window, event, names)
+    def see(self, event: Event) -> None:
+        """Record ``event`` from the agent's stream: a tool call's start, by Orbit's own name for
+        the tool if it's one of Orbit's, or its finish changes the window, and any other event
+        leaves it as it was."""
+        self._window = _record_call(self._window, event)
         self._moved.set()
 
     def admit_check(self, step: str) -> CheckTicket:
@@ -142,12 +141,12 @@ class RunWindow:
             return None
 
 
-def _record_call(window: CheckWindow, event: Event, names: OrbitToolNames) -> CheckWindow:
-    """The ``window`` after ``event``: a tool call's start or finish, by the runtime's ``names``
-    for Orbit's tools, changes it, and any other event leaves it as it was."""
+def _record_call(window: CheckWindow, event: Event) -> CheckWindow:
+    """The ``window`` after ``event``: a tool call's start, by Orbit's own name for the tool,
+    ``orbit_tool``, or its finish changes it, and any other event leaves it as it was."""
     match event:
-        case ToolCallStarted(call_id=call_id, name=name, arguments=arguments):
-            return record_call_start(window, call_id, classify_call(name, arguments, names))
+        case ToolCallStarted(call_id=call_id, orbit_tool=orbit_tool, arguments=arguments):
+            return record_call_start(window, call_id, classify_call(orbit_tool, arguments))
         case ToolCallFinished(call_id=call_id):
             return record_call_finish(window, call_id)
         case _:

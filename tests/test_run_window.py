@@ -15,15 +15,11 @@ from orbit.agent.domain.check_reuse import (
     CheckTicket,
     CompletionTicket,
     Reuse,
-    name_orbit_tools,
 )
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.protocol import AssistantMessage, ToolCallFinished, ToolCallStarted
 from tests.claim_fakes import BUILD, RUNTIME, FakeLiveProcesses
 from tests.waiting import eventually
-
-NAMES = name_orbit_tools(lambda tool: f"mcp__orbit__{tool}")
-"""Orbit's tools as Claude reports them."""
 
 LINT = CheckRun(
     step="Lint",
@@ -37,16 +33,25 @@ LINT = CheckRun(
 
 
 def started(call_id: str, tool: str, **arguments: object) -> ToolCallStarted:
-    """The agent's call ``call_id`` of ``tool`` with ``arguments``, started."""
+    """The agent's call ``call_id`` of ``tool``, not one of Orbit's, with ``arguments``,
+    started."""
     return ToolCallStarted(turn_id="t", call_id=call_id, name=tool, arguments=dict(arguments))
+
+
+def orbit_started(call_id: str, orbit_tool: str, **arguments: object) -> ToolCallStarted:
+    """The agent's call ``call_id`` of Orbit's ``orbit_tool`` with ``arguments``, started and
+    marked as Orbit's."""
+    return started(call_id, f"mcp__orbit__{orbit_tool}", **arguments).model_copy(
+        update={"orbit_tool": orbit_tool}
+    )
 
 
 def lint_started(call_id: str = "lint") -> ToolCallStarted:
     """The agent's ``run_check`` call ``call_id`` of ``Lint``, started."""
-    return started(call_id, "mcp__orbit__run_check", step="Lint")
+    return orbit_started(call_id, "run_check", step="Lint")
 
 
-DONE = started("done", "mcp__orbit__complete_task", summary="done")
+DONE = orbit_started("done", "complete_task", summary="done")
 """The agent's ``complete_task`` call with the summary ``done``, started."""
 
 
@@ -83,18 +88,38 @@ def test_a_new_run_window_is_empty() -> None:
 def test_seeing_a_tool_calls_start_and_finish_moves_the_window() -> None:
     run_window = RunWindow(None)
 
-    run_window.see(started("read", "Read"), NAMES)
+    run_window.see(started("read", "Read"))
     assert run_window.window.in_flight == frozenset({"read"})
 
-    run_window.see(ToolCallFinished(turn_id="t", call_id="read", output=""), NAMES)
+    run_window.see(ToolCallFinished(turn_id="t", call_id="read", output=""))
     assert run_window.window.in_flight == frozenset()
     assert run_window.window.position == 1
+
+
+def test_a_start_marked_as_orbits_run_check_opens_a_check_entry() -> None:
+    run_window = RunWindow(None)
+
+    run_window.see(lint_started())
+
+    assert [(entry.call_id, entry.step) for entry in run_window.window.entries] == [
+        ("lint", "Lint")
+    ]
+
+
+def test_a_start_of_run_check_without_orbits_mark_clears_the_window() -> None:
+    run_window = RunWindow(None)
+    run_window.see(lint_started("lint-1"))
+
+    run_window.see(started("lint-2", "mcp__orbit__run_check", step="Lint"))
+
+    assert run_window.window.entries == ()
+    assert run_window.window.in_flight == frozenset({"lint-2"})
 
 
 def test_seeing_an_event_other_than_a_tool_call_leaves_the_window() -> None:
     run_window = RunWindow(None)
 
-    run_window.see(AssistantMessage(turn_id="t", text="hi"), NAMES)
+    run_window.see(AssistantMessage(turn_id="t", text="hi"))
 
     assert run_window.window == EMPTY_WINDOW
 
@@ -109,7 +134,7 @@ def test_admitting_check_calls_numbers_them_by_step() -> None:
 
 def test_a_recorded_run_attaches_to_its_calls_start() -> None:
     run_window = RunWindow(None)
-    run_window.see(lint_started(), NAMES)
+    run_window.see(lint_started())
 
     run_window.record(run_window.admit_check("Lint"), LINT)
 
@@ -121,7 +146,7 @@ def test_a_run_recorded_before_its_start_lands_on_its_entry_once_it_arrives() ->
     run_window = RunWindow(None)
     run_window.record(run_window.admit_check("Lint"), LINT)
 
-    run_window.see(lint_started(), NAMES)
+    run_window.see(lint_started())
 
     [entry] = run_window.window.entries
     assert entry.run == LINT
@@ -129,9 +154,9 @@ def test_a_run_recorded_before_its_start_lands_on_its_entry_once_it_arrives() ->
 
 def test_a_retired_call_leaves_no_entry_for_a_later_run() -> None:
     run_window = RunWindow(None)
-    run_window.see(lint_started("lint-1"), NAMES)
+    run_window.see(lint_started("lint-1"))
     run_window.retire(run_window.admit_check("Lint"))
-    run_window.see(lint_started("lint-2"), NAMES)
+    run_window.see(lint_started("lint-2"))
 
     run_window.record(run_window.admit_check("Lint"), LINT)
 
@@ -190,10 +215,10 @@ async def test_without_a_scanner_the_processes_are_unknown() -> None:
 
 async def test_a_claim_reported_with_clear_processes_reuses_the_window() -> None:
     run_window = await baselined(RUNTIME, RUNTIME)
-    run_window.see(lint_started(), NAMES)
+    run_window.see(lint_started())
     run_window.record(run_window.admit_check("Lint"), LINT)
     ticket = run_window.admit_completion("done")
-    run_window.see(DONE, NAMES)
+    run_window.see(DONE)
 
     assert await run_window.find_reuse(ticket) == Reuse(run_window.window, HOST_ENVIRONMENT)
 
@@ -202,11 +227,11 @@ async def test_a_claim_waits_for_its_start_to_be_reported() -> None:
     run_window = await baselined(RUNTIME, RUNTIME)
     ticket = run_window.admit_completion("done")
     finding = asyncio.create_task(run_window.find_reuse(ticket))
-    run_window.see(started("read", "Read"), NAMES)
+    run_window.see(started("read", "Read"))
     await asyncio.sleep(0)  # fixed wait: one turn of the loop, for the finding to start waiting
     assert not finding.done()
 
-    run_window.see(DONE, NAMES)
+    run_window.see(DONE)
     await eventually(finding.done)
 
     reuse = finding.result()
@@ -224,7 +249,7 @@ async def test_a_claim_whose_start_isnt_reported_in_time_reuses_nothing() -> Non
 async def test_a_claim_with_strays_reuses_nothing() -> None:
     run_window = await baselined(RUNTIME, RUNTIME | {BUILD})
     ticket = run_window.admit_completion("done")
-    run_window.see(DONE, NAMES)
+    run_window.see(DONE)
 
     assert await run_window.find_reuse(ticket) is None
 
@@ -237,6 +262,6 @@ async def test_a_claim_without_known_baseline_processes_reuses_nothing(
     if scans:
         await run_window.take_baseline("tag")
     ticket = run_window.admit_completion("done")
-    run_window.see(DONE, NAMES)
+    run_window.see(DONE)
 
     assert await run_window.find_reuse(ticket) is None

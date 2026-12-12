@@ -315,7 +315,7 @@ class AgentRun:
             async for reported in launcher.run_agent(self._desk.give_launch(launch, process)):
                 event = mark_orbit_tool(reported, launcher.orbit_tools)
                 process.saw(event)
-                self._run_window.see(event, launcher.orbit_tools)
+                self._run_window.see(event)
                 with process.trace_publishing(event):
                     await self._publish(event)
                 if isinstance(event, TurnFinished) and event.usage is not None:
