@@ -334,9 +334,28 @@ def test_runs_of_steps_not_picked_do_not_block_reuse() -> None:
     assert _reusable(window) == 3
 
 
-def test_the_earliest_passing_run_of_a_step_is_taken() -> None:
-    window = _window(_step_run("A"), _step_run("A"), _step_run("B"), _step_run("C"))
+def _window_after_a_foreign_started_run() -> CheckWindow:
+    """The window after A ran while a ``bash`` call was in flight, ``bash`` finished, and A, B
+    and C ran clear."""
+    bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall())
+    first = _checked(bash, _step_run("A"))
+    return _ran(record_call_finish(first, "bash"), _step_run("A"), _step_run("B"), _step_run("C"))
 
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        _window(_step_run("A"), _step_run("A"), _step_run("B"), _step_run("C")),
+        _window(_step_run("A"), _step_run("B"), _step_run("A"), _step_run("C")),
+        _window(_step_run("A", trees=("t0", "t0")), _step_run("A"), _step_run("B"), _step_run("C")),
+        _window_after_a_foreign_started_run(),
+        _window(_step_run("B"), _step_run("A"), _step_run("B"), _step_run("C")),
+    ],
+    ids=["repeated", "latest-after-next", "first-unsound", "first-not-clear", "next-repeated"],
+)
+def test_the_earliest_qualifying_run_of_a_step_after_the_previous_is_taken(
+    window: CheckWindow,
+) -> None:
     assert _reusable(window) == 3
 
 
