@@ -9,6 +9,7 @@ from orbit.agent.application.ports import EventLog, Fallback, Publish, StoreFail
 from orbit.agent.domain.refusals import stopped_on
 from orbit.agent.domain.replay import (
     LogBounds,
+    find_agent_ids,
     find_role_agent_ids,
     in_order,
     latest,
@@ -172,9 +173,15 @@ class LogWriter:
         """Those of the session ``session_id``'s events ``unwritten`` that are the role
         ``role``'s, its agents being those started in it, logged or among ``unwritten``. Raises
         :class:`ReadFailed` when the log can't be read."""
-        logged_agents = await self._log.read_role_agents(session_id, role)
-        agent_ids = logged_agents | find_role_agent_ids(unwritten, role)
-        return select_role_events(unwritten, role, agent_ids)
+        unwritten_agents = find_role_agent_ids(unwritten, role)
+        # Reading the role's logged agents is a pass over the session's log, so it's read only
+        # when an agent of ``unwritten`` wasn't started among them.
+        logged_agents = (
+            await self._log.read_role_agents(session_id, role)
+            if find_agent_ids(unwritten) - unwritten_agents
+            else frozenset[str]()
+        )
+        return select_role_events(unwritten, role, logged_agents | unwritten_agents)
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         """The events of the session ``session_id`` after ``after_seq``, oldest first, logged or

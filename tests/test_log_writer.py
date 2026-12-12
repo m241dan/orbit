@@ -880,12 +880,38 @@ async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> N
     assert await writer.before("a", 10, 10, role="planner") == (page, False)
 
 
-async def test_a_roles_page_of_a_log_whose_agents_cant_be_read_raises() -> None:
+async def test_a_roles_page_with_a_queued_event_of_a_log_whose_agents_cant_be_read_raises() -> None:
     log = UnreadableAgents()
+    log.gate.set()
     writer = LogWriter(log, Published())
+    writer.add("a", said(1, PLANNER_AGENT))
 
     with pytest.raises(ReadFailed):
         await writer.before("a", 10, 10, role="planner")
+    await writer.close()
+
+
+async def test_a_roles_page_with_nothing_queued_doesnt_read_its_agents() -> None:
+    log = UnreadableAgents()
+    log.gate.set()
+    log.logged = [started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT)]
+    writer = LogWriter(log, Published())
+
+    assert await writer.before("a", 10, 10, role="planner") == (log.logged, False)
+
+
+async def test_a_roles_page_whose_queued_agents_started_queued_doesnt_read_its_agents() -> None:
+    log = UnreadableAgents()
+    writer = LogWriter(log, Published())
+    writer.add("a", started(1, PLANNER_AGENT, "planner"))
+    await log.waiting.wait()  # 1 is being written.
+    writer.add("a", said(2, PLANNER_AGENT))
+    writer.add("a", notice(3))
+    page = [started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT)]
+
+    assert await writer.before("a", 10, 10, role="planner") == (page, False)
+    log.gate.set()
+    await writer.close()
 
 
 async def test_recent_and_earlier_events_leave_out_hidden_ones_still_queued() -> None:
@@ -988,8 +1014,8 @@ class Unreadable(FakeStore):
         raise ReadFailed("database is locked")
 
 
-class UnreadableAgents(FakeStore):
-    """A log whose roles' agents can't be read back."""
+class UnreadableAgents(GatedLog):
+    """A gated log whose roles' agents can't be read back."""
 
     async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
         raise ReadFailed("database is locked")
