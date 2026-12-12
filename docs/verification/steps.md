@@ -22,10 +22,33 @@ When an agent claims its task is done, orbit runs the task checks (the verificat
 set, below) in the working directory, in order, stopping at the first failure. While that happens
 the task shows 🔍, the conversation notes each step as it starts and ends, and the panel under the
 task list shows each step's progress on the current task (⏳ pending, ◜ running (spinning) with its
-elapsed time, ✅ passed, ❌ failed, 🛑 cancelled, ⏩ skipped, 🔁 reused). Verification marks a step
-reused when it counts the coder's own final passing `run_check` of it instead of running it (the
-rule is in [Check reuse](../plans/00068-feature-check-reuse.md)); a reused step counts as passed,
-but never looks like a fresh pass. Each step is a command that must exit successfully. A failure goes back to the agent to fix (see [Fixing failed checks](fixes.md)).
+elapsed time, ✅ passed, ❌ failed, 🛑 cancelled, ⏩ skipped, 🔁 reused). Each step is a command
+that must exit successfully. A failure goes back to the agent to fix (see
+[Fixing failed checks](fixes.md)).
+
+## Reused steps
+
+When the agent ran the checks itself with `run_check` as the last thing before `complete_task`,
+verification counts those passes instead of running the same steps again. A step is reused only
+when Orbit can show its pass is the run verification would make now:
+
+- Orbit ran it for this agent, in this run, and it passed, with no failing run of it since the
+  agent's last other tool call.
+- Nothing but Orbit's own `run_check`, `get_task` and `report_progress` calls came between it and
+  `complete_task`, and no other call was still running when it started.
+- The files git sees are the same as when it ran, before and after it, and it ran the step's
+  command as configured, on the host.
+- Every step picked before it was reused too, each run before it, in the configured order.
+- The agent left no process of its own running at `complete_task` beyond those it had at its first
+  `get_task`, and the stream reported that `complete_task` call's start within five seconds.
+
+Reuse stops at the first step that misses any of these; verification runs that step and the rest
+as before, in order, stopping at the first failure. A reused step shows 🔁, counts as passed
+everywhere a pass counts, and never looks like a fresh pass; the conversation doesn't note it
+starting, as it doesn't run. An agent that exits without calling `complete_task`, a
+[named set](check-sets.md), the [startup check](startup-check.md) and the recheck before landing
+reuse nothing, and a fix task or a fresh agent starts with no runs of its own to reuse. The rule and why
+each condition holds are in [Check reuse](../plans/00068-feature-check-reuse.md).
 
 A verification, like an agent's `run_check`, holds one of the server's check slots while it runs
 (`max_checks`, 2 unless set, across every workspace served). While every slot is taken, it waits

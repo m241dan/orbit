@@ -20,6 +20,7 @@ from orbit.agent.application.ports import (
     Workspace,
 )
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.check_reuse import Reuse, count_reusable_steps
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     MAX_FALLBACK_FIXES,
@@ -72,7 +73,7 @@ Failure = tuple[VerificationStep, str]
 
 OnStep = Callable[[int, StepReport], Awaitable[None]]
 """Told a step's number and its new status: ``running``, then ``passed``, ``failed`` or
-``killed``."""
+``killed``; or, for a step that didn't run, ``reused``."""
 
 Alone = Callable[[], AbstractAsyncContextManager[None]]
 """Runs a block of a check run holding a slot once no other check run holds one."""
@@ -151,6 +152,20 @@ def retry_kills(run_step: StepRunner, alone: Alone, publish: Publish) -> StepRun
         return await rerun(step, root, await run_step(step, root), 1)
 
     return run
+
+
+@dataclass(frozen=True)
+class Claim:
+    """The agent's claim that its task is done, which a verification answers: the span of its
+    call, ``request``, and what the verification may count passes from, ``reuse``; each ``None``
+    when there's none, as for a verification no agent asked for."""
+
+    request: Span | None = None
+    reuse: Reuse | None = None
+
+
+NO_CLAIM = Claim()
+"""A verification no agent's claim asked for, which reuses nothing."""
 
 
 @dataclass(frozen=True)
@@ -243,17 +258,19 @@ class Verifier:
         task_id: str,
         before: object,
         root: str,
-        request: Span | None = None,
+        claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
     ) -> Failure | Killed | None:
         """Verify task ``task_id`` at ``root``, unless there's nothing to verify; returns the
         first failure.
 
-        ``before`` is what :meth:`state_before` returned when the task started, ``request``
-        the span of the agent's call it's verified for, if any, and ``fixing`` what the task
-        fixes, if it's a fix whose target is known: a fix without one runs every step, and a
-        task that's no fix ignores it. A step the system killed runs again, as
-        :func:`retry_kills` says; killed every time, it's returned as killed.
+        ``before`` is what :meth:`state_before` returned when the task started, ``claim`` the
+        agent's claim it's verified for, if any, and ``fixing`` what the task fixes, if it's a
+        fix whose target is known: a fix without one runs every step, and a task that's no fix
+        ignores it. With the claim's ``reuse``, the leading steps whose passes the agent's check
+        window holds, as :func:`count_reusable_steps` counts them, are reused rather than run.
+        A step the system killed runs again, as :func:`retry_kills` says; killed every time,
+        it's returned as killed.
         """
         state = self._board.get(task_id)
         configured = self._checks()
@@ -278,11 +295,27 @@ class Verifier:
         await self._tasks.change_task(
             task_id, lambda board: board.set_status(task_id, "verifying", self._tasks.now())
         )
-        runner = self._runner(request)
+        reused = await self._count_reused(claim.reuse, picked.steps, root, after)
+        runner = self._runner(claim.request)
         async with self.seat.hold(task_id):
-            failure = await self._tidily(self._verify(task_id, picked.steps, root, runner))
+            verifying = self._verify(task_id, picked.steps, root, runner, reused)
+            failure = await self._tidily(verifying)
         record_result(failure)
         return failure
+
+    async def _count_reused(
+        self,
+        reuse: Reuse | None,
+        steps: tuple[VerificationStep, ...],
+        root: str,
+        after: object,
+    ) -> int:
+        """How many leading ``steps`` may be reused, as ``reuse`` says, on the tree at ``root``,
+        fingerprinted as ``after`` when it was; none without ``reuse``."""
+        if reuse is None:
+            return 0
+        tree_now = after if after is not None else await self.fingerprint(root)
+        return count_reusable_steps(reuse.window, steps, tree_now, reuse.environment)
 
     async def _changed(
         self, configured: tuple[VerificationStep, ...], root: str, trees: tuple[object, object]
@@ -351,10 +384,16 @@ class Verifier:
             await self._publish(VerificationChanged(steps=self._progress.steps))
 
     async def _verify(
-        self, task_id: str, steps: tuple[VerificationStep, ...], root: str, run_step: StepRunner
+        self,
+        task_id: str,
+        steps: tuple[VerificationStep, ...],
+        root: str,
+        run_step: StepRunner,
+        reused: int,
     ) -> Failure | Killed | None:
-        """Run ``steps`` at ``root`` after task ``task_id`` through ``run_step``, reporting this
-        run's progress over them; returns the first failure, or the step killed."""
+        """Run ``steps`` at ``root`` after task ``task_id`` through ``run_step``, but for the
+        first ``reused``, which pass without running, reporting this run's progress over them;
+        returns the first failure, or the step killed."""
 
         started = time.monotonic()
         progress = _pending(steps)
@@ -367,14 +406,17 @@ class Verifier:
             if status == "running":
                 started = time.monotonic()
                 await self._publish(VerificationStarted(task_id=task_id, step=number))
-            else:
-                _record_step(steps[number].name, status, started)
-                passed = status == "passed"
-                await self._publish(
-                    VerificationFinished(task_id=task_id, step=number, passed=passed)
-                )
+                return
+            _record_step(steps[number].name, status, _measure(status, started))
+            passed = status in ("passed", "reused")
+            await self._publish(VerificationFinished(task_id=task_id, step=number, passed=passed))
 
-        return await first_failure(steps, run_step, root, on_step)
+        async def on_run(number: int, status: StepReport) -> None:
+            await on_step(reused + number, status)
+
+        for number in range(reused):
+            await on_step(number, "reused")
+        return await first_failure(steps[reused:], run_step, root, on_run)
 
 
 def _choose_trees(
@@ -403,10 +445,15 @@ def _pending(steps: Iterable[VerificationStep]) -> StepProgress:
     return StepProgress.of(step.name for step in steps)
 
 
-def _record_step(name: str, result: StepReport, started: float) -> None:
-    """Record on the current span that the step ``name``, run since ``started``, ended as
-    ``result``."""
-    duration_ms = (time.monotonic() - started) * 1000
+def _measure(result: StepReport, started: float) -> float:
+    """How long, in milliseconds, a step that ended as ``result`` ran since ``started``: none,
+    when it was reused rather than run."""
+    return 0.0 if result == "reused" else (time.monotonic() - started) * 1000
+
+
+def _record_step(name: str, result: StepReport, duration_ms: float) -> None:
+    """Record on the current span that the step ``name``, run for ``duration_ms``
+    milliseconds, ended as ``result``."""
     attributes: Attributes = {"name": name, "result": result, "duration_ms": duration_ms}
     current_span().event(SpanEventName.VERIFY_STEP, attributes)
 

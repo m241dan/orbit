@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Check reuse requirements
-status: in-progress
+status: done
 date: 2026-12-12
 ---
 
@@ -62,6 +62,8 @@ The hard rule: reuse never weakens verification. A reused pass counts only when 
 16. `complete_task`'s own start neither clears the window nor counts as a run. Any foreign call still in flight when verification decides means nothing is reused, even one started after `complete_task`.
 17. Of several passing runs of a step, the earliest one that started after the previous reused step's run is taken.
 18. The design's proof steps for fix tasks ("Proven findings") don't exist in the code; when they land, a verification that runs them first passes no window.
+19. The process check compares the agent's tagged live processes, by pid and start time, against a baseline taken at its first `get_task`, when the runtime and its MCP servers are up; any new one, or a scan that fails, means nothing is reused. Over naming the runtime's processes: which processes a runtime keeps alive isn't known per runtime, and a baseline needs no list.
+20. An agent that exits without calling `complete_task` reuses nothing. Over reusing on exit: there's no completion start in the stream to mark the record complete.
 
 ## How it will be built
 

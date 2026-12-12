@@ -24,7 +24,7 @@ from orbit.agent.application.ports import (
     Tool,
 )
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Failure, Verifier
+from orbit.agent.application.verifier import Claim, Failure, Verifier
 from orbit.agent.domain.agent_task import (
     FINISHED,
     NO_DISMISSALS,
@@ -458,7 +458,7 @@ class AgentRun:
         self._reuses = (*self._reuses, reuse)
         async with self._checking:
             return await self._verifier.check(
-                self._task_id, before, self._root, request, self._fixing
+                self._task_id, before, self._root, Claim(request, reuse), self._fixing
             )
 
     async def _find_reuse(self, ordinal: int) -> Reuse | None:

@@ -35,7 +35,8 @@ name with a comma in it still reads as one name. When the agent may run checks, 
 asks it to run them in the listed order as the last thing before `complete_task`, with no other
 tool calls in between, telling it that orbit then counts those passes and doesn't run those checks
 again: only an unbroken, ordered run at the end shows the passes belong to the work being
-verified.
+verified. Verification then reuses them, showing each such step reused (see
+[Reused steps](../verification/steps.md#reused-steps)).
 
 ## Edge cases
 

@@ -58,7 +58,7 @@ Events:
 
 | Event | Attributes | Meaning |
 | --- | --- | --- |
-| `orbit.verify.step` | `name` (string), `result` (string: `passed`, `failed` or `killed`), `duration_ms` (double) | A verification step of the task's ran, for that long. The steps an agent runs itself aren't events. |
+| `orbit.verify.step` | `name` (string), `result` (string: `passed`, `failed`, `killed` or `reused`), `duration_ms` (double) | A verification step of the task's ran, for that long, or was `reused` from the agent's own pass without running, with a duration of 0. The steps an agent runs itself aren't events. |
 | `orbit.task.gave_up` | | The agent gave up; `orbit.task.reason` says why. |
 | `orbit.merge.conflict` | | The task's work conflicted with the base branch. |
 | `orbit.trigger.paths_failed` | `orbit.trigger` (string), `error` (string) | Git couldn't list the paths the task's commit changed, so the trigger named, which has `paths`, fired all the same; `error` is git's. A batch's review notes it on the span current as the batch is done. |
