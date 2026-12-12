@@ -97,7 +97,7 @@ def word_file(name: str, size: int) -> str:
     return f"{name} · {word_size(size)}"
 
 
-def word_attached(files: Sequence[LocalFile], role: str) -> str | None:
+def word_attached_line(files: Sequence[LocalFile], role: str) -> str | None:
     """The line above the prompt: each of ``files`` in words, or why they can't be sent to the
     conversational ``role``; none without files."""
     if not files:
@@ -122,7 +122,7 @@ def _cut_start(text: str, start: int) -> int:
     return len(text[:start].rstrip(" \t"))
 
 
-def show_sent(text: str, files: Sequence[tuple[str, int]]) -> str:
+def word_sent(text: str, files: Sequence[tuple[str, int]]) -> str:
     """What a sent message of ``text`` shows in the conversation: its text, then a line under
     it for each of ``files``, a name and its size in bytes; just those lines without text."""
     lines = [f"{ATTACHMENT_MARKER} {word_file(name, size)}" for name, size in files]
@@ -251,7 +251,7 @@ class PromptFiles:
             return
         files = await self._find_files(tokens)
         if self._typed() == text:
-            self._line.show(word_attached(files, role))
+            self._line.show(word_attached_line(files, role))
 
     async def attach(self, text: str, role: str) -> Attached:
         """What the prompt's ``text`` attaches to send to the conversational ``role``, its files

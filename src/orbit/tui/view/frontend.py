@@ -52,7 +52,7 @@ from orbit.tui.view.attaching import (
     LocalFiles,
     PromptFiles,
     Unattached,
-    show_sent,
+    word_sent,
 )
 from orbit.tui.view.auto_end import ToastSeverity
 from orbit.tui.view.commands import CommandDesk, Send
@@ -422,7 +422,7 @@ class Frontend:
             code=partial(self._unsend, seat.lane),
             supersedes=True,
         )
-        command, shown = _message(seat.name, typed, attached)
+        command, shown = _build_message(seat.name, typed, attached)
         with action("submit_prompt"):
             await self._show_and_send((shown, "prompt"), seat.name, command, outcome)
 
@@ -754,11 +754,13 @@ class Frontend:
         await self._act("pick_depth", SetPlannerDepth(depth=depth))
 
 
-def _message(agent: str, typed: str, attached: Unattached | Attaching) -> tuple[SendMessage, str]:
+def _build_message(
+    agent: str, typed: str, attached: Unattached | Attaching
+) -> tuple[SendMessage, str]:
     """The message sending the prompt ``typed`` to ``agent``, with the files it ``attached``,
     and what it shows in the conversation."""
     if not isinstance(attached, Attaching):
         return SendMessage(agent=agent, text=typed), typed
     files = [(file.name, file.size) for file in attached.files]
     message = SendMessage(agent=agent, text=attached.text, attachments=attached.attachments)
-    return message, show_sent(attached.text, files)
+    return message, word_sent(attached.text, files)

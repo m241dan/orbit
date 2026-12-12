@@ -15,7 +15,7 @@ from orbit.agent.domain.uploads import (
     make_slug,
     name_pdf_text,
     name_upload,
-    word_attached,
+    word_attached_note,
     word_unreadable_kind,
 )
 from orbit.protocol import Attachment
@@ -72,7 +72,7 @@ def test_the_attached_note_names_each_path_and_kind_on_a_line() -> None:
         AttachedPath(".orbit/uploads/2026-12-10-spec.md", "text"),
         AttachedPath(".orbit/uploads/2026-12-10-a.pdf", "pdf"),
     )
-    assert word_attached(attached) == (
+    assert word_attached_note(attached) == (
         "Attached: .orbit/uploads/2026-12-10-spec.md (text)\n"
         "Attached: .orbit/uploads/2026-12-10-a.pdf (pdf)"
     )

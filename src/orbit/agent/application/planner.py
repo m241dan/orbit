@@ -59,7 +59,7 @@ from orbit.agent.domain.tools import (
     REMOVE_DRAFT,
     REPORT_PROGRESS,
 )
-from orbit.agent.domain.uploads import AttachedPath, word_attached
+from orbit.agent.domain.uploads import AttachedPath, word_attached_note
 from orbit.agent.domain.usage_limits import RuntimeStop, outage_note
 from orbit.agent.domain.verification import steps_note
 from orbit.protocol import (
@@ -489,7 +489,7 @@ class PlannerChat:
         then a note of ``steps`` and the machine's size, when any of it is known, if the planner
         hasn't heard the steps, then ``notes``, then ``prompt``, unless it's empty, as a message
         carrying files may be."""
-        attached = (word_attached(self._attached),) if self._attached else ()
+        attached = (word_attached_note(self._attached),) if self._attached else ()
         heard = () if steps == self._told else (self._word_steps_and_machine(steps),)
         said = (prompt,) if prompt else ()
         return "\n\n".join((*attached, *heard, *notes, *said))

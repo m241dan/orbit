@@ -105,7 +105,7 @@ def find_upload_path(stored: str) -> str:
     return f"{UPLOADS_DIR}/{stored}"
 
 
-def word_attached(attached: Sequence[AttachedPath]) -> str:
+def word_attached_note(attached: Sequence[AttachedPath]) -> str:
     """The note opening a turn that names the stored files ``attached``, one line each: their
     path and kind, ``Attached: .orbit/uploads/2026-12-10-spec.md (text)``."""
     return "\n".join(f"Attached: {each.path} ({each.kind})" for each in attached)

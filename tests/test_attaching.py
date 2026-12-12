@@ -15,9 +15,9 @@ from orbit.tui.view.attaching import (
     find_at_word,
     find_word_folder,
     pick_attached,
-    show_sent,
     strip_attached,
-    word_attached,
+    word_attached_line,
+    word_sent,
 )
 from orbit.tui.view.explorer import Completion
 from tests.local_files_fakes import FakePrompt, MemoryFiles, TypingFolders
@@ -81,29 +81,29 @@ def test_stripping_tokens_keeps_the_lines_and_the_other_spaces() -> None:
 
 def test_the_line_names_each_file_and_its_size() -> None:
     files = (file("spec.md", 12_000), file("notes.txt", 1_000))
-    assert word_attached(files, PLANNER) == "spec.md · 12 KB  notes.txt · 1 KB"
+    assert word_attached_line(files, PLANNER) == "spec.md · 12 KB  notes.txt · 1 KB"
 
 
 def test_the_line_says_why_a_file_too_big_cant_be_sent() -> None:
-    assert word_attached((file("big.md", 6 * MB),), PLANNER) == "big.md: over 5 MB"
+    assert word_attached_line((file("big.md", 6 * MB),), PLANNER) == "big.md: over 5 MB"
 
 
 def test_the_line_says_only_the_planner_takes_files() -> None:
-    assert word_attached((file("spec.md", 1),), "architect") == (
+    assert word_attached_line((file("spec.md", 1),), "architect") == (
         "Architect can't take attachments; only the planner reads them."
     )
 
 
 def test_the_line_hides_without_files() -> None:
-    assert word_attached((), "architect") is None
+    assert word_attached_line((), "architect") is None
 
 
 def test_a_sent_message_shows_a_line_per_file_under_its_text() -> None:
-    assert show_sent("Plan this", [("spec.md", 12_000)]) == "Plan this\n\n📎 spec.md · 12 KB"
+    assert word_sent("Plan this", [("spec.md", 12_000)]) == "Plan this\n\n📎 spec.md · 12 KB"
 
 
 def test_a_message_of_only_files_shows_just_their_lines() -> None:
-    assert show_sent("", [("a.md", 1), ("b.png", 2_000)]) == "📎 a.md · 1 B\n\n📎 b.png · 2 KB"
+    assert word_sent("", [("a.md", 1), ("b.png", 2_000)]) == "📎 a.md · 1 B\n\n📎 b.png · 2 KB"
 
 
 @pytest.mark.parametrize(

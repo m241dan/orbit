@@ -87,7 +87,7 @@ def measure_base_page() -> int:
     return page_size - old_size
 
 
-def report_drift() -> None:
+def report_and_restore_drift() -> None:
     """Print each suite screen git reports changed, and restore them."""
     status = subprocess.run(
         ["git", "status", "--porcelain", "--", str(ACTUAL)],
@@ -133,7 +133,7 @@ def main() -> int:
     try:
         return write_screens(subprocess.run(SUITE, check=False).returncode)
     finally:
-        report_drift()
+        report_and_restore_drift()
 
 
 if __name__ == "__main__":
