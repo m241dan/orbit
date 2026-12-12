@@ -13,6 +13,7 @@ from orbit.agent.application.planner import RESUME_FAILED_NOTE, PlannerChat
 from orbit.agent.application.ports import Reply, ResumeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.check_reuse import name_orbit_tools
 from orbit.agent.domain.machine import Bytes, Machine, describe_machine
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import KIRO, Failure
@@ -45,6 +46,7 @@ from orbit.protocol import (
     Settings,
     TasksChanged,
     TaskSpec,
+    ToolCallStarted,
     TurnEndReason,
     TurnFinished,
     TurnStarted,
@@ -535,6 +537,29 @@ async def test_answering_a_failed_turn_publishes_the_error_and_returns_error() -
     assert published[-2:] == [
         ErrorOccurred(turn_id=turn_id, agent_id="agent-1", code=AGENT_FAILED, message=message),
         TurnFinished(turn_id=turn_id, agent_id="agent-1", reason="error"),
+    ]
+
+
+def started_tool(call_id: str, name: str) -> ToolCallStarted:
+    """The planner's call ``call_id`` to the tool ``name``, started."""
+    return ToolCallStarted(
+        turn_id="turn", agent_id="agent-1", call_id=call_id, name=name, arguments={}
+    )
+
+
+async def test_a_start_of_orbits_tool_by_the_launchers_name_is_published_marked_as_orbits() -> None:
+    published: list[Event] = []
+    chat, launcher, _ = steps_chat(chats, published=published)
+    launcher.orbit_tools = name_orbit_tools(lambda tool: f"@orbit/{tool}")
+    launcher.planner_streams = [
+        (started_tool("propose", "@orbit/propose_task"), started_tool("bash", "Bash"))
+    ]
+    await chat.answer("Plan.", Settings())
+
+    starts = [event for event in published if isinstance(event, ToolCallStarted)]
+    assert [(start.call_id, start.orbit_tool) for start in starts] == [
+        ("propose", "propose_task"),
+        ("bash", None),
     ]
 
 

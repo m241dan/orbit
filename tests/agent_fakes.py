@@ -379,6 +379,9 @@ class ScriptedLauncher:
         self.launches: list[AgentLaunch] = []
         self.planner_turns: list[Script] = []  # Played by converse(), one per turn.
         self.planner_replies: list[str] = []  # What the planner says, a turn at a time.
+        # The events each planner turn reports after what it says, a turn at a time; none once
+        # out.
+        self.planner_streams: list[tuple[Event, ...]] = []
         self.planner_usages: list[Usage] = []  # What planner turns cost; unmetered once out.
         # The error each planner turn ends in, one turn at a time, as the CLI reports it; none
         # once out.
@@ -449,16 +452,24 @@ class ScriptedLauncher:
     def failure(self, message: str) -> Failure | None:
         return self.failures.get(message, claude_failure(message))
 
+    def _turn_opening(self, turn_id: str, agent_id: str) -> list[Event]:
+        """What planner turn ``turn_id`` of agent ``agent_id`` starts with: its start, the next
+        reply, if any, and the next turn's stream, if any."""
+        replies = [self.planner_replies.pop(0)] if self.planner_replies else []
+        return [
+            TurnStarted(turn_id=turn_id, agent_id=agent_id),
+            *(AssistantMessage(turn_id=turn_id, text=text, agent_id=agent_id) for text in replies),
+            *(self.planner_streams.pop(0) if self.planner_streams else ()),
+        ]
+
     async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
         """A turn of the next planner script, which starts the conversation
         ``conversation-<agent id>`` unless it carries one on."""
         self.launches.append(launch)
         agent = launch.agent
         self.resumed.append(self.conversations.get(agent.id))
-        yield TurnStarted(turn_id=turn_id, agent_id=agent.id)
-        if self.planner_replies:
-            text = self.planner_replies.pop(0)
-            yield AssistantMessage(turn_id=turn_id, text=text, agent_id=agent.id)
+        for event in self._turn_opening(turn_id, agent.id):
+            yield event
 
         async def call(tool: str, **arguments: Any) -> Reply:
             return await self.host.call(agent.token, tool, **arguments)
