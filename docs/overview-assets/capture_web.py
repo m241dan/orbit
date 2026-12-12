@@ -100,12 +100,14 @@ def report_drift() -> None:
     subprocess.run(["git", "checkout", "--", str(ACTUAL)], check=True)
 
 
-def main() -> int:
-    """Run the suite and write the chosen screens and their fragment; the exit status."""
-    suite = subprocess.run(SUITE, check=False)
-    if suite.returncode != 0:
-        print(f"the screen-capture suite failed with status {suite.returncode}", file=sys.stderr)
-        return suite.returncode
+def write_screens(suite_status: int) -> int:
+    """Write the chosen screens and their fragment after a suite run; the exit status.
+
+    Writes nothing when the suite exited with a non-zero ``suite_status`` or missed a screen.
+    """
+    if suite_status != 0:
+        print(f"the screen-capture suite failed with status {suite_status}", file=sys.stderr)
+        return suite_status
     missing = [name for name in SCREENS if not (ACTUAL / f"{name}.png").exists()]
     if missing:
         print(f"the suite produced no {', '.join(missing)}", file=sys.stderr)
@@ -119,8 +121,19 @@ def main() -> int:
     for name in kept:
         shutil.copyfile(ACTUAL / f"{name}.png", COPIES / f"{name}.png")
     OUTPUT.write_text("".join(figures[name] for name in kept), encoding="utf-8")
-    report_drift()
     return 0
+
+
+def main() -> int:
+    """Run the suite, write its chosen screens and fragment, and restore drift; the exit status.
+
+    The suite rewrites its tracked screens as it goes, so drift is restored however it ends.
+    """
+    suite = subprocess.run(SUITE, check=False)
+    try:
+        return write_screens(suite.returncode)
+    finally:
+        report_drift()
 
 
 if __name__ == "__main__":
