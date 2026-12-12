@@ -158,7 +158,7 @@ class Agents:
     models each runtime takes, by its name, which agents' models resolve through; a runtime
     without them is given models as they are. ``skill_library`` holds the skills agents can be
     given, and ``skill_mappings`` are the project's ``[[skills]]``, whose skills an agent is given
-    along with its role's, in its instructions, unless its task names skills of its own.
+    along with its role's, in its instructions, besides any its task names.
     ``checks`` are the checks the project's config sets now: its task checks, named sets, setup
     and triggers, which turn events into tasks, by name, in order, each prompt its template's
     text; without triggers, nothing is queued on events, reviews included. ``mcp`` proxies the

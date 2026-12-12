@@ -57,9 +57,10 @@ backend's domain nor the protocol imports it (see [Code types](code-types.md)).
   an in-process backend beside the TUI.
 
 The classes are generic cores taking callbacks. `orbit.agent.application.lanes` keeps
-`Background`, `TurnSlot`, `SessionGate` and `OPEN_GATE` under their names as thin wrappers that
-add what only the backend knows, the crash report, `BusyChanged`, `Refused(BUSY)` and starting
-with no current span, so their importers needn't change. Code that cancels a task and waits for
+`Background` and `TurnSlot` under their names as thin wrappers that add what only the backend
+knows, the crash report, `BusyChanged`, `Refused(BUSY)` and starting with no current span, so
+their importers needn't change. Its `SessionGate`, with `OPEN_GATE`, its open value, is the
+backend's own and has no counterpart here. Code that cancels a task and waits for
 it does so through these helpers, so a cancellation meant for the caller is never swallowed.
 
 The [orbit.execution plan](../plans/00038-refactor-orbit-execution.md) records why the helpers

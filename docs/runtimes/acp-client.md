@@ -11,8 +11,8 @@ covers:
 Orbit talks to agents that speak the Agent Client Protocol (ACP) through
 `orbit.agent.external.acp_client`, plain JSON-RPC 2.0 over a process's stdin and stdout, written by
 hand rather than with the `agent-client-protocol` SDK, whose typed models could drop the agent's
-extension notifications. It knows nothing of any one agent; Kiro is to be its first (see the
-[ACP runtime](../plans/00057-feature-acp-runtime.md)).
+extension notifications. It knows nothing of any one agent; Kiro, the `kiro` runtime, runs
+through it (see the [ACP runtime](../plans/00057-feature-acp-runtime.md)).
 
 `AcpConnection.open(process)` wraps a process started with its stdin and stdout piped, and reads its
 stdout line by line in one task of its own, which leaving `open` stops. When its stderr is piped

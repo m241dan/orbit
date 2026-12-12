@@ -45,9 +45,12 @@ What frontends get and the session log keeps is unchanged; the store still cuts 
 - **Body**: the event as JSON (`model_dump(mode="json")`), whole; the telemetry adapter redacts and
   cuts it.
 - **Parent**: the span the envelope's trace context names, so the record and the envelope point
-  at the same span. While an agent's own events are published, coder's, reviewer's or planner's,
-  its `orbit.agent.process` span is current, so they point at it; the planner's is current only
-  while each event is published, not across its turn (see [How traces connect](traces.md)).
+  at the same span. An agent's own events, coder's, reviewer's or planner's, are published with
+  the innermost of its open spans current, so they point at it: a tool call's `ToolCallStarted`
+  and `ToolCallFinished` at its `orbit.tool.call` span, a turn's other events at its
+  `orbit.agent.turn` span, and events outside any turn at its `orbit.agent.process` span. On the
+  planner's path that span is current only while each event is published, not across its turn
+  (see [How traces connect](traces.md) and [Agent spans](agent-spans.md)).
 - **Severity**: `WARN` for a `ToolCallFinished` with `is_error`, `ERROR` for an `ErrorOccurred`,
   `INFO` for the rest.
 - **Attributes**, each only when known:

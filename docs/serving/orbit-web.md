@@ -43,7 +43,7 @@ which closes every connection and exits with status 0.
   choose. A value without a host and port from 0 to 65535 exits with status 2 naming `--listen`,
   and an address it can't bind, `Can't listen on <host>:<port>: <reason>`, with status 2.
 - `--allow-host NAME`, repeatable: a host name, besides loopback's, that browsers may reach it by.
-- `--assets DIR`, default `assets` beside the `orbit.web` package, where the web app's build puts
+- `--assets DIR`, default `assets` inside the `orbit.web` package, where the web app's build puts
   it.
 
 ## Finding the server
