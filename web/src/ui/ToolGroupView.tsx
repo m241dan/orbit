@@ -119,7 +119,7 @@ const CallRow = memo(function CallRow({ entry, call, marked, role }: RowProps) {
   return (
     <div role="option" className="tool" data-entry={entry.id} aria-selected={marked} tabIndex={-1}>
       <span className="name">{call.name}</span>{" "}
-      <span className="arg">{describeCallArgument(call.name, call.args)}</span>{" "}
+      <span className="arg">{describeCallArgument(call.name, call.args, call.orbitTool)}</span>{" "}
       <Result result={readCallResult(call)} />
     </div>
   );

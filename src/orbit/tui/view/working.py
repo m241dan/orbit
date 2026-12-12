@@ -85,7 +85,8 @@ def _track_call(working: Working, event: ToolCallStarted | ToolCallFinished, now
     """``working`` with ``event``'s call added to its agent's calls, or dropped once it
     finishes."""
     if isinstance(event, ToolCallStarted):
-        call = RunningCall(event.call_id, tool_call_summary(event.name, event.arguments), now)
+        summary = tool_call_summary(event.name, event.arguments, event.orbit_tool)
+        call = RunningCall(event.call_id, summary, now)
         return _with_calls(working, event.agent_id, lambda calls: (*calls, call))
     finished = event.call_id
     return _with_calls(

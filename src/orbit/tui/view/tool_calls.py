@@ -22,6 +22,8 @@ TOOL_CALL_SUMMARY_LIMIT = 120
 """The most cells a tool call's summary line takes."""
 REPLY_LIMIT = 60
 """The most cells of orbit's reply a request's line takes."""
+# Claude's name for orbit's tools, read only from a start that doesn't say which of orbit's tools
+# it calls: one an older orbit sent, or a session logged, before starts carried ``orbit_tool``.
 ORBIT_TOOL_PREFIX = "mcp__orbit__"
 ORBIT_TOOL_FIELDS = ("summary", "title", "note", "reason", "name")
 """The arguments of orbit's own tools that sum up a call, best first."""
@@ -75,16 +77,25 @@ KEY_ARGUMENTS: Mapping[str, ArgumentExtractor] = MappingProxyType(
 """How to find the argument that sums up a call to each of Claude Code's built-in tools."""
 
 
-def tool_call_summary(name: str, arguments: Mapping[str, Any]) -> str:
-    """The tool ``name`` and the argument that sums up its call, clipped to one short line.
+def tool_call_summary(
+    name: str, arguments: Mapping[str, Any], orbit_tool: str | None = None
+) -> str:
+    """The tool ``name`` and the argument that sums up its call, clipped to one short line; a
+    call to orbit's tool ``orbit_tool``, or else to one Claude names as orbit's, by orbit's name.
 
     A tool with no such argument among ``arguments`` shows them all, as compact JSON.
     """
-    if name.startswith(ORBIT_TOOL_PREFIX):
-        summary = _orbit_tool_summary(name.removeprefix(ORBIT_TOOL_PREFIX), arguments)
+    tool = orbit_tool if orbit_tool is not None else _find_prefixed_orbit_tool(name)
+    if tool is not None:
+        summary = _orbit_tool_summary(tool, arguments)
     else:
         summary = _built_in_tool_summary(name, arguments)
     return clipped(summary, TOOL_CALL_SUMMARY_LIMIT)
+
+
+def _find_prefixed_orbit_tool(name: str) -> str | None:
+    """Orbit's name for the tool Claude names ``name``, ``None`` when it isn't orbit's."""
+    return name.removeprefix(ORBIT_TOOL_PREFIX) if name.startswith(ORBIT_TOOL_PREFIX) else None
 
 
 def _orbit_tool_summary(tool: str, arguments: Mapping[str, Any]) -> str:
@@ -106,10 +117,11 @@ def _squeezed(text: str) -> str:
     return " ".join(text.split())
 
 
-def tool_call_title(name: str, arguments: Mapping[str, Any]) -> str:
-    """The line summing up a call to the tool ``name``: the tool alone without ``arguments``,
-    else its summary (see :func:`tool_call_summary`)."""
-    return tool_call_summary(name, arguments) if arguments else name
+def tool_call_title(name: str, arguments: Mapping[str, Any], orbit_tool: str | None = None) -> str:
+    """The line summing up a call to the tool ``name``, orbit's ``orbit_tool`` if it's one of
+    orbit's: the tool alone without ``arguments``, else its summary (see
+    :func:`tool_call_summary`)."""
+    return tool_call_summary(name, arguments, orbit_tool) if arguments else name
 
 
 ToolCallStatus = Literal["running", "passed", "failed", "no_result"]
@@ -136,7 +148,7 @@ def tool_call_started(event: ToolCallStarted | AgentRequest) -> ToolCall:
     if isinstance(event, AgentRequest):
         summary = clipped(_orbit_tool_summary(event.tool, event.arguments), TOOL_CALL_SUMMARY_LIMIT)
         return ToolCall(event.request_id, event.tool, summary, event.arguments, request=True)
-    title = tool_call_title(event.name, event.arguments)
+    title = tool_call_title(event.name, event.arguments, event.orbit_tool)
     return ToolCall(event.call_id, event.name, title, event.arguments)
 
 

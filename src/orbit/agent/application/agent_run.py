@@ -53,6 +53,7 @@ from orbit.agent.domain.check_reuse import (
     check_processes,
     classify_call,
     is_completion_reported,
+    mark_orbit_tool,
     name_check_step,
     name_summary,
     record_call_finish,
@@ -346,15 +347,16 @@ class AgentRun:
 
     async def _follow(self) -> AgentExitReason:
         """Launch the agent's process and publish what it does, traced, each event under its
-        turn's span, or its process's outside a turn, until it ends; returns how it exited,
-        unless that's by raising."""
+        turn's span, or its process's outside a turn, each call to Orbit's tools marked as one,
+        until it ends; returns how it exited, unless that's by raising."""
         launch = await self._desk.launch(
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
         self._process_tag = launch.process_tag
         launcher = self._desk.agents.launcher(self.agent.role)
         with self._desk.traced(self.agent, self._within) as process:
-            async for event in launcher.run_agent(self._desk.give_launch(launch, process)):
+            async for reported in launcher.run_agent(self._desk.give_launch(launch, process)):
+                event = mark_orbit_tool(reported, launcher.orbit_tools)
                 process.saw(event)
                 self._window = _record_call(self._window, event, launcher.orbit_tools)
                 self._window_moved.set()

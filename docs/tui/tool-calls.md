@@ -26,6 +26,14 @@ What a finished call says:
 - Any other tool, any other failure, and a call whose arguments don't fit count the output's lines
   (`✓ 5 lines`, `✗ 1 line`).
 
+A call to one of orbit's own tools is named by orbit's name for it and its first text argument,
+`summary`, `title`, `note`, `reason` or `name` (`◜ complete_task Add a flag`), whatever the agent's
+runtime calls the tool: the backend marks its `ToolCallStarted` with `orbit_tool`, so Kiro's
+`@orbit/complete_task` reads as Claude's `mcp__orbit__complete_task` does. A start without
+`orbit_tool`, one an older orbit sent or a session logged before starts carried it, is taken for
+orbit's when its name has Claude's `mcp__orbit__` prefix. The web app's
+`web/src/view/toolCalls.ts` reads it the same way.
+
 An agent's request to orbit and orbit's reply are one line too, matched by the request's id, naming
 the agent, orbit's tool and its main argument, and updated in place: a spinner turns in front while
 the agent waits (`◜ agent-3 → orbit complete_task Add a flag`), then the reply's first line follows,

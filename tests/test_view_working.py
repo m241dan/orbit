@@ -103,6 +103,19 @@ def test_tool_calls_are_kept_until_they_finish() -> None:
     )
 
 
+def test_a_call_to_orbits_tool_under_another_runtimes_name_is_summed_up_as_orbits() -> None:
+    call = ToolCallStarted(
+        turn_id="t",
+        agent_id="agent-2",
+        call_id="c1",
+        name="@orbit/complete_task",
+        arguments={"summary": "Fix it"},
+        orbit_tool="complete_task",
+    )
+    working = tracked((turn("agent-2"), 0), (call, 1))
+    assert working[0].calls == (RunningCall("c1", "complete_task Fix it", 1),)
+
+
 def test_calls_by_an_agent_not_running_are_ignored() -> None:
     working = tracked((turn("agent-2"), 0), (bash("agent-3", "c1"), 1))
     assert working == (WorkingAgent("agent-2", 0),)

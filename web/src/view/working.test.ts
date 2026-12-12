@@ -102,6 +102,25 @@ test("an agent's running tool calls and its requests show apart, in the order th
   expect(working[0]?.requests).toEqual(["note", "complete_task"]);
 });
 
+test("a running call the backend names orbit's tool is summed up as orbit's", () => {
+  const event: ToolCallStarted = {
+    type: "tool_call_started",
+    agent_id: "agent-2",
+    turn_id: "t",
+    call_id: "c1",
+    name: "@orbit/complete_task",
+    arguments: { summary: "Fix it" },
+    orbit_tool: "complete_task",
+  };
+  const working = listWorking(startTurns(["agent-2", "t1", 0]), [
+    { agent: "agent-2", call: startToolCall(event), since: 1000 },
+  ]);
+
+  expect(working[0]?.calls).toEqual([
+    { callId: "c1", summary: "complete_task Fix it", since: 1000 },
+  ]);
+});
+
 test("the planner is named planner", () => {
   expect(workingLabel(null, ROLES)).toBe("planner");
   expect(workingLabel("agent-1", ROLES)).toBe("planner");

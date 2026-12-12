@@ -4573,6 +4573,7 @@
       "type": "object"
     },
     "ToolCallStarted": {
+      "description": "The agent started its call ``call_id`` to the tool ``name``, as its runtime names it, with\n``arguments``; ``orbit_tool`` is Orbit's own name for the tool, such as ``complete_task``,\nwhen it's one of Orbit's, and ``None`` for any other.",
       "properties": {
         "agent_id": {
           "anyOf": [
@@ -4598,6 +4599,18 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "orbit_tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Orbit Tool"
         },
         "turn_id": {
           "title": "Turn Id",

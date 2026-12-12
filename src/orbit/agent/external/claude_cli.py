@@ -158,16 +158,18 @@ UNSENT_VARIABLES = (
     "TRACEPARENT",
     "TRACESTATE",
 )
-# How agents are told to work is in the replies to their calls, which know their role.
-AGENT_RULES = (
-    "You are an agent working for orbit, which hands out tasks and verifies the work. Talk to"
-    " orbit only through its MCP tools (mcp__orbit__*)."
-)
 
 
 def orbit_tool_name(tool: str) -> str:
     """The name an agent sees orbit's ``tool`` by."""
     return f"mcp__orbit__{tool}"
+
+
+# How agents are told to work is in the replies to their calls, which know their role.
+AGENT_RULES = (
+    "You are an agent working for orbit, which hands out tasks and verifies the work. Talk to"
+    f" orbit only through its MCP tools ({orbit_tool_name('*')})."
+)
 
 
 def tool_rules(settings: Settings, tools: Sequence[str]) -> ToolRules:

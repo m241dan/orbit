@@ -358,6 +358,16 @@ EVENTS: tuple[EventEnvelope, ...] = (
         )
     ),
     event(
+        ToolCallStarted(
+            turn_id="turn-1",
+            agent_id="agent-1",
+            call_id="call-2",
+            name="@orbit/complete_task",
+            arguments={"summary": "Fix it"},
+            orbit_tool="complete_task",
+        )
+    ),
+    event(
         ToolCallFinished(
             turn_id="turn-1", agent_id="agent-1", call_id="call-1", output="x", is_error=True
         )

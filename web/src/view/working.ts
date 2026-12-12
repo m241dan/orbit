@@ -74,7 +74,7 @@ function listWorkingCalls(
     .filter((running) => running.agent === agent && running.call.kind === "tool")
     .map(({ call, since }) => ({
       callId: call.callId,
-      summary: toolCallSummary(call.name, call.args),
+      summary: toolCallSummary(call.name, call.args, call.orbitTool),
       since,
     }));
 }

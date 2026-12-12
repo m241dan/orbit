@@ -64,11 +64,16 @@ A turn is one prompt to the agent and what it does with it, every event of it ca
 - `TurnStarted(turn_id, agent_id)` opens it.
 - `AssistantMessage(turn_id, agent_id, text)` for what the agent says, and
   `ReasoningMessage(turn_id, agent_id, text)` for its reasoning, logged but not shown.
-- `ToolCallStarted(turn_id, agent_id, call_id, name, arguments)` as the agent calls any tool,
-  its own or orbit's, and `ToolCallFinished(turn_id, agent_id, call_id, output, is_error)` with
-  the same `call_id` once the tool's result comes back. These are the runtime's report of the
-  call; a call to orbit's tools also comes as `AgentRequest` and `AgentReply` from orbit's MCP
-  server, and the two pairs aren't ordered against each other.
+- `ToolCallStarted(turn_id, agent_id, call_id, name, arguments, orbit_tool)` as the agent calls
+  any tool, its own or orbit's, and `ToolCallFinished(turn_id, agent_id, call_id, output,
+  is_error)` with the same `call_id` once the tool's result comes back. These are the runtime's
+  report of the call, `name` as the runtime names the tool; a call to orbit's tools also comes as
+  `AgentRequest` and `AgentReply` from orbit's MCP server, and the two pairs aren't ordered
+  against each other. `orbit_tool` is orbit's own name for the tool, such as `complete_task`,
+  when it's one of orbit's, and `null` for any other: `AgentRun` and the conversational roles mark
+  each start by their launcher's `OrbitToolNames` (`mark_orbit_tool`), so a frontend needn't know
+  that Claude says `mcp__orbit__complete_task` and Kiro `@orbit/complete_task`. It came within
+  version 6, as a new field; a start logged before has none.
 - `TurnFinished(turn_id, agent_id, reason, usage)` closes it: `reason` is `completed`,
   `cancelled`, `max_steps` (the runtime's step limit ran out) or `error`, an error turn coming
   after its `ErrorOccurred`; `usage` is what the turn cost, when the runtime says (see

@@ -1251,16 +1251,19 @@ UNIT_TESTS_PENDING = (
 """The window's entries after :data:`CHECK_STARTED`, its run not recorded."""
 
 
-async def run_streaming(*stream: Event, orbit_tools: OrbitToolNames | None = None) -> AgentRun:
+async def run_streaming(
+    *stream: Event, orbit_tools: OrbitToolNames | None = None, publish: Publish = ignore
+) -> AgentRun:
     """A coder's run, finished, whose agent's stream reports ``stream`` before it claims done,
-    its launcher naming Orbit's tools ``orbit_tools``, Claude's names when none."""
+    its launcher naming Orbit's tools ``orbit_tools``, Claude's names when none, its events
+    published to ``publish``."""
     agents, launcher = agents_for(claims_done)
     launcher.streams = [stream]
     if orbit_tools is not None:
         launcher.orbit_tools = orbit_tools
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
-    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
+    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, publish))
     await asyncio.wait_for(agent_run.run(None, "."), 5)
     return agent_run
 
@@ -1316,6 +1319,26 @@ async def test_a_check_call_by_the_launchers_own_tool_name_leaves_a_pending_entr
     )
 
     assert agent_run.check_window.entries == UNIT_TESTS_PENDING
+
+
+async def test_a_start_of_orbits_tool_by_the_launchers_name_is_published_marked_as_orbits() -> None:
+    published: list[Event] = []
+
+    async def record(event: Event) -> None:
+        published.append(event)
+
+    await run_streaming(
+        started_call("done", "@orbit/complete_task", summary="Fix it"),
+        started_call("bash", "Bash", command="ls"),
+        orbit_tools=KIRO_NAMES,
+        publish=record,
+    )
+
+    starts = [event for event in published if isinstance(event, ToolCallStarted)]
+    assert [(start.call_id, start.orbit_tool) for start in starts] == [
+        ("done", "complete_task"),
+        ("bash", None),
+    ]
 
 
 async def test_a_claude_named_check_call_is_foreign_to_a_launcher_with_other_names() -> None:

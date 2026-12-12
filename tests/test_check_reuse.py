@@ -27,19 +27,23 @@ from orbit.agent.domain.check_reuse import (
     classify_call,
     count_reusable_steps,
     is_completion_reported,
+    mark_orbit_tool,
     name_orbit_tools,
     record_call_finish,
     record_call_start,
     record_check_run,
     retire_check_call,
 )
+from orbit.agent.domain.tools import ORBIT_TOOLS
 from orbit.agent.domain.verification import VerificationStep
+from orbit.protocol import ToolCallFinished, ToolCallStarted
 
 CLAUDE_NAMES = OrbitToolNames(
     run_check="mcp__orbit__run_check",
     get_task="mcp__orbit__get_task",
     report_progress="mcp__orbit__report_progress",
     complete_task="mcp__orbit__complete_task",
+    tools={f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS},
 )
 
 
@@ -85,6 +89,27 @@ def test_classify_call_names_each_call_by_its_runtime_name(
 
 def test_name_orbit_tools_names_each_of_orbits_tools_as_the_runtime_does() -> None:
     assert name_orbit_tools(lambda tool: f"mcp__orbit__{tool}") == CLAUDE_NAMES
+
+
+def _started(name: str) -> ToolCallStarted:
+    """A start of the call ``c1`` to the tool ``name``, with no arguments."""
+    return ToolCallStarted(turn_id="t", call_id="c1", name=name, arguments={})
+
+
+def test_mark_orbit_tool_names_a_start_of_one_of_orbits_tools_by_orbits_name() -> None:
+    marked = mark_orbit_tool(_started("mcp__orbit__give_up"), CLAUDE_NAMES)
+
+    assert marked == _started("mcp__orbit__give_up").model_copy(update={"orbit_tool": "give_up"})
+
+
+def test_mark_orbit_tool_leaves_a_start_of_a_foreign_tool_unmarked() -> None:
+    assert mark_orbit_tool(_started("Bash"), CLAUDE_NAMES) == _started("Bash")
+
+
+def test_mark_orbit_tool_leaves_an_event_other_than_a_start_as_it_is() -> None:
+    finished = ToolCallFinished(turn_id="t", call_id="c1", output="")
+
+    assert mark_orbit_tool(finished, CLAUDE_NAMES) is finished
 
 
 def test_empty_window_has_no_position_calls_or_entries() -> None:

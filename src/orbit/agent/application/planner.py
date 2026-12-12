@@ -30,6 +30,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, refuse_finish_goal
 from orbit.agent.domain.board import TaskBoard, draft_line, draft_text
+from orbit.agent.domain.check_reuse import mark_orbit_tool
 from orbit.agent.domain.consultations import CANCELLED, failed
 from orbit.agent.domain.depth_notes import (
     NO_PLANNER_NOTES,
@@ -431,7 +432,8 @@ class PlannerChat:
     async def _converse_in(
         self, turn_id: str, prompt: str, settings: Settings, root: str
     ) -> AsyncIterator[Event]:
-        """Turn ``turn_id`` of the planner's conversation, on ``prompt``, in ``root``."""
+        """Turn ``turn_id`` of the planner's conversation, on ``prompt``, in ``root``, each call
+        to Orbit's tools marked as one."""
         assert self._agent is not None
         role = self._desk.agents.roles[self._role]
         own = Settings(
@@ -449,9 +451,10 @@ class PlannerChat:
         with self._desk.traced(self._agent, current_span()) as process:
             self._process = process
             try:
-                async for event in launcher.converse(
+                async for reported in launcher.converse(
                     turn_id, self._desk.give_launch(launch, process)
                 ):
+                    event = mark_orbit_tool(reported, launcher.orbit_tools)
                     process.saw(event)
                     # Only a completed turn surely delivered the notes; otherwise the next prompt
                     # repeats them. Notes told during the turn wait for the next.

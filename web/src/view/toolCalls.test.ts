@@ -44,6 +44,29 @@ test.each(["summary", "title", "note", "reason", "name"])(
   },
 );
 
+test("a call the backend names orbit's tool is summed up as orbit's, under any runtime's name", () => {
+  expect(toolCallSummary("@orbit/complete_task", { summary: "Fix it" }, "complete_task")).toBe(
+    "complete_task Fix it",
+  );
+  expect(describeCallArgument("@orbit/give_up", { reason: "Blocked" }, "give_up")).toBe("Blocked");
+  expect(toolCallTitle("@orbit/get_task", {}, "get_task")).toBe("@orbit/get_task");
+});
+
+test("a started call the backend names orbit's tool keeps orbit's name and is summed up as it", () => {
+  const event: ToolCallStarted = {
+    ...started,
+    name: "@orbit/complete_task",
+    arguments: { summary: "Fix it" },
+    orbit_tool: "complete_task",
+  };
+
+  expect(startToolCall(event)).toMatchObject({
+    name: "@orbit/complete_task",
+    orbitTool: "complete_task",
+    summary: "complete_task Fix it",
+  });
+});
+
 test("a call to orbit's tool prefers an earlier field, skips blank ones and squeezes spaces", () => {
   expect(toolCallSummary("mcp__orbit__x", { name: "later", summary: "first" })).toBe("x first");
   expect(toolCallSummary("mcp__orbit__x", { summary: "  ", title: "Add  a\nthing" })).toBe(

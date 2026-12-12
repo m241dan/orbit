@@ -49,6 +49,27 @@ def test_tool_call_summary_shows_an_orbit_tools_first_text_field(field: str) -> 
     assert tool_call_summary("mcp__orbit__complete_task", arguments) == "complete_task Fix it"
 
 
+def test_tool_call_summary_sums_up_a_call_to_orbits_named_tool_under_another_name() -> None:
+    arguments = {"summary": "Fix it"}
+    summary = tool_call_summary("@orbit/complete_task", arguments, "complete_task")
+    assert summary == "complete_task Fix it"
+
+
+def test_tool_call_title_shows_orbits_named_tool_without_arguments_by_its_runtimes_name() -> None:
+    assert tool_call_title("@orbit/get_task", {}, "get_task") == "@orbit/get_task"
+
+
+def test_a_started_call_to_orbits_tool_under_another_name_is_summed_up_as_orbits() -> None:
+    event = ToolCallStarted(
+        turn_id="t",
+        call_id="c",
+        name="@orbit/give_up",
+        arguments={"reason": "Blocked"},
+        orbit_tool="give_up",
+    )
+    assert tool_call_started(event).summary == "give_up Blocked"
+
+
 def test_tool_call_summary_prefers_an_orbit_tools_earlier_field() -> None:
     arguments = {"name": "later", "summary": "first"}
     assert tool_call_summary("mcp__orbit__x", arguments) == "x first"

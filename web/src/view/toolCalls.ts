@@ -14,7 +14,11 @@ export const TOOL_CALL_SUMMARY_LIMIT = 120;
 /** The most characters of orbit's reply a request's line takes. */
 export const REPLY_LIMIT = 60;
 
-/** The prefix of orbit's own tools, as an agent calls them. */
+/**
+ * Claude's prefix for orbit's tools, read only from a start that doesn't say which of orbit's
+ * tools it calls: one an older orbit sent, or a session logged, before starts carried
+ * `orbit_tool`.
+ */
 const ORBIT_TOOL_PREFIX = "mcp__orbit__";
 
 /** The arguments of orbit's own tools that sum up a call, best first. */
@@ -28,11 +32,13 @@ export type CallKind = "tool" | "request";
 
 /**
  * A tool call as its entry shows it: the `callId` its result comes back with, the tool's `name`,
- * its `summary` and `status`, and its full `args` and `output`.
+ * orbit's own name for it as `orbitTool` when the backend said it's one of orbit's, its `summary`
+ * and `status`, and its full `args` and `output`.
  */
 export interface ToolCall {
   readonly callId: string;
   readonly name: string;
+  readonly orbitTool?: string;
   readonly summary: string;
   readonly args: Arguments;
   readonly status: ToolCallStatus;
@@ -132,32 +138,46 @@ function builtInToolSummary(name: string, args: Arguments): string {
   return `${name} ${describeBuiltInArgument(name, args)}`;
 }
 
-/** The tool `name` and the argument that sums up its call, clipped to one short line. */
-export function toolCallSummary(name: string, args: Arguments): string {
-  const summary = name.startsWith(ORBIT_TOOL_PREFIX)
-    ? orbitToolSummary(name.slice(ORBIT_TOOL_PREFIX.length), args)
-    : builtInToolSummary(name, args);
+/** Orbit's name for the tool `name`: `orbitTool` if given, else Claude's name less its prefix. */
+function findOrbitTool(name: string, orbitTool?: string): string | null {
+  if (orbitTool !== undefined) {
+    return orbitTool;
+  }
+  return name.startsWith(ORBIT_TOOL_PREFIX) ? name.slice(ORBIT_TOOL_PREFIX.length) : null;
+}
+
+/**
+ * The tool `name` and the argument that sums up its call, clipped to one short line; a call to
+ * orbit's tool `orbitTool`, or else to one Claude names as orbit's, by orbit's name.
+ */
+export function toolCallSummary(name: string, args: Arguments, orbitTool?: string): string {
+  const tool = findOrbitTool(name, orbitTool);
+  const summary = tool === null ? builtInToolSummary(name, args) : orbitToolSummary(tool, args);
   return cutText(summary, TOOL_CALL_SUMMARY_LIMIT);
 }
 
 /**
  * The argument that sums up a call to the tool `name` with `args`, without the tool, clipped to
  * one short line: a built-in tool's key argument, else its `args` as JSON; the first text field
- * of a call to orbit's tool; nothing without `args`.
+ * of a call to orbit's tool, `orbitTool` or one Claude names as orbit's; nothing without `args`.
  */
-export function describeCallArgument(name: string, args: Arguments): string {
+export function describeCallArgument(name: string, args: Arguments, orbitTool?: string): string {
   if (Object.keys(args).length === 0) {
     return "";
   }
-  const argument = name.startsWith(ORBIT_TOOL_PREFIX)
-    ? (findOrbitArgument(args) ?? "")
-    : describeBuiltInArgument(name, args);
+  const argument =
+    findOrbitTool(name, orbitTool) === null
+      ? describeBuiltInArgument(name, args)
+      : (findOrbitArgument(args) ?? "");
   return cutText(argument, TOOL_CALL_SUMMARY_LIMIT);
 }
 
-/** The line summing up a call to the tool `name`: the tool alone without `args`, else its summary. */
-export function toolCallTitle(name: string, args: Arguments): string {
-  return Object.keys(args).length === 0 ? name : toolCallSummary(name, args);
+/**
+ * The line summing up a call to the tool `name`, orbit's `orbitTool` if it's one of orbit's: the
+ * tool alone without `args`, else its summary.
+ */
+export function toolCallTitle(name: string, args: Arguments, orbitTool?: string): string {
+  return Object.keys(args).length === 0 ? name : toolCallSummary(name, args, orbitTool);
 }
 
 /** The call `event` starts, running: a tool call, or an agent's request to orbit. */
@@ -167,8 +187,10 @@ export function startToolCall(event: ToolCallStarted | AgentRequest): ToolCall {
     const summary = cutText(orbitToolSummary(event.tool, event.arguments), TOOL_CALL_SUMMARY_LIMIT);
     return { ...base, callId: event.request_id, name: event.tool, summary, kind: "request" };
   }
-  const summary = toolCallTitle(event.name, event.arguments);
-  return { ...base, callId: event.call_id, name: event.name, summary, kind: "tool" };
+  const orbitTool = event.orbit_tool ?? undefined;
+  const summary = toolCallTitle(event.name, event.arguments, orbitTool);
+  const call = { ...base, callId: event.call_id, name: event.name, summary, kind: "tool" } as const;
+  return orbitTool === undefined ? call : { ...call, orbitTool };
 }
 
 /** `call` finished with `event`'s output or reply, failed if it's an error. */

@@ -114,12 +114,17 @@ class ReasoningMessage(_Message):
 
 
 class ToolCallStarted(_Message):
+    """The agent started its call ``call_id`` to the tool ``name``, as its runtime names it, with
+    ``arguments``; ``orbit_tool`` is Orbit's own name for the tool, such as ``complete_task``,
+    when it's one of Orbit's, and ``None`` for any other."""
+
     type: Literal["tool_call_started"] = "tool_call_started"
     turn_id: str
     agent_id: str | None = None
     call_id: str
     name: str
     arguments: dict[str, Any]
+    orbit_tool: str | None = None
 
 
 class ToolCallFinished(_Message):

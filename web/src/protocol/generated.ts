@@ -1165,6 +1165,11 @@ export interface ReasoningMessage {
   turn_id: string;
   type: "reasoning_message";
 }
+/**
+ * The agent started its call ``call_id`` to the tool ``name``, as its runtime names it, with
+ * ``arguments``; ``orbit_tool`` is Orbit's own name for the tool, such as ``complete_task``,
+ * when it's one of Orbit's, and ``None`` for any other.
+ */
 export interface ToolCallStarted {
   agent_id?: string | null;
   arguments: {
@@ -1172,6 +1177,7 @@ export interface ToolCallStarted {
   };
   call_id: string;
   name: string;
+  orbit_tool?: string | null;
   turn_id: string;
   type: "tool_call_started";
 }
