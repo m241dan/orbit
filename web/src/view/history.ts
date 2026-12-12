@@ -73,12 +73,13 @@ export function reopenPaging(
 }
 
 /**
- * `paging` asking for the events before the one `oldest`, by its seq, where it may ask for them;
- * as it is while it may not, or with no `oldest`.
+ * `paging` asking for the events before the one `oldest`, by its seq, where it may ask for them
+ * and `oldest` is earlier than the one it asks from; as it is otherwise, so a page received never
+ * moves where it asks from forward again.
  */
 export function rebasePaging(paging: Paging, oldest: number | null): Paging {
   const askable = paging.kind === "more" || paging.kind === "refused";
-  return askable && oldest !== null ? { ...paging, oldest } : paging;
+  return askable && oldest !== null && oldest < paging.oldest ? { ...paging, oldest } : paging;
 }
 
 /**

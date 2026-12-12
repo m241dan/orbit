@@ -528,16 +528,18 @@ class BatchRunner:
 
     async def _run(self) -> None:
         """Handle what's heard, one at a time: carry on the batches as the runner starts, until
-        that's saved, then handle what's heard and owed, then fill the places free."""
+        that's saved, then handle what's heard and owed, then fill the places free. A repository
+        freed while its start was in flight is started again before the frees left unsaved are
+        retried, so being started again wins over a free its failed start couldn't save."""
         while True:
             self._owed = _note_owed(self._owed, await self._heard.get())
             if await self._recover_owed() == "owed":
                 continue
             try:
                 await self._hear_owed()
+                await self._retry_freed()
                 await self._free_unfreed()
                 await self._end_noted()
-                await self._retry_freed()
                 await self._fill()
             except StoreFailed as exc:
                 log_unexpected("Couldn't move the batches on", exc)
@@ -587,8 +589,11 @@ class BatchRunner:
 
     async def _free_unfreed(self) -> None:
         """Free each repository noted failed but not saved so, as :meth:`_free` does, each
-        forgotten first, and noted again if it can't be saved still."""
+        forgotten first, and noted again if it can't be saved still; one whose failed start
+        hasn't ended yet is left to its end, which may start it again instead."""
         for key, reason in tuple(self._unfreed.items()):
+            if self._jobs.is_running(key):
+                continue
             del self._unfreed[key]
             await self._free(key, reason)
 
@@ -786,8 +791,10 @@ class BatchRunner:
 
     def _end_job(self, key: RepoKey, freeing: _Freeing) -> None:
         """Fill the places free if the job that started the repository ``key``, having ended
-        unstopped, says it ``"freed"`` its place, as ``freeing``."""
-        if freeing == "freed":
+        unstopped, says it ``"freed"`` its place, as ``freeing``, or if ``key`` was noted freed
+        while it ran, so :meth:`_retry_freed` starts it again now rather than at some later
+        wake."""
+        if freeing == "freed" or key in self._freed:
             self.wake()
 
     async def _guarded(self, key: RepoKey, work: Callable[[], Awaitable[None]]) -> _Freeing:

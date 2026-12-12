@@ -1491,8 +1491,9 @@ export function findShownRole(state: AppState): string | null {
 
 /**
  * How far back the tab of the conversational role `role` shows its events in `state`, asking from
- * the oldest event its tab shows, else the oldest the conversation holds; the unfiltered paging
- * for `null`.
+ * the oldest event its tab shows where that's earlier than where its paging asks from, else from
+ * there, or from the oldest the conversation holds when it has no paging yet; the unfiltered
+ * paging for `null`.
  */
 export function findPaging(state: AppState, role: string | null): Paging {
   if (role === null) {
@@ -2344,13 +2345,22 @@ function claimWorkspace(state: AppState): AppState {
 
 /**
  * How far back each conversational role's tab among `layout`'s shows its role's events once
- * `snapshot` comes: as far as its transcript, earlier events of the role being asked for from its
- * oldest event, by role.
+ * `snapshot` comes and the conversation shows `entries`: as far as its transcript, earlier events
+ * of the role being asked for from the oldest entry its tab shows, else the transcript's oldest
+ * event, by role.
  */
-function resetRolePaging(snapshot: Snapshot, layout: Layout): Readonly<Record<string, Paging>> {
+function resetRolePaging(
+  snapshot: Snapshot,
+  layout: Layout,
+  entries: readonly Entry[],
+): Readonly<Record<string, Paging>> {
   const paging = readPaging(snapshot);
+  const session = snapshot.session.id;
   return Object.fromEntries(
-    Object.keys(conversationLanes(layout.agents)).map((role) => [role, paging]),
+    Object.keys(conversationLanes(layout.agents)).map((role) => [
+      role,
+      reopenPaging(paging, session, findOldestSeq(entries, role)),
+    ]),
   );
 }
 
@@ -2378,7 +2388,7 @@ function viewing(
     tabs,
     browsing: NO_BROWSING,
     paging: readPaging(snapshot),
-    rolePaging: resetRolePaging(snapshot, layout),
+    rolePaging: resetRolePaging(snapshot, layout, conversation.entries),
     detail: DETAIL_CLOSED,
     selected: withoutDetail(state.selected),
     prompt: { ...state.prompt, answering: {} },

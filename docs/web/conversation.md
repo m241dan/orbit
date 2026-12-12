@@ -279,8 +279,10 @@ A conversational role's tab, such as the planner's, pages back through its role'
 with a paging of its own (`AppState.rolePaging`, by role); All and every other tab, the coder's,
 the reviewer's, the triggers' and the temporary ones, share the unfiltered paging above. `k` on
 the role's tab's first entry, or scrolling it to its top, sends `History` with `role` set, and
-`before_seq` the seq of the oldest entry the tab shows, or, while it shows none, of the oldest
-event the conversation holds. The rules are All's: one page at a time per paging, a refusal
+`before_seq` where its paging asks from: the oldest entry the tab shows, when that's earlier,
+else the first event of the last page it received, so a page that brought none of its entries,
+as from an older backend ignoring `role` or a page of turn events alone, still moves the next
+page back past it (`rebasePaging` in `web/src/view/history.ts` only ever lowers it). The rules are All's: one page at a time per paging, a refusal
 showing at the top of that tab alone with `k` asking again, and scrolling asking once per page. A
 `HistoryPage` goes to the paging its `role` names, none naming the unfiltered one, and is ignored
 when that paging isn't loading.
@@ -298,7 +300,7 @@ or `Older events were removed (session_log_mb)`; and once a role's paging ends w
 trimmed, `No earlier <role> messages`, such as `No earlier planner messages` (`wordNoEarlier` in
 `web/src/view/history.ts`). All and the other tabs show nothing once their paging ends. Each
 Snapshot drops the entries role pages brought, and starts each conversational role's paging from
-its transcript's oldest event, as it does the unfiltered one.
+the oldest entry its tab shows, or its transcript's oldest event when the tab shows none.
 
 ### The cap on its entries
 

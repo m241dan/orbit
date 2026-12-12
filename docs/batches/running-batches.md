@@ -198,7 +198,8 @@ store can't save a change, the runner waits 10 seconds (`RETRY_WAIT`), then trie
 that left undone, and again after each further failure, or sooner if it hears anything more
 meanwhile: a repository still `queued`, as when the store can't save its first change, is
 started again; one whose move to `failed`, `stuck` or `queued` couldn't be saved is moved so
-again, freeing its place; an auto ending the store couldn't save, kept meanwhile, moves its
+again, freeing its place, unless it was started again meanwhile, as when its workspace frees
+while its failed start is still ending, which then starts it again instead; an auto ending the store couldn't save, kept meanwhile, moves its
 repository on, in the order heard, each applied once, and its next stage starts only once every
 ending kept of it is saved, so a later ending, such as `stuck`, isn't overwritten by that stage
 starting; and anything else the runner heard whose handling couldn't be saved is kept, with what

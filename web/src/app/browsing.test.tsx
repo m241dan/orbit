@@ -538,6 +538,34 @@ test("the planner's page shows under its tab alone, and k on its first asks from
   expect(texts()).toEqual(["one"]);
 });
 
+test("k on the planner's first entry asks from it, not from an earlier event All shows", () => {
+  const socket = viewing(notice("one"), asked("two"));
+  enterTab("planner");
+
+  press("k");
+
+  expect(listAsked(socket)).toEqual([
+    { type: "history", session: "s1", before_seq: 102, limit: 200, role: "planner" },
+  ]);
+});
+
+test("a planner page with no planner entries moves the next k back past it", () => {
+  const socket = viewing(notice("one"));
+  enterTab("planner");
+  press("k");
+
+  receivePlannerPage(socket, 50, [notice("unfiltered")]);
+  press("k");
+
+  expect(listAsked(socket).at(-1)).toEqual({
+    type: "history",
+    session: "s1",
+    before_seq: 50,
+    limit: 200,
+    role: "planner",
+  });
+});
+
 test("the planner's last page says it has no earlier messages, and k asks no more", () => {
   const socket = viewing(notice("one"));
   enterTab("planner");

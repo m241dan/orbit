@@ -178,3 +178,11 @@ test("rebasing asks from the given event while it may ask, and changes nothing o
   expect(rebasePaging(askEarlier(more), 3)).toEqual(askEarlier(more));
   expect(rebasePaging(NO_PAGING, 3)).toBe(NO_PAGING);
 });
+
+test("rebasing never moves where paging asks from to a later event", () => {
+  const refused = refusePaging(askEarlier(more), "locked");
+
+  expect(rebasePaging(more, 9)).toBe(more);
+  expect(rebasePaging(more, 7)).toBe(more);
+  expect(rebasePaging(refused, 9)).toBe(refused);
+});
