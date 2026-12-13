@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The store keeps a habitat record per workspace: `HabitatRecord`, with its sources and states, in a new `habitats` table, and `habitat_proofs` beside it, from migration 21; the store's `load_habitat()` and `save_habitat(record)` read and replace it, a row that can't be read fails the read, and purging a workspace deletes both. Nothing uses the record yet ([Habitat records](habitats/records.md)).
 - A project's `.orbit/config.toml` can set an optional `[habitat]` table: `dockerfile`, `target`, `inputs` and `allowed_hosts`, with relative paths and plain host names, and an example of it is in the reference config beside `[setup]`; orbit's own file sets its habitat to `deploy/Containerfile`'s `toolchain` stage, reaching `cdn.playwright.dev`. Nothing reads it yet ([`.orbit/config.toml`](configuration/project-config.md#the-habitat)).
 - The plan of [Habitat records](plans/00076-feature-habitat-records.md), step 4 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - `git_tree`'s `git worktree` commands run under the repository's lock through one helper, `try_worktree` (unlocked when there's no repository, so git fails and says why), which the coder's tree and `clone_loss` both use, and their failures are worded by the one failure check `read_git` uses; the message is still `git worktree failed: <git's message>` ([The backend's code](development/backend.md)).

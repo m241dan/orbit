@@ -190,6 +190,38 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         # agent_started rows rather than all of its log.
         "CREATE INDEX events_type ON events (workspace_id, session_id, type)",
     ),
+    (
+        # Each workspace's habitat record, one row each, its inputs, verify steps and allowed
+        # hosts as JSON and its proven_at an ISO UTC time; and the proofs of its habitats, numbered
+        # in each workspace, started and finished at ISO UTC times.
+        """CREATE TABLE habitats (
+            workspace_id TEXT PRIMARY KEY REFERENCES workspaces (id),
+            source TEXT NOT NULL,
+            dockerfile_path TEXT,
+            target TEXT,
+            base_digest TEXT,
+            habitat_digest TEXT,
+            slice_digest TEXT,
+            inputs TEXT NOT NULL,
+            verify TEXT NOT NULL,
+            allowed_hosts TEXT NOT NULL,
+            state TEXT NOT NULL,
+            built_at_commit TEXT,
+            proven_at TEXT,
+            last_failure TEXT
+        )""",
+        """CREATE TABLE habitat_proofs (
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            id INTEGER,
+            digest TEXT NOT NULL,
+            commit_id TEXT NOT NULL,
+            started TEXT NOT NULL,
+            finished TEXT,
+            outcome TEXT,
+            output TEXT,
+            PRIMARY KEY (workspace_id, id)
+        )""",
+    ),
 )
 
 

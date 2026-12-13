@@ -12,8 +12,9 @@ covers:
 # The SQLite store
 
 Orbit keeps its saved sessions, their event logs, the super review count (the knowledge reviews'
-among it), the record moves, the reports and the schedules' last-fired times in `orbit.db` in the
-state directory (see [Where orbit keeps things](where.md)): one SQLite database per user, the
+among it), the record moves, the reports, the schedules' last-fired times and each workspace's
+[habitat record](../habitats/records.md) with its proofs (the `habitats` and `habitat_proofs`
+tables) in `orbit.db` in the state directory (see [Where orbit keeps things](where.md)): one SQLite database per user, the
 account running the backend, which a local `orbit chat` and an `orbit serve` of the same account
 share; remote frontends never touch it. Each repository registers as a workspace in it, found by
 its path, with its own sessions, so the checkout never sees them.

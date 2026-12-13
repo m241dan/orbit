@@ -33,6 +33,7 @@ from orbit.agent.application.ports import (
     StoredSession,
     StoreFailed,
 )
+from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
@@ -56,7 +57,13 @@ from orbit.agent.domain.sessions import (
 )
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
-from orbit.agent.external import sqlite_batches, sqlite_log, sqlite_reports, sqlite_usage
+from orbit.agent.external import (
+    sqlite_batches,
+    sqlite_habitats,
+    sqlite_log,
+    sqlite_reports,
+    sqlite_usage,
+)
 from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.session_locks import SessionLocks, check_session_id
 from orbit.agent.external.sqlite_backup import copy_to, is_database_file
@@ -442,6 +449,14 @@ class SqliteStore:
             message, self._log(sqlite_reports.delete), workspace, report_id, write=True
         )
 
+    async def load_habitat(self, workspace: str) -> HabitatRecord | None:
+        message = "Couldn't read the habitat from"
+        return await self._or_raise(message, self._log(sqlite_habitats.load), workspace)
+
+    async def save_habitat(self, record: HabitatRecord) -> None:
+        message = "Couldn't save the habitat to"
+        await self._or_raise(message, self._log(sqlite_habitats.save), record, write=True)
+
     async def save_batch(self, batch: BatchSummary) -> None:
         message = f"Couldn't save the batch {batch.name} to"
         await self._or_raise(message, self._log(sqlite_batches.save), batch, write=True)
@@ -517,14 +532,18 @@ class SqliteStore:
 
         Raises, saying ``message`` and the database, when the database fails: a
         :class:`StorageFailed` when it's a ``write``, or else a :class:`ReadFailed`, as also
-        when a read finds an event that isn't a valid envelope.
+        when a read finds an event, batch or habitat that isn't valid.
         """
         try:
             return await self._call(function, *args)
         except sqlite3.Error as error:
             text = self._message(message, error)
             raise (self._failed(text, error) if write else ReadFailed(text)) from error
-        except (sqlite_log.UndecodableEvent, sqlite_batches.UndecodableBatch) as error:
+        except (
+            sqlite_log.UndecodableEvent,
+            sqlite_batches.UndecodableBatch,
+            sqlite_habitats.UndecodableHabitat,
+        ) as error:
             raise ReadFailed(self._message(message, error)) from error
 
     def _message(self, message: str, error: Exception) -> str:
@@ -556,8 +575,9 @@ class SqliteStore:
         return self._connection
 
     def _log[*A, T](self, function: Callable[[sqlite3.Connection, *A], T]) -> Callable[[*A], T]:
-        """``function`` of :mod:`sqlite_log`, :mod:`sqlite_usage`, :mod:`sqlite_reports` or
-        :mod:`sqlite_batches`, given the open connection; only on the database's thread."""
+        """``function`` of :mod:`sqlite_log`, :mod:`sqlite_usage`, :mod:`sqlite_reports`,
+        :mod:`sqlite_batches` or :mod:`sqlite_habitats`, given the open connection; only on the
+        database's thread."""
         return lambda *args: function(self._db, *args)
 
     def _locks_of(self, workspace: str) -> SessionLocks:
@@ -975,6 +995,12 @@ class WorkspaceStore:
 
     async def delete_report(self, report_id: int) -> bool:
         return await self._store.delete_report(self._id, report_id)
+
+    async def load_habitat(self) -> HabitatRecord | None:
+        return await self._store.load_habitat(self._id)
+
+    async def save_habitat(self, record: HabitatRecord) -> None:
+        await self._store.save_habitat(record)
 
     async def insert_new(
         self,

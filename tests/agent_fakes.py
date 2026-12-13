@@ -65,6 +65,7 @@ from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
@@ -632,7 +633,8 @@ class FakeStore:
     The record moves kept are ``moves``; ``moves_failure``, while set, is the error saving them
     raises, and ``moves_load_failure`` the error reading them raises, as :class:`ReadFailed`.
     The reports kept are ``reports_kept``, by id, and the highest id ever given
-    ``last_report_id``. The merge holds kept are ``holds``, each save in ``holds_saved``;
+    ``last_report_id``; the habitat record kept is ``habitat_kept``. The merge holds kept are
+    ``holds``, each save in ``holds_saved``;
     ``holds_failure``, while set, is the error saving them raises, and ``holds_load_failure``
     the error reading them raises, as :class:`ReadFailed`. The schedules' last-fired times kept
     are ``fired``, each save in ``fired_saved``; ``fired_failure``, while set, is the error
@@ -689,6 +691,7 @@ class FakeStore:
         self.holds_load_failure: str | None = None
         self.reports_kept: dict[int, NewReport] = {}
         self.last_report_id = 0
+        self.habitat_kept: HabitatRecord | None = None
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []  # Each save of the last-fired times.
         self.fired_failure: str | None = None
@@ -953,6 +956,14 @@ class FakeStore:
     async def delete_report(self, report_id: int) -> bool:
         await asyncio.sleep(0)  # Deleting takes a while, as writing a file does.
         return self.reports_kept.pop(report_id, None) is not None
+
+    async def load_habitat(self) -> HabitatRecord | None:
+        await self._read(None)
+        return self.habitat_kept
+
+    async def save_habitat(self, record: HabitatRecord) -> None:
+        await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+        self.habitat_kept = record
 
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))

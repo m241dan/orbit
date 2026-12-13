@@ -487,6 +487,21 @@ async def test_a_version_18_database_upgrades_to_keep_batches(
         )
 
 
+async def test_a_version_20_database_upgrades_to_keep_habitats_and_their_proofs(
+    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
+) -> None:
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:20])
+        connection = sqlite_schema.open_database(state / "orbit.db")
+        register(connection, workspace.resolve(), None)
+        connection.close()
+    await (await SqliteStore.open(state)).close()
+    with database(state) as connection:
+        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (21,)
+        assert connection.execute("SELECT count(*) FROM habitats").fetchone() == (0,)
+        assert connection.execute("SELECT count(*) FROM habitat_proofs").fetchone() == (0,)
+
+
 def query_plan(state: Path, query: str, parameters: tuple[object, ...]) -> list[str]:
     """The details of SQLite's plan for ``query`` with ``parameters`` over the store's
     database in ``state``."""

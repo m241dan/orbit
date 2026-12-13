@@ -16,6 +16,7 @@ from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.listings import FoundDirectory
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
@@ -1006,6 +1007,17 @@ class SessionStore(EventLog, Protocol):
         """Delete the report ``report_id``; returns whether one was kept. Raises
         :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it
         can't."""
+        ...
+
+    async def load_habitat(self) -> HabitatRecord | None:
+        """The workspace's habitat record, if one is saved. Raises :class:`ReadFailed` when it
+        can't be read."""
+        ...
+
+    async def save_habitat(self, record: HabitatRecord) -> None:
+        """Save ``record`` as the workspace's habitat record, replacing the one saved; raises
+        :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't
+        be saved."""
         ...
 
 

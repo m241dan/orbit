@@ -6,6 +6,8 @@
 - [The project's habitat table](../configuration/project-config.md#the-habitat): `[habitat]`
   in a project's `.orbit/config.toml`, naming the Dockerfile and build stage its habitat is built
   from, the paths whose changes mean a rebuild and the hosts its builds and runs may reach.
+- [Habitat records](records.md): the record kept of each workspace's habitat, its sources and
+  states, stored per workspace with its proofs and deleted when the workspace is purged.
 - [Mirrors and checkouts](mirrors.md): each workspace's bare mirror in orbit's state directory
   and the shared checkouts made from it, their refs under `refs/orbit`, and the alternates
   check.

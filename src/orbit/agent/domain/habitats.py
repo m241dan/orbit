@@ -1,13 +1,17 @@
-"""Habitats, the trees and containers agents' work runs in: the user's habitat settings and a
-project's ``[habitat]`` table."""
+"""Habitats, the trees and containers agents' work runs in: the user's habitat settings, a
+project's ``[habitat]`` table, and the record kept of each workspace's habitat."""
 
 import re
-from typing import Any
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.verification import VerificationStep
 
 _SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 _HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
@@ -70,6 +74,76 @@ class HabitatConfig(BaseModel):
             if _HOST.fullmatch(host) is None:
                 raise ValueError(f"{host!r} isn't a host name, without a scheme, port or path")
         return hosts
+
+
+HabitatSource = Literal["configured", "repository", "builder"]
+"""Where a habitat's Dockerfile came from: the project's ``[habitat]`` table, the repository's
+root, or the habitat builder."""
+
+HabitatState = Literal["none", "building", "proving", "proven", "broken", "stale"]
+"""How far a habitat has got: not built, being built, being proven, proven by the checks
+passing in it, failed to build or prove, or proven before its inputs changed."""
+
+
+@dataclass(frozen=True)
+class HabitatOrigin:
+    """Where a habitat comes from: its ``source``, its Dockerfile, ``dockerfile_path``, if one
+    was found, and its build stage, ``target``, by default the last."""
+
+    source: HabitatSource
+    dockerfile_path: str | None
+    target: str | None
+
+
+@dataclass(frozen=True)
+class HabitatRecord:
+    """The record of the workspace ``workspace_id``'s habitat: where it comes from
+    (``source``, ``dockerfile_path`` and ``target``), the digests of its base image, its image
+    and its slice, the ``inputs`` it was built from (repository path to blob id), its ``verify``
+    steps, the ``allowed_hosts`` its builds and runs may reach, its ``state``, the commit it was
+    built at, when it was last proven, and why it last failed."""
+
+    workspace_id: str
+    source: HabitatSource
+    dockerfile_path: str | None
+    target: str | None
+    base_digest: str | None
+    habitat_digest: str | None
+    slice_digest: str | None
+    inputs: Mapping[str, str] = field(hash=False)
+    verify: tuple[VerificationStep, ...]
+    allowed_hosts: tuple[str, ...]
+    state: HabitatState
+    built_at_commit: str | None
+    proven_at: datetime | None
+    last_failure: str | None
+
+
+def start_habitat(
+    workspace_id: str,
+    origin: HabitatOrigin,
+    allowed_hosts: tuple[str, ...],
+    last_failure: str | None = None,
+) -> HabitatRecord:
+    """The fresh record of the workspace ``workspace_id``'s habitat from ``origin``, reaching
+    ``allowed_hosts``: not built, with no digests, inputs, steps or proofs, and
+    ``last_failure``, if any."""
+    return HabitatRecord(
+        workspace_id=workspace_id,
+        source=origin.source,
+        dockerfile_path=origin.dockerfile_path,
+        target=origin.target,
+        base_digest=None,
+        habitat_digest=None,
+        slice_digest=None,
+        inputs={},
+        verify=(),
+        allowed_hosts=allowed_hosts,
+        state="none",
+        built_at_commit=None,
+        proven_at=None,
+        last_failure=last_failure,
+    )
 
 
 class _UserConfig(BaseModel):

@@ -1,0 +1,143 @@
+"""Each workspace's habitat record, as the SQLite store and its fake keep it."""
+
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.application.ports import ReadFailed, StorageFailed
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.external.sqlite_store import SqliteStore
+from orbit.agent.external.workspace_registry import WorkspaceRegistry
+from tests.agent_fakes import FakeStore
+from tests.store_views import Opener, database, open_view
+
+PROVEN = datetime(2026, 12, 13, 9, 30, 15, 250, tzinfo=timezone(timedelta(hours=2)))
+
+
+def full_record(workspace_id: str) -> HabitatRecord:
+    """A habitat record of the workspace ``workspace_id`` with every field set."""
+    return HabitatRecord(
+        workspace_id=workspace_id,
+        source="configured",
+        dockerfile_path="deploy/Containerfile",
+        target="toolchain",
+        base_digest="sha256:base",
+        habitat_digest="sha256:habitat",
+        slice_digest="sha256:slice",
+        inputs={"uv.lock": "a1b2", "package-lock.json": "c3d4"},
+        verify=(VerificationStep(name="Unit tests", command=("uv", "run", "pytest")),),
+        allowed_hosts=("cdn.playwright.dev", "pypi.internal"),
+        state="proven",
+        built_at_commit="0123abcd",
+        proven_at=PROVEN,
+        last_failure="the last build ran out of disk",
+    )
+
+
+def test_a_started_habitat_is_not_built_with_no_digests_inputs_or_proofs() -> None:
+    origin = HabitatOrigin("repository", "Dockerfile", None)
+    assert start_habitat("w1", origin, ("pypi.internal",), "no Dockerfile") == HabitatRecord(
+        workspace_id="w1",
+        source="repository",
+        dockerfile_path="Dockerfile",
+        target=None,
+        base_digest=None,
+        habitat_digest=None,
+        slice_digest=None,
+        inputs={},
+        verify=(),
+        allowed_hosts=("pypi.internal",),
+        state="none",
+        built_at_commit=None,
+        proven_at=None,
+        last_failure="no Dockerfile",
+    )
+
+
+async def test_a_habitat_saved_is_loaded_whole_after_reopening(
+    open_store: Opener, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    assert await store.load_habitat() is None
+    record = full_record(store.workspace_id)
+    await store.save_habitat(record)
+    await store.close()
+    assert await (await open_store(workspace)).load_habitat() == record
+
+
+async def test_a_habitat_saved_again_replaces_the_one_saved(
+    open_store: Opener, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    await store.save_habitat(full_record(store.workspace_id))
+    fresh = start_habitat(store.workspace_id, HabitatOrigin("repository", None, None), ())
+    await store.save_habitat(fresh)
+    assert await store.load_habitat() == fresh
+
+
+async def test_the_fake_store_keeps_the_habitat_saved_as_the_real_one_does() -> None:
+    store = FakeStore()
+    assert await store.load_habitat() is None
+    await store.save_habitat(full_record("w1"))
+    assert await store.load_habitat() == full_record("w1")
+
+
+async def test_another_workspaces_habitat_is_none(
+    state: Path, workspace: Path, tmp_path: Path
+) -> None:
+    other = tmp_path / "other"
+    other.mkdir()
+    store = await open_view(state, workspace)
+    try:
+        await store.save_habitat(full_record(store.workspace_id))
+        registry = WorkspaceRegistry(store.store)
+        other_id = (await registry.find_or_register(str(other))).workspace_id
+        assert await store.store.load_habitat(other_id) is None
+    finally:
+        await store.close()
+
+
+async def test_purging_a_workspace_deletes_its_habitat_and_proofs(
+    state: Path, workspace: Path
+) -> None:
+    store = await open_view(state, workspace)
+    try:
+        await store.save_habitat(full_record(store.workspace_id))
+        with database(state) as connection:
+            connection.execute(
+                "INSERT INTO habitat_proofs (workspace_id, id, digest, commit_id, started)"
+                " VALUES (?, 1, 'sha256:slice', '0123abcd', '2026-12-13T07:30:00+00:00')",
+                (store.workspace_id,),
+            )
+        await WorkspaceRegistry(store.store).purge(store.workspace_id)
+        assert await store.load_habitat() is None
+    finally:
+        await store.close()
+    with database(state) as connection:
+        assert connection.execute("SELECT count(*) FROM habitat_proofs").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("inputs", "{oops"), ("verify", '[{"name": 1}]'), ("state", "gone")],
+)
+async def test_a_habitat_row_that_isnt_a_valid_record_fails_to_read(
+    open_store: Opener, state: Path, workspace: Path, column: str, value: str
+) -> None:
+    store = await open_store(workspace)
+    await store.save_habitat(full_record(store.workspace_id))
+    with database(state) as connection:
+        connection.execute(f"UPDATE habitats SET {column} = ?", (value,))
+    with pytest.raises(ReadFailed, match=f"the habitat of the workspace {store.workspace_id}"):
+        await store.load_habitat()
+
+
+async def test_a_habitat_saved_once_the_store_is_closed_fails_as_storage(
+    store: SqliteStore,
+) -> None:
+    await store.close()
+    with pytest.raises(StorageFailed, match="Couldn't save the habitat to"):
+        await store.save_habitat(replace(full_record("w1"), state="stale"))
