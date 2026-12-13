@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import (
     Purged,
+    PurgeLosses,
     check_purgeable,
     clone_losses,
     owned_refusal,
@@ -80,26 +81,36 @@ PROJECT = RegisteredWorkspace("w", "/src/proj", served=False, managed=False)
 
 
 def test_a_clone_losing_nothing_may_be_purged() -> None:
-    check_purgeable(CLONE, [])
+    check_purgeable(CLONE, PurgeLosses())
 
 
-def test_a_workspace_whose_checkouts_would_lose_work_is_refused_naming_its_checkouts() -> None:
+STASH = "1 stash in the coder's checkout"
+
+
+@pytest.mark.parametrize(
+    ("workspace", "losses", "expected"),
+    [
+        (CLONE, PurgeLosses(checkouts=(STASH,)), f"deleting its checkouts would lose {STASH}"),
+        (
+            CLONE,
+            PurgeLosses(clone=("1 stash", "1 commit on main not on its remote")),
+            "deleting its clone would lose 1 stash; 1 commit on main not on its remote",
+        ),
+        (
+            CLONE,
+            PurgeLosses(clone=("1 stash",), checkouts=(STASH,)),
+            f"deleting its clone would lose 1 stash; deleting its checkouts would lose {STASH}",
+        ),
+        (PROJECT, PurgeLosses(checkouts=(STASH,)), f"deleting its checkouts would lose {STASH}"),
+    ],
+)
+def test_a_workspace_that_would_lose_work_is_refused_naming_each_part_holding_it(
+    workspace: RegisteredWorkspace, losses: PurgeLosses, expected: str
+) -> None:
     with pytest.raises(Refused) as refusal:
-        check_purgeable(PROJECT, ["1 stash in the coder's checkout"])
+        check_purgeable(workspace, losses)
     assert refusal.value.code == INVALID
-    assert refusal.value.message == (
-        "Can't purge /src/proj: deleting its checkouts would lose 1 stash in the coder's checkout."
-    )
-
-
-def test_a_clone_that_would_lose_work_is_refused_as_invalid_listing_it() -> None:
-    with pytest.raises(Refused) as refusal:
-        check_purgeable(CLONE, ["1 stash", "1 commit on main not on its remote"])
-    assert refusal.value.code == INVALID
-    assert refusal.value.message == (
-        "Can't purge /c/proj: deleting its clone would lose 1 stash; 1 commit on main not on its"
-        " remote."
-    )
+    assert refusal.value.message == f"Can't purge {workspace.path}: {expected}."
 
 
 def test_a_workspace_another_orbit_owns_is_refused_naming_the_owner() -> None:

@@ -21,7 +21,7 @@ from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
-from orbit.agent.domain.purging import Purged
+from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -185,10 +185,10 @@ class WorkspacePurging(Protocol):
         orbit already holds it, if one does."""
         ...
 
-    async def losses(self, workspace: RegisteredWorkspace) -> list[str]:
-        """What purging ``workspace`` would lose, a short line each: what the directory of a
-        clone orbit made holds that its remote doesn't, and what the coder's checkout holds that
-        the main repository doesn't; none for a workspace with neither."""
+    async def losses(self, workspace: RegisteredWorkspace) -> PurgeLosses:
+        """What purging ``workspace`` would lose, kept apart: what the directory of a clone
+        orbit made holds that its remote doesn't, and what the coder's checkout holds that the
+        main repository doesn't; none for a workspace with neither."""
         ...
 
     async def stop(self, workspace: RegisteredWorkspace) -> None:

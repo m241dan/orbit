@@ -13,7 +13,13 @@ from pathlib import Path
 
 from orbit.agent.application.purge import erase, purge
 from orbit.agent.domain.habitats import is_path_segment
-from orbit.agent.domain.purging import Purged, PurgeRefused, locked_refusal, served_refusal
+from orbit.agent.domain.purging import (
+    Purged,
+    PurgeLosses,
+    PurgeRefused,
+    locked_refusal,
+    served_refusal,
+)
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.agent.external.checkout_loss import find_checkout_loss
 from orbit.agent.external.checkout_tree import NAME
@@ -29,18 +35,17 @@ from orbit.agent.external.workspace_lock import WorkspaceLock
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 
 
-async def purge_losses(workspace: RegisteredWorkspace, state_dir: Path) -> list[str]:
+async def purge_losses(workspace: RegisteredWorkspace, state_dir: Path) -> PurgeLosses:
     """What purging ``workspace``, whose checkouts and mirror are kept in ``state_dir``, would
-    lose, a short line each: what its directory holds that its remote doesn't, if it's a clone
-    orbit made, which would be deleted, then what the coder's checkout holds that hasn't
-    landed, if it has one."""
+    lose: what its directory holds that its remote doesn't, if it's a clone orbit made, which
+    would be deleted, and what the coder's checkout holds that hasn't landed, if it has one."""
     root = Path(workspace.path)
-    cloned = await clone_loss(root) if workspace.managed else []
+    cloned = tuple(await clone_loss(root)) if workspace.managed else ()
     places = _find_places(state_dir, workspace.id)
     if places is None:
-        return cloned
+        return PurgeLosses(clone=cloned)
     checkouts, mirror = places
-    return cloned + await find_checkout_loss(checkouts / NAME, root, mirror)
+    return PurgeLosses(cloned, tuple(await find_checkout_loss(checkouts / NAME, root, mirror)))
 
 
 class StorePurging:
@@ -68,7 +73,7 @@ class StorePurging:
             with _locked(Path(workspace.path)) as refusal:
                 yield refusal
 
-    async def losses(self, workspace: RegisteredWorkspace) -> list[str]:
+    async def losses(self, workspace: RegisteredWorkspace) -> PurgeLosses:
         """What purging ``workspace`` would lose, as :func:`purge_losses` says."""
         return await purge_losses(workspace, self._store.state_dir)
 
@@ -125,8 +130,8 @@ async def forget_workspace(store: SqliteStore, key: str) -> Purged:
     :func:`purge` orders it through :class:`StorePurging`, holding its workspace lock while its
     directory is there. Raises :class:`PurgeRefused`, deleting nothing, if none is registered
     so, a running ``orbit serve`` serves it, another orbit holds its lock or deleting its clone
-    would lose work; :class:`StoreError` if the store fails, and ``OSError`` if a file can't be
-    deleted or the lock taken."""
+    or its checkouts would lose work; :class:`StoreError` if the store fails, and ``OSError`` if
+    a file can't be deleted or the lock taken."""
     return await purge(StorePurging(store), key)
 
 

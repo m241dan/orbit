@@ -5,6 +5,7 @@ lock is let go, unless that would lose a clone's work."""
 import asyncio
 
 from orbit.agent import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
+from orbit.agent.domain.purging import PurgeLosses
 from orbit.protocol import BUSY, INTERNAL, INVALID, CommandAccepted, RemoveWorkspace, TakeOwnership
 from tests.agent_fakes import FakeLock
 from tests.connection_helpers import joined, say, taken
@@ -112,7 +113,7 @@ async def test_removing_without_purge_keeps_the_records() -> None:
 
 async def test_a_clone_that_would_lose_work_is_refused_as_invalid_and_stays_served() -> None:
     source = FakeSource()
-    source.lost["c"] = ["1 commit on main not on its remote"]
+    source.lost["c"] = PurgeLosses(clone=("1 commit on main not on its remote",))
     plane = ControlPlane([workspace("c", managed=True)], workspaces=source)
     connection = await welcomed(plane)
 

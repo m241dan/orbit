@@ -17,7 +17,7 @@ from orbit.agent import (
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import RepositoryLock, UsageLedger
 from orbit.agent.domain.batch_file import PathFacts
-from orbit.agent.domain.purging import Purged
+from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import (
     INTERNAL,
@@ -159,7 +159,7 @@ class FakeSource:
         self.restored: list[str] = []
         self.flag_gate: asyncio.Event | None = None
         self.unflag_fails: str | None = None
-        self.lost: dict[str, list[str]] = {}
+        self.lost: dict[str, PurgeLosses] = {}
         self.losses_fail: str | None = None
         self.losses_asked = 0
         self.purging: Callable[[], None] | None = None
@@ -228,11 +228,11 @@ class FakeSource:
         self.steps.append(f"close {workspace_id}")
         self.closed.append(workspace_id)
 
-    async def losses(self, workspace_id: str) -> list[str]:
+    async def losses(self, workspace_id: str) -> PurgeLosses:
         self.losses_asked += 1
         if self.losses_fail is not None:
             raise WorkspaceUnavailable(self.losses_fail, INTERNAL)
-        return self.lost.get(workspace_id, [])
+        return self.lost.get(workspace_id, PurgeLosses())
 
     async def purge(self, workspace_id: str) -> Purged:
         if self.purging is not None:

@@ -18,7 +18,7 @@ from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.config import OrbitConfig
 from orbit.agent.domain.config_errors import INVALID_CONFIG, ConfigError
 from orbit.agent.domain.ownership import WorkspaceOwner
-from orbit.agent.domain.purging import Purged, PurgeRefused
+from orbit.agent.domain.purging import Purged, PurgeLosses, PurgeRefused
 from orbit.agent.domain.refusals import failed_to
 from orbit.agent.domain.workspaces import PathKind
 from orbit.agent.external.batch_paths import read_path_facts
@@ -380,12 +380,14 @@ class ServedWorkspaces:
         self._roots.pop(workspace_id)
         self._locks.pop(workspace_id).close()
 
-    async def losses(self, workspace_id: str) -> list[str]:
+    async def losses(self, workspace_id: str) -> PurgeLosses:
         """What purging the workspace ``workspace_id`` would lose, as :func:`purge_losses`
         says. Raises :class:`WorkspaceUnavailable` as ``INTERNAL`` if the store fails."""
         with _unavailable(StoreError):
             workspace = await WorkspaceRegistry(self._store).workspace(workspace_id)
-        return [] if workspace is None else await purge_losses(workspace, self._store.state_dir)
+        if workspace is None:
+            return PurgeLosses()
+        return await purge_losses(workspace, self._store.state_dir)
 
     async def purge(self, workspace_id: str) -> Purged:
         """Delete the records of the workspace ``workspace_id``, as :func:`purge_workspace`

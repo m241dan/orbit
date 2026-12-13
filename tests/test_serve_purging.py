@@ -20,6 +20,7 @@ from orbit.agent import (
     purge_workspace,
 )
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.domain.purging import PurgeLosses
 from orbit.agent.external import served_workspaces
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
@@ -303,7 +304,7 @@ async def test_a_workspace_not_registered_would_lose_nothing_and_is_refused_purg
 ) -> None:
     workspaces = source(stack, store, tmp_path)
 
-    assert await workspaces.losses("nope") == []
+    assert await workspaces.losses("nope") == PurgeLosses()
     with pytest.raises(WorkspaceUnavailable) as refusal:
         await workspaces.purge("nope")
     assert (refusal.value.code, str(refusal.value)) == (INVALID, "No workspace nope is registered.")

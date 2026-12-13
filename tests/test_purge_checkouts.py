@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.purging import PurgeRefused
+from orbit.agent.domain.purging import PurgeLosses, PurgeRefused
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.agent.external import workspace_purge
 from orbit.agent.external.git_checkouts import GitCheckouts
@@ -20,7 +20,7 @@ from orbit.agent.external.workspace_purge import (
     purge_workspace,
 )
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
-from tests.git_repo import commit_file, git
+from tests.git_repo import bare_repository, commit_file, git
 
 
 @pytest.fixture(autouse=True)
@@ -100,6 +100,46 @@ async def test_a_coder_checkout_holding_unlanded_work_refuses_the_purge_deleting
     assert await WorkspaceRegistry(store).workspace(workspace_id) is not None
 
 
+async def managed_clone(store: SqliteStore, tmp_path: Path) -> tuple[Path, str]:
+    """A clone of a bare repository, registered in ``store`` as one orbit made, and its id."""
+    clone = tmp_path / "clones" / "proj"
+    git(tmp_path, "clone", "-q", str(bare_repository(tmp_path)), str(clone))
+    registry = WorkspaceRegistry(store)
+    workspace_id = await registered(store, clone)
+    await registry.set_managed(workspace_id)
+    return clone, workspace_id
+
+
+@pytest.mark.parametrize(
+    ("clone_commit", "expected"),
+    [
+        ("", "deleting its checkouts would lose 1 stash in the coder's checkout."),
+        (
+            "b.txt",
+            "deleting its clone would lose 1 commit on main not on its remote; deleting its"
+            " checkouts would lose 1 stash in the coder's checkout.",
+        ),
+    ],
+)
+async def test_a_clone_whose_coder_checkout_holds_work_is_refused_naming_each_part_holding_it(
+    store: SqliteStore, state: Path, tmp_path: Path, clone_commit: str, expected: str
+) -> None:
+    clone, workspace_id = await managed_clone(store, tmp_path)
+    if clone_commit:
+        commit_file(clone, clone_commit, "new\n", "more")
+    checkout = await coder_checkout(clone, state, workspace_id)
+    (checkout / "a.txt").write_text("x\n")
+    git(checkout, "stash", "-q")
+
+    with pytest.raises(PurgeRefused) as refusal:
+        await forget_workspace(store, workspace_id)
+
+    assert str(refusal.value) == f"Can't purge {clone}: {expected}"
+    assert clone.is_dir() and checkout.is_dir()
+    assert (state / "mirrors" / f"{workspace_id}.git").is_dir()
+    assert await WorkspaceRegistry(store).workspace(workspace_id) is not None
+
+
 async def test_checkouts_that_cant_be_deleted_leave_it_registered_for_a_second_purge(
     store: SqliteStore, state: Path, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -165,5 +205,5 @@ async def test_an_id_that_isnt_one_path_segment_names_no_mirror_or_checkouts(
     await purging.remove_checkouts(workspace.id)
     await purging.remove_mirror(workspace.id)
 
-    assert losses == []
+    assert losses == PurgeLosses()
     assert (outside / "coder").is_dir()

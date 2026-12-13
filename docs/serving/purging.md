@@ -25,7 +25,9 @@ what would be lost (`1 commit on main not on its remote`), and nothing is remove
 or dropped. Nor is a workspace whose coder's checkout holds work that hasn't landed: uncommitted
 changes, stashes or commits on `orbit/coder` the main repository doesn't have (`Can't purge
 <path>: deleting its checkouts would lose 1 commit on orbit/coder in the coder's checkout not in
-the repository.`). Nor is a workspace another orbit owns, such as a local `orbit chat` in its repository
+the repository.`), even when the workspace is a clone whose own directory is clean; when both
+hold work the refusal names each part, the clone first (`deleting its clone would lose …;
+deleting its checkouts would lose …`). Nor is a workspace another orbit owns, such as a local `orbit chat` in its repository
 holding its lock while the server serves it read-only: the purge is refused as `busy`, naming the
 owner (`Can't purge <path>: an orbit chat, pid 4242 owns its repository.`), before anything is
 removed, though removing it without purging still works, and once the server takes the repository

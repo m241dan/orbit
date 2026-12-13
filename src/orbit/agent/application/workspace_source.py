@@ -7,7 +7,7 @@ from typing import Protocol
 from orbit.agent.application.ports import Cloner
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.batch_file import PathFacts
-from orbit.agent.domain.purging import Purged
+from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.workspaces import PathKind
 from orbit.protocol import INVALID
 
@@ -67,10 +67,11 @@ class WorkspaceSource(Cloner, Protocol):
         is no longer flagged served, keeping its records."""
         ...
 
-    async def losses(self, workspace_id: str) -> list[str]:
-        """What purging the workspace ``workspace_id`` would lose, a short line each: what the
-        directory of a clone orbit made holds that its remote doesn't; none for another
-        workspace. Raises :class:`WorkspaceUnavailable` if that can't be found out."""
+    async def losses(self, workspace_id: str) -> PurgeLosses:
+        """What purging the workspace ``workspace_id`` would lose, kept apart: what the
+        directory of a clone orbit made holds that its remote doesn't, and what the coder's
+        checkout holds that hasn't landed; none for a workspace with neither. Raises
+        :class:`WorkspaceUnavailable` if that can't be found out."""
         ...
 
     async def purge(self, workspace_id: str) -> Purged:

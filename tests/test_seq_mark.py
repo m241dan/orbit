@@ -21,6 +21,7 @@ from orbit.agent import (
 from orbit.agent.application.outbox import SEQ_BLOCK
 from orbit.agent.application.seq_mark import MarkReservations
 from orbit.agent.domain.batch_file import PathFacts
+from orbit.agent.domain.purging import PurgeLosses
 from orbit.protocol import AddWorkspace, WorkspaceCloning
 from tests.agent_fakes import HELLO, FakeStore
 from tests.connection_helpers import say, taken
@@ -125,8 +126,8 @@ class GatedSource:
     async def close(self, workspace_id: str) -> None:
         pass
 
-    async def losses(self, workspace_id: str) -> list[str]:
-        return []
+    async def losses(self, workspace_id: str) -> PurgeLosses:
+        return PurgeLosses()
 
     async def purge(self, workspace_id: str) -> Purged:
         raise AssertionError("Nothing is purged.")

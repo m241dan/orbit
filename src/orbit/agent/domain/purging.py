@@ -104,17 +104,32 @@ def word_unchecked_checkout(problem: str) -> list[str]:
     return [f"whatever the coder's checkout holds, which can't be checked: {problem}"]
 
 
-def purge_refusal(workspace: RegisteredWorkspace, losses: Sequence[str]) -> str:
-    """Why ``workspace`` isn't purged: deleting its clone, if it's one orbit made, else its
-    checkouts, would lose the ``losses``."""
-    deleted = "its clone" if workspace.managed else "its checkouts"
-    return f"Can't purge {workspace.path}: deleting {deleted} would lose {'; '.join(losses)}."
+@dataclass(frozen=True)
+class PurgeLosses:
+    """What purging a workspace would lose, a short line each: what deleting the directory of a
+    clone orbit made would lose, its ``clone`` lines, and what deleting its checkouts would
+    lose, its ``checkouts`` lines; none of either when it would lose nothing."""
+
+    clone: tuple[str, ...] = ()
+    checkouts: tuple[str, ...] = ()
 
 
-def check_purgeable(workspace: RegisteredWorkspace, losses: Sequence[str]) -> None:
+def purge_refusal(workspace: RegisteredWorkspace, losses: PurgeLosses) -> str:
+    """Why ``workspace`` isn't purged: deleting its clone would lose the ``losses``' clone
+    lines, and deleting its checkouts their checkout lines, naming each part that has some,
+    the clone first."""
+    parts = [
+        f"deleting its {deleted} would lose {'; '.join(lines)}"
+        for deleted, lines in (("clone", losses.clone), ("checkouts", losses.checkouts))
+        if lines
+    ]
+    return f"Can't purge {workspace.path}: {'; '.join(parts)}."
+
+
+def check_purgeable(workspace: RegisteredWorkspace, losses: PurgeLosses) -> None:
     """Refuse purging ``workspace`` as ``invalid`` if deleting its clone or its checkouts would
     lose anything, listing the ``losses``."""
-    if losses:
+    if losses.clone or losses.checkouts:
         raise PurgeRefused(purge_refusal(workspace, losses))
 
 

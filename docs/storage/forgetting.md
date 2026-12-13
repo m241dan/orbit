@@ -46,7 +46,9 @@ It refuses, with status 2 and deleting nothing:
   stashes, or commits on `orbit/coder` that your repository's branches, tags and remotes don't
   have (counted against the mirror once your repository is gone), one line each, worded by
   Domain's `word_checkout_losses` (`Can't purge /home/me/code/old: deleting its checkouts would lose
-  1 stash in the coder's checkout.`); one whose work can't be checked, such as one whose config
+  1 stash in the coder's checkout.`), even for a clone whose own directory is clean; a clone
+  holding work in both names each part, the clone first (`deleting its clone would lose …;
+  deleting its checkouts would lose …`); one whose work can't be checked, such as one whose config
   orbit doesn't trust, is refused too.
 
 The [clones, re-attaching and purging plan](../plans/00017-feature-clones-and-purging.md) records

@@ -19,7 +19,7 @@ from orbit.agent.application.purge import purge
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
 from orbit.agent.domain.clones import added_url, local_clone_source
-from orbit.agent.domain.purging import Purged, owned_refusal
+from orbit.agent.domain.purging import Purged, PurgeLosses, owned_refusal
 from orbit.agent.domain.refusals import STOPPING, Refused, failed_to
 from orbit.agent.domain.workspaces import (
     RegisteredWorkspace,
@@ -57,7 +57,7 @@ class _ServedPurging:
         owner = self._host.owner
         yield None if owner is None else owned_refusal(self._name, owner)
 
-    async def losses(self, workspace: RegisteredWorkspace) -> list[str]:
+    async def losses(self, workspace: RegisteredWorkspace) -> PurgeLosses:
         """What purging ``workspace`` would lose, as ``workspaces`` says."""
         try:
             return await self._workspaces.losses(workspace.id)

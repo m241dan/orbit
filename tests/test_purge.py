@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 import pytest
 
 from orbit.agent.application.purge import erase, purge
-from orbit.agent.domain.purging import Purged, PurgeRefused
+from orbit.agent.domain.purging import Purged, PurgeLosses, PurgeRefused
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import BUSY, INVALID
 
@@ -25,7 +25,7 @@ class FakePurging:
     def __init__(self, workspace: RegisteredWorkspace | None = PROJECT) -> None:
         self.workspace = workspace
         self.holder: str | None = None
-        self.lost: list[str] = []
+        self.lost = PurgeLosses()
         self.clone_fails: str | None = None
         self.uploads_fail: str | None = None
         self.steps: list[str] = []
@@ -43,7 +43,7 @@ class FakePurging:
         finally:
             self.steps.append("let go")
 
-    async def losses(self, workspace: RegisteredWorkspace) -> list[str]:
+    async def losses(self, workspace: RegisteredWorkspace) -> PurgeLosses:
         self.steps.append("losses")
         return self.lost
 
@@ -154,7 +154,7 @@ async def test_a_workspace_another_orbit_holds_is_refused_as_busy_before_its_los
 
 async def test_a_clone_whose_work_would_be_lost_is_refused_as_invalid_before_it_stops() -> None:
     purging = FakePurging(CLONE)
-    purging.lost = ["1 stash"]
+    purging.lost = PurgeLosses(clone=("1 stash",))
 
     with pytest.raises(PurgeRefused) as refusal:
         await purge(purging, "w")
