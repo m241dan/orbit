@@ -338,6 +338,24 @@ def test_reviews_finished_trims_the_messages_past_their_limit() -> None:
     assert messages.endswith("x\n… (messages trimmed)")
 
 
+_QUOTE_HEAD = "Reviewed commit 1a2b3c4:\n    "
+_MESSAGES_FIT = MESSAGES_LIMIT + len("\n… (messages trimmed)")
+
+
+def test_reviews_finished_quotes_messages_that_fit_with_their_note_whole() -> None:
+    briefing = MergeBriefing(messages=("x" * (_MESSAGES_FIT - len(_QUOTE_HEAD)),))
+    messages = finished_values(COMMIT, (), 5, briefing)["messages"]
+    assert messages == _QUOTE_HEAD + "x" * (_MESSAGES_FIT - len(_QUOTE_HEAD))
+
+
+def test_reviews_finished_trims_messages_one_past_fitting_with_their_note() -> None:
+    briefing = MergeBriefing(messages=("x" * (_MESSAGES_FIT - len(_QUOTE_HEAD) + 1),))
+    messages = finished_values(COMMIT, (), 5, briefing)["messages"]
+    assert messages == (
+        _QUOTE_HEAD + "x" * (MESSAGES_LIMIT - len(_QUOTE_HEAD)) + "\n… (messages trimmed)"
+    )
+
+
 @pytest.mark.parametrize("job", [SUPER, SET])
 def test_reviews_finished_quotes_no_messages_for_a_review_of_no_task(job: ReviewJob) -> None:
     briefing = MergeBriefing(messages=("Add it",))

@@ -1,6 +1,12 @@
 import pytest
 
-from orbit.agent.domain.commits import commit_message, has_commit_of, has_commit_of_any
+from orbit.agent.domain.commits import (
+    PROMPT_LIMIT,
+    SUBJECT_LIMIT,
+    commit_message,
+    has_commit_of,
+    has_commit_of_any,
+)
 from orbit.agent.domain.verification import VerificationStep, fix_prompt
 from orbit.protocol import TaskSpec
 
@@ -29,6 +35,32 @@ def test_long_subjects_and_prompts_are_trimmed() -> None:
     subject, _, body = message.partition("\n\n")
     assert subject == "s" * 71 + "…"
     assert body.endswith("p" * 2000 + "…")
+
+
+def test_a_subject_that_fits_its_limit_stays_whole() -> None:
+    message = commit_message(TaskSpec(prompt="Go"), ["s" * SUBJECT_LIMIT])
+    assert message.partition("\n\n")[0] == "s" * SUBJECT_LIMIT
+
+
+def test_a_subject_one_past_its_limit_is_cut_with_its_marker_inside() -> None:
+    message = commit_message(TaskSpec(prompt="Go"), ["s" * (SUBJECT_LIMIT + 1)])
+    assert message.partition("\n\n")[0] == "s" * (SUBJECT_LIMIT - 1) + "…"
+
+
+def test_a_task_title_one_past_the_subject_limit_is_cut_with_its_marker_inside() -> None:
+    message = commit_message(TaskSpec(prompt="t" * (SUBJECT_LIMIT + 1)), [])
+    assert message.partition("\n\n")[0] == "t" * (SUBJECT_LIMIT - 1) + "…"
+
+
+def test_a_prompt_that_fits_with_its_marker_stays_whole() -> None:
+    prompt = "p" * (PROMPT_LIMIT + 1)
+    message = commit_message(TaskSpec(prompt=prompt), ["Go"])
+    assert message == f"Go\n\nOrbit task:\n\n{prompt}"
+
+
+def test_a_prompt_one_past_fitting_with_its_marker_is_cut() -> None:
+    message = commit_message(TaskSpec(prompt="p" * (PROMPT_LIMIT + 2)), ["Go"])
+    assert message == "Go\n\nOrbit task:\n\n" + "p" * PROMPT_LIMIT + "…"
 
 
 def test_a_fix_tasks_body_is_the_step_and_command_without_the_output() -> None:

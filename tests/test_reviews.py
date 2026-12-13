@@ -539,6 +539,19 @@ def test_long_diffs_are_trimmed_from_the_end() -> None:
     assert prompt.endswith("d" * DIFF_LIMIT + "\n… (diff trimmed)")
 
 
+def test_a_diff_that_fits_with_its_note_is_quoted_whole() -> None:
+    diff = "d" * (DIFF_LIMIT + len("\n… (diff trimmed)"))
+    prompt = review_prompt(ReviewJob(commits=("a",), round=0, batch=None), diff, 5, ())
+    assert prompt.endswith(diff)
+    assert "(diff trimmed)" not in prompt
+
+
+def test_a_diff_one_past_fitting_with_its_note_is_trimmed() -> None:
+    diff = "d" * (DIFF_LIMIT + len("\n… (diff trimmed)") + 1)
+    prompt = review_prompt(ReviewJob(commits=("a",), round=0, batch=None), diff, 5, ())
+    assert prompt.endswith("\n" + "d" * DIFF_LIMIT + "\n… (diff trimmed)")
+
+
 def test_a_super_review_is_of_the_whole_codebase_at_its_commit() -> None:
     job = planner().start_super_review("abc")
     assert job == ReviewJob(commits=("abc",), round=0, batch=None, whole=True)

@@ -7,9 +7,11 @@ from dataclasses import dataclass
 from orbit.protocol import TaskSpec, extract_title
 from orbit.wording import keep_head
 
-# Git's conventional limit for a subject line, and how much of the task to quote below it.
+# Git's conventional limit for a subject line, its marker included, and how much of the task to
+# quote below it, before its marker.
 SUBJECT_LIMIT = 72
 PROMPT_LIMIT = 2000
+_MARKER = "…"
 _FIXES_HEADING = "Fixed after verification:"
 _TRAILER = re.compile(r"[A-Za-z0-9-]+:\s.*|\s+\S.*")
 
@@ -91,8 +93,8 @@ def _body(task: TaskSpec, fixes: str | None) -> str:
     """The body of the message ``task``'s work, a fix of task ``fixes`` if given, is committed
     with, before any list of fixes."""
     if fixes is None:
-        return f"Orbit task:\n\n{_trim(task.prompt.strip(), PROMPT_LIMIT)}"
-    return f"Orbit task:\n\n{_trim(_lead(task.prompt), PROMPT_LIMIT)}\n\nFixes task {fixes}."
+        return f"Orbit task:\n\n{_quote(task.prompt.strip())}"
+    return f"Orbit task:\n\n{_quote(_lead(task.prompt))}\n\nFixes task {fixes}."
 
 
 def _clean(text: str) -> str:
@@ -105,16 +107,18 @@ def _clean(text: str) -> str:
 
 def _subject(task: TaskSpec, summaries: Sequence[str]) -> str:
     first = extract_title(summaries[0]) if summaries else ""
-    return _trim(first, SUBJECT_LIMIT - 1) if first else task_title(task)
+    return keep_head(first, SUBJECT_LIMIT, _MARKER) if first else task_title(task)
 
 
 def task_title(task: TaskSpec) -> str:
     """``task``'s title: its prompt's first line, cut to fit a commit's subject."""
-    return _trim(extract_title(task.prompt), SUBJECT_LIMIT - 1)
+    return keep_head(extract_title(task.prompt), SUBJECT_LIMIT, _MARKER)
 
 
-def _trim(text: str, limit: int) -> str:
-    return keep_head(text, limit + len("…"), "…")
+def _quote(prompt: str) -> str:
+    """``prompt`` whole, or its first :data:`PROMPT_LIMIT` characters and then a marker; the
+    marker sits outside the limit, so the quote keeps that many characters of the task."""
+    return keep_head(prompt, PROMPT_LIMIT + len(_MARKER), _MARKER)
 
 
 def _lead(prompt: str) -> str:

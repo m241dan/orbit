@@ -1129,8 +1129,9 @@ def _trimmed(diff: str) -> str:
 
 
 def _cut(text: str, limit: int, noun: str) -> str:
-    """``text``, its end trimmed to ``limit`` characters and a note saying its ``noun`` was,
-    when it doesn't fit ``limit`` characters with that note."""
+    """``text`` whole, or its first ``limit`` characters and then a note saying its ``noun``
+    was trimmed. Unlike :func:`orbit.wording.keep_head`'s, this ``limit`` leaves the note
+    outside it: ``text`` stays whole while it fits ``limit`` characters plus the note."""
     note = f"\n… ({noun} trimmed)"
     return keep_head(text, limit + len(note), note)
 
