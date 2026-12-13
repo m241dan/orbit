@@ -32,6 +32,11 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.inherited_env import (
+    PODMAN_DROPPED_VARIABLES,
+    InheritedVariables,
+    inherit_variables,
+)
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
     ExecRefused,
@@ -59,10 +64,6 @@ from orbit.agent.domain.runner_rules import (
 )
 from orbit.agent.external.processes import GroupStop, spawned, start_failure
 from orbit.agent.external.runner_wire import CHUNK
-
-DROPPED_VARIABLES = ("PODMAN_USERNS", "CONTAINER_HOST")
-"""The variables of orbit's environment Podman never gets: a client inheriting keep-id asks the
-server for it and every run then fails, and the server is always given by the command."""
 
 PID_DIRECTORY = "/tmp"
 """Where in the container each command's pid file is written."""
@@ -415,7 +416,9 @@ def _count(items: Sequence[str]) -> tuple[str, ...]:
 
 def _build_podman_env() -> dict[str, str]:
     """Orbit's environment without the variables Podman never gets."""
-    return {name: value for name, value in os.environ.items() if name not in DROPPED_VARIABLES}
+    return inherit_variables(
+        os.environ, InheritedVariables.EVERY_VARIABLE, PODMAN_DROPPED_VARIABLES
+    )
 
 
 def _read_labels(info: ContainerInfo) -> Mapping[str, str]:

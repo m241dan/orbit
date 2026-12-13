@@ -5,6 +5,7 @@ from collections.abc import Collection
 import pytest
 
 from orbit.agent.domain.inherited_env import (
+    PODMAN_DROPPED_VARIABLES,
     InheritedVariables,
     StepPlaceKind,
     choose_step_env,
@@ -33,6 +34,16 @@ def test_inherit_variables_keeps_the_allowed_variables_less_the_dropped(
     expected: dict[str, str],
 ) -> None:
     assert inherit_variables(environ, allowed, dropped) == expected
+
+
+def test_podman_inherits_every_variable_but_its_user_namespace_and_container_host() -> None:
+    environ = {"PODMAN_USERNS": "keep-id", "CONTAINER_HOST": "unix:///x.sock", "HOME": "/h"}
+
+    inherited = inherit_variables(
+        environ, InheritedVariables.EVERY_VARIABLE, PODMAN_DROPPED_VARIABLES
+    )
+
+    assert inherited == {"HOME": "/h"}
 
 
 @pytest.mark.parametrize(

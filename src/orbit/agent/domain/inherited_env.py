@@ -25,6 +25,11 @@ def inherit_variables(
     }
 
 
+PODMAN_DROPPED_VARIABLES = frozenset({"PODMAN_USERNS", "CONTAINER_HOST"})
+"""The variables of orbit's environment Podman never gets: a client inheriting keep-id asks the
+server for it and every run then fails, and the server is always given by the command."""
+
+
 class StepPlaceKind(Enum):
     """Where a step's process runs: on orbit's own host, or in a container."""
 

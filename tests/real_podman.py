@@ -15,7 +15,11 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.external.podman_runner import DROPPED_VARIABLES
+from orbit.agent.domain.inherited_env import (
+    PODMAN_DROPPED_VARIABLES,
+    InheritedVariables,
+    inherit_variables,
+)
 
 IMAGE = "docker.io/library/debian:bookworm-slim"
 """The image every real-Podman test starts its containers from."""
@@ -73,7 +77,9 @@ def choose_client(host: str) -> tuple[str, ...]:
 def build_env(home: Path) -> dict[str, str]:
     """This process's environment with ``home`` as ``HOME`` and ``XDG_RUNTIME_DIR``, and
     without the variables Podman never gets."""
-    inherited = {name: value for name, value in os.environ.items() if name not in DROPPED_VARIABLES}
+    inherited = inherit_variables(
+        os.environ, InheritedVariables.EVERY_VARIABLE, PODMAN_DROPPED_VARIABLES
+    )
     return {**inherited, "HOME": str(home), "XDG_RUNTIME_DIR": str(home)}
 
 
