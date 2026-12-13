@@ -45,8 +45,8 @@ habitat's state.
 One build runs per workspace at a time: asking for another while one runs is refused, saying
 "This habitat is already being built.", and a habitat without a Dockerfile is refused with "This
 repository has no habitat Dockerfile yet." The domain's `check_build` makes that decision, from
-the record and whether a build runs, returning a `HabitatRefusal`, which `refuse_build` codes and
-words as `orbit.protocol.habitats` does; each phase's name is the domain's too. A build that fails
+the record and whether a build runs, returning the record to build or a `BuildBlocked` holding
+its `HabitatRefusal`, which `refuse_build` codes and words as `orbit.protocol.habitats` does; each phase's name is the domain's too. A build that fails
 never stops the workspace opening.
 
 ## Building and the slice

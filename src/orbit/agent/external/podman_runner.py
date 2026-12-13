@@ -34,8 +34,8 @@ from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
-    BuildRefused,
     ExecRefused,
+    ImageBuildRefused,
     ListRefused,
     SpecRefused,
     build_build_arguments,
@@ -48,8 +48,8 @@ from orbit.agent.domain.runner_rules import (
     build_slice_dockerfile,
     build_user_arguments,
     build_wrapped_command,
-    check_build,
     check_exec,
+    check_image_build,
     check_image_user,
     check_slice,
     check_spec,
@@ -260,8 +260,8 @@ class PodmanRunner:
         """
         real_context = os.path.realpath(spec.context)
         real_dockerfile = os.path.realpath(os.path.join(real_context, spec.dockerfile))
-        check = check_build(spec, self._roots, real_context, real_dockerfile)
-        if isinstance(check, BuildRefused):
+        check = check_image_build(spec, self._roots, real_context, real_dockerfile)
+        if isinstance(check, ImageBuildRefused):
             raise ContainerRefused(check.reason)
         return await self._build_image(spec, real_context, real_dockerfile, on_output)
 
@@ -281,11 +281,11 @@ class PodmanRunner:
         user the slice can't restore.
         """
         check = check_slice(habitat_image, tools_image, labels)
-        if isinstance(check, BuildRefused):
+        if isinstance(check, ImageBuildRefused):
             raise ContainerRefused(check.reason)
         user = (await self._run(build_user_arguments(habitat_image))).strip()
         user_check = check_image_user(habitat_image, user)
-        if isinstance(user_check, BuildRefused):
+        if isinstance(user_check, ImageBuildRefused):
             raise PodmanFailed(user_check.reason)
         with tempfile.TemporaryDirectory(prefix="orbit-slice-") as context:
             dockerfile = Path(context, "Dockerfile")

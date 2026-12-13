@@ -498,15 +498,22 @@ BuildActivity = Literal["building", "idle"]
 """Whether a workspace's habitat is being built now."""
 
 
+@dataclass(frozen=True)
+class BuildBlocked:
+    """A habitat's build that may not start, for ``reason``."""
+
+    reason: HabitatRefusal
+
+
 def check_build(
     record: HabitatRecord | None, activity: BuildActivity
-) -> HabitatRecord | HabitatRefusal:
-    """The habitat's ``record`` to build while ``activity``, or why its build is refused: one
-    runs already, or there's no Dockerfile to build."""
+) -> HabitatRecord | BuildBlocked:
+    """The habitat's ``record`` to build while ``activity``, or the build blocked: one runs
+    already, or there's no Dockerfile to build."""
     if activity == "building":
-        return HABITAT_BUILD_RUNNING
+        return BuildBlocked(HABITAT_BUILD_RUNNING)
     if record is None or record.dockerfile_path is None:
-        return NO_HABITAT_DOCKERFILE
+        return BuildBlocked(NO_HABITAT_DOCKERFILE)
     return record
 
 

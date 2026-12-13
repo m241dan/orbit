@@ -5,7 +5,7 @@ the Dockerfile that adds the agent slice to a habitat image."""
 import math
 import re
 import signal
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -121,7 +121,7 @@ def _check_names(spec: ContainerSpec) -> tuple[str, ...]:
     return (
         *_check_options(spec),
         *_check_env_names(spec.env),
-        *(reason for reason in map(_check_label, spec.labels) if reason),
+        *_check_labels(spec.labels),
     )
 
 
@@ -147,13 +147,18 @@ def _check_options(spec: ContainerSpec) -> tuple[str, ...]:
     )
 
 
-def _check_label(name: str) -> str:
-    """Why a request's label ``name`` is refused, or nothing when it's allowed."""
+def _check_labels(labels: Iterable[str]) -> tuple[str, ...]:
+    """Why the request's label names ``labels`` are refused, in their order, if they are."""
+    return tuple(reason for name in labels for reason in _check_label(name))
+
+
+def _check_label(name: str) -> tuple[str, ...]:
+    """Why a request's label ``name`` is refused, if it is."""
     if name == RUNNER_LABEL:
-        return f"the label {RUNNER_LABEL!r} is the runner's own"
+        return (f"the label {RUNNER_LABEL!r} is the runner's own",)
     if not name or "=" in name:
-        return f"the label name {name!r} is empty or holds '='"
-    return ""
+        return (f"the label name {name!r} is empty or holds '='",)
+    return ()
 
 
 def _check_limits(spec: ContainerSpec) -> tuple[str, ...]:
@@ -265,11 +270,7 @@ def build_run_arguments(
         "--init",
         "--label",
         f"{RUNNER_LABEL}={runner_id}",
-        *(
-            argument
-            for name, value in spec.labels.items()
-            for argument in ("--label", f"{name}={value}")
-        ),
+        *_build_label_arguments(spec.labels),
         "--user",
         spec.user,
         *_build_env_arguments(spec.env),
@@ -307,6 +308,13 @@ def _build_bind_arguments(bind: BindMount, real_source: str) -> tuple[str, ...]:
             return ("-v", f"{real_source}:{bind.target}:O")
         case _:
             assert_never(bind.mode)
+
+
+def _build_label_arguments(labels: Mapping[str, str]) -> tuple[str, ...]:
+    """The Podman arguments that set each label of ``labels``."""
+    return tuple(
+        argument for name, value in labels.items() for argument in ("--label", f"{name}={value}")
+    )
 
 
 def _build_env_arguments(env: Mapping[str, str]) -> tuple[str, ...]:
@@ -397,7 +405,7 @@ def build_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck
     """The arguments after the Podman program that list runner ``runner_id``'s containers
     carrying every one of ``labels``, or why a label is refused, worded as :func:`check_spec`
     words it, so a request can't name another runner's label."""
-    reasons = tuple(reason for reason in map(_check_label, labels) if reason)
+    reasons = _check_labels(labels)
     if reasons:
         return ListRefused(reasons[0])
     return ListAccepted(
@@ -471,24 +479,24 @@ FAILURE_LINES = 20
 
 
 @dataclass(frozen=True)
-class BuildAccepted:
+class ImageBuildAccepted:
     """The runner may build the image."""
 
 
 @dataclass(frozen=True)
-class BuildRefused:
+class ImageBuildRefused:
     """The runner won't build the image, for ``reason``."""
 
     reason: str
 
 
-BuildCheck = BuildAccepted | BuildRefused
+ImageBuildCheck = ImageBuildAccepted | ImageBuildRefused
 """Whether the runner accepts a ``build`` or ``add_slice`` request."""
 
 
-def check_build(
+def check_image_build(
     spec: BuildSpec, roots: Sequence[str], real_context: str, real_dockerfile: str
-) -> BuildCheck:
+) -> ImageBuildCheck:
     """Whether the runner, with the resolved root directories ``roots``, accepts building
     ``spec``, its context resolved to the real path ``real_context`` and its Dockerfile to
     ``real_dockerfile``, which is what :func:`build_build_arguments` builds from; refused, the
@@ -497,20 +505,20 @@ def check_build(
         *_check_context(spec.context, roots, real_context),
         *_check_dockerfile(spec.dockerfile, real_context, real_dockerfile),
         *_check_build_target(spec.target),
-        *(reason for reason in map(_check_label, spec.labels) if reason),
+        *_check_labels(spec.labels),
     )
-    return BuildRefused(reasons[0]) if reasons else BuildAccepted()
+    return ImageBuildRefused(reasons[0]) if reasons else ImageBuildAccepted()
 
 
-def check_slice(habitat_image: str, tools_image: str, labels: Mapping[str, str]) -> BuildCheck:
+def check_slice(habitat_image: str, tools_image: str, labels: Mapping[str, str]) -> ImageBuildCheck:
     """Whether the runner accepts adding the agent slice from ``tools_image`` to
     ``habitat_image``, labelled ``labels``; refused, the reason names the first offender."""
     reasons = (
         *_check_image_reference("habitat", habitat_image),
         *_check_image_reference("tools", tools_image),
-        *(reason for reason in map(_check_label, labels) if reason),
+        *_check_labels(labels),
     )
-    return BuildRefused(reasons[0]) if reasons else BuildAccepted()
+    return ImageBuildRefused(reasons[0]) if reasons else ImageBuildAccepted()
 
 
 def _check_context(context: str, roots: Sequence[str], real_context: str) -> tuple[str, ...]:
@@ -565,8 +573,9 @@ def build_build_arguments(
     image_id_file: str,
 ) -> tuple[str, ...]:
     """The arguments after the Podman program that build ``spec``, accepted by
-    :func:`check_build`, from the real paths ``real_context`` and ``real_dockerfile`` that were
-    checked, labelled as runner ``runner_id``'s, writing the image's id to ``image_id_file``."""
+    :func:`check_image_build`, from the real paths ``real_context`` and ``real_dockerfile``
+    that were checked, labelled as runner ``runner_id``'s, writing the image's id to
+    ``image_id_file``."""
     return (
         "build",
         "--file",
@@ -574,11 +583,7 @@ def build_build_arguments(
         *(("--target", spec.target) if spec.target is not None else ()),
         "--label",
         f"{RUNNER_LABEL}={runner_id}",
-        *(
-            argument
-            for name, value in spec.labels.items()
-            for argument in ("--label", f"{name}={value}")
-        ),
+        *_build_label_arguments(spec.labels),
         "--iidfile",
         image_id_file,
         real_context,
@@ -591,13 +596,13 @@ def build_user_arguments(image: str) -> tuple[str, ...]:
     return ("image", "inspect", "--format", "{{.Config.User}}", image)
 
 
-def check_image_user(image: str, user: str) -> BuildCheck:
+def check_image_user(image: str, user: str) -> ImageBuildCheck:
     """Whether the slice's Dockerfile can restore ``user``, the default user of the image
     ``image``, empty for root: a name or id, and optionally a group; refused, the reason names
     the user."""
     if not user or _IMAGE_USER.fullmatch(user):
-        return BuildAccepted()
-    return BuildRefused(
+        return ImageBuildAccepted()
+    return ImageBuildRefused(
         f"the image {image!r} has the user {user!r}, more than a name or id and a group"
     )
 

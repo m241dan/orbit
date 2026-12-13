@@ -41,6 +41,7 @@ from orbit.agent.domain.build_progress import (
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, MountMode
 from orbit.agent.domain.habitats import (
     BuildActivity,
+    BuildBlocked,
     HabitatConfig,
     HabitatRecord,
     NoProofSteps,
@@ -266,8 +267,8 @@ class HabitatBuilder:
         """Start a build the owner asked for in the background; why it's refused instead, while
         one runs or without a Dockerfile, if it is."""
         checked = check_build(self._parts.detection.record, self.activity)
-        if isinstance(checked, str):
-            return checked
+        if isinstance(checked, BuildBlocked):
+            return checked.reason
         self.start(ASKED)
         return None
 
@@ -293,8 +294,8 @@ class HabitatBuilder:
         :meth:`start` says; refused while a build runs, or without a Dockerfile. A store that
         fails ends the build, the failure recorded on the span."""
         record = check_build(self._parts.detection.record, self._activity)
-        if isinstance(record, str):
-            return BuildRefused(word_habitat_refusal(record))
+        if isinstance(record, BuildBlocked):
+            return BuildRefused(word_habitat_refusal(record.reason))
         self._activity = "building"
         try:
             return BuildEnded(await self._build_queued(record, reason))

@@ -11,6 +11,7 @@ from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitats import (
     LAST_FAILURE_LIMIT,
     BuildActivity,
+    BuildBlocked,
     HabitatConfig,
     HabitatOrigin,
     HabitatRecord,
@@ -479,11 +480,11 @@ def test_a_phase_failure_names_the_phase(phase: HabitatPhase, output: str, failu
 def test_a_build_is_refused_while_one_runs_or_without_a_dockerfile(
     dockerfile: str | None, activity: BuildActivity, refusal: HabitatRefusal
 ) -> None:
-    assert check_build(_with_state("none", dockerfile), activity) == refusal
+    assert check_build(_with_state("none", dockerfile), activity) == BuildBlocked(refusal)
 
 
 def test_a_build_without_a_record_is_refused_for_want_of_a_dockerfile() -> None:
-    assert check_build(None, "idle") == NO_HABITAT_DOCKERFILE
+    assert check_build(None, "idle") == BuildBlocked(NO_HABITAT_DOCKERFILE)
 
 
 def test_a_build_with_a_dockerfile_and_none_running_may_start() -> None:

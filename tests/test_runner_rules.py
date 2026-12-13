@@ -24,10 +24,10 @@ from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
     RECORD_PID,
     SLICE_USER_SCRIPT,
-    BuildAccepted,
-    BuildRefused,
     ExecAccepted,
     ExecRefused,
+    ImageBuildAccepted,
+    ImageBuildRefused,
     ListAccepted,
     ListRefused,
     SignalSlots,
@@ -43,8 +43,8 @@ from orbit.agent.domain.runner_rules import (
     build_slice_dockerfile,
     build_user_arguments,
     build_wrapped_command,
-    check_build,
     check_exec,
+    check_image_build,
     check_image_user,
     check_signal,
     check_slice,
@@ -571,10 +571,10 @@ BUILD = BuildSpec(
 
 def check_own_build(
     spec: BuildSpec, roots: tuple[str, ...] = ROOTS, real_dockerfile: str = ""
-) -> BuildAccepted | BuildRefused:
+) -> ImageBuildAccepted | ImageBuildRefused:
     """How ``spec`` is checked against ``roots`` when its context is its own real path, and its
     Dockerfile ``real_dockerfile`` or, when that's empty, where it says."""
-    return check_build(
+    return check_image_build(
         spec,
         roots,
         spec.context,
@@ -590,8 +590,10 @@ def check_own_build(
         replace(BUILD, dockerfile="./deploy/Containerfile"),
     ],
 )
-def test_check_build_accepts_a_context_and_dockerfile_inside_the_roots(spec: BuildSpec) -> None:
-    assert check_own_build(spec) == BuildAccepted()
+def test_check_image_build_accepts_a_context_and_dockerfile_inside_the_roots(
+    spec: BuildSpec,
+) -> None:
+    assert check_own_build(spec) == ImageBuildAccepted()
 
 
 @pytest.mark.parametrize(
@@ -610,38 +612,38 @@ def test_check_build_accepts_a_context_and_dockerfile_inside_the_roots(spec: Bui
         (replace(BUILD, labels={"a=b": "c"}), "'a=b'"),
     ],
 )
-def test_check_build_refuses_a_bad_context_dockerfile_target_or_label_naming_it(
+def test_check_image_build_refuses_a_bad_context_dockerfile_target_or_label_naming_it(
     spec: BuildSpec, named: str
 ) -> None:
     refusal = check_own_build(spec)
 
-    assert isinstance(refusal, BuildRefused)
+    assert isinstance(refusal, ImageBuildRefused)
     assert named in refusal.reason
 
 
-def test_check_build_refuses_a_context_whose_real_path_leaves_the_roots() -> None:
-    refusal = check_build(BUILD, ROOTS, "/elsewhere/repo", "/elsewhere/repo/Dockerfile")
+def test_check_image_build_refuses_a_context_whose_real_path_leaves_the_roots() -> None:
+    refusal = check_image_build(BUILD, ROOTS, "/elsewhere/repo", "/elsewhere/repo/Dockerfile")
 
-    assert refusal == BuildRefused(
+    assert refusal == ImageBuildRefused(
         "the build context '/scratch/checkouts/repo', really '/elsewhere/repo', is outside the"
         " runner's roots"
     )
 
 
 @pytest.mark.parametrize("real_dockerfile", ["/etc/Dockerfile", "/scratch/checkouts/repo"])
-def test_check_build_refuses_a_dockerfile_whose_real_path_leaves_the_context(
+def test_check_image_build_refuses_a_dockerfile_whose_real_path_leaves_the_context(
     real_dockerfile: str,
 ) -> None:
     refusal = check_own_build(BUILD, real_dockerfile=real_dockerfile)
 
-    assert isinstance(refusal, BuildRefused)
+    assert isinstance(refusal, ImageBuildRefused)
     assert "is outside the build context" in refusal.reason
 
 
-def test_check_build_refuses_any_build_when_there_are_no_roots() -> None:
+def test_check_image_build_refuses_any_build_when_there_are_no_roots() -> None:
     refusal = check_own_build(BUILD, ())
 
-    assert isinstance(refusal, BuildRefused)
+    assert isinstance(refusal, ImageBuildRefused)
     assert "has no roots" in refusal.reason
 
 
@@ -690,7 +692,7 @@ _FORBIDDEN_BUILD_ARGUMENTS = frozenset(
 
 
 @_PROPERTY_SETTINGS
-@given(spec=_BUILDS.filter(lambda spec: check_own_build(spec) == BuildAccepted()))
+@given(spec=_BUILDS.filter(lambda spec: check_own_build(spec) == ImageBuildAccepted()))
 def test_build_build_arguments_never_gives_a_privileged_argument_for_an_accepted_build(
     spec: BuildSpec,
 ) -> None:
@@ -709,7 +711,7 @@ def test_build_build_arguments_never_gives_a_privileged_argument_for_an_accepted
     ],
 )
 def test_check_slice_accepts_image_references(habitat: str, tools: str) -> None:
-    assert check_slice(habitat, tools, {"orbit.test": "x"}) == BuildAccepted()
+    assert check_slice(habitat, tools, {"orbit.test": "x"}) == ImageBuildAccepted()
 
 
 @pytest.mark.parametrize(
@@ -728,7 +730,7 @@ def test_check_slice_refuses_a_bad_image_or_label_naming_it(
 ) -> None:
     refusal = check_slice(habitat, tools, labels)
 
-    assert isinstance(refusal, BuildRefused)
+    assert isinstance(refusal, ImageBuildRefused)
     assert named in refusal.reason
 
 
@@ -744,16 +746,16 @@ def test_build_user_arguments_prints_the_images_default_user() -> None:
 
 @pytest.mark.parametrize("user", ["", "root", "1000", "node", "1000:1000", "app.user:staff"])
 def test_check_image_user_accepts_root_or_a_name_or_id_and_group(user: str) -> None:
-    assert check_image_user("habitat", user) == BuildAccepted()
+    assert check_image_user("habitat", user) == ImageBuildAccepted()
 
 
 @pytest.mark.parametrize("user", ["a b", "node\nRUN x", ":", "a:", "$USER"])
 def test_check_image_user_refuses_what_could_add_to_the_dockerfile(user: str) -> None:
-    assert isinstance(check_image_user("habitat", user), BuildRefused)
+    assert isinstance(check_image_user("habitat", user), ImageBuildRefused)
 
 
 def test_check_image_user_refused_names_the_image_the_user_and_the_rule() -> None:
-    assert check_image_user("habitat", "a b") == BuildRefused(
+    assert check_image_user("habitat", "a b") == ImageBuildRefused(
         "the image 'habitat' has the user 'a b', more than a name or id and a group"
     )
 
@@ -799,3 +801,33 @@ def test_build_slice_dockerfile_restores_the_images_own_default_user() -> None:
     dockerfile = build_slice_dockerfile("habitat", "tools", "node")
 
     assert dockerfile.splitlines()[3:] == ["USER root", f"RUN {SLICE_USER_SCRIPT}", "USER node"]
+
+
+def _refuse_labels(labels: dict[str, str]) -> tuple[str, ...]:
+    """The reasons each of the four requests that carry ``labels`` is refused for: a spec, a
+    list, a build and a slice."""
+    refusals = (
+        check_own_sources(replace(SPEC, labels=labels)),
+        build_list_arguments(labels, "r1"),
+        check_own_build(replace(BUILD, labels=labels)),
+        check_slice("habitat", "tools", labels),
+    )
+    return tuple(
+        refusal.reason
+        for refusal in refusals
+        if isinstance(refusal, SpecRefused | ListRefused | ImageBuildRefused)
+    )
+
+
+@pytest.mark.parametrize(
+    ("labels", "reason"),
+    [
+        ({RUNNER_LABEL: "other"}, f"the label '{RUNNER_LABEL}' is the runner's own"),
+        ({"": "x"}, "the label name '' is empty or holds '='"),
+        ({"ok": "x", "a=b": "y", "": "z"}, "the label name 'a=b' is empty or holds '='"),
+    ],
+)
+def test_a_bad_label_is_refused_with_the_same_first_reason_by_every_request(
+    labels: dict[str, str], reason: str
+) -> None:
+    assert _refuse_labels(labels) == (reason,) * 4
