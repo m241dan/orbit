@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The plan of [Runner and Podman adapter](plans/00074-feature-runner-and-podman-adapter.md), step 2 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - `classify_step_exit`'s table test adds an exit-2 row and rows for a step ended by SIGSEGV or SIGTERM, which fail rather than count as killed, so only SIGKILL makes a step killed ([Verification steps](verification/steps.md)). Behaviour is unchanged.
 - `SpawnOptions.tag` is renamed `process_tag`, so the process tag carries one name from `AgentLaunch` and `CliCommand` to the spawner; `SqliteStore.read_role`'s failure names the role rather than its agents, as it also reads the role's oldest event; and `test_stray_processes` uses `UNSCANNED` without a `FAILED` alias ([The backend's code](development/backend.md)). Behaviour is unchanged.
 - How a verification step came out, from its exit status and output, is the domain's `classify_step_exit` in `orbit.agent.domain.verification`, with `StepPassed`, `StepFailed`, `StepKilled` and `StepOutcome` moved there from the application's ports; `build_step_runner` calls it, and a table test covers each outcome ([Verification steps](verification/steps.md)). Behaviour is unchanged.

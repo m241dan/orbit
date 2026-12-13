@@ -1,5 +1,6 @@
 # Plans
 
+- [Runner and Podman adapter requirements](00074-feature-runner-and-podman-adapter.md): Habitat Builder step 2, orbit runner, the one process that talks to Podman, starting, running commands in and removing containers for orbit serve over a Unix socket, refusing anything beyond its allow-list.
 - [Spawn through a place requirements](00073-feature-spawn-through-a-place.md): Habitat Builder step 1, every agent and check step started through a Spawner in a place, and agents' environment built by build_agent_env, with today's behaviour unchanged.
 - [Spike S3, shared checkouts from a read-only mirror](00072-spike-s3-shared-checkouts.md): whether git clone --shared checkouts work in a container with the mirror mounted read-only at the same path; they work writable, read-only and as an overlay, and the mirror stays safe with gc.auto off and a ref per live checkout outside its fetch refspec.
 - [Spike S4, Kiro state, file ownership and disk use](00071-spike-s4-state-ownership-disk.md): what Kiro keeps in its state directory, which user mapping lets Orbit commit files a run's container wrote, and what each mapping costs in disk; Kiro's state directory holds executables and not its conversations, only a map to the checkout owner's uid lets Orbit commit a run's files, and fuse-overlayfs makes no ID-mapped copy for any mapping that runs.
