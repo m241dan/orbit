@@ -4,12 +4,14 @@ setup and checks need, the proof stored, every container stopped and checkout dr
 the build ends, and the startup check replaced by the proof."""
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from orbit.agent import WorkspaceHost
-from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.habitat_builder import (
     BUILD_RUNNING,
     NO_DOCKERFILE,
@@ -45,6 +47,7 @@ from tests.agent_fakes import (
     FakeTree,
     builds_habitat,
     checking,
+    control_plane,
     habitat_building_of,
     habitat_detecting_of,
     session_for,
@@ -758,6 +761,77 @@ async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -
 
     assert isinstance(outcome, BuildEnded)
     assert outcome.record.state == "proven"
+
+
+@dataclass(frozen=True)
+class RecordingSeat(CheckSeat):
+    """A seat at uncapped slots noting in :attr:`log` each time it's held and released."""
+
+    log: list[str] = field(default_factory=list)
+
+    @asynccontextmanager
+    async def hold(self, asker: str | None = None) -> AsyncIterator[None]:
+        """Hold a slot for the block, as :meth:`CheckSeat.hold` does, noting it."""
+        async with super().hold(asker):
+            self.log.append("held")
+            try:
+                yield
+            finally:
+                self.log.append("released")
+
+
+class SeatWatchingSteps(PlacedSteps):
+    """Placed steps noting in ``seat``'s log each step's name as it runs."""
+
+    def __init__(self, seat: RecordingSeat, outcomes: Mapping[str, StepOutcome]) -> None:
+        super().__init__(outcomes)
+        self.seat = seat
+
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+        self.seat.log.append(step.name)
+        return await super().__call__(step, root, place)
+
+
+def seat_recording() -> RecordingSeat:
+    """A recording seat at slots of its own, without a cap."""
+    slots = CheckSlots()
+    return RecordingSeat(lambda: slots, "w1", lambda: BACKGROUND)
+
+
+async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases_it() -> None:
+    failed = StepFailed("no")
+    for outcomes, ran in (({}, ["setup", "Lint"]), ({"setup": failed}, ["setup"])):
+        seat = seat_recording()
+        tree = tree_tracking(*TRACKED)
+        detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+        await detection.detect()
+        steps = SeatWatchingSteps(seat, outcomes)
+        site = BuilderSite(FakeBuildRuntime(), "tools", FakeCheckouts(), MIRROR, tree, steps, seat)
+        parts = BuilderParts(
+            "w1", site, detection, None, lambda: (LINT,), None, lambda event: None, Clock()
+        )
+
+        await HabitatBuilder(parts).build("asked")
+
+        assert seat.log == ["held", *ran, "released"]
+
+
+async def test_the_proof_waits_for_a_check_slot_taken_elsewhere_before_running_a_step() -> None:
+    steps = PlacedSteps()
+    session, store, _ = opening(FakeBuildRuntime(), steps)
+    control_plane(session).cap_checks(1)
+    other = CheckSeat(lambda: session.check_slots, "w2", lambda: BACKGROUND)
+    assert await other.acquire()
+
+    await until_marked(session)
+    await eventually(lambda: session.check_slots.waiting == 1, poll=0)
+
+    assert steps.runs == []
+    other.release()
+    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    assert [run.name for run in steps.runs] == ["setup", "Lint", "Tests"]
+    assert kept(store).state == "proven"
+    await session.close()
 
 
 async def publish_nothing(event: Event) -> None:
