@@ -23,12 +23,17 @@ Claude Code's and Kiro's (`KiroAcpRunner`), starts through the `Spawner` port in
 directory), by way of `cli_turns`' `started`, the spawner reaching each runner in its
 `RunnerWiring` (each runner requires one, with no default), carrying the launch's
 `process_tag`, which the desk's `new_process_tag` always draws, as the `SpawnOptions`' `process_tag`
-(a step, launched by no desk, gives none, and `HostSpawner` draws a fresh one); `HostSpawner` (in `processes`) is the only spawner wired, built once by the
-CLI, starting each command on the host and killing everything it started when the block
-exits, and refusing a `ContainerPlace` with an `OSError`, so such a launch fails to start;
+(a step, launched by no desk, gives none, and `HostSpawner` draws a fresh one); the CLI builds one spawner once: `HostSpawner` (in `processes`), starting each command on the
+host and killing everything it started when the block exits, alone when habitats are off (no
+habitat runtime), refusing a `ContainerPlace` with an `OSError`, so such a launch fails to
+start; and, whenever a habitat runtime exists, `ContainerSpawner` (in `container_spawner`) over
+it and a `HostSpawner`, starting a `ContainerPlace`'s command through the runtime and a
+`HostPlace`'s on the host;
 verification steps start through the same spawner, by way of the step runner
-`build_step_runner` (in `checks`) builds over it, in the place each caller passes, `HostPlace`
-for now;
+`build_step_runner` (in `checks`) builds over it, in the place each caller passes: the habitat
+proof runs `setup` and the task checks in a `ContainerPlace` (see
+[Building a habitat](../habitats/building.md)), while agents' runs and a task's own verification
+(`verifier`'s) use a `HostPlace`;
 `McpHost` is orbit's
 MCP server, whose middleware lists each agent's own tools and passes its calls to proxied
 ones on; `StdioConnector` (in `mcp_stdio`) starts an external MCP server's command as a child

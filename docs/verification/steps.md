@@ -82,7 +82,9 @@ runtime that fails to start it, as it opens the process or by refusing it once i
 step as a program that can't start does, its output carrying the runtime's message. The runner
 pipes a container step's stdout and stderr apart, so its output is its stdout followed by its
 stderr rather than the two interleaved. With habitats off, the step fails that way too, its output naming
-the container, as no habitat runtime is wired. Nothing asks for a container place yet.
+the container, as no habitat runtime is wired. The habitat proof is what runs steps in container
+places, `setup` and the task checks (see [Building a habitat](../habitats/building.md)); a task's
+own verification runs on the host.
 
 ## Steps the system killed
 

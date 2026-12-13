@@ -18,8 +18,9 @@ covers:
 Agents and checks will run in containers. Only one small process holds Podman: `orbit runner`.
 It accepts a narrow, allow-listed set of requests over a Unix socket and refuses anything else,
 so a bug in the control plane can't start a privileged container. With `[habitats] enabled`,
-`orbit serve` reaches it through `RunnerClient` (see [The client](#the-client)), though nothing
-starts a container yet.
+`orbit serve` reaches it through `RunnerClient` (see [The client](#the-client)), and the habitat
+proof runs its steps in containers through it (see [Building a habitat](building.md)); agents
+and a task's own verification still run on the host.
 
 ```bash
 orbit runner --socket /run/orbit/runner.sock --checkouts /srv/checkouts --homes /srv/homes
@@ -174,7 +175,9 @@ command in a `ContainerPlace` starts through the runtime's `spawn`, in the place
 the options' environment, and one in a `HostPlace` through the `HostSpawner`. A `RuntimeFailed`
 as the command starts, or raised inside the block (the runner answers an exec's refusal only once
 the process is waited on), becomes an `OSError` with its message, so callers report it as a start
-failure, as they do on the host. Nothing asks for a container place yet.
+failure, as they do on the host. The habitat proof runs `setup` and the task checks in container
+places (see [Building a habitat](building.md)); agents' runs and a task's own verification still
+ask for a `HostPlace`.
 
 Every failure is a `RuntimeFailed`, its message saying which: `The runner refused: <reason>`,
 `The runner couldn't carry out the request: <Podman's message>`, or, when nothing accepts a
