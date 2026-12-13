@@ -20,6 +20,7 @@ from orbit.protocol import (
     HabitatChanged,
     Hello,
     NotConnected,
+    Welcome,
     WorkspaceEntry,
 )
 from tests.overview_fakes import (
@@ -29,9 +30,60 @@ from tests.overview_fakes import (
     FakeConnection,
     catalog,
     refusing,
+    session_summary,
+    snapshot,
 )
 
 PROVEN = HabitatChanged(workspace_id=WORKSPACE, state="proven", source="repository")
+
+
+SPREAD = Catalog(
+    workspaces=tuple(
+        WorkspaceEntry(
+            id=workspace_id, label=workspace_id, path=f"/code/{workspace_id}", sessions=sessions
+        )
+        for workspace_id, sessions in (
+            ("w1", (session_summary(),)),
+            ("w2", ()),
+            ("w3", (session_summary(),)),
+        )
+    ),
+    agents=(),
+    triggers=(),
+    lanes=(),
+)
+"""A catalog of three workspaces, the second listing no session."""
+
+
+def habitat_of(workspace_id: str) -> HabitatChanged:
+    """The habitat the snapshot of the workspace ``workspace_id`` carries, its own."""
+    return HabitatChanged(workspace_id=workspace_id, state="proven", source="repository")
+
+
+def spread(refused: str | None = None) -> FakeConnection:
+    """A connection to a control plane serving :data:`SPREAD`, answering each ``Attach`` with
+    the snapshot of the workspace it names, carrying that workspace's own habitat, but for the
+    workspace ``refused``, if given, whose ``Attach`` it refuses."""
+    connection = FakeConnection()
+
+    def view(command_id: str) -> Sequence[Event]:
+        attach = connection.commands[-1]
+        assert isinstance(attach, Attach)
+        if attach.workspace == refused:
+            return refusing(UNKNOWN, f"No session in {refused}.")(command_id)
+        return (snapshot().model_copy(update={"habitat": habitat_of(attach.workspace)}),)
+
+    connection.answers[Hello] = lambda command_id: (
+        Welcome(command_id=command_id, server_version="1.0"),
+        SPREAD,
+    )
+    connection.answers[Attach] = view
+    return connection
+
+
+def attached(connection: FakeConnection) -> list[str]:
+    """The workspaces of the ``Attach`` commands sent through ``connection``, in order."""
+    return [command.workspace for command in connection.commands if isinstance(command, Attach)]
 
 
 class Unsendable(FakeConnection):
@@ -124,3 +176,26 @@ async def test_a_workspace_removed_while_its_build_is_followed_fails_saying_so()
         f"The workspace {WORKSPACE} is no longer served, so its habitat's build was stopped."
     )
     assert lines == ["Habitat building."]
+
+
+async def test_each_workspace_is_read_in_catalog_order_with_its_own_habitat() -> None:
+    connection = spread()
+
+    habitats = await asyncio.wait_for(read_habitats(connection, None, CLIENT, None), 2)
+
+    [w1, w2, w3] = SPREAD.workspaces
+    assert habitats == (
+        WorkspaceHabitat(w1, habitat_of("w1")),
+        WorkspaceHabitat(w2, None),
+        WorkspaceHabitat(w3, habitat_of("w3")),
+    )
+    assert attached(connection) == ["w1", "w3"]
+
+
+async def test_a_refused_attach_after_the_first_workspace_fails_reading() -> None:
+    connection = spread(refused="w3")
+
+    habitats = await asyncio.wait_for(read_habitats(connection, None, CLIENT, None), 2)
+
+    assert habitats == Failed("No session in w3.")
+    assert attached(connection) == ["w1", "w3"]
