@@ -5,7 +5,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,7 +47,10 @@ from orbit.agent import (
     write_workspace_tree,
 )
 from orbit.agent.application.ports import (
+    AgentLauncher,
     HostPlace,
+    Spawner,
+    StepRunner,
     UsageSource,
 )
 from orbit.agent.domain.habitats import HabitatConfig
@@ -57,11 +60,16 @@ from orbit.agent.domain.sessions import SessionRecord, Unreadable, default_name
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.usage import UsageUnavailable
 from orbit.agent.domain.verification import CheckSet, StepPassed
+from orbit.agent.external.checks import build_step_runner
+from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.machine import read_machine
+from orbit.agent.external.processes import HostSpawner
+from orbit.agent.external.runner_client import RunnerClient
 from orbit.agent.external.sqlite_schema import MIGRATIONS
 from orbit.cli import app
 from orbit.cli.backend import Backend, Directories, open_backend, run_in_process
 from orbit.cli.errors import exit_on, read_configured
+from orbit.cli.runtimes import build_runtimes
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     KNOWLEDGE_REVIEWERS,
@@ -78,6 +86,7 @@ from orbit.protocol import (
     TaskSpec,
     decode_event,
 )
+from orbit.telemetry import AgentCollector
 from orbit.tui.view.settings import tools_label
 from tests.agent_fakes import (
     CLAUDE_MODELS,
@@ -527,6 +536,7 @@ def test_an_invalid_storage_setting_stops_chat_naming_the_file_and_the_key(
     [
         ("foo = 1", "habitats.foo"),
         ('enabled = "yes"', "habitats.enabled"),
+        ('runner = "http://x"', "habitats.runner"),
     ],
 )
 def test_an_invalid_habitat_setting_stops_chat_naming_the_file_and_the_key(
@@ -1857,3 +1867,52 @@ def test_chat_closes_the_store_when_the_app_fails(
 
     assert isinstance(result.exception, RuntimeError)
     assert store_threads() == []
+
+
+def record_spawners(monkeypatch: pytest.MonkeyPatch) -> list[Spawner]:
+    """The spawners the backend gives the runtimes and the step runner, in the order it gives
+    them, recorded as it builds each workspace's host."""
+    spawners: list[Spawner] = []
+
+    def record_runtimes(
+        roles: Mapping[str, Role], spawner: Spawner, collector: AgentCollector
+    ) -> dict[str, AgentLauncher]:
+        spawners.append(spawner)
+        return build_runtimes(roles, spawner, collector)
+
+    def record_step_runner(spawner: Spawner) -> StepRunner:
+        spawners.append(spawner)
+        return build_step_runner(spawner)
+
+    monkeypatch.setattr("orbit.cli.backend.build_runtimes", record_runtimes)
+    monkeypatch.setattr("orbit.cli.backend.build_step_runner", record_step_runner)
+    return spawners
+
+
+def test_chat_with_habitats_enabled_starts_processes_through_the_configured_runner(
+    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text(
+        '[habitats]\nenabled = true\nrunner = "unix:///tmp/orbit-test/runner.sock"\n'
+    )
+    spawners = record_spawners(monkeypatch)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [step_spawner, runtimes_spawner] = spawners
+    assert step_spawner is runtimes_spawner
+    assert isinstance(step_spawner, ContainerSpawner)
+    assert isinstance(step_spawner.host, HostSpawner)
+    assert isinstance(step_spawner.runtime, RunnerClient)
+    assert step_spawner.runtime._socket_path == Path("/tmp/orbit-test/runner.sock")
+
+
+def test_chat_with_habitats_disabled_starts_processes_on_the_host(
+    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spawners = record_spawners(monkeypatch)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [step_spawner, runtimes_spawner] = spawners
+    assert step_spawner is runtimes_spawner
+    assert isinstance(step_spawner, HostSpawner)

@@ -297,8 +297,17 @@ def test_a_value_the_user_config_sets_is_the_users(project: Path, config_dir: Pa
 
 
 def test_habitats_enabled_shows_off_by_default(project: Path) -> None:
-    result = show(project, "habitats")
+    result = show(project, "habitats.enabled")
     assert result.stdout == "habitats.enabled = false   default\n"
+
+
+def test_habitats_runner_and_tools_image_show_their_defaults(project: Path) -> None:
+    result = show(project, "habitats")
+    assert result.stdout == (
+        "habitats.enabled = false   default\n"
+        'habitats.runner = "unix:///run/orbit/runner.sock"   default\n'
+        'habitats.tools_image = "localhost/orbit-tools:latest"   default\n'
+    )
 
 
 def test_habitats_enabled_in_the_user_config_is_the_users(project: Path, config_dir: Path) -> None:

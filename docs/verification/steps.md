@@ -67,9 +67,14 @@ together. `build_step_runner` (in `orbit.agent.external.checks`) builds the step
 spawner the CLI gives every agent too; everything a step started is stopped when it ends, and
 `classify_step_exit` (in `orbit.agent.domain.verification`) says how it came out from its exit
 status and output: passed on 0, killed on SIGKILL, failed otherwise, with `No output; exit status
-N.` in place of output it didn't print. A step
-asked to run in a container place, which no habitat runtime starts yet, fails as a program that
-can't start does, its output naming the container.
+N.` in place of output it didn't print.
+
+A step asked to run in a container place gets only `NO_COLOR=1` beside the image's own
+environment, never orbit's. With `[habitats] enabled` the spawner is a `ContainerSpawner`, which
+starts it through the habitat runtime (see [The runner](../habitats/runner.md#the-client)); a
+runtime that fails to start it fails the step as a program that can't start does, its output
+carrying the runtime's message. With habitats off, the step fails that way too, its output naming
+the container, as no habitat runtime is wired. Nothing asks for a container place yet.
 
 ## Steps the system killed
 

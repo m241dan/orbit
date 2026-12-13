@@ -4,6 +4,7 @@ import asyncio
 import os
 
 from orbit.agent.application.ports import (
+    HostPlace,
     Place,
     Spawner,
     SpawnOptions,
@@ -20,6 +21,12 @@ from orbit.agent.external.processes import start_failure
 # Steps' output is quoted to agents, so colour codes are noise: NO_COLOR (no-color.org) asks
 # tools to leave them out.
 STEP_ENV = {"NO_COLOR": "1"}
+
+
+def choose_step_env(place: Place) -> dict[str, str]:
+    """The environment a step runs with in ``place``: Orbit's own with colour turned off on the
+    host; only colour turned off in a container, beside the image's own environment."""
+    return {**os.environ, **STEP_ENV} if isinstance(place, HostPlace) else dict(STEP_ENV)
 
 
 def build_step_runner(spawner: Spawner) -> StepRunner:
@@ -49,7 +56,7 @@ async def _run(
     """
     options = SpawnOptions(
         cwd=root,
-        env={**os.environ, **STEP_ENV},
+        env=choose_step_env(place),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,

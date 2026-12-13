@@ -33,6 +33,7 @@ from orbit.agent.application.ports import (
     ChangedPaths,
     CloneFailed,
     ContainerPlace,
+    HabitatRuntime,
     HostPlace,
     KeyType,
     Place,
@@ -87,7 +88,7 @@ from orbit.agent.domain.config_report import (
     subtree,
 )
 from orbit.agent.domain.config_update import InstructionLines, instructions_setting
-from orbit.agent.domain.habitats import HabitatSettings
+from orbit.agent.domain.habitats import HabitatSettings, find_runner_socket
 from orbit.agent.domain.layers import Layer
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged, PurgeRefused, word_forgotten
@@ -155,6 +156,7 @@ from orbit.agent.external.config_init import (
     update_config,
     update_user_config,
 )
+from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.control_plane import ControlPlaneServer, ListenFailed
 from orbit.agent.external.credentials_file import CredentialsFile
 from orbit.agent.external.directories import resolve_config_dir, resolve_state_dir
@@ -186,6 +188,7 @@ from orbit.agent.external.repository import (
     orbit_dir,
 )
 from orbit.agent.external.run_file import RunFile, ServeLock, running_server
+from orbit.agent.external.runner_client import RunnerClient
 from orbit.agent.external.runtimes import (
     RUNNERS,
     list_runtime_names,
@@ -259,6 +262,7 @@ __all__ = [
     "ConfigReport",
     "Configuring",
     "ContainerPlace",
+    "ContainerSpawner",
     "ControlPlane",
     "ControlPlaneServer",
     "CredentialsFile",
@@ -271,6 +275,7 @@ __all__ = [
     "GitCheckouts",
     "GitCoderTree",
     "GitMirror",
+    "HabitatRuntime",
     "HabitatSettings",
     "HostMaker",
     "HostParts",
@@ -315,6 +320,7 @@ __all__ = [
     "Role",
     "RolesResult",
     "RunFile",
+    "RunnerClient",
     "RunnerWiring",
     "RunningServer",
     "ScheduleClock",
@@ -379,6 +385,7 @@ __all__ = [
     "drop_repeats",
     "file_names",
     "find_mcp_folder",
+    "find_runner_socket",
     "forget_workspace",
     "git_top_level",
     "has_git_identity",

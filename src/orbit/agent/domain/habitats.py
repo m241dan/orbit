@@ -17,12 +17,14 @@ from orbit.protocol import HabitatChanged, HabitatSource, HabitatState
 
 _SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 _HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
+_UNIX_SCHEME = "unix://"
 
 
 class HabitatSettings(BaseModel):
     """The user config's ``[habitats]``: ``enabled``, whether agents' work runs in trees made
-    from a mirror of each repository, the first step towards running it in containers; off by
-    default, and experimental."""
+    from a mirror of each repository, the first step towards running it in containers, off by
+    default and experimental; the ``runner`` socket ``orbit serve`` reaches ``orbit runner`` at;
+    and the ``tools_image`` the agent slice copies the agents' runtimes from."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -31,6 +33,35 @@ class HabitatSettings(BaseModel):
         description="Run agents' work in trees made from a mirror of each repository, towards"
         " containers. Experimental.",
     )
+    runner: str = Field(
+        default="unix:///run/orbit/runner.sock",
+        description="Where orbit serve reaches orbit runner, a unix:// socket URL.",
+    )
+    tools_image: str = Field(
+        default="localhost/orbit-tools:latest",
+        min_length=1,
+        description="The image the agent slice copies Claude Code, Kiro and uv from: the"
+        " orbit-tools stage.",
+    )
+
+    @field_validator("runner")
+    @classmethod
+    def _check_runner(cls, runner: str) -> str:
+        if not runner.startswith(_UNIX_SCHEME) or not find_runner_socket(runner).startswith("/"):
+            raise ValueError(f"{runner!r} isn't a unix:// URL with an absolute socket path")
+        return runner
+
+    @field_validator("tools_image")
+    @classmethod
+    def _check_tools_image(cls, image: str) -> str:
+        if image.startswith("-"):
+            raise ValueError(f"{image!r} isn't an image name: it starts with '-'")
+        return image
+
+
+def find_runner_socket(runner: str) -> str:
+    """The socket path of ``runner``, a ``unix://`` URL such as ``[habitats] runner``."""
+    return runner.removeprefix(_UNIX_SCHEME)
 
 
 class HabitatConfig(BaseModel):

@@ -1,12 +1,13 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, image builds and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, and RunnerClient, the HabitatRuntime orbit serve will reach it through.
+description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, image builds and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
   - src/orbit/agent/external/runner_server.py
   - src/orbit/agent/external/runner_client.py
+  - src/orbit/agent/external/container_spawner.py
   - src/orbit/agent/domain/runner_rules.py
   - src/orbit/agent/external/podman_runner.py
   - src/orbit/agent/domain/containers.py
@@ -16,8 +17,9 @@ covers:
 
 Agents and checks will run in containers. Only one small process holds Podman: `orbit runner`.
 It accepts a narrow, allow-listed set of requests over a Unix socket and refuses anything else,
-so a bug in the control plane can't start a privileged container. Nothing connects to it yet;
-`orbit serve` will, in a later step, through `RunnerClient` (see [The client](#the-client)).
+so a bug in the control plane can't start a privileged container. With `[habitats] enabled`,
+`orbit serve` reaches it through `RunnerClient` (see [The client](#the-client)), though nothing
+starts a container yet.
 
 ```bash
 orbit runner --socket /run/orbit/runner.sock --checkouts /srv/checkouts --homes /srv/homes
@@ -160,7 +162,16 @@ on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), a
 `on_line` with each line of the build's output as it comes, stdout's and stderr's apart, a line
 longer than the client's `limit` in pieces of that length. `RunnerClient`
 (`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one
-connection a request. Nothing wires it in yet.
+connection a request. With `[habitats] enabled`, the backend builds one at the socket path of
+`[habitats] runner` (see [Habitat settings](settings.md)) and hands it to the workspace host for
+the habitat builder; without, there's none.
+
+`ContainerSpawner` (`orbit.agent.external.container_spawner`) is the `Spawner` the backend gives
+the runtimes and the step runner when habitats are enabled, in place of the `HostSpawner`: a
+command in a `ContainerPlace` starts through the runtime's `spawn`, in the place's directory with
+the options' environment, and one in a `HostPlace` through the `HostSpawner`. A `RuntimeFailed`
+as the command starts becomes an `OSError` with its message, so callers report it as a start
+failure, as they do on the host. Nothing asks for a container place yet.
 
 Every failure is a `RuntimeFailed`, its message saying which: `The runner refused: <reason>`,
 `The runner couldn't carry out the request: <Podman's message>`, or, when nothing accepts a

@@ -16,6 +16,7 @@ from orbit.agent import (
     CheckoutCoderTree,
     ConfigError,
     Configuring,
+    ContainerSpawner,
     ControlPlane,
     CredentialsFile,
     DirectoryCopies,
@@ -24,6 +25,7 @@ from orbit.agent import (
     GitCheckouts,
     GitCoderTree,
     GitMirror,
+    HabitatRuntime,
     HabitatSettings,
     HostMaker,
     HostParts,
@@ -40,6 +42,7 @@ from orbit.agent import (
     PlaneParts,
     PypdfReader,
     Role,
+    RunnerClient,
     ScheduleClock,
     ServedWorkspace,
     Spawner,
@@ -60,6 +63,7 @@ from orbit.agent import (
     copies_folder,
     file_names,
     find_mcp_folder,
+    find_runner_socket,
     in_git_work_tree,
     list_changed_paths,
     list_runtime_names,
@@ -280,8 +284,10 @@ def _host_maker(
     its sessions as the ``user`` config's storage settings say, its coder working in a mirror
     checkout and its habitat detected if its habitat settings enable them, and reading its
     planner's role again over it, telling the planner its ``depths``' texts, listing the saved
-    sessions to pick from if ``pick_session``."""
-    spawner = HostSpawner()
+    sessions to pick from if ``pick_session``; its processes start in the habitat runtime's
+    containers, as well as on the host, if habitats are enabled."""
+    runtime = _build_habitat_runtime(user.habitats)
+    spawner = _build_spawner(runtime)
     verification = _verification(config, spawner)
     agents = replace(_agents(config, root, backend, user.directory, spawner), planner_depths=depths)
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
@@ -314,10 +320,24 @@ def _host_maker(
                 schedule_clock=_LOCAL_SCHEDULES,
                 habitats=user.habitats,
                 habitat_config=config.habitat,
+                habitat_runtime=runtime,
             )
         )
 
     return make
+
+
+def _build_habitat_runtime(habitats: HabitatSettings) -> HabitatRuntime | None:
+    """The runtime reached at ``habitats``' runner socket, if they're enabled; none otherwise."""
+    if not habitats.enabled:
+        return None
+    return RunnerClient(Path(find_runner_socket(habitats.runner)))
+
+
+def _build_spawner(runtime: HabitatRuntime | None) -> Spawner:
+    """What starts processes on the host, and in containers through ``runtime``, if any."""
+    host = HostSpawner()
+    return host if runtime is None else ContainerSpawner(runtime, host)
 
 
 def build_usage_source(flags: Backend) -> UsageApi | None:

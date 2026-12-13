@@ -13,6 +13,7 @@ from orbit.agent.domain.habitats import (
     HabitatSettings,
     detect_habitat,
     find_dockerfile,
+    find_runner_socket,
     is_path_segment,
     load_habitats,
     show_habitat,
@@ -29,6 +30,22 @@ def test_habitats_enabled_is_read() -> None:
     assert load_habitats({"habitats": {"enabled": True}}).enabled
 
 
+def test_the_runner_and_tools_image_have_their_defaults() -> None:
+    settings = load_habitats({})
+    assert settings.runner == "unix:///run/orbit/runner.sock"
+    assert settings.tools_image == "localhost/orbit-tools:latest"
+
+
+def test_the_runner_and_tools_image_are_read() -> None:
+    habitats = {"runner": "unix:///tmp/r.sock", "tools_image": "example.com/tools:1"}
+    settings = load_habitats({"habitats": habitats})
+    assert (settings.runner, settings.tools_image) == ("unix:///tmp/r.sock", "example.com/tools:1")
+
+
+def test_the_runner_socket_is_the_urls_path() -> None:
+    assert find_runner_socket("unix:///run/orbit/runner.sock") == "/run/orbit/runner.sock"
+
+
 def test_other_tables_are_ignored() -> None:
     assert load_habitats({"storage": {"tool_output_kb": 1}, "name": "x"}) == HabitatSettings()
 
@@ -39,6 +56,11 @@ def test_other_tables_are_ignored() -> None:
         ({"enabled": "yes"}, "habitats.enabled"),
         ({"enabled": 1}, "habitats.enabled"),
         ({"foo": 1}, "habitats.foo"),
+        ({"runner": "http://x"}, "habitats.runner"),
+        ({"runner": "unix://relative"}, "habitats.runner"),
+        ({"runner": 1}, "habitats.runner"),
+        ({"tools_image": "--privileged"}, "habitats.tools_image"),
+        ({"tools_image": ""}, "habitats.tools_image"),
     ],
 )
 def test_an_invalid_setting_raises_config_error_naming_the_key(

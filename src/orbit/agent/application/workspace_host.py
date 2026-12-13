@@ -50,6 +50,7 @@ from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
     CoderTree,
     Fallback,
+    HabitatRuntime,
     RepositoryLock,
     SessionStore,
     UsageLedger,
@@ -232,7 +233,8 @@ class HostParts:
     recorded in, the ``telemetry`` it's traced with, the ``schedule_clock`` its ``schedule``
     triggers tell the time by, what its takeover and its copies' checks ``sleep`` with, and the
     user's ``habitats`` settings and the project's ``habitat_config``, its ``[habitat]``
-    table, by which its habitat is detected."""
+    table, by which its habitat is detected, and the ``habitat_runtime`` its habitat is built
+    with, when habitats are enabled."""
 
     settings: Settings | None = None
     verification: Verification = _NO_VERIFICATION
@@ -261,6 +263,7 @@ class HostParts:
     sleep: Sleep = sleep_for
     habitats: HabitatSettings = _DEFAULT_HABITATS
     habitat_config: HabitatConfig | None = None
+    habitat_runtime: HabitatRuntime | None = None
 
 
 _NO_PARTS = HostParts()

@@ -1,8 +1,11 @@
 """Tests of running verification steps as processes, started through a spawner."""
 
 import asyncio
+import os
 import sys
 from pathlib import Path
+
+import pytest
 
 from orbit.agent.application.ports import (
     ContainerPlace,
@@ -16,9 +19,12 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.agent.external.checks import build_step_runner
+from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.processes import HostSpawner
 from tests.agent_fakes import python_step
 from tests.process_checks import DETACHED, gone
+from tests.runtime_fakes import FakeHabitatRuntime
+from tests.spawner_fakes import RecordingSpawner
 from tests.waiting import eventually
 
 run_on_host = build_step_runner(HostSpawner())
@@ -118,4 +124,35 @@ async def test_a_step_in_a_container_fails_to_start_naming_the_container() -> No
     assert outcome == StepFailed(
         "Could not start 'true' in .: No habitat runtime is wired to start a command in"
         " container c1 at /work/repo."
+    )
+
+
+async def test_a_step_in_a_container_gets_only_colour_turned_off_for_its_environment() -> None:
+    spawner = RecordingSpawner()
+    await build_step_runner(spawner)(
+        VerificationStep("t", ("true",)), ".", ContainerPlace("c1", "/work/repo")
+    )
+    [spawn] = spawner.spawns
+    assert spawn.options.env == {"NO_COLOR": "1"}
+
+
+async def test_a_step_on_the_host_gets_orbits_environment_with_colour_turned_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ORBIT_TEST_VARIABLE", "kept")
+    spawner = RecordingSpawner()
+    await build_step_runner(spawner)(VerificationStep("t", ("true",)), ".", HostPlace())
+    [spawn] = spawner.spawns
+    assert spawn.options.env == {**os.environ, "NO_COLOR": "1"}
+    assert spawn.options.env["ORBIT_TEST_VARIABLE"] == "kept"
+
+
+async def test_a_step_in_a_container_whose_runtime_fails_to_start_it_names_the_message() -> None:
+    runtime = FakeHabitatRuntime("the runner at /run/orbit/runner.sock didn't answer")
+    run_in_container = build_step_runner(ContainerSpawner(runtime, HostSpawner()))
+    outcome = await run_in_container(
+        VerificationStep("t", ("true",)), ".", ContainerPlace("c1", "/work/repo")
+    )
+    assert outcome == StepFailed(
+        "Could not start 'true' in .: the runner at /run/orbit/runner.sock didn't answer."
     )

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
+description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at and the tools_image the agent slice copies from; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
 covers:
   - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/external/user_config.py
@@ -16,6 +16,8 @@ habitats:
 ```toml
 [habitats]
 enabled = false   # run agents' work in trees made from a mirror of each repository
+runner = "unix:///run/orbit/runner.sock"   # where orbit serve reaches orbit runner
+tools_image = "localhost/orbit-tools:latest"   # the image the agent slice copies tools from
 ```
 
 `enabled` runs agents' work in trees made from a mirror of each repository, the first step
@@ -31,13 +33,24 @@ frontend attaches.
 Every command that starts a backend reads it as it starts: `orbit serve`, and `orbit chat` and
 `orbit overview` when they run their backend in-process, so a chat's coder works in a mirror's
 checkout too. A change takes effect at the next start of whichever command runs the backend.
-`orbit config show` lists it as `habitats.enabled`, with the layer it came from, and the user
-reference config (see [Your own config.toml](../configuration/user-reference.md)) carries it
-commented out at its default.
+`runner` is where `orbit serve` reaches `orbit runner` (see [The runner](runner.md)), a
+`unix://` URL with an absolute socket path, by default `unix:///run/orbit/runner.sock`. With
+`enabled` on, the backend builds a `RunnerClient` at that path and starts processes through a
+`ContainerSpawner` over it, which still starts everything on the host until a later step asks
+for a container. `tools_image` is the image the agent slice copies Claude Code, Kiro and uv from,
+`deploy/Containerfile`'s `orbit-tools` stage, by default `localhost/orbit-tools:latest`, as
+nothing publishes it yet; it can't start with `-`.
+
+`orbit config show` lists them as `habitats.enabled`, `habitats.runner` and
+`habitats.tools_image`, each with the layer it came from, and the user reference config (see
+[Your own config.toml](../configuration/user-reference.md)) carries them commented out at their
+defaults.
 
 ## Invalid settings
 
-An unknown key in `[habitats]`, or an `enabled` that isn't `true` or `false` (such as `"yes"`),
+An unknown key in `[habitats]`, an `enabled` that isn't `true` or `false` (such as `"yes"`), a
+`runner` that isn't a `unix://` URL with an absolute path (such as `"http://x"` or
+`"unix://relative"`), or a `tools_image` that's empty or starts with `-`,
 stops whichever of `orbit serve`, `orbit chat` or `orbit overview` starts the backend with
 status 2 and a message naming the file and the key, such as `habitats.foo`; other tables are
 ignored here.
