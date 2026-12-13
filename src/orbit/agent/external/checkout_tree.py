@@ -100,8 +100,9 @@ class CheckoutCoderTree:
     async def commit(self, message: str) -> bool:
         path, env = await self._open()
         committed = await commit_all(path, message, env)
-        if committed:
-            await self._publish(path, env)
+        # Published even with nothing to commit: the agent may have committed itself, or the
+        # last publish failed.
+        await self._publish(path, env)
         return committed
 
     async def integrate(self) -> Merge:

@@ -1,6 +1,7 @@
 """The coder's tree in a mirror checkout, against real throwaway git repositories, landing work
 as the worktree does."""
 
+import os
 import subprocess
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -10,7 +11,7 @@ import pytest
 from orbit.agent.application.ports import CoderTree, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
-from orbit.agent.external.git_checkouts import GitCheckouts
+from orbit.agent.external.git_checkouts import GitCheckouts, pin_config
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from tests.git_repo import commit_file, git
@@ -434,6 +435,35 @@ async def test_history_reads_see_the_checkouts_work_once_rebased_onto_a_moved_ba
     assert (await tree.integrate()).result == "rebased"
     head = await tree.head()
     assert [commit.subject for commit in await tree.list_commits(base, head)] == ["Add b"]
+
+
+async def test_history_reads_see_a_commit_the_agent_made_itself(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    path = Path(await tree.prepare(keep=False))
+    (path / "b.txt").write_text("two\n")
+    env = {**os.environ, **await pin_config(path)}
+    for args in (("add", "b.txt"), ("commit", "-q", "-m", "Agent's own")):
+        subprocess.run(["git", *args], cwd=path, env=env, check=True, capture_output=True)
+
+    assert not await tree.commit("x")
+    commits = await tree.list_commits(start, await tree.head())
+    assert [commit.subject for commit in commits] == ["Agent's own"]
+
+
+async def test_history_reads_see_the_checkouts_work_once_prepare_rebased_it(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    await committed(tree, "b.txt", "two\n", "Add b")
+    before = await tree.head()
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+
+    await tree.prepare(keep=True)
+    head = await tree.head()
+    assert head != before
+    commits = await tree.list_commits(git(repo, "rev-parse", "HEAD"), head)
+    assert [commit.subject for commit in commits] == ["Add b"]
 
 
 # Git in the checkout runs pinned
