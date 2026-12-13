@@ -9,7 +9,10 @@ import pytest
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitats import (
+    BUILD_RUNNING,
     LAST_FAILURE_LIMIT,
+    NO_DOCKERFILE,
+    BuildActivity,
     HabitatConfig,
     HabitatOrigin,
     HabitatRecord,
@@ -20,6 +23,7 @@ from orbit.agent.domain.habitats import (
     ProvenBuild,
     break_habitat,
     build_proof_spec,
+    check_build,
     choose_checkout_modes,
     choose_proof_steps,
     end_proof,
@@ -32,9 +36,10 @@ from orbit.agent.domain.habitats import (
     start_habitat,
     start_proving,
     word_failure,
+    word_phase_failure,
 )
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import HabitatState
+from orbit.protocol import HabitatPhase, HabitatState
 
 ORIGIN = HabitatOrigin("repository", "Containerfile", None)
 INPUTS = {"uv.lock": "blob-uv", ".nvmrc": "blob-nvm", "Containerfile": "blob-cf"}
@@ -317,6 +322,41 @@ def test_a_proof_container_runs_as_root_on_the_open_network_with_the_mirror_read
 def test_a_failure_names_its_phase_or_step_and_holds_its_output() -> None:
     assert word_failure("Lint", "sh: foo: not found") == "Lint failed:\nsh: foo: not found"
     assert word_failure("Build", "") == "Build failed."
+
+
+@pytest.mark.parametrize(
+    ("phase", "output", "failure"),
+    [
+        ("build", "no space", "Build failed:\nno space"),
+        ("slice", "", "Slice failed."),
+        ("prove", "exit 1", "Proof failed:\nexit 1"),
+    ],
+)
+def test_a_phase_failure_names_the_phase(phase: HabitatPhase, output: str, failure: str) -> None:
+    assert word_phase_failure(phase, output) == failure
+
+
+@pytest.mark.parametrize(
+    ("dockerfile", "activity", "refusal"),
+    [
+        ("Containerfile", "building", BUILD_RUNNING),
+        (None, "building", BUILD_RUNNING),
+        (None, "idle", NO_DOCKERFILE),
+    ],
+)
+def test_a_build_is_refused_while_one_runs_or_without_a_dockerfile(
+    dockerfile: str | None, activity: BuildActivity, refusal: str
+) -> None:
+    assert check_build(_with_state("none", dockerfile), activity) == refusal
+
+
+def test_a_build_without_a_record_is_refused_for_want_of_a_dockerfile() -> None:
+    assert check_build(None, "idle") == NO_DOCKERFILE
+
+
+def test_a_build_with_a_dockerfile_and_none_running_may_start() -> None:
+    record = _with_state("proven")
+    assert check_build(record, "idle") == record
 
 
 START = ProofStart("sha256:slice", "abc123", datetime(2026, 12, 13, 12, 0, tzinfo=UTC))

@@ -36,6 +36,7 @@ from orbit.agent.domain.build_progress import (
 )
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, MountMode
 from orbit.agent.domain.habitats import (
+    BuildActivity,
     HabitatConfig,
     HabitatRecord,
     NoProofSteps,
@@ -45,6 +46,7 @@ from orbit.agent.domain.habitats import (
     ProvenBuild,
     break_habitat,
     build_proof_spec,
+    check_build,
     choose_checkout_modes,
     choose_proof_steps,
     end_proof,
@@ -53,6 +55,7 @@ from orbit.agent.domain.habitats import (
     start_building,
     start_proving,
     word_failure,
+    word_phase_failure,
 )
 from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import stop, waited_out
@@ -71,15 +74,6 @@ from orbit.tracing import (
 
 OPENED: Final = "opened"
 """The reason for a build started as its workspace opens."""
-
-BUILD_RUNNING = "The habitat is being built already."
-"""Why a build asked for while one runs is refused."""
-
-NO_DOCKERFILE = "The workspace has no habitat Dockerfile to build."
-"""Why a build of a workspace without a Dockerfile is refused."""
-
-_PHASE_NAMES: dict[HabitatPhase, str] = {"build": "Build", "slice": "Slice", "prove": "Proof"}
-"""What a habitat's record calls each phase that fails."""
 
 _PHASE_OUTCOMES: dict[HabitatPhase, str] = {
     "build": AttributeKey.HABITAT_BUILD_OUTCOME,
@@ -238,30 +232,28 @@ class HabitatBuilder:
     def __init__(self, parts: BuilderParts) -> None:
         self._parts = parts
         self._site = parts.site
-        self._building = False
+        self._activity: BuildActivity = "idle"
         self._checkouts_made = 0
         self._lines = _ProgressLines(parts)
 
     @property
     def building(self) -> bool:
         """Whether a build runs now."""
-        return self._building
+        return self._activity == "building"
 
     async def build(self, reason: str) -> BuildOutcome:
         """Build, slice and prove the habitat, for ``reason``, in a span of its own, saving and
         publishing the record as it goes; refused while a build runs, or without a Dockerfile.
         A store that fails ends the build, the failure recorded on the span."""
-        record = self._parts.detection.record
-        if self._building:
-            return BuildRefused(BUILD_RUNNING)
-        if record is None or record.dockerfile_path is None:
-            return BuildRefused(NO_DOCKERFILE)
-        self._building = True
+        record = check_build(self._parts.detection.record, self._activity)
+        if isinstance(record, str):
+            return BuildRefused(record)
+        self._activity = "building"
         try:
             return BuildEnded(await self._build_traced(record, reason))
         finally:
             await waited_out(self._lines.stop())
-            self._building = False
+            self._activity = "idle"
 
     async def _build_traced(self, record: HabitatRecord, reason: str) -> HabitatRecord:
         """The record ``record`` comes to, built for ``reason`` in a span of its own."""
@@ -405,7 +397,7 @@ class HabitatBuilder:
             done = await work()
         except (RuntimeFailed, TreeFailed) as error:
             span.set(**{_PHASE_OUTCOMES[phase]: "failed"})
-            raise _PhaseFailed(word_failure(_PHASE_NAMES[phase], str(error))) from error
+            raise _PhaseFailed(word_phase_failure(phase, str(error))) from error
         except _PhaseFailed:
             span.set(**{_PHASE_OUTCOMES[phase]: "failed"})
             raise

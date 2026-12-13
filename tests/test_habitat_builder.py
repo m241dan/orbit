@@ -13,8 +13,6 @@ from typing import Any
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.habitat_builder import (
-    BUILD_RUNNING,
-    NO_DOCKERFILE,
     BuildEnded,
     BuilderParts,
     BuilderSite,
@@ -32,7 +30,13 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, BuildSpec
-from orbit.agent.domain.habitats import NO_TASK_CHECKS, HabitatRecord, HabitatSettings
+from orbit.agent.domain.habitats import (
+    BUILD_RUNNING,
+    NO_DOCKERFILE,
+    NO_TASK_CHECKS,
+    HabitatRecord,
+    HabitatSettings,
+)
 from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,

@@ -5,6 +5,7 @@ description: How orbit builds a workspace's habitat image through the runner fro
 covers:
   - src/orbit/agent/application/habitat_builder.py
   - src/orbit/agent/domain/build_progress.py
+  - src/orbit/agent/domain/habitats.py
 ---
 
 # Building and proving habitats
@@ -26,8 +27,9 @@ workspace cancels it.
 
 One build runs per workspace at a time: asking for another while one runs is refused, saying
 "The habitat is being built already.", and a habitat without a Dockerfile is refused with "The
-workspace has no habitat Dockerfile to build." A build that fails never stops the workspace
-opening.
+workspace has no habitat Dockerfile to build." The domain's `check_build` makes that decision,
+from the record and whether a build runs, and its wording, with each phase's name, is the
+domain's too. A build that fails never stops the workspace opening.
 
 ## Building and the slice
 
