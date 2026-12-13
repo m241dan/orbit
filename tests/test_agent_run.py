@@ -345,6 +345,23 @@ async def test_giving_up_ends_the_task() -> None:
     assert [t.status for t in board(events)] == ["gave_up"]
 
 
+async def test_a_second_give_up_is_refused_and_publishes_nothing_more() -> None:
+    async def gives_up_twice(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("give_up", reason="the spec contradicts itself")
+        again = await call("give_up", reason="still can't")
+        assert again.is_error and again.text == "This task is finished. End your turn now."
+        return "completed"
+
+    session, _, _ = session_for(gives_up_twice, verification=verified(Steps()))
+    events = await asyncio.wait_for(run(session), 5)
+
+    assert [e.reason for e in events if isinstance(e, TaskGaveUp)] == [
+        "the spec contradicts itself"
+    ]
+    assert [t.status for t in board(events)] == ["gave_up"]
+
+
 async def test_giving_up_gives_the_first_line_of_the_reason_and_keeps_it_whole() -> None:
     reason = "The spec contradicts itself.\n\nIt asks for both a flag and no flags."
 

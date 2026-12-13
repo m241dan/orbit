@@ -30,6 +30,8 @@ from orbit.agent.domain.agent_task import (
     NO_SUGGESTIONS,
     STOP,
     AgentTask,
+    CallAccepted,
+    CallRefused,
     unknown_step,
     visible_steps,
 )
@@ -605,9 +607,16 @@ class AgentRun:
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
         reason = str(arguments.get("reason", ""))
-        reply = self._work.give_up(reason)
-        if self._work.phase != "gave_up":
-            return Reply(reply, is_error=True)
+        match self._work.give_up(reason):
+            case CallRefused(text=refusal):
+                return Reply(refusal, is_error=True)
+            case CallAccepted(text=reply):
+                return await self._end_given_up(reason, reply)
+            case unexpected:
+                assert_never(unexpected)
+
+    async def _end_given_up(self, reason: str, reply: str) -> Reply:
+        """The ``reply`` to a give_up orbit accepted for ``reason``, the task ended so."""
         self._given_up = reason
         self._span.event(SpanEventName.TASK_GAVE_UP)
         await self._publish(
@@ -622,9 +631,17 @@ class AgentRun:
         proposal = read_habitat_proposal(arguments)
         if isinstance(proposal, ProposalRefused):
             return Reply(word_invalid_proposal(proposal), is_error=True)
-        reply = self._work.propose()
-        if self._work.phase != "proposed":
-            return Reply(reply, is_error=True)
+        match self._work.propose():
+            case CallRefused(text=refusal):
+                return Reply(refusal, is_error=True)
+            case CallAccepted(text=reply):
+                return await self._hold_proposal(proposal, reply)
+            case unexpected:
+                assert_never(unexpected)
+
+    async def _hold_proposal(self, proposal: HabitatProposal, reply: str) -> Reply:
+        """The answer to an accepted ``proposal``, held on the run: ``reply`` where habitats
+        can't be built, else how orbit's taking it went."""
         self._proposal = proposal
         if self._desk.take_proposal is None:
             self._inbox.put_nowait("proposed")

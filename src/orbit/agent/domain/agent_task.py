@@ -98,6 +98,24 @@ class Claim:
     reply: str | None = None
 
 
+@dataclass(frozen=True)
+class CallAccepted:
+    """A call orbit took on, answered with ``text``."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class CallRefused:
+    """A call orbit refused, answered with ``text``."""
+
+    text: str
+
+
+CallAnswer = CallAccepted | CallRefused
+"""Whether orbit took on a call that ends the agent's work, and the reply saying so."""
+
+
 def task_brief(task: TaskSpec, steps: Sequence[str] = (), max_checks: int = 0) -> str:
     """The reply to ``get_task``: the task, the verification ``steps`` its work must pass, and
     how to report back. With ``max_checks``, the agent may run that many steps itself."""
@@ -183,20 +201,22 @@ class AgentTask:
         self.phase = "crashed" if reason == "crashed" else "verifying"
         return "crashed" if reason == "crashed" else "verify"
 
-    def give_up(self, reason: str) -> str:
+    def give_up(self, reason: str) -> CallAnswer:
+        """Give the task up, taking the work to ``gave_up``: accepted while ``working``, else
+        refused by phase, the phase unchanged."""
         if self.phase != "working":
-            return REFUSALS[self.phase]
+            return CallRefused(REFUSALS[self.phase])
         self.phase = "gave_up"
-        return f"Understood; the task is marked as given up. {STOP}"
+        return CallAccepted(f"Understood; the task is marked as given up. {STOP}")
 
-    def propose(self) -> str:
-        """End the agent's turn with a habitat proposal, taking the work to ``proposed``: the
-        reply accepting it, or, outside ``working``, refusing it."""
+    def propose(self) -> CallAnswer:
+        """End the agent's turn with a habitat proposal, taking the work to ``proposed``:
+        accepted while ``working``, else refused by phase, the phase unchanged."""
         if self.phase != "working":
-            return REFUSALS[self.phase]
+            return CallRefused(REFUSALS[self.phase])
         self.phase = "proposed"
         self.proposals += 1
-        return f"Orbit takes on your proposal from here. {STOP}"
+        return CallAccepted(f"Orbit takes on your proposal from here. {STOP}")
 
     def drop_proposal(self) -> None:
         """The proposal taken on was never taken, the run over first: back to ``working``, as

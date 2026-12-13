@@ -245,3 +245,21 @@ async def test_a_proposal_whose_call_is_cancelled_is_still_taken_and_lands() -> 
 
     assert [taken.proposal for taken in take.taken] == [run.proposal]
     assert outcome.status == "completed"
+
+
+async def test_a_second_proposal_while_the_first_is_held_is_refused_and_not_taken() -> None:
+    take = GatedTake()
+    run, running = await started(take, publish_nothing)
+    first = asyncio.ensure_future(run.handle("propose_habitat", PROPOSAL))
+    await asyncio.wait_for(take.entered.wait(), 5)
+
+    second = await asyncio.wait_for(run.handle("propose_habitat", PROPOSAL), 5)
+    take.gate.set()
+    reply = await asyncio.wait_for(first, 5)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(running, 5)
+
+    assert second == Reply("This task is finished. End your turn now.", is_error=True)
+    assert not reply.is_error and "landed" in reply.text
+    assert len(take.taken) == 1

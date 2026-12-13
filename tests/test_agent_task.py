@@ -5,8 +5,11 @@ import pytest
 from orbit.agent.domain.agent_task import (
     NO_STEPS,
     NO_SUGGESTIONS,
+    REFUSALS,
     STOP,
     AgentTask,
+    CallAccepted,
+    CallRefused,
     ExitOutcome,
     Limits,
     Phase,
@@ -284,18 +287,29 @@ def test_a_pass_after_the_agent_exited_still_finishes() -> None:
     assert agent_task.phase == "done"
 
 
-def test_giving_up_ends_the_task() -> None:
+def test_giving_up_while_working_is_accepted_and_ends_the_task() -> None:
     agent_task = working()
-    reply = agent_task.give_up("the spec contradicts itself")
+    answer = agent_task.give_up("the spec contradicts itself")
+    assert answer == CallAccepted("Understood; the task is marked as given up. " + STOP)
     assert agent_task.phase == "gave_up"
-    assert "End your turn" in reply
 
 
-def test_giving_up_while_verifying_is_refused() -> None:
-    agent_task = verifying()
-    reply = agent_task.give_up("never mind")
-    assert agent_task.phase == "verifying"
-    assert "already" in reply
+REFUSED_PHASES: list[Phase] = [
+    "assigned",
+    "verifying",
+    "done",
+    "fallback",
+    "gave_up",
+    "crashed",
+    "proposed",
+]
+
+
+@pytest.mark.parametrize("phase", REFUSED_PHASES)
+def test_giving_up_outside_work_is_refused_by_phase(phase: Phase) -> None:
+    agent_task = in_phase(phase)
+    assert agent_task.give_up("no") == CallRefused(REFUSALS[phase])
+    assert agent_task.phase == phase
 
 
 def test_checks_are_allowed_while_working_up_to_the_limit() -> None:
@@ -327,20 +341,17 @@ def test_limits_must_be_positive() -> None:
         Limits(max_proposals=0)
 
 
-def test_giving_up_or_checking_outside_work_is_refused_by_phase() -> None:
-    assigned = AgentTask(TaskSpec(prompt="x"), Limits())
-    assert "get_task" in assigned.give_up("no")
+def test_checking_once_finished_is_refused_by_phase() -> None:
     finished = verifying()
     finished.passed()
-    assert "finished" in finished.give_up("no")
     assert "finished" in (finished.request_check() or "")
     assert finished.phase == "done"
 
 
 def test_a_proposal_while_working_is_taken_on_and_ends_the_turn() -> None:
     agent_task = working()
-    reply = agent_task.propose()
-    assert reply == "Orbit takes on your proposal from here. " + STOP
+    answer = agent_task.propose()
+    assert answer == CallAccepted("Orbit takes on your proposal from here. " + STOP)
     assert (agent_task.phase, agent_task.proposals) == ("proposed", 1)
 
 
@@ -366,7 +377,7 @@ def test_a_dropped_proposal_goes_back_to_work_as_if_never_made() -> None:
 def test_a_proposal_outside_work_is_refused_by_phase(phase: Phase, reply: str) -> None:
     agent_task = in_phase(phase)
     proposals = agent_task.proposals
-    assert agent_task.propose() == reply
+    assert agent_task.propose() == CallRefused(reply)
     assert (agent_task.phase, agent_task.proposals) == (phase, proposals)
 
 
