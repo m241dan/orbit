@@ -1,5 +1,6 @@
 # Plans
 
+- [Mirrors and checkouts requirements](00075-feature-mirrors-and-checkouts.md): Habitat Builder step 3, a bare mirror per workspace in orbit's state directory and the coder's tree as a shared checkout made from it, behind [habitats] enabled, off by default.
 - [Runner and Podman adapter requirements](00074-feature-runner-and-podman-adapter.md): Habitat Builder step 2, orbit runner, the one process that talks to Podman, starting, running commands in and removing containers for orbit serve over a Unix socket, refusing anything beyond its allow-list.
 - [Spawn through a place requirements](00073-feature-spawn-through-a-place.md): Habitat Builder step 1, every agent and check step started through a Spawner in a place, and agents' environment built by build_agent_env, with today's behaviour unchanged.
 - [Spike S3, shared checkouts from a read-only mirror](00072-spike-s3-shared-checkouts.md): whether git clone --shared checkouts work in a container with the mirror mounted read-only at the same path; they work writable, read-only and as an overlay, and the mirror stays safe with gc.auto off and a ref per live checkout outside its fetch refspec.
