@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from orbit.agent import HostSpawner
-from orbit.agent.application.ports import AgentLaunch, HostPlace, ResumeFailed
+from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
 from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import Failure
@@ -367,6 +367,16 @@ async def test_a_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(tmp_pa
     assert (options.cwd, options.tag) == (str(tmp_path), "tag-9")
     every = InheritedVariables.EVERY_VARIABLE
     assert options.env == build_agent_env(os.environ, every, OTLP_HEADER_VARIABLES)
+
+
+async def test_a_launch_in_a_container_hands_the_spawner_that_place(tmp_path: Path) -> None:
+    spawner = RecordingSpawner()
+    files = KiroAgentFiles(tmp_path / "agents")
+    runner = KiroAcpRunner(command=("kiro-x",), files=files, spawner=spawner)
+    place = ContainerPlace("c1", "/work/repo")
+    with pytest.raises(RuntimeError):
+        await converse(runner, replace(launch_of(CODER), place=place))
+    assert [spawn.place for spawn in spawner.spawns] == [place]
 
 
 # Orbit's MCP server
