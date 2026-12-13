@@ -193,7 +193,17 @@ def test_requirements_files_are_inputs_however_suffixed(path: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["uv.lock.bak", "myuv.lock", "requirements.md", "a/Dockerfile.dev", "uv.lock/x"]
+    "path",
+    [
+        "uv.lock.bak",
+        "myuv.lock",
+        "requirements.md",
+        "a/Dockerfile.dev",
+        "uv.lock/x",
+        "notes.txt",
+        "a/CMakeLists.txt",
+        "dev-requirements.txt",
+    ],
 )
 def test_near_misses_of_input_names_are_not_inputs(path: str) -> None:
     assert find_habitat_inputs({path}, None, None, None) == frozenset()
