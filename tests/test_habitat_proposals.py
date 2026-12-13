@@ -1,7 +1,8 @@
 """The habitat builder's proposals: a propose_habitat call's arguments read into a proposal, or
 refused naming the argument at fault; the files a proposal may change, whether it waits for the
-owner, and the builder's prompts."""
+owner, how one waiting is shown and confirmed, and the builder's prompts."""
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -14,19 +15,24 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalFiles,
     ProposalRefused,
     add_need,
+    check_confirmation,
     check_proposal_files,
     choose_confirmation,
+    confirm_record,
     find_config_changes,
     merge_config,
     propose_record,
     read_habitat_proposal,
     rebase_proposal_files,
+    show_awaiting,
     word_fix_prompt,
     word_invalid_proposal,
     word_landing,
 )
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.verification import VerificationStep
+from orbit.protocol import HabitatAwaiting, HabitatStep
+from orbit.protocol.habitats import CONFIRMATION_DIFFERS, NOTHING_AWAITING, ConfirmRefusal
 
 VALID: dict[str, Any] = {
     "dockerfile_path": "docker/dev.Dockerfile",
@@ -229,6 +235,57 @@ def test_new_hosts_or_unconfirmed_verify_steps_wait_for_the_owner(
     proposal: HabitatProposal, checks: tuple[VerificationStep, ...], confirmation: str
 ) -> None:
     assert choose_confirmation(proposal, RECORD, checks) == confirmation
+
+
+WAITING = HabitatProposal("dev.Dockerfile", "dev", (TESTS_STEP,), ("pypi.org", "x.org"), "Why.")
+SHOWN_STEP = HabitatStep(name=TESTS_STEP.name, command=TESTS_STEP.command)
+
+
+def test_a_waiting_proposal_shows_only_its_new_hosts_and_its_unconfirmed_steps() -> None:
+    assert show_awaiting(WAITING, RECORD) == HabitatAwaiting(
+        dockerfile_path="dev.Dockerfile",
+        target="dev",
+        verify=(SHOWN_STEP,),
+        allowed_hosts=("x.org",),
+        notes="Why.",
+    )
+    confirmed = replace(RECORD, verify=(TESTS_STEP,))
+    assert show_awaiting(WAITING, confirmed).verify == ()
+
+
+@pytest.mark.parametrize(
+    ("verify", "hosts", "refusal"),
+    [
+        ((SHOWN_STEP,), ("x.org",), None),
+        ([SHOWN_STEP], ["x.org"], None),
+        (None, ("x.org",), CONFIRMATION_DIFFERS),
+        ((SHOWN_STEP,), None, CONFIRMATION_DIFFERS),
+        ((SHOWN_STEP,), ("x.org", "y.org"), CONFIRMATION_DIFFERS),
+    ],
+)
+def test_a_confirmation_must_name_exactly_what_waits(
+    verify: tuple[HabitatStep, ...] | None,
+    hosts: tuple[str, ...] | None,
+    refusal: ConfirmRefusal | None,
+) -> None:
+    assert check_confirmation(show_awaiting(WAITING, RECORD), verify, hosts) == refusal
+
+
+def test_confirming_what_nothing_waits_with_is_refused_and_none_names_none() -> None:
+    nothing_new = show_awaiting(HabitatProposal("Containerfile", None, (), (), ""), RECORD)
+    assert check_confirmation(None, None, None) == NOTHING_AWAITING
+    assert check_confirmation(nothing_new, None, None) is None
+
+
+def test_a_confirmed_proposal_adds_its_new_hosts_and_makes_its_steps_the_records() -> None:
+    confirmed = confirm_record(RECORD, WAITING)
+    assert (confirmed.allowed_hosts, confirmed.verify) == (("pypi.org", "x.org"), (TESTS_STEP,))
+
+
+def test_a_confirmed_proposal_naming_no_steps_keeps_the_records() -> None:
+    record = replace(RECORD, verify=(TESTS_STEP,))
+    confirmed = confirm_record(record, HabitatProposal("Containerfile", None, (), ("x.org",), ""))
+    assert confirmed.verify == (TESTS_STEP,)
 
 
 def test_a_proposed_record_comes_from_the_builder_with_its_dockerfile_and_target() -> None:

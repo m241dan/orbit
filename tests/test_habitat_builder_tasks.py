@@ -1,8 +1,9 @@
 """The habitat builder's tasks and the edges of taking its proposals: one task queued as a
 workspace opens with no habitat Dockerfile, or as a build orbit started breaks, never a second;
 needs joining the queued task's prompt; a host taking its proposals only while habitats are on
-with checkouts to build in; and proposals whose files can't be read, whose habitat
-isn't detected, that change nothing, or that git fails to land."""
+with checkouts to build in; proposals whose files can't be read, whose habitat
+isn't detected, that change nothing, or that git fails to land; and confirmed proposals, proven
+by the verify steps confirmed while there are no task checks, or broken when git fails."""
 
 import asyncio
 from collections.abc import Mapping
@@ -28,16 +29,26 @@ from orbit.agent.domain.habitat_proposals import (
     CREATE_PROMPT,
     HabitatProposal,
     ProposalBroke,
+    ProposalEnded,
     ProposalFailed,
     ProposalLanded,
+    word_held,
 )
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import HABITAT_BUILDER, HABITAT_ORIGIN, Event, RunTasks, TaskSpec, TurnEndReason
+from orbit.protocol import (
+    HABITAT_BUILDER,
+    HABITAT_ORIGIN,
+    Event,
+    HabitatStep,
+    RunTasks,
+    TaskSpec,
+    TurnEndReason,
+)
 from tests.agent_fakes import ROLES, Call, FakeCopies, FakeStore, FakeTree, send
 from tests.habitat_fakes import CHECKOUTS, FakeBuildRuntime, FakeCheckouts, PlacedSteps
-from tests.habitat_hosts import MIRROR, builder_tasks, built, opening, tree_tracking
+from tests.habitat_hosts import MIRROR, SETUP, builder_tasks, built, opening, tree_tracking
 from tests.waiting import eventually
 
 TESTS = VerificationStep("Tests", ("pytest",))
@@ -81,9 +92,10 @@ def set_up(
     *tracked: str,
     roles: Mapping[str, Role] = ROLES,
     checkouts: FakeCheckouts | None = None,
+    task_checks: tuple[VerificationStep, ...] = (TESTS,),
 ) -> Setup:
     """Proposals over a tree whose base tracks ``tracked``, with ``roles``, built in
-    ``checkouts``, fresh ones unless given."""
+    ``checkouts``, fresh ones unless given, and proven by the ``task_checks``."""
     tree = FakeTree()
     tree.tracked[tree.base] = list(tracked)
     tree.files.update({(tree.base, path): f"{path} at the base\n" for path in tracked})
@@ -96,12 +108,15 @@ def set_up(
         return datetime(2026, 12, 13, tzinfo=UTC)
 
     builder = HabitatBuilder(
-        BuilderParts("w1", site, detection, None, lambda: (TESTS,), None, post_nothing, clock)
+        BuilderParts("w1", site, detection, None, lambda: task_checks, None, post_nothing, clock)
     )
     tasks = Tasks(TaskBoard(), publish_nothing)
-    parts = ProposalParts("w1", detection, builder, tree, made_in, None, lambda: (TESTS,), clock)
+    parts = ProposalParts(
+        "w1", detection, builder, tree, made_in, None, lambda: task_checks, clock, publish_nothing
+    )
     kicked: list[str] = []
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: roles, kicked.append))
+    detection.awaiting = proposals.show_awaiting
     return Setup(tree, runtime, made_in, steps, detection, builder, proposals, tasks, kicked)
 
 
@@ -295,3 +310,49 @@ async def test_a_build_asked_for_during_a_proposals_build_runs_once_it_ends() ->
 
     assert isinstance(await taking, ProposalLanded)
     await eventually(lambda: setup.builder.activity == "idle" and len(setup.runtime.builds) == 2)
+
+
+def proven(setup: Setup) -> bool:
+    """Whether ``setup``'s habitat is proven."""
+    record = setup.detection.record
+    return record is not None and record.state == "proven"
+
+
+async def test_confirmed_verify_steps_prove_the_proposal_without_task_checks() -> None:
+    setup = set_up("Containerfile", task_checks=())
+    setup.tree.setup = SETUP
+    await setup.detection.detect()
+    proposal = HabitatProposal("Containerfile", None, (TESTS,), (), "Adds pytest.")
+
+    verdict = await setup.proposals.take(ProposalTaken("1", COPY, proposal, False))
+    awaiting = setup.detection.current
+    await setup.proposals.confirm((HabitatStep(name="Tests", command=("pytest",)),), None)
+    await eventually(lambda: proven(setup))
+
+    assert verdict == ProposalEnded(word_held())
+    assert awaiting is not None and awaiting.awaiting is not None
+    assert awaiting.awaiting.verify == (HabitatStep(name="Tests", command=("pytest",)),)
+    assert [run.name for run in setup.steps.runs] == ["setup", "Tests"]
+    record = setup.detection.record
+    assert record is not None and record.verify == (TESTS,)
+    assert setup.proposals.awaiting is None
+
+
+async def test_a_confirmed_proposal_git_fails_to_write_breaks_the_habitat() -> None:
+    setup = set_up("Containerfile", checkouts=FailingWrites())
+    await setup.detection.detect()
+    proposal = HabitatProposal("Containerfile", None, (), ("pypi.org",), "Adds pytest.")
+    await setup.proposals.take(ProposalTaken("1", COPY, proposal, False))
+
+    await setup.proposals.confirm(None, ["pypi.org"])
+
+    def broken() -> bool:
+        record = setup.detection.record
+        return record is not None and record.state == "broken"
+
+    await eventually(broken)
+    record = setup.detection.record
+    assert record is not None
+    assert record.last_failure == "Git failed with your proposal: disk full"
+    assert record.allowed_hosts == ("pypi.org",)
+    await setup.proposals.close()

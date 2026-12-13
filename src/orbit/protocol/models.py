@@ -417,6 +417,27 @@ HabitatPhase = Literal["build", "slice", "prove"]
 agent slice, or proving it."""
 
 
+class HabitatStep(_Message):
+    """A verification step a habitat's proposal names: its ``name``, and the ``command`` it
+    runs, its program first."""
+
+    name: str = Field(min_length=1)
+    command: tuple[str, ...] = Field(min_length=1)
+
+
+class HabitatAwaiting(_Message):
+    """A habitat the builder proposed that waits for the owner's ``ConfirmHabitat`` before it's
+    built: its Dockerfile, ``dockerfile_path``, its build stage, ``target``, by default the last,
+    the ``verify`` steps that would prove it while the repository configures no task checks,
+    the ``allowed_hosts`` it needs beyond the habitat's, and the builder's ``notes``."""
+
+    dockerfile_path: str
+    target: str | None = None
+    verify: tuple[HabitatStep, ...] = ()
+    allowed_hosts: tuple[str, ...] = ()
+    notes: str = ""
+
+
 ActivityKind = Literal[
     "task_run",
     "waiting_for_coder",

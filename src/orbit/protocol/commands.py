@@ -9,7 +9,14 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, TypeAdapter, model_validator
 
 from orbit.protocol.batches import BatchSpec
-from orbit.protocol.models import Attachment, PlannerDepth, Settings, TaskSpec, _Message
+from orbit.protocol.models import (
+    Attachment,
+    HabitatStep,
+    PlannerDepth,
+    Settings,
+    TaskSpec,
+    _Message,
+)
 from orbit.protocol.names import PLANNER, WORK_LANE, BusyLane
 
 
@@ -405,6 +412,24 @@ class BuildHabitat(_Message):
     workspace_id: str = Field(min_length=1)
 
 
+class ConfirmHabitat(_Message):
+    """Confirm the habitat proposal that awaits the owner in the workspace ``workspace_id``,
+    naming exactly the ``verify`` steps and new ``allowed_hosts`` its ``HabitatChanged.awaiting``
+    shows, none for none: accepted once they're the habitat's, its hosts joining the
+    habitat's and its steps becoming those that prove it while the repository configures no task
+    checks, and the proposal's build started, told as ``BuildHabitat``'s is. A control-plane
+    command: its envelope's ``workspace`` is ``null``, and it may come before ``Attach``.
+
+    Refused with ``unknown`` for a workspace not served; with ``not_configured`` when habitats
+    aren't enabled on the orbit; and with ``invalid`` when no proposal awaits, or what it names
+    differs from what awaits, each with the reason ``orbit.protocol.habitats`` words."""
+
+    type: Literal["confirm_habitat"] = "confirm_habitat"
+    workspace_id: str = Field(min_length=1)
+    verify: tuple[HabitatStep, ...] | None = None
+    allowed_hosts: tuple[str, ...] | None = None
+
+
 class ListReports(_Message):
     """Ask for the workspace's saved reports, answered to this connection alone with
     ``ReportsListed``."""
@@ -466,6 +491,7 @@ Command = Annotated[
     | ResumeBatch
     | DeleteBatch
     | BuildHabitat
+    | ConfirmHabitat
     | ListReports
     | ShowReport
     | DeleteReport,

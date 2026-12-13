@@ -30,7 +30,9 @@ A record (`HabitatRecord`, in `orbit.agent.domain.habitats`) holds:
   image and its slice, once built.
 - `inputs`: the repository paths it was built from, each mapped to its blob id, so a change to
   one means a rebuild.
-- `verify`: the verification steps that prove it.
+- `verify`: the verification steps the owner confirmed for it (see
+  [Confirmation](builder.md#confirmation)), which prove it while the repository configures no
+  task checks.
 - `allowed_hosts`: the hosts its builds and runs may reach beyond the public registries.
 - `state`: `none` (not built), `building`, `proving`, `proven` (the checks passed in it),
   `broken` (a build or proof failed) or `stale` (proven before its inputs changed).
@@ -65,9 +67,10 @@ landing, as a broken, never built or mid-build habitat isn't running on its reco
 ## Proof steps
 
 A habitat is proven by running `[setup]`'s command, as the step `setup`, then the task checks
-(the steps in no set), as `choose_proof_steps` gives them. With no task checks there is nothing
-to prove it with, and it says "No task checks are configured to prove this habitat; add
-verification steps to .orbit/config.toml."
+(the steps in no set), as `choose_proof_steps` gives them; while the repository configures no
+task checks, the record's confirmed `verify` steps take their place, after `setup` as usual.
+With neither there is nothing to prove it with, and it says "No task checks are configured to
+prove this habitat; add verification steps to .orbit/config.toml."
 
 ## Transitions
 
@@ -75,7 +78,8 @@ Each change of state is a pure function of the record and what happened:
 
 - `start_building`: `building`; `start_proving`: `proving`.
 - `prove`: `proven`, with the build's habitat and slice digests, the commit it was built at,
-  its inputs' blob ids, the steps that proved it and `proven_at`, and no `last_failure`.
+  its inputs' blob ids, the confirmed `verify` steps it was proven with and `proven_at`, and
+  no `last_failure`.
 - `break_habitat`: `broken`, with `last_failure`, cut to its last 4,000 characters
   (`LAST_FAILURE_LIMIT`) behind a `… ` marker when longer.
 - `mark_stale`: `stale`.

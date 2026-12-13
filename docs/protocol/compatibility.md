@@ -60,4 +60,7 @@ orbit's, came within version 6, as a new field defaulting to `null` (see
 `null`, came within version 6; an older frontend skips the event as one it doesn't know (see
 [Habitats on the wire](habitats.md)). `HabitatProgress`, a habitat build's lines of progress,
 came within version 6 likewise, and so did `BuildHabitat`, the command asking for a habitat's
-build, which an older backend doesn't know.
+build, which an older backend doesn't know. `HabitatChanged`'s `awaiting`, the proposal
+awaiting the owner, defaulting to `null`, and `ConfirmHabitat`, the command confirming it, came
+within version 6 too; an older backend doesn't know the command, and an older frontend ignores
+the field.

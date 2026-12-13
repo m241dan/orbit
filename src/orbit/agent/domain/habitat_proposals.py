@@ -16,7 +16,8 @@ from orbit.agent.domain.config_errors import dotted, validation_problems
 from orbit.agent.domain.habitat_settings import HabitatConfig, check_host_names
 from orbit.agent.domain.habitats import HabitatRecord, find_dockerfile
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import extract_title
+from orbit.protocol import HabitatAwaiting, HabitatStep, extract_title
+from orbit.protocol.habitats import CONFIRMATION_DIFFERS, NOTHING_AWAITING, ConfirmRefusal
 from orbit.wording import keep_head
 
 NOTES_LIMIT = 4000
@@ -444,6 +445,59 @@ def choose_confirmation(
     new_hosts = not set(proposal.allowed_hosts) <= set(record.allowed_hosts)
     new_steps = not task_checks and bool(proposal.verify) and proposal.verify != record.verify
     return "confirm" if new_hosts or new_steps else "build"
+
+
+def find_new_hosts(proposal: HabitatProposal, record: HabitatRecord) -> tuple[str, ...]:
+    """The hosts ``proposal`` names beyond ``record``'s, in its order."""
+    return tuple(host for host in proposal.allowed_hosts if host not in record.allowed_hosts)
+
+
+def find_new_steps(
+    proposal: HabitatProposal, record: HabitatRecord
+) -> tuple[VerificationStep, ...]:
+    """The verify steps ``proposal`` names, if they aren't ``record``'s; none if they are."""
+    return () if proposal.verify == record.verify else proposal.verify
+
+
+def show_awaiting(proposal: HabitatProposal, record: HabitatRecord) -> HabitatAwaiting:
+    """How frontends are shown ``proposal``, awaiting the owner's confirmation of what it adds
+    to ``record``: its Dockerfile, target and notes, its verify steps unless they're
+    ``record``'s, and only its hosts beyond ``record``'s."""
+    return HabitatAwaiting(
+        dockerfile_path=proposal.dockerfile_path,
+        target=proposal.target,
+        verify=tuple(
+            HabitatStep(name=step.name, command=step.command)
+            for step in find_new_steps(proposal, record)
+        ),
+        allowed_hosts=find_new_hosts(proposal, record),
+        notes=proposal.notes,
+    )
+
+
+def check_confirmation(
+    awaiting: HabitatAwaiting | None,
+    verify: Sequence[HabitatStep] | None,
+    allowed_hosts: Sequence[str] | None,
+) -> ConfirmRefusal | None:
+    """Why confirming the ``verify`` steps and ``allowed_hosts`` (none for none) of the proposal
+    ``awaiting`` is refused: none awaits, or they differ from its, the steps in order and the
+    hosts in any; none if they're its."""
+    if awaiting is None:
+        return NOTHING_AWAITING
+    same_steps = tuple(verify or ()) == awaiting.verify
+    same_hosts = set(allowed_hosts or ()) == set(awaiting.allowed_hosts)
+    return None if same_steps and same_hosts else CONFIRMATION_DIFFERS
+
+
+def confirm_record(record: HabitatRecord, proposal: HabitatProposal) -> HabitatRecord:
+    """``record`` once the owner confirmed ``proposal``: its new hosts joining ``record``'s,
+    and its verify steps, if it names any, becoming ``record``'s."""
+    return replace(
+        record,
+        allowed_hosts=(*record.allowed_hosts, *find_new_hosts(proposal, record)),
+        verify=proposal.verify or record.verify,
+    )
 
 
 def propose_record(record: HabitatRecord, proposal: HabitatProposal) -> HabitatRecord:

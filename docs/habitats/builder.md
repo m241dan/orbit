@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The habitat builder
-description: The built-in habitat-builder role, its lane, workspace and instructions, the propose_habitat tool and how its arguments and files are checked, how a proposal is held, built, proven, retried and landed, the habitat_attempts setting, and when builder tasks are queued.
+description: The built-in habitat-builder role, its lane, workspace and instructions, the propose_habitat tool and how its arguments and files are checked, how a proposal is held for the owner's confirmation, built, proven, retried and landed, the habitat_attempts setting, and when builder tasks are queued.
 covers:
   - src/orbit/agent/domain/habitat_proposals.py
   - src/orbit/agent/application/habitat_proposals.py
@@ -98,13 +98,14 @@ proposal through the agent desk's `take_proposal`:
    finds your Dockerfile when the workspace opens again; it finds none.`
 2. **Confirmation.** A proposal naming hosts beyond the habitat record's, or verify steps other
    than the record's while the repository configures no task checks, waits for the owner
-   (`choose_confirmation`): it's held as the workspace's awaiting proposal, the habitat is
-   published, nothing is built, and the task ends unverified, `Not landed: Your proposal waits
-   for the owner to confirm its new hosts or verify steps.`
+   (`choose_confirmation`): it's held as the workspace's awaiting proposal, with its files as
+   read then, the habitat is published showing it, nothing is built, and the task ends
+   unverified, `Not landed: Your proposal waits for the owner to confirm its new hosts or verify
+   steps.` See [Confirmation](#confirmation) for what the owner does next.
 3. **The build.** Any other is written into a fresh checkout of the base, `proposal-<n>`, and
    built, sliced and proven there by the `HabitatBuilder`'s `build_proposal`, with the record's
-   source `builder`, its Dockerfile and target the proposal's, and its `verify` steps proving it
-   only where there are no task checks (see [Building and proving habitats](building.md#builds-of-a-proposal)).
+   source `builder`, its Dockerfile and target the proposal's, and the record's confirmed
+   `verify` steps proving it only where there are no task checks (see [Building and proving habitats](building.md#builds-of-a-proposal)).
 4. **The landing.** A proven proposal is committed in the checkout as `Update the habitat:
    <the notes' first line>` and landed on the base branch by the fast-forward a coder's landing
    uses (`land_commit` in `orbit.agent.external.git_tree`), the commit fetched into the
@@ -127,6 +128,25 @@ the agent disconnects, and orbit still takes the proposal and moves the task on 
 verdict. A proposal still queued when the run is killed or times out is answered `The task
 was cancelled.` and dropped (`AgentTask.drop_proposal`), so the task ends as the run did,
 in error for a timeout, rather than unverified.
+
+## Confirmation
+
+While a proposal awaits, every `HabitatChanged` of the workspace, and its Snapshots' `habitat`,
+carry it as `awaiting` (`show_awaiting`): its Dockerfile, target and notes, its verify steps
+unless they're the record's already, and only the hosts beyond the record's (see
+[Habitats on the wire](../protocol/habitats.md#confirmhabitat)). A later proposal held replaces
+it. `orbit habitat status` shows it, and `orbit habitat confirm` confirms it (see
+[The habitat commands](commands.md#orbit-habitat-confirm)).
+
+The owner confirms it with `ConfirmHabitat`, naming exactly the verify steps and hosts it shows
+(`check_confirmation`: the steps in order, the hosts in any; none for none). Then
+(`HabitatProposals.confirm`) the proposal stops waiting, its new hosts join the record's
+`allowed_hosts` and its verify steps, if it names any, become the record's `verify`
+(`confirm_record`), saved and published (published unsaved when the store fails), and the
+proposal is built in the background from the files held, then proven and landed as any other
+(steps 3 and 4 above). No builder's turn waits for it, so a failure, of git, the build or the
+proof, breaks the habitat with its failure at once, as a last attempt does; it queues no fix
+task. A landing blocked meanwhile leaves the habitat as it was.
 
 ## Attempts
 

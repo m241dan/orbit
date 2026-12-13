@@ -1,7 +1,8 @@
 """Reading the habitats of the workspaces a control plane serves, and building one, as ``orbit
 habitat`` does: greeting it, viewing each workspace asked about for its snapshot's habitat, or
 viewing the one to build, sending ``BuildHabitat`` and saying each line of its progress and
-change of state until it's proven or broken."""
+change of state until it's proven or broken, or viewing the one whose awaiting change to
+confirm, saying it and sending the ``ConfirmHabitat`` naming exactly it."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -11,14 +12,19 @@ from orbit.headless.batch_progress import Failed, Item, pick_item
 from orbit.headless.habitat_progress import (
     ATTACH_ID,
     BUILD_ID,
+    CONFIRM_ID,
     HELLO_ID,
     BuildOutcome,
+    Confirmed,
     WorkspaceHabitat,
     find_named_workspaces,
     find_viewed_session,
     follow_build,
+    make_confirmation,
     pick_catalog,
+    pick_confirmation,
     pick_snapshot,
+    word_confirming,
 )
 from orbit.headless.overview_run import Connection, pump_events
 from orbit.protocol import (
@@ -96,20 +102,50 @@ async def build_habitat(
     :func:`follow_build` does; or why it couldn't be asked for or followed."""
 
     async def ask(items: asyncio.Queue[Item]) -> BuildOutcome:
-        catalog = await _wait_for(items, pick_catalog)
-        if isinstance(catalog, Failed):
-            return catalog
-        named = find_named_workspaces(catalog.workspaces, name)
-        if isinstance(named, Failed):
-            return named
-        viewed = await _read_one(connection, items, named[0])
+        viewed = await _read_named(connection, items, name)
         if isinstance(viewed, Failed):
             return viewed
-        workspace_id = named[0].id
+        workspace_id = viewed.entry.id
         await _send(connection, BUILD_ID, BuildHabitat(workspace_id=workspace_id))
         return await _follow(items, workspace_id, say)
 
     return await _exchange(connection, link, client, ask)
+
+
+async def confirm_habitat(
+    connection: Connection, link: Link | None, client: str, name: str, say: Say
+) -> Confirmed | Failed:
+    """Whether the change awaiting confirmation in the workspace whose id or path is ``name``,
+    on the control plane ``connection`` reaches, told how its ``link`` stands, if it has one,
+    greeting it as ``client``, was confirmed, saying it first with ``say``, as
+    :func:`word_confirming` does, and sending exactly it, or nothing when none awaits; or why it
+    couldn't be confirmed, as its refusal says."""
+
+    async def ask(items: asyncio.Queue[Item]) -> Confirmed | Failed:
+        viewed = await _read_named(connection, items, name)
+        if isinstance(viewed, Failed):
+            return viewed
+        awaiting = None if viewed.habitat is None else viewed.habitat.awaiting
+        for line in () if awaiting is None else word_confirming(awaiting):
+            say(line)
+        await _send(connection, CONFIRM_ID, make_confirmation(viewed.entry.id, awaiting))
+        return await _wait_for(items, pick_confirmation)
+
+    return await _exchange(connection, link, client, ask)
+
+
+async def _read_named(
+    connection: Connection, items: asyncio.Queue[Item], name: str
+) -> WorkspaceHabitat | Failed:
+    """The habitat of the first workspace whose id or path is ``name``, once the catalog comes,
+    viewed through ``connection`` as what comes in ``items`` tells it; or why it can't be."""
+    catalog = await _wait_for(items, pick_catalog)
+    if isinstance(catalog, Failed):
+        return catalog
+    named = find_named_workspaces(catalog.workspaces, name)
+    if isinstance(named, Failed):
+        return named
+    return await _read_one(connection, items, named[0])
 
 
 async def _follow(items: asyncio.Queue[Item], workspace_id: str, say: Say) -> BuildOutcome:

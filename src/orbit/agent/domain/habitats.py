@@ -11,13 +11,22 @@ from typing import Literal
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import HabitatChanged, HabitatPhase, HabitatSource, HabitatState
+from orbit.protocol import (
+    HabitatAwaiting,
+    HabitatChanged,
+    HabitatPhase,
+    HabitatSource,
+    HabitatState,
+)
 from orbit.protocol.habitats import (
     HABITAT_BUILD_RUNNING,
     HABITATS_OFF,
     NO_HABITAT_DOCKERFILE,
+    ConfirmRefusal,
     HabitatRefusal,
+    find_confirm_refusal_code,
     find_habitat_refusal_code,
+    word_confirm_refusal,
     word_habitat_refusal,
 )
 from orbit.wording import keep_tail
@@ -157,7 +166,8 @@ def _word_missing_dockerfile(configured: str | None, origin: HabitatOrigin) -> s
 class ProvenBuild:
     """A build its proof passed on: the ``habitat_digest`` and ``slice_digest`` of its images,
     the ``commit`` it was built at, the ``inputs`` it was built from (repository path to blob
-    id), and the ``verify`` steps that proved it."""
+    id), and the ``verify`` steps the owner confirmed, which prove it while the repository
+    configures no task checks."""
 
     habitat_digest: str
     slice_digest: str
@@ -284,6 +294,12 @@ def refuse_build(reason: HabitatRefusal) -> Refused:
     return Refused(find_habitat_refusal_code(reason), word_habitat_refusal(reason))
 
 
+def refuse_confirmation(reason: ConfirmRefusal) -> Refused:
+    """The refusal of a habitat proposal's confirmation, for ``reason``, coded and worded as
+    :mod:`orbit.protocol.habitats` says."""
+    return Refused(find_confirm_refusal_code(reason), word_confirm_refusal(reason))
+
+
 def mark_stale(record: HabitatRecord) -> HabitatRecord:
     """``record`` gone stale, its last proven digests kept until a rebuild is proven."""
     return replace(record, state="stale")
@@ -331,9 +347,9 @@ def is_built_on_open(record: HabitatRecord) -> bool:
     return record.dockerfile_path is not None and record.state in _BUILT_ON_OPEN
 
 
-def show_habitat(record: HabitatRecord) -> HabitatChanged:
+def show_habitat(record: HabitatRecord, awaiting: HabitatAwaiting | None = None) -> HabitatChanged:
     """The event that sends ``record`` to frontends, carrying the digest of the slice runs
-    use."""
+    use, and the proposal ``awaiting`` the owner's confirmation, if any."""
     return HabitatChanged(
         workspace_id=record.workspace_id,
         state=record.state,
@@ -343,4 +359,5 @@ def show_habitat(record: HabitatRecord) -> HabitatChanged:
         digest=record.slice_digest,
         proven_at=record.proven_at,
         failure=record.last_failure,
+        awaiting=awaiting,
     )

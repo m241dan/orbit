@@ -42,6 +42,7 @@ from orbit.protocol import (
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
+    ConfirmHabitat,
     ConsultationAnswered,
     ConsultationAsked,
     ConversationReset,
@@ -58,8 +59,10 @@ from orbit.protocol import (
     EventEnvelope,
     FindingState,
     FireTrigger,
+    HabitatAwaiting,
     HabitatChanged,
     HabitatProgress,
+    HabitatStep,
     Hello,
     History,
     HistoryPage,
@@ -343,6 +346,14 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     command(ResumeBatch(name="bug-sweep")),
     command(DeleteBatch(name="bug-sweep")),
     command(BuildHabitat(workspace_id="w1")),
+    command(ConfirmHabitat(workspace_id="w1")),
+    command(
+        ConfirmHabitat(
+            workspace_id="w1",
+            verify=(HabitatStep(name="Tests", command=("uv", "run", "pytest")),),
+            allowed_hosts=("pypi.org",),
+        )
+    ),
     command(ListReports()),
     command(ShowReport(id=3)),
     command(DeleteReport(id=3)),
@@ -501,6 +512,20 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(SessionStateChanged(session="s2", active=False, state="idle", viewers=1)),
     event(HABITAT),
     event(HabitatChanged(workspace_id="w1", state="none", source="repository")),
+    event(
+        HabitatChanged(
+            workspace_id="w1",
+            state="proven",
+            source="builder",
+            awaiting=HabitatAwaiting(
+                dockerfile_path="Containerfile",
+                target="dev",
+                verify=(HabitatStep(name="Tests", command=("uv", "run", "pytest")),),
+                allowed_hosts=("pypi.org",),
+                notes="Adds uv.",
+            ),
+        )
+    ),
     event(HabitatProgress(workspace_id="w1", phase="build", line="STEP 1/4: FROM debian")),
     event(
         Snapshot(

@@ -33,14 +33,18 @@ NO_TASK_CHECKS = (
 
 
 def choose_proof_steps(
-    setup: Setup | None, task_checks: Sequence[VerificationStep]
+    setup: Setup | None,
+    task_checks: Sequence[VerificationStep],
+    verify: Sequence[VerificationStep] = (),
 ) -> ProofSteps | NoProofSteps:
     """The steps that prove a habitat: ``setup``'s command as the step ``setup``, if there is
-    one, then the ``task_checks``; none, saying why, without task checks."""
-    if not task_checks:
+    one, then the ``task_checks``, else, while there are none, the ``verify`` steps the owner
+    confirmed for it; none, saying why, without either."""
+    checks = task_checks or verify
+    if not checks:
         return NoProofSteps(NO_TASK_CHECKS)
     setup_steps = () if setup is None else (setup_step(setup),)
-    return ProofSteps((*setup_steps, *task_checks))
+    return ProofSteps((*setup_steps, *checks))
 
 
 def choose_checkout_modes(proof: ProofSteps, setup: Setup | None) -> tuple[MountMode, ...]:

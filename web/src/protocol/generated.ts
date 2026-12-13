@@ -40,6 +40,7 @@ export interface ProtocolMessages {
   CommandAccepted?: CommandAccepted;
   CommandEnvelope?: CommandEnvelope;
   CommandRefused?: CommandRefused;
+  ConfirmHabitat?: ConfirmHabitat;
   ConsultationAnswered?: ConsultationAnswered;
   ConsultationAsked?: ConsultationAsked;
   ConversationReset?: ConversationReset;
@@ -55,8 +56,10 @@ export interface ProtocolMessages {
   EventEnvelope?: EventEnvelope;
   FindingState?: FindingState;
   FireTrigger?: FireTrigger;
+  HabitatAwaiting?: HabitatAwaiting;
   HabitatChanged?: HabitatChanged;
   HabitatProgress?: HabitatProgress;
+  HabitatStep?: HabitatStep;
   HandoffCounts?: HandoffCounts;
   Hello?: Hello;
   History?: History;
@@ -676,6 +679,7 @@ export interface CommandEnvelope {
     | ResumeBatch
     | DeleteBatch
     | BuildHabitat
+    | ConfirmHabitat
     | ListReports
     | ShowReport
     | DeleteReport;
@@ -962,6 +966,35 @@ export interface ResumeBatch {
 export interface DeleteBatch {
   name: string;
   type: "delete_batch";
+}
+/**
+ * Confirm the habitat proposal that awaits the owner in the workspace ``workspace_id``,
+ * naming exactly the ``verify`` steps and new ``allowed_hosts`` its ``HabitatChanged.awaiting``
+ * shows, none for none: accepted once they're the habitat's, its hosts joining the
+ * habitat's and its steps becoming those that prove it while the repository configures no task
+ * checks, and the proposal's build started, told as ``BuildHabitat``'s is. A control-plane
+ * command: its envelope's ``workspace`` is ``null``, and it may come before ``Attach``.
+ *
+ * Refused with ``unknown`` for a workspace not served; with ``not_configured`` when habitats
+ * aren't enabled on the orbit; and with ``invalid`` when no proposal awaits, or what it names
+ * differs from what awaits, each with the reason ``orbit.protocol.habitats`` words.
+ */
+export interface ConfirmHabitat {
+  allowed_hosts?: string[] | null;
+  type: "confirm_habitat";
+  verify?: HabitatStep[] | null;
+  workspace_id: string;
+}
+/**
+ * A verification step a habitat's proposal names: its ``name``, and the ``command`` it
+ * runs, its program first.
+ */
+export interface HabitatStep {
+  /**
+   * @minItems 1
+   */
+  command: [string, ...string[]];
+  name: string;
 }
 /**
  * Ask for the workspace's saved reports, answered to this connection alone with
@@ -1559,10 +1592,12 @@ export interface MergeHold {
  * run in, as its record now stands: its ``state``, where its Dockerfile came from
  * (``source``), the Dockerfile, ``dockerfile_path``, if one was found, its build stage,
  * ``target``, by default the last, the ``digest`` of the slice runs use, once built, when it
- * was last proven (``proven_at``), and why it last failed (``failure``); sent to the
- * connections attached to that workspace whenever its record changes.
+ * was last proven (``proven_at``), why it last failed (``failure``), and the proposal that
+ * ``awaiting`` the owner's ``ConfirmHabitat``, if one does; sent to the connections attached
+ * to that workspace whenever its record changes, or a proposal starts or stops waiting.
  */
 export interface HabitatChanged {
+  awaiting?: HabitatAwaiting | null;
   digest?: string | null;
   dockerfile_path?: string | null;
   failure?: string | null;
@@ -1572,6 +1607,19 @@ export interface HabitatChanged {
   target?: string | null;
   type: "habitat_changed";
   workspace_id: string;
+}
+/**
+ * A habitat the builder proposed that waits for the owner's ``ConfirmHabitat`` before it's
+ * built: its Dockerfile, ``dockerfile_path``, its build stage, ``target``, by default the last,
+ * the ``verify`` steps that would prove it while the repository configures no task checks,
+ * the ``allowed_hosts`` it needs beyond the habitat's, and the builder's ``notes``.
+ */
+export interface HabitatAwaiting {
+  allowed_hosts?: string[];
+  dockerfile_path: string;
+  notes?: string;
+  target?: string | null;
+  verify?: HabitatStep[];
 }
 /**
  * A ``line`` of output from the ``phase`` of the build of the workspace ``workspace_id``'s

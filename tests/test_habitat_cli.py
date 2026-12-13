@@ -1,7 +1,7 @@
-"""``orbit habitat status`` and ``build`` against the orbit serve running here: saying each
-workspace's habitat, or that it has none, and building one, following its progress until it's
-proven or broken, exiting 1 when there's none running, it refuses, or the workspace isn't
-served."""
+"""``orbit habitat status``, ``build`` and ``confirm`` against the orbit serve running here:
+saying each workspace's habitat, or that it has none, building one, following its progress until
+it's proven or broken, and confirming the change awaiting there, exiting 1 when there's none
+running, it refuses, or the workspace isn't served."""
 
 import os
 import ssl
@@ -18,19 +18,28 @@ from orbit.agent import RunFile
 from orbit.cli import app
 from orbit.cli.habitat import NEEDS_SERVE
 from orbit.headless.batch_progress import CLOSED
-from orbit.headless.habitat_progress import DETACHED, Proven
+from orbit.headless.habitat_progress import CONFIRMED, DETACHED, Proven
 from orbit.protocol import (
+    INVALID,
     NOT_CONFIGURED,
     Attach,
     BuildHabitat,
     CommandAccepted,
+    ConfirmHabitat,
     Event,
+    HabitatAwaiting,
     HabitatChanged,
     HabitatProgress,
     HabitatState,
+    HabitatStep,
     Hello,
 )
-from orbit.protocol.habitats import HABITATS_OFF, word_habitat_refusal
+from orbit.protocol.habitats import (
+    HABITATS_OFF,
+    NOTHING_AWAITING,
+    word_confirm_refusal,
+    word_habitat_refusal,
+)
 from tests.overview_fakes import (
     REPOSITORY,
     WORKSPACE,
@@ -214,3 +223,54 @@ def test_ctrl_c_while_following_detaches_and_exits_130(
     assert result.exit_code == 130
     assert result.stdout.strip() == DETACHED
     assert joined.connection.closed
+
+
+AWAITING = HabitatAwaiting(
+    dockerfile_path="Containerfile",
+    verify=(HabitatStep(name="Tests", command=("pytest",)),),
+    allowed_hosts=("pypi.org",),
+    notes="Wolfi.",
+)
+
+
+def test_status_says_a_change_awaiting_confirmation_and_how_to_confirm_it(joined: Joined) -> None:
+    joined.connection.answers[Attach] = viewing_habitat(habitat("none", awaiting=AWAITING))
+
+    result = _habitat("status", WORKSPACE)
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[-2:] == [
+        "  awaiting confirmation: new hosts pypi.org; verify steps Tests (pytest)",
+        "    confirm it with orbit habitat confirm",
+    ]
+
+
+def test_confirm_says_the_change_awaiting_then_confirms_exactly_it(joined: Joined) -> None:
+    joined.connection.answers[Attach] = viewing_habitat(habitat("none", awaiting=AWAITING))
+
+    result = _habitat("confirm", WORKSPACE)
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [
+        "Confirming the waiting habitat change to Containerfile, last stage:",
+        "  new hosts pypi.org; verify steps Tests (pytest)",
+        "notes:",
+        "  Wolfi.",
+        CONFIRMED,
+    ]
+    assert joined.connection.commands[-1] == ConfirmHabitat(
+        workspace_id=WORKSPACE, verify=AWAITING.verify, allowed_hosts=AWAITING.allowed_hosts
+    )
+    assert joined.connection.closed
+
+
+def test_confirm_with_nothing_awaiting_says_the_refusal_and_exits_1(joined: Joined) -> None:
+    reason = word_confirm_refusal(NOTHING_AWAITING)
+    joined.connection.answers[ConfirmHabitat] = refusing(INVALID, reason)
+
+    result = _habitat("confirm", WORKSPACE)
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr.strip() == reason
+    assert joined.connection.commands[-1] == ConfirmHabitat(workspace_id=WORKSPACE)

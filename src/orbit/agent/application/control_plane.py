@@ -72,6 +72,7 @@ from orbit.protocol import (
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
+    ConfirmHabitat,
     DeleteBatch,
     Disposition,
     Event,
@@ -99,7 +100,9 @@ type _BatchBase = Literal["listed", "owed"]
 out without them, ``owed``, as the store couldn't read them, so the next batch change brings a
 ``Catalog`` listing them all."""
 
-_OwnCommand = AddWorkspace | RemoveWorkspace | Attach | Watch | ListDirectory | BuildHabitat
+_OwnCommand = (
+    AddWorkspace | RemoveWorkspace | Attach | Watch | ListDirectory | BuildHabitat | ConfirmHabitat
+)
 """The control plane's own commands but for the batches': those it handles itself, rather than
 pass to a workspace's host."""
 
@@ -292,7 +295,9 @@ class ControlPlane:
 
     ``BuildHabitat``, from any connection welcomed, attached or not, has the host of the
     workspace it names start building its habitat, as :meth:`WorkspaceHost.build_habitat`
-    does; refused as ``unknown`` for a workspace not served.
+    does, and ``ConfirmHabitat`` has it confirm the habitat proposal awaiting the owner, as
+    :meth:`WorkspaceHost.confirm_habitat` does; each refused as ``unknown`` for a workspace not
+    served.
 
     Given ``browsing``, ``ListDirectory``, from any connection welcomed, is answered to that
     connection alone with the listing of a directory on the server's host, each directory a
@@ -676,7 +681,16 @@ class ControlPlane:
         elif isinstance(command, ListDirectory):
             await self._list(command, connection)
         else:
-            self._hosts[served_workspace(command.workspace_id, self._served)].build_habitat()
+            await self._handle_habitat(command)
+
+    async def _handle_habitat(self, command: BuildHabitat | ConfirmHabitat) -> None:
+        """Have the host of the workspace ``command`` names build its habitat, or confirm the
+        proposal awaiting there, as ``command`` asks."""
+        host = self._hosts[served_workspace(command.workspace_id, self._served)]
+        if isinstance(command, BuildHabitat):
+            host.build_habitat()
+        else:
+            await host.confirm_habitat(command)
 
     async def _change(
         self, command: AddWorkspace | RemoveWorkspace, connection: SessionConnection

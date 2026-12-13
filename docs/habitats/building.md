@@ -94,8 +94,9 @@ out: the cleanup is still waited out, a cancellation included, and its runtime's
 is recorded on the build's span as an `orbit.habitat.cleanup_failed` event, with that error as
 its `error` attribute, rather than breaking the habitat or hiding the step's own failure.
 
-With no task checks, the habitat breaks with "No task checks are configured to prove this
-habitat; add verification steps to .orbit/config.toml.", and no container starts.
+With no task checks, the record's confirmed `verify` steps prove it in their place; with none
+of those either, the habitat breaks with "No task checks are configured to prove this habitat;
+add verification steps to .orbit/config.toml.", and no container starts.
 
 ## What's recorded
 
@@ -104,7 +105,7 @@ digest, the commit, when it started and finished, `passed` or `failed`, and why 
 `last_failure` is. Only the newest 20 (`PROOFS_KEPT`) of a workspace's proofs are kept, the
 oldest dropped as each is stored. On success the record is `proven`, with the new digests, `built_at_commit`
 the base, `inputs` the blob ids of the habitat's inputs at the base (see
-[Inputs and staleness](records.md#inputs-and-staleness)), `verify` the steps that proved it,
+[Inputs and staleness](records.md#inputs-and-staleness)), `verify` the confirmed steps it kept,
 `proven_at`, and no `last_failure`.
 
 The builder, at proof time, and the rebuilds after a landing read the inputs the same way,
@@ -181,12 +182,12 @@ recorded on the landing's task span and nothing changes. With habitats off, none
 
 The habitat builder's proposals (see [How a proposal is taken](builder.md#how-a-proposal-is-taken))
 are built through `build_proposal`, which takes a prepared checkout holding the proposal's files,
-the record the proposal would make, its `source` `builder` and its Dockerfile and target, and its
-`verify` steps. It takes its turn with the background builds: it waits for one running, and a
+the record the proposal would make, its `source` `builder` and its Dockerfile and target, whose
+confirmed `verify` steps it carries. It takes its turn with the background builds: it waits for one running, and a
 build started while it runs is queued and starts once it ends; `activity` is `building`
 meanwhile. The build, slice and proof run as any build's, under a span with the reason `proposed
 by the builder`, the proof stored as any proof is, the proof steps the task checks, else the
-proposal's `verify` steps. The habitat's record is only published `building` and `proving`,
+record's confirmed `verify` steps. The habitat's record is only published `building` and `proving`,
 unsaved, and put back as it was once it ends: whoever proposed it decides whether it's proven,
 once it lands, or broken. Only a background build that ends `broken` tells the builder's
 `on_broken`, which queues a builder task to fix it.

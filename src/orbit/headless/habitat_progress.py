@@ -1,8 +1,9 @@
 """The rules for what ``orbit habitat`` makes of the control plane's events: the workspaces it
 shows the habitats of, the session it views each through, the lines it says of each habitat,
 and, following a build it asked for, the line it says of each line of progress and change of
-state, and when the build has ended, proven or broken; all without the control characters
-the server's text may hold."""
+state, and when the build has ended, proven or broken; what it says of a change awaiting the
+owner's confirmation, the ``ConfirmHabitat`` it sends for one, and how that's answered; all
+without the control characters the server's text may hold."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -12,9 +13,13 @@ from enum import IntEnum
 from orbit.headless.batch_progress import Failed, pick_refusal
 from orbit.protocol import (
     Catalog,
+    CommandAccepted,
+    ConfirmHabitat,
     Event,
+    HabitatAwaiting,
     HabitatChanged,
     HabitatProgress,
+    HabitatStep,
     Snapshot,
     WorkspaceEntry,
 )
@@ -23,8 +28,9 @@ from orbit.wording import strip_controls
 HELLO_ID = "habitat-hello"
 ATTACH_ID = "habitat-attach"
 BUILD_ID = "habitat-build"
-"""The ids ``orbit habitat`` sends its ``Hello``, each ``Attach`` and its ``BuildHabitat``
-with."""
+CONFIRM_ID = "habitat-confirm"
+"""The ids ``orbit habitat`` sends its ``Hello``, each ``Attach``, its ``BuildHabitat`` and its
+``ConfirmHabitat`` with."""
 
 NOT_SERVED = "No workspace {name} is served by the orbit serve running here."
 """What ``orbit habitat`` says when the workspace it's asked about isn't served."""
@@ -41,6 +47,12 @@ FAILURE_LINES = 10
 
 DIGEST_LENGTH = 12
 """How many characters of a digest, past its algorithm, ``orbit habitat`` says."""
+
+CONFIRM_HINT = "  confirm it with orbit habitat confirm"
+"""What ``orbit habitat status`` says, below a change awaiting confirmation, of confirming it."""
+
+CONFIRMED = "Confirmed; the habitat's build has started."
+"""What ``orbit habitat confirm`` says once its confirmation is accepted."""
 
 
 class ExitCode(IntEnum):
@@ -64,6 +76,11 @@ class Broken:
 
 type BuildOutcome = Proven | Broken | Failed
 """How following a habitat's build ended: proven, broken, or failed as its message says."""
+
+
+@dataclass(frozen=True)
+class Confirmed:
+    """The change awaiting confirmation was confirmed, and its build started."""
 
 
 @dataclass(frozen=True)
@@ -204,7 +221,65 @@ def word_habitat(habitat: HabitatChanged, zone: tzinfo | None) -> tuple[str, ...
         f"dockerfile: {word_dockerfile(habitat)}",
         *(f"{name}: {value}" for name, value in optional if value is not None),
         *(("failure:", *failure) if failure else ()),
+        *word_awaiting_lines(habitat.awaiting),
     )
+
+
+def word_awaiting_lines(awaiting: HabitatAwaiting | None) -> tuple[str, ...]:
+    """The lines saying the change ``awaiting`` confirmation, then how to confirm it; none
+    when none awaits."""
+    return () if awaiting is None else (word_awaiting_line(awaiting), CONFIRM_HINT)
+
+
+def word_awaiting_line(awaiting: HabitatAwaiting) -> str:
+    """The line saying the change ``awaiting`` confirmation: ``awaiting confirmation: new hosts
+    pypi.org; verify steps Tests (uv run pytest)``."""
+    return f"awaiting confirmation: {word_awaiting(awaiting)}"
+
+
+def word_awaiting(awaiting: HabitatAwaiting) -> str:
+    """The new hosts and verify steps of the change ``awaiting`` confirmation, ``none`` for
+    either it has none of: ``new hosts pypi.org; verify steps Tests (uv run pytest)``."""
+    hosts = ", ".join(awaiting.allowed_hosts) or "none"
+    steps = ", ".join(word_step(step) for step in awaiting.verify) or "none"
+    return strip_controls(f"new hosts {hosts}; verify steps {steps}")
+
+
+def word_step(step: HabitatStep) -> str:
+    """``step`` with its command: ``Tests (uv run pytest)``."""
+    return f"{step.name} ({' '.join(step.command)})"
+
+
+def word_confirming(awaiting: HabitatAwaiting) -> tuple[str, ...]:
+    """The lines ``orbit habitat confirm`` says of the change ``awaiting`` confirmation it
+    confirms: its Dockerfile, its new hosts and verify steps, and the builder's notes, if
+    any."""
+    notes = tuple(f"  {strip_controls(line)}" for line in awaiting.notes.splitlines())
+    dockerfile = word_dockerfile_of(awaiting.dockerfile_path, awaiting.target)
+    return (
+        f"Confirming the waiting habitat change to {dockerfile}:",
+        f"  {word_awaiting(awaiting)}",
+        *(("notes:", *notes) if notes else ()),
+    )
+
+
+def make_confirmation(workspace_id: str, awaiting: HabitatAwaiting | None) -> ConfirmHabitat:
+    """The ``ConfirmHabitat`` confirming exactly the change ``awaiting`` confirmation in the
+    workspace ``workspace_id``: nothing when none awaits, which the server refuses."""
+    if awaiting is None:
+        return ConfirmHabitat(workspace_id=workspace_id)
+    return ConfirmHabitat(
+        workspace_id=workspace_id,
+        verify=awaiting.verify or None,
+        allowed_hosts=awaiting.allowed_hosts or None,
+    )
+
+
+def pick_confirmation(event: Event) -> Confirmed | Failed | None:
+    """Whether ``event`` accepted the ``ConfirmHabitat``, or why it refused it."""
+    if isinstance(event, CommandAccepted) and event.command_id == CONFIRM_ID:
+        return Confirmed()
+    return pick_refusal(event, CONFIRM_ID)
 
 
 def word_dockerfile(habitat: HabitatChanged) -> str:
@@ -212,8 +287,14 @@ def word_dockerfile(habitat: HabitatChanged) -> str:
     when it names none, or ``none`` without one."""
     if habitat.dockerfile_path is None:
         return "none"
-    target = "last stage" if habitat.target is None else f"target {habitat.target}"
-    return strip_controls(f"{habitat.dockerfile_path}, {target}")
+    return word_dockerfile_of(habitat.dockerfile_path, habitat.target)
+
+
+def word_dockerfile_of(dockerfile_path: str, target: str | None) -> str:
+    """The Dockerfile at ``dockerfile_path`` and its build stage ``target``: ``Containerfile,
+    target dev``, the last stage for none."""
+    stage = "last stage" if target is None else f"target {target}"
+    return strip_controls(f"{dockerfile_path}, {stage}")
 
 
 def word_time(time: datetime, zone: tzinfo | None) -> str:

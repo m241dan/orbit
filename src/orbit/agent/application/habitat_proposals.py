@@ -3,11 +3,14 @@
 A proposal is checked against the files the builder's copy changed since the base: only its
 Dockerfile, ``.dockerignore`` and ``[habitat]``'s ``dockerfile``, ``target`` and ``inputs`` in
 the project's config may change. One that needs the owner's confirmation, for new hosts or
-verify steps, is held as the workspace's awaiting proposal, and the habitat published. Any
-other is written into a checkout of the base, built, sliced and proven there by the
-:class:`HabitatBuilder`, collected into one commit and landed on the base by fast-forward, and
-the proven digests become the habitat's, its inputs read at the landed commit. A refusal or a
-failed build goes back to the builder to try again, until its last attempt breaks the habitat.
+verify steps, is held as the workspace's awaiting proposal, with its files as read then, and the
+habitat published showing it; once the owner confirms it, its hosts and steps become the
+habitat's and it's built in the background as any other is, a failure breaking the habitat, as
+no builder waits to try again. Any other is written into a checkout of the base, built, sliced
+and proven there by the :class:`HabitatBuilder`, collected into one commit and landed on the
+base by fast-forward, and the proven digests become the habitat's, its inputs read at the
+landed commit. A refusal or a failed build goes back to the builder to try again, until its
+last attempt breaks the habitat.
 
 The builder's tasks are queued here too, with origin ``habitat``: one when the workspace opens
 with no habitat Dockerfile, one when a build orbit started breaks, never a second while one is
@@ -25,10 +28,12 @@ from orbit.agent.application.habitat_builder import (
     ProposedBuild,
 )
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
+from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
     ProposalTaken,
+    Publish,
     StoreFailed,
     TreeFailed,
 )
@@ -47,10 +52,13 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalRefused,
     ProposalVerdict,
     add_need,
+    check_confirmation,
     check_proposal_files,
     choose_confirmation,
+    confirm_record,
     propose_record,
     rebase_proposal_files,
+    show_awaiting,
     word_blocked,
     word_fix_prompt,
     word_held,
@@ -59,11 +67,24 @@ from orbit.agent.domain.habitat_proposals import (
     word_unsaved,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
-from orbit.agent.domain.habitats import HabitatRecord, ProvenBuild, break_habitat, prove
+from orbit.agent.domain.habitats import (
+    HabitatRecord,
+    ProvenBuild,
+    break_habitat,
+    prove,
+    refuse_confirmation,
+)
 from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution.cancelling import waited_out
-from orbit.protocol import HABITAT_BUILDER, HABITAT_ORIGIN, UNSETTLED_STATUSES, TaskState
+from orbit.protocol import (
+    HABITAT_BUILDER,
+    HABITAT_ORIGIN,
+    UNSETTLED_STATUSES,
+    HabitatAwaiting,
+    HabitatStep,
+    TaskState,
+)
 from orbit.tracing import current_span
 
 NO_RECORD = "The habitat isn't detected, so orbit can't build your proposal yet."
@@ -74,8 +95,8 @@ class ProposalParts:
     """What taking proposals uses: the ``workspace_id`` they're of, the ``detection`` owning
     the habitat's record, the ``builder`` that builds them, the ``tree`` whose base they're
     checked against and landed on, the ``checkouts`` they're built in, the project's
-    ``[habitat]`` table, ``config``, the ``task_checks`` there are now, and the ``clock`` a
-    proof is timed by."""
+    ``[habitat]`` table, ``config``, the ``task_checks`` there are now, the ``clock`` a
+    proof is timed by, and what ``publish``\es the crash of a confirmed proposal's build."""
 
     workspace_id: str
     detection: HabitatDetection
@@ -85,6 +106,7 @@ class ProposalParts:
     config: HabitatConfig | None
     task_checks: Callable[[], Sequence[VerificationStep]]
     clock: Callable[[], datetime]
+    publish: Publish
 
 
 @dataclass(frozen=True)
@@ -105,6 +127,15 @@ class _Read:
     files: ProposalFiles | ProposalRefused
 
 
+@dataclass(frozen=True)
+class _Held:
+    """A ``proposal`` to build, its ``files`` as read at ``base``."""
+
+    proposal: HabitatProposal
+    base: str
+    files: ProposalFiles
+
+
 class HabitatProposals:
     """Takes the workspace's habitat proposals, and queues its builder's tasks, with the parts
     in ``parts`` and ``queue``: the owner of the proposal awaiting the owner's confirmation."""
@@ -112,13 +143,52 @@ class HabitatProposals:
     def __init__(self, parts: ProposalParts, queue: BuilderQueue) -> None:
         self._parts = parts
         self._queue = queue
-        self._awaiting: HabitatProposal | None = None
+        self._held: _Held | None = None
         self._checkouts_made = 0
+        self._confirmed = Background("habitat confirmation", parts.publish)
 
     @property
     def awaiting(self) -> HabitatProposal | None:
         """The proposal waiting for the owner's confirmation; none if none waits."""
-        return self._awaiting
+        return None if self._held is None else self._held.proposal
+
+    def show_awaiting(self, record: HabitatRecord) -> HabitatAwaiting | None:
+        """How the proposal waiting for the owner's confirmation is shown beside ``record``;
+        none if none waits."""
+        held = self._held
+        return None if held is None else show_awaiting(held.proposal, record)
+
+    async def confirm(
+        self, verify: Sequence[HabitatStep] | None, allowed_hosts: Sequence[str] | None
+    ) -> None:
+        """Confirm the proposal waiting, as the owner names its ``verify`` steps and new
+        ``allowed_hosts`` (none for none): they become the habitat's, saved and published, or
+        published unsaved if its store fails, and the proposal's build starts in the
+        background. Raises :class:`Refused` when none waits, or they differ from its."""
+        held, record = self._held, self._parts.detection.record
+        awaiting = None if held is None or record is None else show_awaiting(held.proposal, record)
+        refusal = check_confirmation(awaiting, verify, allowed_hosts)
+        if refusal is not None:
+            raise refuse_confirmation(refusal)
+        assert held is not None and record is not None  # check_confirmation refuses without.
+        self._held = None
+        await self._change_or_show(confirm_record(record, held.proposal))
+        self._confirmed.start(self._build_confirmed(held))
+
+    async def close(self) -> None:
+        """Stop a confirmed proposal's build running in the background, if any, and start none
+        from now on."""
+        await self._confirmed.close()
+
+    async def _build_confirmed(self, held: _Held) -> None:
+        """Build ``held``'s proposal, confirmed, as the builder's last attempt, since none
+        waits to try again: a failure breaks the habitat."""
+        record = self._parts.detection.record
+        assert record is not None  # Only a habitat detected holds a proposal.
+        try:
+            await self._build(held, True, record)
+        except TreeFailed as exc:
+            await self._fail(True, f"Git failed with your proposal: {exc}")
 
     async def open(self) -> None:
         """Detect the habitat and build it as its workspace opens, then queue a builder's task
@@ -172,19 +242,19 @@ class HabitatProposals:
         try:
             read = await self._read(taken)
         except TreeFailed as exc:
-            return await self._fail(taken, f"Orbit couldn't read your proposal's files: {exc}")
+            return await self._fail(taken.last, f"Orbit couldn't read your proposal's files: {exc}")
         if isinstance(read.files, ProposalRefused):
-            return await self._fail(taken, word_refusal(read.files))
+            return await self._fail(taken.last, word_refusal(read.files))
         record = self._parts.detection.record
         if record is None:
-            return await self._fail(taken, NO_RECORD)
-        proposal = taken.proposal
-        if choose_confirmation(proposal, record, self._parts.task_checks()) == "confirm":
-            return await self._hold(proposal, record)
+            return await self._fail(taken.last, NO_RECORD)
+        held = _Held(taken.proposal, read.base, read.files)
+        if choose_confirmation(held.proposal, record, self._parts.task_checks()) == "confirm":
+            return await self._hold(held, record)
         try:
-            return await self._build(taken, read.base, read.files, record)
+            return await self._build(held, taken.last, record)
         except TreeFailed as exc:
-            return await self._fail(taken, f"Git failed with your proposal: {exc}")
+            return await self._fail(taken.last, f"Git failed with your proposal: {exc}")
 
     async def _read(self, taken: ProposalTaken) -> _Read:
         """``taken``'s files, as its copy changed them since the commit it shares with the
@@ -217,11 +287,10 @@ class HabitatProposals:
         texts = await tree.read_files(commit, present) if present else {}
         return {path: texts.get(path) for path in paths}
 
-    async def _fail(self, taken: ProposalTaken, failure: str) -> ProposalVerdict:
-        """``taken``'s proposal failing as ``failure`` says: the builder tries again, unless
-        that was its last attempt, which breaks the habitat, published unsaved if its store
-        fails."""
-        if not taken.last:
+    async def _fail(self, last: bool, failure: str) -> ProposalVerdict:
+        """A proposal failing as ``failure`` says: the builder tries again, unless that was its
+        ``last`` attempt, which breaks the habitat, published unsaved if its store fails."""
+        if not last:
             return ProposalFailed(failure)
         record = self._parts.detection.record
         if record is not None:
@@ -241,29 +310,29 @@ class HabitatProposals:
             return str(exc)
         return None
 
-    async def _hold(self, proposal: HabitatProposal, record: HabitatRecord) -> ProposalVerdict:
-        """``proposal`` held for the owner's confirmation, the habitat as ``record`` has it
-        published."""
-        self._awaiting = proposal
+    async def _hold(self, held: _Held, record: HabitatRecord) -> ProposalVerdict:
+        """``held``'s proposal held for the owner's confirmation, in place of any held before,
+        the habitat as ``record`` has it published showing it."""
+        self._held = held
         await self._parts.detection.show(record)
         return ProposalEnded(word_held())
 
-    async def _build(
-        self, taken: ProposalTaken, base: str, files: ProposalFiles, record: HabitatRecord
-    ) -> ProposalVerdict:
-        """``taken``'s proposal, its ``files`` written into a checkout of ``base``, built and
-        proven there, then landed, as ``record`` comes to be; the checkout dropped however it
-        ends. Raises :class:`TreeFailed` when git fails."""
-        proposal = taken.proposal
+    async def _build(self, held: _Held, last: bool, record: HabitatRecord) -> ProposalVerdict:
+        """``held``'s proposal, its files written into a checkout of its base, built and proven
+        there, then landed, as ``record`` comes to be; a failure breaking the habitat if it's
+        the ``last`` attempt; the checkout dropped however it ends. Raises :class:`TreeFailed`
+        when git fails."""
+        proposal, base = held.proposal, held.base
         candidate = propose_record(record, proposal)
         checkouts = self._parts.checkouts
         checkout = await self._make_checkout(base)
         try:
-            await checkouts.write_files(checkout, files.files)
-            proposed = ProposedBuild(checkout, base, candidate, proposal.verify)
-            built = await self._parts.builder.build_proposal(proposed)
+            await checkouts.write_files(checkout, held.files.files)
+            built = await self._parts.builder.build_proposal(
+                ProposedBuild(checkout, base, candidate)
+            )
             if isinstance(built, BuildFailed):
-                return await self._fail(taken, built.failure)
+                return await self._fail(last, built.failure)
             commit = await checkouts.collect(checkout, word_landing(proposal))
             return await self._land(checkout, commit or base, candidate, built)
         finally:

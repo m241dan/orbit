@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The habitat commands
-description: orbit habitat status, which prints each served workspace's habitat, and orbit habitat build, which asks the running orbit serve to build and prove one and follows its progress until it's proven or broken.
+description: orbit habitat status, which prints each served workspace's habitat and any change awaiting confirmation, orbit habitat build, which asks the running orbit serve to build and prove one and follows its progress until it's proven or broken, and orbit habitat confirm, which confirms the change awaiting.
 covers:
   - src/orbit/cli/habitat.py
   - src/orbit/headless/habitat_progress.py
@@ -15,9 +15,10 @@ uv run orbit habitat status                # the habitat of each workspace orbit
 uv run orbit habitat status ~/code/project # one workspace's, by its path or id
 uv run orbit habitat build                 # build the current directory's workspace's habitat
 uv run orbit habitat build w1              # build another's, by its path or id
+uv run orbit habitat confirm               # confirm the change awaiting in the current directory's
 ```
 
-Both talk to the `orbit serve` running here, found and joined as `orbit batch` finds it (with
+Each talks to the `orbit serve` running here, found and joined as `orbit batch` finds it (with
 `--state-dir` and `--config-dir`), and speak only the protocol, as `orbit status` does: they're
 headless workflows. A `WORKSPACE` that's a directory here names the project at it, its git top
 level, matched against each served workspace's path; anything else is matched against their ids.
@@ -45,6 +46,13 @@ when it has none), then its habitat:
 digest is shortened to 12 characters past its algorithm, the proven time is local, and the
 failure's last 10 lines are printed. Each detail is printed only once the habitat has it. A
 workspace whose snapshot carries no habitat, as when habitats are off, prints `no habitat`.
+When a change the habitat builder proposed awaits confirmation, two more lines name its new hosts
+and verify steps (`none` for either it has none of), and how to confirm it:
+
+```text
+  awaiting confirmation: new hosts pypi.org; verify steps Tests (uv run pytest)
+    confirm it with orbit habitat confirm
+```
 
 It exits 0 once printed, and 1 if no orbit serve is running, it can't be asked, or it serves no
 workspace of the name given.
@@ -68,15 +76,37 @@ exits 1, saying why (`The connection to orbit closed.` when its events end, or
 as for any lost connection. Ctrl+C stops following, printing
 `Detached; the habitat's build carries on.`, and exits 130; the build isn't cancelled.
 
+## orbit habitat confirm
+
+Greets the control plane, finds the workspace (the current directory's by default) and views it,
+as `orbit habitat build` does, reading the change its `Snapshot`'s habitat shows `awaiting`.
+It prints that change, its Dockerfile and stage, new hosts, verify steps and notes:
+
+```text
+Confirming the waiting habitat change to Containerfile, last stage:
+  new hosts pypi.org; verify steps Tests (uv run pytest)
+notes:
+  A wolfi base with pytest.
+```
+
+then sends `ConfirmHabitat` naming exactly those steps and hosts (see
+[Habitats on the wire](../protocol/habitats.md#confirmhabitat)); with nothing awaiting it prints
+nothing and sends one naming none, which is refused. Accepted, it prints `Confirmed; the
+habitat's build has started.` and exits 0; follow the build with `orbit habitat status`. A
+refusal, as when nothing awaits or the change was replaced meanwhile, prints its reason and exits
+1, as does no orbit serve running.
+
 ## How it's built
 
 `orbit.cli.habitat` is the Entry: it finds the running orbit serve, joins it and prints.
-`orbit.headless.habitat_run` holds the workflows over the `Connection` port, `read_habitats` and
-`build_habitat`, greeting as `orbit-habitat <version>` and sending its `Hello`, `Attach`es and
-`BuildHabitat` as `habitat-hello`, `habitat-attach` and `habitat-build`.
+`orbit.headless.habitat_run` holds the workflows over the `Connection` port, `read_habitats`,
+`build_habitat` and `confirm_habitat`, greeting as `orbit-habitat <version>` and sending its
+`Hello`, `Attach`es, `BuildHabitat` and `ConfirmHabitat` as `habitat-hello`, `habitat-attach`,
+`habitat-build` and `habitat-confirm`.
 `orbit.headless.habitat_progress` holds the rules, which do no I/O: which workspaces to show
 (`find_named_workspaces`) and the session to view each through (`find_viewed_session`), the lines
 each habitat gets (`word_habitats`), what following a build makes of each event and when it has
-ended (`follow_build`, giving `Proven`, `Broken`, or a `Failed` for the refusal), and the
-exit code
+ended (`follow_build`, giving `Proven`, `Broken`, or a `Failed` for the refusal), the lines a
+change awaiting confirmation gets (`word_awaiting_line`, `word_confirming`), the confirmation
+sent for it (`make_confirmation`) and its answer (`pick_confirmation`), and the exit code
 (`exit_code`). All the server's text is printed without its control characters.

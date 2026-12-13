@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from orbit.headless.batch_progress import Failed
 from orbit.headless.habitat_progress import Proven, WorkspaceHabitat
-from orbit.headless.habitat_run import build_habitat, read_habitats
+from orbit.headless.habitat_run import build_habitat, confirm_habitat, read_habitats
 from orbit.protocol import (
     UNKNOWN,
     Attach,
@@ -15,6 +15,7 @@ from orbit.protocol import (
     Catalog,
     CommandAccepted,
     CommandEnvelope,
+    ConfirmHabitat,
     Connected,
     Event,
     HabitatChanged,
@@ -178,3 +179,28 @@ async def test_a_refused_attach_after_the_first_workspace_fails_reading() -> Non
 
     assert habitats == Failed("No session in w3.")
     assert attached(connection) == ["w1", "w3"]
+
+
+async def test_confirming_in_a_workspace_not_served_fails_sending_no_confirmation() -> None:
+    connection = FakeConnection()
+
+    outcome = await confirm_habitat(connection, connection, CLIENT, "/elsewhere", print)
+
+    assert outcome == Failed("No workspace /elsewhere is served by the orbit serve running here.")
+    assert not any(isinstance(command, ConfirmHabitat) for command in connection.commands)
+
+
+async def test_confirming_in_a_workspace_with_no_habitat_sends_nothing_to_confirm() -> None:
+    connection = FakeConnection(
+        {
+            Hello: lambda command_id: (catalog(sessions=()),),
+            ConfirmHabitat: refusing(UNKNOWN, "Nothing waits."),
+        }
+    )
+    said: list[str] = []
+
+    outcome = await confirm_habitat(connection, None, CLIENT, REPOSITORY, said.append)
+
+    assert outcome == Failed("Nothing waits.")
+    assert connection.commands[-1] == ConfirmHabitat(workspace_id=WORKSPACE)
+    assert said == []

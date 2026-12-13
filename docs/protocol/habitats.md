@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitats on the wire
-description: HabitatChanged, the event that carries a workspace's habitat record to frontends, the Snapshot's habitat, HabitatProgress, the lines of a habitat build's progress, and BuildHabitat, the command asking for a build, with its refusals.
+description: HabitatChanged, the event that carries a workspace's habitat record and the proposal awaiting the owner to frontends, the Snapshot's habitat, HabitatProgress, the lines of a habitat build's progress, BuildHabitat, the command asking for a build, and ConfirmHabitat, the command confirming the proposal awaiting, with their refusals.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/domain/habitats.py
@@ -11,6 +11,7 @@ covers:
   - src/orbit/protocol/commands.py
   - src/orbit/protocol/habitats.py
   - src/orbit/agent/application/control_plane.py
+  - src/orbit/protocol/models.py
 ---
 
 # Habitats on the wire
@@ -26,6 +27,12 @@ to frontends:
   the last.
 - `digest`: the digest of the habitat's slice, the image runs use, once it's built.
 - `proven_at`: when it was last proven, and `failure`: why it last failed, if it did.
+- `awaiting`: the habitat builder's proposal awaiting the owner's confirmation, if one does (see
+  [Confirmation](../habitats/builder.md#confirmation)), a `HabitatAwaiting`: its
+  `dockerfile_path` and `target`, the `verify` steps that would prove it while the repository
+  configures no task checks (each a `HabitatStep`, `name` and `command`, its program first),
+  empty when they're the record's already, the `allowed_hosts` it needs beyond the record's,
+  only the new ones, and the builder's `notes`.
 
 Every field but `workspace_id`, `state` and `source` defaults to `null`, so a peer may leave
 them out. It's sent to the connections attached to the workspace whenever its record changes:
@@ -33,7 +40,7 @@ when a workspace opens with habitats on and detection finds a record other than 
 (see [Habitat records](../habitats/records.md#detection)), and as a build moves the record to
 `building`, `proving`, then `proven` or `broken` (see
 [Building and proving habitats](../habitats/building.md)); reopening with nothing changed sends
-none. It belongs to no session, so its envelope carries `session=null`. The backend makes it from a
+none. It's sent too as a proposal starts or stops awaiting. It belongs to no session, so its envelope carries `session=null`. The backend makes it from a
 record with `show_habitat`, in `orbit.agent.domain.habitats`.
 
 A `Snapshot`'s `habitat` is the attached workspace's habitat as a `HabitatChanged`, or `null`
@@ -46,7 +53,8 @@ and its Snapshots carry none.
 sent (see [Progress](../habitats/building.md#progress)). Like `HabitatChanged`, it belongs to no
 session and goes to the connections attached to the workspace.
 
-The TUI, the web app and `orbit overview` accept both events and ignore them for now;
+The TUI, the web app and `orbit overview` accept both events and ignore them, `awaiting`
+included, for now;
 `orbit habitat` shows them (see [The habitat commands](../habitats/commands.md)).
 
 ## BuildHabitat
@@ -70,3 +78,28 @@ The reasons are `HabitatRefusal`s in `orbit.protocol.habitats` (`HABITATS_OFF`,
 `NO_HABITAT_DOCKERFILE` and `HABITAT_BUILD_RUNNING`), worded by `word_habitat_refusal` and coded
 by `find_habitat_refusal_code` in that one place; the backend's `check_build` and `refuse_build`,
 in `orbit.agent.domain.habitats`, use them, and so does a build the builder refuses itself.
+
+## ConfirmHabitat
+
+`ConfirmHabitat` (`workspace_id`, `verify`, `allowed_hosts`) confirms the habitat builder's
+proposal awaiting the owner in the workspace `workspace_id`, naming exactly the verify steps
+(`HabitatStep`s) and new hosts its `HabitatChanged.awaiting` shows; either may be left out, or
+`null`, for none. Like `BuildHabitat`, it's a control-plane command, its envelope's `workspace`
+`null`, and it gets exactly one outcome. Accepted, the hosts join the habitat record's
+`allowed_hosts`, the steps become its `verify`, a `HabitatChanged` without `awaiting` goes out,
+and the proposal's build starts in the background, its progress told as any build's (see
+[Confirmation](../habitats/builder.md#confirmation)). Refused:
+
+| Code | Message | When |
+|---|---|---|
+| `unknown` | `No workspace '<id>'; …`, naming those served | The workspace isn't served. |
+| `not_configured` | `Habitats aren't enabled on this orbit; set [habitats] enabled = true and restart orbit serve.` | `[habitats] enabled` is off. |
+| `invalid` | `No habitat change is waiting for confirmation.` | No proposal awaits, as when the workspace has no builder to propose one. |
+| `invalid` | `What you confirmed differs from the waiting change; look at it again.` | The steps, in order, or the hosts, in any, differ from those awaiting. |
+| `invalid` | `Orbit is stopping.` | The workspace's host is closing. |
+
+The reasons are `ConfirmRefusal`s in `orbit.protocol.habitats` (`HABITATS_OFF`,
+`NOTHING_AWAITING` and `CONFIRMATION_DIFFERS`), worded by `word_confirm_refusal` and coded by
+`find_confirm_refusal_code` there; the backend's `check_confirmation`, in
+`orbit.agent.domain.habitat_proposals`, and `refuse_confirmation`, in
+`orbit.agent.domain.habitats`, use them.

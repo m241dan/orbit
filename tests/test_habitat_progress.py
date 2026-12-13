@@ -1,6 +1,6 @@
 """The rules of ``orbit habitat``: the lines it says following a build and when the build has
 ended, the workspaces it shows and the session it views each through, and the lines it says of
-each habitat."""
+each habitat, of a change awaiting confirmation, and the confirmation it sends."""
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -10,11 +10,13 @@ from orbit.headless.batch_progress import Failed
 from orbit.headless.habitat_progress import (
     ATTACH_ID,
     BUILD_ID,
+    CONFIRM_ID,
     FAILURE_LINES,
     HELLO_ID,
     NO_HABITAT,
     Broken,
     BuildOutcome,
+    Confirmed,
     ExitCode,
     Proven,
     WorkspaceHabitat,
@@ -22,19 +24,25 @@ from orbit.headless.habitat_progress import (
     find_named_workspaces,
     find_viewed_session,
     follow_build,
+    make_confirmation,
     pick_catalog,
+    pick_confirmation,
     pick_snapshot,
     shorten_digest,
+    word_confirming,
     word_habitats,
 )
 from orbit.protocol import (
     Catalog,
     CommandAccepted,
     CommandRefused,
+    ConfirmHabitat,
     Event,
+    HabitatAwaiting,
     HabitatChanged,
     HabitatProgress,
     HabitatState,
+    HabitatStep,
     SessionSummary,
     WorkspaceEntry,
 )
@@ -233,3 +241,64 @@ def test_a_workspace_without_a_habitat_or_path_says_so_by_its_label() -> None:
         "  source: repository",
         "  dockerfile: none",
     )
+
+
+AWAITING = HabitatAwaiting(
+    dockerfile_path="Containerfile",
+    target="dev",
+    verify=(HabitatStep(name="Tests", command=("uv", "run", "pytest")),),
+    allowed_hosts=("pypi.org", "x.org"),
+    notes="Adds uv.\nPinned.",
+)
+
+
+def test_a_change_awaiting_confirmation_says_its_new_hosts_and_steps_and_how_to_confirm() -> None:
+    habitat = changed("none", awaiting=AWAITING)
+
+    lines = word_habitats((WorkspaceHabitat(ONE, habitat),), UTC)
+
+    assert lines[-2:] == (
+        "  awaiting confirmation: new hosts pypi.org, x.org; verify steps Tests (uv run pytest)",
+        "    confirm it with orbit habitat confirm",
+    )
+
+
+def test_a_change_awaiting_with_nothing_of_a_kind_says_none_of_it() -> None:
+    habitat = changed("none", awaiting=HabitatAwaiting(dockerfile_path="Containerfile"))
+
+    lines = word_habitats((WorkspaceHabitat(ONE, habitat),), UTC)
+
+    assert lines[-2] == "  awaiting confirmation: new hosts none; verify steps none"
+
+
+def test_confirming_says_the_change_its_dockerfile_and_its_notes() -> None:
+    assert word_confirming(AWAITING) == (
+        "Confirming the waiting habitat change to Containerfile, target dev:",
+        "  new hosts pypi.org, x.org; verify steps Tests (uv run pytest)",
+        "notes:",
+        "  Adds uv.",
+        "  Pinned.",
+    )
+    bare = HabitatAwaiting(dockerfile_path="Containerfile", allowed_hosts=("x.org",))
+    assert word_confirming(bare) == (
+        "Confirming the waiting habitat change to Containerfile, last stage:",
+        "  new hosts x.org; verify steps none",
+    )
+
+
+def test_the_confirmation_names_exactly_what_awaits_and_nothing_when_nothing_does() -> None:
+    assert make_confirmation("w1", AWAITING) == ConfirmHabitat(
+        workspace_id="w1", verify=AWAITING.verify, allowed_hosts=AWAITING.allowed_hosts
+    )
+    assert make_confirmation("w1", HabitatAwaiting(dockerfile_path="C")) == ConfirmHabitat(
+        workspace_id="w1"
+    )
+    assert make_confirmation("w1", None) == ConfirmHabitat(workspace_id="w1")
+
+
+def test_the_confirmations_answer_is_picked_and_its_refusal_fails() -> None:
+    refusal = CommandRefused(command_id=CONFIRM_ID, code="invalid", message="Nothing\x1b waits.")
+
+    assert pick_confirmation(CommandAccepted(command_id=CONFIRM_ID)) == Confirmed()
+    assert pick_confirmation(refusal) == Failed("Nothing waits.")
+    assert pick_confirmation(CommandAccepted(command_id=BUILD_ID)) is None

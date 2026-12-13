@@ -1,14 +1,14 @@
 """Detecting a workspace's habitat as it opens: finding its Dockerfile at the base commit,
 keeping the record saved when it still holds, and telling the frontends when it changes."""
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 
 from orbit.agent.application.ports import CoderTree, Publish, SessionStore, StoreFailed, TreeFailed
 from orbit.agent.domain.habitat_inputs import find_habitat_inputs
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import HabitatRecord, detect_habitat, show_habitat
-from orbit.protocol import HabitatChanged
+from orbit.protocol import HabitatAwaiting, HabitatChanged
 from orbit.tracing import AttributeKey, NoTelemetry, Span, SpanName, Telemetry, no_span
 
 
@@ -38,6 +38,11 @@ class DetectionParts:
     telemetry: Telemetry = field(default_factory=NoTelemetry)
 
 
+def _show_none(_: HabitatRecord) -> HabitatAwaiting | None:
+    """No proposal awaiting the owner's confirmation, whatever the habitat's record."""
+    return None
+
+
 class HabitatDetection:
     """The workspace's habitat, as detected from the parts in ``parts``: it owns the record
     current, the one saved until a detection replaces it."""
@@ -45,6 +50,8 @@ class HabitatDetection:
     def __init__(self, parts: DetectionParts) -> None:
         self._parts = parts
         self._record: HabitatRecord | None = None
+        # How the proposal awaiting the owner, if any, is shown beside a record.
+        self.awaiting: Callable[[HabitatRecord], HabitatAwaiting | None] = _show_none
 
     @property
     def record(self) -> HabitatRecord | None:
@@ -63,13 +70,14 @@ class HabitatDetection:
         its store fails: it holds until the next change, or until orbit opens the workspace
         again."""
         self._record = record
-        await self._parts.publish(show_habitat(record))
+        await self._parts.publish(show_habitat(record, self.awaiting(record)))
 
     @property
     def current(self) -> HabitatChanged | None:
         """The workspace's habitat as frontends are sent it; none until one is read or
         detected."""
-        return None if self._record is None else show_habitat(self._record)
+        record = self._record
+        return None if record is None else show_habitat(record, self.awaiting(record))
 
     async def detect(self) -> None:
         """Detect the habitat in a span of its own, saving the record and publishing it if it

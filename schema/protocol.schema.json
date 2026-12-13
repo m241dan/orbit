@@ -1142,6 +1142,7 @@
               "build_habitat": "#/$defs/BuildHabitat",
               "cancel_agent": "#/$defs/CancelAgent",
               "cancel_turn": "#/$defs/CancelTurn",
+              "confirm_habitat": "#/$defs/ConfirmHabitat",
               "decide_approval": "#/$defs/DecideApproval",
               "decide_tool_call": "#/$defs/DecideToolCall",
               "delete_batch": "#/$defs/DeleteBatch",
@@ -1274,6 +1275,9 @@
               "$ref": "#/$defs/BuildHabitat"
             },
             {
+              "$ref": "#/$defs/ConfirmHabitat"
+            },
+            {
               "$ref": "#/$defs/ListReports"
             },
             {
@@ -1370,6 +1374,58 @@
         "type"
       ],
       "title": "CommandRefused",
+      "type": "object"
+    },
+    "ConfirmHabitat": {
+      "description": "Confirm the habitat proposal that awaits the owner in the workspace ``workspace_id``,\nnaming exactly the ``verify`` steps and new ``allowed_hosts`` its ``HabitatChanged.awaiting``\nshows, none for none: accepted once they're the habitat's, its hosts joining the\nhabitat's and its steps becoming those that prove it while the repository configures no task\nchecks, and the proposal's build started, told as ``BuildHabitat``'s is. A control-plane\ncommand: its envelope's ``workspace`` is ``null``, and it may come before ``Attach``.\n\nRefused with ``unknown`` for a workspace not served; with ``not_configured`` when habitats\naren't enabled on the orbit; and with ``invalid`` when no proposal awaits, or what it names\ndiffers from what awaits, each with the reason ``orbit.protocol.habitats`` words.",
+      "properties": {
+        "allowed_hosts": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allowed Hosts"
+        },
+        "type": {
+          "const": "confirm_habitat",
+          "default": "confirm_habitat",
+          "title": "Type",
+          "type": "string"
+        },
+        "verify": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/HabitatStep"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verify"
+        },
+        "workspace_id": {
+          "minLength": 1,
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "type"
+      ],
+      "title": "ConfirmHabitat",
       "type": "object"
     },
     "ConsultationAnswered": {
@@ -2202,9 +2258,67 @@
       "title": "FireTrigger",
       "type": "object"
     },
-    "HabitatChanged": {
-      "description": "The habitat of the workspace ``workspace_id``, the container image its agents' work is to\nrun in, as its record now stands: its ``state``, where its Dockerfile came from\n(``source``), the Dockerfile, ``dockerfile_path``, if one was found, its build stage,\n``target``, by default the last, the ``digest`` of the slice runs use, once built, when it\nwas last proven (``proven_at``), and why it last failed (``failure``); sent to the\nconnections attached to that workspace whenever its record changes.",
+    "HabitatAwaiting": {
+      "description": "A habitat the builder proposed that waits for the owner's ``ConfirmHabitat`` before it's\nbuilt: its Dockerfile, ``dockerfile_path``, its build stage, ``target``, by default the last,\nthe ``verify`` steps that would prove it while the repository configures no task checks,\nthe ``allowed_hosts`` it needs beyond the habitat's, and the builder's ``notes``.",
       "properties": {
+        "allowed_hosts": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Hosts",
+          "type": "array"
+        },
+        "dockerfile_path": {
+          "title": "Dockerfile Path",
+          "type": "string"
+        },
+        "notes": {
+          "default": "",
+          "title": "Notes",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "verify": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/HabitatStep"
+          },
+          "title": "Verify",
+          "type": "array"
+        }
+      },
+      "required": [
+        "dockerfile_path"
+      ],
+      "title": "HabitatAwaiting",
+      "type": "object"
+    },
+    "HabitatChanged": {
+      "description": "The habitat of the workspace ``workspace_id``, the container image its agents' work is to\nrun in, as its record now stands: its ``state``, where its Dockerfile came from\n(``source``), the Dockerfile, ``dockerfile_path``, if one was found, its build stage,\n``target``, by default the last, the ``digest`` of the slice runs use, once built, when it\nwas last proven (``proven_at``), why it last failed (``failure``), and the proposal that\n``awaiting`` the owner's ``ConfirmHabitat``, if one does; sent to the connections attached\nto that workspace whenever its record changes, or a proposal starts or stops waiting.",
+      "properties": {
+        "awaiting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HabitatAwaiting"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "digest": {
           "anyOf": [
             {
@@ -2341,6 +2455,30 @@
         "type"
       ],
       "title": "HabitatProgress",
+      "type": "object"
+    },
+    "HabitatStep": {
+      "description": "A verification step a habitat's proposal names: its ``name``, and the ``command`` it\nruns, its program first.",
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Command",
+          "type": "array"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "command"
+      ],
+      "title": "HabitatStep",
       "type": "object"
     },
     "HandoffCounts": {

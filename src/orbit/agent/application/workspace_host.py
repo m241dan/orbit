@@ -131,6 +131,7 @@ from orbit.agent.domain.habitats import (
     NoBuilder,
     check_build,
     refuse_build,
+    refuse_confirmation,
 )
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.ownership import WorkspaceOwner, queued_dropped_note, read_only_note
@@ -158,6 +159,7 @@ from orbit.protocol import (
     TASK_CHECKS,
     ActivateSession,
     Attach,
+    ConfirmHabitat,
     DeleteReport,
     DeleteSession,
     Disposition,
@@ -176,6 +178,7 @@ from orbit.protocol import (
     UsageChanged,
     WorkspaceEntry,
 )
+from orbit.protocol.habitats import HABITATS_OFF, NOTHING_AWAITING
 from orbit.tracing import NoTelemetry, Telemetry
 
 
@@ -590,6 +593,7 @@ class WorkspaceHost:
             parts.habitat_config,
             lambda: self._verifier.task_checks,
             parts.clock,
+            self._events.put,
         )
         queue = BuilderQueue(
             self._tasks, lambda: desk.agents.roles, lambda role: self._lanes.kick_for(role)
@@ -597,6 +601,7 @@ class WorkspaceHost:
         proposals = HabitatProposals(proposal_parts, queue)
         desk.take_proposal = proposals.take
         builder.on_broken = proposals.queue_fix
+        self._habitat.awaiting = proposals.show_awaiting
         return proposals
 
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
@@ -1378,6 +1383,19 @@ class WorkspaceHost:
         assert builder is not None  # check_build refuses without one.
         builder.start(ASKED)
 
+    async def confirm_habitat(self, command: ConfirmHabitat) -> None:
+        """Confirm the habitat proposal awaiting the owner, as ``command`` names its verify
+        steps and new hosts, starting its build, as :meth:`HabitatProposals.confirm` does;
+        refused once closing, when habitats are off, and when no proposal awaits, there being
+        no builder to propose one."""
+        if self._closing:
+            raise Refused(INVALID, STOPPING)
+        if self._habitat is None:
+            raise refuse_confirmation(HABITATS_OFF)
+        if self._proposals is None:
+            raise refuse_confirmation(NOTHING_AWAITING)
+        await self._proposals.confirm(command.verify, command.allowed_hosts)
+
     def _find_habitat_mode(self) -> HabitatMode:
         """Whether the workspace's habitat can be built: habitats off, no builder, or a builder
         ready with the record detected."""
@@ -1663,6 +1681,8 @@ class WorkspaceHost:
             self._copy_keeper.close,
             self._detecting.close,
         ]
+        if self._proposals is not None:
+            stops.append(self._proposals.close)
         if self._builder is not None:
             stops.append(self._builder.close)
         stops += [self._decline_tool_calls, self._autopilot.close]

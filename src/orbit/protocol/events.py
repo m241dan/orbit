@@ -27,6 +27,7 @@ from orbit.protocol.models import (
     Activity,
     AttachedFile,
     Effort,
+    HabitatAwaiting,
     HabitatPhase,
     HabitatSource,
     HabitatState,
@@ -559,8 +560,9 @@ class HabitatChanged(_Message):
     run in, as its record now stands: its ``state``, where its Dockerfile came from
     (``source``), the Dockerfile, ``dockerfile_path``, if one was found, its build stage,
     ``target``, by default the last, the ``digest`` of the slice runs use, once built, when it
-    was last proven (``proven_at``), and why it last failed (``failure``); sent to the
-    connections attached to that workspace whenever its record changes."""
+    was last proven (``proven_at``), why it last failed (``failure``), and the proposal that
+    ``awaiting`` the owner's ``ConfirmHabitat``, if one does; sent to the connections attached
+    to that workspace whenever its record changes, or a proposal starts or stops waiting."""
 
     type: Literal["habitat_changed"] = "habitat_changed"
     workspace_id: str
@@ -571,6 +573,7 @@ class HabitatChanged(_Message):
     digest: str | None = None
     proven_at: AwareDatetime | None = None
     failure: str | None = None
+    awaiting: HabitatAwaiting | None = None
 
 
 class HabitatProgress(_Message):

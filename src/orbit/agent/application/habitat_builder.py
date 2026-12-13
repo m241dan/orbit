@@ -155,14 +155,13 @@ class _Images:
 
 @dataclass(frozen=True)
 class ProposedBuild:
-    """A proposal to build: the ``checkout`` holding its files, made at ``base``, the
-    ``record`` it would make, and the ``verify`` steps that prove it while the repository has
-    no task checks."""
+    """A proposal to build: the ``checkout`` holding its files, made at ``base``, and the
+    ``record`` it would make, whose confirmed verify steps prove it while the repository has no
+    task checks."""
 
     checkout: str
     base: str
     record: HabitatRecord
-    verify: tuple[VerificationStep, ...]
 
 
 @dataclass(frozen=True)
@@ -359,7 +358,7 @@ class HabitatBuilder:
             build = partial(self._build_in, proposed.checkout, proposed.record)
             images = await self._make_images_with(build, span)
             await detection.show(start_proving(before))
-            return await self._prove_stored(images, proposed.base, proposed.verify, span)
+            return await self._prove_stored(images, proposed.base, proposed.record.verify, span)
         except _PhaseFailed as failed:
             return BuildFailed(failed.failure)
         finally:
@@ -453,7 +452,7 @@ class HabitatBuilder:
         failed, its proof stored either way. Raises :class:`StoreFailed` when the proof can't
         be stored."""
         try:
-            build = await self._prove_stored(images, base, (), span)
+            build = await self._prove_stored(images, base, record.verify, span)
         except _PhaseFailed as failed:
             return break_habitat(record, failed.failure)
         return prove(record, build, self._parts.clock())
@@ -477,16 +476,17 @@ class HabitatBuilder:
         self, images: _Images, base: str, verify: tuple[VerificationStep, ...]
     ) -> ProvenBuild:
         """The build of ``images`` at ``base``, proven by the steps that prove it now, the task
-        checks, else ``verify``, each run in a fresh container, holding a check slot. Raises
-        :class:`_PhaseFailed` when there are none, or for the first that fails."""
+        checks, else the confirmed ``verify`` steps, each run in a fresh container, holding a
+        check slot. Raises :class:`_PhaseFailed` when there are none, or for the first that
+        fails."""
         setup = self._site.tree.setup
-        proof = choose_proof_steps(setup, tuple(self._parts.task_checks()) or verify)
+        proof = choose_proof_steps(setup, self._parts.task_checks(), verify)
         if isinstance(proof, NoProofSteps):
             raise _PhaseFailed(proof.message)
         async with self._site.seat.hold():
             await self._run_proof(images.slice, base, proof, choose_checkout_modes(proof, setup))
         inputs = await self._read_inputs(base)
-        return ProvenBuild(images.habitat, images.slice, base, inputs, proof.steps)
+        return ProvenBuild(images.habitat, images.slice, base, inputs, verify)
 
     async def _run_proof(
         self, image: str, base: str, proof: ProofSteps, modes: tuple[MountMode, ...]

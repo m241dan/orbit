@@ -310,6 +310,17 @@ def test_the_proof_runs_setup_first_then_the_task_checks(
     assert choose_proof_steps(setup, [LINT, TESTS]) == ProofSteps(steps)
 
 
+def test_without_task_checks_the_confirmed_verify_steps_prove_after_setup() -> None:
+    setup = Setup(command=("uv", "sync"))
+    assert choose_proof_steps(setup, [], [TESTS]) == ProofSteps(
+        (VerificationStep("setup", ("uv", "sync")), TESTS)
+    )
+
+
+def test_task_checks_prove_in_place_of_the_confirmed_verify_steps() -> None:
+    assert choose_proof_steps(None, [LINT], [TESTS]) == ProofSteps((LINT,))
+
+
 def test_without_task_checks_there_is_nothing_to_prove_with() -> None:
     assert choose_proof_steps(Setup(command=("uv", "sync")), []) == NoProofSteps(
         "No task checks are configured to prove this habitat; add verification steps to"

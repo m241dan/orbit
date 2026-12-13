@@ -73,8 +73,6 @@ from tests.habitat_fakes import (
 from tests.habitat_hosts import (
     LINT,
     MIRROR,
-    SETUP,
-    TESTS,
     TRACKED,
     built,
     opening,
@@ -133,7 +131,7 @@ async def test_a_new_habitat_is_built_sliced_and_proven_as_its_workspace_opens()
     assert record.inputs == {
         path: f"blob:base:{path}" for path in ("Dockerfile", "uv.lock", "pyproject.toml")
     }
-    assert record.verify == (VerificationStep("setup", SETUP.command), LINT, TESTS)
+    assert record.verify == ()
     assert record.proven_at is not None and record.last_failure is None
     [proof] = store.proofs_kept
     assert (proof.digest, proof.commit, proof.outcome) == (SLICE_ID, FakeTree.base, "passed")
@@ -221,7 +219,7 @@ async def test_without_setup_every_check_mounts_the_checkout_as_an_overlay() -> 
     await built(session)
 
     assert [spec.binds[0].mode for _, spec in runtime.started] == ["overlay", "overlay"]
-    assert kept(store).verify == (LINT, TESTS)
+    assert kept(store).verify == ()
     await session.close()
 
 

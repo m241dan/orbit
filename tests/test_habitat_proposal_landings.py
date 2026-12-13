@@ -112,7 +112,7 @@ async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatCon
     )
     tasks = Tasks(TaskBoard(), publish_nothing)
     parts = ProposalParts(
-        "w1", detection, builder, tree, checkouts, config, lambda: (TESTS,), clock
+        "w1", detection, builder, tree, checkouts, config, lambda: (TESTS,), clock, publish_nothing
     )
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: ROLES, lambda role: None))
     return Rig(repo, tree, checkouts, detection, builder, proposals, runtime, steps, tasks, store)
