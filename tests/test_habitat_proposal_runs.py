@@ -1,7 +1,9 @@
 """A habitat builder's run: propose_habitat ends its turn with the proposal held on the run, and
-a refused proposal leaves its turn going on; a proposal orbit fails to take ends the run."""
+a refused proposal leaves its turn going on; a proposal orbit fails to take ends the run, one
+left queued as the run stops is answered, and one whose call is cancelled is still taken."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
@@ -9,12 +11,23 @@ import pytest
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.outcomes import Outcome
-from orbit.agent.application.ports import ProposalTaken, StoreFailed
+from orbit.agent.application.ports import ProposalTaken, Reply, StoreFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.habitat_proposals import HabitatProposal, ProposalVerdict
-from orbit.protocol import CODER, HABITAT_BUILDER, Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import Call, Script, agents_for
+from orbit.agent.domain.habitat_proposals import (
+    HabitatProposal,
+    ProposalLanded,
+    ProposalVerdict,
+)
+from orbit.protocol import (
+    CODER,
+    HABITAT_BUILDER,
+    ErrorOccurred,
+    Event,
+    TaskSpec,
+    TurnEndReason,
+)
+from tests.agent_fakes import ROLES, Call, Script, agents_for
 
 PROPOSAL: dict[str, Any] = {
     "dockerfile_path": "Containerfile",
@@ -124,3 +137,111 @@ async def test_a_proposal_orbit_fails_to_take_ends_the_run_raising_why() -> None
 
     with pytest.raises(StoreFailed, match="disk full"):
         await asyncio.wait_for(run.run(None, "."), 5)
+
+
+CANCELLED = Reply("The task was cancelled.", is_error=True)
+
+
+class GatedTake:
+    """Takes proposals, each once ``gate`` is set, as landed; ``taken`` lists those it was
+    given, and ``entered`` is set once one is waiting."""
+
+    def __init__(self) -> None:
+        self.gate = asyncio.Event()
+        self.entered = asyncio.Event()
+        self.taken: list[ProposalTaken] = []
+
+    async def __call__(self, taken: ProposalTaken) -> ProposalVerdict:
+        self.taken.append(taken)
+        self.entered.set()
+        await self.gate.wait()
+        return ProposalLanded("abc123")
+
+
+async def started(
+    take: GatedTake,
+    publish: Callable[[Event], Awaitable[None]],
+    timeout_minutes: float | None = None,
+) -> tuple[AgentRun, asyncio.Task[Outcome]]:
+    """A builder's run, taking proposals with ``take`` and timing out after
+    ``timeout_minutes``, whose agent has fetched its task and is working on it; the run
+    publishes to ``publish``."""
+    fetched = asyncio.Event()
+
+    async def works(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fetched.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    builder = ROLES[HABITAT_BUILDER].model_copy(update={"timeout_minutes": timeout_minutes})
+    agents, _ = agents_for(works, roles={**ROLES, HABITAT_BUILDER: builder})
+    desk = AgentDesk(agents, publish)
+    desk.take_proposal = take
+    tasks = TaskBoard()
+    task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
+    run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
+    running = asyncio.create_task(run.run(None, "."))
+    await asyncio.wait_for(fetched.wait(), 5)
+    return run, running
+
+
+async def publish_nothing(event: Event) -> None:
+    """Publish ``event`` to no one."""
+
+
+async def test_a_proposal_left_queued_when_the_run_is_killed_is_answered_cancelled() -> None:
+    take = GatedTake()
+    run, running = await started(take, publish_nothing)
+    call = asyncio.ensure_future(run.handle("propose_habitat", PROPOSAL))
+    running.cancel()  # Before the run loop wakes to take the queued proposal.
+
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(running, 5)
+    assert await asyncio.wait_for(call, 5) == CANCELLED
+    assert (take.taken, run.proposal) == ([], None)
+
+
+async def test_a_proposal_left_queued_when_the_run_times_out_is_answered_cancelled() -> None:
+    take = GatedTake()
+    runs: list[AgentRun] = []
+    calls: list[asyncio.Future[Reply]] = []
+
+    async def proposes_at_the_timeout(event: Event) -> None:
+        if isinstance(event, ErrorOccurred) and "ran out of time" in event.message:
+            calls.append(asyncio.ensure_future(runs[0].handle("propose_habitat", PROPOSAL)))
+            await asyncio.sleep(0)  # The proposal is queued, with the run loop stopped.
+
+    run, running = await started(take, proposes_at_the_timeout, timeout_minutes=0.005)
+    runs.append(run)
+    outcome = await asyncio.wait_for(running, 5)
+
+    assert (outcome.status, outcome.detail) == ("error", "agent-1 ran out of time (0.005 minutes).")
+    assert await asyncio.wait_for(calls[0], 5) == CANCELLED
+    assert (take.taken, run.proposal) == ([], None)
+
+
+async def test_a_proposal_whose_call_is_cancelled_is_still_taken_and_lands() -> None:
+    take = GatedTake()
+    calls: list[asyncio.Future[Reply]] = []
+
+    async def proposes_then_disconnects(call: Call) -> TurnEndReason:
+        await call("get_task")
+        calls.append(asyncio.ensure_future(call("propose_habitat", **PROPOSAL)))
+        await asyncio.wait_for(take.entered.wait(), 5)
+        calls[0].cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await calls[0]
+        take.gate.set()
+        return "completed"
+
+    tasks = TaskBoard()
+    task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
+    agents, _ = agents_for(proposes_then_disconnects)
+    desk = AgentDesk(agents, publish_nothing)
+    desk.take_proposal = take
+    run = AgentRun(task_id, Tasks(tasks, publish_nothing), None, desk)
+    outcome = await asyncio.wait_for(run.run(None, "."), 5)
+
+    assert [taken.proposal for taken in take.taken] == [run.proposal]
+    assert outcome.status == "completed"

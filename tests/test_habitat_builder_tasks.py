@@ -1,12 +1,16 @@
 """The habitat builder's tasks and the edges of taking its proposals: one task queued as a
 workspace opens with no habitat Dockerfile, or as a build orbit started breaks, never a second;
-needs joining the queued task's prompt; and proposals whose files can't be read, whose habitat
+needs joining the queued task's prompt; a host taking its proposals only while habitats are on
+with checkouts to build in; and proposals whose files can't be read, whose habitat
 isn't detected, that change nothing, or that git fails to land."""
 
 import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
+
+import pytest
 
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
@@ -27,10 +31,11 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalFailed,
     ProposalLanded,
 )
+from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import HABITAT_BUILDER, HABITAT_ORIGIN, Event, TaskSpec
-from tests.agent_fakes import ROLES, FakeStore, FakeTree
+from orbit.protocol import HABITAT_BUILDER, HABITAT_ORIGIN, Event, RunTasks, TaskSpec, TurnEndReason
+from tests.agent_fakes import ROLES, Call, FakeCopies, FakeStore, FakeTree, send
 from tests.habitat_fakes import CHECKOUTS, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_hosts import MIRROR, builder_tasks, built, opening, tree_tracking
 from tests.waiting import eventually
@@ -111,6 +116,45 @@ async def test_opening_with_no_dockerfile_queues_one_builder_task() -> None:
 
     [task] = builder_tasks(session)
     assert (task.origin, task.task.prompt) == (HABITAT_ORIGIN, CREATE_PROMPT)
+    await session.close()
+
+
+async def test_a_hosts_builder_task_proposing_has_its_habitat_built_and_landed() -> None:
+    tree = tree_tracking("README.md")
+    replies: list[str] = []
+
+    async def proposes(call: Call) -> TurnEndReason:
+        await call("get_task")
+        tree.copy_changes["/copies/copy-1"] = {"Containerfile": "FROM wolfi-base\n"}
+        reply = await call("propose_habitat", dockerfile_path="Containerfile", notes="Wolfi.")
+        replies.append(reply.text)
+        return "completed"
+
+    runtime = FakeBuildRuntime()
+    session, _, _ = opening(
+        runtime, PlacedSteps(), tree=tree, scripts=(proposes,), copies=FakeCopies()
+    )
+    await built(session)
+    await send(session, RunTasks())
+    await eventually(lambda: builder_tasks(session)[0].status == "completed")
+
+    assert replies == ["Orbit proved your habitat and landed it. End your turn now."]
+    assert [build.dockerfile for build in runtime.builds] == ["Containerfile"]
+    await session.close()
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [{"habitats": HabitatSettings()}, {"habitat_checkouts": None}],
+    ids=["habitats-off", "no-checkouts"],
+)
+async def test_a_host_takes_no_proposals_with_habitats_off_or_no_checkouts(
+    parts: dict[str, Any],
+) -> None:
+    session, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), **parts)
+    await built(session)
+
+    assert session._desk is not None and session._desk.take_proposal is None
     await session.close()
 
 

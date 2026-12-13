@@ -14,6 +14,7 @@ from orbit.agent.domain.agent_task import (
     unknown_step,
     visible_steps,
 )
+from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import AgentExitReason, TaskSpec
 
@@ -322,6 +323,8 @@ def test_limits_must_be_positive() -> None:
         Limits(max_attempts=0)
     with pytest.raises(ValueError):
         Limits(max_checks=0)
+    with pytest.raises(ValueError):
+        Limits(max_proposals=0)
 
 
 def test_giving_up_or_checking_outside_work_is_refused_by_phase() -> None:
@@ -341,6 +344,13 @@ def test_a_proposal_while_working_is_taken_on_and_ends_the_turn() -> None:
     assert (agent_task.phase, agent_task.proposals) == ("proposed", 1)
 
 
+def test_a_dropped_proposal_goes_back_to_work_as_if_never_made() -> None:
+    agent_task = working()
+    agent_task.propose()
+    agent_task.drop_proposal()
+    assert (agent_task.phase, agent_task.proposals) == ("working", 0)
+
+
 @pytest.mark.parametrize(
     ("phase", "reply"),
     [
@@ -358,6 +368,76 @@ def test_a_proposal_outside_work_is_refused_by_phase(phase: Phase, reply: str) -
     proposals = agent_task.proposals
     assert agent_task.propose() == reply
     assert (agent_task.phase, agent_task.proposals) == (phase, proposals)
+
+
+def proposing(max_proposals: int, retries: int) -> AgentTask:
+    """A task allowed ``max_proposals`` proposals, whose agent proposed after ``retries``
+    failed ones."""
+    agent_task = working(Limits(max_proposals=max_proposals))
+    for _ in range(retries):
+        agent_task.propose()
+        agent_task.retry_proposal("The build failed.")
+    agent_task.propose()
+    return agent_task
+
+
+@pytest.mark.parametrize(
+    ("max_proposals", "retries", "last"),
+    [(1, 0, True), (2, 0, False), (2, 1, True), (3, 1, False), (3, 2, True)],
+)
+def test_the_last_proposal_is_the_one_reaching_max_proposals(
+    max_proposals: int, retries: int, last: bool
+) -> None:
+    assert proposing(max_proposals, retries).last_proposal is last
+
+
+@pytest.mark.parametrize(
+    ("max_proposals", "retries", "attempt"),
+    [(2, 0, "(Attempt 2 of 2.)"), (3, 0, "(Attempt 2 of 3.)"), (3, 1, "(Attempt 3 of 3.)")],
+)
+def test_a_failed_proposal_goes_back_to_work_naming_the_next_attempt(
+    max_proposals: int, retries: int, attempt: str
+) -> None:
+    agent_task = proposing(max_proposals, retries)
+    reply = agent_task.retry_proposal("The build failed.")
+    assert reply == f"The build failed.\n\nFix it, then call propose_habitat again. {attempt}"
+    assert agent_task.phase == "working"
+
+
+@pytest.mark.parametrize(("max_proposals", "retries"), [(1, 0), (2, 1)])
+def test_a_failed_last_proposal_breaks_the_habitat_and_gives_the_task_up(
+    max_proposals: int, retries: int
+) -> None:
+    agent_task = proposing(max_proposals, retries)
+    reply = agent_task.break_proposal("The build failed.")
+    assert reply == (
+        "The build failed.\n\nThat was the last attempt; the habitat is broken. " + STOP
+    )
+    assert agent_task.phase == "gave_up"
+
+
+@pytest.mark.parametrize(
+    ("max_proposals", "retries", "landed", "reply"),
+    [
+        (1, 0, ProposalLanded("abc"), "Orbit proved your habitat and landed it. " + STOP),
+        (2, 0, ProposalLanded("abc"), "Orbit proved your habitat and landed it. " + STOP),
+        (
+            2,
+            1,
+            ProposalLandedUnsaved("abc", "The record couldn't be saved."),
+            "Orbit proved your habitat and landed it. The record couldn't be saved. " + STOP,
+        ),
+    ],
+)
+def test_a_landed_proposal_finishes_the_task(
+    max_proposals: int,
+    retries: int,
+    landed: ProposalLanded | ProposalLandedUnsaved,
+    reply: str,
+) -> None:
+    agent_task = proposing(max_proposals, retries)
+    assert agent_task.land_proposal(landed) == reply
+    assert agent_task.phase == "done"
 
 
 def test_every_accepted_claim_keeps_its_summary() -> None:

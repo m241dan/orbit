@@ -116,6 +116,12 @@ proposal through the agent desk's `take_proposal`:
 
 The proposal's checkout is dropped however it ends.
 
+A `propose_habitat` call is answered however the run ends. Its call may be cancelled, as when
+the agent disconnects, and orbit still takes the proposal and moves the task on with its
+verdict. A proposal still queued when the run is killed or times out is answered `The task
+was cancelled.` and dropped (`AgentTask.drop_proposal`), so the task ends as the run did,
+in error for a timeout, rather than unverified.
+
 ## Attempts
 
 A refused proposal, files that can't be read, or a build or proof that fails goes back to the

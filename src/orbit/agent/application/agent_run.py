@@ -396,11 +396,15 @@ class AgentRun:
         await stop_all(self._checks)
 
     def _drain(self) -> None:
-        """Answer the calls left in the inbox once the run loop has stopped taking them."""
+        """Answer the calls left in the inbox once the run loop has stopped taking them, a
+        proposal left untaken dropped so the run ends as it would have without it."""
         while not self._inbox.empty():
             item = self._inbox.get_nowait()
             if isinstance(item, _Claim | _Proposed):
                 _cancel(item.answer)
+            if isinstance(item, _Proposed):
+                self._work.drop_proposal()
+                self._proposal = None
 
     async def _exited(self, before: object, reason: AgentExitReason) -> None:
         """Act on the agent's process ending as ``reason`` says: verify its work if it was

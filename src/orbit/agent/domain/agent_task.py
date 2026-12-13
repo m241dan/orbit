@@ -198,6 +198,12 @@ class AgentTask:
         self.proposals += 1
         return f"Orbit takes on your proposal from here. {STOP}"
 
+    def drop_proposal(self) -> None:
+        """The proposal taken on was never taken, the run over first: back to ``working``, as
+        if it hadn't been made."""
+        self.phase = "working"
+        self.proposals -= 1
+
     @property
     def last_proposal(self) -> bool:
         """Whether the proposal taken on is the last the agent may make."""
