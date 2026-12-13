@@ -12,6 +12,7 @@ import pytest
 from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode
 from orbit.agent.external.podman_runner import PodmanRunner
 from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman
+from tests.waiting import eventually_awaited
 
 pytestmark = [pytest.mark.podman, needs_podman]
 
@@ -101,6 +102,46 @@ async def test_a_signal_sent_to_the_process_ends_the_command(
     assert status in {128 + signal.SIGTERM, -signal.SIGTERM}
     output, _ = await run_in(runner, container_id, ["sh", "-c", LIST_COMMANDS])
     assert b"sleep 60" not in output
+
+
+async def list_commands(runner: PodmanRunner, container_id: str) -> bytes:
+    """The command lines of every process in ``container_id``, one a line."""
+    output, _ = await run_in(runner, container_id, ["sh", "-c", LIST_COMMANDS])
+    return output
+
+
+async def sleep_listed(runner: PodmanRunner, container_id: str) -> bool:
+    """Whether ``sleep 60`` runs in ``container_id``."""
+    return b"sleep 60" in await list_commands(runner, container_id)
+
+
+async def sleep_gone(runner: PodmanRunner, container_id: str) -> bool:
+    """Whether ``sleep 60`` no longer runs in ``container_id``."""
+    return not await sleep_listed(runner, container_id)
+
+
+async def test_leaving_exec_with_the_command_running_ends_it(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    container_id = await runner.start(make_spec(test_podman))
+
+    async with runner.exec(container_id, ["sleep", "60"], "/", {}):
+        await eventually_awaited(lambda: sleep_listed(runner, container_id), timeout=WAIT, poll=0.2)
+
+    await eventually_awaited(lambda: sleep_gone(runner, container_id), timeout=WAIT, poll=0.2)
+
+
+async def test_leaving_exec_after_killing_the_relay_ends_the_command(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    container_id = await runner.start(make_spec(test_podman))
+
+    async with runner.exec(container_id, ["sleep", "60"], "/", {}) as process:
+        await eventually_awaited(lambda: sleep_listed(runner, container_id), timeout=WAIT, poll=0.2)
+        process.kill()
+        await asyncio.wait_for(process.wait(), WAIT)
+
+    await eventually_awaited(lambda: sleep_gone(runner, container_id), timeout=WAIT, poll=0.2)
 
 
 async def test_a_stopped_container_is_no_longer_listed(

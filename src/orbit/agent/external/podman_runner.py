@@ -8,8 +8,9 @@ container's ``/tmp`` and then execs the command, keeping that pid, and the local
 yielded by :meth:`PodmanRunner.exec` is a relay: it runs the ``podman exec`` client and, on
 each signal it can catch, delivers the same signal to the recorded pid with a second
 ``podman exec … kill``. The pid file lives as long as the container does, which is one turn.
-SIGKILL can't be caught, so it ends only the relay; leaving the block kills the command in
-the container if it still runs.
+SIGKILL can't be caught, so it ends only the relay; leaving the block, however it ends, kills
+the command in the container if it still runs and stops the relay's process group, the
+``podman exec`` client a killed relay leaves behind among it.
 """
 
 import asyncio
@@ -29,7 +30,7 @@ from orbit.agent.domain.runner_rules import (
     build_run_arguments,
     check_spec,
 )
-from orbit.agent.external.processes import spawned, start_failure
+from orbit.agent.external.processes import GroupStop, spawned, start_failure
 
 DROPPED_VARIABLES = ("PODMAN_USERNS", "CONTAINER_HOST")
 """The variables of orbit's environment Podman never gets: a client inheriting keep-id asks the
@@ -151,8 +152,9 @@ class PodmanRunner:
     ) -> AsyncIterator[asyncio.subprocess.Process]:
         """Run ``command`` in the runner's container ``container_id``, in ``cwd`` with the
         variables ``env``, and yield the local process relaying it, its stdin, stdout and
-        stderr piped; a signal sent to it reaches the command. Leaving the block with the
-        command still running kills it.
+        stderr piped; a signal sent to it reaches the command. Leaving the block kills the
+        command if it still runs, even when the relay was killed, and stops the relay's process
+        group.
 
         Raises ``ContainerRefused`` when the container isn't one of the runner's, and
         ``PodmanFailed`` when Podman fails to list them.
@@ -176,6 +178,7 @@ class PodmanRunner:
         )
         async with spawned(
             relay,
+            stop=GroupStop.ALWAYS,
             env=_build_podman_env(),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
@@ -184,8 +187,8 @@ class PodmanRunner:
             try:
                 yield process
             finally:
-                if process.returncode is None:
-                    await self._kill_recorded(container_id, pid_file)
+                # The relay's status says nothing of the command: a killed relay leaves it running.
+                await self._kill_recorded(container_id, pid_file)
 
     async def stop(self, container_id: str) -> None:
         """Remove the runner's container ``container_id``, killing what runs in it.

@@ -20,6 +20,7 @@ from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external import processes
 from orbit.agent.external.processes import (
     TAGS_VARIABLE,
+    GroupStop,
     HostSpawner,
     Reach,
     list_tagged_processes,
@@ -132,6 +133,34 @@ async def test_a_block_leaving_the_program_running_stops_it(tmp_path: Path) -> N
     async with spawned(("sleep", "30"), cwd=tmp_path) as process:
         pass
     assert process.returncode is not None
+
+
+async def started_grandchild(tmp_path: Path, stop: GroupStop) -> int:
+    """The pid of the ``sleep`` a ``sh`` started under ``spawned`` with ``stop`` backgrounds
+    without holding its pipes, once the block has ended normally after ``sh`` exited."""
+    pid_file = tmp_path / "pid"
+    env = {**os.environ, "PID_FILE": str(pid_file)}
+    script = 'sleep 30 > /dev/null 2>&1 & echo $! > "$PID_FILE"'
+    async with spawned(("sh", "-c", script), stop=stop, env=env) as process:
+        await asyncio.wait_for(process.wait(), 5)
+    return int(await recorded_line(pid_file))
+
+
+async def test_a_block_ending_after_the_program_exited_stops_its_group_when_asked(
+    tmp_path: Path,
+) -> None:
+    grandchild = await started_grandchild(tmp_path, GroupStop.ALWAYS)
+    assert await gone(grandchild)
+
+
+async def test_a_block_ending_after_the_program_exited_leaves_its_group_by_default(
+    tmp_path: Path,
+) -> None:
+    grandchild = await started_grandchild(tmp_path, GroupStop.IF_RUNNING)
+    try:
+        assert process_alive(grandchild)
+    finally:
+        os.kill(grandchild, signal.SIGKILL)
 
 
 async def test_cancelling_lets_the_child_exit_cleanly_on_sigterm(tmp_path: Path) -> None:

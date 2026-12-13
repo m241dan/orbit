@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import signal
 import sys
 from pathlib import Path
@@ -155,7 +156,7 @@ async def test_podman_never_gets_the_user_namespace_or_container_host_of_orbits_
     async with runner.exec("own", ["true"], "/", {}) as process:
         await process.communicate()
 
-    assert [call["env"] for call in calls(scenario)] == [{}, {}, {}]
+    assert [call["env"] for call in calls(scenario)] == [{}, {}, {}, {}]
 
 
 async def test_exec_runs_the_command_with_the_exec_arguments_relaying_stdin_and_status(
@@ -167,7 +168,7 @@ async def test_exec_runs_the_command_with_the_exec_arguments_relaying_stdin_and_
         output, _ = await process.communicate(b"hi")
 
     assert (output, process.returncode) == (b"hi", 3)
-    argv = calls(scenario)[-1]["argv"]
+    argv = calls(scenario)[1]["argv"]
     pid_file = argv[argv.index(RECORD_PID) + 1]
     assert pid_file.startswith("/tmp/orbit-exec-")
     command = ("sh", "-c", RECORD_PID, pid_file, "cat")
@@ -200,6 +201,47 @@ async def test_leaving_exec_with_the_command_running_kills_it_in_the_container(
     pid_file = argv[argv.index(RECORD_PID) + 1]
     kill = calls(scenario)[2]["argv"]
     assert (kill[:4], kill[-1]) == (["exec", "own", "sh", "-c"], pid_file)
+
+
+def group_running(group: int) -> bool:
+    """Whether process group ``group`` still has a process."""
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+async def test_leaving_exec_after_killing_the_relay_kills_the_command_and_the_client(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"hang": True}})
+
+    async with runner.exec("own", ["sleep", "60"], "/", {}) as process:
+        await eventually(lambda: len(calls(scenario)) == 2)
+        process.kill()
+        await asyncio.wait_for(process.wait(), 10)
+        assert group_running(process.pid)
+
+    argv = calls(scenario)[1]["argv"]
+    pid_file = argv[argv.index(RECORD_PID) + 1]
+    kill = calls(scenario)[2]["argv"]
+    assert (kill[:4], kill[-1]) == (["exec", "own", "sh", "-c"], pid_file)
+    assert 'kill -9 "$(cat "$0")"' in kill[4]
+    # The orphaned client is reaped by its new parent, which can lag the kill.
+    await eventually(lambda: not group_running(process.pid))
+
+
+async def test_leaving_exec_after_the_command_finished_leaves_no_relay_group(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN)})
+
+    async with runner.exec("own", ["true"], "/", {}) as process:
+        await asyncio.wait_for(process.communicate(), 10)
+
+    assert process.returncode == 0
+    assert not group_running(process.pid)
 
 
 async def test_a_failed_kill_on_leaving_exec_is_let_be(tmp_path: Path) -> None:

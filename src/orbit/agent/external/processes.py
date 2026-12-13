@@ -48,6 +48,15 @@ class Reach(Enum):
     EVERYTHING_STARTED = "everything started"
 
 
+class GroupStop(Enum):
+    """When a block ending normally stops the program's process group: ``IF_RUNNING``, only
+    while the program still runs; or ``ALWAYS``, also when the program has exited, as one
+    killed outright may leave what it started running and holding its pipes."""
+
+    IF_RUNNING = "if running"
+    ALWAYS = "always"
+
+
 # Run by the interpreter orbit runs on, in the child, in place of each program: it makes itself
 # the OOM killer's first choice, so nothing the program starts can escape the score, then execs
 # the program, reporting the errno to the report pipe if that fails. It undoes what starting
@@ -79,13 +88,19 @@ except OSError as error:
 
 @contextlib.asynccontextmanager
 async def spawned(
-    command: Sequence[str], *, reach: Reach = Reach.GROUP, tag: str | None = None, **options: Any
+    command: Sequence[str],
+    *,
+    reach: Reach = Reach.GROUP,
+    tag: str | None = None,
+    stop: GroupStop = GroupStop.IF_RUNNING,
+    **options: Any,
 ) -> AsyncIterator[asyncio.subprocess.Process]:
     """Start ``command`` in a session of its own, passing ``options`` to
     ``asyncio.create_subprocess_exec``, and yield it. If the block raises (is cancelled, say),
     its whole process group is stopped, even if the program itself has exited and only what it
     started is left, and the program is reaped before this exits. If the block ends normally
-    with the program still running, the same happens. With ``reach`` of
+    with the program still running, or with ``stop`` of ``GroupStop.ALWAYS``, the same
+    happens. With ``reach`` of
     ``Reach.EVERYTHING_STARTED``, whatever the program started that is still running then is
     killed too, however the block ends: it's told by the tag it carries, ``tag`` if given, else a
     fresh one.
@@ -101,7 +116,7 @@ async def spawned(
             # The program may have exited while what it started lives on, holding its pipes open.
             await _stop_group(process)
             raise
-        if process.returncode is None:
+        if process.returncode is None or stop is GroupStop.ALWAYS:
             await _stop_group(process)
     finally:
         # A program killed outright, by the OOM killer say, leaves what it started running.
