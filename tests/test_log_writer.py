@@ -9,7 +9,14 @@ import pytest
 from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.log_writer import LogWriter, Overflow
 from orbit.agent.application.ports import ReadFailed, StoreFailed
-from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, join_page, shown
+from orbit.agent.domain.replay import (
+    LogBounds,
+    LogPage,
+    PagedRole,
+    find_paged_role,
+    join_page,
+    shown,
+)
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
 from orbit.protocol import (
@@ -835,8 +842,8 @@ async def test_recent_events_written_while_the_log_is_read_are_there_once() -> N
 
 
 class GatedReads(FakeStore):
-    """A log whose reads of recent and earlier events take what's logged as they start, then
-    wait for ``gate``, with ``reading`` set while one does."""
+    """A log whose reads take what's logged as they start, then wait for ``gate``, with
+    ``reading`` set while one does."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -861,13 +868,41 @@ class GatedReads(FakeStore):
         found = [e for e in logged if e.session == session_id and e.seq < before_seq]
         return join_page(LogPage(()), shown(found), before_seq, limit)
 
+    async def read_role(self, session_id: str, role: str) -> PagedRole:
+        logged = await self._held()
+        return find_paged_role([e for e in logged if e.session == session_id], role)
 
-async def written_while_read[T](read: Callable[[LogWriter], Coroutine[object, object, T]]) -> T:
-    """What ``read`` reads from a writer whose event 1 is moved from its queue to the log while
-    the log is read, and whose event 2 is added meanwhile."""
+    async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
+        logged = await self._held()
+        return [e for e in logged if e.session == session_id and e.seq > after_seq]
+
+    async def bounds(self, session_id: str, since: int) -> LogBounds:
+        logged = await self._held()
+        own = [e.seq for e in logged if e.session == session_id]
+        return seq_bounds(own, [e.seq for e in logged if e.session != session_id], since)
+
+
+def seq_bounds(own: list[int], others: list[int], since: int) -> LogBounds:
+    """The bounds of a log holding a session's events at the seqs ``own`` and other sessions'
+    at ``others``, for a frontend that saw the events up to ``since``."""
+    return LogBounds(
+        first_seq=min(own, default=None),
+        others_seq=max(others, default=0),
+        own_seq=max((seq for seq in own if seq <= since), default=None),
+    )
+
+
+FIRST_NOTICE = notice(1)
+
+
+async def written_while_read[T](
+    read: Callable[[LogWriter], Coroutine[object, object, T]], first: EventEnvelope = FIRST_NOTICE
+) -> T:
+    """What ``read`` reads from a writer whose event 1, ``first``, is moved from its queue to
+    the log while the log is read, and whose event 2 is added meanwhile."""
     log = GatedReads()
     writer = LogWriter(log, Published())
-    writer.add("a", notice(1))
+    writer.add("a", first)
     reading = asyncio.create_task(read(writer))
     await log.reading.wait()
     await eventually(lambda: log.logged, poll=0)  # 1 is in the log now, not in the read.
@@ -886,6 +921,24 @@ async def test_earlier_events_moved_to_the_log_while_it_is_read_are_there_once()
     page = await written_while_read(lambda w: w.before("a", 10, 10))
 
     assert page == LogPage((notice(1), notice(2)))
+
+
+async def test_a_roles_first_event_moved_to_the_log_while_it_is_read_is_there() -> None:
+    role = await written_while_read(
+        lambda w: w.read_role("a", "planner"), started(1, PLANNER_AGENT, "planner")
+    )
+
+    assert role == PagedRole("planner", frozenset({PLANNER_AGENT}), 1)
+
+
+async def test_events_after_a_seq_moved_to_the_log_while_it_is_read_are_there_once() -> None:
+    assert await written_while_read(lambda w: w.after("a", 0)) == [notice(1), notice(2)]
+
+
+async def test_bounds_count_events_moved_to_the_log_while_it_is_read() -> None:
+    bounds = await written_while_read(lambda w: w.bounds("a", 2))
+
+    assert bounds == LogBounds(first_seq=1, others_seq=0, own_seq=2)
 
 
 async def test_events_before_a_seq_are_the_logged_ones_then_those_still_queued() -> None:
