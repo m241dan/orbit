@@ -107,7 +107,8 @@ most once while it runs. With habitats off, nothing is detected, saved or sent, 
 Detection reads the files git tracks at the base commit (none outside a git repository) and finds
 the Dockerfile with `find_dockerfile`:
 
-1. the project's `[habitat] dockerfile`, when set, if it's tracked;
+1. the project's `[habitat] dockerfile`, when set, if it's tracked, normalized as the inputs are
+   (`./deploy//Dockerfile` finds `deploy/Dockerfile`) and kept by its git path;
 2. else a root `Containerfile`, if tracked;
 3. else a root `Dockerfile`, if tracked.
 
@@ -118,7 +119,7 @@ never falls back to the root ones.
 dockerfile` is set, else `repository`, and its `target` and `allowed_hosts` come from the
 `[habitat]` table. A configured Dockerfile that isn't tracked gives no `dockerfile_path` and
 `last_failure` "The configured habitat Dockerfile <path> isn't in the repository at the base
-commit."; the state stays `none`, as nothing was built. The stored record is kept as it is when
+commit.", naming the path as configured, unnormalized; the state stays `none`, as nothing was built. The stored record is kept as it is when
 its `source`, `dockerfile_path` and `target` match what was found, so its digests and proofs
 survive a restart; otherwise a fresh `none` record replaces it.
 

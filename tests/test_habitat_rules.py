@@ -26,7 +26,9 @@ from orbit.agent.domain.habitats import (
     check_build,
     choose_checkout_modes,
     choose_proof_steps,
+    detect_habitat,
     end_proof,
+    find_dockerfile,
     find_habitat_inputs,
     find_stale_inputs,
     is_built_on_open,
@@ -94,6 +96,46 @@ def test_configured_inputs_match_their_git_path_however_spelled(spelling: str) -
     config = HabitatConfig(inputs=(spelling,))
 
     assert find_habitat_inputs({"tools/x.sh"}, None, config, None) == {"tools/x.sh"}
+
+
+@pytest.mark.parametrize("spelling", ["./deploy//Dockerfile", "deploy//Dockerfile"])
+def test_a_configured_dockerfile_is_found_by_its_git_path_however_spelled(spelling: str) -> None:
+    assert find_dockerfile({"deploy/Dockerfile"}, spelling) == "deploy/Dockerfile"
+
+
+def test_a_configured_dockerfile_that_isnt_tracked_however_spelled_is_not_found() -> None:
+    assert find_dockerfile({"Dockerfile"}, "./deploy/Dockerfile") is None
+
+
+def test_detection_records_a_configured_dockerfile_by_its_git_path() -> None:
+    config = HabitatConfig(dockerfile="./deploy/Dockerfile")
+
+    record = detect_habitat("w1", config, {"deploy/Dockerfile"}, None)
+
+    assert (record.dockerfile_path, record.last_failure) == ("deploy/Dockerfile", None)
+
+
+def test_detection_keeps_a_stored_record_of_the_same_dockerfile_however_spelled() -> None:
+    stored = replace(
+        detect_habitat(
+            "w1", HabitatConfig(dockerfile="deploy/Dockerfile"), {"deploy/Dockerfile"}, None
+        ),
+        state="proven",
+    )
+    config = HabitatConfig(dockerfile="./deploy//Dockerfile")
+
+    assert detect_habitat("w1", config, {"deploy/Dockerfile"}, stored) is stored
+
+
+def test_a_missing_configured_dockerfile_is_named_as_configured() -> None:
+    config = HabitatConfig(dockerfile="./deploy//Dockerfile")
+
+    record = detect_habitat("w1", config, {"Dockerfile"}, None)
+
+    assert record.last_failure == (
+        "The configured habitat Dockerfile ./deploy//Dockerfile isn't in the repository at the"
+        " base commit."
+    )
 
 
 def test_setup_watch_paths_match_their_git_path_however_spelled() -> None:

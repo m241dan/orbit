@@ -178,10 +178,11 @@ ROOT_DOCKERFILES = ("Containerfile", "Dockerfile")
 
 def find_dockerfile(files: Collection[str], configured: str | None) -> str | None:
     """The habitat's Dockerfile among ``files``, those tracked at the base commit: the
-    ``configured`` one, if set and tracked; else, unless one is configured, the first of
-    :data:`ROOT_DOCKERFILES` tracked at the root; none if none is."""
+    ``configured`` one by its git path, normalized, if set and tracked; else, unless one is
+    configured, the first of :data:`ROOT_DOCKERFILES` tracked at the root; none if none is."""
     if configured is not None:
-        return configured if configured in files else None
+        path = posixpath.normpath(configured)
+        return path if path in files else None
     return next((name for name in ROOT_DOCKERFILES if name in files), None)
 
 
