@@ -528,6 +528,102 @@ async def test_committing_stashing_and_rebasing_run_none_of_the_checkouts_hooks(
     assert not marker.exists()
 
 
+Arrange = Callable[[CheckoutCoderTree, Path, Path, Path], Awaitable[TreeCall]]
+"""What sets the coder's checkout tree, over a repository with a checkout and state, up for a
+call, returning the call."""
+
+
+def hook_the_checkout_globally(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, path: Path) -> Path:
+    """The marker that the hooks and fsmonitor the user's global config sets, for the checkout
+    at ``path`` alone, touch when they run; the checkout's own config stays clean."""
+    marker = tmp_path / "ran"
+    hooks = tmp_path / "global-hooks"
+    install_marker_hooks(hooks, marker)
+    included = tmp_path / "hooked.gitconfig"
+    included.write_text(f"[core]\n\thooksPath = {hooks}\n\tfsmonitor = {hooks / HOOKS[0]}\n")
+    # Only for the checkout, so the main repository's and the mirror's git run as they would.
+    config = tmp_path / "global.gitconfig"
+    config.write_text(f'[includeIf "gitdir:{path}/"]\n\tpath = {included}\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    return marker
+
+
+async def arrange_has_changes(
+    tree: CheckoutCoderTree, repo: Path, path: Path, state: Path
+) -> TreeCall:
+    (path / "c.txt").write_text("half done\n")
+    return lambda tree: tree.has_changes()
+
+
+async def arrange_untracked(
+    tree: CheckoutCoderTree, repo: Path, path: Path, state: Path
+) -> TreeCall:
+    (path / "c.txt").write_text("half done\n")
+    return lambda tree: tree.untracked()
+
+
+async def arrange_leftovers(
+    tree: CheckoutCoderTree, repo: Path, path: Path, state: Path
+) -> TreeCall:
+    commit_file(repo, "d.txt", "four\n", "user's commit")
+    return lambda tree: tree.leftovers()
+
+
+async def arrange_dirty_prepare(
+    tree: CheckoutCoderTree, repo: Path, path: Path, state: Path
+) -> TreeCall:
+    (path / "c.txt").write_text("half done\n")
+    commit_file(repo, "d.txt", "four\n", "user's commit")
+    return lambda tree: tree.prepare(keep=False)
+
+
+async def arrange_integrate(
+    tree: CheckoutCoderTree, repo: Path, path: Path, state: Path
+) -> TreeCall:
+    (path / "b.txt").write_text("two\n")
+    assert await tree.commit("Add b")
+    commit_file(repo, "d.txt", "four\n", "user's commit")
+    return lambda tree: tree.integrate()
+
+
+async def arrange_interrupted_rebase(
+    tree: CheckoutCoderTree, repo: Path, path: Path, state: Path
+) -> TreeCall:
+    (path / "a.txt").write_text("orbit\n")
+    assert await tree.commit("Orbit edits a")
+    commit_file(repo, "a.txt", "user\n", "user edits a")
+    await GitMirror(state, "ws1", str(repo)).sync()
+    git(path, "fetch", "-q", "origin")
+    interrupted = subprocess.run(["git", "rebase", "-q", "origin/main"], cwd=path, check=False)
+    assert interrupted.returncode != 0
+    return lambda tree: tree.prepare(keep=False)
+
+
+@pytest.mark.parametrize(
+    "arrange",
+    [
+        arrange_has_changes,
+        arrange_untracked,
+        arrange_leftovers,
+        arrange_dirty_prepare,
+        arrange_integrate,
+        arrange_interrupted_rebase,
+    ],
+    ids=["has_changes", "untracked", "leftovers", "dirty-prepare", "integrate", "abort-rebase"],
+)
+async def test_the_users_global_hooks_and_fsmonitor_never_run_in_the_checkout(
+    repo: Path, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arrange: Arrange
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    call = await arrange(tree, repo, path, state)
+    marker = hook_the_checkout_globally(monkeypatch, tmp_path, path)
+
+    await call(tree)
+
+    assert not marker.exists()
+
+
 @pytest.mark.parametrize(
     "call",
     [
