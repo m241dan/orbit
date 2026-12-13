@@ -268,14 +268,26 @@ def find_habitat_inputs(
 ) -> frozenset[str]:
     """The habitat's inputs among ``files``, those tracked at the base commit: its Dockerfile,
     ``dockerfile_path``, the ``.dockerignore`` at the root and beside it, ``config``'s
-    ``inputs``, ``setup``'s ``watch`` paths, and every file :data:`HABITAT_INPUT_GLOBS` match."""
+    ``inputs``, ``setup``'s ``watch`` paths, and every file :data:`HABITAT_INPUT_GLOBS` match.
+    Configured paths are normalized first, so ``./tools/x.sh`` names the git path
+    ``tools/x.sh``."""
     named = {
-        _DOCKERIGNORE,
-        *_find_dockerfile_paths(dockerfile_path),
-        *(config.inputs if config is not None else ()),
-        *(setup.watch if setup is not None else ()),
+        posixpath.normpath(path)
+        for path in (
+            _DOCKERIGNORE,
+            *_find_dockerfile_paths(dockerfile_path),
+            *_find_configured_inputs(config, setup),
+        )
     }
     return frozenset(path for path in files if path in named or _is_input_glob_matched(path))
+
+
+def _find_configured_inputs(config: HabitatConfig | None, setup: Setup | None) -> tuple[str, ...]:
+    """The paths, as configured, of ``config``'s ``inputs`` and ``setup``'s ``watch``."""
+    return (
+        *(config.inputs if config is not None else ()),
+        *(setup.watch if setup is not None else ()),
+    )
 
 
 def _find_dockerfile_paths(dockerfile_path: str | None) -> tuple[str, ...]:

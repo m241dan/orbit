@@ -85,6 +85,27 @@ def test_configured_paths_that_arent_tracked_are_not_inputs() -> None:
     assert find_habitat_inputs({"src/a.py"}, "Containerfile", config, setup) == frozenset()
 
 
+@pytest.mark.parametrize("spelling", ["./tools/x.sh", "tools//x.sh", "tools/./x.sh"])
+def test_configured_inputs_match_their_git_path_however_spelled(spelling: str) -> None:
+    config = HabitatConfig(inputs=(spelling,))
+
+    assert find_habitat_inputs({"tools/x.sh"}, None, config, None) == {"tools/x.sh"}
+
+
+def test_setup_watch_paths_match_their_git_path_however_spelled() -> None:
+    setup = Setup(command=("make",), watch=("./scripts/bootstrap.sh",))
+
+    assert find_habitat_inputs({"scripts/bootstrap.sh"}, None, None, setup) == {
+        "scripts/bootstrap.sh"
+    }
+
+
+def test_a_dockerfile_path_matches_its_git_path_and_dockerignore_however_spelled() -> None:
+    files = {"deploy/Dockerfil", "deploy/.dockerignore"}
+
+    assert find_habitat_inputs(files, "./deploy//Dockerfil", None, None) == files
+
+
 @pytest.mark.parametrize(
     "path",
     ["uv.lock", "a/b/Cargo.lock", "requirements.txt", "py/requirements-test.txt", "x/Dockerfile"],

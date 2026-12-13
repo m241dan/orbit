@@ -31,7 +31,7 @@ from orbit.agent.external.processes import (
     start_failure,
 )
 from tests.process_checks import DETACHED, gone, ordinary_score
-from tests.waiting import eventually
+from tests.waiting import eventually, eventually_awaited
 
 
 async def test_returns_exit_status_and_combined_output(tmp_path: Path) -> None:
@@ -695,6 +695,8 @@ async def test_a_tagged_process_is_listed_until_it_is_killed(tmp_path: Path) -> 
     env = {**os.environ, processes.TAGS_VARIABLE: "listed-tag"}
     sleeper = subprocess.Popen(["sleep", "30"], env=env)
     try:
+        # Popen returns once exec is under way, before the kernel fills in the new environment.
+        await eventually_awaited(lambda: list_tagged_processes("listed-tag"))
         listed = await list_tagged_processes("listed-tag")
         assert [identity.pid for identity in listed] == [sleeper.pid]
         assert all(identity.start_ticks > 0 for identity in listed)

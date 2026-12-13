@@ -49,6 +49,10 @@ A habitat's inputs (`find_habitat_inputs`) are the files tracked at the base com
   `rust-toolchain`, `rust-toolchain.toml`, `.python-version`, `.nvmrc`, `Containerfile` and
   `Dockerfile`.
 
+The configured paths, the Dockerfile's included, are normalized before they're compared, so
+`./tools/x.sh` or `tools//x.sh` names the tracked file `tools/x.sh`; the inputs are kept by their
+git paths.
+
 A proven record keeps each input's blob id. `find_stale_inputs` compares them with the inputs'
 blob ids at a new base and gives the paths, sorted, that differ, inputs added or removed
 included; any such path means the habitat has gone stale.
