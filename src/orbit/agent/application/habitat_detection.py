@@ -1,0 +1,83 @@
+"""Detecting a workspace's habitat as it opens: finding its Dockerfile at the base commit,
+keeping the record saved when it still holds, and telling the frontends when it changes."""
+
+from collections.abc import Collection
+from dataclasses import dataclass, field
+
+from orbit.agent.application.ports import CoderTree, Publish, SessionStore, StoreFailed, TreeFailed
+from orbit.agent.domain.habitats import HabitatConfig, HabitatRecord, detect_habitat, show_habitat
+from orbit.protocol import HabitatChanged
+from orbit.tracing import AttributeKey, NoTelemetry, Span, SpanName, Telemetry, no_span
+
+
+@dataclass(frozen=True)
+class DetectionParts:
+    """What detecting a habitat uses: the ``workspace_id`` it's of, the project's
+    ``[habitat]`` table, ``config``, the ``tree`` whose base commit it looks in (none outside a
+    git repository), the ``store`` its record is saved in, if any, what ``publish``\\es its
+    changes, and the ``telemetry`` the detection is traced with."""
+
+    workspace_id: str
+    config: HabitatConfig | None
+    tree: CoderTree | None
+    store: SessionStore | None
+    publish: Publish
+    telemetry: Telemetry = field(default_factory=NoTelemetry)
+
+
+class HabitatDetection:
+    """The workspace's habitat, as detected from the parts in ``parts``: it owns the record
+    current, the one saved until a detection replaces it."""
+
+    def __init__(self, parts: DetectionParts) -> None:
+        self._parts = parts
+        self._record: HabitatRecord | None = None
+
+    @property
+    def current(self) -> HabitatChanged | None:
+        """The workspace's habitat as frontends are sent it; none until one is read or
+        detected."""
+        return None if self._record is None else show_habitat(self._record)
+
+    async def detect(self) -> None:
+        """Detect the habitat in a span of its own, saving the record and publishing it if it
+        changed. A tree or store that fails leaves the record as it was, the failure recorded
+        on the span."""
+        parts = self._parts
+        attributes = {AttributeKey.WORKSPACE_ID: parts.workspace_id}
+        with no_span(), parts.telemetry.span(SpanName.HABITAT_DETECTION, attributes) as span:
+            try:
+                await self._detect(span)
+            except (TreeFailed, StoreFailed) as exc:
+                span.error(f"The habitat couldn't be detected: {exc}", exc)
+
+    async def _detect(self, span: Span) -> None:
+        """Detect the habitat, recording on ``span`` what it found and whether it changed.
+        Raises :class:`TreeFailed` or :class:`StoreFailed` when the tree or store fails."""
+        parts = self._parts
+        stored = await parts.store.load_habitat() if parts.store is not None else None
+        self._record = stored
+        files = await self._read_tracked_files()
+        record = detect_habitat(parts.workspace_id, parts.config, files, stored)
+        changed = record != stored
+        span.set_attributes(
+            {
+                AttributeKey.HABITAT_SOURCE: record.source,
+                AttributeKey.HABITAT_STATE: record.state,
+                AttributeKey.HABITAT_CHANGED: changed,
+            }
+        )
+        if not changed:
+            return
+        if parts.store is not None:
+            await parts.store.save_habitat(record)
+        self._record = record
+        await parts.publish(show_habitat(record))
+
+    async def _read_tracked_files(self) -> Collection[str]:
+        """The files tracked at the base commit; none without a tree. Raises
+        :class:`TreeFailed` when git fails."""
+        tree = self._parts.tree
+        if tree is None:
+            return ()
+        return await tree.tracked_files(await tree.base_commit())

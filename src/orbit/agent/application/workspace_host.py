@@ -17,6 +17,7 @@ from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import Connections, Place, SessionConnection
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.handover import Handover, HandoverParts
 from orbit.agent.application.handshake import HostGreeting
 from orbit.agent.application.history import SessionHistory
@@ -105,6 +106,7 @@ from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
+from orbit.agent.domain.habitats import HabitatConfig, HabitatSettings
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.ownership import WorkspaceOwner, queued_dropped_note, read_only_note
 from orbit.agent.domain.refusals import STOPPING, Refused
@@ -185,6 +187,7 @@ async def _run_no_step(step: VerificationStep, root: str, place: ProcessPlace) -
 
 _NO_VERIFICATION = Verification(_run_no_step)
 _DEFAULT_STORAGE = StorageSettings()
+_DEFAULT_HABITATS = HabitatSettings()
 _NO_TELEMETRY = NoTelemetry()
 _UTC_SCHEDULES = ScheduleClock()
 
@@ -227,7 +230,9 @@ class HostParts:
     the ``fallback`` and ``recover`` of a halt, the ``owner``, ``lock``, ``lock_retry`` and
     ``lock_declined_retry`` of a takeover, whether it's ``managed``, the ``ledger`` its usage is
     recorded in, the ``telemetry`` it's traced with, the ``schedule_clock`` its ``schedule``
-    triggers tell the time by and what its takeover and its copies' checks ``sleep`` with."""
+    triggers tell the time by, what its takeover and its copies' checks ``sleep`` with, and the
+    user's ``habitats`` settings and the project's ``habitat_config``, its ``[habitat]``
+    table, by which its habitat is detected."""
 
     settings: Settings | None = None
     verification: Verification = _NO_VERIFICATION
@@ -254,6 +259,8 @@ class HostParts:
     telemetry: Telemetry = _NO_TELEMETRY
     schedule_clock: ScheduleClock = _UTC_SCHEDULES
     sleep: Sleep = sleep_for
+    habitats: HabitatSettings = _DEFAULT_HABITATS
+    habitat_config: HabitatConfig | None = None
 
 
 _NO_PARTS = HostParts()
@@ -387,13 +394,7 @@ class WorkspaceHost:
         # shared by the control plane serving this host likewise.
         self.check_slots = CheckSlots()
         self.memory_gate = MemoryGate()
-        self._takeover = Takeover(
-            parts.owner is not None,
-            parts.lock,
-            lambda event: self._events.put(event),
-            RetryTimes(parts.lock_retry, parts.lock_declined_retry),
-            parts.sleep,
-        )
+        self._takeover = self._make_takeover(parts)
         settings = parts.settings or Settings()
         self._settings = SessionSettings(
             settings, parts.pinned, self._model_aliases, self._planner_role
@@ -444,6 +445,8 @@ class WorkspaceHost:
         self._copies = self._role_copies(parts.clock)
         self._sleep = parts.sleep
         self._copy_keeper = Background("copies", self._events.put)
+        self._habitat = self._make_habitat_detection(parts)
+        self._detecting = Background("habitat detection", self._events.put)
         self._seats = self._conversation_seats()
         self._triggers = self._trigger_engine()
         self._lane = self._review_lane()
@@ -474,12 +477,39 @@ class WorkspaceHost:
         self._accounting = self._usage_accounting()
         self._watch_background()
 
+    def _make_takeover(self, parts: HostParts) -> Takeover:
+        """What takes the repository over from the ``parts``' ``owner``, if another orbit owns
+        it, through their ``lock``, trying it and offering it again as their retries say."""
+        return Takeover(
+            parts.owner is not None,
+            parts.lock,
+            lambda event: self._events.put(event),
+            RetryTimes(parts.lock_retry, parts.lock_declined_retry),
+            parts.sleep,
+        )
+
     def _make_schedules(self, parts: HostParts) -> Schedules:
         """What fires the ``schedule`` triggers on the ``parts``' ``schedule_clock`` once the
         workspace opens, keeping the time each last fired in their ``store``."""
         times = FiredTimes(parts.store, self._halt, self._events.put)
         clock = parts.schedule_clock
         return Schedules(ScheduleParts(times, clock, self._fire_scheduled, self._events.put))
+
+    def _make_habitat_detection(self, parts: HostParts) -> HabitatDetection | None:
+        """What detects the workspace's habitat from the ``parts``' ``habitat_config``, in its
+        agents' tree, if habitats are enabled; none otherwise."""
+        if not parts.habitats.enabled:
+            return None
+        tree = self._desk.agents.tree if self._desk is not None else None
+        detection = DetectionParts(
+            parts.workspace_id,
+            parts.habitat_config,
+            tree,
+            parts.store,
+            self._events.put,
+            parts.telemetry,
+        )
+        return HabitatDetection(detection)
 
     def _connections_changed(self) -> None:
         """Publish the sessions' states, and tell the seats and the agents' calls held for
@@ -616,6 +646,7 @@ class WorkspaceHost:
             self._snapshot,
             self._halt,
             self._takeover,
+            lambda: None if self._habitat is None else self._habitat.current,
         )
         return SessionViews(parts)
 
@@ -1496,6 +1527,7 @@ class WorkspaceHost:
             self._opening.close,
             self._schedules.close,
             self._copy_keeper.close,
+            self._detecting.close,
         ]
         stops += [self._decline_tool_calls, self._autopilot.close]
         stops += self._work_stops(self._stop_turns, final=True)
@@ -1556,10 +1588,11 @@ class WorkspaceHost:
 
     def start_background(self) -> None:
         """Start loading the super review count, raising ``session_started``, if it raises it,
-        the tries of the repository's lock, and the keeping of the copies, unless read-only, as
-        the owner's copies would look left over, unless they were started for an earlier
-        connection attaching here. A startup check a halt kept from starting starts once the
-        halt lifts."""
+        the tries of the repository's lock, and the keeping of the copies and the detection of
+        the habitat, if habitats are enabled, unless read-only, as the owner's copies would look
+        left over and its habitat is the owner's to keep, unless they were started for an
+        earlier connection attaching here. A startup check a halt kept from starting starts
+        once the halt lifts."""
         if self._started:
             return
         self._started = True
@@ -1567,8 +1600,16 @@ class WorkspaceHost:
         if self._opens:
             self._opening.start(self._open_session())
         self._takeover.start()
-        if self._copies is not None and not self._takeover.read_only:
+        if not self._takeover.read_only:
+            self._start_owned_background()
+
+    def _start_owned_background(self) -> None:
+        """Start the keeping of the copies and the detection of the habitat, each if there's
+        one, as only the orbit owning the repository does."""
+        if self._copies is not None:
             self._copy_keeper.start(self._keep_copies(self._copies))
+        if self._habitat is not None:
+            self._detecting.start(self._habitat.detect())
 
     def _run_check(self, checks: str, trigger: str) -> None:
         """Run the checks a trigger's ``checks`` names, as the trigger named ``trigger`` fired,

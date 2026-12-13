@@ -1738,6 +1738,11 @@ def count_loader_of(session: WorkspaceHost) -> Background:
     return session._count_loader
 
 
+def habitat_detecting_of(session: WorkspaceHost) -> Background:
+    """The background work detecting the session's workspace's habitat."""
+    return session._detecting
+
+
 def releasing_of(session: WorkspaceHost) -> Background:
     """The background work landing the work waiting for the session's holds on merges."""
     work = session._work

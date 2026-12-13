@@ -89,6 +89,11 @@ span: it goes to log records tied to spans by trace and span id (see
   a named set is one span, `orbit.check_set`, starting its own trace: the workspace, the set
   (`orbit.verify.set`), how it came out and the step that failed, with each step it ran a child
   `orbit.verify.step` (see [Check spans](check-spans.md)).
+- Each detection of a workspace's habitat, as it opens with habitats on, is one span,
+  `orbit.habitat.detection`, starting its own trace: the workspace, the record's source
+  (`orbit.habitat.source`) and state (`orbit.habitat.state`), and whether it changed
+  (`orbit.habitat.changed`); a tree or store that fails marks it failed, with neither (see
+  [Habitat records](../habitats/records.md#detection)).
 - Each frontend's WebSocket to `orbit serve` is one span, `orbit.connection`, starting its own
   trace, from when it's accepted until it's closed: where it connected from, the client and
   protocol version its `Hello` gave, and, as events, that `hello`, a `reconnect` with the `seq` it

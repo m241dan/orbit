@@ -278,9 +278,9 @@ def _host_maker(
     """What builds the host of the workspace at ``root``, configured as ``config`` says, its
     notices among its startup notes, over its view of the store, as ``backend`` asks, keeping
     its sessions as the ``user`` config's storage settings say, its coder working in a mirror
-    checkout if its habitat settings enable them, and reading its planner's role
-    again over it, telling the planner its ``depths``' texts, listing the saved sessions to pick
-    from if ``pick_session``."""
+    checkout and its habitat detected if its habitat settings enable them, and reading its
+    planner's role again over it, telling the planner its ``depths``' texts, listing the saved
+    sessions to pick from if ``pick_session``."""
     spawner = HostSpawner()
     verification = _verification(config, spawner)
     agents = replace(_agents(config, root, backend, user.directory, spawner), planner_depths=depths)
@@ -312,6 +312,8 @@ def _host_maker(
                 ledger=opened.store.ledger,
                 telemetry=backend.telemetry,
                 schedule_clock=_LOCAL_SCHEDULES,
+                habitats=user.habitats,
+                habitat_config=config.habitat,
             )
         )
 

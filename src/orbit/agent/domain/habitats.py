@@ -1,8 +1,9 @@
 """Habitats, the trees and containers agents' work runs in: the user's habitat settings, a
-project's ``[habitat]`` table, and the record kept of each workspace's habitat."""
+project's ``[habitat]`` table, and the record kept of each workspace's habitat, as detected
+when it opens."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
@@ -144,6 +145,63 @@ def start_habitat(
         built_at_commit=None,
         proven_at=None,
         last_failure=last_failure,
+    )
+
+
+ROOT_DOCKERFILES = ("Containerfile", "Dockerfile")
+"""The Dockerfiles a repository's root may hold its habitat in, in the order they're looked for."""
+
+
+def find_dockerfile(files: Collection[str], configured: str | None) -> str | None:
+    """The habitat's Dockerfile among ``files``, those tracked at the base commit: the
+    ``configured`` one, if set and tracked; else, unless one is configured, the first of
+    :data:`ROOT_DOCKERFILES` tracked at the root; none if none is."""
+    if configured is not None:
+        return configured if configured in files else None
+    return next((name for name in ROOT_DOCKERFILES if name in files), None)
+
+
+def detect_habitat(
+    workspace_id: str,
+    config: HabitatConfig | None,
+    files: Collection[str],
+    stored: HabitatRecord | None,
+) -> HabitatRecord:
+    """The record of the workspace ``workspace_id``'s habitat, as the project's ``[habitat]``
+    table, ``config``, and ``files``, those tracked at the base commit, say: ``stored`` itself
+    if it comes from the same source, Dockerfile and target, so its digests and proofs stand;
+    else a fresh one, saying so if the configured Dockerfile isn't tracked."""
+    config_found = config or HabitatConfig()
+    origin = _find_origin(config_found, files)
+    if stored is not None and _read_origin(stored) == origin:
+        return stored
+    failure = _word_missing_dockerfile(config_found.dockerfile, origin)
+    return start_habitat(workspace_id, origin, config_found.allowed_hosts, failure)
+
+
+def _find_origin(config: HabitatConfig, files: Collection[str]) -> HabitatOrigin:
+    """Where the habitat ``config`` describes comes from, among ``files``, those tracked at
+    the base commit."""
+    return HabitatOrigin(
+        source="repository" if config.dockerfile is None else "configured",
+        dockerfile_path=find_dockerfile(files, config.dockerfile),
+        target=config.target,
+    )
+
+
+def _read_origin(record: HabitatRecord) -> HabitatOrigin:
+    """Where ``record``'s habitat comes from."""
+    return HabitatOrigin(record.source, record.dockerfile_path, record.target)
+
+
+def _word_missing_dockerfile(configured: str | None, origin: HabitatOrigin) -> str | None:
+    """Why the habitat from ``origin`` has no Dockerfile, if the ``configured`` one isn't
+    tracked; none otherwise."""
+    if configured is None or origin.dockerfile_path is not None:
+        return None
+    return (
+        f"The configured habitat Dockerfile {configured} isn't in the repository at the base"
+        " commit."
     )
 
 

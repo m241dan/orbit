@@ -1,5 +1,5 @@
-"""The user's habitat settings, a project's habitat table, and the event a habitat's record is
-sent as."""
+"""The user's habitat settings, a project's habitat table, detecting a workspace's habitat, and
+the event a habitat's record is sent as."""
 
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -11,6 +11,8 @@ from orbit.agent.domain.habitats import (
     HabitatConfig,
     HabitatOrigin,
     HabitatSettings,
+    detect_habitat,
+    find_dockerfile,
     is_path_segment,
     load_habitats,
     show_habitat,
@@ -113,3 +115,73 @@ def test_a_fresh_habitat_is_sent_without_a_digest_and_with_its_failure() -> None
     assert show_habitat(record) == HabitatChanged(
         workspace_id="w1", state="none", source="repository", failure="no Dockerfile"
     )
+
+
+@pytest.mark.parametrize(
+    ("files", "configured", "found"),
+    [
+        ({"deploy/Containerfile", "uv.lock"}, "deploy/Containerfile", "deploy/Containerfile"),
+        ({"uv.lock"}, "deploy/Containerfile", None),
+        ({"Containerfile", "Dockerfile"}, None, "Containerfile"),
+        ({"Dockerfile"}, None, "Dockerfile"),
+        ({"sub/Dockerfile", "uv.lock"}, None, None),
+        ({"Containerfile"}, "Dockerfile", None),
+    ],
+)
+def test_the_dockerfile_is_the_configured_one_else_a_root_one_if_tracked(
+    files: set[str], configured: str | None, found: str | None
+) -> None:
+    assert find_dockerfile(files, configured) == found
+
+
+CONFIGURED = HabitatConfig(
+    dockerfile="deploy/Containerfile", target="toolchain", allowed_hosts=("cdn.example.com",)
+)
+
+
+def test_a_configured_dockerfile_tracked_gives_a_fresh_configured_record() -> None:
+    record = detect_habitat("w1", CONFIGURED, {"deploy/Containerfile"}, None)
+
+    origin = HabitatOrigin("configured", "deploy/Containerfile", "toolchain")
+    assert record == start_habitat("w1", origin, ("cdn.example.com",))
+
+
+def test_a_configured_dockerfile_untracked_gives_a_record_saying_so() -> None:
+    record = detect_habitat("w1", CONFIGURED, {"uv.lock"}, None)
+
+    assert record == start_habitat(
+        "w1",
+        HabitatOrigin("configured", None, "toolchain"),
+        ("cdn.example.com",),
+        "The configured habitat Dockerfile deploy/Containerfile isn't in the repository at the"
+        " base commit.",
+    )
+
+
+def test_without_a_habitat_table_the_root_dockerfile_is_the_repositorys() -> None:
+    record = detect_habitat("w1", None, {"Dockerfile", "uv.lock"}, None)
+
+    assert record == start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
+
+
+def test_a_habitat_table_without_a_dockerfile_looks_for_the_repositorys() -> None:
+    record = detect_habitat("w1", HabitatConfig(target="dev"), {"uv.lock"}, None)
+
+    assert record == start_habitat("w1", HabitatOrigin("repository", None, "dev"), ())
+
+
+def test_a_stored_record_from_the_same_dockerfile_and_target_is_kept() -> None:
+    origin = HabitatOrigin("configured", "deploy/Containerfile", "toolchain")
+    stored = replace(start_habitat("w1", origin, ()), state="proven", slice_digest="sha256:s")
+
+    assert detect_habitat("w1", CONFIGURED, {"deploy/Containerfile"}, stored) is stored
+
+
+def test_a_stored_record_for_another_target_is_replaced_by_a_fresh_one() -> None:
+    origin = HabitatOrigin("configured", "deploy/Containerfile", "dev")
+    stored = replace(start_habitat("w1", origin, ()), state="proven", slice_digest="sha256:s")
+
+    record = detect_habitat("w1", CONFIGURED, {"deploy/Containerfile"}, stored)
+
+    origin_found = HabitatOrigin("configured", "deploy/Containerfile", "toolchain")
+    assert record == start_habitat("w1", origin_found, ("cdn.example.com",))

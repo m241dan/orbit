@@ -91,6 +91,7 @@ verbs = [
     "derive",
     "describe",
     "detach",
+    "detect",
     "diff",
     "disarm",
     "discard",

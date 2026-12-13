@@ -30,6 +30,7 @@ class SpanName:
     REVIEW: Final = "orbit.review"
     CHECK_SET: Final = "orbit.check_set"
     STARTUP_CHECK: Final = "orbit.startup_check"
+    HABITAT_DETECTION: Final = "orbit.habitat.detection"
     BATCH_STAGE: Final = "orbit.batch.stage"
     MCP_CALL: Final = "orbit.mcp.call"
     TUI_ACTION: Final = "orbit.tui.action"
@@ -111,6 +112,11 @@ class AttributeKey:
     VERIFY_STEP_NAME: Final = "orbit.verify.step.name"
     VERIFY_STEP_RESULT: Final = "orbit.verify.step.result"
     STARTUP_FIX_ADDED: Final = "orbit.startup_check.fix_added"
+
+    # Habitats.
+    HABITAT_SOURCE: Final = "orbit.habitat.source"
+    HABITAT_STATE: Final = "orbit.habitat.state"
+    HABITAT_CHANGED: Final = "orbit.habitat.changed"
 
     # Agents, their turns, tool calls and requests.
     AGENT_SKILLS: Final = "orbit.agent.skills"

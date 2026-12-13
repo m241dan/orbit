@@ -109,8 +109,8 @@ class ViewParts:
     """What attaching uses: the ``keeper`` of the open session and the saved ones, the
     ``events`` it publishes into and reads the logged ones back from, the ``connections``, the
     sessions' ``states``, the ``settings``, the ``live`` snapshot of the open session, the
-    storage ``halt`` and the ``takeover`` saying whether the orbit is read-only and the
-    repository offered."""
+    storage ``halt``, the ``takeover`` saying whether the orbit is read-only and the
+    repository offered, and the workspace's current ``habitat``, if it has one."""
 
     keeper: SessionKeeper
     events: Outbox
@@ -120,6 +120,7 @@ class ViewParts:
     live: Callable[[], Awaitable[Shown]]
     halt: StorageHalt
     takeover: Takeover
+    habitat: Callable[[], HabitatChanged | None]
 
 
 class SessionViews:
@@ -246,13 +247,11 @@ class SessionViews:
         assert named is not None  # An empty name is refused.
         self._parts.connections.renamed(SessionRef(id=session_id, name=named))
 
-    def snapshot(
-        self, *, habitat: HabitatChanged | None = None, **session: Unpack[SessionParts]
-    ) -> Snapshot:
+    def snapshot(self, **session: Unpack[SessionParts]) -> Snapshot:
         """The snapshot of a session made of its own parts, ``session``, and the workspace's as
         they stand: the storage halt, whether it's read-only and the repository offered, its
         open session, the planner's model choices, with the id each resolves to, and its
-        ``habitat``, if it has one."""
+        habitat, if it has one."""
         parts = self._parts
         choices, ids = parts.settings.choices()
         return Snapshot(
@@ -262,7 +261,7 @@ class SessionViews:
             read_only=parts.takeover.read_only,
             ownership_offered=parts.takeover.offered,
             open_session=self.open_session(),
-            habitat=habitat,
+            habitat=parts.habitat(),
             **session,
         )
 

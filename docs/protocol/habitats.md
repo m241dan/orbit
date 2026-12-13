@@ -6,6 +6,7 @@ covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/application/views.py
+  - src/orbit/agent/application/habitat_detection.py
 ---
 
 # Habitats on the wire
@@ -23,12 +24,15 @@ to frontends:
 - `proven_at`: when it was last proven, and `failure`: why it last failed, if it did.
 
 Every field but `workspace_id`, `state` and `source` defaults to `null`, so a peer may leave
-them out. It's meant for the connections attached to the workspace whenever its record changes;
-it belongs to no session, so its envelope carries `session=null`. The backend makes it from a
+them out. It's sent to the connections attached to the workspace whenever its record changes:
+when a workspace opens with habitats on and detection finds a record other than the one stored
+(see [Habitat records](../habitats/records.md#detection)); reopening with nothing changed sends
+none. It belongs to no session, so its envelope carries `session=null`. The backend makes it from a
 record with `show_habitat`, in `orbit.agent.domain.habitats`.
 
 A `Snapshot`'s `habitat` is the attached workspace's habitat as a `HabitatChanged`, or `null`
-while it has no record, and for an older peer. Orbit doesn't detect habitats yet, so it sends no
-`HabitatChanged` and its Snapshots carry none.
+while it has no record, and for an older peer; every Snapshot carries it, a read-only view of a
+saved session's included. With habitats off, orbit detects nothing, sends no `HabitatChanged`,
+and its Snapshots carry none.
 
 The TUI, the web app and `orbit overview` accept the event and ignore it for now.
