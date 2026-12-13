@@ -257,6 +257,27 @@ async def test_the_store_keeps_only_the_newest_proofs_numbering_on(
     assert await store.save_habitat_proof(proof_of("passed", "")) == PROOFS_KEPT + extra + 1
 
 
+async def test_trimming_one_workspaces_proofs_leaves_another_workspaces_alone(
+    open_store: Opener, state: Path, workspace: Path, tmp_path: Path
+) -> None:
+    store = await open_store(workspace)
+    other_dir = tmp_path / "other"
+    other_dir.mkdir()
+    other = await open_store(other_dir)
+
+    assert await other.save_habitat_proof(proof_of("passed", "other's")) == 1
+    for n in range(1, PROOFS_KEPT + 2):
+        await store.save_habitat_proof(proof_of("failed", f"run {n}"))
+
+    with database(state) as connection:
+        rows = connection.execute(
+            "SELECT id, output FROM habitat_proofs WHERE workspace_id = ?",
+            (other.workspace_id,),
+        ).fetchall()
+    assert rows == [(1, "other's")]
+    assert await other.save_habitat_proof(proof_of("passed", "")) == 2
+
+
 async def test_the_fake_store_keeps_only_the_newest_proofs_numbering_on() -> None:
     store = FakeStore()
     extra = 3

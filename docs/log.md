@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The habitat proof tests now pin that trimming is per workspace: with one proof saved in another workspace, saving `PROOFS_KEPT` + 1 in this one leaves the other's row in `habitat_proofs`, and its next proof is numbered 2. Behaviour is unchanged.
 - Commit messages call `keep_head` directly, so a subject's limit, `SUBJECT_LIMIT`, counts its `…` as `keep_head`'s does; `_trim` is gone, and the prompt quote's one `_quote` and reviews' `_cut` say in their docs that their note sits outside the limit. New tests pin the boundary where a subject, prompt, review diff or messages stays whole because it fits with its marker. Output is unchanged.
 - `HabitatBuilder`'s build coroutine is now private (`_run`), started only through `start`, and its `activity` comes from its background task alone, the separate `_activity` flag gone. `BuildOutcome`, `BuildRefused` and `BuildEnded` are removed; the builder's tests build through `start` or the host's `build_habitat` and wait for the background to go quiet, asserting the saved or published record. Behaviour is unchanged ([Building and proving habitats](habitats/building.md#when-it-builds)).
 - The habitat rebuild tests now pin two more paths: a workspace host with `[habitat] inputs = ["tools/x.sh"]` that lands a task editing `tools/x.sh` publishes `stale` and builds again; and a record proven anew while a landing's inputs are read is the one marked `stale`, its digests and `built_at_commit` kept, not the record the check began with. Behaviour is unchanged.
