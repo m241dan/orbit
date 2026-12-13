@@ -65,7 +65,7 @@ from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
-from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.habitats import HabitatConfig, HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
@@ -1741,6 +1741,20 @@ def count_loader_of(session: WorkspaceHost) -> Background:
 def habitat_detecting_of(session: WorkspaceHost) -> Background:
     """The background work detecting the session's workspace's habitat."""
     return session._detecting
+
+
+def habitat_config_of(session: WorkspaceHost) -> HabitatConfig | None:
+    """The ``[habitat]`` table the session's habitat detection reads.
+
+    Fails the test if the session detects no habitat."""
+    detection = session._habitat
+    assert detection is not None, "the session detects no habitat"
+    return detection._parts.config
+
+
+def detects_habitat(session: WorkspaceHost) -> bool:
+    """Whether the session detects its workspace's habitat."""
+    return session._habitat is not None
 
 
 def copy_keeping_of(session: WorkspaceHost) -> Background:

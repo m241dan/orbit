@@ -50,6 +50,7 @@ from orbit.agent.application.ports import (
     HostPlace,
     UsageSource,
 )
+from orbit.agent.domain.habitats import HabitatConfig
 from orbit.agent.domain.ownership import read_only_note
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, default_name
@@ -78,7 +79,17 @@ from orbit.protocol import (
     decode_event,
 )
 from orbit.tui.view.settings import tools_label
-from tests.agent_fakes import CLAUDE_MODELS, greeted, queued, send, sole, startup_of, store_of
+from tests.agent_fakes import (
+    CLAUDE_MODELS,
+    detects_habitat,
+    greeted,
+    habitat_config_of,
+    queued,
+    send,
+    sole,
+    startup_of,
+    store_of,
+)
 from tests.cli_fakes import LocalApp
 from tests.conftest import OFFLINE
 from tests.store_views import (
@@ -983,6 +994,40 @@ def test_chat_works_in_the_coder_checkout_only_when_habitats_are_enabled(
     [session] = launched
     assert session.agents is not None
     assert isinstance(session.agents.tree, kind)
+
+
+def test_chat_with_habitats_enabled_detects_the_habitat_the_project_configures(
+    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path: Path
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    (tmp_path / ".orbit").mkdir()
+    (tmp_path / ".orbit" / "config.toml").write_text(
+        '[habitat]\ndockerfile = "build/Containerfile"\ntarget = "dev"\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert habitat_config_of(session) == HabitatConfig(
+        dockerfile="build/Containerfile", target="dev"
+    )
+
+
+def test_chat_with_habitats_disabled_detects_no_habitat(
+    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path: Path
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text("[habitats]\nenabled = false\n")
+    (tmp_path / ".orbit").mkdir()
+    (tmp_path / ".orbit" / "config.toml").write_text('[habitat]\ndockerfile = "Containerfile"\n')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert not detects_habitat(session)
 
 
 def test_chat_with_habitats_enabled_reads_through_the_coder_tree_it_built(
