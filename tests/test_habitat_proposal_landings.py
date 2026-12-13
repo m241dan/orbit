@@ -267,6 +267,67 @@ async def test_three_failing_proposals_break_the_habitat_and_give_the_task_up(
     assert (rig.head(), len(rig.runtime.builds)) == (start, 3)
 
 
+async def test_a_landing_whose_record_cant_be_saved_settles_with_the_proven_record_unsaved(
+    tmp_path: Path,
+) -> None:
+    rig = await make_rig(tmp_path)
+    start = rig.head()
+    before = rig.store.habitat_kept
+    rig.store.habitat_failure = "disk full"
+    replies: list[str] = []
+
+    async def proposes(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        write(copy, "Containerfile", WOLFI)
+        replies.append((await call("propose_habitat", **PROPOSAL)).text)
+        return "completed"
+
+    outcome = await run_builder(rig, proposes)
+
+    assert replies == [
+        "Orbit proved your habitat and landed it. Orbit couldn't save the habitat's record, so"
+        " it holds only until orbit opens the workspace again: disk full End your turn now."
+    ]
+    assert outcome.status == "completed"
+    assert git(rig.repo, "log", "--format=%s", f"{start}..main").splitlines() == [LANDING]
+    record = rig.record
+    assert (record.state, record.dockerfile_path, record.built_at_commit) == (
+        "proven",
+        "Containerfile",
+        rig.head(),
+    )
+    assert rig.store.habitat_kept == before
+
+
+async def test_a_last_failing_proposal_whose_record_cant_be_saved_breaks_the_habitat_unsaved(
+    tmp_path: Path,
+) -> None:
+    rig = await make_rig(tmp_path)
+    before = rig.store.habitat_kept
+    rig.runtime.build_failure = "no such image"
+    rig.store.habitat_failure = "disk full"
+    replies: list[str] = []
+
+    async def fails(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        write(copy, "Containerfile", "FROM nowhere\n")
+        for _ in range(3):
+            replies.append((await call("propose_habitat", **PROPOSAL)).text)
+        return "completed"
+
+    outcome = await run_builder(rig, fails)
+
+    assert replies[2].endswith(
+        "That was the last attempt; the habitat is broken. End your turn now."
+    )
+    assert outcome.status == "gave_up"
+    assert (rig.record.state, rig.record.last_failure) == (
+        "broken",
+        "Build failed:\nno such image",
+    )
+    assert rig.store.habitat_kept == before
+
+
 async def test_a_proposal_changing_another_file_is_refused_then_landed_without_it(
     tmp_path: Path,
 ) -> None:

@@ -105,7 +105,10 @@ proposal through the agent desk's `take_proposal`:
    repository under `refs/orbit/habitat-proposal`. Once it lands, the proven digests become the
    habitat's, its `inputs` read at the landed commit, so the landing starts no rebuild unless
    another input changed with it; the record is saved and published, and the builder's task
-   completes. When the base moved past the checkout's start, or the user's checkout can't take
+   completes. When the record can't be saved, the landed commit stands: the proven record is
+   published unsaved, holding until orbit opens the workspace again, the store's failure is
+   recorded on the span, and the task still completes, its reply adding `Orbit couldn't save
+   the habitat's record, so it holds only until orbit opens the workspace again: <why>`. When the base moved past the checkout's start, or the user's checkout can't take
    the fast-forward, the landing is `blocked`: the habitat keeps its old record, and the task
    ends unverified, `Not landed: The proven habitat couldn't land: <why>`, the reason saying the
    commit waits on `refs/orbit/habitat-proposal`. A proposal that changes nothing at all is
@@ -120,7 +123,8 @@ same agent as the reply to its call, its turn going on: the failing phase or ste
 its output, then `Fix it, then call propose_habitat again. (Attempt 2 of 3.)`. A project's
 `habitat_attempts` (default 3, at least 1), beside `fix_attempts` in `.orbit/config.toml`, is
 how many proposals the builder may make for one task (`Limits.max_proposals`). The last failing
-one breaks the habitat with its failure, saved and published, and the task ends given up.
+one breaks the habitat with its failure, saved and published (published unsaved when the store
+fails), and the task ends given up.
 
 ## Builder tasks
 

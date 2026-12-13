@@ -57,6 +57,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalEnded,
     ProposalFailed,
     ProposalLanded,
+    ProposalLandedUnsaved,
     ProposalRefused,
     ProposalVerdict,
     read_habitat_proposal,
@@ -645,8 +646,8 @@ class AgentRun:
     def _settle_proposal(self, verdict: ProposalVerdict) -> str:
         """The reply to a proposal that went as ``verdict`` says, its work moved on so."""
         match verdict:
-            case ProposalLanded():
-                return self._work.land_proposal()
+            case ProposalLanded() | ProposalLandedUnsaved():
+                return self._work.land_proposal(verdict)
             case ProposalFailed(failure=failure):
                 return self._work.retry_proposal(failure)
             case ProposalBroke(failure=failure):

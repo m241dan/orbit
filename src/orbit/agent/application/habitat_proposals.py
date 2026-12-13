@@ -25,7 +25,13 @@ from orbit.agent.application.habitat_builder import (
     ProposedBuild,
 )
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
-from orbit.agent.application.ports import Checkouts, CoderTree, ProposalTaken, TreeFailed
+from orbit.agent.application.ports import (
+    Checkouts,
+    CoderTree,
+    ProposalTaken,
+    StoreFailed,
+    TreeFailed,
+)
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.habitat_proposals import (
     CONFIG_PATH,
@@ -37,6 +43,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalFailed,
     ProposalFiles,
     ProposalLanded,
+    ProposalLandedUnsaved,
     ProposalRefused,
     ProposalVerdict,
     add_need,
@@ -49,6 +56,7 @@ from orbit.agent.domain.habitat_proposals import (
     word_held,
     word_landing,
     word_refusal,
+    word_unsaved,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import HabitatRecord, ProvenBuild, break_habitat, prove
@@ -56,6 +64,7 @@ from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution.cancelling import waited_out
 from orbit.protocol import HABITAT_BUILDER, HABITAT_ORIGIN, UNSETTLED_STATUSES, TaskState
+from orbit.tracing import current_span
 
 NO_RECORD = "The habitat isn't detected, so orbit can't build your proposal yet."
 
@@ -158,8 +167,8 @@ class HabitatProposals:
 
     async def take(self, taken: ProposalTaken) -> ProposalVerdict:
         """How ``taken``'s proposal went: refused or failed, which breaks the habitat on the
-        last attempt; held for the owner's confirmation; blocked from landing; or landed.
-        Raises :class:`StoreFailed` when the record or a proof can't be saved."""
+        last attempt; held for the owner's confirmation; blocked from landing; or landed, its
+        record saved or not. Raises :class:`StoreFailed` when a proof can't be stored."""
         try:
             read = await self._read(taken)
         except TreeFailed as exc:
@@ -210,13 +219,27 @@ class HabitatProposals:
 
     async def _fail(self, taken: ProposalTaken, failure: str) -> ProposalVerdict:
         """``taken``'s proposal failing as ``failure`` says: the builder tries again, unless
-        that was its last attempt, which breaks the habitat."""
+        that was its last attempt, which breaks the habitat, published unsaved if its store
+        fails."""
         if not taken.last:
             return ProposalFailed(failure)
         record = self._parts.detection.record
         if record is not None:
-            await self._parts.detection.change(break_habitat(record, failure))
+            await self._change_or_show(break_habitat(record, failure))
         return ProposalBroke(failure)
+
+    async def _change_or_show(self, record: HabitatRecord) -> str | None:
+        """Make ``record`` the habitat, saved and published; or, when its store fails,
+        published unsaved, the failure recorded on the span current. The store's error, if
+        any; none if it was saved."""
+        detection = self._parts.detection
+        try:
+            await detection.change(record)
+        except StoreFailed as exc:
+            current_span().error(f"The habitat's record couldn't be saved: {exc}", exc)
+            await detection.show(record)
+            return str(exc)
+        return None
 
     async def _hold(self, proposal: HabitatProposal, record: HabitatRecord) -> ProposalVerdict:
         """``proposal`` held for the owner's confirmation, the habitat as ``record`` has it
@@ -250,8 +273,9 @@ class HabitatProposals:
         self, checkout: str, commit: str, candidate: HabitatRecord, built: ProvenBuild
     ) -> ProposalVerdict:
         """Land ``commit``, made in ``checkout``, unless it's the base already, then prove
-        ``candidate`` on ``built`` with its inputs at ``commit``; or why it didn't land,
-        leaving the habitat as it was. Raises :class:`TreeFailed` when git fails."""
+        ``candidate`` on ``built`` with its inputs at ``commit``, published unsaved if its
+        store fails; or why it didn't land, leaving the habitat as it was. Raises
+        :class:`TreeFailed` when git fails."""
         tree = self._parts.tree
         if commit != built.commit:
             merge = await tree.land(checkout, commit)
@@ -261,7 +285,9 @@ class HabitatProposals:
             tree, commit, candidate.dockerfile_path, self._parts.config
         )
         landed = replace(built, commit=commit, inputs=inputs)
-        await self._parts.detection.change(prove(candidate, landed, self._parts.clock()))
+        error = await self._change_or_show(prove(candidate, landed, self._parts.clock()))
+        if error is not None:
+            return ProposalLandedUnsaved(commit, word_unsaved(error))
         return ProposalLanded(commit)
 
     async def _make_checkout(self, base: str) -> str:

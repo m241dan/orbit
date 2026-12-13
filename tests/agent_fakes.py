@@ -638,7 +638,8 @@ class FakeStore:
     raises, and ``moves_load_failure`` the error reading them raises, as :class:`ReadFailed`.
     The reports kept are ``reports_kept``, by id, and the highest id ever given
     ``last_report_id``; the habitat record kept is ``habitat_kept``, refused unless it's the
-    workspace ``workspace_id``'s, and the newest :data:`PROOFS_KEPT` habitat proofs stored
+    workspace ``workspace_id``'s, ``habitat_failure``, while set, being the error saving it
+    raises, and the newest :data:`PROOFS_KEPT` habitat proofs stored
     ``proofs_kept``, in order, and the highest proof number ever given ``last_proof_id``. The
     merge holds kept are ``holds``, each save in ``holds_saved``;
     ``holds_failure``, while set, is the error saving them raises, and ``holds_load_failure``
@@ -699,6 +700,7 @@ class FakeStore:
         self.reports_kept: dict[int, NewReport] = {}
         self.last_report_id = 0
         self.habitat_kept: HabitatRecord | None = None
+        self.habitat_failure: str | None = None
         self.proofs_kept: list[HabitatProof] = []
         self.last_proof_id = 0
         self.fired: dict[str, datetime] = {}
@@ -972,6 +974,8 @@ class FakeStore:
 
     async def save_habitat(self, record: HabitatRecord) -> None:
         await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+        if self.habitat_failure is not None:
+            raise StoreFailed(self.habitat_failure)
         if record.workspace_id != self.workspace_id:
             raise StoreFailed(
                 f"Won't save the habitat of the workspace {record.workspace_id} as the"

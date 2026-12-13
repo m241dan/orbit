@@ -8,8 +8,9 @@ ended in an error, which fails the task.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, assert_never
 
+from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.verification import (
     VerificationStep,
     describe_kill,
@@ -211,10 +212,17 @@ class AgentTask:
             f" (Attempt {self.proposals + 1} of {self.limits.max_proposals}.)"
         )
 
-    def land_proposal(self) -> str:
-        """The proposal was proven and landed: the task is done."""
+    def land_proposal(self, landed: ProposalLanded | ProposalLandedUnsaved) -> str:
+        """The proposal was proven and landed, as ``landed`` says, its record saved or not:
+        the task is done."""
         self.phase = "done"
-        return "Orbit proved your habitat and landed it. " + STOP
+        match landed:
+            case ProposalLanded():
+                return f"Orbit proved your habitat and landed it. {STOP}"
+            case ProposalLandedUnsaved(failure=failure):
+                return f"Orbit proved your habitat and landed it. {failure} {STOP}"
+            case unexpected:
+                assert_never(unexpected)
 
     def break_proposal(self, failure: str) -> str:
         """The last proposal failed as ``failure`` says: the task is given up."""

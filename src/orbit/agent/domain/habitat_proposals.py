@@ -437,11 +437,29 @@ def word_blocked(reason: str) -> str:
     return f"The proven habitat couldn't land: {reason}"
 
 
+def word_unsaved(error: str) -> str:
+    """Why a landed habitat holds only until orbit opens its workspace again: its record
+    couldn't be saved, as ``error`` says."""
+    return (
+        "Orbit couldn't save the habitat's record, so it holds only until orbit opens the"
+        f" workspace again: {error}"
+    )
+
+
 @dataclass(frozen=True)
 class ProposalLanded:
     """The proposal was proven and landed as ``commit``."""
 
     commit: str
+
+
+@dataclass(frozen=True)
+class ProposalLandedUnsaved:
+    """The proposal was proven and landed as ``commit``, but the habitat's record couldn't be
+    saved, as ``failure`` says."""
+
+    commit: str
+    failure: str
 
 
 @dataclass(frozen=True)
@@ -467,9 +485,11 @@ class ProposalEnded:
     reason: str
 
 
-type ProposalVerdict = ProposalLanded | ProposalFailed | ProposalBroke | ProposalEnded
-"""How orbit took a proposal: landed, failed with attempts left, broke the habitat, or ended
-the task without landing."""
+type ProposalVerdict = (
+    ProposalLanded | ProposalLandedUnsaved | ProposalFailed | ProposalBroke | ProposalEnded
+)
+"""How orbit took a proposal: landed, its record saved or not, failed with attempts left, broke
+the habitat, or ended the task without landing."""
 
 
 CREATE_PROMPT = (
