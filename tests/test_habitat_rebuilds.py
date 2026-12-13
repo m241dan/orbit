@@ -129,6 +129,35 @@ class HeldSaves(FakeStore):
         await super().save_habitat(record)
 
 
+class HeldBlobIds(InputsTree):
+    """An :class:`InputsTree` holding each read of blob ids, once :attr:`holding` is set, until
+    :attr:`gate` is set, noting in :attr:`held` that one waits."""
+
+    def __init__(self, edits: Mapping[str, tuple[str, ...]]) -> None:
+        super().__init__(edits)
+        self.gate = asyncio.Event()
+        self.holding = False
+        self.held = False
+
+    async def read_blob_ids(self, commit: str) -> dict[str, str]:
+        if self.holding:
+            self.held = True
+            await self.gate.wait()
+        return await super().read_blob_ids(commit)
+
+
+class SavedRecords(FakeStore):
+    """A store noting every habitat record saved, in order, in :attr:`habitats_saved`."""
+
+    def __init__(self, workspace_id: str) -> None:
+        super().__init__(workspace_id=workspace_id)
+        self.habitats_saved: list[HabitatRecord] = []
+
+    async def save_habitat(self, record: HabitatRecord) -> None:
+        self.habitats_saved.append(record)
+        await super().save_habitat(record)
+
+
 class Recording:
     """Publishing that keeps every event."""
 
@@ -480,6 +509,29 @@ async def test_a_rebuild_proves_the_very_inputs_the_next_check_reads() -> None:
     assert len(rebuild.runtime.builds) == 1
 
 
+async def test_a_record_reproven_while_inputs_are_read_is_the_one_marked_stale() -> None:
+    tree = HeldBlobIds({"c1": ("uv.lock",)})
+    store = SavedRecords("w1")
+    rebuild = await rebuilding(tree, store=store)
+    reproven = prove(
+        proven_record(),
+        ProvenBuild("sha256:new", "sha256:new-slice", "c0", proven_record().inputs, (LINT,)),
+        PROVEN_AT,
+    )
+    tree.base, tree.holding = "c1", True
+    checking_inputs = asyncio.ensure_future(rebuild.rebuilds.check("c0"))
+    await eventually(lambda: tree.held, poll=0)
+
+    await rebuild.detection.change(reproven)
+    tree.gate.set()
+    await asyncio.wait_for(checking_inputs, 5)
+    await rebuild.built()
+
+    [stale, *_] = [record for record in store.habitats_saved if record.state == "stale"]
+    assert (stale.habitat_digest, stale.slice_digest) == ("sha256:new", "sha256:new-slice")
+    assert stale.built_at_commit == "c0"
+
+
 async def test_a_landing_editing_an_unconfigured_script_changes_nothing() -> None:
     rebuild = await rebuilding(InputsTree({"c1": ("tools/x.sh", "setup.sh")}))
 
@@ -526,6 +578,16 @@ async def test_a_host_checks_landings_against_the_configured_inputs_its_habitat_
 
     assert "stale" not in seen
     assert len(runtime.builds) == 1
+
+
+async def test_a_host_rebuilds_a_habitat_whose_configured_input_a_task_edits() -> None:
+    runtime = FakeBuildRuntime()
+    config = HabitatConfig(inputs=("tools/x.sh",))
+
+    seen = await landed_in_host({"c1": ("tools/x.sh",)}, runtime, habitat_config=config)
+
+    assert "stale" in seen
+    assert len(runtime.builds) == 2
 
 
 async def test_a_host_with_habitats_off_builds_nothing_as_a_task_edits_the_lockfile() -> None:
