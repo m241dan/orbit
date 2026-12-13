@@ -16,7 +16,7 @@ from orbit.agent.domain.check_reuse import (
     CompletionTicket,
     Reuse,
 )
-from orbit.agent.domain.stray_processes import ProcessIdentity
+from orbit.agent.domain.stray_processes import UNSCANNED, ProcessIdentity, ProcessScan
 from orbit.protocol import AssistantMessage, ToolCallFinished, ToolCallStarted
 from tests.claim_fakes import BUILD, RUNTIME, FakeLiveProcesses
 from tests.waiting import eventually
@@ -59,7 +59,7 @@ class CountingLiveProcesses(FakeLiveProcesses):
     """Live processes as :class:`FakeLiveProcesses` scans them, recording the tags scanned
     for."""
 
-    def __init__(self, *scans: frozenset[ProcessIdentity] | None) -> None:
+    def __init__(self, *scans: ProcessScan) -> None:
         super().__init__(*scans)
         self.tags: list[str] = []
 
@@ -74,7 +74,7 @@ def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(run_window_module, "COMPLETION_WAIT", timedelta(seconds=0.05))
 
 
-async def baselined(*scans: frozenset[ProcessIdentity] | None) -> RunWindow:
+async def baselined(*scans: ProcessScan) -> RunWindow:
     """A run's window whose baseline was taken, its processes scanned as ``scans`` say."""
     run_window = RunWindow(FakeLiveProcesses(*scans))
     await run_window.take_baseline("tag")
@@ -191,10 +191,10 @@ async def test_processes_beyond_the_baseline_are_strays() -> None:
 
 
 @pytest.mark.parametrize(
-    "scans", [(None, RUNTIME), (RUNTIME, None)], ids=["baseline failed", "later failed"]
+    "scans", [(UNSCANNED, RUNTIME), (RUNTIME, UNSCANNED)], ids=["baseline failed", "later failed"]
 )
 async def test_a_failed_scan_leaves_the_processes_unknown(
-    scans: tuple[frozenset[ProcessIdentity] | None, ...],
+    scans: tuple[ProcessScan, ...],
 ) -> None:
     assert await (await baselined(*scans)).check_processes() == "unknown"
 
@@ -254,9 +254,9 @@ async def test_a_claim_with_strays_reuses_nothing() -> None:
     assert await run_window.find_reuse(ticket) is None
 
 
-@pytest.mark.parametrize("scans", [(), (None,)], ids=["no baseline", "baseline failed"])
+@pytest.mark.parametrize("scans", [(), (UNSCANNED,)], ids=["no baseline", "baseline failed"])
 async def test_a_claim_without_known_baseline_processes_reuses_nothing(
-    scans: tuple[frozenset[ProcessIdentity] | None, ...],
+    scans: tuple[ProcessScan, ...],
 ) -> None:
     run_window = RunWindow(FakeLiveProcesses(*scans))
     if scans:

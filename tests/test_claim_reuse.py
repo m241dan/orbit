@@ -16,6 +16,7 @@ from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT, Reuse
 from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.stray_processes import UNSCANNED
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import STEP, FakeHost, Steps, agents_for
 from tests.claim_fakes import (
@@ -267,7 +268,7 @@ async def test_a_claim_after_a_rejected_call_reuses_the_window_its_start_left() 
 
 @pytest.mark.parametrize(
     "live",
-    [FakeLiveProcesses(RUNTIME, RUNTIME | {BUILD}), FakeLiveProcesses(RUNTIME, None)],
+    [FakeLiveProcesses(RUNTIME, RUNTIME | {BUILD}), FakeLiveProcesses(RUNTIME, UNSCANNED)],
     ids=["strays", "unknown"],
 )
 async def test_a_claim_with_processes_not_clear_reuses_nothing(live: FakeLiveProcesses) -> None:
@@ -276,7 +277,7 @@ async def test_a_claim_with_processes_not_clear_reuses_nothing(live: FakeLivePro
 
 @pytest.mark.usefixtures("short_wait")
 async def test_a_claim_without_a_known_baseline_reuses_nothing() -> None:
-    live = FakeLiveProcesses(None)
+    live = FakeLiveProcesses(UNSCANNED)
 
     assert await reuses_of(claims_after_its_start, True, True, live=live) == (None,)
 

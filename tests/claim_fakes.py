@@ -9,7 +9,7 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import AgentLaunch, ProcessScanFailed, Reply
 from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
 from orbit.agent.domain.check_reuse import Reuse
-from orbit.agent.domain.stray_processes import ProcessIdentity
+from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 from orbit.agent.domain.verification import FixTarget, Killed
 from orbit.protocol import Event, ToolCallStarted, TurnEndReason, TurnFinished
 from tests.agent_fakes import FakeHost, ScriptedLauncher
@@ -111,14 +111,15 @@ EDIT = ToolCallStarted(
 
 class FakeLiveProcesses:
     """Live processes that answer each scan with the next of ``scans``, raising
-    :class:`ProcessScanFailed` for ``None``, and ``RUNTIME`` once out."""
 
-    def __init__(self, *scans: frozenset[ProcessIdentity] | None) -> None:
+    :class:`ProcessScanFailed` for :data:`UNSCANNED`, and ``RUNTIME`` once out."""
+
+    def __init__(self, *scans: ProcessScan) -> None:
         self.scans = list(scans)
 
     async def __call__(self, tag: str) -> frozenset[ProcessIdentity]:
         scan = self.scans.pop(0) if self.scans else RUNTIME
-        if scan is None:
+        if not is_scanned(scan):
             raise ProcessScanFailed("No /proc.")
         return scan
 

@@ -28,7 +28,13 @@ from orbit.agent.domain.check_reuse import (
     record_check_run,
     retire_check_call,
 )
-from orbit.agent.domain.stray_processes import ProcessCheck, ProcessIdentity, check_processes
+from orbit.agent.domain.stray_processes import (
+    UNSCANNED,
+    ProcessCheck,
+    ProcessScan,
+    check_processes,
+    is_scanned,
+)
 from orbit.protocol import Event, ToolCallFinished, ToolCallStarted
 
 COMPLETION_WAIT = timedelta(seconds=5)
@@ -38,11 +44,11 @@ without which nothing is reused."""
 
 @dataclass(frozen=True)
 class _Baseline:
-    """The agent's tagged ``processes`` at its first ``get_task``, carrying ``tag``: none when
-    they couldn't be told."""
+    """The agent's tagged ``processes`` at its first ``get_task``, carrying ``tag``:
+    :data:`UNSCANNED` when they couldn't be told."""
 
     tag: str
-    processes: frozenset[ProcessIdentity] | None
+    processes: ProcessScan
 
 
 class RunWindow:
@@ -113,7 +119,7 @@ class RunWindow:
         within :data:`COMPLETION_WAIT`, if it did and the agent left no process running; none
         otherwise, or when its baseline processes aren't known, without which strays can't be
         told."""
-        if self._baseline is None or self._baseline.processes is None:
+        if self._baseline is None or not is_scanned(self._baseline.processes):
             return None
         try:
             async with asyncio.timeout(COMPLETION_WAIT.total_seconds()):
@@ -131,14 +137,14 @@ class RunWindow:
             self._moved.clear()
             await self._moved.wait()
 
-    async def _list_processes(self, tag: str) -> frozenset[ProcessIdentity] | None:
-        """The live processes carrying ``tag``; none when they can't be told."""
+    async def _list_processes(self, tag: str) -> ProcessScan:
+        """The live processes carrying ``tag``: :data:`UNSCANNED` when they can't be told."""
         if self._live_processes is None:
-            return None
+            return UNSCANNED
         try:
             return await self._live_processes(tag)
         except ProcessScanFailed:
-            return None
+            return UNSCANNED
 
 
 def _record_call(window: CheckWindow, event: Event) -> CheckWindow:

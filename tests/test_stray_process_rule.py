@@ -1,9 +1,16 @@
 """The stray-process rule: an agent's tagged processes beyond its baseline are strays, and a
-failed scan leaves them unknown."""
+scan that couldn't be made leaves them unknown."""
 
 import pytest
 
-from orbit.agent.domain.stray_processes import ProcessIdentity, check_processes
+from orbit.agent.domain.stray_processes import (
+    UNSCANNED,
+    ProcessCheck,
+    ProcessIdentity,
+    ProcessScan,
+    check_processes,
+    is_scanned,
+)
 
 _SLEEP = ProcessIdentity(pid=41, start_ticks=100)
 _BUILD = ProcessIdentity(pid=42, start_ticks=200)
@@ -23,9 +30,36 @@ def test_a_reused_pid_with_another_start_time_is_a_stray() -> None:
 
 
 @pytest.mark.parametrize(
-    ("baseline", "now"), [(None, frozenset({_SLEEP})), (frozenset({_SLEEP}), None), (None, None)]
+    ("baseline", "now", "check"),
+    [
+        (UNSCANNED, frozenset({_SLEEP}), "unknown"),
+        (frozenset({_SLEEP}), UNSCANNED, "unknown"),
+        (UNSCANNED, UNSCANNED, "unknown"),
+        (frozenset({_SLEEP}), frozenset({_SLEEP}), "clear"),
+        (frozenset({_SLEEP, _BUILD}), frozenset({_SLEEP}), "clear"),
+        (frozenset(), frozenset(), "clear"),
+        (frozenset({_SLEEP}), frozenset({_SLEEP, _BUILD}), "strays"),
+        (frozenset(), frozenset({_BUILD}), "strays"),
+    ],
+    ids=[
+        "unscanned baseline",
+        "unscanned now",
+        "both unscanned",
+        "same",
+        "fewer now",
+        "both empty",
+        "stray",
+        "stray from none",
+    ],
 )
-def test_a_failed_scan_leaves_the_processes_unknown(
-    baseline: frozenset[ProcessIdentity] | None, now: frozenset[ProcessIdentity] | None
+def test_the_processes_are_clear_only_when_now_lies_within_a_known_baseline(
+    baseline: ProcessScan, now: ProcessScan, check: ProcessCheck
 ) -> None:
-    assert check_processes(baseline, now) == "unknown"
+    assert check_processes(baseline, now) == check
+
+
+@pytest.mark.parametrize(
+    ("scan", "scanned"), [(UNSCANNED, False), (frozenset(), True), (frozenset({_SLEEP}), True)]
+)
+def test_a_scan_is_scanned_unless_it_couldnt_be_made(scan: ProcessScan, scanned: bool) -> None:
+    assert is_scanned(scan) == scanned

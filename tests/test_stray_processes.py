@@ -9,7 +9,13 @@ from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.ports import ProcessScanFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.stray_processes import ProcessCheck, ProcessIdentity
+from orbit.agent.domain.stray_processes import (
+    UNSCANNED,
+    ProcessCheck,
+    ProcessIdentity,
+    ProcessScan,
+    is_scanned,
+)
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import Call, agents_for, claims_done
 
@@ -19,7 +25,7 @@ RUNTIME = frozenset({ProcessIdentity(pid=10, start_ticks=1)})
 BUILD = ProcessIdentity(pid=11, start_ticks=2)
 """A process the agent started and left running."""
 
-FAILED = None
+FAILED = UNSCANNED
 """A scan that raises :class:`ProcessScanFailed`."""
 
 
@@ -27,14 +33,14 @@ class FakeLiveProcesses:
     """Live processes that answer each scan with the next of ``scans``, raising
     :class:`ProcessScanFailed` for :data:`FAILED`, and record the tags scanned for."""
 
-    def __init__(self, *scans: frozenset[ProcessIdentity] | None) -> None:
+    def __init__(self, *scans: ProcessScan) -> None:
         self.scans = list(scans)
         self.tags: list[str] = []
 
     async def __call__(self, tag: str) -> frozenset[ProcessIdentity]:
         self.tags.append(tag)
         scan = self.scans.pop(0)
-        if scan is None:
+        if not is_scanned(scan):
             raise ProcessScanFailed("No /proc.")
         return scan
 
@@ -62,7 +68,7 @@ async def finished_run(**options: Any) -> AgentRun:
     return agent_run
 
 
-async def check_after_run(*scans: frozenset[ProcessIdentity] | None) -> ProcessCheck:
+async def check_after_run(*scans: ProcessScan) -> ProcessCheck:
     """What a finished run makes of its processes, scanned as ``scans`` say."""
     agent_run = await finished_run(live_processes=FakeLiveProcesses(*scans))
     return await agent_run._run_window.check_processes()
