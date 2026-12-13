@@ -40,8 +40,10 @@ When it can't be merged, it stays committed on `orbit/coder` and the conversatio
 With [`[habitats] enabled`](../habitats/settings.md), a landing that changes the habitat's
 Dockerfile, or chooses another, is refused before it merges: only the habitat builder changes it
 (see [The habitat builder](../habitats/builder.md#the-role)). That's a landing whose changes
-include the habitat's Dockerfile; that adds a root `Containerfile` or `Dockerfile` while the
-habitat has no Dockerfile; or that changes `[habitat]`'s `dockerfile`, `target` or `allowed_hosts`
+include the habitat's Dockerfile; that leaves a head where habitat detection would pick another
+Dockerfile, or one where the habitat has none, such as a root `Containerfile` added beside a root
+`Dockerfile` habitat, or a configured `[habitat] dockerfile` that wasn't tracked added; or that
+changes `[habitat]`'s `dockerfile`, `target` or `allowed_hosts`
 in `.orbit/config.toml`, refused `Only the habitat builder changes [habitat]'s dockerfile, target
 and allowed_hosts in .orbit/config.toml; ask for what you need with needs_habitat.` Other config
 changes, `[habitat] inputs` among them, land. Orbit checks what would reach the base,

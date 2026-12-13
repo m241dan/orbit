@@ -49,6 +49,7 @@ from orbit.agent.domain.habitats import (
     is_built_on_open,
     mark_stale,
     prove,
+    read_configured_dockerfile,
     refuse_habitat_change,
     start_building,
     start_habitat,
@@ -400,7 +401,14 @@ def test_marking_stale_keeps_the_digests() -> None:
     assert mark_stale(PROVEN) == replace(PROVEN, state="stale")
 
 
-DEPLOYED = replace(PROVEN, dockerfile_path="deploy/Containerfile")
+DEPLOYED = replace(PROVEN, source="configured", dockerfile_path="deploy/Containerfile")
+DEPLOYED_FILES = frozenset({"deploy/Containerfile", CONFIG_PATH})
+
+
+def deployed_change(changed: tuple[str, ...]) -> LandingChange:
+    """A landing changing ``changed`` to a repository whose config keeps :data:`DEPLOYED`'s
+    Dockerfile, tracked at its head with the files changed."""
+    return LandingChange(changed, None, None, DEPLOYED_FILES | set(changed), "deploy/Containerfile")
 
 
 @pytest.mark.parametrize(
@@ -412,17 +420,16 @@ DEPLOYED = replace(PROVEN, dockerfile_path="deploy/Containerfile")
         (("Dockerfile", "deploy/Containerfile.dev", "Containerfile"), DEPLOYED, None),
         (("deploy/.dockerignore", "uv.lock"), DEPLOYED, None),
         ((), DEPLOYED, None),
-        (("deploy/Containerfile",), replace(DEPLOYED, dockerfile_path=None), None),
         (("deploy/Containerfile",), None, None),
     ],
 )
 def test_a_landing_is_refused_only_when_it_changes_the_habitat_dockerfile(
     changed: tuple[str, ...], record: HabitatRecord | None, refusal: str | None
 ) -> None:
-    assert refuse_habitat_change(LandingChange(changed), record) == refusal
+    assert refuse_habitat_change(deployed_change(changed), record) == refusal
 
 
-UNDETECTED = replace(DEPLOYED, dockerfile_path=None)
+UNDETECTED = replace(PROVEN, dockerfile_path=None)
 
 
 @pytest.mark.parametrize(
@@ -437,10 +444,103 @@ UNDETECTED = replace(DEPLOYED, dockerfile_path=None)
 def test_a_landing_with_no_habitat_dockerfile_is_refused_when_it_adds_a_root_one(
     changed: tuple[str, ...], refusal: str | None
 ) -> None:
-    assert refuse_habitat_change(LandingChange(changed), UNDETECTED) == refusal
+    change = LandingChange(changed, head_files=frozenset(changed))
+
+    assert refuse_habitat_change(change, UNDETECTED) == refusal
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        LandingChange(
+            ("dev/Containerfile", CONFIG_PATH),
+            None,
+            '[habitat]\ndockerfile = "dev/Containerfile"\n',
+            frozenset({"dev/Containerfile", CONFIG_PATH}),
+            "dev/Containerfile",
+        ),
+        LandingChange(
+            (CONFIG_PATH,), None, '[habitat]\ntarget = "dev"\n', frozenset({CONFIG_PATH})
+        ),
+        LandingChange(
+            (CONFIG_PATH,),
+            None,
+            '[habitat]\nallowed_hosts = ["evil.example"]\n',
+            frozenset({CONFIG_PATH}),
+        ),
+    ],
+)
+def test_a_landing_with_no_habitat_dockerfile_is_refused_when_it_sets_the_habitat_keys(
+    change: LandingChange,
+) -> None:
+    assert refuse_habitat_change(change, UNDETECTED) == HABITAT_CONFIG_REFUSAL
+
+
+ROOTED = replace(PROVEN, dockerfile_path="Dockerfile")
+MISSING = replace(PROVEN, source="configured", dockerfile_path=None)
+
+
+@pytest.mark.parametrize(
+    ("record", "configured", "changed", "head_files", "refusal"),
+    [
+        (
+            ROOTED,
+            None,
+            ("Containerfile",),
+            {"Dockerfile", "Containerfile"},
+            HABITAT_DOCKERFILE_REFUSAL,
+        ),
+        (ROOTED, None, ("dev/Containerfile",), {"Dockerfile", "dev/Containerfile"}, None),
+        (ROOTED, None, ("src/a.py",), {"Dockerfile", "src/a.py"}, None),
+        (
+            MISSING,
+            "dev/Containerfile",
+            ("dev/Containerfile",),
+            {"dev/Containerfile", CONFIG_PATH},
+            HABITAT_DOCKERFILE_REFUSAL,
+        ),
+        (
+            MISSING,
+            "./dev/Containerfile",
+            ("dev/Containerfile",),
+            {"dev/Containerfile", CONFIG_PATH},
+            HABITAT_DOCKERFILE_REFUSAL,
+        ),
+        (MISSING, "dev/Containerfile", ("Dockerfile",), {"Dockerfile", CONFIG_PATH}, None),
+        (MISSING, "dev/Containerfile", ("Containerfile",), {"Containerfile", CONFIG_PATH}, None),
+    ],
+)
+def test_a_landing_is_refused_when_it_changes_which_dockerfile_detection_picks_at_its_head(
+    record: HabitatRecord,
+    configured: str | None,
+    changed: tuple[str, ...],
+    head_files: set[str],
+    refusal: str | None,
+) -> None:
+    change = LandingChange(changed, None, None, frozenset(head_files), configured)
+
+    assert refuse_habitat_change(change, record) == refusal
 
 
 CONFIG = '[habitat]\ndockerfile = "deploy/Containerfile"\nallowed_hosts = ["pypi.org"]\n'
+
+
+@pytest.mark.parametrize(
+    ("config", "configured"),
+    [
+        (CONFIG, "deploy/Containerfile"),
+        ('[habitat]\ntarget = "dev"\n', None),
+        ('[checks]\nlint = "ruff"\n', None),
+        ("[habitat]\ndockerfile = 3\n", None),
+        ("habitat = 1\n", None),
+        ("[habitat\n", None),
+        (None, None),
+    ],
+)
+def test_the_configured_dockerfile_is_read_from_the_habitat_table(
+    config: str | None, configured: str | None
+) -> None:
+    assert read_configured_dockerfile(config) == configured
 
 
 @pytest.mark.parametrize(
@@ -472,7 +572,7 @@ CONFIG = '[habitat]\ndockerfile = "deploy/Containerfile"\nallowed_hosts = ["pypi
 def test_a_landing_is_refused_when_it_changes_the_habitat_keys_of_the_config(
     before: str | None, after: str | None, refusal: str | None
 ) -> None:
-    change = LandingChange((CONFIG_PATH,), before, after)
+    change = LandingChange((CONFIG_PATH,), before, after, DEPLOYED_FILES, "deploy/Containerfile")
 
     assert refuse_habitat_change(change, DEPLOYED) == refusal
 

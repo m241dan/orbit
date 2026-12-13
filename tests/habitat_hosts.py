@@ -39,9 +39,19 @@ TESTS = VerificationStep(name="Tests", command=("pytest",))
 TRACKED = ("Dockerfile", "uv.lock", "pyproject.toml", "src/main.py")
 
 
+class BaseTracking(FakeTree):
+    """A tree whose commits track what its base does, unless :attr:`tracked` says otherwise,
+    as a coder's commits that add or remove no file would."""
+
+    async def tracked_files(self, commit: str) -> list[str]:
+        tracked = await super().tracked_files(commit)
+        return tracked if commit in self.tracked else self.tracked.get(self.base, [])
+
+
 def tree_tracking(*files: str, setup: Setup | None = SETUP) -> FakeTree:
-    """A tree whose base commit tracks ``files``, set up with ``setup``."""
-    tree = FakeTree()
+    """A tree whose base commit, and every commit not otherwise tracked, tracks ``files``, set
+    up with ``setup``."""
+    tree = BaseTracking()
     tree.tracked[tree.base] = list(files)
     tree.setup = setup
     return tree

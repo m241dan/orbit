@@ -32,13 +32,18 @@ merges (`refuse_habitat_change` in `orbit.agent.domain.habitats`), checked over 
 would reach the base, the task ending unverified, `Only the habitat builder changes the habitat
 Dockerfile; ask for what you need with needs_habitat.`, and its commits set aside: taken off
 `orbit/coder` and kept under `refs/orbit/set-aside/<commit>`, so no later landing carries them to the
-base. A coder can't choose another Dockerfile either: with no Dockerfile in the record, a landing
-adding a root `Containerfile` or `Dockerfile` (`ROOT_DOCKERFILES`, which detection would find) is
-refused the same way, and one that changes `[habitat]`'s `dockerfile`, `target` or
-`allowed_hosts` (`HABITAT_CONFIG_KEYS`) between the work's start and head is refused `Only the
-habitat builder changes [habitat]'s dockerfile, target and allowed_hosts in .orbit/config.toml; ask
-for what you need with needs_habitat.`, as is a change to or from a config that isn't TOML. `Lander`
-reads the config at both ends when the landing changed it, and the rule compares their tables.
+base. A coder can't choose another Dockerfile either: a landing that changes `[habitat]`'s
+`dockerfile`, `target` or `allowed_hosts` (`HABITAT_CONFIG_KEYS`) between the work's start and head
+is refused `Only the habitat builder changes [habitat]'s dockerfile, target and allowed_hosts in
+.orbit/config.toml; ask for what you need with needs_habitat.`, as is a change to or from a config
+that isn't TOML; and one leaving a head where detection (`find_dockerfile`, over the files tracked
+there and the head config's `[habitat] dockerfile`) would pick a Dockerfile other than the
+record's, or one where the record has none, is refused with the Dockerfile refusal: such as a root
+`Containerfile` added beside a root `Dockerfile` habitat, which detection looks for first, or a
+configured Dockerfile that wasn't tracked added. A Dockerfile detection wouldn't pick, such as a
+root one while another is configured, lands. `Lander` reads the files tracked at the head and its
+config for every landing, and the config at the start too when the landing changed it, and the
+rule compares their tables.
 Work waiting under a merge hold that made the change is told of as `blocked` with that reason
 and set aside the same way, and a fix landing on it lands alone (see
 [How work lands](../tasks/landing.md#when-it-cant-be-merged)). Another Dockerfile, other config

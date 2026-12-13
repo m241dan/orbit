@@ -1,7 +1,8 @@
 """Refusing a coder's change to the habitat's Dockerfile at landing: a landing whose changes
 include it is refused, its commits set aside under a ref and the base unchanged, so no later
 landing carries them, as is work that waited under a hold on merges as the hold lifts, and a
-landing that repoints the config's ``[habitat]`` Dockerfile; a fix
+landing that repoints the config's ``[habitat]`` Dockerfile or adds one detection would
+pick before it; a fix
 landing on such waiting work sets the work aside, told of as blocked, and lands alone; with
 habitats off, or with a change to another Dockerfile, the work lands as it would."""
 
@@ -37,6 +38,12 @@ from tests.merge_hold_helpers import NO_REVIEW
 from tests.waiting import eventually
 
 HABITAT_DOCKERFILE = "deploy/Containerfile"
+DEPLOYED = HabitatOrigin("configured", HABITAT_DOCKERFILE, None)
+DEPLOYED_FILES = {
+    HABITAT_DOCKERFILE: "FROM python\n",
+    CONFIG_PATH: f'[habitat]\ndockerfile = "{HABITAT_DOCKERFILE}"\n',
+}
+ROOTED = HabitatOrigin("repository", "Dockerfile", None)
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
@@ -76,10 +83,11 @@ class Landing:
         return [(merge.task_id, merge.result, merge.detail) for merge in self.merges()]
 
 
-async def habitat_rebuilds(tree: HistoryTree, seen: Recording) -> HabitatRebuilds:
-    """The rebuilds of a habitat built from :data:`HABITAT_DOCKERFILE`, its record in place."""
+async def habitat_rebuilds(
+    tree: HistoryTree, seen: Recording, origin: HabitatOrigin
+) -> HabitatRebuilds:
+    """The rebuilds of a habitat from ``origin``, its record in place."""
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, seen))
-    origin = HabitatOrigin("repository", HABITAT_DOCKERFILE, None)
     await detection.change(start_habitat("w1", origin, ()))
     site = BuilderSite(
         FakeBuildRuntime(), "tools", FakeCheckouts(), "/mirror", tree, PlacedSteps(), UNCAPPED
@@ -99,13 +107,18 @@ async def habitat_rebuilds(tree: HistoryTree, seen: Recording) -> HabitatRebuild
 
 
 async def landing(
-    *changes: tuple[str, ...], habitats: bool = True, queued: int | None = None
+    *changes: tuple[str, ...],
+    habitats: bool = True,
+    queued: int | None = None,
+    origin: HabitatOrigin = DEPLOYED,
 ) -> Landing:
     """A lane whose tasks' work each changes the files of one of ``changes``, in turn, the first
     ``queued`` of them, all unless given, on the board and the rest for tasks added later, its
-    habitat built from :data:`HABITAT_DOCKERFILE` if ``habitats`` are on."""
+    habitat from ``origin``, by default the configured :data:`HABITAT_DOCKERFILE` the base
+    tracks as :data:`DEPLOYED_FILES` says, if ``habitats`` are on."""
     seen = Recording()
     tree = HistoryTree(*changes)
+    tree.lasting = dict(DEPLOYED_FILES)
     board = Tasks(TaskBoard(), seen)
     count = len(changes) if queued is None else queued
     task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(count)]
@@ -115,7 +128,7 @@ async def landing(
         board, lambda: ROLES, tree, Recording(), None, FakeHalt(), lambda role: None, unrun
     )
     holds = MergeHolds((), 3, hold_parts)
-    rebuilds = await habitat_rebuilds(tree, seen) if habitats else None
+    rebuilds = await habitat_rebuilds(tree, seen, origin) if habitats else None
     lane = WorkLane(desk, board, verifier, Beside(habitats=rebuilds, holds=holds))
     holds.released = lane.release
     return Landing(lane, board, task_ids, tree, holds, seen)
@@ -179,11 +192,7 @@ async def test_a_landing_changing_another_dockerfile_lands() -> None:
 
 async def test_a_landing_adding_a_dockerfile_and_repointing_the_config_to_it_is_refused() -> None:
     lane = await landing(("dev/Containerfile", CONFIG_PATH))
-    lane.tree.tracked = {ROOT: [CONFIG_PATH], "c1": [CONFIG_PATH, "dev/Containerfile"]}
-    lane.tree.files = {
-        (ROOT, CONFIG_PATH): f'[habitat]\ndockerfile = "{HABITAT_DOCKERFILE}"\n',
-        ("c1", CONFIG_PATH): '[habitat]\ndockerfile = "dev/Containerfile"\n',
-    }
+    lane.tree.files = {("c1", CONFIG_PATH): '[habitat]\ndockerfile = "dev/Containerfile"\n'}
 
     await lane.run()
 
@@ -197,8 +206,33 @@ async def test_a_landing_adding_a_dockerfile_and_repointing_the_config_to_it_is_
 
 async def test_a_landing_changing_other_config_keys_lands() -> None:
     lane = await landing((CONFIG_PATH,))
-    lane.tree.tracked = {"c1": [CONFIG_PATH]}
-    lane.tree.files = {("c1", CONFIG_PATH): '[habitat]\ninputs = ["tools.txt"]\n'}
+    lane.tree.files = {
+        ("c1", CONFIG_PATH): DEPLOYED_FILES[CONFIG_PATH] + 'inputs = ["tools.txt"]\n'
+    }
+
+    await lane.run()
+
+    assert lane.tasks.board.get(lane.task_ids[0]).status == "completed"
+    assert lane.tree.base == "c1"
+
+
+async def test_a_landing_adding_a_root_containerfile_beside_a_root_dockerfile_is_refused() -> None:
+    lane = await landing(("Containerfile",), origin=ROOTED)
+    lane.tree.lasting = {"Dockerfile": "FROM python\n"}
+
+    await lane.run()
+
+    state = lane.tasks.board.get(lane.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", HABITAT_DOCKERFILE_REFUSAL)
+    assert lane.tree.base == ROOT
+    assert lane.tree.tip == ROOT
+    assert lane.tree.kept == {"refs/orbit/set-aside/c1": "c1"}
+    assert lane.merges() == []
+
+
+async def test_a_landing_beside_a_root_dockerfile_changing_other_files_lands() -> None:
+    lane = await landing(("dev/Containerfile", "src/a.py"), origin=ROOTED)
+    lane.tree.lasting = {"Dockerfile": "FROM python\n"}
 
     await lane.run()
 

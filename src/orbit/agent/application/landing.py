@@ -1,14 +1,14 @@
 """Landing a task's verified work: committing it in the coder's tree and merging it, with any
 work stacked beneath it there, which waited for merges to resume."""
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import CoderTree, Merge, SetAside
 from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.coder_tree import word_conflict_set_aside
-from orbit.agent.domain.habitats import LandingChange
+from orbit.agent.domain.habitats import LandingChange, read_configured_dockerfile
 from orbit.agent.domain.merge_holds import stacked_commits
 from orbit.agent.domain.verification import Killed
 from orbit.execution.cancelling import waited_out
@@ -185,15 +185,21 @@ class Lander:
 
     async def _read_change(self, changed: tuple[str, ...], start: str, head: str) -> LandingChange:
         """The change made by the commits after ``start`` up to ``head``, which changed the
-        files ``changed``, with the project's config as each has it, if they changed it."""
+        files ``changed``, with the project's config as each has it, if they changed it, and
+        the files tracked at ``head`` and the Dockerfile its config names, as detection sees
+        them."""
+        head_files = frozenset(await self._tree.tracked_files(head))
+        after = await self._read_config(head, head_files)
+        configured = read_configured_dockerfile(after)
         if CONFIG_PATH not in changed:
-            return LandingChange(changed)
-        before = await self._read_config(start)
-        return LandingChange(changed, before, await self._read_config(head))
+            return LandingChange(changed, head_files=head_files, configured=configured)
+        before = await self._read_config(start, await self._tree.tracked_files(start))
+        return LandingChange(changed, before, after, head_files, configured)
 
-    async def _read_config(self, commit: str) -> str | None:
-        """The project's config as ``commit`` has it; none if it tracks none."""
-        if CONFIG_PATH not in await self._tree.tracked_files(commit):
+    async def _read_config(self, commit: str, tracked: Collection[str]) -> str | None:
+        """The project's config as ``commit``, tracking the files ``tracked``, has it; none if
+        it tracks none."""
+        if CONFIG_PATH not in tracked:
             return None
         return (await self._tree.read_files(commit, [CONFIG_PATH]))[CONFIG_PATH]
 

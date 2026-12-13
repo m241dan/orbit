@@ -14,7 +14,9 @@ ROOT = "base"
 class HistoryTree(FakeTree):
     """A coder tree whose commits change, in turn, the files each of ``changes`` names, its base
     moving to its head as its work merges, fast-forward. Setting commits aside keeps the tip
-    under :attr:`kept`, by ref, and replays those after them as :attr:`replay` says."""
+    under :attr:`kept`, by ref, and replays those after them as :attr:`replay` says. Every
+    commit tracks the files :attr:`lasting` names, with their text, beside those changed up to
+    it, unless :attr:`tracked` or :attr:`files` say otherwise."""
 
     def __init__(self, *changes: tuple[str, ...]) -> None:
         super().__init__()
@@ -25,6 +27,7 @@ class HistoryTree(FakeTree):
         self.messages_of: dict[str, str] = {}
         self.kept: dict[str, str] = {}
         self.replay: Replay = "replayed"
+        self.lasting: dict[str, str] = {}  # Path -> its text at every commit.
         self._made = 0
 
     async def commit(self, message: str) -> bool:
@@ -59,6 +62,19 @@ class HistoryTree(FakeTree):
     def contents(self, commit: str) -> set[str]:
         """The files changed by the commits up to ``commit``."""
         return {path for each in self.ancestry(commit) for path in self.touched[each]}
+
+    async def tracked_files(self, commit: str) -> list[str]:
+        tracked = await super().tracked_files(commit)
+        return (
+            tracked
+            if commit in self.tracked
+            else sorted(self.lasting.keys() | self.contents(commit))
+        )
+
+    async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+        lasting = {path for path in paths if (commit, path) not in self.files} & self.lasting.keys()
+        found = await super().read_files(commit, [path for path in paths if path not in lasting])
+        return {**found, **{path: self.lasting[path].strip() for path in lasting}}
 
     async def changed_files(self, start: str, end: str) -> list[str]:
         self.asked_changed.append((start, end))
