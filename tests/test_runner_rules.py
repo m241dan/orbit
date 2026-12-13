@@ -18,6 +18,7 @@ from orbit.agent.domain.runner_rules import (
     ExecRefused,
     ListAccepted,
     ListRefused,
+    SignalSlots,
     SpecAccepted,
     SpecRefused,
     build_exec_arguments,
@@ -25,6 +26,7 @@ from orbit.agent.domain.runner_rules import (
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
+    build_signal_slots,
     build_wrapped_command,
     check_exec,
     check_spec,
@@ -408,6 +410,27 @@ def test_build_signal_arguments_delivers_the_signal_to_the_pid_in_the_file() -> 
         "9",
         "/tmp/x.pid",
     )
+
+
+@pytest.mark.parametrize(
+    ("container_id", "pid_file", "slots"),
+    [
+        (
+            "abc",
+            "/tmp/x.pid",
+            SignalSlots(("exec", "abc", "sh", "-c", DELIVER_SIGNAL), ("/tmp/x.pid",)),
+        ),
+        (
+            "d e",
+            "/tmp/y z.pid",
+            SignalSlots(("exec", "d e", "sh", "-c", DELIVER_SIGNAL), ("/tmp/y z.pid",)),
+        ),
+    ],
+)
+def test_build_signal_slots_leaves_the_signals_number_between_the_delivery_and_the_pid_file(
+    container_id: str, pid_file: str, slots: SignalSlots
+) -> None:
+    assert build_signal_slots(container_id, pid_file) == slots
 
 
 def test_the_signal_delivered_reaches_the_pid_the_wrapped_command_recorded(

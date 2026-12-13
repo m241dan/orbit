@@ -188,9 +188,10 @@ async def test_a_signal_sent_to_the_process_is_delivered_in_the_container(tmp_pa
         process.send_signal(signal.SIGTERM)
         await eventually(lambda: len(calls(scenario)) == 3)
 
+    argv = calls(scenario)[1]["argv"]
+    pid_file = argv[argv.index(RECORD_PID) + 1]
     delivery = calls(scenario)[2]["argv"]
-    assert delivery[:4] == ["exec", "own", "sh", "-c"]
-    assert delivery[5] == str(signal.SIGTERM.value)
+    assert delivery == list(build_signal_arguments("own", signal.SIGTERM, pid_file))
 
 
 async def test_leaving_exec_with_the_command_running_kills_it_in_the_container(

@@ -317,11 +317,30 @@ def build_wrapped_command(pid_file: str, command: Sequence[str]) -> tuple[str, .
     return ("sh", "-c", RECORD_PID, pid_file, *command)
 
 
+@dataclass(frozen=True)
+class SignalSlots:
+    """The arguments after the Podman program that deliver a signal: ``before`` and ``after``
+    the slot its number fills."""
+
+    before: tuple[str, ...]
+    after: tuple[str, ...]
+
+
+def build_signal_slots(container_id: str, pid_file: str) -> SignalSlots:
+    """The arguments after the Podman program that deliver a signal, through
+    :data:`DELIVER_SIGNAL`, to the command in the container ``container_id`` whose pid
+    :func:`build_wrapped_command` recorded in ``pid_file``, around the slot the signal's number
+    fills; the relay that forwards signals fills it with each signal it catches."""
+    return SignalSlots(("exec", container_id, "sh", "-c", DELIVER_SIGNAL), (pid_file,))
+
+
 def build_signal_arguments(container_id: str, signal_number: int, pid_file: str) -> tuple[str, ...]:
     """The arguments after the Podman program that deliver the signal numbered
     ``signal_number``, through :data:`DELIVER_SIGNAL`, to the command in the container
-    ``container_id`` whose pid :func:`build_wrapped_command` recorded in ``pid_file``."""
-    return ("exec", container_id, "sh", "-c", DELIVER_SIGNAL, str(signal_number), pid_file)
+    ``container_id`` whose pid :func:`build_wrapped_command` recorded in ``pid_file``: the
+    :func:`build_signal_slots` with the number filled in."""
+    slots = build_signal_slots(container_id, pid_file)
+    return (*slots.before, str(signal_number), *slots.after)
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,9 @@
 
 ## 2026-12-13
 
+- The Podman adapter's relay now takes the arguments of the `exec` delivering each signal it
+  forwards from `runner_rules`' new `build_signal_slots`, from which `build_signal_arguments`
+  is built too, so the forwarded signals and the kill on leaving a command's block can't drift.
 - `orbit runner` (`orbit.cli.runner`) serves `PodmanRunner` on a private Unix socket, through the wire models of `orbit.agent.external.runner_wire` and the server of `orbit.agent.external.runner_server`: `start`, `exec`, `stop`, `list` and `prune`, refusing unknown fields such as `privileged`, host networking, binds outside its roots and lines over 1 MiB, and removing its leftovers before it serves; the new [Habitats](habitats/index.md) area says how ([The runner](habitats/runner.md)). Nothing connects to it yet.
 - Leaving `PodmanRunner.exec`'s block stops the relay's process group before killing the command, and the kill waits up to a second for the pid file, so a caller leaving right after the block yields no longer leaves a command that hadn't yet recorded its pid running in the container; the pid-file delivery script, `DELIVER_SIGNAL`, and `build_signal_arguments` are in `orbit.agent.domain.runner_rules` beside `RECORD_PID`, and the relay runs the same script ([The backend's code](development/backend.md)).
 - `PodmanRunner`'s listing and ownership rules are in `orbit.agent.domain.runner_rules`: `build_list_arguments`, `select_own`, `word_not_own`, `build_wrapped_command` (with `RECORD_PID`) and `build_remove_arguments`; `listed` and `prune` now raise `ContainerRefused` for an `orbit.runner` label, or one `check_spec` would refuse, rather than silently listing the runner's own containers ([The backend's code](development/backend.md)).

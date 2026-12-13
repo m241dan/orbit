@@ -7,11 +7,12 @@ runs on). So each command runs under a small ``sh`` that records its pid in a fi
 container's ``/tmp`` and then execs the command, keeping that pid, and the local process
 yielded by :meth:`PodmanRunner.exec` is a relay: it runs the ``podman exec`` client and, on
 each signal it can catch, delivers the same signal to the recorded pid with a second
-``podman exec`` running ``runner_rules``' ``DELIVER_SIGNAL``. The pid file lives as long as the
-container does, which is one turn. SIGKILL can't be caught, so it ends only the relay; leaving
-the block, however it ends, stops the relay's process group, the ``podman exec`` client a
-killed relay leaves behind among it, and then kills the command in the container if it still
-runs, waiting a moment for its pid file, as a command just started may not have written it yet.
+``podman exec`` whose arguments ``runner_rules``' ``build_signal_slots`` gives, the slot it
+leaves filled with the signal's number. The pid file lives as long as the container does, which
+is one turn. SIGKILL can't be caught, so it ends only the relay; leaving the block, however it
+ends, stops the relay's process group, the ``podman exec`` client a killed relay leaves behind
+among it, and then kills the command in the container if it still runs, waiting a moment for
+its pid file, as a command just started may not have written it yet.
 """
 
 import asyncio
@@ -27,7 +28,6 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.runner_rules import (
-    DELIVER_SIGNAL,
     ListRefused,
     SpecRefused,
     build_exec_arguments,
@@ -35,6 +35,7 @@ from orbit.agent.domain.runner_rules import (
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
+    build_signal_slots,
     build_wrapped_command,
     check_spec,
     select_own,
@@ -51,18 +52,21 @@ PID_DIRECTORY = "/tmp"
 
 # Run by the interpreter orbit runs on in place of the ``podman exec`` client: it starts the
 # client with its own stdin, stdout and stderr, delivers each signal it catches to the command
-# in the container through a second ``podman exec`` running the delivery script, and exits as
-# the client does, 128 plus the signal for one a signal ended. Its arguments: the container, the
-# pid file, the delivery script, how many arguments the Podman prefix has, the prefix and the
-# client's arguments.
+# in the container through a second ``podman exec``, and exits as the client does, 128 plus the
+# signal for one a signal ended. Its arguments are three counted groups, each its length and
+# then its items: the Podman prefix, and the delivery's arguments before and after the signal's
+# number; then the client's arguments.
 _RELAY = """\
 import signal, subprocess, sys
-container, pid_file, deliver, count = sys.argv[1:5]
-podman = sys.argv[5:5 + int(count)]
-arguments = sys.argv[5 + int(count):]
+def split(rest):
+    count = int(rest[0])
+    return rest[1:1 + count], rest[1 + count:]
+podman, rest = split(sys.argv[1:])
+before, rest = split(rest)
+after, arguments = split(rest)
 def forward(number, frame):
     subprocess.run(
-        [*podman, "exec", container, "sh", "-c", deliver, str(number), pid_file],
+        [*podman, *before, str(number), *after],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 for caught in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGQUIT, signal.SIGUSR1,
@@ -163,17 +167,16 @@ class PodmanRunner:
         arguments = build_exec_arguments(
             container_id, build_wrapped_command(pid_file, command), cwd, env
         )
+        slots = build_signal_slots(container_id, pid_file)
         relay = (
             sys.executable,
             "-I",
             "-S",
             "-c",
             _RELAY,
-            container_id,
-            pid_file,
-            DELIVER_SIGNAL,
-            str(len(self._podman)),
-            *self._podman,
+            *_count(self._podman),
+            *_count(slots.before),
+            *_count(slots.after),
             *arguments,
         )
         try:
@@ -266,6 +269,11 @@ class PodmanRunner:
             message = errors.decode(errors="replace").strip()
             raise PodmanFailed(f"podman {arguments[0]} exited with {process.returncode}: {message}")
         return output.decode(errors="replace")
+
+
+def _count(items: Sequence[str]) -> tuple[str, ...]:
+    """``items`` led by their number, as the relay reads each group of its arguments."""
+    return (str(len(items)), *items)
 
 
 def _build_podman_env() -> dict[str, str]:
