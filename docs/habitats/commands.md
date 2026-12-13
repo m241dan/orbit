@@ -58,10 +58,14 @@ exits 1. Otherwise it prints each line of progress, its phase first (`build: STE
 debian`), and each change of state (`Habitat proving.`, `Habitat proven: 0123456789ab.`), until
 the habitat ends `proven`, exiting 0, or `broken`, printing the failure's lines and exiting 1.
 A build whose record the store can't save ends `broken` too, its failure saying so (see
-[Building and proving habitats](building.md)). A workspace that stops being served while
-following, as when it's closed or removed, so a `Catalog` no longer lists it, exits 1, printing
-`The workspace <id> is no longer served, so its habitat's build was stopped.` A connection lost
-while following exits 1, saying why. Ctrl+C stops following, printing
+[Building and proving habitats](building.md)). While it follows, removing the workspace from
+another frontend is refused `busy`, as the command views one of its sessions (see
+[Workspaces on the wire](../protocol/workspaces.md)). When the workspace's host closes, as when
+`orbit serve` stops, the build is cancelled and the command's stream ends without a `Catalog`
+saying so; the command takes it as its connection ending: once the connection ends for good it
+exits 1, saying why (`The connection to orbit closed.` when its events end, or
+`The connection to orbit at <url> ended: <reason>.`), and while the link reconnects it waits,
+as for any lost connection. Ctrl+C stops following, printing
 `Detached; the habitat's build carries on.`, and exits 130; the build isn't cancelled.
 
 ## How it's built
@@ -73,6 +77,6 @@ while following exits 1, saying why. Ctrl+C stops following, printing
 `orbit.headless.habitat_progress` holds the rules, which do no I/O: which workspaces to show
 (`find_named_workspaces`) and the session to view each through (`find_viewed_session`), the lines
 each habitat gets (`word_habitats`), what following a build makes of each event and when it has
-ended (`follow_build`, giving `Proven`, `Broken`, or a `Failed` for the refusal or for a
-`Catalog` no longer listing the workspace), and the exit code
+ended (`follow_build`, giving `Proven`, `Broken`, or a `Failed` for the refusal), and the
+exit code
 (`exit_code`). All the server's text is printed without its control characters.

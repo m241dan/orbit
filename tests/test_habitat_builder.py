@@ -35,7 +35,9 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.execution.sleeping import Sleep
+from orbit.headless.batch_progress import CLOSED, Failed
 from orbit.headless.habitat_progress import Broken, BuildOutcome, follow_build
+from orbit.headless.habitat_run import build_habitat
 from orbit.protocol import ErrorOccurred, Event, HabitatProgress, HabitatState
 from orbit.protocol.habitats import (
     HABITAT_BUILD_RUNNING,
@@ -1012,3 +1014,25 @@ async def test_the_proof_waits_for_a_check_slot_taken_elsewhere_before_running_a
 
 async def publish_nothing(event: Event) -> None:
     """Publish ``event`` to no one."""
+
+
+async def test_orbit_stopping_mid_build_ends_its_follower_saying_the_connection_closed() -> None:
+    runtime = FakeBuildRuntime()
+    steps = PlacedSteps()
+    session, _, _ = opening(runtime, steps)
+    await built(session)
+    steps.gate = asyncio.Event()
+    plane = control_plane(session)
+    lines: list[str] = []
+    following = asyncio.create_task(
+        build_habitat(plane.connect(), None, "orbit-habitat test", "w1", lines.append)
+    )
+    await eventually(lambda: len(steps.runs) == 4)
+
+    await plane.close()
+
+    outcome = await asyncio.wait_for(following, 2)
+    assert outcome == Failed(CLOSED)
+    assert lines[0].startswith("Habitat building")
+    assert not habitat_building(session)
+    assert runtime.running == []

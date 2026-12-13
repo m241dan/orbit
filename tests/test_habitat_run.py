@@ -157,27 +157,6 @@ async def test_a_link_moving_up_while_following_settles_nothing() -> None:
     assert lines == ["Habitat proven."]
 
 
-async def test_a_workspace_removed_while_its_build_is_followed_fails_saying_so() -> None:
-    connection = FakeConnection()
-
-    def accept_then_remove(command_id: str) -> Sequence[Event]:
-        building = PROVEN.model_copy(update={"state": "building"})
-        gone = Catalog(workspaces=(), agents=(), triggers=(), lanes=())
-        return (CommandAccepted(command_id=command_id), building, gone)
-
-    connection.answers[BuildHabitat] = accept_then_remove
-    lines: list[str] = []
-
-    outcome = await asyncio.wait_for(
-        build_habitat(connection, connection, CLIENT, WORKSPACE, lines.append), 2
-    )
-
-    assert outcome == Failed(
-        f"The workspace {WORKSPACE} is no longer served, so its habitat's build was stopped."
-    )
-    assert lines == ["Habitat building."]
-
-
 async def test_each_workspace_is_read_in_catalog_order_with_its_own_habitat() -> None:
     connection = spread()
 

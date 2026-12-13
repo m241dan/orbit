@@ -122,28 +122,10 @@ def test_another_workspaces_habitat_says_nothing_and_ends_nothing() -> None:
     assert (lines, outcome) == ([], None)
 
 
-def test_a_catalog_without_the_workspace_ends_failed_saying_it_isnt_served() -> None:
-    lines, outcome = followed((changed("building"), Catalog(**EMPTY)))
-
-    assert lines == ["Habitat building."]
-    assert outcome == Failed(
-        "The workspace w1 is no longer served, so its habitat's build was stopped."
-    )
-    assert exit_code(Failed("gone")) == ExitCode.FAILED
-
-
 def test_a_catalog_still_listing_the_workspace_says_nothing_and_ends_nothing() -> None:
     entry = WorkspaceEntry(id="w1", label="project", path="/repo", sessions=())
 
     assert followed((Catalog(**{**EMPTY, "workspaces": (entry,)}),)) == ([], None)
-
-
-def test_a_removed_workspace_id_is_said_without_control_characters() -> None:
-    step = follow_build(Catalog(**EMPTY), "w\x1b1")
-
-    assert step.outcome == Failed(
-        "The workspace w1 is no longer served, so its habitat's build was stopped."
-    )
 
 
 def test_progress_and_failures_are_said_without_control_characters() -> None:

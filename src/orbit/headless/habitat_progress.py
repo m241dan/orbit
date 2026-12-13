@@ -1,8 +1,8 @@
 """The rules for what ``orbit habitat`` makes of the control plane's events: the workspaces it
 shows the habitats of, the session it views each through, the lines it says of each habitat,
 and, following a build it asked for, the line it says of each line of progress and change of
-state, and when the build has ended, proven or broken, or failed as its workspace stopped
-being served; all without the control characters the server's text may hold."""
+state, and when the build has ended, proven or broken; all without the control characters
+the server's text may hold."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -32,12 +32,6 @@ NOT_SERVED = "No workspace {name} is served by the orbit serve running here."
 NO_HABITAT = "no habitat"
 """What ``orbit habitat status`` says of a workspace whose snapshot carries no habitat, as when
 habitats are off."""
-
-NO_LONGER_SERVED = (
-    "The workspace {workspace_id} is no longer served, so its habitat's build was stopped."
-)
-"""What ``orbit habitat build`` says when the workspace it follows the build of leaves the
-catalog, as when it's closed or removed."""
 
 DETACHED = "Detached; the habitat's build carries on."
 """The line ``orbit habitat build`` says when Ctrl+C stops it following the build."""
@@ -125,13 +119,10 @@ def find_viewed_session(entry: WorkspaceEntry) -> str | None:
 def follow_build(event: Event, workspace_id: str) -> Followed:
     """What ``orbit habitat build``, following the build of the workspace ``workspace_id``'s
     habitat, makes of ``event``: a line for each line of its progress and each change of its
-    state, ended once it's proven or broken, or failed by the refusal of the build or by a
-    catalog that no longer lists the workspace."""
+    state, ended once it's proven or broken, or failed by the refusal of the build."""
     match event:
         case HabitatProgress() | HabitatChanged():
             return _follow_habitat(event, workspace_id)
-        case Catalog():
-            return _follow_catalog(event, workspace_id)
         case _:
             refusal = pick_refusal(event, BUILD_ID)
             return Followed(outcome=refusal)
@@ -145,20 +136,6 @@ def _follow_habitat(event: HabitatProgress | HabitatChanged, workspace_id: str) 
     if isinstance(event, HabitatProgress):
         return Followed((word_progress(event),))
     return word_change(event)
-
-
-def _follow_catalog(catalog: Catalog, workspace_id: str) -> Followed:
-    """What following the build of the workspace ``workspace_id``'s habitat makes of
-    ``catalog``: failed once it no longer lists the workspace."""
-    if any(entry.id == workspace_id for entry in catalog.workspaces):
-        return Followed()
-    return Followed(outcome=Failed(word_no_longer_served(workspace_id)))
-
-
-def word_no_longer_served(workspace_id: str) -> str:
-    """Why following the build of the workspace ``workspace_id``'s habitat failed once the
-    workspace left the catalog."""
-    return NO_LONGER_SERVED.format(workspace_id=strip_controls(workspace_id))
 
 
 def word_progress(progress: HabitatProgress) -> str:
