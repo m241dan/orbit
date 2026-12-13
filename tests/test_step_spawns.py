@@ -1,6 +1,7 @@
 """Verification steps start through the spawner, on the host: a task's checks, the startup
 check's and a named set's, each with its command, place, root and environment."""
 
+import asyncio
 from functools import partial
 
 from orbit.agent.application.ports import HostPlace
@@ -23,14 +24,20 @@ from tests.agent_fakes import (
 from tests.spawner_fakes import PassingSpawner, Spawn
 from tests.waiting import eventually
 
+STREAMS = (asyncio.subprocess.DEVNULL, asyncio.subprocess.PIPE, asyncio.subprocess.STDOUT)
+"""A step's streams: no input, and stderr sent into piped stdout."""
+
 
 def assert_started(spawns: list[Spawn], commands: list[tuple[str, ...]], root: str) -> None:
     """Assert ``spawns`` started ``commands`` in order, each on the host in ``root``, with
-    colour turned off."""
+    colour turned off, no input, and stderr sent into piped stdout."""
     assert [spawn.command for spawn in spawns] == commands
     assert all(spawn.place == HostPlace() for spawn in spawns)
     assert all(spawn.options.cwd == root for spawn in spawns)
     assert all(spawn.options.env["NO_COLOR"] == "1" for spawn in spawns)
+    assert [
+        (spawn.options.stdin, spawn.options.stdout, spawn.options.stderr) for spawn in spawns
+    ] == [STREAMS] * len(spawns)
 
 
 async def test_a_tasks_checks_start_through_the_spawner_on_the_host_in_the_tree() -> None:
