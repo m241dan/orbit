@@ -5,10 +5,11 @@ turn having crashed. How each CLI's output reads is its own runner's."""
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from orbit.agent.external.processes import Reach, spawned, start_failure
+from orbit.agent.application.ports import HostPlace, Place, Spawner, SpawnOptions
+from orbit.agent.external.processes import start_failure
 from orbit.protocol import Event, TurnFinished
 
 # Tool results (e.g. whole files) arrive as single JSON lines; allow large ones.
@@ -32,10 +33,11 @@ def _read_utc_clock() -> datetime:
 
 @dataclass(frozen=True)
 class RunnerWiring:
-    """What every runner's :meth:`build` is given, each taking what it needs: the OTLP collector
-    at ``endpoint`` its agents send their telemetry to over ``protocol``, if given, and the
-    ``clock`` start-up recovery reads."""
+    """What every runner's :meth:`build` is given, each taking what it needs: the ``spawner``
+    its agents' processes start through, the OTLP collector at ``endpoint`` its agents send their
+    telemetry to over ``protocol``, if given, and the ``clock`` start-up recovery reads."""
 
+    spawner: Spawner
     endpoint: str | None = None
     protocol: str = "http/protobuf"
     clock: Callable[[], datetime] = _read_utc_clock
@@ -89,39 +91,42 @@ class StderrTail:
 
 @dataclass(frozen=True)
 class CliCommand:
-    """How a turn's CLI runs: as ``args``, with the environment ``env``, in ``cwd``.
-    ``missing_hint`` follows the message saying the program is missing. ``process_tag`` is the
-    tag the CLI and every process it starts carry, a fresh one when it's empty."""
+    """How a turn's CLI runs: as ``args``, with the environment ``env``, in ``cwd``, in
+    ``place``. ``missing_hint`` follows the message saying the program is missing.
+    ``process_tag`` is the tag the CLI and every process it starts carry, a fresh one when it's
+    empty."""
 
     args: tuple[str, ...]
     env: Mapping[str, str]
     cwd: str
     missing_hint: str
     process_tag: str = ""
+    place: Place = field(default_factory=HostPlace)
 
 
 async def started(
-    stack: contextlib.AsyncExitStack, command: CliCommand, stdin: int
+    stack: contextlib.AsyncExitStack, spawner: Spawner, command: CliCommand, stdin: int
 ) -> asyncio.subprocess.Process:
-    """``command``'s CLI, running with ``stdin`` (such as ``asyncio.subprocess.PIPE``) as its
-    stdin and its stdout and stderr piped, stopped with whatever it started when ``stack``
-    closes.
+    """``command``'s CLI, started by ``spawner`` in its place, running with ``stdin`` (such as
+    ``asyncio.subprocess.PIPE``) as its stdin and its stdout and stderr piped, stopped with
+    whatever it started when ``stack`` closes.
 
     Raises RuntimeError saying why when it can't start.
     """
     try:
         return await stack.enter_async_context(
-            spawned(
+            spawner.spawn(
                 command.args,
-                # An agent's shell tool starts each command in a session of its own.
-                reach=Reach.EVERYTHING_STARTED,
-                tag=command.process_tag or None,
-                env=command.env,
-                cwd=command.cwd,
-                stdin=stdin,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                limit=LINE_LIMIT,
+                command.place,
+                SpawnOptions(
+                    cwd=command.cwd,
+                    env=command.env,
+                    tag=command.process_tag or None,
+                    stdin=stdin,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    limit=LINE_LIMIT,
+                ),
             )
         )
     except OSError as error:

@@ -13,7 +13,7 @@ from typing import Any, ClassVar
 import pytest
 
 from orbit.agent import ClaudeCliRunner, ControlPlane, WorkspaceHost
-from orbit.agent.application.ports import AgentLaunch, UsageSource
+from orbit.agent.application.ports import AgentLaunch, Spawner, UsageSource
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import CLAUDE, RUNTIME_NAMES, FullIdRule, RuntimeDescription
 from orbit.agent.domain.server import ServerSettings
@@ -38,14 +38,20 @@ PATH."""
 
 class FakeRuntimeLauncher(ClaudeCliRunner):
     """:data:`FAKE_RUNTIME`'s launcher: a Claude CLI runner running its executable, which takes
-    any model name as a full id, whose agents send their telemetry to the OTLP collector at
-    ``endpoint`` over ``protocol``, if given."""
+    any model name as a full id, started by ``spawner``, whose agents send their telemetry to the
+    OTLP collector at ``endpoint`` over ``protocol``, if given."""
 
     description = RuntimeDescription(FAKE_RUNTIME, FAKE_EXECUTABLE, "Install the fake")
     full_model_ids = FullIdRule(".+", "any name")
 
-    def __init__(self, *, endpoint: str | None = None, protocol: str = "http/protobuf") -> None:
-        super().__init__((FAKE_EXECUTABLE,), endpoint=endpoint, protocol=protocol)
+    def __init__(
+        self,
+        *,
+        endpoint: str | None = None,
+        protocol: str = "http/protobuf",
+        spawner: Spawner | None = None,
+    ) -> None:
+        super().__init__((FAKE_EXECUTABLE,), endpoint=endpoint, protocol=protocol, spawner=spawner)
 
 
 class LimitedLauncher(FakeRuntimeLauncher):

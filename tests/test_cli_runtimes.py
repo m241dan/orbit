@@ -10,6 +10,7 @@ import pytest
 from orbit.agent import (
     RUNNERS,
     ClaudeCliRunner,
+    HostSpawner,
     KiroAcpRunner,
     Role,
     RunnerWiring,
@@ -60,11 +61,13 @@ def disabled(roles: dict[str, Role], *names: str) -> dict[str, Role]:
 def test_claude_is_claude_codes_cli_on_path() -> None:
     claude = RUNNERS[CLAUDE].description
     assert (claude.executable, claude.install) == ("claude", "Install Claude Code")
-    assert isinstance(build_launcher(CLAUDE, AgentCollector()), ClaudeCliRunner)
+    assert isinstance(build_launcher(CLAUDE, HostSpawner(), AgentCollector()), ClaudeCliRunner)
 
 
 def test_a_claude_launcher_built_by_its_runner_sends_telemetry_to_the_collector() -> None:
-    launcher = build_launcher(CLAUDE, AgentCollector("http://collector:4317", "grpc"))
+    launcher = build_launcher(
+        CLAUDE, HostSpawner(), AgentCollector("http://collector:4317", "grpc")
+    )
     assert isinstance(launcher, ClaudeCliRunner)
     env = launcher.env(AGENT_LAUNCH)
     assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://collector:4317"
@@ -84,7 +87,9 @@ def test_a_kiro_launcher_built_by_its_runner_sweeps_configs_stale_by_its_clock(
     os.utime(stale, ((now - timedelta(days=2)).timestamp(),) * 2)
     os.utime(recent, ((now - timedelta(hours=2)).timestamp(),) * 2)
 
-    launcher = RUNNERS[KIRO].build(RunnerWiring("http://collector:4317", clock=lambda: now))
+    launcher = RUNNERS[KIRO].build(
+        RunnerWiring(HostSpawner(), "http://collector:4317", clock=lambda: now)
+    )
 
     assert isinstance(launcher, KiroAcpRunner)
     assert sorted(agents.iterdir()) == [recent]
@@ -111,7 +116,7 @@ def test_kiro_is_built_once_its_cli_is_found_sweeping_away_leftover_configs(
     stale = (datetime.now(UTC) - timedelta(days=2)).timestamp()
     os.utime(leftover, (stale, stale))
 
-    launchers = build_runtimes(on(KIRO, CODER))
+    launchers = build_runtimes(on(KIRO, CODER), HostSpawner())
     assert list(launchers) == [CLAUDE, KIRO]
     assert isinstance(launchers[KIRO], KiroAcpRunner)
     assert sorted(agents.iterdir()) == [fresh]
@@ -122,7 +127,7 @@ def test_kiros_missing_cli_names_its_roles_and_how_to_install_it(
 ) -> None:
     monkeypatch.setenv("PATH", str(stand_in_bin))
     with pytest.raises(WorkspaceUnavailable) as raised:
-        build_runtimes(on(KIRO, CODER, PLANNER))
+        build_runtimes(on(KIRO, CODER, PLANNER), HostSpawner())
     assert str(raised.value) == (
         "Roles planner, coder use the runtime kiro, but kiro-cli isn't on PATH. Install the Kiro"
         " CLI and log in, or set those roles' runtime to one you have."
@@ -151,7 +156,7 @@ def test_a_kiro_cli_older_than_kiro_accepts_names_its_roles_and_version(
 ) -> None:
     calls = put_kiro_on_path(monkeypatch, tmp_path, stand_in_bin, "echo kiro-cli 2.20.1")
     with pytest.raises(WorkspaceUnavailable) as raised:
-        build_runtimes(on(KIRO, CODER))
+        build_runtimes(on(KIRO, CODER), HostSpawner())
     assert str(raised.value) == (
         "Roles coder use the runtime kiro, which needs kiro-cli 2.32.0 or later; you have 2.20.1."
         " Update the Kiro CLI, or set those roles' runtime to one you have."
@@ -172,14 +177,14 @@ def test_a_kiro_cli_recent_enough_or_whose_version_cant_be_told_is_accepted(
     monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path, tmp_path: Path, script: str
 ) -> None:
     put_kiro_on_path(monkeypatch, tmp_path, stand_in_bin, script)
-    assert list(build_runtimes(on(KIRO, CODER))) == [CLAUDE, KIRO]
+    assert list(build_runtimes(on(KIRO, CODER), HostSpawner())) == [CLAUDE, KIRO]
 
 
 def test_kiros_version_isnt_asked_when_no_enabled_role_runs_on_it(
     monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path, tmp_path: Path
 ) -> None:
     calls = put_kiro_on_path(monkeypatch, tmp_path, stand_in_bin, "echo kiro-cli 2.20.1")
-    assert list(build_runtimes(disabled(on(KIRO, CODER), CODER))) == [CLAUDE]
+    assert list(build_runtimes(disabled(on(KIRO, CODER), CODER), HostSpawner())) == [CLAUDE]
     assert calls.read_text() == ""
 
 
@@ -188,7 +193,7 @@ def test_claudes_version_is_never_checked() -> None:
 
 
 def test_the_runtime_the_enabled_roles_use_is_built() -> None:
-    launchers = build_runtimes(ROLES)
+    launchers = build_runtimes(ROLES, HostSpawner())
     assert list(launchers) == [CLAUDE]
     assert isinstance(launchers[CLAUDE], ClaudeCliRunner)
 
@@ -198,7 +203,7 @@ def test_a_runtime_whose_executable_isnt_on_path_names_the_roles_using_it(
 ) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(WorkspaceUnavailable) as raised:
-        build_runtimes(ROLES)
+        build_runtimes(ROLES, HostSpawner())
     assert str(raised.value) == NOT_ON_PATH
 
 
@@ -217,11 +222,11 @@ def test_only_the_enabled_roles_using_a_missing_runtime_are_named(
         "overview-writer",
     )
     with pytest.raises(WorkspaceUnavailable, match=r"^Roles planner, coder use the runtime"):
-        build_runtimes(roles)
+        build_runtimes(roles, HostSpawner())
 
 
 def test_each_runtime_some_enabled_role_uses_is_built(fake_runtime: Path) -> None:
-    launchers = build_runtimes(on(FAKE_RUNTIME, CODER))
+    launchers = build_runtimes(on(FAKE_RUNTIME, CODER), HostSpawner())
     assert list(launchers) == [CLAUDE, FAKE_RUNTIME]
     assert isinstance(launchers[FAKE_RUNTIME], FakeRuntimeLauncher)
 
@@ -232,7 +237,7 @@ def test_a_runtime_no_enabled_role_uses_isnt_looked_for_or_built(
     monkeypatch.setenv("PATH", str(fake_runtime))
     roles = disabled(on(FAKE_RUNTIME, *ROLES), PLANNER)
     roles[PLANNER] = roles[PLANNER].model_copy(update={"runtime": CLAUDE})
-    assert list(build_runtimes(roles)) == [FAKE_RUNTIME]
+    assert list(build_runtimes(roles, HostSpawner())) == [FAKE_RUNTIME]
 
 
 def test_a_second_runtimes_missing_executable_names_its_roles_and_how_to_install_it(
@@ -240,7 +245,7 @@ def test_a_second_runtimes_missing_executable_names_its_roles_and_how_to_install
 ) -> None:
     monkeypatch.setenv("PATH", str(stand_in_bin))
     with pytest.raises(WorkspaceUnavailable) as raised:
-        build_runtimes(on(FAKE_RUNTIME, CODER))
+        build_runtimes(on(FAKE_RUNTIME, CODER), HostSpawner())
     assert str(raised.value) == (
         "Roles coder use the runtime fake, but fake-agent isn't on PATH. Install the fake, or set"
         " those roles' runtime to one you have."

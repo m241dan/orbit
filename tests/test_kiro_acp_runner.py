@@ -18,12 +18,14 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import AgentLaunch, ResumeFailed
+from orbit.agent.application.ports import AgentLaunch, HostPlace, ResumeFailed
+from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.external import kiro_acp_runner
-from orbit.agent.external.cli_turns import Crashed
+from orbit.agent.external.cli_turns import OTLP_HEADER_VARIABLES, Crashed
 from orbit.agent.external.kiro_acp_runner import (
+    ACP_ARGS,
     AGENT_RULES,
     CAPABILITIES,
     KiroAcpRunner,
@@ -45,6 +47,7 @@ from orbit.protocol import (
 from orbit.tracing import AttributeKey, Attributes, AttributeValue, use_span
 from tests.fake_acp import read_calls
 from tests.process_checks import gone
+from tests.spawner_fakes import RecordingSpawner
 from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
@@ -342,6 +345,22 @@ async def test_a_missing_kiro_cli_fails_the_turn_with_kiros_install_hint(tmp_pat
         f"Could not start {missing!r}: no such program. "
         "Is the Kiro CLI (kiro-cli) installed and on PATH?"
     )
+
+
+async def test_a_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(tmp_path: Path) -> None:
+    spawner = RecordingSpawner()
+    files = KiroAgentFiles(tmp_path / "agents")
+    runner = KiroAcpRunner(command=("kiro-x",), files=files, spawner=spawner)
+    launch = replace(launch_of(CODER, cwd=str(tmp_path)), process_tag="tag-9")
+    with pytest.raises(RuntimeError, match=r"^Could not start 'kiro-x'"):
+        await converse(runner, launch)
+    [spawn] = spawner.spawns
+    assert spawn.command == ("kiro-x", *ACP_ARGS)
+    assert spawn.place == HostPlace()
+    options = spawn.options
+    assert (options.cwd, options.tag) == (str(tmp_path), "tag-9")
+    every = InheritedVariables.EVERY_VARIABLE
+    assert options.env == build_agent_env(os.environ, every, OTLP_HEADER_VARIABLES)
 
 
 # Orbit's MCP server

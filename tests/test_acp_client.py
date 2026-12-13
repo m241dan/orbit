@@ -21,6 +21,7 @@ from orbit.agent.external.acp_client import (
     choose_rejection,
 )
 from orbit.agent.external.cli_turns import CliCommand, started
+from orbit.agent.external.processes import HostSpawner
 from orbit.execution.cancelling import waited_out
 from tests.fake_acp import read_calls
 from tests.waiting import eventually
@@ -92,7 +93,7 @@ async def running(
         missing_hint="",
     )
     async with contextlib.AsyncExitStack() as stack:
-        process = await started(stack, command, asyncio.subprocess.PIPE)
+        process = await started(stack, HostSpawner(), command, asyncio.subprocess.PIPE)
         async with AcpConnection.open(process) as connection:
             yield process, connection
 

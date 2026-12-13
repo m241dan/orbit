@@ -11,6 +11,7 @@ from orbit.agent import (
     AgentLauncher,
     Role,
     RunnerWiring,
+    Spawner,
     WorkspaceUnavailable,
     known_runtimes,
     knows_runtime,
@@ -24,19 +25,21 @@ from orbit.telemetry import AgentCollector
 _NO_COLLECTOR = AgentCollector()
 
 
-def build_launcher(name: str, collector: AgentCollector = _NO_COLLECTOR) -> AgentLauncher:
+def build_launcher(
+    name: str, spawner: Spawner, collector: AgentCollector = _NO_COLLECTOR
+) -> AgentLauncher:
     """The launcher of the runtime ``name``, built by its class in :data:`~orbit.agent.RUNNERS`,
-    whose agents send their own telemetry to ``collector`` if its runtime's do, having done the
-    start-up recovery its runtime needs."""
-    return RUNNERS[name].build(RunnerWiring(collector.endpoint, collector.protocol))
+    whose agents start through ``spawner`` and send their own telemetry to ``collector`` if its
+    runtime's do, having done the start-up recovery its runtime needs."""
+    return RUNNERS[name].build(RunnerWiring(spawner, collector.endpoint, collector.protocol))
 
 
 def build_runtimes(
-    roles: Mapping[str, Role], collector: AgentCollector = _NO_COLLECTOR
+    roles: Mapping[str, Role], spawner: Spawner, collector: AgentCollector = _NO_COLLECTOR
 ) -> dict[str, AgentLauncher]:
     """The launchers of the runtimes the enabled ``roles`` run on, by name, in order, whose
-    agents send their own telemetry to ``collector``: a runtime no enabled role runs on is
-    neither looked for nor built.
+    agents start through ``spawner`` and send their own telemetry to ``collector``: a runtime
+    no enabled role runs on is neither looked for nor built.
 
     Raises :class:`WorkspaceUnavailable`, naming the roles, the runtime and what to install, if
     a runtime's executable isn't on PATH, or what to update, if it's older than the runtime
@@ -46,7 +49,7 @@ def build_runtimes(
     for name, users in used.items():
         _check_on_path(name, users)
         _check_version(name, users)
-    return {name: build_launcher(name, collector) for name in used}
+    return {name: build_launcher(name, spawner, collector) for name in used}
 
 
 def _check_on_path(name: str, users: tuple[str, ...]) -> None:

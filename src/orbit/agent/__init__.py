@@ -32,8 +32,13 @@ from orbit.agent.application.ports import (
     CertificateError,
     ChangedPaths,
     CloneFailed,
+    ContainerPlace,
+    HostPlace,
     KeyType,
+    Place,
     SessionStore,
+    Spawner,
+    SpawnOptions,
     StepFailed,
     StepKilled,
     StepOutcome,
@@ -164,7 +169,7 @@ from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.mcp_http import HttpConnector
 from orbit.agent.external.mcp_stdio import StdioConnector, find_mcp_folder
 from orbit.agent.external.meminfo import read_available_memory
-from orbit.agent.external.processes import list_tagged_processes
+from orbit.agent.external.processes import HostSpawner, list_tagged_processes
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
@@ -245,6 +250,7 @@ __all__ = [
     "ConfigExists",
     "ConfigReport",
     "Configuring",
+    "ContainerPlace",
     "ControlPlane",
     "ControlPlaneServer",
     "CredentialsFile",
@@ -257,6 +263,8 @@ __all__ = [
     "GitCoderTree",
     "HostMaker",
     "HostParts",
+    "HostPlace",
+    "HostSpawner",
     "HttpConnector",
     "ImportBlocked",
     "InitRequest",
@@ -284,6 +292,7 @@ __all__ = [
     "OrbitConfig",
     "PathFacts",
     "PathKind",
+    "Place",
     "PlaneParts",
     "PurgeRefused",
     "Purged",
@@ -309,6 +318,8 @@ __all__ = [
     "SkillCopy",
     "SkillFileText",
     "SkillMap",
+    "SpawnOptions",
+    "Spawner",
     "SqliteStore",
     "StdioConnector",
     "StepFailed",

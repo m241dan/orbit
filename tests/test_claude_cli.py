@@ -9,7 +9,7 @@ from typing import Any, get_args
 import pytest
 
 from orbit.agent import ClaudeCliRunner
-from orbit.agent.application.ports import AgentLaunch, ResumeFailed
+from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.tools import ORBIT_TOOLS, name_orbit_tools
@@ -41,6 +41,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.attachments import AttachmentKind
 from tests.process_checks import gone
+from tests.spawner_fakes import RecordingSpawner
 from tests.waiting import eventually
 
 FAKE_CLAUDE = Path(__file__).parent / "fake_claude.py"
@@ -626,6 +627,69 @@ async def test_runner_reports_missing_cli(tmp_path: Path) -> None:
         f"Could not start {str(tmp_path / 'no-such-claude')!r}: no such program. "
         "Is the Claude CLI (claude) installed and on PATH?"
     )
+
+
+def spawning_launch(cwd: Path, place: ContainerPlace | None = None) -> AgentLaunch:
+    """A launch of AGENT in ``cwd``, tagged ``tag-9``, in ``place`` if given."""
+    launch = AgentLaunch(
+        AGENT, URL, "hi", Settings(), str(cwd), "Plan.", ("x",), WORKSPACE_ID, process_tag="tag-9"
+    )
+    return launch if place is None else replace(launch, place=place)
+
+
+async def test_an_agent_run_hands_the_spawner_its_command_place_cwd_env_and_tag(
+    tmp_path: Path,
+) -> None:
+    spawner = RecordingSpawner()
+    runner = ClaudeCliRunner(command=("claude-x",), spawner=spawner)
+    launch = spawning_launch(tmp_path)
+    with pytest.raises(RuntimeError, match=r"^Could not start 'claude-x'"):
+        [e async for e in runner.run_agent(launch)]
+    [spawn] = spawner.spawns
+    assert spawn.command[:5] == ("claude-x", *STREAM)
+    assert spawn.place == HostPlace()
+    options = spawn.options
+    assert (options.cwd, options.tag) == (str(tmp_path), "tag-9")
+    assert options.env == runner.env(launch)
+
+
+async def test_a_conversation_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(
+    tmp_path: Path,
+) -> None:
+    spawner = RecordingSpawner()
+    runner = ClaudeCliRunner(command=("claude-x",), spawner=spawner)
+    launch = spawning_launch(tmp_path)
+    with pytest.raises(RuntimeError, match=r"^Could not start 'claude-x'"):
+        [e async for e in runner.converse("t", launch)]
+    [spawn] = spawner.spawns
+    assert spawn.command[:5] == ("claude-x", *STREAM)
+    assert spawn.place == HostPlace()
+    options = spawn.options
+    assert (options.cwd, options.tag) == (str(tmp_path), "tag-9")
+    assert options.env == runner.env(launch)
+
+
+async def test_a_launch_in_a_container_hands_the_spawner_that_place(tmp_path: Path) -> None:
+    spawner = RecordingSpawner()
+    runner = ClaudeCliRunner(command=("claude-x",), spawner=spawner)
+    place = ContainerPlace("c1", "/work/repo")
+    with pytest.raises(RuntimeError):
+        [e async for e in runner.converse("t", spawning_launch(tmp_path, place))]
+    assert [spawn.place for spawn in spawner.spawns] == [place]
+
+
+async def test_a_launch_in_a_container_on_the_host_spawner_is_a_start_failure(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, stdout=lines(*TRANSCRIPT))
+    launch = spawning_launch(tmp_path, ContainerPlace("c1", "/work/repo"))
+    with pytest.raises(RuntimeError) as raised:
+        [e async for e in runner.run_agent(launch)]
+    assert str(raised.value) == (
+        f"Could not start {sys.executable!r} in {tmp_path}: No habitat runtime is wired to start"
+        " a command in container c1 at /work/repo."
+    )
+    assert not Path(f"{scenario}.calls").exists()
 
 
 async def test_runner_reports_a_missing_directory_not_a_missing_cli(tmp_path: Path) -> None:

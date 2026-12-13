@@ -14,7 +14,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from orbit.agent.application.ports import ProcessScanFailed
+from orbit.agent.application.ports import ContainerPlace, Place, ProcessScanFailed, SpawnOptions
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.execution.cancelling import shielded
 
@@ -107,6 +107,38 @@ async def spawned(
         # A program killed outright, by the OOM killer say, leaves what it started running.
         if own_tag is not None:
             await asyncio.to_thread(kill_tagged, own_tag)
+
+
+class HostSpawner:
+    """Starts commands on the host, each in a session of its own, as :func:`spawned` does with
+    ``Reach.EVERYTHING_STARTED``: an agent's shell tool starts each command in a session of its
+    own, so stopping one kills everything it started."""
+
+    def spawn(
+        self, command: Sequence[str], place: Place, options: SpawnOptions
+    ) -> contextlib.AbstractAsyncContextManager[asyncio.subprocess.Process]:
+        """``command`` started on the host as :class:`~orbit.agent.application.ports.Spawner`
+        says.
+
+        Raises ``OSError`` when the program can't start, or when ``place`` is a container, as
+        no habitat runtime is wired to start a command in one.
+        """
+        if isinstance(place, ContainerPlace):
+            raise OSError(
+                f"No habitat runtime is wired to start a command in container"
+                f" {place.container_id} at {place.cwd}"
+            )
+        return spawned(
+            command,
+            reach=Reach.EVERYTHING_STARTED,
+            tag=options.tag,
+            env=options.env,
+            cwd=options.cwd,
+            stdin=options.stdin,
+            stdout=options.stdout,
+            stderr=options.stderr,
+            limit=options.limit,
+        )
 
 
 def _choose_tag(reach: Reach, tag: str | None) -> str | None:

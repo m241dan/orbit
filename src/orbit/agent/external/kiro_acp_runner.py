@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Self, get_args
 
-from orbit.agent.application.ports import AgentLaunch, ResumeFailed
+from orbit.agent.application.ports import AgentLaunch, ResumeFailed, Spawner
 from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
 from orbit.agent.domain.runtimes import (
@@ -55,6 +55,7 @@ from orbit.agent.external.kiro_agents import (
     build_kiro_acp_agent_config,
     kiro_tool_name,
 )
+from orbit.agent.external.processes import HostSpawner
 from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
@@ -129,17 +130,19 @@ def read_tool_title(request: dict[str, Any]) -> str:
 
 @dataclass(frozen=True)
 class _Kiro:
-    """How agents run on Kiro: as ``command``, with their configs among ``files``, the notices of
-    a model ignoring an agent's effort given by ``note_effort``."""
+    """How agents run on Kiro: as ``command``, started by ``spawner``, with their configs among
+    ``files``, the notices of a model ignoring an agent's effort given by ``note_effort``."""
 
     command: tuple[str, ...]
+    spawner: Spawner
     files: KiroAgentFiles
     note_effort: Callable[[EffortUse], list[Event]]
 
 
 class KiroAcpRunner(Conversations):
     """Runs agents as Kiro sessions over ACP, connected to orbit, with ``kiro-cli acp`` run as
-    ``command``, each agent with its config among ``files``, ``~/.kiro/agents``' by default. Its
+    ``command`` and started by ``spawner``, a :class:`HostSpawner` by default, each agent with its
+    config among ``files``, ``~/.kiro/agents``' by default. Its
     full model ids are those ``full_model_ids`` takes, and ``description`` says what it is."""
 
     capabilities = CAPABILITIES
@@ -152,17 +155,21 @@ class KiroAcpRunner(Conversations):
         command: Sequence[str] = (DESCRIPTION.executable,),
         *,
         files: KiroAgentFiles | None = None,
+        spawner: Spawner | None = None,
     ) -> None:
         super().__init__()
         self._effort_told: EffortTold = frozenset()
-        self._kiro = _Kiro(tuple(command), files or KiroAgentFiles(), self._note_effort)
+        self._kiro = _Kiro(
+            tuple(command), spawner or HostSpawner(), files or KiroAgentFiles(), self._note_effort
+        )
 
     @classmethod
     def build(cls, wiring: RunnerWiring) -> Self:
-        """A runner having swept away the configs crashed runs left behind, as of the time
-        ``wiring``'s clock tells, before any of its agents starts. Kiro's agents send no
-        telemetry of their own to a collector, so ``wiring``'s is let be."""
-        runner = cls()
+        """A runner whose agents start through ``wiring``'s spawner, having swept away the
+        configs crashed runs left behind, as of the time ``wiring``'s clock tells, before any of
+        its agents starts. Kiro's agents send no telemetry of their own to a collector, so
+        ``wiring``'s is let be."""
+        runner = cls(spawner=wiring.spawner)
         runner.sweep(wiring.clock())
         return runner
 
@@ -319,8 +326,9 @@ class _Turn:
             launch.cwd,
             MISSING_HINT,
             launch.process_tag,
+            launch.place,
         )
-        return await started(stack, command, asyncio.subprocess.PIPE)
+        return await started(stack, self._kiro.spawner, command, asyncio.subprocess.PIPE)
 
     def _configure(self, stack: contextlib.AsyncExitStack) -> str:
         """Write the agent's config, removed when ``stack`` closes; returns the name Kiro knows

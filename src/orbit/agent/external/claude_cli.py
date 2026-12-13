@@ -22,7 +22,7 @@ from functools import partial
 from typing import Any, Self, get_args
 from urllib.parse import quote
 
-from orbit.agent.application.ports import AgentLaunch, ResumeFailed
+from orbit.agent.application.ports import AgentLaunch, ResumeFailed, Spawner
 from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.agents import Agent, attribute_task
 from orbit.agent.domain.runtimes import (
@@ -44,6 +44,7 @@ from orbit.agent.external.cli_turns import (
     followed,
     started,
 )
+from orbit.agent.external.processes import HostSpawner
 from orbit.protocol import (
     AGENT_FAILED,
     AssistantMessage,
@@ -420,8 +421,9 @@ async def _send(stdin: asyncio.StreamWriter, prompt: str) -> None:
 
 
 class ClaudeCliRunner(Conversations):
-    """Runs agents as Claude CLI sessions connected to orbit, run as ``command``, which send
-    their telemetry to the OTLP collector at ``endpoint`` over ``protocol``, if given. Its full
+    """Runs agents as Claude CLI sessions connected to orbit, run as ``command`` and started by
+    ``spawner`` (a :class:`HostSpawner` by default), which send their telemetry to the OTLP
+    collector at ``endpoint`` over ``protocol``, if given. Its full
     model ids are those ``full_model_ids`` takes, starting with ``MODEL_ID_PREFIX``, and
     ``description`` says what it is."""
 
@@ -436,16 +438,19 @@ class ClaudeCliRunner(Conversations):
         *,
         endpoint: str | None = None,
         protocol: str = "http/protobuf",
+        spawner: Spawner | None = None,
     ) -> None:
         super().__init__()
         self._command = tuple(command)
+        self._spawner = spawner or HostSpawner()
         self._endpoint = endpoint
         self._protocol = protocol
 
     @classmethod
     def build(cls, wiring: RunnerWiring) -> Self:
-        """A runner whose agents send their telemetry to the collector ``wiring`` gives."""
-        return cls(endpoint=wiring.endpoint, protocol=wiring.protocol)
+        """A runner whose agents start through the spawner ``wiring`` gives and send their
+        telemetry to the collector it gives."""
+        return cls(endpoint=wiring.endpoint, protocol=wiring.protocol, spawner=wiring.spawner)
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         """Run the agent as a new Claude session connected to orbit, as ``launch`` says."""
@@ -485,9 +490,14 @@ class ClaudeCliRunner(Conversations):
             args += ["--resume", resume]
         args += agent_args(launch)
         command = CliCommand(
-            tuple(args), self.env(launch), launch.cwd, MISSING_HINT, launch.process_tag
+            tuple(args),
+            self.env(launch),
+            launch.cwd,
+            MISSING_HINT,
+            launch.process_tag,
+            launch.place,
         )
-        return _Turn(command, launch.prompt, launch.agent.id)
+        return _Turn(self._spawner, command, launch.prompt, launch.agent.id)
 
     def env(self, launch: AgentLaunch) -> dict[str, str]:
         """The environment ``launch``'s agent runs in."""
@@ -501,10 +511,11 @@ class ClaudeCliRunner(Conversations):
 
 
 class _Turn:
-    """One run of the CLI as ``command``: sends it ``prompt`` and translates what it says,
-    noting the id of the Claude session it ran in."""
+    """One run of the CLI as ``command``, started by ``spawner``: sends it ``prompt`` and
+    translates what it says, noting the id of the Claude session it ran in."""
 
-    def __init__(self, command: CliCommand, prompt: str, agent_id: str):
+    def __init__(self, spawner: Spawner, command: CliCommand, prompt: str, agent_id: str):
+        self._spawner = spawner
         self._command = command
         self._prompt = prompt
         self._agent_id = agent_id
@@ -518,7 +529,7 @@ class _Turn:
         yield TurnStarted(turn_id=turn_id)
         # Cancelled, or the CLI failed: leaving the stack stops it and whatever it started.
         async with contextlib.AsyncExitStack() as stack:
-            process = await started(stack, self._command, asyncio.subprocess.PIPE)
+            process = await started(stack, self._spawner, self._command, asyncio.subprocess.PIPE)
             converse = partial(self._converse, turn_id, _stdin(process))
             async for event in followed(
                 process, converse, partial(crashed, DESCRIPTION.executable)

@@ -2,9 +2,10 @@
 :mod:`orbit.agent.external` (or tests) implement them; the CLI picks which.
 """
 
+from asyncio.subprocess import Process
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -268,13 +269,65 @@ class AgentHost(Protocol):
 
 
 @dataclass(frozen=True)
+class HostPlace:
+    """A process runs on the host, as orbit's own user, in the directory its start names."""
+
+
+@dataclass(frozen=True)
+class ContainerPlace:
+    """A process runs in the container ``container_id``, in its directory ``cwd``."""
+
+    container_id: str
+    cwd: str
+
+
+Place = HostPlace | ContainerPlace
+"""Where a process runs."""
+
+
+# asyncio's own limit on a line its streams read.
+STREAM_LIMIT = 64 * 1024
+
+
+@dataclass(frozen=True)
+class SpawnOptions:
+    """How a command starts: in the directory ``cwd`` with the environment ``env``, carrying the
+    process tag ``tag`` (a fresh one when ``None``), with ``stdin``, ``stdout`` and ``stderr`` as
+    ``asyncio.create_subprocess_exec`` takes them, its streams reading lines of up to ``limit``
+    bytes."""
+
+    cwd: str
+    env: Mapping[str, str]
+    tag: str | None = None
+    stdin: int | None = None
+    stdout: int | None = None
+    stderr: int | None = None
+    limit: int = STREAM_LIMIT
+
+
+class Spawner(Protocol):
+    """Starts commands in a place."""
+
+    def spawn(
+        self, command: Sequence[str], place: Place, options: SpawnOptions
+    ) -> AbstractAsyncContextManager[Process]:
+        """``command`` started in ``place`` as ``options`` say; leaving the block stops it and
+        whatever it started.
+
+        Raises ``OSError`` when the program can't start.
+        """
+        ...
+
+
+@dataclass(frozen=True)
 class AgentLaunch:
     """How to start ``agent``: connected to orbit at ``url``, told ``prompt``, with ``settings``,
     working in the directory ``cwd`` for the workspace ``workspace_id``, in its session
     ``session_id``. ``instructions`` describe its role, and ``tools`` are the orbit tools it may
     call. ``traceparent`` and ``tracestate`` are the W3C trace context of the agent's process
     span, if it's traced, for the runtime's own spans to join as its children. ``process_tag`` is
-    the tag every process the agent starts carries, a fresh one when it's empty."""
+    the tag every process the agent starts carries, a fresh one when it's empty. ``place`` is
+    where its process runs."""
 
     agent: Agent
     url: str
@@ -288,6 +341,7 @@ class AgentLaunch:
     traceparent: str | None = None
     tracestate: str | None = None
     process_tag: str = ""
+    place: Place = field(default_factory=HostPlace)
 
 
 class ProcessScanFailed(RuntimeError):

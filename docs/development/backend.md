@@ -17,7 +17,14 @@ covers:
 
 Adapters that reach outside the backend. `ClaudeCliRunner` launches agents as
 `claude -p --output-format stream-json` runs connected to orbit (`run_agent`, and `converse`
-for the planner, which resumes its Claude session turn after turn); `McpHost` is orbit's
+for the planner, which resumes its Claude session turn after turn); every agent's process,
+Claude Code's and Kiro's (`KiroAcpRunner`), starts through the `Spawner` port in the
+`Place` its launch names, `HostPlace` (on the host) or `ContainerPlace` (a container and its
+directory), by way of `cli_turns`' `started`, the spawner reaching each runner in its
+`RunnerWiring`; `HostSpawner` (in `processes`) is the only spawner wired, built once by the
+CLI, starting each command on the host and killing everything it started when the block
+exits, and refusing a `ContainerPlace` with an `OSError`, so such a launch fails to start;
+`McpHost` is orbit's
 MCP server, whose middleware lists each agent's own tools and passes its calls to proxied
 ones on; `StdioConnector` (in `mcp_stdio`) starts an external MCP server's command as a child
 process and speaks MCP with it, and `EnvironmentCredentials` (in `environment_credentials`)
@@ -180,7 +187,7 @@ needs to show the session, then starts the background work. `certificate_issuing
 making the CA and a server certificate (`init_certificates`), renewing the server certificate
 (`renew_server`), issuing a client's (`issue_client_certificate`), each setting the old files
 aside before it writes the new ones, and listing them (`list_certificate_lines`). `ports` defines what it needs
-from outside (`AgentHost`, `AgentLauncher`, `CoderTree`, `StepRunner`, `Workspace`,
+from outside (`AgentHost`, `AgentLauncher`, `Spawner`, `CoderTree`, `StepRunner`, `Workspace`,
 `ReadChecks`, `UsageSource`, `SessionStore`, `CertificateFiles`).
 
 ## Domain

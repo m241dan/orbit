@@ -21,6 +21,7 @@ from orbit.agent.external.cli_turns import (
     followed,
     started,
 )
+from orbit.agent.external.processes import HostSpawner
 from orbit.protocol import AssistantMessage, Event, TurnFinished
 from tests.process_checks import DETACHED, gone
 
@@ -54,7 +55,7 @@ def crash(status: int, stderr: str) -> Crashed:
 async def turn(command: CliCommand) -> list[Event]:
     """The events of a turn of ``command``'s CLI, run as the runners run theirs."""
     async with contextlib.AsyncExitStack() as stack:
-        process = await started(stack, command, asyncio.subprocess.DEVNULL)
+        process = await started(stack, HostSpawner(), command, asyncio.subprocess.DEVNULL)
         return [event async for event in followed(process, said, crash)]
 
 
@@ -100,7 +101,9 @@ async def test_a_crash_is_what_the_runner_makes_of_its_status_and_stderr(tmp_pat
 
     code = "import sys; sys.stderr.write('  gone  \\n'); sys.exit(4)"
     async with contextlib.AsyncExitStack() as stack:
-        process = await started(stack, python(tmp_path, code), asyncio.subprocess.DEVNULL)
+        process = await started(
+            stack, HostSpawner(), python(tmp_path, code), asyncio.subprocess.DEVNULL
+        )
         with pytest.raises(RuntimeError, match=r"^status 4, stderr 'gone'$"):
             [event async for event in followed(process, said, unreachable)]
 
@@ -170,7 +173,9 @@ async def test_a_cli_with_no_directory_to_run_in_fails_to_start_saying_so(tmp_pa
 async def test_a_cli_started_with_its_stdin_piped_reads_what_its_sent(tmp_path: Path) -> None:
     code = f"import sys; print(sys.stdin.read()); print({END!r})"
     async with contextlib.AsyncExitStack() as stack:
-        process = await started(stack, python(tmp_path, code), asyncio.subprocess.PIPE)
+        process = await started(
+            stack, HostSpawner(), python(tmp_path, code), asyncio.subprocess.PIPE
+        )
         assert process.stdin
         process.stdin.write(b"hello")
         process.stdin.close()
@@ -192,7 +197,9 @@ class Running:
     async def run(self) -> None:
         """Run the turn until the CLI exits or the turn is cancelled."""
         async with contextlib.AsyncExitStack() as stack:
-            self.process = await started(stack, self.command, asyncio.subprocess.DEVNULL)
+            self.process = await started(
+                stack, HostSpawner(), self.command, asyncio.subprocess.DEVNULL
+            )
             async for _ in followed(self.process, self._said, crash):
                 pass
 
@@ -235,7 +242,9 @@ async def test_a_cli_killed_mid_turn_leaves_nothing_it_started_running(tmp_path:
     events: list[Event] = []
     with pytest.raises(Crashed):
         async with contextlib.AsyncExitStack() as stack:
-            process = await started(stack, python(tmp_path, code), asyncio.subprocess.DEVNULL)
+            process = await started(
+                stack, HostSpawner(), python(tmp_path, code), asyncio.subprocess.DEVNULL
+            )
             async for event in followed(process, said, crash):
                 events.append(event)
     [sleeper] = events

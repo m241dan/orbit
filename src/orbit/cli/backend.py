@@ -23,6 +23,7 @@ from orbit.agent import (
     GitCoderTree,
     HostMaker,
     HostParts,
+    HostSpawner,
     HttpConnector,
     LayeredCredentials,
     LocalZone,
@@ -37,6 +38,7 @@ from orbit.agent import (
     Role,
     ScheduleClock,
     ServedWorkspace,
+    Spawner,
     SqliteStore,
     StdioConnector,
     StorageSettings,
@@ -268,8 +270,9 @@ def _host_maker(
     its sessions as the ``user`` config's storage settings say and reading its planner's role
     again over it, telling the planner its ``depths``' texts, listing the saved sessions to pick
     from if ``pick_session``."""
+    spawner = HostSpawner()
     verification = _verification(config)
-    agents = replace(_agents(config, root, backend, user.directory), planner_depths=depths)
+    agents = replace(_agents(config, root, backend, user.directory, spawner), planner_depths=depths)
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
     def make(opened: OpenedStore) -> WorkspaceHost:
@@ -341,14 +344,16 @@ def _settings(
     return Settings.model_validate(given), list(given)
 
 
-def _agents(config: OrbitConfig, root: Path, backend: Backend, config_dir: Path) -> Agents:
+def _agents(
+    config: OrbitConfig, root: Path, backend: Backend, config_dir: Path, spawner: Spawner
+) -> Agents:
     """The agents that run tasks as ``config`` says in the workspace at ``root``, on the
     runtimes its enabled roles run on, given the models those runtimes take, the skills and the
     checks as it says, in the coder tree if ``backend`` asks for a worktree and the workspace is a
     git work tree, reviewing landed work if it asks to, sending their own telemetry to its
     collector, reading the planner's role, and the checks a landing changes, again over the user
     config in ``config_dir``, with its runtime, telling them this machine's size, and listing
-    the live processes each agent's tag marks.
+    the live processes each agent's tag marks, their processes starting through ``spawner``.
 
     Raises :class:`WorkspaceUnavailable` if a runtime the enabled roles run on isn't on PATH.
     """
@@ -358,7 +363,7 @@ def _agents(config: OrbitConfig, root: Path, backend: Backend, config_dir: Path)
     runtime = backend.runtime
     return Agents(
         McpHost(),
-        build_runtimes(config.roles, backend.collector),
+        build_runtimes(config.roles, spawner, backend.collector),
         secrets.token_urlsafe,
         config.roles,
         config.limits,
