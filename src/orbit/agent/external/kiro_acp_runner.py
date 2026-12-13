@@ -322,8 +322,8 @@ class _Turn:
             build_agent_env(os.environ, InheritedVariables.EVERY_VARIABLE, OTLP_HEADER_VARIABLES),
             launch.cwd,
             MISSING_HINT,
-            launch.process_tag,
-            launch.place,
+            place=launch.place,
+            process_tag=launch.process_tag,
         )
         return await started(stack, self._kiro.spawner, command, asyncio.subprocess.PIPE)
 

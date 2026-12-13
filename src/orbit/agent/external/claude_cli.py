@@ -492,8 +492,8 @@ class ClaudeCliRunner(Conversations):
             self.env(launch),
             launch.cwd,
             MISSING_HINT,
-            launch.process_tag,
-            launch.place,
+            place=launch.place,
+            process_tag=launch.process_tag,
         )
         return _Turn(self._spawner, command, launch.prompt, launch.agent.id)
 

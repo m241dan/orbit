@@ -2,11 +2,15 @@
 of its tagged processes at its first ``get_task``, against which a later scan finds strays."""
 
 import asyncio
+import sys
+from pathlib import Path
 from typing import Any
+
+import pytest
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk, Agents
-from orbit.agent.application.ports import ProcessScanFailed
+from orbit.agent.application.ports import HostPlace, ProcessScanFailed, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.stray_processes import (
@@ -16,8 +20,11 @@ from orbit.agent.domain.stray_processes import (
     ProcessScan,
     is_scanned,
 )
-from orbit.protocol import Event, TaskSpec, TurnEndReason
+from orbit.agent.external.claude_cli import ClaudeCliRunner
+from orbit.agent.external.processes import TAGS_VARIABLE, HostSpawner
+from orbit.protocol import Event, Settings, TaskSpec, TurnEndReason
 from tests.agent_fakes import Call, agents_for, claims_done
+from tests.spawner_fakes import RecordingSpawner
 
 RUNTIME = frozenset({ProcessIdentity(pid=10, start_ticks=1)})
 """The runtime and its MCP servers, up by the agent's first ``get_task``."""
@@ -47,6 +54,13 @@ class FakeLiveProcesses:
 
 async def ignore(event: Event) -> None:
     """Publish ``event`` nowhere."""
+
+
+class Unanswered:
+    """A run that answers no call."""
+
+    async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
+        raise AssertionError(f"{tool} wasn't expected")
 
 
 async def asks_twice(call: Call) -> TurnEndReason:
@@ -84,6 +98,27 @@ async def test_each_launch_carries_the_tag_its_desk_makes() -> None:
         await asyncio.wait_for(AgentRun(task_id, tasks, None, desk).run(None, "."), 5)
 
     assert [launch.process_tag for launch in launcher.launches] == ["tag-1", "tag-2"]
+
+
+async def test_the_tag_a_desk_draws_reaches_the_spawner_and_the_process_environment(
+    tmp_path: Path,
+) -> None:
+    agents, _ = agents_for(new_process_tag=lambda: "tag-7")
+    desk = AgentDesk(agents, ignore)
+    coder = desk.open(Unanswered(), "coder", "1")
+    launch = await desk.launch(coder, "Go.", Settings(), str(tmp_path))
+    await desk.stop()
+    spawner = RecordingSpawner()
+    with pytest.raises(RuntimeError, match=r"^Could not start 'claude-x'"):
+        [e async for e in ClaudeCliRunner(("claude-x",), spawner=spawner).run_agent(launch)]
+    [spawn] = spawner.spawns
+    # The spawn the runner asked for, run on the host with a command that shows its tags.
+    code = f"import os; print(os.environ['{TAGS_VARIABLE}'])"
+    shown = (sys.executable, "-c", code)
+    async with HostSpawner().spawn(shown, HostPlace(), spawn.options) as process:
+        output, _ = await process.communicate(b"")
+    assert (launch.process_tag, spawn.options.tag) == ("tag-7", "tag-7")
+    assert output.decode().split()[-1] == "tag-7"
 
 
 def test_agents_make_a_fresh_tag_for_each_launch() -> None:

@@ -327,8 +327,8 @@ class AgentLaunch:
     ``session_id``. ``instructions`` describe its role, and ``tools`` are the orbit tools it may
     call. ``traceparent`` and ``tracestate`` are the W3C trace context of the agent's process
     span, if it's traced, for the runtime's own spans to join as its children. ``process_tag`` is
-    the tag every process the agent starts carries, a fresh one when it's empty. ``place`` is
-    where its process runs."""
+    the tag every process the agent starts carries, drawn by whoever makes the launch. ``place``
+    is where its process runs."""
 
     agent: Agent
     url: str
@@ -341,7 +341,7 @@ class AgentLaunch:
     session_id: str = ""
     traceparent: str | None = None
     tracestate: str | None = None
-    process_tag: str = ""
+    process_tag: str = field(kw_only=True)
     place: Place = field(default_factory=HostPlace)
 
 

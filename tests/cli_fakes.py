@@ -13,6 +13,7 @@ from typing import Any, ClassVar
 import pytest
 
 from orbit.agent import ClaudeCliRunner, ControlPlane, WorkspaceHost
+from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch, Spawner, UsageSource
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import CLAUDE, RUNTIME_NAMES, FullIdRule, RuntimeDescription
@@ -239,7 +240,15 @@ def started_telemetry(monkeypatch: pytest.MonkeyPatch) -> list[StartedTelemetry]
 
 
 AGENT_LAUNCH = AgentLaunch(
-    Agent("agent-1", "coder", "t1", "token-1"), "url", "Go.", Settings(), ".", "", (), "w"
+    Agent("agent-1", "coder", "t1", "token-1"),
+    "url",
+    "Go.",
+    Settings(),
+    ".",
+    "",
+    (),
+    "w",
+    process_tag=make_process_tag(),
 )
 """A launch whose environment shows what the agents a runner the CLI built runs are given."""
 

@@ -9,6 +9,7 @@ from typing import Any, get_args
 import pytest
 
 from orbit.agent import ClaudeCliRunner, HostSpawner
+from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import Failure
@@ -329,7 +330,15 @@ async def run(
 ) -> list[Event]:
     """One turn, ``t``, of AGENT's conversation through ``runner``."""
     launch = AgentLaunch(
-        AGENT, URL, prompt, settings or Settings(), ".", "Plan.", ("x",), WORKSPACE_ID
+        AGENT,
+        URL,
+        prompt,
+        settings or Settings(),
+        ".",
+        "Plan.",
+        ("x",),
+        WORKSPACE_ID,
+        process_tag=make_process_tag(),
     )
     return [e async for e in runner.converse("t", launch)]
 
@@ -522,7 +531,15 @@ async def test_an_agent_whose_cli_exits_before_reading_its_prompt_crashes_with_i
 ) -> None:
     runner, _ = make_runner(tmp_path, exit_at_once=True, stderr="error: unknown option\n", exit=1)
     launch = AgentLaunch(
-        AGENT, URL, LARGE_PROMPT, Settings(), ".", "Write code.", TOOLS, WORKSPACE_ID
+        AGENT,
+        URL,
+        LARGE_PROMPT,
+        Settings(),
+        ".",
+        "Write code.",
+        TOOLS,
+        WORKSPACE_ID,
+        process_tag=make_process_tag(),
     )
     with pytest.raises(RuntimeError, match=r"^error: unknown option$"):
         [e async for e in runner.run_agent(launch)]
@@ -697,7 +714,17 @@ async def test_a_launch_in_a_container_on_the_host_spawner_is_a_start_failure(
 async def test_runner_reports_a_missing_directory_not_a_missing_cli(tmp_path: Path) -> None:
     runner, _ = make_runner(tmp_path)
     missing = tmp_path / "gone"
-    launch = AgentLaunch(AGENT, URL, "hi", Settings(), str(missing), "Plan.", ("x",), WORKSPACE_ID)
+    launch = AgentLaunch(
+        AGENT,
+        URL,
+        "hi",
+        Settings(),
+        str(missing),
+        "Plan.",
+        ("x",),
+        WORKSPACE_ID,
+        process_tag=make_process_tag(),
+    )
     with pytest.raises(RuntimeError) as raised:
         [e async for e in runner.converse("t", launch)]
     assert str(raised.value) == (
@@ -777,6 +804,7 @@ async def run_agent(
         "Write code.",
         TOOLS,
         WORKSPACE_ID,
+        process_tag=make_process_tag(),
     )
     return [e async for e in runner.run_agent(launch)]
 
@@ -965,7 +993,17 @@ async def test_orbit_tools_the_role_lacks_are_hidden_from_the_agent(tmp_path: Pa
 async def test_an_agent_with_every_orbit_tool_has_none_hidden(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
     settings = Settings(tool_access="full")
-    launch = AgentLaunch(AGENT, URL, "Go.", settings, ".", "Code.", ORBIT_TOOLS, WORKSPACE_ID)
+    launch = AgentLaunch(
+        AGENT,
+        URL,
+        "Go.",
+        settings,
+        ".",
+        "Code.",
+        ORBIT_TOOLS,
+        WORKSPACE_ID,
+        process_tag=make_process_tag(),
+    )
     async for _ in runner.run_agent(launch):
         pass
     assert "--disallowedTools" not in calls(scenario)[0]["argv"]
@@ -1038,7 +1076,15 @@ async def test_an_agent_runs_in_its_working_directory(tmp_path: Path) -> None:
 
 async def converse(runner: ClaudeCliRunner, prompt: str, agent: Agent = AGENT) -> list[Event]:
     launch = AgentLaunch(
-        agent, URL, prompt, Settings(), ".", "Plan.", ("propose_task",), WORKSPACE_ID
+        agent,
+        URL,
+        prompt,
+        Settings(),
+        ".",
+        "Plan.",
+        ("propose_task",),
+        WORKSPACE_ID,
+        process_tag=make_process_tag(),
     )
     return [e async for e in runner.converse("turn-1", launch)]
 
@@ -1101,7 +1147,9 @@ CONTENT_VARIABLES = (
     "BETA_TRACING_ENDPOINT",
 )
 PARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
-LAUNCH = AgentLaunch(AGENT, URL, "Go.", Settings(), ".", "Code.", TOOLS, WORKSPACE_ID)
+LAUNCH = AgentLaunch(
+    AGENT, URL, "Go.", Settings(), ".", "Code.", TOOLS, WORKSPACE_ID, process_tag=make_process_tag()
+)
 
 
 @pytest.fixture

@@ -21,7 +21,9 @@ for the planner, which resumes its Claude session turn after turn); every agent'
 Claude Code's and Kiro's (`KiroAcpRunner`), starts through the `Spawner` port in the
 `Place` its launch names, `HostPlace` (on the host) or `ContainerPlace` (a container and its
 directory), by way of `cli_turns`' `started`, the spawner reaching each runner in its
-`RunnerWiring` (each runner requires one, with no default); `HostSpawner` (in `processes`) is the only spawner wired, built once by the
+`RunnerWiring` (each runner requires one, with no default), carrying the launch's
+`process_tag`, which the desk's `new_process_tag` always draws, as the `SpawnOptions`' `tag`
+(a step, launched by no desk, gives none, and `HostSpawner` draws a fresh one); `HostSpawner` (in `processes`) is the only spawner wired, built once by the
 CLI, starting each command on the host and killing everything it started when the block
 exits, and refusing a `ContainerPlace` with an `OSError`, so such a launch fails to start;
 verification steps start through the same spawner, by way of the step runner

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.application.desk import make_process_tag
 from orbit.agent.external.cli_turns import (
     STDERR_TAIL,
     CliCommand,
@@ -34,7 +35,13 @@ READY = "import time; print('ready', flush=True); time.sleep(60)"
 
 def python(tmp_path: Path, code: str) -> CliCommand:
     """A CLI running the Python ``code`` in ``tmp_path``."""
-    return CliCommand((sys.executable, "-c", code), dict(os.environ), str(tmp_path), HINT)
+    return CliCommand(
+        (sys.executable, "-c", code),
+        dict(os.environ),
+        str(tmp_path),
+        HINT,
+        process_tag=make_process_tag(),
+    )
 
 
 async def said(stdout: asyncio.StreamReader) -> AsyncIterator[Event]:
@@ -156,7 +163,7 @@ async def test_a_stderr_tail_of_no_reader_is_empty() -> None:
 async def test_a_missing_cli_fails_to_start_with_the_runners_hint(tmp_path: Path) -> None:
     missing = str(tmp_path / "no-such-cli")
     with pytest.raises(RuntimeError) as raised:
-        await turn(CliCommand((missing,), {}, str(tmp_path), HINT))
+        await turn(CliCommand((missing,), {}, str(tmp_path), HINT, process_tag=make_process_tag()))
     assert not isinstance(raised.value, Crashed)
     assert str(raised.value) == f"Could not start {missing!r}: no such program. {HINT}"
 

@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.application.usage_recorder import UsageRecorder
 from orbit.agent.domain.agents import Agent
@@ -19,6 +20,7 @@ LAUNCH = AgentLaunch(
     "",
     (),
     "w",
+    process_tag=make_process_tag(),
 )
 USAGE = Usage(input_tokens=10, cost_usd=0.5, turns=1, duration_ms=900)
 

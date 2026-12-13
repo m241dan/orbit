@@ -146,7 +146,7 @@ def _choose_tag(reach: Reach, tag: str | None) -> str | None:
     for ``Reach.EVERYTHING_STARTED``; none for ``Reach.GROUP``."""
     if reach is not Reach.EVERYTHING_STARTED:
         return None
-    return tag or uuid.uuid4().hex
+    return uuid.uuid4().hex if tag is None else tag
 
 
 def _add_tag(options: Mapping[str, Any], tag: str | None) -> Mapping[str, Any]:

@@ -12,6 +12,7 @@ from typing import Any, get_args
 
 import pytest
 
+from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.domain.agents import Agent
 from orbit.agent.external.kiro_agents import KiroAgentFiles, build_kiro_acp_agent_config
@@ -31,7 +32,17 @@ def acp_config(
     """The V3 config of a Kiro agent at workspace ``level``, with ``web`` access or not, on
     ``model``, whose role is granted orbit's ``tools``."""
     settings = Settings(workspace_level=level, web=web, model=model)
-    launch = AgentLaunch(AGENT, URL, "Go.", settings, ".", "Instructions.", tools, "workspace-1")
+    launch = AgentLaunch(
+        AGENT,
+        URL,
+        "Go.",
+        settings,
+        ".",
+        "Instructions.",
+        tools,
+        "workspace-1",
+        process_tag=make_process_tag(),
+    )
     return build_kiro_acp_agent_config("The rules.", launch)
 
 

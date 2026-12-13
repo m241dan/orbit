@@ -17,6 +17,7 @@ from orbit.agent.application.content_trace import (
     record_command,
     record_launch,
 )
+from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.outbox import Outbox
 from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.domain.agents import Agent
@@ -30,7 +31,15 @@ FAILED = ToolCallFinished(
 )
 ACCEPT = CommandEnvelope(command_id="c9", payload=AcceptTask(task_id="1"))
 LAUNCH = AgentLaunch(
-    Agent("agent-1", "coder", "t1", "token-1"), "url", "Go.", Settings(), ".", "", (), "w"
+    Agent("agent-1", "coder", "t1", "token-1"),
+    "url",
+    "Go.",
+    Settings(),
+    ".",
+    "",
+    (),
+    "w",
+    process_tag=make_process_tag(),
 )
 
 

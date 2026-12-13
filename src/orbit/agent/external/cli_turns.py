@@ -93,14 +93,13 @@ class StderrTail:
 class CliCommand:
     """How a turn's CLI runs: as ``args``, with the environment ``env``, in ``cwd``, in
     ``place``. ``missing_hint`` follows the message saying the program is missing.
-    ``process_tag`` is the tag the CLI and every process it starts carry, a fresh one when it's
-    empty."""
+    ``process_tag`` is the tag the CLI and every process it starts carry."""
 
     args: tuple[str, ...]
     env: Mapping[str, str]
     cwd: str
     missing_hint: str
-    process_tag: str = ""
+    process_tag: str = field(kw_only=True)
     place: Place = field(default_factory=HostPlace)
 
 
@@ -121,7 +120,7 @@ async def started(
                 SpawnOptions(
                     cwd=command.cwd,
                     env=command.env,
-                    tag=command.process_tag or None,
+                    tag=command.process_tag,
                     stdin=stdin,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,

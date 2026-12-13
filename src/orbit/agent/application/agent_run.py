@@ -191,7 +191,7 @@ class AgentRun:
         self._failed_state: object = None  # The tree when verification last failed.
         self._agent: Agent | None = None
         self._root = desk.agents.root
-        self._process_tag = ""  # The tag the agent's processes carry, once launched.
+        self._process_tag: str | None = None  # The tag the agent's processes carry, once launched.
         self._tools: dict[str, Tool] = {
             GET_TASK: self._get_task,
             COMPLETE_TASK: self._complete_task,
@@ -461,6 +461,7 @@ class AgentRun:
         return visible_steps(self._verifier.task_checks, verify=self.role.verify)
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
+        assert self._process_tag is not None  # Only a launched agent calls orbit's tools.
         await self._run_window.take_baseline(self._process_tag)
         steps = [step.name for step in self._visible_steps()]
         return Reply(self._work.get_task(steps, self.role.runs_checks))
