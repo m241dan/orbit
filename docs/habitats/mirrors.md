@@ -98,6 +98,11 @@ made on another branch or a detached `HEAD` read there too. A commit call fetche
 fetch that failed before, still reach the main repository. Every git
 command it runs in the checkout goes through `pin_config`, as below.
 
+Purging a workspace, with `orbit db forget` or a frontend's `purge`, deletes its mirror and
+checkouts, and is refused while the coder's checkout holds uncommitted changes, stashes or
+commits on `orbit/coder` the main repository doesn't have (see [Forgetting a
+workspace](../storage/forgetting.md)).
+
 The CLI wires it: `_place_tree` in `orbit.cli.backend` builds the workspace's `GitMirror` and
 `GitCheckouts` in the store's state directory and hands them to `CheckoutCoderTree` with the
 `GitCoderTree` the agents already hold, so each repository has one worktree tree, whose setup the

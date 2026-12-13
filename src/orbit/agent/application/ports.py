@@ -157,6 +157,16 @@ class WorkspaceDeletion(Protocol):
         """Delete the directory of the clone orbit made at ``path``, if it's there."""
         ...
 
+    async def remove_checkouts(self, workspace_id: str) -> None:
+        """Delete the checkouts orbit made for the workspace ``workspace_id``, if they're
+        there."""
+        ...
+
+    async def remove_mirror(self, workspace_id: str) -> None:
+        """Delete the mirror orbit keeps of the workspace ``workspace_id``'s repository, if it's
+        there."""
+        ...
+
     async def remove_records(self, workspace_id: str) -> int:
         """Delete the records of the workspace ``workspace_id``, its registration last, in one
         transaction; returns how many sessions it had."""
@@ -177,7 +187,8 @@ class WorkspacePurging(Protocol):
 
     async def losses(self, workspace: RegisteredWorkspace) -> list[str]:
         """What purging ``workspace`` would lose, a short line each: what the directory of a
-        clone orbit made holds that its remote doesn't; none for another workspace."""
+        clone orbit made holds that its remote doesn't, and what the coder's checkout holds that
+        the main repository doesn't; none for a workspace with neither."""
         ...
 
     async def stop(self, workspace: RegisteredWorkspace) -> None:

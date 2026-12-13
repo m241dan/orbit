@@ -1,14 +1,21 @@
-"""Purging a workspace: what deleting a clone orbit made would lose, what keeps it from being
-purged and what purging it deleted."""
+"""Purging a workspace: what deleting a clone orbit made, or the coder's checkout, would lose,
+what keeps it from being purged and what purging it deleted."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import INVALID
 from orbit.wording import counted, join_in_words
+
+type LandedIn = Literal["repository", "mirror"]
+"""What the coder's checkout's commits are counted against: the main repository, or, once
+that's gone, the workspace's mirror."""
+CHECKOUT = "in the coder's checkout"
+"""Where the losses :func:`word_checkout_losses` words are."""
 
 
 class PurgeRefused(Refused):
@@ -73,14 +80,39 @@ def unchecked_clone(problem: str) -> list[str]:
     return [f"whatever it holds, which can't be checked: {problem}"]
 
 
-def purge_refusal(workspace: str, losses: Sequence[str]) -> str:
-    """Why the workspace ``workspace`` isn't purged: deleting its clone would lose the
-    ``losses``."""
-    return f"Can't purge {workspace}: deleting its clone would lose {'; '.join(losses)}."
+def word_checkout_losses(
+    changed: int, stashes: int, branch: str, unlanded: int, landed_in: LandedIn
+) -> list[str]:
+    """What deleting the coder's checkout would lose, a short line each: its ``changed`` files
+    not committed, its ``stashes`` and the ``unlanded`` commits on its ``branch`` that what it's
+    ``landed_in`` doesn't have; none when it would lose nothing."""
+    missing_from = "the repository" if landed_in == "repository" else "its mirror"
+    return [
+        *([f"uncommitted changes to {counted(changed, 'file')} {CHECKOUT}"] if changed else []),
+        *([f"{counted(stashes, 'stash', 'stashes')} {CHECKOUT}"] if stashes else []),
+        *(
+            [f"{counted(unlanded, 'commit')} on {branch} {CHECKOUT} not in {missing_from}"]
+            if unlanded
+            else []
+        ),
+    ]
 
 
-def check_purgeable(workspace: str, losses: Sequence[str]) -> None:
-    """Refuse purging the workspace ``workspace`` as ``invalid`` if deleting its clone would
+def word_unchecked_checkout(problem: str) -> list[str]:
+    """What deleting the coder's checkout, whose work can't be checked for the ``problem``
+    given, would lose, as far as anyone can tell: perhaps anything."""
+    return [f"whatever the coder's checkout holds, which can't be checked: {problem}"]
+
+
+def purge_refusal(workspace: RegisteredWorkspace, losses: Sequence[str]) -> str:
+    """Why ``workspace`` isn't purged: deleting its clone, if it's one orbit made, else its
+    checkouts, would lose the ``losses``."""
+    deleted = "its clone" if workspace.managed else "its checkouts"
+    return f"Can't purge {workspace.path}: deleting {deleted} would lose {'; '.join(losses)}."
+
+
+def check_purgeable(workspace: RegisteredWorkspace, losses: Sequence[str]) -> None:
+    """Refuse purging ``workspace`` as ``invalid`` if deleting its clone or its checkouts would
     lose anything, listing the ``losses``."""
     if losses:
         raise PurgeRefused(purge_refusal(workspace, losses))

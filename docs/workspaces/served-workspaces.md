@@ -51,7 +51,8 @@ Removing one is refused as `busy` while its active session runs work or another 
 one of its sessions; otherwise it lets its lock go, keeps its sessions for when it's added again,
 and returns the frontend that removed it to [the workspace picker](workspace-picker.md), keeping
 its [uploads](../planning/uploads.md) too. With `purge`, its records and uploads go too, and a
-managed clone's directory, unless the clone holds work its remote doesn't have; a directory orbit
+managed clone's directory, unless the clone holds work its remote doesn't have, and its mirror
+and checkouts, unless the coder's checkout holds work that hasn't landed; a directory orbit
 didn't clone into is never deleted. `orbit db forget` purges a workspace no server serves with the
 same rules (see [Purging](../serving/purging.md)).
 

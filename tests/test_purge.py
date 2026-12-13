@@ -71,6 +71,12 @@ class FakePurging:
         if self.clone_fails is not None:
             raise OSError(self.clone_fails)
 
+    async def remove_checkouts(self, workspace_id: str) -> None:
+        self.steps.append(f"checkouts {workspace_id}")
+
+    async def remove_mirror(self, workspace_id: str) -> None:
+        self.steps.append(f"mirror {workspace_id}")
+
     async def remove_records(self, workspace_id: str) -> int:
         self.steps.append("records")
         return 3
@@ -90,6 +96,8 @@ async def test_a_workspace_is_stopped_then_its_files_then_its_records_deleted_wh
         "fallback files",
         "session locks",
         "uploads /src/proj",
+        "checkouts w",
+        "mirror w",
         "records",
         "let go",
     ]
@@ -101,13 +109,15 @@ async def test_a_managed_clone_has_its_directory_deleted_before_its_records() ->
     purged = await purge(purging, "w")
 
     assert purged.clone == "/clones/proj"
-    assert purging.steps[4:8] == [
+    assert purging.steps[4:10] == [
         "fallback files",
         "session locks",
         "uploads /clones/proj",
         "clone /clones/proj",
+        "checkouts w",
+        "mirror w",
     ]
-    assert purging.steps[8:] == ["records", "let go"]
+    assert purging.steps[10:] == ["records", "let go"]
 
 
 async def test_the_loss_check_runs_once_per_purge() -> None:

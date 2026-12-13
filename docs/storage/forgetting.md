@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/application/purge.py
   - src/orbit/agent/domain/purging.py
   - src/orbit/agent/external/workspace_purge.py
+  - src/orbit/agent/external/checkout_loss.py
 ---
 
 # Forgetting a workspace
@@ -18,11 +19,15 @@ events, its review count, its record moves, its reports, its turns' usage, its s
 workspace's `.orbit/uploads/`, and nothing else of its `.orbit/`; a symlinked `.orbit` or
 `.orbit/uploads` isn't followed, and counts 0 uploads), and its entry, so orbit
 starts afresh there next time; for a clone `orbit serve` made, it deletes the clone's directory
-too, and never a directory orbit didn't clone into.
+too, and never a directory orbit didn't clone into. It also deletes the workspace's
+[mirror and checkouts](../habitats/mirrors.md) in the state directory,
+`mirrors/<workspace-id>.git` and `checkouts/<workspace-id>/`, the checkouts first; a workspace
+with neither is forgotten as before, and your own repository is never touched.
 
 Files go before the records, so a file it can't delete leaves the workspace registered, and
-running it again finishes the job. A clone's directory is first moved aside, to `.<name>.purging`
-beside it, and deleted there, so one only partly deleted is finished off too. It says what it
+running it again finishes the job. A clone's directory, the checkouts and the mirror are each
+first moved aside, to `.<name>.purging` beside them, and deleted there, so one only partly
+deleted is finished off too. It says what it
 deleted, such as `Forgot /home/me/code/old: deleted 3 sessions and 0 fallback files.`, naming
 the uploads only when there were some (`… 0 fallback files and 2 uploads.`) and a clone's
 directory last (`… and its clone /clones/old.`), worded by Domain's `word_forgotten` beside
@@ -36,7 +41,13 @@ It refuses, with status 2 and deleting nothing:
   `purge`, or stop the server);
 - one whose lock another orbit holds (`Can't forget /home/me/code/old: an orbit chat, pid 4242
   holds its lock.`);
-- a clone holding work that exists nowhere else, listing it, as a frontend's purge does.
+- a clone holding work that exists nowhere else, listing it, as a frontend's purge does;
+- a workspace whose coder's checkout holds work that hasn't landed: uncommitted changes,
+  stashes, or commits on `orbit/coder` that your repository's branches, tags and remotes don't
+  have (counted against the mirror once your repository is gone), one line each, worded by
+  Domain's `word_checkout_losses` (`Can't purge /home/me/code/old: deleting its checkouts would lose
+  1 stash in the coder's checkout.`); one whose work can't be checked, such as one whose config
+  orbit doesn't trust, is refused too.
 
 The [clones, re-attaching and purging plan](../plans/00017-feature-clones-and-purging.md) records
 the requirements.

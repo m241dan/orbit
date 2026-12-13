@@ -21,6 +21,8 @@ from orbit.agent import (
 )
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.external import served_workspaces
+from orbit.agent.external.git_checkouts import GitCheckouts
+from orbit.agent.external.git_mirror import GitMirror
 from orbit.cli.served import _workspaces
 from orbit.protocol import (
     BUSY,
@@ -192,6 +194,46 @@ async def test_a_clone_is_purged_only_once_its_commits_are_pushed(
     assert refusal == [refused("refused", INVALID, message)] and kept
     assert outcome == CommandAccepted(command_id="purged")
     assert not (clones / "proj").exists()
+
+
+async def test_a_workspaces_mirror_and_checkouts_are_purged_once_its_checkout_is_clean(
+    stack: ExitStack,
+    store: SqliteStore,
+    state: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
+        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
+    project = init_repo(tmp_path / "proj")
+    commit_file(project, "a.txt", "one\n", "start")
+    plane = serving(stack, store, tmp_path / "clones")
+    connection = await welcomed(plane)
+    workspace_id = (await added(connection, project))[str(project)]
+    checkouts = GitCheckouts(state, lambda key: GitMirror(state, key, str(project)))
+    checkout = Path(await checkouts.make(workspace_id, "main", "coder", branch="orbit/coder"))
+    (checkout / "a.txt").write_text("changed\n")
+    purge = RemoveWorkspace(workspace=workspace_id, purge=True)
+
+    await say(connection, "refused", purge)
+    refusal = payloads(taken(connection))
+    kept = checkout.is_dir()
+    git(checkout, "checkout", "-q", "--", "a.txt")
+    await say(connection, "purged", purge)
+    outcome = payloads(taken(connection))[-1]
+    await plane.close()
+    stack.close()
+
+    message = (
+        f"Can't purge {project}: deleting its checkouts would lose uncommitted changes to 1 file"
+        " in the coder's checkout."
+    )
+    assert refusal == [refused("refused", INVALID, message)] and kept
+    assert outcome == CommandAccepted(command_id="purged")
+    assert not (state / "checkouts" / workspace_id).exists()
+    assert not (state / "mirrors" / f"{workspace_id}.git").exists()
+    assert (project / "a.txt").read_text() == "one\n"
 
 
 async def test_another_orbit_cant_take_a_workspace_lock_while_its_purge_runs(

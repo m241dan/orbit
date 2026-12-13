@@ -1,8 +1,9 @@
 """Purging a workspace registered in the store, as :func:`purge` orders it: finding it, holding
-its workspace lock, checking what deleting its clone would lose and deleting its fallback files,
-session locks, uploads and, for a clone orbit made, its directory, then its records and
-registration last, so a purge that fails partway can be run again; and forgetting one, as
-``orbit db forget`` does, refusing one a running server serves or another orbit holds."""
+its workspace lock, checking what deleting its clone and the coder's checkout would lose and
+deleting its fallback files, session locks, uploads, for a clone orbit made, its directory, and
+its checkouts and mirror in orbit's state directory, then its records and registration last,
+so a purge that fails partway can be run again; and forgetting one, as ``orbit db forget``
+does, refusing one a running server serves or another orbit holds."""
 
 import asyncio
 import shutil
@@ -11,11 +12,16 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from orbit.agent.application.purge import erase, purge
+from orbit.agent.domain.habitats import is_path_segment
 from orbit.agent.domain.purging import Purged, PurgeRefused, locked_refusal, served_refusal
 from orbit.agent.domain.workspaces import RegisteredWorkspace
+from orbit.agent.external.checkout_loss import find_checkout_loss
+from orbit.agent.external.checkout_tree import NAME
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.fallback_files import remove_fallback_files
 from orbit.agent.external.file_uploads import remove_uploads
+from orbit.agent.external.git_checkouts import CHECKOUTS_DIR
+from orbit.agent.external.git_mirror import MIRRORS_DIR
 from orbit.agent.external.repository import orbit_dir
 from orbit.agent.external.run_file import running_server
 from orbit.agent.external.sqlite_store import SqliteStore
@@ -23,10 +29,18 @@ from orbit.agent.external.workspace_lock import WorkspaceLock
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 
 
-async def purge_losses(workspace: RegisteredWorkspace) -> list[str]:
-    """What purging ``workspace`` would lose, a short line each: what its directory holds that
-    its remote doesn't, if it's a clone orbit made, which would be deleted; none otherwise."""
-    return await clone_loss(Path(workspace.path)) if workspace.managed else []
+async def purge_losses(workspace: RegisteredWorkspace, state_dir: Path) -> list[str]:
+    """What purging ``workspace``, whose checkouts and mirror are kept in ``state_dir``, would
+    lose, a short line each: what its directory holds that its remote doesn't, if it's a clone
+    orbit made, which would be deleted, then what the coder's checkout holds that hasn't
+    landed, if it has one."""
+    root = Path(workspace.path)
+    cloned = await clone_loss(root) if workspace.managed else []
+    places = _find_places(state_dir, workspace.id)
+    if places is None:
+        return cloned
+    checkouts, mirror = places
+    return cloned + await find_checkout_loss(checkouts / NAME, root, mirror)
 
 
 class StorePurging:
@@ -56,7 +70,7 @@ class StorePurging:
 
     async def losses(self, workspace: RegisteredWorkspace) -> list[str]:
         """What purging ``workspace`` would lose, as :func:`purge_losses` says."""
-        return await purge_losses(workspace)
+        return await purge_losses(workspace, self._store.state_dir)
 
     async def stop(self, workspace: RegisteredWorkspace) -> None:
         """Nothing: no running server serves ``workspace``, as :meth:`held` makes sure."""
@@ -85,6 +99,20 @@ class StorePurging:
     async def remove_clone(self, path: str) -> None:
         """Delete the directory of the clone at ``path`` and all it holds, if it's there."""
         await asyncio.to_thread(_remove_clone, Path(path))
+
+    async def remove_checkouts(self, workspace_id: str) -> None:
+        """Delete the checkouts of the workspace ``workspace_id`` in the state directory and all
+        they hold, if they're there."""
+        places = _find_places(self._store.state_dir, workspace_id)
+        if places is not None:
+            await asyncio.to_thread(_remove_moved_aside, places[0])
+
+    async def remove_mirror(self, workspace_id: str) -> None:
+        """Delete the mirror of the workspace ``workspace_id`` in the state directory, if it's
+        there."""
+        places = _find_places(self._store.state_dir, workspace_id)
+        if places is not None:
+            await asyncio.to_thread(_remove_moved_aside, places[1])
 
     async def remove_records(self, workspace_id: str) -> int:
         """Delete the records of the workspace ``workspace_id``; returns how many sessions it
@@ -130,22 +158,35 @@ def _locked(root: Path) -> Iterator[str | None]:
         lock.close()
 
 
+def _find_places(state_dir: Path, workspace_id: str) -> tuple[Path, Path] | None:
+    """Where the workspace ``workspace_id`` keeps its checkouts and its mirror in
+    ``state_dir``; none when its id can't name them, so orbit made neither."""
+    if not is_path_segment(workspace_id):
+        return None
+    return state_dir / CHECKOUTS_DIR / workspace_id, state_dir / MIRRORS_DIR / f"{workspace_id}.git"
+
+
 def _remove_clone(clone: Path) -> None:
-    """Delete the directory ``clone`` and all it holds, if it's there, and what an earlier
-    attempt left of it; raises ``OSError`` if it can't. It's moved aside first, so a deletion
-    that stops partway leaves nothing at ``clone`` for the next attempt to find half deleted
-    and unable to say what it holds."""
-    tombstone = _tombstone(clone)
-    if clone.exists():
+    """Delete the directory ``clone`` and all it holds, as :func:`_remove_moved_aside` does."""
+    _remove_moved_aside(clone)
+
+
+def _remove_moved_aside(directory: Path) -> None:
+    """Delete ``directory`` and all it holds, if it's there, and what an earlier attempt left
+    of it; raises ``OSError`` if it can't. It's moved aside first, so a deletion that stops
+    partway leaves nothing at ``directory`` for the next attempt to find half deleted and
+    unable to say what it holds."""
+    tombstone = _tombstone(directory)
+    if directory.exists():
         _remove_tree(tombstone)
-        clone.rename(tombstone)
+        directory.rename(tombstone)
     _remove_tree(tombstone)
 
 
-def _tombstone(clone: Path) -> Path:
-    """Where the clone ``clone`` is moved to be deleted: beside it, named for it with a leading
-    dot, which a clone's own name never has."""
-    return clone.with_name(f".{clone.name}.purging")
+def _tombstone(directory: Path) -> Path:
+    """Where ``directory`` is moved to be deleted: beside it, named for it with a leading dot,
+    which a clone's, a workspace's checkouts' or a mirror's own name never has."""
+    return directory.with_name(f".{directory.name}.purging")
 
 
 def _remove_tree(directory: Path) -> None:

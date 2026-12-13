@@ -37,10 +37,15 @@ from tests.connection_helpers import say, taken
 
 
 def workspace(
-    name: str, *, owner: WorkspaceOwner | None = None, lock: RepositoryLock | None = None
+    name: str,
+    *,
+    owner: WorkspaceOwner | None = None,
+    lock: RepositoryLock | None = None,
+    managed: bool = False,
 ) -> WorkspaceHost:
     """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, read-only if
-    another ``owner`` owns it, trying the repository's ``lock``, if given, to take it over."""
+    another ``owner`` owns it, trying the repository's ``lock``, if given, to take it over, and
+    a clone orbit made if ``managed``."""
     return WorkspaceHost(
         HostParts(
             workspace=f"/src/{name}",
@@ -49,6 +54,7 @@ def workspace(
             owner=owner,
             lock=lock,
             lock_retry=LOCK_RETRY,
+            managed=managed,
         )
     )
 

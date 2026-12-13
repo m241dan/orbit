@@ -385,7 +385,7 @@ class ServedWorkspaces:
         says. Raises :class:`WorkspaceUnavailable` as ``INTERNAL`` if the store fails."""
         with _unavailable(StoreError):
             workspace = await WorkspaceRegistry(self._store).workspace(workspace_id)
-        return [] if workspace is None else await purge_losses(workspace)
+        return [] if workspace is None else await purge_losses(workspace, self._store.state_dir)
 
     async def purge(self, workspace_id: str) -> Purged:
         """Delete the records of the workspace ``workspace_id``, as :func:`purge_workspace`

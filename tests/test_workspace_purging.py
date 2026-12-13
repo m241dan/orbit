@@ -113,7 +113,7 @@ async def test_removing_without_purge_keeps_the_records() -> None:
 async def test_a_clone_that_would_lose_work_is_refused_as_invalid_and_stays_served() -> None:
     source = FakeSource()
     source.lost["c"] = ["1 commit on main not on its remote"]
-    plane = ControlPlane([workspace("c")], workspaces=source)
+    plane = ControlPlane([workspace("c", managed=True)], workspaces=source)
     connection = await welcomed(plane)
 
     await say(connection, "purge", PURGE)

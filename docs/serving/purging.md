@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/domain/purging.py
   - src/orbit/agent/external/workspace_purge.py
   - src/orbit/agent/external/clone_loss.py
+  - src/orbit/agent/external/checkout_loss.py
 ---
 
 # Purging
@@ -16,11 +17,15 @@ A frontend removing a workspace can have its records deleted too, with
 review count, record moves, reports, session locks, fallback files, uploads (its `.orbit/uploads/`,
 and nothing else of its `.orbit/`, whose config and skills stay; a symlinked `.orbit` or
 `.orbit/uploads` isn't followed, so nothing outside the workspace goes and 0 uploads are counted) and registry entry go, so adding
-it again starts afresh, and so does a managed clone's directory. A directory orbit didn't clone into is never
-deleted. A clone holding work that exists nowhere else, uncommitted changes, stashes or commits on
+it again starts afresh, and so does a managed clone's directory, and its
+[mirror and checkouts](../habitats/mirrors.md) in the state directory. A directory orbit didn't
+clone into is never deleted. A clone holding work that exists nowhere else, uncommitted changes, stashes or commits on
 any branch, or on a detached HEAD, that its remote doesn't have, isn't purged: the refusal lists
 what would be lost (`1 commit on main not on its remote`), and nothing is removed until it's pushed
-or dropped. Nor is a workspace another orbit owns, such as a local `orbit chat` in its repository
+or dropped. Nor is a workspace whose coder's checkout holds work that hasn't landed: uncommitted
+changes, stashes or commits on `orbit/coder` the main repository doesn't have (`Can't purge
+<path>: deleting its checkouts would lose 1 commit on orbit/coder in the coder's checkout not in
+the repository.`). Nor is a workspace another orbit owns, such as a local `orbit chat` in its repository
 holding its lock while the server serves it read-only: the purge is refused as `busy`, naming the
 owner (`Can't purge <path>: an orbit chat, pid 4242 owns its repository.`), before anything is
 removed, though removing it without purging still works, and once the server takes the repository
