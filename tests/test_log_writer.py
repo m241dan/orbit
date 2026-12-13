@@ -1606,6 +1606,46 @@ async def test_history_pages_a_saved_session_other_than_the_one_open() -> None:
     ]
 
 
+async def test_history_reaching_the_start_of_a_trimmed_log_says_it_was_trimmed() -> None:
+    store = store_with(saved("auth"))
+    store.logged = [notice(5, "auth"), notice(6, "auth")]
+    store.trimmed_logs = {"auth"}
+    session = stored_session(store)
+
+    answer = await history(session, History(session="auth", before_seq=10))
+    await session.close()
+
+    assert answer[0] == HistoryPage(
+        session="auth", events=tuple(store.logged), more=False, trimmed=True
+    )
+
+
+async def test_history_with_more_left_in_a_trimmed_log_says_only_that_more_remain() -> None:
+    store = store_with(saved("auth"))
+    store.logged = [notice(5, "auth"), notice(6, "auth")]
+    store.trimmed_logs = {"auth"}
+    session = stored_session(store)
+
+    answer = await history(session, History(session="auth", before_seq=10, limit=1))
+    await session.close()
+
+    assert answer[0] == HistoryPage(
+        session="auth", events=(notice(6, "auth"),), more=True, trimmed=False
+    )
+
+
+async def test_history_without_a_store_is_an_empty_page_with_neither_flag() -> None:
+    session = WorkspaceHost(HostParts(clock=Ticks(), new_id=lambda: "session-1"))
+
+    answer = await history(session, History(session="session-1", before_seq=10))
+    await session.close()
+
+    assert answer == [
+        HistoryPage(session="session-1", events=(), more=False, trimmed=False),
+        CommandAccepted(command_id=COMMAND_ID),
+    ]
+
+
 async def test_history_of_a_role_holds_only_its_events_and_names_it() -> None:
     store = store_with(saved("auth"))
     store.logged = [

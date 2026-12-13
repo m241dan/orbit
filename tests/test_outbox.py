@@ -2,7 +2,7 @@
 
 import pytest
 
-from orbit.agent.application.outbox import SEQ_BLOCK, Outbox, Seqs
+from orbit.agent.application.outbox import SEQ_BLOCK, HistoryRead, Outbox, Seqs
 from orbit.agent.application.ports import ReadFailed
 from orbit.agent.domain.storage import StorageSettings
 from orbit.protocol import EventEnvelope, Notice, ToolCallFinished, UsageChanged, Welcome
@@ -336,3 +336,64 @@ def test_an_outbox_without_a_log_reserves_nowhere() -> None:
     outbox.reserve(SEQ_BLOCK)
 
     assert outbox.stamp(ONE).seq == 1
+
+
+class CountedTrims(FakeStore):
+    """A log that counts how often it's asked whether a session's log was trimmed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.trimmed_asked = 0
+
+    async def trimmed(self, session_id: str) -> bool:
+        self.trimmed_asked += 1
+        return await super().trimmed(session_id)
+
+
+def logged(*seqs: int) -> tuple[EventEnvelope, ...]:
+    """The notices with ``seqs`` logged in the session ``a``."""
+    return tuple(EventEnvelope(seq=seq, session="a", payload=ONE) for seq in seqs)
+
+
+async def test_a_history_read_with_earlier_events_left_ends_with_more_without_asking_of_trims() -> (
+    None
+):
+    log = CountedTrims()
+    log.logged = list(logged(1, 2, 3))
+    log.trimmed_logs = {"a"}
+    outbox = Outbox(Open(), log)
+
+    read = await outbox.history("a", before_seq=4, limit=2)
+    await outbox.close()
+
+    assert read == HistoryRead(logged(2, 3), "more")
+    assert log.trimmed_asked == 0
+
+
+async def test_a_history_read_reaching_an_untrimmed_logs_start_ends_at_the_start() -> None:
+    log = FakeStore()
+    log.logged = list(logged(1, 2))
+    outbox = Outbox(Open(), log)
+
+    read = await outbox.history("a", before_seq=3, limit=2)
+    await outbox.close()
+
+    assert read == HistoryRead(logged(1, 2), "start")
+
+
+async def test_a_history_read_reaching_a_trimmed_logs_start_ends_trimmed() -> None:
+    log = FakeStore()
+    log.logged = list(logged(5, 6))
+    log.trimmed_logs = {"a"}
+    outbox = Outbox(Open(), log)
+
+    read = await outbox.history("a", before_seq=7, limit=2)
+    await outbox.close()
+
+    assert read == HistoryRead(logged(5, 6), "trimmed")
+
+
+async def test_a_history_read_without_a_log_is_empty_and_ends_at_the_start() -> None:
+    outbox = Outbox(Open())
+
+    assert await outbox.history("a", before_seq=3, limit=2) == HistoryRead((), "start")

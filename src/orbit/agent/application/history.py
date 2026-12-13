@@ -22,12 +22,15 @@ class SessionHistory:
         session_id = command.session
         if not await self._known(session_id):
             raise Refused(UNKNOWN, missing_message(session_id))
-        page = await self._events.history(
+        read = await self._events.history(
             session_id, command.before_seq, command.limit, command.role
         )
-        events, more, trimmed = page
         return HistoryPage(
-            session=session_id, events=events, more=more, trimmed=trimmed, role=command.role
+            session=session_id,
+            events=read.events,
+            more=read.end == "more",
+            trimmed=read.end == "trimmed",
+            role=command.role,
         )
 
     async def _known(self, session_id: str) -> bool:

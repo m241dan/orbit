@@ -2,7 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 from orbit.agent.application.content_trace import FindAgent, find_no_agent, record_event
 from orbit.agent.application.log_writer import LogWriter, Overflow
@@ -39,6 +39,19 @@ class Transcript:
         """Why the transcript holds none of the session's events, as its ``error`` says: empty
         when they were read."""
         return "" if self.error is None else self.error.message
+
+
+type HistoryEnd = Literal["more", "start", "trimmed"]
+"""Where a page of a session's history ends: before earlier shown events that remain, at the
+session's start, or at the start of a log that earlier events were trimmed from."""
+
+
+@dataclass(frozen=True)
+class HistoryRead:
+    """A page of a session's history: its ``events``, oldest first, and the ``end`` it reaches."""
+
+    events: tuple[EventEnvelope, ...] = ()
+    end: HistoryEnd = "start"
 
 
 @dataclass(frozen=True)
@@ -225,18 +238,20 @@ class Outbox:
 
     async def history(
         self, session_id: str, before_seq: int, limit: int, role: str | None = None
-    ) -> tuple[tuple[EventEnvelope, ...], bool, bool]:
-        """The last ``limit`` events of the session ``session_id`` before ``before_seq`` of the
-        types frontends show, oldest first, logged or still to be, only the ``role``'s when one
-        is given, whether earlier shown ones remain, and, when none do, whether earlier ones
-        were trimmed from the log; none without a log. Raises :class:`ReadFailed` when the log
-        can't be read."""
+    ) -> HistoryRead:
+        """The page of the last ``limit`` events of the session ``session_id`` before
+        ``before_seq`` of the types frontends show, oldest first, logged or still to be, only
+        the ``role``'s when one is given, ending before earlier shown ones that remain, or else
+        at the start, trimmed or not, of the log; empty without a log. Raises
+        :class:`ReadFailed` when the log can't be read."""
         if self._writer is None:
-            return (), False, False
+            return HistoryRead()
         paged = None if role is None else await self._writer.read_role(session_id, role)
         page = await self._read_page(self._writer, session_id, before_seq, limit, paged)
-        trimmed = not page.more and await self._writer.trimmed(session_id)
-        return page.events, page.more, trimmed
+        if page.more:
+            return HistoryRead(page.events, "more")
+        trimmed = await self._writer.trimmed(session_id)
+        return HistoryRead(page.events, "trimmed" if trimmed else "start")
 
     @staticmethod
     async def _read_page(
