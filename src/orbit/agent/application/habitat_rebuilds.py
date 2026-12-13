@@ -45,8 +45,11 @@ class HabitatRebuilds:
 
     def refuse_changes(self, change: LandingChange) -> str | None:
         """Why a coder's landing that made ``change`` is refused, as
-        :func:`refuse_habitat_change` says of the habitat's record now; none if it may merge."""
-        return refuse_habitat_change(change, self._parts.detection.record)
+        :func:`refuse_habitat_change` says of the habitat's record now and the Dockerfile the
+        project's ``[habitat]`` table it was detected with names; none if it may merge."""
+        config = self._parts.config
+        configured = None if config is None else config.dockerfile
+        return refuse_habitat_change(change, self._parts.detection.record, configured)
 
     async def read_base(self) -> str | None:
         """The base's commit before a landing; none if git can't tell, the failure recorded on

@@ -8,7 +8,11 @@ from orbit.agent.application.ports import CoderTree, Merge, SetAside
 from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.coder_tree import word_conflict_set_aside
-from orbit.agent.domain.habitats import LandingChange, read_configured_dockerfile
+from orbit.agent.domain.habitats import (
+    DetectionView,
+    LandingChange,
+    read_configured_dockerfile,
+)
 from orbit.agent.domain.merge_holds import stacked_commits
 from orbit.agent.domain.verification import Killed
 from orbit.execution.cancelling import waited_out
@@ -186,15 +190,21 @@ class Lander:
     async def _read_change(self, changed: tuple[str, ...], start: str, head: str) -> LandingChange:
         """The change made by the commits after ``start`` up to ``head``, which changed the
         files ``changed``, with the project's config as each has it, if they changed it, and
-        the files tracked at ``head`` and the Dockerfile its config names, as detection sees
-        them."""
-        head_files = frozenset(await self._tree.tracked_files(head))
-        after = await self._read_config(head, head_files)
-        configured = read_configured_dockerfile(after)
+        what detection sees at each."""
+        at_head, after = await self._read_view(head)
         if CONFIG_PATH not in changed:
-            return LandingChange(changed, head_files=head_files, configured=configured)
-        before = await self._read_config(start, await self._tree.tracked_files(start))
-        return LandingChange(changed, before, after, head_files, configured)
+            start_files = frozenset(await self._tree.tracked_files(start))
+            at_start = DetectionView(start_files, at_head.configured)
+            return LandingChange(changed, start=at_start, head=at_head)
+        at_start, before = await self._read_view(start)
+        return LandingChange(changed, before, after, at_start, at_head)
+
+    async def _read_view(self, commit: str) -> tuple[DetectionView, str | None]:
+        """What detection sees at ``commit``, and the project's config as it has it; none if
+        it tracks none."""
+        files = frozenset(await self._tree.tracked_files(commit))
+        config = await self._read_config(commit, files)
+        return DetectionView(files, read_configured_dockerfile(config)), config
 
     async def _read_config(self, commit: str, tracked: Collection[str]) -> str | None:
         """The project's config as ``commit``, tracking the files ``tracked``, has it; none if

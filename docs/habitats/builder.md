@@ -36,14 +36,20 @@ base. A coder can't choose another Dockerfile either: a landing that changes `[h
 `dockerfile`, `target` or `allowed_hosts` (`HABITAT_CONFIG_KEYS`) between the work's start and head
 is refused `Only the habitat builder changes [habitat]'s dockerfile, target and allowed_hosts in
 .orbit/config.toml; ask for what you need with needs_habitat.`, as is a change to or from a config
-that isn't TOML; and one leaving a head where detection (`find_dockerfile`, over the files tracked
-there and the head config's `[habitat] dockerfile`) would pick a Dockerfile other than the
-record's, or one where the record has none, is refused with the Dockerfile refusal: such as a root
-`Containerfile` added beside a root `Dockerfile` habitat, which detection looks for first, or a
-configured Dockerfile that wasn't tracked added. A Dockerfile detection wouldn't pick, such as a
-root one while another is configured, lands. `Lander` reads the files tracked at the head and its
-config for every landing, and the config at the start too when the landing changed it, and the
-rule compares their tables.
+that isn't TOML; and one whose own commits change which Dockerfile detection would pick is
+refused with the Dockerfile refusal: `find_dockerfile` over the files tracked at the work's start
+and at its head, under each commit's `[habitat] dockerfile`, and, for a habitat detected with a
+`[habitat] dockerfile` the user's checkout names, under that one too, picks differently at the two
+ends. That's a root `Containerfile` added beside a root `Dockerfile` habitat, which detection looks
+for first, or a configured Dockerfile that wasn't tracked added, even when only the checkout's
+uncommitted config names it. The rule asks what the landing's own commits changed, never how the
+head compares with the record, so a record that differs from what the committed files would give
+(a `[habitat] dockerfile` the checkout names but no commit does, or a change the user made on the
+base) refuses nothing, and work beneath that made the change is the work set aside, not a task
+landing on it. A Dockerfile detection wouldn't pick, such as a root one while another is
+configured, lands. `Lander` reads the files tracked at the start and the head, and the head's
+config, for every landing, and the start's config too when the landing changed it, and the rule
+compares their tables.
 Work waiting under a merge hold that made the change is told of as `blocked` with that reason
 and set aside the same way, and a fix landing on it lands alone (see
 [How work lands](../tasks/landing.md#when-it-cant-be-merged)). Another Dockerfile, other config

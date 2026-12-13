@@ -357,41 +357,61 @@ HABITAT_CONFIG_KEYS = ("dockerfile", "target", "allowed_hosts")
 
 
 @dataclass(frozen=True)
+class DetectionView:
+    """What habitat detection sees at a commit: the ``files`` tracked there, and the Dockerfile
+    its config's ``[habitat]`` table names, ``configured``, if any."""
+
+    files: frozenset[str] = frozenset()
+    configured: str | None = None
+
+
+@dataclass(frozen=True)
 class LandingChange:
     """What a coder's landing changed: the files ``changed``, and the project's config as it
     was at the landing's start, ``config_before``, and is at its head, ``config_after``, each
-    TOML text, or none for no config or one the landing didn't change; and what detection
-    would see at its head: the files tracked there, ``head_files``, and the Dockerfile its
-    config's ``[habitat]`` table names, ``configured``, if any."""
+    TOML text, or none for no config or one the landing didn't change; and what detection sees
+    at its ``start`` and its ``head``."""
 
     changed: tuple[str, ...]
     config_before: str | None = None
     config_after: str | None = None
-    head_files: frozenset[str] = frozenset()
-    configured: str | None = None
+    start: DetectionView = DetectionView()
+    head: DetectionView = DetectionView()
 
 
-def refuse_habitat_change(change: LandingChange, record: HabitatRecord | None) -> str | None:
-    """Why a coder's landing that made ``change`` is refused, if it chose the Dockerfile of
-    the habitat ``record`` keeps: by changing the :data:`HABITAT_CONFIG_KEYS` of the config's
-    ``[habitat]`` table, by changing its Dockerfile, or by leaving a head where detection
-    finds another; none if it didn't, or there's no habitat."""
+def refuse_habitat_change(
+    change: LandingChange, record: HabitatRecord | None, configured: str | None = None
+) -> str | None:
+    """Why a coder's landing that made ``change`` is refused, if its own commits chose the
+    Dockerfile of the habitat ``record`` keeps: by changing the :data:`HABITAT_CONFIG_KEYS` of
+    the config's ``[habitat]`` table, by changing its Dockerfile, or by changing which one
+    detection finds, under the config committed or the Dockerfile the config the record was
+    detected with names, ``configured``, if any; none if they didn't, or there's no habitat."""
     if record is None:
         return None
     before = _read_habitat_keys(change.config_before)
     if before != _read_habitat_keys(change.config_after):
         return HABITAT_CONFIG_REFUSAL
-    if _has_dockerfile_change(change, record.dockerfile_path):
+    if _has_dockerfile_change(change, record.dockerfile_path, configured):
         return HABITAT_DOCKERFILE_REFUSAL
     return None
 
 
-def _has_dockerfile_change(change: LandingChange, dockerfile_path: str | None) -> bool:
-    """Whether ``change`` changed the habitat's Dockerfile, ``dockerfile_path``, or left a
-    head where :func:`find_dockerfile` finds another, or one where it had none."""
-    found = find_dockerfile(change.head_files, change.configured)
-    return found != dockerfile_path or (
-        dockerfile_path is not None and dockerfile_path in change.changed
+def _has_dockerfile_change(
+    change: LandingChange, dockerfile_path: str | None, configured: str | None
+) -> bool:
+    """Whether ``change`` changed the habitat's Dockerfile, ``dockerfile_path``, or which one
+    :func:`find_dockerfile` finds between its start and head, under the configs committed
+    there or under ``configured``, if any."""
+    if dockerfile_path is not None and dockerfile_path in change.changed:
+        return True
+    start, head = change.start, change.head
+    if find_dockerfile(start.files, start.configured) != find_dockerfile(
+        head.files, head.configured
+    ):
+        return True
+    return configured is not None and (
+        find_dockerfile(start.files, configured) != find_dockerfile(head.files, configured)
     )
 
 
