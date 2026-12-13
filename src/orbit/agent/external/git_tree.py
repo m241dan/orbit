@@ -519,12 +519,12 @@ class GitCoderTree:
         )
         return [path for path in listed.split("\0") if path]
 
-    async def read_blob_ids(self, commit: str, paths: Collection[str]) -> dict[str, str]:
-        # The whole tree, filtered here, so no path is read as a pathspec's pattern.
+    async def read_blob_ids(self, commit: str) -> dict[str, str]:
+        # The whole tree, so callers pick paths from it and none is read as a pathspec's
+        # pattern; each entry is "<mode> <type> <id>\t<path>".
         listed = await read_git(self._root, "ls-tree", "-r", "--full-tree", "-z", commit)
         entries = (entry.split("\t", 1) for entry in listed.split("\0") if entry)
-        wanted = frozenset(paths)
-        return {path: info.split()[2] for info, path in entries if path in wanted}
+        return {path: info.split()[2] for info, path in entries}
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         # One git for them all, each name on a line of its own, as git before 2.38 has no

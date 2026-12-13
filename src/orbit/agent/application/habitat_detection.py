@@ -5,9 +5,26 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from orbit.agent.application.ports import CoderTree, Publish, SessionStore, StoreFailed, TreeFailed
-from orbit.agent.domain.habitats import HabitatConfig, HabitatRecord, detect_habitat, show_habitat
+from orbit.agent.domain.habitats import (
+    HabitatConfig,
+    HabitatRecord,
+    detect_habitat,
+    find_habitat_inputs,
+    show_habitat,
+)
 from orbit.protocol import HabitatChanged
 from orbit.tracing import AttributeKey, NoTelemetry, Span, SpanName, Telemetry, no_span
+
+
+async def read_habitat_inputs(
+    tree: CoderTree, commit: str, dockerfile_path: str | None, config: HabitatConfig | None
+) -> dict[str, str]:
+    """The inputs, at ``commit`` in ``tree``, of the habitat built from ``dockerfile_path``
+    with the project's ``[habitat]`` table, ``config``: by path, their blob ids, from one
+    listing of the tree. Raises :class:`TreeFailed` when git fails."""
+    blob_ids = await tree.read_blob_ids(commit)
+    inputs = find_habitat_inputs(blob_ids.keys(), dockerfile_path, config, tree.setup)
+    return {path: blob_ids[path] for path in inputs}
 
 
 @dataclass(frozen=True)

@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from typing import Any, Final
 
 from orbit.agent.application.check_slots import CheckSeat
-from orbit.agent.application.habitat_detection import HabitatDetection
+from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
@@ -51,7 +51,6 @@ from orbit.agent.domain.habitats import (
     choose_checkout_modes,
     choose_proof_steps,
     end_proof,
-    find_habitat_inputs,
     prove,
     start_building,
     start_proving,
@@ -408,12 +407,9 @@ class HabitatBuilder:
 
     async def _read_inputs(self, base: str) -> dict[str, str]:
         """The habitat's inputs at ``base``, by path, their blob ids."""
-        tree = self._site.tree
         record = self._parts.detection.record
         dockerfile = None if record is None else record.dockerfile_path
-        files = await tree.tracked_files(base)
-        inputs = find_habitat_inputs(files, dockerfile, self._parts.config, tree.setup)
-        return dict(await tree.read_blob_ids(base, inputs))
+        return await read_habitat_inputs(self._site.tree, base, dockerfile, self._parts.config)
 
     async def _run_phase[T](
         self, phase: HabitatPhase, span: Span, work: Callable[[], Awaitable[T]]

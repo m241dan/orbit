@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from orbit.agent.application.habitat_builder import HabitatBuilder
-from orbit.agent.application.habitat_detection import HabitatDetection
+from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
 from orbit.agent.application.ports import CoderTree, StoreFailed, TreeFailed
 from orbit.agent.domain.habitats import (
     HabitatConfig,
@@ -18,7 +18,6 @@ from orbit.agent.domain.habitats import (
     StartRebuild,
     choose_input_baseline,
     choose_rebuild,
-    find_habitat_inputs,
     find_stale_inputs,
     word_rebuild_reason,
 )
@@ -91,10 +90,9 @@ class HabitatRebuilds:
     async def _read_inputs(self, dockerfile_path: str, commit: str) -> Mapping[str, str]:
         """The inputs of the habitat built from ``dockerfile_path`` at ``commit``, by path,
         their blob ids. Raises :class:`TreeFailed` when git fails."""
-        tree = self._parts.tree
-        files = await tree.tracked_files(commit)
-        inputs = find_habitat_inputs(files, dockerfile_path, self._parts.config, tree.setup)
-        return await tree.read_blob_ids(commit, inputs)
+        return await read_habitat_inputs(
+            self._parts.tree, commit, dockerfile_path, self._parts.config
+        )
 
     async def _start_rebuild(self, record: HabitatRecord, reason: str) -> None:
         """Mark ``record`` stale and build it for ``reason``, unless the builder builds

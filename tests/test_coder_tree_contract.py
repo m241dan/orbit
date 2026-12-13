@@ -42,6 +42,7 @@ def fake_subject() -> Subject:
 
     async def add(texts: Mapping[str, str]) -> str:
         tree.files |= {("c1", path): text for path, text in texts.items()}
+        tree.tracked["c1"] = [*tree.tracked.get("c1", []), *texts]
         return "c1"
 
     return Subject(tree, move, add)
@@ -149,6 +150,13 @@ async def test_read_files_at_an_unknown_commit_fails(subject: Subject) -> None:
     await subject.add(TEXTS)
     with pytest.raises(TreeFailed, match="git cat-file failed"):
         await subject.tree.read_files("0" * 40, ["docs/index.md"])
+
+
+async def test_blob_ids_name_every_tracked_file_each_its_own(subject: Subject) -> None:
+    commit = await subject.add(TEXTS)
+    blob_ids = await subject.tree.read_blob_ids(commit)
+    assert set(blob_ids) == set(await subject.tree.tracked_files(commit)) >= set(TEXTS)
+    assert len({blob_ids[path] for path in TEXTS}) == len(TEXTS)
 
 
 MESSAGES = ("Add A\n\nOrbit task:\n\nAdd A.", "Add B\n\nOrbit task:\n\nAdd B.")

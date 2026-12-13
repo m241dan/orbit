@@ -1117,10 +1117,9 @@ class FakeTree:
         self._fail("tracked_files")
         return self.tracked.get(commit, [])
 
-    async def read_blob_ids(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+    async def read_blob_ids(self, commit: str) -> dict[str, str]:
         self._fail("read_blob_ids")
-        tracked = self.tracked.get(commit, [])
-        return {path: f"blob:{commit}:{path}" for path in paths if path in tracked}
+        return {path: f"blob:{commit}:{path}" for path in self.tracked.get(commit, [])}
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         self.asked_read.append((commit, tuple(paths)))

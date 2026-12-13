@@ -1,15 +1,22 @@
 """Detecting a workspace's habitat as it opens, or as a read-only orbit takes the repository
 over: the record saved and published, kept when it still holds, left as it was when the tree or
-store fails, and nothing at all with habitats off."""
+store fails, and nothing at all with habitats off; and the habitat's inputs read at a commit
+from one listing of the tree."""
 
 from dataclasses import replace
 from typing import Any
 
+import pytest
 from opentelemetry.trace import StatusCode
 
 from orbit.agent import WorkspaceHost
-from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
+from orbit.agent.application.habitat_detection import (
+    DetectionParts,
+    HabitatDetection,
+    read_habitat_inputs,
+)
 from orbit.agent.application.ports import ReadFailed, StoreFailed, TreeFailed
+from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.habitats import (
     HabitatConfig,
     HabitatOrigin,
@@ -353,3 +360,27 @@ async def test_a_record_that_cant_be_saved_leaves_the_stored_one_current() -> No
     assert detection.current.target == "dev"
     [span] = traced.spans(SpanName.HABITAT_DETECTION)
     assert span.status.description == "The habitat couldn't be detected: disk full"
+
+
+async def test_the_inputs_read_are_the_tracked_files_the_habitat_selects_with_their_blob_ids() -> (
+    None
+):
+    tree = FakeTree()
+    tree.tracked["c1"] = ["deploy/Containerfile", "uv.lock", "src/a.py", "tools/x.sh", "s.sh"]
+    tree.setup = Setup(command=("sh", "s.sh"), watch=("./s.sh", "missing.sh"))
+    config = HabitatConfig(inputs=("tools/x.sh",))
+
+    inputs = await read_habitat_inputs(tree, "c1", "deploy/Containerfile", config)
+
+    assert inputs == {
+        path: f"blob:c1:{path}"
+        for path in ("deploy/Containerfile", "uv.lock", "tools/x.sh", "s.sh")
+    }
+
+
+async def test_inputs_git_cannot_list_fail() -> None:
+    tree = FakeTree()
+    tree.failures["read_blob_ids"] = TreeFailed("git ls-tree failed: bad revision")
+
+    with pytest.raises(TreeFailed, match="bad revision"):
+        await read_habitat_inputs(tree, "c1", "Dockerfile", None)

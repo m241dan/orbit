@@ -8,7 +8,7 @@ configured ones and the setup's watched files, and a workspace host wires it all
 habitats on."""
 
 import asyncio
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -18,7 +18,11 @@ from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
-from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
+from orbit.agent.application.habitat_detection import (
+    DetectionParts,
+    HabitatDetection,
+    read_habitat_inputs,
+)
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import Merge, StoreFailed, TreeFailed
@@ -74,7 +78,7 @@ def commit_number(commit: str) -> int:
 class InputsTree(LandingTree):
     """A tree whose base follows what merges, tracking :data:`TRACKED` at every commit, each
     file's blob id changing only at the commits ``edits`` say edit it: commit -> paths. It
-    notes each commit it's asked the tracked files of."""
+    notes each commit it's asked the blob ids of."""
 
     def __init__(self, edits: Mapping[str, tuple[str, ...]], *merges: Merge) -> None:
         super().__init__(*merges)
@@ -82,13 +86,13 @@ class InputsTree(LandingTree):
         self.asked_tracked: list[str] = []
 
     async def tracked_files(self, commit: str) -> list[str]:
-        self.asked_tracked.append(commit)
         self._fail("tracked_files")
         return list(TRACKED)
 
-    async def read_blob_ids(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+    async def read_blob_ids(self, commit: str) -> dict[str, str]:
+        self.asked_tracked.append(commit)
         self._fail("read_blob_ids")
-        return {path: self._blob(commit, path) for path in paths}
+        return {path: self._blob(commit, path) for path in TRACKED}
 
     def _blob(self, commit: str, path: str) -> str:
         """The blob id of ``path`` at ``commit``: named for how often it was edited by then."""
@@ -200,7 +204,7 @@ async def rebuilding(
             "w1",
             site,
             detection,
-            None,
+            config,
             lambda: (LINT,),
             None,
             lambda event: None,
@@ -325,7 +329,7 @@ async def test_a_landing_that_merges_nothing_checks_nothing() -> None:
 async def test_inputs_that_cant_be_listed_leave_the_landing_and_record_it_on_its_span() -> None:
     traced = Traced()
     tree = InputsTree({"c1": ("uv.lock",)})
-    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed")
+    tree.failures["read_blob_ids"] = TreeFailed("git ls-tree failed")
     rebuild = await rebuilding(tree, telemetry=traced.telemetry)
 
     await rebuild.run()
@@ -478,6 +482,22 @@ async def test_a_landing_editing_only_the_setup_script_marks_the_habitat_stale()
     await rebuild.built()
 
     assert rebuild.states()[:2] == ["proven", "stale"]
+    assert len(rebuild.runtime.builds) == 1
+
+
+async def test_a_rebuild_proves_the_very_inputs_the_next_check_reads() -> None:
+    config = HabitatConfig(inputs=("tools/x.sh",))
+    tree = InputsTree({"c1": ("uv.lock",)})
+    tree.setup = SETUP_SCRIPT
+    rebuild = await rebuilding(tree, config=config)
+    await rebuild.run()
+    await rebuild.built()
+
+    await rebuild.rebuilds.check("c0")
+
+    assert rebuild.record.state == "proven"
+    assert rebuild.record.inputs == await read_habitat_inputs(tree, "c1", "Dockerfile", config)
+    assert set(rebuild.record.inputs) == {*TRACKED} - {"src/a.py"}
     assert len(rebuild.runtime.builds) == 1
 
 

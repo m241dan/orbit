@@ -91,6 +91,13 @@ the base, `inputs` the blob ids of the habitat's inputs at the base (see
 [Inputs and staleness](records.md#inputs-and-staleness)), `verify` the steps that proved it,
 `proven_at`, and no `last_failure`.
 
+The builder, at proof time, and the rebuilds after a landing read the inputs the same way,
+through `read_habitat_inputs` (`orbit.agent.application.habitat_detection`), each passing the
+Dockerfile path it holds: one listing of the tree at the commit (`CoderTree.read_blob_ids`, a
+single `git ls-tree -r --full-tree -z`) gives every tracked file's blob id, and
+`find_habitat_inputs` picks the inputs from those paths, matched exactly, never as pathspecs. So
+a habitat just proven isn't found stale by the next landing for reading its inputs differently.
+
 On failure the record is `broken`, keeping the digests of its last proven build, with
 `last_failure` naming what failed and holding the end of its output: `Build failed:` or
 `Slice failed:` and the runtime's message, such as a runner that doesn't answer at its socket, or

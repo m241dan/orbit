@@ -713,9 +713,9 @@ class CoderTree(Protocol):
         """The paths of the files git tracks at ``commit``, from the repository's root."""
         ...
 
-    async def read_blob_ids(self, commit: str, paths: Collection[str]) -> Mapping[str, str]:
-        """The blob id of each file of ``paths``, from the repository's root, as ``commit`` has
-        it, by path; those it doesn't track left out."""
+    async def read_blob_ids(self, commit: str) -> Mapping[str, str]:
+        """The blob id of every file git tracks at ``commit``, by its path from the
+        repository's root; listed in one go."""
         ...
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
