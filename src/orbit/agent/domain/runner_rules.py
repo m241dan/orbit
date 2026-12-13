@@ -40,8 +40,8 @@ def check_spec(
     spec: ContainerSpec, roots: Sequence[str], real_sources: Mapping[str, str]
 ) -> SpecCheck:
     """Whether the runner, with the resolved root directories ``roots``, accepts ``spec``, each
-    bind's source resolved to its real path in ``real_sources``; refused, the reason names the
-    first offender."""
+    bind's source an absolute, normal path resolved to its real path in ``real_sources``, which
+    is what :func:`build_run_arguments` mounts; refused, the reason names the first offender."""
     reasons = (
         *_check_names(spec),
         *_check_limits(spec),
@@ -117,8 +117,9 @@ def _check_source(
     real_source = real_sources.get(source)
     if real_source is None:
         return (f"the bind source {source!r} has no known real path",)
-    if _has_separator(source):
-        return (f"the bind source {source!r} holds ',' or ':'",)
+    shape = _check_source_shape(source, real_source)
+    if shape:
+        return shape
     if not any(_is_within(real_source, root) for root in roots):
         return (
             f"the bind source {source!r}, really {real_source!r}, is outside the runner's roots",
@@ -126,9 +127,21 @@ def _check_source(
     return ()
 
 
+def _check_source_shape(source: str, real_source: str) -> tuple[str, ...]:
+    """Why the bind source ``source``, really ``real_source``, can't be handed to Podman as a
+    path, if it can't."""
+    if not _is_normal_absolute(source):
+        return (f"the bind source {source!r} isn't an absolute, normal path",)
+    if _has_separator(source):
+        return (f"the bind source {source!r} holds ',' or ':'",)
+    if _has_separator(real_source):
+        return (f"the bind source {source!r}, really {real_source!r}, holds ',' or ':'",)
+    return ()
+
+
 def _check_target(target: str) -> tuple[str, ...]:
     """Why the bind target ``target`` is refused, if it is."""
-    if not target.startswith("/") or {".", ".."} & set(_split_path(target)):
+    if not _is_normal_absolute(target):
         return (f"the bind target {target!r} isn't an absolute, normal path",)
     if _has_separator(target):
         return (f"the bind target {target!r} holds ',' or ':'",)
@@ -140,14 +153,17 @@ def _check_target(target: str) -> tuple[str, ...]:
 
 def _is_within(path: str, root: str) -> bool:
     """Whether the absolute ``path`` is ``root`` or inside it, comparing whole components."""
-    path_parts = _split_path(path)
     root_parts = _split_path(root)
     return (
-        path.startswith("/")
+        _is_normal_absolute(path)
         and root.startswith("/")
-        and not {".", ".."} & set(path_parts)
-        and path_parts[: len(root_parts)] == root_parts
+        and _split_path(path)[: len(root_parts)] == root_parts
     )
+
+
+def _is_normal_absolute(path: str) -> bool:
+    """Whether ``path`` is absolute, with no ``.`` or ``..`` component."""
+    return path.startswith("/") and not {".", ".."} & set(_split_path(path))
 
 
 def _split_path(path: str) -> tuple[str, ...]:
@@ -165,9 +181,13 @@ def _is_option(value: str) -> bool:
     return value.startswith("-")
 
 
-def build_run_arguments(spec: ContainerSpec, runner_id: str) -> tuple[str, ...]:
-    """The arguments after the Podman program that start a container from the accepted
-    ``spec``, idling under ``sleep infinity`` and labelled as runner ``runner_id``'s."""
+def build_run_arguments(
+    spec: ContainerSpec, runner_id: str, real_sources: Mapping[str, str]
+) -> tuple[str, ...]:
+    """The arguments after the Podman program that start a container from ``spec``, accepted
+    by :func:`check_spec` with ``real_sources``, idling under ``sleep infinity`` and labelled as
+    runner ``runner_id``'s; each bind is mounted from the real path in ``real_sources`` that was
+    checked, so Podman resolves no path of its own."""
     return (
         "run",
         "--detach",
@@ -182,7 +202,11 @@ def build_run_arguments(spec: ContainerSpec, runner_id: str) -> tuple[str, ...]:
         "--user",
         spec.user,
         *_build_env_arguments(spec.env),
-        *(argument for bind in spec.binds for argument in _build_bind_arguments(bind)),
+        *(
+            argument
+            for bind in spec.binds
+            for argument in _build_bind_arguments(bind, real_sources[bind.source])
+        ),
         *_build_limit_arguments(spec),
         "--entrypoint",
         "sleep",
@@ -201,15 +225,15 @@ def _build_limit_arguments(spec: ContainerSpec) -> tuple[str, ...]:
     )
 
 
-def _build_bind_arguments(bind: BindMount) -> tuple[str, ...]:
-    """The Podman arguments that mount ``bind``."""
+def _build_bind_arguments(bind: BindMount, real_source: str) -> tuple[str, ...]:
+    """The Podman arguments that mount ``bind`` from its source's real path ``real_source``."""
     match bind.mode:
         case "read-only":
-            return ("--mount", f"type=bind,src={bind.source},dst={bind.target},ro")
+            return ("--mount", f"type=bind,src={real_source},dst={bind.target},ro")
         case "writable":
-            return ("--mount", f"type=bind,src={bind.source},dst={bind.target}")
+            return ("--mount", f"type=bind,src={real_source},dst={bind.target}")
         case "overlay":
-            return ("-v", f"{bind.source}:{bind.target}:O")
+            return ("-v", f"{real_source}:{bind.target}:O")
         case _:
             assert_never(bind.mode)
 

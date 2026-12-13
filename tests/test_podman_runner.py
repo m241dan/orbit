@@ -78,7 +78,11 @@ async def test_start_runs_podman_with_the_specs_arguments_and_returns_the_printe
 
     assert container_id == "abc123"
     assert [call["argv"] for call in calls(scenario)] == [
-        list(build_run_arguments(spec, RUNNER_ID))
+        list(
+            build_run_arguments(
+                spec, RUNNER_ID, {str(root / "work"): str((root / "work").resolve())}
+            )
+        )
     ]
 
 
@@ -105,6 +109,18 @@ async def test_a_symlink_under_a_root_pointing_outside_it_is_refused(tmp_path: P
         await runner.start(make_spec(BindMount(str(root / "link"), "/work", "read-only")))
 
     assert calls(scenario) == []
+
+
+async def test_a_symlink_inside_a_root_is_mounted_from_its_real_path(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    (root / "real").mkdir(parents=True)
+    (root / "link").symlink_to(root / "real")
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, (root,))
+
+    await runner.start(make_spec(BindMount(str(root / "link"), "/work", "writable")))
+
+    [call] = calls(scenario)
+    assert f"type=bind,src={(root / 'real').resolve()},dst=/work" in call["argv"]
 
 
 async def test_podman_failing_raises_with_its_message(tmp_path: Path) -> None:

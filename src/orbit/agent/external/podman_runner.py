@@ -138,7 +138,9 @@ class PodmanRunner:
         check = check_spec(spec, self._roots, real_sources)
         if isinstance(check, SpecRefused):
             raise ContainerRefused(check.reason)
-        container_id = (await self._run(build_run_arguments(spec, self._runner_id))).strip()
+        container_id = (
+            await self._run(build_run_arguments(spec, self._runner_id, real_sources))
+        ).strip()
         if not container_id:
             raise PodmanFailed("podman run printed no container id")
         return container_id

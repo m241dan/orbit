@@ -40,11 +40,16 @@ def bind_spec(source: str, target: str = "/work/repo") -> ContainerSpec:
     return replace(SPEC, binds=(BindMount(source, target, "writable"),))
 
 
+def own_sources(spec: ContainerSpec) -> dict[str, str]:
+    """Each of ``spec``'s bind sources as its own real path."""
+    return {bind.source: bind.source for bind in spec.binds}
+
+
 def check_own_sources(
     spec: ContainerSpec, roots: tuple[str, ...] = ROOTS
 ) -> SpecAccepted | SpecRefused:
     """How ``spec`` is checked against ``roots`` when each source is its own real path."""
-    return check_spec(spec, roots, {bind.source: bind.source for bind in spec.binds})
+    return check_spec(spec, roots, own_sources(spec))
 
 
 @pytest.mark.parametrize(
@@ -92,6 +97,30 @@ def test_check_spec_refuses_a_source_whose_real_path_leaves_the_roots() -> None:
 
     assert refusal == SpecRefused(
         "the bind source '/scratch/checkouts/link', really '/etc', is outside the runner's roots"
+    )
+
+
+@pytest.mark.parametrize("source", ["cache", "checkouts/x", "/scratch/checkouts/./x"])
+def test_check_spec_refuses_a_source_that_is_not_an_absolute_normal_path_naming_it(
+    source: str,
+) -> None:
+    spec = replace(SPEC, binds=(BindMount(source, "/work", "overlay"),))
+
+    refusal = check_spec(spec, ROOTS, {source: "/scratch/checkouts/cache"})
+
+    assert refusal == SpecRefused(f"the bind source {source!r} isn't an absolute, normal path")
+
+
+@pytest.mark.parametrize(
+    "real_source", ["/scratch/checkouts/a,dst=/proc", "/scratch/checkouts/a:b"]
+)
+def test_check_spec_refuses_a_source_whose_real_path_holds_a_separator(real_source: str) -> None:
+    refusal = check_spec(
+        bind_spec("/scratch/checkouts/link"), ROOTS, {"/scratch/checkouts/link": real_source}
+    )
+
+    assert refusal == SpecRefused(
+        f"the bind source '/scratch/checkouts/link', really {real_source!r}, holds ',' or ':'"
     )
 
 
@@ -166,7 +195,7 @@ def test_build_run_arguments_gives_every_part_of_the_spec() -> None:
         labels={"orbit.task": "7"},
     )
 
-    assert build_run_arguments(spec, "local") == (
+    assert build_run_arguments(spec, "local", own_sources(spec)) == (
         "run",
         "--detach",
         "--init",
@@ -199,8 +228,27 @@ def test_build_run_arguments_gives_every_part_of_the_spec() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("mode", "arguments"),
+    [
+        ("read-only", ("--mount", "type=bind,src=/r/real,dst=/work,ro")),
+        ("writable", ("--mount", "type=bind,src=/r/real,dst=/work")),
+        ("overlay", ("-v", "/r/real:/work:O")),
+    ],
+)
+def test_build_run_arguments_mounts_each_binds_real_path_not_the_requested_one(
+    mode: MountMode, arguments: tuple[str, str]
+) -> None:
+    spec = replace(SPEC, binds=(BindMount("/r/link", "/work", mode),))
+
+    built = build_run_arguments(spec, "local", {"/r/link": "/r/real"})
+
+    assert built[7:9] == arguments
+    assert "/r/link" not in "".join(built)
+
+
 def test_build_run_arguments_gives_no_network_argument_for_an_open_network() -> None:
-    assert build_run_arguments(SPEC, "local") == (
+    assert build_run_arguments(SPEC, "local", {}) == (
         "run",
         "--detach",
         "--init",
@@ -261,7 +309,7 @@ _FORBIDDEN_ARGUMENTS = frozenset(
 def test_build_run_arguments_never_gives_a_privileged_argument_for_an_accepted_spec(
     spec: ContainerSpec,
 ) -> None:
-    arguments = build_run_arguments(spec, "local")
+    arguments = build_run_arguments(spec, "local", own_sources(spec))
     networks = [arguments[index + 1] for index, word in enumerate(arguments) if word == "--network"]
 
     assert _FORBIDDEN_ARGUMENTS.isdisjoint(arguments)
