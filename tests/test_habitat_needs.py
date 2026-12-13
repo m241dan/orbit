@@ -1,9 +1,10 @@
 """A coder's habitat needs end to end in a host with habitats on: ``needs_habitat`` queues one
 builder task and pauses the work lane for the habitat, running nothing else; a habitat proven
 anew reruns the task by itself on the work it left, its prompt saying what changed, a rerun cut
-short keeping its wait; a second ask
-stays paused for the owner without asking the builder again; a broken habitat keeps the pause
-with the failure shown; removing the waiting task lifts it; and a restart is paused again."""
+short keeping its wait; a second ask stays paused for the owner without asking the builder
+again; a broken habitat keeps the pause with the failure shown; removing the waiting task lifts
+it; a restart is paused again; and the review lane isn't told the waiting task ended, so its
+batch is reviewed only once its rerun lands."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -17,6 +18,7 @@ from orbit.agent.domain.habitat_waits import HabitatPaused, HabitatWait
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.protocol import (
     HABITAT_ORIGIN,
+    REVIEWER,
     WORK_LANE,
     ActivateSession,
     AddTask,
@@ -41,6 +43,7 @@ from tests.agent_fakes import (
     gives_up,
     publish,
     send,
+    suggests,
     turns_of,
     until_marked,
     work_lane_of,
@@ -165,6 +168,11 @@ async def paused_rig(*later: Callable[[list[str]], Script], **parts: Any) -> Rig
     await eventually(lambda: turns_of(rig.session).paused is not None)
     await eventually(lambda: [t.status for t in builder_tasks(rig.session)] == ["gave_up"])
     return rig
+
+
+def reviews_of(session: WorkspaceHost) -> list[str]:
+    """The ids of the review tasks on ``session``'s board, in board order."""
+    return [state.id for state in session._board.tasks if state.task.role == REVIEWER]
 
 
 def shown_pause(session: WorkspaceHost) -> str | None:
@@ -493,4 +501,37 @@ async def test_a_restored_wait_on_an_unchanged_habitat_stays_paused_refusing_the
     assert len(rig.prompts) == 1
     assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
     assert rig.status("1") == "pending"
+    await rig.session.close()
+
+
+async def test_a_batch_task_waiting_for_the_habitat_goes_to_no_reviewer_until_its_rerun_lands() -> (
+    None
+):
+    prompts: list[str] = []
+    briefs: list[str] = []
+    rig = hosting(
+        completes(prompts),
+        completes(prompts),
+        asks(prompts),
+        gives_up,
+        completes(prompts),
+        review=True,
+        reviewers=(suggests("Add tests", "Rename x", briefs=briefs), suggests(briefs=briefs)),
+    )
+    await built(rig.session)
+    await send(rig.session, AddTask(task=CODEC))
+    await send(rig.session, RunTasks())
+    await eventually(lambda: turns_of(rig.session).paused is not None)
+    await eventually(lambda: [t.status for t in builder_tasks(rig.session)] == ["gave_up"])
+
+    # Task 4, the last of the review's batch, waits for the habitat: its batch isn't reviewed.
+    assert (rig.status("3"), rig.status("4")) == ("completed", "pending")
+    assert reviews_of(rig.session) == ["2"]
+    [commit_review] = briefs
+    assert commit_review.startswith("Review commit c1")
+    await rig.prove_anew()
+    await eventually(lambda: len(briefs) == 2)
+
+    assert rig.status("4") == "completed"
+    assert briefs[1].startswith("Review the 2 commits made for review batch-1")
     await rig.session.close()
