@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The plan of [Spike S3](plans/00072-spike-s3-shared-checkouts.md) of the Habitat Builder design is recorded: shared checkouts from a bare mirror mounted read-only in a container. Behaviour is unchanged.
 - The results of [Spike S4](plans/00071-spike-s4-state-ownership-disk.md) of the Habitat Builder design are recorded: what Kiro keeps in `~/.local/share/kiro-cli`, which user mapping lets Orbit commit what a run's container wrote, and the disk each mapping costs on the test Podman. Behaviour is unchanged.
 - The plan of [Spike S4](plans/00071-spike-s4-state-ownership-disk.md) of the Habitat Builder design is recorded: Kiro's state, file ownership across user mappings, and the disk each mapping costs. Behaviour is unchanged.
 - `deploy/compose.habitat-dev.yaml`, an override for Orbit's own development, adds `podman-test`, a Podman apart from the stack's for tests that need a real one, and gives orbit's container its socket and scratch volume, with the options [Spike S1](plans/00070-spike-s1-nested-podman.md) found. `compose.yaml` is unchanged.

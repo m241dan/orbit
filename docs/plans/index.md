@@ -1,5 +1,6 @@
 # Plans
 
+- [Spike S3, shared checkouts from a read-only mirror](00072-spike-s3-shared-checkouts.md): whether git clone --shared checkouts work in a container with the mirror mounted read-only at the same path; not yet run.
 - [Spike S4, Kiro state, file ownership and disk use](00071-spike-s4-state-ownership-disk.md): what Kiro keeps in its state directory, which user mapping lets Orbit commit files a run's container wrote, and what each mapping costs in disk; Kiro's state directory holds executables and not its conversations, only a map to the checkout owner's uid lets Orbit commit a run's files, and fuse-overlayfs makes no ID-mapped copy for any mapping that runs.
 - [Spike S1, nested Podman, results](00070-spike-s1-nested-podman.md): rootful Podman runs inside a rootless container on the owner's host with /dev/fuse, SYS_ADMIN and NET_ADMIN, cgroup and /proc/sys unmasked, an inner containers.conf turning isolation back on and the outer processes moved out of their cgroup's root; overlay mounts work.
 - [Role history requirements](00069-bugfix-role-history.md): the web app fetches each conversational role's own earlier messages when a reopened session's last 500 events hold none of them, pages back through a role's tab by that role alone, and says when there are no earlier ones.
