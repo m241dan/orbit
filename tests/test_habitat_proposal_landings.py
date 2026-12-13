@@ -23,7 +23,7 @@ from orbit.agent.application.habitat_proposals import (
 )
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.outcomes import Outcome
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import CopyChanges, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.habitat_proposals import HabitatProposal
@@ -321,6 +321,57 @@ async def test_a_proposal_changing_a_guarded_config_key_is_refused_naming_it(
     assert (outcome.status, rig.runtime.builds) == ("gave_up", [])
 
 
+async def test_a_proposal_made_before_the_base_changed_the_config_lands_both_changes(
+    tmp_path: Path,
+) -> None:
+    rig = await make_rig(
+        tmp_path, {"Containerfile": WOLFI, ".orbit/config.toml": "fix_attempts = 2\n"}
+    )
+    replies: list[str] = []
+
+    async def targets(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        commit_file(rig.repo, ".orbit/config.toml", "fix_attempts = 5\n", "A coder lands")
+        write(copy, "Containerfile", f"{WOLFI}FROM wolfi-base AS dev\n")
+        write(copy, ".orbit/config.toml", 'fix_attempts = 2\n\n[habitat]\ntarget = "dev"\n')
+        proposal = {**PROPOSAL, "target": "dev"}
+        replies.append((await call("propose_habitat", **proposal)).text)
+        return "completed"
+
+    outcome = await run_builder(rig, targets)
+
+    assert replies == ["Orbit proved your habitat and landed it. End your turn now."]
+    assert outcome.status == "completed"
+    assert (rig.repo / ".orbit/config.toml").read_text() == (
+        'fix_attempts = 5\n[habitat]\ntarget = "dev"\n'
+    )
+    assert rig.record.target == "dev"
+
+
+async def test_a_proposal_changing_a_dockerfile_the_base_changed_since_is_refused(
+    tmp_path: Path,
+) -> None:
+    rig = await make_rig(tmp_path, {"Containerfile": WOLFI})
+    replies: list[str] = []
+
+    async def overwrites(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        commit_file(rig.repo, "Containerfile", f"{WOLFI}RUN apk add git\n", "A coder lands")
+        write(copy, "Containerfile", f"{WOLFI}RUN apk add py3-pytest\n")
+        replies.append((await call("propose_habitat", **PROPOSAL)).text)
+        await call("give_up", reason="the base moved")
+        return "completed"
+
+    outcome = await run_builder(rig, overwrites)
+
+    assert replies[0].startswith(
+        "Orbit refused your proposal: The base changed Containerfile since your copy was made"
+        f" from it; merge the base's latest commit, {rig.head()[:12]}, into your copy"
+    )
+    assert (outcome.status, rig.runtime.builds) == ("gave_up", [])
+    assert (rig.repo / "Containerfile").read_text().endswith("RUN apk add git\n")
+
+
 async def test_a_proposal_pointing_the_habitat_at_a_new_dev_dockerfile_lands(
     tmp_path: Path,
 ) -> None:
@@ -407,7 +458,7 @@ async def test_a_copy_reads_as_its_changes_since_the_base_committed_or_not(
 
     changes = await rig.tree.read_changes(str(copy), rig.head())
 
-    assert changes == {"a.txt": "a\n", "b.txt": "b\n", "old.txt": None}
+    assert changes == CopyChanges(base, {"a.txt": "a\n", "b.txt": "b\n", "old.txt": None})
 
 
 @pytest.mark.parametrize(

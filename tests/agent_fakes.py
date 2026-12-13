@@ -30,6 +30,7 @@ from orbit.agent.application.ports import (
     AgentLaunch,
     CallHandler,
     CoderTree,
+    CopyChanges,
     HostFailed,
     LockLeft,
     Merge,
@@ -1054,6 +1055,8 @@ class FakeTree:
         self.asked_read: list[tuple[str, tuple[str, ...]]] = []
         # Copy path -> the files changed in it, as read_changes() tells them.
         self.copy_changes: dict[str, dict[str, str | None]] = {}
+        # Copy path -> the commit it shares with the base; the base it's read against if none.
+        self.copy_starts: dict[str, str] = {}
         self.landed: list[tuple[str, str]] = []  # The (checkout, commit) of each land().
 
     async def prepare(self, keep: bool) -> str:
@@ -1160,9 +1163,9 @@ class FakeTree:
     async def copies(self) -> list[str]:
         return self.copies_left
 
-    async def read_changes(self, path: str, base: str) -> dict[str, str | None]:
+    async def read_changes(self, path: str, base: str) -> CopyChanges:
         self._fail("read_changes")
-        return dict(self.copy_changes.get(path, {}))
+        return CopyChanges(self.copy_starts.get(path, base), dict(self.copy_changes.get(path, {})))
 
     async def untracked(self) -> frozenset[str]:
         return self.untracked_sets.pop(0) if self.untracked_sets else frozenset()

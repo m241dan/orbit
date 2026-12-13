@@ -10,14 +10,17 @@ from orbit.agent.domain.habitat_proposals import (
     CREATE_PROMPT,
     NOTES_LIMIT,
     HabitatProposal,
+    ProposalBases,
     ProposalFiles,
     ProposalRefused,
     add_need,
     check_proposal_files,
     choose_confirmation,
     find_config_changes,
+    merge_config,
     propose_record,
     read_habitat_proposal,
+    rebase_proposal_files,
     word_fix_prompt,
     word_invalid_proposal,
     word_landing,
@@ -302,3 +305,77 @@ def test_a_configured_dockerfile_thats_gone_is_found_as_none() -> None:
     refused = check_proposal_files(changed, proposal, CONFIG, after, ("Containerfile",))
     assert isinstance(refused, ProposalRefused)
     assert refused.reason.endswith("it finds none.")
+
+
+BASE = "0123456789abcdef"
+FROM_START = ProposalBases(BASE, {"Containerfile": "FROM a"}, {"Containerfile": "FROM a"})
+
+
+def test_files_the_base_left_alone_since_the_copys_start_land_as_the_copy_has_them() -> None:
+    changed = {"Containerfile": "FROM b\n", ".dockerignore": None}
+    assert rebase_proposal_files(changed, FROM_START) == changed
+
+
+@pytest.mark.parametrize(
+    "start",
+    [{"Containerfile": "FROM a", ".dockerignore": "x"}, {".dockerignore": "x"}],
+)
+def test_files_the_base_changed_since_the_copys_start_are_refused_every_one_named(
+    start: dict[str, str | None],
+) -> None:
+    bases = ProposalBases(BASE, start, {"Containerfile": "FROM c", ".dockerignore": "y"})
+    changed = {"Containerfile": "FROM b\n", ".dockerignore": "z\n"}
+    assert rebase_proposal_files(changed, bases) == ProposalRefused(
+        "files",
+        "The base changed .dockerignore, Containerfile since your copy was made from it; merge"
+        " the base's latest commit, 0123456789ab, into your copy, then propose again.",
+    )
+
+
+def test_a_file_the_copy_changed_as_the_base_did_lands() -> None:
+    bases = ProposalBases(BASE, {"Containerfile": "FROM a"}, {"Containerfile": "FROM b"})
+    assert rebase_proposal_files({"Containerfile": "FROM b\n"}, bases) == {
+        "Containerfile": "FROM b\n"
+    }
+
+
+def test_a_config_the_base_changed_takes_the_keys_the_copy_changed() -> None:
+    config = ".orbit/config.toml"
+    bases = ProposalBases(BASE, {config: "fix_attempts = 2"}, {config: "fix_attempts = 5"})
+    changed = {config: 'fix_attempts = 2\n[habitat]\ntarget = "dev"\n'}
+    assert rebase_proposal_files(changed, bases) == {
+        config: 'fix_attempts = 5\n[habitat]\ntarget = "dev"\n'
+    }
+
+
+def test_a_config_the_base_left_alone_lands_as_the_copy_has_it() -> None:
+    config = ".orbit/config.toml"
+    bases = ProposalBases(BASE, {config: "a = 1"}, {config: "a = 1"})
+    assert rebase_proposal_files({config: "a = 2\n"}, bases) == {config: "a = 2\n"}
+
+
+def test_a_merged_config_keeps_the_bases_comments_and_drops_keys_the_copy_removed() -> None:
+    start = '[habitat]\ntarget = "dev"\ninputs = ["a"]'
+    copy = '[habitat]\ntarget = "prod"\n'
+    base = '# Ours.\nfix_attempts = 5\n\n[habitat]\ntarget = "dev"\ninputs = ["a"]'
+    assert merge_config(start, copy, base) == (
+        '# Ours.\nfix_attempts = 5\n\n[habitat]\ntarget = "prod"\n'
+    )
+
+
+def test_a_merged_config_makes_the_tables_the_copy_added() -> None:
+    assert merge_config(None, '[habitat]\ntarget = "dev"\n', "fix_attempts = 5") == (
+        'fix_attempts = 5\n[habitat]\ntarget = "dev"\n'
+    )
+
+
+def test_a_merged_config_of_nothing_is_empty() -> None:
+    assert merge_config("a = 1", None, None) == ""
+
+
+def test_a_base_config_that_isnt_toml_refuses_the_merge() -> None:
+    config = ".orbit/config.toml"
+    bases = ProposalBases(BASE, {config: None}, {config: "a = ["})
+    merged = rebase_proposal_files({config: "a = 1"}, bases)
+    assert isinstance(merged, ProposalRefused)
+    assert merged.reason.startswith(".orbit/config.toml isn't valid TOML:")

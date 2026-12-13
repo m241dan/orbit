@@ -31,6 +31,7 @@ from orbit.agent.domain.habitat_proposals import (
     CONFIG_PATH,
     CREATE_PROMPT,
     HabitatProposal,
+    ProposalBases,
     ProposalBroke,
     ProposalEnded,
     ProposalFailed,
@@ -42,6 +43,7 @@ from orbit.agent.domain.habitat_proposals import (
     check_proposal_files,
     choose_confirmation,
     propose_record,
+    rebase_proposal_files,
     word_blocked,
     word_fix_prompt,
     word_held,
@@ -176,19 +178,35 @@ class HabitatProposals:
             return await self._fail(taken, f"Git failed with your proposal: {exc}")
 
     async def _read(self, taken: ProposalTaken) -> _Read:
-        """``taken``'s files, as its copy changed them since the base, checked. Raises
-        :class:`TreeFailed` when git fails."""
+        """``taken``'s files, as its copy changed them since the commit it shares with the
+        base, carried onto the base and checked. Raises :class:`TreeFailed` when git fails."""
         tree = self._parts.tree
         base = await tree.base_commit()
-        changed = await tree.read_changes(taken.root, base)
+        copy = await tree.read_changes(taken.root, base)
         tracked = await tree.tracked_files(base)
-        before = (
-            (await tree.read_files(base, [CONFIG_PATH]))[CONFIG_PATH]
-            if CONFIG_PATH in tracked
-            else None
-        )
-        after = changed.get(CONFIG_PATH, before)
-        return _Read(base, check_proposal_files(changed, taken.proposal, before, after, tracked))
+        bases = await self._read_bases(copy.start, base, sorted({*copy.files, CONFIG_PATH}))
+        rebased = rebase_proposal_files(copy.files, bases)
+        if isinstance(rebased, ProposalRefused):
+            return _Read(base, rebased)
+        before = bases.base[CONFIG_PATH]
+        after = rebased.get(CONFIG_PATH, before)
+        return _Read(base, check_proposal_files(rebased, taken.proposal, before, after, tracked))
+
+    async def _read_bases(self, start: str, base: str, paths: Sequence[str]) -> ProposalBases:
+        """The files at ``paths`` as ``start`` and ``base`` have them, read once when they're
+        the same commit. Raises :class:`TreeFailed` when git fails."""
+        at_base = await self._read_tracked(base, paths)
+        at_start = at_base if start == base else await self._read_tracked(start, paths)
+        return ProposalBases(base, at_start, at_base)
+
+    async def _read_tracked(self, commit: str, paths: Sequence[str]) -> dict[str, str | None]:
+        """The text of each file at ``paths`` as ``commit`` has it, its ends stripped; none
+        for one it doesn't track. Raises :class:`TreeFailed` when git fails."""
+        tree = self._parts.tree
+        tracked = set(await tree.tracked_files(commit))
+        present = [path for path in paths if path in tracked]
+        texts = await tree.read_files(commit, present) if present else {}
+        return {path: texts.get(path) for path in paths}
 
     async def _fail(self, taken: ProposalTaken, failure: str) -> ProposalVerdict:
         """``taken``'s proposal failing as ``failure`` says: the builder tries again, unless

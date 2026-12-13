@@ -8,6 +8,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+import tomlkit
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from orbit.agent.domain.checks import check_relative_paths, check_steps
@@ -261,32 +262,134 @@ def find_config_changes(before: str | None, after: str | None) -> list[str] | Pr
     """The dotted keys whose values differ between the configs ``before`` and ``after``, each
     TOML text or none for no config, a table's keys compared one by one; or the refusal of a
     config that isn't TOML."""
+    tables = _parse_configs(before, after)
+    if isinstance(tables, ProposalRefused):
+        return tables
+    old, new = tables
+    return [".".join(path) for path in _diff_tables(old, new, ())]
+
+
+def _parse_configs(*configs: str | None) -> list[dict[str, Any]] | ProposalRefused:
+    """The tables of ``configs``, each TOML text or none for no config; or the refusal of the
+    first that isn't TOML."""
     try:
-        old = tomllib.loads(before or "")
-        new = tomllib.loads(after or "")
+        return [tomllib.loads(config or "") for config in configs]
     except tomllib.TOMLDecodeError as exc:
         return ProposalRefused("config", f"{CONFIG_PATH} isn't valid TOML: {exc}")
-    return _diff_tables(old, new, "")
 
 
-def _diff_tables(old: Mapping[str, object], new: Mapping[str, object], prefix: str) -> list[str]:
-    """The keys, under ``prefix``, whose values differ between the tables ``old`` and
-    ``new``."""
+type _KeyPath = tuple[str, ...]
+
+
+def _diff_tables(
+    old: Mapping[str, object], new: Mapping[str, object], prefix: _KeyPath
+) -> list[_KeyPath]:
+    """The keys, under ``prefix``, whose values differ between the tables ``old`` and ``new``,
+    each as the names of the tables leading to it and its own."""
     return [
         key
         for name in sorted(old.keys() | new.keys())
-        for key in _diff_values(old.get(name), new.get(name), f"{prefix}{name}")
+        for key in _diff_values(old.get(name), new.get(name), (*prefix, name))
     ]
 
 
-def _diff_values(old: object, new: object, key: str) -> list[str]:
+def _diff_values(old: object, new: object, key: _KeyPath) -> list[_KeyPath]:
     """The keys, at or under ``key``, whose values differ between ``old`` and ``new``, either
     none for a key missing: those within, when both are tables or missing, else ``key``."""
     if old == new:
         return []
     if isinstance(old, dict | None) and isinstance(new, dict | None):
-        return _diff_tables(old or {}, new or {}, f"{key}.")
+        return _diff_tables(old or {}, new or {}, key)
     return [key]
+
+
+@dataclass(frozen=True)
+class ProposalBases:
+    """The files a proposal's copy changed, as the ``start`` commit it shares with the base has
+    them and as the base's latest commit, ``base_commit``, has them (``base``): by path, each
+    one's text, its ends stripped, or none where that commit doesn't track it."""
+
+    base_commit: str
+    start: Mapping[str, str | None] = field(hash=False)
+    base: Mapping[str, str | None] = field(hash=False)
+
+
+def rebase_proposal_files(
+    changed: Mapping[str, str | None], bases: ProposalBases
+) -> dict[str, str | None] | ProposalRefused:
+    """The files ``changed`` (by path, their text, or none for one deleted) as they land on the
+    base ``bases`` describes: each as the copy has it where the base hasn't changed it since
+    the copy's start, and :data:`CONFIG_PATH` as the base has it with the keys the copy changed
+    set as the copy has them; or why they're refused, naming every other file the base changed
+    differently since then, so none of the base's changes is reverted."""
+    moved = _find_moved(changed, bases)
+    if moved:
+        return ProposalRefused(
+            "files",
+            f"The base changed {', '.join(moved)} since your copy was made from it; merge the"
+            f" base's latest commit, {bases.base_commit[:12]}, into your copy, then propose"
+            " again.",
+        )
+    if CONFIG_PATH not in changed or not _has_moved(bases, CONFIG_PATH):
+        return dict(changed)
+    config = merge_config(
+        bases.start.get(CONFIG_PATH), changed[CONFIG_PATH], bases.base.get(CONFIG_PATH)
+    )
+    if isinstance(config, ProposalRefused):
+        return config
+    return {**changed, CONFIG_PATH: config}
+
+
+def _find_moved(changed: Mapping[str, str | None], bases: ProposalBases) -> list[str]:
+    """The files ``changed``, but :data:`CONFIG_PATH`, that the base changed since the copy's
+    start, as ``bases`` has them, to other than the copy's text."""
+    return [
+        path
+        for path, text in sorted(changed.items())
+        if path != CONFIG_PATH and _has_moved(bases, path) and _strip(text) != bases.base.get(path)
+    ]
+
+
+def _has_moved(bases: ProposalBases, path: str) -> bool:
+    """Whether the base changed ``path`` since the copy's start, as ``bases`` has them."""
+    return bases.start.get(path) != bases.base.get(path)
+
+
+def _strip(text: str | None) -> str | None:
+    """``text`` with its ends stripped; none for none."""
+    return None if text is None else text.strip()
+
+
+def merge_config(start: str | None, copy: str | None, base: str | None) -> str | ProposalRefused:
+    """The config ``base`` with each key ``copy`` changed since ``start`` set as ``copy`` has it,
+    or removed where ``copy`` has none, the rest of ``base``, comments included, kept; each TOML
+    text or none for no config. Or the refusal of one that isn't TOML."""
+    tables = _parse_configs(start, copy, base)
+    if isinstance(tables, ProposalRefused):
+        return tables
+    old, new, _ = tables
+    merged = tomlkit.parse(base or "")
+    for path in _diff_tables(old, new, ()):
+        _carry_key(merged, path, new)
+    text = merged.as_string()
+    return text if not text or text.endswith("\n") else f"{text}\n"
+
+
+def _carry_key(document: tomlkit.TOMLDocument, path: _KeyPath, source: Mapping[str, Any]) -> None:
+    """Set the key at ``path`` in ``document`` as ``source`` has it, making the tables leading
+    to it, or remove it where ``source`` has none."""
+    *tables, name = path
+    container: Any = document
+    found: Any = source
+    for table in tables:
+        if not isinstance(container.get(table), dict):
+            container[table] = tomlkit.table()
+        container = container[table]
+        found = found.get(table) or {}
+    if name in found:
+        container[name] = found[name]
+    else:
+        container.pop(name, None)
 
 
 Confirmation = Literal["confirm", "build"]

@@ -67,12 +67,20 @@ runtime or checkouts), there's nothing to take it, so it ends the task unverifie
 proposal through the agent desk's `take_proposal`:
 
 1. **Its files.** Orbit reads the files the builder's copy changed since the commit it shares
-   with the base, committed or not, untracked ones included (`read_changes` on the tree), and
-   checks them with `check_proposal_files` (`orbit.agent.domain.habitat_proposals`). Only the
-   Dockerfile `dockerfile_path` names, `.dockerignore` and `.orbit/config.toml` may change, and in
-   the config, compared key by key after parsing the TOML before and after, only `[habitat]`'s
-   `dockerfile`, `target` and `inputs`: `test_podman` and `allowed_hosts` are refused like any
-   other key. Every offending path, or every offending dotted key, is named:
+   with the base, committed or not, untracked ones included, and that commit, its start
+   (`read_changes` on the tree). Where the base has moved on since the start, the files are
+   carried onto it first (`rebase_proposal_files`): a Dockerfile or `.dockerignore` the base
+   changed too, other than to the copy's text, is refused rather than reverted, `Orbit refused
+   your proposal: The base changed Containerfile since your copy was made from it; merge the
+   base's latest commit, <sha>, into your copy, then propose again.`; and the config lands as
+   the base has it, comments included, with only the keys the copy changed since the start set
+   as the copy has them (`merge_config`), so a coder's config change landed meanwhile stays.
+   Files the base left alone land as the copy has them. Orbit then checks them with
+   `check_proposal_files` (`orbit.agent.domain.habitat_proposals`). Only the Dockerfile
+   `dockerfile_path` names, `.dockerignore` and `.orbit/config.toml` may change, and in the
+   config, compared key by key after parsing the TOML at the base and as it lands, only
+   `[habitat]`'s `dockerfile`, `target` and `inputs`: `test_podman` and `allowed_hosts` are
+   refused like any other key. Every offending path, or every offending dotted key, is named:
    `Orbit refused your proposal: Only the habitat Dockerfile (Containerfile), .dockerignore and
    .orbit/config.toml may change; you changed src/a.py.` The Dockerfile must be among the files
    written or already tracked at the base. And the config the proposal leaves must find the

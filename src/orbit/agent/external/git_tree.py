@@ -19,7 +19,7 @@ from functools import partial
 from pathlib import Path
 from typing import BinaryIO, Literal
 
-from orbit.agent.application.ports import Merge, TreeFailed
+from orbit.agent.application.ports import CopyChanges, Merge, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import (
     MergeStep,
@@ -410,10 +410,10 @@ def note_kept(merge: Merge) -> Merge:
 
 async def read_tree_changes(
     path: Path, base: str, env: Mapping[str, str] | None = None
-) -> dict[str, str | None]:
+) -> CopyChanges:
     """The files the tree at ``path`` changed since the commit its ``HEAD`` shares with
     ``base``, committed or not, untracked ones included, by path, each one's text, or none for
-    one deleted.
+    one deleted; and that commit.
 
     Raises ``TreeFailed`` when git fails, or a changed file isn't a regular file of the tree's
     own or isn't UTF-8 text.
@@ -422,7 +422,8 @@ async def read_tree_changes(
     changed = await read_git(path, "diff", "--name-only", "-z", "--no-renames", start, env=env)
     untracked = await read_git(path, "ls-files", "--others", "--exclude-standard", "-z", env=env)
     names = sorted({name for name in f"{changed}\0{untracked}".split("\0") if name})
-    return {name: await asyncio.to_thread(_read_changed, path, name) for name in names}
+    files = {name: await asyncio.to_thread(_read_changed, path, name) for name in names}
+    return CopyChanges(start, files)
 
 
 def _read_changed(tree: Path, name: str) -> str | None:
@@ -650,7 +651,7 @@ class GitCoderTree:
         )
         return sorted(str(path) for path in found - self._copies)
 
-    async def read_changes(self, path: str, base: str) -> dict[str, str | None]:
+    async def read_changes(self, path: str, base: str) -> CopyChanges:
         return await read_tree_changes(Path(path), base)
 
     async def _sha(self, commit: str) -> str:

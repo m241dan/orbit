@@ -81,6 +81,7 @@ def set_up(
     ``checkouts``, fresh ones unless given."""
     tree = FakeTree()
     tree.tracked[tree.base] = list(tracked)
+    tree.files.update({(tree.base, path): f"{path} at the base\n" for path in tracked})
     made_in = checkouts or FakeCheckouts()
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))

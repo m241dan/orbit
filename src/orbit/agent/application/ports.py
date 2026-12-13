@@ -543,6 +543,16 @@ class AgentLauncher(Protocol):
 
 
 @dataclass(frozen=True)
+class CopyChanges:
+    """What a copy changed: the ``files`` it changed since the ``start`` commit it shares with
+    a base, committed or not, untracked ones included, by path from its root, each one's text,
+    or ``None`` for one deleted."""
+
+    start: str
+    files: Mapping[str, str | None] = field(hash=False)
+
+
+@dataclass(frozen=True)
 class Merge:
     result: MergeResult
     detail: str = ""
@@ -779,10 +789,9 @@ class CoderTree(Protocol):
         """The paths of the copies in the copies' folder that this tree didn't make."""
         ...
 
-    async def read_changes(self, path: str, base: str) -> Mapping[str, str | None]:
+    async def read_changes(self, path: str, base: str) -> CopyChanges:
         """The files the copy at ``path`` changed since the commit it shares with ``base``,
-        committed or not, untracked ones included: by path from its root, each one's text, or
-        ``None`` for one deleted."""
+        committed or not, untracked ones included, and that commit."""
         ...
 
     async def untracked(self) -> frozenset[str]:
