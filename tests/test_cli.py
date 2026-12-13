@@ -24,6 +24,7 @@ from orbit.agent import (
     CredentialsFile,
     EnvironmentCredentials,
     GitCoderTree,
+    HostParts,
     HttpConnector,
     LayeredCredentials,
     Limits,
@@ -1889,6 +1890,19 @@ def record_spawners(monkeypatch: pytest.MonkeyPatch) -> list[Spawner]:
     return spawners
 
 
+def record_host_parts(monkeypatch: pytest.MonkeyPatch) -> list[HostParts]:
+    """The parts the backend builds each workspace's host from, in the order it builds them."""
+    built: list[HostParts] = []
+
+    def record(**fields: Any) -> HostParts:
+        parts = HostParts(**fields)
+        built.append(parts)
+        return parts
+
+    monkeypatch.setattr("orbit.cli.backend.HostParts", record)
+    return built
+
+
 def test_chat_with_habitats_enabled_starts_processes_through_the_configured_runner(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
 ) -> None:
@@ -1897,6 +1911,7 @@ def test_chat_with_habitats_enabled_starts_processes_through_the_configured_runn
         '[habitats]\nenabled = true\nrunner = "unix:///tmp/orbit-test/runner.sock"\n'
     )
     spawners = record_spawners(monkeypatch)
+    host_parts = record_host_parts(monkeypatch)
     result = runner.invoke(app, ["chat"])
     assert result.exit_code == 0
     [step_spawner, runtimes_spawner] = spawners
@@ -1905,14 +1920,19 @@ def test_chat_with_habitats_enabled_starts_processes_through_the_configured_runn
     assert isinstance(step_spawner.host, HostSpawner)
     assert isinstance(step_spawner.runtime, RunnerClient)
     assert step_spawner.runtime._socket_path == Path("/tmp/orbit-test/runner.sock")
+    [parts] = host_parts
+    assert parts.habitat_runtime is step_spawner.runtime
 
 
 def test_chat_with_habitats_disabled_starts_processes_on_the_host(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     spawners = record_spawners(monkeypatch)
+    host_parts = record_host_parts(monkeypatch)
     result = runner.invoke(app, ["chat"])
     assert result.exit_code == 0
     [step_spawner, runtimes_spawner] = spawners
     assert step_spawner is runtimes_spawner
     assert isinstance(step_spawner, HostSpawner)
+    [parts] = host_parts
+    assert parts.habitat_runtime is None
