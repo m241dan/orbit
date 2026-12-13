@@ -17,7 +17,6 @@ container stopped.
 
 import asyncio
 import contextlib
-import shutil
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
@@ -27,7 +26,11 @@ from orbit.agent.domain.habitats import is_path_segment
 from orbit.agent.external.confined_files import NotOwnFile, read_confined
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import answer_git, commit_all, find_commit, read_git
-from orbit.agent.external.moved_dirs import make_building_dir, remove_moved_aside
+from orbit.agent.external.moved_dirs import (
+    BuildingDirFailed,
+    build_in_place,
+    remove_moved_aside,
+)
 from orbit.execution.cancelling import waited_out
 
 CHECKOUTS_DIR = "checkouts"
@@ -242,31 +245,17 @@ class GitCheckouts:
 
 
 async def _build(mirror: Path, target: Path, commit: str, branch: str | None) -> None:
-    """Make the checkout at ``target`` as ``_clone`` does, in a new hidden directory beside it
-    that's renamed into place last and deleted on every other path, cancellation included.
+    """Make the checkout at ``target`` as ``_clone`` does, in place as ``build_in_place``
+    makes a directory.
 
     Raises ``TreeFailed`` when git fails or a directory can't be made or renamed.
     """
-    building = _make_building_dir(target)
     try:
-        await _clone(mirror, building, commit, branch)
-        building.rename(target)
+        await build_in_place(target, lambda building: _clone(mirror, building, commit, branch))
+    except BuildingDirFailed as error:
+        raise TreeFailed(f"Couldn't make {target.parent}: {error}") from error
     except OSError as error:
         raise TreeFailed(f"Couldn't make the checkout {target}: {error}") from error
-    finally:
-        await waited_out(asyncio.to_thread(shutil.rmtree, building, ignore_errors=True))
-
-
-def _make_building_dir(target: Path) -> Path:
-    """A new, empty directory beside ``target`` to build it in, as ``make_building_dir`` makes
-    it.
-
-    Raises ``TreeFailed`` when it can't be made.
-    """
-    try:
-        return make_building_dir(target)
-    except OSError as error:
-        raise TreeFailed(f"Couldn't make {target.parent}: {error}") from error
 
 
 async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) -> None:
@@ -294,18 +283,13 @@ async def _claim_and_build(
     Raises ``TreeFailed`` when something else moves ``ref`` meanwhile, git fails, or a
     directory can't be made or renamed.
     """
-    previous = await _read_ref(mirror, ref)
+    previous = await find_commit(mirror, ref)
     await _write_ref(mirror, ref, commit, previous)
     try:
         await _build(mirror, target, commit, branch)
     except BaseException:
         await waited_out(_restore_ref(mirror, ref, commit, previous))
         raise
-
-
-async def _read_ref(mirror: Path, ref: str) -> str | None:
-    """The commit ``ref`` names in ``mirror``; ``None`` when there's no such ref."""
-    return await find_commit(mirror, ref)
 
 
 async def _write_ref(mirror: Path, ref: str, commit: str, previous: str | None) -> None:

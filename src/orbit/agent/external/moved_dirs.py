@@ -7,9 +7,13 @@ the shared checkouts used ``.<name>.dropping`` before, and what an attempt then 
 hidden, until purging deletes the workspace's checkouts with it.
 """
 
+import asyncio
 import shutil
 import tempfile
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+
+from orbit.execution.cancelling import waited_out
 
 TOMBSTONE_SUFFIX = ".purging"
 """What a directory's tombstone's name adds to its own, after a leading dot."""
@@ -23,6 +27,35 @@ def make_building_dir(target: Path) -> Path:
     """
     target.parent.mkdir(parents=True, exist_ok=True)
     return Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
+
+
+class BuildingDirFailed(Exception):
+    """The building directory for a directory couldn't be made, for the ``OSError`` ``error``,
+    whose words it carries."""
+
+    def __init__(self, error: OSError) -> None:
+        super().__init__(str(error))
+        self.error = error
+
+
+async def build_in_place(target: Path, build: Callable[[Path], Awaitable[None]]) -> None:
+    """Make ``target`` by awaiting ``build`` on a new building directory beside it, as
+    ``make_building_dir`` makes it, then renaming that into place; the building directory is
+    deleted off the event loop on every path, cancellation included, so a make that fails or is
+    cancelled partway leaves nothing at ``target`` and nothing beside it.
+
+    Raises ``BuildingDirFailed`` when the building directory can't be made, ``OSError`` when
+    the rename fails, and whatever ``build`` raises, unchanged.
+    """
+    try:
+        building = make_building_dir(target)
+    except OSError as error:
+        raise BuildingDirFailed(error) from error
+    try:
+        await build(building)
+        building.rename(target)
+    finally:
+        await waited_out(asyncio.to_thread(shutil.rmtree, building, ignore_errors=True))
 
 
 def find_tombstone(directory: Path) -> Path:

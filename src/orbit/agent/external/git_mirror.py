@@ -10,14 +10,12 @@ race to rename into place, and two fetches contend for its ref locks.
 """
 
 import asyncio
-import shutil
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.habitats import is_path_segment
 from orbit.agent.external.git_tree import read_git
-from orbit.agent.external.moved_dirs import make_building_dir
-from orbit.execution.cancelling import waited_out
+from orbit.agent.external.moved_dirs import BuildingDirFailed, build_in_place
 
 MIRRORS_DIR = "mirrors"
 """The folder in the state directory the mirrors are kept in."""
@@ -71,33 +69,25 @@ class GitMirror:
         return str(self.path)
 
     async def _create(self) -> None:
-        """Make the mirror, empty, under a name of its own and then renamed into place, so one
-        that fails or is cancelled partway leaves nothing at its path, the building directory
-        deleted off the event loop.
+        """Make the mirror, empty, as ``build_in_place`` makes a directory, so one that fails
+        or is cancelled partway leaves nothing at its path.
 
         Raises ``TreeFailed`` when it can't be made.
         """
-        building = _make_building_dir(self.path)
         try:
-            await read_git(building, "init", "--bare", "--quiet")
-            await read_git(building, "config", "remote.origin.url", self._main_root)
-            for refspec in FETCHED:
-                await read_git(building, "config", "--add", "remote.origin.fetch", refspec)
-            await read_git(building, "config", "gc.auto", "0")
-            building.rename(self.path)
+            await build_in_place(self.path, self._init)
+        except BuildingDirFailed as error:
+            raise TreeFailed(f"Couldn't make a mirror in {self.path.parent}: {error}") from error
         except OSError as error:
             raise TreeFailed(f"Couldn't make the mirror {self.path}: {error}") from error
-        finally:
-            await waited_out(asyncio.to_thread(shutil.rmtree, building, ignore_errors=True))
 
+    async def _init(self, building: Path) -> None:
+        """Make an empty bare mirror of the main checkout in the empty directory ``building``.
 
-def _make_building_dir(mirror: Path) -> Path:
-    """A new, empty directory beside ``mirror`` to build it in, as ``make_building_dir`` makes
-    it.
-
-    Raises ``TreeFailed`` when it can't be made.
-    """
-    try:
-        return make_building_dir(mirror)
-    except OSError as error:
-        raise TreeFailed(f"Couldn't make a mirror in {mirror.parent}: {error}") from error
+        Raises ``TreeFailed`` when git fails.
+        """
+        await read_git(building, "init", "--bare", "--quiet")
+        await read_git(building, "config", "remote.origin.url", self._main_root)
+        for refspec in FETCHED:
+            await read_git(building, "config", "--add", "remote.origin.fetch", refspec)
+        await read_git(building, "config", "gc.auto", "0")

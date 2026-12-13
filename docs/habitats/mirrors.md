@@ -24,7 +24,10 @@ tree is the worktree.
 `<state>/mirrors/<workspace-id>.git`. Its `sync` makes it on first use, a bare repository whose
 remote `origin` is the workspace's main checkout, and then runs `git fetch --prune origin`;
 it's built under a name of its own beside that path and renamed into place, so a creation
-that stops partway leaves nothing there and the next `sync` starts afresh.
+that stops partway leaves nothing there and the next `sync` starts afresh. The mirror and the
+checkouts below are both made through `moved_dirs.build_in_place`, the one owner of building
+in a hidden directory, renaming it into place and deleting it, off the event loop, on every
+path, cancellation included.
 
 Its fetch refspecs are exactly `+refs/heads/*:refs/heads/*` and `+refs/tags/*:refs/tags/*`,
 not `git clone --mirror`'s `+refs/*:refs/*`: a pruning fetch then deletes only branches and
