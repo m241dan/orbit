@@ -665,6 +665,23 @@ async def test_the_users_global_hooks_and_fsmonitor_never_run_in_the_checkout(
     assert not marker.exists()
 
 
+async def test_the_users_global_hooks_and_fsmonitor_run_for_plain_git_in_the_checkout(
+    repo: Path, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    (path / "c.txt").write_text("half done\n")
+    marker = hook_the_checkout_globally(monkeypatch, tmp_path, path)
+    commit_file(repo, "d.txt", "four\n", "user's commit")
+    mirror = await GitMirror(state, "ws1", str(repo)).sync()
+
+    git(path, "status")
+    assert marker.exists()
+    marker.unlink()
+    git(path, "fetch", "-q", mirror, "+refs/heads/*:refs/remotes/origin/*")
+    assert marker.exists()
+
+
 @pytest.mark.parametrize(
     "call",
     [
@@ -739,9 +756,12 @@ def plant_module(path: Path, origin: Path) -> Path:
     return module
 
 
-async def test_catching_up_fetches_nothing_into_submodules_the_checkout_planted(
+async def arrange_planted_module(
     repo: Path, state: Path, tmp_path: Path
-) -> None:
+) -> tuple[CheckoutCoderTree, Path, Path]:
+    """The checkout tree over ``repo``, its path and its planted ``lib`` submodule's git dir,
+    once the checkout caught up with one bump of ``lib`` and ``repo`` made another, both of
+    which the planted origin has."""
     library = init_repo(tmp_path / "library")
     commit_file(library, "lib.txt", "one\n", "lib start")
     git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library), "lib")
@@ -754,12 +774,19 @@ async def test_catching_up_fetches_nothing_into_submodules_the_checkout_planted(
     git(planted, "checkout", "-q", "-b", "planted")
     commit_file(planted, "x.txt", "planted\n", "planted commit")
     module = plant_module(path, planted)
-
     await tree.prepare(keep=False)
-    assert log(path)[0] == "Bump lib: lib two"
     bump_submodule(repo, library, "lib three")
     git(planted, "fetch", "-q", "origin")
     git(planted, "branch", "-q", "-f", "main", "origin/main")
+    return tree, path, module
+
+
+async def test_catching_up_fetches_nothing_into_submodules_the_checkout_planted(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    tree, path, module = await arrange_planted_module(repo, state, tmp_path)
+
+    assert log(path)[0] == "Bump lib: lib two"
     assert (await tree.integrate()).result == "merged"
 
     assert git(module, "for-each-ref") == ""
@@ -768,6 +795,18 @@ async def test_catching_up_fetches_nothing_into_submodules_the_checkout_planted(
         "size: 0",
         "in-pack: 0",
     ]
+
+
+async def test_a_plain_fetch_in_the_checkout_recurses_into_the_submodule_it_planted(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    _, path, module = await arrange_planted_module(repo, state, tmp_path)
+    mirror = await GitMirror(state, "ws1", str(repo)).sync()
+
+    git(path, "fetch", "-q", mirror, "+refs/heads/*:refs/remotes/origin/*")
+
+    assert "refs/remotes/origin/planted" in git(module, "for-each-ref")
+    assert git(module, "count-objects", "-v").splitlines()[0] != "count: 0"
 
 
 async def test_catching_up_fetches_nothing_into_submodules_the_checkouts_gitmodules_recurses(
