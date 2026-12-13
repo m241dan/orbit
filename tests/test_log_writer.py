@@ -13,9 +13,6 @@ from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,
     PagedRole,
-    find_paged_role,
-    join_page,
-    shown,
 )
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
@@ -850,46 +847,12 @@ class GatedReads(FakeStore):
         self.gate = asyncio.Event()
         self.reading = asyncio.Event()
 
-    async def _held(self) -> list[EventEnvelope]:
+    async def _read_logged(self) -> list[EventEnvelope]:
         """What's logged as the read starts, once the gate opens."""
         logged = list(self.logged)
         self.reading.set()
         await self.gate.wait()
         return logged
-
-    async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
-        logged = await self._held()
-        return shown([e for e in logged if e.session == session_id])[-limit:]
-
-    async def before(
-        self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
-    ) -> LogPage:
-        logged = await self._held()
-        found = [e for e in logged if e.session == session_id and e.seq < before_seq]
-        return join_page(LogPage(()), shown(found), before_seq, limit)
-
-    async def read_role(self, session_id: str, role: str) -> PagedRole:
-        logged = await self._held()
-        return find_paged_role([e for e in logged if e.session == session_id], role)
-
-    async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
-        logged = await self._held()
-        return [e for e in logged if e.session == session_id and e.seq > after_seq]
-
-    async def bounds(self, session_id: str, since: int) -> LogBounds:
-        logged = await self._held()
-        own = [e.seq for e in logged if e.session == session_id]
-        return seq_bounds(own, [e.seq for e in logged if e.session != session_id], since)
-
-
-def seq_bounds(own: list[int], others: list[int], since: int) -> LogBounds:
-    """The bounds of a log holding a session's events at the seqs ``own`` and other sessions'
-    at ``others``, for a frontend that saw the events up to ``since``."""
-    return LogBounds(
-        first_seq=min(own, default=None),
-        others_seq=max(others, default=0),
-        own_seq=max((seq for seq in own if seq <= since), default=None),
-    )
 
 
 FIRST_NOTICE = notice(1)

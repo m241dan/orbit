@@ -780,16 +780,13 @@ class FakeStore:
     async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
         if self.on_recent is not None:
             await self.on_recent(session_id)
-        await asyncio.sleep(0)  # Reading takes a while.
-        return shown([envelope for envelope in self.logged if envelope.session == session_id])[
-            -limit:
-        ]
+        logged = await self._read_logged()
+        return shown([envelope for envelope in logged if envelope.session == session_id])[-limit:]
 
     async def before(
         self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
     ) -> LogPage:
-        await asyncio.sleep(0)  # Reading takes a while.
-        logged = [e for e in self.logged if e.session == session_id]
+        logged = [e for e in await self._read_logged() if e.session == session_id]
         scanned, resume = self._scan(logged, before_seq, role)
         return join_page(LogPage((), resume), self._of_role(scanned, role), before_seq, limit)
 
@@ -818,8 +815,8 @@ class FakeStore:
         return scanned, scanned[0].seq if unread else None
 
     async def read_role(self, session_id: str, role: str) -> PagedRole:
-        await asyncio.sleep(0)  # Reading takes a while.
-        return find_paged_role([e for e in self.logged if e.session == session_id], role)
+        logged = await self._read_logged()
+        return find_paged_role([e for e in logged if e.session == session_id], role)
 
     @staticmethod
     def _of_role(logged: list[EventEnvelope], role: PagedRole | None) -> list[EventEnvelope]:
@@ -830,13 +827,15 @@ class FakeStore:
         return select_role_events(logged, role.name, role.agent_ids)
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
-        await self._read(self.after_failure)
-        return [e for e in self.logged if e.session == session_id and e.seq > after_seq]
+        self._fail(self.after_failure)
+        logged = await self._read_logged()
+        return [e for e in logged if e.session == session_id and e.seq > after_seq]
 
     async def bounds(self, session_id: str, since: int) -> LogBounds:
-        await self._read(self.bounds_failure)
-        own = [e.seq for e in self.logged if e.session == session_id]
-        others = {e.seq for e in self.logged} - set(own)
+        self._fail(self.bounds_failure)
+        logged = await self._read_logged()
+        own = [e.seq for e in logged if e.session == session_id]
+        others = {e.seq for e in logged} - set(own)
         return LogBounds(
             first_seq=min(own, default=None),
             others_seq=max([self.forgotten_seq, *others]),
@@ -845,9 +844,20 @@ class FakeStore:
 
     async def _read(self, failure: str | None) -> None:
         """Take a while to read, as a database does, or raise ``failure`` if it's set."""
+        self._fail(failure)
+        await asyncio.sleep(0)
+
+    @staticmethod
+    def _fail(failure: str | None) -> None:
+        """Raise ``failure`` as a failed read, if it's set."""
         if failure is not None:
             raise ReadFailed(failure)
+
+    async def _read_logged(self) -> list[EventEnvelope]:
+        """The events logged, after a while, as a database takes: the one source every log read
+        computes from, so a subclass can change where they come from."""
         await asyncio.sleep(0)
+        return list(self.logged)
 
     async def trim(self, session_id: str, limit: int, target: int) -> None:
         self.trims.append((session_id, limit, target))
