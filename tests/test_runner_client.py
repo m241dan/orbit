@@ -21,6 +21,7 @@ from orbit.agent.application.ports import (
     RuntimeFailed,
 )
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
+from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerProcess
 from orbit.agent.external.runner_server import STOPPING
@@ -85,6 +86,14 @@ def calls(scenario_path: Path) -> list[list[str]]:
     if not path.exists():
         return []
     return [json.loads(line)["argv"] for line in path.read_text().splitlines()]
+
+
+def recorded_builds(scenario_path: Path) -> list[dict[str, Any]]:
+    """The ``build`` calls the stand-in recorded, oldest first, each with its Dockerfile's
+    text."""
+    path = Path(f"{scenario_path}.calls")
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    return [record for record in records if record["argv"][0] == "build"]
 
 
 def is_started(scenario_path: Path) -> bool:
@@ -793,19 +802,25 @@ async def test_add_slice_returns_the_slices_image_id(tmp_path: Path) -> None:
 
     async with served(socket_path, runner):
         image_id = await RunnerClient(socket_path).add_slice(
-            "habitat1", "tools", {"orbit.test": "x"}, print
+            "habitat1", "localhost/tools", {"orbit.test": "x"}, print
         )
 
     assert image_id == "slice1"
-    [build] = [a for a in calls(scenario) if a[0] == "build"]
-    assert "orbit.test=x" in build
+    [inspect] = [a for a in calls(scenario) if a[:2] == ["image", "inspect"]]
+    assert inspect[-1] == "habitat1"
+    [build] = recorded_builds(scenario)
+    assert build["dockerfile"] == build_slice_dockerfile("habitat1", "localhost/tools", "")
+    assert "orbit.test=x" in build["argv"]
 
 
-def build_frames(*chunks: bytes) -> bytes:
-    """The stdout frames carrying ``chunks``, then a ``built`` frame."""
+def build_frames(*chunks: bytes | StdoutFrame | StderrFrame) -> bytes:
+    """The frames carrying ``chunks``, a bare chunk on stdout, then a ``built`` frame."""
     return b"".join(
         [
-            *(encode_frame(StdoutFrame(data=data)) for data in chunks),
+            *(
+                encode_frame(StdoutFrame(data=chunk) if isinstance(chunk, bytes) else chunk)
+                for chunk in chunks
+            ),
             encode_frame(BuiltFrame(image_id="i")),
         ]
     )
@@ -818,11 +833,21 @@ def build_frames(*chunks: bytes) -> bytes:
         ((b"abcdefghij\n",), ["abcd", "efgh", "ij"]),
         ((b"abcd", b"efgh"), ["abcd", "efgh"]),
         ((b"\xff\n",), ["\ufffd"]),
+        (
+            (StdoutFrame(data=b"ab"), StderrFrame(data=b"cd\n"), StdoutFrame(data=b"ef\n")),
+            ["cd", "abef"],
+        ),
     ],
-    ids=["split across frames", "longer than the limit", "exactly the limit", "not utf-8"],
+    ids=[
+        "split across frames",
+        "longer than the limit",
+        "exactly the limit",
+        "not utf-8",
+        "streams interleaved mid-line",
+    ],
 )
 async def test_build_output_is_cut_into_lines_of_at_most_the_limit(
-    tmp_path: Path, chunks: tuple[bytes, ...], expected: list[str]
+    tmp_path: Path, chunks: tuple[bytes | StdoutFrame | StderrFrame, ...], expected: list[str]
 ) -> None:
     socket_path = tmp_path / "r.sock"
     lines: list[str] = []

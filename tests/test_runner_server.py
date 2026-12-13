@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
+from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_server import (
     STOPPING,
@@ -55,6 +56,14 @@ def calls(scenario_path: Path) -> list[list[str]]:
     if not path.exists():
         return []
     return [json.loads(line)["argv"] for line in path.read_text().splitlines()]
+
+
+def recorded_builds(scenario_path: Path) -> list[dict[str, Any]]:
+    """The ``build`` calls the stand-in recorded, oldest first, each with its Dockerfile's
+    text."""
+    path = Path(f"{scenario_path}.calls")
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    return [record for record in records if record["argv"][0] == "build"]
 
 
 def listing(*containers: Mapping[str, Any]) -> dict[str, Any]:
@@ -562,7 +571,11 @@ async def test_add_slice_streams_the_slices_build_and_ends_with_its_image_id(
 ) -> None:
     runner, scenario = make_runner(tmp_path, {"build": {"iid": "slice1", "stderr": "warn\n"}})
     socket_path = tmp_path / "r.sock"
-    request = {"request": "add_slice", "habitat_image": "habitat1", "tools_image": "tools"}
+    request = {
+        "request": "add_slice",
+        "habitat_image": "habitat1",
+        "tools_image": "localhost/tools",
+    }
 
     async with served(socket_path, runner):
         frames = await ask(socket_path, encode(request))
@@ -571,4 +584,8 @@ async def test_add_slice_streams_the_slices_build_and_ends_with_its_image_id(
         {"frame": "stderr", "data": chunk(b"warn\n")},
         {"frame": "built", "image_id": "slice1"},
     ]
-    assert [argv[0] for argv in calls(scenario)][-2:] == ["image", "build"]
+    [*_, inspect, _] = calls(scenario)
+    assert inspect[:2] == ["image", "inspect"]
+    assert inspect[-1] == "habitat1"
+    [build] = recorded_builds(scenario)
+    assert build["dockerfile"] == build_slice_dockerfile("habitat1", "localhost/tools", "")
