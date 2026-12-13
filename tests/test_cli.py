@@ -510,6 +510,26 @@ def test_an_invalid_storage_setting_stops_chat_naming_the_file_and_the_key(
     assert launched == []
 
 
+@pytest.mark.parametrize(
+    ("line", "key"),
+    [
+        ("foo = 1", "habitats.foo"),
+        ('enabled = "yes"', "habitats.enabled"),
+    ],
+)
+def test_an_invalid_habitat_setting_stops_chat_naming_the_file_and_the_key(
+    launched: list[WorkspaceHost], config_dir: Path, line: str, key: str
+) -> None:
+    config_dir.mkdir()
+    path = config_dir / "config.toml"
+    path.write_text(f"[habitats]\n{line}\n")
+    result = runner.invoke(app, ["chat"])
+
+    assert result.exit_code == 2
+    assert f"Invalid orbit configuration: {path}: {key}: " in result.stderr
+    assert launched == []
+
+
 def test_chat_imports_an_older_orbits_session_files(
     greetings: list[Greeted], repo: Path, state: Path
 ) -> None:
