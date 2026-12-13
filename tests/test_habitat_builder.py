@@ -27,7 +27,7 @@ from orbit.agent.domain.containers import BindMount, BuildSpec
 from orbit.agent.domain.habitats import NO_TASK_CHECKS, HabitatRecord, HabitatSettings
 from orbit.agent.domain.verification import StepFailed, VerificationStep
 from orbit.protocol import Event, HabitatChanged, HabitatProgress
-from orbit.tracing import AttributeKey, SpanName
+from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.agent_fakes import (
     FakeStore,
     FakeTree,
@@ -79,21 +79,22 @@ def opening(
 ) -> tuple[WorkspaceHost, FakeStore, FakeCheckouts]:
     """The workspace ``w1`` opening with habitats on, building with ``runtime`` and proving
     with ``steps`` and ``checks``, its agents working in ``tree``, by default one tracking
-    :data:`TRACKED`; ``parts`` go to its host, its ``store`` a fresh one unless they give one.
-    Its store and checkouts come with it."""
+    :data:`TRACKED`; ``parts`` go to its host, its ``store`` and ``checkouts`` fresh ones unless
+    they give them. Its store and checkouts come with it."""
     given = parts.pop("store", None)
     kept_in: FakeStore = given if given is not None else FakeStore()
-    checkouts = FakeCheckouts()
+    given_checkouts = parts.pop("checkouts", None)
+    made_in: FakeCheckouts = given_checkouts if given_checkouts is not None else FakeCheckouts()
     options: dict[str, Any] = {
         "habitats": ON,
         "habitat_runtime": runtime,
-        "habitat_checkouts": HabitatCheckouts(checkouts, MIRROR),
+        "habitat_checkouts": HabitatCheckouts(made_in, MIRROR),
         "verification": checking(checks, steps),
         **parts,
     }
     built_in = tree if tree is not None else tree_tracking(*TRACKED)
     session, _, _ = session_for(tree=built_in, store=kept_in, workspace_id="w1", **options)
-    return session, kept_in, checkouts
+    return session, kept_in, made_in
 
 
 async def built(session: WorkspaceHost) -> list[Event]:
@@ -404,6 +405,93 @@ async def test_a_failing_phase_is_traced_as_failed() -> None:
     assert attributes[AttributeKey.HABITAT_BUILD_OUTCOME] == "failed"
     assert attributes[AttributeKey.HABITAT_STATE] == "broken"
     assert AttributeKey.HABITAT_SLICE_OUTCOME not in attributes
+
+
+def cleanup_errors(traced: Traced) -> list[object]:
+    """The errors of the cleanups that failed, as the build's span records them."""
+    [span] = traced.spans(SpanName.HABITAT_BUILD)
+    return [
+        (event.attributes or {}).get("error")
+        for event in span.events
+        if event.name == SpanEventName.HABITAT_CLEANUP_FAILED
+    ]
+
+
+async def test_a_container_that_wont_stop_leaves_a_passing_proof_proven() -> None:
+    traced = Traced()
+    runtime = FakeBuildRuntime(stop_failure="podman stop timed out")
+    session, store, _ = opening(runtime, PlacedSteps(), telemetry=traced.telemetry)
+
+    events = await built(session)
+    await session.close()
+
+    assert states(events) == ["none", "building", "proving", "proven"]
+    [proof] = store.proofs_kept
+    assert proof.outcome == "passed"
+    assert cleanup_errors(traced) == ["podman stop timed out"] * 3
+    [span] = traced.spans(SpanName.HABITAT_BUILD)
+    assert span.status.description is None
+
+
+async def test_a_failing_step_keeps_its_failure_when_its_container_wont_stop() -> None:
+    runtime = FakeBuildRuntime(stop_failure="podman stop timed out")
+    steps = PlacedSteps({"Lint": StepFailed("sh: foo: not found")})
+    session, store, _ = opening(runtime, steps)
+
+    events = await built(session)
+
+    assert kept(store).last_failure == "Lint failed:\nsh: foo: not found"
+    assert ("prove", "sh: foo: not found") in progress(events)
+    await session.close()
+
+
+async def test_a_build_checkout_that_wont_drop_leaves_the_habitat_to_slice_and_prove() -> None:
+    traced = Traced()
+    runtime = FakeBuildRuntime()
+    checkouts = FakeCheckouts(drop_failure="rm: permission denied")
+    session, store, _ = opening(
+        runtime, PlacedSteps(), checkouts=checkouts, telemetry=traced.telemetry
+    )
+
+    events = await built(session)
+    await session.close()
+
+    assert states(events) == ["none", "building", "proving", "proven"]
+    assert len(runtime.slices) == 1
+    assert [proof.outcome for proof in store.proofs_kept] == ["passed"]
+    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert cleanup_errors(traced) == ["rm: permission denied"] * 2
+
+
+async def test_a_slice_that_fails_breaks_the_habitat_starting_no_proof() -> None:
+    traced = Traced()
+    runtime = FakeBuildRuntime(slice_failure="no such image")
+    session, store, checkouts = opening(runtime, PlacedSteps(), telemetry=traced.telemetry)
+
+    events = await built(session)
+    await session.close()
+
+    assert states(events) == ["none", "building", "broken"]
+    assert kept(store).last_failure == "Slice failed:\nno such image"
+    assert runtime.started == [] and store.proofs_kept == []
+    assert checkouts.dropped == [BUILD_CHECKOUT]
+    [span] = traced.spans(SpanName.HABITAT_BUILD)
+    assert dict(span.attributes or {})[AttributeKey.HABITAT_SLICE_OUTCOME] == "failed"
+
+
+async def test_a_container_that_wont_start_breaks_the_habitat_storing_a_failed_proof() -> None:
+    runtime = FakeBuildRuntime(start_failure="image not known")
+    session, store, checkouts = opening(runtime, PlacedSteps())
+
+    events = await built(session)
+
+    assert states(events)[-1] == "broken"
+    assert kept(store).last_failure == "Proof failed:\nimage not known"
+    [proof] = store.proofs_kept
+    assert (proof.outcome, proof.output) == ("failed", "Proof failed:\nimage not known")
+    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert runtime.running == []
+    await session.close()
 
 
 class FailingProofStore(FakeStore):

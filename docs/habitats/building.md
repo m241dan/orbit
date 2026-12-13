@@ -61,6 +61,11 @@ the step runner in a `ContainerPlace`, in the checkout. The proof stops at the f
 fails. Every container is stopped as its step ends, and the checkout dropped as the proof ends,
 however they end, a cancellation included.
 
+A container that won't stop, or a checkout that won't drop, never changes how the build comes
+out: the cleanup is still waited out, a cancellation included, and its runtime's or git's error
+is recorded on the build's span as an `orbit.habitat.cleanup_failed` event, with that error as
+its `error` attribute, rather than breaking the habitat or hiding the step's own failure.
+
 With no task checks, the habitat breaks with "No task checks are configured to prove this
 habitat; add verification steps to .orbit/config.toml.", and no container starts.
 
@@ -76,7 +81,8 @@ the base, `inputs` the blob ids of the habitat's inputs at the base (see
 On failure the record is `broken`, keeping the digests of its last proven build, with
 `last_failure` naming what failed and holding the end of its output: `Build failed:` or
 `Slice failed:` and the runtime's message, such as a runner that doesn't answer at its socket, or
-git's; or `<step> failed:` and the step's output. A build or slice that fails stores no proof, as
+git's; `Proof failed:` and the runtime's or git's message when a proof container or checkout
+can't be made; or `<step> failed:` and the step's output. A build or slice that fails stores no proof, as
 none ran.
 
 A store that can't save the record or the proof ends the build, the failure recorded on its span,

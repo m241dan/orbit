@@ -6,7 +6,13 @@ import contextlib
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from orbit.agent.application.ports import ContainerInfo, Place, RunningProcess, RuntimeFailed
+from orbit.agent.application.ports import (
+    ContainerInfo,
+    Place,
+    RunningProcess,
+    RuntimeFailed,
+    TreeFailed,
+)
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
 
@@ -38,10 +44,23 @@ class FakeBuildRuntime:
     starts in :attr:`started`, numbered ``container-<n>``, and each it stops in
     :attr:`stopped`. A build prints :data:`BUILD_LINES` and gives :data:`HABITAT_ID`, or, given
     a ``build_failure``, raises :class:`RuntimeFailed` with it; a slice prints
-    :data:`SLICE_LINES` and gives :data:`SLICE_ID`. It runs no commands."""
+    :data:`SLICE_LINES` and gives :data:`SLICE_ID`, or, given a ``slice_failure``, raises with
+    it. Given a ``start_failure``, starting raises with it, starting nothing; given a
+    ``stop_failure``, stopping raises with it, leaving the container running. It runs no
+    commands."""
 
-    def __init__(self, build_failure: str | None = None) -> None:
+    def __init__(
+        self,
+        build_failure: str | None = None,
+        *,
+        slice_failure: str | None = None,
+        start_failure: str | None = None,
+        stop_failure: str | None = None,
+    ) -> None:
         self.build_failure = build_failure
+        self.slice_failure = slice_failure
+        self.start_failure = start_failure
+        self.stop_failure = stop_failure
         self.builds: list[BuildSpec] = []
         self.slices: list[SliceAsked] = []
         self.started: list[tuple[str, ContainerSpec]] = []
@@ -53,6 +72,8 @@ class FakeBuildRuntime:
         return [name for name, _ in self.started if name not in self.stopped]
 
     async def start(self, spec: ContainerSpec) -> str:
+        if self.start_failure is not None:
+            raise RuntimeFailed(self.start_failure)
         name = f"container-{len(self.started) + 1}"
         self.started.append((name, spec))
         return name
@@ -66,6 +87,8 @@ class FakeBuildRuntime:
 
     async def stop(self, container_id: str) -> None:
         await asyncio.sleep(0)  # Stopping takes a while, as asking Podman does.
+        if self.stop_failure is not None:
+            raise RuntimeFailed(self.stop_failure)
         self.stopped.append(container_id)
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
@@ -89,6 +112,8 @@ class FakeBuildRuntime:
         self.slices.append(SliceAsked(habitat_image, tools_image, labels))
         for line in SLICE_LINES:
             on_line(line)
+        if self.slice_failure is not None:
+            raise RuntimeFailed(self.slice_failure)
         return SLICE_ID
 
 
@@ -99,9 +124,11 @@ CHECKOUTS = "/state/checkouts"
 class FakeCheckouts:
     """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``: each made is in
     :attr:`made`, with its commit, each dropped in :attr:`dropped`, and those in :attr:`left`,
-    by name, are found as left from earlier."""
+    by name, are found as left from earlier. Given a ``drop_failure``, dropping raises
+    :class:`TreeFailed` with it once the drop is recorded."""
 
-    def __init__(self) -> None:
+    def __init__(self, drop_failure: str | None = None) -> None:
+        self.drop_failure = drop_failure
         self.made: list[tuple[str, str]] = []
         self.dropped: list[str] = []
         self.left: dict[str, str] = {}
@@ -117,6 +144,8 @@ class FakeCheckouts:
     async def drop(self, path: str) -> None:
         await asyncio.sleep(0)  # Dropping takes a while, as deleting a tree does.
         self.dropped.append(path)
+        if self.drop_failure is not None:
+            raise TreeFailed(self.drop_failure)
 
     async def find(self, workspace_id: str, name: str) -> str | None:
         return self.left.get(name)

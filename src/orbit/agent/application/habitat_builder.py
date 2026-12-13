@@ -7,10 +7,10 @@ One build runs at a time per workspace; every container and checkout a build mak
 when it ends, however it ends, cancellation included.
 """
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Final
+from typing import Any, Final
 
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.habitat_detection import HabitatDetection
@@ -54,7 +54,16 @@ from orbit.agent.domain.habitats import (
 from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import waited_out
 from orbit.protocol import Event, HabitatPhase, HabitatProgress
-from orbit.tracing import AttributeKey, NoTelemetry, Span, SpanName, Telemetry, no_span
+from orbit.tracing import (
+    AttributeKey,
+    NoTelemetry,
+    Span,
+    SpanEventName,
+    SpanName,
+    Telemetry,
+    current_span,
+    no_span,
+)
 
 OPENED: Final = "opened"
 """The reason for a build started as its workspace opens."""
@@ -153,6 +162,21 @@ class _PhaseFailed(Exception):
     def __init__(self, failure: str) -> None:
         super().__init__(failure)
         self.failure = failure
+
+
+async def _clean_up(work: Coroutine[Any, Any, None]) -> None:
+    """Await ``work``, a cleanup, to its end, however often this is cancelled meanwhile, a
+    runtime or git failure of it recorded on the span current rather than raised, so the
+    outcome of the work it cleans up after stands."""
+    await waited_out(_note_failure(work))
+
+
+async def _note_failure(work: Coroutine[Any, Any, None]) -> None:
+    """Await ``work``, recording a runtime or git failure of it on the span current."""
+    try:
+        await work
+    except (RuntimeFailed, TreeFailed) as error:
+        current_span().event(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": str(error)})
 
 
 class _ProgressLines:
@@ -273,7 +297,7 @@ class HabitatBuilder:
             spec = BuildSpec(checkout, record.dockerfile_path, record.target, self._make_labels())
             return await self._site.runtime.build(spec, self._make_sender("build"))
         finally:
-            await waited_out(self._site.checkouts.drop(checkout))
+            await _clean_up(self._site.checkouts.drop(checkout))
 
     async def _prove_images(
         self, record: HabitatRecord, images: _Images, base: str, span: Span
@@ -315,7 +339,7 @@ class HabitatBuilder:
                 mounts = ProofMounts(checkout, self._site.mirror, mode)
                 await self._run_proof_step(image, step, mounts)
         finally:
-            await waited_out(self._site.checkouts.drop(checkout))
+            await _clean_up(self._site.checkouts.drop(checkout))
 
     async def _run_proof_step(
         self, image: str, step: VerificationStep, mounts: ProofMounts
@@ -330,7 +354,7 @@ class HabitatBuilder:
             place = ContainerPlace(container, mounts.checkout)
             outcome = await self._site.run_step(step, mounts.checkout, place)
         finally:
-            await waited_out(runtime.stop(container))
+            await _clean_up(runtime.stop(container))
         for line in outcome.output.splitlines():
             self._lines.send("prove", line)
         if not isinstance(outcome, StepPassed):

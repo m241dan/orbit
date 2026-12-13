@@ -99,7 +99,9 @@ span: it goes to log records tied to spans by trace and span id (see
   (`orbit.habitat.build.outcome`, `orbit.habitat.slice.outcome` and
   `orbit.habitat.proof.outcome`: `passed` or `failed`, each phase that ran), the image's and the
   slice's ids (`orbit.habitat.digest` and `orbit.habitat.slice_digest`) once built, and the state
-  it left the record in (`orbit.habitat.state`); a store that fails marks it failed (see
+  it left the record in (`orbit.habitat.state`); a container that won't stop or a checkout
+  that won't drop adds an `orbit.habitat.cleanup_failed` event, its `error` the runtime's or
+  git's, without failing the span; a store that fails marks it failed (see
   [Building and proving habitats](../habitats/building.md)).
 - Each frontend's WebSocket to `orbit serve` is one span, `orbit.connection`, starting its own
   trace, from when it's accepted until it's closed: where it connected from, the client and
