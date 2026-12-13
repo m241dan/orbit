@@ -11,9 +11,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from orbit.agent.domain.checks import check_relative_paths, check_steps
-from orbit.agent.domain.config_errors import dotted
-from orbit.agent.domain.habitat_settings import check_host_names
-from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.config_errors import dotted, validation_problems
+from orbit.agent.domain.habitat_settings import HabitatConfig, check_host_names
+from orbit.agent.domain.habitats import HabitatRecord, find_dockerfile
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import extract_title
 from orbit.wording import keep_head
@@ -143,12 +143,14 @@ def check_proposal_files(
     lands, or why it's refused, listing every offender: a file other than its Dockerfile,
     :data:`DOCKERIGNORE` and :data:`CONFIG_PATH`; a key of the config, parsed from
     ``config_before`` and ``config_after`` (none for no config), other than
-    :data:`PROPOSED_KEYS`; or a Dockerfile neither among those changed nor ``tracked`` at the
-    base."""
+    :data:`PROPOSED_KEYS`; a Dockerfile neither among those changed nor ``tracked`` at the
+    base; or a Dockerfile or target other than those ``config_after``'s ``[habitat]`` finds,
+    so the landed habitat is detected the same when the workspace opens again."""
     refused = (
         _check_paths(changed, proposal.dockerfile_path)
         or _check_config(config_before, config_after)
         or _check_dockerfile_present(changed, proposal.dockerfile_path, tracked)
+        or _check_found_again(changed, proposal, config_after, tracked)
     )
     return refused or ProposalFiles(dict(changed))
 
@@ -193,6 +195,65 @@ def _check_dockerfile_present(
         return None
     return ProposalRefused(
         "dockerfile_path", f"{dockerfile} isn't in the repository, nor among the files you changed."
+    )
+
+
+def _check_found_again(
+    changed: Mapping[str, str | None],
+    proposal: HabitatProposal,
+    config_after: str | None,
+    tracked: Collection[str],
+) -> ProposalRefused | None:
+    """Why ``proposal`` is refused when ``config_after``, TOML text or none for no config, and
+    the files ``tracked`` at the base as ``changed`` leave them, wouldn't find its Dockerfile
+    and target, naming the ``[habitat]`` key to set; none if they would."""
+    config = _read_habitat_table(config_after)
+    if isinstance(config, ProposalRefused):
+        return config
+    found = find_dockerfile(_list_files_after(changed, tracked), config.dockerfile)
+    return _check_dockerfile_found(proposal, found) or _check_target_found(proposal, config)
+
+
+def _read_habitat_table(config: str | None) -> HabitatConfig | ProposalRefused:
+    """The ``[habitat]`` table of ``config``, TOML text or none for no config; or the refusal
+    of an invalid one."""
+    table = tomllib.loads(config or "").get("habitat", {})
+    try:
+        return HabitatConfig.model_validate(table)
+    except ValidationError as exc:
+        return ProposalRefused(
+            "config", f"[habitat] in {CONFIG_PATH} is invalid: {validation_problems(exc)}"
+        )
+
+
+def _list_files_after(changed: Mapping[str, str | None], tracked: Collection[str]) -> set[str]:
+    """The files there are once ``changed`` (by path, their text, or none for one deleted)
+    land over those ``tracked``."""
+    kept = {path for path in tracked if path not in changed}
+    return kept | {path for path, text in changed.items() if text is not None}
+
+
+def _check_dockerfile_found(proposal: HabitatProposal, found: str | None) -> ProposalRefused | None:
+    """Why ``proposal`` is refused when detection would find the Dockerfile ``found`` rather
+    than its own; none if it would find its own."""
+    if found == proposal.dockerfile_path:
+        return None
+    return ProposalRefused(
+        "config",
+        f"[habitat] dockerfile in {CONFIG_PATH} must name {proposal.dockerfile_path}, so orbit"
+        f" finds your Dockerfile when the workspace opens again; it finds {found or 'none'}.",
+    )
+
+
+def _check_target_found(proposal: HabitatProposal, config: HabitatConfig) -> ProposalRefused | None:
+    """Why ``proposal`` is refused when ``config``'s target isn't its own; none if it is."""
+    if config.target == proposal.target:
+        return None
+    return ProposalRefused(
+        "config",
+        f"[habitat] target in {CONFIG_PATH} must be {proposal.target or 'unset'}, as your"
+        " proposal's is, so orbit builds the same stage when the workspace opens again; it's"
+        f" {config.target or 'unset'}.",
     )
 
 

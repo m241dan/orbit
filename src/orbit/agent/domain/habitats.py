@@ -106,11 +106,11 @@ def detect_habitat(
 ) -> HabitatRecord:
     """The record of the workspace ``workspace_id``'s habitat, as the project's ``[habitat]``
     table, ``config``, and ``files``, those tracked at the base commit, say: ``stored`` itself
-    if it comes from the same source, Dockerfile and target, so its digests and proofs stand;
-    else a fresh one, saying so if the configured Dockerfile isn't tracked."""
+    if it comes from the same origin, so its digests and proofs stand; else a fresh one, saying
+    so if the configured Dockerfile isn't tracked."""
     config_found = config or HabitatConfig()
     origin = _find_origin(config_found, files)
-    if stored is not None and _read_origin(stored) == origin:
+    if stored is not None and _is_same_origin(stored, origin):
         return stored
     failure = _word_missing_dockerfile(config_found.dockerfile, origin)
     return start_habitat(workspace_id, origin, config_found.allowed_hosts, failure)
@@ -124,6 +124,17 @@ def _find_origin(config: HabitatConfig, files: Collection[str]) -> HabitatOrigin
         dockerfile_path=find_dockerfile(files, config.dockerfile),
         target=config.target,
     )
+
+
+def _is_same_origin(record: HabitatRecord, origin: HabitatOrigin) -> bool:
+    """Whether ``record``'s habitat comes from ``origin``: the same source, Dockerfile and
+    target; or, for a habitat the builder landed, the same Dockerfile and target whatever
+    source detection names, since the builder's proposal is landed with the config that
+    finds them."""
+    found = _read_origin(record)
+    if record.source == "builder":
+        return replace(found, source=origin.source) == origin
+    return found == origin
 
 
 def _read_origin(record: HabitatRecord) -> HabitatOrigin:

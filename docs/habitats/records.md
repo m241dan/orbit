@@ -127,7 +127,10 @@ dockerfile` is set, else `repository`, and its `target` and `allowed_hosts` come
 `last_failure` "The configured habitat Dockerfile <path> isn't in the repository at the base
 commit.", naming the path as configured, unnormalized; the state stays `none`, as nothing was built. The stored record is kept as it is when
 its `source`, `dockerfile_path` and `target` match what was found, so its digests and proofs
-survive a restart; otherwise a fresh `none` record replaces it.
+survive a restart; a `builder` record is kept when its `dockerfile_path` and `target` match,
+whatever source detection names, since a proposal only lands with config that finds them (see
+[The habitat builder](builder.md#how-a-proposal-is-taken)). Otherwise a fresh `none` record
+replaces it.
 
 A record that changed is saved and sent to the workspace's connections as `HabitatChanged`; one
 kept as it was sends nothing. The workflow, `HabitatDetection` in

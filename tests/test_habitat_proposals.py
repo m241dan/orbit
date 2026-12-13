@@ -246,3 +246,59 @@ def test_the_builders_prompts_say_whats_needed() -> None:
     assert "no habitat Dockerfile" in CREATE_PROMPT
     assert "Build failed:\nboom" in word_fix_prompt("Build failed:\nboom")
     assert add_need("Fix it.", "ffmpeg") == "Fix it.\n\nAlso needed: ffmpeg"
+
+
+@pytest.mark.parametrize(
+    ("proposal", "after", "reason"),
+    [
+        (
+            HabitatProposal("docker/Dockerfile", None, (), (), ""),
+            CONFIG,
+            "[habitat] dockerfile in .orbit/config.toml must name docker/Dockerfile, so orbit"
+            " finds your Dockerfile when the workspace opens again; it finds Containerfile.",
+        ),
+        (
+            HabitatProposal("Dockerfile", None, (), (), ""),
+            CONFIG,
+            "[habitat] dockerfile in .orbit/config.toml must name Dockerfile, so orbit finds"
+            " your Dockerfile when the workspace opens again; it finds Containerfile.",
+        ),
+        (
+            HabitatProposal("Containerfile", "dev", (), (), ""),
+            CONFIG,
+            "[habitat] target in .orbit/config.toml must be dev, as your proposal's is, so orbit"
+            " builds the same stage when the workspace opens again; it's unset.",
+        ),
+        (
+            PROPOSED,
+            CONFIG.replace("[habitat]\n", '[habitat]\ntarget = "dev"\n'),
+            "[habitat] target in .orbit/config.toml must be unset, as your proposal's is, so"
+            " orbit builds the same stage when the workspace opens again; it's dev.",
+        ),
+    ],
+)
+def test_a_proposal_the_config_wouldnt_find_again_is_refused_naming_the_key(
+    proposal: HabitatProposal, after: str, reason: str
+) -> None:
+    changed = {proposal.dockerfile_path: "FROM x\n", ".orbit/config.toml": after}
+    refused = check_proposal_files(changed, proposal, CONFIG, after, ("Containerfile",))
+    assert refused == ProposalRefused("config", reason)
+
+
+def test_a_proposal_with_an_invalid_habitat_table_is_refused() -> None:
+    after = CONFIG.replace("[habitat]\n", "[habitat]\ntarget = 3\n")
+    changed = {"Containerfile": "FROM x\n", ".orbit/config.toml": after}
+    refused = check_proposal_files(changed, PROPOSED, CONFIG, after)
+    assert refused == ProposalRefused(
+        "config",
+        "[habitat] in .orbit/config.toml is invalid: target: Input should be a valid string",
+    )
+
+
+def test_a_configured_dockerfile_thats_gone_is_found_as_none() -> None:
+    proposal = HabitatProposal("docker/Dockerfile", None, (), (), "")
+    after = CONFIG.replace("[habitat]\n", '[habitat]\ndockerfile = "deploy/Dockerfile"\n')
+    changed = {"docker/Dockerfile": "FROM x\n", ".orbit/config.toml": after}
+    refused = check_proposal_files(changed, proposal, CONFIG, after, ("Containerfile",))
+    assert isinstance(refused, ProposalRefused)
+    assert refused.reason.endswith("it finds none.")

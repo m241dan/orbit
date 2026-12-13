@@ -75,7 +75,13 @@ proposal through the agent desk's `take_proposal`:
    other key. Every offending path, or every offending dotted key, is named:
    `Orbit refused your proposal: Only the habitat Dockerfile (Containerfile), .dockerignore and
    .orbit/config.toml may change; you changed src/a.py.` The Dockerfile must be among the files
-   written or already tracked at the base.
+   written or already tracked at the base. And the config the proposal leaves must find the
+   same habitat again when the workspace opens, so the landed record is kept: the Dockerfile
+   detection would find there (the configured one, else a root `Containerfile` or
+   `Dockerfile`) must be `dockerfile_path`, and `[habitat] target` must be the proposal's
+   `target`, else the proposal is refused naming the key to set, as in `Orbit refused your
+   proposal: [habitat] dockerfile in .orbit/config.toml must name docker/Dockerfile, so orbit
+   finds your Dockerfile when the workspace opens again; it finds none.`
 2. **Confirmation.** A proposal naming hosts beyond the habitat record's, or verify steps other
    than the record's while the repository configures no task checks, waits for the owner
    (`choose_confirmation`): it's held as the workspace's awaiting proposal, the habitat is

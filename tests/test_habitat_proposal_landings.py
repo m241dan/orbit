@@ -27,6 +27,7 @@ from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.habitat_proposals import HabitatProposal
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
@@ -58,7 +59,7 @@ class Rig:
     """A workspace ``w1`` over the repository ``repo``, its agents' ``tree`` a checkout of its
     mirror, its habitat detected by ``detection``, built by ``builder`` through ``runtime``,
     proven by ``steps`` in checkouts ``checkouts`` makes, its proposals taken by
-    ``proposals``, on the board of ``tasks``."""
+    ``proposals``, on the board of ``tasks``, its record kept in ``store``."""
 
     repo: Path
     tree: CheckoutCoderTree
@@ -69,6 +70,7 @@ class Rig:
     runtime: FakeBuildRuntime
     steps: PlacedSteps
     tasks: Tasks
+    store: FakeStore
 
     @property
     def record(self) -> HabitatRecord:
@@ -91,23 +93,29 @@ async def make_rig(tmp_path: Path, files: dict[str, str] | None = None) -> Rig:
         (repo / name).write_text(text)
         git(repo, "add", name)
     commit_file(repo, "README.md", "# Project\n", "Start")
-    state = tmp_path / "state"
+    return await open_rig(repo, tmp_path / "state", FakeStore(workspace_id="w1"), None)
+
+
+async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatConfig | None) -> Rig:
+    """A rig over ``repo``, its state in ``state``, its habitat's record kept in ``store`` and
+    detected with the project's ``[habitat]`` table, ``config``."""
     mirror = GitMirror(state, "w1", str(repo))
     checkouts = GitCheckouts(state, lambda _: mirror)
     tree = CheckoutCoderTree(GitCoderTree(str(repo)), mirror, checkouts, "w1")
-    store = FakeStore(workspace_id="w1")
-    detection = HabitatDetection(DetectionParts("w1", None, tree, store, publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", config, tree, store, publish_nothing))
     await detection.detect()
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     site = BuilderSite(runtime, "tools", checkouts, str(mirror.path), tree, steps, UNCAPPED)
     clock: Callable[[], datetime] = lambda: datetime(2026, 12, 13, tzinfo=UTC)  # noqa: E731
     builder = HabitatBuilder(
-        BuilderParts("w1", site, detection, None, lambda: (TESTS,), store, post_nothing, clock)
+        BuilderParts("w1", site, detection, config, lambda: (TESTS,), store, post_nothing, clock)
     )
     tasks = Tasks(TaskBoard(), publish_nothing)
-    parts = ProposalParts("w1", detection, builder, tree, checkouts, None, lambda: (TESTS,), clock)
+    parts = ProposalParts(
+        "w1", detection, builder, tree, checkouts, config, lambda: (TESTS,), clock
+    )
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: ROLES, lambda role: None))
-    return Rig(repo, tree, checkouts, detection, builder, proposals, runtime, steps, tasks)
+    return Rig(repo, tree, checkouts, detection, builder, proposals, runtime, steps, tasks, store)
 
 
 Turn = Callable[[Call, Path], Awaitable[TurnEndReason]]
@@ -184,6 +192,48 @@ async def test_a_proposal_failing_its_proof_then_passing_lands_as_one_proven_com
     rebuilds = HabitatRebuilds(RebuildParts(rig.detection, rig.builder, rig.tree, None))
     await rebuilds.check(start)
     assert (len(rig.runtime.builds), rig.builder.activity) == (2, "idle")
+
+
+@pytest.mark.parametrize(
+    ("dockerfile", "config"),
+    [
+        ("Containerfile", None),
+        ("docker/Dockerfile", HabitatConfig(dockerfile="docker/Dockerfile", target="dev")),
+    ],
+)
+async def test_a_landed_proposal_stays_proven_when_the_workspace_opens_again(
+    tmp_path: Path, dockerfile: str, config: HabitatConfig | None
+) -> None:
+    rig = await make_rig(tmp_path)
+    target = None if config is None else config.target
+    table = "" if config is None else f'[habitat]\ndockerfile = "{dockerfile}"\ntarget = "dev"\n'
+    replies: list[str] = []
+
+    async def builds(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        write(copy, dockerfile, WOLFI)
+        if table:
+            write(copy, ".orbit/config.toml", table)
+        proposal = {"dockerfile_path": dockerfile, "target": target, "notes": NOTES}
+        replies.append((await call("propose_habitat", **proposal)).text)
+        return "completed"
+
+    await run_builder(rig, builds)
+    landed = rig.record
+    reopened = await open_rig(rig.repo, tmp_path / "state", rig.store, config)
+    await reopened.proposals.open()
+
+    assert replies == ["Orbit proved your habitat and landed it. End your turn now."]
+    assert reopened.record == landed
+    assert (landed.state, landed.source, landed.dockerfile_path, landed.target) == (
+        "proven",
+        "builder",
+        dockerfile,
+        target,
+    )
+    assert (landed.habitat_digest, landed.slice_digest) == (HABITAT_ID, SLICE_ID)
+    assert reopened.tasks.board.tasks == ()
+    assert reopened.runtime.builds == []
 
 
 async def test_three_failing_proposals_break_the_habitat_and_give_the_task_up(

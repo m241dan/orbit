@@ -209,3 +209,43 @@ def test_a_stored_record_for_another_target_is_replaced_by_a_fresh_one() -> None
 
     origin_found = HabitatOrigin("configured", "deploy/Containerfile", "toolchain")
     assert record == start_habitat("w1", origin_found, ("cdn.example.com",))
+
+
+BUILDER_ORIGIN = HabitatOrigin("builder", "deploy/Containerfile", "toolchain")
+
+
+@pytest.mark.parametrize(
+    ("config", "files", "dockerfile", "target"),
+    [
+        (CONFIGURED, {"deploy/Containerfile"}, "deploy/Containerfile", "toolchain"),
+        (None, {"Dockerfile"}, "Dockerfile", None),
+        (HabitatConfig(target="dev"), {"Containerfile", "Dockerfile"}, "Containerfile", "dev"),
+    ],
+)
+def test_a_stored_builder_record_whose_dockerfile_and_target_hold_is_kept(
+    config: HabitatConfig | None, files: set[str], dockerfile: str, target: str | None
+) -> None:
+    origin = HabitatOrigin("builder", dockerfile, target)
+    stored = replace(start_habitat("w1", origin, ()), state="proven", slice_digest="sha256:s")
+
+    assert detect_habitat("w1", config, files, stored) is stored
+
+
+@pytest.mark.parametrize(
+    ("config", "files"),
+    [
+        (CONFIGURED.model_copy(update={"target": "dev"}), {"deploy/Containerfile"}),
+        (CONFIGURED, {"uv.lock"}),
+        (None, {"deploy/Containerfile"}),
+    ],
+)
+def test_a_stored_builder_record_whose_dockerfile_or_target_changed_is_replaced(
+    config: HabitatConfig | None, files: set[str]
+) -> None:
+    stored = replace(
+        start_habitat("w1", BUILDER_ORIGIN, ()), state="proven", slice_digest="sha256:s"
+    )
+
+    record = detect_habitat("w1", config, files, stored)
+
+    assert record == detect_habitat("w1", config, files, None)
