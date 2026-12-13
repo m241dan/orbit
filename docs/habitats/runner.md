@@ -7,6 +7,8 @@ covers:
   - src/orbit/agent/external/runner_wire.py
   - src/orbit/agent/external/runner_server.py
   - src/orbit/agent/external/runner_client.py
+  - src/orbit/agent/domain/runner_rules.py
+  - src/orbit/agent/external/podman_runner.py
 ---
 
 # The runner
@@ -88,15 +90,21 @@ Each refusal's reason names the field or value at fault:
   closed, so there is no field through which a flag could reach Podman;
 - a `network` other than `open` or `none`, `host` included; a value of the wrong type, NaN or
   infinity;
-- a bind whose source, with symlinks resolved, isn't one of the roots or inside one, or isn't an
-  absolute, normal path, or holds `,` or `:`; a target that isn't absolute, or is `/`, `/proc`,
-  `/sys`, `/dev` or under them;
+- any bind at all when the runner was given no roots, with its own reason;
+- a bind whose source has no known real path, or isn't an absolute, normal path (one with a `.`
+  or `..` part), or holds `,` or `:`, itself or with symlinks resolved, or, with symlinks
+  resolved, isn't one of the roots or inside one;
+- a bind whose target isn't an absolute, normal path (one with a `.` or `..` part), holds `,` or
+  `:`, or is `/`, `/proc`, `/sys`, `/dev` or under them;
 - an image or user that could be read as an option, an empty image, a variable name that isn't
-  `[A-Za-z_][A-Za-z0-9_]*`, a label `orbit.runner`, or a limit that isn't positive;
+  `[A-Za-z_][A-Za-z0-9_]*` (in a `start` or an `exec`), or a limit that isn't positive;
+- a label name, in a `start`, `list` or `prune`, that is `orbit.runner`, the runner's own, or is
+  empty or holds `=`;
 - an `exec` with an empty command or a working directory that isn't an absolute, normal path;
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
   label;
-- during an `exec`, a frame that isn't one of the client's, which also kills the command.
+- during an `exec`, a frame that isn't one of the client's, or a well-formed `signal` frame for
+  a signal not in `FORWARDED_SIGNALS`, either of which also kills the command.
 
 ## The client
 
