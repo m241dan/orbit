@@ -13,7 +13,7 @@ from typing import Any
 from orbit.agent import ControlPlane, HostParts, PlaneParts, Verification, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat
 from orbit.agent.application.connection import SessionConnection
-from orbit.agent.application.ports import StepOutcome, StepPassed
+from orbit.agent.application.ports import HostPlace, StepOutcome, StepPassed
 from orbit.agent.domain.memory import MEMORY_RECHECK, MemoryWait
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, VerificationStep
@@ -200,7 +200,7 @@ async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memo
 
     async def check() -> StepOutcome:
         async with seat.hold("review-1"):
-            return await steps(STEP, "/src/a")
+            return await steps(STEP, "/src/a", HostPlace())
 
     reviewing = asyncio.create_task(check())
     await eventually(lambda: len(host.activity.waiting_for_memory) == 2)

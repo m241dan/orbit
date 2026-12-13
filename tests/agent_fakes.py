@@ -33,6 +33,7 @@ from orbit.agent.application.ports import (
     HostFailed,
     LockLeft,
     Merge,
+    Place,
     Publish,
     ReadFailed,
     Reply,
@@ -503,7 +504,7 @@ class Steps:
         self.roots: list[str] = []
         self.gate: asyncio.Event | None = None
 
-    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
         self.runs.append(step.name)
         self.roots.append(root)
         if self.gate is not None:

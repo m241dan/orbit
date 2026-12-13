@@ -12,6 +12,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.ports import (
+    Place,
     StepFailed,
     StepKilled,
     StepOutcome,
@@ -163,7 +164,7 @@ async def test_a_failing_reporting_set_adds_its_notice_and_keeps_its_failure() -
 async def test_a_failing_run_shows_its_steps_trimmed_output_in_the_panel_before_its_notice() -> (
     None
 ):
-    async def survived(step: VerificationStep, root: str) -> StepOutcome:
+    async def survived(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         return StepFailed("\n  3 mutants survived  \n")
 
     runs = Runs(survived)
@@ -595,7 +596,7 @@ async def test_a_released_run_publishes_no_more_progress_and_its_output_in_its_n
 
 
 async def test_a_run_failing_while_it_shows_keeps_its_output_in_its_notice_once_released() -> None:
-    async def survived(step: VerificationStep, root: str) -> StepOutcome:
+    async def survived(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         return StepFailed("3 mutants survived")
 
     runs = Runs(survived)
@@ -686,9 +687,9 @@ class SlotWatch:
         self.slots = slots
         self.taken: list[int] = []
 
-    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
         self.taken.append(self.slots.taken)
-        return await self.steps(step, root)
+        return await self.steps(step, root, place)
 
 
 @pytest.mark.parametrize("results", [(True, True, True), (True, False)], ids=["pass", "fail"])

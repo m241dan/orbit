@@ -6,7 +6,7 @@ released."""
 import asyncio
 
 from orbit.agent import VerificationStep, WorkspaceHost
-from orbit.agent.application.ports import StepOutcome, StepPassed
+from orbit.agent.application.ports import Place, StepOutcome, StepPassed
 from orbit.agent.application.startup_check import CANCELLED_NOTE
 from orbit.agent.domain.checks import word_steps_changed
 from orbit.agent.domain.merge_holds import Hold
@@ -84,7 +84,7 @@ class HeldAtStartup(Steps):
         super().__init__()
         self.held = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
         first = root.startswith(SNAPSHOT) and not self.held.is_set()
         self.runs.append(step.name)
         if first:

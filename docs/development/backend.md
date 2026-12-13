@@ -24,6 +24,9 @@ directory), by way of `cli_turns`' `started`, the spawner reaching each runner i
 `RunnerWiring`; `HostSpawner` (in `processes`) is the only spawner wired, built once by the
 CLI, starting each command on the host and killing everything it started when the block
 exits, and refusing a `ContainerPlace` with an `OSError`, so such a launch fails to start;
+verification steps start through the same spawner, by way of the step runner
+`build_step_runner` (in `checks`) builds over it, in the place each caller passes, `HostPlace`
+for now;
 `McpHost` is orbit's
 MCP server, whose middleware lists each agent's own tools and passes its calls to proxied
 ones on; `StdioConnector` (in `mcp_stdio`) starts an external MCP server's command as a child

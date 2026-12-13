@@ -76,8 +76,26 @@ class StepKilled:
 StepOutcome = StepPassed | StepFailed | StepKilled
 """How a verification step's run came out."""
 
-StepRunner = Callable[[VerificationStep, str], Awaitable[StepOutcome]]
-"""Runs a verification step in a directory; returns how it came out."""
+
+@dataclass(frozen=True)
+class HostPlace:
+    """A process runs on the host, as orbit's own user, in the directory its start names."""
+
+
+@dataclass(frozen=True)
+class ContainerPlace:
+    """A process runs in the container ``container_id``, in its directory ``cwd``."""
+
+    container_id: str
+    cwd: str
+
+
+Place = HostPlace | ContainerPlace
+"""Where a process runs."""
+
+
+StepRunner = Callable[[VerificationStep, str, Place], Awaitable[StepOutcome]]
+"""Runs a verification step in a directory, in a place; returns how it came out."""
 
 FileNames = Callable[[str], Collection[str]]
 """The names of the files in a directory; none when it can't be read, such as when it doesn't
@@ -266,23 +284,6 @@ class AgentHost(Protocol):
     async def stop(self) -> None:
         """Stop serving."""
         ...
-
-
-@dataclass(frozen=True)
-class HostPlace:
-    """A process runs on the host, as orbit's own user, in the directory its start names."""
-
-
-@dataclass(frozen=True)
-class ContainerPlace:
-    """A process runs in the container ``container_id``, in its directory ``cwd``."""
-
-    container_id: str
-    cwd: str
-
-
-Place = HostPlace | ContainerPlace
-"""Where a process runs."""
 
 
 # asyncio's own limit on a line its streams read.

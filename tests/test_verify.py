@@ -1,6 +1,6 @@
 import pytest
 
-from orbit.agent.application.ports import StepOutcome, StepPassed
+from orbit.agent.application.ports import Place, StepOutcome, StepPassed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier, first_failure
 from orbit.agent.domain.board import TaskBoard
@@ -229,7 +229,7 @@ async def test_first_failure_runs_steps_in_order_until_one_fails() -> None:
     ran: list[str] = []
     progress: list[tuple[int, StepReport]] = []
 
-    async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+    async def run_step(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         ran.append(f"{step.name}@{root}")
         return step_outcome(step.name != "b", f"{step.name} output")
 
@@ -242,7 +242,7 @@ async def test_first_failure_runs_steps_in_order_until_one_fails() -> None:
 
 
 async def test_first_failure_is_none_when_every_step_passes() -> None:
-    async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+    async def run_step(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         return StepPassed("")
 
     assert await first_failure((python_step(""),), run_step, ".") is None
@@ -315,7 +315,7 @@ def test_skipping_marks_every_step_skipped() -> None:
 
 
 async def test_new_task_checks_replace_the_steps_and_their_progress_together() -> None:
-    async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+    async def run_step(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         return StepPassed("")
 
     published: list[Event] = []
@@ -337,7 +337,7 @@ async def test_new_task_checks_replace_the_steps_and_their_progress_together() -
 
 
 async def test_new_task_checks_tell_whoever_watches_once_they_are_reported() -> None:
-    async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+    async def run_step(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         return StepPassed("")
 
     published: list[Event] = []

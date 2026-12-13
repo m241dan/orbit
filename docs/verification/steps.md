@@ -58,6 +58,16 @@ in line first, and the task shows `⏳ waiting for checks: 2nd in line` (see
 [Taking turns](../tasks/taking-turns.md)); the steps, their order and stopping at the first
 failure are unchanged once it runs.
 
+## How a step starts
+
+Each step's command starts through the `Spawner` port in a place (see
+[The backend's code](../development/backend.md)), on the host for now: as orbit's own user, in the
+directory the step runs in, with orbit's environment plus `NO_COLOR=1`, its output and errors read
+together. `build_step_runner` (in `orbit.agent.external.checks`) builds the step runner over the
+spawner the CLI gives every agent too; everything a step started is stopped when it ends. A step
+asked to run in a container place, which no habitat runtime starts yet, fails as a program that
+can't start does, its output naming the container.
+
 ## Steps the system killed
 
 A step ended by SIGKILL is the machine's failure, not the code's: most likely the OOM killer took

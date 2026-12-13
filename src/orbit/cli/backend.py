@@ -52,6 +52,7 @@ from orbit.agent import (
     WorkspaceLock,
     WorkspaceOwner,
     WorkspaceUnavailable,
+    build_step_runner,
     copies_folder,
     file_names,
     find_mcp_folder,
@@ -65,7 +66,6 @@ from orbit.agent import (
     read_machine,
     read_planner_depths,
     read_storage,
-    run_step,
     top_level,
     write_workspace_tree,
 )
@@ -271,7 +271,7 @@ def _host_maker(
     again over it, telling the planner its ``depths``' texts, listing the saved sessions to pick
     from if ``pick_session``."""
     spawner = HostSpawner()
-    verification = _verification(config)
+    verification = _verification(config, spawner)
     agents = replace(_agents(config, root, backend, user.directory, spawner), planner_depths=depths)
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
@@ -328,10 +328,16 @@ def open_store(state: Path) -> SqliteStore:
         return asyncio.run(SqliteStore.open(state))
 
 
-def _verification(config: OrbitConfig) -> Verification:
-    """What verifies tasks with the task checks the agents hold, run as processes, queuing as
-    many fixes as ``config`` sets, and telling which files a task changed through git."""
-    return Verification(run_step, write_workspace_tree, config.fallback_fixes, list_changed_paths)
+def _verification(config: OrbitConfig, spawner: Spawner) -> Verification:
+    """What verifies tasks with the task checks the agents hold, their steps starting through
+    ``spawner``, queuing as many fixes as ``config`` sets, and telling which files a task
+    changed through git."""
+    return Verification(
+        build_step_runner(spawner),
+        write_workspace_tree,
+        config.fallback_fixes,
+        list_changed_paths,
+    )
 
 
 def _settings(

@@ -126,7 +126,7 @@ from orbit.agent.external.certificates import (
     CERTIFICATE_DAYS,
     CertsDir,
 )
-from orbit.agent.external.checks import run_step
+from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.cli_turns import RunnerWiring
 from orbit.agent.external.cloner import Cloner
@@ -358,6 +358,7 @@ __all__ = [
     "WorkspaceUnavailable",
     "add_roles",
     "add_skills",
+    "build_step_runner",
     "bundle_directory",
     "certificate_lines",
     "check_batch",
@@ -410,7 +411,6 @@ __all__ = [
     "renew_server",
     "resolve_config_dir",
     "resolve_state_dir",
-    "run_step",
     "running_server",
     "runtime_roles",
     "skill_map",

@@ -8,7 +8,7 @@ import pytest
 
 from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
-from orbit.agent.application.ports import StepOutcome, StepRunner, TreeFailed
+from orbit.agent.application.ports import Place, StepOutcome, StepRunner, TreeFailed
 from orbit.agent.application.verifier import Failure
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.verification import Killed, VerificationStep
@@ -154,12 +154,12 @@ async def test_a_run_holds_one_check_slot_from_its_setup_to_its_last_step() -> N
     waiting: list[asyncio.Task[bool]] = []
     taken: list[tuple[int, bool]] = []
 
-    async def watch(step: VerificationStep, root: str) -> StepOutcome:
+    async def watch(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         if not waiting:  # Another run asks for the slot as the setup runs.
             waiting.append(asyncio.create_task(slots.acquire("other", "s")))
             await eventually(lambda: slots.waiting == 1)
         taken.append((slots.taken, waiting[0].done()))
-        return await steps(step, root)
+        return await steps(step, root, place)
 
     run = Run(watch, slots)
     await run.verify(SETUP)

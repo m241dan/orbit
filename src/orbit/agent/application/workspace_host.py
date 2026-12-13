@@ -55,6 +55,7 @@ from orbit.agent.application.ports import (
     StepOutcome,
     UsageLedger,
 )
+from orbit.agent.application.ports import Place as ProcessPlace
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.reports import ReportCommand, Reports
 from orbit.agent.application.review_count import ReviewCount
@@ -178,8 +179,9 @@ NO_STEP_RUNNER = "This orbit was given no way to run verification steps."
 """The output of a step run by a host given no verification, which starts with no steps."""
 
 
-async def _run_no_step(step: VerificationStep, root: str) -> StepOutcome:
-    """Fail ``step``, run at ``root``, as a host given no verification can run no step."""
+async def _run_no_step(step: VerificationStep, root: str, place: ProcessPlace) -> StepOutcome:
+    """Fail ``step``, run at ``root`` in ``place``, as a host given no verification can run no
+    step."""
     return StepFailed(NO_STEP_RUNNER)
 
 

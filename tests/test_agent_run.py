@@ -15,6 +15,7 @@ from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed
 from orbit.agent.application.ports import (
     CallHandler,
     HostFailed,
+    Place,
     Reply,
     StepOutcome,
     ToolLister,
@@ -742,7 +743,7 @@ class HangingStep:
         self.began = asyncio.Event()
         self.stopped = False
 
-    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
         self.began.set()
         try:
             await asyncio.Event().wait()
@@ -804,7 +805,7 @@ class SlowToStop:
         self.unwinding = asyncio.Event()
         self.release = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
         self.began.set()
         try:
             await asyncio.Event().wait()
@@ -1046,7 +1047,7 @@ class BreakingWorkspace(FakeWorkspace):
         return await super().__call__(root)
 
 
-async def breaking_step(step: VerificationStep, root: str) -> StepOutcome:
+async def breaking_step(step: VerificationStep, root: str, place: Place) -> StepOutcome:
     raise GIT_STATUS_FAILED
 
 

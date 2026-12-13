@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from orbit.agent.application.ports import (
+    Place,
     StepFailed,
     StepKilled,
     StepOutcome,
@@ -320,10 +321,10 @@ def traced_steps(telemetry: Telemetry, parent: Span, run_step: StepRunner) -> St
     """``run_step``, timing each step it runs as a span of ``telemetry``'s with how the step came
     out, a child of ``parent``, such as the span of the agent's call it runs for."""
 
-    async def run(step: VerificationStep, root: str) -> StepOutcome:
+    async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         attributes = {AttributeKey.VERIFY_STEP_NAME: step.name}
         with use_span(parent), telemetry.span(SpanName.VERIFY_STEP, attributes) as span:
-            outcome = await run_step(step, root)
+            outcome = await run_step(step, root, place)
             span.set_attributes({AttributeKey.VERIFY_STEP_RESULT: _STEP_RESULTS[type(outcome)]})
             return outcome
 

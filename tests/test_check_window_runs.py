@@ -6,7 +6,7 @@ import asyncio
 from orbit.agent import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import Publish, Reply, StepKilled, StepOutcome, StepPassed
+from orbit.agent.application.ports import Place, Publish, Reply, StepKilled, StepOutcome, StepPassed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.agent_task import unknown_step
@@ -107,7 +107,7 @@ async def test_a_passing_step_that_changes_nothing_records_a_pass_on_equal_trees
 async def test_a_step_that_rewrites_a_tracked_file_records_unequal_trees() -> None:
     tree = WorkTree()
 
-    async def formats(step: VerificationStep, root: str) -> StepOutcome:
+    async def formats(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         tree.content = "formatted"
         return StepPassed("reformatted")
 
@@ -123,7 +123,7 @@ async def test_a_step_that_rewrites_a_tracked_file_records_unequal_trees() -> No
 async def test_a_step_that_creates_an_untracked_file_records_equal_trees() -> None:
     tree = WorkTree()
 
-    async def creates(step: VerificationStep, root: str) -> StepOutcome:
+    async def creates(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         tree.created.add("coverage.xml")
         return StepPassed("all good")
 
@@ -205,7 +205,7 @@ class HangsFirstBuild:
     def __init__(self) -> None:
         self.began = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
         if step == BUILD and not self.began.is_set():
             self.began.set()
             await asyncio.Event().wait()
@@ -220,7 +220,7 @@ class HoldsFirstTest:
         self.began = asyncio.Event()
         self.released = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
         if step == TEST and not self.began.is_set():
             self.began.set()
             await self.released.wait()

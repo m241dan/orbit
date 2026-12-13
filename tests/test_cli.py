@@ -43,10 +43,9 @@ from orbit.agent import (
     file_names,
     list_changed_paths,
     read_planner_depths,
-    run_step,
     write_workspace_tree,
 )
-from orbit.agent.application.ports import UsageSource
+from orbit.agent.application.ports import HostPlace, StepPassed, UsageSource
 from orbit.agent.domain.ownership import read_only_note
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, default_name
@@ -798,6 +797,14 @@ def test_chat_rejects_unknown_workspace_levels(launched: list[WorkspaceHost], to
     assert launched == []
 
 
+def wired(verification: Verification) -> Verification:
+    """How the CLI verifies tasks, with ``verification``'s step runner, which compares only by
+    identity."""
+    return Verification(
+        verification.run_step, write_workspace_tree, changed_paths=list_changed_paths
+    )
+
+
 def test_chat_verifies_tasks_with_the_project_files_steps(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -812,9 +819,11 @@ def test_chat_verifies_tasks_with_the_project_files_steps(
     [session] = launched
     # The checks run as processes; tasks that change no files in the working tree skip them.
     steps = (VerificationStep(name="Lint", command=("ruff", "check")),)
-    assert session.verification == Verification(
-        run_step, write_workspace_tree, changed_paths=list_changed_paths
-    )
+    assert session.verification == wired(session.verification)
+    # Its step runner starts steps on the host.
+    passing = VerificationStep(name="Pass", command=("true",))
+    outcome = asyncio.run(session.verification.run_step(passing, str(tmp_path), HostPlace()))
+    assert outcome == StepPassed("")
     assert session.agents is not None
     assert session.agents.checks.task_checks == steps
 
@@ -839,9 +848,7 @@ def test_chat_verifies_tasks_with_only_the_task_checks(
     # triggers ask.
     steps = (VerificationStep("A", ("a",)), VerificationStep("B", ("b",)))
     slow = CheckSet("slow", (VerificationStep("C", ("c",), "slow"),))
-    assert session.verification == Verification(
-        run_step, write_workspace_tree, changed_paths=list_changed_paths
-    )
+    assert session.verification == wired(session.verification)
     assert session.agents is not None
     assert (session.agents.checks.task_checks, session.agents.checks.sets) == (steps, (slow,))
 
@@ -859,9 +866,7 @@ def test_chat_with_only_steps_in_sets_has_no_task_checks(
     assert result.exit_code == 0
     [session] = launched
     slow = CheckSet("slow", (VerificationStep("C", ("c",), "slow"),))
-    assert session.verification == Verification(
-        run_step, write_workspace_tree, changed_paths=list_changed_paths
-    )
+    assert session.verification == wired(session.verification)
     assert session.agents is not None
     assert (session.agents.checks.task_checks, session.agents.checks.sets) == ((), (slow,))
 
@@ -874,9 +879,7 @@ def test_chat_without_steps_verifies_nothing(
 
     assert result.exit_code == 0
     [session] = launched
-    assert session.verification == Verification(
-        run_step, write_workspace_tree, changed_paths=list_changed_paths
-    )
+    assert session.verification == wired(session.verification)
     assert session.agents is not None
     assert session.agents.checks.task_checks == ()
 

@@ -7,14 +7,15 @@ import pytest
 
 from orbit.agent import (
     HostParts,
+    HostSpawner,
     VerificationStep,
     Workspace,
     WorkspaceHost,
-    run_step,
+    build_step_runner,
 )
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import StepFailed
+from orbit.agent.application.ports import HostPlace, StepFailed
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
@@ -241,13 +242,17 @@ async def test_a_turn_started_as_the_last_ends_is_not_reported_idle() -> None:
     assert [e.type for e in events].count("turn_finished") == 2
 
 
+RUN_ON_HOST = build_step_runner(HostSpawner())
+"""Runs verification steps as real processes on the host."""
+
+
 def verified(
     steps: Sequence[VerificationStep],
     fallback_fixes: int = MAX_FALLBACK_FIXES,
     workspace: Workspace | None = None,
 ) -> Checking:
     """The task checks ``steps``, run as real processes."""
-    return checking(tuple(steps), run_step, workspace, fallback_fixes)
+    return checking(tuple(steps), RUN_ON_HOST, workspace, fallback_fixes)
 
 
 FAILING_STEP = VerificationStep(
@@ -281,7 +286,9 @@ async def test_a_host_given_no_verification_has_no_steps_and_fails_a_step_it_is_
     host = WorkspaceHost()
     snapshot = await anext(payloads(host))
     assert isinstance(snapshot, Snapshot) and snapshot.steps == ()
-    assert await host.verification.run_step(STEP, "/work") == StepFailed(NO_STEP_RUNNER)
+    assert await host.verification.run_step(STEP, "/work", HostPlace()) == StepFailed(
+        NO_STEP_RUNNER
+    )
 
 
 async def test_session_notes_its_workspace_at_startup() -> None:

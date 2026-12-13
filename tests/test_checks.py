@@ -1,15 +1,30 @@
-"""Tests of running verification steps as processes."""
+"""Tests of running verification steps as processes, started through a spawner."""
 
 import asyncio
 import sys
 from pathlib import Path
 
-from orbit.agent.application.ports import StepFailed, StepKilled, StepPassed
+from orbit.agent.application.ports import (
+    ContainerPlace,
+    HostPlace,
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+)
 from orbit.agent.domain.verification import VerificationStep
-from orbit.agent.external.checks import run_step
+from orbit.agent.external.checks import build_step_runner
+from orbit.agent.external.processes import HostSpawner
 from tests.agent_fakes import python_step
 from tests.process_checks import DETACHED, gone
 from tests.waiting import eventually
+
+run_on_host = build_step_runner(HostSpawner())
+
+
+async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+    """How ``step`` came out, run on the host in ``root`` through :class:`HostSpawner`."""
+    return await run_on_host(step, root, HostPlace())
 
 
 async def test_step_passes_on_zero_exit_and_captures_both_streams() -> None:
@@ -93,3 +108,12 @@ async def test_false_fails_and_true_passes() -> None:
 async def test_a_step_leaves_nothing_it_started_running() -> None:
     outcome = await run_step(python_step(DETACHED), ".")
     assert await gone(int(outcome.output))
+
+
+async def test_a_step_in_a_container_fails_to_start_naming_the_container() -> None:
+    place = ContainerPlace("c1", "/work/repo")
+    outcome = await run_on_host(VerificationStep("t", ("true",)), ".", place)
+    assert outcome == StepFailed(
+        "Could not start 'true' in .: No habitat runtime is wired to start a command in"
+        " container c1 at /work/repo."
+    )

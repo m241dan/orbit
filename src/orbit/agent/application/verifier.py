@@ -11,6 +11,8 @@ from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
+    HostPlace,
+    Place,
     Publish,
     StepFailed,
     StepKilled,
@@ -95,7 +97,7 @@ async def first_failure(
     for number, step in enumerate(steps):
         if on_step is not None:
             await on_step(number, "running")
-        outcome = await run_step(step, root)
+        outcome = await run_step(step, root, HostPlace())
         if on_step is not None:
             await on_step(number, _report(outcome))
         if not isinstance(outcome, StepPassed):
@@ -140,17 +142,17 @@ def retry_kills(run_step: StepRunner, alone: Alone, publish: Publish) -> StepRun
     ``publish``; a step killed every time comes out killed."""
 
     async def rerun(
-        step: VerificationStep, root: str, outcome: StepOutcome, retry: int
+        step: VerificationStep, root: str, place: Place, outcome: StepOutcome, retry: int
     ) -> StepOutcome:
         if not isinstance(outcome, StepKilled) or retry > KILL_RETRIES:
             return outcome
         await publish(Notice(message=describe_retry(step, retry)))
         async with alone():
-            again = await run_step(step, root)
-        return await rerun(step, root, again, retry + 1)
+            again = await run_step(step, root, place)
+        return await rerun(step, root, place, again, retry + 1)
 
-    async def run(step: VerificationStep, root: str) -> StepOutcome:
-        return await rerun(step, root, await run_step(step, root), 1)
+    async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+        return await rerun(step, root, place, await run_step(step, root, place), 1)
 
     return run
 
@@ -337,7 +339,7 @@ class Verifier:
         returns how it came out, run again if the system killed it, as :func:`retry_kills`
         says."""
         async with self.seat.hold(asker):
-            return await self._tidily(self._runner(request)(step, root))
+            return await self._tidily(self._runner(request)(step, root, HostPlace()))
 
     def _runner(self, request: Span | None) -> StepRunner:
         """What runs a step: timing it as a child of ``request``, the span of the agent's call

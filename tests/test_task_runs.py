@@ -8,14 +8,15 @@ from pathlib import Path
 import pytest
 
 from orbit.agent import (
+    HostSpawner,
     Verification,
     VerificationStep,
     WorkspaceHost,
-    run_step,
+    build_step_runner,
 )
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import StepOutcome, TreeFailed
+from orbit.agent.application.ports import Place, StepOutcome, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.agent_task import Limits
@@ -478,7 +479,9 @@ def step_fixer(root: Path) -> Callable[[Call], Awaitable[TurnEndReason]]:
 
 async def test_one_agent_fixes_failing_steps_one_after_another(tmp_path: Path) -> None:
     steps = tuple(file_step(tmp_path / name, name) for name in ("lint", "types", "tests"))
-    session, _, launcher = session_for(step_fixer(tmp_path), verification=checking(steps, run_step))
+    session, _, launcher = session_for(
+        step_fixer(tmp_path), verification=checking(steps, build_step_runner(HostSpawner()))
+    )
     events = await asyncio.wait_for(run(session), 10)
 
     assert len(launcher.launches) == 1
@@ -494,7 +497,7 @@ async def test_verification_stops_at_the_first_failing_step(tmp_path: Path) -> N
     steps = (file_step(tmp_path / "missing", "first"), file_step(tmp_path, "second"))
     session, _, _ = session_for(
         keeps_claiming,
-        verification=checking(steps, run_step, fallback_fixes=0),
+        verification=checking(steps, build_step_runner(HostSpawner()), fallback_fixes=0),
         limits=Limits(max_attempts=1),
     )
     events = await asyncio.wait_for(run(session), 10)
@@ -800,11 +803,11 @@ async def test_an_unexpected_error_in_the_work_lane_is_reported() -> None:
 class TimesOutFirst(Steps):
     """A step runner whose first run raises a TimeoutError of its own, then passes."""
 
-    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
         if not self.runs:
             self.runs.append(step.name)
             raise TimeoutError("pipe timed out")
-        return await super().__call__(step, root)
+        return await super().__call__(step, root, place)
 
 
 async def test_a_task_raising_its_own_timeout_ends_in_error_and_the_lane_goes_on() -> None:
