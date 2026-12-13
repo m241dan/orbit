@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-13
+
+- The results of [Spike S1, nested Podman](plans/00070-spike-s1-nested-podman.md) of the Habitat Builder design are recorded: which options let a rootful Podman run inside a rootless container on the owner's host with its limits, networks and overlay mounts working, and what keep-id breaks. Behaviour is unchanged.
+
 ## 2026-12-12
 
 - Orbit's naming of its tools by a runtime's names, `OrbitToolNames`, `name_orbit_tools` and `mark_orbit_tool`, moved from `check_reuse` to `orbit.agent.domain.tools`, so the planner, the `AgentLauncher` port and the launchers no longer import the check window to name tools; `check_reuse` keeps `classify_call`, taking Orbit's own name ([The backend's code](development/backend.md), [Check reuse](plans/00068-feature-check-reuse.md)). Behaviour is unchanged.
