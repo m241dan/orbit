@@ -132,9 +132,11 @@ fails on a function declared (`function name(` or `const name = (`) with a name 
 exported or not, to a name whose first camelCase word is one of the verbs in
 `tests/function_names.toml`, or `is`, `has` or `can`; React components and hooks (`use…`) are
 exempt. That file's `web_nouns` are the baseline of the noun names the web app's functions had
-when that ratchet began (`detailTitle`, `pagingNote`, …): a new noun name fails,
-and so does a baseline entry no function has any more, so the list only shrinks as functions are
-renamed, and `WEB_NOUN_BASELINE_SIZE` pins its length. Either check passes a function whose
+when that ratchet began, each keyed by its file, relative to `web/`, and name, as
+`src/view/workspaces.ts:workspaceLabel`, so a name baselined in one file lets no function of that
+name in another file through: a new noun-named function fails, and so does a baseline key no
+noun-named function has any more, so the list only shrinks as functions are renamed, and
+`WEB_NOUN_BASELINE_SIZE` pins its length. Either check passes a function whose
 declaring line says why its name stays with `// name kept: <why>`. The browser tests' helpers, in
 `e2e/` and `e2e-stack/`, stay out of both.
 

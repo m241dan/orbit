@@ -767,9 +767,10 @@ def test_a_baseline_key_whose_function_was_renamed_is_stale() -> None:
     assert stale == ["orbit.ports:listed"]
 
 
-WEB_NOUN_BASELINE_SIZE = 291
+WEB_NOUN_BASELINE_SIZE = 489
 """How many noun names the web baseline, ``web_nouns`` in ``function_names.toml``, lists;
-lower it as entries are removed, never raise it."""
+lower it as entries are removed, never raise it. Keying the baseline by ``path:name`` rather
+than bare name set it once, to this."""
 WEB_QUESTION_WORDS = frozenset({"is", "has", "can"})
 """What a web predicate's name may start with instead of a verb."""
 WEB_FUNCTION = re.compile(
@@ -822,20 +823,32 @@ def _web_noun_names(source: str, verbs: frozenset[str]) -> list[tuple[int, str]]
     ]
 
 
-def _web_noun_names_in_use(verbs: frozenset[str]) -> list[tuple[str, str]]:
-    """The places, as ``path:line``, and names of the noun-named module-level functions under
-    the web app's checked directories."""
+def _web_noun_keys(source: str, path: str, verbs: frozenset[str]) -> list[tuple[int, str]]:
+    """The lines and keys, as ``path:name``, of the noun-named module-level functions the web
+    ``source`` at ``path``, relative to the web app, declares."""
+    return [(number, f"{path}:{name}") for number, name in _web_noun_names(source, verbs)]
+
+
+def _web_noun_names_in_use(verbs: frozenset[str]) -> list[tuple[int, str]]:
+    """The lines and keys, as ``path:name`` with ``path`` relative to the web app, of the
+    noun-named module-level functions under the web app's checked directories."""
     return [
-        (f"{path.relative_to(WEB)}:{number}", name)
+        found
         for path in _web_sources()
-        for number, name in _web_noun_names(path.read_text(), verbs)
+        for found in _web_noun_keys(path.read_text(), path.relative_to(WEB).as_posix(), verbs)
     ]
 
 
-def _web_misnamed(found: list[tuple[str, str]], baseline: set[str]) -> list[str]:
-    """The places and names of the ``found`` noun-named web functions that the web noun
+def _web_misnamed(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
+    """The keys and lines of the ``found`` noun-named web functions whose keys the web noun
     ``baseline`` doesn't list."""
-    return [f"{place} {name}" for place, name in found if name not in baseline]
+    return [f"{key} (line {number})" for number, key in found if key not in baseline]
+
+
+def _web_stale(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
+    """The keys of the web noun ``baseline`` that none of the ``found`` noun-named web functions
+    has."""
+    return sorted(baseline - {key for _, key in found})
 
 
 def test_every_web_function_starts_with_a_verb_unless_the_web_baseline_lists_it() -> None:
@@ -850,8 +863,8 @@ def test_every_web_function_starts_with_a_verb_unless_the_web_baseline_lists_it(
 
 def test_the_web_noun_baseline_lists_only_noun_names_still_in_use() -> None:
     config = _function_names_config()
-    in_use = {name for _, name in _web_noun_names_in_use(frozenset(config["verbs"]))}
-    stale = sorted(set(config["web_nouns"]) - in_use)
+    found = _web_noun_names_in_use(frozenset(config["verbs"]))
+    stale = _web_stale(found, set(config["web_nouns"]))
     assert not stale, f"drop {', '.join(stale)} from the web_nouns in {FUNCTION_NAMES.name}"
 
 
@@ -903,12 +916,35 @@ def test_a_newly_added_noun_named_web_function_fails_however_it_is_declared() ->
 
 
 def test_a_noun_named_web_function_the_web_baseline_lists_passes() -> None:
-    found = [
-        (str(number), name)
-        for number, name in _web_noun_names(EXAMPLE_WEB_FUNCTIONS, EXAMPLE_WEB_VERBS)
+    found = _web_noun_keys(EXAMPLE_WEB_FUNCTIONS, "src/a.ts", EXAMPLE_WEB_VERBS)
+    baseline = {"src/a.ts:copiedNote", "src/a.ts:sent", "src/a.ts:main", "src/a.ts:gone"}
+    assert _web_misnamed(found, baseline) == [
+        "src/a.ts:detailTitle (line 1)",
+        "src/a.ts:pagingNote (line 2)",
+        "src/a.ts:prettyJson (line 3)",
+        "src/a.ts:_bodyText (line 12)",
     ]
-    misnamed = _web_misnamed(found, {"copiedNote", "sent", "main", "gone"})
-    assert misnamed == ["1 detailTitle", "2 pagingNote", "3 prettyJson", "12 _bodyText"]
+
+
+EXAMPLE_WEB_NOUN = "export function listed(): string[] {\n"
+"""A noun-named web function, declared alike in two modules."""
+
+
+def test_a_web_noun_name_baselined_in_one_file_still_fails_in_another() -> None:
+    found = _web_noun_keys(EXAMPLE_WEB_NOUN, "src/a.ts", EXAMPLE_WEB_VERBS) + _web_noun_keys(
+        EXAMPLE_WEB_NOUN, "src/b.ts", EXAMPLE_WEB_VERBS
+    )
+    assert _web_misnamed(found, {"src/a.ts:listed"}) == ["src/b.ts:listed (line 1)"]
+
+
+def test_a_web_noun_name_baselined_for_its_own_file_passes() -> None:
+    found = _web_noun_keys(EXAMPLE_WEB_NOUN, "src/b.ts", EXAMPLE_WEB_VERBS)
+    assert _web_misnamed(found, {"src/a.ts:listed", "src/b.ts:listed"}) == []
+
+
+def test_a_web_baseline_key_goes_stale_when_only_another_file_has_the_name() -> None:
+    found = _web_noun_keys(EXAMPLE_WEB_NOUN, "src/b.ts", EXAMPLE_WEB_VERBS)
+    assert _web_stale(found, {"src/a.ts:listed", "src/b.ts:listed"}) == ["src/a.ts:listed"]
 
 
 WEB_UI = WEB / "src" / "ui"
