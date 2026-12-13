@@ -10,8 +10,10 @@ on its ``orbit/coder``.
 The main repository's history, snapshots and copies are read through a ``GitCoderTree`` over
 it, as without habitats. So that its history reads see the checkout's commits before they land,
 the checkout's ``orbit/coder`` is fetched into the main repository under ``refs/orbit/coder``
-whenever it moves: after a commit, a prepare and a rebase. Every git command in the checkout
-runs with its config checked and pinned, as ``GitCheckouts`` runs them.
+whenever it moves: after a commit, a prepare and a rebase. Its ``HEAD`` is fetched beside it,
+under ``refs/orbit/coder-head``, so the head the tree reports reads there even when the agent
+has left the checkout on another branch or detached it. Every git command in the checkout runs
+with its config checked and pinned, as ``GitCheckouts`` runs them.
 """
 
 import asyncio
@@ -65,6 +67,8 @@ EXCLUDE = Path(".git") / "info" / "exclude"
 """The checkout's git exclude file."""
 PUBLISHED = f"refs/orbit/{NAME}"
 """The ref, in the main repository, that holds the checkout's ``orbit/coder``."""
+PUBLISHED_HEAD = f"refs/orbit/{NAME}-head"
+"""The ref, in the main repository, that holds the checkout's ``HEAD``."""
 ORIGIN_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"
 """What the checkout fetches from the mirror: its branches, as ``origin``'s."""
 
@@ -251,10 +255,11 @@ class CheckoutCoderTree:
         return merge
 
     async def _publish(self, path: Path, env: Mapping[str, str]) -> None:
-        """Fetch the checkout at ``path``'s ``orbit/coder`` into the main repository under
-        ``refs/orbit/coder``, so the main repository's history reads see its commits."""
-        refspec = f"+refs/heads/{BRANCH}:{PUBLISHED}"
-        await read_git(self._root, "fetch", "--quiet", str(path), refspec, env=env)
+        """Fetch the checkout at ``path``'s ``orbit/coder`` and ``HEAD`` into the main repository
+        under ``refs/orbit/coder`` and ``refs/orbit/coder-head``, so the main repository's
+        history reads see its commits, wherever the agent left its ``HEAD``."""
+        refspecs = (f"+refs/heads/{BRANCH}:{PUBLISHED}", f"+HEAD:{PUBLISHED_HEAD}")
+        await read_git(self._root, "fetch", "--quiet", str(path), *refspecs, env=env)
 
     async def _refresh(self, path: Path, env: Mapping[str, str]) -> None:
         """Catch the mirror up with the main repository, then the checkout at ``path`` with the

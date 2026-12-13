@@ -480,6 +480,42 @@ async def test_history_reads_see_a_commit_the_agent_made_itself(repo: Path, stat
     assert [commit.subject for commit in commits] == ["Agent's own"]
 
 
+async def test_history_reads_see_a_commit_on_a_branch_the_agent_switched_to(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    path = Path(await tree.prepare(keep=False))
+    (path / "b.txt").write_text("two\n")
+    env = {**os.environ, **await pin_config(path)}
+    for args in (
+        ("checkout", "-q", "-b", "wip"),
+        ("add", "b.txt"),
+        ("commit", "-q", "-m", "On wip"),
+    ):
+        subprocess.run(["git", *args], cwd=path, env=env, check=True, capture_output=True)
+
+    assert not await tree.commit("x")
+    commits = await tree.list_commits(start, await tree.head())
+    assert [commit.subject for commit in commits] == ["On wip"]
+    assert git(repo, "rev-parse", "refs/orbit/coder") == start
+
+
+async def test_history_reads_see_a_commit_made_on_a_detached_head(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    path = Path(await tree.prepare(keep=False))
+    env = {**os.environ, **await pin_config(path)}
+    subprocess.run(
+        ["git", "checkout", "-q", "--detach"], cwd=path, env=env, check=True, capture_output=True
+    )
+    (path / "b.txt").write_text("two\n")
+
+    assert await tree.commit("y")
+    commits = await tree.list_commits(start, await tree.head())
+    assert [commit.subject for commit in commits] == ["y"]
+
+
 async def test_history_reads_see_the_checkouts_work_once_prepare_rebased_it(
     repo: Path, state: Path
 ) -> None:

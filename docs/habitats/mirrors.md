@@ -87,8 +87,9 @@ landing then fetches the checkout's `orbit/coder` into the main repository and f
 base there, as [How work lands](../tasks/landing.md) says. History, snapshots and copies are read
 in the main repository, so whenever the checkout's `orbit/coder` moves (after a commit, a
 prepare, or a rebase onto a moved base) it's fetched into the main repository under
-`refs/orbit/coder`, and reading the commits of work not yet landed finds them there. A commit
-call fetches it even when there was nothing to commit, so commits the agent made itself, and a
+`refs/orbit/coder`, and reading the commits of work not yet landed finds them there. The
+checkout's `HEAD` is fetched beside it, under `refs/orbit/coder-head`, so the commits the agent
+made on another branch or a detached `HEAD` read there too. A commit call fetches them even when there was nothing to commit, so commits the agent made itself, and a
 fetch that failed before, still reach the main repository. Every git
 command it runs in the checkout goes through `pin_config`, as below.
 

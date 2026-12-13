@@ -42,8 +42,9 @@ it catches up with the base, puts leftover changes aside in its own stash, runs 
 command (recording it in its `.git/coder.synced`) and adds files the checks create to its own
 `.git/info/exclude`, all as the worktree does; nothing in it names your repository. Reading the
 repository's history, snapshots and copies stay on your repository, as without habitats; the
-checkout's `orbit/coder` is fetched into it under `refs/orbit/coder` whenever it moves, so the
-commits of work not yet landed are read there too. The
+checkout's `orbit/coder` is fetched into it under `refs/orbit/coder` whenever it moves, and its
+`HEAD` under `refs/orbit/coder-head`, so the commits of work not yet landed are read there too,
+wherever the agent left the checkout's `HEAD`. The
 workspace must still be a git work tree, and `--no-worktree` still turns the coder's tree off.
 
 Turning the switch on starts a fresh checkout at the base: work the worktree held back, commits
