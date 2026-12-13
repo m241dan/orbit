@@ -2,7 +2,7 @@ import ast
 import pkgutil
 import re
 import tomllib
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, TypeIs
 
@@ -569,9 +569,10 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 
 FUNCTION_NAMES = TESTS / "function_names.toml"
 """The verbs a function's name may start with, and the baseline of the noun names orbit's
-functions had when the ratchet began, which may only shrink."""
-NOUN_BASELINE_SIZE = 1677
-"""How many noun names the baseline lists; lower it as entries are removed, never raise it."""
+functions had when the ratchet began, each keyed ``module:qualname``, which may only shrink."""
+NOUN_BASELINE_SIZE = 2113
+"""How many noun names the baseline lists; lower it as entries are removed, never raise it.
+Keying the baseline by ``module:qualname`` rather than bare name raised it once, to this."""
 QUESTION_PREFIXES = ("is_", "has_", "can_")
 """What a predicate's name may start with instead of a verb."""
 HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_")
@@ -608,14 +609,42 @@ def _is_named_by_its_caller(function: ast.FunctionDef | ast.AsyncFunctionDef) ->
     )
 
 
+def _qualified_functions(
+    node: ast.AST, prefix: str
+) -> Iterator[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
+    """The functions defined under ``node``, each with its qualified name, as ``Panel.rows``
+    for a method or ``build.picked`` for a function inside ``build``, after ``prefix``."""
+    for child in ast.iter_child_nodes(node):
+        match child:
+            case ast.FunctionDef() | ast.AsyncFunctionDef():
+                yield f"{prefix}{child.name}", child
+                yield from _qualified_functions(child, f"{prefix}{child.name}.")
+            case ast.ClassDef():
+                yield from _qualified_functions(child, f"{prefix}{child.name}.")
+            case _:
+                yield from _qualified_functions(child, prefix)
+
+
 def _chosen_function_names(source: str) -> set[str]:
-    """The names of the functions the Python ``source`` defines whose names orbit chooses."""
+    """The qualified names of the functions the Python ``source`` defines whose names orbit
+    chooses."""
     return {
-        node.name
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-        and not _is_named_by_its_caller(node)
+        qualname
+        for qualname, node in _qualified_functions(ast.parse(source), "")
+        if not _is_named_by_its_caller(node)
     }
+
+
+def _module_function_names(source: str, module: str) -> set[str]:
+    """The keys, as ``module:qualname``, of the functions the Python ``source`` of ``module``
+    defines whose names orbit chooses."""
+    return {f"{module}:{qualname}" for qualname in _chosen_function_names(source)}
+
+
+def _bare_name(key: str) -> str:
+    """The function's own name in ``key``, past its module and enclosing names, as ``listed``
+    for ``orbit.tui.view.frontend:Frontend.listed``."""
+    return key.rpartition(":")[2].rpartition(".")[2]
 
 
 def _is_verb_named(name: str, verbs: frozenset[str]) -> bool:
@@ -626,8 +655,9 @@ def _is_verb_named(name: str, verbs: frozenset[str]) -> bool:
 
 
 def _noun_names(names: set[str], verbs: frozenset[str]) -> set[str]:
-    """The ones of ``names`` that don't start with one of ``verbs`` or ask a question."""
-    return {name for name in names if not _is_verb_named(name, verbs)}
+    """The ones of ``names``, qualified or keyed, whose own names don't start with one of
+    ``verbs`` or ask a question."""
+    return {name for name in names if not _is_verb_named(_bare_name(name), verbs)}
 
 
 def _misnamed(names: set[str], verbs: frozenset[str], baseline: set[str]) -> list[str]:
@@ -642,10 +672,20 @@ def _stale(names: set[str], verbs: frozenset[str], baseline: set[str]) -> list[s
     return sorted(baseline - _noun_names(names, verbs))
 
 
+def _module_name(path: Path) -> str:
+    """The dotted name of the module at ``path`` under ``src/orbit``, as ``orbit.tui`` for its
+    ``__init__.py``."""
+    parts = path.relative_to(SOURCE.parent).with_suffix("").parts
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
 def _source_function_names() -> set[str]:
-    """The names orbit chooses of the functions under ``src/orbit``."""
+    """The keys, as ``module:qualname``, of the functions under ``src/orbit`` whose names orbit
+    chooses."""
     return {
-        name for path in SOURCE.rglob("*.py") for name in _chosen_function_names(path.read_text())
+        key
+        for path in SOURCE.rglob("*.py")
+        for key in _module_function_names(path.read_text(), _module_name(path))
     }
 
 
@@ -703,14 +743,28 @@ EXAMPLE_VERBS = frozenset({"label", "find"})
 
 def test_a_newly_added_noun_named_function_fails_however_it_is_defined() -> None:
     names = _chosen_function_names(EXAMPLE_FUNCTIONS)
-    misnamed = _misnamed(names, EXAMPLE_VERBS, {"depth_labels"})
-    assert misnamed == ["_depth_choice", "picked"]
+    misnamed = _misnamed(names, EXAMPLE_VERBS, {"Panel.depth_labels"})
+    assert misnamed == ["_depth_choice", "_depth_choice.picked"]
+
+
+def test_a_noun_name_baselined_in_one_module_still_fails_in_another() -> None:
+    source = "class Panel:\n    def depth_labels(self) -> list[str]: ...\n"
+    names = _module_function_names(source, "orbit.a") | _module_function_names(source, "orbit.b")
+    misnamed = _misnamed(names, EXAMPLE_VERBS, {"orbit.a:Panel.depth_labels"})
+    assert misnamed == ["orbit.b:Panel.depth_labels"]
 
 
 def test_a_baseline_entry_no_longer_a_noun_named_function_is_stale() -> None:
     names = _chosen_function_names(EXAMPLE_FUNCTIONS)
-    stale = _stale(names, EXAMPLE_VERBS, {"depth_labels", "find_changed_from", "depth_gone"})
-    assert stale == ["depth_gone", "find_changed_from"]
+    baseline = {"Panel.depth_labels", "_find_changed_from", "depth_labels", "depth_gone"}
+    stale = _stale(names, EXAMPLE_VERBS, baseline)
+    assert stale == ["_find_changed_from", "depth_gone", "depth_labels"]
+
+
+def test_a_baseline_key_whose_function_was_renamed_is_stale() -> None:
+    names = _module_function_names("def list_containers() -> None: ...\n", "orbit.ports")
+    stale = _stale(names, EXAMPLE_VERBS, {"orbit.ports:listed"})
+    assert stale == ["orbit.ports:listed"]
 
 
 WEB_NOUN_BASELINE_SIZE = 291

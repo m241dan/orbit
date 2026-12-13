@@ -92,7 +92,7 @@ async def test_the_runner_client_runs_commands_signals_them_and_stops_the_contai
                 process.send_signal(signal.SIGTERM)
                 signalled = await asyncio.wait_for(process.wait(), WAIT)
             await client.stop(container_id)
-            listed = await client.listed({})
+            listed = await client.list_containers({})
     finally:
         await podman_runner.remove_leftovers()
 

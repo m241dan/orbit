@@ -102,7 +102,7 @@ Each refusal's reason names the field or value at fault:
 
 `orbit serve`'s side reaches the runner through the `HabitatRuntime` port (in
 `orbit.agent.application.ports`): `start(spec)` returns the container's id, `spawn(container_id,
-command, cwd, env)` runs a command in it, `stop(container_id)` removes it, and `listed(labels)`
+command, cwd, env)` runs a command in it, `stop(container_id)` removes it, and `list_containers(labels)`
 returns the runner's containers carrying those labels, each a `ContainerInfo`. `RunnerClient`
 (`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one
 connection a request. Nothing wires it in yet.

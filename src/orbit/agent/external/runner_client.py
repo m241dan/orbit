@@ -96,7 +96,7 @@ class RunnerClient:
         """
         await self._ask(StopRequest(request="stop", container_id=container_id), DoneFrame)
 
-    async def listed(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
+    async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         """The runner's containers carrying every one of ``labels``.
 
         Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.

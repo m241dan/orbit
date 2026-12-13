@@ -69,8 +69,10 @@ a name whose first word, past any leading underscores, is one of the verbs in
 `tests/function_names.toml`, or that starts with `is_`, `has_` or `can_`. Dunder methods,
 properties and the hooks a framework calls by name (Textual's `on_*`, `watch_*`, `action_*`,
 `compose` and the like, `tzinfo`'s methods, `main`) are exempt. The same file's `nouns` are the
-baseline of the noun names orbit had when the ratchet began: a new noun name fails, and so does a
-baseline entry no function has any more, so the baseline only shrinks as functions are renamed.
+baseline of the noun names orbit had when the ratchet began, each keyed by module and qualified
+name, as `orbit.tui.view.frontend:Frontend.listed`, so a name baselined for one function lets no
+other function of that name through: a new noun-named function fails, and so does a baseline key
+no noun-named function has any more, so the baseline only shrinks as functions are renamed.
 `NOUN_BASELINE_SIZE` in the same test module pins how many entries the baseline holds: a list
 longer than it fails, asking for the new function to be named as a verb, and a shorter one fails
 until the constant is lowered to match. The web app's functions are held to the same verbs, with

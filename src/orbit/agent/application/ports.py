@@ -404,7 +404,7 @@ class HabitatRuntime(Protocol):
         """
         ...
 
-    async def listed(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
+    async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         """The runtime's containers carrying every one of ``labels``.
 
         Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.

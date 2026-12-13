@@ -166,23 +166,25 @@ async def test_podman_failing_fails_with_its_message(tmp_path: Path) -> None:
             await RunnerClient(socket_path).start(SPEC)
 
 
-async def test_listed_returns_what_ps_lists(tmp_path: Path) -> None:
+async def test_list_containers_returns_what_ps_lists(tmp_path: Path) -> None:
     runner, _ = make_runner(tmp_path, {})
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        infos = await RunnerClient(socket_path).listed({})
+        infos = await RunnerClient(socket_path).list_containers({})
 
     assert infos == [ContainerInfo("own", "debian", {RUNNER_LABEL: RUNNER_ID}, "running")]
 
 
-async def test_listed_returns_only_the_containers_carrying_the_labels(tmp_path: Path) -> None:
+async def test_list_containers_returns_only_the_containers_carrying_the_labels(
+    tmp_path: Path,
+) -> None:
     turn = {**OWN, "Id": "turn", "Labels": {RUNNER_LABEL: RUNNER_ID, "kind": "turn"}}
     runner, scenario = make_runner(tmp_path, {"ps": listing(OWN, turn)})
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        infos = await RunnerClient(socket_path).listed({"kind": "turn"})
+        infos = await RunnerClient(socket_path).list_containers({"kind": "turn"})
 
     assert [info.id for info in infos] == ["turn"]
     assert any(a[0] == "ps" and "label=kind=turn" in a for a in calls(scenario))
@@ -211,7 +213,7 @@ async def test_a_path_nothing_listens_on_fails_naming_it(tmp_path: Path) -> None
     socket_path = tmp_path / "missing.sock"
 
     with pytest.raises(RuntimeFailed, match="isn't answering") as raised:
-        await RunnerClient(socket_path).listed({})
+        await RunnerClient(socket_path).list_containers({})
 
     assert str(socket_path) in str(raised.value)
 

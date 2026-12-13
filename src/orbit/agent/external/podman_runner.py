@@ -202,7 +202,7 @@ class PodmanRunner:
         await self._check_own(container_id)
         await self._run(build_remove_arguments((container_id,)))
 
-    async def listed(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
+    async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         """The runner's containers carrying every one of ``labels``.
 
         Raises ``ContainerRefused`` when the runner's rules refuse a label, such as its own
@@ -220,7 +220,7 @@ class PodmanRunner:
         Raises ``ContainerRefused`` when the runner's rules refuse a label, and
         ``PodmanFailed`` when Podman fails.
         """
-        infos = await self.listed(labels)
+        infos = await self.list_containers(labels)
         if infos:
             await self._run(build_remove_arguments([info.id for info in infos]))
 
@@ -237,7 +237,7 @@ class PodmanRunner:
 
         Raises ``ContainerRefused`` when it isn't, and ``PodmanFailed`` when Podman fails.
         """
-        if container_id not in {info.id for info in await self.listed({})}:
+        if container_id not in {info.id for info in await self.list_containers({})}:
             raise ContainerRefused(word_not_own(container_id, self._runner_id))
 
     async def _kill_recorded(self, container_id: str, pid_file: str) -> None:

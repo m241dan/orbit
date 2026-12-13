@@ -351,12 +351,14 @@ async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
     assert calls(scenario)[-1]["argv"] == ["rm", "--force", "own"]
 
 
-async def test_listed_filters_by_the_runners_label_and_the_given_ones(tmp_path: Path) -> None:
+async def test_list_containers_filters_by_the_runners_label_and_the_given_ones(
+    tmp_path: Path,
+) -> None:
     tagged = {**OWN, "Labels": {RUNNER_LABEL: RUNNER_ID, "kind": "turn"}}
     unlabelled = {"Id": "bare", "Image": "debian", "Labels": None, "State": "exited"}
     runner, scenario = make_runner(tmp_path, {"ps": listing(tagged, OWN, unlabelled)})
 
-    infos = await runner.listed({"kind": "turn"})
+    infos = await runner.list_containers({"kind": "turn"})
 
     assert infos == [
         ContainerInfo("own", "debian", {RUNNER_LABEL: RUNNER_ID, "kind": "turn"}, "running")
@@ -373,13 +375,13 @@ async def test_listed_filters_by_the_runners_label_and_the_given_ones(tmp_path: 
     ]
 
 
-async def test_listed_refuses_another_runners_label_without_calling_podman(
+async def test_list_containers_refuses_another_runners_label_without_calling_podman(
     tmp_path: Path,
 ) -> None:
     runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
 
     with pytest.raises(ContainerRefused, match=f"the label '{RUNNER_LABEL}' is the runner's own"):
-        await runner.listed({RUNNER_LABEL: "other"})
+        await runner.list_containers({RUNNER_LABEL: "other"})
 
     assert calls(scenario) == []
 
@@ -388,7 +390,7 @@ async def test_ps_printing_what_isnt_a_list_of_containers_fails(tmp_path: Path) 
     runner, _ = make_runner(tmp_path, {"ps": {"stdout": '{"Id": "x"}'}})
 
     with pytest.raises(PodmanFailed, match="isn't its list of containers"):
-        await runner.listed({})
+        await runner.list_containers({})
 
 
 async def test_remove_leftovers_removes_exactly_the_containers_with_the_runners_label(

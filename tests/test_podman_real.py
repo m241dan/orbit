@@ -170,11 +170,11 @@ async def test_a_stopped_container_is_no_longer_listed(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
     container_id = await runner.start(make_spec(test_podman))
-    assert [info.state for info in await runner.listed({})] == ["running"]
+    assert [info.state for info in await runner.list_containers({})] == ["running"]
 
     await runner.stop(container_id)
 
-    assert await runner.listed({}) == []
+    assert await runner.list_containers({}) == []
 
 
 async def test_a_runner_with_the_same_id_removes_what_the_last_one_left(
@@ -185,7 +185,7 @@ async def test_a_runner_with_the_same_id_removes_what_the_last_one_left(
 
     await successor.remove_leftovers()
 
-    assert await runner.listed({}) == []
+    assert await runner.list_containers({}) == []
 
 
 async def test_a_writable_bind_is_shared_both_ways(

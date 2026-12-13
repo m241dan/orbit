@@ -250,7 +250,7 @@ async def _answer_plain(
             await podman_runner.stop(container_id)
             return DoneFrame()
         case ListRequest(labels=labels):
-            return _build_containers_frame(await podman_runner.listed(labels))
+            return _build_containers_frame(await podman_runner.list_containers(labels))
         case PruneRequest(labels=labels):
             await podman_runner.prune(labels)
             return DoneFrame()
