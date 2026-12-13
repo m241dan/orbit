@@ -10,6 +10,7 @@ import pytest
 
 from orbit.agent.application.ports import CoderTree, TreeFailed
 from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.external.checkout_tree import (
     CheckoutCoderTree,
     ignore_in,
@@ -965,6 +966,54 @@ def test_an_exclude_file_that_cant_be_decoded_raises_a_tree_failure(tmp_path: Pa
     (tmp_path / ".git" / "info" / "exclude").write_bytes(b"\xff")
     with pytest.raises(TreeFailed, match="Couldn't ignore files"):
         ignore_in(tmp_path, ["build/"])
+
+
+@pytest.mark.parametrize(
+    ("relative", "touch"),
+    [
+        (".git/coder.synced", lambda tree: read_stamp(tree)),
+        (".git/coder.synced", lambda tree: write_stamp(tree, "digest")),
+        (".git/info/exclude", lambda tree: ignore_in(tree, ["build/"])),
+    ],
+)
+def test_a_git_directory_symlinked_outside_is_refused_naming_the_checkout_and_its_file(
+    tmp_path: Path, relative: str, touch: Callable[[Path], object]
+) -> None:
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    outside = tmp_path / "outside"
+    (outside / "info").mkdir(parents=True)
+    (tree / ".git").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(TreeFailed) as refused:
+        touch(tree)
+
+    assert str(refused.value) == word_not_own_file(str(tree), relative)
+    assert sorted(file.name for file in outside.iterdir()) == ["info"]
+    assert list((outside / "info").iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("relative", "message", "touch"),
+    [
+        (".git/coder.synced", "Couldn't read the setup record in", lambda tree: read_stamp(tree)),
+        (
+            ".git/coder.synced",
+            "Couldn't record the setup in",
+            lambda tree: write_stamp(tree, "digest"),
+        ),
+        (".git/info/exclude", "Couldn't ignore files in", lambda tree: ignore_in(tree, ["b/"])),
+    ],
+)
+def test_a_checkout_that_cant_be_opened_fails_naming_the_file_and_the_cause(
+    tmp_path: Path, relative: str, message: str, touch: Callable[[Path], object]
+) -> None:
+    tree = tmp_path / "gone"
+
+    with pytest.raises(TreeFailed) as failed:
+        touch(tree)
+
+    assert str(failed.value).startswith(f"{message} {tree / relative}: [Errno 2]")
 
 
 async def test_ignore_adds_each_path_once_after_the_lines_already_there(

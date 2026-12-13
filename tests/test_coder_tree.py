@@ -10,6 +10,7 @@ from orbit.agent.domain.coder_tree import (
     stale_snapshots_note,
     stashed_note,
     unmerged_note,
+    word_not_own_file,
     word_stashes_in_checkout,
     word_unmerged_in_checkout,
 )
@@ -132,4 +133,11 @@ def test_the_stale_snapshots_note_counts_several_worktrees() -> None:
     assert stale_snapshots_note(2) == (
         "2 snapshot worktrees left in .git/orbit by earlier runs; "
         "remove them with git worktree remove."
+    )
+
+
+def test_the_not_own_file_refusal_names_the_checkout_and_its_file() -> None:
+    assert word_not_own_file("/state/coder", ".git/coder.synced") == (
+        "The checkout /state/coder's .git/coder.synced isn't a file of its own: "
+        "it, or a directory above it, is a symlink or isn't what it should be."
     )

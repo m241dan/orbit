@@ -62,6 +62,16 @@ def word_unmerged_in_checkout(count: int, branch: str, base: str, path: str) -> 
     )
 
 
+def word_not_own_file(tree: str, relative: str) -> str:
+    """The refusal of the file ``relative`` in the checkout at ``tree``, when it or a directory
+    above it is a symlink or something else, which would have orbit read or write a file
+    outside the checkout."""
+    return (
+        f"The checkout {tree}'s {relative} isn't a file of its own: "
+        "it, or a directory above it, is a symlink or isn't what it should be."
+    )
+
+
 def word_stashes_in_checkout(count: int, path: str) -> str | None:
     """The note that ``count`` stashes in the coder's checkout at ``path`` hold unverified work;
     none for none."""

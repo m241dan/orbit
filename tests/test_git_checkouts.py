@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import Checkouts, TreeFailed
+from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.external import git_checkouts, git_tree
 from orbit.agent.external.git import GitResult
 from orbit.agent.external.git import git as real_git
@@ -324,6 +325,35 @@ async def test_make_fails_its_alternates_check_when_the_borrowed_objects_are_gon
 async def test_a_tree_that_borrows_nothing_isnt_a_shared_checkout(tmp_path: Path) -> None:
     with pytest.raises(TreeFailed, match="isn't a shared checkout"):
         git_checkouts.check_alternates(tmp_path)
+
+
+def test_a_tree_that_isnt_there_fails_naming_its_alternates_file_and_the_cause(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "gone"
+    with pytest.raises(TreeFailed) as failed:
+        git_checkouts.check_alternates(path)
+
+    assert str(failed.value).startswith(
+        f"Couldn't read {path / git_checkouts.ALTERNATES}, so {path} isn't a shared checkout: "
+        "[Errno 2]"
+    )
+
+
+def test_a_symlinked_git_directory_is_refused_naming_the_checkout_and_its_alternates_file(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "tree"
+    path.mkdir()
+    outside = tmp_path / "outside"
+    (outside / "objects" / "info").mkdir(parents=True)
+    (outside / "objects" / "info" / "alternates").write_text("TOP-SECRET-LINE\n")
+    (path / ".git").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(TreeFailed) as refused:
+        git_checkouts.check_alternates(path)
+
+    assert str(refused.value) == word_not_own_file(str(path), str(git_checkouts.ALTERNATES))
 
 
 async def test_a_symlinked_alternates_file_is_refused_without_echoing_its_target(

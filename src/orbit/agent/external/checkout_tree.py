@@ -30,13 +30,8 @@ from orbit.agent.domain.coder_tree import (
 )
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.exclude_lines import add_exclude_text
-from orbit.agent.external.confined_files import (
-    NotOwnFile,
-    read_confined,
-    update_confined,
-    write_confined,
-)
-from orbit.agent.external.git_checkouts import GitCheckouts, pin_config
+from orbit.agent.external.confined_files import read_confined, update_confined, write_confined
+from orbit.agent.external.git_checkouts import GitCheckouts, confine_checkout_errors, pin_config
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import (
     BRANCH,
@@ -286,12 +281,10 @@ def read_stamp(tree: Path) -> str | None:
 
     Raises ``TreeFailed`` when it, or a directory above it, isn't its own, or it can't be read.
     """
-    try:
+    with confine_checkout_errors(
+        tree, STAMP, lambda error: f"Couldn't read the setup record in {tree / STAMP}: {error}"
+    ):
         return read_confined(tree, STAMP)
-    except NotOwnFile as error:
-        raise _refuse(tree, STAMP) from error
-    except (OSError, UnicodeDecodeError) as error:
-        raise TreeFailed(f"Couldn't read the setup record in {tree / STAMP}: {error}") from error
 
 
 def write_stamp(tree: Path, digest: str) -> None:
@@ -300,12 +293,10 @@ def write_stamp(tree: Path, digest: str) -> None:
     Raises ``TreeFailed`` when the record, or a directory above it, isn't its own, or it can't
     be written.
     """
-    try:
+    with confine_checkout_errors(
+        tree, STAMP, lambda error: f"Couldn't record the setup in {tree / STAMP}: {error}"
+    ):
         write_confined(tree, STAMP, digest)
-    except NotOwnFile as error:
-        raise _refuse(tree, STAMP) from error
-    except OSError as error:
-        raise TreeFailed(f"Couldn't record the setup in {tree / STAMP}: {error}") from error
 
 
 def ignore_in(tree: Path, paths: Collection[str]) -> None:
@@ -315,19 +306,7 @@ def ignore_in(tree: Path, paths: Collection[str]) -> None:
     Raises ``TreeFailed`` when it, or a directory above it, isn't its own, or it can't be read
     or written.
     """
-    try:
+    with confine_checkout_errors(
+        tree, EXCLUDE, lambda error: f"Couldn't ignore files in {tree / EXCLUDE}: {error}"
+    ):
         update_confined(tree, EXCLUDE, partial(add_exclude_text, header=IGNORE_HEADER, paths=paths))
-    except NotOwnFile as error:
-        raise _refuse(tree, EXCLUDE) from error
-    except (OSError, UnicodeDecodeError) as error:
-        raise TreeFailed(f"Couldn't ignore files in {tree / EXCLUDE}: {error}") from error
-
-
-def _refuse(tree: Path, relative: Path) -> TreeFailed:
-    """The refusal of the file ``relative`` in the checkout at ``tree``, when it or a directory
-    above it is a symlink or something else, which would have orbit read or write a file
-    outside the checkout."""
-    return TreeFailed(
-        f"The checkout {tree}'s {relative} isn't a file of its own: "
-        "it, or a directory above it, is a symlink or isn't what it should be."
-    )

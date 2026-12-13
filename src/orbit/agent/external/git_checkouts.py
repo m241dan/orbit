@@ -18,10 +18,11 @@ container stopped.
 import asyncio
 import contextlib
 import shutil
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
+from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.domain.habitats import is_path_segment
 from orbit.agent.external.confined_files import NotOwnFile, read_confined
 from orbit.agent.external.git_mirror import GitMirror
@@ -93,21 +94,35 @@ def _read_alternates(path: Path) -> list[Path]:
     it's missing or can't be read.
     """
     listed = path / ALTERNATES
-    try:
+    with confine_checkout_errors(
+        path,
+        ALTERNATES,
+        lambda error: f"Couldn't read {listed}, so {path} isn't a shared checkout: {error}",
+    ):
         text = read_confined(path, ALTERNATES)
-    except NotOwnFile as error:
-        raise TreeFailed(
-            f"The checkout {path}'s {ALTERNATES} isn't a file of its own: "
-            "it, or a directory above it, is a symlink or isn't what it should be."
-        ) from error
-    except (OSError, UnicodeDecodeError) as error:
-        raise TreeFailed(
-            f"Couldn't read {listed}, so {path} isn't a shared checkout: {error}"
-        ) from error
     if text is None:
         raise TreeFailed(f"There's no {listed}, so {path} isn't a shared checkout.")
     # A relative path is relative to the checkout's object directory.
     return [listed.parent.parent / line.strip() for line in text.splitlines() if line.strip()]
+
+
+@contextlib.contextmanager
+def confine_checkout_errors(
+    tree: Path, relative: Path, failure: Callable[[Exception], str]
+) -> Iterator[None]:
+    """Run the block, which reads or writes the file ``relative`` in the checkout at ``tree``
+    through ``confined_files``, turning its errors into ``TreeFailed``.
+
+    Raises ``TreeFailed`` with the refusal of the file when it, or a directory above it, isn't
+    its own, and with the message ``failure`` makes of the error when it can't be read, written
+    or decoded.
+    """
+    try:
+        yield
+    except NotOwnFile as error:
+        raise TreeFailed(word_not_own_file(str(tree), str(relative))) from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise TreeFailed(failure(error)) from error
 
 
 def find_checkouts_dir(state_dir: Path | str, workspace_id: str) -> Path | None:
