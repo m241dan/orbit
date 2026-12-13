@@ -40,7 +40,11 @@ refused, saying what the run waits for. The lanes that start by themselves run o
 The wait, the task, its needs, how often it asked, the habitat's slice digest as it asked, and
 whether it's paused or rerunning, is kept with the session (see
 [What a session holds](../sessions/what-a-session-holds.md)), so a restarted orbit, or a switch
-back to the session, is paused for it again and never runs the waiting task early.
+back to the session, is paused for it again and never runs the waiting task early. Once the
+session is open and its work lane ready, the wait is held against the habitat as it stands, which
+another session or an earlier run may have changed: proven with a slice other than the one the
+task asked at, the task reruns as below; broken, its failure is noted; unchanged, the run stays
+paused.
 
 ## Asking the builder
 

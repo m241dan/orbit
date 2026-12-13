@@ -250,6 +250,12 @@ class WorkLane:
         self._waiting = [_Waiting(each.state, each.count, each.subjects) for each in waiting]
         self._stacked.clear()
 
+    async def recheck_habitat(self) -> None:
+        """Rerun the task the session opened saved waiting for the habitat, if the habitat was
+        proven anew meanwhile, or note its failure if it broke, when habitats are enabled."""
+        if self._waits is not None:
+            await self._waits.recheck()
+
     @property
     def waiting_to_merge(self) -> tuple[str, ...]:
         """The ids of the tasks whose verified work waits in the tree for merges to resume, in

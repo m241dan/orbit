@@ -7,6 +7,7 @@ with the failure shown; removing the waiting task lifts it; and a restart is pau
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from itertools import count
 from typing import Any
 
 from orbit.agent import WorkspaceHost
@@ -16,8 +17,10 @@ from orbit.agent.domain.habitats import HabitatRecord
 from orbit.protocol import (
     HABITAT_ORIGIN,
     WORK_LANE,
+    ActivateSession,
     AddTask,
     CancelTurn,
+    NewSession,
     Notice,
     RemoveTask,
     ResumeStorage,
@@ -138,13 +141,13 @@ def hosting(*scripts: Script, **parts: Any) -> Rig:
     return Rig(session, kept_in, tree, [])
 
 
-async def paused_rig(*later: Callable[[list[str]], Script]) -> Rig:
+async def paused_rig(*later: Callable[[list[str]], Script], **parts: Any) -> Rig:
     """A host whose first coder asks for :data:`NEEDS` on :data:`CODEC`, with :data:`FLAG`
     queued after it, whose builder gives up, then whose agents play ``later``, each coder's
-    prompt noted; returned once the run is paused for the habitat and the builder's task has
-    ended."""
+    prompt noted, with ``parts`` as :func:`opening` takes them; returned once the run is paused
+    for the habitat and the builder's task has ended."""
     prompts: list[str] = []
-    rig = hosting(asks(prompts), gives_up, *(script(prompts) for script in later))
+    rig = hosting(asks(prompts), gives_up, *(script(prompts) for script in later), **parts)
     rig.prompts = prompts
     await built(rig.session)
     await send(rig.session, AddTask(task=CODEC))
@@ -402,5 +405,46 @@ async def test_a_held_run_stays_held_when_the_habitat_is_proven_anew() -> None:
     await rig.notices()
 
     assert len(rig.prompts) == 1
+    assert rig.status("1") == "pending"
+    await rig.session.close()
+
+
+def switching() -> Callable[[], str]:
+    """New session ids, each once."""
+    ids = count(1)
+    return lambda: f"session-{next(ids)}"
+
+
+async def switch_away_and_back(rig: Rig, record: HabitatRecord) -> None:
+    """Switch ``rig``'s session to a new one, have the habitat stand as ``record`` there, then
+    switch back."""
+    asked_in = rig.session._keeper.id
+    await send(rig.session, NewSession())
+    await detection_of(rig.session).change(record)
+    await send(rig.session, ActivateSession(session=asked_in))
+
+
+async def test_the_habitat_proven_anew_in_another_session_reruns_the_task_on_switching_back() -> (
+    None
+):
+    rig = await paused_rig(completes, completes, new_id=switching())
+
+    await switch_away_and_back(rig, replace(rig.record, slice_digest="sha256:slice-2"))
+    await eventually(lambda: rig.status("2") == "completed")
+
+    assert rig.status("1") == "completed"
+    assert rig.prompts[1].startswith(f"{RERUN}\n\n{CODEC.prompt}")
+    assert turns_of(rig.session).paused is None
+    await rig.session.close()
+
+
+async def test_a_restored_wait_on_an_unchanged_habitat_stays_paused_refusing_the_run() -> None:
+    rig = await paused_rig(completes, completes, new_id=switching())
+
+    await switch_away_and_back(rig, replace(rig.record, slice_digest=SLICE_ID))
+    await send(rig.session, RunTasks())
+
+    assert len(rig.prompts) == 1
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
     assert rig.status("1") == "pending"
     await rig.session.close()

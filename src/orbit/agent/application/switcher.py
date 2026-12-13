@@ -428,7 +428,8 @@ class SessionSwitcher:
         close its conversations, end the reviews ``stopped`` when it was saved, then save the
         session opened and publish to every connection the catalog and its snapshot, last active
         at ``last_active``, which alone shows what ending the reviews changed, and then note a
-        review pause and land the work the session opened saved waiting, if it may land."""
+        review pause, land the work the session opened saved waiting, if it may land, and hold
+        its wait for the habitat, if any, against the habitat as it stands."""
         parts = self._parts
         discard, self._picking = self._picking, False
         await self._keeper.leave(left, discard)
@@ -443,6 +444,7 @@ class SessionSwitcher:
             await parts.lane.note_pause()
         if parts.work is not None:
             parts.work.release()
+            await parts.work.recheck_habitat()
 
     def summary(self, last_active: datetime | None = None) -> SessionSummary:
         """The session open here, last active at ``last_active``, as the list of sessions

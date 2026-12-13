@@ -6,7 +6,8 @@ Its first ask asks the builder, adding the needs to its task queued or running, 
 a second ask from the same task keeps the lane paused for the owner, with a notice, asking the
 builder nothing. A habitat that breaks meanwhile keeps it paused, with the builder's failure in a
 notice. Removing the waiting task drops the wait, and its rerun ending drops it too. The wait is
-saved with the session, and taken on again as it opens, still paused."""
+saved with the session, and taken on again as it opens, still paused, then held against the
+habitat as it stands, which may have changed while another session was open."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -113,6 +114,14 @@ class HabitatWaits:
         self._wait = None
         await self._parts.changed()
         return wait.state == "paused"
+
+    async def recheck(self) -> None:
+        """Act on the habitat as it stands now, if detected, as :meth:`see` does: the wait
+        restored as a session opens may have missed its change while another session was open,
+        or orbit was stopped."""
+        record = self._parts.record()
+        if record is not None:
+            await self.see(record)
 
     async def see(self, record: HabitatRecord) -> None:
         """Act on the habitat now standing as ``record``: rerun the waiting task once it's
