@@ -74,14 +74,20 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   backend, `orbit.telemetry` and the TUI, takes from it and `orbit.telemetry.metrics` reads; a
   contract in `tests/test_contracts.py` fails on an `orbit.` name spelled anywhere else.
 - `orbit.wording`: wording the backend's domain and the frontend's view share, standard library
-  only: `join_in_words` joins words as `a, b and c`, and `noun` and `counted` make a noun
-  plural unless its count is one (`commit`, `2 commits`), and `keep_head` and `keep_tail` cut
-  text to a number of characters from its start or end, a marker counted inside them, and
-  `keep_ends` cuts text to its first and last half of a number of UTF-8 bytes around the
-  marker `join_ends` writes, naming the size cut in whole bytes, KB or MB of 1024 bytes to the KB, as the `*_kb` settings the marker names count them. It exports no byte-size wording of its own: a size worded for users, such as an attachment's, goes through `orbit.protocol.attachments.word_size`, in KB and MB of 1000 bytes. It imports no orbit package. A
-  contract in `tests/test_contracts.py` fails on a wording picked by hand by whether a count is
-  one (`"x" if n == 1 else "xs"`) unless its allow-list names it as also inflecting a verb or
-  pronoun.
+  only, such as: `join_in_words` joins words as `a, b and c`; `noun` and `counted` make a noun
+  plural unless its count is one (`commit`, `2 commits`); `word_unpassed`, `word_unfixed` and
+  `word_undone` say which sets haven't passed and which lenses' findings aren't fixed;
+  `shorten_commit` gives a commit's short form; `strip_controls` drops control characters
+  before text reaches a terminal; `keep_head` and `keep_tail` cut text to a number of
+  characters from its start or end, a marker counted inside them; and `keep_ends` cuts text to
+  its first and last half of a number of UTF-8 bytes around the marker `join_ends` writes. The
+  marker's size wording, in whole bytes, KB or MB of 1024 bytes to the KB as the `*_kb`
+  settings it names count them, is private. `word_gigabytes` (`1.2 GB`) and
+  `word_memory_wait` word sizes in GB of 10**9 bytes (`GIGABYTE`), as memory is worded; an
+  attachment's size goes through `orbit.protocol.attachments.word_size`, in KB and MB of 1000
+  bytes. It imports no orbit package. A contract in `tests/test_contracts.py` fails on a
+  wording picked by hand by whether a count is one (`"x" if n == 1 else "xs"`) unless its
+  allow-list names it as also inflecting a verb or pronoun.
 - `orbit.telemetry`: the tracing port over the OpenTelemetry SDK, the only package that imports
   `opentelemetry`, and only `orbit.cli` imports it, but for `orbit.agent.external.user_reference`,
   which reads `TelemetrySettings` (in `settings`, plain pydantic) to describe `[telemetry]`. `TelemetrySettings` is the user config's
