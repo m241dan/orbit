@@ -6,7 +6,6 @@ so a purge that fails partway can be run again; and forgetting one, as ``orbit d
 does, refusing one a running server serves or another orbit holds."""
 
 import asyncio
-import shutil
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
@@ -27,6 +26,7 @@ from orbit.agent.external.fallback_files import remove_fallback_files
 from orbit.agent.external.file_uploads import remove_uploads
 from orbit.agent.external.git_checkouts import find_checkout_path, find_checkouts_dir
 from orbit.agent.external.git_mirror import find_mirror_path
+from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.repository import orbit_dir
 from orbit.agent.external.run_file import running_server
 from orbit.agent.external.sqlite_store import SqliteStore
@@ -101,22 +101,23 @@ class StorePurging:
         return await asyncio.to_thread(remove_uploads, Path(path))
 
     async def remove_clone(self, path: str) -> None:
-        """Delete the directory of the clone at ``path`` and all it holds, if it's there."""
-        await asyncio.to_thread(_remove_clone, Path(path))
+        """Delete the directory of the clone at ``path`` and all it holds, if it's there, as
+        :func:`~orbit.agent.external.moved_dirs.remove_moved_aside` does."""
+        await asyncio.to_thread(remove_moved_aside, Path(path))
 
     async def remove_checkouts(self, workspace_id: str) -> None:
         """Delete the checkouts of the workspace ``workspace_id`` in the state directory and all
         they hold, if they're there."""
         checkouts = find_checkouts_dir(self._store.state_dir, workspace_id)
         if checkouts is not None:
-            await asyncio.to_thread(_remove_moved_aside, checkouts)
+            await asyncio.to_thread(remove_moved_aside, checkouts)
 
     async def remove_mirror(self, workspace_id: str) -> None:
         """Delete the mirror of the workspace ``workspace_id`` in the state directory, if it's
         there."""
         mirror = find_mirror_path(self._store.state_dir, workspace_id)
         if mirror is not None:
-            await asyncio.to_thread(_remove_moved_aside, mirror)
+            await asyncio.to_thread(remove_moved_aside, mirror)
 
     async def remove_records(self, workspace_id: str) -> int:
         """Delete the records of the workspace ``workspace_id``; returns how many sessions it
@@ -160,33 +161,3 @@ def _locked(root: Path) -> Iterator[str | None]:
         yield None if owner is None else locked_refusal(str(root), owner)
     finally:
         lock.close()
-
-
-def _remove_clone(clone: Path) -> None:
-    """Delete the directory ``clone`` and all it holds, as :func:`_remove_moved_aside` does."""
-    _remove_moved_aside(clone)
-
-
-def _remove_moved_aside(directory: Path) -> None:
-    """Delete ``directory`` and all it holds, if it's there, and what an earlier attempt left
-    of it; raises ``OSError`` if it can't. It's moved aside first, so a deletion that stops
-    partway leaves nothing at ``directory`` for the next attempt to find half deleted and
-    unable to say what it holds."""
-    tombstone = _tombstone(directory)
-    if directory.exists():
-        _remove_tree(tombstone)
-        directory.rename(tombstone)
-    _remove_tree(tombstone)
-
-
-def _tombstone(directory: Path) -> Path:
-    """Where ``directory`` is moved to be deleted: beside it, named for it with a leading dot,
-    which a clone's, a workspace's checkouts' or a mirror's own name never has."""
-    return directory.with_name(f".{directory.name}.purging")
-
-
-def _remove_tree(directory: Path) -> None:
-    """Delete the directory ``directory`` and all it holds, if it's there; raises ``OSError``
-    if it can't."""
-    if directory.exists():
-        shutil.rmtree(directory)

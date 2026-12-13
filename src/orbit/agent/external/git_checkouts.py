@@ -18,7 +18,6 @@ container stopped.
 import asyncio
 import contextlib
 import shutil
-import tempfile
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -27,6 +26,7 @@ from orbit.agent.domain.habitats import is_path_segment
 from orbit.agent.external.confined_files import NotOwnFile, read_confined
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import answer_git, commit_all, find_commit, read_git
+from orbit.agent.external.moved_dirs import make_building_dir, remove_moved_aside
 from orbit.execution.cancelling import waited_out
 
 CHECKOUTS_DIR = "checkouts"
@@ -243,14 +243,13 @@ async def _build(mirror: Path, target: Path, commit: str, branch: str | None) ->
 
 
 def _make_building_dir(target: Path) -> Path:
-    """A new, empty directory beside ``target`` to build it in, named for it with a leading
-    dot and unlike any other.
+    """A new, empty directory beside ``target`` to build it in, as ``make_building_dir`` makes
+    it.
 
     Raises ``TreeFailed`` when it can't be made.
     """
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        return Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
+        return make_building_dir(target)
     except OSError as error:
         raise TreeFailed(f"Couldn't make {target.parent}: {error}") from error
 
@@ -417,17 +416,6 @@ async def _remove_directory(directory: Path) -> None:
     Raises ``TreeFailed`` when it can't.
     """
     try:
-        await asyncio.to_thread(_remove_tree, directory)
+        await asyncio.to_thread(remove_moved_aside, directory)
     except OSError as error:
         raise TreeFailed(f"Couldn't delete {directory}: {error}") from error
-
-
-def _remove_tree(directory: Path) -> None:
-    """Move ``directory`` aside, beside it with a leading dot, and delete it, with what an
-    earlier attempt left there; raises ``OSError`` if it can't."""
-    tombstone = directory.with_name(f".{directory.name}.dropping")
-    if directory.exists():
-        shutil.rmtree(tombstone, ignore_errors=True)
-        directory.rename(tombstone)
-    if tombstone.exists():
-        shutil.rmtree(tombstone)

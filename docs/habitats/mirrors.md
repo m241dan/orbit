@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/external/git_checkouts.py
   - src/orbit/agent/external/checkout_tree.py
   - src/orbit/agent/external/confined_files.py
+  - src/orbit/agent/external/moved_dirs.py
 ---
 
 # Mirrors and checkouts
@@ -66,8 +67,10 @@ an id or name that can't name one, and purging asks them rather than rebuilding 
 - `collect(path, message)` stages everything (`git add -A`); with nothing staged it returns
   `None`, and otherwise commits as the coder's tree commits and fetches the commit into the
   mirror as `refs/orbit/runs/<name>`, returning it.
-- `drop(path)` moves the directory aside and deletes it, then deletes both refs; a checkout
-  that's already gone is fine.
+- `drop(path)` moves the directory aside, to `.<name>.purging`, and deletes it, then deletes
+  both refs; a checkout that's already gone is fine, and one whose deletion stopped partway is
+  finished. A tombstone an older orbit left as `.<name>.dropping` stays, hidden, until purging
+  the workspace deletes its checkouts.
 - `find(workspace_id, name)` returns an existing checkout, such as a tree kept between tasks,
   or `None`.
 

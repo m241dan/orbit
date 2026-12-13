@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 from orbit.agent import SqliteStore, WorkspaceRegistry
 from orbit.agent.external import workspace_purge
 from orbit.agent.external.clone_loss import clone_loss
+from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
 from tests.agent_fakes import notice
@@ -208,10 +209,12 @@ def test_a_clone_that_cant_be_deleted_is_forgotten_by_forgetting_it_again(
     workspace_id = used(state, clone, managed=True)
 
     def refused(path: Path) -> None:
-        raise PermissionError(f"Permission denied: {path}")
+        if path == clone:
+            raise PermissionError(f"Permission denied: {path}")
+        remove_moved_aside(path)
 
     with monkeypatch.context() as patched:
-        patched.setattr(workspace_purge, "_remove_clone", refused)
+        patched.setattr(workspace_purge, "remove_moved_aside", refused)
         failed = runner.invoke(app, ["db", "forget", str(clone)])
     assert (failed.exit_code, failed.stderr) == (2, f"Permission denied: {clone}\n")
     assert registered(state) == [workspace_id] and clone.is_dir()

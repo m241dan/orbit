@@ -16,7 +16,6 @@ directory, so that a crash leaves no stale lock behind.
 
 import asyncio
 import logging
-import shutil
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -58,6 +57,7 @@ from orbit.agent.domain.sessions import (
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
 from orbit.agent.external import sqlite_batches, sqlite_log, sqlite_reports, sqlite_usage
+from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.session_locks import SessionLocks, check_session_id
 from orbit.agent.external.sqlite_backup import copy_to, is_database_file
 from orbit.agent.external.sqlite_errors import error_kind
@@ -141,12 +141,6 @@ def _grouped(tasks: Iterable[tuple[str, str]]) -> dict[str, tuple[str, ...]]:
         session_id: tuple(text for _, text in pairs)
         for session_id, pairs in groupby(tasks, key=lambda pair: pair[0])
     }
-
-
-def _remove_tree(directory: Path) -> None:
-    """Remove ``directory`` and all it holds, if it's there; raises ``OSError`` if it can't."""
-    if directory.exists():
-        shutil.rmtree(directory)
 
 
 class SqliteStore:
@@ -388,13 +382,13 @@ class SqliteStore:
 
     async def remove_locks(self, workspace: str) -> None:
         """Let go of the workspace ``workspace``'s session locks this store holds and remove
-        their directory, for purging the workspace; raises ``OSError`` if it can't be
-        removed."""
+        their directory, moved aside first, for purging the workspace; raises ``OSError`` if it
+        can't be removed."""
         locks = self._locks.pop(workspace, None)
         if locks is not None:
             locks.close()
         directory = self._lock_dir(workspace)
-        await asyncio.to_thread(_remove_tree, directory)
+        await asyncio.to_thread(remove_moved_aside, directory)
 
     async def review_count(self, workspace: str) -> SuperReviewCount:
         message = "Couldn't read the review count from"

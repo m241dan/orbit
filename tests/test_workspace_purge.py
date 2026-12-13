@@ -18,6 +18,7 @@ from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.agent.external import sqlite_schema, workspace_purge
 from orbit.agent.external.fallback_files import FallbackFiles
+from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.repository import orbit_dir
 from orbit.agent.external.run_file import RunFile
 from orbit.agent.external.sqlite_schema import MIGRATIONS, StoreError
@@ -309,10 +310,12 @@ async def test_a_clone_that_cant_be_deleted_stays_registered_with_its_records_fo
     workspace_id = await used(store, clone, managed=True)
 
     def refused(path: Path) -> None:
-        raise PermissionError(f"Can't delete {path}")
+        if path == clone:
+            raise PermissionError(f"Can't delete {path}")
+        remove_moved_aside(path)
 
     with monkeypatch.context() as patched:
-        patched.setattr(workspace_purge, "_remove_clone", refused)
+        patched.setattr(workspace_purge, "remove_moved_aside", refused)
         with pytest.raises(PermissionError):
             await purge(StorePurging(store), str(clone))
     assert rows(state, workspace_id) == dict.fromkeys(rows(state, workspace_id), 1)

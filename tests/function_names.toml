@@ -1112,7 +1112,6 @@ nouns = [
     "_today",
     "_todos",
     "_token",
-    "_tombstone",
     "_tool_access_of_level",
     "_tool_output",
     "_tool_result_events",

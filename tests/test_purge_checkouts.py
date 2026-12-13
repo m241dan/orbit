@@ -2,6 +2,7 @@
 does: deleted with the rest of what orbit keeps of it, before its records, unless the coder's
 checkout holds work that hasn't landed; the user's repository untouched."""
 
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.agent.external import workspace_purge
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
+from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_purge import (
     StorePurging,
@@ -146,15 +148,14 @@ async def test_checkouts_that_cant_be_deleted_leave_it_registered_for_a_second_p
     workspace_id = await registered(store, repo)
     await coder_checkout(repo, state, workspace_id)
     checkouts = state / "checkouts" / workspace_id
-    removing = workspace_purge._remove_moved_aside
 
     def refused(directory: Path) -> None:
         if directory == checkouts:
             raise PermissionError(f"Can't delete {directory}")
-        removing(directory)
+        remove_moved_aside(directory)
 
     with monkeypatch.context() as patched:
-        patched.setattr(workspace_purge, "_remove_moved_aside", refused)
+        patched.setattr(workspace_purge, "remove_moved_aside", refused)
         with pytest.raises(PermissionError):
             await forget_workspace(store, workspace_id)
     assert await WorkspaceRegistry(store).workspace(workspace_id) is not None
@@ -172,15 +173,15 @@ async def test_a_mirror_whose_deletion_stops_partway_is_deleted_by_a_second_purg
     workspace_id = await registered(store, repo)
     await coder_checkout(repo, state, workspace_id)
     mirror = state / "mirrors" / f"{workspace_id}.git"
-    removing = workspace_purge._remove_tree
+    removing = shutil.rmtree
 
     def refused(directory: Path) -> None:
-        if directory.name.endswith(".git.purging") and directory.exists():
+        if directory.name.endswith(".git.purging"):
             raise PermissionError(f"Can't delete {directory}")
         removing(directory)
 
     with monkeypatch.context() as patched:
-        patched.setattr(workspace_purge, "_remove_tree", refused)
+        patched.setattr(shutil, "rmtree", refused)
         with pytest.raises(PermissionError):
             await purge_workspace(store, workspace_id)
     assert await WorkspaceRegistry(store).workspace(workspace_id) is not None

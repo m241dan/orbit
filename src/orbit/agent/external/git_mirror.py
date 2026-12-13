@@ -11,12 +11,13 @@ race to rename into place, and two fetches contend for its ref locks.
 
 import asyncio
 import shutil
-import tempfile
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.habitats import is_path_segment
 from orbit.agent.external.git_tree import read_git
+from orbit.agent.external.moved_dirs import make_building_dir
+from orbit.execution.cancelling import waited_out
 
 MIRRORS_DIR = "mirrors"
 """The folder in the state directory the mirrors are kept in."""
@@ -71,7 +72,8 @@ class GitMirror:
 
     async def _create(self) -> None:
         """Make the mirror, empty, under a name of its own and then renamed into place, so one
-        that stops partway leaves nothing at its path.
+        that fails or is cancelled partway leaves nothing at its path, the building directory
+        deleted off the event loop.
 
         Raises ``TreeFailed`` when it can't be made.
         """
@@ -86,17 +88,16 @@ class GitMirror:
         except OSError as error:
             raise TreeFailed(f"Couldn't make the mirror {self.path}: {error}") from error
         finally:
-            shutil.rmtree(building, ignore_errors=True)
+            await waited_out(asyncio.to_thread(shutil.rmtree, building, ignore_errors=True))
 
 
 def _make_building_dir(mirror: Path) -> Path:
-    """A new, empty directory beside ``mirror`` to build it in, named for it with a leading
-    dot and unlike any other.
+    """A new, empty directory beside ``mirror`` to build it in, as ``make_building_dir`` makes
+    it.
 
     Raises ``TreeFailed`` when it can't be made.
     """
     try:
-        mirror.parent.mkdir(parents=True, exist_ok=True)
-        return Path(tempfile.mkdtemp(prefix=f".{mirror.name}.", dir=mirror.parent))
+        return make_building_dir(mirror)
     except OSError as error:
         raise TreeFailed(f"Couldn't make a mirror in {mirror.parent}: {error}") from error
