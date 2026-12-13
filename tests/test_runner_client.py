@@ -20,13 +20,14 @@ from orbit.agent.application.ports import (
     RunningProcess,
     RuntimeFailed,
 )
-from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
+from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerProcess
 from orbit.agent.external.runner_server import STOPPING
 from orbit.agent.external.runner_wire import (
     CHUNK,
     MAX_LINE,
+    BuiltFrame,
     ClientFrame,
     CloseStdinFrame,
     ExitedFrame,
@@ -734,3 +735,118 @@ def test_both_kinds_of_process_are_running_processes() -> None:
     kinds: list[type[RunningProcess]] = [asyncio.subprocess.Process, RunnerProcess]
 
     assert len(kinds) == 2
+
+
+def make_build_root(tmp_path: Path) -> Path:
+    """A root holding the build context ``repo`` with a Dockerfile."""
+    root = tmp_path / "root"
+    (root / "repo").mkdir(parents=True)
+    (root / "repo" / "Dockerfile").write_text("FROM debian\n")
+    return root
+
+
+async def test_build_returns_the_image_id_handing_on_each_line_of_output(tmp_path: Path) -> None:
+    root = make_build_root(tmp_path)
+    answer = {"iid": "abc123", "stdout": "STEP 1/2\nSTEP 2/2\n", "stderr": "warn"}
+    runner, scenario = make_runner(tmp_path, {"build": answer}, (root,))
+    socket_path = tmp_path / "r.sock"
+    lines: list[str] = []
+    spec = BuildSpec(str(root / "repo"), "Dockerfile", "toolchain", {"orbit.test": "x"})
+
+    async with served(socket_path, runner):
+        image_id = await RunnerClient(socket_path).build(spec, lines.append)
+
+    assert image_id == "abc123"
+    assert [line for line in lines if line.startswith("STEP")] == ["STEP 1/2", "STEP 2/2"]
+    assert "warn" in lines
+    [build] = [a for a in calls(scenario) if a[0] == "build"]
+    assert build[3:5] == ["--target", "toolchain"]
+    assert "orbit.test=x" in build
+
+
+async def test_a_build_the_runner_refuses_fails_with_its_reason(tmp_path: Path) -> None:
+    root = make_build_root(tmp_path)
+    runner, _ = make_runner(tmp_path, {}, (root,))
+    socket_path = tmp_path / "r.sock"
+    spec = BuildSpec(str(root / "repo"), "../Dockerfile", None, {})
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="The runner refused: the Dockerfile"):
+            await RunnerClient(socket_path).build(spec, print)
+
+
+async def test_a_failing_build_fails_with_podmans_last_lines(tmp_path: Path) -> None:
+    root = make_build_root(tmp_path)
+    answer = {"stderr": "Error: building at STEP 2\n", "exit": 1}
+    runner, _ = make_runner(tmp_path, {"build": answer}, (root,))
+    socket_path = tmp_path / "r.sock"
+    spec = BuildSpec(str(root / "repo"), "Dockerfile", None, {})
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match=r"couldn't carry out .* building at STEP 2"):
+            await RunnerClient(socket_path).build(spec, print)
+
+
+async def test_add_slice_returns_the_slices_image_id(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"build": {"iid": "slice1"}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        image_id = await RunnerClient(socket_path).add_slice(
+            "habitat1", "tools", {"orbit.test": "x"}, print
+        )
+
+    assert image_id == "slice1"
+    [build] = [a for a in calls(scenario) if a[0] == "build"]
+    assert "orbit.test=x" in build
+
+
+def build_frames(*chunks: bytes) -> bytes:
+    """The stdout frames carrying ``chunks``, then a ``built`` frame."""
+    return b"".join(
+        [
+            *(encode_frame(StdoutFrame(data=data)) for data in chunks),
+            encode_frame(BuiltFrame(image_id="i")),
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("chunks", "expected"),
+    [
+        ((b"one\nt", b"wo\n\nsix"), ["one", "two", "", "six"]),
+        ((b"abcdefghij\n",), ["abcd", "efgh", "ij"]),
+        ((b"abcd", b"efgh"), ["abcd", "efgh"]),
+        ((b"\xff\n",), ["\ufffd"]),
+    ],
+    ids=["split across frames", "longer than the limit", "exactly the limit", "not utf-8"],
+)
+async def test_build_output_is_cut_into_lines_of_at_most_the_limit(
+    tmp_path: Path, chunks: tuple[bytes, ...], expected: list[str]
+) -> None:
+    socket_path = tmp_path / "r.sock"
+    lines: list[str] = []
+    spec = BuildSpec("/c", "Dockerfile", None, {})
+
+    async with answering(socket_path, build_frames(*chunks)):
+        image_id = await RunnerClient(socket_path, limit=4).build(spec, lines.append)
+
+    assert (image_id, lines) == ("i", expected)
+
+
+@pytest.mark.parametrize(
+    ("answer", "named"),
+    [
+        (b"", "before the build ended"),
+        (b'{"frame": "done"}\n', "unexpected done frame"),
+    ],
+    ids=["nothing", "wrong frame"],
+)
+async def test_a_build_ending_without_its_image_id_fails(
+    tmp_path: Path, answer: bytes, named: str
+) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    async with answering(socket_path, answer):
+        with pytest.raises(RuntimeFailed, match=named):
+            await RunnerClient(socket_path).add_slice("h", "t", {}, print)

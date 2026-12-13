@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, and RunnerClient, the HabitatRuntime orbit serve will reach it through.
+description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, image builds and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, and RunnerClient, the HabitatRuntime orbit serve will reach it through.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/external/runner_client.py
   - src/orbit/agent/domain/runner_rules.py
   - src/orbit/agent/external/podman_runner.py
+  - src/orbit/agent/domain/containers.py
 ---
 
 # The runner
@@ -75,11 +76,45 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   `image`, `labels` and `state`.
 - `prune`: `labels`, removing every one of the runner's containers carrying them. Answered
   `{"frame": "done"}`.
+- `build`: `context` (a directory), `dockerfile` (a path relative to it), `target` (a stage, or
+  `null`) and `labels`. The runner runs `podman build --file <context>/<dockerfile> [--target
+  <target>] --label orbit.runner=<id> --label … --iidfile <file> <context>`, from the real paths
+  it checked, its id file in a temporary directory of its own; never `--privileged`,
+  `--security-opt`, `--network`, `--volume` or `--secret`, so builds use the open network. The
+  build's output comes as `stdout` and `stderr` frames as Podman prints it, then `{"frame":
+  "built", "image_id": …}`, the bare id without `sha256:`.
+- `add_slice`: `habitat_image`, `tools_image` and `labels`. The runner writes the agent slice's
+  Dockerfile (see [The agent slice](#the-agent-slice)) in a temporary directory of its own, not
+  under its roots and removed afterwards, and builds it as `build` does, streaming its output
+  and answering `built`.
+
+Images carry the `orbit.runner=<id>` label too; the runner doesn't remove them.
 
 Every request gets exactly one outcome: its answer, `{"frame": "refused", "reason": …}` naming
 why, or `{"frame": "failed", "message": …}` carrying Podman's message (or saying the runner
-failed, or `the runner is stopping` for a connection still open when it stops). One
-connection's failure never stops the runner.
+failed, or `the runner is stopping` for a connection still open when it stops). A failed build's
+message is `podman build exited with <status>: ` and the last 20 lines of its stderr, or of its
+stdout when its stderr is empty. One connection's failure never stops the runner.
+
+## The agent slice
+
+`add_slice` builds this Dockerfile, `runner_rules`' `build_slice_dockerfile`, over the habitat
+image:
+
+```dockerfile
+FROM <habitat_image>
+COPY --from=<tools_image> /opt/orbit-tools/bin/ /opt/orbit-tools/bin/
+ENV PATH=/opt/orbit-tools/bin:$PATH
+RUN set -e; entry() { if command -v getent >/dev/null 2>&1; then getent passwd 1000; else grep '^[^:]*:[^:]*:1000:' /etc/passwd; fi; }; if ! entry >/dev/null; then useradd --create-home --uid 1000 --user-group orbit-agent 2>/dev/null || useradd --create-home --uid 1000 --gid 1000 orbit-agent 2>/dev/null || adduser -D -u 1000 orbit-agent 2>/dev/null || echo 'orbit-agent:x:1000:1000::/home/orbit-agent:/bin/sh' >> /etc/passwd; fi; home=$(entry | head -n 1 | cut -d: -f6); mkdir -p "${home:-/home/orbit-agent}"; chown 1000:1000 "${home:-/home/orbit-agent}"
+```
+
+The `RUN` line makes sure a user with uid 1000 and a home it owns exists: an image that already
+has one, as many dev images do, keeps it, and otherwise `orbit-agent` is added with Debian's
+`useradd`, BusyBox's `adduser` (Wolfi, Alpine) or, with neither, a line of `/etc/passwd`; users
+are read with `getent`, or from `/etc/passwd` where there's none. The image's default user is
+kept: before building, the runner reads it (`podman image inspect --format {{.Config.User}}`),
+and when it isn't empty (root) the Dockerfile wraps the `RUN` line in `USER root` and `USER
+<that user>`. A default user that's more than a name or id and a group fails the request.
 
 ## Refusals
 
@@ -101,6 +136,14 @@ Each refusal's reason names the field or value at fault:
 - a label name, in a `start`, `list` or `prune`, that is `orbit.runner`, the runner's own, or is
   empty or holds `=`;
 - an `exec` with an empty command or a working directory that isn't an absolute, normal path;
+- a `build` when the runner was given no roots; a `context` that isn't an absolute, normal path,
+  or, with symlinks resolved, isn't one of the roots or inside one, so no image is ever built from
+  a context outside them; a `dockerfile` that's empty, absolute or has a `..` part, or, with
+  symlinks resolved, isn't inside the context; a `target` that's empty or could be read as an
+  option; a label named `orbit.runner`, empty or holding `=`;
+- an `add_slice` whose `habitat_image` or `tools_image` could be read as an option or isn't one
+  word of letters, digits and `._/:@-` (so it can't add a line to the Dockerfile), or a label as
+  for a `build`;
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
   label;
 - during an `exec`, a frame that isn't one of the client's, or a well-formed `signal` frame for
@@ -111,7 +154,11 @@ Each refusal's reason names the field or value at fault:
 `orbit serve`'s side reaches the runner through the `HabitatRuntime` port (in
 `orbit.agent.application.ports`): `start(spec)` returns the container's id, `spawn(container_id,
 command, cwd, env)` runs a command in it, `stop(container_id)` removes it, and `list_containers(labels)`
-returns the runner's containers carrying those labels, each a `ContainerInfo`. `RunnerClient`
+returns the runner's containers carrying those labels, each a `ContainerInfo`. `build(spec,
+on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), and
+`add_slice(habitat_image, tools_image, labels, on_line)` return the built image's id, calling
+`on_line` with each line of the build's output as it comes, stdout's and stderr's apart, a line
+longer than the client's `limit` in pieces of that length. `RunnerClient`
 (`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one
 connection a request. Nothing wires it in yet.
 

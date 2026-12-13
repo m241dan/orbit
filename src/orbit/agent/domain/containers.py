@@ -1,5 +1,5 @@
 """What a container the runner starts holds: its image, user, binds, environment, network,
-limits and labels."""
+limits and labels; and what an image it builds is built from."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -38,4 +38,16 @@ class ContainerSpec:
     network: NetworkPolicy
     memory_mb: int | None
     cpus: float | None
+    labels: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class BuildSpec:
+    """An image built from the directory ``context`` with the Dockerfile at ``dockerfile``,
+    relative to it, up to the stage ``target`` when given, carrying ``labels`` beside the
+    runner's own."""
+
+    context: str
+    dockerfile: str
+    target: str | None
     labels: Mapping[str, str]

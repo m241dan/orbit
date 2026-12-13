@@ -1,6 +1,7 @@
 """The runner's server: a Unix socket, one request a connection, each answered through
 ``PodmanRunner`` with exactly one outcome; an ``exec`` keeps its connection for the session,
-relaying stdin, the end of stdin and signals to the command, and its output back as frames."""
+relaying stdin, the end of stdin and signals to the command, and its output back as frames, and
+a ``build`` or ``add_slice`` relays the build's output as frames before its outcome."""
 
 import asyncio
 import contextlib
@@ -13,15 +14,19 @@ from pathlib import Path
 from typing import assert_never
 
 from orbit.agent.application.ports import ContainerInfo
-from orbit.agent.domain.containers import BindMount, ContainerSpec
+from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec
 from orbit.agent.external.podman_runner import (
     ContainerRefused,
+    OutputStream,
     PodmanFailed,
     PodmanRunner,
 )
 from orbit.agent.external.runner_wire import (
     CHUNK,
     MAX_LINE,
+    AddSliceRequest,
+    BuildRequest,
+    BuiltFrame,
     CloseStdinFrame,
     ContainersFrame,
     DoneFrame,
@@ -169,6 +174,10 @@ class _Connection:
         self._writer.write(encode_frame(frame))
         await self._writer.drain()
 
+    async def send_output(self, stream: OutputStream, data: bytes) -> None:
+        """Send ``data``, a chunk of a build's ``stream``, as its frame."""
+        await self.send(StdoutFrame(data=data) if stream == "stdout" else StderrFrame(data=data))
+
     def answer(self, outcome: Outcome) -> None:
         """Send ``outcome``, the request's one outcome, without waiting for the client."""
         self._writer.write(encode_frame(outcome))
@@ -231,8 +240,31 @@ async def _dispatch(
     match request:
         case ExecRequest():
             return await _run_exec(request, connection, podman_runner)
+        case BuildRequest() | AddSliceRequest():
+            return await _run_build(request, connection, podman_runner)
         case _:
             return await _answer_plain(request, podman_runner)
+
+
+async def _run_build(
+    request: BuildRequest | AddSliceRequest, connection: _Connection, podman_runner: PodmanRunner
+) -> BuiltFrame:
+    """The image ``request`` builds through ``podman_runner``, its output sent on
+    ``connection`` as it comes.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    """
+    match request:
+        case BuildRequest():
+            spec = BuildSpec(request.context, request.dockerfile, request.target, request.labels)
+            image_id = await podman_runner.build(spec, connection.send_output)
+        case AddSliceRequest():
+            image_id = await podman_runner.add_slice(
+                request.habitat_image, request.tools_image, request.labels, connection.send_output
+            )
+        case _:
+            assert_never(request)
+    return BuiltFrame(image_id=image_id)
 
 
 async def _answer_plain(

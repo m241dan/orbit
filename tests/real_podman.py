@@ -108,6 +108,20 @@ def prune_crashed_runs(run: PodmanRun) -> None:
         subprocess.run([*run.podman, "rm", "--force", *left], env=env, check=True, timeout=30)
 
 
+def remove_images(run: PodmanRun, image_ids: Sequence[str]) -> None:
+    """Remove the images ``image_ids`` from the test Podman, the newest, last, first, so each
+    goes before the images it was built on; one already gone is passed over."""
+    env = build_env(run.home)
+    for image_id in reversed(image_ids):
+        subprocess.run(
+            [*run.podman, "image", "rm", "--force", "--ignore", image_id],
+            env=env,
+            capture_output=True,
+            check=True,
+            timeout=60,
+        )
+
+
 @pytest.fixture(scope="session")
 def podman_run(tmp_path_factory: pytest.TempPathFactory, testrun_uid: str) -> PodmanRun:
     """The test Podman this run reaches, having pruned what crashed runs left; the first

@@ -1,20 +1,23 @@
 """The runner's client: the ``HabitatRuntime`` over ``orbit runner``'s Unix socket, one
 connection a request, an ``exec`` session's frames turned into a process's streams, its exit
-status and the signals sent to it."""
+status and the signals sent to it, and a build's frames into lines of its output."""
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
 from orbit.agent.application.ports import STREAM_LIMIT, ContainerInfo, RuntimeFailed
-from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.external.runner_wire import (
     CHUNK,
     MAX_LINE,
+    AddSliceRequest,
+    BuildRequest,
+    BuiltFrame,
     CloseStdinFrame,
     ContainersFrame,
     DoneFrame,
@@ -106,6 +109,63 @@ class RunnerClient:
             ContainerInfo(container.id, container.image, container.labels, container.state)
             for container in answer.containers
         ]
+
+    async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
+        """Build the image ``spec`` asks for, calling ``on_line`` with each line of the build's
+        output as it comes, and return the image's id.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails it, with Podman's last
+        lines, or doesn't answer.
+        """
+        request = BuildRequest(
+            request="build",
+            context=spec.context,
+            dockerfile=spec.dockerfile,
+            target=spec.target,
+            labels=dict(spec.labels),
+        )
+        return await self._ask_built(request, on_line)
+
+    async def add_slice(
+        self,
+        habitat_image: str,
+        tools_image: str,
+        labels: Mapping[str, str],
+        on_line: Callable[[str], None],
+    ) -> str:
+        """Build the agent slice from ``tools_image`` onto ``habitat_image``, labelled
+        ``labels``, calling ``on_line`` with each line of the build's output as it comes, and
+        return the image's id.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails it, with Podman's last
+        lines, or doesn't answer.
+        """
+        request = AddSliceRequest(
+            request="add_slice",
+            habitat_image=habitat_image,
+            tools_image=tools_image,
+            labels=dict(labels),
+        )
+        return await self._ask_built(request, on_line)
+
+    async def _ask_built(
+        self, request: BuildRequest | AddSliceRequest, on_line: Callable[[str], None]
+    ) -> str:
+        """The id of the image the runner builds for ``request``, on a connection of its own,
+        each line of the build's output handed to ``on_line`` as it comes.
+
+        Raises ``RuntimeFailed`` when it answers with a refusal, a failure or anything else,
+        or doesn't answer.
+        """
+        reader, writer = await self._connect()
+        try:
+            writer.write(encode_frame(request))
+            frame = await _follow_build(reader, self._socket_path, _Lines(on_line, self._limit))
+        finally:
+            writer.close()
+        if isinstance(frame, BuiltFrame):
+            return frame.image_id
+        raise _fail(frame, self._socket_path, "before the build ended")
 
     async def _ask[T: BaseModel](self, request: BaseModel, expected: type[T]) -> T:
         """The runner's ``expected`` answer to ``request``, on a connection of its own.
@@ -297,6 +357,59 @@ class RunnerProcess:
                 return status
             case _:
                 raise _fail(frame, socket_path, "before the command exited")
+
+
+class _Lines:
+    """A build's output cut into lines for ``on_line``, its stdout's and its stderr's apart, a
+    line longer than ``limit`` bytes handed on in pieces of that length."""
+
+    def __init__(self, on_line: Callable[[str], None], limit: int) -> None:
+        self._on_line = on_line
+        self._limit = limit
+        self._pending = {"stdout": bytearray(), "stderr": bytearray()}
+
+    def feed(self, stream: Literal["stdout", "stderr"], data: bytes) -> None:
+        """Hand on each line ``data`` ends in ``stream``, keeping the rest for later."""
+        pending = self._pending[stream]
+        pending.extend(data)
+        *lines, rest = pending.split(b"\n")
+        rest_pieces = self._cut(rest)
+        for piece in (*(piece for line in lines for piece in self._cut(line)), *rest_pieces[:-1]):
+            self._on_line(piece.decode(errors="replace"))
+        pending[:] = rest_pieces[-1]
+
+    def flush(self) -> None:
+        """Hand on what's left of each stream, a last line with no newline."""
+        for pending in self._pending.values():
+            if pending:
+                self._on_line(pending.decode(errors="replace"))
+            pending.clear()
+
+    def _cut(self, line: bytearray) -> list[bytearray]:
+        """``line`` in pieces of at most the limit, one empty piece when it's empty."""
+        return [
+            line[start : start + self._limit] for start in range(0, len(line) or 1, self._limit)
+        ]
+
+
+async def _follow_build(
+    reader: asyncio.StreamReader, socket_path: Path, lines: _Lines
+) -> RunnerFrame | None:
+    """The frame ending the build the runner on ``socket_path`` reports on ``reader``, or none
+    when it closed the connection first, its output handed to ``lines`` until then.
+
+    Raises ``RuntimeFailed`` when it sends what isn't a frame or the connection is lost.
+    """
+    while True:
+        frame = await _read_frame(reader, socket_path)
+        match frame:
+            case StdoutFrame(data=data):
+                lines.feed("stdout", data)
+            case StderrFrame(data=data):
+                lines.feed("stderr", data)
+            case _:
+                lines.flush()
+                return frame
 
 
 async def _read_frame(reader: asyncio.StreamReader, socket_path: Path) -> RunnerFrame | None:

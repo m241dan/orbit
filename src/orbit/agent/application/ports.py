@@ -15,7 +15,7 @@ from orbit.agent.domain.certificate_list import ListedCertificate
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.listings import FoundDirectory
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
@@ -378,7 +378,8 @@ class ContainerInfo:
 
 
 class HabitatRuntime(Protocol):
-    """Starts containers, runs commands in them, and stops and lists them."""
+    """Starts containers, runs commands in them, and stops and lists them; builds images, and
+    adds the agent slice to them."""
 
     async def start(self, spec: ContainerSpec) -> str:
         """Start a container from ``spec`` and return its id.
@@ -409,6 +410,31 @@ class HabitatRuntime(Protocol):
         """The runtime's containers carrying every one of ``labels``.
 
         Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
+        """
+        ...
+
+    async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
+        """Build the image ``spec`` asks for, calling ``on_line`` with each line of the build's
+        output as it comes, and return the image's id.
+
+        Raises :class:`RuntimeFailed` when it's refused, fails (with the build's last lines) or
+        the runtime doesn't answer.
+        """
+        ...
+
+    async def add_slice(
+        self,
+        habitat_image: str,
+        tools_image: str,
+        labels: Mapping[str, str],
+        on_line: Callable[[str], None],
+    ) -> str:
+        """Build the agent slice from ``tools_image`` onto ``habitat_image``, labelled
+        ``labels``, calling ``on_line`` with each line of the build's output as it comes, and
+        return the image's id.
+
+        Raises :class:`RuntimeFailed` when it's refused, fails (with the build's last lines) or
+        the runtime doesn't answer.
         """
         ...
 

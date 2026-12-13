@@ -1,18 +1,19 @@
-"""The runner's server against a real test Podman, through its socket; these run only when
-asked for, as ``tests/real_podman.py`` says."""
+"""The runner's server against a real test Podman, through its socket, running containers and
+building images; these run only when asked for, as ``tests/real_podman.py`` says."""
 
 import asyncio
 import base64
 import signal
 import uuid
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import RunnerClient
-from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman
+from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman, remove_images
 from tests.runner_sockets import WAIT, ask, encode, read_frames, served
 
 pytestmark = [pytest.mark.podman, needs_podman]
@@ -99,3 +100,82 @@ async def test_the_runner_client_runs_commands_signals_them_and_stops_the_contai
     assert (line, status) == (b"got hi\n", 4)
     assert signalled == 128 + signal.SIGTERM
     assert listed == []
+
+
+TOOL = "#!/bin/sh\necho hello from the tools\n"
+"""The program the test's tools image holds at ``/opt/orbit-tools/bin/hello``."""
+
+WHO_AND_HOME = (
+    'entry=$(getent passwd 1000); home=$(echo "$entry" | cut -d: -f6);'
+    ' echo "$entry"; stat -c %u:%A "$home"'
+)
+"""A script printing uid 1000's passwd entry, and the owner and mode of that user's home."""
+
+
+def write_context(directory: Path, dockerfile: str, files: dict[str, str] | None = None) -> Path:
+    """``directory`` made a build context holding a Dockerfile ``dockerfile`` and ``files``,
+    each executable."""
+    directory.mkdir()
+    (directory / "Dockerfile").write_text(dockerfile)
+    for name, text in (files or {}).items():
+        (directory / name).write_text(text)
+        (directory / name).chmod(0o755)
+    return directory
+
+
+async def run_in(client: RunnerClient, spec: ContainerSpec, image: str, script: str) -> bytes:
+    """What ``script`` prints run by ``sh`` in a container of ``spec`` started from ``image``,
+    the container removed afterwards."""
+    container_id = await client.start(replace(spec, image=image))
+    try:
+        async with client.spawn(container_id, ["sh", "-c", script], "/", {}) as process:
+            output, _ = await asyncio.wait_for(process.communicate(), WAIT)
+        return output
+    finally:
+        await client.stop(container_id)
+
+
+async def test_builds_and_slices_give_images_with_the_tools_on_path_and_a_uid_1000_user(
+    test_podman: PodmanRun, scratch_dir: Path, tmp_path: Path
+) -> None:
+    podman_runner = PodmanRunner(test_podman.podman, f"test-{uuid.uuid4().hex}", [str(scratch_dir)])
+    socket_path = tmp_path / "r.sock"
+    client = RunnerClient(socket_path)
+    labels = {TEST_LABEL: test_podman.run_id}
+    spec = ContainerSpec(IMAGE, "root", (), {}, "none", None, None, labels)
+    habitat = write_context(scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /built\n")
+    tools = write_context(
+        scratch_dir / "tools",
+        "FROM scratch\nCOPY hello /opt/orbit-tools/bin/hello\n",
+        {"hello": TOOL},
+    )
+    owned = write_context(scratch_dir / "owned", f"FROM {IMAGE}\nRUN useradd -m -u 1000 dev\n")
+    built: list[str] = []
+    lines: list[str] = []
+
+    try:
+        async with served(socket_path, podman_runner):
+            for context in (habitat, tools, owned):
+                built.append(
+                    await client.build(
+                        BuildSpec(str(context), "Dockerfile", None, labels), lines.append
+                    )
+                )
+            habitat_id, tools_id, owned_id = built
+            built.append(await client.add_slice(habitat_id, tools_id, labels, lines.append))
+            built.append(await client.add_slice(owned_id, tools_id, labels, lines.append))
+            sliced, owned_sliced = built[3:]
+            has_built = await run_in(client, spec, habitat_id, "test -f /built && echo yes")
+            hello = await run_in(client, spec, sliced, f"hello && {WHO_AND_HOME}")
+            kept = await run_in(client, spec, owned_sliced, WHO_AND_HOME)
+    finally:
+        await podman_runner.remove_leftovers()
+        remove_images(test_podman, built)
+
+    assert lines
+    assert has_built == b"yes\n"
+    greeting, entry, home = hello.decode().splitlines()
+    kept_entry, kept_home = kept.decode().splitlines()
+    assert greeting == "hello from the tools"
+    assert (entry.split(":")[:3], home[:8]) == (["orbit-agent", "x", "1000"], "1000:drw")
+    assert (kept_entry.split(":")[:3], kept_home[:8]) == (["dev", "x", "1000"], "1000:drw")

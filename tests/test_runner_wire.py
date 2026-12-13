@@ -4,6 +4,9 @@ import pytest
 from pydantic import ValidationError
 
 from orbit.agent.external.runner_wire import (
+    AddSliceRequest,
+    BuildRequest,
+    BuiltFrame,
     ExitedFrame,
     RefusedFrame,
     SignalFrame,
@@ -85,4 +88,20 @@ def test_a_signal_frame_for_a_signal_the_relay_doesnt_forward_is_refused_naming_
     assert refused == RefusedFrame(
         reason="signal.number: Value error,"
         " the signal 19 isn't one the runner forwards (1, 2, 3, 10, 12, 15)"
+    )
+
+
+def test_a_built_frame_survives_the_wire() -> None:
+    frame = BuiltFrame(image_id="abc123")
+
+    assert parse_runner_frame(encode_frame(frame)) == frame
+
+
+def test_build_and_add_slice_requests_fill_in_what_they_leave_out() -> None:
+    build = b'{"request": "build", "context": "/c", "dockerfile": "Dockerfile"}'
+    add_slice = b'{"request": "add_slice", "habitat_image": "h", "tools_image": "t"}'
+
+    assert (parse_request(build), parse_request(add_slice)) == (
+        BuildRequest(request="build", context="/c", dockerfile="Dockerfile"),
+        AddSliceRequest(request="add_slice", habitat_image="h", tools_image="t"),
     )

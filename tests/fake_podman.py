@@ -10,11 +10,12 @@ is, rather than the ``exec`` that delivers a signal) reads nothing and sleeps in
 ``"local": true``, ``exec`` runs its command here, the host standing in for the container: an
 interactive one starts in a session of its own after ``"delay"`` seconds, outliving this client
 as a server-side exec session does, and the client exits as it does; any other runs to its end.
+``build`` writes its answer's ``"iid"``, when given, to the ``--iidfile`` it's handed.
 Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
 ``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
 ``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
-have a process; a local interactive ``exec`` appends it once its command is started, the others
-first.
+have a process, and for a ``build`` also ``"dockerfile"``, the text of its ``--file``; a local
+interactive ``exec`` appends it once its command is started, the others first.
 """
 
 import json
@@ -50,9 +51,9 @@ def read_groups(calls_path: Path) -> set[int]:
     return {json.loads(line)["group"] for line in calls_path.read_text().splitlines()}
 
 
-def record_call(scenario_path: Path) -> None:
-    """Append this run's arguments, recorded variables and process group, and the earlier runs'
-    groups still live, to the scenario's calls."""
+def record_call(scenario_path: Path, extra: dict[str, object] | None = None) -> None:
+    """Append this run's arguments, recorded variables and process group, the earlier runs'
+    groups still live, and ``extra``, to the scenario's calls."""
     calls_path = Path(f"{scenario_path}.calls")
     env = {name: os.environ[name] for name in RECORDED_ENV if name in os.environ}
     record = {
@@ -60,6 +61,7 @@ def record_call(scenario_path: Path) -> None:
         "env": env,
         "group": os.getpgrp(),
         "live_groups": sorted(filter(is_group_live, read_groups(calls_path))),
+        **(extra or {}),
     }
     with open(calls_path, "a") as calls:
         calls.write(json.dumps(record) + "\n")
@@ -95,13 +97,33 @@ def answer_exec(answer: dict[str, object]) -> None:
     shutil.copyfileobj(sys.stdin.buffer, sys.stdout.buffer)
 
 
+def option_value(name: str) -> str | None:
+    """The value given to the option ``name`` among this run's arguments, if it's given."""
+    arguments = sys.argv[3:]
+    return arguments[arguments.index(name) + 1] if name in arguments else None
+
+
+def answer_build(scenario_path: Path, answer: dict[str, object]) -> None:
+    """Record a ``build`` with the text of its Dockerfile, and write its answer's image id to
+    its ``--iidfile``."""
+    dockerfile = option_value("--file")
+    text = Path(dockerfile).read_text() if dockerfile and Path(dockerfile).exists() else None
+    record_call(scenario_path, {"dockerfile": text})
+    image_id_file = option_value("--iidfile")
+    if image_id_file and "iid" in answer:
+        Path(image_id_file).write_text(str(answer["iid"]))
+
+
 def main() -> int:
     scenario_path = Path(sys.argv[1])
     subcommand = sys.argv[2]
     answer = json.loads(scenario_path.read_text()).get(subcommand, {})
     if subcommand == "exec" and answer.get("local"):
         return run_locally(scenario_path, answer)
-    record_call(scenario_path)
+    if subcommand == "build":
+        answer_build(scenario_path, answer)
+    else:
+        record_call(scenario_path)
     if subcommand == "exec":
         answer_exec(answer)
     else:

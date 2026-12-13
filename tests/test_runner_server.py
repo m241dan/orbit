@@ -462,3 +462,113 @@ async def test_leftovers_are_removed_before_the_first_request_is_served(tmp_path
             ["ps", "--all", "--format", "json", "--filter", f"label={RUNNER_LABEL}={RUNNER_ID}"],
             ["rm", "--force", "own"],
         ]
+
+
+def make_build_root(tmp_path: Path) -> Path:
+    """A root holding the build context ``repo`` with a Dockerfile, a symlink ``escape`` to a
+    directory outside it, and that directory."""
+    root = tmp_path / "root"
+    (root / "repo").mkdir(parents=True)
+    (root / "repo" / "Dockerfile").write_text("FROM debian\n")
+    (tmp_path / "outside").mkdir()
+    (root / "escape").symlink_to(tmp_path / "outside")
+    return root
+
+
+def build_request(root: Path, **fields: Any) -> dict[str, Any]:
+    """A ``build`` of ``root``'s context, with ``fields`` beside or in place of its own."""
+    return {"request": "build", "context": str(root / "repo"), "dockerfile": "Dockerfile", **fields}
+
+
+async def test_a_build_streams_podmans_output_and_ends_with_the_image_id(tmp_path: Path) -> None:
+    root = make_build_root(tmp_path)
+    answer = {"iid": "abc123", "stdout": "STEP 1/2\nSTEP 2/2\n"}
+    runner, scenario = make_runner(tmp_path, {"build": answer}, (root,))
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode(build_request(root, labels={"orbit.test": "x"})))
+
+    output = b"".join(base64.b64decode(f["data"]) for f in frames if f["frame"] == "stdout")
+    assert (output, frames[-1]) == (
+        b"STEP 1/2\nSTEP 2/2\n",
+        {"frame": "built", "image_id": "abc123"},
+    )
+    [build] = [argv for argv in calls(scenario) if argv[0] == "build"]
+    assert build[-1] == str((root / "repo").resolve())
+    assert "orbit.test=x" in build
+
+
+@pytest.mark.parametrize(
+    ("fields", "named"),
+    [
+        ({"network": "host"}, "network"),
+        ({"privileged": True}, "privileged"),
+        ({"context": "/elsewhere"}, "outside the runner's roots"),
+        ({"dockerfile": "../Dockerfile"}, "'../Dockerfile'"),
+        ({"target": "-x"}, "'-x'"),
+        ({"labels": {RUNNER_LABEL: "other"}}, "the runner's own"),
+    ],
+)
+async def test_a_build_the_runner_refuses_is_refused_without_podman(
+    tmp_path: Path, fields: dict[str, Any], named: str
+) -> None:
+    root = make_build_root(tmp_path)
+    runner, scenario = make_runner(tmp_path, {"build": {"iid": "abc"}}, (root,))
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        before = calls(scenario)
+        [frame] = await ask(socket_path, encode(build_request(root, **fields)))
+
+    assert frame["frame"] == "refused"
+    assert named in frame["reason"]
+    assert calls(scenario) == before
+
+
+async def test_a_build_of_a_symlinked_context_leaving_the_roots_is_refused(tmp_path: Path) -> None:
+    root = make_build_root(tmp_path)
+    runner, scenario = make_runner(tmp_path, {"build": {"iid": "abc"}}, (root,))
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        before = calls(scenario)
+        [frame] = await ask(socket_path, encode(build_request(root, context=str(root / "escape"))))
+
+    assert frame["frame"] == "refused"
+    assert str(tmp_path / "outside") in frame["reason"]
+    assert calls(scenario) == before
+
+
+async def test_a_failing_build_is_answered_with_podmans_stderr_after_its_output(
+    tmp_path: Path,
+) -> None:
+    root = make_build_root(tmp_path)
+    answer = {"stderr": "Error: no such image\n", "exit": 125}
+    runner, _ = make_runner(tmp_path, {"build": answer}, (root,))
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode(build_request(root)))
+
+    assert frames == [
+        {"frame": "stderr", "data": chunk(b"Error: no such image\n")},
+        {"frame": "failed", "message": "podman build exited with 125: Error: no such image"},
+    ]
+
+
+async def test_add_slice_streams_the_slices_build_and_ends_with_its_image_id(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"build": {"iid": "slice1", "stderr": "warn\n"}})
+    socket_path = tmp_path / "r.sock"
+    request = {"request": "add_slice", "habitat_image": "habitat1", "tools_image": "tools"}
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode(request))
+
+    assert frames == [
+        {"frame": "stderr", "data": chunk(b"warn\n")},
+        {"frame": "built", "image_id": "slice1"},
+    ]
+    assert [argv[0] for argv in calls(scenario)][-2:] == ["image", "build"]

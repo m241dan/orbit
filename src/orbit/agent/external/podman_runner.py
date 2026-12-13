@@ -1,5 +1,6 @@
 """The runner's Podman adapter: the one place that runs the Podman CLI, starting, running
-commands in, listing and removing the containers of one runner.
+commands in, listing and removing the containers of one runner, and building its images, the
+agent slice's from a Dockerfile it writes in a temporary directory of its own.
 
 ``podman exec`` doesn't pass a signal its client gets on to the command it runs (checked
 against Podman 5.8 through ``podman-remote``: the client exits 143 at once while the command
@@ -21,31 +22,42 @@ import contextlib
 import os
 import signal
 import sys
+import tempfile
 import uuid
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.application.ports import ContainerInfo
-from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
+    BuildRefused,
     ExecRefused,
     ListRefused,
     SpecRefused,
+    build_build_arguments,
     build_exec_arguments,
     build_list_arguments,
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
     build_signal_slots,
+    build_slice_dockerfile,
+    build_user_arguments,
     build_wrapped_command,
+    check_build,
     check_exec,
+    check_slice,
     check_spec,
+    is_restorable_user,
     select_own,
     word_not_own,
 )
 from orbit.agent.external.processes import GroupStop, spawned, start_failure
+from orbit.agent.external.runner_wire import CHUNK
 
 DROPPED_VARIABLES = ("PODMAN_USERNS", "CONTAINER_HOST")
 """The variables of orbit's environment Podman never gets: a client inheriting keep-id asks the
@@ -53,6 +65,22 @@ server for it and every run then fails, and the server is always given by the co
 
 PID_DIRECTORY = "/tmp"
 """Where in the container each command's pid file is written."""
+
+FAILURE_TAIL = 4096
+"""The most bytes at the end of a failed build's output its failure keeps."""
+
+FAILURE_LINES = 20
+"""The most lines at the end of a failed build's output its failure says."""
+
+ID_PREFIX = "sha256:"
+"""What Podman may put before an image's id in its id file, left out of the id the runner
+gives, as the bare id names the image everywhere Podman takes one."""
+
+OutputStream = Literal["stdout", "stderr"]
+"""Which of a build's streams a chunk of its output came from."""
+
+OutputSink = Callable[[OutputStream, bytes], Awaitable[None]]
+"""Where a build's output goes, chunk by chunk, as it's written."""
 
 # Run by the interpreter orbit runs on in place of the ``podman exec`` client: it starts the
 # client with its own stdin, stdout and stderr, delivers each signal it catches to the command
@@ -87,8 +115,8 @@ sys.exit(128 - status if status < 0 else status)
 
 
 class ContainerRefused(Exception):
-    """The runner won't start the container, or won't reach one that isn't its own, for
-    ``reason``."""
+    """The runner won't start the container or build the image, or won't reach a container
+    that isn't its own, for ``reason``."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
@@ -224,6 +252,96 @@ class PodmanRunner:
         if infos:
             await self._run(build_remove_arguments([info.id for info in infos]))
 
+    async def build(self, spec: BuildSpec, on_output: OutputSink) -> str:
+        """Build the image ``spec`` asks for, handing its output to ``on_output`` as it comes,
+        and return its id.
+
+        Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, such as a context
+        whose real path is outside its roots, and ``PodmanFailed`` when Podman fails, with the
+        end of what it printed, or gives no id.
+        """
+        real_context = os.path.realpath(spec.context)
+        real_dockerfile = os.path.realpath(os.path.join(real_context, spec.dockerfile))
+        check = check_build(spec, self._roots, real_context, real_dockerfile)
+        if isinstance(check, BuildRefused):
+            raise ContainerRefused(check.reason)
+        return await self._build_image(spec, real_context, real_dockerfile, on_output)
+
+    async def add_slice(
+        self,
+        habitat_image: str,
+        tools_image: str,
+        labels: Mapping[str, str],
+        on_output: OutputSink,
+    ) -> str:
+        """Build the agent slice from ``tools_image`` onto the local image ``habitat_image``,
+        labelled ``labels``, handing its output to ``on_output`` as it comes, and return its
+        id; the slice's Dockerfile is written in a temporary directory, removed afterwards.
+
+        Raises ``ContainerRefused`` when the runner's rules refuse an image or a label, and
+        ``PodmanFailed`` when Podman fails, gives no id, or gives the habitat image a default
+        user the slice can't restore.
+        """
+        check = check_slice(habitat_image, tools_image, labels)
+        if isinstance(check, BuildRefused):
+            raise ContainerRefused(check.reason)
+        user = (await self._run(build_user_arguments(habitat_image))).strip()
+        if not is_restorable_user(user):
+            raise PodmanFailed(f"the image {habitat_image!r} has the user {user!r}, not a name")
+        with tempfile.TemporaryDirectory(prefix="orbit-slice-") as context:
+            dockerfile = Path(context, "Dockerfile")
+            dockerfile.write_text(build_slice_dockerfile(habitat_image, tools_image, user))
+            spec = BuildSpec(context, dockerfile.name, None, labels)
+            return await self._build_image(spec, context, str(dockerfile), on_output)
+
+    async def _build_image(
+        self, spec: BuildSpec, real_context: str, real_dockerfile: str, on_output: OutputSink
+    ) -> str:
+        """Build ``spec``, from ``real_context`` and ``real_dockerfile``, handing its output to
+        ``on_output``, and return the id Podman writes to a file of the runner's own.
+
+        Raises ``PodmanFailed`` when Podman fails or writes no id.
+        """
+        with tempfile.TemporaryDirectory(prefix="orbit-build-") as scratch:
+            image_id_file = os.path.join(scratch, "image-id")
+            await self._stream(
+                build_build_arguments(
+                    spec, self._runner_id, real_context, real_dockerfile, image_id_file
+                ),
+                on_output,
+            )
+            return _read_image_id(Path(image_id_file))
+
+    async def _stream(self, arguments: Sequence[str], on_output: OutputSink) -> None:
+        """Run Podman with ``arguments`` and no input, handing what it prints to
+        ``on_output`` as it comes.
+
+        Raises ``PodmanFailed`` when it can't start or exits other than 0, with the end of its
+        stderr, or of its stdout when its stderr is empty.
+        """
+        command = (*self._podman, *arguments)
+        try:
+            async with spawned(
+                command,
+                env=_build_podman_env(),
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            ) as process:
+                assert process.stdout is not None
+                assert process.stderr is not None
+                output, errors = await asyncio.gather(
+                    _pump_output(process.stdout, "stdout", on_output),
+                    _pump_output(process.stderr, "stderr", on_output),
+                )
+                status = await process.wait()
+        except OSError as error:
+            raise PodmanFailed(start_failure(command, None, error)) from None
+        if status != 0:
+            raise PodmanFailed(
+                f"podman {arguments[0]} exited with {status}: {_word_tail(errors or output)}"
+            )
+
     async def remove_leftovers(self) -> None:
         """Remove every container carrying the runner's label, such as those a runner with
         its id left behind when it crashed.
@@ -267,6 +385,35 @@ class PodmanRunner:
             message = errors.decode(errors="replace").strip()
             raise PodmanFailed(f"podman {arguments[0]} exited with {process.returncode}: {message}")
         return output.decode(errors="replace")
+
+
+async def _pump_output(
+    stream: asyncio.StreamReader, name: OutputStream, on_output: OutputSink
+) -> bytes:
+    """Hand everything ``stream``, the ``name`` stream, gives to ``on_output``, in chunks of at
+    most ``CHUNK`` bytes, until its end, and return the last ``FAILURE_TAIL`` bytes of it."""
+    tail = bytearray()
+    while chunk := await stream.read(CHUNK):
+        await on_output(name, chunk)
+        tail += chunk
+        del tail[:-FAILURE_TAIL]
+    return bytes(tail)
+
+
+def _word_tail(output: bytes) -> str:
+    """The last ``FAILURE_LINES`` lines of ``output``."""
+    return "\n".join(output.decode(errors="replace").strip().splitlines()[-FAILURE_LINES:])
+
+
+def _read_image_id(image_id_file: Path) -> str:
+    """The image id Podman wrote to ``image_id_file``, without ``ID_PREFIX``.
+
+    Raises ``PodmanFailed`` when it wrote none.
+    """
+    written = image_id_file.read_text().strip() if image_id_file.exists() else ""
+    if not written:
+        raise PodmanFailed("podman build wrote no image id")
+    return written.removeprefix(ID_PREFIX)
 
 
 def _count(items: Sequence[str]) -> tuple[str, ...]:

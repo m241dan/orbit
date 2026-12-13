@@ -11,18 +11,26 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.ports import ContainerInfo
-from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
+from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
     RECORD_PID,
     ExecRefused,
+    build_build_arguments,
     build_exec_arguments,
     build_run_arguments,
     build_signal_arguments,
+    build_slice_dockerfile,
     check_exec,
 )
 from orbit.agent.external import podman_runner
-from orbit.agent.external.podman_runner import ContainerRefused, PodmanFailed, PodmanRunner
+from orbit.agent.external.podman_runner import (
+    FAILURE_LINES,
+    ContainerRefused,
+    OutputStream,
+    PodmanFailed,
+    PodmanRunner,
+)
 from tests.waiting import eventually
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
@@ -420,3 +428,194 @@ async def test_exec_relays_stderr(tmp_path: Path) -> None:
         _, errors = await asyncio.wait_for(process.communicate(), 10)
 
     assert errors == b"warning\n"
+
+
+class Output:
+    """A build's output as handed to the runner's sink, chunk by chunk, in order."""
+
+    def __init__(self) -> None:
+        self.chunks: list[tuple[OutputStream, bytes]] = []
+
+    async def take(self, stream: OutputStream, data: bytes) -> None:
+        """Record ``data``, a chunk of ``stream``."""
+        self.chunks.append((stream, data))
+
+    def read(self, stream: OutputStream) -> bytes:
+        """Everything ``stream`` gave."""
+        return b"".join(data for name, data in self.chunks if name == stream)
+
+
+def make_context(root: Path) -> Path:
+    """A build context under ``root`` holding a Dockerfile."""
+    context = root / "repo"
+    context.mkdir(parents=True)
+    (context / "Dockerfile").write_text("FROM debian\n")
+    return context
+
+
+def option_value(argv: list[str], name: str) -> str:
+    """The value given to the option ``name`` in ``argv``."""
+    return argv[argv.index(name) + 1]
+
+
+async def test_build_runs_podman_with_the_builds_arguments_and_returns_the_written_id(
+    tmp_path: Path,
+) -> None:
+    context = make_context(tmp_path / "root")
+    runner, scenario = make_runner(
+        tmp_path, {"build": {"iid": "sha256:abc123\n"}}, (tmp_path / "root",)
+    )
+    spec = BuildSpec(str(context), "Dockerfile", "toolchain", {"orbit.test": "x"})
+
+    image_id = await runner.build(spec, Output().take)
+
+    [call] = calls(scenario)
+    real_context = str(context.resolve())
+    expected = build_build_arguments(
+        spec,
+        RUNNER_ID,
+        real_context,
+        f"{real_context}/Dockerfile",
+        option_value(call["argv"], "--iidfile"),
+    )
+    assert (image_id, call["argv"]) == ("abc123", list(expected))
+    assert not Path(option_value(call["argv"], "--iidfile")).parent.exists()
+
+
+async def test_build_hands_podmans_output_to_the_sink_in_order(tmp_path: Path) -> None:
+    context = make_context(tmp_path / "root")
+    answer = {"iid": "abc", "stdout": "STEP 1/2\nSTEP 2/2\n", "stderr": "warning\n"}
+    runner, _ = make_runner(tmp_path, {"build": answer}, (tmp_path / "root",))
+    output = Output()
+
+    await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), output.take)
+
+    assert (output.read("stdout"), output.read("stderr")) == (b"STEP 1/2\nSTEP 2/2\n", b"warning\n")
+
+
+@pytest.mark.parametrize(
+    ("context", "dockerfile", "target", "named"),
+    [
+        ("outside", "Dockerfile", None, "outside the runner's roots"),
+        ("root/escape", "Dockerfile", None, "outside the runner's roots"),
+        ("root/repo", "../Dockerfile", None, "isn't a relative path without '..'"),
+        ("root/repo", "escape", None, "is outside the build context"),
+        ("root/repo", "Dockerfile", "-x", "the target '-x'"),
+    ],
+)
+async def test_a_build_the_rules_refuse_is_refused_without_calling_podman(
+    tmp_path: Path, context: str, dockerfile: str, target: str | None, named: str
+) -> None:
+    make_context(tmp_path / "root")
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "root" / "escape").symlink_to(tmp_path / "outside")
+    (tmp_path / "root" / "repo" / "escape").symlink_to(tmp_path / "outside" / "Dockerfile")
+    runner, scenario = make_runner(tmp_path, {"build": {"iid": "abc"}}, (tmp_path / "root",))
+    spec = BuildSpec(str(tmp_path / context), dockerfile, target, {})
+
+    with pytest.raises(ContainerRefused) as refused:
+        await runner.build(spec, Output().take)
+
+    assert named in refused.value.reason
+    assert calls(scenario) == []
+
+
+async def test_a_failing_build_fails_with_the_last_lines_of_podmans_stderr(
+    tmp_path: Path,
+) -> None:
+    context = make_context(tmp_path / "root")
+    stderr = "".join(f"line {number}\n" for number in range(40)) + "Error: no such image\n"
+    runner, _ = make_runner(
+        tmp_path, {"build": {"stderr": stderr, "exit": 125}}, (tmp_path / "root",)
+    )
+
+    with pytest.raises(PodmanFailed) as failed:
+        await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), Output().take)
+
+    message = str(failed.value)
+    assert message.startswith("podman build exited with 125: ")
+    assert message.endswith("line 39\nError: no such image")
+    assert len(message.splitlines()) == FAILURE_LINES
+
+
+async def test_a_failing_build_with_no_stderr_fails_with_the_end_of_its_stdout(
+    tmp_path: Path,
+) -> None:
+    context = make_context(tmp_path / "root")
+    runner, _ = make_runner(
+        tmp_path, {"build": {"stdout": "RUN false\n", "exit": 1}}, (tmp_path / "root",)
+    )
+
+    with pytest.raises(PodmanFailed, match="exited with 1: RUN false"):
+        await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), Output().take)
+
+
+async def test_a_build_writing_no_image_id_fails(tmp_path: Path) -> None:
+    context = make_context(tmp_path / "root")
+    runner, _ = make_runner(tmp_path, {}, (tmp_path / "root",))
+
+    with pytest.raises(PodmanFailed, match="wrote no image id"):
+        await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), Output().take)
+
+
+async def test_a_build_with_a_podman_that_cant_start_fails(tmp_path: Path) -> None:
+    context = make_context(tmp_path / "root")
+    runner = PodmanRunner((str(tmp_path / "no-podman"),), RUNNER_ID, (str(tmp_path / "root"),))
+
+    with pytest.raises(PodmanFailed, match="no such program"):
+        await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), Output().take)
+
+
+async def test_add_slice_builds_the_generated_dockerfile_from_a_directory_of_its_own(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    runner, scenario = make_runner(tmp_path, {"build": {"iid": "slice1"}}, (root,))
+
+    labels = {"orbit.test": "x"}
+
+    image_id = await runner.add_slice("habitat1", "localhost/tools", labels, Output().take)
+
+    [inspect, build] = calls(scenario)
+    context = Path(build["argv"][-1])
+    expected = build_build_arguments(
+        BuildSpec(str(context), "Dockerfile", None, labels),
+        RUNNER_ID,
+        str(context),
+        str(context / "Dockerfile"),
+        option_value(build["argv"], "--iidfile"),
+    )
+    assert image_id == "slice1"
+    assert inspect["argv"] == ["image", "inspect", "--format", "{{.Config.User}}", "habitat1"]
+    assert build["dockerfile"] == build_slice_dockerfile("habitat1", "localhost/tools", "")
+    assert build["argv"] == list(expected)
+    assert not context.is_relative_to(root)
+    assert not context.exists()
+
+
+async def test_add_slice_restores_the_habitat_images_own_user(tmp_path: Path) -> None:
+    scenario_answers = {"image": {"stdout": "node\n"}, "build": {"iid": "slice1"}}
+    runner, scenario = make_runner(tmp_path, scenario_answers)
+
+    await runner.add_slice("habitat1", "tools", {}, Output().take)
+
+    assert calls(scenario)[1]["dockerfile"] == build_slice_dockerfile("habitat1", "tools", "node")
+
+
+async def test_add_slice_over_an_image_whose_user_cant_be_restored_fails(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"image": {"stdout": "a b\n"}})
+
+    with pytest.raises(PodmanFailed, match="has the user 'a b'"):
+        await runner.add_slice("habitat1", "tools", {}, Output().take)
+
+    assert [call["argv"][0] for call in calls(scenario)] == ["image"]
+
+
+async def test_add_slice_refuses_an_image_that_could_be_read_as_an_option(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+
+    with pytest.raises(ContainerRefused, match="could be read as an option"):
+        await runner.add_slice("-x", "tools", {}, Output().take)
+
+    assert calls(scenario) == []

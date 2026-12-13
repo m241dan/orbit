@@ -1,5 +1,6 @@
 """The runner's wire, one JSON object a line, which its server and its client both import: the
-requests, the frames of an ``exec`` session from either side, and the runner's answers. Every
+requests, the frames of an ``exec`` session from either side, the output of a build, and the
+runner's answers. Every
 model is closed, so a field it doesn't know, such as ``privileged``, makes the line a refusal,
 and byte chunks are base64-encoded."""
 
@@ -118,8 +119,36 @@ class PruneRequest(_Closed):
     labels: dict[str, str] = Field(default_factory=dict)
 
 
+class BuildRequest(_Closed):
+    """Build an image from the directory ``context`` with the Dockerfile at ``dockerfile``,
+    relative to it, up to the stage ``target`` when given, with ``labels`` beside the runner's
+    own, streaming the build's output."""
+
+    request: Literal["build"]
+    context: str
+    dockerfile: str
+    target: str | None = None
+    labels: dict[str, str] = Field(default_factory=dict)
+
+
+class AddSliceRequest(_Closed):
+    """Build the agent slice from ``tools_image`` onto ``habitat_image``, with ``labels``
+    beside the runner's own, streaming the build's output."""
+
+    request: Literal["add_slice"]
+    habitat_image: str
+    tools_image: str
+    labels: dict[str, str] = Field(default_factory=dict)
+
+
 Request = Annotated[
-    StartRequest | ExecRequest | StopRequest | ListRequest | PruneRequest,
+    StartRequest
+    | ExecRequest
+    | StopRequest
+    | ListRequest
+    | PruneRequest
+    | BuildRequest
+    | AddSliceRequest,
     Field(discriminator="request"),
 ]
 """A request, the first line of a connection."""
@@ -179,15 +208,22 @@ class DoneFrame(_Closed):
     frame: Literal["done"] = "done"
 
 
+class BuiltFrame(_Closed):
+    """A ``build`` or ``add_slice`` built the image ``image_id``."""
+
+    frame: Literal["built"] = "built"
+    image_id: str
+
+
 class StdoutFrame(_Closed):
-    """The bytes ``data`` the command wrote to its stdout."""
+    """The bytes ``data`` the command or build wrote to its stdout."""
 
     frame: Literal["stdout"] = "stdout"
     data: Chunk
 
 
 class StderrFrame(_Closed):
-    """The bytes ``data`` the command wrote to its stderr."""
+    """The bytes ``data`` the command or build wrote to its stderr."""
 
     frame: Literal["stderr"] = "stderr"
     data: Chunk
@@ -218,6 +254,7 @@ RunnerFrame = Annotated[
     StartedFrame
     | ContainersFrame
     | DoneFrame
+    | BuiltFrame
     | StdoutFrame
     | StderrFrame
     | ExitedFrame
@@ -225,9 +262,18 @@ RunnerFrame = Annotated[
     | FailedFrame,
     Field(discriminator="frame"),
 ]
-"""What the runner sends: a request's outcome, or a chunk of an ``exec``'s output."""
+"""What the runner sends: a request's outcome, or a chunk of an ``exec``'s or a build's
+output."""
 
-Outcome = StartedFrame | ContainersFrame | DoneFrame | ExitedFrame | RefusedFrame | FailedFrame
+Outcome = (
+    StartedFrame
+    | ContainersFrame
+    | DoneFrame
+    | BuiltFrame
+    | ExitedFrame
+    | RefusedFrame
+    | FailedFrame
+)
 """The one frame that ends a connection's request."""
 
 _REQUEST: TypeAdapter[Request] = TypeAdapter(Request)

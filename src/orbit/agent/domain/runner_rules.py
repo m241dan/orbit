@@ -1,5 +1,6 @@
-"""The runner's rules: which container specs it accepts, which containers are its own, and the
-Podman arguments it builds, so no argument comes from anywhere but the request."""
+"""The runner's rules: which container specs and image builds it accepts, which containers are
+its own, the Podman arguments it builds, so no argument comes from anywhere but the request, and
+the Dockerfile that adds the agent slice to a habitat image."""
 
 import math
 import re
@@ -8,10 +9,18 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import assert_never
 
-from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
+from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 """What an environment variable's name may be."""
+
+_IMAGE_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:@-]*")
+"""What an image reference the slice's Dockerfile names may be: one word, so it can't add a
+line or an option to the Dockerfile."""
+
+_IMAGE_USER = re.compile(r"[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)?")
+"""What an image's default user may be for the slice's Dockerfile to restore it: a name or id,
+and a group, so it can't add a line to the Dockerfile."""
 
 _SYSTEM_DIRECTORIES = frozenset({"proc", "sys", "dev"})
 """The top-level directories no bind may be mounted at or under."""
@@ -432,3 +441,170 @@ def build_remove_arguments(container_ids: Sequence[str]) -> tuple[str, ...]:
     """The arguments after the Podman program that remove the containers ``container_ids``,
     killing what runs in them."""
     return ("rm", "--force", *container_ids)
+
+
+TOOLS_DIRECTORY = "/opt/orbit-tools/bin"
+"""Where the agent slice puts the runtimes it copies from the tools image, on ``PATH``."""
+
+SLICE_USER_SCRIPT = (
+    "set -e;"
+    " entry() { if command -v getent >/dev/null 2>&1; then getent passwd 1000;"
+    " else grep '^[^:]*:[^:]*:1000:' /etc/passwd; fi; };"
+    " if ! entry >/dev/null; then"
+    " useradd --create-home --uid 1000 --user-group orbit-agent 2>/dev/null"
+    " || useradd --create-home --uid 1000 --gid 1000 orbit-agent 2>/dev/null"
+    " || adduser -D -u 1000 orbit-agent 2>/dev/null"
+    " || echo 'orbit-agent:x:1000:1000::/home/orbit-agent:/bin/sh' >> /etc/passwd;"
+    " fi;"
+    " home=$(entry | head -n 1 | cut -d: -f6);"
+    ' mkdir -p "${home:-/home/orbit-agent}";'
+    ' chown 1000:1000 "${home:-/home/orbit-agent}"'
+)
+"""The ``sh`` script the slice runs as root to make sure a user with uid 1000 and a home it owns
+exists: it adds ``orbit-agent`` when no user has uid 1000, with ``useradd`` (Debian's), BusyBox's
+``adduser`` (Wolfi's, Alpine's) or, with neither, a line of ``/etc/passwd``, and reads users with
+``getent``, or ``/etc/passwd`` where there's none."""
+
+
+@dataclass(frozen=True)
+class BuildAccepted:
+    """The runner may build the image."""
+
+
+@dataclass(frozen=True)
+class BuildRefused:
+    """The runner won't build the image, for ``reason``."""
+
+    reason: str
+
+
+BuildCheck = BuildAccepted | BuildRefused
+"""Whether the runner accepts a ``build`` or ``add_slice`` request."""
+
+
+def check_build(
+    spec: BuildSpec, roots: Sequence[str], real_context: str, real_dockerfile: str
+) -> BuildCheck:
+    """Whether the runner, with the resolved root directories ``roots``, accepts building
+    ``spec``, its context resolved to the real path ``real_context`` and its Dockerfile to
+    ``real_dockerfile``, which is what :func:`build_build_arguments` builds from; refused, the
+    reason names the first offender."""
+    reasons = (
+        *_check_context(spec.context, roots, real_context),
+        *_check_dockerfile(spec.dockerfile, real_context, real_dockerfile),
+        *_check_build_target(spec.target),
+        *(reason for reason in map(_check_label, spec.labels) if reason),
+    )
+    return BuildRefused(reasons[0]) if reasons else BuildAccepted()
+
+
+def check_slice(habitat_image: str, tools_image: str, labels: Mapping[str, str]) -> BuildCheck:
+    """Whether the runner accepts adding the agent slice from ``tools_image`` to
+    ``habitat_image``, labelled ``labels``; refused, the reason names the first offender."""
+    reasons = (
+        *_check_image_reference("habitat", habitat_image),
+        *_check_image_reference("tools", tools_image),
+        *(reason for reason in map(_check_label, labels) if reason),
+    )
+    return BuildRefused(reasons[0]) if reasons else BuildAccepted()
+
+
+def _check_context(context: str, roots: Sequence[str], real_context: str) -> tuple[str, ...]:
+    """Why the build context ``context``, really ``real_context``, is refused, if it is."""
+    if not roots:
+        return (f"the runner has no roots, so the build context {context!r} is refused",)
+    if not _is_normal_absolute(context):
+        return (f"the build context {context!r} isn't an absolute, normal path",)
+    if not any(_is_within(real_context, root) for root in roots):
+        return (
+            f"the build context {context!r}, really {real_context!r}, is outside the runner's"
+            " roots",
+        )
+    return ()
+
+
+def _check_dockerfile(dockerfile: str, real_context: str, real_dockerfile: str) -> tuple[str, ...]:
+    """Why the Dockerfile ``dockerfile``, really ``real_dockerfile``, is refused for the build
+    context really at ``real_context``, if it is."""
+    if not dockerfile or dockerfile.startswith("/") or ".." in _split_path(dockerfile):
+        return (f"the Dockerfile {dockerfile!r} isn't a relative path without '..'",)
+    if not _is_within(real_dockerfile, real_context) or real_dockerfile == real_context:
+        return (
+            f"the Dockerfile {dockerfile!r}, really {real_dockerfile!r}, is outside the build"
+            " context",
+        )
+    return ()
+
+
+def _check_build_target(target: str | None) -> tuple[str, ...]:
+    """Why the build's ``target`` stage is refused, if it is."""
+    if target is not None and (not target or _is_option(target)):
+        return (f"the target {target!r} is empty or could be read as an option",)
+    return ()
+
+
+def _check_image_reference(role: str, image: str) -> tuple[str, ...]:
+    """Why the ``role`` image ``image``, which the slice's Dockerfile names, is refused, if it
+    is."""
+    if _is_option(image):
+        return (f"the {role} image {image!r} could be read as an option",)
+    if not _IMAGE_REFERENCE.fullmatch(image):
+        return (f"the {role} image {image!r} isn't an image reference",)
+    return ()
+
+
+def build_build_arguments(
+    spec: BuildSpec,
+    runner_id: str,
+    real_context: str,
+    real_dockerfile: str,
+    image_id_file: str,
+) -> tuple[str, ...]:
+    """The arguments after the Podman program that build ``spec``, accepted by
+    :func:`check_build`, from the real paths ``real_context`` and ``real_dockerfile`` that were
+    checked, labelled as runner ``runner_id``'s, writing the image's id to ``image_id_file``."""
+    return (
+        "build",
+        "--file",
+        real_dockerfile,
+        *(("--target", spec.target) if spec.target is not None else ()),
+        "--label",
+        f"{RUNNER_LABEL}={runner_id}",
+        *(
+            argument
+            for name, value in spec.labels.items()
+            for argument in ("--label", f"{name}={value}")
+        ),
+        "--iidfile",
+        image_id_file,
+        real_context,
+    )
+
+
+def build_user_arguments(image: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that print the default user of the local image
+    ``image``."""
+    return ("image", "inspect", "--format", "{{.Config.User}}", image)
+
+
+def is_restorable_user(user: str) -> bool:
+    """Whether the image's default user ``user``, empty for root, can be restored by the
+    slice's Dockerfile."""
+    return not user or bool(_IMAGE_USER.fullmatch(user))
+
+
+def build_slice_dockerfile(habitat_image: str, tools_image: str, user: str) -> str:
+    """The Dockerfile adding the agent slice to ``habitat_image``, accepted by
+    :func:`check_slice` with ``tools_image``: the runtimes of ``tools_image`` on ``PATH``, and a
+    user with uid 1000 and a home it owns, made sure of as root before the image's default user
+    ``user``, empty for root and accepted by :func:`is_restorable_user`, is restored."""
+    as_root = (("USER root",), (f"USER {user}",)) if user else ((), ())
+    lines = (
+        f"FROM {habitat_image}",
+        f"COPY --from={tools_image} {TOOLS_DIRECTORY}/ {TOOLS_DIRECTORY}/",
+        f"ENV PATH={TOOLS_DIRECTORY}:$PATH",
+        *as_root[0],
+        f"RUN {SLICE_USER_SCRIPT}",
+        *as_root[1],
+    )
+    return "".join(f"{line}\n" for line in lines)

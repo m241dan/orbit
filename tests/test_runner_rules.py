@@ -1,6 +1,7 @@
-"""Tests of the runner's rules: which container specs it accepts, and the Podman arguments it
-builds from them."""
+"""Tests of the runner's rules: which container specs and image builds it accepts, the Podman
+arguments it builds from them, and the agent slice's Dockerfile."""
 
+import posixpath
 import signal
 import subprocess
 from dataclasses import replace
@@ -10,11 +11,20 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec, MountMode
+from orbit.agent.domain.containers import (
+    RUNNER_LABEL,
+    BindMount,
+    BuildSpec,
+    ContainerSpec,
+    MountMode,
+)
 from orbit.agent.domain.runner_rules import (
     DELIVER_SIGNAL,
     FORWARDED_SIGNALS,
     RECORD_PID,
+    SLICE_USER_SCRIPT,
+    BuildAccepted,
+    BuildRefused,
     ExecAccepted,
     ExecRefused,
     ListAccepted,
@@ -22,16 +32,22 @@ from orbit.agent.domain.runner_rules import (
     SignalSlots,
     SpecAccepted,
     SpecRefused,
+    build_build_arguments,
     build_exec_arguments,
     build_list_arguments,
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
     build_signal_slots,
+    build_slice_dockerfile,
+    build_user_arguments,
     build_wrapped_command,
+    check_build,
     check_exec,
     check_signal,
+    check_slice,
     check_spec,
+    is_restorable_user,
     select_own,
     word_not_own,
 )
@@ -540,3 +556,212 @@ def test_word_not_own_names_the_container_and_the_runner() -> None:
 
 def test_build_remove_arguments_force_removes_every_container() -> None:
     assert build_remove_arguments(["c1", "c2"]) == ("rm", "--force", "c1", "c2")
+
+
+BUILD = BuildSpec(
+    context="/scratch/checkouts/repo",
+    dockerfile="deploy/Containerfile",
+    target=None,
+    labels={},
+)
+"""A build of a context inside the runner's root, with no target or labels."""
+
+
+def check_own_build(
+    spec: BuildSpec, roots: tuple[str, ...] = ROOTS, real_dockerfile: str = ""
+) -> BuildAccepted | BuildRefused:
+    """How ``spec`` is checked against ``roots`` when its context is its own real path, and its
+    Dockerfile ``real_dockerfile`` or, when that's empty, where it says."""
+    return check_build(
+        spec,
+        roots,
+        spec.context,
+        real_dockerfile or posixpath.normpath(f"{spec.context}/{spec.dockerfile}"),
+    )
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        BUILD,
+        replace(BUILD, dockerfile="Dockerfile", target="toolchain", labels={"orbit.test": "x"}),
+        replace(BUILD, dockerfile="./deploy/Containerfile"),
+    ],
+)
+def test_check_build_accepts_a_context_and_dockerfile_inside_the_roots(spec: BuildSpec) -> None:
+    assert check_own_build(spec) == BuildAccepted()
+
+
+@pytest.mark.parametrize(
+    ("spec", "named"),
+    [
+        (replace(BUILD, context="/scratch/elsewhere"), "outside the runner's roots"),
+        (replace(BUILD, context="scratch/checkouts/repo"), "isn't an absolute, normal path"),
+        (replace(BUILD, context="/scratch/checkouts/../x"), "isn't an absolute, normal path"),
+        (replace(BUILD, dockerfile="../Dockerfile"), "'../Dockerfile' isn't a relative path"),
+        (replace(BUILD, dockerfile="a/../../b"), "'a/../../b' isn't a relative path"),
+        (replace(BUILD, dockerfile="/etc/Dockerfile"), "'/etc/Dockerfile' isn't a relative"),
+        (replace(BUILD, dockerfile=""), "'' isn't a relative path"),
+        (replace(BUILD, target="-x"), "the target '-x'"),
+        (replace(BUILD, target=""), "the target ''"),
+        (replace(BUILD, labels={RUNNER_LABEL: "other"}), "the runner's own"),
+        (replace(BUILD, labels={"a=b": "c"}), "'a=b'"),
+    ],
+)
+def test_check_build_refuses_a_bad_context_dockerfile_target_or_label_naming_it(
+    spec: BuildSpec, named: str
+) -> None:
+    refusal = check_own_build(spec)
+
+    assert isinstance(refusal, BuildRefused)
+    assert named in refusal.reason
+
+
+def test_check_build_refuses_a_context_whose_real_path_leaves_the_roots() -> None:
+    refusal = check_build(BUILD, ROOTS, "/elsewhere/repo", "/elsewhere/repo/Dockerfile")
+
+    assert refusal == BuildRefused(
+        "the build context '/scratch/checkouts/repo', really '/elsewhere/repo', is outside the"
+        " runner's roots"
+    )
+
+
+@pytest.mark.parametrize("real_dockerfile", ["/etc/Dockerfile", "/scratch/checkouts/repo"])
+def test_check_build_refuses_a_dockerfile_whose_real_path_leaves_the_context(
+    real_dockerfile: str,
+) -> None:
+    refusal = check_own_build(BUILD, real_dockerfile=real_dockerfile)
+
+    assert isinstance(refusal, BuildRefused)
+    assert "is outside the build context" in refusal.reason
+
+
+def test_check_build_refuses_any_build_when_there_are_no_roots() -> None:
+    refusal = check_own_build(BUILD, ())
+
+    assert isinstance(refusal, BuildRefused)
+    assert "has no roots" in refusal.reason
+
+
+def test_build_build_arguments_gives_every_part_of_the_build() -> None:
+    spec = replace(BUILD, target="toolchain", labels={"orbit.test": "x"})
+
+    arguments = build_build_arguments(
+        spec, "local", "/real/repo", "/real/repo/deploy/Containerfile", "/tmp/b/image-id"
+    )
+
+    assert arguments == (
+        "build",
+        "--file",
+        "/real/repo/deploy/Containerfile",
+        "--target",
+        "toolchain",
+        "--label",
+        f"{RUNNER_LABEL}=local",
+        "--label",
+        "orbit.test=x",
+        "--iidfile",
+        "/tmp/b/image-id",
+        "/real/repo",
+    )
+
+
+def test_build_build_arguments_gives_no_target_argument_without_a_target() -> None:
+    arguments = build_build_arguments(BUILD, "local", "/r", "/r/Dockerfile", "/tmp/id")
+
+    assert "--target" not in arguments
+
+
+_BUILDS = st.builds(
+    BuildSpec,
+    context=_WORDS.map(lambda word: f"/scratch/checkouts/{word}"),
+    dockerfile=_WORDS,
+    target=st.none() | _WORDS,
+    labels=st.dictionaries(_WORDS, _WORDS, max_size=3),
+)
+"""Builds under the runner's root, many of which the runner accepts."""
+
+_FORBIDDEN_BUILD_ARGUMENTS = frozenset(
+    {"--privileged", "--security-opt", "--volume", "-v", "--secret", "--network", "--cap-add"}
+)
+"""Podman build arguments the runner must never give."""
+
+
+@_PROPERTY_SETTINGS
+@given(spec=_BUILDS.filter(lambda spec: check_own_build(spec) == BuildAccepted()))
+def test_build_build_arguments_never_gives_a_privileged_argument_for_an_accepted_build(
+    spec: BuildSpec,
+) -> None:
+    arguments = build_build_arguments(
+        spec, "local", spec.context, f"{spec.context}/{spec.dockerfile}", "/tmp/id"
+    )
+
+    assert _FORBIDDEN_BUILD_ARGUMENTS.isdisjoint(arguments)
+
+
+@pytest.mark.parametrize(
+    ("habitat", "tools"),
+    [
+        ("docker.io/library/debian:bookworm-slim", "localhost/orbit-tools:latest"),
+        ("0123abcd" * 8, "registry.example/orbit-tools@sha256:" + "ab" * 32),
+    ],
+)
+def test_check_slice_accepts_image_references(habitat: str, tools: str) -> None:
+    assert check_slice(habitat, tools, {"orbit.test": "x"}) == BuildAccepted()
+
+
+@pytest.mark.parametrize(
+    ("habitat", "tools", "labels", "named"),
+    [
+        ("-x", "tools", {}, "the habitat image '-x' could be read as an option"),
+        ("habitat", "--privileged", {}, "the tools image '--privileged' could be read as"),
+        ("debian\nRUN rm -rf /", "tools", {}, "isn't an image reference"),
+        ("habitat", "tools /", {}, "the tools image 'tools /' isn't an image reference"),
+        ("", "tools", {}, "the habitat image '' isn't an image reference"),
+        ("habitat", "tools", {RUNNER_LABEL: "x"}, "the runner's own"),
+    ],
+)
+def test_check_slice_refuses_a_bad_image_or_label_naming_it(
+    habitat: str, tools: str, labels: dict[str, str], named: str
+) -> None:
+    refusal = check_slice(habitat, tools, labels)
+
+    assert isinstance(refusal, BuildRefused)
+    assert named in refusal.reason
+
+
+def test_build_user_arguments_prints_the_images_default_user() -> None:
+    assert build_user_arguments("debian") == (
+        "image",
+        "inspect",
+        "--format",
+        "{{.Config.User}}",
+        "debian",
+    )
+
+
+@pytest.mark.parametrize("user", ["", "root", "1000", "node", "1000:1000", "app.user:staff"])
+def test_is_restorable_user_accepts_a_name_or_id_and_group(user: str) -> None:
+    assert is_restorable_user(user)
+
+
+@pytest.mark.parametrize("user", ["a b", "node\nRUN x", ":", "a:", "$USER"])
+def test_is_restorable_user_refuses_what_could_add_to_the_dockerfile(user: str) -> None:
+    assert not is_restorable_user(user)
+
+
+def test_build_slice_dockerfile_for_a_root_image_copies_the_tools_and_adds_the_user() -> None:
+    dockerfile = build_slice_dockerfile("habitat", "tools", "")
+
+    assert dockerfile == (
+        "FROM habitat\n"
+        "COPY --from=tools /opt/orbit-tools/bin/ /opt/orbit-tools/bin/\n"
+        "ENV PATH=/opt/orbit-tools/bin:$PATH\n"
+        f"RUN {SLICE_USER_SCRIPT}\n"
+    )
+
+
+def test_build_slice_dockerfile_restores_the_images_own_default_user() -> None:
+    dockerfile = build_slice_dockerfile("habitat", "tools", "node")
+
+    assert dockerfile.splitlines()[3:] == ["USER root", f"RUN {SLICE_USER_SCRIPT}", "USER node"]
