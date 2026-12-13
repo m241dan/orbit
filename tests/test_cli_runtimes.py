@@ -258,6 +258,7 @@ def test_only_the_enabled_roles_using_a_missing_runtime_are_named(
         *SUPER_LENS_REVIEWERS,
         *KNOWLEDGE_REVIEWERS,
         "overview-writer",
+        "habitat-builder",
     )
     with pytest.raises(WorkspaceUnavailable, match=r"^Roles planner, coder use the runtime"):
         build_runtimes(roles, HostSpawner())

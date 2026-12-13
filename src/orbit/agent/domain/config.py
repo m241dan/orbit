@@ -87,6 +87,14 @@ class _FileConfig(_Config):
         ge=1,
         description="In-session fixes asked of the same agent before its task falls back.",
     )
+    habitat_attempts: int = Field(
+        default=3,
+        ge=1,
+        description=(
+            "How many proposals the habitat builder may make for one task before the habitat is"
+            " broken."
+        ),
+    )
     max_checks: int = Field(
         default=_LIMITS.max_checks,
         ge=1,

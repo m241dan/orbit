@@ -147,6 +147,7 @@ async def test_a_task_in_a_lane_of_its_own_starts_at_once_beside_a_coder_task() 
         "experimenter": False,
         "review": False,
         "security": True,
+        "habitat": False,
     }
     assert [(la.agent.role, la.cwd) for la in launcher.launches] == [
         ("coder", "/work/coder"),
@@ -365,6 +366,7 @@ async def test_the_merging_lane_is_named_by_its_roles() -> None:
         "planner": False,
         "experimenter": False,
         "review": False,
+        "habitat": False,
     }
     await send(session, AddTask(task=TaskSpec(prompt="Code it.")))
     await send(session, RunTasks())
@@ -374,7 +376,7 @@ async def test_the_merging_lane_is_named_by_its_roles() -> None:
 
     await send(session, CancelTurn(lane="work"))
     events = await events_until(session, of_type(CommandRefused))
-    message = "No lane 'work'; the lanes are build, planner, experimenter and review."
+    message = "No lane 'work'; the lanes are build, planner, experimenter, review and habitat."
     assert events[-1] == refused(UNKNOWN, message)
     await send(session, CancelTurn(lane="build"))
     await events_until(session, idle("build"))
@@ -407,6 +409,7 @@ async def test_reviews_are_off_while_the_reviewer_shares_the_merging_lane() -> N
         "work": False,
         "planner": False,
         "experimenter": False,
+        "habitat": False,
     }
     await session.close()
 

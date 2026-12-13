@@ -178,6 +178,7 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "scaling-reviewer",
         "knowledge-reviewer",
         "overview-writer",
+        "habitat-builder",
     }
     coder = BUILT_IN_ROLES["coder"]
     assert coder.verify and coder.workspace_level == "shell"
@@ -209,6 +210,23 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
     assert BUILT_IN_ROLES["drift-reviewer"].model == "opus"
     assert all(role.instructions == INSTRUCTIONS[name] for name, role in BUILT_IN_ROLES.items())
     assert all(set(role.tools.orbit) <= set(ORBIT_TOOLS) for role in BUILT_IN_ROLES.values())
+
+
+def test_the_habitat_builder_proposes_from_a_copy_in_its_own_lane() -> None:
+    builder = BUILT_IN_ROLES["habitat-builder"]
+    assert (builder.lane, builder.workspace, builder.verify, builder.merge) == (
+        "habitat",
+        "copy",
+        False,
+        False,
+    )
+    assert builder.granted_tools == (
+        "get_task",
+        "propose_habitat",
+        "report_progress",
+        "give_up",
+        "read_skill",
+    )
 
 
 @pytest.mark.parametrize("text", [None, "", "  \n"])
@@ -255,6 +273,7 @@ SHIPPED_LEVELS: dict[str, WorkspaceLevel] = {
     "coder": "shell",
     "experimenter": "shell",
     "overview-writer": "shell",
+    "habitat-builder": "shell",
 }
 """Each shipped role's workspace level, as its tool access gave it before; every one has web."""
 

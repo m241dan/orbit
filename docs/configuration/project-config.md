@@ -63,6 +63,11 @@ key such as `habitat.foo`. Orbit's own file sets `dockerfile = "deploy/Container
 `target = "toolchain"` and `allowed_hosts = ["cdn.playwright.dev"]`, the one host its setup
 downloads from beyond the public registries (Playwright's browsers).
 
+Beside `fix_attempts` at the top of the file, `habitat_attempts` (default 3, at least 1; `0` is
+refused, `habitat_attempts: Input should be greater than or equal to 1`) is how many proposals
+the habitat builder may make for one task before the habitat is broken, not yet counted (see
+[The habitat builder](../habitats/builder.md)).
+
 ## Reading it
 
 `orbit chat` reads `.orbit/config.toml` at startup, and `orbit serve` at startup and as a frontend

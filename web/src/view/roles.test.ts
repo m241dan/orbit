@@ -50,6 +50,7 @@ const BUILT_IN_ROLES = [
   "scaling-reviewer",
   "knowledge-reviewer",
   "overview-writer",
+  "habitat-builder",
 ];
 
 test.each([

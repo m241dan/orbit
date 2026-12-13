@@ -18,7 +18,9 @@ from orbit.agent.domain.verification import (
 )
 from orbit.protocol import AgentExitReason, TaskSpec
 
-Phase = Literal["assigned", "working", "verifying", "done", "fallback", "gave_up", "crashed"]
+Phase = Literal[
+    "assigned", "working", "verifying", "done", "fallback", "gave_up", "crashed", "proposed"
+]
 """Where the agent's work stands.
 
 ``assigned``: started, hasn't asked for the task yet. ``working``: has it. ``verifying``: claimed
@@ -26,6 +28,7 @@ it's done, and the checks are running. ``done``: the checks passed. ``fallback``
 no fixes left to ask of this agent, so another one takes over, or a step was killed every time it
 ran, which fails the task. ``gave_up``: the agent said it can't. ``crashed``: its process ended
 in an error while it worked, which fails the task, as a crash isn't a claim of done.
+``proposed``: the habitat builder proposed a habitat, which orbit, not the agent, takes on.
 """
 
 ExitOutcome = Literal["verify", "crashed", "unfetched", "settled"]
@@ -37,7 +40,7 @@ never asked for its task, which fails it. ``settled``: its work was already past
 nothing more is done.
 """
 
-FINISHED: frozenset[Phase] = frozenset({"done", "fallback", "gave_up", "crashed"})
+FINISHED: frozenset[Phase] = frozenset({"done", "fallback", "gave_up", "crashed", "proposed"})
 
 STOP = "End your turn now."
 REFUSALS: dict[Phase, str] = {
@@ -47,6 +50,7 @@ REFUSALS: dict[Phase, str] = {
     "fallback": "This task is finished. " + STOP,
     "gave_up": "This task is finished. " + STOP,
     "crashed": "This task is finished. " + STOP,
+    "proposed": "This task is finished. " + STOP,
 }
 NO_STEPS = "No verification steps are configured."
 NO_SUGGESTIONS = "Orbit isn't taking suggestions."
@@ -180,6 +184,14 @@ class AgentTask:
             return REFUSALS[self.phase]
         self.phase = "gave_up"
         return f"Understood; the task is marked as given up. {STOP}"
+
+    def propose(self) -> str | None:
+        """Whether the agent may end its turn with a habitat proposal now, taking the work to
+        ``proposed``; ``None`` if so, else why not."""
+        if self.phase != "working":
+            return REFUSALS[self.phase]
+        self.phase = "proposed"
+        return None
 
     def request_check(self) -> str | None:
         """Whether the agent may run a verification step now; ``None`` if so, else why not."""

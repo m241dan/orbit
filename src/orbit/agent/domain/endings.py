@@ -60,6 +60,7 @@ STATUSES: dict[Phase, TaskStatus] = {
     "fallback": "unverified",
     "gave_up": "gave_up",
     "crashed": "error",
+    "proposed": "unverified",
 }
 """What a task ends as when its agent's run leaves its work in each phase."""
 

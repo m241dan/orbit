@@ -117,6 +117,7 @@ async def test_offers_orbit_tools_with_their_arguments() -> None:
         assert severity["enum"] == ["blocking", "normal"]
         assert tools["propose_task"].input_schema["required"] == ["title", "prompt"]
         assert tools["read_skill"].input_schema["required"] == ["skill", "file"]
+        assert tools["propose_habitat"].input_schema["required"] == ["dockerfile_path"]
         assert all(tool.description for tool in tools.values())
 
 
@@ -238,6 +239,47 @@ async def test_a_proposed_task_without_skills_passes_none() -> None:
         await client.call_tool("propose_task", {"title": "Add a flag", "prompt": "Add --fast."})
     assert handler.calls == [
         ("tok-1", "propose_task", {"title": "Add a flag", "prompt": "Add --fast.", "skills": None})
+    ]
+
+
+async def test_a_habitat_proposal_passes_each_argument_with_defaults_for_those_left_out() -> None:
+    handler = RecordingHandler()
+    step = {"name": "Tests", "command": ["uv", "run", "pytest"]}
+    async with serving(handler) as url, connected(url) as client:
+        await client.call_tool("propose_habitat", {"dockerfile_path": "Containerfile"})
+        await client.call_tool(
+            "propose_habitat",
+            {
+                "dockerfile_path": "Containerfile",
+                "target": "dev",
+                "verify": [step],
+                "allowed_hosts": ["pypi.example"],
+                "notes": "Adds uv.",
+            },
+        )
+    assert handler.calls == [
+        (
+            "tok-1",
+            "propose_habitat",
+            {
+                "dockerfile_path": "Containerfile",
+                "target": None,
+                "verify": [],
+                "allowed_hosts": [],
+                "notes": "",
+            },
+        ),
+        (
+            "tok-1",
+            "propose_habitat",
+            {
+                "dockerfile_path": "Containerfile",
+                "target": "dev",
+                "verify": [step],
+                "allowed_hosts": ["pypi.example"],
+                "notes": "Adds uv.",
+            },
+        ),
     ]
 
 

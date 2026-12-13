@@ -238,6 +238,7 @@ async def test_a_disabled_conversational_role_is_refused_as_not_configured() -> 
         "planner": False,
         "experimenter": False,
         "review": False,
+        "habitat": False,
     }
     await session.close()
 
@@ -333,10 +334,17 @@ async def test_a_message_to_a_disabled_role_leaves_its_lane_busy_while_another_a
 
 async def test_a_lane_a_disabled_planner_shares_with_an_enabled_role_stays_listed() -> None:
     session, _ = talking(roles=IN_THE_MUTED_PLANNERS_LANE)
-    busy = {"work": False, "planner": False, "experimenter": False, "review": False}
+    busy = {
+        "work": False,
+        "planner": False,
+        "experimenter": False,
+        "review": False,
+        "habitat": False,
+    }
     assert (await snapshot_of(session)).busy == busy
-    assert session.lanes == ("work", "experimenter", "planner", "review")
-    assert (await catalog_of(session)).lanes == ("work", "experimenter", "planner", "review")
+    lanes = ("work", "experimenter", "planner", "review", "habitat")
+    assert session.lanes == lanes
+    assert (await catalog_of(session)).lanes == lanes
 
 
 async def test_cancelling_a_lane_a_disabled_planner_shares_stops_the_roles_turn() -> None:
@@ -353,7 +361,14 @@ async def test_cancelling_a_lane_a_disabled_planner_shares_stops_the_roles_turn(
 
 async def test_the_architects_lane_shows_in_the_snapshot_and_the_catalog() -> None:
     session, _ = talking()
-    busy = {"work": False, "planner": False, "experimenter": False, DESIGN: False, "review": False}
+    busy = {
+        "work": False,
+        "planner": False,
+        "experimenter": False,
+        DESIGN: False,
+        "review": False,
+        "habitat": False,
+    }
     assert (await snapshot_of(session)).busy == busy
     listed = await catalog_of(session)
     assert [(a.name, a.conversational) for a in listed.agents if a.conversational] == [
@@ -361,7 +376,7 @@ async def test_the_architects_lane_shows_in_the_snapshot_and_the_catalog() -> No
         (EXPERIMENTER, True),
         (ARCHITECT, True),
     ]
-    assert listed.lanes == ("work", "planner", "experimenter", DESIGN, "review")
+    assert listed.lanes == ("work", "planner", "experimenter", DESIGN, "review", "habitat")
 
 
 async def test_the_conversations_of_roles_without_a_seat_are_saved_back() -> None:

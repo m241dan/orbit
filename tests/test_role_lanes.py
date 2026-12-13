@@ -130,10 +130,11 @@ def test_the_clashes_across_roles_come_lane_worktree_review_then_consult() -> No
     ]
 
 
-def test_the_built_in_task_roles_run_in_the_work_and_review_lanes() -> None:
+def test_the_built_in_task_roles_run_in_the_work_review_and_habitat_lanes() -> None:
     assert task_lanes(BUILT_IN_ROLES) == {
         "work": frozenset({"coder", "overview-writer"}),
         "review": frozenset({"reviewer", *LENSES, *SUPERS}),
+        "habitat": frozenset({"habitat-builder"}),
     }
 
 

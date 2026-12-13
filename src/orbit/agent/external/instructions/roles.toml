@@ -284,3 +284,23 @@ runtime = "claude"
 orbit = ["get_task", "complete_task", "run_check", "report_progress", "give_up"]
 workspace = "shell"
 web = true
+
+# The habitat builder: writes and fixes the habitat's Dockerfile in a throwaway copy, in its own
+# lane so it runs while the work lane waits for it, and proposes its edit for orbit to build,
+# prove and land rather than landing it itself.
+
+[roles.habitat-builder]
+instructions = "habitat-builder.md"
+skills = ["code-style", "security"]
+verify = false
+lane = "habitat"
+workspace = "copy"
+conversation = false
+merge = false
+enabled = true
+runtime = "claude"
+
+[roles.habitat-builder.tools]
+orbit = ["get_task", "propose_habitat", "report_progress", "give_up"]
+workspace = "shell"
+web = true

@@ -15,7 +15,8 @@ A role's `lane` is the lane that runs its agents, a plain name of letters, digit
 Each lane of the enabled roles that aren't conversational runs the next task on the task list
 whose role is in it, beside the others: one at a time, but for the review lane, which runs up to
 `review_slots` at once (see [Lens reviews](../reviews/lens-reviews.md)). The built-in roles use
-`work`, `review`, `planner` and `experimenter`.
+`work`, `review`, `planner`, `experimenter` and `habitat`, the habitat builder's (see
+[The habitat builder](../habitats/builder.md)).
 
 ## When a lane starts its tasks
 

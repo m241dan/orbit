@@ -13,6 +13,7 @@ from orbit.protocol import (
     DRIFT_REVIEWER,
     EXPERIMENTER,
     FINAL_STATUSES,
+    HABITAT_BUILDER,
     INVALID,
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_REVIEWER,
@@ -147,7 +148,7 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
         (OVERVIEW, "overview"),
     ]
     assert fireable(listed) == [SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW]
-    assert listed.lanes == ("work", "planner", "experimenter", "review")
+    assert listed.lanes == ("work", "planner", "experimenter", "review", "habitat")
 
 
 async def test_disabled_super_lenses_leave_the_catalog_with_their_trigger_and_key() -> None:
@@ -162,11 +163,12 @@ async def test_disabled_super_lenses_leave_the_catalog_with_their_trigger_and_ke
         *LENS_REVIEWERS,
         *KNOWLEDGE_REVIEWERS,
         OVERVIEW_WRITER,
+        HABITAT_BUILDER,
     ]
     assert fireable(listed) == [KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW]
     assert SUPER_REVIEW not in [trigger.name for trigger in listed.triggers]
     assert trigger_key_labels(listed.triggers)["ctrl+g"] is None
-    assert listed.lanes == ("work", "planner", "experimenter", "review")
+    assert listed.lanes == ("work", "planner", "experimenter", "review", "habitat")
 
 
 async def test_one_disabled_super_lens_leaves_the_super_review_in_the_catalog() -> None:
@@ -195,8 +197,13 @@ async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalo
     )
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)
     listed = await catalog_of(session)
-    assert [agent.name for agent in listed.agents] == [EXPERIMENTER, CODER, OVERVIEW_WRITER]
-    assert listed.lanes == ("work", "experimenter")
+    assert [agent.name for agent in listed.agents] == [
+        EXPERIMENTER,
+        CODER,
+        OVERVIEW_WRITER,
+        HABITAT_BUILDER,
+    ]
+    assert listed.lanes == ("work", "experimenter", "habitat")
 
 
 async def test_firing_the_super_review_with_its_lenses_disabled_is_refused_as_unknown() -> None:
@@ -257,11 +264,11 @@ async def test_a_disabled_planners_lane_leaves_the_snapshot_and_cancel_turn_refu
     events = await refusal_of(session, CancelTurn(lane="planner"))
     await session.close()
     assert (busy, session.lanes) == (
-        {"work": False, "experimenter": False, "review": False},
-        ("work", "experimenter", "review"),
+        {"work": False, "experimenter": False, "review": False, "habitat": False},
+        ("work", "experimenter", "review", "habitat"),
     )
     assert events[-1] == refused(
-        UNKNOWN, "No lane 'planner'; the lanes are work, experimenter and review."
+        UNKNOWN, "No lane 'planner'; the lanes are work, experimenter, review and habitat."
     )
 
 
@@ -276,13 +283,13 @@ async def test_a_planner_disabled_as_a_reset_reads_its_role_again_takes_its_lane
     busy = (await snapshot_of(session)).busy
     events = await refusal_of(session, CancelTurn(lane="planner"))
     await session.close()
-    assert enabled == ("work", "planner", "experimenter", "review")
+    assert enabled == ("work", "planner", "experimenter", "review", "habitat")
     assert (busy, session.lanes) == (
-        {"work": False, "experimenter": False, "review": False},
-        ("work", "experimenter", "review"),
+        {"work": False, "experimenter": False, "review": False, "habitat": False},
+        ("work", "experimenter", "review", "habitat"),
     )
     assert events[-1] == refused(
-        UNKNOWN, "No lane 'planner'; the lanes are work, experimenter and review."
+        UNKNOWN, "No lane 'planner'; the lanes are work, experimenter, review and habitat."
     )
 
 

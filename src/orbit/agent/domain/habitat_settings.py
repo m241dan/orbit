@@ -95,10 +95,18 @@ class HabitatConfig(BaseModel):
     @field_validator("allowed_hosts")
     @classmethod
     def _check_hosts(cls, hosts: tuple[str, ...]) -> tuple[str, ...]:
-        for host in hosts:
-            if _HOST.fullmatch(host) is None:
-                raise ValueError(f"{host!r} isn't a host name, without a scheme, port or path")
-        return hosts
+        return check_host_names(hosts)
+
+
+def check_host_names(hosts: tuple[str, ...]) -> tuple[str, ...]:
+    """``hosts``, if each is a host name, without a scheme, port or path.
+
+    Raises ``ValueError`` naming the first that isn't.
+    """
+    for host in hosts:
+        if _HOST.fullmatch(host) is None:
+            raise ValueError(f"{host!r} isn't a host name, without a scheme, port or path")
+    return hosts
 
 
 class _UserConfig(BaseModel):

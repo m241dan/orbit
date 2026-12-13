@@ -13,7 +13,7 @@ call does, and its reply comes back as the tool's result; every other call reach
 import asyncio
 import socket
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 import uvicorn
 from mcp.server.context import CallNext, HandlerResult, ServerMiddleware, ServerRequestContext
@@ -37,6 +37,7 @@ from orbit.agent.domain.tools import (
     LIST_TASKS,
     MOVE_DRAFT,
     ORBIT_TOOLS,
+    PROPOSE_HABITAT,
     PROPOSE_TASK,
     READ_DRAFT,
     READ_REPORT,
@@ -87,10 +88,26 @@ EDIT_DRAFT_DESCRIPTION = (
     f" {PROMPT_RECIPE}"
 )
 
+PROPOSE_HABITAT_DESCRIPTION = (
+    "Propose the habitat you built, ending your turn: dockerfile_path, the habitat Dockerfile's"
+    " path relative to the repository's root; target, its build stage, left out for the last;"
+    " verify, steps of a name and a command (a list of arguments) proving it, used only when the"
+    " repository configures no task checks; allowed_hosts, host names beyond the configured ones"
+    " its builds and runs must reach; and notes for the owner. Orbit builds and proves it, and"
+    " sends a failure back as your next turn; new hosts and verify steps wait for the owner."
+)
+
 READ_SKILL_DESCRIPTION = (
     "Read a file of one of your skills, by the skill's name and the file's path in it, such as"
     " testing.md."
 )
+
+
+class ProposedStep(TypedDict):
+    """A verification step a habitat proposal offers: its ``name`` and ``command``."""
+
+    name: str
+    command: list[str]
 
 
 ToolCall = Callable[[Context, str, dict[str, Any]], Awaitable[str]]
@@ -184,10 +201,35 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
     async def read_skill(skill: str, file: str, ctx: Context) -> str:
         return await call(ctx, READ_SKILL, {"skill": skill, "file": file})
 
+    _add_habitat_tools(server, call)
     _add_review_tools(server, call)
     _add_draft_tools(server, call)
     _add_task_list_tools(server, call)
     return server
+
+
+def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:
+    """Give ``server`` the tool the habitat builder proposes its habitat with, passed to
+    ``call``."""
+
+    @server.tool(structured_output=False, description=PROPOSE_HABITAT_DESCRIPTION)
+    async def propose_habitat(
+        # #lizard forgives(parameter_count): the SDK takes each of the tool's arguments.
+        dockerfile_path: str,
+        ctx: Context,
+        target: str | None = None,
+        verify: list[ProposedStep] | None = None,
+        allowed_hosts: list[str] | None = None,
+        notes: str = "",
+    ) -> str:
+        arguments = {
+            "dockerfile_path": dockerfile_path,
+            "target": target,
+            "verify": verify or [],
+            "allowed_hosts": allowed_hosts or [],
+            "notes": notes,
+        }
+        return await call(ctx, PROPOSE_HABITAT, arguments)
 
 
 def _add_review_tools(server: MCPServer, call: ToolCall) -> None:

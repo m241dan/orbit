@@ -51,6 +51,7 @@ DRIFT_REVIEWER = "drift-reviewer"
 SCALING_REVIEWER = "scaling-reviewer"
 KNOWLEDGE_REVIEWER = "knowledge-reviewer"
 OVERVIEW_WRITER = "overview-writer"
+HABITAT_BUILDER = "habitat-builder"
 """The built-in roles' names."""
 
 LENS_REVIEWERS = (
@@ -83,9 +84,11 @@ BUILT_IN_ROLE_NAMES = (
     *SUPER_LENS_REVIEWERS,
     *KNOWLEDGE_REVIEWERS,
     OVERVIEW_WRITER,
+    HABITAT_BUILDER,
 )
 """The built-in roles' names, in order: those with a pinned tab, then the per-commit lens
-reviewers, then the super review's, then the knowledge review's, then the overview writer."""
+reviewers, then the super review's, then the knowledge review's, then the overview writer, then
+the habitat builder."""
 
 REVIEW_ROLES = frozenset({REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS})
 """The roles that review work rather than do it: the lens reviewers, per-commit, the super
@@ -106,8 +109,10 @@ suggests take its trigger's name too."""
 MANUAL_ORIGIN = "manual"
 PLANNER_ORIGIN = "planner"
 REVIEW_ORIGIN = "review"
-"""The task origins' names: the user, the planner and a batch's review, which no one task
-causes, as its landing is raised; the super review's is its trigger's, :data:`SUPER_REVIEW`."""
+HABITAT_ORIGIN = "habitat"
+"""The task origins' names: the user, the planner, a batch's review, which no one task causes,
+as its landing is raised, and the habitat, whose builder's tasks orbit queues; the super
+review's is its trigger's, :data:`SUPER_REVIEW`."""
 
 
 FindingOutcome = str

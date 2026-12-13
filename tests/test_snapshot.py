@@ -88,6 +88,7 @@ async def test_welcome_is_followed_by_a_snapshot_of_the_open_session() -> None:
         PLANNER_LANE: False,
         "experimenter": False,
         "review": False,
+        "habitat": False,
     }
     assert snapshot.session == session.saved_session.summary(snapshot.tasks, Usage(), None)
     assert (snapshot.settings, snapshot.model_choices) == (Settings(), ())

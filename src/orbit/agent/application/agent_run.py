@@ -27,6 +27,7 @@ from orbit.agent.domain.agent_task import (
     NO_FINDINGS,
     NO_STEPS,
     NO_SUGGESTIONS,
+    STOP,
     AgentTask,
     unknown_step,
     visible_steps,
@@ -43,6 +44,11 @@ from orbit.agent.domain.check_reuse import (
     read_summary,
 )
 from orbit.agent.domain.endings import error, task_ending, timeout_ending
+from orbit.agent.domain.habitat_proposals import (
+    HabitatProposal,
+    ProposalRefused,
+    read_habitat_proposal,
+)
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import finding_report
@@ -52,6 +58,7 @@ from orbit.agent.domain.tools import (
     DISMISS_FINDING,
     GET_TASK,
     GIVE_UP,
+    PROPOSE_HABITAT,
     REPORT_FINDING,
     REPORT_PROGRESS,
     RUN_CHECK,
@@ -84,7 +91,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
-Wake = Literal["gave_up"]
+Wake = Literal["gave_up", "proposed"]
 """Why the run loop wakes up, other than a claim that the task is done or the agent's exit."""
 
 
@@ -177,6 +184,7 @@ class AgentRun:
         self._publish = self._noting
         self._error: str | None = None  # The first error published while the agent ran.
         self._given_up = ""  # Why the agent gave up, if it did.
+        self._proposal: HabitatProposal | None = None  # The habitat it proposed, if it did.
         state = self._board.get(task_id)
         self._work = AgentTask(state.task, desk.agents.limits)
         self._role: Role | None = desk.agents.roles.get(self._work.task.role)
@@ -201,6 +209,7 @@ class AgentRun:
             SUGGEST_TASK: self._suggest_task,
             REPORT_FINDING: self._report_finding,
             DISMISS_FINDING: self._dismiss_finding,
+            PROPOSE_HABITAT: self._propose_habitat,
         }
 
     @property
@@ -212,6 +221,11 @@ class AgentRun:
     def role(self) -> Role:
         assert self._role is not None  # A run without its role ends before the agent starts.
         return self._role
+
+    @property
+    def proposal(self) -> HabitatProposal | None:
+        """The habitat the agent proposed, if it did, for orbit to build, prove and land."""
+        return self._proposal
 
     def replace_prompt(self, prompt: str) -> None:
         """Have the agent get ``prompt`` as its task in place of the one on the board, as a
@@ -571,3 +585,16 @@ class AgentRun:
         )
         self._inbox.put_nowait("gave_up")
         return Reply(reply)
+
+    async def _propose_habitat(self, arguments: dict[str, Any]) -> Reply:
+        # Until orbit builds and proves proposals, one ends the task as a completion that's
+        # awaiting verification does: unverified, the proposal held on the run.
+        proposal = read_habitat_proposal(arguments)
+        if isinstance(proposal, ProposalRefused):
+            return Reply(f"Proposal refused: {proposal.reason}", is_error=True)
+        refusal = self._work.propose()
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        self._proposal = proposal
+        self._inbox.put_nowait("proposed")
+        return Reply(f"Orbit takes on your proposal from here. {STOP}")

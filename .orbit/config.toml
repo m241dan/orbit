@@ -23,6 +23,8 @@
 # super_review_sample = 10
 # Concepts a knowledge review reads besides those the changes touched; 0, none.
 # knowledge_review_sample = 5
+# How many proposals the habitat builder may make for one task before the habitat is broken.
+# habitat_attempts = 3
 
 # The verification steps, in order; the task checks, in no set, verify every task.
 # Quick checks first, so a failure shows up in seconds rather than after the tests.
@@ -819,6 +821,51 @@ allowed_hosts = ["cdn.playwright.dev"]
 # [roles.overview-writer.tools]
 # The orbit tools its agents may call.
 # orbit = ["get_task", "complete_task", "run_check", "report_progress", "give_up"]
+# What its agents may do in their workspace: "none", "read", "write" or "shell".
+# workspace = "shell"
+# Whether its agents may search and fetch the web.
+# web = true
+# The MCP servers its agents may use: a name for all its tools, or { server, tools }.
+# mcp = []
+
+# [roles.habitat-builder]
+# What its agents are told about their job: the text, or a Markdown file under .orbit/ it names.
+# instructions: orbit's own habitat-builder.md
+# Its tasks' model, an alias such as "opus" or a full id; unset, the user config's, else the CLI's.
+# model: unset
+# Whether its agents may report a finding as blocking with report_finding.
+# blocking_findings = false
+# Whether its agents' claims of being done are verified.
+# verify = false
+# How long its agents may take, in minutes; unset, no limit.
+# timeout_minutes: unset
+# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# lane = "habitat"
+# Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
+# workspace = "copy"
+# Whether you talk to it, as you do the planner, rather than it taking tasks.
+# conversation = false
+# Whether its finished work is committed and merged.
+# merge = false
+# Whether it runs at all.
+# enabled = true
+# Its effort: "low", "medium", "high", "xhigh" or "max"; unset, the user config's, else the CLI's.
+# effort: unset
+# The runtime its agents run on: "claude" or "kiro". Left out, the user config's, else "claude".
+# runtime = "claude"
+# The other conversational roles a conversational role may consult, by name.
+# consults = []
+# Consultations it may start in an hour; 0, no limit.
+# consult_limit_per_hour = 6
+# How long its copy is kept after its conversation's last turn, in hours.
+# copy_ttl_hours = 24.0
+# The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
+# skills = ["code-style", "security"]
+
+# What its agents may use: orbit's tools, their workspace, the web and MCP servers.
+# [roles.habitat-builder.tools]
+# The orbit tools its agents may call.
+# orbit = ["get_task", "propose_habitat", "report_progress", "give_up"]
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "shell"
 # Whether its agents may search and fetch the web.

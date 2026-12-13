@@ -129,6 +129,7 @@ def test_the_limits_come_first_in_the_project_files_order() -> None:
     assert tuple(report())[: len(LIMIT_KEYS)] == LIMIT_KEYS
     assert LIMIT_KEYS == (
         "fix_attempts",
+        "habitat_attempts",
         "max_checks",
         "fallback_fixes",
         "review_rounds",
@@ -592,7 +593,16 @@ def test_the_skill_map_has_a_row_per_skill_of_the_library_in_name_order() -> Non
     [
         (
             "code-style",
-            ("role", "—", "role", "role", *lens_cells("role"), *super_cells("role"), "role"),
+            (
+                "role",
+                "—",
+                "role",
+                "role",
+                *lens_cells("role"),
+                *super_cells("role"),
+                "role",
+                "role",
+            ),
         ),
         (
             "python",
@@ -603,6 +613,7 @@ def test_the_skill_map_has_a_row_per_skill_of_the_library_in_name_order() -> Non
                 "mapped",
                 *lens_cells("mapped"),
                 *super_cells("mapped"),
+                "mapped",
                 "mapped",
             ),
         ),
@@ -615,6 +626,7 @@ def test_the_skill_map_has_a_row_per_skill_of_the_library_in_name_order() -> Non
                 "reviewed task",
                 *lens_cells("reviewed task"),
                 *super_cells("reviewed task"),
+                "task",
                 "task",
             ),
         ),
@@ -630,6 +642,7 @@ def test_the_skill_map_has_a_row_per_skill_of_the_library_in_name_order() -> Non
                 "reviewed task",
                 "reviewed task",
                 "reviewed task",
+                "task",
                 "task",
             ),
         ),

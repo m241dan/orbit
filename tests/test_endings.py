@@ -85,6 +85,7 @@ def test_each_phase_ends_its_task_as_its_status() -> None:
         "fallback": "unverified",
         "gave_up": "gave_up",
         "crashed": "error",
+        "proposed": "unverified",
     }
 
 
@@ -92,6 +93,10 @@ def test_a_fallback_after_a_failure_ends_unverified_for_that_step() -> None:
     step = VerificationStep("Lint", ("ruff", "check"))
     ending = task_ending("fallback", (step, "E501"), "", None)
     assert ending == ("unverified", failure_reason(step, "E501"))
+
+
+def test_a_habitat_proposal_ends_unverified_with_no_reason() -> None:
+    assert task_ending("proposed", None, "", None) == ("unverified", ("", ""))
 
 
 def test_a_fallback_without_a_failure_ends_unverified_with_no_reason() -> None:

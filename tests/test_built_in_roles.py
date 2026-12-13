@@ -18,6 +18,7 @@ from orbit.agent.external.built_in_roles import (
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, skill_names
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
+    HABITAT_BUILDER,
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     OVERVIEW_WRITER,
@@ -35,6 +36,7 @@ INSTRUCTION_FILES = {
     **dict.fromkeys(SUPER_LENS_REVIEWERS, "super-lens-reviewer.md"),
     **dict.fromkeys(KNOWLEDGE_REVIEWERS, "super-lens-reviewer.md"),
     OVERVIEW_WRITER: "overview-writer.md",
+    HABITAT_BUILDER: "habitat-builder.md",
 }
 """The Markdown file each built-in role's instructions are in: its own, the per-commit lens
 reviewers' shared one, or the super review's lens reviewers' shared one, which the knowledge
@@ -216,6 +218,21 @@ BUILT_IN_FIELDS["overview-writer"] = BUILT_IN_FIELDS["coder"] | {
 }
 """The overview writer: a coder's settings, tools and worktree, with the overview skill."""
 
+BUILT_IN_FIELDS["habitat-builder"] = BUILT_IN_FIELDS["coder"] | {
+    "tools": {
+        "orbit": ("get_task", "propose_habitat", "report_progress", "give_up"),
+        "workspace": "shell",
+        "web": True,
+        "mcp": (),
+    },
+    "verify": False,
+    "lane": "habitat",
+    "workspace": "copy",
+    "merge": False,
+}
+"""The habitat builder: a coder's skills and shell, in a throwaway copy in its own lane,
+proposing its habitat for orbit to build rather than verifying or merging."""
+
 
 def role_directory(tmp_path: Path, roles_toml: str, leave_out: Collection[str] = ()) -> Path:
     """``tmp_path`` holding ``roles_toml`` and the shipped Markdown files but those named in
@@ -242,7 +259,7 @@ def test_there_is_one_markdown_file_per_role_but_the_lenses_and_one_each_kind_of
     None
 ):
     names = {entry.name for entry in FOLDER.iterdir() if entry.name.endswith(".md")}
-    roles = {f"{name}.md" for name in (*PINNED_ROLE_NAMES, OVERVIEW_WRITER)}
+    roles = {f"{name}.md" for name in (*PINNED_ROLE_NAMES, OVERVIEW_WRITER, HABITAT_BUILDER)}
     assert names == roles | {LENS_FILE, SUPER_LENS_FILE} | set(DEPTH_FILES.values())
 
 
