@@ -8,10 +8,11 @@ object a checkout borrows.
 
 A checkout's ``.git`` is untrusted: whatever works in the tree can change it. So every git
 command orbit runs in a checkout first checks its config holds only what ``git clone`` writes,
-and runs with hooks, fsmonitor, the ssh command, signing and every filter driver pinned off.
-Those checks are made once, as a command starts: a filter driver defined later, or a ``.git``
-swapped for a symlink or a ``gitdir:`` file after them, goes unseen. So ``collect`` must run
-only once nothing else can write to the checkout, such as with its container stopped.
+and runs with hooks, fsmonitor, the ssh command, signing, submodule recursion and every filter
+driver pinned off. Those checks are made once, as a command starts: a filter driver defined
+later, or a ``.git`` swapped for a symlink or a ``gitdir:`` file after them, goes unseen. So
+``collect`` must run only once nothing else can write to the checkout, such as with its
+container stopped.
 """
 
 import asyncio
@@ -65,6 +66,8 @@ PINNED_CONFIG = (
     ("gpg.program", "/dev/null"),
     ("gpg.ssh.program", "/dev/null"),
     ("gpg.x509.program", "/dev/null"),
+    ("fetch.recurseSubmodules", "false"),
+    ("submodule.recurse", "false"),
 )
 """The config every git command in a checkout runs with, over everything else's."""
 BLANK_FILTER = (("clean", ""), ("smudge", ""), ("process", ""), ("required", "false"))
@@ -304,8 +307,8 @@ async def _resolve(mirror: Path, commit: str) -> str:
 
 async def pin_config(tree: Path) -> dict[str, str]:
     """The environment that pins, for git in the checkout at ``tree``, its hooks, fsmonitor,
-    ssh command, signing programs and every filter driver git's config defines off, once its
-    own config is checked.
+    ssh command, signing programs, submodule recursion and every filter driver git's config
+    defines off, once its own config is checked.
 
     Raises ``TreeFailed`` when its ``.git`` isn't a directory of its own, or its config holds
     anything ``git clone`` doesn't write.

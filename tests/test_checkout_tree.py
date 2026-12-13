@@ -14,7 +14,7 @@ from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.git_checkouts import GitCheckouts, pin_config
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
-from tests.git_repo import commit_file, git
+from tests.git_repo import commit_file, git, init_repo
 
 TreeMaker = Callable[[Path], CoderTree]
 """What makes a coder tree over a repository."""
@@ -581,6 +581,56 @@ async def test_catching_up_fetches_from_the_mirror_whatever_the_checkouts_origin
     refs = git(path, "for-each-ref", "--format=%(refname)")
     assert "planted" not in refs
     assert "planted commit" not in git(path, "log", "--all", "--format=%s")
+
+
+def bump_submodule(repo: Path, library: Path, message: str) -> None:
+    """Commit ``message`` to ``library``, then a commit in ``repo`` moving its ``lib``
+    submodule to it."""
+    commit_file(library, "lib.txt", f"{message}\n", message)
+    git(repo / "lib", "fetch", "-q", "origin")
+    git(repo / "lib", "checkout", "-q", "origin/main")
+    git(repo, "commit", "-q", "-am", f"Bump lib: {message}")
+
+
+def plant_module(path: Path, origin: Path) -> Path:
+    """The git dir of the checkout at ``path``'s ``lib`` submodule, planted with an origin
+    naming ``origin``."""
+    module = path / ".git" / "modules" / "lib"
+    git(path, "init", "-q", "--bare", str(module))
+    git(module, "config", "remote.origin.url", str(origin))
+    git(module, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+    return module
+
+
+async def test_catching_up_fetches_nothing_into_submodules_the_checkout_planted(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    library = init_repo(tmp_path / "library")
+    commit_file(library, "lib.txt", "one\n", "lib start")
+    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library), "lib")
+    git(repo, "commit", "-q", "-m", "Add lib")
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    bump_submodule(repo, library, "lib two")
+    planted = tmp_path / "planted"
+    git(tmp_path, "clone", "-q", str(library), str(planted))
+    git(planted, "checkout", "-q", "-b", "planted")
+    commit_file(planted, "x.txt", "planted\n", "planted commit")
+    module = plant_module(path, planted)
+
+    await tree.prepare(keep=False)
+    assert log(path)[0] == "Bump lib: lib two"
+    bump_submodule(repo, library, "lib three")
+    git(planted, "fetch", "-q", "origin")
+    git(planted, "branch", "-q", "-f", "main", "origin/main")
+    assert (await tree.integrate()).result == "merged"
+
+    assert git(module, "for-each-ref") == ""
+    assert git(module, "count-objects", "-v").splitlines()[:3] == [
+        "count: 0",
+        "size: 0",
+        "in-pack: 0",
+    ]
 
 
 async def test_ignore_refuses_an_exclude_file_symlinked_outside(

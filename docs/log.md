@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- Git in a shared checkout also runs with `fetch.recurseSubmodules=false` and `submodule.recurse=false`, so catching the coder's checkout up no longer fetches into a submodule's git dir under `.git/modules/<name>` from whatever origin the checkout planted there, with your ssh agent and credentials ([Mirrors and checkouts](habitats/mirrors.md)).
 - With habitats on, the leftovers notes on the coder's checkout name it: its unmerged commits are "on orbit/coder in the coder's checkout <path>" and its stashes point at `git -C <path> stash list`, so they no longer read the same as your repository's notes, nor send you to your repository when only the checkout has work ([Where tasks run](tasks/worktree.md)).
 - With habitats on, every commit call on the coder's checkout fetches its `orbit/coder` into your repository's `refs/orbit/coder`, even with nothing to commit, so commits the agent made with git itself, or a fetch that failed after an earlier commit, no longer make reading the task's commits fail with "bad revision"; a test now pins the fetch after `prepare` rebases unlanded work ([Mirrors and checkouts](habitats/mirrors.md)).
 - `CheckoutCoderTree` takes its collaborators (the main `GitCoderTree`, the `GitMirror` and the `GitCheckouts`) at construction, and the CLI's `_place_tree` builds them and passes the `GitCoderTree` the agents already hold, so there's one per repository and its setup isn't copied; behaviour is unchanged ([Mirrors and checkouts](habitats/mirrors.md)).

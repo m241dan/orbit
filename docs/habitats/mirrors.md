@@ -119,7 +119,11 @@ checkout goes through `pin_config` (`orbit.agent.external.git_checkouts`), as `m
   runs; `core.fsmonitor=false`; an empty `core.sshCommand`; `commit.gpgSign=false` and
   `tag.gpgSign=false`, with `gpg.program`, `gpg.ssh.program` and `gpg.x509.program` all
   `/dev/null`, so neither your own `commit.gpgSign=true` nor anything that turns signing on
-  runs a signing program; and, for each filter driver your
+  runs a signing program; `fetch.recurseSubmodules=false` and `submodule.recurse=false`, so
+  no fetch, checkout or rebase reaches into a submodule's git dir under `.git/modules/<name>`,
+  whose own config (and `remote.origin.url`) the checkout's checks never read and whatever
+  works in it could point at any server, even for a submodule that isn't checked out, and
+  whatever a `.gitmodules` in the tree asks for; and, for each filter driver your
   own config defines (such as Git LFS's), empty `clean`, `smudge` and `process` commands and
   `required=false`. A `.gitattributes` in the tree, or `.git/info/attributes`, can then name a
   filter but leaves git nothing to run, so a checkout's files are checked out and committed
