@@ -9,7 +9,6 @@ import pytest
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitats import (
-    HABITAT_INPUT_GLOBS,
     LAST_FAILURE_LIMIT,
     HabitatConfig,
     HabitatOrigin,
@@ -106,16 +105,51 @@ def test_a_dockerfile_path_matches_its_git_path_and_dockerignore_however_spelled
     assert find_habitat_inputs(files, "./deploy//Dockerfil", None, None) == files
 
 
-@pytest.mark.parametrize(
-    "path",
-    ["uv.lock", "a/b/Cargo.lock", "requirements.txt", "py/requirements-test.txt", "x/Dockerfile"],
+DOCUMENTED_INPUT_NAMES = (
+    "uv.lock",
+    "poetry.lock",
+    "Pipfile.lock",
+    "requirements-dev.txt",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "Cargo.lock",
+    "go.sum",
+    "Gemfile.lock",
+    "composer.lock",
+    ".tool-versions",
+    "mise.toml",
+    "rust-toolchain",
+    "rust-toolchain.toml",
+    ".python-version",
+    ".nvmrc",
+    "Containerfile",
+    "Dockerfile",
 )
-def test_lockfiles_and_tool_versions_match_at_any_depth(path: str) -> None:
+
+
+@pytest.mark.parametrize("name", DOCUMENTED_INPUT_NAMES)
+def test_each_documented_input_name_is_an_input_at_the_root(name: str) -> None:
+    assert find_habitat_inputs({name}, None, None, None) == {name}
+
+
+@pytest.mark.parametrize("name", DOCUMENTED_INPUT_NAMES)
+def test_each_documented_input_name_is_an_input_nested(name: str) -> None:
+    path = f"a/b/{name}"
+
     assert find_habitat_inputs({path}, None, None, None) == {path}
 
 
-def test_every_input_glob_matches_at_any_depth() -> None:
-    assert all(glob.startswith("**/") for glob in HABITAT_INPUT_GLOBS)
+@pytest.mark.parametrize("path", ["requirements.txt", "py/requirements-test.txt"])
+def test_requirements_files_are_inputs_however_suffixed(path: str) -> None:
+    assert find_habitat_inputs({path}, None, None, None) == {path}
+
+
+@pytest.mark.parametrize(
+    "path", ["uv.lock.bak", "myuv.lock", "requirements.md", "a/Dockerfile.dev", "uv.lock/x"]
+)
+def test_near_misses_of_input_names_are_not_inputs(path: str) -> None:
+    assert find_habitat_inputs({path}, None, None, None) == frozenset()
 
 
 @pytest.mark.parametrize(

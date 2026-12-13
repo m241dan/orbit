@@ -14,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from orbit.agent.domain.checks import Setup, check_relative_paths, setup_step
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BindMount, ContainerSpec, MountMode
-from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatChanged, HabitatSource, HabitatState
 
@@ -230,13 +229,11 @@ def _word_missing_dockerfile(configured: str | None, origin: HabitatOrigin) -> s
     )
 
 
-HABITAT_INPUT_GLOBS: tuple[str, ...] = tuple(
-    f"**/{name}"
-    for name in (
+HABITAT_INPUT_NAMES: frozenset[str] = frozenset(
+    (
         "uv.lock",
         "poetry.lock",
         "Pipfile.lock",
-        "requirements*.txt",
         "package-lock.json",
         "yarn.lock",
         "pnpm-lock.yaml",
@@ -254,8 +251,11 @@ HABITAT_INPUT_GLOBS: tuple[str, ...] = tuple(
         "Dockerfile",
     )
 )
-"""The globs of the lockfiles, tool versions and Dockerfiles, at any depth, whose changes mean
-a habitat's rebuild."""
+"""The names of the lockfiles, tool versions and Dockerfiles, at any depth, whose changes mean
+a habitat's rebuild, beside the ``requirements*.txt`` files."""
+
+_REQUIREMENTS_PREFIX = "requirements"
+_REQUIREMENTS_SUFFIX = ".txt"
 
 _DOCKERIGNORE = ".dockerignore"
 
@@ -268,7 +268,7 @@ def find_habitat_inputs(
 ) -> frozenset[str]:
     """The habitat's inputs among ``files``, those tracked at the base commit: its Dockerfile,
     ``dockerfile_path``, the ``.dockerignore`` at the root and beside it, ``config``'s
-    ``inputs``, ``setup``'s ``watch`` paths, and every file :data:`HABITAT_INPUT_GLOBS` match.
+    ``inputs``, ``setup``'s ``watch`` paths, and every file named as :func:`_is_input_name` says.
     Configured paths are normalized first, so ``./tools/x.sh`` names the git path
     ``tools/x.sh``."""
     named = {
@@ -279,7 +279,9 @@ def find_habitat_inputs(
             *_find_configured_inputs(config, setup),
         )
     }
-    return frozenset(path for path in files if path in named or _is_input_glob_matched(path))
+    return frozenset(
+        path for path in files if path in named or _is_input_name(posixpath.basename(path))
+    )
 
 
 def _find_configured_inputs(config: HabitatConfig | None, setup: Setup | None) -> tuple[str, ...]:
@@ -298,9 +300,12 @@ def _find_dockerfile_paths(dockerfile_path: str | None) -> tuple[str, ...]:
     return (dockerfile_path, posixpath.join(posixpath.dirname(dockerfile_path), _DOCKERIGNORE))
 
 
-def _is_input_glob_matched(path: str) -> bool:
-    """Whether one of :data:`HABITAT_INPUT_GLOBS` matches ``path``."""
-    return any(matches_path(glob, path) for glob in HABITAT_INPUT_GLOBS)
+def _is_input_name(name: str) -> bool:
+    """Whether a file called ``name`` is a habitat input wherever it is: one of
+    :data:`HABITAT_INPUT_NAMES`, or a ``requirements*.txt``."""
+    return name in HABITAT_INPUT_NAMES or (
+        name.startswith(_REQUIREMENTS_PREFIX) and name.endswith(_REQUIREMENTS_SUFFIX)
+    )
 
 
 def find_stale_inputs(record: HabitatRecord, current: Mapping[str, str]) -> tuple[str, ...]:

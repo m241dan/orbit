@@ -43,11 +43,12 @@ A habitat's inputs (`find_habitat_inputs`) are the files tracked at the base com
 
 - its Dockerfile, and the `.dockerignore` at the root and beside the Dockerfile;
 - the `[habitat] inputs` and `[setup] watch` paths;
-- any file matching `HABITAT_INPUT_GLOBS`, at any depth: `uv.lock`, `poetry.lock`,
-  `Pipfile.lock`, `requirements*.txt`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
-  `Cargo.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`, `.tool-versions`, `mise.toml`,
-  `rust-toolchain`, `rust-toolchain.toml`, `.python-version`, `.nvmrc`, `Containerfile` and
-  `Dockerfile`.
+- any file, at any depth, named one of `HABITAT_INPUT_NAMES` or `requirements*.txt`: `uv.lock`,
+  `poetry.lock`, `Pipfile.lock`, `requirements*.txt`, `package-lock.json`, `yarn.lock`,
+  `pnpm-lock.yaml`, `Cargo.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`, `.tool-versions`,
+  `mise.toml`, `rust-toolchain`, `rust-toolchain.toml`, `.python-version`, `.nvmrc`,
+  `Containerfile` and `Dockerfile`. Only the file's name is compared, so `uv.lock.bak` or
+  `Dockerfile.dev` isn't one.
 
 The configured paths, the Dockerfile's included, are normalized before they're compared, so
 `./tools/x.sh` or `tools//x.sh` names the tracked file `tools/x.sh`; the inputs are kept by their
