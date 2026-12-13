@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat records
-description: The record orbit keeps of each workspace's habitat, its fields, sources and states, how it's detected as the workspace opens, stored per workspace in the SQLite store with its proofs, and deleted when the workspace is purged.
+description: The record orbit keeps of each workspace's habitat, its fields, sources and states, its inputs and when they're stale, the steps that prove it, its transitions, how it's detected as the workspace opens, stored per workspace in the SQLite store with its proofs, and deleted when the workspace is purged.
 covers:
   - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/application/habitat_detection.py
@@ -35,6 +35,46 @@ A record (`HabitatRecord`, in `orbit.agent.domain.habitats`) holds:
   last proven, and why it last failed.
 
 A fresh record (`start_habitat`) is `none`, with no digests, inputs, steps or proofs.
+
+## Inputs and staleness
+
+A habitat's inputs (`find_habitat_inputs`) are the files tracked at the base commit that are:
+
+- its Dockerfile, and the `.dockerignore` at the root and beside the Dockerfile;
+- the `[habitat] inputs` and `[setup] watch` paths;
+- any file matching `HABITAT_INPUT_GLOBS`, at any depth: `uv.lock`, `poetry.lock`,
+  `Pipfile.lock`, `requirements*.txt`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
+  `Cargo.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`, `.tool-versions`, `mise.toml`,
+  `rust-toolchain`, `rust-toolchain.toml`, `.python-version`, `.nvmrc`, `Containerfile` and
+  `Dockerfile`.
+
+A proven record keeps each input's blob id. `find_stale_inputs` compares them with the inputs'
+blob ids at a new base and gives the paths, sorted, that differ, inputs added or removed
+included; any such path means the habitat has gone stale.
+
+## Proof steps
+
+A habitat is proven by running `[setup]`'s command, as the step `setup`, then the task checks
+(the steps in no set), as `choose_proof_steps` gives them. With no task checks there is nothing
+to prove it with, and it says "No task checks are configured to prove this habitat; add
+verification steps to .orbit/config.toml."
+
+## Transitions
+
+Each change of state is a pure function of the record and what happened:
+
+- `start_building`: `building`; `start_proving`: `proving`.
+- `prove`: `proven`, with the build's habitat and slice digests, the commit it was built at,
+  its inputs' blob ids, the steps that proved it and `proven_at`, and no `last_failure`.
+- `break_habitat`: `broken`, with `last_failure`, cut to its last 4,000 characters
+  (`LAST_FAILURE_LIMIT`) behind a `… ` marker when longer.
+- `mark_stale`: `stale`.
+
+All but `prove` keep the digests of the last proven build, so they stand until a rebuild is
+proven. When a workspace opens, `is_built_on_open` says to build and prove a habitat that
+has a Dockerfile and is `none`, `stale`, or `building` or `proving` (left so by a stopped
+orbit); a `broken` one waits for a change of its inputs or a rebuild asked for. Nothing applies
+these rules yet.
 
 The store keeps each record in a row of the `habitats` table, its inputs, steps and hosts as
 JSON and `proven_at` as a UTC time; saving a workspace's record replaces the one it had.

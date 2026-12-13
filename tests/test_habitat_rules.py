@@ -1,0 +1,209 @@
+"""The habitat's inputs, when they've gone stale, the steps that prove it, and its record's
+transitions."""
+
+from dataclasses import replace
+from datetime import UTC, datetime
+
+import pytest
+
+from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.habitats import (
+    HABITAT_INPUT_GLOBS,
+    LAST_FAILURE_LIMIT,
+    HabitatConfig,
+    HabitatOrigin,
+    HabitatRecord,
+    NoProofSteps,
+    ProofSteps,
+    ProvenBuild,
+    break_habitat,
+    choose_proof_steps,
+    find_habitat_inputs,
+    find_stale_inputs,
+    is_built_on_open,
+    mark_stale,
+    prove,
+    start_building,
+    start_habitat,
+    start_proving,
+)
+from orbit.agent.domain.verification import VerificationStep
+from orbit.protocol import HabitatState
+
+ORIGIN = HabitatOrigin("repository", "Containerfile", None)
+INPUTS = {"uv.lock": "blob-uv", ".nvmrc": "blob-nvm", "Containerfile": "blob-cf"}
+PROVEN = replace(
+    start_habitat("w1", ORIGIN, ()),
+    habitat_digest="sha256:habitat",
+    slice_digest="sha256:slice",
+    inputs=INPUTS,
+    state="proven",
+    built_at_commit="abc123",
+    proven_at=datetime(2026, 12, 13, 9, 0, tzinfo=UTC),
+)
+LINT = VerificationStep("lint", ("ruff", "check"))
+TESTS = VerificationStep("tests", ("pytest",))
+
+
+def test_the_inputs_are_the_dockerfile_configured_paths_and_lockfiles() -> None:
+    files = {
+        "uv.lock",
+        "web/package-lock.json",
+        "deploy/Containerfile",
+        "src/a.py",
+        ".python-version",
+        "tools/setup-worktree.sh",
+        "requirements-dev.txt",
+    }
+    config = HabitatConfig(dockerfile="deploy/Containerfile", inputs=("tools/setup-worktree.sh",))
+    setup = Setup(command=("uv", "sync"), watch=("uv.lock",))
+
+    assert find_habitat_inputs(files, "deploy/Containerfile", config, setup) == files - {"src/a.py"}
+
+
+def test_dockerignores_at_the_root_and_beside_the_dockerfile_are_inputs() -> None:
+    files = {".dockerignore", "deploy/.dockerignore", "deploy/Dockerfile", "other/.dockerignore"}
+
+    assert find_habitat_inputs(files, "deploy/Dockerfile", None, None) == {
+        ".dockerignore",
+        "deploy/.dockerignore",
+        "deploy/Dockerfile",
+    }
+
+
+def test_configured_paths_that_arent_tracked_are_not_inputs() -> None:
+    config = HabitatConfig(inputs=("tools/missing.sh",))
+    setup = Setup(command=("make",), watch=("missing.lock",))
+
+    assert find_habitat_inputs({"src/a.py"}, "Containerfile", config, setup) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["uv.lock", "a/b/Cargo.lock", "requirements.txt", "py/requirements-test.txt", "x/Dockerfile"],
+)
+def test_lockfiles_and_tool_versions_match_at_any_depth(path: str) -> None:
+    assert find_habitat_inputs({path}, None, None, None) == {path}
+
+
+def test_every_input_glob_matches_at_any_depth() -> None:
+    assert all(glob.startswith("**/") for glob in HABITAT_INPUT_GLOBS)
+
+
+@pytest.mark.parametrize(
+    ("current", "stale"),
+    [
+        (INPUTS, ()),
+        ({**INPUTS, "uv.lock": "blob-uv-2"}, ("uv.lock",)),
+        ({**INPUTS, "Cargo.lock": "blob-cargo"}, ("Cargo.lock",)),
+        ({"uv.lock": "blob-uv", "Containerfile": "blob-cf"}, (".nvmrc",)),
+        (
+            {"uv.lock": "blob-uv-2", "Containerfile": "blob-cf", "a.lock": "b"},
+            (".nvmrc", "a.lock", "uv.lock"),
+        ),
+    ],
+)
+def test_stale_inputs_are_those_changed_added_or_removed(
+    current: dict[str, str], stale: tuple[str, ...]
+) -> None:
+    assert find_stale_inputs(PROVEN, current) == stale
+
+
+@pytest.mark.parametrize(
+    ("setup", "steps"),
+    [
+        (
+            Setup(command=("uv", "sync")),
+            (VerificationStep("setup", ("uv", "sync")), LINT, TESTS),
+        ),
+        (None, (LINT, TESTS)),
+    ],
+)
+def test_the_proof_runs_setup_first_then_the_task_checks(
+    setup: Setup | None, steps: tuple[VerificationStep, ...]
+) -> None:
+    assert choose_proof_steps(setup, [LINT, TESTS]) == ProofSteps(steps)
+
+
+def test_without_task_checks_there_is_nothing_to_prove_with() -> None:
+    assert choose_proof_steps(Setup(command=("uv", "sync")), []) == NoProofSteps(
+        "No task checks are configured to prove this habitat; add verification steps to"
+        " .orbit/config.toml."
+    )
+
+
+def test_starting_a_build_keeps_the_proven_digests() -> None:
+    record = start_building(PROVEN)
+
+    assert record == replace(PROVEN, state="building")
+    assert record.slice_digest == "sha256:slice"
+
+
+def test_starting_a_proof_makes_the_record_proving() -> None:
+    assert start_proving(start_building(PROVEN)) == replace(PROVEN, state="proving")
+
+
+def test_proving_sets_the_new_build_and_clears_the_failure() -> None:
+    record = replace(start_proving(PROVEN), last_failure="earlier")
+    now = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+    build = ProvenBuild(
+        habitat_digest="sha256:h2",
+        slice_digest="sha256:s2",
+        commit="def456",
+        inputs={"uv.lock": "blob-uv-2"},
+        verify=(LINT, TESTS),
+    )
+
+    assert prove(record, build, now) == replace(
+        PROVEN,
+        habitat_digest="sha256:h2",
+        slice_digest="sha256:s2",
+        built_at_commit="def456",
+        inputs={"uv.lock": "blob-uv-2"},
+        verify=(LINT, TESTS),
+        proven_at=now,
+        state="proven",
+        last_failure=None,
+    )
+
+
+def test_breaking_keeps_the_digests_and_the_end_of_a_long_failure() -> None:
+    failure = "x" * 9_987 + "the last line"
+
+    record = break_habitat(start_proving(PROVEN), failure)
+
+    assert record.state == "broken"
+    assert (record.habitat_digest, record.slice_digest) == ("sha256:habitat", "sha256:slice")
+    assert record.last_failure is not None
+    assert len(record.last_failure) <= LAST_FAILURE_LIMIT
+    assert record.last_failure.endswith("xthe last line")
+
+
+def test_breaking_keeps_a_short_failure_whole() -> None:
+    assert break_habitat(PROVEN, "lint failed").last_failure == "lint failed"
+
+
+def test_marking_stale_keeps_the_digests() -> None:
+    assert mark_stale(PROVEN) == replace(PROVEN, state="stale")
+
+
+def _with_state(state: HabitatState, dockerfile: str | None = "Containerfile") -> HabitatRecord:
+    return replace(start_habitat("w1", ORIGIN, ()), state=state, dockerfile_path=dockerfile)
+
+
+@pytest.mark.parametrize(
+    ("record", "build"),
+    [
+        (_with_state("none"), True),
+        (_with_state("none", None), False),
+        (_with_state("stale"), True),
+        (_with_state("building"), True),
+        (_with_state("proving"), True),
+        (_with_state("proven"), False),
+        (_with_state("broken"), False),
+    ],
+)
+def test_opening_builds_a_dockerfiles_habitat_unless_proven_or_broken(
+    record: HabitatRecord, build: bool
+) -> None:
+    assert is_built_on_open(record) is build

@@ -2,16 +2,18 @@
 project's ``[habitat]`` table, and the record kept of each workspace's habitat, as detected
 when it opens."""
 
+import posixpath
 import re
-from collections.abc import Collection, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from orbit.agent.domain.checks import check_relative_paths
+from orbit.agent.domain.checks import Setup, check_relative_paths, setup_step
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatChanged, HabitatSource, HabitatState
 
@@ -225,6 +227,182 @@ def _word_missing_dockerfile(configured: str | None, origin: HabitatOrigin) -> s
         f"The configured habitat Dockerfile {configured} isn't in the repository at the base"
         " commit."
     )
+
+
+HABITAT_INPUT_GLOBS: tuple[str, ...] = tuple(
+    f"**/{name}"
+    for name in (
+        "uv.lock",
+        "poetry.lock",
+        "Pipfile.lock",
+        "requirements*.txt",
+        "package-lock.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "Cargo.lock",
+        "go.sum",
+        "Gemfile.lock",
+        "composer.lock",
+        ".tool-versions",
+        "mise.toml",
+        "rust-toolchain",
+        "rust-toolchain.toml",
+        ".python-version",
+        ".nvmrc",
+        "Containerfile",
+        "Dockerfile",
+    )
+)
+"""The globs of the lockfiles, tool versions and Dockerfiles, at any depth, whose changes mean
+a habitat's rebuild."""
+
+_DOCKERIGNORE = ".dockerignore"
+
+
+def find_habitat_inputs(
+    files: Collection[str],
+    dockerfile_path: str | None,
+    config: HabitatConfig | None,
+    setup: Setup | None,
+) -> frozenset[str]:
+    """The habitat's inputs among ``files``, those tracked at the base commit: its Dockerfile,
+    ``dockerfile_path``, the ``.dockerignore`` at the root and beside it, ``config``'s
+    ``inputs``, ``setup``'s ``watch`` paths, and every file :data:`HABITAT_INPUT_GLOBS` match."""
+    named = {
+        _DOCKERIGNORE,
+        *_find_dockerfile_paths(dockerfile_path),
+        *(config.inputs if config is not None else ()),
+        *(setup.watch if setup is not None else ()),
+    }
+    return frozenset(path for path in files if path in named or _is_input_glob_matched(path))
+
+
+def _find_dockerfile_paths(dockerfile_path: str | None) -> tuple[str, ...]:
+    """The Dockerfile ``dockerfile_path`` and the ``.dockerignore`` beside it, if there is
+    one."""
+    if dockerfile_path is None:
+        return ()
+    return (dockerfile_path, posixpath.join(posixpath.dirname(dockerfile_path), _DOCKERIGNORE))
+
+
+def _is_input_glob_matched(path: str) -> bool:
+    """Whether one of :data:`HABITAT_INPUT_GLOBS` matches ``path``."""
+    return any(matches_path(glob, path) for glob in HABITAT_INPUT_GLOBS)
+
+
+def find_stale_inputs(record: HabitatRecord, current: Mapping[str, str]) -> tuple[str, ...]:
+    """The input paths, sorted, whose blob id in ``current``, the inputs at the new base by
+    path, differs from the one ``record`` was built from, those added or removed included."""
+    paths = record.inputs.keys() | current.keys()
+    return tuple(sorted(path for path in paths if record.inputs.get(path) != current.get(path)))
+
+
+@dataclass(frozen=True)
+class ProofSteps:
+    """The ``steps`` that prove a habitat, in the order they run."""
+
+    steps: tuple[VerificationStep, ...]
+
+
+@dataclass(frozen=True)
+class NoProofSteps:
+    """Why nothing can prove a habitat: its ``message``."""
+
+    message: str
+
+
+NO_TASK_CHECKS = (
+    "No task checks are configured to prove this habitat; add verification steps to"
+    " .orbit/config.toml."
+)
+"""What's said when a habitat can't be proven for want of task checks."""
+
+
+def choose_proof_steps(
+    setup: Setup | None, task_checks: Sequence[VerificationStep]
+) -> ProofSteps | NoProofSteps:
+    """The steps that prove a habitat: ``setup``'s command as the step ``setup``, if there is
+    one, then the ``task_checks``; none, saying why, without task checks."""
+    if not task_checks:
+        return NoProofSteps(NO_TASK_CHECKS)
+    setup_steps = () if setup is None else (setup_step(setup),)
+    return ProofSteps((*setup_steps, *task_checks))
+
+
+@dataclass(frozen=True)
+class ProvenBuild:
+    """A build its proof passed on: the ``habitat_digest`` and ``slice_digest`` of its images,
+    the ``commit`` it was built at, the ``inputs`` it was built from (repository path to blob
+    id), and the ``verify`` steps that proved it."""
+
+    habitat_digest: str
+    slice_digest: str
+    commit: str
+    inputs: Mapping[str, str] = field(hash=False)
+    verify: tuple[VerificationStep, ...]
+
+
+LAST_FAILURE_LIMIT = 4_000
+"""How many characters of a failure a habitat's record keeps, from its end."""
+
+_CUT_MARKER = "… "
+
+
+def start_building(record: HabitatRecord) -> HabitatRecord:
+    """``record`` being built, its last proven digests kept."""
+    return replace(record, state="building")
+
+
+def start_proving(record: HabitatRecord) -> HabitatRecord:
+    """``record`` being proven, its last proven digests kept."""
+    return replace(record, state="proving")
+
+
+def prove(record: HabitatRecord, build: ProvenBuild, now: datetime) -> HabitatRecord:
+    """``record`` proven ``now`` on ``build``, with its digests, commit, inputs and steps, and
+    no failure."""
+    return replace(
+        record,
+        habitat_digest=build.habitat_digest,
+        slice_digest=build.slice_digest,
+        built_at_commit=build.commit,
+        inputs=build.inputs,
+        verify=build.verify,
+        state="proven",
+        proven_at=now,
+        last_failure=None,
+    )
+
+
+def break_habitat(record: HabitatRecord, failure: str) -> HabitatRecord:
+    """``record`` broken by ``failure``, the end of it kept, within
+    :data:`LAST_FAILURE_LIMIT`, and its last proven digests kept."""
+    return replace(record, state="broken", last_failure=_cut_failure(failure))
+
+
+def _cut_failure(failure: str) -> str:
+    """``failure`` whole if it's within :data:`LAST_FAILURE_LIMIT`, else its end, after a
+    marker, within it."""
+    if len(failure) <= LAST_FAILURE_LIMIT:
+        return failure
+    return _CUT_MARKER + failure[len(failure) - LAST_FAILURE_LIMIT + len(_CUT_MARKER) :]
+
+
+def mark_stale(record: HabitatRecord) -> HabitatRecord:
+    """``record`` gone stale, its last proven digests kept until a rebuild is proven."""
+    return replace(record, state="stale")
+
+
+_BUILT_ON_OPEN: frozenset[HabitatState] = frozenset({"none", "stale", "building", "proving"})
+"""The states a habitat is built and proven in as its workspace opens: never built, stale, or
+left mid-build by a stopped orbit."""
+
+
+def is_built_on_open(record: HabitatRecord) -> bool:
+    """Whether ``record``'s habitat is built and proven as its workspace opens: it has a
+    Dockerfile and is in one of :data:`_BUILT_ON_OPEN`'s states; a broken one waits for a
+    change of its inputs or a rebuild asked for."""
+    return record.dockerfile_path is not None and record.state in _BUILT_ON_OPEN
 
 
 def show_habitat(record: HabitatRecord) -> HabitatChanged:
