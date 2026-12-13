@@ -564,7 +564,10 @@ async def test_the_host_spawner_runs_a_command_on_the_host_with_its_options(
 ) -> None:
     code = f"import os; print(os.getcwd(), os.environ['WORD'], os.environ['{TAGS_VARIABLE}'])"
     options = SpawnOptions(
-        cwd=str(tmp_path), env={"WORD": "hello"}, tag="tag-9", stdout=asyncio.subprocess.PIPE
+        cwd=str(tmp_path),
+        env={"WORD": "hello"},
+        process_tag="tag-9",
+        stdout=asyncio.subprocess.PIPE,
     )
     spawning = HostSpawner().spawn((sys.executable, "-c", code), HostPlace(), options)
     async with spawning as process:

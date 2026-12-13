@@ -131,7 +131,7 @@ class HostSpawner:
         return spawned(
             command,
             reach=Reach.EVERYTHING_STARTED,
-            tag=options.tag,
+            tag=options.process_tag,
             env=options.env,
             cwd=options.cwd,
             stdin=options.stdin,

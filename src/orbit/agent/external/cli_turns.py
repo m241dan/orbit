@@ -120,7 +120,7 @@ async def started(
                 SpawnOptions(
                     cwd=command.cwd,
                     env=command.env,
-                    tag=command.process_tag,
+                    process_tag=command.process_tag,
                     stdin=stdin,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,

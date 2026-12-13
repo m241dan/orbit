@@ -266,13 +266,13 @@ STREAM_LIMIT = 64 * 1024
 @dataclass(frozen=True)
 class SpawnOptions:
     """How a command starts: in the directory ``cwd`` with the environment ``env``, carrying the
-    process tag ``tag`` (a fresh one when ``None``), with ``stdin``, ``stdout`` and ``stderr`` as
-    ``asyncio.create_subprocess_exec`` takes them, its streams reading lines of up to ``limit``
-    bytes."""
+    process tag ``process_tag`` (a fresh one when ``None``), with ``stdin``, ``stdout`` and
+    ``stderr`` as ``asyncio.create_subprocess_exec`` takes them, its streams reading lines of up
+    to ``limit`` bytes."""
 
     cwd: str
     env: Mapping[str, str]
-    tag: str | None = None
+    process_tag: str | None = None
     stdin: int | None = None
     stdout: int | None = None
     stderr: int | None = None

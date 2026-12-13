@@ -32,13 +32,10 @@ RUNTIME = frozenset({ProcessIdentity(pid=10, start_ticks=1)})
 BUILD = ProcessIdentity(pid=11, start_ticks=2)
 """A process the agent started and left running."""
 
-FAILED = UNSCANNED
-"""A scan that raises :class:`ProcessScanFailed`."""
-
 
 class FakeLiveProcesses:
     """Live processes that answer each scan with the next of ``scans``, raising
-    :class:`ProcessScanFailed` for :data:`FAILED`, and record the tags scanned for."""
+    :class:`ProcessScanFailed` for :data:`UNSCANNED`, and record the tags scanned for."""
 
     def __init__(self, *scans: ProcessScan) -> None:
         self.scans = list(scans)
@@ -117,7 +114,7 @@ async def test_the_tag_a_desk_draws_reaches_the_spawner_and_the_process_environm
     shown = (sys.executable, "-c", code)
     async with HostSpawner().spawn(shown, HostPlace(), spawn.options) as process:
         output, _ = await process.communicate(b"")
-    assert (launch.process_tag, spawn.options.tag) == ("tag-7", "tag-7")
+    assert (launch.process_tag, spawn.options.process_tag) == ("tag-7", "tag-7")
     assert output.decode().split()[-1] == "tag-7"
 
 
@@ -144,11 +141,11 @@ async def test_a_process_beyond_the_baseline_is_a_stray() -> None:
 
 
 async def test_a_baseline_scan_that_fails_leaves_the_processes_unknown() -> None:
-    assert await check_after_run(FAILED, RUNTIME) == "unknown"
+    assert await check_after_run(UNSCANNED, RUNTIME) == "unknown"
 
 
 async def test_a_later_scan_that_fails_leaves_the_processes_unknown() -> None:
-    assert await check_after_run(RUNTIME, FAILED) == "unknown"
+    assert await check_after_run(RUNTIME, UNSCANNED) == "unknown"
 
 
 async def test_without_a_scanner_the_processes_are_unknown() -> None:

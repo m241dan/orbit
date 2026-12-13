@@ -366,7 +366,7 @@ async def test_a_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(tmp_pa
     assert spawn.command == ("kiro-x", *ACP_ARGS)
     assert spawn.place == HostPlace()
     options = spawn.options
-    assert (options.cwd, options.tag) == (str(tmp_path), "tag-9")
+    assert (options.cwd, options.process_tag) == (str(tmp_path), "tag-9")
     every = InheritedVariables.EVERY_VARIABLE
     assert options.env == inherit_variables(os.environ, every, OTLP_HEADER_VARIABLES)
 

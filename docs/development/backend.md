@@ -22,7 +22,7 @@ Claude Code's and Kiro's (`KiroAcpRunner`), starts through the `Spawner` port in
 `Place` its launch names, `HostPlace` (on the host) or `ContainerPlace` (a container and its
 directory), by way of `cli_turns`' `started`, the spawner reaching each runner in its
 `RunnerWiring` (each runner requires one, with no default), carrying the launch's
-`process_tag`, which the desk's `new_process_tag` always draws, as the `SpawnOptions`' `tag`
+`process_tag`, which the desk's `new_process_tag` always draws, as the `SpawnOptions`' `process_tag`
 (a step, launched by no desk, gives none, and `HostSpawner` draws a fresh one); `HostSpawner` (in `processes`) is the only spawner wired, built once by the
 CLI, starting each command on the host and killing everything it started when the block
 exits, and refusing a `ContainerPlace` with an `OSError`, so such a launch fails to start;

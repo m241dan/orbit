@@ -334,7 +334,7 @@ class SqliteStore:
         ``workspace`` knows it: the ids of the agents its ``AgentStarted`` events started in it,
         and its oldest event naming it. Raises :class:`ReadFailed` when they can't be read."""
         check_session_id(session_id)
-        message = f"Couldn't read the {role}'s agents of the session {session_id} from"
+        message = f"Couldn't read the {role} of the session {session_id} from"
         return await self._or_raise(
             message, self._log(sqlite_log.read_role), workspace, session_id, role
         )
