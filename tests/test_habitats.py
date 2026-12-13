@@ -3,7 +3,7 @@
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.habitats import HabitatSettings, load_habitats
+from orbit.agent.domain.habitats import HabitatSettings, is_path_segment, load_habitats
 
 
 def test_without_habitats_they_are_off() -> None:
@@ -36,3 +36,13 @@ def test_an_invalid_setting_raises_config_error_naming_the_key(
 def test_habitats_that_arent_a_table_raise_config_error_naming_them() -> None:
     with pytest.raises(ConfigError, match=r"^habitats: "):
         load_habitats({"habitats": True})
+
+
+@pytest.mark.parametrize("name", ["coder", "a1b2-c3", "x.y_z", "..x", ".hidden"])
+def test_a_plain_name_is_a_path_segment(name: str) -> None:
+    assert is_path_segment(name)
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "../x", "a/b", "a b", "a\\\\b", "é"])
+def test_a_name_with_separators_or_dots_alone_is_not_a_path_segment(name: str) -> None:
+    assert not is_path_segment(name)

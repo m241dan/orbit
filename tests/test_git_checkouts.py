@@ -1,0 +1,297 @@
+"""Shared checkouts from a workspace's mirror, against real throwaway git repositories."""
+
+import shutil
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.application.ports import Checkouts, TreeFailed
+from orbit.agent.external import git_checkouts
+from orbit.agent.external.git import GitResult
+from orbit.agent.external.git_checkouts import GitCheckouts
+from orbit.agent.external.git_mirror import GitMirror, run_git
+from tests.git_repo import commit_file, git
+
+
+@pytest.fixture(autouse=True)
+def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An identity for commits in checkouts, which a repository's own config doesn't reach."""
+    for name in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
+        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
+
+
+def checkouts_of(repo: Path, state: Path) -> GitCheckouts:
+    return GitCheckouts(state, lambda workspace_id: GitMirror(state, workspace_id, str(repo)))
+
+
+def mirror_refs(state: Path) -> set[str]:
+    mirror = state / "mirrors" / "ws1.git"
+    return set(git(mirror, "for-each-ref", "--format=%(refname)", "refs/orbit").splitlines())
+
+
+def files_under(directory: Path) -> list[Path]:
+    return [path for path in directory.rglob("*") if path.is_file()]
+
+
+def test_git_checkouts_is_a_checkouts_port(repo: Path, tmp_path: Path) -> None:
+    checkouts: Checkouts = checkouts_of(repo, tmp_path / "state")
+
+    assert checkouts is not None
+
+
+async def test_make_checks_out_the_commit_borrowing_the_mirrors_objects(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    start = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "b.txt", "two\n", "second")
+
+    path = Path(await checkouts_of(repo, state).make("ws1", start, "run-1"))
+
+    mirror = state / "mirrors" / "ws1.git"
+    assert path == state / "checkouts" / "ws1" / "run-1"
+    assert git(path, "rev-parse", "HEAD") == start
+    assert (path / "a.txt").read_text() == "one\n"
+    assert not (path / "b.txt").exists()
+    alternates = (path / ".git" / "objects" / "info" / "alternates").read_text().strip()
+    assert Path(alternates) == mirror / "objects"
+    assert git(path, "config", "remote.origin.url") == str(mirror)
+    assert git(path, "log", "--format=%s").splitlines() == ["start"]
+    assert mirror_refs(state) == {"refs/orbit/checkouts/run-1"}
+
+
+async def test_nothing_in_a_checkout_names_the_main_repository(repo: Path, tmp_path: Path) -> None:
+    path = Path(await checkouts_of(repo, tmp_path / "state").make("ws1", "main", "run-1"))
+
+    assert not [
+        file for file in files_under(path / ".git") if str(repo).encode() in file.read_bytes()
+    ]
+
+
+async def test_make_puts_the_checkout_on_a_new_branch_when_asked(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "coder", branch="orbit/coder"))
+
+    assert git(path, "branch", "--show-current") == "orbit/coder"
+
+
+async def test_a_checkouts_ref_keeps_its_objects_through_a_pruning_gc(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    git(repo, "switch", "-q", "-c", "feature")
+    commit_file(repo, "b.txt", "two\n", "on feature")
+    feature = git(repo, "rev-parse", "HEAD")
+    git(repo, "switch", "-q", "main")
+    path = Path(await checkouts_of(repo, state).make("ws1", feature, "run-1"))
+    git(repo, "branch", "-D", "feature")
+    mirror = state / "mirrors" / "ws1.git"
+
+    git(mirror, "fetch", "--prune", "origin")
+    git(mirror, "gc", "--quiet", "--prune=now")
+
+    assert git(path, "log", "--format=%s").splitlines() == ["on feature", "start"]
+
+
+async def test_make_refuses_a_name_in_use(repo: Path, tmp_path: Path) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    await checkouts.make("ws1", "main", "run-1")
+
+    with pytest.raises(TreeFailed, match="already at"):
+        await checkouts.make("ws1", "main", "run-1")
+
+
+async def test_make_refuses_a_commit_the_mirror_lacks(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+
+    with pytest.raises(TreeFailed, match="has no commit nope"):
+        await checkouts_of(repo, state).make("ws1", "nope", "run-1")
+
+    assert not (state / "checkouts").exists()
+
+
+async def test_a_checkout_that_fails_partway_is_deleted_with_its_ref(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+
+    with pytest.raises(TreeFailed, match="git checkout failed"):
+        await checkouts.make("ws1", "main", "run-1", branch="bad..branch")
+
+    assert not (state / "checkouts" / "ws1" / "run-1").exists()
+    assert mirror_refs(state) == set()
+    assert await checkouts.make("ws1", "main", "run-1", branch="good")
+
+
+async def test_make_raises_tree_failed_when_the_checkouts_folder_cant_be_made(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "checkouts").write_text("in the way")
+
+    with pytest.raises(TreeFailed, match="Couldn't make"):
+        await checkouts_of(repo, state).make("ws1", "main", "run-1")
+
+
+@pytest.mark.parametrize(("workspace_id", "name"), [("ws1", "../x"), ("ws1", "a/b"), ("..", "x")])
+async def test_names_that_arent_one_segment_are_refused_creating_nothing(
+    repo: Path, tmp_path: Path, workspace_id: str, name: str
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+
+    with pytest.raises(TreeFailed, match="can't name a checkout"):
+        await checkouts.make(workspace_id, "main", name)
+    with pytest.raises(TreeFailed, match="can't name a checkout"):
+        await checkouts.find(workspace_id, name)
+
+    assert not state.exists()
+
+
+async def test_collect_commits_the_changes_and_keeps_the_commit_in_the_mirror(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    start = git(path, "rev-parse", "HEAD")
+    (path / "a.txt").write_text("changed\n")
+    (path / "new.txt").write_text("new\n")
+
+    commit = await checkouts.collect(str(path), "the work")
+
+    mirror = state / "mirrors" / "ws1.git"
+    assert commit is not None
+    assert git(path, "rev-parse", "HEAD^") == start
+    assert git(mirror, "rev-parse", "refs/orbit/runs/run-1") == commit
+    assert git(mirror, "show", "--format=", "--name-only", commit).splitlines() == [
+        "a.txt",
+        "new.txt",
+    ]
+    assert git(mirror, "log", "-1", "--format=%an %B", commit) == "Orbit the work"
+
+
+async def test_collect_with_nothing_changed_returns_none(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    path = await checkouts.make("ws1", "main", "run-1")
+
+    assert await checkouts.collect(path, "nothing") is None
+    assert mirror_refs(state) == {"refs/orbit/checkouts/run-1"}
+
+
+async def test_collect_refuses_a_path_that_isnt_a_checkout(repo: Path, tmp_path: Path) -> None:
+    with pytest.raises(TreeFailed, match="isn't a checkout"):
+        await checkouts_of(repo, tmp_path / "state").collect(str(repo), "work")
+
+
+async def test_collect_raises_tree_failed_when_git_cant_tell_what_is_staged(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = await checkouts.make("ws1", "main", "run-1")
+
+    async def broken_diff(cwd: Path | str, *args: str) -> GitResult:
+        return GitResult(128, b"", b"fatal: broken index")
+
+    monkeypatch.setattr(git_checkouts, "git", broken_diff)
+
+    with pytest.raises(TreeFailed, match="git diff failed: fatal: broken index"):
+        await checkouts.collect(path, "work")
+
+
+async def test_drop_deletes_the_checkout_and_its_refs_and_can_be_repeated(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    path = await checkouts.make("ws1", "main", "run-1")
+    (Path(path) / "new.txt").write_text("new\n")
+    await checkouts.collect(path, "work")
+
+    await checkouts.drop(path)
+    await checkouts.drop(path)
+
+    assert list((state / "checkouts" / "ws1").iterdir()) == []
+    assert mirror_refs(state) == set()
+    assert await checkouts.find("ws1", "run-1") is None
+
+
+async def test_drop_without_a_mirror_deletes_the_checkout(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    path = await checkouts.make("ws1", "main", "run-1")
+    shutil.rmtree(state / "mirrors")
+
+    await checkouts.drop(path)
+
+    assert not Path(path).exists()
+
+
+async def test_drop_raises_tree_failed_when_the_checkout_cant_be_deleted(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = await checkouts.make("ws1", "main", "run-1")
+
+    def refuse(directory: object, ignore_errors: bool = False) -> None:
+        if not ignore_errors:
+            raise PermissionError("Permission denied")
+
+    monkeypatch.setattr(shutil, "rmtree", refuse)
+
+    with pytest.raises(TreeFailed, match="Couldn't delete"):
+        await checkouts.drop(path)
+
+
+async def test_find_returns_a_kept_checkout(repo: Path, tmp_path: Path) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = await checkouts.make("ws1", "main", "coder")
+
+    assert await checkouts.find("ws1", "coder") == path
+    assert await checkouts.find("ws1", "other") is None
+
+
+async def test_a_checkout_whose_mirror_moved_fails_its_alternates_check(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    path = await checkouts.make("ws1", "main", "coder")
+    mirror = state / "mirrors" / "ws1.git"
+    mirror.rename(tmp_path / "moved.git")
+
+    with pytest.raises(TreeFailed, match=str(mirror / "objects")):
+        await checkouts.find("ws1", "coder")
+    with pytest.raises(TreeFailed, match=str(mirror / "objects")):
+        git_checkouts.check_alternates(Path(path))
+
+
+async def test_make_fails_its_alternates_check_when_the_borrowed_objects_are_gone(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = tmp_path / "state"
+    real_clone = run_git
+
+    async def clone_then_lose_the_objects(cwd: Path, *args: str) -> str:
+        output = await real_clone(cwd, *args)
+        if args[0] == "checkout":
+            (cwd / ".git" / "objects" / "info" / "alternates").write_text("/no/such/objects\n")
+        return output
+
+    monkeypatch.setattr(git_checkouts, "run_git", clone_then_lose_the_objects)
+
+    with pytest.raises(TreeFailed, match="/no/such/objects"):
+        await checkouts_of(repo, state).make("ws1", "main", "run-1")
+
+    assert not (state / "checkouts" / "ws1" / "run-1").exists()
+
+
+async def test_a_tree_that_borrows_nothing_isnt_a_shared_checkout(tmp_path: Path) -> None:
+    with pytest.raises(TreeFailed, match="isn't a shared checkout"):
+        git_checkouts.check_alternates(tmp_path)

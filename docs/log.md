@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- `GitMirror` (`orbit.agent.external.git_mirror`) keeps a bare mirror of a workspace's repository at `<state>/mirrors/<workspace-id>.git`, fetching only branches and tags with `--prune` and `gc.auto` 0, and the new `Checkouts` port with `GitCheckouts` (`orbit.agent.external.git_checkouts`) makes shared checkouts from it at `<state>/checkouts/<workspace-id>/<name>`, kept safe by `refs/orbit/checkouts/<name>`, collecting work into `refs/orbit/runs/<name>` and checking their alternates path; nothing uses them yet ([Mirrors and checkouts](habitats/mirrors.md)).
 - Your `config.toml` takes a `[habitats]` table with one setting, `enabled` (default `false`), read by `orbit serve` as it starts into the backend's user config, listed by `orbit config show` and in the user reference config; nothing acts on it yet ([Habitat settings](habitats/settings.md)).
 - The plan of [Mirrors and checkouts](plans/00075-feature-mirrors-and-checkouts.md), step 3 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - `RunnerProcess`'s `stdout` and `stderr` read lines of up to `limit` bytes (`RunnerClient`'s new `limit`, `STREAM_LIMIT` by default), and the client stops reading an `exec` session's frames while more than twice that waits unread in either, so a command writing more than its caller reads is held back through the runner's `drain` rather than piling its output up in `orbit serve`'s memory; leaving the `spawn` block reads on through what's held back, so it still ends promptly ([The runner](habitats/runner.md)).

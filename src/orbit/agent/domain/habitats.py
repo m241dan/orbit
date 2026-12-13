@@ -1,10 +1,13 @@
 """Habitats, the trees and containers agents' work runs in: the user's habitat settings."""
 
+import re
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
+
+_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 
 
 class HabitatSettings(BaseModel):
@@ -39,3 +42,10 @@ def load_habitats(data: dict[str, Any]) -> HabitatSettings:
         return _UserConfig.model_validate(data).habitats
     except ValidationError as exc:
         raise ConfigError(validation_problems(exc)) from None
+
+
+def is_path_segment(name: str) -> bool:
+    """Whether ``name``, such as a workspace id or a checkout's name, can be one segment of a
+    path and of a git ref: letters, digits, ``.``, ``_`` and ``-`` only, and not ``.`` or
+    ``..``."""
+    return _SEGMENT.fullmatch(name) is not None and name not in (".", "..")

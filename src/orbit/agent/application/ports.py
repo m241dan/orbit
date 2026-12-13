@@ -581,6 +581,37 @@ class Copies(Protocol):
         ...
 
 
+class Checkouts(Protocol):
+    """Trees made from a workspace's mirror of its repository, apart from the repository
+    itself: shared checkouts, which borrow the mirror's objects and name nothing of the
+    repository's.
+
+    Workspace ids and checkout names are single path segments. Its methods raise
+    :class:`TreeFailed` when git or a checkout fails, or a name isn't one.
+    """
+
+    async def make(self, workspace_id: str, commit: str, name: str) -> str:
+        """Make the checkout ``name`` of the workspace ``workspace_id`` at ``commit``, from
+        its mirror caught up with the repository; returns its path. A name already in use
+        fails."""
+        ...
+
+    async def collect(self, path: str, message: str) -> str | None:
+        """Commit everything in the checkout at ``path`` with ``message`` and keep the commit
+        in the mirror; returns it, or ``None`` when there was nothing to commit."""
+        ...
+
+    async def drop(self, path: str) -> None:
+        """Delete the checkout at ``path``, if it's there, and the refs the mirror kept for
+        it."""
+        ...
+
+    async def find(self, workspace_id: str, name: str) -> str | None:
+        """The path of the workspace ``workspace_id``'s checkout ``name``, kept from earlier;
+        ``None`` when there isn't one."""
+        ...
+
+
 class CoderTree(Protocol):
     """The working tree the coding agent works in, apart from the user's checkout, and the
     branch its commits are merged into from there.

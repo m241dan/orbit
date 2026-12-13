@@ -1,0 +1,215 @@
+"""Shared checkouts from a workspace's mirror: trees in orbit's state directory, at
+``checkouts/<workspace-id>/<name>``, that borrow the mirror's objects and name nothing of the
+main repository.
+
+Each checkout's commit is kept in the mirror under ``refs/orbit/checkouts/<name>``, and the
+commit it collects under ``refs/orbit/runs/<name>``, so pruning the mirror never deletes an
+object a checkout borrows.
+"""
+
+import asyncio
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+
+from orbit.agent.application.ports import TreeFailed
+from orbit.agent.domain.habitats import is_path_segment
+from orbit.agent.external.git import git
+from orbit.agent.external.git_mirror import GitMirror, run_git
+
+CHECKOUTS_DIR = "checkouts"
+"""The folder in the state directory the checkouts are made in."""
+CHECKOUT_REFS = "refs/orbit/checkouts/"
+"""Where the mirror keeps each checkout's commit, by its name."""
+RUN_REFS = "refs/orbit/runs/"
+"""Where the mirror keeps the commit each checkout collected, by its name."""
+ALTERNATES = Path(".git") / "objects" / "info" / "alternates"
+"""Where a checkout names the object directories it borrows from."""
+
+
+def check_alternates(path: Path) -> None:
+    """Check that the object directories the checkout at ``path`` borrows from are there.
+
+    Raises ``TreeFailed`` naming the first that's missing, or when it borrows from none.
+    """
+    missing = [borrowed for borrowed in _read_alternates(path) if not borrowed.is_dir()]
+    if missing:
+        raise TreeFailed(f"The checkout {path} borrows objects from {missing[0]}, which is gone.")
+
+
+def _read_alternates(path: Path) -> list[Path]:
+    """The object directories the checkout at ``path`` borrows from.
+
+    Raises ``TreeFailed`` when its alternates file can't be read.
+    """
+    listed = path / ALTERNATES
+    try:
+        lines = listed.read_text().splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        raise TreeFailed(
+            f"Couldn't read {listed}, so {path} isn't a shared checkout: {error}"
+        ) from error
+    # A relative path is relative to the checkout's object directory.
+    return [listed.parent.parent / line.strip() for line in lines if line.strip()]
+
+
+class GitCheckouts:
+    """The shared checkouts kept in ``state_dir``, each made from the mirror ``mirrors`` gives
+    for its workspace id."""
+
+    def __init__(self, state_dir: Path | str, mirrors: Callable[[str], GitMirror]) -> None:
+        self._root = Path(state_dir) / CHECKOUTS_DIR
+        self._mirrors = mirrors
+
+    async def make(
+        self, workspace_id: str, commit: str, name: str, *, branch: str | None = None
+    ) -> str:
+        """Make the checkout ``name`` of the workspace ``workspace_id`` at ``commit``, from its
+        mirror caught up with the main checkout, detached, or on a new ``branch`` there if
+        given; returns its path. A checkout that fails partway is deleted, with its ref.
+
+        Raises ``TreeFailed`` when a name isn't one path segment or is already in use, or git
+        fails.
+        """
+        target = self._build_path(workspace_id, name)
+        if target.exists():
+            raise TreeFailed(f"A checkout named {name} is already at {target}.")
+        mirror = Path(await self._mirrors(workspace_id).sync())
+        resolved = await _resolve(mirror, commit)
+        await run_git(mirror, "update-ref", f"{CHECKOUT_REFS}{name}", resolved)
+        try:
+            await _clone(mirror, target, resolved, branch)
+        except TreeFailed:
+            await _remove_directory(target)
+            await run_git(mirror, "update-ref", "-d", f"{CHECKOUT_REFS}{name}")
+            raise
+        return str(target)
+
+    async def collect(self, path: str, message: str) -> str | None:
+        """Commit everything in the checkout at ``path`` with ``message``, as ``GitCoderTree``
+        commits, and fetch the commit into the mirror under ``refs/orbit/runs/<name>``;
+        returns it, or ``None`` when there was nothing to commit.
+
+        Raises ``TreeFailed`` when ``path`` isn't one of these checkouts, or git fails.
+        """
+        workspace_id, name = self._split_path(path)
+        tree = self._build_path(workspace_id, name)
+        await run_git(tree, "add", "-A")
+        if await _is_nothing_staged(tree):
+            return None
+        await run_git(tree, "commit", "-q", "--cleanup=whitespace", "-m", message)
+        commit = await run_git(tree, "rev-parse", "HEAD")
+        mirror = self._mirrors(workspace_id).path
+        await run_git(mirror, "fetch", "--quiet", str(tree), f"+HEAD:{RUN_REFS}{name}")
+        return commit
+
+    async def drop(self, path: str) -> None:
+        """Delete the checkout at ``path``, if it's there, then the refs its mirror kept for
+        it, if the mirror's there.
+
+        Raises ``TreeFailed`` when ``path`` isn't one of these checkouts, it can't be deleted,
+        or git fails.
+        """
+        workspace_id, name = self._split_path(path)
+        await _remove_directory(self._build_path(workspace_id, name))
+        mirror = self._mirrors(workspace_id).path
+        if not mirror.is_dir():
+            return
+        for ref in (f"{CHECKOUT_REFS}{name}", f"{RUN_REFS}{name}"):
+            await run_git(mirror, "update-ref", "-d", ref)
+
+    async def find(self, workspace_id: str, name: str) -> str | None:
+        """The path of the workspace ``workspace_id``'s checkout ``name``, its borrowed objects
+        checked; ``None`` when there isn't one.
+
+        Raises ``TreeFailed`` when a name isn't one path segment, or the objects it borrows
+        are gone.
+        """
+        target = self._build_path(workspace_id, name)
+        if not target.is_dir():
+            return None
+        check_alternates(target)
+        return str(target)
+
+    def _build_path(self, workspace_id: str, name: str) -> Path:
+        """Where the workspace ``workspace_id``'s checkout ``name`` lives.
+
+        Raises ``TreeFailed`` when either isn't one path segment.
+        """
+        for value in (workspace_id, name):
+            if not is_path_segment(value):
+                raise TreeFailed(f"{value!r} can't name a checkout.")
+        return self._root / workspace_id / name
+
+    def _split_path(self, path: str) -> tuple[str, str]:
+        """The workspace id and name of the checkout at ``path``.
+
+        Raises ``TreeFailed`` when ``path`` isn't where one of these checkouts lives.
+        """
+        tree = Path(path).resolve()
+        if tree.parent.parent != self._root.resolve():
+            raise TreeFailed(f"{path} isn't a checkout in {self._root}.")
+        return tree.parent.name, tree.name
+
+
+async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) -> None:
+    """Clone ``mirror`` into ``target``, borrowing its objects, and check out ``commit``,
+    detached, or on a new ``branch`` there if given; then check the borrowed objects.
+
+    Raises ``TreeFailed`` when git fails or the directory can't be made.
+    """
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise TreeFailed(f"Couldn't make {target.parent}: {error}") from error
+    await run_git(
+        target.parent, "clone", "--quiet", "--shared", "--no-checkout", str(mirror), str(target)
+    )
+    checking_out = ("--detach", commit) if branch is None else ("-b", branch, commit)
+    await run_git(target, "checkout", "--quiet", *checking_out)
+    check_alternates(target)
+
+
+async def _resolve(mirror: Path, commit: str) -> str:
+    """The full name of ``commit`` in ``mirror``.
+
+    Raises ``TreeFailed`` when the mirror has no such commit.
+    """
+    result = await git(mirror, "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}")
+    if not result.ok:
+        raise TreeFailed(f"The mirror {mirror} has no commit {commit}.")
+    return result.text
+
+
+async def _is_nothing_staged(tree: Path) -> bool:
+    """Whether nothing is staged in ``tree``.
+
+    Raises ``TreeFailed`` when git can't tell.
+    """
+    result = await git(tree, "diff", "--cached", "--quiet")
+    if result.status not in (0, 1):
+        raise TreeFailed(f"git diff failed: {result.message}")
+    return result.ok
+
+
+async def _remove_directory(directory: Path) -> None:
+    """Delete ``directory`` and all it holds, if it's there, and what an earlier attempt left
+    of it. It's moved aside first, so a deletion that stops partway leaves nothing at its path.
+
+    Raises ``TreeFailed`` when it can't.
+    """
+    try:
+        await asyncio.to_thread(_remove_tree, directory)
+    except OSError as error:
+        raise TreeFailed(f"Couldn't delete {directory}: {error}") from error
+
+
+def _remove_tree(directory: Path) -> None:
+    """Move ``directory`` aside, beside it with a leading dot, and delete it, with what an
+    earlier attempt left there; raises ``OSError`` if it can't."""
+    tombstone = directory.with_name(f".{directory.name}.dropping")
+    if directory.exists():
+        shutil.rmtree(tombstone, ignore_errors=True)
+        directory.rename(tombstone)
+    if tombstone.exists():
+        shutil.rmtree(tombstone)

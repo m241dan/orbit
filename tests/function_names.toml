@@ -344,6 +344,7 @@ verbs = [
     "sum",
     "summarize",
     "swap",
+    "sync",
     "sweep",
     "switch",
     "tag",
