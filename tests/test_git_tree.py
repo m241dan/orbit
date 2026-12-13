@@ -16,7 +16,6 @@ import pytest
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.commits import Commit, commit_message, has_commit_of
-from orbit.agent.external import clone_loss as clone_loss_module
 from orbit.agent.external import git_tree, whole_files
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.git import GitResult, GitUnavailable
@@ -1002,7 +1001,9 @@ async def test_read_files_feeds_cat_file_one_line_per_name_without_z(
     tree = GitCoderTree(str(repo))
     calls: list[tuple[tuple[str, ...], bytes | None]] = []
 
-    async def old_git(cwd: Path | str, *args: str, feed: bytes | None = None) -> GitResult:
+    async def old_git(
+        cwd: Path | str, *args: str, feed: bytes | None = None, env: object = None
+    ) -> GitResult:
         calls.append((args, feed))
         if args[0] == "cat-file" and "-z" in args:
             return GitResult(129, b"", b"error: unknown switch `z'")
@@ -1020,7 +1021,9 @@ async def test_read_files_refuses_a_path_with_a_line_break_before_running_git(
     tree = GitCoderTree(str(repo))
     calls: list[tuple[str, ...]] = []
 
-    async def recorded(cwd: Path | str, *args: str, feed: bytes | None = None) -> GitResult:
+    async def recorded(
+        cwd: Path | str, *args: str, feed: bytes | None = None, env: object = None
+    ) -> GitResult:
         calls.append(args)
         return await run_git(cwd, *args, feed=feed)
 
@@ -1123,7 +1126,7 @@ async def test_a_snapshot_is_named_for_its_commit_not_the_ref(repo: Path) -> Non
 
 async def test_a_snapshot_of_a_missing_commit_fails_and_leaves_nothing(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    with pytest.raises(TreeFailed, match="git rev-parse"):
+    with pytest.raises(TreeFailed, match="'no-such-commit' names no commit"):
         await tree.snapshot("no-such-commit")
     assert await tree.leftovers() == []
 
@@ -1419,25 +1422,17 @@ async def test_a_drop_waits_for_an_add_held_on_the_same_repository(
 async def test_a_clone_loss_worktree_list_waits_for_an_add_held_on_the_same_repository(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    listed: list[tuple[str, ...]] = []
-
-    async def recording_git(cwd: Path | str, *args: str) -> GitResult:
-        if args[:2] == ("worktree", "list"):
-            listed.append(args)
-        return await run_git(cwd, *args)
-
-    monkeypatch.setattr(clone_loss_module, "git", recording_git)
     held = held_add(monkeypatch)
     taking = asyncio.ensure_future(GitCoderTree(str(repo)).snapshot("HEAD"))
     await eventually(held.holding.is_set)
     checking = asyncio.ensure_future(clone_loss(repo))
     await quiet_within(0.5)
-    assert listed == [] and not checking.done()
+    assert held.count("list") == 0 and not checking.done()
 
     held.release()
     async with asyncio.timeout(10):
         await asyncio.gather(taking, checking)
-    assert len(listed) == 1
+    assert held.count("list") == 1
 
 
 async def test_trees_of_different_repositories_dont_wait_on_each_other(

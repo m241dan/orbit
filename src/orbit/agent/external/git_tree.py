@@ -146,20 +146,30 @@ async def try_git(
     """The raw result of ``git args`` in ``cwd``, reading ``feed``, if given, with the
     variables in ``env``, if given, set over orbit's own environment, whether it failed or
     not."""
-    if env is None and feed is None:  # Only a shared checkout's git has its config pinned.
+    if env is None and feed is None:  # Many tests stand in a ``git`` that takes no keywords.
         return await git(cwd, *args)
     return await git(cwd, *args, feed=feed, env=env)
 
 
-async def read_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
-    """What ``git args`` prints to stdout in ``cwd``, with the variables in ``env``, if given.
+def _check_git(result: GitResult, args: Sequence[str]) -> GitResult:
+    """``result``, the result of ``git args``, when it succeeded.
+
+    Raises ``TreeFailed`` with git's message when it failed.
+    """
+    if not result.ok:
+        raise TreeFailed(f"git {args[0]} failed: {result.message}")
+    return result
+
+
+async def read_git(
+    cwd: Path, *args: str, feed: bytes | None = None, env: Mapping[str, str] | None = None
+) -> str:
+    """What ``git args`` prints to stdout in ``cwd``, reading ``feed``, if given, with the
+    variables in ``env``, if given.
 
     Raises ``TreeFailed`` with git's message when it fails.
     """
-    result = await try_git(cwd, args, env)
-    if not result.ok:
-        raise TreeFailed(f"git {args[0]} failed: {result.message}")
-    return result.text
+    return _check_git(await try_git(cwd, args, env, feed), args).text
 
 
 async def read_git_lines(
@@ -170,9 +180,7 @@ async def read_git_lines(
 
     Raises ``TreeFailed`` with git's message when it fails.
     """
-    result = await try_git(cwd, args, env, feed)
-    if not result.ok:
-        raise TreeFailed(f"git {args[0]} failed: {result.message}")
+    result = _check_git(await try_git(cwd, args, env, feed), args)
     return [line for line in result.output.decode(errors="replace").splitlines() if line.strip()]
 
 
@@ -182,9 +190,7 @@ async def answer_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None
     Raises ``TreeFailed`` with git's message when it exits otherwise, unable to tell.
     """
     result = await try_git(cwd, args, env)
-    if result.status not in (0, 1):
-        raise TreeFailed(f"git {args[0]} failed: {result.message}")
-    return result
+    return result if result.status == 1 else _check_git(result, args)
 
 
 async def ask_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> bool:
@@ -495,9 +501,8 @@ class GitCoderTree:
         _refuse_line_breaks(paths)
         names = [f"{commit}:{path}" for path in paths]
         feed = "".join(f"{name}\n" for name in names).encode()
-        result = await git(self._root, "cat-file", "--batch", feed=feed)
-        if not result.ok:
-            raise TreeFailed(f"git cat-file failed: {result.message}")
+        args = ("cat-file", "--batch")
+        result = _check_git(await try_git(self._root, args, None, feed), args)
         printed = io.BytesIO(result.output)
         return {path: _read_blob(printed, name) for path, name in zip(paths, names, strict=True)}
 
@@ -539,8 +544,14 @@ class GitCoderTree:
         return sorted(str(path) for path in found - self._copies)
 
     async def _sha(self, commit: str) -> str:
-        """The full id of ``commit``."""
-        return await read_git(self._root, "rev-parse", "--verify", "-q", f"{commit}^{{commit}}")
+        """The full id of ``commit``.
+
+        Raises ``TreeFailed`` when it names no commit.
+        """
+        sha = await find_commit(self._root, commit)
+        if sha is None:
+            raise TreeFailed(f"{commit!r} names no commit")
+        return sha
 
     async def _set_up_copy(self, path: Path) -> None:
         """Run the setup, if there is one, in the copy at ``path``."""

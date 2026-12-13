@@ -68,7 +68,7 @@ async def test_a_clone_git_cant_read_may_lose_anything(tmp_path: Path) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
     [line] = await clone_loss(plain)
-    assert line.startswith("whatever it holds, which can't be checked: ")
+    assert line.startswith("whatever it holds, which can't be checked: git worktree failed: ")
     assert "not a git repository" in line
 
 
@@ -108,4 +108,4 @@ async def test_a_coder_tree_git_cant_read_may_lose_anything(tmp_path: Path) -> N
     clone = cloned(tmp_path)
     (with_coder_tree(clone) / ".git").write_text("not a gitdir\n")
     [line] = await clone_loss(clone)
-    assert line.startswith("whatever it holds, which can't be checked: ")
+    assert line.startswith("whatever it holds, which can't be checked: git status failed: ")

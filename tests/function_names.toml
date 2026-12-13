@@ -1574,7 +1574,6 @@ nouns = [
     "orbit.agent.external.client_certs:reporting_handshakes",
     "orbit.agent.external.clone_loss:_changed",
     "orbit.agent.external.clone_loss:_detached",
-    "orbit.agent.external.clone_loss:_lines",
     "orbit.agent.external.clone_loss:_unpushed",
     "orbit.agent.external.cloner:Cloner._claimed",
     "orbit.agent.external.cloner:_GitOutput._line",

@@ -6,7 +6,13 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.external.git_tree import commit_all, find_commit, read_git_lines, try_git
+from orbit.agent.external.git_tree import (
+    commit_all,
+    find_commit,
+    read_git,
+    read_git_lines,
+    try_git,
+)
 from tests.git_repo import git
 
 
@@ -22,6 +28,14 @@ async def test_read_git_lines_feeds_git_its_input(repo: Path) -> None:
     lines = await read_git_lines(repo, "rev-list", "--stdin", feed=f"{head}\n".encode())
 
     assert lines == [head]
+
+
+async def test_read_git_feeds_git_its_input(repo: Path) -> None:
+    head = git(repo, "rev-parse", "HEAD")
+
+    printed = await read_git(repo, "rev-list", "--stdin", feed=f"{head}\n".encode())
+
+    assert printed == head
 
 
 async def test_read_git_lines_raises_with_gits_message_when_it_fails(repo: Path) -> None:
