@@ -1,0 +1,352 @@
+"""Rebuilding a habitat as landings change its inputs: a landing that edits an input marks a
+proven habitat stale and rebuilds it, keeping the old digests until the rebuild is proven; one
+that edits no input, or doesn't move the base, changes nothing; one during a build queues one
+more build, never more than one; and a tree or store that fails leaves the landing as it was
+and the record unchanged, the failure on the landing's span."""
+
+import asyncio
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from typing import Any
+
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.trace import StatusCode
+
+from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
+from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
+from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
+from orbit.agent.application.lanes import Background
+from orbit.agent.application.ports import Merge, StoreFailed, TreeFailed
+from orbit.agent.application.task_trace import TaskTracing
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.habitats import (
+    HabitatOrigin,
+    HabitatRecord,
+    ProvenBuild,
+    prove,
+    start_habitat,
+)
+from orbit.agent.domain.verification import VerificationStep
+from orbit.protocol import Event, HabitatChanged, TaskSpec
+from orbit.tracing import NoTelemetry, Telemetry
+from tests.agent_fakes import FakeStore, checking, claims_done, desk_for
+from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
+from tests.merge_hold_helpers import NO_REVIEW, LandingTree
+from tests.telemetry_helpers import Traced
+from tests.waiting import eventually
+
+LINT = VerificationStep(name="Lint", command=("ruff", "check"))
+TRACKED = ("Dockerfile", "uv.lock", ".python-version", "src/a.py")
+OLD_SLICE = "sha256:old-slice"
+PROVEN_AT = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def commit_number(commit: str) -> int:
+    """How many commits ``commit`` is after the base: ``c2`` is 2, the base 0."""
+    return int(commit.removeprefix("c")) if commit.startswith("c") else 0
+
+
+class InputsTree(LandingTree):
+    """A tree whose base follows what merges, tracking :data:`TRACKED` at every commit, each
+    file's blob id changing only at the commits ``edits`` say edit it: commit -> paths. It
+    notes each commit it's asked the tracked files of."""
+
+    def __init__(self, edits: Mapping[str, tuple[str, ...]], *merges: Merge) -> None:
+        super().__init__(*merges)
+        self.edits = edits
+        self.asked_tracked: list[str] = []
+
+    async def tracked_files(self, commit: str) -> list[str]:
+        self.asked_tracked.append(commit)
+        self._fail("tracked_files")
+        return list(TRACKED)
+
+    async def read_blob_ids(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+        self._fail("read_blob_ids")
+        return {path: self._blob(commit, path) for path in paths}
+
+    def _blob(self, commit: str, path: str) -> str:
+        """The blob id of ``path`` at ``commit``: named for how often it was edited by then."""
+        edited = sum(
+            path in paths
+            for edit, paths in self.edits.items()
+            if commit_number(edit) <= commit_number(commit)
+        )
+        return f"{path}@{edited}"
+
+
+class SavesFailing(FakeStore):
+    """A store whose saves of a habitat record fail once :attr:`failing` is set."""
+
+    failing = False
+
+    async def save_habitat(self, record: HabitatRecord) -> None:
+        if self.failing:
+            raise StoreFailed("disk full")
+        await super().save_habitat(record)
+
+
+class Recording:
+    """Publishing that keeps every event."""
+
+    def __init__(self) -> None:
+        self.events: list[Event] = []
+
+    async def __call__(self, event: Event) -> None:
+        self.events.append(event)
+
+
+def proven_record() -> HabitatRecord:
+    """``w1``'s habitat, proven at the base on :data:`OLD_SLICE`, from its inputs there."""
+    record = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
+    inputs = {path: f"{path}@0" for path in ("Dockerfile", "uv.lock", ".python-version")}
+    build = ProvenBuild("sha256:old", OLD_SLICE, "base", inputs, (LINT,))
+    return prove(record, build, PROVEN_AT)
+
+
+@dataclass
+class Rebuilding:
+    """A work lane on its ``task_ids``, each claimed done, landing in ``tree``, whose landings
+    rebuild the habitat ``detection`` owns with ``builder``, through ``rebuilds``, started in
+    ``building``, sliced by ``runtime`` and proven by ``steps``, the habitat's changes
+    published to ``seen``."""
+
+    lane: WorkLane
+    tasks: Tasks
+    task_ids: list[str]
+    tree: InputsTree
+    detection: HabitatDetection
+    builder: HabitatBuilder
+    rebuilds: HabitatRebuilds
+    building: Background
+    runtime: FakeBuildRuntime
+    steps: PlacedSteps
+    seen: Recording
+
+    async def run(self) -> None:
+        """Run the tasks to their end."""
+        assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
+
+    async def built(self) -> None:
+        """Wait for the builds started to end."""
+        await eventually(lambda: not self.building.running, poll=0)
+
+    def states(self) -> list[str]:
+        return [event.state for event in self.seen.events if isinstance(event, HabitatChanged)]
+
+    @property
+    def record(self) -> HabitatRecord:
+        record = self.detection.record
+        assert record is not None
+        return record
+
+
+async def rebuilding(
+    tree: InputsTree, tasks: int = 1, telemetry: Telemetry | None = None, **parts: Any
+) -> Rebuilding:
+    """A lane on ``tasks`` tasks, landing in ``tree``, as :class:`Rebuilding` says, its habitat
+    proven, its tasks traced with ``telemetry``; ``parts`` may give the habitat's ``store``."""
+    seen = Recording()
+    store = parts.get("store")
+    detection = HabitatDetection(DetectionParts("w1", None, tree, store, seen))
+    await detection.change(proven_record())
+    runtime, steps = FakeBuildRuntime(), PlacedSteps()
+    site = BuilderSite(runtime, "tools", FakeCheckouts(), "/mirror", tree, steps, UNCAPPED)
+    builder = HabitatBuilder(
+        BuilderParts(
+            "w1",
+            site,
+            detection,
+            None,
+            lambda: (LINT,),
+            None,
+            lambda event: None,
+            lambda: PROVEN_AT,
+        )
+    )
+    building = Background("habitat build", seen)
+    rebuilds = HabitatRebuilds(RebuildParts(detection, builder, tree, None, building.start))
+    board = Tasks(TaskBoard(), seen)
+    task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(tasks)]
+    desk = desk_for(seen, *([claims_done] * tasks), tree=tree, triggers=NO_REVIEW)
+    verification = checking((), PlacedSteps())
+    verifier = Verifier(verification.verification, lambda: (), board, seen, tree)
+    tracing = TaskTracing(telemetry if telemetry is not None else NoTelemetry())
+    lane = WorkLane(desk, board, verifier, Beside(tracing=tracing, habitats=rebuilds))
+    return Rebuilding(
+        lane,
+        board,
+        task_ids,
+        tree,
+        detection,
+        builder,
+        rebuilds,
+        building,
+        runtime,
+        steps,
+        seen,
+    )
+
+
+def task_span(traced: Traced) -> ReadableSpan:
+    [span] = traced.spans("orbit.task")
+    return span
+
+
+async def test_a_landing_editing_the_lockfile_marks_the_habitat_stale_and_rebuilds_it() -> None:
+    rebuild = await rebuilding(InputsTree({"c1": ("uv.lock",)}))
+    rebuild.steps.gate = asyncio.Event()
+
+    await rebuild.run()
+    await eventually(lambda: len(rebuild.steps.runs) == 1, poll=0)
+
+    assert rebuild.states() == ["proven", "stale", "building", "proving"]
+    assert rebuild.record.slice_digest == OLD_SLICE
+    rebuild.steps.gate.set()
+    await rebuild.built()
+    assert rebuild.states()[-1] == "proven"
+    assert rebuild.record.slice_digest == SLICE_ID
+    assert rebuild.record.built_at_commit == "c1"
+    assert rebuild.record.inputs["uv.lock"] == "uv.lock@1"
+
+
+async def test_a_landing_editing_no_input_changes_nothing_and_builds_nothing() -> None:
+    rebuild = await rebuilding(InputsTree({"c1": ("src/a.py",)}))
+
+    await rebuild.run()
+
+    assert rebuild.states() == ["proven"]
+    assert rebuild.runtime.builds == []
+    assert not rebuild.building.running
+    assert rebuild.tree.asked_tracked == ["c1"]
+
+
+async def test_a_landing_during_a_build_queues_one_more_build_run_after_it() -> None:
+    rebuild = await rebuilding(InputsTree({"c1": (".python-version",)}))
+    rebuild.steps.gate = asyncio.Event()
+    rebuild.building.start(rebuild.builder.build("asked"))
+    await eventually(lambda: len(rebuild.steps.runs) == 1, poll=0)
+
+    await rebuild.run()
+
+    assert len(rebuild.runtime.builds) == 1
+    assert "stale" not in rebuild.states()
+    rebuild.steps.gate.set()
+    await rebuild.built()
+    assert len(rebuild.runtime.builds) == 2
+    assert rebuild.record.state == "proven"
+    assert rebuild.record.built_at_commit == "c1"
+
+
+async def test_two_landings_during_a_build_still_queue_only_one_more() -> None:
+    edits = {"c1": (".python-version",), "c2": (".python-version",)}
+    rebuild = await rebuilding(InputsTree(edits), tasks=2)
+    rebuild.steps.gate = asyncio.Event()
+    rebuild.building.start(rebuild.builder.build("asked"))
+    await eventually(lambda: len(rebuild.steps.runs) == 1, poll=0)
+
+    await rebuild.run()
+    rebuild.steps.gate.set()
+    await rebuild.built()
+
+    assert len(rebuild.runtime.builds) == 2
+    assert rebuild.record.built_at_commit == "c2"
+    assert rebuild.record.inputs[".python-version"] == ".python-version@2"
+
+
+async def test_a_landing_that_merges_nothing_checks_nothing() -> None:
+    tree = InputsTree({"c1": ("uv.lock",)}, Merge("blocked", "changes in the way"))
+    rebuild = await rebuilding(tree)
+
+    await rebuild.run()
+
+    assert tree.asked_tracked == []
+    assert rebuild.states() == ["proven"]
+    assert rebuild.runtime.builds == []
+
+
+async def test_inputs_that_cant_be_listed_leave_the_landing_and_record_it_on_its_span() -> None:
+    traced = Traced()
+    tree = InputsTree({"c1": ("uv.lock",)})
+    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed")
+    rebuild = await rebuilding(tree, telemetry=traced.telemetry)
+
+    await rebuild.run()
+
+    assert rebuild.tasks.board.get(rebuild.task_ids[0]).status == "completed"
+    assert tree.base == "c1"
+    assert rebuild.states() == ["proven"]
+    assert rebuild.record == proven_record()
+    assert rebuild.runtime.builds == []
+    span = task_span(traced)
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.status.description == "The habitat's inputs couldn't be checked: git ls-tree failed"
+
+
+async def test_a_base_that_cant_be_read_before_the_landing_checks_nothing() -> None:
+    traced = Traced()
+    tree = InputsTree({"c1": ("uv.lock",)})
+    tree.failures["base_commit"] = TreeFailed("git rev-parse failed")
+    rebuild = await rebuilding(tree, telemetry=traced.telemetry)
+
+    await rebuild.run()
+
+    assert tree.base == "c1"
+    assert tree.asked_tracked == []
+    assert rebuild.states() == ["proven"]
+    assert task_span(traced).status.description == (
+        "The habitat's inputs couldn't be checked: git rev-parse failed"
+    )
+
+
+async def test_a_store_that_cant_mark_the_habitat_stale_starts_no_build() -> None:
+    traced = Traced()
+    store = SavesFailing(workspace_id="w1")
+    rebuild = await rebuilding(
+        InputsTree({"c1": ("uv.lock",)}), telemetry=traced.telemetry, store=store
+    )
+    store.failing = True
+
+    await rebuild.run()
+
+    assert rebuild.record == proven_record()
+    assert rebuild.runtime.builds == []
+    assert task_span(traced).status.description == (
+        "The habitat's inputs couldn't be checked: disk full"
+    )
+
+
+async def test_a_habitat_without_a_dockerfile_isnt_checked_after_a_landing() -> None:
+    rebuild = await rebuilding(InputsTree({"c1": ("uv.lock",)}))
+    await rebuild.detection.change(replace(proven_record(), dockerfile_path=None))
+
+    await rebuild.run()
+
+    assert rebuild.tree.asked_tracked == []
+    assert rebuild.runtime.builds == []
+
+
+async def test_a_rebuild_the_background_cant_start_yet_runs_after_the_next_build() -> None:
+    rebuild = await rebuilding(InputsTree({"c1": ("uv.lock",)}))
+    refused = HabitatRebuilds(
+        RebuildParts(rebuild.detection, rebuild.builder, rebuild.tree, None, refuse)
+    )
+    rebuild.tree.base = "c1"
+
+    await refused.check("base")
+    await rebuild.builder.build("asked")
+
+    assert rebuild.states()[:2] == ["proven", "stale"]
+    assert len(rebuild.runtime.builds) == 2
+    assert rebuild.record.built_at_commit == "c1"
+
+
+def refuse(work: Any) -> bool:
+    """Start no build, as a background still running one doesn't."""
+    work.close()
+    return False

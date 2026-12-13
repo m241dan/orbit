@@ -1,9 +1,10 @@
 ---
 type: concept
 title: Building and proving habitats
-description: How orbit builds a workspace's habitat image through the runner from a checkout at the base, adds the agent slice, proves it by running setup and the task checks in fresh containers holding a check slot, records the proof, and replaces the startup check while habitats are enabled.
+description: How orbit builds a workspace's habitat image through the runner from a checkout at the base, adds the agent slice, proves it by running setup and the task checks in fresh containers holding a check slot, records the proof, rebuilds it as a landing changes its inputs, and replaces the startup check while habitats are enabled.
 covers:
   - src/orbit/agent/application/habitat_builder.py
+  - src/orbit/agent/application/habitat_rebuilds.py
   - src/orbit/agent/domain/build_progress.py
   - src/orbit/agent/domain/habitats.py
 ---
@@ -24,6 +25,9 @@ habitat that has a Dockerfile and is `none`, `stale`, or `building` or `proving`
 stopped orbit) is built and proven in the background. A `broken` or `proven` one isn't. A
 read-only orbit builds nothing, as it detects nothing. The build is the host's: closing the
 workspace cancels it.
+
+After each landing that moves the base, the habitat is checked for inputs that changed, and
+rebuilt if any did (see [Rebuilds after a landing](#rebuilds-after-a-landing)).
 
 One build runs per workspace at a time: asking for another while one runs is refused, saying
 "The habitat is being built already.", and a habitat without a Dockerfile is refused with "The
@@ -105,6 +109,29 @@ the phase's end beats it, so a `Running <step>` line or a build's last line befo
 quietly goes out while the step or build still runs; the builder's timer for it waits through
 `BuilderParts.sleep`, and is stopped and awaited as each phase and the build end, cancellation
 included. The line held back as a phase ends, its last, is always sent.
+
+## Rebuilds after a landing
+
+`HabitatRebuilds` (`orbit.agent.application.habitat_rebuilds`) hears of every landing the work
+lane makes, a task's own or work waiting under a hold that lands stacked. When habitats are
+enabled and the habitat has a Dockerfile, it notes the base's commit before the landing; if the
+base moved, it lists the habitat's inputs tracked at the new base (see
+[Inputs and staleness](records.md#inputs-and-staleness)) with their blob ids, and
+`find_stale_inputs` compares them with the record's. Any input added, removed or changed marks
+the habitat `stale`, saved and sent as `HabitatChanged`, and starts a build in the background
+for the reason `inputs changed: <paths>`. A landing that moved no base, or changed only other
+files, such as `src/a.py`, changes nothing.
+
+While a build runs, the record stays `building` or `proving`, and the change only queues one
+more build, run as soon as the running one ends, whatever started it. At most one build is
+queued: a later landing replaces the queued build's reason, so the newest base is built once.
+The record keeps its proven digests while `stale`, `building` and `proving`, so anything reading
+the slice digest meanwhile gets the last proven image until the rebuild is proven; a rebuild
+that breaks keeps them too.
+
+A landing never waits for the build, and its results and events are the same as without
+habitats. When git can't list the inputs, or the store can't save the record, the error is
+recorded on the landing's task span and nothing changes. With habitats off, none of this runs.
 
 ## In place of the startup check
 

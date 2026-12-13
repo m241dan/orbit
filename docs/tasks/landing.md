@@ -44,7 +44,9 @@ that stays on `orbit/coder`, whether it couldn't be merged or its base kept movi
 review as ended without landing a commit. While a set holds merges (see
 [Merge holds](../verification/merge-holds.md)), verified work waits on `orbit/coder` and is reviewed
 once it lands. A landing that changes `.orbit/config.toml` can change the checks (see
-[Checks reloaded on landing](../verification/reloading-checks.md)).
+[Checks reloaded on landing](../verification/reloading-checks.md)), and, with habitats enabled, one
+that changes the habitat's inputs marks it stale and rebuilds it in the background (see
+[Rebuilds after a landing](../habitats/building.md#rebuilds-after-a-landing)).
 
 ## Work is never thrown away
 

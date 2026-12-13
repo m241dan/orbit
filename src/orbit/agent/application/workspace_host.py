@@ -25,6 +25,7 @@ from orbit.agent.application.habitat_builder import (
     HabitatCheckouts,
 )
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
+from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.handover import Handover, HandoverParts
 from orbit.agent.application.handshake import HostGreeting
 from orbit.agent.application.history import SessionHistory
@@ -472,6 +473,7 @@ class WorkspaceHost:
         self._startup = self._startup_check(parts.verification)
         self._builder = self._make_habitat_builder(parts)
         self._building = Background("habitat build", self._events.put)
+        self._rebuilds = self._make_habitat_rebuilds(parts)
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()  # One backoff per runtime, which every lane counts on.
         self._work = self._work_lane()
@@ -543,6 +545,18 @@ class WorkspaceHost:
             parts.telemetry,
         )
         return HabitatBuilder(builder)
+
+    def _make_habitat_rebuilds(self, parts: HostParts) -> HabitatRebuilds | None:
+        """What rebuilds the workspace's habitat in the background as landings change its
+        inputs, as the ``parts``' ``habitat_config`` names them, if there's a builder; none
+        otherwise."""
+        tree = self._desk.agents.tree if self._desk is not None else None
+        if self._habitat is None or self._builder is None or tree is None:
+            return None
+        rebuilds = RebuildParts(
+            self._habitat, self._builder, tree, parts.habitat_config, self._building.start
+        )
+        return HabitatRebuilds(rebuilds)
 
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
         """Where the workspace's habitat is built and proven, from the ``parts``' runtime,
@@ -940,6 +954,7 @@ class WorkspaceHost:
             self._save,
             self._recheck_startup,
             self._memory,
+            self._rebuilds,
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
 

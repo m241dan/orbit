@@ -32,6 +32,7 @@ from orbit.agent.domain.habitats import (
     find_habitat_inputs,
     find_stale_inputs,
     is_built_on_open,
+    is_mid_build,
     mark_stale,
     prove,
     start_building,
@@ -39,6 +40,7 @@ from orbit.agent.domain.habitats import (
     start_proving,
     word_failure,
     word_phase_failure,
+    word_rebuild_reason,
 )
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatPhase, HabitatState
@@ -317,6 +319,29 @@ def test_breaking_cuts_a_failure_one_past_the_limit_to_the_limit() -> None:
 
 def test_marking_stale_keeps_the_digests() -> None:
     assert mark_stale(PROVEN) == replace(PROVEN, state="stale")
+
+
+@pytest.mark.parametrize(
+    ("state", "mid_build"),
+    [
+        ("none", False),
+        ("stale", False),
+        ("building", True),
+        ("proving", True),
+        ("proven", False),
+        ("broken", False),
+    ],
+)
+def test_a_habitat_is_mid_build_only_while_building_or_proving(
+    state: HabitatState, mid_build: bool
+) -> None:
+    assert is_mid_build(replace(PROVEN, state=state)) is mid_build
+
+
+def test_a_rebuild_for_changed_inputs_names_them() -> None:
+    assert word_rebuild_reason((".python-version", "uv.lock")) == (
+        "inputs changed: .python-version, uv.lock"
+    )
 
 
 def _with_state(state: HabitatState, dockerfile: str | None = "Containerfile") -> HabitatRecord:

@@ -3,8 +3,9 @@ agent slice added onto it, and the result proven by running ``[setup]`` and the 
 fresh containers of the slice, holding a check slot, then the proof stored and the record
 proven or broken, saved and published.
 
-One build runs at a time per workspace; every container and checkout a build makes is gone
-when it ends, however it ends, cancellation included.
+One build runs at a time per workspace, and at most one more waits in its queue, run once the
+running one ends; every container and checkout a build makes is gone when it ends, however it
+ends, cancellation included.
 """
 
 import asyncio
@@ -227,7 +228,7 @@ class _ProgressLines:
 
 class HabitatBuilder:
     """Builds, slices and proves the workspace's habitat from the parts in ``parts``, one build
-    at a time: the single owner of its builds."""
+    at a time, at most one more queued behind it: the single owner of its builds."""
 
     def __init__(self, parts: BuilderParts) -> None:
         self._parts = parts
@@ -235,25 +236,48 @@ class HabitatBuilder:
         self._activity: BuildActivity = "idle"
         self._checkouts_made = 0
         self._lines = _ProgressLines(parts)
+        self._queued: str | None = None  # Why the build queued behind the running one is run.
 
     @property
     def building(self) -> bool:
         """Whether a build runs now."""
         return self._activity == "building"
 
+    def queue(self, reason: str) -> None:
+        """Queue a build for ``reason`` to run once the running one ends, in place of any queued
+        already, so the newest is built."""
+        self._queued = reason
+
     async def build(self, reason: str) -> BuildOutcome:
         """Build, slice and prove the habitat, for ``reason``, in a span of its own, saving and
-        publishing the record as it goes; refused while a build runs, or without a Dockerfile.
-        A store that fails ends the build, the failure recorded on the span."""
+        publishing the record as it goes, then the build queued meanwhile, if any, as
+        :meth:`queue` says; refused while a build runs, or without a Dockerfile. A store that
+        fails ends the build, the failure recorded on the span."""
         record = check_build(self._parts.detection.record, self._activity)
         if isinstance(record, str):
             return BuildRefused(record)
         self._activity = "building"
         try:
-            return BuildEnded(await self._build_traced(record, reason))
+            return BuildEnded(await self._build_queued(record, reason))
+        finally:
+            self._activity = "idle"
+
+    async def _build_queued(self, record: HabitatRecord, reason: str) -> HabitatRecord:
+        """The record ``record`` comes to built for ``reason``, then for each build queued
+        while it ran."""
+        ended = await self._build_once(record, reason)
+        queued = self._queued
+        if queued is None:
+            return ended
+        self._queued = None
+        return await self._build_queued(self._parts.detection.record or ended, queued)
+
+    async def _build_once(self, record: HabitatRecord, reason: str) -> HabitatRecord:
+        """The record ``record`` comes to built for ``reason``, no line timer left running."""
+        try:
+            return await self._build_traced(record, reason)
         finally:
             await waited_out(self._lines.stop())
-            self._activity = "idle"
 
     async def _build_traced(self, record: HabitatRecord, reason: str) -> HabitatRecord:
         """The record ``record`` comes to, built for ``reason`` in a span of its own."""

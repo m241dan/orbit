@@ -530,6 +530,21 @@ def mark_stale(record: HabitatRecord) -> HabitatRecord:
     return replace(record, state="stale")
 
 
+_MID_BUILD: frozenset[HabitatState] = frozenset({"building", "proving"})
+"""The states of a habitat whose build runs."""
+
+
+def is_mid_build(record: HabitatRecord) -> bool:
+    """Whether ``record``'s habitat is being built or proven, so a change of its inputs only
+    queues another build rather than marking it stale."""
+    return record.state in _MID_BUILD
+
+
+def word_rebuild_reason(paths: Sequence[str]) -> str:
+    """Why a habitat is rebuilt after a landing changed its inputs ``paths``."""
+    return f"inputs changed: {', '.join(paths)}"
+
+
 _BUILT_ON_OPEN: frozenset[HabitatState] = frozenset({"none", "stale", "building", "proving"})
 """The states a habitat is built and proven in as its workspace opens: never built, stale, or
 left mid-build by a stopped orbit."""

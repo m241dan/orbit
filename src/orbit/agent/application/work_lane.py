@@ -11,7 +11,8 @@ saved with the session, at each change, and taken on again as the session opens.
 finding's fix merges despite the holds too. A chain of
 fixes for a set held that ends without merging is told to the holds, which queue the next. A
 landing that changes the project's config has its checks read again and used from the next task
-on, the startup check running again over task checks that changed. A run stops at a task its
+on, the startup check running again over task checks that changed; one that changes the habitat's
+inputs marks it stale and starts its rebuild, without waiting for it. A run stops at a task its
 agent couldn't do for the usage limit or for the API not answering, as the launcher of its role's
 runtime tells its error, at a fix that ends in error, which must run before anything puts its
 work aside, once the session halts, and before a task its caller holds back.
@@ -27,6 +28,7 @@ from typing import Literal
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.coder_slots import CoderSeat
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.habitat_rebuilds import HabitatRebuilds
 from orbit.agent.application.landing import Lander, Landing, Stacked
 from orbit.agent.application.lane_runner import runtime_stop
 from orbit.agent.application.lanes import OPEN_GATE, Background, SessionGate, StoppableRun
@@ -114,8 +116,9 @@ class Beside:
     it; the named ``sets``' runs, if any, whose panel each task takes over too; the ``holds``
     on merges, if any, which keep a task's work waiting in the tree; ``save``, which saves
     the session as the work waiting changes; ``recheck``, which runs the startup check
-    again over the task checks a landing changed; and its place at the ``memory`` gate, if
-    any, which a task holding a coder's slot passes before it starts."""
+    again over the task checks a landing changed; its place at the ``memory`` gate, if
+    any, which a task holding a coder's slot passes before it starts; and the ``habitats``'
+    rebuilds, if habitats are enabled, which each landing tells where the base was before it."""
 
     review: ReviewLane | None = None
     startup: StartupCheck | None = None
@@ -132,6 +135,7 @@ class Beside:
     save: Changed = unchanged
     recheck: Callable[[], Awaitable[None]] = _not_rechecked
     memory: MemorySeat | None = None
+    habitats: HabitatRebuilds | None = None
 
 
 @dataclass(frozen=True)
@@ -193,6 +197,7 @@ class WorkLane:
         self._save = beside.save
         self._recheck_startup = beside.recheck
         self._memory = beside.memory
+        self._habitats = beside.habitats
         self._waiting: list[_Waiting] = []  # The work waiting in the tree, in the order it lands.
         # The work that landed stacked beneath a task's, each with its last commit, if still
         # there, until told of.
@@ -675,11 +680,24 @@ class WorkLane:
     ) -> Landing:
         """What landing on ``tree`` with ``land`` came to, the checks read again after it,
         whether or not it merged, if it changed the project's config, as
-        :meth:`_reload_checks` says."""
+        :meth:`_reload_checks` says, and the habitat rebuilt if it changed its inputs."""
         before = await self._read_config_base(tree)
+        habitat_base = await self._read_habitat_base()
         landing = await land()
         await self._reload_checks(tree, before)
+        await self._check_habitat(habitat_base)
         return landing
+
+    async def _read_habitat_base(self) -> str | None:
+        """The base's commit before a landing, when habitats are enabled; none otherwise, or if
+        git can't tell."""
+        return None if self._habitats is None else await self._habitats.read_base()
+
+    async def _check_habitat(self, before: str | None) -> None:
+        """Have the habitat rebuilt, when habitats are enabled, if the landing that moved the
+        base from ``before`` changed its inputs."""
+        if self._habitats is not None:
+            await self._habitats.check(before)
 
     async def _read_config_base(self, tree: CoderTree) -> str | None:
         """The base's commit in ``tree`` before a landing, when one that changes the project's
