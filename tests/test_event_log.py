@@ -391,6 +391,17 @@ async def test_bounds_that_cant_be_read_raise(open_store: Opener, workspace: Pat
         await store.bounds("abc", 0)
 
 
+async def test_a_role_that_cant_be_read_raises_naming_it_the_session_and_the_database(
+    open_store: Opener, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    await store.close()
+
+    match = r"Couldn't read the planner of the session abc from .*orbit\.db: the store is closed"
+    with pytest.raises(ReadFailed, match=match):
+        await store.read_role("abc", "planner")
+
+
 @pytest.mark.parametrize("read", ["after", "bounds"])
 async def test_reading_after_a_seq_under_an_id_that_isnt_a_plain_file_name_is_refused(
     open_store: Opener, workspace: Path, read: str
