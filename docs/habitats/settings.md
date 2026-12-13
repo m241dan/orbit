@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository; orbit serve reads it as it starts.
+description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
 covers:
   - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/external/user_config.py
@@ -28,7 +28,9 @@ each workspace's agents. Work the worktree held back when you turn it on, commit
 repository's `orbit/coder` and stashes, stays in your repository, and orbit goes on noting it as a
 frontend attaches.
 
-`orbit serve` reads it as it starts, so changing it takes a restart of `orbit serve`.
+Every command that starts a backend reads it as it starts: `orbit serve`, and `orbit chat` and
+`orbit overview` when they run their backend in-process, so a chat's coder works in a mirror's
+checkout too. A change takes effect at the next start of whichever command runs the backend.
 `orbit config show` lists it as `habitats.enabled`, with the layer it came from, and the user
 reference config (see [Your own config.toml](../configuration/user-reference.md)) carries it
 commented out at its default.
@@ -36,8 +38,9 @@ commented out at its default.
 ## Invalid settings
 
 An unknown key in `[habitats]`, or an `enabled` that isn't `true` or `false` (such as `"yes"`),
-stops `orbit serve` with status 2 and a message naming the file and the key, such as
-`habitats.foo`; other tables are ignored here.
+stops whichever of `orbit serve`, `orbit chat` or `orbit overview` starts the backend with
+status 2 and a message naming the file and the key, such as `habitats.foo`; other tables are
+ignored here.
 
 The [mirrors and checkouts plan](../plans/00075-feature-mirrors-and-checkouts.md) records why the
 switch is the machine's and read at start-up.
