@@ -52,9 +52,10 @@ started (`Is the Kiro CLI (kiro-cli) installed and on PATH?`, built by
 `describe_missing_executable`) and the pause and outage notes all read the description from
 the launcher, so changing a runtime's executable or minimum version is one edit in its
 launcher's module. Every launcher class builds its launcher with the same classmethod,
-`build(wiring)`, given a `RunnerWiring` (in `orbit.agent.external.cli_turns`): the agents'
-telemetry collector's endpoint and protocol, and the clock start-up recovery reads, each runtime
-taking what it needs. Claude Code's wires its agents to the collector; Kiro's ignores it and
+`build(wiring)`, given a `RunnerWiring` (in `orbit.agent.external.cli_turns`): the spawner
+through which every agent process starts (required, with no default), the agents' telemetry
+collector's endpoint and protocol, and the clock start-up recovery reads, each runtime taking
+what it needs. Claude Code's wires its agents to the collector; Kiro's ignores it and
 sweeps leftover agent configs before any agent starts. The CLI's `build_launcher` is
 `RUNNERS[name].build(...)`, knowing no runtime by name, so adding a runtime doesn't touch it.
 

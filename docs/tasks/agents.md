@@ -10,9 +10,9 @@ covers:
 # How an agent runs a task
 
 `ctrl+r` runs the tasks one after another (see [Running the task list](runs.md)), each through a
-fresh **agent**: a new `claude -p` session connected to orbit's MCP server, so tasks don't share
-context with each other or with the planner. With no task checks configured, it runs them all the
-same, and their work lands unverified (see
+fresh **agent**: a new session of its role's [runtime](../configuration/runtime.md), connected to
+orbit's MCP server, so tasks don't share context with each other or with the planner.
+With no task checks configured, it runs them all the same, and their work lands unverified (see
 [Verification steps](../verification/steps.md#without-task-checks)). The agent is told only who it
 is (`agent-1`, `agent-2`, …) and to fetch its task:
 

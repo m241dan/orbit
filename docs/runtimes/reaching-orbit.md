@@ -12,7 +12,7 @@ covers:
 
 # How agents reach orbit
 
-Orbit starts its MCP server the first time a task runs, on a random port on `127.0.0.1`. Each agent
+Orbit starts its MCP server the first time an agent starts, on a random port on `127.0.0.1`. Each agent
 gets its own unguessable token, sent as `Authorization: Bearer …` with every call; orbit ignores calls
 whose token it didn't issue, and revokes a token when its agent's run ends.
 
