@@ -58,6 +58,7 @@ from orbit.protocol import (
     FindingState,
     FireTrigger,
     HabitatChanged,
+    HabitatProgress,
     Hello,
     History,
     HistoryPage,
@@ -498,6 +499,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(SessionStateChanged(session="s2", active=False, state="idle", viewers=1)),
     event(HABITAT),
     event(HabitatChanged(workspace_id="w1", state="none", source="repository")),
+    event(HabitatProgress(workspace_id="w1", phase="build", line="STEP 1/4: FROM debian")),
     event(
         Snapshot(
             session=SUMMARY,

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ReadFailed, StorageFailed, StoreFailed
-from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatProof, HabitatRecord, start_habitat
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
@@ -180,3 +180,57 @@ async def test_a_habitat_saved_once_the_store_is_closed_fails_as_storage(
     await store.close()
     with pytest.raises(StorageFailed, match="Couldn't save the habitat to"):
         await store.save_habitat("w1", replace(full_record("w1"), state="stale"))
+
+
+def proof_of(outcome: str, output: str) -> HabitatProof:
+    """A habitat proof that came out as ``outcome``, printing ``output``."""
+    return HabitatProof(
+        digest="sha256:slice",
+        commit="0123abcd",
+        started=PROVEN,
+        finished=PROVEN + timedelta(minutes=2),
+        outcome="passed" if outcome == "passed" else "failed",
+        output=output,
+    )
+
+
+async def test_habitat_proofs_are_numbered_in_each_workspace(
+    open_store: Opener, state: Path, workspace: Path, tmp_path: Path
+) -> None:
+    store = await open_store(workspace)
+    other_dir = tmp_path / "other"
+    other_dir.mkdir()
+    other = await open_store(other_dir)
+
+    assert await store.save_habitat_proof(proof_of("passed", "")) == 1
+    assert await store.save_habitat_proof(proof_of("failed", "Lint failed")) == 2
+    assert await other.save_habitat_proof(proof_of("passed", "")) == 1
+
+    with database(state) as connection:
+        rows = connection.execute(
+            "SELECT id, digest, commit_id, started, finished, outcome, output"
+            " FROM habitat_proofs WHERE workspace_id = ? ORDER BY id",
+            (store.workspace_id,),
+        ).fetchall()
+    assert rows == [
+        (1, "sha256:slice", "0123abcd", STARTED, FINISHED, "passed", ""),
+        (2, "sha256:slice", "0123abcd", STARTED, FINISHED, "failed", "Lint failed"),
+    ]
+
+
+STARTED = "2026-12-13T07:30:15.000250+00:00"
+FINISHED = "2026-12-13T07:32:15.000250+00:00"
+
+
+async def test_a_habitat_proof_saved_once_the_store_is_closed_fails_as_storage(
+    store: SqliteStore,
+) -> None:
+    await store.close()
+    with pytest.raises(StorageFailed, match="Couldn't save a habitat proof to"):
+        await store.save_habitat_proof("w1", proof_of("passed", ""))
+
+
+async def test_the_fake_store_keeps_the_proofs_in_order() -> None:
+    store = FakeStore()
+    assert await store.save_habitat_proof(proof_of("passed", "")) == 1
+    assert store.proofs_kept == [proof_of("passed", "")]

@@ -1,0 +1,521 @@
+"""Building, slicing and proving a workspace's habitat as it opens with habitats on: the
+record's states published in order, the proof run in fresh containers mounting a checkout as
+setup and checks need, the proof stored, every container stopped and checkout dropped however
+the build ends, and the startup check replaced by the proof."""
+
+import asyncio
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from orbit.agent import WorkspaceHost
+from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.habitat_builder import (
+    BUILD_RUNNING,
+    NO_DOCKERFILE,
+    BuildEnded,
+    BuilderParts,
+    BuilderSite,
+    BuildRefused,
+    HabitatBuilder,
+    HabitatCheckouts,
+)
+from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
+from orbit.agent.application.ports import ContainerPlace, RuntimeFailed, StoreFailed, TreeFailed
+from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.containers import BindMount, BuildSpec
+from orbit.agent.domain.habitats import NO_TASK_CHECKS, HabitatRecord, HabitatSettings
+from orbit.agent.domain.verification import StepFailed, VerificationStep
+from orbit.protocol import Event, HabitatChanged, HabitatProgress
+from orbit.tracing import AttributeKey, SpanName
+from tests.agent_fakes import (
+    FakeStore,
+    FakeTree,
+    builds_habitat,
+    checking,
+    habitat_building_of,
+    habitat_detecting_of,
+    session_for,
+    until_marked,
+)
+from tests.habitat_fakes import (
+    BUILD_LINES,
+    HABITAT_ID,
+    SLICE_ID,
+    SLICE_LINES,
+    FakeBuildRuntime,
+    FakeCheckouts,
+    PlacedSteps,
+    SliceAsked,
+)
+from tests.telemetry_helpers import Traced
+from tests.waiting import eventually
+
+ON = HabitatSettings(enabled=True, tools_image="localhost/tools:test")
+MIRROR = "/state/mirrors/w1.git"
+SETUP = Setup(command=("uv", "sync"), watch=("pyproject.toml",))
+LINT = VerificationStep(name="Lint", command=("ruff", "check"))
+TESTS = VerificationStep(name="Tests", command=("pytest",))
+TRACKED = ("Dockerfile", "uv.lock", "pyproject.toml", "src/main.py")
+BUILD_CHECKOUT = "/state/checkouts/w1/build-1"
+PROOF_CHECKOUT = "/state/checkouts/w1/proof-2"
+
+
+def tree_tracking(*files: str, setup: Setup | None = SETUP) -> FakeTree:
+    """A tree whose base commit tracks ``files``, set up with ``setup``."""
+    tree = FakeTree()
+    tree.tracked[tree.base] = list(files)
+    tree.setup = setup
+    return tree
+
+
+def opening(
+    runtime: FakeBuildRuntime,
+    steps: PlacedSteps,
+    *,
+    checks: tuple[VerificationStep, ...] = (LINT, TESTS),
+    tree: FakeTree | None = None,
+    **parts: Any,
+) -> tuple[WorkspaceHost, FakeStore, FakeCheckouts]:
+    """The workspace ``w1`` opening with habitats on, building with ``runtime`` and proving
+    with ``steps`` and ``checks``, its agents working in ``tree``, by default one tracking
+    :data:`TRACKED`; ``parts`` go to its host, its ``store`` a fresh one unless they give one.
+    Its store and checkouts come with it."""
+    given = parts.pop("store", None)
+    kept_in: FakeStore = given if given is not None else FakeStore()
+    checkouts = FakeCheckouts()
+    options: dict[str, Any] = {
+        "habitats": ON,
+        "habitat_runtime": runtime,
+        "habitat_checkouts": HabitatCheckouts(checkouts, MIRROR),
+        "verification": checking(checks, steps),
+        **parts,
+    }
+    built_in = tree if tree is not None else tree_tracking(*TRACKED)
+    session, _, _ = session_for(tree=built_in, store=kept_in, workspace_id="w1", **options)
+    return session, kept_in, checkouts
+
+
+async def built(session: WorkspaceHost) -> list[Event]:
+    """The events ``session`` publishes as a frontend attaches, its habitat is detected and
+    built."""
+    events = await until_marked(session)
+    await eventually(lambda: not habitat_detecting_of(session).running, poll=0)
+    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    return events + await until_marked(session)
+
+
+def states(events: Sequence[Event]) -> list[str]:
+    return [event.state for event in events if isinstance(event, HabitatChanged)]
+
+
+def progress(events: Sequence[Event]) -> list[tuple[str, str]]:
+    return [(event.phase, event.line) for event in events if isinstance(event, HabitatProgress)]
+
+
+def kept(store: FakeStore) -> HabitatRecord:
+    record = store.habitat_kept
+    assert record is not None
+    return record
+
+
+async def test_a_new_habitat_is_built_sliced_and_proven_as_its_workspace_opens() -> None:
+    session, store, _ = opening(FakeBuildRuntime(), PlacedSteps())
+
+    events = await built(session)
+
+    assert states(events) == ["none", "building", "proving", "proven"]
+    record = kept(store)
+    assert (record.habitat_digest, record.slice_digest) == (HABITAT_ID, SLICE_ID)
+    assert record.built_at_commit == FakeTree.base
+    assert record.inputs == {
+        path: f"blob:base:{path}" for path in ("Dockerfile", "uv.lock", "pyproject.toml")
+    }
+    assert record.verify == (VerificationStep("setup", SETUP.command), LINT, TESTS)
+    assert record.proven_at is not None and record.last_failure is None
+    [proof] = store.proofs_kept
+    assert (proof.digest, proof.commit, proof.outcome) == (SLICE_ID, FakeTree.base, "passed")
+    await session.close()
+
+
+async def test_a_build_sends_each_phases_lines_as_progress() -> None:
+    session, _, _ = opening(FakeBuildRuntime(), PlacedSteps())
+
+    events = await built(session)
+
+    assert progress(events) == [
+        *(("build", line) for line in BUILD_LINES),
+        *(("slice", line) for line in SLICE_LINES),
+        ("prove", "Running setup"),
+        ("prove", "ok"),
+        ("prove", "Running Lint"),
+        ("prove", "ok"),
+        ("prove", "Running Tests"),
+        ("prove", "ok"),
+    ]
+    await session.close()
+
+
+async def test_the_build_runs_in_a_checkout_at_the_base_with_the_dockerfile_and_target() -> None:
+    runtime = FakeBuildRuntime()
+    session, _, checkouts = opening(runtime, PlacedSteps())
+
+    await built(session)
+
+    [build] = runtime.builds
+    assert (build.context, build.dockerfile, build.target) == (BUILD_CHECKOUT, "Dockerfile", None)
+    assert build.labels == {"orbit.workspace": "w1"}
+    assert runtime.slices == [SliceAsked(HABITAT_ID, "localhost/tools:test", build.labels)]
+    assert checkouts.made == [(BUILD_CHECKOUT, "base"), (PROOF_CHECKOUT, "base")]
+    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    await session.close()
+
+
+async def test_setup_mounts_the_checkout_writable_and_each_check_as_an_overlay() -> None:
+    runtime = FakeBuildRuntime()
+    session, _, _ = opening(runtime, PlacedSteps())
+
+    await built(session)
+
+    mirror = BindMount(MIRROR, MIRROR, "read-only")
+    assert [spec.binds for _, spec in runtime.started] == [
+        (BindMount(PROOF_CHECKOUT, PROOF_CHECKOUT, mode), mirror)
+        for mode in ("writable", "overlay", "overlay")
+    ]
+    await session.close()
+
+
+async def test_proof_containers_run_the_slice_as_root_on_the_open_network_without_env() -> None:
+    runtime = FakeBuildRuntime()
+    session, _, _ = opening(runtime, PlacedSteps())
+
+    await built(session)
+
+    specs = {(spec.image, spec.user, spec.network, len(spec.env)) for _, spec in runtime.started}
+    assert specs == {(SLICE_ID, "0:0", "open", 0)}
+    await session.close()
+
+
+async def test_each_step_runs_in_its_own_container_in_the_checkout_then_its_stopped() -> None:
+    runtime = FakeBuildRuntime()
+    steps = PlacedSteps()
+    session, _, _ = opening(runtime, steps)
+
+    await built(session)
+
+    names = ["container-1", "container-2", "container-3"]
+    places = [ContainerPlace(name, PROOF_CHECKOUT) for name in names]
+    assert [run.place for run in steps.runs] == places
+    assert [run.root for run in steps.runs] == [PROOF_CHECKOUT] * 3
+    assert runtime.stopped == names
+    await session.close()
+
+
+async def test_without_setup_every_check_mounts_the_checkout_as_an_overlay() -> None:
+    runtime = FakeBuildRuntime()
+    tree = tree_tracking(*TRACKED, setup=None)
+    session, store, _ = opening(runtime, PlacedSteps(), tree=tree)
+
+    await built(session)
+
+    assert [spec.binds[0].mode for _, spec in runtime.started] == ["overlay", "overlay"]
+    assert kept(store).verify == (LINT, TESTS)
+    await session.close()
+
+
+async def test_a_check_that_fails_breaks_the_habitat_and_runs_no_later_step() -> None:
+    runtime = FakeBuildRuntime()
+    steps = PlacedSteps({"Lint": StepFailed("sh: foo: not found")})
+    session, store, checkouts = opening(runtime, steps)
+
+    events = await built(session)
+
+    assert states(events) == ["none", "building", "proving", "broken"]
+    record = kept(store)
+    assert record.last_failure == "Lint failed:\nsh: foo: not found"
+    assert (record.habitat_digest, record.slice_digest, record.proven_at) == (None, None, None)
+    assert [run.name for run in steps.runs] == ["setup", "Lint"]
+    assert runtime.running == []
+    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    [proof] = store.proofs_kept
+    assert (proof.outcome, proof.output) == ("failed", "Lint failed:\nsh: foo: not found")
+    await session.close()
+
+
+async def test_a_broken_build_keeps_the_digests_of_its_last_proven_one() -> None:
+    steps = PlacedSteps()
+    session, store, _ = opening(FakeBuildRuntime(), steps)
+    await built(session)
+    proven = kept(store)
+    builder = session._builder
+    assert builder is not None
+    steps.outcomes["Tests"] = StepFailed("1 failed")
+
+    outcome = await builder.build("asked")
+
+    assert isinstance(outcome, BuildEnded)
+    assert outcome.record.state == "broken"
+    assert (outcome.record.habitat_digest, outcome.record.slice_digest) == (HABITAT_ID, SLICE_ID)
+    assert outcome.record.proven_at == proven.proven_at
+    await session.close()
+
+
+async def test_without_task_checks_the_habitat_breaks_starting_no_proof_container() -> None:
+    runtime = FakeBuildRuntime()
+    session, store, _ = opening(runtime, PlacedSteps(), checks=())
+
+    events = await built(session)
+
+    assert states(events)[-1] == "broken"
+    assert kept(store).last_failure == NO_TASK_CHECKS
+    assert runtime.started == []
+    await session.close()
+
+
+async def test_a_runner_that_doesnt_answer_breaks_the_habitat_with_its_message() -> None:
+    message = "orbit runner isn't answering at /run/orbit/runner.sock"
+    runtime = FakeBuildRuntime(build_failure=message)
+    session, store, checkouts = opening(runtime, PlacedSteps())
+
+    events = await built(session)
+
+    assert states(events) == ["none", "building", "broken"]
+    assert kept(store).last_failure == f"Build failed:\n{message}"
+    assert runtime.slices == [] and runtime.started == []
+    assert checkouts.dropped == [BUILD_CHECKOUT]
+    assert store.proofs_kept == []
+    await session.close()
+
+
+async def test_a_tree_that_fails_at_the_base_breaks_the_build() -> None:
+    tree = tree_tracking(*TRACKED)
+    session, store, _ = opening(FakeBuildRuntime(), PlacedSteps(), tree=tree)
+    await until_marked(session)
+    await eventually(lambda: not habitat_detecting_of(session).running, poll=0)
+    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    builder = session._builder
+    assert builder is not None
+    tree.failures["base_commit"] = TreeFailed("git rev-parse failed")
+
+    await builder.build("asked")
+
+    assert kept(store).last_failure == "Build failed:\ngit rev-parse failed"
+    await session.close()
+
+
+async def test_cancelling_mid_proof_stops_the_container_and_drops_the_checkout() -> None:
+    runtime = FakeBuildRuntime()
+    steps = PlacedSteps()
+    steps.gate = asyncio.Event()
+    session, _, checkouts = opening(runtime, steps)
+    await until_marked(session)
+    await eventually(lambda: len(steps.runs) == 1)
+    assert runtime.running == ["container-1"]
+
+    await session.close()
+
+    assert runtime.running == []
+    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+
+
+async def test_a_build_asked_for_while_one_runs_is_refused() -> None:
+    steps = PlacedSteps()
+    steps.gate = asyncio.Event()
+    session, _, _ = opening(FakeBuildRuntime(), steps)
+    await until_marked(session)
+    await eventually(lambda: len(steps.runs) == 1)
+    builder = session._builder
+    assert builder is not None and builder.building
+
+    assert await builder.build("asked") == BuildRefused(BUILD_RUNNING)
+    steps.gate.set()
+    await session.close()
+
+
+async def test_a_habitat_without_a_dockerfile_isnt_built() -> None:
+    runtime = FakeBuildRuntime()
+    tree = tree_tracking("src/main.py")
+    session, _, _ = opening(runtime, PlacedSteps(), tree=tree)
+
+    events = await built(session)
+    builder = session._builder
+    assert builder is not None
+
+    assert states(events) == ["none"]
+    assert await builder.build("asked") == BuildRefused(NO_DOCKERFILE)
+    assert runtime.builds == []
+    await session.close()
+
+
+async def test_a_proven_habitat_isnt_built_again_as_its_workspace_opens() -> None:
+    runtime = FakeBuildRuntime()
+    session, store, _ = opening(runtime, PlacedSteps())
+    await built(session)
+    await session.close()
+    again, _, _ = opening(runtime, PlacedSteps(), store=store)
+
+    await built(again)
+
+    assert len(runtime.builds) == 1
+    await again.close()
+
+
+async def test_a_checkout_left_by_an_earlier_orbit_is_dropped_before_its_name_is_used() -> None:
+    session, _, checkouts = opening(FakeBuildRuntime(), PlacedSteps())
+    checkouts.left["build-1"] = "/state/checkouts/w1/build-1"
+
+    await built(session)
+
+    assert checkouts.dropped == [BUILD_CHECKOUT, BUILD_CHECKOUT, PROOF_CHECKOUT]
+    await session.close()
+
+
+async def test_each_build_is_traced_with_its_reason_phases_and_digests() -> None:
+    traced = Traced()
+    session, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), telemetry=traced.telemetry)
+
+    await built(session)
+    await session.close()
+
+    [span] = traced.spans(SpanName.HABITAT_BUILD)
+    assert span.parent is None
+    assert dict(span.attributes or {}) == {
+        AttributeKey.WORKSPACE_ID: "w1",
+        AttributeKey.HABITAT_BUILD_REASON: "opened",
+        AttributeKey.HABITAT_BUILD_OUTCOME: "passed",
+        AttributeKey.HABITAT_SLICE_OUTCOME: "passed",
+        AttributeKey.HABITAT_PROOF_OUTCOME: "passed",
+        AttributeKey.HABITAT_DIGEST: HABITAT_ID,
+        AttributeKey.HABITAT_SLICE_DIGEST: SLICE_ID,
+        AttributeKey.HABITAT_STATE: "proven",
+    }
+
+
+async def test_a_failing_phase_is_traced_as_failed() -> None:
+    traced = Traced()
+    runtime = FakeBuildRuntime(build_failure="no space left")
+    session, _, _ = opening(runtime, PlacedSteps(), telemetry=traced.telemetry)
+
+    await built(session)
+    await session.close()
+
+    [span] = traced.spans(SpanName.HABITAT_BUILD)
+    attributes = dict(span.attributes or {})
+    assert attributes[AttributeKey.HABITAT_BUILD_OUTCOME] == "failed"
+    assert attributes[AttributeKey.HABITAT_STATE] == "broken"
+    assert AttributeKey.HABITAT_SLICE_OUTCOME not in attributes
+
+
+class FailingProofStore(FakeStore):
+    """A store that can't store a habitat proof."""
+
+    async def save_habitat_proof(self, proof: Any) -> int:
+        raise StoreFailed("disk full")
+
+
+async def test_a_store_that_fails_ends_the_build_recording_the_failure() -> None:
+    traced = Traced()
+    store = FailingProofStore()
+    session, _, checkouts = opening(
+        FakeBuildRuntime(), PlacedSteps(), store=store, telemetry=traced.telemetry
+    )
+
+    events = await built(session)
+    await session.close()
+
+    assert states(events) == ["none", "building", "proving"]
+    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    [span] = traced.spans(SpanName.HABITAT_BUILD)
+    assert "disk full" in (span.status.description or "")
+
+
+async def test_with_habitats_on_opening_runs_no_startup_check() -> None:
+    steps = PlacedSteps()
+    session, _, _ = opening(FakeBuildRuntime(), steps, check_at_startup=True)
+
+    await built(session)
+
+    assert session._startup is None
+    await session.close()
+
+
+async def test_with_habitats_off_there_is_no_builder_and_the_startup_check_stays() -> None:
+    steps = PlacedSteps()
+    session, _, _ = opening(
+        FakeBuildRuntime(), steps, check_at_startup=True, habitats=HabitatSettings()
+    )
+
+    assert not builds_habitat(session)
+    assert session._startup is not None
+    await session.close()
+
+
+async def test_without_a_runtime_or_checkouts_habitats_on_build_nothing() -> None:
+    without_runtime, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), habitat_runtime=None)
+    without_checkouts, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), habitat_checkouts=None)
+
+    assert not builds_habitat(without_runtime)
+    assert not builds_habitat(without_checkouts)
+    await without_runtime.close()
+    await without_checkouts.close()
+
+
+class Clock:
+    """A clock that tells the time it's set to."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+class ChattyRuntime(FakeBuildRuntime):
+    """A runtime whose builds print ten lines 10 ms apart on ``clock``, then fail."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__()
+        self.clock = clock
+
+    async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
+        for number in range(10):
+            on_line(f"line {number}")
+            self.clock.now += timedelta(milliseconds=10)
+        raise RuntimeFailed("stopped here")
+
+
+async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> None:
+    clock = Clock()
+    posted: list[Event] = []
+    tree = tree_tracking(*TRACKED)
+    detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+    await detection.detect()
+    site = BuilderSite(
+        ChattyRuntime(clock), "tools", FakeCheckouts(), MIRROR, tree, PlacedSteps(), UNCAPPED
+    )
+    parts = BuilderParts("w1", site, detection, None, lambda: (LINT,), None, posted.append, clock)
+
+    await HabitatBuilder(parts).build("asked")
+
+    assert progress(posted) == [("build", "line 0"), ("build", "line 9")]
+
+
+async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -> None:
+    tree = tree_tracking(*TRACKED)
+    detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+    await detection.detect()
+    site = BuilderSite(
+        FakeBuildRuntime(), "tools", FakeCheckouts(), MIRROR, tree, PlacedSteps(), UNCAPPED
+    )
+    parts = BuilderParts(
+        "w1", site, detection, None, lambda: (LINT,), None, lambda event: None, Clock()
+    )
+
+    outcome = await HabitatBuilder(parts).build("asked")
+
+    assert isinstance(outcome, BuildEnded)
+    assert outcome.record.state == "proven"
+
+
+async def publish_nothing(event: Event) -> None:
+    """Publish ``event`` to no one."""

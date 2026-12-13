@@ -52,6 +52,7 @@ from orbit.protocol import (
     Ended,
     FireTrigger,
     HabitatChanged,
+    HabitatProgress,
     HandshakeFailed,
     Hello,
     LinkState,
@@ -480,6 +481,12 @@ def test_the_workspaces_habitat_changes_nothing() -> None:
     state = watching()
     habitat = HabitatChanged(workspace_id=WORKSPACE, state="building", source="builder")
     assert take(state, envelope(habitat)) == Next(state)
+
+
+def test_the_habitats_build_progress_changes_nothing() -> None:
+    state = watching()
+    progress = HabitatProgress(workspace_id=WORKSPACE, phase="slice", line="COPY tools")
+    assert take(state, envelope(progress)) == Next(state)
 
 
 @pytest.mark.parametrize(

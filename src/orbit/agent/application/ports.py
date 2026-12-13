@@ -16,7 +16,7 @@ from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
-from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.habitats import HabitatProof, HabitatRecord
 from orbit.agent.domain.listings import FoundDirectory
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
@@ -713,6 +713,11 @@ class CoderTree(Protocol):
         """The paths of the files git tracks at ``commit``, from the repository's root."""
         ...
 
+    async def read_blob_ids(self, commit: str, paths: Collection[str]) -> Mapping[str, str]:
+        """The blob id of each file of ``paths``, from the repository's root, as ``commit`` has
+        it, by path; those it doesn't track left out."""
+        ...
+
     async def read_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
         """The text of each file at ``paths``, from the repository's root, as ``commit`` has
         it, its ends stripped, by path; read in one go.
@@ -1045,6 +1050,12 @@ class SessionStore(EventLog, Protocol):
         :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't
         be saved, and refuses with :class:`StoreFailed`, writing nothing, a record whose
         ``workspace_id`` isn't this workspace's."""
+        ...
+
+    async def save_habitat_proof(self, proof: HabitatProof) -> int:
+        """Store ``proof`` as the workspace's next habitat proof; returns its number. Raises
+        :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't
+        be stored."""
         ...
 
 

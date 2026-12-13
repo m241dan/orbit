@@ -27,6 +27,7 @@ from orbit.agent.application.certificate_issuing import (
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.credentials import LayeredCredentials
 from orbit.agent.application.desk import Agents
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import (
     AgentLauncher,
     CertificateError,
@@ -275,6 +276,7 @@ __all__ = [
     "GitCheckouts",
     "GitCoderTree",
     "GitMirror",
+    "HabitatCheckouts",
     "HabitatRuntime",
     "HabitatSettings",
     "HostMaker",

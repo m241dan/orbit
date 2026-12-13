@@ -1,7 +1,13 @@
 /** The app's state as a reducer of what happens to it. */
 
 import type { LinkState } from "../link/state";
-import type { DirectoryListing, EventEnvelope, HabitatChanged, TaskState } from "../protocol";
+import type {
+  DirectoryListing,
+  EventEnvelope,
+  HabitatChanged,
+  HabitatProgress,
+  TaskState,
+} from "../protocol";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import type { PromptFile } from "../view/attachments";
 import { findMark } from "../view/browsing";
@@ -1080,6 +1086,19 @@ test("the workspace's habitat changes nothing", () => {
     source: "repository",
   };
   const envelope = { seq: 99, workspace: "w2", session: null, payload: habitat };
+
+  expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
+});
+
+test("the habitat's build progress changes nothing", () => {
+  const state = after(...ON_W2);
+  const progress: HabitatProgress = {
+    type: "habitat_progress",
+    workspace_id: "w2",
+    phase: "prove",
+    line: "12 passed",
+  };
+  const envelope = { seq: 99, workspace: "w2", session: null, payload: progress };
 
   expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
 });

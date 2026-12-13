@@ -55,6 +55,7 @@ export interface ProtocolMessages {
   FindingState?: FindingState;
   FireTrigger?: FireTrigger;
   HabitatChanged?: HabitatChanged;
+  HabitatProgress?: HabitatProgress;
   HandoffCounts?: HandoffCounts;
   Hello?: Hello;
   History?: History;
@@ -1105,6 +1106,7 @@ export interface EventEnvelope {
     | OwnershipDeclined
     | SessionStateChanged
     | HabitatChanged
+    | HabitatProgress
     | Snapshot
     | HistoryPage
     | Catalog
@@ -1553,6 +1555,17 @@ export interface HabitatChanged {
   state: "none" | "building" | "proving" | "proven" | "broken" | "stale";
   target?: string | null;
   type: "habitat_changed";
+  workspace_id: string;
+}
+/**
+ * A ``line`` of output from the ``phase`` of the build of the workspace ``workspace_id``'s
+ * habitat under way, at most one each 500 ms, a phase's last line always sent; sent to the
+ * connections attached to that workspace.
+ */
+export interface HabitatProgress {
+  line: string;
+  phase: "build" | "slice" | "prove";
+  type: "habitat_progress";
   workspace_id: string;
 }
 /**

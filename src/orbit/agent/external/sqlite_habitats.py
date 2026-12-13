@@ -3,7 +3,7 @@ read, as functions over a connection, run by :mod:`sqlite_store` on its thread.
 
 A record is one row, keyed by its workspace: its inputs, verify steps and allowed hosts as JSON
 and its ``proven_at`` an ISO time in UTC. The proofs of its habitats go in ``habitat_proofs``
-beside it, which nothing writes yet."""
+beside it, numbered in each workspace, their times ISO times in UTC."""
 
 import json
 import sqlite3
@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.habitats import HabitatProof, HabitatRecord
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.sqlite_usage import stored_time
@@ -56,6 +56,33 @@ def save(connection: sqlite3.Connection, record: HabitatRecord) -> None:
             f" VALUES ({', '.join('?' for _ in _COLUMNS)})",
             _encode(record),
         )
+
+
+def save_proof(connection: sqlite3.Connection, workspace_id: str, proof: HabitatProof) -> int:
+    """Add ``proof`` to the workspace ``workspace_id``'s habitat proofs in ``connection``,
+    numbered after its highest; returns its number."""
+    with transaction(connection):
+        (last,) = connection.execute(
+            "SELECT coalesce(max(id), 0) FROM habitat_proofs WHERE workspace_id = ?",
+            (workspace_id,),
+        ).fetchone()
+        proof_id = int(last) + 1
+        connection.execute(
+            """INSERT INTO habitat_proofs
+            (workspace_id, id, digest, commit_id, started, finished, outcome, output)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                workspace_id,
+                proof_id,
+                proof.digest,
+                proof.commit,
+                stored_time(proof.started),
+                stored_time(proof.finished),
+                proof.outcome,
+                proof.output,
+            ),
+        )
+    return proof_id
 
 
 def load(connection: sqlite3.Connection, workspace_id: str) -> HabitatRecord | None:

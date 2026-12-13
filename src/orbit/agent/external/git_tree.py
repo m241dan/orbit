@@ -519,6 +519,13 @@ class GitCoderTree:
         )
         return [path for path in listed.split("\0") if path]
 
+    async def read_blob_ids(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+        # The whole tree, filtered here, so no path is read as a pathspec's pattern.
+        listed = await read_git(self._root, "ls-tree", "-r", "--full-tree", "-z", commit)
+        entries = (entry.split("\t", 1) for entry in listed.split("\0") if entry)
+        wanted = frozenset(paths)
+        return {path: info.split()[2] for info, path in entries if path in wanted}
+
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         # One git for them all, each name on a line of its own, as git before 2.38 has no
         # ``cat-file -z``; the blobs as committed, before any filter or conversion the user's

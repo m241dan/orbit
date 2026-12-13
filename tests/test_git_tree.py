@@ -977,6 +977,19 @@ async def test_tracked_files_at_an_unknown_commit_fails(repo: Path) -> None:
         await tree.tracked_files("0" * 40)
 
 
+async def test_blob_ids_are_those_of_the_paths_tracked_at_the_commit(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    (repo / "src").mkdir()
+    commit_file(repo, "src/c d\u00e9[1].txt", "three\n", "Add C")
+    commit = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "a.txt", "changed\n", "Change A")
+    blobs = await tree.read_blob_ids(commit, ["a.txt", "src/c d\u00e9[1].txt", "missing.txt"])
+    assert blobs == {
+        "a.txt": git(repo, "rev-parse", f"{commit}:a.txt"),
+        "src/c d\u00e9[1].txt": git(repo, "rev-parse", f"{commit}:src/c d\u00e9[1].txt"),
+    }
+
+
 async def test_read_files_gives_the_texts_at_the_commit_not_later_ones(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
     (repo / "docs").mkdir()

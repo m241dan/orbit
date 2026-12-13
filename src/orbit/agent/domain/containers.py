@@ -15,6 +15,10 @@ NetworkPolicy = Literal["open", "none"]
 RUNNER_LABEL = "orbit.runner"
 """The label every container a runner starts carries, its value the runner's id."""
 
+WORKSPACE_LABEL = "orbit.workspace"
+"""The label the images and containers a habitat's build makes carry, its value the
+workspace's id."""
+
 
 @dataclass(frozen=True)
 class BindMount:

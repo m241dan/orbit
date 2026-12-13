@@ -33,7 +33,7 @@ from orbit.agent.application.ports import (
     StoredSession,
     StoreFailed,
 )
-from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.habitats import HabitatProof, HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
@@ -464,6 +464,12 @@ class SqliteStore:
             )
         message = "Couldn't save the habitat to"
         await self._or_raise(message, self._log(sqlite_habitats.save), record, write=True)
+
+    async def save_habitat_proof(self, workspace: str, proof: HabitatProof) -> int:
+        message = "Couldn't save a habitat proof to"
+        return await self._or_raise(
+            message, self._log(sqlite_habitats.save_proof), workspace, proof, write=True
+        )
 
     async def save_batch(self, batch: BatchSummary) -> None:
         message = f"Couldn't save the batch {batch.name} to"
@@ -1009,6 +1015,9 @@ class WorkspaceStore:
 
     async def save_habitat(self, record: HabitatRecord) -> None:
         await self._store.save_habitat(self._id, record)
+
+    async def save_habitat_proof(self, proof: HabitatProof) -> int:
+        return await self._store.save_habitat_proof(self._id, proof)
 
     async def insert_new(
         self,

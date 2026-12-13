@@ -1,12 +1,13 @@
 ---
 type: concept
 title: Habitats on the wire
-description: HabitatChanged, the event that carries a workspace's habitat record to frontends, and the Snapshot's habitat.
+description: HabitatChanged, the event that carries a workspace's habitat record to frontends, the Snapshot's habitat, and HabitatProgress, the lines of a habitat build's progress.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/application/views.py
   - src/orbit/agent/application/habitat_detection.py
+  - src/orbit/agent/application/habitat_builder.py
 ---
 
 # Habitats on the wire
@@ -26,7 +27,9 @@ to frontends:
 Every field but `workspace_id`, `state` and `source` defaults to `null`, so a peer may leave
 them out. It's sent to the connections attached to the workspace whenever its record changes:
 when a workspace opens with habitats on and detection finds a record other than the one stored
-(see [Habitat records](../habitats/records.md#detection)); reopening with nothing changed sends
+(see [Habitat records](../habitats/records.md#detection)), and as a build moves the record to
+`building`, `proving`, then `proven` or `broken` (see
+[Building and proving habitats](../habitats/building.md)); reopening with nothing changed sends
 none. It belongs to no session, so its envelope carries `session=null`. The backend makes it from a
 record with `show_habitat`, in `orbit.agent.domain.habitats`.
 
@@ -35,4 +38,9 @@ while it has no record, and for an older peer; every Snapshot carries it, a read
 saved session's included. With habitats off, orbit detects nothing, sends no `HabitatChanged`,
 and its Snapshots carry none.
 
-The TUI, the web app and `orbit overview` accept the event and ignore it for now.
+`HabitatProgress` carries a line of a habitat build's output: `workspace_id`, `phase` (`build`,
+`slice` or `prove`) and `line`. At most one goes out each 500 ms, a phase's last line always
+sent (see [Progress](../habitats/building.md#progress)). Like `HabitatChanged`, it belongs to no
+session and goes to the connections attached to the workspace.
+
+The TUI, the web app and `orbit overview` accept both events and ignore them for now.

@@ -65,7 +65,7 @@ from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
-from orbit.agent.domain.habitats import HabitatConfig, HabitatRecord
+from orbit.agent.domain.habitats import HabitatConfig, HabitatProof, HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
@@ -634,7 +634,8 @@ class FakeStore:
     raises, and ``moves_load_failure`` the error reading them raises, as :class:`ReadFailed`.
     The reports kept are ``reports_kept``, by id, and the highest id ever given
     ``last_report_id``; the habitat record kept is ``habitat_kept``, refused unless it's the
-    workspace ``workspace_id``'s. The merge holds kept are
+    workspace ``workspace_id``'s, and the habitat proofs stored ``proofs_kept``, in order. The
+    merge holds kept are
     ``holds``, each save in ``holds_saved``;
     ``holds_failure``, while set, is the error saving them raises, and ``holds_load_failure``
     the error reading them raises, as :class:`ReadFailed`. The schedules' last-fired times kept
@@ -694,6 +695,7 @@ class FakeStore:
         self.reports_kept: dict[int, NewReport] = {}
         self.last_report_id = 0
         self.habitat_kept: HabitatRecord | None = None
+        self.proofs_kept: list[HabitatProof] = []
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []  # Each save of the last-fired times.
         self.fired_failure: str | None = None
@@ -972,6 +974,11 @@ class FakeStore:
             )
         self.habitat_kept = record
 
+    async def save_habitat_proof(self, proof: HabitatProof) -> int:
+        await asyncio.sleep(0)  # Storing takes a while, as writing a file does.
+        self.proofs_kept.append(proof)
+        return len(self.proofs_kept)
+
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))
 
@@ -1109,6 +1116,11 @@ class FakeTree:
     async def tracked_files(self, commit: str) -> list[str]:
         self._fail("tracked_files")
         return self.tracked.get(commit, [])
+
+    async def read_blob_ids(self, commit: str, paths: Collection[str]) -> dict[str, str]:
+        self._fail("read_blob_ids")
+        tracked = self.tracked.get(commit, [])
+        return {path: f"blob:{commit}:{path}" for path in paths if path in tracked}
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         self.asked_read.append((commit, tuple(paths)))
@@ -1741,6 +1753,16 @@ def count_loader_of(session: WorkspaceHost) -> Background:
 def habitat_detecting_of(session: WorkspaceHost) -> Background:
     """The background work detecting the session's workspace's habitat."""
     return session._detecting
+
+
+def habitat_building_of(session: WorkspaceHost) -> Background:
+    """The background work building the session's workspace's habitat."""
+    return session._building
+
+
+def builds_habitat(session: WorkspaceHost) -> bool:
+    """Whether the session builds its workspace's habitat."""
+    return session._builder is not None
 
 
 def habitat_config_of(session: WorkspaceHost) -> HabitatConfig | None:

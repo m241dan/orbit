@@ -7,12 +7,13 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from orbit.agent.domain.checks import Setup, check_relative_paths, setup_step
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.containers import WORKSPACE_LABEL, BindMount, ContainerSpec, MountMode
 from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatChanged, HabitatSource, HabitatState
@@ -329,6 +330,48 @@ def choose_proof_steps(
     return ProofSteps((*setup_steps, *task_checks))
 
 
+def choose_checkout_modes(proof: ProofSteps, setup: Setup | None) -> tuple[MountMode, ...]:
+    """How each of ``proof``'s steps, as :func:`choose_proof_steps` chose them for ``setup``,
+    mounts the proof checkout: setup's, first, writable, so what it installs stays for the
+    checks; each check's as an overlay, so no check sees another's writes."""
+    setups = 0 if setup is None else 1
+    return tuple("writable" if index < setups else "overlay" for index in range(len(proof.steps)))
+
+
+PROOF_USER = "0:0"
+"""The user proof containers run as: the image's root, so what setup writes in the checkout
+stays orbit's, until user namespaces map another."""
+
+
+@dataclass(frozen=True)
+class ProofMounts:
+    """What a proof container mounts: the proof ``checkout``, as ``mode`` says, and the
+    ``mirror`` its objects come from, read-only, each at its own path."""
+
+    checkout: str
+    mirror: str
+    mode: MountMode
+
+
+def build_proof_spec(workspace_id: str, image: str, mounts: ProofMounts) -> ContainerSpec:
+    """The container a step proving the workspace ``workspace_id``'s slice ``image`` runs in:
+    as :data:`PROOF_USER`, with ``mounts``, on the open network, with only the image's own
+    environment, labelled with the workspace."""
+    return ContainerSpec(
+        image=image,
+        user=PROOF_USER,
+        binds=(
+            BindMount(mounts.checkout, mounts.checkout, mounts.mode),
+            BindMount(mounts.mirror, mounts.mirror, "read-only"),
+        ),
+        env={},
+        network="open",
+        memory_mb=None,
+        cpus=None,
+        labels={WORKSPACE_LABEL: workspace_id},
+    )
+
+
 @dataclass(frozen=True)
 class ProvenBuild:
     """A build its proof passed on: the ``habitat_digest`` and ``slice_digest`` of its images,
@@ -386,6 +429,53 @@ def _cut_failure(failure: str) -> str:
     if len(failure) <= LAST_FAILURE_LIMIT:
         return failure
     return _CUT_MARKER + failure[len(failure) - LAST_FAILURE_LIMIT + len(_CUT_MARKER) :]
+
+
+def word_failure(name: str, output: str) -> str:
+    """What a habitat's record says of the phase or step ``name`` that failed, printing
+    ``output``."""
+    return f"{name} failed:\n{output}" if output else f"{name} failed."
+
+
+ProofOutcome = Literal["passed", "failed"]
+"""How a habitat's proof came out."""
+
+
+@dataclass(frozen=True)
+class ProofStart:
+    """A habitat's proof starting on the slice image ``digest``, built at ``commit``, at
+    ``started``."""
+
+    digest: str
+    commit: str
+    started: datetime
+
+
+@dataclass(frozen=True)
+class HabitatProof:
+    """A run of a habitat's proof on the slice image ``digest``, built at ``commit``, from
+    ``started`` to ``finished``, how it came out (``outcome``) and its ``output``: why it
+    failed, its end kept as a record's failure is."""
+
+    digest: str
+    commit: str
+    started: datetime
+    finished: datetime
+    outcome: ProofOutcome
+    output: str
+
+
+def end_proof(start: ProofStart, finished: datetime, failure: str | None) -> HabitatProof:
+    """The proof ``start`` began, ended at ``finished``: passed without ``failure``, else
+    failed with it, the end of it kept within :data:`LAST_FAILURE_LIMIT`."""
+    return HabitatProof(
+        digest=start.digest,
+        commit=start.commit,
+        started=start.started,
+        finished=finished,
+        outcome="passed" if failure is None else "failed",
+        output="" if failure is None else _cut_failure(failure),
+    )
 
 
 def mark_stale(record: HabitatRecord) -> HabitatRecord:

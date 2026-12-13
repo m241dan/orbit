@@ -412,6 +412,10 @@ HabitatState = Literal["none", "building", "proving", "proven", "broken", "stale
 """How far a habitat has got: not built, being built, being proven, proven by the checks
 passing in it, failed to build or prove, or proven before its inputs changed."""
 
+HabitatPhase = Literal["build", "slice", "prove"]
+"""The part of a habitat's build a line of progress comes from: building its image, adding the
+agent slice, or proving it."""
+
 
 ActivityKind = Literal[
     "task_run",

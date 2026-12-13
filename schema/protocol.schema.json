@@ -1806,6 +1806,7 @@
               "directory_listing": "#/$defs/DirectoryListing",
               "error_occurred": "#/$defs/ErrorOccurred",
               "habitat_changed": "#/$defs/HabitatChanged",
+              "habitat_progress": "#/$defs/HabitatProgress",
               "history_page": "#/$defs/HistoryPage",
               "log_gap": "#/$defs/LogGap",
               "message_sent": "#/$defs/MessageSent",
@@ -1974,6 +1975,9 @@
             },
             {
               "$ref": "#/$defs/HabitatChanged"
+            },
+            {
+              "$ref": "#/$defs/HabitatProgress"
             },
             {
               "$ref": "#/$defs/Snapshot"
@@ -2275,6 +2279,42 @@
         "type"
       ],
       "title": "HabitatChanged",
+      "type": "object"
+    },
+    "HabitatProgress": {
+      "description": "A ``line`` of output from the ``phase`` of the build of the workspace ``workspace_id``'s\nhabitat under way, at most one each 500 ms, a phase's last line always sent; sent to the\nconnections attached to that workspace.",
+      "properties": {
+        "line": {
+          "title": "Line",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "build",
+            "slice",
+            "prove"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "type": {
+          "const": "habitat_progress",
+          "default": "habitat_progress",
+          "title": "Type",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "phase",
+        "line",
+        "type"
+      ],
+      "title": "HabitatProgress",
       "type": "object"
     },
     "HandoffCounts": {

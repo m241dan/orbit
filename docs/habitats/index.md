@@ -11,6 +11,9 @@
 - [Mirrors and checkouts](mirrors.md): each workspace's bare mirror in orbit's state directory
   and the shared checkouts made from it, their refs under `refs/orbit`, and the alternates
   check.
+- [Building and proving habitats](building.md): when a workspace's habitat is built, the build
+  context and the agent slice, the proof run in fresh containers holding a check slot, what's
+  recorded, failures, progress, and how it replaces the startup check while habitats are on.
 - [The runner](runner.md): `orbit runner`, the one process that talks to Podman: its options, its
   socket and who may open it, the requests it serves, image builds and the agent slice, every
   refusal, and the leftovers it removes as it starts.

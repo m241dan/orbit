@@ -27,6 +27,7 @@ from orbit.protocol.models import (
     Activity,
     AttachedFile,
     Effort,
+    HabitatPhase,
     HabitatSource,
     HabitatState,
     MergeHold,
@@ -572,6 +573,17 @@ class HabitatChanged(_Message):
     failure: str | None = None
 
 
+class HabitatProgress(_Message):
+    """A ``line`` of output from the ``phase`` of the build of the workspace ``workspace_id``'s
+    habitat under way, at most one each 500 ms, a phase's last line always sent; sent to the
+    connections attached to that workspace."""
+
+    type: Literal["habitat_progress"] = "habitat_progress"
+    workspace_id: str
+    phase: HabitatPhase
+    line: str
+
+
 class Snapshot(_Message):
     """The session a connection views as it stands, sent in answer to ``Attach`` and after every
     switch; its envelope's ``seq`` is the point it's current to.
@@ -1054,6 +1066,7 @@ Event = Annotated[
     | OwnershipDeclined
     | SessionStateChanged
     | HabitatChanged
+    | HabitatProgress
     | Snapshot
     | HistoryPage
     | Catalog

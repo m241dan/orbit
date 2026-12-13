@@ -1,0 +1,397 @@
+"""Building a workspace's habitat: its image built from a checkout at the base commit, the
+agent slice added onto it, and the result proven by running ``[setup]`` and the task checks in
+fresh containers of the slice, holding a check slot, then the proof stored and the record
+proven or broken, saved and published.
+
+One build runs at a time per workspace; every container and checkout a build makes is gone
+when it ends, however it ends, cancellation included.
+"""
+
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Final
+
+from orbit.agent.application.check_slots import CheckSeat
+from orbit.agent.application.habitat_detection import HabitatDetection
+from orbit.agent.application.ports import (
+    Checkouts,
+    CoderTree,
+    ContainerPlace,
+    HabitatRuntime,
+    RuntimeFailed,
+    SessionStore,
+    StepRunner,
+    StoreFailed,
+    TreeFailed,
+)
+from orbit.agent.domain.build_progress import (
+    ProgressThrottle,
+    Throttled,
+    end_phase,
+    pass_line,
+)
+from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, MountMode
+from orbit.agent.domain.habitats import (
+    HabitatConfig,
+    HabitatRecord,
+    NoProofSteps,
+    ProofMounts,
+    ProofStart,
+    ProofSteps,
+    ProvenBuild,
+    break_habitat,
+    build_proof_spec,
+    choose_checkout_modes,
+    choose_proof_steps,
+    end_proof,
+    find_habitat_inputs,
+    prove,
+    start_building,
+    start_proving,
+    word_failure,
+)
+from orbit.agent.domain.verification import StepPassed, VerificationStep
+from orbit.execution.cancelling import waited_out
+from orbit.protocol import Event, HabitatPhase, HabitatProgress
+from orbit.tracing import AttributeKey, NoTelemetry, Span, SpanName, Telemetry, no_span
+
+OPENED: Final = "opened"
+"""The reason for a build started as its workspace opens."""
+
+BUILD_RUNNING = "The habitat is being built already."
+"""Why a build asked for while one runs is refused."""
+
+NO_DOCKERFILE = "The workspace has no habitat Dockerfile to build."
+"""Why a build of a workspace without a Dockerfile is refused."""
+
+_PHASE_NAMES: dict[HabitatPhase, str] = {"build": "Build", "slice": "Slice", "prove": "Proof"}
+"""What a habitat's record calls each phase that fails."""
+
+_PHASE_OUTCOMES: dict[HabitatPhase, str] = {
+    "build": AttributeKey.HABITAT_BUILD_OUTCOME,
+    "slice": AttributeKey.HABITAT_SLICE_OUTCOME,
+    "prove": AttributeKey.HABITAT_PROOF_OUTCOME,
+}
+"""The attribute each phase's outcome is recorded under on its build's span."""
+
+
+@dataclass(frozen=True)
+class HabitatCheckouts:
+    """The ``checkouts`` a workspace's habitat is built and proven in, made from its mirror at
+    ``mirror``."""
+
+    checkouts: Checkouts
+    mirror: str
+
+
+@dataclass(frozen=True)
+class BuilderSite:
+    """Where a habitat is built and proven: through ``runtime``, its slice from
+    ``tools_image``, in checkouts ``checkouts`` makes from the workspace's mirror at
+    ``mirror``, reading the base commit and the inputs from ``tree``, each proof step run by
+    ``run_step``, holding a check slot at ``seat``."""
+
+    runtime: HabitatRuntime
+    tools_image: str
+    checkouts: Checkouts
+    mirror: str
+    tree: CoderTree
+    run_step: StepRunner
+    seat: CheckSeat
+
+
+@dataclass(frozen=True)
+class BuilderParts:
+    """What a builder uses: the ``workspace_id`` it builds for, the ``site`` it builds at,
+    the ``detection`` owning the record, the project's ``[habitat]`` table, ``config``, the
+    ``task_checks`` that prove it now, the ``store`` its proofs are kept in, if any, what
+    ``post``\\s its progress, the ``clock`` its progress is throttled by, and the
+    ``telemetry`` each build is traced with."""
+
+    workspace_id: str
+    site: BuilderSite
+    detection: HabitatDetection
+    config: HabitatConfig | None
+    task_checks: Callable[[], Sequence[VerificationStep]]
+    store: SessionStore | None
+    post: Callable[[Event], None]
+    clock: Callable[[], datetime]
+    telemetry: Telemetry = field(default_factory=NoTelemetry)
+
+
+@dataclass(frozen=True)
+class BuildRefused:
+    """A build that didn't start, and why: its ``message``."""
+
+    message: str
+
+
+@dataclass(frozen=True)
+class BuildEnded:
+    """A build that ran, leaving the habitat's ``record``, proven, broken, or as it was when
+    its store failed."""
+
+    record: HabitatRecord
+
+
+BuildOutcome = BuildEnded | BuildRefused
+"""How asking for a build came out."""
+
+
+@dataclass(frozen=True)
+class _Images:
+    """The ``habitat`` image a build made and the ``slice`` added onto it, by their ids."""
+
+    habitat: str
+    slice: str
+
+
+class _PhaseFailed(Exception):
+    """A phase of the build failed: ``failure`` says which, and why."""
+
+    def __init__(self, failure: str) -> None:
+        super().__init__(failure)
+        self.failure = failure
+
+
+class _ProgressLines:
+    """Posts a build's lines of progress for the workspace ``workspace_id`` with ``post``,
+    throttled by the time ``clock`` tells, one throttle across its phases."""
+
+    def __init__(
+        self, workspace_id: str, post: Callable[[Event], None], clock: Callable[[], datetime]
+    ) -> None:
+        self._workspace_id = workspace_id
+        self._post = post
+        self._clock = clock
+        self._throttle = ProgressThrottle()
+
+    def send(self, phase: HabitatPhase, line: str) -> None:
+        """Post ``line`` of ``phase``, unless the throttle holds it back."""
+        progress = HabitatProgress(workspace_id=self._workspace_id, phase=phase, line=line)
+        self._take(pass_line(self._throttle, progress, self._clock()))
+
+    def end(self) -> None:
+        """Post the line the throttle held back, the last of a phase that ends."""
+        self._take(end_phase(self._throttle))
+
+    def _take(self, throttled: Throttled) -> None:
+        self._throttle = throttled.throttle
+        if throttled.sent is not None:
+            self._post(throttled.sent)
+
+
+class HabitatBuilder:
+    """Builds, slices and proves the workspace's habitat from the parts in ``parts``, one build
+    at a time: the single owner of its builds."""
+
+    def __init__(self, parts: BuilderParts) -> None:
+        self._parts = parts
+        self._site = parts.site
+        self._building = False
+        self._checkouts_made = 0
+        self._lines = _ProgressLines(parts.workspace_id, parts.post, parts.clock)
+
+    @property
+    def building(self) -> bool:
+        """Whether a build runs now."""
+        return self._building
+
+    async def build(self, reason: str) -> BuildOutcome:
+        """Build, slice and prove the habitat, for ``reason``, in a span of its own, saving and
+        publishing the record as it goes; refused while a build runs, or without a Dockerfile.
+        A store that fails ends the build, the failure recorded on the span."""
+        record = self._parts.detection.record
+        if self._building:
+            return BuildRefused(BUILD_RUNNING)
+        if record is None or record.dockerfile_path is None:
+            return BuildRefused(NO_DOCKERFILE)
+        self._building = True
+        try:
+            return BuildEnded(await self._build_traced(record, reason))
+        finally:
+            self._building = False
+
+    async def _build_traced(self, record: HabitatRecord, reason: str) -> HabitatRecord:
+        """The record ``record`` comes to, built for ``reason`` in a span of its own."""
+        attributes = {
+            AttributeKey.WORKSPACE_ID: self._parts.workspace_id,
+            AttributeKey.HABITAT_BUILD_REASON: reason,
+        }
+        with no_span(), self._parts.telemetry.span(SpanName.HABITAT_BUILD, attributes) as span:
+            try:
+                ended = await self._build(record, span)
+            except StoreFailed as exc:
+                span.error(f"The habitat's build couldn't be saved: {exc}", exc)
+                return self._parts.detection.record or record
+            span.set(**{AttributeKey.HABITAT_STATE: ended.state})
+            return ended
+
+    async def _build(self, record: HabitatRecord, span: Span) -> HabitatRecord:
+        """The record ``record`` comes to once built, sliced and proven, or broken by the
+        phase or step that failed, recording each phase's outcome and the digests on ``span``.
+        Raises :class:`StoreFailed` when the record or proof can't be saved."""
+        building = start_building(record)
+        await self._parts.detection.change(building)
+        try:
+            base = await self._run_phase("build", span, self._site.tree.base_commit)
+            images = await self._make_images(building, base, span)
+        except _PhaseFailed as failed:
+            return await self._end(break_habitat(building, failed.failure))
+        span.set(
+            **{
+                AttributeKey.HABITAT_DIGEST: images.habitat,
+                AttributeKey.HABITAT_SLICE_DIGEST: images.slice,
+            }
+        )
+        proving = start_proving(building)
+        await self._parts.detection.change(proving)
+        return await self._end(await self._prove_images(proving, images, base, span))
+
+    async def _make_images(self, record: HabitatRecord, base: str, span: Span) -> _Images:
+        """The habitat image built from ``record``'s Dockerfile at ``base``, and the slice
+        added onto it. Raises :class:`_PhaseFailed` naming the phase that failed."""
+        habitat = await self._run_phase("build", span, lambda: self._build_image(record, base))
+        site = self._site
+        labels = self._make_labels()
+        sliced = await self._run_phase(
+            "slice",
+            span,
+            lambda: site.runtime.add_slice(
+                habitat, site.tools_image, labels, self._make_sender("slice")
+            ),
+        )
+        return _Images(habitat, sliced)
+
+    async def _build_image(self, record: HabitatRecord, base: str) -> str:
+        """The id of the image built from ``record``'s Dockerfile in a checkout at ``base``,
+        dropped once the build ends."""
+        assert record.dockerfile_path is not None  # Only a habitat with one is built.
+        checkout = await self._make_checkout(base, "build")
+        try:
+            spec = BuildSpec(checkout, record.dockerfile_path, record.target, self._make_labels())
+            return await self._site.runtime.build(spec, self._make_sender("build"))
+        finally:
+            await waited_out(self._site.checkouts.drop(checkout))
+
+    async def _prove_images(
+        self, record: HabitatRecord, images: _Images, base: str, span: Span
+    ) -> HabitatRecord:
+        """``record`` proven on ``images``, built at ``base``, or broken by the step that
+        failed, its proof stored either way. Raises :class:`StoreFailed` when the proof can't
+        be stored."""
+        start = ProofStart(images.slice, base, self._parts.clock())
+        try:
+            build = await self._run_phase("prove", span, lambda: self._prove(images, base))
+        except _PhaseFailed as failed:
+            await self._store_proof(start, failed.failure)
+            return break_habitat(record, failed.failure)
+        await self._store_proof(start, None)
+        return prove(record, build, self._parts.clock())
+
+    async def _prove(self, images: _Images, base: str) -> ProvenBuild:
+        """The build of ``images`` at ``base``, proven by the steps that prove it now, each
+        run in a fresh container, holding a check slot. Raises :class:`_PhaseFailed` when there
+        are none, or for the first that fails."""
+        setup = self._site.tree.setup
+        proof = choose_proof_steps(setup, self._parts.task_checks())
+        if isinstance(proof, NoProofSteps):
+            raise _PhaseFailed(proof.message)
+        async with self._site.seat.hold():
+            await self._run_proof(images.slice, base, proof, choose_checkout_modes(proof, setup))
+        inputs = await self._read_inputs(base)
+        return ProvenBuild(images.habitat, images.slice, base, inputs, proof.steps)
+
+    async def _run_proof(
+        self, image: str, base: str, proof: ProofSteps, modes: tuple[MountMode, ...]
+    ) -> None:
+        """Run ``proof``'s steps in order, each in a container of the slice ``image`` mounting
+        a checkout at ``base`` as ``modes`` say, dropped once they end. Raises
+        :class:`_PhaseFailed` for the first that fails."""
+        checkout = await self._make_checkout(base, "proof")
+        try:
+            for step, mode in zip(proof.steps, modes, strict=True):
+                mounts = ProofMounts(checkout, self._site.mirror, mode)
+                await self._run_proof_step(image, step, mounts)
+        finally:
+            await waited_out(self._site.checkouts.drop(checkout))
+
+    async def _run_proof_step(
+        self, image: str, step: VerificationStep, mounts: ProofMounts
+    ) -> None:
+        """Run ``step`` in a fresh container of ``image`` with ``mounts``, stopped once it
+        ends, sending its output as progress. Raises :class:`_PhaseFailed` when it fails."""
+        runtime = self._site.runtime
+        self._lines.send("prove", f"Running {step.name}")
+        spec = build_proof_spec(self._parts.workspace_id, image, mounts)
+        container = await runtime.start(spec)
+        try:
+            place = ContainerPlace(container, mounts.checkout)
+            outcome = await self._site.run_step(step, mounts.checkout, place)
+        finally:
+            await waited_out(runtime.stop(container))
+        for line in outcome.output.splitlines():
+            self._lines.send("prove", line)
+        if not isinstance(outcome, StepPassed):
+            raise _PhaseFailed(word_failure(step.name, outcome.output))
+
+    async def _read_inputs(self, base: str) -> dict[str, str]:
+        """The habitat's inputs at ``base``, by path, their blob ids."""
+        tree = self._site.tree
+        record = self._parts.detection.record
+        dockerfile = None if record is None else record.dockerfile_path
+        files = await tree.tracked_files(base)
+        inputs = find_habitat_inputs(files, dockerfile, self._parts.config, tree.setup)
+        return dict(await tree.read_blob_ids(base, inputs))
+
+    async def _run_phase[T](
+        self, phase: HabitatPhase, span: Span, work: Callable[[], Awaitable[T]]
+    ) -> T:
+        """What ``work``, part of ``phase``, returns, its outcome recorded on ``span``, the
+        last line it held back sent as it ends. Raises :class:`_PhaseFailed` naming the phase
+        when the runtime or git fails, or for the step that fails."""
+        try:
+            done = await work()
+        except (RuntimeFailed, TreeFailed) as error:
+            span.set(**{_PHASE_OUTCOMES[phase]: "failed"})
+            raise _PhaseFailed(word_failure(_PHASE_NAMES[phase], str(error))) from error
+        except _PhaseFailed:
+            span.set(**{_PHASE_OUTCOMES[phase]: "failed"})
+            raise
+        finally:
+            self._lines.end()
+        span.set(**{_PHASE_OUTCOMES[phase]: "passed"})
+        return done
+
+    async def _make_checkout(self, base: str, kind: str) -> str:
+        """A fresh checkout at ``base``, named for ``kind`` and numbered, one left by an
+        earlier orbit under its name dropped first."""
+        checkouts = self._site.checkouts
+        workspace_id = self._parts.workspace_id
+        self._checkouts_made += 1
+        name = f"{kind}-{self._checkouts_made}"
+        left = await checkouts.find(workspace_id, name)
+        if left is not None:
+            await checkouts.drop(left)
+        return await checkouts.make(workspace_id, base, name)
+
+    async def _store_proof(self, start: ProofStart, failure: str | None) -> None:
+        """Store the proof ``start`` began, ended now, failed with ``failure`` if any.
+        Raises :class:`StoreFailed` when it can't be stored."""
+        store = self._parts.store
+        if store is not None:
+            await store.save_habitat_proof(end_proof(start, self._parts.clock(), failure))
+
+    async def _end(self, record: HabitatRecord) -> HabitatRecord:
+        """``record``, saved and published as the build ends."""
+        await self._parts.detection.change(record)
+        return record
+
+    def _make_sender(self, phase: HabitatPhase) -> Callable[[str], None]:
+        """What sends each line of ``phase`` as progress."""
+        return lambda line: self._lines.send(phase, line)
+
+    def _make_labels(self) -> dict[str, str]:
+        """The labels a build's images carry."""
+        return {WORKSPACE_LABEL: self._parts.workspace_id}

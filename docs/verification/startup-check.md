@@ -11,6 +11,10 @@ covers:
 
 # The startup check
 
+While `[habitats] enabled`, there's no startup check: the habitat's proof, which runs the setup
+and the task checks in its containers, replaces it (see
+[Building and proving habitats](../habitats/building.md#in-place-of-the-startup-check)).
+
 When orbit opens a workspace with at least one task check configured, the `startup-check` trigger
 (see [The built-in triggers](../triggers/built-in.md)) runs the task checks once in the background against the
 base commit, so a broken setup shows up while you type your first prompt rather than on the first

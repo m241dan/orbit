@@ -24,6 +24,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     HabitatChanged,
+    HabitatProgress,
     OwnershipDeclined,
     OwnershipOffered,
     OwnershipTaken,
@@ -236,6 +237,11 @@ def test_the_planners_depth_reaches_nothing_but_what_every_event_does() -> None:
 def test_the_habitat_reaches_nothing_but_what_every_event_does() -> None:
     habitat = HabitatChanged(workspace_id="w1", state="proven", source="repository")
     assert routed(habitat) == TRACKED
+
+
+def test_the_habitats_progress_reaches_nothing_but_what_every_event_does() -> None:
+    progress = HabitatProgress(workspace_id="w1", phase="prove", line="12 passed")
+    assert routed(progress) == TRACKED
 
 
 def test_reasoning_reaches_nothing_but_what_every_event_does() -> None:

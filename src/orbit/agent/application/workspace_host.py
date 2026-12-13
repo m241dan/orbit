@@ -17,6 +17,13 @@ from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import Connections, Place, SessionConnection
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.habitat_builder import (
+    OPENED,
+    BuilderParts,
+    BuilderSite,
+    HabitatBuilder,
+    HabitatCheckouts,
+)
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.handover import Handover, HandoverParts
 from orbit.agent.application.handshake import HostGreeting
@@ -107,7 +114,7 @@ from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
-from orbit.agent.domain.habitats import HabitatConfig, HabitatSettings
+from orbit.agent.domain.habitats import HabitatConfig, HabitatSettings, is_built_on_open
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.ownership import WorkspaceOwner, queued_dropped_note, read_only_note
 from orbit.agent.domain.refusals import STOPPING, Refused
@@ -234,7 +241,7 @@ class HostParts:
     triggers tell the time by, what its takeover and its copies' checks ``sleep`` with, and the
     user's ``habitats`` settings and the project's ``habitat_config``, its ``[habitat]``
     table, by which its habitat is detected, and the ``habitat_runtime`` its habitat is built
-    with, when habitats are enabled."""
+    with and the ``habitat_checkouts`` it's built and proven in, when habitats are enabled."""
 
     settings: Settings | None = None
     verification: Verification = _NO_VERIFICATION
@@ -264,6 +271,7 @@ class HostParts:
     habitats: HabitatSettings = _DEFAULT_HABITATS
     habitat_config: HabitatConfig | None = None
     habitat_runtime: HabitatRuntime | None = None
+    habitat_checkouts: HabitatCheckouts | None = None
 
 
 _NO_PARTS = HostParts()
@@ -462,6 +470,8 @@ class WorkspaceHost:
         self._verifier.seat = self._checks
         self._record_moves = self._moves_kept_in(parts.store)
         self._startup = self._startup_check(parts.verification)
+        self._builder = self._make_habitat_builder(parts)
+        self._building = Background("habitat build", self._events.put)
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()  # One backoff per runtime, which every lane counts on.
         self._work = self._work_lane()
@@ -514,6 +524,43 @@ class WorkspaceHost:
             parts.telemetry,
         )
         return HabitatDetection(detection)
+
+    def _make_habitat_builder(self, parts: HostParts) -> HabitatBuilder | None:
+        """What builds and proves the workspace's habitat with the ``parts``' runtime, in their
+        checkouts, if habitats are enabled and the agents work in a tree; none otherwise."""
+        site = self._make_builder_site(parts)
+        if self._habitat is None or site is None:
+            return None
+        builder = BuilderParts(
+            parts.workspace_id,
+            site,
+            self._habitat,
+            parts.habitat_config,
+            lambda: self._verifier.task_checks,
+            parts.store,
+            self._events.put_nowait,
+            parts.clock,
+            parts.telemetry,
+        )
+        return HabitatBuilder(builder)
+
+    def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
+        """Where the workspace's habitat is built and proven, from the ``parts``' runtime,
+        checkouts and step runner, in the agents' tree, holding a background check slot; none
+        without any of them."""
+        runtime, made = parts.habitat_runtime, parts.habitat_checkouts
+        tree = self._desk.agents.tree if self._desk is not None else None
+        if runtime is None or made is None or tree is None:
+            return None
+        return BuilderSite(
+            runtime,
+            parts.habitats.tools_image,
+            made.checkouts,
+            made.mirror,
+            tree,
+            parts.verification.run_step,
+            self._make_background_seat(),
+        )
 
     def _connections_changed(self) -> None:
         """Publish the sessions' states, and tell the seats and the agents' calls held for
@@ -900,9 +947,10 @@ class WorkspaceHost:
         """The check a trigger with ``checks = "task-checks"`` runs as the workspace opens, if it
         raises ``session_started``, and again as a landing changes the task checks, where the
         agents work, traced with this host's telemetry; none without agents, whose triggers
-        would run it. Without steps, it doesn't start until a landing gives it some."""
+        would run it, or while habitats are enabled, as the habitat's proof replaces it. Without
+        steps, it doesn't start until a landing gives it some."""
         desk = self._desk
-        if not self._opens or desk is None:
+        if not self._opens or desk is None or self._habitat is not None:
             return None
         site = CheckSite(desk.agents.tree, desk.agents.root, self._make_background_seat())
         steps = desk.agents.checks.task_checks
@@ -1535,6 +1583,7 @@ class WorkspaceHost:
             self._schedules.close,
             self._copy_keeper.close,
             self._detecting.close,
+            self._building.close,
         ]
         stops += [self._decline_tool_calls, self._autopilot.close]
         stops += self._work_stops(self._stop_turns, final=True)
@@ -1611,15 +1660,23 @@ class WorkspaceHost:
             self._start_owned_background()
 
     def _start_owned_background(self) -> None:
-        """Start the keeping of the copies and the detection of the habitat, each if there's
-        one, as only the orbit owning the repository does; once."""
+        """Start the keeping of the copies and the detection of the habitat, then its build if
+        it's due, each if there's one, as only the orbit owning the repository does; once."""
         if self._owned_started:
             return
         self._owned_started = True
         if self._copies is not None:
             self._copy_keeper.start(self._keep_copies(self._copies))
         if self._habitat is not None:
-            self._detecting.start(self._habitat.detect())
+            self._detecting.start(self._detect_habitat(self._habitat))
+
+    async def _detect_habitat(self, detection: HabitatDetection) -> None:
+        """Detect the habitat with ``detection``, then start building it in the background, if
+        it's built as its workspace opens and there's a builder."""
+        await detection.detect()
+        record = detection.record
+        if self._builder is not None and record is not None and is_built_on_open(record):
+            self._building.start(self._builder.build(OPENED))
 
     def _run_check(self, checks: str, trigger: str) -> None:
         """Run the checks a trigger's ``checks`` names, as the trigger named ``trigger`` fired,

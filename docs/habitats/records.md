@@ -13,7 +13,8 @@ covers:
 Orbit keeps one record of each workspace's habitat, the container image its agents' work will
 run in, in the [SQLite store](../storage/sqlite-store.md). With habitats on, orbit detects it as
 the workspace opens (see [Detection](#detection)) and tells frontends about it (see
-[Habitats on the wire](../protocol/habitats.md)); nothing builds or proves it yet.
+[Habitats on the wire](../protocol/habitats.md)), then builds and proves it as
+[Building and proving habitats](building.md) says.
 
 A record (`HabitatRecord`, in `orbit.agent.domain.habitats`) holds:
 
@@ -73,16 +74,18 @@ Each change of state is a pure function of the record and what happened:
 All but `prove` keep the digests of the last proven build, so they stand until a rebuild is
 proven. When a workspace opens, `is_built_on_open` says to build and prove a habitat that
 has a Dockerfile and is `none`, `stale`, or `building` or `proving` (left so by a stopped
-orbit); a `broken` one waits for a change of its inputs or a rebuild asked for. Nothing applies
-these rules yet.
+orbit); a `broken` one waits for a change of its inputs or a rebuild asked for. The habitat
+builder applies them (see [Building and proving habitats](building.md)).
 
 The store keeps each record in a row of the `habitats` table, its inputs, steps and hosts as
 JSON and `proven_at` as a UTC time; saving a workspace's record replaces the one it had.
 A workspace's store saves only that workspace's record: one whose `workspace_id` names another
 workspace is refused, with nothing written. A row
 that can't be read as a record fails the read rather than passing a wrong record on. Beside it,
-`habitat_proofs` will hold the proofs of a workspace's habitats, numbered in each workspace: the
-digest proven, the commit, when the proof started and finished, its outcome and its output.
+`habitat_proofs` holds the proofs of a workspace's habitats, numbered in each workspace
+(`save_habitat_proof` gives the next number): the slice digest proven, the commit, when the
+proof started and finished, its outcome (`passed` or `failed`) and its output, cut as
+`last_failure` is (`end_proof`).
 Purging a workspace (see [Forgetting a workspace](../storage/forgetting.md)) deletes its record
 and its proofs with its other records.
 

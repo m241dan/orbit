@@ -93,7 +93,14 @@ span: it goes to log records tied to spans by trace and span id (see
   `orbit.habitat.detection`, starting its own trace: the workspace, the record's source
   (`orbit.habitat.source`) and state (`orbit.habitat.state`), and whether it changed
   (`orbit.habitat.changed`); a tree or store that fails marks it failed, with neither (see
-  [Habitat records](../habitats/records.md#detection)).
+  [Habitat records](../habitats/records.md#detection)). Each build of a workspace's habitat is
+  one span, `orbit.habitat.build`, starting its own trace: the workspace, why it ran
+  (`orbit.habitat.build.reason`: `opened` as the workspace opens), each phase's outcome
+  (`orbit.habitat.build.outcome`, `orbit.habitat.slice.outcome` and
+  `orbit.habitat.proof.outcome`: `passed` or `failed`, each phase that ran), the image's and the
+  slice's ids (`orbit.habitat.digest` and `orbit.habitat.slice_digest`) once built, and the state
+  it left the record in (`orbit.habitat.state`); a store that fails marks it failed (see
+  [Building and proving habitats](../habitats/building.md)).
 - Each frontend's WebSocket to `orbit serve` is one span, `orbit.connection`, starting its own
   trace, from when it's accepted until it's closed: where it connected from, the client and
   protocol version its `Hello` gave, and, as events, that `hello`, a `reconnect` with the `seq` it

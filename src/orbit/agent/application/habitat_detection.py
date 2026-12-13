@@ -34,6 +34,19 @@ class HabitatDetection:
         self._record: HabitatRecord | None = None
 
     @property
+    def record(self) -> HabitatRecord | None:
+        """The workspace's habitat record; none until one is read or detected."""
+        return self._record
+
+    async def change(self, record: HabitatRecord) -> None:
+        """Make ``record`` the workspace's habitat, saving it and publishing it. Raises
+        :class:`StoreFailed` when it can't be saved, leaving the record as it was."""
+        if self._parts.store is not None:
+            await self._parts.store.save_habitat(record)
+        self._record = record
+        await self._parts.publish(show_habitat(record))
+
+    @property
     def current(self) -> HabitatChanged | None:
         """The workspace's habitat as frontends are sent it; none until one is read or
         detected."""
@@ -67,12 +80,8 @@ class HabitatDetection:
                 AttributeKey.HABITAT_CHANGED: changed,
             }
         )
-        if not changed:
-            return
-        if parts.store is not None:
-            await parts.store.save_habitat(record)
-        self._record = record
-        await parts.publish(show_habitat(record))
+        if changed:
+            await self.change(record)
 
     async def _read_tracked_files(self) -> Collection[str]:
         """The files tracked at the base commit; none without a tree. Raises

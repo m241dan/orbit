@@ -43,6 +43,7 @@ export type {
   EventEnvelope,
   FindingState,
   HabitatChanged,
+  HabitatProgress,
   Hello,
   History,
   HistoryPage,

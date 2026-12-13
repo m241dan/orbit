@@ -414,6 +414,9 @@ async def test_history_snapshots_and_copies_come_from_the_main_repository(
     assert [commit.subject for commit in await tree.list_commits(start, end)] == ["Add b"]
     assert await tree.tracked_files(end) == ["a.txt", "b.txt"]
     assert await tree.read_files(end, ["b.txt"]) == {"b.txt": "two"}
+    assert await tree.read_blob_ids(end, ["b.txt"]) == {
+        "b.txt": git(repo, "rev-parse", f"{end}:b.txt")
+    }
     snapshot = await tree.snapshot(end)
     assert Path(snapshot).parent == repo / ".git" / "orbit"
     await tree.drop(snapshot)

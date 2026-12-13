@@ -58,4 +58,5 @@ orbit's, came within version 6, as a new field defaulting to `null` (see
 
 `HabitatChanged`, a workspace's habitat record, and the Snapshot's `habitat`, defaulting to
 `null`, came within version 6; an older frontend skips the event as one it doesn't know (see
-[Habitats on the wire](habitats.md)).
+[Habitats on the wire](habitats.md)). `HabitatProgress`, a habitat build's lines of progress,
+came within version 6 likewise.

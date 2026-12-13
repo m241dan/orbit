@@ -31,6 +31,7 @@ class SpanName:
     CHECK_SET: Final = "orbit.check_set"
     STARTUP_CHECK: Final = "orbit.startup_check"
     HABITAT_DETECTION: Final = "orbit.habitat.detection"
+    HABITAT_BUILD: Final = "orbit.habitat.build"
     BATCH_STAGE: Final = "orbit.batch.stage"
     MCP_CALL: Final = "orbit.mcp.call"
     TUI_ACTION: Final = "orbit.tui.action"
@@ -117,6 +118,12 @@ class AttributeKey:
     HABITAT_SOURCE: Final = "orbit.habitat.source"
     HABITAT_STATE: Final = "orbit.habitat.state"
     HABITAT_CHANGED: Final = "orbit.habitat.changed"
+    HABITAT_BUILD_REASON: Final = "orbit.habitat.build.reason"
+    HABITAT_BUILD_OUTCOME: Final = "orbit.habitat.build.outcome"
+    HABITAT_SLICE_OUTCOME: Final = "orbit.habitat.slice.outcome"
+    HABITAT_PROOF_OUTCOME: Final = "orbit.habitat.proof.outcome"
+    HABITAT_DIGEST: Final = "orbit.habitat.digest"
+    HABITAT_SLICE_DIGEST: Final = "orbit.habitat.slice_digest"
 
     # Agents, their turns, tool calls and requests.
     AGENT_SKILLS: Final = "orbit.agent.skills"

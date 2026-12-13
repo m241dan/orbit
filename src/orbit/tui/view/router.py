@@ -27,6 +27,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     HabitatChanged,
+    HabitatProgress,
     HistoryPage,
     MergeHold,
     MessageSent,
@@ -486,6 +487,7 @@ class EventRouter:
                 | ToolCallHeld()
                 | ToolCallDecided()
                 | HabitatChanged()
+                | HabitatProgress()
             ):
                 self._follow_stream(event)
             case _:
@@ -511,14 +513,14 @@ class EventRouter:
 
     def _follow_stream(
         self,
-        event: StreamEvent | ReportEvent | ApprovalEvent | HabitatChanged,
+        event: StreamEvent | ReportEvent | ApprovalEvent | HabitatChanged | HabitatProgress,
     ) -> None:
         """Show the agents running across workspaces and the batches the server keeps in the
         workspace picker, the server's directories in its explorer, the reports asked for in
         their list, and the consultations and the agents' calls held for approval in their
         modal, and tell the user a batch finished, with a toast and the bell, whatever session
         is viewed; nothing shows what turns cost across them, nor the workspace's habitat
-        yet."""
+        and its build's progress yet."""
         if isinstance(event, AgentsChanged | DirectoryListing | BatchChange):
             self._follow_control_plane(event)
         elif isinstance(event, ReportsListed | ReportShown):

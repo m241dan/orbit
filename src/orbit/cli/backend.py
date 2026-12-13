@@ -25,6 +25,7 @@ from orbit.agent import (
     GitCheckouts,
     GitCoderTree,
     GitMirror,
+    HabitatCheckouts,
     HabitatRuntime,
     HabitatSettings,
     HostMaker,
@@ -293,7 +294,7 @@ def _host_maker(
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
     def make(opened: OpenedStore) -> WorkspaceHost:
-        housed = _place_tree(agents, opened, user.habitats)
+        housed, habitat_checkouts = _place_tree(agents, opened, user.habitats)
         return WorkspaceHost(
             HostParts(
                 settings=settings,
@@ -321,6 +322,7 @@ def _host_maker(
                 habitats=user.habitats,
                 habitat_config=config.habitat,
                 habitat_runtime=runtime,
+                habitat_checkouts=habitat_checkouts,
             )
         )
 
@@ -430,17 +432,20 @@ def _agents(
     )
 
 
-def _place_tree(agents: Agents, opened: OpenedStore, habitats: HabitatSettings) -> Agents:
+def _place_tree(
+    agents: Agents, opened: OpenedStore, habitats: HabitatSettings
+) -> tuple[Agents, HabitatCheckouts | None]:
     """``agents`` working in the coder's checkout of their workspace's mirror, in the state
     directory of the store ``opened`` for it, reading the repository through the worktree tree
-    they hold, if ``habitats`` are enabled and they work in one; else ``agents`` as they are."""
+    they hold, with the checkouts their habitat is built in, if ``habitats`` are enabled and
+    they work in one; else ``agents`` as they are, and no checkouts."""
     if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled:
-        return agents
+        return agents, None
     store = opened.store
     mirror = GitMirror(store.ledger.state_dir, store.workspace_id, agents.root)
     checkouts = GitCheckouts(store.ledger.state_dir, lambda _: mirror)
     tree = CheckoutCoderTree(agents.tree, mirror, checkouts, store.workspace_id)
-    return replace(agents, tree=tree)
+    return replace(agents, tree=tree), HabitatCheckouts(checkouts, str(mirror.path))
 
 
 def _with_copies(agents: Agents, opened: OpenedStore, config: OrbitConfig) -> Agents:

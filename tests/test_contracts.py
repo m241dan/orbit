@@ -1185,6 +1185,9 @@ NOT_TELEMETRY_NAMES = frozenset(
         ("tui/view/transcript.py", "orbit.telemetry"),
         # The Podman label carrying the id of the runner that started a container.
         ("agent/domain/containers.py", "orbit.runner"),
+        # The Podman label carrying the id of the workspace a habitat's image or container is
+        # built for.
+        ("agent/domain/containers.py", "orbit.workspace"),
     }
 )
 """The strings, by module, that start ``orbit.`` without naming anything of telemetry's."""

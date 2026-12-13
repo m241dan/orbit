@@ -23,6 +23,7 @@ from orbit.agent import (
     ControlPlane,
     CredentialsFile,
     EnvironmentCredentials,
+    GitCheckouts,
     GitCoderTree,
     HostParts,
     HttpConnector,
@@ -91,6 +92,7 @@ from orbit.telemetry import AgentCollector
 from orbit.tui.view.settings import tools_label
 from tests.agent_fakes import (
     CLAUDE_MODELS,
+    builds_habitat,
     detects_habitat,
     greeted,
     habitat_config_of,
@@ -1936,3 +1938,23 @@ def test_chat_with_habitats_disabled_starts_processes_on_the_host(
     assert isinstance(step_spawner, HostSpawner)
     [parts] = host_parts
     assert parts.habitat_runtime is None
+    assert parts.habitat_checkouts is None
+
+
+def test_chat_with_habitats_enabled_builds_the_habitat_in_checkouts_of_the_mirror(
+    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    host_parts = record_host_parts(monkeypatch)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [parts] = host_parts
+    made = parts.habitat_checkouts
+    assert made is not None
+    assert isinstance(made.checkouts, GitCheckouts)
+    assert Path(made.mirror).name == f"{parts.workspace_id}.git"
+    assert Path(made.mirror).parent.name == "mirrors"
+    [session] = launched
+    assert builds_habitat(session)

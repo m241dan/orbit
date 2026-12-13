@@ -1,0 +1,101 @@
+---
+type: concept
+title: Building and proving habitats
+description: How orbit builds a workspace's habitat image through the runner from a checkout at the base, adds the agent slice, proves it by running setup and the task checks in fresh containers holding a check slot, records the proof, and replaces the startup check while habitats are enabled.
+covers:
+  - src/orbit/agent/application/habitat_builder.py
+  - src/orbit/agent/domain/build_progress.py
+---
+
+# Building and proving habitats
+
+With `[habitats] enabled` (see [Habitat settings](settings.md)), each workspace whose agents work
+in a git repository has one `HabitatBuilder` (`orbit.agent.application.habitat_builder`), the
+single owner of its habitat's builds. A build makes the habitat image, adds the agent slice onto
+it, and proves the result by running the repository's own checks in it; the record (see
+[Habitat records](records.md)) goes `building`, `proving`, then `proven` or `broken`, each saved
+and sent as `HabitatChanged`.
+
+## When it builds
+
+As a workspace opens, once its habitat is detected (see [Detection](records.md#detection)), a
+habitat that has a Dockerfile and is `none`, `stale`, or `building` or `proving` (left so by a
+stopped orbit) is built and proven in the background. A `broken` or `proven` one isn't. A
+read-only orbit builds nothing, as it detects nothing. The build is the host's: closing the
+workspace cancels it.
+
+One build runs per workspace at a time: asking for another while one runs is refused, saying
+"The habitat is being built already.", and a habitat without a Dockerfile is refused with "The
+workspace has no habitat Dockerfile to build." A build that fails never stops the workspace
+opening.
+
+## Building and the slice
+
+The build context is a checkout made from the workspace's mirror at the base commit (see
+[Mirrors and checkouts](mirrors.md)), named `build-<n>`; a checkout of that name left by an
+earlier orbit is dropped first. The runner builds the record's Dockerfile, relative to the
+checkout, up to its `target`, labelled `orbit.workspace=<workspace-id>` (see
+[The runner](runner.md)). The checkout is dropped as the build ends, however it ends.
+
+The runner then adds the agent slice from `[habitats] tools_image` onto the image built. The ids
+of the two images become the record's `habitat_digest` and `slice_digest` once proven;
+`base_digest` stays empty for now.
+
+## The proof
+
+The proof runs on the slice image, the one runs will use. Holding one check slot for its whole
+run, at the background seat the startup check and named sets use (see
+[Verification steps](../verification/steps.md)), it makes a checkout at the base, named `proof-<n>`,
+then runs the steps `choose_proof_steps` gives (see [Proof steps](records.md#proof-steps)),
+each in a fresh container of its own:
+
+- `setup` mounts the checkout writable, so what it installs, such as a `.venv` or
+  `node_modules`, stays for the checks;
+- each task check mounts it as an overlay, so no check sees another's writes.
+
+Every container mounts the checkout and the mirror, read-only, each at its own path, as the
+checkout's alternates need the mirror; runs as the image's root user (`0:0`) for now, so files
+setup writes stay orbit's until user namespaces map another user; joins the open network; and
+gets only the image's own environment and `NO_COLOR=1`, never orbit's. Each step runs through
+the step runner in a `ContainerPlace`, in the checkout. The proof stops at the first step that
+fails. Every container is stopped as its step ends, and the checkout dropped as the proof ends,
+however they end, a cancellation included.
+
+With no task checks, the habitat breaks with "No task checks are configured to prove this
+habitat; add verification steps to .orbit/config.toml.", and no container starts.
+
+## What's recorded
+
+Each proof is stored in the store's `habitat_proofs` table, numbered in its workspace: the slice
+digest, the commit, when it started and finished, `passed` or `failed`, and why it failed, cut as
+`last_failure` is. On success the record is `proven`, with the new digests, `built_at_commit`
+the base, `inputs` the blob ids of the habitat's inputs at the base (see
+[Inputs and staleness](records.md#inputs-and-staleness)), `verify` the steps that proved it,
+`proven_at`, and no `last_failure`.
+
+On failure the record is `broken`, keeping the digests of its last proven build, with
+`last_failure` naming what failed and holding the end of its output: `Build failed:` or
+`Slice failed:` and the runtime's message, such as a runner that doesn't answer at its socket, or
+git's; or `<step> failed:` and the step's output. A build or slice that fails stores no proof, as
+none ran.
+
+A store that can't save the record or the proof ends the build, the failure recorded on its span,
+the record left as last saved.
+
+Each build is one span, `orbit.habitat.build`, starting its own trace (see
+[Spans](../telemetry/spans.md)).
+
+## Progress
+
+Each phase's output goes to the workspace's connections as `HabitatProgress` lines, `build`,
+`slice` or `prove` (see [Habitats on the wire](../protocol/habitats.md)): the build's and the
+slice's lines as the runner streams them, and for each proof step a `Running <step>` line, then
+its output once it ends. At most one line goes out each 500 ms (`PROGRESS_INTERVAL`, in
+`orbit.agent.domain.build_progress`), the latest held back meanwhile in place of the one before,
+and the line held back as a phase ends, its last, is always sent.
+
+## In place of the startup check
+
+While `[habitats] enabled`, the proof replaces the [startup check](../verification/startup-check.md):
+opening a workspace runs no startup check, whether or not a build starts. With habitats off,
+there's no builder, and the startup check runs as before.

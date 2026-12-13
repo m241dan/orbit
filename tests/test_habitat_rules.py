@@ -2,11 +2,12 @@
 transitions."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitats import (
     HABITAT_INPUT_GLOBS,
     LAST_FAILURE_LIMIT,
@@ -14,10 +15,15 @@ from orbit.agent.domain.habitats import (
     HabitatOrigin,
     HabitatRecord,
     NoProofSteps,
+    ProofMounts,
+    ProofStart,
     ProofSteps,
     ProvenBuild,
     break_habitat,
+    build_proof_spec,
+    choose_checkout_modes,
     choose_proof_steps,
+    end_proof,
     find_habitat_inputs,
     find_stale_inputs,
     is_built_on_open,
@@ -26,6 +32,7 @@ from orbit.agent.domain.habitats import (
     start_building,
     start_habitat,
     start_proving,
+    word_failure,
 )
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatState
@@ -207,3 +214,61 @@ def test_opening_builds_a_dockerfiles_habitat_unless_proven_or_broken(
     record: HabitatRecord, build: bool
 ) -> None:
     assert is_built_on_open(record) is build
+
+
+def test_setup_mounts_the_proof_checkout_writable_and_each_check_as_an_overlay() -> None:
+    setup = Setup(command=("uv", "sync"))
+    proof = choose_proof_steps(setup, (LINT, TESTS))
+    assert isinstance(proof, ProofSteps)
+    assert choose_checkout_modes(proof, setup) == ("writable", "overlay", "overlay")
+
+
+def test_without_setup_every_check_mounts_the_proof_checkout_as_an_overlay() -> None:
+    proof = choose_proof_steps(None, (LINT, TESTS))
+    assert isinstance(proof, ProofSteps)
+    assert choose_checkout_modes(proof, None) == ("overlay", "overlay")
+
+
+def test_a_proof_container_runs_as_root_on_the_open_network_with_the_mirror_read_only() -> None:
+    mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
+    assert build_proof_spec("w1", "sha256:slice", mounts) == ContainerSpec(
+        image="sha256:slice",
+        user="0:0",
+        binds=(
+            BindMount("/state/checkouts/w1/proof-1", "/state/checkouts/w1/proof-1", "overlay"),
+            BindMount("/state/mirrors/w1.git", "/state/mirrors/w1.git", "read-only"),
+        ),
+        env={},
+        network="open",
+        memory_mb=None,
+        cpus=None,
+        labels={"orbit.workspace": "w1"},
+    )
+
+
+def test_a_failure_names_its_phase_or_step_and_holds_its_output() -> None:
+    assert word_failure("Lint", "sh: foo: not found") == "Lint failed:\nsh: foo: not found"
+    assert word_failure("Build", "") == "Build failed."
+
+
+START = ProofStart("sha256:slice", "abc123", datetime(2026, 12, 13, 12, 0, tzinfo=UTC))
+FINISHED = START.started + timedelta(minutes=3)
+
+
+def test_a_proof_that_passed_has_no_output() -> None:
+    proof = end_proof(START, FINISHED, None)
+    assert (proof.digest, proof.commit, proof.started, proof.finished) == (
+        "sha256:slice",
+        "abc123",
+        START.started,
+        FINISHED,
+    )
+    assert (proof.outcome, proof.output) == ("passed", "")
+
+
+def test_a_proof_that_failed_keeps_the_end_of_a_long_failure() -> None:
+    failure = "x" * LAST_FAILURE_LIMIT + "the end"
+    proof = end_proof(START, FINISHED, failure)
+    assert proof.outcome == "failed"
+    assert len(proof.output) == LAST_FAILURE_LIMIT
+    assert proof.output.endswith("the end")
