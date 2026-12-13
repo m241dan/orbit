@@ -2,7 +2,7 @@
 as the worktree does."""
 
 import subprocess
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import pytest
@@ -429,3 +429,70 @@ async def test_history_reads_see_the_checkouts_work_once_rebased_onto_a_moved_ba
     assert (await tree.integrate()).result == "rebased"
     head = await tree.head()
     assert [commit.subject for commit in await tree.list_commits(base, head)] == ["Add b"]
+
+
+# Git in the checkout runs pinned
+
+HOOKS = ("pre-commit", "post-commit", "pre-rebase", "post-rewrite", "reference-transaction")
+"""The checkout's hooks that committing, stashing and rebasing would run, were they on."""
+
+TreeCall = Callable[[CheckoutCoderTree], Awaitable[object]]
+"""A call on the coder's checkout tree that runs git in the checkout."""
+
+
+def install_marker_hooks(hooks: Path, marker: Path) -> None:
+    """Install, in the hooks directory ``hooks``, each of ``HOOKS`` touching ``marker``."""
+    hooks.mkdir(exist_ok=True)
+    for name in HOOKS:
+        hook = hooks / name
+        hook.write_text(f"#!/bin/sh\ntouch {marker}\n")
+        hook.chmod(0o755)
+
+
+async def test_committing_stashing_and_rebasing_run_none_of_the_checkouts_hooks(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    marker = tmp_path / "hooked"
+    install_marker_hooks(path / ".git" / "hooks", marker)
+
+    (path / "b.txt").write_text("two\n")
+    assert await tree.commit("Add b")
+    (path / "c.txt").write_text("half done\n")
+    await tree.prepare(keep=False)
+    commit_file(repo, "d.txt", "four\n", "user's commit")
+    assert (await tree.integrate()).result == "rebased"
+
+    assert "orbit: unverified work" in git(path, "stash", "list")
+    assert log(path)[:2] == ["Add b", "user's commit"]
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda tree: tree.commit("the work"),
+        lambda tree: tree.has_changes(),
+        lambda tree: tree.prepare(keep=False),
+        lambda tree: tree.leftovers(),
+    ],
+    ids=["commit", "has_changes", "prepare", "leftovers"],
+)
+@pytest.mark.parametrize("key", ["core.fsmonitor", "core.hooksPath"])
+async def test_a_checkout_whose_config_sets_untrusted_keys_is_refused(
+    repo: Path, state: Path, tmp_path: Path, key: str, call: TreeCall
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    marker = tmp_path / "ran"
+    hooks = tmp_path / "hooks"
+    install_marker_hooks(hooks, marker)
+    # A hooks directory for core.hooksPath, and one of its scripts for core.fsmonitor.
+    git(path, "config", key, str(hooks if key == "core.hooksPath" else hooks / HOOKS[0]))
+    (path / "a.txt").write_text("changed\n")
+
+    with pytest.raises(TreeFailed, match=f"doesn't trust: {key.lower()}"):
+        await call(tree)
+
+    assert not marker.exists()
