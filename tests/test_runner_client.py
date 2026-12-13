@@ -22,9 +22,14 @@ from orbit.agent.external.runner_server import STOPPING
 from orbit.agent.external.runner_wire import (
     CHUNK,
     MAX_LINE,
+    ClientFrame,
+    CloseStdinFrame,
     ExitedFrame,
+    RefusedFrame,
+    StdinFrame,
     StdoutFrame,
     encode_frame,
+    parse_client_frame,
 )
 from orbit.execution.cancelling import stop
 from tests.runner_sockets import WAIT, served
@@ -165,6 +170,18 @@ async def test_listed_returns_what_ps_lists(tmp_path: Path) -> None:
     assert infos == [ContainerInfo("own", "debian", {RUNNER_LABEL: RUNNER_ID}, "running")]
 
 
+async def test_listed_returns_only_the_containers_carrying_the_labels(tmp_path: Path) -> None:
+    turn = {**OWN, "Id": "turn", "Labels": {RUNNER_LABEL: RUNNER_ID, "kind": "turn"}}
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN, turn)})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        infos = await RunnerClient(socket_path).listed({"kind": "turn"})
+
+    assert [info.id for info in infos] == ["turn"]
+    assert any(a[0] == "ps" and "label=kind=turn" in a for a in calls(scenario))
+
+
 async def test_stop_removes_the_container(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {})
     socket_path = tmp_path / "r.sock"
@@ -220,6 +237,21 @@ async def test_spawn_relays_stdin_to_stdout_and_waits_for_the_status(tmp_path: P
         status = await asyncio.wait_for(process.wait(), WAIT)
 
     assert (line, status, process.returncode) == (b"hi\n", 0, 0)
+
+
+async def test_spawn_runs_the_command_in_its_cwd_with_its_env(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"exec": {}})
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        served(socket_path, runner),
+        RunnerClient(socket_path).spawn("own", ["cat"], "/work", {"NAME": "value"}) as process,
+    ):
+        await asyncio.wait_for(process.communicate(), WAIT)
+
+    [run] = [a for a in calls(scenario) if a[:2] == ["exec", "--interactive"]]
+    assert run[run.index("--workdir") + 1] == "/work"
+    assert "NAME=value" in run
 
 
 async def test_stdin_larger_than_a_frame_reaches_the_command_whole(tmp_path: Path) -> None:
@@ -382,6 +414,67 @@ async def test_a_session_ending_without_an_exit_status_fails_its_wait(
     ):
         with pytest.raises(RuntimeFailed, match=named):
             await asyncio.wait_for(process.wait(), WAIT)
+
+
+@asynccontextmanager
+async def recording(socket_path: Path) -> AsyncIterator[list[ClientFrame]]:
+    """A stand-in runner on ``socket_path`` that records the frames an ``exec`` session sends
+    until its stdin closes, then exits with status 0."""
+    frames: list[ClientFrame] = []
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readline()
+        while not any(isinstance(frame, CloseStdinFrame) for frame in frames):
+            frame = parse_client_frame(await reader.readline())
+            assert not isinstance(frame, RefusedFrame)
+            frames.append(frame)
+        writer.write(encode_frame(ExitedFrame(frame="exited", status=0)))
+        await writer.drain()
+        await reader.read()
+        writer.close()
+
+    server = await asyncio.start_unix_server(handle, str(socket_path), limit=MAX_LINE)
+    try:
+        yield frames
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+async def test_stdin_is_sent_in_frames_of_at_most_a_chunk(tmp_path: Path) -> None:
+    socket_path = tmp_path / "r.sock"
+    data = bytes(range(256)) * (2 * CHUNK // 256) + b"end"
+
+    async with (
+        recording(socket_path) as frames,
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+    ):
+        assert process.stdin is not None
+        process.stdin.write(data)
+        process.stdin.close()
+        await asyncio.wait_for(process.wait(), WAIT)
+
+    chunks = [frame.data for frame in frames if isinstance(frame, StdinFrame)]
+    assert max(map(len, chunks)) <= CHUNK
+    assert b"".join(chunks) == data
+
+
+async def test_a_signal_the_runner_doesnt_forward_is_refused_before_sending(
+    tmp_path: Path,
+) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        recording(socket_path) as frames,
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+    ):
+        with pytest.raises(ValueError, match="forwards"):
+            process.send_signal(signal.SIGSTOP)
+        assert process.stdin is not None
+        process.stdin.close()
+        await asyncio.wait_for(process.wait(), WAIT)
+
+    assert [frame.frame for frame in frames] == ["close_stdin"]
 
 
 FLOOD = bytes(range(256)) * (CHUNK // 256)
