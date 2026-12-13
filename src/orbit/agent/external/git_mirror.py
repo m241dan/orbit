@@ -46,6 +46,7 @@ class GitMirror:
     def __init__(self, state_dir: Path | str, workspace_id: str, main_root: str) -> None:
         self._workspace_id = workspace_id
         self._main_root = main_root
+        self._found = find_mirror_path(state_dir, workspace_id)
         # Unchecked, so a mirror of a bad id can still be built and refuse in sync.
         self.path = _build_mirror_path(state_dir, workspace_id)
 
@@ -60,7 +61,7 @@ class GitMirror:
 
         Raises ``TreeFailed`` when the workspace id isn't one path segment, or git fails.
         """
-        if not is_path_segment(self._workspace_id):
+        if self._found is None:
             raise TreeFailed(f"{self._workspace_id!r} can't name a mirror.")
         async with self.lock:
             if not self.path.is_dir():
