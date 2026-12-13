@@ -19,6 +19,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.check_reuse import Reuse, count_reusable_steps
+from orbit.agent.domain.habitat_waits import MissingTool, is_missing_tool
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     MAX_FALLBACK_FIXES,
@@ -94,6 +95,17 @@ async def first_failure(
     """Run ``steps`` in order at ``root`` through ``run_step`` until one fails or is killed;
     returns that failure, or that it was killed. ``on_step``, if given, hears of each step's
     progress."""
+    return convert_missing(await find_unpassed(steps, run_step, root, on_step))
+
+
+async def find_unpassed(
+    steps: Iterable[VerificationStep],
+    run_step: StepRunner,
+    root: str,
+    on_step: OnStep | None = None,
+) -> Failure | Killed | MissingTool | None:
+    """Run ``steps`` as :func:`first_failure` does; returns the first that didn't pass: failed,
+    failed for want of a program, or killed."""
     for number, step in enumerate(steps):
         if on_step is not None:
             await on_step(number, "running")
@@ -114,11 +126,29 @@ def _report(outcome: StepOutcome) -> StepReport:
 
 def _classify_unpassed(
     step: VerificationStep, outcome: StepFailed | StepKilled
-) -> Failure | Killed:
-    """``step``'s failure with its output, or that it was killed, as ``outcome`` says."""
+) -> Failure | Killed | MissingTool:
+    """``step``'s failure with its output, the program it lacked, or that it was killed, as
+    ``outcome`` says."""
     if isinstance(outcome, StepKilled):
         return Killed(step)
-    return step, outcome.output
+    program = is_missing_tool(outcome, step.command)
+    return (step, outcome.output) if program is None else MissingTool(step, program, outcome.output)
+
+
+@overload
+def convert_missing(found: Failure | MissingTool) -> Failure: ...
+
+
+@overload
+def convert_missing(found: Failure | Killed | MissingTool | None) -> Failure | Killed | None: ...
+
+
+def convert_missing(found: Failure | Killed | MissingTool | None) -> Failure | Killed | None:
+    """``found``, a step that lacked a program failing as any other step does, with its
+    output."""
+    if isinstance(found, MissingTool):
+        return found.step, found.output
+    return found
 
 
 @overload
@@ -263,9 +293,9 @@ class Verifier:
         root: str,
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
-    ) -> Failure | Killed | None:
+    ) -> Failure | Killed | MissingTool | None:
         """Verify task ``task_id`` at ``root``, unless there's nothing to verify; returns the
-        first failure.
+        first failure, told as the program its step lacked if it lacked one.
 
         ``before`` is what :meth:`state_before` returned when the task started, ``claim`` the
         agent's claim it's verified for, if any, and ``fixing`` what the task fixes, if it's a
@@ -393,10 +423,10 @@ class Verifier:
         root: str,
         run_step: StepRunner,
         reused: int,
-    ) -> Failure | Killed | None:
+    ) -> Failure | Killed | MissingTool | None:
         """Run ``steps`` at ``root`` after task ``task_id`` through ``run_step``, but for the
         first ``reused``, which pass without running, reporting this run's progress over them;
-        returns the first failure, or the step killed."""
+        returns the first failure, the program its step lacked, or the step killed."""
 
         started = time.monotonic()
         progress = _pending(steps)
@@ -418,7 +448,7 @@ class Verifier:
 
         for number in range(reused):
             await on_step(number, "reused")
-        return await first_failure(steps[reused:], run_step, root, on_run)
+        return await find_unpassed(steps[reused:], run_step, root, on_run)
 
 
 def _describe_finish(task_id: str, step: int, status: StepReport) -> VerificationFinished:
@@ -475,15 +505,14 @@ def _record_step(name: str, result: StepReport, duration_ms: float) -> None:
     current_span().event(SpanEventName.VERIFY_STEP, attributes)
 
 
-def record_result(failure: Failure | Killed | None) -> None:
+def record_result(failure: Failure | Killed | MissingTool | None) -> None:
     """Record on the current span whether verification passed, or the step that failed or was
     killed."""
-    if failure is None:
+    found = convert_missing(failure)
+    if found is None:
         current_span().set_attributes({AttributeKey.VERIFY_RESULT: "passed"})
         return
-    step, result = (
-        (failure.step, "killed") if isinstance(failure, Killed) else (failure[0], "failed")
-    )
+    step, result = (found.step, "killed") if isinstance(found, Killed) else (found[0], "failed")
     current_span().set_attributes(
         {AttributeKey.VERIFY_RESULT: result, AttributeKey.VERIFY_FAILED_STEP: step.name}
     )

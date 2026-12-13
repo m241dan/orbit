@@ -30,7 +30,7 @@ from orbit.agent.domain.check_reuse import (
 )
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.tools import OrbitToolNames, name_orbit_tools
-from orbit.agent.domain.verification import StepOutcome, failure_report
+from orbit.agent.domain.verification import StepFailed, StepOutcome, failure_report
 from orbit.agent.external.mcp_host import list_every_tool
 from orbit.protocol import (
     AGENT_FAILED,
@@ -156,6 +156,23 @@ async def test_failed_checks_go_back_to_the_same_agent_to_fix() -> None:
     assert len(launcher.launches) == 1
     shown = [(t.status, t.attempt, t.max_attempts) for tasks in boards(events) for t in tasks]
     assert ("running", 1, 5) in shown
+    assert [t.status for t in board(events)] == ["completed"]
+
+
+async def test_with_habitats_off_a_step_lacking_a_program_goes_back_to_the_agent_to_fix() -> None:
+    async def fixes_once(call: Call) -> TurnEndReason:
+        await call("get_task")
+        first = await call("complete_task", summary="added it")
+        assert "protoc: not found" in first.text and "1 of 5" in first.text
+        second = await call("complete_task", summary="installed it")
+        assert "passed" in second.text
+        return "completed"
+
+    missing = StepFailed("sh: 1: protoc: not found\n", 127)
+    session, _, launcher = session_for(fixes_once, verification=verified(Steps(missing, True)))
+    events = await asyncio.wait_for(run(session), 5)
+
+    assert len(launcher.launches) == 1
     assert [t.status for t in board(events)] == ["completed"]
 
 

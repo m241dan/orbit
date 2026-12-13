@@ -230,6 +230,12 @@ class AgentTask:
         self.phase = "habitat"
         return CallAccepted(reply)
 
+    def wait_for_tool(self, reply: str) -> str:
+        """The checks failed for want of a program, which the agent is taken to have asked the
+        habitat for: the work goes to ``habitat``, the agent told ``reply``."""
+        self.phase = "habitat"
+        return reply
+
     def propose(self) -> CallAnswer:
         """End the agent's turn with a habitat proposal, taking the work to ``proposed``:
         accepted while ``working``, else refused by phase, the phase unchanged."""

@@ -1,13 +1,15 @@
 """A coder's habitat needs: what a ``needs_habitat`` call's arguments must hold, the wait of
 the task that asked until the habitat gains what it needs, when that wait ends, and how it's
-said to the coder, the builder and the owner.
+said to the coder, the builder and the owner. A verification step failing for want of a
+program counts as the coder asking for it.
 
 A task's first ask pauses the work lane and asks the builder; once the habitat is proven with a
 new slice, the task reruns, its wait kept so its tree is kept and its prompt says what changed,
 and a second ask from it pauses the lane again for the owner, without asking the builder; then
 any proof after that ask, such as the owner's rebuild, reruns it, its slice changed or not."""
 
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Annotated, Any, Literal
@@ -17,6 +19,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from orbit.agent.domain.config_errors import dotted
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.usage_limits import Paused
+from orbit.agent.domain.verification import StepFailed, VerificationStep
+from orbit.protocol import output_tail
 from orbit.protocol.habitats import word_habitat_pause
 from orbit.wording import join_in_words, keep_head
 
@@ -69,6 +73,16 @@ class HabitatPaused:
     needs: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class MissingTool:
+    """A verification ``step`` failed for want of the program ``program``, printing
+    ``output``."""
+
+    step: VerificationStep
+    program: str
+    output: str
+
+
 RunPause = Paused | HabitatPaused
 """Why the work lane's run waits to start again: a runtime's usage limit or outage, until a
 time, or the habitat lacking what a task needs."""
@@ -93,6 +107,79 @@ def read_habitat_need(arguments: Mapping[str, Any]) -> HabitatNeed | str:
         return f"needs_habitat refused: {dotted(problem['loc'])}: {problem['msg']}"
     reason = keep_head(need.reason.strip(), REASON_LIMIT, _CUT)
     return HabitatNeed(tuple(dict.fromkeys(need.needs)), reason)
+
+
+MISSING_EXIT_STATUS = 127
+"""The exit status a shell gives a command it couldn't find."""
+
+_NOT_FOUND = r"(?:command not found|not found|No such file or directory)"
+_SHELL_SAYS = re.compile(
+    rf"^(?:\S*/)?(?:ba|da|k|z)?sh: (?:line )?(?:\d+: )?(?P<program>[^\s:]+): {_NOT_FOUND}$"
+)
+_ZSH_SAYS = re.compile(r"^(?:\S*/)?zsh: command not found: (?P<program>\S+)$")
+_PROGRAM_SAYS = re.compile(rf"^(?P<program>[^\s:]+): {_NOT_FOUND}$")
+# The wording of orbit.agent.external.processes.start_failure for a program that's missing.
+_UNSTARTED = re.compile(
+    r"^Could not start (?P<quote>['\"])(?P<program>.+?)(?P=quote): no such program"
+)
+
+
+def is_missing_tool(failed: StepFailed, command: Sequence[str]) -> str | None:
+    """The program a step running ``command`` lacked, as its failure ``failed`` says: the
+    program its output's last lines say a shell couldn't find, or that couldn't start; else,
+    when it exited with :data:`MISSING_EXIT_STATUS`, the command's first word; none if it
+    failed otherwise."""
+    program = command[0] if command else None
+    named = _find_unfound(failed, program)
+    if named is not None:
+        return named
+    return program if failed.exit_status == MISSING_EXIT_STATUS else None
+
+
+def _find_unfound(failed: StepFailed, program: str | None) -> str | None:
+    """The program the last lines of ``failed``'s output say wasn't found, the latest first: one
+    a shell reports, or the step's own ``program`` reporting itself, or the program that
+    couldn't start; none if they say none."""
+    lines = reversed([line.strip() for line in output_tail(failed.output)])
+    found = (_read_unfound(line, program, failed.exit_status) for line in lines)
+    return next((each for each in found if each is not None), None)
+
+
+def _read_unfound(line: str, program: str | None, exit_status: int | None) -> str | None:
+    """The program ``line`` says wasn't found, if it says so as a shell does, as the step's
+    own ``program`` does, or, for a step that couldn't start, with no ``exit_status``, as
+    orbit says it; none otherwise."""
+    said = _read_shell_says(line)
+    if said is not None:
+        return said
+    own = _PROGRAM_SAYS.match(line)
+    if own is not None and own["program"] == program:
+        return program
+    start = _UNSTARTED.match(line) if exit_status is None else None
+    return None if start is None else start["program"]
+
+
+def _read_shell_says(line: str) -> str | None:
+    """The program ``line`` says a shell couldn't find; none if it says none."""
+    said = _SHELL_SAYS.match(line) or _ZSH_SAYS.match(line)
+    return None if said is None else said["program"]
+
+
+def make_tool_need(missing: MissingTool) -> HabitatNeed:
+    """What a coder whose verification failed as ``missing`` says is taken to ask the habitat
+    for: the program, naming the step that used it, for the reason of the step's last output
+    lines."""
+    need = f"the program {missing.program}, used by {missing.step.name}"
+    reason = keep_head("\n".join(output_tail(missing.output)), REASON_LIMIT, _CUT)
+    return HabitatNeed((need,), reason)
+
+
+def word_tool_reply(missing: MissingTool) -> str:
+    """What a coder whose verification failed as ``missing`` says is told."""
+    return (
+        f"Verification failed at {missing.step.name!r}: the habitat lacks the program"
+        f" {missing.program}. {word_need_reply()}"
+    )
 
 
 def ask_habitat(

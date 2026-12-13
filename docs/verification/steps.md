@@ -68,7 +68,10 @@ together. `build_step_runner` (in `orbit.agent.external.checks`) builds the step
 spawner the CLI gives every agent too; everything a step started is stopped when it ends, and
 `classify_step_exit` (in `orbit.agent.domain.verification`) says how it came out from its exit
 status and output: passed on 0, killed on SIGKILL, failed otherwise, with `No output; exit status
-N.` in place of output it didn't print.
+N.` in place of output it didn't print. A failed step's result (`StepFailed`) carries its exit
+status beside its output, none for a step that couldn't start, so a step that failed for want of
+a program can be told from one that failed otherwise (see
+[Habitat needs](../habitats/needs.md#a-missing-program)).
 
 A step asked to run in a container place gets only `NO_COLOR=1` beside the image's own
 environment, never orbit's: `choose_step_env` (in `orbit.agent.domain.inherited_env`) decides

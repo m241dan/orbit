@@ -27,6 +27,12 @@ startup check or a set's run raise its triggers for it (see
 [Verification steps](steps.md#steps-the-system-killed)). The Domain's `end_unverified` decides
 that ending once, for an agent's checks and for the recheck after a rebase alike.
 
+With habitats enabled, a coder's check that failed for want of a program, exiting 127 or saying a
+command wasn't found, isn't sent back as a fix either, nor does it fall back to a fix task: the
+task waits for the habitat to gain the program, as if the coder had asked for it with
+`needs_habitat` (see [Habitat needs](../habitats/needs.md#a-missing-program)). With habitats off,
+it's a failure like any other.
+
 ## Falling back
 
 After `fix_attempts` in-session fixes (default 5, set in `.orbit/config.toml`), or if the agent has

@@ -1,10 +1,12 @@
 ---
 type: concept
 title: Habitat needs
-description: The coder's needs_habitat tool, granted only while habitats are on, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew, second asks, a broken habitat, removing the waiting task, and the wait kept across a restart.
+description: The coder's needs_habitat tool, granted only while habitats are on, a coder's check failing for want of a program, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew, second asks, a broken habitat, removing the waiting task, and the wait kept across a restart.
 covers:
   - src/orbit/agent/domain/habitat_waits.py
   - src/orbit/agent/application/habitat_waits.py
+  - src/orbit/agent/application/agent_run.py
+  - src/orbit/agent/application/verifier.py
 ---
 
 # Habitat needs
@@ -27,6 +29,26 @@ An accepted call ends the agent's work, as `give_up` does, in the phase `habitat
 `Orbit pauses the run until the habitat has what you need; a new agent then runs the task again,
 with your changes kept. End your turn now.` A later orbit tool call is refused: `This task waits
 for the habitat. End your turn now.` The task's span gets the event `orbit.task.habitat_needed`.
+
+## A missing program
+
+With habitats enabled, a coder's verification that fails at a step lacking a program counts as
+the coder asking for it, in place of a fix in the session or a fix task. `is_missing_tool` (in
+`orbit.agent.domain.habitat_waits`) names the program from the step's result: the program its
+last output lines say a shell couldn't find (`sh: 1: protoc: not found`, `bash: cargo: command
+not found`, `zsh: command not found: node`, `/bin/sh: ./gen.sh: No such file or directory`), or
+the step's own program saying so of itself (`make: not found`), or, for a step that couldn't
+start, the program orbit says is missing (`Could not start 'protoc': no such program.`); failing
+those, the step's first command word when it exited 127, which a test that ran a missing program
+itself does too. A step failing otherwise, such as an assertion that says `user not found`, is a
+failure like any other.
+
+The task then ends as a `needs_habitat` call ends it, with the same pause, builder task, rerun
+and second ask, its need `the program protoc, used by Tests` and its reason the step's last
+output lines. The coder is told `Verification failed at 'Tests': the habitat lacks the program
+protoc.`, then what `needs_habitat` tells it. With habitats off, or for a role that can't ask
+the habitat, the failure goes back for a fix as before (see
+[Fixing failed checks](../verification/fixes.md)); so does a recheck after a rebase.
 
 ## The pause
 
@@ -91,5 +113,5 @@ Removing the waiting task (`RemoveTask`) drops the wait and lifts the pause; the
 by itself with the next task, saying `Starting the run again: the task waiting for the habitat
 was removed.`, if there's one. Removing any other task leaves the pause as it is.
 
-The plan's decisions 13 and 15–18 are in
+The plan's decisions 13–18 are in
 [Habitat-builder role](../plans/00078-feature-habitat-builder-role.md).

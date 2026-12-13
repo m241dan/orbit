@@ -16,6 +16,7 @@ from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.habitat_waits import HabitatPaused, HabitatWait
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.verification import StepFailed
 from orbit.protocol import (
     HABITAT_ORIGIN,
     REVIEWER,
@@ -194,6 +195,38 @@ async def test_a_coder_needing_the_habitat_queues_one_builder_task_and_pauses_th
     assert rig.session._board.get("1").reason == PAUSED
     assert len(rig.prompts) == 1
     await rig.session.close()
+
+
+async def test_a_coders_check_lacking_a_program_asks_the_builder_in_place_of_a_fix() -> None:
+    prompts: list[str] = []
+    replies: list[str] = []
+
+    async def claims(call: Call) -> TurnEndReason:
+        prompts.append((await call("get_task")).text)
+        replies.append((await call("complete_task", summary="done")).text)
+        return "completed"
+
+    steps = PlacedSteps()
+    tree = tree_tracking(*TRACKED)
+    session, _, _ = opening(
+        FakeBuildRuntime(), steps, tree=tree, scripts=(claims, gives_up), copies=FakeCopies()
+    )
+    await built(session)
+    steps.outcomes["Tests"] = StepFailed("collecting\nsh: 1: protoc: not found\n", 127)
+    await send(session, AddTask(task=CODEC))
+    await send(session, RunTasks())
+    await eventually(lambda: turns_of(session).paused is not None)
+
+    need = "the program protoc, used by Tests"
+    [builder] = builder_tasks(session)
+    assert builder.task.prompt.startswith(f"Task 1 needs the habitat to gain {need}.")
+    assert "sh: 1: protoc: not found" in builder.task.prompt
+    assert turns_of(session).paused == HabitatPaused((need,))
+    assert [state.fixes for state in session._board.tasks] == [None, None]
+    assert session._board.get("1").status == "pending"
+    assert len(prompts) == 1
+    assert replies[0].startswith("Verification failed at 'Tests': the habitat lacks the program")
+    await session.close()
 
 
 async def test_a_run_waiting_for_the_habitat_refuses_the_users_run() -> None:

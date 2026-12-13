@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import CoderTree, Merge, SetAside
-from orbit.agent.application.verifier import Failure, Verifier
+from orbit.agent.application.verifier import Failure, Verifier, convert_missing
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.coder_tree import word_conflict_set_aside
 from orbit.agent.domain.habitats import (
@@ -303,7 +303,7 @@ class Lander:
     async def _recheck(self, task_id: str, root: str) -> Failure | Killed | None:
         if self._verifier is None:
             return None
-        return await self._verifier.check(task_id, None, root)
+        return convert_missing(await self._verifier.check(task_id, None, root))
 
 
 def _record_merge(merge: Merge) -> None:

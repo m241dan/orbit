@@ -73,9 +73,10 @@ class StepPassed:
 @dataclass(frozen=True)
 class StepFailed:
     """A verification step failed, printing ``output``, or a line saying why when it printed
-    nothing or couldn't start."""
+    nothing or couldn't start, exiting with ``exit_status``: none when it couldn't start."""
 
     output: str
+    exit_status: int | None = None
 
 
 @dataclass(frozen=True)
@@ -92,12 +93,12 @@ StepOutcome = StepPassed | StepFailed | StepKilled
 
 def classify_step_exit(returncode: int, text: str) -> StepOutcome:
     """How a step that exited with ``returncode``, printing ``text``, came out: passed on 0,
-    killed when SIGKILL ended it, failed otherwise, with a line saying so when it printed
-    nothing."""
+    killed when SIGKILL ended it, failed otherwise, with its exit status and a line saying so
+    when it printed nothing."""
     if returncode == 0:
         return StepPassed(text)
     shown = text if text.strip() else f"No output; exit status {returncode}."
-    return StepKilled(shown) if returncode == -signal.SIGKILL else StepFailed(shown)
+    return StepKilled(shown) if returncode == -signal.SIGKILL else StepFailed(shown, returncode)
 
 
 SetEffect = Literal["holds_merges", "reports"]

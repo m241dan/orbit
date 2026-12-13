@@ -44,12 +44,17 @@ async def test_step_passes_on_zero_exit_and_captures_both_streams() -> None:
 
 async def test_step_fails_on_nonzero_exit() -> None:
     outcome = await run_step(python_step("import sys; print('3 failed'); sys.exit(1)"), ".")
-    assert outcome == StepFailed("3 failed\n")
+    assert outcome == StepFailed("3 failed\n", 1)
+
+
+async def test_a_failed_step_carries_its_exit_status() -> None:
+    outcome = await run_step(python_step("import sys; sys.exit(3)"), ".")
+    assert outcome == StepFailed("No output; exit status 3.", 3)
 
 
 async def test_a_failure_without_output_says_so_with_the_exit_status() -> None:
     outcome = await run_step(python_step("import sys; sys.exit(2)"), ".")
-    assert outcome == StepFailed("No output; exit status 2.")
+    assert outcome == StepFailed("No output; exit status 2.", 2)
 
 
 async def test_steps_run_with_colour_turned_off() -> None:
@@ -171,11 +176,11 @@ async def test_a_step_in_a_container_writing_only_to_stderr_reports_it() -> None
     run_in_container = build_step_runner(ContainerSpawner(FakeHabitatRuntime(), HostSpawner()))
     step = python_step("import sys; print('boom', file=sys.stderr); sys.exit(1)")
     outcome = await run_in_container(step, ".", ContainerPlace("c1", "/work/repo"))
-    assert outcome == StepFailed("boom\n")
+    assert outcome == StepFailed("boom\n", 1)
 
 
 async def test_a_step_in_a_container_writing_to_both_streams_reports_both() -> None:
     run_in_container = build_step_runner(ContainerSpawner(FakeHabitatRuntime(), HostSpawner()))
     step = python_step("import sys; print('out'); print('err', file=sys.stderr); sys.exit(1)")
     outcome = await run_in_container(step, ".", ContainerPlace("c1", "/work/repo"))
-    assert outcome == StepFailed("out\nerr\n")
+    assert outcome == StepFailed("out\nerr\n", 1)

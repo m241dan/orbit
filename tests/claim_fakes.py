@@ -9,6 +9,7 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import AgentLaunch, ProcessScanFailed, Reply
 from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
 from orbit.agent.domain.check_reuse import Reuse
+from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 from orbit.agent.domain.verification import FixTarget, Killed
 from orbit.protocol import Event, ToolCallStarted, TurnEndReason, TurnFinished
@@ -137,6 +138,6 @@ class ClaimsVerifier(Verifier):
         root: str,
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
-    ) -> Failure | Killed | None:
+    ) -> Failure | Killed | MissingTool | None:
         self.reuses = (*self.reuses, claim.reuse)
         return await super().check(task_id, before, root, claim, fixing)

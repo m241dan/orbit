@@ -67,8 +67,11 @@ from orbit.agent.domain.habitat_proposals import (
 )
 from orbit.agent.domain.habitat_waits import (
     HabitatNeed,
+    MissingTool,
+    make_tool_need,
     read_habitat_need,
     word_need_reply,
+    word_tool_reply,
     word_waiting_reason,
 )
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
@@ -480,7 +483,7 @@ class AgentRun:
 
     async def _check(
         self, before: object, request: Span | None, reuse: Reuse | None
-    ) -> Failure | Killed | None:
+    ) -> Failure | Killed | MissingTool | None:
         if self._verifier is None or not self.role.verify:
             return None
         async with self._checking:
@@ -496,9 +499,22 @@ class AgentRun:
             return None
         return await self._run_window.find_reuse(claim.ticket)
 
-    async def _failed(self, failure: Failure | Killed) -> str:
-        if isinstance(failure, Killed):
-            return self._end_killed(failure)
+    async def _failed(self, failure: Failure | Killed | MissingTool) -> str:
+        """The reply to verification failing as ``failure`` says: the task fails for a step
+        killed every time, waits for the habitat for a program a step lacked if the agent may
+        ask the habitat for it, or else asks for a fix."""
+        match failure:
+            case Killed():
+                return self._end_killed(failure)
+            case MissingTool() if NEEDS_HABITAT in self._desk.grant_tools(self.role):
+                return self._end_lacking(failure)
+            case MissingTool(step=step, output=output):
+                return await self._ask_fix((step, output))
+            case _:
+                return await self._ask_fix(failure)
+
+    async def _ask_fix(self, failure: Failure) -> str:
+        """The reply asking for a fix of ``failure``, or falling back if no fix is left."""
         reply = self._work.failed(*failure, can_check=self.role.runs_checks)
         self._failure = failure
         if self._work.phase == "working":
@@ -507,6 +523,13 @@ class AgentRun:
             self._failed_state = await self._verifier.fingerprint(self._root)
             await self._tasks.change_task(self._task_id, self._retry)
         return reply
+
+    def _end_lacking(self, missing: MissingTool) -> str:
+        """The task waits for the habitat to gain the program ``missing``'s step lacked, as if
+        the agent had asked for it with needs_habitat, in place of a fix."""
+        self._need = make_tool_need(missing)
+        self._span.event(SpanEventName.HABITAT_NEEDED)
+        return self._work.wait_for_tool(word_tool_reply(missing))
 
     def _end_killed(self, killed: Killed) -> str:
         """The task fails, as ``killed``'s step was killed every time it ran; no fix is asked
