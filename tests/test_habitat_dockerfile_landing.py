@@ -142,6 +142,7 @@ async def test_a_landing_changing_the_habitat_dockerfile_is_refused_setting_it_a
     assert lane.tree.kept == {"refs/orbit/set-aside/c1": "c1"}
     assert lane.tree.set_asides == [(ROOT, "c1")]
     assert lane.merges() == []
+    assert [task.id for task in lane.tasks.board.tasks] == lane.task_ids
 
 
 async def test_a_refused_commit_never_reaches_the_base_with_the_next_landing() -> None:
