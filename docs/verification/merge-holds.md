@@ -46,7 +46,8 @@ is refused instead: each piece's `TaskMerged` is `blocked`, `Only the habitat bu
 habitat Dockerfile; ask for what you need with needs_habitat.`, and the work is set aside, off
 `orbit/coder`, so it never lands with later work. A fix landing on such waiting work isn't refused
 for it: the waiting work is set aside and told of as `blocked` the same way, and the fix lands
-alone, replayed onto the base, so the hold can lift; a fix that conflicts without the waiting work
+alone, replayed onto the base and verified again there first, so the hold can lift; a fix that
+fails there doesn't merge, and falls back to a fix of its own; a fix that conflicts without the waiting work
 is set aside with it, its merge `conflict`, and the next fix starts from the base (see
 [How work lands](../tasks/landing.md#when-it-cant-be-merged)).
 

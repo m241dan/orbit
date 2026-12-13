@@ -16,6 +16,8 @@ from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
+from orbit.agent.application.landing import Lander
+from orbit.agent.application.landing import Landing as Landed
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
@@ -28,13 +30,25 @@ from orbit.agent.domain.habitats import (
     HABITAT_CONFIG_REFUSAL,
     HABITAT_DOCKERFILE_REFUSAL,
     HabitatOrigin,
+    LandingChange,
     start_habitat,
 )
 from orbit.agent.domain.merge_holds import BlockingTask
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import BUGS_REVIEWER, Event, TaskMerged, TaskSpec
 from orbit.tracing import NoTelemetry
-from tests.agent_fakes import ROLES, FakeHalt, checking, claims_done, desk_for
+from tests.agent_fakes import (
+    ROLES,
+    STEP,
+    FakeHalt,
+    FakeTree,
+    Steps,
+    checking,
+    claims_done,
+    desk_for,
+    verified,
+    verifier_of,
+)
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.history_tree import ROOT, HistoryTree
 from tests.merge_hold_helpers import NO_REVIEW
@@ -390,3 +404,46 @@ async def test_a_fix_changing_the_dockerfile_on_waiting_work_is_refused_alone() 
     assert lane.tree.base == ROOT
     assert lane.tree.tip == "c1"
     assert lane.told() == []
+
+
+def refuse_the_dockerfile(change: LandingChange) -> str | None:
+    """Refuse a landing that changed :data:`HABITAT_DOCKERFILE`."""
+    return HABITAT_DOCKERFILE_REFUSAL if HABITAT_DOCKERFILE in change.changed else None
+
+
+async def land_alone_over_refused_work(steps: Steps) -> tuple[Recording, Landed]:
+    """A fix landed with ``steps`` verifying it over waiting work that changed the habitat
+    Dockerfile, which is set aside while the fix replays onto the base and merges, and what the
+    landing published."""
+    seen = Recording()
+    tasks = Tasks(TaskBoard(), seen)
+    fix = tasks.board.add(TaskSpec(prompt="Fix the crash."))
+    tree = FakeTree()
+    await tree.prepare(False)
+    tree.changed = {FakeTree.base: [HABITAT_DOCKERFILE, "src/a.py"], "c0": ["src/a.py"]}
+    lander = Lander(tree, verifier_of(verified(steps), tasks, seen), seen, refuse_the_dockerfile)
+    return seen, await lander.land(fix, "Fix the crash", ROOT, "c0", [("waiting", ())])
+
+
+async def test_a_fix_replayed_without_refused_work_beneath_is_rechecked_before_merging() -> None:
+    steps = Steps(False)
+
+    seen, landed = await land_alone_over_refused_work(steps)
+
+    assert steps.runs == ["Unit tests"]
+    assert landed.failure == (STEP, "1 test failed")
+    assert landed.merged is None
+    merges = [(e.task_id, e.result) for e in seen.events if isinstance(e, TaskMerged)]
+    assert merges == [("waiting", "blocked")]
+
+
+async def test_a_fix_replayed_without_refused_work_beneath_that_passes_lands_merged() -> None:
+    steps = Steps(True)
+
+    seen, landed = await land_alone_over_refused_work(steps)
+
+    assert steps.runs == ["Unit tests"]
+    assert landed.result == "merged"
+    assert landed.failure is None
+    merges = [(e.task_id, e.result) for e in seen.events if isinstance(e, TaskMerged)]
+    assert merges == [("waiting", "blocked"), ("1", "merged")]

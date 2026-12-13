@@ -137,12 +137,16 @@ class Lander:
     ) -> Landing:
         """Set aside the commits beneath task ``task_id``'s own, since ``start``, as the change
         refused is theirs, telling the work stacked there as blocked for the refusal, and merge
-        its own alone, replayed onto the base; a conflict without them sets its own aside too,
-        told of as one."""
+        its own alone, replayed onto the base, once it's verified again there, as it was only
+        verified on top of them; a conflict without them sets its own aside too, told of as
+        one."""
         base = await self._tree.base_commit()
         # Waited out: work taken off the tree is always told of.
         aside = await waited_out(self._set_beneath_aside(base, start, refused))
         if aside.replay == "replayed":
+            failure = await self._recheck(task_id, root)
+            if failure is not None:
+                return Landing(failure=failure)
             return await self._merge(task_id, root, base, ())
         detail = word_conflict_set_aside(aside.ref)
         await self._publish(TaskMerged(task_id=task_id, result="conflict", detail=detail))
