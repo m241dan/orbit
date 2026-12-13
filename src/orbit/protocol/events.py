@@ -27,6 +27,8 @@ from orbit.protocol.models import (
     Activity,
     AttachedFile,
     Effort,
+    HabitatSource,
+    HabitatState,
     MergeHold,
     MergeResult,
     PlannerDepth,
@@ -561,8 +563,8 @@ class HabitatChanged(_Message):
 
     type: Literal["habitat_changed"] = "habitat_changed"
     workspace_id: str
-    state: Literal["none", "building", "proving", "proven", "broken", "stale"]
-    source: Literal["configured", "repository", "builder"]
+    state: HabitatState
+    source: HabitatSource
     dockerfile_path: str | None = None
     target: str | None = None
     digest: str | None = None

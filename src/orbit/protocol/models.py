@@ -404,6 +404,15 @@ SessionState = Literal["running", "idle"]
 none."""
 
 
+HabitatSource = Literal["configured", "repository", "builder"]
+"""Where a habitat's Dockerfile came from: the project's ``[habitat]`` table, the repository's
+root, or the habitat builder."""
+
+HabitatState = Literal["none", "building", "proving", "proven", "broken", "stale"]
+"""How far a habitat has got: not built, being built, being proven, proven by the checks
+passing in it, failed to build or prove, or proven before its inputs changed."""
+
+
 ActivityKind = Literal[
     "task_run",
     "waiting_for_coder",

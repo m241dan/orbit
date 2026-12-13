@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- `HabitatState` and `HabitatSource` are defined once, in `orbit.protocol.models` and exported from `orbit.protocol`; `HabitatChanged` and the domain's `HabitatOrigin` and `HabitatRecord` all use them, so the wire and the record can't drift apart. The values, schema and web types are unchanged.
 - [The backend's code](development/backend.md) now says `user_config` also reads `[habitats]` (`read_habitats`) and the runtimes' model aliases (`read_user_models`), [Code types](development/code-types.md) lists the contract keeping the runner's modules to `orbit.agent.external` and `orbit.cli`, and [The reference config](configuration/reference-config.md) says orbit's own `.orbit/config.toml` fills in `[habitat]`. Behaviour is unchanged.
 - [Where orbit keeps things](storage/where.md) now lists `mirrors/` and `checkouts/` in the state directory, each workspace's bare mirror (`mirrors/<workspace-id>.git`) and shared checkouts (`checkouts/<workspace-id>/<name>`, the coder's as `coder`), kept only with `[habitats] enabled`, and covers `git_mirror.py` and `git_checkouts.py`. Behaviour is unchanged.
 - [The runner](habitats/runner.md)'s refusals now list every one `runner_rules` makes: label names that are empty or hold `=` (in `start`, `list` and `prune`), bind targets with a `.` or `..` part or holding `,` or `:`, bind sources with no known real path, any bind when the runner has no roots, and a `signal` frame for a signal it doesn't forward; the concept covers `runner_rules.py` and `podman_runner.py`. Behaviour is unchanged.

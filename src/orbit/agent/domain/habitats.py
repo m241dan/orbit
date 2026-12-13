@@ -6,14 +6,14 @@ import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import HabitatChanged
+from orbit.protocol import HabitatChanged, HabitatSource, HabitatState
 
 _SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 _HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
@@ -76,15 +76,6 @@ class HabitatConfig(BaseModel):
             if _HOST.fullmatch(host) is None:
                 raise ValueError(f"{host!r} isn't a host name, without a scheme, port or path")
         return hosts
-
-
-HabitatSource = Literal["configured", "repository", "builder"]
-"""Where a habitat's Dockerfile came from: the project's ``[habitat]`` table, the repository's
-root, or the habitat builder."""
-
-HabitatState = Literal["none", "building", "proving", "proven", "broken", "stale"]
-"""How far a habitat has got: not built, being built, being proven, proven by the checks
-passing in it, failed to build or prove, or proven before its inputs changed."""
 
 
 @dataclass(frozen=True)
