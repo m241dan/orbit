@@ -54,9 +54,11 @@ The configured paths, the Dockerfile's included, are normalized before they're c
 `./tools/x.sh` or `tools//x.sh` names the tracked file `tools/x.sh`; the inputs are kept by their
 git paths.
 
-A proven record keeps each input's blob id. `find_stale_inputs` compares them with the inputs'
-blob ids at a new base and gives the paths, sorted, that differ, inputs added or removed
-included; any such path means the habitat has gone stale.
+A proven record keeps each input's blob id. `find_stale_inputs` compares the inputs' blob ids
+at a new base with a baseline and gives the paths, sorted, that differ, inputs added or removed
+included; any such path means the habitat has gone stale. `choose_input_baseline` picks the
+baseline: the record's own inputs while it's `proven` or `stale`, else the inputs before the
+landing, as a broken, never built or mid-build habitat isn't running on its record's inputs.
 
 ## Proof steps
 

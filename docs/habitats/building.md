@@ -124,10 +124,16 @@ lane makes, a task's own or work waiting under a hold that lands stacked. When h
 enabled and the habitat has a Dockerfile, it notes the base's commit before the landing; if the
 base moved, it lists the habitat's inputs tracked at the new base (see
 [Inputs and staleness](records.md#inputs-and-staleness)) with their blob ids, and
-`find_stale_inputs` compares them with the record's. Any input added, removed or changed marks
-the habitat `stale`, saved and sent as `HabitatChanged`, and starts a build in the background
-for the reason `inputs changed: <paths>`. A landing that moved no base, or changed only other
-files, such as `src/a.py`, changes nothing.
+`find_stale_inputs` compares them with a baseline `choose_input_baseline` picks. A `proven` or
+`stale` habitat's baseline is the record's inputs, those it was proven from. Any other habitat
+isn't running on those: a `broken` one, whose record keeps the inputs of its last proven build,
+or none if it never was proven, one never built (`none`), or one mid-build. Its baseline is the
+inputs at the base before the landing, so only the landing's own change of them counts. Any
+input added, removed or changed against the baseline marks the habitat `stale`, saved and sent
+as `HabitatChanged`, and starts a build in the background for the reason
+`inputs changed: <paths>`, naming those inputs. A landing that moved no base, or changed only
+other files, such as `src/a.py`, changes nothing, so a `broken` habitat waits for a change of
+its inputs or the owner's rebuild, however many landings it sees.
 
 While a build runs, the record stays `building` or `proving`, and the change only queues one
 more build, run as soon as the running one ends, whatever started it. At most one build is

@@ -14,6 +14,7 @@ from orbit.agent.domain.habitats import (
     HabitatConfig,
     HabitatOrigin,
     HabitatRecord,
+    InputBaseline,
     NoProofSteps,
     ProofMounts,
     ProofStart,
@@ -23,6 +24,7 @@ from orbit.agent.domain.habitats import (
     build_proof_spec,
     check_build,
     choose_checkout_modes,
+    choose_input_baseline,
     choose_proof_steps,
     detect_habitat,
     end_proof,
@@ -230,7 +232,54 @@ def test_near_misses_of_input_names_are_not_inputs(path: str) -> None:
 def test_stale_inputs_are_those_changed_added_or_removed(
     current: dict[str, str], stale: tuple[str, ...]
 ) -> None:
-    assert find_stale_inputs(PROVEN, current) == stale
+    assert find_stale_inputs(PROVEN, {}, current) == stale
+
+
+LANDED = {**INPUTS, "uv.lock": "blob-uv-2"}
+NEVER_BUILT = start_habitat("w1", ORIGIN, ())
+
+
+@pytest.mark.parametrize(
+    ("record", "before", "current", "stale"),
+    [
+        (PROVEN, {}, INPUTS, ()),
+        (PROVEN, INPUTS, LANDED, ("uv.lock",)),
+        (replace(PROVEN, state="stale"), LANDED, LANDED, ("uv.lock",)),
+        (replace(PROVEN, state="stale"), INPUTS, INPUTS, ()),
+        (break_habitat(NEVER_BUILT, "typo"), INPUTS, INPUTS, ()),
+        (break_habitat(NEVER_BUILT, "typo"), INPUTS, LANDED, ("uv.lock",)),
+        (break_habitat(PROVEN, "failed"), LANDED, LANDED, ()),
+        (break_habitat(PROVEN, "failed"), {}, INPUTS, (".nvmrc", "Containerfile", "uv.lock")),
+        (NEVER_BUILT, INPUTS, INPUTS, ()),
+        (NEVER_BUILT, INPUTS, {**INPUTS, ".nvmrc": "blob-nvm-2"}, (".nvmrc",)),
+        (replace(PROVEN, state="building"), LANDED, LANDED, ()),
+        (replace(PROVEN, state="proving"), INPUTS, LANDED, ("uv.lock",)),
+    ],
+)
+def test_proven_records_compare_with_their_inputs_and_others_with_the_landings_change(
+    record: HabitatRecord,
+    before: dict[str, str],
+    current: dict[str, str],
+    stale: tuple[str, ...],
+) -> None:
+    assert find_stale_inputs(record, before, current) == stale
+
+
+@pytest.mark.parametrize(
+    ("state", "baseline"),
+    [
+        ("proven", "proven"),
+        ("stale", "proven"),
+        ("broken", "landing"),
+        ("none", "landing"),
+        ("building", "landing"),
+        ("proving", "landing"),
+    ],
+)
+def test_only_proven_and_stale_records_are_compared_with_their_own_inputs(
+    state: HabitatState, baseline: InputBaseline
+) -> None:
+    assert choose_input_baseline(replace(PROVEN, state=state)) == baseline
 
 
 @pytest.mark.parametrize(

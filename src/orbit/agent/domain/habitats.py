@@ -317,11 +317,33 @@ def _is_input_name(name: str) -> bool:
     )
 
 
-def find_stale_inputs(record: HabitatRecord, current: Mapping[str, str]) -> tuple[str, ...]:
-    """The input paths, sorted, whose blob id in ``current``, the inputs at the new base by
-    path, differs from the one ``record`` was built from, those added or removed included."""
-    paths = record.inputs.keys() | current.keys()
-    return tuple(sorted(path for path in paths if record.inputs.get(path) != current.get(path)))
+InputBaseline = Literal["proven", "landing"]
+"""What a landing's inputs are compared with to tell whether a habitat went stale: the inputs it
+was ``proven`` from, or those at the base before the ``landing``, the landing's own change."""
+
+_PROVEN_FROM_INPUTS: frozenset[HabitatState] = frozenset({"proven", "stale"})
+"""The states of a habitat whose record's inputs are those it was proven from and runs on."""
+
+
+def choose_input_baseline(record: HabitatRecord) -> InputBaseline:
+    """What a landing's inputs are compared with for ``record``: the inputs it was proven from
+    while it's proven or stale; else, as a broken, never built or mid-build habitat isn't
+    running on its record's inputs, the inputs before the landing, so only the landing's own
+    change of them counts."""
+    return "proven" if record.state in _PROVEN_FROM_INPUTS else "landing"
+
+
+def find_stale_inputs(
+    record: HabitatRecord, before: Mapping[str, str], current: Mapping[str, str]
+) -> tuple[str, ...]:
+    """The input paths, sorted, that make ``record``'s habitat stale after a landing: those
+    whose blob id in ``current``, the inputs at the new base by path, differs from the one
+    :func:`choose_input_baseline` chooses, ``record``'s own or ``before``'s, the inputs before
+    the landing, those added or removed included. ``before`` is unused, and may be left empty,
+    when ``record``'s own are chosen."""
+    baseline = record.inputs if choose_input_baseline(record) == "proven" else before
+    paths = baseline.keys() | current.keys()
+    return tuple(sorted(path for path in paths if baseline.get(path) != current.get(path)))
 
 
 @dataclass(frozen=True)

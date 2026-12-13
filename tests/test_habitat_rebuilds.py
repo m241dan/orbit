@@ -28,12 +28,13 @@ from orbit.agent.domain.habitats import (
     HabitatOrigin,
     HabitatRecord,
     ProvenBuild,
+    break_habitat,
     prove,
     start_habitat,
 )
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import Event, HabitatChanged, TaskSpec
-from orbit.tracing import NoTelemetry, Telemetry
+from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry
 from tests.agent_fakes import FakeStore, checking, claims_done, desk_for
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.merge_hold_helpers import NO_REVIEW, LandingTree
@@ -44,6 +45,8 @@ LINT = VerificationStep(name="Lint", command=("ruff", "check"))
 TRACKED = ("Dockerfile", "uv.lock", ".python-version", "src/a.py")
 OLD_SLICE = "sha256:old-slice"
 PROVEN_AT = datetime(2026, 12, 1, tzinfo=UTC)
+ORIGIN = HabitatOrigin("repository", "Dockerfile", None)
+OLD_INPUTS = {"Dockerfile": "Dockerfile@0", "uv.lock": "uv.lock@old", ".python-version": "x"}
 
 
 def commit_number(commit: str) -> int:
@@ -167,6 +170,7 @@ async def rebuilding(
             None,
             lambda event: None,
             lambda: PROVEN_AT,
+            telemetry if telemetry is not None else NoTelemetry(),
         )
     )
     building = Background("habitat build", seen)
@@ -344,6 +348,52 @@ async def test_a_rebuild_the_background_cant_start_yet_runs_after_the_next_build
     assert rebuild.states()[:2] == ["proven", "stale"]
     assert len(rebuild.runtime.builds) == 2
     assert rebuild.record.built_at_commit == "c1"
+
+
+async def test_a_broken_unbuilt_habitat_isnt_rebuilt_by_a_landing_editing_no_input() -> None:
+    rebuild = await rebuilding(InputsTree({"c1": ("src/a.py",)}))
+    broken = break_habitat(start_habitat("w1", ORIGIN, ()), "Dockerfile: unknown instruction")
+    await rebuild.detection.change(broken)
+
+    await rebuild.run()
+
+    assert rebuild.record == broken
+    assert rebuild.states() == ["proven", "broken"]
+    assert rebuild.runtime.builds == []
+    assert not rebuild.building.running
+
+
+async def test_a_broken_habitat_proven_before_isnt_rebuilt_by_a_landing_editing_no_input() -> None:
+    rebuild = await rebuilding(InputsTree({"c1": ("src/a.py",)}))
+    broken = break_habitat(replace(proven_record(), inputs=OLD_INPUTS), "uv sync failed")
+    await rebuild.detection.change(broken)
+
+    await rebuild.run()
+
+    assert rebuild.record == broken
+    assert rebuild.states() == ["proven", "broken"]
+    assert rebuild.runtime.builds == []
+
+
+async def test_a_broken_habitat_is_rebuilt_for_the_inputs_its_landing_changed() -> None:
+    traced = Traced()
+    rebuild = await rebuilding(InputsTree({"c1": ("uv.lock",)}), telemetry=traced.telemetry)
+    broken = break_habitat(replace(proven_record(), inputs=OLD_INPUTS), "uv sync failed")
+    await rebuild.detection.change(broken)
+    rebuild.steps.gate = asyncio.Event()
+
+    await rebuild.run()
+    await eventually(lambda: len(rebuild.steps.runs) == 1, poll=0)
+
+    assert rebuild.states() == ["proven", "broken", "stale", "building", "proving"]
+    rebuild.steps.gate.set()
+    await rebuild.built()
+    assert rebuild.record.state == "proven"
+    reasons = [
+        dict(span.attributes or {})[AttributeKey.HABITAT_BUILD_REASON]
+        for span in traced.spans(SpanName.HABITAT_BUILD)
+    ]
+    assert reasons == ["inputs changed: uv.lock"]
 
 
 def refuse(work: Any) -> bool:
