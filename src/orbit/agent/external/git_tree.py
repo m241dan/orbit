@@ -140,12 +140,15 @@ def _tree_dirs(parent: Path, prefixes: tuple[str, ...], what: str) -> set[Path]:
 # Work in a tree: the coder's worktree, or a shared checkout, whose git runs with ``env``.
 
 
-async def run_git(cwd: Path, args: Sequence[str], env: Mapping[str, str] | None) -> GitResult:
-    """The result of ``git args`` in ``cwd``, with the variables in ``env``, if given, set over
-    orbit's own environment."""
-    if env is None:  # Only a shared checkout's git has its config pinned.
+async def try_git(
+    cwd: Path, args: Sequence[str], env: Mapping[str, str] | None, feed: bytes | None = None
+) -> GitResult:
+    """The raw result of ``git args`` in ``cwd``, reading ``feed``, if given, with the
+    variables in ``env``, if given, set over orbit's own environment, whether it failed or
+    not."""
+    if env is None and feed is None:  # Only a shared checkout's git has its config pinned.
         return await git(cwd, *args)
-    return await git(cwd, *args, env=env)
+    return await git(cwd, *args, feed=feed, env=env)
 
 
 async def read_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
@@ -153,10 +156,24 @@ async def read_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) 
 
     Raises ``TreeFailed`` with git's message when it fails.
     """
-    result = await run_git(cwd, args, env)
+    result = await try_git(cwd, args, env)
     if not result.ok:
         raise TreeFailed(f"git {args[0]} failed: {result.message}")
     return result.text
+
+
+async def read_git_lines(
+    cwd: Path, *args: str, feed: bytes | None = None, env: Mapping[str, str] | None = None
+) -> list[str]:
+    """The lines ``git args`` prints to stdout in ``cwd``, reading ``feed``, if given, with the
+    variables in ``env``, if given, but for blank ones.
+
+    Raises ``TreeFailed`` with git's message when it fails.
+    """
+    result = await try_git(cwd, args, env, feed)
+    if not result.ok:
+        raise TreeFailed(f"git {args[0]} failed: {result.message}")
+    return [line for line in result.output.decode(errors="replace").splitlines() if line.strip()]
 
 
 async def answer_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> GitResult:
@@ -164,7 +181,7 @@ async def answer_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None
 
     Raises ``TreeFailed`` with git's message when it exits otherwise, unable to tell.
     """
-    result = await run_git(cwd, args, env)
+    result = await try_git(cwd, args, env)
     if result.status not in (0, 1):
         raise TreeFailed(f"git {args[0]} failed: {result.message}")
     return result
@@ -177,6 +194,18 @@ async def ask_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -
     Raises ``TreeFailed`` with git's message when it exits otherwise, unable to tell.
     """
     return (await answer_git(cwd, *args, env=env)).ok
+
+
+async def find_commit(cwd: Path, revision: str, env: Mapping[str, str] | None = None) -> str | None:
+    """The commit ``revision`` names in the repository at ``cwd``, with the variables in
+    ``env``, if given; ``None`` when it names none, as for a missing ref.
+
+    Raises ``TreeFailed`` with git's message when git can't tell.
+    """
+    result = await answer_git(
+        cwd, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}", env=env
+    )
+    return result.text if result.ok else None
 
 
 async def find_checked_out(root: Path) -> str | None:
@@ -214,7 +243,9 @@ async def commit_all(path: Path, message: str, env: Mapping[str, str] | None = N
     """Commit everything in the tree at ``path`` with ``message``; returns whether there was
     anything to commit."""
     await read_git(path, "add", "-A", env=env)
-    if await ask_git(path, "diff", "--cached", "--quiet", env=env):  # Yes: nothing is staged.
+    # No external diff: one could fail, or claim a change, and it isn't orbit's to run.
+    staged = ("diff", "--cached", "--quiet", "--no-ext-diff")
+    if await ask_git(path, *staged, env=env):  # Yes: nothing is staged.
         return False
     # Only whitespace, whatever ``commit.cleanup`` says, so ``#`` lines in a prompt stay
     # and ``has_commit_of`` finds the commit by its body.
@@ -314,7 +345,7 @@ async def rebase_onto(
     Raises ``TreeFailed`` with git's own message when the rebase fails without one.
     """
     try:
-        rebase = await run_git(path, ("rebase", "-q", base), env)
+        rebase = await try_git(path, ("rebase", "-q", base), env)
         if rebase.ok:
             return Merge("rebased")
         conflicts = await read_git(path, "diff", "--name-only", "--diff-filter=U", env=env)

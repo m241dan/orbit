@@ -47,6 +47,7 @@ from orbit.agent.external.git_tree import (
     catch_up,
     commit_all,
     count_stashes,
+    find_commit,
     is_dirty,
     list_untracked,
     merge_without_moving,
@@ -55,7 +56,6 @@ from orbit.agent.external.git_tree import (
     read_git,
     read_tip,
     rebase_onto,
-    run_git,
     set_up_tree,
 )
 
@@ -214,10 +214,8 @@ class CheckoutCoderTree:
         base = await self._main.find_base_branch()
         if base is None:
             return None
-        fetched = await run_git(
-            path, ("rev-parse", "--verify", "-q", f"refs/remotes/origin/{base}"), env
-        )
-        if not fetched.ok or fetched.text != await read_tip(self._root, base):
+        fetched = await find_commit(path, f"refs/remotes/origin/{base}", env)
+        if fetched is None or fetched != await read_tip(self._root, base):
             await self._refresh(path, env)
         count = await read_git(
             path, "rev-list", "--count", f"refs/remotes/origin/{base}..refs/heads/{BRANCH}", env=env

@@ -12,12 +12,11 @@ race to rename into place, and two fetches contend for its ref locks.
 import asyncio
 import shutil
 import tempfile
-from collections.abc import Mapping
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.habitats import is_path_segment
-from orbit.agent.external.git import git
+from orbit.agent.external.git_tree import read_git
 
 MIRRORS_DIR = "mirrors"
 """The folder in the state directory the mirrors are kept in."""
@@ -26,18 +25,6 @@ FETCHED = ("+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
 
 # One per mirror's path, so every GitMirror for one workspace shares it.
 _LOCKS: dict[Path, asyncio.Lock] = {}
-
-
-async def run_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
-    """What ``git args`` prints to stdout in ``cwd``, with the variables in ``env``, if given,
-    set over orbit's own environment.
-
-    Raises ``TreeFailed`` with git's message when it fails.
-    """
-    result = await git(cwd, *args, env=env)
-    if not result.ok:
-        raise TreeFailed(f"git {args[0]} failed: {result.message}")
-    return result.text
 
 
 def find_mirror_path(state_dir: Path | str, workspace_id: str) -> Path | None:
@@ -78,7 +65,7 @@ class GitMirror:
         async with self.lock:
             if not self.path.is_dir():
                 await self._create()
-            await run_git(self.path, "fetch", "--prune", "--quiet", "origin")
+            await read_git(self.path, "fetch", "--prune", "--quiet", "origin")
         return str(self.path)
 
     async def _create(self) -> None:
@@ -89,11 +76,11 @@ class GitMirror:
         """
         building = _make_building_dir(self.path)
         try:
-            await run_git(building, "init", "--bare", "--quiet")
-            await run_git(building, "config", "remote.origin.url", self._main_root)
+            await read_git(building, "init", "--bare", "--quiet")
+            await read_git(building, "config", "remote.origin.url", self._main_root)
             for refspec in FETCHED:
-                await run_git(building, "config", "--add", "remote.origin.fetch", refspec)
-            await run_git(building, "config", "gc.auto", "0")
+                await read_git(building, "config", "--add", "remote.origin.fetch", refspec)
+            await read_git(building, "config", "gc.auto", "0")
             building.rename(self.path)
         except OSError as error:
             raise TreeFailed(f"Couldn't make the mirror {self.path}: {error}") from error

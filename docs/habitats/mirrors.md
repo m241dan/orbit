@@ -145,8 +145,8 @@ checkout goes through `pin_config` (`orbit.agent.external.git_checkouts`), as `m
   own config defines (such as Git LFS's), empty `clean`, `smudge` and `process` commands and
   `required=false`. A `.gitattributes` in the tree, or `.git/info/attributes`, can then name a
   filter but leaves git nothing to run, so a checkout's files are checked out and committed
-  as they're stored, unfiltered. `collect`'s `git diff --cached --quiet` also passes
-  `--no-ext-diff`.
+  as they're stored, unfiltered. `collect` commits as the coder's worktree does, whose
+  `git diff --cached --quiet` also passes `--no-ext-diff`.
 
 `collect`'s fetch runs in the mirror, but `git upload-pack` reads the checkout's config, which
 `collect` has checked first. The checks are made once, as `collect` starts: a filter driver

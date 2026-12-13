@@ -10,11 +10,12 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import Checkouts, TreeFailed
-from orbit.agent.external import git_checkouts
+from orbit.agent.external import git_checkouts, git_tree
 from orbit.agent.external.git import GitResult
 from orbit.agent.external.git import git as real_git
 from orbit.agent.external.git_checkouts import GitCheckouts, find_checkout_path, find_checkouts_dir
-from orbit.agent.external.git_mirror import GitMirror, run_git
+from orbit.agent.external.git_mirror import GitMirror
+from orbit.agent.external.git_tree import read_git
 from tests.git_repo import commit_file, git
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
@@ -218,12 +219,14 @@ async def test_collect_raises_tree_failed_when_git_cant_tell_what_is_staged(
     checkouts = checkouts_of(repo, tmp_path / "state")
     path = await checkouts.make("ws1", "main", "run-1")
 
-    async def broken_diff(cwd: Path | str, *args: str, env: Mapping[str, str]) -> GitResult:
+    async def broken_diff(
+        cwd: Path | str, *args: str, feed: bytes | None, env: Mapping[str, str] | None
+    ) -> GitResult:
         if args[0] == "diff":
             return GitResult(128, b"", b"fatal: broken index")
-        return await real_git(cwd, *args, env=env)
+        return await real_git(cwd, *args, feed=feed, env=env)
 
-    monkeypatch.setattr(git_checkouts, "git", broken_diff)
+    monkeypatch.setattr(git_tree, "git", broken_diff)
 
     with pytest.raises(TreeFailed, match="git diff failed: fatal: broken index"):
         await checkouts.collect(path, "work")
@@ -300,7 +303,7 @@ async def test_make_fails_its_alternates_check_when_the_borrowed_objects_are_gon
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state = tmp_path / "state"
-    real_clone = run_git
+    real_clone = read_git
 
     async def clone_then_lose_the_objects(
         cwd: Path, *args: str, env: Mapping[str, str] | None = None
@@ -310,7 +313,7 @@ async def test_make_fails_its_alternates_check_when_the_borrowed_objects_are_gon
             (cwd / ".git" / "objects" / "info" / "alternates").write_text("/no/such/objects\n")
         return output
 
-    monkeypatch.setattr(git_checkouts, "run_git", clone_then_lose_the_objects)
+    monkeypatch.setattr(git_checkouts, "read_git", clone_then_lose_the_objects)
 
     with pytest.raises(TreeFailed, match="/no/such/objects"):
         await checkouts_of(repo, state).make("ws1", "main", "run-1")
@@ -393,9 +396,9 @@ async def test_a_make_cancelled_mid_checkout_leaves_nothing_and_the_name_free(
         if args[0] == "checkout":
             checking_out.set()
             await asyncio.Event().wait()
-        return await run_git(cwd, *args, env=env)
+        return await read_git(cwd, *args, env=env)
 
-    monkeypatch.setattr(git_checkouts, "run_git", held_checkout)
+    monkeypatch.setattr(git_checkouts, "read_git", held_checkout)
     making = asyncio.create_task(checkouts.make("ws1", "main", "run-1"))
     await asyncio.wait_for(checking_out.wait(), timeout=10)
 
@@ -406,7 +409,7 @@ async def test_a_make_cancelled_mid_checkout_leaves_nothing_and_the_name_free(
     assert await checkouts.find("ws1", "run-1") is None
     assert list((state / "checkouts" / "ws1").iterdir()) == []
     assert mirror_refs(state) == set()
-    monkeypatch.setattr(git_checkouts, "run_git", run_git)
+    monkeypatch.setattr(git_checkouts, "read_git", read_git)
     assert await checkouts.make("ws1", "main", "run-1")
 
 
@@ -418,13 +421,13 @@ async def test_a_make_cancelled_as_it_writes_its_ref_leaves_no_ref(
     writing = asyncio.Event()
 
     async def held_ref_write(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
-        output = await run_git(cwd, *args, env=env)
+        output = await read_git(cwd, *args, env=env)
         if args[:2] == ("update-ref", "refs/orbit/checkouts/run-1"):
             writing.set()
             await asyncio.Event().wait()
         return output
 
-    monkeypatch.setattr(git_checkouts, "run_git", held_ref_write)
+    monkeypatch.setattr(git_checkouts, "read_git", held_ref_write)
     making = asyncio.create_task(checkouts.make("ws1", "main", "run-1"))
     await asyncio.wait_for(writing.wait(), timeout=10)
 
@@ -528,9 +531,9 @@ async def test_a_second_make_of_one_name_waits_for_the_first_to_land_then_fails(
         holding = checking_out.is_set() and not released.is_set()
         if holding and args[:2] == ("update-ref", "refs/orbit/checkouts/run-1"):
             repointed.set()
-        return await run_git(cwd, *args, env=env)
+        return await read_git(cwd, *args, env=env)
 
-    monkeypatch.setattr(git_checkouts, "run_git", held_first_checkout)
+    monkeypatch.setattr(git_checkouts, "read_git", held_first_checkout)
     first = asyncio.create_task(checkouts.make("ws1", start, "run-1"))
     await asyncio.wait_for(checking_out.wait(), timeout=10)
     second = asyncio.create_task(checkouts.make("ws1", "main", "run-1"))
@@ -852,12 +855,14 @@ async def test_collect_raises_tree_failed_when_git_cant_list_the_filters(
     checkouts = checkouts_of(repo, tmp_path / "state")
     path = await checkouts.make("ws1", "main", "run-1")
 
-    async def broken_config(cwd: Path | str, *args: str, env: Mapping[str, str]) -> GitResult:
+    async def broken_config(
+        cwd: Path | str, *args: str, feed: bytes | None, env: Mapping[str, str] | None
+    ) -> GitResult:
         if "--get-regexp" in args:
             return GitResult(128, b"", b"fatal: bad config")
-        return await real_git(cwd, *args, env=env)
+        return await real_git(cwd, *args, feed=feed, env=env)
 
-    monkeypatch.setattr(git_checkouts, "git", broken_config)
+    monkeypatch.setattr(git_tree, "git", broken_config)
 
     with pytest.raises(TreeFailed, match="git config failed: fatal: bad config"):
         await checkouts.collect(path, "work")

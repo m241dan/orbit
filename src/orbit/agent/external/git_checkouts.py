@@ -19,14 +19,14 @@ import asyncio
 import contextlib
 import shutil
 import tempfile
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.habitats import is_path_segment
 from orbit.agent.external.confined_files import NotOwnFile, read_confined
-from orbit.agent.external.git import git
-from orbit.agent.external.git_mirror import GitMirror, run_git
+from orbit.agent.external.git_mirror import GitMirror
+from orbit.agent.external.git_tree import answer_git, commit_all, find_commit, read_git
 from orbit.execution.cancelling import waited_out
 
 CHECKOUTS_DIR = "checkouts"
@@ -168,14 +168,12 @@ class GitCheckouts:
         workspace_id, name = self._split_path(path)
         tree = self._build_path(workspace_id, name)
         pinned = await pin_config(tree)
-        await run_git(tree, "add", "-A", env=pinned)
-        if await _is_nothing_staged(tree, pinned):
+        if not await commit_all(tree, message, pinned):
             return None
-        await run_git(tree, "commit", "-q", "--cleanup=whitespace", "-m", message, env=pinned)
-        commit = await run_git(tree, "rev-parse", "HEAD", env=pinned)
+        commit = await read_git(tree, "rev-parse", "HEAD", env=pinned)
         mirror = self._mirrors(workspace_id)
         async with mirror.lock:
-            await run_git(mirror.path, "fetch", "--quiet", str(tree), f"+HEAD:{RUN_REFS}{name}")
+            await read_git(mirror.path, "fetch", "--quiet", str(tree), f"+HEAD:{RUN_REFS}{name}")
         return commit
 
     async def drop(self, path: str) -> None:
@@ -191,7 +189,7 @@ class GitCheckouts:
         if not mirror.is_dir():
             return
         for ref in (f"{CHECKOUT_REFS}{name}", f"{RUN_REFS}{name}"):
-            await run_git(mirror, "update-ref", "-d", ref)
+            await read_git(mirror, "update-ref", "-d", ref)
 
     async def find(self, workspace_id: str, name: str) -> str | None:
         """The path of the workspace ``workspace_id``'s checkout ``name``, its borrowed objects
@@ -264,11 +262,11 @@ async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) ->
 
     Raises ``TreeFailed`` when git fails.
     """
-    await run_git(
+    await read_git(
         target.parent, "clone", "--quiet", "--shared", "--no-checkout", str(mirror), str(target)
     )
     checking_out = ("--detach", commit) if branch is None else ("-b", branch, commit)
-    await run_git(target, "checkout", "--quiet", *checking_out, env=await pin_config(target))
+    await read_git(target, "checkout", "--quiet", *checking_out, env=await pin_config(target))
     check_alternates(target)
 
 
@@ -293,8 +291,7 @@ async def _claim_and_build(
 
 async def _read_ref(mirror: Path, ref: str) -> str | None:
     """The commit ``ref`` names in ``mirror``; ``None`` when there's no such ref."""
-    result = await git(mirror, "rev-parse", "--verify", "--quiet", ref)
-    return result.text if result.ok else None
+    return await find_commit(mirror, ref)
 
 
 async def _write_ref(mirror: Path, ref: str, commit: str, previous: str | None) -> None:
@@ -304,7 +301,7 @@ async def _write_ref(mirror: Path, ref: str, commit: str, previous: str | None) 
     Raises ``TreeFailed`` when git refuses, writing nothing.
     """
     try:
-        await run_git(mirror, "update-ref", ref, commit, previous or "")
+        await read_git(mirror, "update-ref", ref, commit, previous or "")
     except asyncio.CancelledError:
         await waited_out(_restore_ref(mirror, ref, commit, previous))
         raise
@@ -316,7 +313,7 @@ async def _restore_ref(mirror: Path, ref: str, commit: str, previous: str | None
     one raised."""
     restoring = ("-d", ref, commit) if previous is None else (ref, previous, commit)
     with contextlib.suppress(TreeFailed):
-        await run_git(mirror, "update-ref", *restoring)
+        await read_git(mirror, "update-ref", *restoring)
 
 
 async def _resolve(mirror: Path, commit: str) -> str:
@@ -324,10 +321,10 @@ async def _resolve(mirror: Path, commit: str) -> str:
 
     Raises ``TreeFailed`` when the mirror has no such commit.
     """
-    result = await git(mirror, "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}")
-    if not result.ok:
+    resolved = await find_commit(mirror, commit)
+    if resolved is None:
         raise TreeFailed(f"The mirror {mirror} has no commit {commit}.")
-    return result.text
+    return resolved
 
 
 async def pin_config(tree: Path) -> dict[str, str]:
@@ -355,7 +352,7 @@ async def _check_config(tree: Path) -> None:
     git_dir = tree / ".git"
     if git_dir.is_symlink() or not git_dir.is_dir() or (git_dir / "commondir").exists():
         raise TreeFailed(f"{tree} isn't a shared checkout: its .git isn't a directory of its own.")
-    listed = await run_git(
+    listed = await read_git(
         tree,
         "config",
         "--local",
@@ -388,7 +385,7 @@ async def _list_filter_drivers(tree: Path) -> list[str]:
 
     Raises ``TreeFailed`` when git can't tell.
     """
-    result = await git(
+    result = await answer_git(
         tree,
         "config",
         "--name-only",
@@ -397,8 +394,6 @@ async def _list_filter_drivers(tree: Path) -> list[str]:
         r"^filter\.",
         env=_write_config_env(PINNED_CONFIG),
     )
-    if result.status not in (0, 1):
-        raise TreeFailed(f"git config failed: {result.message}")
     keys = (name.removeprefix("filter.") for name in result.text.split("\0") if name)
     return sorted({key.rpartition(".")[0] for key in keys})
 
@@ -413,17 +408,6 @@ def _write_config_env(config: Iterable[tuple[str, str]]) -> dict[str, str]:
         for item in ((f"GIT_CONFIG_KEY_{index}", key), (f"GIT_CONFIG_VALUE_{index}", value))
     )
     return {"GIT_CONFIG_COUNT": str(len(pairs)), **dict(numbered)}
-
-
-async def _is_nothing_staged(tree: Path, pinned: Mapping[str, str]) -> bool:
-    """Whether nothing is staged in ``tree``, running git with the environment ``pinned``.
-
-    Raises ``TreeFailed`` when git can't tell.
-    """
-    result = await git(tree, "diff", "--cached", "--quiet", "--no-ext-diff", env=pinned)
-    if result.status not in (0, 1):
-        raise TreeFailed(f"git diff failed: {result.message}")
-    return result.ok
 
 
 async def _remove_directory(directory: Path) -> None:
