@@ -1,5 +1,5 @@
-"""The variables of orbit's environment an agent's process inherits: those it may have, less
-those it must not."""
+"""The variables of orbit's environment an agent's or a step's process inherits: those it may
+have, less those it must not, and none of them in a container."""
 
 from collections.abc import Collection, Mapping
 from enum import Enum
@@ -23,3 +23,22 @@ def inherit_variables(
         for name, value in environ.items()
         if (allowed is InheritedVariables.EVERY_VARIABLE or name in allowed) and name not in dropped
     }
+
+
+class StepPlaceKind(Enum):
+    """Where a step's process runs: on orbit's own host, or in a container."""
+
+    HOST = "host"
+    CONTAINER = "container"
+
+
+# Steps' output is quoted to agents, so colour codes are noise: NO_COLOR (no-color.org) asks
+# tools to leave them out.
+STEP_ENV = {"NO_COLOR": "1"}
+
+
+def choose_step_env(environ: Mapping[str, str], place_kind: StepPlaceKind) -> dict[str, str]:
+    """The environment a step runs with where ``place_kind`` says: ``environ``, orbit's own,
+    with colour turned off on the host; only colour turned off in a container, beside the
+    image's own environment, so none of orbit's variables reach the image."""
+    return {**environ, **STEP_ENV} if place_kind is StepPlaceKind.HOST else dict(STEP_ENV)

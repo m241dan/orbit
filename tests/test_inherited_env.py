@@ -1,10 +1,15 @@
-"""Tests of the environment an agent inherits from orbit's."""
+"""Tests of the environment an agent or a step inherits from orbit's."""
 
 from collections.abc import Collection
 
 import pytest
 
-from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
+from orbit.agent.domain.inherited_env import (
+    InheritedVariables,
+    StepPlaceKind,
+    choose_step_env,
+    inherit_variables,
+)
 
 ENVIRON = {"A": "1", "B": "2", "C": "3"}
 """An environment of three variables."""
@@ -28,3 +33,20 @@ def test_inherit_variables_keeps_the_allowed_variables_less_the_dropped(
     expected: dict[str, str],
 ) -> None:
     assert inherit_variables(environ, allowed, dropped) == expected
+
+
+@pytest.mark.parametrize(
+    ("environ", "place_kind", "expected"),
+    [
+        (ENVIRON, StepPlaceKind.HOST, {**ENVIRON, "NO_COLOR": "1"}),
+        ({"A": "1", "NO_COLOR": ""}, StepPlaceKind.HOST, {"A": "1", "NO_COLOR": "1"}),
+        ({}, StepPlaceKind.HOST, {"NO_COLOR": "1"}),
+        (ENVIRON, StepPlaceKind.CONTAINER, {"NO_COLOR": "1"}),
+        ({"SECRET": "x", "NO_COLOR": ""}, StepPlaceKind.CONTAINER, {"NO_COLOR": "1"}),
+        ({}, StepPlaceKind.CONTAINER, {"NO_COLOR": "1"}),
+    ],
+)
+def test_choose_step_env_gives_the_host_the_environment_and_a_container_only_no_color(
+    environ: dict[str, str], place_kind: StepPlaceKind, expected: dict[str, str]
+) -> None:
+    assert choose_step_env(environ, place_kind) == expected

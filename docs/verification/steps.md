@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/verification.py
   - src/orbit/agent/domain/check_reuse.py
   - src/orbit/agent/domain/checks.py
+  - src/orbit/agent/domain/inherited_env.py
   - src/orbit/agent/application/verifier.py
   - src/orbit/agent/application/check_slots.py
   - src/orbit/agent/external/checks.py
@@ -70,7 +71,8 @@ status and output: passed on 0, killed on SIGKILL, failed otherwise, with `No ou
 N.` in place of output it didn't print.
 
 A step asked to run in a container place gets only `NO_COLOR=1` beside the image's own
-environment, never orbit's. With `[habitats] enabled` the spawner is a `ContainerSpawner`, which
+environment, never orbit's: `choose_step_env` (in `orbit.agent.domain.inherited_env`) decides
+which by the place's `StepPlaceKind`. With `[habitats] enabled` the spawner is a `ContainerSpawner`, which
 starts it through the habitat runtime (see [The runner](../habitats/runner.md#the-client)); a
 runtime that fails to start it, as it opens the process or by refusing it once it's waited on
 (an unknown container, a directory outside the runner's roots, Podman failing the exec), fails the

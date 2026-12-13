@@ -10,6 +10,7 @@ from orbit.agent.application.ports import (
     SpawnOptions,
     StepRunner,
 )
+from orbit.agent.domain.inherited_env import StepPlaceKind, choose_step_env
 from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,
@@ -18,15 +19,10 @@ from orbit.agent.domain.verification import (
 )
 from orbit.agent.external.processes import start_failure
 
-# Steps' output is quoted to agents, so colour codes are noise: NO_COLOR (no-color.org) asks
-# tools to leave them out.
-STEP_ENV = {"NO_COLOR": "1"}
 
-
-def choose_step_env(place: Place) -> dict[str, str]:
-    """The environment a step runs with in ``place``: Orbit's own with colour turned off on the
-    host; only colour turned off in a container, beside the image's own environment."""
-    return {**os.environ, **STEP_ENV} if isinstance(place, HostPlace) else dict(STEP_ENV)
+def choose_place_kind(place: Place) -> StepPlaceKind:
+    """The kind of place ``place`` is, as the step environment rule knows it."""
+    return StepPlaceKind.HOST if isinstance(place, HostPlace) else StepPlaceKind.CONTAINER
 
 
 def build_step_runner(spawner: Spawner) -> StepRunner:
@@ -57,7 +53,7 @@ async def _run(
     """
     options = SpawnOptions(
         cwd=root,
-        env=choose_step_env(place),
+        env=choose_step_env(os.environ, choose_place_kind(place)),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
