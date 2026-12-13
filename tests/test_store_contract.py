@@ -173,8 +173,8 @@ async def test_hidden_events_stay_logged_for_reading_after_a_seq(subject: Subjec
 
 
 async def read_role(store: SessionStore, role: str) -> PagedRole:
-    """The role ``role`` of the session ``a``, with the agents ``store`` logged it started."""
-    return PagedRole(role, await store.read_role_agents("a", role))
+    """The role ``role`` of the session ``a``, as ``store`` logged it."""
+    return await store.read_role("a", role)
 
 
 PLANNERS = [started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT), thought(3, PLANNER_AGENT)]
@@ -266,24 +266,59 @@ async def test_a_roles_page_stops_short_of_its_events_far_behind_and_resumes_tow
     assert not pages[-1].more
 
 
-async def test_a_role_never_in_the_log_has_empty_pages_until_none_remain(
+async def test_a_role_never_in_the_log_has_one_empty_page_with_none_remaining(
     subject: Subject,
 ) -> None:
     store = subject.store
     last = await logged_far_behind_a_busy_coder(store)
     role = await read_role(store, "experimenter")
+    assert await store.before("a", last + 1, 200, role) == LogPage(())
+
+
+async def logged_deep_behind_a_busy_coder(store: SessionStore) -> int:
+    """Log more of a coder's events than a role's page reads, then the planner's, then more of
+    the coder's again, in the session ``a``; returns the last ``seq`` logged."""
+    early = [said(seq, CODER_AGENT) for seq in range(2, ROLE_SCAN_ROWS + 1001)]
+    planners = [started(3001, PLANNER_AGENT, "planner"), said(3002, PLANNER_AGENT)]
+    late = [said(seq, CODER_AGENT) for seq in range(3003, ROLE_SCAN_ROWS + 3503)]
+    await store.append("a", [started(1, CODER_AGENT, "coder"), *early, *planners, *late])
+    return late[-1].seq
+
+
+async def test_a_roles_paging_stops_at_its_first_event_deep_in_the_log(subject: Subject) -> None:
+    store = subject.store
+    last = await logged_deep_behind_a_busy_coder(store)
+    role = await read_role(store, "planner")
     first = await store.before("a", last + 1, 200, role)
-    pages = await follow_pages(store, first, role)
-    assert first.events == () and first.more
-    assert all(page.events == () for page in pages)
-    assert not pages[-1].more
+    assert first == LogPage((), last + 1 - ROLE_SCAN_ROWS)
+    assert await follow_pages(store, first, role) == [
+        LogPage((started(3001, PLANNER_AGENT, "planner"), said(3002, PLANNER_AGENT)))
+    ]
+
+
+async def test_a_role_has_no_events_before_its_first(subject: Subject) -> None:
+    store = subject.store
+    await logged_deep_behind_a_busy_coder(store)
+    role = await read_role(store, "planner")
+    assert await store.before("a", 3001, 200, role) == LogPage(())
 
 
 async def test_a_roles_agents_are_those_its_session_started_in_it(subject: Subject) -> None:
     store = subject.store
     await logged_with_a_busy_coder(store)
-    assert await store.read_role_agents("a", "planner") == {PLANNER_AGENT}
-    assert await store.read_role_agents("a", "experimenter") == frozenset()
+    assert (await read_role(store, "planner")).agent_ids == {PLANNER_AGENT}
+    assert (await read_role(store, "experimenter")).agent_ids == frozenset()
+
+
+async def test_a_roles_first_event_is_its_oldest_naming_it_in_the_session(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    await logged_with_a_busy_coder(store)
+    await store.append("a", [reset(609, "experimenter"), said(610, CODER_AGENT)])
+    assert (await read_role(store, "planner")).first_seq == 1
+    assert (await read_role(store, "experimenter")).first_seq == 609
+    assert (await read_role(store, "reviewer")).first_seq is None
 
 
 def _mixed(seq: int) -> EventEnvelope:

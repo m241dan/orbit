@@ -46,11 +46,15 @@ class LogBounds:
 
 @dataclass(frozen=True)
 class PagedRole:
-    """A role whose events a page of a session's log holds: its ``name``, and the ``agent_ids``
-    of the agents the session started in it, read once for every page a request reads."""
+    """A role whose events a page of a session's log holds: its ``name``, the ``agent_ids`` of
+    the agents the session started in it, and the ``first_seq`` of the oldest event naming it
+    as its own, ``None`` when none does, read once for every page a request reads. Every event
+    of a role names it or is one of its agents', each started by an event naming it, so none of
+    its events comes before ``first_seq``, and it has none when that's ``None``."""
 
     name: str
     agent_ids: frozenset[str]
+    first_seq: int | None
 
 
 @dataclass(frozen=True)
@@ -146,6 +150,20 @@ def join_page(
     earlier = [envelope for envelope in found if floor <= envelope.seq < before_seq]
     kept = latest(earlier, limit)
     return LogPage(tuple(kept), kept[0].seq if len(earlier) > limit else page.resume_seq)
+
+
+def find_paged_role(envelopes: Sequence[EventEnvelope], role: str) -> PagedRole:
+    """The role ``role`` as ``envelopes`` know it: the agents they started in it, and the oldest
+    of them naming it as its own."""
+    named = [envelope.seq for envelope in envelopes if _find_named_role(envelope.payload) == role]
+    return PagedRole(role, find_role_agent_ids(envelopes, role), min(named, default=None))
+
+
+def join_paged_roles(logged: PagedRole, unwritten: PagedRole) -> PagedRole:
+    """The role ``logged`` and ``unwritten`` know in part, as the log and the events still to be
+    written to it do: the agents of both, and the older of their oldest events."""
+    first = min([*_listed(logged.first_seq), *_listed(unwritten.first_seq)], default=None)
+    return PagedRole(logged.name, logged.agent_ids | unwritten.agent_ids, first)
 
 
 def find_role_agent_ids(envelopes: Sequence[EventEnvelope], role: str) -> frozenset[str]:

@@ -41,10 +41,11 @@ _ROLE_NAMING_TYPES = {
 
 
 def _name_role(field: str, kinds: tuple[str, ...]) -> str:
-    """The condition on an ``events`` row that it's of one of the types ``kinds``, with them as
-    its unnumbered parameters, and its payload's ``field`` is the role, parameter 3."""
+    """The condition on an ``events`` row that its payload's ``field`` is the role, parameter 3,
+    and it's of one of the types ``kinds``, with them as its unnumbered parameters; the role
+    comes first, so that it's numbered before them in a query naming nothing else before."""
     placeholders = ", ".join("?" * len(kinds))
-    return f"(type IN ({placeholders}) AND json_extract(json, '$.payload.{field}') = ?3)"
+    return f"(json_extract(json, '$.payload.{field}') = ?3 AND type IN ({placeholders}))"
 
 
 _OF_ROLE_TYPES = tuple(kind for kinds in _ROLE_NAMING_TYPES.values() for kind in kinds)
@@ -57,6 +58,20 @@ _OF_ROLE = "({} OR {})".format(
 parameter numbered 3, the ids of its agents, a JSON array, as the one numbered 6, and
 :data:`_OF_ROLE_TYPES` as the unnumbered ones that follow; so no unnumbered parameter may come
 before it in a query."""
+
+
+_ROLE_FIRST = "SELECT min(seq) FROM ({})".format(
+    " UNION ALL ".join(
+        f"SELECT seq FROM events WHERE workspace_id = ?1 AND session_id = ?2 AND "
+        f"{_name_role(field, kinds)}"
+        for field, kinds in _ROLE_NAMING_TYPES.items()
+    )
+)
+"""The ``seq`` of a session's oldest event naming a role as its own, with the workspace, the
+session and the role as the parameters numbered 1, 2 and 3, and :data:`_OF_ROLE_TYPES` as the
+unnumbered ones; one select for each field naming a role, each with only the types it names,
+so that the ``events_type`` index keeps each to those types' rows, which ``min`` alone would
+trade for a walk back over the session's log by ``seq``."""
 
 
 ROLE_SCAN_ROWS = 2_000
@@ -222,8 +237,11 @@ def _read_role_before(
     role: PagedRole,
 ) -> LogPage:
     """The page :func:`before` reads of ``role``'s events, from the last :data:`ROLE_SCAN_ROWS`
-    rows before ``page.before_seq``; when those are all it read and they hold no more than
-    ``page.limit`` of the role's, it resumes from the oldest of them."""
+    rows before ``page.before_seq``; when those are all it read, they hold no more than
+    ``page.limit`` of the role's and they stop short of its first, it resumes from the oldest of
+    them. It reads none when the role has no events before ``page.before_seq``."""
+    if role.first_seq is None or role.first_seq >= page.before_seq:
+        return LogPage(())
     scanned = (workspace, session_id, role.name, page.before_seq, ROLE_SCAN_ROWS)
     rows = connection.execute(
         f"""WITH scanned AS (SELECT seq, type, json {_SCANNED}) SELECT seq, json FROM scanned
@@ -242,7 +260,8 @@ def _read_role_before(
     (count, oldest) = connection.execute(
         f"SELECT count(*), min(seq) FROM (SELECT seq {_SCANNED})", scanned
     ).fetchone()
-    return _page(json_rows, page.limit, oldest if count == ROLE_SCAN_ROWS else None)
+    unread = count == ROLE_SCAN_ROWS and oldest > role.first_seq
+    return _page(json_rows, page.limit, oldest if unread else None)
 
 
 def _page(rows: Sequence[JsonRow], limit: int, resume_seq: int | None) -> LogPage:
@@ -254,13 +273,17 @@ def _page(rows: Sequence[JsonRow], limit: int, resume_seq: int | None) -> LogPag
     return LogPage(tuple(_decoded(kept)), resume)
 
 
-def read_role_agents(
+def read_role(
     connection: sqlite3.Connection, workspace: str, session_id: str, role: str
-) -> frozenset[str]:
-    """The ids of the agents the session ``session_id``'s ``AgentStarted`` events in the
-    workspace ``workspace`` started in the role ``role``."""
-    rows = connection.execute(_ROLE_AGENTS, (workspace, session_id, role))
-    return frozenset(str(agent_id) for (agent_id,) in rows)
+) -> PagedRole:
+    """The role ``role`` as the session ``session_id``'s log in the workspace ``workspace``
+    knows it: the ids of the agents its ``AgentStarted`` events started in it, and the ``seq``
+    of its oldest event naming it as its own."""
+    key = (workspace, session_id, role)
+    rows = connection.execute(_ROLE_AGENTS, key)
+    agent_ids = frozenset(str(agent_id) for (agent_id,) in rows)
+    (first,) = connection.execute(_ROLE_FIRST, (*key, *_OF_ROLE_TYPES)).fetchone()
+    return PagedRole(role, agent_ids, None if first is None else int(first))
 
 
 def after(

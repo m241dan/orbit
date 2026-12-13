@@ -13,6 +13,7 @@ from orbit.agent.external.sqlite_log import PageAsked
 from orbit.agent.external.sqlite_schema import open_database, transaction
 from orbit.protocol import EventEnvelope, encode
 from tests.agent_fakes import notice
+from tests.role_events import CODER_AGENT, said, started
 
 WORKSPACE = "w1"
 
@@ -169,3 +170,23 @@ def test_logged_proposal_events_an_older_orbit_wrote_are_skipped_on_every_read(
     assert sqlite_log.recent(connection, WORKSPACE, "a", 10) == [notice(1), notice(4)]
     assert sqlite_log.before(connection, WORKSPACE, "a", PageAsked(4, 10)) == LogPage((notice(1),))
     assert sqlite_log.after(connection, WORKSPACE, "a", 1) == [notice(4)]
+
+
+def traced(connection: sqlite3.Connection) -> list[str]:
+    """The statements ``connection`` runs from now on, with their parameters, as they run."""
+    statements: list[str] = []
+    connection.set_trace_callback(statements.append)
+    return statements
+
+
+def test_a_page_of_a_role_that_never_spoke_reads_no_events(
+    connection: sqlite3.Connection,
+) -> None:
+    coders = [said(seq, CODER_AGENT) for seq in range(2, sqlite_log.ROLE_SCAN_ROWS + 100)]
+    sqlite_log.append(connection, WORKSPACE, "a", [started(1, CODER_AGENT, "coder"), *coders])
+    statements = traced(connection)
+    role = sqlite_log.read_role(connection, WORKSPACE, "a", "experimenter")
+    page = sqlite_log.before(connection, WORKSPACE, "a", PageAsked(10_000, 200, role))
+    assert page == LogPage(())
+    assert len(statements) == 2  # The role's agents and its first event, by the type index.
+    assert not any("ORDER BY seq" in statement for statement in statements)

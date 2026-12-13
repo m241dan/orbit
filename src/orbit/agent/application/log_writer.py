@@ -11,9 +11,10 @@ from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,
     PagedRole,
-    find_role_agent_ids,
+    find_paged_role,
     in_order,
     join_page,
+    join_paged_roles,
     latest,
     pending_bounds,
     select_paged_role_events,
@@ -151,13 +152,13 @@ class LogWriter:
 
     async def read_role(self, session_id: str, role: str) -> PagedRole:
         """The role ``role`` of the session ``session_id``, with the ids of the agents started
-        in it, logged or still to be written. Raises :class:`ReadFailed` when the log can't be
-        read."""
+        in it and its oldest event, logged or still to be written. Raises :class:`ReadFailed`
+        when the log can't be read."""
         # Read on both sides of the log's read, as recent does.
         pending = self._unwritten(session_id)
-        logged = await self._log.read_role_agents(session_id, role)
-        unwritten = find_role_agent_ids([*pending, *self._unwritten(session_id)], role)
-        return PagedRole(role, logged | unwritten)
+        logged = await self._log.read_role(session_id, role)
+        unwritten = find_paged_role([*pending, *self._unwritten(session_id)], role)
+        return join_paged_roles(logged, unwritten)
 
     async def before(
         self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None

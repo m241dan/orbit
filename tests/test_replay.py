@@ -9,10 +9,13 @@ from orbit.agent import ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,
+    PagedRole,
     can_replay,
+    find_paged_role,
     find_role_agent_ids,
     in_order,
     join_page,
+    join_paged_roles,
     latest,
     pending_bounds,
     select_role_events,
@@ -155,6 +158,35 @@ ROLES_STARTED = [started(1, PLANNER_AGENT, "planner"), started(2, CODER_AGENT, "
 def test_a_roles_agents_are_those_started_in_it() -> None:
     assert find_role_agent_ids(ROLES_STARTED, "planner") == {PLANNER_AGENT}
     assert find_role_agent_ids(ROLES_STARTED, "experimenter") == frozenset()
+
+
+def test_a_paged_roles_first_event_is_its_oldest_naming_it() -> None:
+    envelopes = [
+        sent_to(5, "planner"),
+        said(2, CODER_AGENT),
+        started(4, PLANNER_AGENT, "planner"),
+        started(1, CODER_AGENT, "coder"),
+    ]
+    assert find_paged_role(envelopes, "planner") == PagedRole(
+        "planner", frozenset({PLANNER_AGENT}), 4
+    )
+    assert find_paged_role(envelopes, "experimenter") == PagedRole(
+        "experimenter", frozenset(), None
+    )
+
+
+@pytest.mark.parametrize(
+    ("logged", "unwritten", "first_seq"),
+    [(4, 9, 4), (9, 4, 4), (None, 9, 9), (4, None, 4), (None, None, None)],
+)
+def test_a_paged_role_joined_starts_at_the_older_first_event(
+    logged: int | None, unwritten: int | None, first_seq: int | None
+) -> None:
+    joined = join_paged_roles(
+        PagedRole("planner", frozenset({PLANNER_AGENT}), logged),
+        PagedRole("planner", frozenset({"agent-3"}), unwritten),
+    )
+    assert joined == PagedRole("planner", frozenset({PLANNER_AGENT, "agent-3"}), first_seq)
 
 
 @pytest.mark.parametrize(

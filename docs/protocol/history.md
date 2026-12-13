@@ -40,9 +40,13 @@ of a role's events, so a role seldom in a long log doesn't hold the database's s
 and the event writes waiting on it, for a pass over the whole log. The frontend asks for the
 next page before the page's oldest event, as on any page. A read that finds none of the role's
 events in its rows is followed by the next, from the oldest row it read, one read at a time with
-the writes let in between, so a page is empty only with `more` false, as for a role that never
-spoke in the session; the role's agents are read once for all of a page's reads, from the
-log's index of events by type, which keeps that read to the session's `AgentStarted` events. An agent whose `AgentStarted` was trimmed from the log can't be told to be the
+the writes let in between, so a page is empty only with `more` false. The reads stop at the
+role's oldest logged event, the first of those naming it as their own, since every other event of
+the role is one of its agents', which follow their `AgentStarted`: a page reaching it has no
+more, and a role that never spoke in the session gets an empty page with `more` false without
+any of the log's rows read. The role's agents and its oldest event are read once for all of a
+page's reads, from the log's index of events by type, which keeps those reads to the session's
+events of the types naming a role. An agent whose `AgentStarted` was trimmed from the log can't be told to be the
 role's, so its remaining events aren't on the role's pages. Which event types name a role, and
 by which payload field, is written once, as `ROLE_NAMING_FIELDS` in `orbit.agent.domain.replay`:
 the SQLite log builds its query's condition from it, picking a role's events with `json_extract`

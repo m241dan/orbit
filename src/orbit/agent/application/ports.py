@@ -731,12 +731,14 @@ class EventLog(SeqMark, Protocol):
         read from, if they may; with a ``role``, only that role's events, as
         :func:`~orbit.agent.domain.replay.select_role_events` picks them, given its agents, a
         page that may stop short of them, with fewer events than ``limit`` or none, to bound
-        the log a page reads. Raises :class:`ReadFailed` when they can't be read."""
+        the log a page reads, and that reads none before the role's ``first_seq``. Raises
+        :class:`ReadFailed` when they can't be read."""
         ...
 
-    async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
-        """The ids of the agents the logged ``AgentStarted`` events of the session ``session_id``
-        started in the role ``role``. Raises :class:`ReadFailed` when they can't be read."""
+    async def read_role(self, session_id: str, role: str) -> PagedRole:
+        """The role ``role`` as the session ``session_id``'s log knows it: the ids of the agents
+        its logged ``AgentStarted`` events started in it, and the ``seq`` of its oldest logged
+        event naming it as its own. Raises :class:`ReadFailed` when they can't be read."""
         ...
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:

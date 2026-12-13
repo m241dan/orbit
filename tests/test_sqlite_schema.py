@@ -517,6 +517,16 @@ async def test_a_version_19_database_upgrades_to_find_a_roles_agents_by_the_even
     assert query_plan(state, sqlite_log._ROLE_AGENTS, ("w", "s", "coder")) == ROLE_AGENTS_PLAN
 
 
+async def test_a_new_database_finds_a_roles_first_event_by_the_events_type_index(
+    state: Path,
+) -> None:
+    await (await SqliteStore.open(state)).close()
+    parameters = ("w", "s", "coder", *sqlite_log._OF_ROLE_TYPES)
+    plan = query_plan(state, sqlite_log._ROLE_FIRST, parameters)
+    read = [detail for detail in plan if "events" in detail.split()]
+    assert read == ROLE_AGENTS_PLAN * len(sqlite_log._ROLE_NAMING_TYPES)
+
+
 async def test_a_stretch_of_the_log_is_still_read_by_seq_on_the_primary_key(state: Path) -> None:
     await (await SqliteStore.open(state)).close()
     scanned = f"SELECT seq, json {sqlite_log._SCANNED}"

@@ -75,7 +75,7 @@ from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,
     PagedRole,
-    find_role_agent_ids,
+    find_paged_role,
     in_order,
     join_page,
     select_role_events,
@@ -796,16 +796,27 @@ class FakeStore:
     ) -> tuple[list[EventEnvelope], int | None]:
         """The events of a session's ``logged`` before ``before_seq`` a page reads, oldest first,
         and where the next read resumes when the page stops short of the rest: a role's page
-        reads no more of the log than the SQLite store's does."""
+        reads no more of the log than the SQLite store's does, and none before its first."""
         before = in_order([e for e in logged if e.seq < before_seq])
         if role is None:
             return before, None
-        scanned = before[-ROLE_SCAN_ROWS:]
-        return scanned, scanned[0].seq if len(scanned) == ROLE_SCAN_ROWS else None
+        if role.first_seq is None or role.first_seq >= before_seq:
+            return [], None
+        return FakeStore._scan_stretch(before, role.first_seq)
 
-    async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
+    @staticmethod
+    def _scan_stretch(
+        before: list[EventEnvelope], first_seq: int
+    ) -> tuple[list[EventEnvelope], int | None]:
+        """The last stretch of the events ``before`` a role's page reads, and where the next
+        read resumes when the stretch is full and stops short of the role's ``first_seq``."""
+        scanned = before[-ROLE_SCAN_ROWS:]
+        unread = len(scanned) == ROLE_SCAN_ROWS and scanned[0].seq > first_seq
+        return scanned, scanned[0].seq if unread else None
+
+    async def read_role(self, session_id: str, role: str) -> PagedRole:
         await asyncio.sleep(0)  # Reading takes a while.
-        return find_role_agent_ids([e for e in self.logged if e.session == session_id], role)
+        return find_paged_role([e for e in self.logged if e.session == session_id], role)
 
     @staticmethod
     def _of_role(logged: list[EventEnvelope], role: PagedRole | None) -> list[EventEnvelope]:

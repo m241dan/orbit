@@ -63,7 +63,7 @@ from tests.agent_fakes import (
 )
 from tests.keeper_fakes import Published
 from tests.loop_quiet import quiet_within
-from tests.role_events import CODER_AGENT, PLANNER_AGENT, said, started
+from tests.role_events import CODER_AGENT, PLANNER_AGENT, said, sent_to, started
 from tests.session_builders import failing_startup, opened, saved, store_with, switching
 from tests.store_views import OwnView, big, database, open_view
 from tests.waiting import eventually
@@ -874,7 +874,7 @@ async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> N
         said(6, "agent-3"),
     )
 
-    role = PagedRole("planner", frozenset({PLANNER_AGENT}))
+    role = PagedRole("planner", frozenset({PLANNER_AGENT}), 1)
 
     assert await writer.before("a", 10, 10, role) == LogPage(page)
     assert await writer.before("a", 6, 1, role) == LogPage((page[2],), 5)
@@ -895,7 +895,22 @@ async def test_a_roles_agents_are_those_logged_and_those_still_queued() -> None:
     log.gate.set()
     await writer.close()
 
-    assert role == PagedRole("planner", frozenset({PLANNER_AGENT, "agent-3", "agent-4"}))
+    assert role == PagedRole("planner", frozenset({PLANNER_AGENT, "agent-3", "agent-4"}), 1)
+
+
+async def test_a_roles_first_event_may_be_still_queued() -> None:
+    log = GatedLog()
+    log.logged = [started(1, CODER_AGENT, "coder")]
+    writer = LogWriter(log, Published())
+    writer.add("a", said(2, CODER_AGENT))
+    await log.waiting.wait()  # 2 is being written.
+    writer.add("a", sent_to(3, "planner"))
+
+    role = await writer.read_role("a", "planner")
+    log.gate.set()
+    await writer.close()
+
+    assert role == PagedRole("planner", frozenset(), 3)
 
 
 async def test_a_role_whose_logged_agents_cant_be_read_raises() -> None:
@@ -913,7 +928,7 @@ async def test_a_roles_page_takes_its_agents_from_the_role_without_reading_them(
     log.gate.set()
     log.logged = [said(1, PLANNER_AGENT), said(2, CODER_AGENT)]
     writer = LogWriter(log, Published())
-    role = PagedRole("planner", frozenset({PLANNER_AGENT}))
+    role = PagedRole("planner", frozenset({PLANNER_AGENT}), 1)
 
     assert await writer.before("a", 10, 10, role) == LogPage((said(1, PLANNER_AGENT),))
 
@@ -926,7 +941,7 @@ async def test_a_roles_page_holds_the_queued_events_of_its_agents_started_queued
     writer.add("a", said(2, PLANNER_AGENT))
     writer.add("a", notice(3))
     page = (started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT))
-    role = PagedRole("planner", frozenset())
+    role = PagedRole("planner", frozenset(), 1)
 
     assert await writer.before("a", 10, 10, role) == LogPage(page)
     log.gate.set()
@@ -1036,7 +1051,7 @@ class Unreadable(FakeStore):
 class UnreadableAgents(GatedLog):
     """A gated log whose roles' agents can't be read back."""
 
-    async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
+    async def read_role(self, session_id: str, role: str) -> PagedRole:
         raise ReadFailed("database is locked")
 
 

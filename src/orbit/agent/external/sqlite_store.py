@@ -329,14 +329,14 @@ class SqliteStore:
             message, self._log(sqlite_log.before), workspace, session_id, page
         )
 
-    async def read_role_agents(self, workspace: str, session_id: str, role: str) -> frozenset[str]:
-        """The ids of the agents the logged ``AgentStarted`` events of the session
-        ``session_id`` in the workspace ``workspace`` started in the role ``role``. Raises
-        :class:`ReadFailed` when they can't be read."""
+    async def read_role(self, workspace: str, session_id: str, role: str) -> PagedRole:
+        """The role ``role`` as the log of the session ``session_id`` in the workspace
+        ``workspace`` knows it: the ids of the agents its ``AgentStarted`` events started in it,
+        and its oldest event naming it. Raises :class:`ReadFailed` when they can't be read."""
         check_session_id(session_id)
         message = f"Couldn't read the {role}'s agents of the session {session_id} from"
         return await self._or_raise(
-            message, self._log(sqlite_log.read_role_agents), workspace, session_id, role
+            message, self._log(sqlite_log.read_role), workspace, session_id, role
         )
 
     async def after(self, workspace: str, session_id: str, after_seq: int) -> list[EventEnvelope]:
@@ -922,8 +922,8 @@ class WorkspaceStore:
     ) -> LogPage:
         return await self._store.before(self._id, session_id, before_seq, limit, role)
 
-    async def read_role_agents(self, session_id: str, role: str) -> frozenset[str]:
-        return await self._store.read_role_agents(self._id, session_id, role)
+    async def read_role(self, session_id: str, role: str) -> PagedRole:
+        return await self._store.read_role(self._id, session_id, role)
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         return await self._store.after(self._id, session_id, after_seq)
