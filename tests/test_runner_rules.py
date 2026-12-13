@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec, MountMode
 from orbit.agent.domain.runner_rules import (
     DELIVER_SIGNAL,
+    FORWARDED_SIGNALS,
     RECORD_PID,
     ExecAccepted,
     ExecRefused,
@@ -29,6 +30,7 @@ from orbit.agent.domain.runner_rules import (
     build_signal_slots,
     build_wrapped_command,
     check_exec,
+    check_signal,
     check_spec,
     select_own,
     word_not_own,
@@ -398,6 +400,18 @@ def test_build_wrapped_command_runs_the_command_under_the_pid_recorder() -> None
         "cat",
         "-n",
     )
+
+
+def test_check_signal_accepts_each_forwarded_signal() -> None:
+    assert [check_signal(int(caught)) for caught in FORWARDED_SIGNALS] == list(FORWARDED_SIGNALS)
+
+
+@pytest.mark.parametrize(
+    "number", [0, signal.SIGKILL, signal.SIGALRM, signal.SIGSTOP, signal.SIGWINCH, 34, 65]
+)
+def test_check_signal_refuses_a_signal_the_relay_doesnt_forward_naming_it(number: int) -> None:
+    with pytest.raises(ValueError, match=f"the signal {int(number)} isn't one the runner"):
+        check_signal(int(number))
 
 
 def test_build_signal_arguments_delivers_the_signal_to_the_pid_in_the_file() -> None:

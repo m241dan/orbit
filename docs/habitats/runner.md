@@ -62,7 +62,11 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
 - `exec`: `container_id`, `command`, `cwd` and `env`. The connection stays open for the session:
   the client sends `stdin` (`data`), `close_stdin` and `signal` (`number`) frames, and the runner
   sends `stdout` and `stderr` frames (`data`) and finally `{"frame": "exited", "status": …}`. A
-  signal reaches the command, not the container. Closing the connection kills the command.
+  signal reaches the command, not the container, and only the six the runner forwards are
+  taken: 1 (HUP), 2 (INT), 3 (QUIT), 10 (USR1), 12 (USR2) and 15 (TERM), `runner_rules`'
+  `FORWARDED_SIGNALS`. Any other, such as 19 (STOP) or 9 (KILL), would act on the runner's relay
+  rather than the command, so it's refused like any bad frame, which ends the session and kills
+  the command. Closing the connection kills the command.
 - `stop`: `container_id`. Answered `{"frame": "done"}`.
 - `list`: `labels`. Answered `{"frame": "containers", "containers": [...]}`, each with `id`,
   `image`, `labels` and `state`.

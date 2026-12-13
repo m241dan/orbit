@@ -6,13 +6,14 @@ against Podman 5.8 through ``podman-remote``: the client exits 143 at once while
 runs on). So each command runs under a small ``sh`` that records its pid in a file in the
 container's ``/tmp`` and then execs the command, keeping that pid, and the local process
 yielded by :meth:`PodmanRunner.exec` is a relay: it runs the ``podman exec`` client and, on
-each signal it can catch, delivers the same signal to the recorded pid with a second
-``podman exec`` whose arguments ``runner_rules``' ``build_signal_slots`` gives, the slot it
-leaves filled with the signal's number. The pid file lives as long as the container does, which
-is one turn. SIGKILL can't be caught, so it ends only the relay; leaving the block, however it
-ends, stops the relay's process group, the ``podman exec`` client a killed relay leaves behind
-among it, and then kills the command in the container if it still runs, waiting a moment for
-its pid file, as a command just started may not have written it yet.
+each of ``runner_rules``' ``FORWARDED_SIGNALS``, the signals it catches, delivers the same
+signal to the recorded pid with a second ``podman exec`` whose arguments ``runner_rules``'
+``build_signal_slots`` gives, the slot it leaves filled with the signal's number. The pid file
+lives as long as the container does, which is one turn. SIGKILL can't be caught, so it ends
+only the relay; leaving the block, however it ends, stops the relay's process group, the
+``podman exec`` client a killed relay leaves behind among it, and then kills the command in the
+container if it still runs, waiting a moment for its pid file, as a command just started may
+not have written it yet.
 """
 
 import asyncio
@@ -28,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.runner_rules import (
+    FORWARDED_SIGNALS,
     ListRefused,
     SpecRefused,
     build_exec_arguments,
@@ -53,15 +55,16 @@ PID_DIRECTORY = "/tmp"
 # Run by the interpreter orbit runs on in place of the ``podman exec`` client: it starts the
 # client with its own stdin, stdout and stderr, delivers each signal it catches to the command
 # in the container through a second ``podman exec``, and exits as the client does, 128 plus the
-# signal for one a signal ended. Its arguments are three counted groups, each its length and
-# then its items: the Podman prefix, and the delivery's arguments before and after the signal's
-# number; then the client's arguments.
+# signal for one a signal ended. Its arguments are four counted groups, each its length and
+# then its items: the numbers of the signals it catches, the Podman prefix, and the delivery's
+# arguments before and after the signal's number; then the client's arguments.
 _RELAY = """\
 import signal, subprocess, sys
 def split(rest):
     count = int(rest[0])
     return rest[1:1 + count], rest[1 + count:]
-podman, rest = split(sys.argv[1:])
+caught, rest = split(sys.argv[1:])
+podman, rest = split(rest)
 before, rest = split(rest)
 after, arguments = split(rest)
 def forward(number, frame):
@@ -69,9 +72,8 @@ def forward(number, frame):
         [*podman, *before, str(number), *after],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
-for caught in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGQUIT, signal.SIGUSR1,
-               signal.SIGUSR2):
-    signal.signal(caught, forward)
+for number in caught:
+    signal.signal(int(number), forward)
 try:
     client = subprocess.Popen([*podman, *arguments])
 except OSError as error:
@@ -174,6 +176,7 @@ class PodmanRunner:
             "-S",
             "-c",
             _RELAY,
+            *_count(tuple(str(int(caught)) for caught in FORWARDED_SIGNALS)),
             *_count(self._podman),
             *_count(slots.before),
             *_count(slots.after),

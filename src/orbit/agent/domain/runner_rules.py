@@ -3,6 +3,7 @@ Podman arguments it builds, so no argument comes from anywhere but the request."
 
 import math
 import re
+import signal
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import assert_never
@@ -27,6 +28,17 @@ DELIVER_SIGNAL = (
 :data:`RECORD_PID` recorded in the file ``$1``, waiting a second at most for that file to appear,
 as a command just started may not have written it yet; it kills with the shell's builtin
 ``kill``, as slim images such as debian's ship no ``kill`` program."""
+
+FORWARDED_SIGNALS = (
+    signal.SIGTERM,
+    signal.SIGINT,
+    signal.SIGHUP,
+    signal.SIGQUIT,
+    signal.SIGUSR1,
+    signal.SIGUSR2,
+)
+"""The signals the relay catches and delivers to the command; any other would act on the relay
+itself, stopping or killing it while the command runs on, so a request for one is refused."""
 
 _MOUNT_SEPARATORS = (",", ":")
 """The characters that separate the fields of ``--mount`` and ``-v``, so a path holding one
@@ -332,6 +344,17 @@ def build_signal_slots(container_id: str, pid_file: str) -> SignalSlots:
     :func:`build_wrapped_command` recorded in ``pid_file``, around the slot the signal's number
     fills; the relay that forwards signals fills it with each signal it catches."""
     return SignalSlots(("exec", container_id, "sh", "-c", DELIVER_SIGNAL), (pid_file,))
+
+
+def check_signal(number: int) -> int:
+    """``number``, when it numbers one of :data:`FORWARDED_SIGNALS`.
+
+    Raises ``ValueError`` when it doesn't, naming the signals that are.
+    """
+    if number not in FORWARDED_SIGNALS:
+        forwarded = ", ".join(str(int(caught)) for caught in sorted(FORWARDED_SIGNALS))
+        raise ValueError(f"the signal {number} isn't one the runner forwards ({forwarded})")
+    return number
 
 
 def build_signal_arguments(container_id: str, signal_number: int, pid_file: str) -> tuple[str, ...]:

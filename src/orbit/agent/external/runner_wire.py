@@ -8,6 +8,7 @@ import binascii
 from typing import Annotated, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -18,6 +19,7 @@ from pydantic import (
 )
 
 from orbit.agent.domain.containers import MountMode, NetworkPolicy
+from orbit.agent.domain.runner_rules import check_signal
 
 MAX_LINE = 1024 * 1024
 """The most bytes a line may hold, its newline left out; a longer one is refused."""
@@ -137,10 +139,11 @@ class CloseStdinFrame(_Closed):
 
 
 class SignalFrame(_Closed):
-    """The signal numbered ``number`` for the command."""
+    """The signal numbered ``number`` for the command, one of those the relay forwards, so
+    none acts on the relay itself."""
 
     frame: Literal["signal"]
-    number: int = Field(ge=1, le=64)
+    number: Annotated[int, AfterValidator(check_signal)]
 
 
 ClientFrame = Annotated[StdinFrame | CloseStdinFrame | SignalFrame, Field(discriminator="frame")]

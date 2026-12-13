@@ -333,9 +333,11 @@ async def test_a_signal_frame_is_delivered_to_the_command(tmp_path: Path) -> Non
     [
         (encode({"frame": "stdin", "data": "!!"}), "data"),
         (encode({"frame": "signal", "number": 0}), "number"),
+        (encode({"frame": "signal", "number": signal.SIGSTOP.value}), "isn't one the runner"),
+        (encode({"frame": "signal", "number": signal.SIGALRM.value}), "isn't one the runner"),
         (b"y" * (MAX_LINE + 1) + b"\n", "longer than"),
     ],
-    ids=["bad base64", "bad signal", "too long"],
+    ids=["bad base64", "bad signal", "stop signal", "unforwarded signal", "too long"],
 )
 async def test_a_refused_frame_mid_exec_is_answered_and_kills_the_command(
     tmp_path: Path, line: bytes, named: str
@@ -352,6 +354,7 @@ async def test_a_refused_frame_mid_exec_is_answered_and_kills_the_command(
 
     assert frames[-1]["frame"] == "refused"
     assert named in frames[-1]["reason"]
+    assert all(frame["frame"] != "exited" for frame in frames)
     assert any(map(is_kill, calls(scenario)))
 
 

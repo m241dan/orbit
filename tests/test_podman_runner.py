@@ -12,6 +12,7 @@ import pytest
 
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
 from orbit.agent.domain.runner_rules import (
+    FORWARDED_SIGNALS,
     RECORD_PID,
     build_exec_arguments,
     build_run_arguments,
@@ -180,18 +181,40 @@ async def test_exec_runs_the_command_with_the_exec_arguments_relaying_stdin_and_
     assert argv == list(build_exec_arguments("own", command, "/work", {"B": "2"}))
 
 
-async def test_a_signal_sent_to_the_process_is_delivered_in_the_container(tmp_path: Path) -> None:
+@pytest.mark.parametrize("caught", FORWARDED_SIGNALS, ids=lambda caught: caught.name)
+async def test_a_forwarded_signal_sent_to_the_process_is_delivered_in_the_container(
+    tmp_path: Path, caught: signal.Signals
+) -> None:
     runner, scenario = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"hang": True}})
 
     async with runner.exec("own", ["sleep", "60"], "/", {}) as process:
         await eventually(lambda: len(calls(scenario)) == 2)
-        process.send_signal(signal.SIGTERM)
+        process.send_signal(caught)
         await eventually(lambda: len(calls(scenario)) == 3)
 
     argv = calls(scenario)[1]["argv"]
     pid_file = argv[argv.index(RECORD_PID) + 1]
     delivery = calls(scenario)[2]["argv"]
-    assert delivery == list(build_signal_arguments("own", signal.SIGTERM, pid_file))
+    assert delivery == list(build_signal_arguments("own", caught, pid_file))
+
+
+def read_caught_signals(pid: int) -> set[int]:
+    """The numbers of the signals process ``pid`` catches, from its ``SigCgt`` mask."""
+    status = Path(f"/proc/{pid}/status").read_text()
+    [mask] = [line.split()[1] for line in status.splitlines() if line.startswith("SigCgt:")]
+    return {number for number in range(1, 65) if int(mask, 16) >> (number - 1) & 1}
+
+
+@pytest.mark.skipif(not Path("/proc/self/status").exists(), reason="reads /proc")
+async def test_the_relay_catches_exactly_the_forwarded_signals(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"hang": True}})
+
+    async with runner.exec("own", ["sleep", "60"], "/", {}) as process:
+        # The relay starts the client only once its handlers are in place.
+        await eventually(lambda: len(calls(scenario)) == 2)
+        caught = read_caught_signals(process.pid)
+
+    assert caught == {int(forwarded) for forwarded in FORWARDED_SIGNALS}
 
 
 async def test_leaving_exec_with_the_command_running_kills_it_in_the_container(

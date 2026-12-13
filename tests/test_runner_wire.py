@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from orbit.agent.external.runner_wire import (
     ExitedFrame,
     RefusedFrame,
+    SignalFrame,
     StartRequest,
     StdinFrame,
     StdoutFrame,
@@ -70,3 +71,18 @@ def test_a_stdin_frame_whose_data_isnt_a_string_is_refused() -> None:
     refused = parse_client_frame(b'{"frame": "stdin", "data": 1}')
 
     assert refused == RefusedFrame(reason="stdin.data: Value error, isn't a base64 string")
+
+
+def test_a_signal_frame_carries_a_forwarded_signal() -> None:
+    assert parse_client_frame(b'{"frame": "signal", "number": 15}') == SignalFrame(
+        frame="signal", number=15
+    )
+
+
+def test_a_signal_frame_for_a_signal_the_relay_doesnt_forward_is_refused_naming_it() -> None:
+    refused = parse_client_frame(b'{"frame": "signal", "number": 19}')
+
+    assert refused == RefusedFrame(
+        reason="signal.number: Value error,"
+        " the signal 19 isn't one the runner forwards (1, 2, 3, 10, 12, 15)"
+    )
