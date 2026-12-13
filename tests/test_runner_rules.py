@@ -9,10 +9,13 @@ from hypothesis import strategies as st
 
 from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode
 from orbit.agent.domain.runner_rules import (
+    ExecAccepted,
+    ExecRefused,
     SpecAccepted,
     SpecRefused,
     build_exec_arguments,
     build_run_arguments,
+    check_exec,
     check_spec,
 )
 
@@ -329,3 +332,31 @@ def test_build_exec_arguments_runs_the_command_in_the_container() -> None:
         "-c",
         "echo hi",
     )
+
+
+def test_check_exec_accepts_a_command_in_an_absolute_cwd_with_well_named_variables() -> None:
+    assert check_exec(["sh", "-c", "echo hi"], "/work/repo", {"A_1": "x", "_b": ""}) == (
+        ExecAccepted()
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "cwd", "env", "named"),
+    [
+        (["true"], "/work", {"A=B": "c"}, "'A=B'"),
+        (["true"], "/work", {"": "x"}, "''"),
+        (["true"], "/work", {"-x": "1"}, "'-x'"),
+        (["true"], "work", {}, "'work'"),
+        (["true"], "/work/../etc", {}, "'/work/../etc'"),
+        (["true"], "/work/.", {}, "'/work/.'"),
+        (["true"], "", {}, "''"),
+        ([], "/work", {}, "command is empty"),
+    ],
+)
+def test_check_exec_refuses_a_bad_variable_cwd_or_command_naming_it(
+    command: list[str], cwd: str, env: dict[str, str], named: str
+) -> None:
+    refusal = check_exec(command, cwd, env)
+
+    assert isinstance(refusal, ExecRefused)
+    assert named in refusal.reason

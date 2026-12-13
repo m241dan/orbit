@@ -50,16 +50,53 @@ def check_spec(
     return SpecRefused(reasons[0]) if reasons else SpecAccepted()
 
 
+@dataclass(frozen=True)
+class ExecAccepted:
+    """The runner may run the requested command."""
+
+
+@dataclass(frozen=True)
+class ExecRefused:
+    """The runner won't run the requested command, for ``reason``."""
+
+    reason: str
+
+
+ExecCheck = ExecAccepted | ExecRefused
+"""Whether the runner accepts an ``exec`` request."""
+
+
+def check_exec(command: Sequence[str], cwd: str, env: Mapping[str, str]) -> ExecCheck:
+    """Whether the runner accepts running ``command`` in ``cwd`` with the variables ``env``,
+    which :func:`build_exec_arguments` then builds; refused, the reason names the first
+    offender."""
+    reasons = (
+        *(("the command is empty",) if not command else ()),
+        *(
+            (f"the working directory {cwd!r} isn't an absolute, normal path",)
+            if not _is_normal_absolute(cwd)
+            else ()
+        ),
+        *_check_env_names(env),
+    )
+    return ExecRefused(reasons[0]) if reasons else ExecAccepted()
+
+
 def _check_names(spec: ContainerSpec) -> tuple[str, ...]:
     """Why ``spec``'s image, user, variable names or labels are refused, if they are."""
     return (
         *_check_options(spec),
-        *(
-            f"the environment variable name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
-            for name in spec.env
-            if not _ENV_NAME.fullmatch(name)
-        ),
+        *_check_env_names(spec.env),
         *(reason for reason in map(_check_label, spec.labels) if reason),
+    )
+
+
+def _check_env_names(env: Mapping[str, str]) -> tuple[str, ...]:
+    """Why the names of ``env``'s variables are refused, if they are."""
+    return tuple(
+        f"the environment variable name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
+        for name in env
+        if not _ENV_NAME.fullmatch(name)
     )
 
 
@@ -248,8 +285,9 @@ def _build_env_arguments(env: Mapping[str, str]) -> tuple[str, ...]:
 def build_exec_arguments(
     container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
 ) -> tuple[str, ...]:
-    """The arguments after the Podman program that run ``command`` in the container
-    ``container_id``, in ``cwd`` with the variables ``env``, its stdin kept open."""
+    """The arguments after the Podman program that run ``command``, accepted by
+    :func:`check_exec` with ``cwd`` and ``env``, in the container ``container_id``, in ``cwd``
+    with the variables ``env``, its stdin kept open."""
     return (
         "exec",
         "--interactive",
