@@ -1,6 +1,7 @@
 """Shared checkouts from a workspace's mirror, against real throwaway git repositories."""
 
 import asyncio
+import os
 import re
 import shutil
 from collections.abc import Mapping
@@ -320,6 +321,65 @@ async def test_make_fails_its_alternates_check_when_the_borrowed_objects_are_gon
 async def test_a_tree_that_borrows_nothing_isnt_a_shared_checkout(tmp_path: Path) -> None:
     with pytest.raises(TreeFailed, match="isn't a shared checkout"):
         git_checkouts.check_alternates(tmp_path)
+
+
+async def test_a_symlinked_alternates_file_is_refused_without_echoing_its_target(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "coder"))
+    secret = tmp_path / "secret"
+    secret.write_text("\nTOP-SECRET-LINE\n")
+    alternates = path / git_checkouts.ALTERNATES
+    alternates.unlink()
+    alternates.symlink_to(secret)
+
+    with pytest.raises(TreeFailed, match="isn't a file of its own") as refused:
+        await checkouts.find("ws1", "coder")
+
+    assert "TOP-SECRET-LINE" not in str(refused.value)
+
+
+async def test_a_symlinked_object_info_directory_is_refused_without_echoing_its_target(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "coder"))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "alternates").write_text("TOP-SECRET-LINE\n")
+    info = path / ".git" / "objects" / "info"
+    shutil.rmtree(info)
+    info.symlink_to(outside)
+
+    with pytest.raises(TreeFailed, match="isn't a file of its own") as refused:
+        await checkouts.find("ws1", "coder")
+
+    assert "TOP-SECRET-LINE" not in str(refused.value)
+
+
+async def test_a_fifo_alternates_file_is_refused_without_waiting_on_it(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "coder"))
+    alternates = path / git_checkouts.ALTERNATES
+    alternates.unlink()
+    os.mkfifo(alternates)
+
+    with pytest.raises(TreeFailed, match="isn't a file of its own"):
+        await asyncio.wait_for(asyncio.to_thread(git_checkouts.check_alternates, path), 10)
+
+
+async def test_an_alternates_file_that_isnt_text_isnt_a_shared_checkout(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "coder"))
+    (path / git_checkouts.ALTERNATES).write_bytes(b"\xff\xfe\n")
+
+    with pytest.raises(TreeFailed, match=r"Couldn't read .*isn't a shared checkout"):
+        await checkouts.find("ws1", "coder")
 
 
 async def test_a_make_cancelled_mid_checkout_leaves_nothing_and_the_name_free(

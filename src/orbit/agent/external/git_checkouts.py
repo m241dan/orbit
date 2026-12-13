@@ -24,6 +24,7 @@ from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.habitats import is_path_segment
+from orbit.agent.external.confined_files import NotOwnFile, read_confined
 from orbit.agent.external.git import git
 from orbit.agent.external.git_mirror import GitMirror, run_git
 from orbit.execution.cancelling import waited_out
@@ -85,19 +86,28 @@ def check_alternates(path: Path) -> None:
 
 
 def _read_alternates(path: Path) -> list[Path]:
-    """The object directories the checkout at ``path`` borrows from.
+    """The object directories the checkout at ``path`` borrows from, its alternates file read
+    through descriptors that follow no symlink and wait on no FIFO.
 
-    Raises ``TreeFailed`` when its alternates file can't be read.
+    Raises ``TreeFailed`` when its alternates file, or a directory above it, isn't its own, or
+    it's missing or can't be read.
     """
     listed = path / ALTERNATES
     try:
-        lines = listed.read_text().splitlines()
+        text = read_confined(path, ALTERNATES)
+    except NotOwnFile as error:
+        raise TreeFailed(
+            f"The checkout {path}'s {ALTERNATES} isn't a file of its own: "
+            "it, or a directory above it, is a symlink or isn't what it should be."
+        ) from error
     except (OSError, UnicodeDecodeError) as error:
         raise TreeFailed(
             f"Couldn't read {listed}, so {path} isn't a shared checkout: {error}"
         ) from error
+    if text is None:
+        raise TreeFailed(f"There's no {listed}, so {path} isn't a shared checkout.")
     # A relative path is relative to the checkout's object directory.
-    return [listed.parent.parent / line.strip() for line in lines if line.strip()]
+    return [listed.parent.parent / line.strip() for line in text.splitlines() if line.strip()]
 
 
 class GitCheckouts:

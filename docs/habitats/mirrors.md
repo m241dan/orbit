@@ -72,7 +72,11 @@ A shared checkout borrows the mirror's objects through `.git/objects/info/altern
 `origin` is the mirror's path, so nothing in it names the main repository. Because `git status`
 passes even when the borrowed objects are gone, `make` and `find` check that each directory the
 alternates file names exists, and raise `TreeFailed` naming the first that's missing, such as
-after the mirror was moved away.
+after the mirror was moved away. They read the alternates file as the coder's checkout reads its
+exclude file (below), through descriptors that follow no symlink and wait on no FIFO: one that's
+a symlink or not a regular file, or under a `.git`, `.git/objects` or `.git/objects/info` that's
+a symlink, is refused with `TreeFailed` without quoting what it points at, so a checkout can't
+hang the backend or have a host file's first line shown in the refusal.
 
 ## The coder's checkout
 
