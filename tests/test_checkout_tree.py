@@ -10,6 +10,7 @@ import pytest
 from orbit.agent.application.ports import CoderTree, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
+from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from tests.git_repo import commit_file, git
@@ -27,7 +28,11 @@ def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def checkout_tree(repo: Path, state: Path, setup: Setup | None = None) -> CheckoutCoderTree:
-    return CheckoutCoderTree(str(repo), "ws1", state, setup)
+    """The checkout tree of the workspace ``ws1`` over ``repo``, built from its collaborators,
+    its mirror and checkouts in ``state``."""
+    mirror = GitMirror(state, "ws1", str(repo))
+    checkouts = GitCheckouts(state, lambda _: mirror)
+    return CheckoutCoderTree(GitCoderTree(str(repo), setup), mirror, checkouts, "ws1")
 
 
 def log(cwd: Path, ref: str = "HEAD") -> list[str]:

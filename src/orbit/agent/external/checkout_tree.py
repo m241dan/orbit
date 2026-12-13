@@ -58,20 +58,21 @@ ORIGIN_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"
 
 
 class CheckoutCoderTree:
-    """The coder's tree in the checkout ``coder`` of the workspace ``workspace_id``, whose
-    repository is at ``root``, made from its mirror in ``state_dir``.
+    """The coder's tree in the checkout ``coder`` of the workspace ``workspace_id``, made by
+    ``checkouts`` from its ``mirror``, reading the repository's history, snapshots and copies
+    through ``main``, the worktree tree over it, whose setup it runs.
 
-    ``setup`` runs in the tree once, then whenever a file it watches changes; ``None`` skips it.
+    The setup runs in the tree once, then whenever a file it watches changes; ``None`` skips it.
     """
 
     def __init__(
-        self, root: str, workspace_id: str, state_dir: Path | str, setup: Setup | None = None
+        self, main: GitCoderTree, mirror: GitMirror, checkouts: GitCheckouts, workspace_id: str
     ) -> None:
-        self._root = Path(root)
+        self._root = main.root
         self._workspace_id = workspace_id
-        self._main = GitCoderTree(root, setup)
-        self._mirror = GitMirror(state_dir, workspace_id, root)
-        self._checkouts = GitCheckouts(state_dir, lambda _: self._mirror)
+        self._main = main
+        self._mirror = mirror
+        self._checkouts = checkouts
         self.branch = BRANCH
         self._base: str | None = None
 

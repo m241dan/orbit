@@ -985,6 +985,32 @@ def test_chat_works_in_the_coder_checkout_only_when_habitats_are_enabled(
     assert isinstance(session.agents.tree, kind)
 
 
+def test_chat_with_habitats_enabled_reads_through_the_coder_tree_it_built(
+    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    built: list[GitCoderTree] = []
+
+    class RecordedTree(GitCoderTree):
+        def __init__(self, root: str, setup: Setup | None = None) -> None:
+            super().__init__(root, setup)
+            built.append(self)
+
+    monkeypatch.setattr("orbit.cli.backend.GitCoderTree", RecordedTree)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert session.agents is not None
+    tree = session.agents.tree
+    assert isinstance(tree, CheckoutCoderTree)
+    [main] = built
+    assert tree.setup is main.setup
+    tree.use_setup(Setup(command=("true",)))
+    assert main.setup == Setup(command=("true",))
+
+
 def test_chat_with_habitats_enabled_works_in_place_outside_a_git_repository(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
 ) -> None:

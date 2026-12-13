@@ -344,6 +344,11 @@ class GitCoderTree:
         self._copies: set[Path] = set()
         self._common: Path | None = None
 
+    @property
+    def root(self) -> Path:
+        """The repository the tree is a worktree of."""
+        return self._root
+
     async def prepare(self, keep: bool) -> str:
         await self.fix_base()
         path = await self._ensure()

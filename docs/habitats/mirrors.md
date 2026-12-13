@@ -89,6 +89,11 @@ prepare, or a rebase onto a moved base) it's fetched into the main repository un
 `refs/orbit/coder`, and reading the commits of work not yet landed finds them there. Every git
 command it runs in the checkout goes through `pin_config`, as below.
 
+The CLI wires it: `_place_tree` in `orbit.cli.backend` builds the workspace's `GitMirror` and
+`GitCheckouts` in the store's state directory and hands them to `CheckoutCoderTree` with the
+`GitCoderTree` the agents already hold, so each repository has one worktree tree, whose setup the
+checkout runs and `use_setup` changes.
+
 ## A checkout's `.git` is untrusted
 
 The habitat design relies on this: orbit never trusts a checkout's `.git` config or hooks,

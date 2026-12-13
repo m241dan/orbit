@@ -164,6 +164,8 @@ from orbit.agent.external.environment_credentials import EnvironmentCredentials
 from orbit.agent.external.fallback_files import FallbackFiles
 from orbit.agent.external.file_names import file_names
 from orbit.agent.external.file_uploads import FileUploads
+from orbit.agent.external.git_checkouts import GitCheckouts
+from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.local_zone import LocalZone
@@ -266,7 +268,9 @@ __all__ = [
     "ExistingFile",
     "FallbackFiles",
     "FileUploads",
+    "GitCheckouts",
     "GitCoderTree",
+    "GitMirror",
     "HabitatSettings",
     "HostMaker",
     "HostParts",
