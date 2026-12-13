@@ -1,5 +1,6 @@
 """A workspace's mirror of its repository, against real throwaway git repositories."""
 
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -78,3 +79,16 @@ async def test_a_mirror_with_nowhere_to_go_raises_tree_failed(repo: Path, tmp_pa
 async def test_a_failed_fetch_raises_tree_failed(tmp_path: Path) -> None:
     with pytest.raises(TreeFailed, match="git fetch failed"):
         await GitMirror(tmp_path / "state", "ws1", str(tmp_path / "missing")).sync()
+
+
+async def test_two_syncs_of_a_fresh_mirror_together_both_succeed(
+    repo: Path, tmp_path: Path
+) -> None:
+    git(repo, "branch", "feature")
+    state = tmp_path / "state"
+    first, second = (GitMirror(state, "ws1", str(repo)) for _ in range(2))
+
+    paths = await asyncio.gather(first.sync(), second.sync())
+
+    assert list(paths) == [str(state / "mirrors" / "ws1.git")] * 2
+    assert refs(first.path) == {"refs/heads/main", "refs/heads/feature"}

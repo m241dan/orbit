@@ -104,8 +104,9 @@ class GitCheckouts:
             return None
         await run_git(tree, "commit", "-q", "--cleanup=whitespace", "-m", message)
         commit = await run_git(tree, "rev-parse", "HEAD")
-        mirror = self._mirrors(workspace_id).path
-        await run_git(mirror, "fetch", "--quiet", str(tree), f"+HEAD:{RUN_REFS}{name}")
+        mirror = self._mirrors(workspace_id)
+        async with mirror.lock:
+            await run_git(mirror.path, "fetch", "--quiet", str(tree), f"+HEAD:{RUN_REFS}{name}")
         return commit
 
     async def drop(self, path: str) -> None:

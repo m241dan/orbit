@@ -31,6 +31,11 @@ they keep every object a checkout borrows reachable. `gc.auto` is 0, and orbit n
 
 The mirror fetches before each checkout is made from it.
 
+Everything that makes the mirror or fetches into it, `sync` and `collect`'s fetch, holds a lock
+kept per mirror path (`GitMirror.lock`), so two makes in a new workspace don't both build the
+mirror and race to rename it into place, and overlapping fetches don't contend for its ref
+locks. `sync` looks for the mirror again once it holds the lock.
+
 ## Checkouts
 
 The `Checkouts` port (`orbit.agent.application.ports`) makes, collects, drops and finds

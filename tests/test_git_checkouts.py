@@ -12,6 +12,7 @@ from orbit.agent.external.git import GitResult
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror, run_git
 from tests.git_repo import commit_file, git
+from tests.waiting import eventually
 
 
 @pytest.fixture(autouse=True)
@@ -371,3 +372,35 @@ async def test_a_hidden_name_cant_name_a_checkout(repo: Path, tmp_path: Path) ->
         await checkouts.make("ws1", "main", ".run-1.abc")
     with pytest.raises(TreeFailed, match="can't name a checkout"):
         await checkouts.find("ws1", ".run-1.abc")
+
+
+async def test_two_makes_in_a_new_workspace_together_both_succeed(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+
+    paths = await asyncio.gather(
+        checkouts.make("ws1", "main", "run-1"), checkouts.make("ws1", "main", "run-2")
+    )
+
+    assert list(paths) == [str(state / "checkouts" / "ws1" / name) for name in ("run-1", "run-2")]
+    assert mirror_refs(state) == {"refs/orbit/checkouts/run-1", "refs/orbit/checkouts/run-2"}
+
+
+async def test_collect_waits_for_the_mirrors_lock_to_fetch(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    start = git(path, "rev-parse", "HEAD")
+    (path / "a.txt").write_text("changed\n")
+    mirror = GitMirror(state, "ws1", str(repo))
+
+    async with mirror.lock:
+        collecting = asyncio.create_task(checkouts.collect(str(path), "the work"))
+        await eventually(lambda: git(path, "rev-parse", "HEAD") != start)
+        await asyncio.sleep(0.2)  # fixed wait: time for an unlocked fetch to land
+        assert mirror_refs(state) == {"refs/orbit/checkouts/run-1"}
+    commit = await collecting
+
+    assert git(mirror.path, "rev-parse", "refs/orbit/runs/run-1") == commit

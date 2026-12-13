@@ -4,8 +4,12 @@ fetches the main checkout's branches and tags, which shared checkouts borrow obj
 Only ``refs/heads/*`` and ``refs/tags/*`` are fetched, so a pruning fetch leaves
 ``refs/orbit/*``, the refs that keep checkouts' borrowed objects, alone; and ``gc.auto`` is 0,
 so git never prunes on its own.
+
+Work on one mirror, making it and fetching into it, holds that mirror's lock: two makes would
+race to rename into place, and two fetches contend for its ref locks.
 """
 
+import asyncio
 import shutil
 import tempfile
 from pathlib import Path
@@ -18,6 +22,9 @@ MIRRORS_DIR = "mirrors"
 """The folder in the state directory the mirrors are kept in."""
 FETCHED = ("+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
 """The mirror's fetch refspecs: the main checkout's branches and tags, and nothing else."""
+
+# One per mirror's path, so every GitMirror for one workspace shares it.
+_LOCKS: dict[Path, asyncio.Lock] = {}
 
 
 async def run_git(cwd: Path, *args: str) -> str:
@@ -40,6 +47,11 @@ class GitMirror:
         self._main_root = main_root
         self.path = Path(state_dir) / MIRRORS_DIR / f"{workspace_id}.git"
 
+    @property
+    def lock(self) -> asyncio.Lock:
+        """The lock held by whatever makes this mirror or fetches into it."""
+        return _LOCKS.setdefault(self.path, asyncio.Lock())
+
     async def sync(self) -> str:
         """Catch the mirror up with the main checkout, pruning what it no longer has, making
         the mirror first if there isn't one; returns its path.
@@ -48,9 +60,10 @@ class GitMirror:
         """
         if not is_path_segment(self._workspace_id):
             raise TreeFailed(f"{self._workspace_id!r} can't name a mirror.")
-        if not self.path.is_dir():
-            await self._create()
-        await run_git(self.path, "fetch", "--prune", "--quiet", "origin")
+        async with self.lock:
+            if not self.path.is_dir():
+                await self._create()
+            await run_git(self.path, "fetch", "--prune", "--quiet", "origin")
         return str(self.path)
 
     async def _create(self) -> None:
