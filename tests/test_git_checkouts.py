@@ -62,6 +62,21 @@ async def test_make_checks_out_the_commit_borrowing_the_mirrors_objects(
     assert mirror_refs(state) == {"refs/orbit/checkouts/run-1"}
 
 
+async def test_make_catches_an_existing_mirror_up_before_checking_out(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    await checkouts.make("ws1", "main", "run-1")
+    commit_file(repo, "b.txt", "two\n", "second")
+    head = git(repo, "rev-parse", "HEAD")
+
+    run2 = Path(await checkouts.make("ws1", "main", "run-2"))
+    run3 = Path(await checkouts.make("ws1", head, "run-3"))
+
+    assert git(run2, "rev-parse", "HEAD") == head
+    assert git(run3, "rev-parse", "HEAD") == head
+
+
 async def test_nothing_in_a_checkout_names_the_main_repository(repo: Path, tmp_path: Path) -> None:
     path = Path(await checkouts_of(repo, tmp_path / "state").make("ws1", "main", "run-1"))
 
