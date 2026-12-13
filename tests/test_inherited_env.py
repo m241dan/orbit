@@ -4,7 +4,7 @@ from collections.abc import Collection
 
 import pytest
 
-from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
+from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
 
 ENVIRON = {"A": "1", "B": "2", "C": "3"}
 """An environment of three variables."""
@@ -21,10 +21,10 @@ ENVIRON = {"A": "1", "B": "2", "C": "3"}
         ({}, {"A"}, set(), {}),
     ],
 )
-def test_build_agent_env_keeps_the_allowed_variables_less_the_dropped(
+def test_inherit_variables_keeps_the_allowed_variables_less_the_dropped(
     environ: dict[str, str],
     allowed: Collection[str] | InheritedVariables,
     dropped: Collection[str],
     expected: dict[str, str],
 ) -> None:
-    assert build_agent_env(environ, allowed, dropped) == expected
+    assert inherit_variables(environ, allowed, dropped) == expected

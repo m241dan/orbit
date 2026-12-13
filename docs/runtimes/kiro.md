@@ -4,7 +4,7 @@ title: Running agents on Kiro
 description: Putting roles on Kiro, how orbit finds kiro-cli and runs each agent's turn over ACP, what it reads from Kiro's updates, and Kiro's credits.
 covers:
   - src/orbit/agent/external/kiro_acp_runner.py
-  - src/orbit/agent/domain/agent_env.py
+  - src/orbit/agent/domain/inherited_env.py
   - src/orbit/agent/external/kiro_acp_updates.py
   - src/orbit/cli/runtimes.py
   - src/orbit/agent/external/runtimes.py

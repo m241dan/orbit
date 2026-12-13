@@ -21,8 +21,8 @@ import pytest
 from orbit.agent import HostSpawner
 from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
-from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.external import kiro_acp_runner
 from orbit.agent.external.cli_turns import OTLP_HEADER_VARIABLES, Crashed
@@ -368,7 +368,7 @@ async def test_a_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(tmp_pa
     options = spawn.options
     assert (options.cwd, options.tag) == (str(tmp_path), "tag-9")
     every = InheritedVariables.EVERY_VARIABLE
-    assert options.env == build_agent_env(os.environ, every, OTLP_HEADER_VARIABLES)
+    assert options.env == inherit_variables(os.environ, every, OTLP_HEADER_VARIABLES)
 
 
 async def test_a_launch_in_a_container_hands_the_spawner_that_place(tmp_path: Path) -> None:

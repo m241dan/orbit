@@ -1,4 +1,4 @@
-"""The environment an agent's process inherits from orbit's: the variables it may have, less
+"""The variables of orbit's environment an agent's process inherits: those it may have, less
 those it must not."""
 
 from collections.abc import Collection, Mapping
@@ -11,7 +11,7 @@ class InheritedVariables(Enum):
     EVERY_VARIABLE = "every variable"
 
 
-def build_agent_env(
+def inherit_variables(
     environ: Mapping[str, str],
     allowed: Collection[str] | InheritedVariables,
     dropped: Collection[str],

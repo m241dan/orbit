@@ -23,8 +23,8 @@ from typing import Any, Self, get_args
 from urllib.parse import quote
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed, Spawner
-from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.agents import Agent, attribute_task
+from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
 from orbit.agent.domain.runtimes import (
     Capabilities,
     Failure,
@@ -209,7 +209,7 @@ def agent_args(launch: AgentLaunch) -> list[str]:
     if launch.settings.workspace_level in RESTRICTED_LEVELS:
         # --restricted removes Bash and its kin, so the agent can't run code.
         # --restricted skips CLAUDE.md discovery; naming the tree (with the variable agent_env
-        # sets) brings the project's CLAUDE.md back.
+        # adds to the agent's environment) brings the project's CLAUDE.md back.
         args += ["--restricted", "--add-dir", os.path.abspath(launch.cwd)]
     if tools.denied:
         args += ["--disallowedTools", ",".join(tools.denied)]
@@ -221,7 +221,7 @@ def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
     headers, content opt-ins and trace context, with the agent's token, and with the
     ``telemetry`` variables, if any."""
     return {
-        **build_agent_env(os.environ, InheritedVariables.EVERY_VARIABLE, DROPPED_VARIABLES),
+        **inherit_variables(os.environ, InheritedVariables.EVERY_VARIABLE, DROPPED_VARIABLES),
         TOKEN_VARIABLE: agent.token,
         "ENABLE_TOOL_SEARCH": "false",  # Load orbit's tools up front, not on first use.
         # The user's auto-memory is about their own sessions; an agent's context is its task.

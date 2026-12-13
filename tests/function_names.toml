@@ -163,6 +163,7 @@ verbs = [
     "hold",
     "ignore",
     "import",
+    "inherit",
     "init",
     "initialise",
     "insert",

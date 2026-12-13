@@ -28,8 +28,8 @@ from datetime import datetime, timedelta
 from typing import Any, Self, get_args
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed, Spawner
-from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
+from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
 from orbit.agent.domain.runtimes import (
     Capabilities,
     Failure,
@@ -319,7 +319,7 @@ class _Turn:
             args,
             # Without the OTLP headers orbit's environment may hold, as they may hold the key
             # to orbit's collector, which an agent could leak.
-            build_agent_env(os.environ, InheritedVariables.EVERY_VARIABLE, OTLP_HEADER_VARIABLES),
+            inherit_variables(os.environ, InheritedVariables.EVERY_VARIABLE, OTLP_HEADER_VARIABLES),
             launch.cwd,
             MISSING_HINT,
             place=launch.place,
