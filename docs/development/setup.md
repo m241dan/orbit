@@ -8,6 +8,8 @@ covers:
   - .orbit/config.toml
   - okf-base.yaml
   - tests/test_parameter_limit.py
+  - tests/real_podman.py
+  - .github/workflows/ci.yml
   - benchmarks/**
 ---
 
@@ -76,3 +78,21 @@ Orbit's conventions live in skills, which orbit gives its own agents: `code-styl
 the project's own `layers` and `orbit` in `.orbit/skills/` (see
 [The project's skills](../skills/project-skills.md)). `CLAUDE.md` points a session outside orbit
 at them. Where each kind of code goes is in [Code types](code-types.md).
+
+## Real-Podman tests
+
+Tests that need a real Podman, such as those of the runner's Podman adapter
+(`tests/test_podman_real.py`), carry the `podman` marker and skip unless three variables are
+set: `ORBIT_PODMAN_TESTS=1` asks for them, `ORBIT_TEST_CONTAINER_HOST` is the test Podman's
+socket URL, and `ORBIT_TEST_SCRATCH` a directory that the tests and the test Podman see at the
+same path, the only place the tests bind from. They reach Podman with `podman-remote --url`
+(or `podman --remote --url`), never plain `CONTAINER_HOST`, label what they start
+`orbit.test=<run id>`, and remove it when they end; the first of a run removes what a crashed
+run left. For Orbit's own development, the stack's `podman-test` service
+(`deploy/compose.habitat-dev.yaml`) provides the socket and the scratch. Run them with:
+
+```sh
+ORBIT_PODMAN_TESTS=1 uv run pytest -m podman -n 2
+```
+
+CI runs them in a `podman` job of their own, against a rootless Podman service it starts.

@@ -19,7 +19,13 @@ from tests.stand_ins import stand_in
 os.environ.setdefault("TEXTUAL_ANIMATIONS", "none")
 
 # Fixtures more than one test module uses.
-pytest_plugins = ["tests.cli_fakes", "tests.git_repo", "tests.store_views", "tests.tls_certs"]
+pytest_plugins = [
+    "tests.cli_fakes",
+    "tests.git_repo",
+    "tests.real_podman",
+    "tests.store_views",
+    "tests.tls_certs",
+]
 
 
 def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:

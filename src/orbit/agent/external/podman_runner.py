@@ -1,0 +1,287 @@
+"""The runner's Podman adapter: the one place that runs the Podman CLI, starting, running
+commands in, listing and removing the containers of one runner.
+
+``podman exec`` doesn't pass a signal its client gets on to the command it runs (checked
+against Podman 5.8 through ``podman-remote``: the client exits 143 at once while the command
+runs on). So each command runs under a small ``sh`` that records its pid in a file in the
+container's ``/tmp`` and then execs the command, keeping that pid, and the local process
+yielded by :meth:`PodmanRunner.exec` is a relay: it runs the ``podman exec`` client and, on
+each signal it can catch, delivers the same signal to the recorded pid with a second
+``podman exec … kill``. The pid file lives as long as the container does, which is one turn.
+SIGKILL can't be caught, so it ends only the relay; leaving the block kills the command in
+the container if it still runs.
+"""
+
+import asyncio
+import contextlib
+import os
+import sys
+import uuid
+from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import dataclass
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+
+from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
+from orbit.agent.domain.runner_rules import (
+    SpecRefused,
+    build_exec_arguments,
+    build_run_arguments,
+    check_spec,
+)
+from orbit.agent.external.processes import spawned, start_failure
+
+DROPPED_VARIABLES = ("PODMAN_USERNS", "CONTAINER_HOST")
+"""The variables of orbit's environment Podman never gets: a client inheriting keep-id asks the
+server for it and every run then fails, and the server is always given by the command."""
+
+RECORD_PID = 'echo $$ > "$0" && exec "$@"'
+"""The ``sh`` script every command runs under, given the pid file as ``$0`` and the command as
+its arguments: it records its pid, then becomes the command."""
+
+PID_DIRECTORY = "/tmp"
+"""Where in the container each command's pid file is written."""
+
+# Run by the interpreter orbit runs on in place of the ``podman exec`` client: it starts the
+# client with its own stdin, stdout and stderr, delivers each signal it catches to the command
+# in the container through a second ``podman exec``, waiting a second at most for the pid file
+# to appear, and exits as the client does, 128 plus the signal for one a signal ended. Its
+# arguments: the container, the pid file, how many arguments the Podman prefix has, the prefix
+# and the client's arguments.
+_RELAY = """\
+import signal, subprocess, sys
+container, pid_file, count = sys.argv[1:4]
+podman = sys.argv[4:4 + int(count)]
+arguments = sys.argv[4 + int(count):]
+deliver = (
+    'for _ in 1 2 3 4 5 6 7 8 9 10; do'
+    ' [ -s "$1" ] && exec kill -"$0" "$(cat "$1")"; sleep 0.1; done'
+)
+def forward(number, frame):
+    subprocess.run(
+        [*podman, "exec", container, "sh", "-c", deliver, str(number), pid_file],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+for caught in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGQUIT, signal.SIGUSR1,
+               signal.SIGUSR2):
+    signal.signal(caught, forward)
+try:
+    client = subprocess.Popen([*podman, *arguments])
+except OSError as error:
+    sys.stderr.write(f"Could not start {podman[0]!r}: {error.strerror or error}\\n")
+    sys.exit(127)
+status = client.wait()
+sys.exit(128 - status if status < 0 else status)
+"""
+
+_KILL_RECORDED = 'kill -9 "$(cat "$0")" 2>/dev/null'
+"""The ``sh`` script that kills the command whose pid file is ``$0``, if it still runs."""
+
+
+class ContainerRefused(Exception):
+    """The runner won't start the container, or won't reach one that isn't its own, for
+    ``reason``."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class PodmanFailed(Exception):
+    """Podman couldn't be started, failed, or printed what it shouldn't; the message is
+    Podman's, or says why."""
+
+
+@dataclass(frozen=True)
+class ContainerInfo:
+    """The container ``id``, started from ``image``, carrying ``labels``, in ``state`` (such as
+    ``running`` or ``exited``) as Podman names it."""
+
+    id: str
+    image: str
+    labels: Mapping[str, str]
+    state: str
+
+
+class _ListedContainer(BaseModel):
+    """A container as ``podman ps --format json`` prints it, keeping what orbit reads."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(alias="Id")
+    image: str = Field(alias="Image")
+    labels: dict[str, str] | None = Field(alias="Labels")
+    state: str = Field(alias="State")
+
+
+_LISTED = TypeAdapter(list[_ListedContainer])
+"""What ``podman ps --format json`` prints: a list of containers."""
+
+
+class PodmanRunner:
+    """Runs the containers of runner ``runner_id`` with the Podman command ``podman`` (such as
+    ``("podman",)`` or ``("podman-remote", "--url", URL)``), binding only from the directories
+    ``roots`` and inside them."""
+
+    def __init__(self, podman: Sequence[str], runner_id: str, roots: Sequence[str]) -> None:
+        self._podman = tuple(podman)
+        self._runner_id = runner_id
+        self._roots = tuple(os.path.realpath(root) for root in roots)
+
+    async def start(self, spec: ContainerSpec) -> str:
+        """Start a container from ``spec`` and return its id.
+
+        Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, and
+        ``PodmanFailed`` when Podman fails or prints no id.
+        """
+        real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
+        check = check_spec(spec, self._roots, real_sources)
+        if isinstance(check, SpecRefused):
+            raise ContainerRefused(check.reason)
+        container_id = (await self._run(build_run_arguments(spec, self._runner_id))).strip()
+        if not container_id:
+            raise PodmanFailed("podman run printed no container id")
+        return container_id
+
+    @contextlib.asynccontextmanager
+    async def exec(
+        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+    ) -> AsyncIterator[asyncio.subprocess.Process]:
+        """Run ``command`` in the runner's container ``container_id``, in ``cwd`` with the
+        variables ``env``, and yield the local process relaying it, its stdin, stdout and
+        stderr piped; a signal sent to it reaches the command. Leaving the block with the
+        command still running kills it.
+
+        Raises ``ContainerRefused`` when the container isn't one of the runner's, and
+        ``PodmanFailed`` when Podman fails to list them.
+        """
+        await self._check_own(container_id)
+        pid_file = f"{PID_DIRECTORY}/orbit-exec-{uuid.uuid4().hex}.pid"
+        arguments = build_exec_arguments(
+            container_id, ("sh", "-c", RECORD_PID, pid_file, *command), cwd, env
+        )
+        relay = (
+            sys.executable,
+            "-I",
+            "-S",
+            "-c",
+            _RELAY,
+            container_id,
+            pid_file,
+            str(len(self._podman)),
+            *self._podman,
+            *arguments,
+        )
+        async with spawned(
+            relay,
+            env=_build_podman_env(),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        ) as process:
+            try:
+                yield process
+            finally:
+                if process.returncode is None:
+                    await self._kill_recorded(container_id, pid_file)
+
+    async def stop(self, container_id: str) -> None:
+        """Remove the runner's container ``container_id``, killing what runs in it.
+
+        Raises ``ContainerRefused`` when the container isn't one of the runner's, and
+        ``PodmanFailed`` when Podman fails.
+        """
+        await self._check_own(container_id)
+        await self._run(("rm", "--force", container_id))
+
+    async def listed(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
+        """The runner's containers carrying every one of ``labels``.
+
+        Raises ``PodmanFailed`` when Podman fails or prints what isn't its list.
+        """
+        wanted = {**labels, RUNNER_LABEL: self._runner_id}
+        filters = tuple(
+            argument
+            for name, value in wanted.items()
+            for argument in ("--filter", f"label={name}={value}")
+        )
+        infos = _parse_listing(await self._run(("ps", "--all", "--format", "json", *filters)))
+        return [info for info in infos if wanted.items() <= info.labels.items()]
+
+    async def prune(self, labels: Mapping[str, str]) -> None:
+        """Remove every one of the runner's containers carrying every one of ``labels``.
+
+        Raises ``PodmanFailed`` when Podman fails.
+        """
+        infos = await self.listed(labels)
+        if infos:
+            await self._run(("rm", "--force", *(info.id for info in infos)))
+
+    async def remove_leftovers(self) -> None:
+        """Remove every container carrying the runner's label, such as those a runner with
+        its id left behind when it crashed.
+
+        Raises ``PodmanFailed`` when Podman fails.
+        """
+        await self.prune({})
+
+    async def _check_own(self, container_id: str) -> None:
+        """Refuse ``container_id`` unless it's one of the runner's containers.
+
+        Raises ``ContainerRefused`` when it isn't, and ``PodmanFailed`` when Podman fails.
+        """
+        if container_id not in {info.id for info in await self.listed({})}:
+            raise ContainerRefused(
+                f"the container {container_id!r} isn't one of runner"
+                f" {self._runner_id!r}'s containers"
+            )
+
+    async def _kill_recorded(self, container_id: str, pid_file: str) -> None:
+        """Kill the command in ``container_id`` whose pid ``pid_file`` holds, if it still runs;
+        Podman failing, as when the container is gone, leaves nothing to kill."""
+        with contextlib.suppress(PodmanFailed):
+            await self._run(("exec", container_id, "sh", "-c", _KILL_RECORDED, pid_file))
+
+    async def _run(self, arguments: Sequence[str]) -> str:
+        """What Podman prints running ``arguments`` with no input.
+
+        Raises ``PodmanFailed`` when it can't start or exits other than 0.
+        """
+        command = (*self._podman, *arguments)
+        try:
+            async with spawned(
+                command,
+                env=_build_podman_env(),
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            ) as process:
+                output, errors = await process.communicate()
+        except OSError as error:
+            raise PodmanFailed(start_failure(command, None, error)) from None
+        if process.returncode != 0:
+            message = errors.decode(errors="replace").strip()
+            raise PodmanFailed(f"podman {arguments[0]} exited with {process.returncode}: {message}")
+        return output.decode(errors="replace")
+
+
+def _build_podman_env() -> dict[str, str]:
+    """Orbit's environment without the variables Podman never gets."""
+    return {name: value for name, value in os.environ.items() if name not in DROPPED_VARIABLES}
+
+
+def _parse_listing(output: str) -> list[ContainerInfo]:
+    """The containers ``podman ps --format json`` printed as ``output``.
+
+    Raises ``PodmanFailed`` when it isn't Podman's list of containers.
+    """
+    try:
+        containers = _LISTED.validate_json(output)
+    except ValidationError as error:
+        raise PodmanFailed(
+            f"podman ps printed what isn't its list of containers: {error}"
+        ) from None
+    return [
+        ContainerInfo(container.id, container.image, container.labels or {}, container.state)
+        for container in containers
+    ]

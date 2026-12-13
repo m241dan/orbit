@@ -64,7 +64,7 @@ models (`render_user_reference()`) and `uv run python -m orbit.agent.external.us
 writes, to your own `config.toml` (`init_user_config`), and for `orbit init --user --update`
 adds to that file what the user reference has that it doesn't mention (`update_user_config`); `checks`
 runs a verification step as a process (`run_step`); `processes` runs a program to completion
-without leaving it behind; `workspace`
+without leaving it behind; `podman_runner` is the one adapter that runs the Podman CLI (`PodmanRunner`): it starts a runner's containers from specs its rules accept, raising `ContainerRefused` otherwise, runs commands in them through a relay that delivers signals to the command in the container, as `podman exec` doesn't, stops, lists (`ContainerInfo`) and prunes them, removes a crashed runner's leftovers, and raises `PodmanFailed` with Podman's message, never passing Podman `PODMAN_USERNS` or `CONTAINER_HOST`; nothing uses it yet; `workspace`
 fingerprints the git working tree; `usage_api` fetches the Claude subscription's usage
 limits (`UsageApi`) with the token in `~/.claude/.credentials.json`; `local_zone` is the
 machine's local time zone as the C library tells it (`LocalZone`), which the `schedule`

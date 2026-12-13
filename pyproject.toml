@@ -114,6 +114,9 @@ asyncio_mode = "auto"
 # A backstop, so a test that hangs fails rather than holding its worker forever; each wait in
 # the tests has a bound of its own, of seconds.
 timeout = 60
+markers = [
+    "podman: needs a real test Podman; skipped unless ORBIT_PODMAN_TESTS=1 and ORBIT_TEST_CONTAINER_HOST are set",
+]
 
 [tool.coverage.run]
 source = ["orbit"]

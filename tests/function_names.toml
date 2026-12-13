@@ -116,6 +116,7 @@ verbs = [
     "escape",
     "exchange",
     "exclude",
+    "exec",
     "exit",
     "expand",
     "expire",

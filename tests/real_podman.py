@@ -1,0 +1,115 @@
+"""The test Podman the real-Podman tests reach, and how they reach it: never through plain
+``CONTAINER_HOST``, with a ``HOME`` and ``XDG_RUNTIME_DIR`` of their own, binding only under
+``$ORBIT_TEST_SCRATCH`` and labelling what they start ``orbit.test=<run id>``."""
+
+import json
+import os
+import shutil
+import subprocess
+import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.external.podman_runner import DROPPED_VARIABLES
+
+IMAGE = "docker.io/library/debian:bookworm-slim"
+"""The image every real-Podman test starts its containers from."""
+
+TEST_LABEL = "orbit.test"
+"""The label on every container a real-Podman test starts, its value the test run's id."""
+
+ENABLED = os.environ.get("ORBIT_PODMAN_TESTS") == "1" and bool(
+    os.environ.get("ORBIT_TEST_CONTAINER_HOST")
+)
+"""Whether the real-Podman tests run: only when asked for, with a test Podman given."""
+
+needs_podman = pytest.mark.skipif(
+    not ENABLED, reason="set ORBIT_PODMAN_TESTS=1 and ORBIT_TEST_CONTAINER_HOST to run"
+)
+"""Skips a real-Podman test unless the real-Podman tests run."""
+
+
+@dataclass(frozen=True)
+class PodmanRun:
+    """The test Podman one test run reaches with the command ``podman``, labelling what it
+    starts with ``run_id``, binding only under ``scratch``, with ``home`` as its ``HOME`` and
+    ``XDG_RUNTIME_DIR``."""
+
+    podman: tuple[str, ...]
+    run_id: str
+    scratch: Path
+    home: Path
+
+
+def choose_client(host: str) -> tuple[str, ...]:
+    """The Podman command reaching the test Podman at ``host``: ``podman-remote`` where it's
+    installed, else ``podman --remote``."""
+    if shutil.which("podman-remote"):
+        return ("podman-remote", "--url", host)
+    return ("podman", "--remote", "--url", host)
+
+
+def build_env(home: Path) -> dict[str, str]:
+    """This process's environment with ``home`` as ``HOME`` and ``XDG_RUNTIME_DIR``, and
+    without the variables Podman never gets."""
+    inherited = {name: value for name, value in os.environ.items() if name not in DROPPED_VARIABLES}
+    return {**inherited, "HOME": str(home), "XDG_RUNTIME_DIR": str(home)}
+
+
+def prune_crashed_runs(run: PodmanRun) -> None:
+    """Remove the containers labelled ``orbit.test`` by any run but ``run``, which a crashed
+    run left behind."""
+    env = build_env(run.home)
+    listing = subprocess.run(
+        [*run.podman, "ps", "--all", "--format", "json", "--filter", f"label={TEST_LABEL}"],
+        env=env,
+        capture_output=True,
+        check=True,
+        timeout=30,
+    )
+    left = [
+        container["Id"]
+        for container in json.loads(listing.stdout)
+        if (container.get("Labels") or {}).get(TEST_LABEL) != run.run_id
+    ]
+    if left:
+        subprocess.run([*run.podman, "rm", "--force", *left], env=env, check=True, timeout=30)
+
+
+@pytest.fixture(scope="session")
+def podman_run(tmp_path_factory: pytest.TempPathFactory, testrun_uid: str) -> PodmanRun:
+    """The test Podman this run reaches, having pruned what crashed runs left; the first
+    real-Podman test of each worker asks for it."""
+    if not ENABLED:
+        pytest.skip("the real-Podman tests aren't asked for")
+    run = PodmanRun(
+        podman=choose_client(os.environ["ORBIT_TEST_CONTAINER_HOST"]),
+        run_id=testrun_uid,
+        scratch=Path(os.environ["ORBIT_TEST_SCRATCH"]),
+        home=tmp_path_factory.mktemp("podman-home"),
+    )
+    prune_crashed_runs(run)
+    return run
+
+
+@pytest.fixture
+def test_podman(podman_run: PodmanRun, monkeypatch: pytest.MonkeyPatch) -> PodmanRun:
+    """The test Podman, with its ``HOME`` and ``XDG_RUNTIME_DIR`` set for this test."""
+    monkeypatch.setenv("HOME", str(podman_run.home))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(podman_run.home))
+    return podman_run
+
+
+@pytest.fixture
+def scratch_dir(test_podman: PodmanRun) -> Iterator[Path]:
+    """A directory of this test's own under the scratch the test Podman shares, removed with
+    what's in it when the test ends."""
+    directory = test_podman.scratch / f"{test_podman.run_id}-{uuid.uuid4().hex}"
+    directory.mkdir()
+    try:
+        yield directory
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
