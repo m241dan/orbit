@@ -236,13 +236,26 @@ def test_breaking_keeps_the_digests_and_the_end_of_a_long_failure() -> None:
 
     assert record.state == "broken"
     assert (record.habitat_digest, record.slice_digest) == ("sha256:habitat", "sha256:slice")
-    assert record.last_failure is not None
-    assert len(record.last_failure) <= LAST_FAILURE_LIMIT
-    assert record.last_failure.endswith("xthe last line")
+    assert record.last_failure == "… " + failure[-(LAST_FAILURE_LIMIT - 2) :]
+    assert len(record.last_failure) == LAST_FAILURE_LIMIT
 
 
 def test_breaking_keeps_a_short_failure_whole() -> None:
     assert break_habitat(PROVEN, "lint failed").last_failure == "lint failed"
+
+
+def test_breaking_keeps_a_failure_of_exactly_the_limit_whole() -> None:
+    failure = "x" * (LAST_FAILURE_LIMIT - 1) + "y"
+    assert break_habitat(PROVEN, failure).last_failure == failure
+
+
+def test_breaking_cuts_a_failure_one_past_the_limit_to_the_limit() -> None:
+    failure = "a" + "x" * LAST_FAILURE_LIMIT
+    last_failure = break_habitat(PROVEN, failure).last_failure
+    assert last_failure is not None
+    assert last_failure.startswith("… ")
+    assert len(last_failure) == LAST_FAILURE_LIMIT
+    assert last_failure == "… " + failure[-(LAST_FAILURE_LIMIT - 2) :]
 
 
 def test_marking_stale_keeps_the_digests() -> None:
