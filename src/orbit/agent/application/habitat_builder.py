@@ -63,6 +63,7 @@ from orbit.agent.domain.habitats import (
     start_proving,
     word_failure,
     word_phase_failure,
+    word_save_failure,
 )
 from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import stop, waited_out
@@ -149,8 +150,8 @@ class BuildRefused:
 
 @dataclass(frozen=True)
 class BuildEnded:
-    """A build that ran, leaving the habitat's ``record``, proven, broken, or as it was when
-    its store failed."""
+    """A build that ran, leaving the habitat's ``record``, proven or broken, broken unsaved
+    when its store failed."""
 
     record: HabitatRecord
 
@@ -294,7 +295,8 @@ class HabitatBuilder:
         """Build, slice and prove the habitat, for ``reason``, in a span of its own, saving and
         publishing the record as it goes, then the build queued meanwhile, if any, as
         :meth:`start` says; refused while a build runs, or without a Dockerfile. A store that
-        fails ends the build, the failure recorded on the span."""
+        fails ends the build, the failure recorded on the span and the record broken by it
+        published unsaved."""
         record = check_build(self._parts.detection.record, self._activity)
         if isinstance(record, BuildBlocked):
             return BuildRefused(word_habitat_refusal(record.reason))
@@ -331,10 +333,19 @@ class HabitatBuilder:
             try:
                 ended = await self._build(record, span)
             except StoreFailed as exc:
-                span.error(f"The habitat's build couldn't be saved: {exc}", exc)
-                return self._parts.detection.record or record
+                failure = word_save_failure(str(exc))
+                span.error(failure, exc)
+                return await self._break_unsaved(record, failure)
             span.set(**{AttributeKey.HABITAT_STATE: ended.state})
             return ended
+
+    async def _break_unsaved(self, record: HabitatRecord, failure: str) -> HabitatRecord:
+        """The habitat's record, else ``record``, broken by ``failure``, a store's, published
+        unsaved, so whoever follows the build sees it end."""
+        detection = self._parts.detection
+        broken = break_habitat(detection.record or record, failure)
+        await detection.show(broken)
+        return broken
 
     async def _build(self, record: HabitatRecord, span: Span) -> HabitatRecord:
         """The record ``record`` comes to once built, sliced and proven, or broken by the

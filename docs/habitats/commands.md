@@ -57,7 +57,11 @@ it so its `HabitatProgress` and `HabitatChanged` reach it, then sends `BuildHabi
 exits 1. Otherwise it prints each line of progress, its phase first (`build: STEP 1/4: FROM
 debian`), and each change of state (`Habitat proving.`, `Habitat proven: 0123456789ab.`), until
 the habitat ends `proven`, exiting 0, or `broken`, printing the failure's lines and exiting 1.
-A connection lost while following exits 1, saying why. Ctrl+C stops following, printing
+A build whose record the store can't save ends `broken` too, its failure saying so (see
+[Building and proving habitats](building.md)). A workspace that stops being served while
+following, as when it's closed or removed, so a `Catalog` no longer lists it, exits 1, printing
+`The workspace <id> is no longer served, so its habitat's build was stopped.` A connection lost
+while following exits 1, saying why. Ctrl+C stops following, printing
 `Detached; the habitat's build carries on.`, and exits 130; the build isn't cancelled.
 
 ## How it's built
@@ -69,5 +73,6 @@ A connection lost while following exits 1, saying why. Ctrl+C stops following, p
 `orbit.headless.habitat_progress` holds the rules, which do no I/O: which workspaces to show
 (`find_named_workspaces`) and the session to view each through (`find_viewed_session`), the lines
 each habitat gets (`word_habitats`), what following a build makes of each event and when it has
-ended (`follow_build`, giving `Proven`, `Broken` or the refusal's `Failed`), and the exit code
+ended (`follow_build`, giving `Proven`, `Broken`, or a `Failed` for the refusal or for a
+`Catalog` no longer listing the workspace), and the exit code
 (`exit_code`). All the server's text is printed without its control characters.

@@ -56,6 +56,12 @@ class HabitatDetection:
         :class:`StoreFailed` when it can't be saved, leaving the record as it was."""
         if self._parts.store is not None:
             await self._parts.store.save_habitat(record)
+        await self.show(record)
+
+    async def show(self, record: HabitatRecord) -> None:
+        """Make ``record`` the workspace's habitat and publish it, without saving it, as when
+        its store fails: it holds until the next change, or until orbit opens the workspace
+        again."""
         self._record = record
         await self._parts.publish(show_habitat(record))
 

@@ -145,6 +145,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     EventEnvelope,
+    HabitatChanged,
     Hello,
     History,
     HistoryPage,
@@ -1762,6 +1763,12 @@ def habitat_building(session: WorkspaceHost) -> bool:
     """Whether the session builds its workspace's habitat now, or a build of it was just
     started."""
     return session._builder is not None and session._builder.activity == "building"
+
+
+def habitat_shown(session: WorkspaceHost) -> HabitatChanged | None:
+    """The session's habitat as frontends are sent it now; none until one is detected, or
+    with habitats off."""
+    return None if session._habitat is None else session._habitat.current
 
 
 def builds_habitat(session: WorkspaceHost) -> bool:

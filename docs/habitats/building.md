@@ -115,8 +115,12 @@ git's; `Proof failed:` and the runtime's or git's message when a proof container
 can't be made; or `<step> failed:` and the step's output. A build or slice that fails stores no proof, as
 none ran.
 
-A store that can't save the record or the proof ends the build, the failure recorded on its span,
-the record left as last saved.
+A store that can't save the record or the proof ends the build, the failure recorded on its span:
+the stored record stays as last saved, while the record the workspace holds goes `broken`, its
+`last_failure` `The habitat's build couldn't be saved: ` and the store's error
+(`word_save_failure`), and is published unsaved, so whoever follows the build, such as
+`orbit habitat build`, sees it end. It holds until the next change, or until the workspace opens
+again and reads the stored one.
 
 Each build is one span, `orbit.habitat.build`, starting its own trace (see
 [Spans](../telemetry/spans.md)).

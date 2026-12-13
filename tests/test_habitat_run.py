@@ -2,6 +2,7 @@
 workspace viewed in turn, one listing no session shown with no habitat, and the refusals, a
 link that can't send, and the link's moves that settle nothing along the way."""
 
+import asyncio
 from collections.abc import Sequence
 
 from orbit.headless.batch_progress import Failed
@@ -11,6 +12,7 @@ from orbit.protocol import (
     UNKNOWN,
     Attach,
     BuildHabitat,
+    Catalog,
     CommandAccepted,
     CommandEnvelope,
     Connected,
@@ -101,3 +103,24 @@ async def test_a_link_moving_up_while_following_settles_nothing() -> None:
 
     assert outcome == Proven()
     assert lines == ["Habitat proven."]
+
+
+async def test_a_workspace_removed_while_its_build_is_followed_fails_saying_so() -> None:
+    connection = FakeConnection()
+
+    def accept_then_remove(command_id: str) -> Sequence[Event]:
+        building = PROVEN.model_copy(update={"state": "building"})
+        gone = Catalog(workspaces=(), agents=(), triggers=(), lanes=())
+        return (CommandAccepted(command_id=command_id), building, gone)
+
+    connection.answers[BuildHabitat] = accept_then_remove
+    lines: list[str] = []
+
+    outcome = await asyncio.wait_for(
+        build_habitat(connection, connection, CLIENT, WORKSPACE, lines.append), 2
+    )
+
+    assert outcome == Failed(
+        f"The workspace {WORKSPACE} is no longer served, so its habitat's build was stopped."
+    )
+    assert lines == ["Habitat building."]

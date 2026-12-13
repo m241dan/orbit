@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.habitat_builder import (
     BuildEnded,
@@ -37,7 +38,8 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.execution.sleeping import Sleep
-from orbit.protocol import ErrorOccurred, Event, HabitatProgress
+from orbit.headless.habitat_progress import Broken, BuildOutcome, follow_build
+from orbit.protocol import ErrorOccurred, Event, HabitatProgress, HabitatState
 from orbit.protocol.habitats import (
     HABITAT_BUILD_RUNNING,
     NO_HABITAT_DOCKERFILE,
@@ -47,10 +49,14 @@ from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.agent_fakes import (
     FakeStore,
     FakeTree,
+    Stop,
     builds_habitat,
     control_plane,
+    events_until,
+    greeted,
     habitat_building,
     habitat_detecting_of,
+    habitat_shown,
     until_marked,
 )
 from tests.batch_runner_fakes import HeldSleeps
@@ -484,10 +490,72 @@ async def test_a_store_that_fails_ends_the_build_recording_the_failure() -> None
     events = await built(session)
     await session.close()
 
-    assert states(events) == ["none", "building", "proving"]
+    assert states(events) == ["none", "building", "proving", "broken"]
     assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
     [span] = traced.spans(SpanName.HABITAT_BUILD)
     assert "disk full" in (span.status.description or "")
+
+
+class FailingRecordStore(FakeStore):
+    """A store that can't save a habitat record in one of the states ``failing``."""
+
+    def __init__(self, *failing: HabitatState) -> None:
+        super().__init__()
+        self.failing = failing
+
+    async def save_habitat(self, record: HabitatRecord) -> None:
+        if record.state in self.failing:
+            raise StoreFailed("read-only")
+        await super().save_habitat(record)
+
+
+async def followed_to_the_end(session: WorkspaceHost) -> tuple[list[str], BuildOutcome]:
+    """The lines ``orbit habitat build`` says following ``session``'s build of ``w1``'s
+    habitat, and how it ends; fails if it doesn't end within two seconds."""
+    await greeted(session)
+    events = await events_until(
+        session,
+        Stop("build ended", lambda event: follow_build(event, "w1").outcome is not None),
+        timeout=2,
+    )
+    steps = [follow_build(event, "w1") for event in events]
+    outcome = steps[-1].outcome
+    assert outcome is not None
+    return [line for step in steps for line in step.lines], outcome
+
+
+async def test_a_build_whose_first_record_cant_be_saved_ends_broken_saying_why() -> None:
+    traced = Traced()
+    store = FailingRecordStore("building")
+    session, _, _ = opening(
+        FakeBuildRuntime(), PlacedSteps(), store=store, telemetry=traced.telemetry
+    )
+
+    lines, outcome = await followed_to_the_end(session)
+    await eventually(lambda: not habitat_building(session), poll=0)
+    await session.close()
+
+    assert outcome == Broken()
+    assert lines[-2:] == ["Habitat broken.", "  The habitat's build couldn't be saved: read-only"]
+    assert kept(store).state == "none"
+    [span] = traced.spans(SpanName.HABITAT_BUILD)
+    assert "read-only" in (span.status.description or "")
+
+
+async def test_a_build_whose_last_record_cant_be_saved_ends_broken_after_proving() -> None:
+    store = FailingRecordStore("proven")
+    session, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), store=store)
+
+    lines, outcome = await followed_to_the_end(session)
+    await eventually(lambda: not habitat_building(session), poll=0)
+    shown = habitat_shown(session)
+    await session.close()
+
+    assert outcome == Broken()
+    assert "Habitat proving." in lines
+    assert lines[-1] == "  The habitat's build couldn't be saved: read-only"
+    assert kept(store).state == "proving"
+    assert shown is not None and shown.state == "broken"
 
 
 async def test_with_habitats_on_opening_runs_no_startup_check() -> None:
