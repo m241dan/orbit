@@ -296,6 +296,17 @@ def test_a_value_the_user_config_sets_is_the_users(project: Path, config_dir: Pa
     assert result.stdout == f'telemetry.exporter = "file"   user {path}\n'
 
 
+def test_habitats_enabled_shows_off_by_default(project: Path) -> None:
+    result = show(project, "habitats")
+    assert result.stdout == "habitats.enabled = false   default\n"
+
+
+def test_habitats_enabled_in_the_user_config_is_the_users(project: Path, config_dir: Path) -> None:
+    path = user_file(config_dir, "[habitats]\nenabled = true\n")
+    result = show(project, "habitats.enabled")
+    assert result.stdout == f"habitats.enabled = true   user {path}\n"
+
+
 def test_without_a_key_every_section_is_listed_in_groups_in_order(project: Path) -> None:
     result = show(project)
     assert result.exit_code == 0, result.output
@@ -312,6 +323,7 @@ def test_without_a_key_every_section_is_listed_in_groups_in_order(project: Path)
         "storage.tool_output_kb",
         "server.tls",
         "telemetry.exporter",
+        "habitats.enabled",
     ]
     assert "max_checks = 20   default" in groups[0].splitlines()
 

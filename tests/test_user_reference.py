@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
+from orbit.agent.domain.habitats import HabitatSettings
 from orbit.agent.domain.layers import PlannerFields, RoleFields
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.server import ServerSettings
@@ -19,6 +20,7 @@ from orbit.agent.external.reference_config import REFERENCE_WIDTH
 from orbit.agent.external.user_config import (
     USER_CONFIG_FILE,
     USER_REFERENCE,
+    read_habitats,
     read_remotes,
     read_server,
     read_storage,
@@ -37,6 +39,7 @@ TABLES: dict[str, type[BaseModel]] = {
     "storage": StorageSettings,
     "server": ServerSettings,
     "telemetry": TelemetrySettings,
+    "habitats": HabitatSettings,
     "roles": RoleFields,
 }
 EXAMPLES = (
@@ -132,6 +135,7 @@ def test_settings_show_their_defaults_and_unset_ones_say_so() -> None:
     assert "# revoked = []" in server
     assert "# tool_output_kb = 64" in table("# [storage]")
     assert '# exporter = "none"' in table("# [telemetry]")
+    assert "# enabled = false" in table("# [habitats]")
     assert table("# [roles]")[1:] == [
         line
         for key in RoleFields.model_fields
@@ -157,6 +161,7 @@ def test_the_planner_example_sets_its_depth_under_its_description() -> None:
 def test_uncommented_tables_hold_the_defaults(config_dir: Path) -> None:
     assert read_storage(config_dir) == StorageSettings()
     assert read_server(config_dir) == ServerSettings()
+    assert read_habitats(config_dir) == HabitatSettings()
     data = tomllib.loads((config_dir / USER_CONFIG_FILE).read_text(encoding="utf-8"))
     assert load_telemetry(data) == TelemetrySettings()
 

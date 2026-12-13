@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.habitats import HabitatSettings, load_habitats
 from orbit.agent.domain.layers import Layer, UserRoles, load_user_roles
 from orbit.agent.domain.remotes import REMOTE_PATHS, RemoteSettings, load_remotes
 from orbit.agent.domain.runtimes import load_model_tables
@@ -30,6 +31,15 @@ def read_storage(config_dir: Path) -> StorageSettings:
     Raises :class:`ConfigError`, naming the file, if it can't be read or is invalid.
     """
     return read_user_config(config_dir, load_storage, StorageSettings())
+
+
+def read_habitats(config_dir: Path) -> HabitatSettings:
+    """The habitat settings in ``config_dir``'s file over the defaults; just the defaults
+    without a file.
+
+    Raises :class:`ConfigError`, naming the file, if it can't be read or is invalid.
+    """
+    return read_user_config(config_dir, load_habitats, HabitatSettings())
 
 
 def read_server(config_dir: Path) -> ServerSettings:

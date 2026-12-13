@@ -21,6 +21,7 @@ from orbit.agent import (
     EnvironmentCredentials,
     FileUploads,
     GitCoderTree,
+    HabitatSettings,
     HostMaker,
     HostParts,
     HostSpawner,
@@ -63,6 +64,7 @@ from orbit.agent import (
     open_workspace,
     read_checks,
     read_config,
+    read_habitats,
     read_machine,
     read_planner_depths,
     read_storage,
@@ -139,13 +141,18 @@ class Directories:
     user_config: Path
 
 
+_DEFAULT_HABITATS = HabitatSettings()
+"""The habitat settings of a user config that sets none."""
+
+
 @dataclass(frozen=True)
 class UserConfig:
-    """The user config in ``directory``, with the ``storage`` settings it set at startup; the
-    role fields it sets are read again as each workspace is configured."""
+    """The user config in ``directory``, with the ``storage`` and ``habitats`` settings it set
+    at startup; the role fields it sets are read again as each workspace is configured."""
 
     directory: Path
     storage: StorageSettings
+    habitats: HabitatSettings = _DEFAULT_HABITATS
 
 
 @dataclass(frozen=True)
@@ -312,11 +319,13 @@ def build_usage_source(flags: Backend) -> UsageApi | None:
 
 
 def load_user_config(config_dir: Path) -> UserConfig:
-    """The user config in ``config_dir``, with the storage settings it sets.
+    """The user config in ``config_dir``, with the storage and habitat settings it sets.
 
     Exits with status 2 if the file is invalid.
     """
-    return UserConfig(config_dir, read_configured(lambda: read_storage(config_dir)))
+    storage = read_configured(lambda: read_storage(config_dir))
+    habitats = read_configured(lambda: read_habitats(config_dir))
+    return UserConfig(config_dir, storage, habitats)
 
 
 def open_store(state: Path) -> SqliteStore:

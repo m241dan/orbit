@@ -63,6 +63,10 @@
 # The longest text field, in KB, a log record keeps whole; 0 for unlimited.
 # log_field_kb = 128
 
+# [habitats]
+# Run agents' work in trees made from a mirror of each repository, towards containers. Experimental.
+# enabled = false
+
 # [roles]
 # The model the role's agents run, an alias or a full id.
 # model: unset

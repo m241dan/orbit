@@ -1,5 +1,8 @@
 # Habitats
 
+- [Habitat settings](settings.md): `[habitats] enabled` in your `config.toml`, the experimental
+  switch, off by default, that will run agents' work in trees made from a mirror of each
+  repository.
 - [The runner](runner.md): `orbit runner`, the one process that talks to Podman: its options, its
   socket and who may open it, the requests it serves, every refusal, and the leftovers it removes
   as it starts.

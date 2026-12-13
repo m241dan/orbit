@@ -12,6 +12,7 @@ from orbit.agent import (
     config_report,
     read_config,
     read_config_sources,
+    read_habitats,
     read_server,
     read_storage,
     read_user_config,
@@ -53,16 +54,16 @@ def show(
     and the path of your config.toml, or project and the path of the workspace's
     .orbit/config.toml or skill file. That's the limits, each role field by field, each trigger
     field by field, the verification steps, the setup, the [[skills]] entries, every skill file
-    as skill_files.<skill>.<path>, and your [storage], [server] and [telemetry]; a KEY shows only
-    the settings under it. Roles' instructions and triggers' prompts show as the file they're in
-    and their length, skill files as their length, or any with --full their text; --json prints
-    the same as one JSON object. --skills prints the skill map instead: a row for each skill and
-    a column for each role, each cell saying where that role's agents get the skill: role, from
-    the role's skills; mapped, from the [[skills]] entries, given along with any task's list;
-    task or reviewed task, only when that list names it; or —, never. A line then says what each
-    means; with --json, one JSON object. No orbit serve needs to be running, and nothing is
-    written. Exits with status 2 if the configuration is invalid, KEY names no setting, or
-    --skills is given with KEY or --full.
+    as skill_files.<skill>.<path>, and your [storage], [server], [telemetry] and [habitats]; a
+    KEY shows only the settings under it. Roles' instructions and triggers' prompts show as the
+    file they're in and their length, skill files as their length, or any with --full their
+    text; --json prints the same as one JSON object. --skills prints the skill map instead: a
+    row for each skill and a column for each role, each cell saying where that role's agents get
+    the skill: role, from the role's skills; mapped, from the [[skills]] entries, given along
+    with any task's list; task or reviewed task, only when that list names it; or —, never. A
+    line then says what each means; with --json, one JSON object. No orbit serve needs to be
+    running, and nothing is written. Exits with status 2 if the configuration is invalid, KEY
+    names no setting, or --skills is given with KEY or --full.
     """
     if skills:
         _refuse_with_skills(key, full)
@@ -110,5 +111,6 @@ def _report(root: Path, config_dir: Path) -> ConfigReport:
         "storage": read_storage(config_dir),
         "server": read_server(config_dir),
         "telemetry": read_user_config(config_dir, load_telemetry_settings, TelemetrySettings()),
+        "habitats": read_habitats(config_dir),
     }
     return config_report(sources, tables)

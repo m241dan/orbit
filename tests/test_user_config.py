@@ -6,10 +6,12 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.habitats import HabitatSettings
 from orbit.agent.domain.layers import Layer, RoleFields, UserRoles
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.built_in_roles import read_built_in_roles
-from orbit.agent.external.user_config import read_storage, read_user_roles
+from orbit.agent.external.user_config import read_habitats, read_storage, read_user_roles
+from orbit.cli.backend import load_user_config
 
 BUILT_IN_ROLES = read_built_in_roles()
 
@@ -159,3 +161,33 @@ def test_skills_by_path_in_the_user_config_belong_in_the_project(tmp_path: Path)
         f"{path}: skills: belongs in the project's .orbit/config.toml; the user config sets only"
         " a role's model, effort and runtime, and the planner's depth"
     )
+
+
+# The habitat settings
+
+
+def test_without_a_file_habitats_are_off(tmp_path: Path) -> None:
+    assert read_habitats(tmp_path / "missing") == HabitatSettings(enabled=False)
+
+
+def test_the_files_habitats_are_read(tmp_path: Path) -> None:
+    (tmp_path / "config.toml").write_text("[habitats]\nenabled = true\n")
+    assert read_habitats(tmp_path).enabled
+
+
+def test_an_invalid_habitat_setting_names_the_file_and_the_key(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("[habitats]\nfoo = 1\n")
+    with pytest.raises(ConfigError, match=f"^{re.escape(str(path))}: habitats.foo: "):
+        read_habitats(tmp_path)
+
+
+def test_the_backends_user_config_carries_the_files_habitats(tmp_path: Path) -> None:
+    (tmp_path / "config.toml").write_text("[habitats]\nenabled = true\n")
+    user = load_user_config(tmp_path)
+    assert user.habitats.enabled
+    assert user.storage == StorageSettings()
+
+
+def test_the_backends_user_config_has_habitats_off_without_a_file(tmp_path: Path) -> None:
+    assert load_user_config(tmp_path / "missing").habitats == HabitatSettings()

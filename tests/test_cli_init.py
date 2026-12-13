@@ -647,7 +647,7 @@ def test_user_update_adds_what_the_file_doesnt_mention_and_says_what(tmp_path: P
     assert said[0] == f"Added to {path}, commented out:"
     assert said[1].startswith("  in [server]: tls, cert, key, ")
     assert "port" not in said[1]
-    assert said[2].startswith("  at the end: [storage], [telemetry], [roles]")
+    assert said[2].startswith("  at the end: [storage], [telemetry], [habitats], [roles]")
     text = path.read_text(encoding="utf-8")
     assert text.startswith("[server]\nport = 8000\n")
     added = (

@@ -87,6 +87,7 @@ from orbit.agent.domain.config_report import (
     subtree,
 )
 from orbit.agent.domain.config_update import InstructionLines, instructions_setting
+from orbit.agent.domain.habitats import HabitatSettings
 from orbit.agent.domain.layers import Layer
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged, PurgeRefused, word_forgotten
@@ -209,6 +210,7 @@ from orbit.agent.external.token_file import TokenError, TokenFile, TokenOutcome
 from orbit.agent.external.usage_api import UsageApi
 from orbit.agent.external.user_config import (
     USER_CONFIG_FILE,
+    read_habitats,
     read_remotes,
     read_server,
     read_storage,
@@ -263,6 +265,7 @@ __all__ = [
     "FallbackFiles",
     "FileUploads",
     "GitCoderTree",
+    "HabitatSettings",
     "HostMaker",
     "HostParts",
     "HostPlace",
@@ -400,6 +403,7 @@ __all__ = [
     "read_checks",
     "read_config",
     "read_config_sources",
+    "read_habitats",
     "read_machine",
     "read_package_models",
     "read_path_facts",
