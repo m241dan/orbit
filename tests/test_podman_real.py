@@ -95,11 +95,16 @@ async def test_a_signal_sent_to_the_process_ends_the_command(
 ) -> None:
     container_id = await runner.start(make_spec(test_podman))
 
-    async with runner.exec(container_id, ["sleep", "60"], "/", {}) as process:
+    # ``sh`` says it's ready only once the relay has its handlers and ``podman exec`` runs, and
+    # then becomes ``sleep``, keeping the recorded pid the signal is forwarded to.
+    command = ["sh", "-c", "echo ready; exec sleep 60"]
+    async with runner.exec(container_id, command, "/", {}) as process:
+        assert process.stdout is not None
+        assert await asyncio.wait_for(process.stdout.readline(), WAIT) == b"ready\n"
         process.send_signal(signal.SIGTERM)
         status = await asyncio.wait_for(process.wait(), WAIT)
 
-    assert status in {128 + signal.SIGTERM, -signal.SIGTERM}
+    assert status == 128 + signal.SIGTERM
     output, _ = await run_in(runner, container_id, ["sh", "-c", LIST_COMMANDS])
     assert b"sleep 60" not in output
 

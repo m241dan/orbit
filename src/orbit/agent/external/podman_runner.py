@@ -46,9 +46,10 @@ PID_DIRECTORY = "/tmp"
 # Run by the interpreter orbit runs on in place of the ``podman exec`` client: it starts the
 # client with its own stdin, stdout and stderr, delivers each signal it catches to the command
 # in the container through a second ``podman exec``, waiting a second at most for the pid file
-# to appear, and exits as the client does, 128 plus the signal for one a signal ended. Its
-# arguments: the container, the pid file, how many arguments the Podman prefix has, the prefix
-# and the client's arguments.
+# to appear and killing with the shell's builtin ``kill``, since slim images such as debian's
+# ship no ``kill`` program, and exits as the client does, 128 plus the signal for one a signal
+# ended. Its arguments: the container, the pid file, how many arguments the Podman prefix has,
+# the prefix and the client's arguments.
 _RELAY = """\
 import signal, subprocess, sys
 container, pid_file, count = sys.argv[1:4]
@@ -56,7 +57,7 @@ podman = sys.argv[4:4 + int(count)]
 arguments = sys.argv[4 + int(count):]
 deliver = (
     'for _ in 1 2 3 4 5 6 7 8 9 10; do'
-    ' [ -s "$1" ] && exec kill -"$0" "$(cat "$1")"; sleep 0.1; done'
+    ' [ -s "$1" ] && { kill -"$0" "$(cat "$1")"; exit; }; sleep 0.1; done'
 )
 def forward(number, frame):
     subprocess.run(
