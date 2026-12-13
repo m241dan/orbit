@@ -53,6 +53,7 @@ from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
     BuildActivity,
     BuildBlocked,
+    BuilderReady,
     HabitatRecord,
     ProvenBuild,
     break_habitat,
@@ -69,7 +70,7 @@ from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import stop, waited_out
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, HabitatPhase, HabitatProgress
-from orbit.protocol.habitats import HabitatRefusal, word_habitat_refusal
+from orbit.protocol.habitats import word_habitat_refusal
 from orbit.tracing import (
     AttributeKey,
     NoTelemetry,
@@ -266,15 +267,6 @@ class HabitatBuilder:
             return
         self._running.start(self.build(reason))
 
-    def ask(self) -> HabitatRefusal | None:
-        """Start a build the owner asked for in the background; why it's refused instead, while
-        one runs or without a Dockerfile, if it is."""
-        checked = check_build(self._parts.detection.record, self.activity)
-        if isinstance(checked, BuildBlocked):
-            return checked.reason
-        self.start(ASKED)
-        return None
-
     async def open(self) -> None:
         """Detect the habitat, then start building it if it's built as its workspace opens."""
         detection = self._parts.detection
@@ -297,7 +289,7 @@ class HabitatBuilder:
         :meth:`start` says; refused while a build runs, or without a Dockerfile. A store that
         fails ends the build, the failure recorded on the span and the record broken by it
         published unsaved."""
-        record = check_build(self._parts.detection.record, self._activity)
+        record = check_build(BuilderReady(self._parts.detection.record), self._activity)
         if isinstance(record, BuildBlocked):
             return BuildRefused(word_habitat_refusal(record.reason))
         self._activity = "building"

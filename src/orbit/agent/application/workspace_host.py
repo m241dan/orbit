@@ -18,6 +18,7 @@ from orbit.agent.application.connection import Connections, Place, SessionConnec
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.habitat_builder import (
+    ASKED,
     BuilderParts,
     BuilderSite,
     HabitatBuilder,
@@ -115,7 +116,16 @@ from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
 from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
-from orbit.agent.domain.habitats import refuse_build
+from orbit.agent.domain.habitats import (
+    BuildActivity,
+    BuildBlocked,
+    BuilderReady,
+    HabitatMode,
+    HabitatsOff,
+    NoBuilder,
+    check_build,
+    refuse_build,
+)
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.ownership import WorkspaceOwner, queued_dropped_note, read_only_note
 from orbit.agent.domain.refusals import STOPPING, Refused
@@ -160,7 +170,6 @@ from orbit.protocol import (
     UsageChanged,
     WorkspaceEntry,
 )
-from orbit.protocol.habitats import HABITATS_OFF, NO_HABITAT_DOCKERFILE
 from orbit.tracing import NoTelemetry, Telemetry
 
 
@@ -1327,14 +1336,22 @@ class WorkspaceHost:
         build, and while a build runs or is about to."""
         if self._closing:
             raise Refused(INVALID, STOPPING)
-        habitat, builder = self._habitat, self._builder
-        if habitat is None:
-            raise refuse_build(HABITATS_OFF)
-        if builder is None:
-            raise refuse_build(NO_HABITAT_DOCKERFILE)
-        refusal = builder.ask()
-        if refusal is not None:
-            raise refuse_build(refusal)
+        builder = self._builder
+        activity: BuildActivity = "idle" if builder is None else builder.activity
+        checked = check_build(self._find_habitat_mode(), activity)
+        if isinstance(checked, BuildBlocked):
+            raise refuse_build(checked.reason)
+        assert builder is not None  # check_build refuses without one.
+        builder.start(ASKED)
+
+    def _find_habitat_mode(self) -> HabitatMode:
+        """Whether the workspace's habitat can be built: habitats off, no builder, or a builder
+        ready with the record detected."""
+        if self._habitat is None:
+            return HabitatsOff()
+        if self._builder is None:
+            return NoBuilder()
+        return BuilderReady(self._habitat.record)
 
     def check_addressed(self, connection: SessionConnection, session: str | None) -> None:
         """Refuse a command for ``session``, if it names one, unless it's the session

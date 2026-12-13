@@ -14,6 +14,7 @@ from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatChanged, HabitatPhase, HabitatSource, HabitatState
 from orbit.protocol.habitats import (
     HABITAT_BUILD_RUNNING,
+    HABITATS_OFF,
     NO_HABITAT_DOCKERFILE,
     HabitatRefusal,
     find_habitat_refusal_code,
@@ -230,16 +231,40 @@ class BuildBlocked:
     reason: HabitatRefusal
 
 
-def check_build(
-    record: HabitatRecord | None, activity: BuildActivity
-) -> HabitatRecord | BuildBlocked:
-    """The habitat's ``record`` to build while ``activity``, or the build blocked: one runs
-    already, or there's no Dockerfile to build."""
+@dataclass(frozen=True)
+class HabitatsOff:
+    """Habitats are off for the workspace."""
+
+
+@dataclass(frozen=True)
+class NoBuilder:
+    """Habitats are on, but nothing can build the workspace's: no runtime, or no tree."""
+
+
+@dataclass(frozen=True)
+class BuilderReady:
+    """A builder stands ready to build the habitat whose ``record`` it detected, if any yet."""
+
+    record: HabitatRecord | None
+
+
+type HabitatMode = HabitatsOff | NoBuilder | BuilderReady
+"""Whether a workspace's habitat can be built: habitats off, no builder, or a builder ready."""
+
+
+def check_build(mode: HabitatMode, activity: BuildActivity) -> HabitatRecord | BuildBlocked:
+    """The habitat's record to build in ``mode`` while ``activity``, or the build blocked, in
+    this order: habitats are off, there's no builder, one runs already, or there's no
+    Dockerfile to build."""
+    if isinstance(mode, HabitatsOff):
+        return BuildBlocked(HABITATS_OFF)
+    if isinstance(mode, NoBuilder):
+        return BuildBlocked(NO_HABITAT_DOCKERFILE)
     if activity == "building":
         return BuildBlocked(HABITAT_BUILD_RUNNING)
-    if record is None or record.dockerfile_path is None:
+    if mode.record is None or mode.record.dockerfile_path is None:
         return BuildBlocked(NO_HABITAT_DOCKERFILE)
-    return record
+    return mode.record
 
 
 def refuse_build(reason: HabitatRefusal) -> Refused:
