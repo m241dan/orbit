@@ -37,8 +37,11 @@ project's `.orbit/config.toml` setting it is refused (`runtimes: Extra inputs ar
 ## The habitat
 
 The optional `[habitat]` table says which of the repository's own Dockerfiles makes its habitat,
-the container image its work will run in (see [Habitats](../habitats/index.md)). Nothing reads it
-yet; a later step of the habitat work detects and builds from it.
+the container image its work will run in (see [Habitats](../habitats/index.md)). Each key is used
+once `[habitats] enabled` is on in your user config: `dockerfile`, `target` and `allowed_hosts` as
+orbit detects the habitat (see [Habitat records](../habitats/records.md#detection)), and `inputs`
+in deciding when a landing calls for a rebuild (see
+[Inputs and staleness](../habitats/records.md#inputs-and-staleness)).
 
 ```toml
 [habitat]

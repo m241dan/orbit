@@ -95,7 +95,9 @@ span: it goes to log records tied to spans by trace and span id (see
   (`orbit.habitat.changed`); a tree or store that fails marks it failed, with neither (see
   [Habitat records](../habitats/records.md#detection)). Each build of a workspace's habitat is
   one span, `orbit.habitat.build`, starting its own trace: the workspace, why it ran
-  (`orbit.habitat.build.reason`: `opened` as the workspace opens), each phase's outcome
+  (`orbit.habitat.build.reason`: `opened` as the workspace opens, `asked by the owner` for
+  `BuildHabitat` or `orbit habitat build`, or `inputs changed: <paths>` after a landing changes
+  the habitat's inputs), each phase's outcome
   (`orbit.habitat.build.outcome`, `orbit.habitat.slice.outcome` and
   `orbit.habitat.proof.outcome`: `passed` or `failed`, each phase that ran), the image's and the
   slice's ids (`orbit.habitat.digest` and `orbit.habitat.slice_digest`) once built, and the state
