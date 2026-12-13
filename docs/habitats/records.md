@@ -36,7 +36,9 @@ A record (`HabitatRecord`, in `orbit.agent.domain.habitats`) holds:
 A fresh record (`start_habitat`) is `none`, with no digests, inputs, steps or proofs.
 
 The store keeps each record in a row of the `habitats` table, its inputs, steps and hosts as
-JSON and `proven_at` as a UTC time; saving a workspace's record replaces the one it had. A row
+JSON and `proven_at` as a UTC time; saving a workspace's record replaces the one it had.
+A workspace's store saves only that workspace's record: one whose `workspace_id` names another
+workspace is refused, with nothing written. A row
 that can't be read as a record fails the read rather than passing a wrong record on. Beside it,
 `habitat_proofs` will hold the proofs of a workspace's habitats, numbered in each workspace: the
 digest proven, the commit, when the proof started and finished, its outcome and its output.

@@ -633,7 +633,8 @@ class FakeStore:
     The record moves kept are ``moves``; ``moves_failure``, while set, is the error saving them
     raises, and ``moves_load_failure`` the error reading them raises, as :class:`ReadFailed`.
     The reports kept are ``reports_kept``, by id, and the highest id ever given
-    ``last_report_id``; the habitat record kept is ``habitat_kept``. The merge holds kept are
+    ``last_report_id``; the habitat record kept is ``habitat_kept``, refused unless it's the
+    workspace ``workspace_id``'s. The merge holds kept are
     ``holds``, each save in ``holds_saved``;
     ``holds_failure``, while set, is the error saving them raises, and ``holds_load_failure``
     the error reading them raises, as :class:`ReadFailed`. The schedules' last-fired times kept
@@ -642,7 +643,8 @@ class FakeStore:
     :class:`ReadFailed`.
     """
 
-    def __init__(self, count: int = 0) -> None:
+    def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
+        self.workspace_id = workspace_id  # The workspace this fake stands for.
         self.saved: list[SessionRecord] = []
         self.locked: set[str] = set()
         self.released: list[str] = []
@@ -963,6 +965,11 @@ class FakeStore:
 
     async def save_habitat(self, record: HabitatRecord) -> None:
         await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+        if record.workspace_id != self.workspace_id:
+            raise StoreFailed(
+                f"Won't save the habitat of the workspace {record.workspace_id} as the"
+                f" workspace {self.workspace_id}'s"
+            )
         self.habitat_kept = record
 
 

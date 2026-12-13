@@ -453,7 +453,15 @@ class SqliteStore:
         message = "Couldn't read the habitat from"
         return await self._or_raise(message, self._log(sqlite_habitats.load), workspace)
 
-    async def save_habitat(self, record: HabitatRecord) -> None:
+    async def save_habitat(self, workspace: str, record: HabitatRecord) -> None:
+        """Save ``record`` as the workspace ``workspace``'s habitat record. Raises
+        :class:`StoreFailed`, writing nothing, when ``record`` is another workspace's, or a
+        :class:`StorageFailed` when the database fails."""
+        if record.workspace_id != workspace:
+            raise StoreFailed(
+                f"Won't save the habitat of the workspace {record.workspace_id} as the"
+                f" workspace {workspace}'s"
+            )
         message = "Couldn't save the habitat to"
         await self._or_raise(message, self._log(sqlite_habitats.save), record, write=True)
 
@@ -1000,7 +1008,7 @@ class WorkspaceStore:
         return await self._store.load_habitat(self._id)
 
     async def save_habitat(self, record: HabitatRecord) -> None:
-        await self._store.save_habitat(record)
+        await self._store.save_habitat(self._id, record)
 
     async def insert_new(
         self,

@@ -1017,7 +1017,8 @@ class SessionStore(EventLog, Protocol):
     async def save_habitat(self, record: HabitatRecord) -> None:
         """Save ``record`` as the workspace's habitat record, replacing the one saved; raises
         :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't
-        be saved."""
+        be saved, and refuses with :class:`StoreFailed`, writing nothing, a record whose
+        ``workspace_id`` isn't this workspace's."""
         ...
 
 

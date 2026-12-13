@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import ReadFailed, StorageFailed
+from orbit.agent.application.ports import ReadFailed, StorageFailed, StoreFailed
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.sqlite_store import SqliteStore
@@ -85,6 +85,45 @@ async def test_the_fake_store_keeps_the_habitat_saved_as_the_real_one_does() -> 
     assert await store.load_habitat() == full_record("w1")
 
 
+async def test_the_fake_store_refuses_a_habitat_of_another_workspace() -> None:
+    store = FakeStore(workspace_id="w1")
+    with pytest.raises(StoreFailed, match="the habitat of the workspace w2"):
+        await store.save_habitat(full_record("w2"))
+    assert await store.load_habitat() is None
+
+
+async def test_a_habitat_of_another_workspace_is_refused_leaving_its_record(
+    state: Path, workspace: Path, tmp_path: Path
+) -> None:
+    other = tmp_path / "other"
+    other.mkdir()
+    store = await open_view(state, workspace)
+    try:
+        registry = WorkspaceRegistry(store.store)
+        other_id = (await registry.find_or_register(str(other))).workspace_id
+        kept = full_record(other_id)
+        await store.store.save_habitat(other_id, kept)
+        with pytest.raises(StoreFailed, match=f"the habitat of the workspace {other_id}"):
+            await store.save_habitat(replace(kept, state="broken", allowed_hosts=()))
+        assert await store.store.load_habitat(other_id) == kept
+        assert await store.load_habitat() is None
+    finally:
+        await store.close()
+
+
+async def test_a_habitat_of_an_unregistered_workspace_writes_no_row(
+    state: Path, workspace: Path
+) -> None:
+    store = await open_view(state, workspace)
+    try:
+        with pytest.raises(StoreFailed, match="the habitat of the workspace nowhere"):
+            await store.save_habitat(full_record("nowhere"))
+    finally:
+        await store.close()
+    with database(state) as connection:
+        assert connection.execute("SELECT count(*) FROM habitats").fetchone() == (0,)
+
+
 async def test_another_workspaces_habitat_is_none(
     state: Path, workspace: Path, tmp_path: Path
 ) -> None:
@@ -140,4 +179,4 @@ async def test_a_habitat_saved_once_the_store_is_closed_fails_as_storage(
 ) -> None:
     await store.close()
     with pytest.raises(StorageFailed, match="Couldn't save the habitat to"):
-        await store.save_habitat(replace(full_record("w1"), state="stale"))
+        await store.save_habitat("w1", replace(full_record("w1"), state="stale"))
