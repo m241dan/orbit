@@ -466,6 +466,10 @@ exists: it adds ``orbit-agent`` when no user has uid 1000, with ``useradd`` (Deb
 ``getent``, or ``/etc/passwd`` where there's none."""
 
 
+FAILURE_LINES = 20
+"""The most lines at the end of a failed build's output its failure says."""
+
+
 @dataclass(frozen=True)
 class BuildAccepted:
     """The runner may build the image."""
@@ -587,17 +591,30 @@ def build_user_arguments(image: str) -> tuple[str, ...]:
     return ("image", "inspect", "--format", "{{.Config.User}}", image)
 
 
-def is_restorable_user(user: str) -> bool:
-    """Whether the image's default user ``user``, empty for root, can be restored by the
-    slice's Dockerfile."""
-    return not user or bool(_IMAGE_USER.fullmatch(user))
+def check_image_user(image: str, user: str) -> BuildCheck:
+    """Whether the slice's Dockerfile can restore ``user``, the default user of the image
+    ``image``, empty for root: a name or id, and optionally a group; refused, the reason names
+    the user."""
+    if not user or _IMAGE_USER.fullmatch(user):
+        return BuildAccepted()
+    return BuildRefused(
+        f"the image {image!r} has the user {user!r}, more than a name or id and a group"
+    )
+
+
+def word_build_failure(command: str, status: int, output: bytes, errors: bytes) -> str:
+    """The message of a Podman ``command`` that exited with ``status``: the last
+    ``FAILURE_LINES`` lines of its stderr ``errors``, or of its stdout ``output`` when its stderr
+    is empty."""
+    lines = (errors or output).decode(errors="replace").strip().splitlines()
+    return f"podman {command} exited with {status}: " + "\n".join(lines[-FAILURE_LINES:])
 
 
 def build_slice_dockerfile(habitat_image: str, tools_image: str, user: str) -> str:
     """The Dockerfile adding the agent slice to ``habitat_image``, accepted by
     :func:`check_slice` with ``tools_image``: the runtimes of ``tools_image`` on ``PATH``, and a
     user with uid 1000 and a home it owns, made sure of as root before the image's default user
-    ``user``, empty for root and accepted by :func:`is_restorable_user`, is restored."""
+    ``user``, empty for root and accepted by :func:`check_image_user`, is restored."""
     as_root = (("USER root",), (f"USER {user}",)) if user else ((), ())
     lines = (
         f"FROM {habitat_image}",

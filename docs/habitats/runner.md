@@ -95,8 +95,8 @@ Images carry the `orbit.runner=<id>` label too; the runner doesn't remove them.
 Every request gets exactly one outcome: its answer, `{"frame": "refused", "reason": …}` naming
 why, or `{"frame": "failed", "message": …}` carrying Podman's message (or saying the runner
 failed, or `the runner is stopping` for a connection still open when it stops). A failed build's
-message is `podman build exited with <status>: ` and the last 20 lines of its stderr, or of its
-stdout when its stderr is empty. One connection's failure never stops the runner.
+message, worded by `runner_rules`' `word_build_failure`, is `podman build exited with <status>: `
+and the last 20 lines of its stderr, or of its stdout when its stderr is empty. One connection's failure never stops the runner.
 
 ## The agent slice
 
@@ -116,7 +116,9 @@ has one, as many dev images do, keeps it, and otherwise `orbit-agent` is added w
 are read with `getent`, or from `/etc/passwd` where there's none. The image's default user is
 kept: before building, the runner reads it (`podman image inspect --format {{.Config.User}}`),
 and when it isn't empty (root) the Dockerfile wraps the `RUN` line in `USER root` and `USER
-<that user>`. A default user that's more than a name or id and a group fails the request.
+<that user>`. A default user that's more than a name or id and a group fails the request
+before anything is built, with `runner_rules`' `check_image_user` reason: `the image '<habitat_image>'
+has the user '<user>', more than a name or id and a group`.
 
 ## Refusals
 

@@ -50,10 +50,11 @@ from orbit.agent.domain.runner_rules import (
     build_wrapped_command,
     check_build,
     check_exec,
+    check_image_user,
     check_slice,
     check_spec,
-    is_restorable_user,
     select_own,
+    word_build_failure,
     word_not_own,
 )
 from orbit.agent.external.processes import GroupStop, spawned, start_failure
@@ -68,9 +69,6 @@ PID_DIRECTORY = "/tmp"
 
 FAILURE_TAIL = 4096
 """The most bytes at the end of a failed build's output its failure keeps."""
-
-FAILURE_LINES = 20
-"""The most lines at the end of a failed build's output its failure says."""
 
 ID_PREFIX = "sha256:"
 """What Podman may put before an image's id in its id file, left out of the id the runner
@@ -286,8 +284,9 @@ class PodmanRunner:
         if isinstance(check, BuildRefused):
             raise ContainerRefused(check.reason)
         user = (await self._run(build_user_arguments(habitat_image))).strip()
-        if not is_restorable_user(user):
-            raise PodmanFailed(f"the image {habitat_image!r} has the user {user!r}, not a name")
+        user_check = check_image_user(habitat_image, user)
+        if isinstance(user_check, BuildRefused):
+            raise PodmanFailed(user_check.reason)
         with tempfile.TemporaryDirectory(prefix="orbit-slice-") as context:
             dockerfile = Path(context, "Dockerfile")
             dockerfile.write_text(build_slice_dockerfile(habitat_image, tools_image, user))
@@ -338,9 +337,7 @@ class PodmanRunner:
         except OSError as error:
             raise PodmanFailed(start_failure(command, None, error)) from None
         if status != 0:
-            raise PodmanFailed(
-                f"podman {arguments[0]} exited with {status}: {_word_tail(errors or output)}"
-            )
+            raise PodmanFailed(word_build_failure(arguments[0], status, output, errors))
 
     async def remove_leftovers(self) -> None:
         """Remove every container carrying the runner's label, such as those a runner with
@@ -398,11 +395,6 @@ async def _pump_output(
         tail += chunk
         del tail[:-FAILURE_TAIL]
     return bytes(tail)
-
-
-def _word_tail(output: bytes) -> str:
-    """The last ``FAILURE_LINES`` lines of ``output``."""
-    return "\n".join(output.decode(errors="replace").strip().splitlines()[-FAILURE_LINES:])
 
 
 def _read_image_id(image_id_file: Path) -> str:

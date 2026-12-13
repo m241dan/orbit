@@ -20,6 +20,7 @@ from orbit.agent.domain.containers import (
 )
 from orbit.agent.domain.runner_rules import (
     DELIVER_SIGNAL,
+    FAILURE_LINES,
     FORWARDED_SIGNALS,
     RECORD_PID,
     SLICE_USER_SCRIPT,
@@ -44,11 +45,12 @@ from orbit.agent.domain.runner_rules import (
     build_wrapped_command,
     check_build,
     check_exec,
+    check_image_user,
     check_signal,
     check_slice,
     check_spec,
-    is_restorable_user,
     select_own,
+    word_build_failure,
     word_not_own,
 )
 
@@ -741,13 +743,45 @@ def test_build_user_arguments_prints_the_images_default_user() -> None:
 
 
 @pytest.mark.parametrize("user", ["", "root", "1000", "node", "1000:1000", "app.user:staff"])
-def test_is_restorable_user_accepts_a_name_or_id_and_group(user: str) -> None:
-    assert is_restorable_user(user)
+def test_check_image_user_accepts_root_or_a_name_or_id_and_group(user: str) -> None:
+    assert check_image_user("habitat", user) == BuildAccepted()
 
 
 @pytest.mark.parametrize("user", ["a b", "node\nRUN x", ":", "a:", "$USER"])
-def test_is_restorable_user_refuses_what_could_add_to_the_dockerfile(user: str) -> None:
-    assert not is_restorable_user(user)
+def test_check_image_user_refuses_what_could_add_to_the_dockerfile(user: str) -> None:
+    assert isinstance(check_image_user("habitat", user), BuildRefused)
+
+
+def test_check_image_user_refused_names_the_image_the_user_and_the_rule() -> None:
+    assert check_image_user("habitat", "a b") == BuildRefused(
+        "the image 'habitat' has the user 'a b', more than a name or id and a group"
+    )
+
+
+@pytest.mark.parametrize(
+    ("output", "errors", "said"),
+    [
+        (b"STEP 1/2\n", b"Error: building at STEP 2\n", "Error: building at STEP 2"),
+        (b"RUN false\n", b"", "RUN false"),
+        (b"", b"", ""),
+    ],
+)
+def test_word_build_failure_says_stderr_or_else_stdout(
+    output: bytes, errors: bytes, said: str
+) -> None:
+    assert word_build_failure("build", 1, output, errors) == f"podman build exited with 1: {said}"
+
+
+def test_word_build_failure_keeps_only_the_last_lines() -> None:
+    errors = "".join(f"line {number}\n" for number in range(40)).encode()
+
+    message = word_build_failure("build", 125, b"", errors)
+
+    assert message.splitlines() == [
+        "podman build exited with 125: line 20",
+        *(f"line {number}" for number in range(21, 40)),
+    ]
+    assert len(message.splitlines()) == FAILURE_LINES
 
 
 def test_build_slice_dockerfile_for_a_root_image_copies_the_tools_and_adds_the_user() -> None:

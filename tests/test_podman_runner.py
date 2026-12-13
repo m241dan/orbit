@@ -13,6 +13,7 @@ import pytest
 from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
 from orbit.agent.domain.runner_rules import (
+    FAILURE_LINES,
     FORWARDED_SIGNALS,
     RECORD_PID,
     ExecRefused,
@@ -25,7 +26,6 @@ from orbit.agent.domain.runner_rules import (
 )
 from orbit.agent.external import podman_runner
 from orbit.agent.external.podman_runner import (
-    FAILURE_LINES,
     ContainerRefused,
     OutputStream,
     PodmanFailed,
@@ -606,7 +606,9 @@ async def test_add_slice_restores_the_habitat_images_own_user(tmp_path: Path) ->
 async def test_add_slice_over_an_image_whose_user_cant_be_restored_fails(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"image": {"stdout": "a b\n"}})
 
-    with pytest.raises(PodmanFailed, match="has the user 'a b'"):
+    with pytest.raises(
+        PodmanFailed, match="has the user 'a b', more than a name or id and a group"
+    ):
         await runner.add_slice("habitat1", "tools", {}, Output().take)
 
     assert [call["argv"][0] for call in calls(scenario)] == ["image"]
