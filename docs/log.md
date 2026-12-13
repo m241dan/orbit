@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The results of [Spike S3](plans/00072-spike-s3-shared-checkouts.md) of the Habitat Builder design are recorded: `git clone --shared` checkouts work in a container writable, read-only and as an overlay with the mirror mounted read-only at its own path, what a missing mirror looks like, collecting into the mirror, and the mirror settings that keep borrowed objects safe. Behaviour is unchanged.
 - The plan of [Spike S3](plans/00072-spike-s3-shared-checkouts.md) of the Habitat Builder design is recorded: shared checkouts from a bare mirror mounted read-only in a container. Behaviour is unchanged.
 - The results of [Spike S4](plans/00071-spike-s4-state-ownership-disk.md) of the Habitat Builder design are recorded: what Kiro keeps in `~/.local/share/kiro-cli`, which user mapping lets Orbit commit what a run's container wrote, and the disk each mapping costs on the test Podman. Behaviour is unchanged.
 - The plan of [Spike S4](plans/00071-spike-s4-state-ownership-disk.md) of the Habitat Builder design is recorded: Kiro's state, file ownership across user mappings, and the disk each mapping costs. Behaviour is unchanged.
