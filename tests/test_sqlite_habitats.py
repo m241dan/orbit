@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ReadFailed, StorageFailed, StoreFailed
-from orbit.agent.domain.habitats import HabitatOrigin, HabitatProof, HabitatRecord, start_habitat
+from orbit.agent.domain.habitats import (
+    PROOFS_KEPT,
+    HabitatOrigin,
+    HabitatProof,
+    HabitatRecord,
+    start_habitat,
+)
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
@@ -234,3 +240,38 @@ async def test_the_fake_store_keeps_the_proofs_in_order() -> None:
     store = FakeStore()
     assert await store.save_habitat_proof(proof_of("passed", "")) == 1
     assert store.proofs_kept == [proof_of("passed", "")]
+
+
+async def test_the_store_keeps_only_the_newest_proofs_numbering_on(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    extra = 3
+    numbers = [
+        await store.save_habitat_proof(proof_of("failed", f"run {n}"))
+        for n in range(1, PROOFS_KEPT + extra + 1)
+    ]
+
+    assert numbers == list(range(1, PROOFS_KEPT + extra + 1))
+    with database(state) as connection:
+        rows = connection.execute(
+            "SELECT id, output FROM habitat_proofs WHERE workspace_id = ? ORDER BY id",
+            (store.workspace_id,),
+        ).fetchall()
+    assert rows == [(n, f"run {n}") for n in range(extra + 1, PROOFS_KEPT + extra + 1)]
+    assert await store.save_habitat_proof(proof_of("passed", "")) == PROOFS_KEPT + extra + 1
+
+
+async def test_the_fake_store_keeps_only_the_newest_proofs_numbering_on() -> None:
+    store = FakeStore()
+    extra = 3
+    numbers = [
+        await store.save_habitat_proof(proof_of("failed", f"run {n}"))
+        for n in range(1, PROOFS_KEPT + extra + 1)
+    ]
+
+    assert numbers == list(range(1, PROOFS_KEPT + extra + 1))
+    assert store.proofs_kept == [
+        proof_of("failed", f"run {n}") for n in range(extra + 1, PROOFS_KEPT + extra + 1)
+    ]
+    assert await store.save_habitat_proof(proof_of("passed", "")) == PROOFS_KEPT + extra + 1

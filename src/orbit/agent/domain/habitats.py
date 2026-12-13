@@ -544,6 +544,10 @@ class HabitatProof:
     output: str
 
 
+PROOFS_KEPT = 20
+"""How many of a workspace's habitat proofs are kept: storing one more drops the oldest."""
+
+
 def end_proof(start: ProofStart, finished: datetime, failure: str | None) -> HabitatProof:
     """The proof ``start`` began, ended at ``finished``: passed without ``failure``, else
     failed with it, the end of it kept within :data:`LAST_FAILURE_LIMIT`."""

@@ -65,7 +65,12 @@ from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
-from orbit.agent.domain.habitats import HabitatConfig, HabitatProof, HabitatRecord
+from orbit.agent.domain.habitats import (
+    PROOFS_KEPT,
+    HabitatConfig,
+    HabitatProof,
+    HabitatRecord,
+)
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
@@ -634,9 +639,9 @@ class FakeStore:
     raises, and ``moves_load_failure`` the error reading them raises, as :class:`ReadFailed`.
     The reports kept are ``reports_kept``, by id, and the highest id ever given
     ``last_report_id``; the habitat record kept is ``habitat_kept``, refused unless it's the
-    workspace ``workspace_id``'s, and the habitat proofs stored ``proofs_kept``, in order. The
-    merge holds kept are
-    ``holds``, each save in ``holds_saved``;
+    workspace ``workspace_id``'s, and the newest :data:`PROOFS_KEPT` habitat proofs stored
+    ``proofs_kept``, in order, and the highest proof number ever given ``last_proof_id``. The
+    merge holds kept are ``holds``, each save in ``holds_saved``;
     ``holds_failure``, while set, is the error saving them raises, and ``holds_load_failure``
     the error reading them raises, as :class:`ReadFailed`. The schedules' last-fired times kept
     are ``fired``, each save in ``fired_saved``; ``fired_failure``, while set, is the error
@@ -696,6 +701,7 @@ class FakeStore:
         self.last_report_id = 0
         self.habitat_kept: HabitatRecord | None = None
         self.proofs_kept: list[HabitatProof] = []
+        self.last_proof_id = 0
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []  # Each save of the last-fired times.
         self.fired_failure: str | None = None
@@ -976,8 +982,9 @@ class FakeStore:
 
     async def save_habitat_proof(self, proof: HabitatProof) -> int:
         await asyncio.sleep(0)  # Storing takes a while, as writing a file does.
-        self.proofs_kept.append(proof)
-        return len(self.proofs_kept)
+        self.last_proof_id += 1
+        self.proofs_kept = [*self.proofs_kept, proof][-PROOFS_KEPT:]
+        return self.last_proof_id
 
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))

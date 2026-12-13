@@ -86,7 +86,8 @@ habitat; add verification steps to .orbit/config.toml.", and no container starts
 
 Each proof is stored in the store's `habitat_proofs` table, numbered in its workspace: the slice
 digest, the commit, when it started and finished, `passed` or `failed`, and why it failed, cut as
-`last_failure` is. On success the record is `proven`, with the new digests, `built_at_commit`
+`last_failure` is. Only the newest 20 (`PROOFS_KEPT`) of a workspace's proofs are kept, the
+oldest dropped as each is stored. On success the record is `proven`, with the new digests, `built_at_commit`
 the base, `inputs` the blob ids of the habitat's inputs at the base (see
 [Inputs and staleness](records.md#inputs-and-staleness)), `verify` the steps that proved it,
 `proven_at`, and no `last_failure`.

@@ -92,7 +92,9 @@ that can't be read as a record fails the read rather than passing a wrong record
 `habitat_proofs` holds the proofs of a workspace's habitats, numbered in each workspace
 (`save_habitat_proof` gives the next number): the slice digest proven, the commit, when the
 proof started and finished, its outcome (`passed` or `failed`) and its output, cut as
-`last_failure` is (`end_proof`).
+`last_failure` is (`end_proof`). Only the newest 20 (`PROOFS_KEPT`) of a workspace's proofs are
+kept: storing one more deletes the oldest in the same transaction, and the numbers carry on from
+the highest given, never reused.
 Purging a workspace (see [Forgetting a workspace](../storage/forgetting.md)) deletes its record
 and its proofs with its other records.
 

@@ -1053,7 +1053,8 @@ class SessionStore(EventLog, Protocol):
         ...
 
     async def save_habitat_proof(self, proof: HabitatProof) -> int:
-        """Store ``proof`` as the workspace's next habitat proof; returns its number. Raises
+        """Store ``proof`` as the workspace's next habitat proof, numbered after the highest
+        ever given, keeping only the newest :data:`PROOFS_KEPT`; returns its number. Raises
         :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't
         be stored."""
         ...

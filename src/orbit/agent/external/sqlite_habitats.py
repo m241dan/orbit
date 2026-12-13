@@ -3,7 +3,8 @@ read, as functions over a connection, run by :mod:`sqlite_store` on its thread.
 
 A record is one row, keyed by its workspace: its inputs, verify steps and allowed hosts as JSON
 and its ``proven_at`` an ISO time in UTC. The proofs of its habitats go in ``habitat_proofs``
-beside it, numbered in each workspace, their times ISO times in UTC."""
+beside it, numbered in each workspace, their times ISO times in UTC, the newest
+:data:`PROOFS_KEPT` of each kept."""
 
 import json
 import sqlite3
@@ -11,7 +12,7 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from orbit.agent.domain.habitats import HabitatProof, HabitatRecord
+from orbit.agent.domain.habitats import PROOFS_KEPT, HabitatProof, HabitatRecord
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.sqlite_usage import stored_time
@@ -60,7 +61,8 @@ def save(connection: sqlite3.Connection, record: HabitatRecord) -> None:
 
 def save_proof(connection: sqlite3.Connection, workspace_id: str, proof: HabitatProof) -> int:
     """Add ``proof`` to the workspace ``workspace_id``'s habitat proofs in ``connection``,
-    numbered after its highest; returns its number."""
+    numbered after its highest, dropping all but its newest :data:`PROOFS_KEPT`; returns its
+    number."""
     with transaction(connection):
         (last,) = connection.execute(
             "SELECT coalesce(max(id), 0) FROM habitat_proofs WHERE workspace_id = ?",
@@ -81,6 +83,10 @@ def save_proof(connection: sqlite3.Connection, workspace_id: str, proof: Habitat
                 proof.outcome,
                 proof.output,
             ),
+        )
+        connection.execute(
+            "DELETE FROM habitat_proofs WHERE workspace_id = ? AND id <= ?",
+            (workspace_id, proof_id - PROOFS_KEPT),
         )
     return proof_id
 
