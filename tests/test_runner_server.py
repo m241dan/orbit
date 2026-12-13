@@ -22,7 +22,7 @@ from orbit.agent.external.runner_server import (
     SocketPathTaken,
     serve_runner,
 )
-from orbit.agent.external.runner_wire import MAX_LINE
+from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
 from orbit.execution.cancelling import stop
 from tests.runner_sockets import WAIT, ask, encode, read_frames, served
 from tests.waiting import eventually
@@ -278,6 +278,28 @@ async def test_exec_relays_stderr_as_its_own_frames(tmp_path: Path) -> None:
         frames = await ask(socket_path, encode({**EXEC, "command": command}))
 
     assert {"frame": "stderr", "data": chunk(b"oops\n")} in frames
+    assert frames[-1] == {"frame": "exited", "status": 0}
+
+
+async def test_exec_output_goes_out_in_frames_of_at_most_a_chunk(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"local": True}})
+    socket_path = tmp_path / "r.sock"
+    size = 300_000
+    command = ["head", "-c", str(size), "/dev/zero"]
+
+    async with served(socket_path, runner):
+        reader, writer = await asyncio.open_unix_connection(str(socket_path))
+        writer.write(encode({**EXEC, "command": command}))
+        lines = (await asyncio.wait_for(reader.read(), WAIT)).splitlines(keepends=True)
+        writer.close()
+
+    frames = [json.loads(line) for line in lines]
+    pieces = [base64.b64decode(f["data"]) for f in frames if f["frame"] == "stdout"]
+    assert b"".join(pieces) == bytes(size)
+    assert len(pieces) > 1
+    assert all(len(piece) <= CHUNK for piece in pieces)
+    assert all(len(line) <= MAX_LINE for line in lines)
+    assert len(encode({"frame": "stdout", "data": chunk(bytes(CHUNK))})) <= MAX_LINE
     assert frames[-1] == {"frame": "exited", "status": 0}
 
 
