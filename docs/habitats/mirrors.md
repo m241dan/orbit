@@ -81,8 +81,11 @@ branch `orbit/coder` at the base's latest commit the first time it's prepared an
 with `find` from then on, so it's kept between tasks with its commits and stashes. To catch up
 with the base, and to land, it syncs the mirror and runs `git fetch origin` in the checkout;
 landing then fetches the checkout's `orbit/coder` into the main repository and fast-forwards the
-base there, as [How work lands](../tasks/landing.md) says. Every git command it runs in the
-checkout goes through `pin_config`, as below.
+base there, as [How work lands](../tasks/landing.md) says. History, snapshots and copies are read
+in the main repository, so whenever the checkout's `orbit/coder` moves (after a commit, a
+prepare, or a rebase onto a moved base) it's fetched into the main repository under
+`refs/orbit/coder`, and reading the commits of work not yet landed finds them there. Every git
+command it runs in the checkout goes through `pin_config`, as below.
 
 ## A checkout's `.git` is untrusted
 

@@ -349,3 +349,32 @@ async def test_setup_runs_in_the_checkout_once_and_after_a_swap(repo: Path, stat
     await tree.prepare(keep=True)
     assert (path / "ran.txt").read_text() == "x\ny\n"
     assert (path / ".git" / "coder.synced").exists()
+
+
+async def test_history_reads_see_the_checkouts_commits_before_they_land(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    await committed(tree, "b.txt", "two\n", "Add b")
+    head = await tree.head()
+
+    commits = await tree.list_commits(start, head)
+    assert [commit.subject for commit in commits] == ["Add b"]
+    assert await tree.messages([commits[0].id]) == ["Add b"]
+    assert await tree.changed_files(start, head) == ["b.txt"]
+    assert "+two" in await tree.show([commits[0].id])
+    assert log(repo)[0] == "start"
+
+
+async def test_history_reads_see_the_checkouts_work_once_rebased_onto_a_moved_base(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    await committed(tree, "b.txt", "two\n", "Add b")
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+    base = git(repo, "rev-parse", "HEAD")
+
+    assert (await tree.integrate()).result == "rebased"
+    head = await tree.head()
+    assert [commit.subject for commit in await tree.list_commits(base, head)] == ["Add b"]

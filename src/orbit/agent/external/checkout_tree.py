@@ -8,8 +8,10 @@ deleted: changes left behind are stashed in the checkout, and commits that can't
 on its ``orbit/coder``.
 
 The main repository's history, snapshots and copies are read through a ``GitCoderTree`` over
-it, as without habitats. Every git command in the checkout runs with its config checked and
-pinned, as ``GitCheckouts`` runs them.
+it, as without habitats. So that its history reads see the checkout's commits before they land,
+the checkout's ``orbit/coder`` is fetched into the main repository under ``refs/orbit/coder``
+whenever it moves: after a commit, a prepare and a rebase. Every git command in the checkout
+runs with its config checked and pinned, as ``GitCheckouts`` runs them.
 """
 
 import asyncio
@@ -48,6 +50,8 @@ STAMP = Path(".git") / "coder.synced"
 """The record, in the checkout, of the setup last run in it, gone with the checkout."""
 EXCLUDE = Path(".git") / "info" / "exclude"
 """The checkout's git exclude file."""
+PUBLISHED = f"refs/orbit/{NAME}"
+"""The ref, in the main repository, that holds the checkout's ``orbit/coder``."""
 
 
 class CheckoutCoderTree:
@@ -85,11 +89,15 @@ class CheckoutCoderTree:
             await put_aside(path, env)
         await catch_up(path, await self._clean_base(path, env), str(self._base), env)
         await set_up_tree(self.setup, path, path / STAMP)
+        await self._publish(path, env)
         return str(path)
 
     async def commit(self, message: str) -> bool:
         path, env = await self._open()
-        return await commit_all(path, message, env)
+        committed = await commit_all(path, message, env)
+        if committed:
+            await self._publish(path, env)
+        return committed
 
     async def integrate(self) -> Merge:
         if self._base is None:
@@ -104,7 +112,9 @@ class CheckoutCoderTree:
                 return merge_without_moving(step)
             case "fast-forward":
                 return await self._land(path, env, base, coder)
-        return await rebase_onto(path, base, self._base, env)
+        merge = await rebase_onto(path, base, self._base, env)
+        await self._publish(path, env)
+        return merge
 
     async def has_changes(self) -> bool:
         return await is_dirty(*await self._open())
@@ -215,6 +225,12 @@ class CheckoutCoderTree:
         if merge.result == "merged":
             await self._mirror.sync()
         return merge
+
+    async def _publish(self, path: Path, env: Mapping[str, str]) -> None:
+        """Fetch the checkout at ``path``'s ``orbit/coder`` into the main repository under
+        ``refs/orbit/coder``, so the main repository's history reads see its commits."""
+        refspec = f"+refs/heads/{BRANCH}:{PUBLISHED}"
+        await read_git(self._root, "fetch", "--quiet", str(path), refspec, env=env)
 
     async def _refresh(self, path: Path, env: Mapping[str, str]) -> None:
         """Catch the mirror up with the main repository, then the checkout at ``path`` with the

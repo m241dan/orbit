@@ -41,7 +41,9 @@ checkout `<state>/checkouts/<workspace-id>/coder` in orbit's state directory, on
 it catches up with the base, puts leftover changes aside in its own stash, runs the setup
 command (recording it in its `.git/coder.synced`) and adds files the checks create to its own
 `.git/info/exclude`, all as the worktree does; nothing in it names your repository. Reading the
-repository's history, snapshots and copies stay on your repository, as without habitats. The
+repository's history, snapshots and copies stay on your repository, as without habitats; the
+checkout's `orbit/coder` is fetched into it under `refs/orbit/coder` whenever it moves, so the
+commits of work not yet landed are read there too. The
 workspace must still be a git work tree, and `--no-worktree` still turns the coder's tree off.
 
 ## The base and the setup command
