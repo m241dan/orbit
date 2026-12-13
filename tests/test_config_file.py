@@ -1280,6 +1280,15 @@ def test_orbit_syncs_its_worktree_whenever_a_lock_file_changes(config_dir: Path)
     )
 
 
+def test_orbits_habitat_is_its_toolchain_stage(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    habitat = read_config(str(root), config_dir).habitat
+    assert habitat is not None
+    assert habitat.dockerfile == "deploy/Containerfile"
+    assert habitat.target == "toolchain"
+    assert habitat.allowed_hosts == ("cdn.playwright.dev",)
+
+
 ORBITS_OWN_SKILLS = ("application", "python", "layers", "orbit")
 """The skills orbit's own code is mapped to, its own two after the shipped ones."""
 

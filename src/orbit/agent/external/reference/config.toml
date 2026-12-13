@@ -45,6 +45,17 @@
 # Files, relative to the tree, whose changes run the command again.
 # watch = ["uv.lock"]
 
+# The container image the project's work will run in, built from its own Dockerfile. For example:
+# [habitat]
+# The habitat's Dockerfile, in the repository; by default a root Containerfile, then Dockerfile.
+# dockerfile = "deploy/Containerfile"
+# The build stage to use; by default the last.
+# target = "toolchain"
+# More paths whose changes rebuild the habitat, beside lockfiles, its Dockerfile and tool versions.
+# inputs = ["tools/setup-worktree.sh"]
+# Hosts its builds and runs may reach beyond the public registries; each needs the owner's approval.
+# allowed_hosts = ["cdn.playwright.dev"]
+
 # The roles agents work in, by name: the built-in ones, and your own.
 
 # [roles.planner]

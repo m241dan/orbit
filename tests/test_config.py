@@ -16,6 +16,7 @@ from orbit.agent.domain.config import (
 )
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.copies import expired
+from orbit.agent.domain.habitats import HabitatConfig
 from orbit.agent.domain.layers import (
     DEFAULT,
     NO_USER_ROLES,
@@ -153,6 +154,17 @@ def test_setup_lists_the_files_it_watches() -> None:
     assert config.setup == Setup(command=("uv", "sync"), watch=("uv.lock", "a/b.txt"))
 
 
+def test_without_a_habitat_table_there_is_no_habitat() -> None:
+    assert load_config({}, BUILT_IN_ROLES).habitat is None
+
+
+def test_a_habitat_table_is_read() -> None:
+    config = load_config(
+        {"habitat": {"dockerfile": "Dockerfile.dev", "inputs": ["tools/x.sh"]}}, BUILT_IN_ROLES
+    )
+    assert config.habitat == HabitatConfig(dockerfile="Dockerfile.dev", inputs=("tools/x.sh",))
+
+
 def test_without_skills_tables_no_paths_are_mapped_to_skills() -> None:
     assert load_config({}, BUILT_IN_ROLES).skills == ()
 
@@ -215,6 +227,14 @@ def test_a_file_maps_paths_to_skills_entry_by_entry() -> None:
         ({"setup": {"command": ["uv"], "watch": ["../uv.lock"]}}, "relative"),
         ({"setup": {"command": ["uv"], "watch": [""]}}, "relative"),
         ({"setup": {"command": ["uv"], "surprise": 1}}, "setup.surprise"),
+        ({"habitat": {"dockerfile": "/etc/x"}}, "habitat.dockerfile"),
+        ({"habitat": {"dockerfile": "../x"}}, "habitat.dockerfile"),
+        ({"habitat": {"inputs": ["a/../b"]}}, "habitat.inputs"),
+        ({"habitat": {"allowed_hosts": ["https://x.com"]}}, "habitat.allowed_hosts"),
+        ({"habitat": {"allowed_hosts": ["x.com:443"]}}, "habitat.allowed_hosts"),
+        ({"habitat": {"allowed_hosts": ["x.com/a"]}}, "habitat.allowed_hosts"),
+        ({"habitat": {"target": ""}}, "habitat.target"),
+        ({"habitat": {"foo": 1}}, "habitat.foo"),
         ({"skills": [{"paths": [], "use": ["python"]}]}, "skills.1.paths"),
         ({"skills": [{"paths": ["src"], "use": []}]}, "skills.1.use"),
         ({"skills": [{"paths": ["src"], "use": ["python"], "path": "src"}]}, "skills.1.path"),

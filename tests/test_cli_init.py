@@ -174,7 +174,7 @@ def test_update_adds_what_the_file_doesnt_mention_and_says_what(project: Path) -
         f"Added to {path}, commented out:",
         f"  in the top level: {', '.join(LIMIT_KEYS)}",
         f"  in [roles.coder]: {fields}",
-        "  at the end: [[verification.steps]], [verification.sets.mutation], [setup],"
+        "  at the end: [[verification.steps]], [verification.sets.mutation], [setup], [habitat],"
         f" {roles}, [roles.license-reviewer], [triggers.fit-review],"
         " [triggers.bugs-review], [triggers.tests-review], [triggers.logic-review],"
         " [triggers.security-review], [triggers.performance-review], [triggers.merge-pass],"

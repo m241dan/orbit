@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from orbit.agent.domain.checks import Setup, VerificationConfig, VerificationSet
 from orbit.agent.domain.config import LIMIT_KEYS, OrbitConfig, load_config
+from orbit.agent.domain.habitats import HabitatConfig
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import ROLE_TABLES, Role, RoleTools, ServerGrant
 from orbit.agent.domain.skills import SkillMapping
@@ -51,6 +52,13 @@ EXAMPLE_STEP = VerificationStep("Mutation tests", ("uv", "run", "mutmut", "run")
 EXAMPLE_SET_FIELDS = VerificationSet(holds_merges=True)
 """The example of a verification step, in a named set, and of that set's table."""
 EXAMPLE_SETUP = Setup(command=("uv", "sync"), watch=("uv.lock",))
+EXAMPLE_HABITAT = HabitatConfig(
+    dockerfile="deploy/Containerfile",
+    target="toolchain",
+    inputs=("tools/setup-worktree.sh",),
+    allowed_hosts=("cdn.playwright.dev",),
+)
+"""The example of a project's habitat table."""
 EXAMPLE_ROLE = "license-reviewer"
 EXAMPLE_ROLE_FIELDS = Role(
     instructions="roles/license-reviewer.md",
@@ -102,14 +110,13 @@ explaining it."""
 
 def render_reference() -> str:
     """The reference config: a short header; the limits at their defaults; examples of a
-    verification step in a named set, of that set's table, and of a setup; each built-in role's
-    table with every field at its shipped value but the depth only the planner has, a list too
-    long for a line in short, followed by its tools table; an example of a role of a project's
-    own; each
-    shipped trigger's table with every field at its shipped value; an example of skills by path;
-    examples of an MCP server orbit starts, of one at a URL, and of the example role's tools
-    using them; and the settings of a later version of orbit under :data:`LATER_HEADING`.
-    Everything is commented out, each key under its description.
+    verification step in a named set, of that set's table, of a setup and of a habitat; each
+    built-in role's table with every field at its shipped value but the depth only the planner
+    has, a list too long for a line in short, followed by its tools table; an example of a role
+    of a project's own; each shipped trigger's table with every field at its shipped value; an
+    example of skills by path; examples of an MCP server orbit starts, of one at a URL, and of
+    the example role's tools using them; and the settings of a later version of orbit under
+    :data:`LATER_HEADING`. Everything is commented out, each key under its description.
     """
     roles = read_built_in_roles()
     files = read_instruction_files()
@@ -124,6 +131,7 @@ def render_reference() -> str:
             verification["sets"], f"[verification.sets.{EXAMPLE_SET}]", EXAMPLE_SET_FIELDS
         ),
         render_example_table(config["setup"], "[setup]", EXAMPLE_SETUP),
+        render_example_table(config["habitat"], "[habitat]", EXAMPLE_HABITAT),
         comment_out([config["roles"]]),
         *(
             section

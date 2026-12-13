@@ -179,7 +179,7 @@ def test_update_adds_a_roles_other_fields_after_its_line_and_the_other_tables_at
 ) -> None:
     path = write(tmp_path, CODER_OPUS)
     update(tmp_path)
-    # The reference's blocks: its header, the limits, the example step and setup, the line
+    # The reference's blocks: its header, the limits, the example step, setup and habitat, the line
     # introducing the roles, a block per role, the line introducing the triggers, a block per
     # trigger, then the example of skills and a block per later-version setting.
     _, limits, *rest = render_reference().removesuffix("\n").split("\n\n")
@@ -223,6 +223,7 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
                 "[[verification.steps]]",
                 "[verification.sets.mutation]",
                 "[setup]",
+                "[habitat]",
                 *OTHER_ROLE_TABLES,
                 "[roles.license-reviewer]",
                 *(f"[triggers.{lens}-review]" for lens in LENSES),

@@ -1,10 +1,11 @@
 ---
 type: concept
 title: .orbit/config.toml
-description: The project's own configuration file, what it can change, when orbit reads it and how it refuses an invalid one.
+description: The project's own configuration file, what it can change, its [habitat] table, when orbit reads it and how it refuses an invalid one.
 covers:
   - src/orbit/agent/domain/config.py
   - src/orbit/agent/domain/config_errors.py
+  - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/external/config_file.py
 ---
 
@@ -32,6 +33,35 @@ model, effort and runtime of orbit's roles (see
 [Your machine's model, effort and runtime](user-layer.md)) and how an MCP server is reached (see
 [Your machine's MCP servers](../runtimes/user-mcp-servers.md)), and `[runtimes]` is yours alone: a
 project's `.orbit/config.toml` setting it is refused (`runtimes: Extra inputs are not permitted`).
+
+## The habitat
+
+The optional `[habitat]` table says which of the repository's own Dockerfiles makes its habitat,
+the container image its work will run in (see [Habitats](../habitats/index.md)). Nothing reads it
+yet; a later step of the habitat work detects and builds from it.
+
+```toml
+[habitat]
+dockerfile = "deploy/Containerfile"   # by default a root Containerfile, then Dockerfile
+target = "toolchain"                  # the build stage; by default the last
+inputs = ["tools/setup-worktree.sh"]  # more paths whose changes mean a rebuild
+allowed_hosts = ["cdn.playwright.dev"]
+```
+
+- `dockerfile`: the habitat's Dockerfile, a path in the repository.
+- `target`: the build stage to use; not empty when given.
+- `inputs`: more paths whose changes mean the habitat is rebuilt, beside lockfiles, the habitat's
+  Dockerfile and tool-version files.
+- `allowed_hosts`: hosts the habitat's builds and runs may reach beyond the public registries
+  every repository may; each new one needs the owner's approval.
+
+`dockerfile` and `inputs` are refused, as `[setup] watch` is, when absolute or with a `..` part
+(`habitat.dockerfile: Value error, '../x' isn't a relative path inside the project`), each of
+`allowed_hosts` when it isn't a plain host name of letters, digits, `-` and `.`, with no scheme,
+port or path (`'x.com:443' isn't a host name, without a scheme, port or path`), and an unknown
+key such as `habitat.foo`. Orbit's own file sets `dockerfile = "deploy/Containerfile"`,
+`target = "toolchain"` and `allowed_hosts = ["cdn.playwright.dev"]`, the one host its setup
+downloads from beyond the public registries (Playwright's browsers).
 
 ## Reading it
 

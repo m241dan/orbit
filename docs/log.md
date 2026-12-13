@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- A project's `.orbit/config.toml` can set an optional `[habitat]` table: `dockerfile`, `target`, `inputs` and `allowed_hosts`, with relative paths and plain host names, and an example of it is in the reference config beside `[setup]`; orbit's own file sets its habitat to `deploy/Containerfile`'s `toolchain` stage, reaching `cdn.playwright.dev`. Nothing reads it yet ([`.orbit/config.toml`](configuration/project-config.md#the-habitat)).
 - The plan of [Habitat records](plans/00076-feature-habitat-records.md), step 4 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - `git_tree`'s `git worktree` commands run under the repository's lock through one helper, `try_worktree` (unlocked when there's no repository, so git fails and says why), which the coder's tree and `clone_loss` both use, and their failures are worded by the one failure check `read_git` uses; the message is still `git worktree failed: <git's message>` ([The backend's code](development/backend.md)).
 - The web function-name ratchet keys its noun baseline (`web_nouns` in `tests/function_names.toml`) by `path:name`, the path relative to `web/`, so a noun name baselined in one file no longer lets a new function of the same name through in another, and a key goes stale once its own file drops the function; re-keying raised `WEB_NOUN_BASELINE_SIZE` once, to 489. Web code is unchanged ([The web app's code](development/web-frontend.md#names)).

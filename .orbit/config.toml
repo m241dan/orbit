@@ -138,6 +138,15 @@ holds_merges = false
 command = ["sh", "tools/setup-worktree.sh"]
 watch = ["uv.lock", "web/package-lock.json"]
 
+# The container image the project's work will run in, built from its own Dockerfile.
+# Orbit's toolchain stage, reaching Playwright's CDN for headless Chromium beyond the registries.
+[habitat]
+dockerfile = "deploy/Containerfile"
+target = "toolchain"
+allowed_hosts = ["cdn.playwright.dev"]
+# More paths whose changes rebuild the habitat, beside lockfiles, its Dockerfile and tool versions.
+# inputs = []
+
 # The roles agents work in, by name: the built-in ones, and your own.
 
 # [roles.planner]

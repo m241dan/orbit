@@ -127,10 +127,18 @@ class Setup(_Config):
     @field_validator("watch")
     @classmethod
     def _relative_paths(cls, watch: tuple[str, ...]) -> tuple[str, ...]:
-        for path in watch:
-            if not path or path.startswith("/") or ".." in path.split("/"):
-                raise ValueError(f"{path!r} isn't a relative path inside the project")
-        return watch
+        return check_relative_paths(watch)
+
+
+def check_relative_paths(paths: tuple[str, ...]) -> tuple[str, ...]:
+    """``paths``, if each is a path relative to the project that stays inside it.
+
+    Raises ``ValueError`` naming the first that's empty, absolute or has a ``..`` part.
+    """
+    for path in paths:
+        if not path or path.startswith("/") or ".." in path.split("/"):
+            raise ValueError(f"{path!r} isn't a relative path inside the project")
+    return paths
 
 
 def _effect(table: VerificationSet | None) -> SetEffect:

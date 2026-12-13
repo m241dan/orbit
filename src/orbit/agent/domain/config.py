@@ -1,6 +1,6 @@
 """Orbit's configuration: the limits, roles, triggers, verification steps and their sets, setup,
-skills by path and MCP servers a project file sets over the user config's role fields, personal
-roles and server overrides and the package's roles and triggers."""
+habitat, skills by path and MCP servers a project file sets over the user config's role fields,
+personal roles and server overrides and the package's roles and triggers."""
 
 from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass, field
@@ -12,6 +12,7 @@ from pydantic_core import PydanticCustomError
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.checks import ConfiguredChecks, Setup, VerificationConfig, check_sets
 from orbit.agent.domain.config_errors import ConfigError, refuse_removed_tables, validation_problems
+from orbit.agent.domain.habitats import HabitatConfig
 from orbit.agent.domain.layers import (
     NO_USER_ROLES,
     Layer,
@@ -154,6 +155,11 @@ class _FileConfig(_Config):
     setup: Setup | None = Field(
         default=None, description="How the coder's worktree is set up; with none, nothing is."
     )
+    habitat: HabitatConfig | None = Field(
+        default=None,
+        description="The container image the project's work will run in, built from its own"
+        " Dockerfile.",
+    )
     skills: tuple[SkillMapping, ...] = Field(
         default=(),
         description=(
@@ -204,7 +210,7 @@ LATER_VERSION = (
 LIMIT_KEYS = tuple(
     key
     for key in _FileConfig.model_fields
-    if key not in {"roles", "triggers", "verification", "setup", "skills", "mcp"}
+    if key not in {"roles", "triggers", "verification", "setup", "habitat", "skills", "mcp"}
 )
 """The keys of the limits a project file sets, in order."""
 

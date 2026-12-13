@@ -1,9 +1,14 @@
-"""The user's habitat settings."""
+"""The user's habitat settings and a project's habitat table."""
 
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.habitats import HabitatSettings, is_path_segment, load_habitats
+from orbit.agent.domain.habitats import (
+    HabitatConfig,
+    HabitatSettings,
+    is_path_segment,
+    load_habitats,
+)
 
 
 def test_without_habitats_they_are_off() -> None:
@@ -46,3 +51,24 @@ def test_a_plain_name_is_a_path_segment(name: str) -> None:
 @pytest.mark.parametrize("name", ["", ".", "..", "../x", "a/b", "a b", "a\\\\b", "é"])
 def test_a_name_with_separators_or_dots_alone_is_not_a_path_segment(name: str) -> None:
     assert not is_path_segment(name)
+
+
+def test_a_habitat_table_sets_nothing_unless_told() -> None:
+    assert HabitatConfig() == HabitatConfig(
+        dockerfile=None, target=None, inputs=(), allowed_hosts=()
+    )
+
+
+def test_a_habitat_table_reads_every_key() -> None:
+    habitat = HabitatConfig.model_validate(
+        {
+            "dockerfile": "deploy/Containerfile",
+            "target": "toolchain",
+            "inputs": ["tools/setup.sh"],
+            "allowed_hosts": ["cdn.playwright.dev", "localhost", "a-b.example"],
+        }
+    )
+    assert habitat.dockerfile == "deploy/Containerfile"
+    assert habitat.target == "toolchain"
+    assert habitat.inputs == ("tools/setup.sh",)
+    assert habitat.allowed_hosts == ("cdn.playwright.dev", "localhost", "a-b.example")

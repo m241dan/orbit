@@ -39,6 +39,7 @@ EXAMPLE_HEADERS = {
     "# [[verification.steps]]",
     "# [verification.sets.mutation]",
     "# [setup]",
+    "# [habitat]",
     "# [[skills]]",
     "# [mcp.github]",
     "# [mcp.semgrep]",
@@ -74,7 +75,7 @@ def later() -> str:
 
 def limits_roles_and_triggers() -> str:
     """The reference's blocks of limits, roles and triggers: those before the later-version
-    heading but the examples of verification steps, their sets, setup, skills by path, MCP
+    heading but the examples of verification steps, their sets, setup, habitat, skills by path, MCP
     servers and a role's MCP servers."""
     return "\n\n".join(
         block for block in blocks(current()) if not EXAMPLE_HEADERS & set(block.splitlines())
@@ -169,6 +170,7 @@ def test_sections_are_in_order() -> None:
         "# [[verification.steps]]",
         "# [verification.sets.mutation]",
         "# [setup]",
+        "# [habitat]",
         *(f"# [roles.{name}]" for name in BUILT_IN),
         f"# [roles.{EXAMPLE_ROLE}]",
         *(f"# [triggers.{name}]" for name in SHIPPED),
