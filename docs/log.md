@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The real-Podman tests prune only another run's containers created more than six hours ago (`choose_crashed` in `tests/real_podman.py`), so two runs sharing the dev stack's `podman-test` service no longer remove each other's running containers ([Developing orbit](development/setup.md)).
 - The real-Podman tests also need a non-empty `ORBIT_TEST_SCRATCH` to run, as [Developing orbit](development/setup.md) says, so with it unset they skip instead of erroring with a `KeyError`; the skip reason and the `podman` marker name all three variables.
 - `PodmanRunner.exec`'s relay delivers signals with the shell's builtin `kill`, so a signal sent to it now reaches the command in images such as debian's slim one, which ship no `kill` program; the real-Podman signal test waits for the command to run before signalling and expects exactly 128 plus the signal ([The backend's code](development/backend.md)).
 - Leaving `PodmanRunner.exec`'s block kills the command in the container whatever the relay's status, and stops the relay's process group, so a caller that `kill()`s the relay no longer leaves the `podman exec` client and the command running; `spawned` takes `stop=GroupStop.ALWAYS` to stop a program's group even once it has exited, its other callers keeping `GroupStop.IF_RUNNING` ([The backend's code](development/backend.md)).

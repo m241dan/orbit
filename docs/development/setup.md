@@ -88,7 +88,8 @@ socket URL, and `ORBIT_TEST_SCRATCH` a directory that the tests and the test Pod
 same path, the only place the tests bind from. They reach Podman with `podman-remote --url`
 (or `podman --remote --url`), never plain `CONTAINER_HOST`, label what they start
 `orbit.test=<run id>`, and remove it when they end; the first of a run removes what a crashed
-run left. For Orbit's own development, the stack's `podman-test` service
+run left: another run's containers created more than six hours ago, longer than any test run, so
+runs sharing a test Podman never remove each other's live containers. For Orbit's own development, the stack's `podman-test` service
 (`deploy/compose.habitat-dev.yaml`) provides the socket and the scratch. Run them with:
 
 ```sh

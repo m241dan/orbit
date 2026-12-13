@@ -7,9 +7,11 @@ import os
 import shutil
 import subprocess
 import uuid
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -20,6 +22,11 @@ IMAGE = "docker.io/library/debian:bookworm-slim"
 
 TEST_LABEL = "orbit.test"
 """The label on every container a real-Podman test starts, its value the test run's id."""
+
+CRASHED_RUN_AGE = timedelta(hours=6)
+"""How long ago another run's container must have been created before pruning takes it for a
+crashed run's: comfortably longer than any test run, so runs sharing a test Podman never remove
+each other's live containers."""
 
 
 def is_enabled(env: Mapping[str, str]) -> bool:
@@ -70,9 +77,24 @@ def build_env(home: Path) -> dict[str, str]:
     return {**inherited, "HOME": str(home), "XDG_RUNTIME_DIR": str(home)}
 
 
+def choose_crashed(
+    containers: Sequence[Mapping[str, Any]], run_id: str, now: datetime
+) -> list[str]:
+    """The ids of the containers in ``containers``, ``podman ps`` JSON, that another run than
+    ``run_id`` labelled ``orbit.test`` more than ``CRASHED_RUN_AGE`` before ``now``."""
+    cutoff = now - CRASHED_RUN_AGE
+    return [
+        container["Id"]
+        for container in containers
+        if (label := (container.get("Labels") or {}).get(TEST_LABEL)) is not None
+        and label != run_id
+        and datetime.fromtimestamp(container["Created"], UTC) < cutoff
+    ]
+
+
 def prune_crashed_runs(run: PodmanRun) -> None:
-    """Remove the containers labelled ``orbit.test`` by any run but ``run``, which a crashed
-    run left behind."""
+    """Remove the containers labelled ``orbit.test`` that crashed runs left behind: another
+    run's, created more than ``CRASHED_RUN_AGE`` ago."""
     env = build_env(run.home)
     listing = subprocess.run(
         [*run.podman, "ps", "--all", "--format", "json", "--filter", f"label={TEST_LABEL}"],
@@ -81,11 +103,7 @@ def prune_crashed_runs(run: PodmanRun) -> None:
         check=True,
         timeout=30,
     )
-    left = [
-        container["Id"]
-        for container in json.loads(listing.stdout)
-        if (container.get("Labels") or {}).get(TEST_LABEL) != run.run_id
-    ]
+    left = choose_crashed(json.loads(listing.stdout), run.run_id, datetime.now(UTC))
     if left:
         subprocess.run([*run.podman, "rm", "--force", *left], env=env, check=True, timeout=30)
 
