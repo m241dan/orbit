@@ -540,3 +540,15 @@ async def test_a_wait_ending_while_halted_stays_paused_until_the_run_starts_agai
 async def test_forgetting_no_wait_tells_of_no_change(lane: Lane) -> None:
     lane.turns.forget_wait()
     assert lane.pauses == []
+
+
+async def test_the_habitat_lifting_while_halted_and_waiting_leaves_the_wait_to_start_it(
+    lane: Lane,
+) -> None:
+    await limited(lane)
+    lane.halt.on = True
+    await lane.turns.resume_habitat()
+    lane.halt.on = False
+    await lane.turns.lifted()
+    assert lane.turns.paused == LIMIT_PAUSE
+    assert not lane.turns.running

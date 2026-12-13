@@ -46,7 +46,8 @@ is under [Kiro's limits and errors](../runtimes/kiro-errors.md).
 A coder's `needs_habitat` ends the work lane's run at its task, which goes back to pending, and
 pauses the work lane with the reason `habitat`, with no time to start again and no runtime
 paused: the lanes that start by themselves run on. The run starts again by itself once the
-habitat is proven with a new slice, or the waiting task is removed; meanwhile the user's run is
+habitat is proven with a new slice, or the waiting task is removed, once a halt then in force
+lifts or the turn then running ends; meanwhile the user's run is
 refused, `ctrl+s` leaves the wait as it is, and a restart is paused again (see
 [Habitat needs](../habitats/needs.md)). A runtime's pause in force at the same time shows first.
 

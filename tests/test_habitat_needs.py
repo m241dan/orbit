@@ -15,9 +15,12 @@ from orbit.agent.domain.habitat_waits import HabitatPaused, HabitatWait
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.protocol import (
     HABITAT_ORIGIN,
+    WORK_LANE,
     AddTask,
+    CancelTurn,
     Notice,
     RemoveTask,
+    ResumeStorage,
     RunTasks,
     SessionSummary,
     TaskSpec,
@@ -32,6 +35,7 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     gives_up,
+    publish,
     send,
     turns_of,
     until_marked,
@@ -106,6 +110,17 @@ class Rig:
         """Prove the habitat with a slice other than the one it had."""
         record = replace(self.record, state="proven", slice_digest="sha256:slice-2")
         await detection_of(self.session).change(record)
+
+    async def halt(self) -> None:
+        """Halt the session with an append to its store failing."""
+        self.store.append_failure = "disk full"
+        await publish(self.session, Notice(message="n"))
+        await eventually(lambda: self.session.storage_halted)
+
+    async def lift(self) -> None:
+        """Lift the session's halt, appends to its store working again."""
+        self.store.append_failure = None
+        await send(self.session, ResumeStorage())
 
     async def notices(self) -> list[str]:
         """The notices published since this was last asked."""
@@ -323,3 +338,69 @@ async def test_a_restart_with_a_task_waiting_for_the_habitat_is_paused_again() -
     assert turns_of(again.session).paused == HabitatPaused(NEEDS)
     assert shown_pause(again.session) == PAUSED
     await again.session.close()
+
+
+async def test_the_habitat_proven_anew_while_halted_reruns_the_task_once_the_halt_lifts() -> None:
+    rig = await paused_rig(completes, completes)
+    await rig.halt()
+
+    await rig.prove_anew()
+    await rig.notices()
+    assert len(rig.prompts) == 1
+    await rig.lift()
+    await eventually(lambda: rig.status("2") == "completed")
+
+    assert rig.prompts[1].startswith(f"{RERUN}\n\n{CODEC.prompt}")
+    assert rig.status("1") == "completed"
+    await rig.session.close()
+
+
+async def test_the_habitat_proven_anew_while_halted_starts_nothing_while_halted() -> None:
+    rig = await paused_rig(completes, completes)
+    await rig.halt()
+
+    await rig.prove_anew()
+    await rig.notices()
+
+    assert len(rig.prompts) == 1
+    assert not turns_of(rig.session).running
+    assert rig.status("1") == "pending"
+    await rig.session.close()
+
+
+async def test_the_habitat_proven_anew_as_the_asking_turn_runs_reruns_once_it_ends() -> None:
+    prompts: list[str] = []
+    rig = hosting(asks(prompts), completes(prompts), completes(prompts), habitat_checkouts=None)
+    rig.prompts = prompts
+    waits = rig.session._waits
+    assert waits is not None
+    ask_builder = waits._parts.ask_builder
+
+    async def proving(need: str) -> None:
+        await rig.prove_anew()
+        assert turns_of(rig.session).running
+        await ask_builder(need)
+
+    waits._parts = replace(waits._parts, ask_builder=proving)
+    await built(rig.session)
+    await send(rig.session, AddTask(task=CODEC))
+    await send(rig.session, AddTask(task=FLAG))
+    await send(rig.session, RunTasks())
+    await eventually(lambda: rig.status("2") == "completed")
+
+    assert rig.prompts[1].startswith(f"{RERUN}\n\n{CODEC.prompt}")
+    assert rig.status("1") == "completed"
+    await rig.session.close()
+
+
+async def test_a_held_run_stays_held_when_the_habitat_is_proven_anew() -> None:
+    rig = await paused_rig(completes, completes)
+
+    await send(rig.session, CancelTurn(lane=WORK_LANE))
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+    await rig.prove_anew()
+    await rig.notices()
+
+    assert len(rig.prompts) == 1
+    assert rig.status("1") == "pending"
+    await rig.session.close()

@@ -55,7 +55,9 @@ acts.
 
 When the habitat is next proven with a slice other than the one the task asked at, whether the
 builder's proposal landed or the owner rebuilt it, the work lane starts again by itself, saying
-`Starting the run again: the habitat changed.`, unless the user held it or the session is halted.
+`Starting the run again: the habitat changed.`, unless the user held it. Proven while the session
+is halted, the run starts once the halt lifts; proven while the work lane's turn that asked still
+runs, it starts once that turn ends.
 The task reruns first, with a new agent, on the work its first attempt left in the coder's tree,
 as a fix does, and its prompt begins `Your earlier attempt left these changes; the habitat now
 has protoc and postgres.` A habitat proven with the same slice changes nothing. The wait is

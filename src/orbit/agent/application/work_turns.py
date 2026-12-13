@@ -16,7 +16,8 @@ for the pause to end.
 
 A run that ends at a task asking for what the habitat lacks waits for the habitat instead, with
 no time to start again: the user's run is refused meanwhile, and the run starts again by itself
-once the habitat is proven anew, or the task waiting is removed."""
+once the habitat is proven anew, or the task waiting is removed: once the halt lifts if the session
+is halted then, or once the turn running then ends."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -139,6 +140,9 @@ class WorkTurns:
         # How the run whose wait ended while the session was halted starts again, if one did.
         self._due: _Restart | None = None
         self._paused: Paused | None = None  # Until the waiting run starts again, and why.
+        # How the run the habitat let go while a turn ran starts once it ends, if it did.
+        self._after_turn: _Restart | None = None
+        self._turns.freed = self._turn_ended
         self._outages = parts.outages
 
     @property
@@ -220,11 +224,31 @@ class WorkTurns:
         ``note``, started by the span current, unless something keeps it waiting or no work is
         left."""
         self._parts.paused_changed()
+        self._rerun(_Restart(current_span(), note))
+
+    def _rerun(self, restart: _Restart) -> None:
+        """Start the run the habitat's wait lifting lets go again, as ``restart`` says: once the
+        halt lifts while the session is halted, once the turn running ends while one runs, and
+        now otherwise, unless something keeps it waiting or no work is left."""
+        if self._parts.gate.halted():
+            if not self._waiting:  # A wait running starts the work as it ends.
+                self._due = restart
+            return
+        if self.running:
+            self._after_turn = restart
+            return
         work = self._startable(asked=False)
         if work is None:
             return
-        self._parts.post(Notice(message=note))
-        await self._turns.start(self._run(work, current_span()))
+        self._parts.post(Notice(message=restart.note))
+        self._turns.begin(self._run(work, restart.cause))
+
+    def _turn_ended(self) -> None:
+        """Start the run the habitat's wait let go while the turn ran, if it did, now it has
+        ended."""
+        restart, self._after_turn = self._after_turn, None
+        if restart is not None:
+            self._rerun(restart)
 
     def forget_wait(self) -> bool:
         """Cancel the wait to start again of a run the usage limit or an outage stopped, or its
