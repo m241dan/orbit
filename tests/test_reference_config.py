@@ -20,6 +20,7 @@ from orbit.agent.domain.config import (
     Package,
     load_layered,
 )
+from orbit.agent.domain.habitats import HabitatConfig
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import ROLE_TABLES, Role, RoleTools, ServerGrant, old_tools_problems
 from orbit.agent.domain.skills import SkillMapping
@@ -222,13 +223,19 @@ def test_uncommented_example_role_is_a_license_reviewer() -> None:
     )
 
 
-def test_uncommented_examples_set_a_step_in_a_set_its_table_and_a_setup() -> None:
+def test_uncommented_examples_set_a_step_in_a_set_its_table_a_setup_and_a_habitat() -> None:
     config = load(loaded(current()))
 
     mutation = VerificationStep("Mutation tests", ("uv", "run", "mutmut", "run"), set="mutation")
     assert config.verification.steps == (mutation,)
     assert config.verification.sets == {"mutation": VerificationSet(holds_merges=True)}
     assert config.setup == Setup(command=("uv", "sync"), watch=("uv.lock",))
+    assert config.habitat == HabitatConfig(
+        dockerfile="deploy/Containerfile",
+        target="toolchain",
+        inputs=("tools/setup-worktree.sh",),
+        allowed_hosts=("cdn.playwright.dev",),
+    )
 
 
 def test_uncommented_mcp_examples_declare_two_servers_a_role_uses() -> None:
