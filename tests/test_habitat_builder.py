@@ -57,6 +57,7 @@ from tests.agent_fakes import (
     session_for,
     until_marked,
 )
+from tests.batch_runner_fakes import HeldSleeps
 from tests.habitat_fakes import (
     BUILD_LINES,
     HABITAT_ID,
@@ -649,6 +650,22 @@ class QuietRuntime(FakeBuildRuntime):
         return HABITAT_ID
 
 
+class DrivenRuntime(FakeBuildRuntime):
+    """A runtime whose builds print each line put on :attr:`lines`, noting it in
+    :attr:`printed`, until ``None`` is put there."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: asyncio.Queue[str | None] = asyncio.Queue()
+        self.printed: list[str] = []
+
+    async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
+        while (line := await self.lines.get()) is not None:
+            on_line(line)
+            self.printed.append(line)
+        return HABITAT_ID
+
+
 class LintHeld(PlacedSteps):
     """Placed steps whose ``Lint`` run waits for :attr:`lint_gate` first."""
 
@@ -700,6 +717,39 @@ async def test_a_held_line_is_posted_once_the_interval_passes_and_not_again_as_i
     await building
 
     assert [line for phase, line in progress(posted) if phase == "build"] == ["A", "B"]
+
+
+async def test_a_held_line_newer_than_the_timer_is_posted_once_its_own_interval_passes() -> None:
+    clock = Clock()
+    start = clock.now
+    sleeps = HeldSleeps()
+    posted: list[Event] = []
+    runtime = DrivenRuntime()
+    builder = await builder_of(runtime, PlacedSteps(), posted, clock, sleeps.sleep)
+    building = asyncio.create_task(builder.build("asked"))
+
+    async def print_at(milliseconds: int, line: str) -> None:
+        clock.now = start + timedelta(milliseconds=milliseconds)
+        await runtime.lines.put(line)
+        await eventually(lambda: runtime.printed[-1:] == [line], poll=0)
+
+    await print_at(0, "A")
+    await print_at(100, "B")
+    await eventually(lambda: sleeps.asleep.is_set(), poll=0)
+    await print_at(500, "C")
+    await print_at(600, "D")
+    await sleeps.wake()
+    await eventually(lambda: len(sleeps.slept) == 2, poll=0)
+
+    assert progress(posted) == [("build", "A"), ("build", "C")]
+    assert sleeps.slept == [timedelta(milliseconds=400), timedelta(milliseconds=400)]
+    clock.now = start + timedelta(seconds=1)
+    await sleeps.wake()
+    await eventually(lambda: ("build", "D") in progress(posted), poll=0)
+    await runtime.lines.put(None)
+    await building
+
+    assert [line for phase, line in progress(posted) if phase == "build"] == ["A", "C", "D"]
 
 
 async def test_a_proof_steps_running_line_is_posted_while_it_runs() -> None:
