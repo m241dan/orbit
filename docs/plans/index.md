@@ -1,5 +1,6 @@
 # Plans
 
+- [Build and prove requirements](00077-feature-build-and-prove.md): Habitat Builder step 5, orbit builds each repository's habitat image through the runner, adds the agent slice, proves it by running the repository's setup and task checks in fresh containers, and rebuilds when a landing changes its inputs.
 - [Habitat records requirements](00076-feature-habitat-records.md): Habitat Builder step 4, a project [habitat] table, a stored habitat record per workspace detected when it opens, and HabitatChanged and Snapshot.habitat on the wire; nothing is built.
 - [Mirrors and checkouts requirements](00075-feature-mirrors-and-checkouts.md): Habitat Builder step 3, a bare mirror per workspace in orbit's state directory and the coder's tree as a shared checkout made from it, behind [habitats] enabled, off by default.
 - [Runner and Podman adapter requirements](00074-feature-runner-and-podman-adapter.md): Habitat Builder step 2, orbit runner, the one process that talks to Podman, starting, running commands in and removing containers for orbit serve over a Unix socket, refusing anything beyond its allow-list.

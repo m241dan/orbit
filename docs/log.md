@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The plan of [Build and prove](plans/00077-feature-build-and-prove.md), step 5 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - A read-only orbit that takes the repository over now starts keeping the conversational roles' copies and, with habitats on, detects the workspace's habitat, publishing `HabitatChanged` and filling in `Snapshot.habitat`, rather than leaving both undone until a restart: `Handover` gains a `start_owned` part, run after the schedules start, and the host starts that work at most once. Declining still starts neither ([Read-only orbits](protocol/read-only-orbits.md#taking-the-repository-over), [Habitat records](habitats/records.md#detection)).
 - `HabitatState` and `HabitatSource` are defined once, in `orbit.protocol.models` and exported from `orbit.protocol`; `HabitatChanged` and the domain's `HabitatOrigin` and `HabitatRecord` all use them, so the wire and the record can't drift apart. The values, schema and web types are unchanged.
 - [The backend's code](development/backend.md) now says `user_config` also reads `[habitats]` (`read_habitats`) and the runtimes' model aliases (`read_user_models`), [Code types](development/code-types.md) lists the contract keeping the runner's modules to `orbit.agent.external` and `orbit.cli`, and [The reference config](configuration/reference-config.md) says orbit's own `.orbit/config.toml` fills in `[habitat]`. Behaviour is unchanged.
