@@ -1,19 +1,20 @@
 ---
 type: concept
 title: Mirrors and checkouts
-description: Each workspace's bare git mirror in orbit's state directory, the shared checkouts made from it, their refs under refs/orbit, when the mirror fetches, the alternates check, why nothing in a checkout names the main repository, and why orbit never trusts a checkout's .git.
+description: Each workspace's bare git mirror in orbit's state directory, the shared checkouts made from it, the coder's checkout, their refs under refs/orbit, when the mirror fetches, the alternates check, why nothing in a checkout names the main repository, and why orbit never trusts a checkout's .git.
 covers:
   - src/orbit/agent/external/git_mirror.py
   - src/orbit/agent/external/git_checkouts.py
+  - src/orbit/agent/external/checkout_tree.py
 ---
 
 # Mirrors and checkouts
 
 Containers must never mount a repository's real `.git`. So orbit keeps a bare mirror of each
 workspace's repository in its own state directory, and makes the trees agents will work in as
-shared checkouts from that mirror. Nothing in orbit uses them yet: the coder's tree is still
-the worktree, and a later step chooses a checkout instead when [`[habitats] enabled`](settings.md)
-is on.
+shared checkouts from that mirror. With [`[habitats] enabled`](settings.md) on, the coder works
+in one, [the coder's checkout](#the-coders-checkout); otherwise nothing uses them and the coder's
+tree is the worktree.
 
 ## The mirror
 
@@ -29,7 +30,8 @@ tags the main checkout no longer has, and leaves `refs/orbit/*` alone. Those are
 they keep every object a checkout borrows reachable. `gc.auto` is 0, and orbit never runs
 `gc --prune=now` or `repack -a -d` in a mirror.
 
-The mirror fetches before each checkout is made from it.
+The mirror fetches before each checkout is made from it, and, for the coder's checkout, before
+it catches up with the base, before its work lands and after it has landed.
 
 Everything that makes the mirror or fetches into it, `sync` and `collect`'s fetch, holds a lock
 kept per mirror path (`GitMirror.lock`), so two makes in a new workspace don't both build the
@@ -65,6 +67,17 @@ A shared checkout borrows the mirror's objects through `.git/objects/info/altern
 passes even when the borrowed objects are gone, `make` and `find` check that each directory the
 alternates file names exists, and raise `TreeFailed` naming the first that's missing, such as
 after the mirror was moved away.
+
+## The coder's checkout
+
+With habitats enabled, `CheckoutCoderTree` (`orbit.agent.external.checkout_tree`) is the coder's
+tree: the checkout `coder` (`<state>/checkouts/<workspace-id>/coder`), made by `make` on the
+branch `orbit/coder` at the base's latest commit the first time it's prepared and found again
+with `find` from then on, so it's kept between tasks with its commits and stashes. To catch up
+with the base, and to land, it syncs the mirror and runs `git fetch origin` in the checkout;
+landing then fetches the checkout's `orbit/coder` into the main repository and fast-forwards the
+base there, as [How work lands](../tasks/landing.md) says. Every git command it runs in the
+checkout goes through `pin_config`, as below.
 
 ## A checkout's `.git` is untrusted
 

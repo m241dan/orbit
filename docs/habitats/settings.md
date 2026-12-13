@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, will run agents' work in trees made from a mirror of each repository; orbit serve reads it as it starts.
+description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository; orbit serve reads it as it starts.
 covers:
   - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/external/user_config.py
@@ -21,8 +21,10 @@ enabled = false   # run agents' work in trees made from a mirror of each reposit
 `enabled` runs agents' work in trees made from a mirror of each repository, the first step
 towards running them in containers. It's experimental and off by default, and it's the machine's
 choice rather than a project's, so it lives in your own config, not in a workspace's
-`.orbit/config.toml`. Nothing acts on it yet: the backend carries it in its user config, for the
-code that builds a workspace's agents to read.
+`.orbit/config.toml`. On, a git workspace's coder works in a checkout of the workspace's mirror
+rather than the worktree in `.git/orbit` (see [Mirrors and checkouts](mirrors.md) and
+[Where tasks run](../tasks/worktree.md)); the backend reads it from its user config as it builds
+each workspace's agents.
 
 `orbit serve` reads it as it starts, so changing it takes a restart of `orbit serve`.
 `orbit config show` lists it as `habitats.enabled`, with the layer it came from, and the user

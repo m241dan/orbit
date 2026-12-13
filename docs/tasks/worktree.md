@@ -4,6 +4,7 @@ title: Where tasks run
 description: The coder's worktree under .git/orbit that agents work in apart from your checkout, the base it catches up with, and the setup command that readies it.
 covers:
   - src/orbit/agent/external/git_tree.py
+  - src/orbit/agent/external/checkout_tree.py
   - src/orbit/agent/external/worktree_locks.py
   - src/orbit/agent/external/git_excludes.py
   - src/orbit/agent/domain/exclude_lines.py
@@ -30,6 +31,18 @@ second orbit on the repository, such as a read-only one, doesn't share it); save
 Files the verification steps create that git doesn't ignore are added to the repository's
 `.git/info/exclude`, sorted, under the comment `# Created by orbit's verification checks:`, each
 once; an exclude file that already lists them all is left as it is.
+
+## With habitats enabled
+
+With [`[habitats] enabled`](../habitats/settings.md) on, the coder's tree is instead the mirror
+checkout `<state>/checkouts/<workspace-id>/coder` in orbit's state directory, on its own
+`orbit/coder` branch (`CheckoutCoderTree`, `orbit.agent.external.checkout_tree`; see
+[Mirrors and checkouts](../habitats/mirrors.md)). It's kept between tasks as the worktree is, so
+it catches up with the base, puts leftover changes aside in its own stash, runs the setup
+command (recording it in its `.git/coder.synced`) and adds files the checks create to its own
+`.git/info/exclude`, all as the worktree does; nothing in it names your repository. Reading the
+repository's history, snapshots and copies stay on your repository, as without habitats. The
+workspace must still be a git work tree, and `--no-worktree` still turns the coder's tree off.
 
 ## The base and the setup command
 

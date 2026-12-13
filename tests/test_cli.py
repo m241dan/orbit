@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from orbit import __version__
 from orbit.agent import (
+    CheckoutCoderTree,
     ClaudeCliRunner,
     ConfigError,
     ControlPlane,
@@ -962,6 +963,38 @@ def test_chat_works_in_the_coder_tree_inside_a_git_repository(
     [session] = launched
     assert session.agents is not None
     assert isinstance(session.agents.tree, GitCoderTree)
+
+
+@pytest.mark.parametrize(
+    ("enabled", "kind"), [("true", CheckoutCoderTree), ("false", GitCoderTree)]
+)
+def test_chat_works_in_the_coder_checkout_only_when_habitats_are_enabled(
+    launched: list[WorkspaceHost],
+    monkeypatch: pytest.MonkeyPatch,
+    config_dir: Path,
+    enabled: str,
+    kind: type[object],
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text(f"[habitats]\nenabled = {enabled}\n")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert session.agents is not None
+    assert isinstance(session.agents.tree, kind)
+
+
+def test_chat_with_habitats_enabled_works_in_place_outside_a_git_repository(
+    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: False)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert session.agents is not None and session.agents.tree is None
 
 
 def test_chat_works_in_place_outside_a_git_repository(

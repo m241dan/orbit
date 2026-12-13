@@ -1,0 +1,351 @@
+"""The coder's tree in a mirror checkout, against real throwaway git repositories, landing work
+as the worktree does."""
+
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.application.ports import CoderTree, TreeFailed
+from orbit.agent.domain.checks import Setup
+from orbit.agent.external.checkout_tree import CheckoutCoderTree
+from orbit.agent.external.git_mirror import GitMirror
+from orbit.agent.external.git_tree import GitCoderTree
+from tests.git_repo import commit_file, git
+
+TreeMaker = Callable[[Path], CoderTree]
+"""What makes a coder tree over a repository."""
+
+
+@pytest.fixture(autouse=True)
+def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An identity for commits in checkouts, which a repository's own config doesn't reach."""
+    for name in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
+        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
+
+
+def checkout_tree(repo: Path, state: Path, setup: Setup | None = None) -> CheckoutCoderTree:
+    return CheckoutCoderTree(str(repo), "ws1", state, setup)
+
+
+def log(cwd: Path, ref: str = "HEAD") -> list[str]:
+    return git(cwd, "log", "--format=%s", ref).splitlines()
+
+
+def files_under(directory: Path) -> list[Path]:
+    return [path for path in directory.rglob("*") if path.is_file()]
+
+
+@pytest.fixture(params=["worktree", "checkout"])
+def make_tree(request: pytest.FixtureRequest, state: Path) -> TreeMaker:
+    """Each real coder tree in turn: the worktree, and the mirror checkout."""
+    if request.param == "worktree":
+        return lambda repo: GitCoderTree(str(repo))
+    return lambda repo: checkout_tree(repo, state)
+
+
+async def committed(tree: CoderTree, name: str, text: str, message: str) -> Path:
+    """The tree's path, prepared, once ``text`` is committed to ``name`` in it."""
+    path = Path(await tree.prepare(keep=False))
+    (path / name).write_text(text)
+    assert await tree.commit(message)
+    return path
+
+
+# Landing, as the worktree does
+
+
+async def test_integrate_fast_forwards_the_checked_out_base(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    await committed(tree, "b.txt", "two\n", "Add b")
+
+    assert (await tree.integrate()).result == "merged"
+    assert log(repo)[0] == "Add b"
+    assert (repo / "b.txt").read_text() == "two\n"
+    assert git(repo, "status", "--porcelain") == ""
+
+
+async def test_integrate_with_nothing_new_is_merged(make_tree: TreeMaker, repo: Path) -> None:
+    tree = make_tree(repo)
+    await tree.prepare(keep=False)
+    assert (await tree.integrate()).result == "merged"
+
+
+async def test_a_moved_base_is_rebased_onto_first_then_merged(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+
+    assert (await tree.integrate()).result == "rebased"
+    assert log(path)[:2] == ["Add b", "user's commit"]
+    assert log(repo)[0] == "user's commit"
+
+    assert (await tree.integrate()).result == "merged"
+    assert log(repo)[:2] == ["Add b", "user's commit"]
+
+
+async def test_a_conflicting_base_is_left_alone(make_tree: TreeMaker, repo: Path) -> None:
+    tree = make_tree(repo)
+    path = await committed(tree, "a.txt", "orbit\n", "Orbit edits a")
+    commit_file(repo, "a.txt", "user\n", "user edits a")
+    before = git(repo, "rev-parse", "HEAD")
+
+    merge = await tree.integrate()
+    assert merge.result == "conflict"
+    assert "a.txt" in merge.detail
+    assert log(path)[0] == "Orbit edits a"
+    assert git(path, "status", "--porcelain") == ""
+    assert git(repo, "rev-parse", "HEAD") == before
+    assert git(repo, "status", "--porcelain") == ""
+
+
+async def test_a_checkout_with_changes_in_the_way_blocks_the_merge(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    path = await committed(tree, "a.txt", "orbit\n", "Orbit edits a")
+    (repo / "a.txt").write_text("user's unsaved edit\n")
+
+    merge = await tree.integrate()
+    assert merge.result == "blocked"
+    assert merge.detail
+    assert (repo / "a.txt").read_text() == "user's unsaved edit\n"
+    assert log(repo)[0] == "start"
+    assert log(path)[0] == "Orbit edits a"
+
+    git(repo, "checkout", "--", "a.txt")
+    assert (await tree.integrate()).result == "merged"
+    assert log(repo)[0] == "Orbit edits a"
+
+
+async def test_a_base_no_longer_checked_out_is_moved_without_touching_the_checkout(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    path = Path(await tree.prepare(keep=False))
+    git(repo, "checkout", "-q", "-b", "elsewhere")
+    (path / "b.txt").write_text("two\n")
+    await tree.commit("Add b")
+
+    assert (await tree.integrate()).result == "merged"
+    assert log(repo, "main")[0] == "Add b"
+    assert not (repo / "b.txt").exists()
+
+
+async def test_a_detached_checkout_has_no_base_to_merge_into(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    git(repo, "checkout", "-q", "--detach")
+    tree = make_tree(repo)
+    await tree.prepare(keep=False)
+    assert (await tree.integrate()).result == "detached"
+    assert await tree.leftovers() == []
+
+
+async def test_prepare_catches_up_with_a_base_that_moved_ahead(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    path = Path(await tree.prepare(keep=False))
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+    await tree.prepare(keep=False)
+    assert log(path)[0] == "user's commit"
+
+
+async def test_prepare_rebases_unmerged_work_onto_a_moved_base(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+    await tree.prepare(keep=False)
+    assert log(path)[:2] == ["Add b", "user's commit"]
+
+
+async def test_leftovers_report_unmerged_commits_and_stashed_work(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    assert await tree.leftovers() == []
+    path = await committed(tree, "a.txt", "orbit\n", "Orbit edits a")
+    (repo / "a.txt").write_text("in the way\n")
+    await tree.integrate()
+    (path / "b.txt").write_text("half done\n")
+    await tree.prepare(keep=False)
+
+    notes = await tree.leftovers()
+    assert len(notes) == 2
+    assert "1 commit" in notes[0] and "orbit/coder" in notes[0]
+    assert "stash" in notes[1]
+
+
+async def test_no_leftovers_once_everything_is_merged(make_tree: TreeMaker, repo: Path) -> None:
+    tree = make_tree(repo)
+    await committed(tree, "b.txt", "two\n", "Add b")
+    await tree.integrate()
+    assert await tree.leftovers() == []
+
+
+# The checkout itself
+
+
+async def test_prepare_makes_the_coder_checkout_on_its_branch_at_the_base(
+    repo: Path, state: Path
+) -> None:
+    path = Path(await checkout_tree(repo, state).prepare(keep=False))
+
+    assert path == state / "checkouts" / "ws1" / "coder"
+    assert git(path, "branch", "--show-current") == "orbit/coder"
+    assert git(path, "rev-parse", "HEAD") == git(repo, "rev-parse", "HEAD")
+    assert (path / "a.txt").read_text() == "one\n"
+    assert git(repo, "status", "--porcelain") == ""
+    assert not (repo / ".git" / "orbit" / "coder").exists()
+
+
+async def test_nothing_in_the_coder_checkout_names_the_main_repository(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    await committed(tree, "b.txt", "two\n", "Add b")
+    await tree.integrate()
+    path = Path(await tree.prepare(keep=False))
+
+    assert not [
+        file for file in files_under(path / ".git") if str(repo).encode() in file.read_bytes()
+    ]
+
+
+async def test_a_second_prepare_reuses_the_checkout_and_its_work(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
+    first = await committed(tree, "marker", "x", "marker")
+    again = checkout_tree(repo, state)
+
+    assert Path(await again.prepare(keep=False)) == first
+    assert log(first)[0] == "marker"
+
+
+async def test_landing_brings_the_new_base_into_the_mirror(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
+    await committed(tree, "b.txt", "two\n", "Add b")
+
+    assert (await tree.integrate()).result == "merged"
+    mirror = state / "mirrors" / "ws1.git"
+    assert git(mirror, "rev-parse", "refs/heads/main") == git(repo, "rev-parse", "HEAD")
+
+
+async def test_a_conflict_aborts_the_rebase_in_the_checkout(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
+    path = await committed(tree, "a.txt", "orbit\n", "Orbit edits a")
+    commit_file(repo, "a.txt", "user\n", "user edits a")
+
+    assert (await tree.integrate()).result == "conflict"
+    assert not (path / ".git" / "rebase-merge").exists()
+    assert git(path, "branch", "--show-current") == "orbit/coder"
+
+
+async def test_leftover_changes_are_stashed_in_the_checkout_unless_kept(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    (path / "a.txt").write_text("half done\n")
+    (path / "new.txt").write_text("new\n")
+
+    await tree.prepare(keep=True)
+    assert (path / "a.txt").read_text() == "half done\n"
+    assert await tree.has_changes()
+
+    await tree.prepare(keep=False)
+    assert (path / "a.txt").read_text() == "one\n"
+    assert not (path / "new.txt").exists()
+    assert "orbit: unverified work" in git(path, "stash", "list")
+    assert git(repo, "stash", "list") == ""
+    assert any("stash" in note for note in await tree.leftovers())
+
+
+async def test_prepare_aborts_a_rebase_an_earlier_run_left_in_the_checkout(
+    repo: Path, state: Path
+) -> None:
+    path = await committed(checkout_tree(repo, state), "a.txt", "orbit\n", "Orbit edits a")
+    before = git(path, "rev-parse", "HEAD")
+    commit_file(repo, "a.txt", "user\n", "user edits a")
+    await GitMirror(state, "ws1", str(repo)).sync()
+    git(path, "fetch", "-q", "origin")
+    interrupted = subprocess.run(["git", "rebase", "-q", "origin/main"], cwd=path, check=False)
+    assert interrupted.returncode != 0
+    assert (path / ".git" / "rebase-merge").exists()
+
+    assert Path(await checkout_tree(repo, state).prepare(keep=False)) == path
+    assert not (path / ".git" / "rebase-merge").exists()
+    assert git(path, "rev-parse", "HEAD") == before
+
+
+async def test_the_checkouts_work_tree_answers_for_itself(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    assert not await tree.commit("nothing")
+    (path / "build").mkdir()
+    (path / "build" / "out.o").write_text("x")
+    (path / "b.txt").write_text("two\n")
+
+    assert await tree.untracked() == frozenset({"build/", "b.txt"})
+    await tree.ignore(["build/"])
+    assert await tree.untracked() == frozenset({"b.txt"})
+    assert await tree.commit("Add b")
+    assert await tree.head() == git(path, "rev-parse", "HEAD")
+    assert not await tree.has_changes()
+    assert "build/" in (path / ".git" / "info" / "exclude").read_text()
+    assert "build/" not in (repo / ".git" / "info" / "exclude").read_text()
+
+
+async def test_the_work_tree_before_the_checkout_is_made_raises_a_tree_failure(
+    repo: Path, state: Path
+) -> None:
+    with pytest.raises(TreeFailed, match="isn't there"):
+        await checkout_tree(repo, state).head()
+
+
+async def test_history_snapshots_and_copies_come_from_the_main_repository(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "b.txt", "two\n", "Add b")
+    end = git(repo, "rev-parse", "HEAD")
+
+    assert await tree.base_commit() == end
+    assert "Add b" in await tree.show([end])
+    assert await tree.messages([end]) == ["Add b"]
+    assert await tree.landed_since(start) == ["Add b"]
+    assert await tree.changed_files(start, end) == ["b.txt"]
+    assert [commit.subject for commit in await tree.list_commits(start, end)] == ["Add b"]
+    assert await tree.tracked_files(end) == ["a.txt", "b.txt"]
+    assert await tree.read_files(end, ["b.txt"]) == {"b.txt": "two"}
+    snapshot = await tree.snapshot(end)
+    assert Path(snapshot).parent == repo / ".git" / "orbit"
+    await tree.drop(snapshot)
+    assert not Path(snapshot).exists()
+    copy = await tree.copy(end)
+    assert (Path(copy) / "b.txt").read_text() == "two\n"
+    assert await tree.copies() == []
+    await tree.drop_copy(copy)
+    assert not Path(copy).exists()
+
+
+async def test_setup_runs_in_the_checkout_once_and_after_a_swap(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state, Setup(command=("sh", "-c", "echo x >> ran.txt")))
+    path = Path(await tree.prepare(keep=False))
+    await tree.prepare(keep=True)
+    assert (path / "ran.txt").read_text() == "x\n"
+
+    tree.use_setup(Setup(command=("sh", "-c", "echo y >> ran.txt")))
+    assert tree.setup == Setup(command=("sh", "-c", "echo y >> ran.txt"))
+    await tree.prepare(keep=True)
+    assert (path / "ran.txt").read_text() == "x\ny\n"
+    assert (path / ".git" / "coder.synced").exists()

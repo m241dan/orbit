@@ -34,7 +34,7 @@ MCP server, whose middleware lists each agent's own tools and passes its calls t
 ones on; `StdioConnector` (in `mcp_stdio`) starts an external MCP server's command as a child
 process and speaks MCP with it, and `EnvironmentCredentials` (in `environment_credentials`)
 fills its variables in from orbit's environment, and `CredentialsFile` (in `credentials_file`)
-from `credentials.toml` in the config directory; `GitCoderTree` is the coder's worktree and its snapshots; `repository` finds the
+from `credentials.toml` in the config directory; `GitCoderTree` is the coder's worktree and its snapshots, and `CheckoutCoderTree` (in `checkout_tree`) the coder's tree in a mirror checkout when habitats are enabled, sharing `git_tree`'s functions for work in a tree; `repository` finds the
 git repository a workspace is in, fingerprints it, and places orbit's directory in it
 (`orbit_dir`: `.git/orbit`, or `.orbit` outside git); `config_file` reads
 `.orbit/config.toml`, checking the skills its roles name, naming the file that named them,

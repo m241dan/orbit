@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/application/landing.py
   - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/external/git_tree.py
+  - src/orbit/agent/external/checkout_tree.py
 ---
 
 # How work lands
@@ -16,6 +17,14 @@ fast-forwards the base to it, so the commit appears on your branch and in your c
 (`⇢ Merged into the base branch.`). If you committed to the base in the meantime, the work is
 rebased onto your commits and, if its role is verified, verified again before merging; if that
 fails, a fresh agent fixes it.
+
+With [`[habitats] enabled`](../habitats/settings.md) on, the coder's tree is the mirror checkout
+`<state>/checkouts/<workspace-id>/coder` (see [Where tasks run](worktree.md)). Landing first
+catches the mirror up with your repository and fetches it into the checkout, so the checkout
+sees the current base; rebases `orbit/coder` onto a moved base there; then fetches the
+checkout's `orbit/coder` into your repository and fast-forwards the base exactly as above, and
+once merged the mirror fetches the new base. The results are the same, and work that can't be
+merged stays on `orbit/coder` in the checkout, and leftover changes in its stash.
 
 ## When it can't be merged
 

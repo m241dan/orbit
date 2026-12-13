@@ -13,6 +13,7 @@ import typer
 
 from orbit.agent import (
     Agents,
+    CheckoutCoderTree,
     ConfigError,
     Configuring,
     ControlPlane,
@@ -274,7 +275,8 @@ def _host_maker(
 ) -> Callable[[OpenedStore], WorkspaceHost]:
     """What builds the host of the workspace at ``root``, configured as ``config`` says, its
     notices among its startup notes, over its view of the store, as ``backend`` asks, keeping
-    its sessions as the ``user`` config's storage settings say and reading its planner's role
+    its sessions as the ``user`` config's storage settings say, its coder working in a mirror
+    checkout if its habitat settings enable them, and reading its planner's role
     again over it, telling the planner its ``depths``' texts, listing the saved sessions to pick
     from if ``pick_session``."""
     spawner = HostSpawner()
@@ -283,12 +285,13 @@ def _host_maker(
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
     def make(opened: OpenedStore) -> WorkspaceHost:
+        housed = _place_tree(agents, opened, user.habitats, config)
         return WorkspaceHost(
             HostParts(
                 settings=settings,
                 verification=verification,
                 agents=_with_mcp(
-                    _with_copies(agents, opened, config), opened, config, user.directory
+                    _with_copies(housed, opened, config), opened, config, user.directory
                 ),
                 workspace=str(root),
                 check_at_startup=True,
@@ -401,6 +404,19 @@ def _agents(
         runtime_names=list_runtime_names(),
         live_processes=list_tagged_processes,
     )
+
+
+def _place_tree(
+    agents: Agents, opened: OpenedStore, habitats: HabitatSettings, config: OrbitConfig
+) -> Agents:
+    """``agents`` working in the coder's checkout of their workspace's mirror, in the state
+    directory of the store ``opened`` for it, set up as ``config`` says, if ``habitats`` are
+    enabled and they work in a coder tree; else ``agents`` as they are."""
+    if agents.tree is None or not habitats.enabled:
+        return agents
+    store = opened.store
+    tree = CheckoutCoderTree(agents.root, store.workspace_id, store.ledger.state_dir, config.setup)
+    return replace(agents, tree=tree)
 
 
 def _with_copies(agents: Agents, opened: OpenedStore, config: OrbitConfig) -> Agents:

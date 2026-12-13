@@ -129,6 +129,7 @@ from orbit.agent.external.certificates import (
     CERTIFICATE_DAYS,
     CertsDir,
 )
+from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.cli_turns import RunnerWiring
@@ -244,6 +245,7 @@ __all__ = [
     "CertificateError",
     "CertsDir",
     "ChangedPaths",
+    "CheckoutCoderTree",
     "ClaudeCliRunner",
     "ClientExists",
     "ClientRefusal",
