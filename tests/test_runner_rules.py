@@ -111,6 +111,18 @@ def test_check_spec_refuses_a_source_whose_real_path_leaves_the_roots() -> None:
     )
 
 
+@pytest.mark.parametrize("real_source", ["/scratch/checkouts/../etc", "/scratch/checkouts/./x"])
+def test_check_spec_refuses_a_source_whose_real_path_is_not_normal(real_source: str) -> None:
+    refusal = check_spec(
+        bind_spec("/scratch/checkouts/link"), ROOTS, {"/scratch/checkouts/link": real_source}
+    )
+
+    assert refusal == SpecRefused(
+        f"the bind source '/scratch/checkouts/link', really {real_source!r}, is outside the "
+        "runner's roots"
+    )
+
+
 @pytest.mark.parametrize("source", ["cache", "checkouts/x", "/scratch/checkouts/./x"])
 def test_check_spec_refuses_a_source_that_is_not_an_absolute_normal_path_naming_it(
     source: str,
