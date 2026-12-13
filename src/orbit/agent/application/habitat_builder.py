@@ -52,12 +52,9 @@ from orbit.agent.domain.habitat_proofs import (
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
     BuildActivity,
-    BuildBlocked,
-    BuilderReady,
     HabitatRecord,
     ProvenBuild,
     break_habitat,
-    check_build,
     is_built_on_open,
     prove,
     start_building,
@@ -70,7 +67,6 @@ from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import stop, waited_out
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, HabitatPhase, HabitatProgress
-from orbit.protocol.habitats import word_habitat_refusal
 from orbit.tracing import (
     AttributeKey,
     NoTelemetry,
@@ -140,25 +136,6 @@ class BuilderParts:
     clock: Callable[[], datetime]
     telemetry: Telemetry = field(default_factory=NoTelemetry)
     sleep: Sleep = sleep_for
-
-
-@dataclass(frozen=True)
-class BuildRefused:
-    """A build that didn't start, and why: its ``message``."""
-
-    message: str
-
-
-@dataclass(frozen=True)
-class BuildEnded:
-    """A build that ran, leaving the habitat's ``record``, proven or broken, broken unsaved
-    when its store failed."""
-
-    record: HabitatRecord
-
-
-BuildOutcome = BuildEnded | BuildRefused
-"""How asking for a build came out."""
 
 
 @dataclass(frozen=True)
@@ -246,7 +223,6 @@ class HabitatBuilder:
     def __init__(self, parts: BuilderParts) -> None:
         self._parts = parts
         self._site = parts.site
-        self._activity: BuildActivity = "idle"
         self._checkouts_made = 0
         self._lines = _ProgressLines(parts)
         self._queued: str | None = None  # Why the build queued behind the running one is run.
@@ -254,9 +230,9 @@ class HabitatBuilder:
 
     @property
     def activity(self) -> BuildActivity:
-        """Whether a build runs now, or one was just started in the background: it starts
-        building once its task first runs."""
-        return "building" if self._running.running else self._activity
+        """Whether a build runs now in the background, or one was just started there, before
+        its task first runs."""
+        return "building" if self._running.running else "idle"
 
     def start(self, reason: str) -> None:
         """Start a build for ``reason`` in the background, or, while one runs, queue it to run
@@ -265,7 +241,7 @@ class HabitatBuilder:
         if self.activity == "building":
             self._queued = reason
             return
-        self._running.start(self.build(reason))
+        self._running.start(self._run(reason))
 
     async def open(self) -> None:
         """Detect the habitat, then start building it if it's built as its workspace opens."""
@@ -283,30 +259,18 @@ class HabitatBuilder:
         """Post ``event``, a build's crash."""
         self._parts.post(event)
 
-    async def build(self, reason: str) -> BuildOutcome:
-        """Build, slice and prove the habitat, for ``reason``, in a span of its own, saving and
-        publishing the record as it goes, then the build queued meanwhile, if any, as
-        :meth:`start` says; refused while a build runs, or without a Dockerfile. A store that
-        fails ends the build, the failure recorded on the span and the record broken by it
-        published unsaved."""
-        record = check_build(BuilderReady(self._parts.detection.record), self._activity)
-        if isinstance(record, BuildBlocked):
-            return BuildRefused(word_habitat_refusal(record.reason))
-        self._activity = "building"
-        try:
-            return BuildEnded(await self._build_queued(record, reason))
-        finally:
-            self._activity = "idle"
-
-    async def _build_queued(self, record: HabitatRecord, reason: str) -> HabitatRecord:
-        """The record ``record`` comes to built for ``reason``, then for each build queued
-        while it ran."""
-        ended = await self._build_once(record, reason)
+    async def _run(self, reason: str) -> None:
+        """Build, slice and prove the detected habitat, for ``reason``, in a span of its own,
+        saving and publishing the record as it goes, then the build queued meanwhile, if any,
+        as :meth:`start` says. A store that fails ends the build, the failure recorded on the
+        span and the record broken by it published unsaved."""
+        record = self._parts.detection.record
+        assert record is not None  # Only a habitat detected is built.
+        await self._build_once(record, reason)
         queued = self._queued
-        if queued is None:
-            return ended
-        self._queued = None
-        return await self._build_queued(self._parts.detection.record or ended, queued)
+        if queued is not None:
+            self._queued = None
+            await self._run(queued)
 
     async def _build_once(self, record: HabitatRecord, reason: str) -> HabitatRecord:
         """The record ``record`` comes to built for ``reason``, no line timer left running."""

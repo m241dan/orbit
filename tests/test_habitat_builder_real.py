@@ -13,7 +13,6 @@ import pytest
 
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.habitat_builder import (
-    BuildEnded,
     BuilderParts,
     BuilderSite,
     HabitatBuilder,
@@ -36,6 +35,7 @@ from tests.agent_fakes import FakeStore
 from tests.git_repo import commit_file, init_repo
 from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman, remove_images
 from tests.runner_sockets import served
+from tests.waiting import eventually
 
 pytestmark = [pytest.mark.podman, needs_podman]
 
@@ -104,9 +104,11 @@ async def build_in(
     parts = BuilderParts(
         "w1", site, detection, None, lambda: checks, rig.store, lambda event: None, clock
     )
-    outcome = await HabitatBuilder(parts).build("test")
-    assert isinstance(outcome, BuildEnded)
-    record = outcome.record
+    builder = HabitatBuilder(parts)
+    builder.start("test")
+    await eventually(lambda: builder.activity == "idle", timeout=600, poll=0.1)
+    record = detection.record
+    assert record is not None
     rig.images += [digest for digest in (record.habitat_digest, record.slice_digest) if digest]
     return record
 

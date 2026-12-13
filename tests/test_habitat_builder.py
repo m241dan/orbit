@@ -6,19 +6,15 @@ the build ends, and the startup check replaced by the proof."""
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
+
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
-from orbit.agent.application.habitat_builder import (
-    BuildEnded,
-    BuilderParts,
-    BuilderSite,
-    BuildRefused,
-    HabitatBuilder,
-)
+from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.ports import (
     ContainerPlace,
@@ -31,6 +27,7 @@ from orbit.agent.domain.containers import BindMount, BuildSpec
 from orbit.agent.domain.habitat_proofs import NO_TASK_CHECKS
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,
@@ -97,6 +94,29 @@ def kept(store: FakeStore) -> HabitatRecord:
     record = store.habitat_kept
     assert record is not None
     return record
+
+
+def detected(parts: BuilderParts) -> HabitatRecord:
+    record = parts.detection.record
+    assert record is not None
+    return record
+
+
+async def quiet(builder: HabitatBuilder) -> None:
+    """Wait for ``builder``'s background to go quiet, its builds ended."""
+    await eventually(lambda: builder.activity == "idle", poll=0)
+
+
+async def build_quietly(builder: HabitatBuilder) -> None:
+    """Start a build with ``builder`` and wait for its background to go quiet."""
+    builder.start("asked")
+    await quiet(builder)
+
+
+async def asked_and_built(session: WorkspaceHost) -> None:
+    """Ask ``session`` to build its habitat, as the owner does, and wait for the build to end."""
+    session.build_habitat()
+    await eventually(lambda: not habitat_building(session), poll=0)
 
 
 async def test_a_new_habitat_is_built_sliced_and_proven_as_its_workspace_opens() -> None:
@@ -227,16 +247,14 @@ async def test_a_broken_build_keeps_the_digests_of_its_last_proven_one() -> None
     session, store, _ = opening(FakeBuildRuntime(), steps)
     await built(session)
     proven = kept(store)
-    builder = session._builder
-    assert builder is not None
     steps.outcomes["Tests"] = StepFailed("1 failed")
 
-    outcome = await builder.build("asked")
+    await asked_and_built(session)
 
-    assert isinstance(outcome, BuildEnded)
-    assert outcome.record.state == "broken"
-    assert (outcome.record.habitat_digest, outcome.record.slice_digest) == (HABITAT_ID, SLICE_ID)
-    assert outcome.record.proven_at == proven.proven_at
+    record = kept(store)
+    assert record.state == "broken"
+    assert (record.habitat_digest, record.slice_digest) == (HABITAT_ID, SLICE_ID)
+    assert record.proven_at == proven.proven_at
     await session.close()
 
 
@@ -273,11 +291,9 @@ async def test_a_tree_that_fails_at_the_base_breaks_the_build() -> None:
     await until_marked(session)
     await eventually(lambda: not habitat_detecting_of(session).running, poll=0)
     await eventually(lambda: not habitat_building(session), poll=0)
-    builder = session._builder
-    assert builder is not None
     tree.failures["base_commit"] = TreeFailed("git rev-parse failed")
 
-    await builder.build("asked")
+    await asked_and_built(session)
 
     assert kept(store).last_failure == "Build failed:\ngit rev-parse failed"
     await session.close()
@@ -307,7 +323,10 @@ async def test_a_build_asked_for_while_one_runs_is_refused() -> None:
     builder = session._builder
     assert builder is not None and builder.activity == "building"
 
-    assert await builder.build("asked") == BuildRefused(word_habitat_refusal(HABITAT_BUILD_RUNNING))
+    with pytest.raises(Refused) as refusal:
+        session.build_habitat()
+
+    assert refusal.value.message == word_habitat_refusal(HABITAT_BUILD_RUNNING)
     steps.gate.set()
     await session.close()
 
@@ -318,11 +337,12 @@ async def test_a_habitat_without_a_dockerfile_isnt_built() -> None:
     session, _, _ = opening(runtime, PlacedSteps(), tree=tree)
 
     events = await built(session)
-    builder = session._builder
-    assert builder is not None
+
+    with pytest.raises(Refused) as refusal:
+        session.build_habitat()
 
     assert states(events) == ["none"]
-    assert await builder.build("asked") == BuildRefused(word_habitat_refusal(NO_HABITAT_DOCKERFILE))
+    assert refusal.value.message == word_habitat_refusal(NO_HABITAT_DOCKERFILE)
     assert runtime.builds == []
     await session.close()
 
@@ -624,7 +644,7 @@ async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> N
     )
     parts = BuilderParts("w1", site, detection, None, lambda: (LINT,), None, posted.append, clock)
 
-    await HabitatBuilder(parts).build("asked")
+    await build_quietly(HabitatBuilder(parts))
 
     assert progress(posted) == [("build", "line 0"), ("build", "line 9")]
 
@@ -701,6 +721,24 @@ class LintHeld(PlacedSteps):
         return await super().__call__(step, root, place)
 
 
+async def parts_of(
+    runtime: FakeBuildRuntime,
+    steps: PlacedSteps,
+    posted: list[Event],
+    clock: Clock,
+    sleep: Sleep,
+) -> BuilderParts:
+    """The parts of a builder for ``w1`` building with ``runtime``, proving with ``steps`` and
+    ``LINT``, posting to ``posted``, throttled by ``clock`` and waiting with ``sleep``."""
+    tree = tree_tracking(*TRACKED)
+    detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+    await detection.detect()
+    site = BuilderSite(runtime, "tools", FakeCheckouts(), MIRROR, tree, steps, UNCAPPED)
+    return BuilderParts(
+        "w1", site, detection, None, lambda: (LINT,), None, posted.append, clock, sleep=sleep
+    )
+
+
 async def builder_of(
     runtime: FakeBuildRuntime,
     steps: PlacedSteps,
@@ -708,16 +746,8 @@ async def builder_of(
     clock: Clock,
     sleep: Sleep,
 ) -> HabitatBuilder:
-    """A builder for ``w1`` building with ``runtime``, proving with ``steps`` and ``LINT``,
-    posting to ``posted``, throttled by ``clock`` and waiting with ``sleep``."""
-    tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
-    await detection.detect()
-    site = BuilderSite(runtime, "tools", FakeCheckouts(), MIRROR, tree, steps, UNCAPPED)
-    parts = BuilderParts(
-        "w1", site, detection, None, lambda: (LINT,), None, posted.append, clock, sleep=sleep
-    )
-    return HabitatBuilder(parts)
+    """A builder made of the parts :func:`parts_of` gives for the same arguments."""
+    return HabitatBuilder(await parts_of(runtime, steps, posted, clock, sleep))
 
 
 async def test_a_held_line_is_posted_once_the_interval_passes_and_not_again_as_its_phase_ends() -> (
@@ -728,13 +758,13 @@ async def test_a_held_line_is_posted_once_the_interval_passes_and_not_again_as_i
     posted: list[Event] = []
     runtime = QuietRuntime(clock)
     builder = await builder_of(runtime, PlacedSteps(), posted, clock, sleeps.sleep)
-    building = asyncio.create_task(builder.build("asked"))
+    builder.start("asked")
 
     await eventually(lambda: ("build", "B") in progress(posted), poll=0)
     assert progress(posted) == [("build", "A"), ("build", "B")]
     assert sleeps.slept == [timedelta(milliseconds=400)]
     runtime.done.set()
-    await building
+    await quiet(builder)
 
     assert [line for phase, line in progress(posted) if phase == "build"] == ["A", "B"]
 
@@ -746,7 +776,7 @@ async def test_a_held_line_newer_than_the_timer_is_posted_once_its_own_interval_
     posted: list[Event] = []
     runtime = DrivenRuntime()
     builder = await builder_of(runtime, PlacedSteps(), posted, clock, sleeps.sleep)
-    building = asyncio.create_task(builder.build("asked"))
+    builder.start("asked")
 
     async def print_at(milliseconds: int, line: str) -> None:
         clock.now = start + timedelta(milliseconds=milliseconds)
@@ -767,7 +797,7 @@ async def test_a_held_line_newer_than_the_timer_is_posted_once_its_own_interval_
     await sleeps.wake()
     await eventually(lambda: ("build", "D") in progress(posted), poll=0)
     await runtime.lines.put(None)
-    await building
+    await quiet(builder)
 
     assert [line for phase, line in progress(posted) if phase == "build"] == ["A", "C", "D"]
 
@@ -777,12 +807,12 @@ async def test_a_proof_steps_running_line_is_posted_while_it_runs() -> None:
     posted: list[Event] = []
     steps = LintHeld()
     builder = await builder_of(FakeBuildRuntime(), steps, posted, clock, ClockSleeps(clock).sleep)
-    building = asyncio.create_task(builder.build("asked"))
+    builder.start("asked")
 
     await eventually(lambda: [run.name for run in steps.runs] == ["setup", "Lint"], poll=0)
     await eventually(lambda: ("prove", "Running Lint") in progress(posted), poll=0)
     steps.lint_gate.set()
-    await building
+    await quiet(builder)
 
     assert progress(posted)[-2:] == [
         ("prove", "Running Lint"),
@@ -796,27 +826,26 @@ async def test_a_build_that_ends_or_fails_leaves_no_timer_running() -> None:
         clock = Clock()
         runtime = QuietRuntime(clock, failure)
         builder = await builder_of(runtime, PlacedSteps(), [], clock, sleep_forever)
-        building = asyncio.create_task(builder.build("asked"))
+        builder.start("asked")
         await runtime.quiet.wait()
         runtime.done.set()
 
-        await building
+        await quiet(builder)
 
         assert asyncio.all_tasks() == before
 
 
-async def test_a_cancelled_build_leaves_no_timer_running() -> None:
+async def test_a_build_stopped_by_closing_leaves_no_timer_running() -> None:
     before = asyncio.all_tasks()
     clock = Clock()
     runtime = QuietRuntime(clock)
     builder = await builder_of(runtime, PlacedSteps(), [], clock, sleep_forever)
-    building = asyncio.create_task(builder.build("asked"))
+    builder.start("asked")
     await runtime.quiet.wait()
 
-    building.cancel()
-    await asyncio.wait({building})
+    await builder.close()
 
-    assert building.cancelled()
+    assert builder.activity == "idle"
     assert asyncio.all_tasks() == before
 
 
@@ -834,19 +863,28 @@ async def test_opening_a_habitat_due_to_be_built_starts_one_build_in_the_backgro
 
 
 async def test_builds_started_while_one_runs_queue_one_more_run_after_it() -> None:
-    clock, steps = Clock(), PlacedSteps()
+    clock, steps, traced = Clock(), PlacedSteps(), Traced()
     steps.gate = asyncio.Event()
     runtime = FakeBuildRuntime()
-    builder = await builder_of(runtime, steps, [], clock, sleep_forever)
+    parts = replace(
+        await parts_of(runtime, steps, [], clock, sleep_forever), telemetry=traced.telemetry
+    )
+    builder = HabitatBuilder(parts)
     builder.start("asked")
     await eventually(lambda: len(steps.runs) == 1, poll=0)
 
     builder.start("first")
     builder.start("newest")
     steps.gate.set()
-    await eventually(lambda: builder.activity == "idle", poll=0)
+    await quiet(builder)
 
     assert len(runtime.builds) == 2
+    reasons = [
+        dict(span.attributes or {})[AttributeKey.HABITAT_BUILD_REASON]
+        for span in traced.spans(SpanName.HABITAT_BUILD)
+    ]
+    assert reasons == ["asked", "newest"]
+    assert detected(parts).state == "proven"
     await builder.close()
 
 
@@ -896,10 +934,9 @@ async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -
         "w1", site, detection, None, lambda: (LINT,), None, lambda event: None, Clock()
     )
 
-    outcome = await HabitatBuilder(parts).build("asked")
+    await build_quietly(HabitatBuilder(parts))
 
-    assert isinstance(outcome, BuildEnded)
-    assert outcome.record.state == "proven"
+    assert detected(parts).state == "proven"
 
 
 @dataclass(frozen=True)
@@ -950,7 +987,7 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
             "w1", site, detection, None, lambda: (LINT,), None, lambda event: None, Clock()
         )
 
-        await HabitatBuilder(parts).build("asked")
+        await build_quietly(HabitatBuilder(parts))
 
         assert seat.log == ["held", *ran, "released"]
 

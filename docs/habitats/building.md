@@ -32,8 +32,9 @@ Closing the workspace closes the builder, cancelling its build and starting none
 
 Every build starts the same way, through the builder's `start`: it runs the build in the
 background, with no span current, or, while one runs or was just started, queues it behind that
-one, at most one queued and the newest reason winning. The builder owns its background task, so
-its `activity` alone says whether a build runs.
+one, at most one queued and the newest reason winning. The build coroutine itself is private to
+the builder, and its `activity` is derived from its background task alone: `building` from the
+moment `start` runs it, before its task first runs, and `idle` once the background is quiet.
 
 After each landing that moves the base, the habitat is checked for inputs that changed, and
 rebuilt if any did (see [Rebuilds after a landing](#rebuilds-after-a-landing)).
