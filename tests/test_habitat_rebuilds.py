@@ -1,7 +1,8 @@
 """Rebuilding a habitat as landings change its inputs: a landing that edits an input marks a
 proven habitat stale and rebuilds it, keeping the old digests until the rebuild is proven; one
 that edits no input, or doesn't move the base, changes nothing; one during a build queues one
-more build, never more than one; and a tree or store that fails leaves the landing as it was
+more build, never more than one, for the newest landing's reason; each rebuild's span names
+just the inputs its landing changed; and a tree or store that fails leaves the landing as it was
 and the record unchanged, the failure on the landing's span. The inputs include the project's
 configured ones and the setup's watched files, and a workspace host wires it all in only with
 habitats on."""
@@ -220,8 +221,17 @@ def task_span(traced: Traced) -> ReadableSpan:
     return span
 
 
+def build_reasons(traced: Traced) -> list[object]:
+    """The reasons the habitat's builds traced in ``traced`` ran for, in the order they ran."""
+    return [
+        dict(span.attributes or {})[AttributeKey.HABITAT_BUILD_REASON]
+        for span in traced.spans(SpanName.HABITAT_BUILD)
+    ]
+
+
 async def test_a_landing_editing_the_lockfile_marks_the_habitat_stale_and_rebuilds_it() -> None:
-    rebuild = await rebuilding(InputsTree({"c1": ("uv.lock",)}))
+    traced = Traced()
+    rebuild = await rebuilding(InputsTree({"c1": ("uv.lock",)}), telemetry=traced.telemetry)
     rebuild.steps.gate = asyncio.Event()
 
     await rebuild.run()
@@ -235,6 +245,7 @@ async def test_a_landing_editing_the_lockfile_marks_the_habitat_stale_and_rebuil
     assert rebuild.record.slice_digest == SLICE_ID
     assert rebuild.record.built_at_commit == "c1"
     assert rebuild.record.inputs["uv.lock"] == "uv.lock@1"
+    assert build_reasons(traced) == ["inputs changed: uv.lock"]
 
 
 async def test_a_landing_editing_no_input_changes_nothing_and_builds_nothing() -> None:
@@ -265,9 +276,10 @@ async def test_a_landing_during_a_build_queues_one_more_build_run_after_it() -> 
     assert rebuild.record.built_at_commit == "c1"
 
 
-async def test_two_landings_during_a_build_still_queue_only_one_more() -> None:
-    edits = {"c1": (".python-version",), "c2": (".python-version",)}
-    rebuild = await rebuilding(InputsTree(edits), tasks=2)
+async def test_two_landings_during_a_build_queue_one_more_for_the_newest_reason() -> None:
+    traced = Traced()
+    edits = {"c1": (".python-version",), "c2": ("uv.lock",)}
+    rebuild = await rebuilding(InputsTree(edits), tasks=2, telemetry=traced.telemetry)
     rebuild.steps.gate = asyncio.Event()
     rebuild.building.start(rebuild.builder.build("asked"))
     await eventually(lambda: len(rebuild.steps.runs) == 1, poll=0)
@@ -278,7 +290,9 @@ async def test_two_landings_during_a_build_still_queue_only_one_more() -> None:
 
     assert len(rebuild.runtime.builds) == 2
     assert rebuild.record.built_at_commit == "c2"
-    assert rebuild.record.inputs[".python-version"] == ".python-version@2"
+    assert rebuild.record.inputs[".python-version"] == ".python-version@1"
+    assert rebuild.record.inputs["uv.lock"] == "uv.lock@1"
+    assert build_reasons(traced) == ["asked", "inputs changed: uv.lock"]
 
 
 async def test_a_landing_that_merges_nothing_checks_nothing() -> None:
@@ -407,11 +421,7 @@ async def test_a_broken_habitat_is_rebuilt_for_the_inputs_its_landing_changed() 
     rebuild.steps.gate.set()
     await rebuild.built()
     assert rebuild.record.state == "proven"
-    reasons = [
-        dict(span.attributes or {})[AttributeKey.HABITAT_BUILD_REASON]
-        for span in traced.spans(SpanName.HABITAT_BUILD)
-    ]
-    assert reasons == ["inputs changed: uv.lock"]
+    assert build_reasons(traced) == ["inputs changed: uv.lock"]
 
 
 async def test_a_landing_editing_only_a_configured_input_marks_the_habitat_stale() -> None:
