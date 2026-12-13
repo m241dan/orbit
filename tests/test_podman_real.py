@@ -149,6 +149,17 @@ async def test_leaving_exec_after_killing_the_relay_ends_the_command(
     await eventually_awaited(lambda: sleep_gone(runner, container_id), timeout=WAIT, poll=0.2)
 
 
+async def test_leaving_exec_as_soon_as_it_yields_ends_the_command(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    container_id = await runner.start(make_spec(test_podman))
+
+    async with runner.exec(container_id, ["sleep", "60"], "/", {}):
+        pass
+
+    await eventually_awaited(lambda: sleep_gone(runner, container_id), timeout=WAIT, poll=0.2)
+
+
 async def test_a_stopped_container_is_no_longer_listed(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:

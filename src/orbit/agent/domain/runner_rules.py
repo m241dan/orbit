@@ -19,6 +19,15 @@ RECORD_PID = 'echo $$ > "$0" && exec "$@"'
 """The ``sh`` script every command runs under, given the pid file as ``$0`` and the command as
 its arguments: it records its pid, then becomes the command."""
 
+DELIVER_SIGNAL = (
+    "for _ in 1 2 3 4 5 6 7 8 9 10; do"
+    ' [ -s "$1" ] && { kill -"$0" "$(cat "$1")"; exit; }; sleep 0.1; done'
+)
+"""The ``sh`` script that delivers the signal numbered ``$0`` to the command whose pid
+:data:`RECORD_PID` recorded in the file ``$1``, waiting a second at most for that file to appear,
+as a command just started may not have written it yet; it kills with the shell's builtin
+``kill``, as slim images such as debian's ship no ``kill`` program."""
+
 _MOUNT_SEPARATORS = (",", ":")
 """The characters that separate the fields of ``--mount`` and ``-v``, so a path holding one
 could add a field of its own."""
@@ -306,6 +315,13 @@ def build_exec_arguments(
 def build_wrapped_command(pid_file: str, command: Sequence[str]) -> tuple[str, ...]:
     """``command`` run under :data:`RECORD_PID`, which records its pid in ``pid_file`` first."""
     return ("sh", "-c", RECORD_PID, pid_file, *command)
+
+
+def build_signal_arguments(container_id: str, signal_number: int, pid_file: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that deliver the signal numbered
+    ``signal_number``, through :data:`DELIVER_SIGNAL`, to the command in the container
+    ``container_id`` whose pid :func:`build_wrapped_command` recorded in ``pid_file``."""
+    return ("exec", container_id, "sh", "-c", DELIVER_SIGNAL, str(signal_number), pid_file)
 
 
 @dataclass(frozen=True)

@@ -6,14 +6,21 @@ The scenario maps a subcommand (``run``, ``exec``, ``rm``, ``ps``) to its answer
 ``{"stdout": str, "stderr": str, "exit": int, "hang": bool}``, each part optional; a subcommand
 the scenario leaves out prints nothing and exits 0. ``exec`` prints its stdin rather than
 ``stdout``; with ``"hang": true``, an interactive one (``--interactive``, as a command run
-is, rather than the ``exec`` that delivers a signal) reads nothing and sleeps instead. Each
-run first appends ``{"argv": [...], "env": {...}}`` to ``SCENARIO.json.calls``, ``env``
-holding the variables in ``RECORDED_ENV`` that are set.
+is, rather than the ``exec`` that delivers a signal) reads nothing and sleeps instead. With
+``"local": true``, ``exec`` runs its command here, the host standing in for the container: an
+interactive one starts in a session of its own after ``"delay"`` seconds, outliving this client
+as a server-side exec session does, and the client exits as it does; any other runs to its end.
+Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
+``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
+``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
+have a process; a local interactive ``exec`` appends it once its command is started, the others
+first.
 """
 
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -21,23 +28,82 @@ from pathlib import Path
 RECORDED_ENV = ("PODMAN_USERNS", "CONTAINER_HOST")
 
 
+# Starts the command after ``$0`` seconds, as a server-side exec session may.
+DELAYED = 'sleep "$0"; exec "$@"'
+
+EXEC_OPTIONS_WITH_VALUES = ("--workdir", "--env")
+
+
+def is_group_live(group: int) -> bool:
+    """Whether process group ``group`` still has a process."""
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def read_groups(calls_path: Path) -> set[int]:
+    """The process groups of the runs recorded in ``calls_path``; none when there are none."""
+    if not calls_path.exists():
+        return set()
+    return {json.loads(line)["group"] for line in calls_path.read_text().splitlines()}
+
+
 def record_call(scenario_path: Path) -> None:
-    """Append this run's arguments and recorded variables to the scenario's calls."""
+    """Append this run's arguments, recorded variables and process group, and the earlier runs'
+    groups still live, to the scenario's calls."""
+    calls_path = Path(f"{scenario_path}.calls")
     env = {name: os.environ[name] for name in RECORDED_ENV if name in os.environ}
-    record = {"argv": sys.argv[2:], "env": env}
-    with open(f"{scenario_path}.calls", "a") as calls:
+    record = {
+        "argv": sys.argv[2:],
+        "env": env,
+        "group": os.getpgrp(),
+        "live_groups": sorted(filter(is_group_live, read_groups(calls_path))),
+    }
+    with open(calls_path, "a") as calls:
         calls.write(json.dumps(record) + "\n")
+
+
+def find_command(arguments: list[str]) -> list[str]:
+    """The command an ``exec``'s ``arguments``, those after ``exec``, run: what follows the
+    options and the container."""
+    if arguments[0] == "--interactive":
+        return find_command(arguments[1:])
+    if arguments[0] in EXEC_OPTIONS_WITH_VALUES:
+        return find_command(arguments[2:])
+    return arguments[1:]
+
+
+def run_locally(scenario_path: Path, answer: dict[str, object]) -> int:
+    """Run the ``exec``'s command here, as the scenario's ``local`` answer says, and return its
+    exit status."""
+    command = find_command(sys.argv[3:])
+    if "--interactive" not in sys.argv:
+        record_call(scenario_path)
+        return subprocess.run(command).returncode
+    delayed = ["sh", "-c", DELAYED, str(answer.get("delay", 0)), *command]
+    started = subprocess.Popen(delayed, start_new_session=True)
+    record_call(scenario_path)
+    return started.wait()
+
+
+def answer_exec(answer: dict[str, object]) -> None:
+    """Print the stdin of an ``exec`` not run locally, having hung first if ``answer`` says so."""
+    if "--interactive" in sys.argv and answer.get("hang"):
+        time.sleep(60)
+    shutil.copyfileobj(sys.stdin.buffer, sys.stdout.buffer)
 
 
 def main() -> int:
     scenario_path = Path(sys.argv[1])
     subcommand = sys.argv[2]
     answer = json.loads(scenario_path.read_text()).get(subcommand, {})
+    if subcommand == "exec" and answer.get("local"):
+        return run_locally(scenario_path, answer)
     record_call(scenario_path)
-    if subcommand == "exec" and "--interactive" in sys.argv and answer.get("hang"):
-        time.sleep(60)
     if subcommand == "exec":
-        shutil.copyfileobj(sys.stdin.buffer, sys.stdout.buffer)
+        answer_exec(answer)
     else:
         sys.stdout.write(answer.get("stdout", ""))
     sys.stdout.flush()

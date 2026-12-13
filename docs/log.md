@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- Leaving `PodmanRunner.exec`'s block stops the relay's process group before killing the command, and the kill waits up to a second for the pid file, so a caller leaving right after the block yields no longer leaves a command that hadn't yet recorded its pid running in the container; the pid-file delivery script, `DELIVER_SIGNAL`, and `build_signal_arguments` are in `orbit.agent.domain.runner_rules` beside `RECORD_PID`, and the relay runs the same script ([The backend's code](development/backend.md)).
 - `PodmanRunner`'s listing and ownership rules are in `orbit.agent.domain.runner_rules`: `build_list_arguments`, `select_own`, `word_not_own`, `build_wrapped_command` (with `RECORD_PID`) and `build_remove_arguments`; `listed` and `prune` now raise `ContainerRefused` for an `orbit.runner` label, or one `check_spec` would refuse, rather than silently listing the runner's own containers ([The backend's code](development/backend.md)).
 - The real-Podman tests prune only another run's containers created more than six hours ago (`choose_crashed` in `tests/real_podman.py`), so two runs sharing the dev stack's `podman-test` service no longer remove each other's running containers ([Developing orbit](development/setup.md)).
 - The real-Podman tests also need a non-empty `ORBIT_TEST_SCRATCH` to run, as [Developing orbit](development/setup.md) says, so with it unset they skip instead of erroring with a `KeyError`; the skip reason and the `podman` marker name all three variables.

@@ -1,7 +1,10 @@
 """Tests of the runner's rules: which container specs it accepts, and the Podman arguments it
 builds from them."""
 
+import signal
+import subprocess
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from hypothesis import given, settings
@@ -9,6 +12,7 @@ from hypothesis import strategies as st
 
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec, MountMode
 from orbit.agent.domain.runner_rules import (
+    DELIVER_SIGNAL,
     RECORD_PID,
     ExecAccepted,
     ExecRefused,
@@ -20,6 +24,7 @@ from orbit.agent.domain.runner_rules import (
     build_list_arguments,
     build_remove_arguments,
     build_run_arguments,
+    build_signal_arguments,
     build_wrapped_command,
     check_exec,
     check_spec,
@@ -391,6 +396,34 @@ def test_build_wrapped_command_runs_the_command_under_the_pid_recorder() -> None
         "cat",
         "-n",
     )
+
+
+def test_build_signal_arguments_delivers_the_signal_to_the_pid_in_the_file() -> None:
+    assert build_signal_arguments("abc", 9, "/tmp/x.pid") == (
+        "exec",
+        "abc",
+        "sh",
+        "-c",
+        DELIVER_SIGNAL,
+        "9",
+        "/tmp/x.pid",
+    )
+
+
+def test_the_signal_delivered_reaches_the_pid_the_wrapped_command_recorded(
+    tmp_path: Path,
+) -> None:
+    pid_file = str(tmp_path / "command.pid")
+    command = subprocess.Popen(build_wrapped_command(pid_file, ["sleep", "60"]))
+    try:
+        delivery = build_signal_arguments("abc", signal.SIGKILL, pid_file)
+        subprocess.run(delivery[2:], check=True, timeout=10)
+
+        assert command.wait(timeout=10) == -signal.SIGKILL
+        assert Path(pid_file).read_text().strip() == str(command.pid)
+    finally:
+        command.kill()
+        command.wait()
 
 
 _PS = ("ps", "--all", "--format", "json")

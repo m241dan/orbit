@@ -15,7 +15,9 @@ from orbit.agent.domain.runner_rules import (
     RECORD_PID,
     build_exec_arguments,
     build_run_arguments,
+    build_signal_arguments,
 )
+from orbit.agent.external import podman_runner
 from orbit.agent.external.podman_runner import (
     ContainerInfo,
     ContainerRefused,
@@ -202,8 +204,8 @@ async def test_leaving_exec_with_the_command_running_kills_it_in_the_container(
     assert process.returncode is not None
     argv = calls(scenario)[1]["argv"]
     pid_file = argv[argv.index(RECORD_PID) + 1]
-    kill = calls(scenario)[2]["argv"]
-    assert (kill[:4], kill[-1]) == (["exec", "own", "sh", "-c"], pid_file)
+    kill = calls(scenario)[-1]["argv"]
+    assert kill == list(build_signal_arguments("own", signal.SIGKILL, pid_file))
 
 
 def group_running(group: int) -> bool:
@@ -229,10 +231,40 @@ async def test_leaving_exec_after_killing_the_relay_kills_the_command_and_the_cl
     argv = calls(scenario)[1]["argv"]
     pid_file = argv[argv.index(RECORD_PID) + 1]
     kill = calls(scenario)[2]["argv"]
-    assert (kill[:4], kill[-1]) == (["exec", "own", "sh", "-c"], pid_file)
-    assert 'kill -9 "$(cat "$0")"' in kill[4]
+    assert kill == list(build_signal_arguments("own", signal.SIGKILL, pid_file))
     # The orphaned client is reaped by its new parent, which can lag the kill.
     await eventually(lambda: not group_running(process.pid))
+
+
+def is_process_live(pid: int) -> bool:
+    """Whether process ``pid`` still runs."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+async def test_leaving_exec_before_the_pid_is_recorded_kills_the_command_once_the_relay_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(podman_runner, "PID_DIRECTORY", str(tmp_path))
+    scenario = {"ps": listing(OWN), "exec": {"local": True, "delay": 0.5}}
+    runner, scenario_path = make_runner(tmp_path, scenario)
+    # Ignoring SIGTERM, the command outlives every signal the relay forwards: only the kill ends it.
+    command = ["sh", "-c", "trap '' TERM; exec sleep 60"]
+
+    async with runner.exec("own", command, "/", {}) as process:
+        await eventually(lambda: len(calls(scenario_path)) == 2)
+
+    _, exec_call, *_, kill_call = calls(scenario_path)
+    pid_file = exec_call["argv"][exec_call["argv"].index(RECORD_PID) + 1]
+    assert kill_call["argv"] == list(build_signal_arguments("own", signal.SIGKILL, pid_file))
+    assert process.pid == exec_call["group"]
+    assert process.pid not in kill_call["live_groups"]
+    pid = int(Path(pid_file).read_text())
+    # The killed command is reaped by its new parent, which can lag the kill.
+    await eventually(lambda: not is_process_live(pid))
 
 
 async def test_leaving_exec_after_the_command_finished_leaves_no_relay_group(

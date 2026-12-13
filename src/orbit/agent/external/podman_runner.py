@@ -7,15 +7,17 @@ runs on). So each command runs under a small ``sh`` that records its pid in a fi
 container's ``/tmp`` and then execs the command, keeping that pid, and the local process
 yielded by :meth:`PodmanRunner.exec` is a relay: it runs the ``podman exec`` client and, on
 each signal it can catch, delivers the same signal to the recorded pid with a second
-``podman exec … kill``. The pid file lives as long as the container does, which is one turn.
-SIGKILL can't be caught, so it ends only the relay; leaving the block, however it ends, kills
-the command in the container if it still runs and stops the relay's process group, the
-``podman exec`` client a killed relay leaves behind among it.
+``podman exec`` running ``runner_rules``' ``DELIVER_SIGNAL``. The pid file lives as long as the
+container does, which is one turn. SIGKILL can't be caught, so it ends only the relay; leaving
+the block, however it ends, stops the relay's process group, the ``podman exec`` client a
+killed relay leaves behind among it, and then kills the command in the container if it still
+runs, waiting a moment for its pid file, as a command just started may not have written it yet.
 """
 
 import asyncio
 import contextlib
 import os
+import signal
 import sys
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
@@ -25,12 +27,14 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.runner_rules import (
+    DELIVER_SIGNAL,
     ListRefused,
     SpecRefused,
     build_exec_arguments,
     build_list_arguments,
     build_remove_arguments,
     build_run_arguments,
+    build_signal_arguments,
     build_wrapped_command,
     check_spec,
     select_own,
@@ -47,20 +51,15 @@ PID_DIRECTORY = "/tmp"
 
 # Run by the interpreter orbit runs on in place of the ``podman exec`` client: it starts the
 # client with its own stdin, stdout and stderr, delivers each signal it catches to the command
-# in the container through a second ``podman exec``, waiting a second at most for the pid file
-# to appear and killing with the shell's builtin ``kill``, since slim images such as debian's
-# ship no ``kill`` program, and exits as the client does, 128 plus the signal for one a signal
-# ended. Its arguments: the container, the pid file, how many arguments the Podman prefix has,
-# the prefix and the client's arguments.
+# in the container through a second ``podman exec`` running the delivery script, and exits as
+# the client does, 128 plus the signal for one a signal ended. Its arguments: the container, the
+# pid file, the delivery script, how many arguments the Podman prefix has, the prefix and the
+# client's arguments.
 _RELAY = """\
 import signal, subprocess, sys
-container, pid_file, count = sys.argv[1:4]
-podman = sys.argv[4:4 + int(count)]
-arguments = sys.argv[4 + int(count):]
-deliver = (
-    'for _ in 1 2 3 4 5 6 7 8 9 10; do'
-    ' [ -s "$1" ] && { kill -"$0" "$(cat "$1")"; exit; }; sleep 0.1; done'
-)
+container, pid_file, deliver, count = sys.argv[1:5]
+podman = sys.argv[5:5 + int(count)]
+arguments = sys.argv[5 + int(count):]
 def forward(number, frame):
     subprocess.run(
         [*podman, "exec", container, "sh", "-c", deliver, str(number), pid_file],
@@ -77,9 +76,6 @@ except OSError as error:
 status = client.wait()
 sys.exit(128 - status if status < 0 else status)
 """
-
-_KILL_RECORDED = 'kill -9 "$(cat "$0")" 2>/dev/null'
-"""The ``sh`` script that kills the command whose pid file is ``$0``, if it still runs."""
 
 
 class ContainerRefused(Exception):
@@ -155,9 +151,9 @@ class PodmanRunner:
     ) -> AsyncIterator[asyncio.subprocess.Process]:
         """Run ``command`` in the runner's container ``container_id``, in ``cwd`` with the
         variables ``env``, and yield the local process relaying it, its stdin, stdout and
-        stderr piped; a signal sent to it reaches the command. Leaving the block kills the
-        command if it still runs, even when the relay was killed, and stops the relay's process
-        group.
+        stderr piped; a signal sent to it reaches the command. Leaving the block stops the
+        relay's process group and then kills the command if it still runs, even when the relay
+        was killed or the command hadn't yet recorded its pid.
 
         Raises ``ContainerRefused`` when the container isn't one of the runner's, and
         ``PodmanFailed`` when Podman fails to list them.
@@ -175,23 +171,26 @@ class PodmanRunner:
             _RELAY,
             container_id,
             pid_file,
+            DELIVER_SIGNAL,
             str(len(self._podman)),
             *self._podman,
             *arguments,
         )
-        async with spawned(
-            relay,
-            stop=GroupStop.ALWAYS,
-            env=_build_podman_env(),
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        ) as process:
-            try:
+        try:
+            async with spawned(
+                relay,
+                stop=GroupStop.ALWAYS,
+                env=_build_podman_env(),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            ) as process:
                 yield process
-            finally:
-                # The relay's status says nothing of the command: a killed relay leaves it running.
-                await self._kill_recorded(container_id, pid_file)
+        finally:
+            # The relay's status says nothing of the command: a killed relay leaves it running.
+            # Killed only once the relay's group is stopped, the client can start no command
+            # after the kill, which waits for a command just started to record its pid.
+            await self._kill_recorded(container_id, pid_file)
 
     async def stop(self, container_id: str) -> None:
         """Remove the runner's container ``container_id``, killing what runs in it.
@@ -244,7 +243,7 @@ class PodmanRunner:
         """Kill the command in ``container_id`` whose pid ``pid_file`` holds, if it still runs;
         Podman failing, as when the container is gone, leaves nothing to kill."""
         with contextlib.suppress(PodmanFailed):
-            await self._run(("exec", container_id, "sh", "-c", _KILL_RECORDED, pid_file))
+            await self._run(build_signal_arguments(container_id, signal.SIGKILL, pid_file))
 
     async def _run(self, arguments: Sequence[str]) -> str:
         """What Podman prints running ``arguments`` with no input.
