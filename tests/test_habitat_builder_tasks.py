@@ -35,6 +35,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalEnded,
     ProposalFailed,
     ProposalLanded,
+    ProposalLandedUnsaved,
     word_blocked,
     word_held,
 )
@@ -88,9 +89,9 @@ class Committing(FakeCheckouts):
 @dataclass
 class Setup:
     """Proposals taken over ``tree``, built through ``runtime`` in ``checkouts`` and proven by
-    ``steps``, their habitat detected by ``detection`` and built by ``builder``, queuing the
-    builder's tasks on ``tasks``' board, kicking the lanes ``kicked`` lists; the habitat's
-    changes ``detection`` published are in ``published``."""
+    ``steps``, their habitat detected by ``detection``, its record kept in ``store``, and built
+    by ``builder``, queuing the builder's tasks on ``tasks``' board, kicking the lanes
+    ``kicked`` lists; the habitat's changes ``detection`` published are in ``published``."""
 
     tree: FakeTree
     runtime: FakeBuildRuntime
@@ -100,6 +101,7 @@ class Setup:
     builder: HabitatBuilder
     proposals: HabitatProposals
     tasks: Tasks
+    store: FakeStore
     kicked: list[str] = field(default_factory=list)
     published: list[Event] = field(default_factory=list)
 
@@ -122,7 +124,8 @@ def set_up(
     async def publish(event: Event) -> None:
         published.append(event)
 
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish))
+    store = FakeStore()
+    detection = HabitatDetection(DetectionParts("w1", None, tree, store, publish))
     site = BuilderSite(runtime, "tools", made_in, MIRROR, tree, steps, UNCAPPED)
 
     def clock() -> datetime:
@@ -139,7 +142,17 @@ def set_up(
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: roles, kicked.append))
     detection.awaiting = proposals.show_awaiting
     return Setup(
-        tree, runtime, made_in, steps, detection, builder, proposals, tasks, kicked, published
+        tree,
+        runtime,
+        made_in,
+        steps,
+        detection,
+        builder,
+        proposals,
+        tasks,
+        store,
+        kicked,
+        published,
     )
 
 
@@ -535,3 +548,53 @@ async def test_a_later_proposal_landing_drops_the_one_held_and_publishes_none_aw
     changes = [event for event in setup.published if isinstance(event, HabitatChanged)]
     assert changes[-1].awaiting is None
     assert changes[-1].state == "proven"
+
+
+async def test_a_later_proposal_failing_its_build_keeps_the_one_held_awaiting() -> None:
+    setup = set_up("Containerfile")
+    await holding(setup)
+    held = setup.proposals.awaiting
+    setup.runtime.build_failure = "no such image"
+
+    verdict = await setup.proposals.take(taken())
+
+    assert isinstance(verdict, ProposalFailed)
+    assert held is not None and setup.proposals.awaiting == held
+    changes = [event for event in setup.published if isinstance(event, HabitatChanged)]
+    assert changes[-1].awaiting is not None
+
+
+async def test_a_later_proposal_landing_unsaved_drops_the_one_held() -> None:
+    setup = set_up("Containerfile")
+    await holding(setup)
+    setup.store.habitat_failure = "disk full"
+
+    verdict = await setup.proposals.take(taken())
+
+    assert isinstance(verdict, ProposalLandedUnsaved)
+    assert verdict.failure.endswith("disk full")
+    assert setup.proposals.awaiting is None
+
+
+async def test_a_later_proposal_whose_landing_is_blocked_keeps_the_one_held() -> None:
+    setup = set_up("Containerfile", checkouts=Committing())
+    await holding(setup)
+    held = setup.proposals.awaiting
+    setup.tree.copy_changes[COPY] = {"Containerfile": "FROM alpine\n"}
+    setup.tree.merges.append(Merge("blocked", "main has moved on since the proposal"))
+
+    verdict = await setup.proposals.take(taken())
+
+    assert verdict == ProposalEnded(word_blocked("main has moved on since the proposal"))
+    assert held is not None and setup.proposals.awaiting == held
+
+
+async def test_a_later_proposal_git_fails_to_write_keeps_the_one_held() -> None:
+    setup = set_up("Containerfile", checkouts=FailingWrites())
+    await holding(setup)
+    held = setup.proposals.awaiting
+
+    verdict = await setup.proposals.take(taken())
+
+    assert verdict == ProposalFailed("Git failed with your proposal: disk full")
+    assert held is not None and setup.proposals.awaiting == held
