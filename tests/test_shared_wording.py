@@ -1,8 +1,8 @@
 """The wording the backend and the frontends share: words joined as `a, b and c` or `a, b or c`,
 what releasing merge holds leaves undone, what is said when no verification steps are
 configured, text from outside cleaned of control characters, a noun made plural unless its
-count is one, alone or after the count, a wait for free memory in GB, and a commit's short
-form."""
+count is one, alone or after the count, a wait for free memory in GB, a commit's short form,
+and text cut to a number of characters from its start or end."""
 
 import pytest
 
@@ -12,6 +12,8 @@ from orbit.wording import (
     NO_STEPS_NOTE,
     counted,
     join_in_words,
+    keep_head,
+    keep_tail,
     noun,
     shorten_commit,
     strip_controls,
@@ -194,3 +196,37 @@ def test_a_full_commit_is_shortened_to_its_first_seven_characters() -> None:
 @pytest.mark.parametrize("commit", ["0123456", "abc", ""])
 def test_a_commit_seven_characters_or_shorter_comes_back_unchanged(commit: str) -> None:
     assert shorten_commit(commit) == commit
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "marker", "kept"),
+    [
+        ("abcd", 5, "…", "abcd"),
+        ("abcde", 5, "…", "abcde"),
+        ("abcdef", 5, "…", "abcd…"),
+        ("abcdef", 5, "", "abcde"),
+        ("abcdef", 2, "-cut-", "-c"),
+        ("abcdef", 0, "…", ""),
+    ],
+)
+def test_keeping_the_head_cuts_text_past_the_limit_to_its_start_and_the_marker(
+    text: str, limit: int, marker: str, kept: str
+) -> None:
+    assert keep_head(text, limit, marker) == kept
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "marker", "kept"),
+    [
+        ("abcd", 5, "… ", "abcd"),
+        ("abcde", 5, "… ", "abcde"),
+        ("abcdef", 5, "… ", "… def"),
+        ("abcdef", 5, "", "bcdef"),
+        ("abcdef", 2, "-cut-", "-c"),
+        ("abcdef", 0, "…", ""),
+    ],
+)
+def test_keeping_the_tail_cuts_text_past_the_limit_to_the_marker_and_its_end(
+    text: str, limit: int, marker: str, kept: str
+) -> None:
+    assert keep_tail(text, limit, marker) == kept

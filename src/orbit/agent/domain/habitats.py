@@ -24,6 +24,7 @@ from orbit.protocol.habitats import (
     find_habitat_refusal_code,
     word_habitat_refusal,
 )
+from orbit.wording import keep_tail
 
 _SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 _HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
@@ -474,9 +475,7 @@ def break_habitat(record: HabitatRecord, failure: str) -> HabitatRecord:
 def _cut_failure(failure: str) -> str:
     """``failure`` whole if it's within :data:`LAST_FAILURE_LIMIT`, else its end, after a
     marker, within it."""
-    if len(failure) <= LAST_FAILURE_LIMIT:
-        return failure
-    return _CUT_MARKER + failure[len(failure) - LAST_FAILURE_LIMIT + len(_CUT_MARKER) :]
+    return keep_tail(failure, LAST_FAILURE_LIMIT, _CUT_MARKER)
 
 
 def word_failure(name: str, output: str) -> str:

@@ -80,6 +80,7 @@ from orbit.tracing import (
     no_span,
     use_span,
 )
+from orbit.wording import keep_head
 
 # The refusal of a call from an agent that isn't running.
 UNKNOWN_AGENT = Reply("Unknown or expired agent token.", is_error=True)
@@ -103,10 +104,7 @@ NOTE_LIMIT = 200
 
 def progress_note(text: str) -> str:
     """``text`` as a progress note: stripped, and cut short at :data:`NOTE_LIMIT`."""
-    note = text.strip()
-    if len(note) > NOTE_LIMIT:
-        note = note[: NOTE_LIMIT - 1] + "…"
-    return note
+    return keep_head(text.strip(), NOTE_LIMIT, "…")
 
 
 async def dispatch(

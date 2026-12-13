@@ -83,6 +83,22 @@ def strip_controls(text: str) -> str:
     return text.translate(_CLEANING)
 
 
+def keep_head(text: str, limit: int, marker: str) -> str:
+    """``text`` whole if it's within ``limit`` characters, else its start and then ``marker``,
+    ``limit`` characters in all; a ``marker`` longer than ``limit`` is cut to it."""
+    if len(text) <= limit:
+        return text
+    return text[: max(limit - len(marker), 0)] + marker[:limit]
+
+
+def keep_tail(text: str, limit: int, marker: str) -> str:
+    """``text`` whole if it's within ``limit`` characters, else ``marker`` and then its end,
+    ``limit`` characters in all; a ``marker`` longer than ``limit`` is cut to it."""
+    if len(text) <= limit:
+        return text
+    return marker[:limit] + text[len(text) - max(limit - len(marker), 0) :]
+
+
 GIGABYTE = 10**9
 """The bytes in a GB, as memory is worded."""
 

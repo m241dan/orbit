@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from orbit.protocol import TaskSpec, extract_title
+from orbit.wording import keep_head
 
 # Git's conventional limit for a subject line, and how much of the task to quote below it.
 SUBJECT_LIMIT = 72
@@ -113,7 +114,7 @@ def task_title(task: TaskSpec) -> str:
 
 
 def _trim(text: str, limit: int) -> str:
-    return text[:limit] + "…" if len(text) > limit else text
+    return keep_head(text, limit + len("…"), "…")
 
 
 def _lead(prompt: str) -> str:

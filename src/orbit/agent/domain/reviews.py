@@ -31,7 +31,7 @@ from orbit.protocol import (
     TaskState,
     extract_title,
 )
-from orbit.wording import shorten_commit
+from orbit.wording import keep_head, shorten_commit
 
 # Characters of diff quoted in a review task; a reviewer can read files for more.
 DIFF_LIMIT = 30000
@@ -1129,10 +1129,10 @@ def _trimmed(diff: str) -> str:
 
 
 def _cut(text: str, limit: int, noun: str) -> str:
-    """``text``, its end trimmed past ``limit`` characters, saying its ``noun`` was."""
-    if len(text) > limit:
-        return f"{text[:limit]}\n… ({noun} trimmed)"
-    return text
+    """``text``, its end trimmed to ``limit`` characters and a note saying its ``noun`` was,
+    when it doesn't fit ``limit`` characters with that note."""
+    note = f"\n… ({noun} trimmed)"
+    return keep_head(text, limit + len(note), note)
 
 
 def _review_title(job: ReviewJob) -> str:

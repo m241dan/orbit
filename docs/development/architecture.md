@@ -75,7 +75,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   contract in `tests/test_contracts.py` fails on an `orbit.` name spelled anywhere else.
 - `orbit.wording`: wording the backend's domain and the frontend's view share, standard library
   only: `join_in_words` joins words as `a, b and c`, and `noun` and `counted` make a noun
-  plural unless its count is one (`commit`, `2 commits`). It imports no orbit package. A
+  plural unless its count is one (`commit`, `2 commits`), and `keep_head` and `keep_tail` cut
+  text to a number of characters from its start or end, a marker counted inside them. It imports no orbit package. A
   contract in `tests/test_contracts.py` fails on a wording picked by hand by whether a count is
   one (`"x" if n == 1 else "xs"`) unless its allow-list names it as also inflecting a verb or
   pronoun.
