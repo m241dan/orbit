@@ -15,8 +15,8 @@ from orbit.agent.domain.purging import (
     Purged,
     PurgeLosses,
     PurgeRefused,
-    locked_refusal,
-    served_refusal,
+    word_locked_refusal,
+    word_served_refusal,
 )
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.agent.external.checkout_loss import find_checkout_loss
@@ -67,7 +67,7 @@ class StorePurging:
         another orbit holds its lock."""
         server = running_server(self._store.state_dir) if workspace.served else None
         if server is not None:
-            yield served_refusal(workspace.path, server.url)
+            yield word_served_refusal(workspace.path, server.url)
         else:
             with _locked(Path(workspace.path)) as refusal:
                 yield refusal
@@ -158,6 +158,6 @@ def _locked(root: Path) -> Iterator[str | None]:
     lock = WorkspaceLock(orbit_dir(str(root)))
     owner = lock.take()
     try:
-        yield None if owner is None else locked_refusal(str(root), owner)
+        yield None if owner is None else word_locked_refusal(str(root), owner)
     finally:
         lock.close()

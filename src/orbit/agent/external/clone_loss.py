@@ -5,7 +5,7 @@ import asyncio
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.domain.purging import clone_losses, unchecked_clone
+from orbit.agent.domain.purging import word_clone_losses, word_unchecked_clone
 from orbit.agent.external.git_tree import find_commit, read_git_lines, read_worktree_lines
 from orbit.agent.external.repository import find_git_common_dir
 
@@ -14,7 +14,7 @@ _BRANCHES = ("for-each-ref", "--format=%(refname:short)", "refs/heads")
 
 async def clone_loss(path: Path) -> list[str]:
     """What deleting the clone at ``path`` would lose, a short line each, as
-    :func:`clone_losses` words it; none when it would lose nothing, as when it's gone, and a
+    :func:`word_clone_losses` words it; none when it would lose nothing, as when it's gone, and a
     line saying so when git can't tell."""
     if not await asyncio.to_thread(path.is_dir):
         return []
@@ -25,8 +25,8 @@ async def clone_loss(path: Path) -> list[str]:
         unpushed = [(branch, await _unpushed(path, branch)) for branch in branches]
         detached = await _detached(path)
     except TreeFailed as exc:
-        return unchecked_clone(str(exc))
-    return clone_losses(changed, len(stashes), unpushed, detached)
+        return word_unchecked_clone(str(exc))
+    return word_clone_losses(changed, len(stashes), unpushed, detached)
 
 
 async def _changed(path: Path) -> int:

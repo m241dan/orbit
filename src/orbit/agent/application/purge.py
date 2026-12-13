@@ -4,7 +4,7 @@ clone orbit made, its directory, unless another orbit holds it or that would los
 remote, or the main repository, doesn't have."""
 
 from orbit.agent.application.ports import WorkspaceDeletion, WorkspacePurging
-from orbit.agent.domain.purging import Purged, PurgeRefused, check_purgeable, unregistered
+from orbit.agent.domain.purging import Purged, PurgeRefused, check_purgeable, word_unregistered
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import BUSY
 
@@ -17,7 +17,7 @@ async def purge(purging: WorkspacePurging, key: str) -> Purged:
     orbit holds it; what ``purging`` raises if it fails."""
     workspace = await purging.find(key)
     if workspace is None:
-        raise PurgeRefused(unregistered(key))
+        raise PurgeRefused(word_unregistered(key))
     async with purging.held(workspace) as holder:
         if holder is not None:
             raise PurgeRefused(holder, BUSY)

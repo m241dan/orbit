@@ -3,6 +3,7 @@ import pkgutil
 import re
 import tomllib
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeIs
 
@@ -570,9 +571,10 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 FUNCTION_NAMES = TESTS / "function_names.toml"
 """The verbs a function's name may start with, and the baseline of the noun names orbit's
 functions had when the ratchet began, each keyed ``module:qualname``, which may only shrink."""
-NOUN_BASELINE_SIZE = 2112
+NOUN_BASELINE_SIZE = 2124
 """How many noun names the baseline lists; lower it as entries are removed, never raise it.
-Keying the baseline by ``module:qualname`` rather than bare name raised it once, to this."""
+Keying the baseline by ``module:qualname`` rather than bare name raised it once, and holding a
+name that ends in a result noun to a wording verb raised it again, to this."""
 QUESTION_PREFIXES = ("is_", "has_", "can_")
 """What a predicate's name may start with instead of a verb."""
 HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_")
@@ -584,9 +586,31 @@ PROPERTY_DECORATORS = frozenset({"property", "cached_property", "setter", "delet
 
 
 def _function_names_config() -> dict[str, list[str]]:
-    """The verbs and noun baseline in ``function_names.toml``."""
+    """The verbs, result nouns and noun baseline in ``function_names.toml``."""
     config: dict[str, list[str]] = tomllib.loads(FUNCTION_NAMES.read_text())
     return config
+
+
+@dataclass(frozen=True)
+class Verbs:
+    """The verbs a function's name may start with, its ``leading`` verbs, and the ``results``
+    nouns a name may end with only when it starts with one of the ``wording`` verbs, so that
+    ``purge_refusal`` reads as a noun, though ``purge`` is a verb, and ``word_purge_refusal``
+    as a verb."""
+
+    leading: frozenset[str]
+    results: frozenset[str] = frozenset()
+    wording: frozenset[str] = frozenset()
+
+
+def _configured_verbs() -> Verbs:
+    """The verbs and result nouns ``function_names.toml`` lists."""
+    config = _function_names_config()
+    return Verbs(
+        frozenset(config["verbs"]),
+        frozenset(config["result_nouns"]),
+        frozenset(config["result_verbs"]),
+    )
 
 
 def _decorator_name(decorator: ast.expr) -> str:
@@ -647,26 +671,30 @@ def _bare_name(key: str) -> str:
     return key.rpartition(":")[2].rpartition(".")[2]
 
 
-def _is_verb_named(name: str, verbs: frozenset[str]) -> bool:
-    """Whether ``name``, past its leading underscores, starts with one of ``verbs`` or asks a
-    question."""
-    bare = name.lstrip("_")
-    return bare.startswith(QUESTION_PREFIXES) or bare.split("_")[0] in verbs
+def _is_verb_named(name: str, verbs: Verbs) -> bool:
+    """Whether ``name``, past its leading underscores, asks a question, or starts with one of
+    ``verbs``' leading verbs and, when it ends with one of their result nouns, with one of
+    their wording verbs."""
+    words = name.lstrip("_").split("_")
+    names_a_result = len(words) > 1 and words[-1] in verbs.results
+    return name.lstrip("_").startswith(QUESTION_PREFIXES) or (
+        words[0] in verbs.leading and (not names_a_result or words[0] in verbs.wording)
+    )
 
 
-def _noun_names(names: set[str], verbs: frozenset[str]) -> set[str]:
-    """The ones of ``names``, qualified or keyed, whose own names don't start with one of
-    ``verbs`` or ask a question."""
+def _noun_names(names: set[str], verbs: Verbs) -> set[str]:
+    """The ones of ``names``, qualified or keyed, whose own names aren't named with one of
+    ``verbs`` nor ask a question."""
     return {name for name in names if not _is_verb_named(_bare_name(name), verbs)}
 
 
-def _misnamed(names: set[str], verbs: frozenset[str], baseline: set[str]) -> list[str]:
-    """The ones of ``names`` that start with none of ``verbs``, nor ask a question, and that
-    the noun ``baseline`` doesn't list, in order."""
+def _misnamed(names: set[str], verbs: Verbs, baseline: set[str]) -> list[str]:
+    """The ones of ``names`` that aren't named with one of ``verbs``, nor ask a question, and
+    that the noun ``baseline`` doesn't list, in order."""
     return sorted(_noun_names(names, verbs) - baseline)
 
 
-def _stale(names: set[str], verbs: frozenset[str], baseline: set[str]) -> list[str]:
+def _stale(names: set[str], verbs: Verbs, baseline: set[str]) -> list[str]:
     """The noun names the ``baseline`` lists that aren't among the noun names of ``names``, as
     ``verbs`` tell them, in order."""
     return sorted(baseline - _noun_names(names, verbs))
@@ -690,8 +718,8 @@ def _source_function_names() -> set[str]:
 
 
 def test_every_function_orbit_names_starts_with_a_verb_unless_the_baseline_lists_it() -> None:
-    config = _function_names_config()
-    misnamed = _misnamed(_source_function_names(), frozenset(config["verbs"]), set(config["nouns"]))
+    nouns = set(_function_names_config()["nouns"])
+    misnamed = _misnamed(_source_function_names(), _configured_verbs(), nouns)
     assert not misnamed, (
         f"{', '.join(misnamed)} should start with a verb from {FUNCTION_NAMES.name}, "
         f"or with {', '.join(QUESTION_PREFIXES)}"
@@ -699,8 +727,8 @@ def test_every_function_orbit_names_starts_with_a_verb_unless_the_baseline_lists
 
 
 def test_the_noun_baseline_lists_only_noun_names_still_in_use() -> None:
-    config = _function_names_config()
-    stale = _stale(_source_function_names(), frozenset(config["verbs"]), set(config["nouns"]))
+    nouns = set(_function_names_config()["nouns"])
+    stale = _stale(_source_function_names(), _configured_verbs(), nouns)
     assert not stale, f"drop {', '.join(stale)} from the nouns in {FUNCTION_NAMES.name}"
 
 
@@ -737,7 +765,7 @@ EXAMPLE_FUNCTIONS = (
     "def _find_changed_from() -> None: ...\n"
 )
 """Functions named every way the ratchet tells apart, three of them nouns."""
-EXAMPLE_VERBS = frozenset({"label", "find"})
+EXAMPLE_VERBS = Verbs(frozenset({"label", "find"}))
 """The verbs :data:`EXAMPLE_FUNCTIONS` may start with."""
 
 
@@ -765,6 +793,31 @@ def test_a_baseline_key_whose_function_was_renamed_is_stale() -> None:
     names = _module_function_names("def list_containers() -> None: ...\n", "orbit.ports")
     stale = _stale(names, EXAMPLE_VERBS, {"orbit.ports:listed"})
     assert stale == ["orbit.ports:listed"]
+
+
+RESULT_VERBS = Verbs(
+    frozenset({"clone", "purge", "word"}), frozenset({"losses", "refusal"}), frozenset({"word"})
+)
+"""Verbs that tell ``clone_losses`` and ``purge_refusal``, whose first words read as verbs but
+which name their results, from ``word_clone_losses``."""
+
+
+def test_a_name_ending_in_a_result_noun_fails_unless_a_wording_verb_starts_it() -> None:
+    source = (
+        "def clone_losses() -> list[str]: ...\n"
+        "def _purge_refusal() -> str: ...\n"
+        "def word_clone_losses() -> list[str]: ...\n"
+        "def word_purge_refusal() -> str: ...\n"
+        "def clone_repository() -> None: ...\n"
+        "def purge() -> None: ...\n"
+    )
+    misnamed = _misnamed(_chosen_function_names(source), RESULT_VERBS, set())
+    assert misnamed == ["_purge_refusal", "clone_losses"]
+
+
+def test_a_one_word_name_that_is_also_a_result_noun_is_a_verb() -> None:
+    verbs = Verbs(frozenset({"note"}), frozenset({"note"}))
+    assert _misnamed(_chosen_function_names("def note() -> None: ...\n"), verbs, set()) == []
 
 
 WEB_NOUN_BASELINE_SIZE = 489

@@ -8,12 +8,12 @@ from orbit.agent.domain.purging import (
     Purged,
     PurgeLosses,
     check_purgeable,
-    clone_losses,
-    owned_refusal,
-    unchecked_clone,
     word_checkout_losses,
+    word_clone_losses,
     word_forgotten,
+    word_owned_refusal,
     word_unchecked_checkout,
+    word_unchecked_clone,
 )
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.workspaces import RegisteredWorkspace
@@ -21,16 +21,16 @@ from orbit.protocol import INVALID
 
 
 def test_a_clean_clone_loses_nothing() -> None:
-    assert clone_losses(0, 0, [("main", 0)], 0) == []
+    assert word_clone_losses(0, 0, [("main", 0)], 0) == []
 
 
 def test_each_kind_of_loss_is_a_line_counted_in_words() -> None:
-    assert clone_losses(1, 1, [("main", 1)], 0) == [
+    assert word_clone_losses(1, 1, [("main", 1)], 0) == [
         "uncommitted changes to 1 file",
         "1 stash",
         "1 commit on main not on its remote",
     ]
-    assert clone_losses(2, 3, [("main", 0), ("fix", 4)], 0) == [
+    assert word_clone_losses(2, 3, [("main", 0), ("fix", 4)], 0) == [
         "uncommitted changes to 2 files",
         "3 stashes",
         "4 commits on fix not on its remote",
@@ -38,15 +38,15 @@ def test_each_kind_of_loss_is_a_line_counted_in_words() -> None:
 
 
 def test_commits_on_a_detached_head_are_a_line_counted_in_words() -> None:
-    assert clone_losses(0, 0, [], 1) == ["1 commit on a detached HEAD not on its remote"]
-    assert clone_losses(0, 0, [("main", 2)], 3) == [
+    assert word_clone_losses(0, 0, [], 1) == ["1 commit on a detached HEAD not on its remote"]
+    assert word_clone_losses(0, 0, [("main", 2)], 3) == [
         "2 commits on main not on its remote",
         "3 commits on a detached HEAD not on its remote",
     ]
 
 
 def test_a_clone_that_cant_be_checked_may_lose_anything() -> None:
-    assert unchecked_clone("not a git repository") == [
+    assert word_unchecked_clone("not a git repository") == [
         "whatever it holds, which can't be checked: not a git repository"
     ]
 
@@ -114,16 +114,16 @@ def test_a_workspace_that_would_lose_work_is_refused_naming_each_part_holding_it
 
 
 def test_a_workspace_another_orbit_owns_is_refused_naming_the_owner() -> None:
-    assert owned_refusal("/c/proj", WorkspaceOwner(pid=42)) == (
+    assert word_owned_refusal("/c/proj", WorkspaceOwner(pid=42)) == (
         "Can't purge /c/proj: an orbit chat, pid 42 owns its repository."
     )
-    assert owned_refusal("/c/proj", WorkspaceOwner(pid=42, url="http://host:8000")) == (
+    assert word_owned_refusal("/c/proj", WorkspaceOwner(pid=42, url="http://host:8000")) == (
         "Can't purge /c/proj: an orbit serve at http://host:8000 owns its repository."
     )
 
 
 def test_a_workspace_whose_owner_cant_be_read_is_refused_as_another_orbits() -> None:
-    assert owned_refusal("/c/proj", WorkspaceOwner()) == (
+    assert word_owned_refusal("/c/proj", WorkspaceOwner()) == (
         "Can't purge /c/proj: another orbit owns its repository."
     )
 
