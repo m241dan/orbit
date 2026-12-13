@@ -2,7 +2,9 @@
 text cut to its head and tail around a marker naming how much was cut, and a log record too large
 to send replaced by a small one.
 
-Standard library only, like the rest of ``orbit.tracing``.
+It uses the standard library, the rest of ``orbit.tracing`` and ``orbit.wording``, whose
+``keep_ends`` and ``join_ends`` make the head-and-tail cut and its marker; it is the one module of
+``orbit.tracing`` that imports ``orbit.wording``.
 """
 
 import json

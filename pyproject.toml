@@ -302,7 +302,7 @@ forbidden_modules = [
     "pydantic",
     # Cron expressions are read by the domain, with cronsim, and the docs bundle's front
     # matter with pyyaml, which have neither effects nor control, so any layer may use them; the
-    # tracing port stays on the standard library.
+    # tracing port stays on the standard library and the shared wording.
     "cronsim",
     "yaml",
 ]

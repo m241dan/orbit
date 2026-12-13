@@ -8,8 +8,8 @@ covers:
 
 # Redacting and cutting telemetry text
 
-`orbit.tracing.redaction`, standard library only like the rest of `orbit.tracing`, holds the
-pure functions that make text safe and small enough to send as telemetry. The log pipeline
+`orbit.tracing.redaction`, on the standard library, the rest of `orbit.tracing` and
+`orbit.wording` (the one module of `orbit.tracing` that imports it), holds the pure functions that make text safe and small enough to send as telemetry. The log pipeline
 applies `prepare_record` to every log record, preparing its body with `prepare_body`, with
 `log_field_kb` as its limit and the OTLP headers' values as known secrets (see
 [Exporting and warnings](exporting.md)); the
@@ -54,7 +54,9 @@ There are no shape or entropy rules, so commit SHAs, UUIDs and ordinary words st
 `cut_text(text, limit_bytes, setting)` returns `text` whole if it's no longer than `limit_bytes`
 in UTF-8, or if the limit is 0. Otherwise it keeps the first and last half of the limit around
 `… 172 KB cut by orbit's <setting> …` on a line of its own, dropping a character split at either
-end rather than garbling it. The marker has the same shape as the store's `tool_output_kb` cut.
+end rather than garbling it. The cut, its marker and its size wording come from `orbit.wording`'s
+`keep_ends` and `join_ends`, which `cut_text` and the slice cut under [Bodies](#bodies) both use,
+as the store's `tool_output_kb` cut does, so the two markers have the same shape.
 
 ## Bodies
 

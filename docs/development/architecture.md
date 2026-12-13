@@ -54,8 +54,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   that `relay` makes of `orbit.client`'s errors when no upstream opens) and `cut_reason`; it imports
   only `orbit.web.closes`, which imports nothing. It uses `orbit.client`, `orbit.execution` and
   websockets, and may use `orbit.protocol`, but neither the backend nor the other frontends.
-- `orbit.tracing`: the tracing port, standard library only. `Telemetry` starts `Span`s, each a
-  child of the current span, which a `ContextVar` keeps (`current_span`), so it follows the
+- `orbit.tracing`: the tracing port, on the standard library and, in `redaction` alone,
+  `orbit.wording`. `Telemetry` starts `Span`s, each a child of the current span, which a `ContextVar` keeps (`current_span`), so it follows the
   code across awaits and into the tasks started under it, and linked to any others it's given;
   it carries the current span's trace context in an envelope (`carry`) and finds the remote
   span one carries (`carried`), knowing envelopes only as `Carrier`s. `NoTelemetry` records
