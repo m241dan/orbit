@@ -21,11 +21,23 @@ from orbit.agent.application.habitat_builder import (
     HabitatCheckouts,
 )
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
-from orbit.agent.application.ports import ContainerPlace, RuntimeFailed, StoreFailed, TreeFailed
+from orbit.agent.application.ports import (
+    ContainerPlace,
+    Place,
+    RuntimeFailed,
+    StoreFailed,
+    TreeFailed,
+)
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, BuildSpec
 from orbit.agent.domain.habitats import NO_TASK_CHECKS, HabitatRecord, HabitatSettings
-from orbit.agent.domain.verification import StepFailed, VerificationStep
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+)
+from orbit.execution.sleeping import Sleep
 from orbit.protocol import Event, HabitatChanged, HabitatProgress
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.agent_fakes import (
@@ -47,6 +59,7 @@ from tests.habitat_fakes import (
     FakeCheckouts,
     PlacedSteps,
     SliceAsked,
+    StepRun,
 )
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -586,6 +599,148 @@ async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> N
     await HabitatBuilder(parts).build("asked")
 
     assert progress(posted) == [("build", "line 0"), ("build", "line 9")]
+
+
+class ClockSleeps:
+    """Sleeps that move ``clock`` on by the length of time asked for, noted in ``slept``, and
+    end on the event loop's next turn."""
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+        self.slept: list[timedelta] = []
+
+    async def sleep(self, duration: timedelta) -> None:
+        self.slept.append(duration)
+        self.clock.now += duration
+        await asyncio.sleep(0)
+
+
+async def sleep_forever(duration: timedelta) -> None:
+    """Never wake."""
+    await asyncio.Event().wait()
+
+
+class QuietRuntime(FakeBuildRuntime):
+    """A runtime whose builds print ``A``, then ``B`` 100 ms later on ``clock``, then work
+    quietly until :attr:`done` is set, failing with ``failure`` if given."""
+
+    def __init__(self, clock: Clock, failure: str | None = None) -> None:
+        super().__init__()
+        self.clock = clock
+        self.failure = failure
+        self.quiet = asyncio.Event()
+        self.done = asyncio.Event()
+
+    async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
+        on_line("A")
+        self.clock.now += timedelta(milliseconds=100)
+        on_line("B")
+        self.quiet.set()
+        await self.done.wait()
+        if self.failure is not None:
+            raise RuntimeFailed(self.failure)
+        return HABITAT_ID
+
+
+class LintHeld(PlacedSteps):
+    """Placed steps whose ``Lint`` run waits for :attr:`lint_gate` first."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lint_gate = asyncio.Event()
+
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+        if step.name == LINT.name:
+            self.runs.append(StepRun(step.name, root, place))
+            await self.lint_gate.wait()
+            return StepPassed("linted")
+        return await super().__call__(step, root, place)
+
+
+async def builder_of(
+    runtime: FakeBuildRuntime,
+    steps: PlacedSteps,
+    posted: list[Event],
+    clock: Clock,
+    sleep: Sleep,
+) -> HabitatBuilder:
+    """A builder for ``w1`` building with ``runtime``, proving with ``steps`` and ``LINT``,
+    posting to ``posted``, throttled by ``clock`` and waiting with ``sleep``."""
+    tree = tree_tracking(*TRACKED)
+    detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+    await detection.detect()
+    site = BuilderSite(runtime, "tools", FakeCheckouts(), MIRROR, tree, steps, UNCAPPED)
+    parts = BuilderParts(
+        "w1", site, detection, None, lambda: (LINT,), None, posted.append, clock, sleep=sleep
+    )
+    return HabitatBuilder(parts)
+
+
+async def test_a_held_line_is_posted_once_the_interval_passes_and_not_again_as_its_phase_ends() -> (
+    None
+):
+    clock = Clock()
+    sleeps = ClockSleeps(clock)
+    posted: list[Event] = []
+    runtime = QuietRuntime(clock)
+    builder = await builder_of(runtime, PlacedSteps(), posted, clock, sleeps.sleep)
+    building = asyncio.create_task(builder.build("asked"))
+
+    await eventually(lambda: ("build", "B") in progress(posted), poll=0)
+    assert progress(posted) == [("build", "A"), ("build", "B")]
+    assert sleeps.slept == [timedelta(milliseconds=400)]
+    runtime.done.set()
+    await building
+
+    assert [line for phase, line in progress(posted) if phase == "build"] == ["A", "B"]
+
+
+async def test_a_proof_steps_running_line_is_posted_while_it_runs() -> None:
+    clock = Clock()
+    posted: list[Event] = []
+    steps = LintHeld()
+    builder = await builder_of(FakeBuildRuntime(), steps, posted, clock, ClockSleeps(clock).sleep)
+    building = asyncio.create_task(builder.build("asked"))
+
+    await eventually(lambda: [run.name for run in steps.runs] == ["setup", "Lint"], poll=0)
+    await eventually(lambda: ("prove", "Running Lint") in progress(posted), poll=0)
+    steps.lint_gate.set()
+    await building
+
+    assert progress(posted)[-2:] == [
+        ("prove", "Running Lint"),
+        ("prove", "linted"),
+    ]
+
+
+async def test_a_build_that_ends_or_fails_leaves_no_timer_running() -> None:
+    before = asyncio.all_tasks()
+    for failure in (None, "stopped here"):
+        clock = Clock()
+        runtime = QuietRuntime(clock, failure)
+        builder = await builder_of(runtime, PlacedSteps(), [], clock, sleep_forever)
+        building = asyncio.create_task(builder.build("asked"))
+        await runtime.quiet.wait()
+        runtime.done.set()
+
+        await building
+
+        assert asyncio.all_tasks() == before
+
+
+async def test_a_cancelled_build_leaves_no_timer_running() -> None:
+    before = asyncio.all_tasks()
+    clock = Clock()
+    runtime = QuietRuntime(clock)
+    builder = await builder_of(runtime, PlacedSteps(), [], clock, sleep_forever)
+    building = asyncio.create_task(builder.build("asked"))
+    await runtime.quiet.wait()
+
+    building.cancel()
+    await asyncio.wait({building})
+
+    assert building.cancelled()
+    assert asyncio.all_tasks() == before
 
 
 async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -> None:

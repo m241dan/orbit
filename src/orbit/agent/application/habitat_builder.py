@@ -7,9 +7,10 @@ One build runs at a time per workspace; every container and checkout a build mak
 when it ends, however it ends, cancellation included.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Final
 
 from orbit.agent.application.check_slots import CheckSeat
@@ -29,6 +30,8 @@ from orbit.agent.domain.build_progress import (
     ProgressThrottle,
     Throttled,
     end_phase,
+    find_flush_time,
+    flush_held,
     pass_line,
 )
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, MountMode
@@ -52,7 +55,8 @@ from orbit.agent.domain.habitats import (
     word_failure,
 )
 from orbit.agent.domain.verification import StepPassed, VerificationStep
-from orbit.execution.cancelling import waited_out
+from orbit.execution.cancelling import stop, waited_out
+from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, HabitatPhase, HabitatProgress
 from orbit.tracing import (
     AttributeKey,
@@ -115,8 +119,9 @@ class BuilderParts:
     """What a builder uses: the ``workspace_id`` it builds for, the ``site`` it builds at,
     the ``detection`` owning the record, the project's ``[habitat]`` table, ``config``, the
     ``task_checks`` that prove it now, the ``store`` its proofs are kept in, if any, what
-    ``post``\\s its progress, the ``clock`` its progress is throttled by, and the
-    ``telemetry`` each build is traced with."""
+    ``post``\\s its progress, the ``clock`` its progress is throttled by, the
+    ``telemetry`` each build is traced with, and what ``sleep``\\s until a line held back is
+    due."""
 
     workspace_id: str
     site: BuilderSite
@@ -127,6 +132,7 @@ class BuilderParts:
     post: Callable[[Event], None]
     clock: Callable[[], datetime]
     telemetry: Telemetry = field(default_factory=NoTelemetry)
+    sleep: Sleep = sleep_for
 
 
 @dataclass(frozen=True)
@@ -180,25 +186,44 @@ async def _note_failure(work: Coroutine[Any, Any, None]) -> None:
 
 
 class _ProgressLines:
-    """Posts a build's lines of progress for the workspace ``workspace_id`` with ``post``,
-    throttled by the time ``clock`` tells, one throttle across its phases."""
+    """Posts a build's lines of progress for the workspace ``parts.workspace_id`` with
+    ``parts.post``, throttled by the time ``parts.clock`` tells, one throttle across its
+    phases, a line held back posted once it's due, after ``parts.sleep``: the owner of the
+    timer that posts it."""
 
-    def __init__(
-        self, workspace_id: str, post: Callable[[Event], None], clock: Callable[[], datetime]
-    ) -> None:
-        self._workspace_id = workspace_id
-        self._post = post
-        self._clock = clock
+    def __init__(self, parts: BuilderParts) -> None:
+        self._workspace_id = parts.workspace_id
+        self._post = parts.post
+        self._clock = parts.clock
+        self._sleep = parts.sleep
         self._throttle = ProgressThrottle()
+        self._timer: asyncio.Task[None] | None = None
 
     def send(self, phase: HabitatPhase, line: str) -> None:
-        """Post ``line`` of ``phase``, unless the throttle holds it back."""
+        """Post ``line`` of ``phase``, unless the throttle holds it back; one held back is
+        posted once it's due, unless a newer line or the phase's end beats it."""
         progress = HabitatProgress(workspace_id=self._workspace_id, phase=phase, line=line)
         self._take(pass_line(self._throttle, progress, self._clock()))
+        if self._throttle.held is not None and (self._timer is None or self._timer.done()):
+            self._timer = asyncio.create_task(self._flush_when_due())
 
-    def end(self) -> None:
-        """Post the line the throttle held back, the last of a phase that ends."""
+    async def end(self) -> None:
+        """Stop the timer, then post the line the throttle held back, the last of a phase that
+        ends."""
+        await self.stop()
         self._take(end_phase(self._throttle))
+
+    async def stop(self) -> None:
+        """Stop the timer, if one runs, and wait for it to end."""
+        if self._timer is not None:
+            await stop(self._timer)
+            self._timer = None
+
+    async def _flush_when_due(self) -> None:
+        """Post the line held back once it's due, waiting again while a newer one is held."""
+        while (due := find_flush_time(self._throttle)) is not None:
+            await self._sleep(max(due - self._clock(), timedelta()))
+            self._take(flush_held(self._throttle, self._clock()))
 
     def _take(self, throttled: Throttled) -> None:
         self._throttle = throttled.throttle
@@ -215,7 +240,7 @@ class HabitatBuilder:
         self._site = parts.site
         self._building = False
         self._checkouts_made = 0
-        self._lines = _ProgressLines(parts.workspace_id, parts.post, parts.clock)
+        self._lines = _ProgressLines(parts)
 
     @property
     def building(self) -> bool:
@@ -235,6 +260,7 @@ class HabitatBuilder:
         try:
             return BuildEnded(await self._build_traced(record, reason))
         finally:
+            await waited_out(self._lines.stop())
             self._building = False
 
     async def _build_traced(self, record: HabitatRecord, reason: str) -> HabitatRecord:
@@ -384,7 +410,7 @@ class HabitatBuilder:
             span.set(**{_PHASE_OUTCOMES[phase]: "failed"})
             raise
         finally:
-            self._lines.end()
+            await waited_out(self._lines.end())
         span.set(**{_PHASE_OUTCOMES[phase]: "passed"})
         return done
 

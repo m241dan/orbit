@@ -97,8 +97,12 @@ Each phase's output goes to the workspace's connections as `HabitatProgress` lin
 `slice` or `prove` (see [Habitats on the wire](../protocol/habitats.md)): the build's and the
 slice's lines as the runner streams them, and for each proof step a `Running <step>` line, then
 its output once it ends. At most one line goes out each 500 ms (`PROGRESS_INTERVAL`, in
-`orbit.agent.domain.build_progress`), the latest held back meanwhile in place of the one before,
-and the line held back as a phase ends, its last, is always sent.
+`orbit.agent.domain.build_progress`), the latest held back meanwhile in place of the one before.
+A line held back is sent once 500 ms have passed since the last went out, unless a newer line or
+the phase's end beats it, so a `Running <step>` line or a build's last line before it works
+quietly goes out while the step or build still runs; the builder's timer for it waits through
+`BuilderParts.sleep`, and is stopped and awaited as each phase and the build end, cancellation
+included. The line held back as a phase ends, its last, is always sent.
 
 ## In place of the startup check
 
