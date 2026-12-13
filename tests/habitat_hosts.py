@@ -13,6 +13,7 @@ from orbit.protocol import Event, HabitatChanged
 from tests.agent_fakes import (
     FakeStore,
     FakeTree,
+    Script,
     checking,
     habitat_building_of,
     habitat_detecting_of,
@@ -48,8 +49,10 @@ def opening(
 ) -> tuple[WorkspaceHost, FakeStore, FakeCheckouts]:
     """The workspace ``w1`` opening with habitats on, building with ``runtime`` and proving
     with ``steps`` and ``checks``, its agents working in ``tree``, by default one tracking
-    :data:`TRACKED`; ``parts`` go to its host, its ``store`` and ``checkouts`` fresh ones unless
-    they give them. Its store and checkouts come with it."""
+    :data:`TRACKED`, and playing the ``scripts`` ``parts`` may give; the other ``parts`` go to
+    its host, its ``store`` and ``checkouts`` fresh ones unless they give them. Its store and
+    checkouts come with it."""
+    scripts: tuple[Script, ...] = parts.pop("scripts", ())
     given = parts.pop("store", None)
     kept_in: FakeStore = given if given is not None else FakeStore()
     given_checkouts = parts.pop("checkouts", None)
@@ -62,7 +65,9 @@ def opening(
         **parts,
     }
     built_in = tree if tree is not None else tree_tracking(*TRACKED)
-    session, _, _ = session_for(tree=built_in, store=kept_in, workspace_id="w1", **options)
+    session, _, _ = session_for(
+        *scripts, tree=built_in, store=kept_in, workspace_id="w1", **options
+    )
     return session, kept_in, made_in
 
 

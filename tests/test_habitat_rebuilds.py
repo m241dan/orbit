@@ -2,7 +2,9 @@
 proven habitat stale and rebuilds it, keeping the old digests until the rebuild is proven; one
 that edits no input, or doesn't move the base, changes nothing; one during a build queues one
 more build, never more than one; and a tree or store that fails leaves the landing as it was
-and the record unchanged, the failure on the landing's span."""
+and the record unchanged, the failure on the landing's span. The inputs include the project's
+configured ones and the setup's watched files, and a workspace host wires it all in only with
+habitats on."""
 
 import asyncio
 from collections.abc import Collection, Mapping
@@ -24,9 +26,12 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.habitats import (
+    HabitatConfig,
     HabitatOrigin,
     HabitatRecord,
+    HabitatSettings,
     ProvenBuild,
     break_habitat,
     prove,
@@ -35,14 +40,25 @@ from orbit.agent.domain.habitats import (
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import Event, HabitatChanged, TaskSpec
 from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry
-from tests.agent_fakes import FakeStore, checking, claims_done, desk_for
+from tests.agent_fakes import (
+    FakeStore,
+    board_of,
+    checking,
+    claims_done,
+    desk_for,
+    habitat_building_of,
+    start,
+    until_marked,
+)
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
+from tests.habitat_hosts import built, opening, states
 from tests.merge_hold_helpers import NO_REVIEW, LandingTree
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
-TRACKED = ("Dockerfile", "uv.lock", ".python-version", "src/a.py")
+TRACKED = ("Dockerfile", "uv.lock", ".python-version", "src/a.py", "tools/x.sh", "setup.sh")
+SETUP_SCRIPT = Setup(command=("sh", "setup.sh"), watch=("setup.sh",))
 OLD_SLICE = "sha256:old-slice"
 PROVEN_AT = datetime(2026, 12, 1, tzinfo=UTC)
 ORIGIN = HabitatOrigin("repository", "Dockerfile", None)
@@ -153,9 +169,11 @@ async def rebuilding(
     tree: InputsTree, tasks: int = 1, telemetry: Telemetry | None = None, **parts: Any
 ) -> Rebuilding:
     """A lane on ``tasks`` tasks, landing in ``tree``, as :class:`Rebuilding` says, its habitat
-    proven, its tasks traced with ``telemetry``; ``parts`` may give the habitat's ``store``."""
+    proven, its tasks traced with ``telemetry``; ``parts`` may give the habitat's ``store`` and
+    the project's ``[habitat]`` table, ``config``."""
     seen = Recording()
     store = parts.get("store")
+    config = parts.get("config")
     detection = HabitatDetection(DetectionParts("w1", None, tree, store, seen))
     await detection.change(proven_record())
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
@@ -174,7 +192,7 @@ async def rebuilding(
         )
     )
     building = Background("habitat build", seen)
-    rebuilds = HabitatRebuilds(RebuildParts(detection, builder, tree, None, building.start))
+    rebuilds = HabitatRebuilds(RebuildParts(detection, builder, tree, config, building.start))
     board = Tasks(TaskBoard(), seen)
     task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(tasks)]
     desk = desk_for(seen, *([claims_done] * tasks), tree=tree, triggers=NO_REVIEW)
@@ -394,6 +412,86 @@ async def test_a_broken_habitat_is_rebuilt_for_the_inputs_its_landing_changed() 
         for span in traced.spans(SpanName.HABITAT_BUILD)
     ]
     assert reasons == ["inputs changed: uv.lock"]
+
+
+async def test_a_landing_editing_only_a_configured_input_marks_the_habitat_stale() -> None:
+    config = HabitatConfig(inputs=("tools/x.sh",))
+    rebuild = await rebuilding(InputsTree({"c1": ("tools/x.sh",)}), config=config)
+
+    await rebuild.run()
+    await rebuild.built()
+
+    assert rebuild.states()[:2] == ["proven", "stale"]
+    assert len(rebuild.runtime.builds) == 1
+
+
+async def test_a_landing_editing_only_the_setup_script_marks_the_habitat_stale() -> None:
+    tree = InputsTree({"c1": ("setup.sh",)})
+    tree.setup = SETUP_SCRIPT
+    rebuild = await rebuilding(tree)
+
+    await rebuild.run()
+    await rebuild.built()
+
+    assert rebuild.states()[:2] == ["proven", "stale"]
+    assert len(rebuild.runtime.builds) == 1
+
+
+async def test_a_landing_editing_an_unconfigured_script_changes_nothing() -> None:
+    rebuild = await rebuilding(InputsTree({"c1": ("tools/x.sh", "setup.sh")}))
+
+    await rebuild.run()
+
+    assert rebuild.states() == ["proven"]
+    assert rebuild.runtime.builds == []
+
+
+async def landed_in_host(
+    edits: Mapping[str, tuple[str, ...]], runtime: FakeBuildRuntime, **parts: Any
+) -> list[str]:
+    """The habitat states a workspace host over a tree with ``edits`` publishes as it opens,
+    builds its habitat with ``runtime`` and lands one task, its other ``parts`` given, until
+    the builds it started end."""
+    tree = InputsTree(edits)
+    session, _, _ = opening(
+        runtime, PlacedSteps(), scripts=(claims_done,), tree=tree, triggers=NO_REVIEW, **parts
+    )
+    events = await built(session)
+    await start(session, "Edit it.")
+    await eventually(lambda: board_of(session).get("1").status == "completed")
+    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    events += await until_marked(session)
+    await session.close()
+    return states(events)
+
+
+async def test_a_host_with_habitats_on_rebuilds_a_habitat_whose_lockfile_a_task_edits() -> None:
+    runtime = FakeBuildRuntime()
+
+    seen = await landed_in_host({"c1": ("uv.lock",)}, runtime)
+
+    assert seen[: seen.index("proven") + 2] == ["none", "building", "proving", "proven", "stale"]
+    assert seen[-1] == "proven"
+    assert len(runtime.builds) == 2
+
+
+async def test_a_host_checks_landings_against_the_configured_inputs_its_habitat_has() -> None:
+    runtime = FakeBuildRuntime()
+    config = HabitatConfig(inputs=("tools/x.sh",))
+
+    seen = await landed_in_host({"c1": ("src/a.py",)}, runtime, habitat_config=config)
+
+    assert "stale" not in seen
+    assert len(runtime.builds) == 1
+
+
+async def test_a_host_with_habitats_off_builds_nothing_as_a_task_edits_the_lockfile() -> None:
+    runtime = FakeBuildRuntime()
+
+    seen = await landed_in_host({"c1": ("uv.lock",)}, runtime, habitats=HabitatSettings())
+
+    assert seen == []
+    assert runtime.builds == []
 
 
 def refuse(work: Any) -> bool:
