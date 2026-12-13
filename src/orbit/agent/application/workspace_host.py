@@ -114,11 +114,8 @@ from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
-from orbit.agent.domain.habitats import (
-    HabitatConfig,
-    HabitatSettings,
-    refuse_build,
-)
+from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
+from orbit.agent.domain.habitats import refuse_build
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.ownership import WorkspaceOwner, queued_dropped_note, read_only_note
 from orbit.agent.domain.refusals import STOPPING, Refused

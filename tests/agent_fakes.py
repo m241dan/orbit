@@ -65,12 +65,9 @@ from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
-from orbit.agent.domain.habitats import (
-    PROOFS_KEPT,
-    HabitatConfig,
-    HabitatProof,
-    HabitatRecord,
-)
+from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
+from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused

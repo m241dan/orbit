@@ -232,7 +232,7 @@ reloads them),
 `catalog()` (in `catalog`, building the protocol's `Catalog` model in `orbit.protocol.events`: the workspace and its sessions, the agents' roles, the triggers and
 the lanes), `ReviewPlanner` (in `reviews`: when to review, batches, rounds and caps),
 `mapped_paths` (`CODE_EXTENSIONS`, the extensions that make a file code, and which paths
-the skill map covers), `review_sample` (which code files a super review samples, rotating
+the skill map covers), `path_segments` (`is_path_segment`, whether a name such as a workspace id can be one segment of a path and a git ref), `review_sample` (which code files a super review samples, rotating
 through them: `sample_files` and `with_sample`), commit
 messages (`commits`), `coder_tree` (how the coder's work is merged into the base branch, how
 its worktree catches up with that branch, and the notes on what earlier runs left) and `usage` (parsing the subscription's usage limits, and when to fetch

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from orbit.agent.domain.checks import Setup, VerificationConfig, VerificationSet
 from orbit.agent.domain.config import LIMIT_KEYS, OrbitConfig, load_config
-from orbit.agent.domain.habitats import HabitatConfig
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import ROLE_TABLES, Role, RoleTools, ServerGrant
 from orbit.agent.domain.skills import SkillMapping

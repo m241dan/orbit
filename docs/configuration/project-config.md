@@ -5,7 +5,7 @@ description: The project's own configuration file, what it can change, its [habi
 covers:
   - src/orbit/agent/domain/config.py
   - src/orbit/agent/domain/config_errors.py
-  - src/orbit/agent/domain/habitats.py
+  - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/external/config_file.py
 ---
 

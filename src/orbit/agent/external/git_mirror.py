@@ -13,7 +13,7 @@ import asyncio
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.domain.habitats import is_path_segment
+from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.git_tree import read_git
 from orbit.agent.external.moved_dirs import BuildingDirFailed, build_in_place
 

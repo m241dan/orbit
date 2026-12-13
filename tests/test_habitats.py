@@ -7,18 +7,20 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.habitats import (
+from orbit.agent.domain.habitat_settings import (
     HabitatConfig,
-    HabitatOrigin,
     HabitatSettings,
+    find_runner_socket,
+    load_habitats,
+)
+from orbit.agent.domain.habitats import (
+    HabitatOrigin,
     detect_habitat,
     find_dockerfile,
-    find_runner_socket,
-    is_path_segment,
-    load_habitats,
     show_habitat,
     start_habitat,
 )
+from orbit.agent.domain.path_segments import is_path_segment
 from orbit.protocol import HabitatChanged
 
 

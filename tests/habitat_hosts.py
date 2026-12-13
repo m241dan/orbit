@@ -7,7 +7,7 @@ from typing import Any
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.habitats import HabitatSettings
+from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import Event, HabitatChanged
 from tests.agent_fakes import (

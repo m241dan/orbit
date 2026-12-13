@@ -31,11 +31,10 @@ from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
 from orbit.agent.domain.habitats import (
-    HabitatConfig,
     HabitatOrigin,
     HabitatRecord,
-    HabitatSettings,
     ProvenBuild,
     break_habitat,
     prove,

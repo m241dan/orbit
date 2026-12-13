@@ -55,7 +55,7 @@ from orbit.agent.application.ports import (
     StepRunner,
     UsageSource,
 )
-from orbit.agent.domain.habitats import HabitatConfig
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.ownership import read_only_note
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, default_name

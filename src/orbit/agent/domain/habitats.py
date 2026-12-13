@@ -1,19 +1,14 @@
-"""Habitats, the trees and containers agents' work runs in: the user's habitat settings, a
-project's ``[habitat]`` table, and the record kept of each workspace's habitat, as detected
-when it opens."""
+"""Habitats, the trees and containers agents' work runs in: the record kept of each
+workspace's habitat, as detected when it opens, its transitions as it's built, proven and goes
+stale, the refusal of a build, and how its failures are worded."""
 
 import posixpath
-import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-
-from orbit.agent.domain.checks import Setup, check_relative_paths, setup_step
-from orbit.agent.domain.config_errors import ConfigError, validation_problems
-from orbit.agent.domain.containers import WORKSPACE_LABEL, BindMount, ContainerSpec, MountMode
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatChanged, HabitatPhase, HabitatSource, HabitatState
@@ -25,99 +20,6 @@ from orbit.protocol.habitats import (
     word_habitat_refusal,
 )
 from orbit.wording import keep_tail
-
-_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
-_HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
-_UNIX_SCHEME = "unix://"
-
-
-class HabitatSettings(BaseModel):
-    """The user config's ``[habitats]``: ``enabled``, whether agents' work runs in trees made
-    from a mirror of each repository, the first step towards running it in containers, off by
-    default and experimental; the ``runner`` socket ``orbit serve`` reaches ``orbit runner`` at;
-    and the ``tools_image`` the agent slice copies the agents' runtimes from."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
-
-    enabled: bool = Field(
-        default=False,
-        description="Run agents' work in trees made from a mirror of each repository, towards"
-        " containers. Experimental.",
-    )
-    runner: str = Field(
-        default="unix:///run/orbit/runner.sock",
-        description="Where orbit serve reaches orbit runner, a unix:// socket URL.",
-    )
-    tools_image: str = Field(
-        default="localhost/orbit-tools:latest",
-        min_length=1,
-        description="The image the agent slice copies Claude Code, Kiro and uv from: the"
-        " orbit-tools stage.",
-    )
-
-    @field_validator("runner")
-    @classmethod
-    def _check_runner(cls, runner: str) -> str:
-        if not runner.startswith(_UNIX_SCHEME) or not find_runner_socket(runner).startswith("/"):
-            raise ValueError(f"{runner!r} isn't a unix:// URL with an absolute socket path")
-        return runner
-
-    @field_validator("tools_image")
-    @classmethod
-    def _check_tools_image(cls, image: str) -> str:
-        if image.startswith("-"):
-            raise ValueError(f"{image!r} isn't an image name: it starts with '-'")
-        return image
-
-
-def find_runner_socket(runner: str) -> str:
-    """The socket path of ``runner``, a ``unix://`` URL such as ``[habitats] runner``."""
-    return runner.removeprefix(_UNIX_SCHEME)
-
-
-class HabitatConfig(BaseModel):
-    """A project's ``[habitat]`` table: its habitat's ``dockerfile`` and build stage,
-    ``target``, the ``inputs`` whose changes mean a rebuild, and the ``allowed_hosts`` its
-    builds and runs may reach."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    dockerfile: str | None = Field(
-        default=None,
-        description="The habitat's Dockerfile, in the repository; by default a root Containerfile,"
-        " then Dockerfile.",
-    )
-    target: str | None = Field(
-        default=None, min_length=1, description="The build stage to use; by default the last."
-    )
-    inputs: tuple[str, ...] = Field(
-        default=(),
-        description="More paths whose changes rebuild the habitat, beside lockfiles, its"
-        " Dockerfile and tool versions.",
-    )
-    allowed_hosts: tuple[str, ...] = Field(
-        default=(),
-        description="Hosts its builds and runs may reach beyond the public registries; each needs"
-        " the owner's approval.",
-    )
-
-    @field_validator("dockerfile")
-    @classmethod
-    def _check_dockerfile(cls, dockerfile: str | None) -> str | None:
-        return None if dockerfile is None else check_relative_paths((dockerfile,))[0]
-
-    @field_validator("inputs")
-    @classmethod
-    def _check_inputs(cls, inputs: tuple[str, ...]) -> tuple[str, ...]:
-        return check_relative_paths(inputs)
-
-    @field_validator("allowed_hosts")
-    @classmethod
-    def _check_hosts(cls, hosts: tuple[str, ...]) -> tuple[str, ...]:
-        for host in hosts:
-            if _HOST.fullmatch(host) is None:
-                raise ValueError(f"{host!r} isn't a host name, without a scheme, port or path")
-        return hosts
 
 
 @dataclass(frozen=True)
@@ -239,188 +141,6 @@ def _word_missing_dockerfile(configured: str | None, origin: HabitatOrigin) -> s
     )
 
 
-HABITAT_INPUT_NAMES: frozenset[str] = frozenset(
-    (
-        "uv.lock",
-        "poetry.lock",
-        "Pipfile.lock",
-        "package-lock.json",
-        "yarn.lock",
-        "pnpm-lock.yaml",
-        "Cargo.lock",
-        "go.sum",
-        "Gemfile.lock",
-        "composer.lock",
-        ".tool-versions",
-        "mise.toml",
-        "rust-toolchain",
-        "rust-toolchain.toml",
-        ".python-version",
-        ".nvmrc",
-        "Containerfile",
-        "Dockerfile",
-    )
-)
-"""The names of the lockfiles, tool versions and Dockerfiles, at any depth, whose changes mean
-a habitat's rebuild, beside the ``requirements*.txt`` files."""
-
-_REQUIREMENTS_PREFIX = "requirements"
-_REQUIREMENTS_SUFFIX = ".txt"
-
-_DOCKERIGNORE = ".dockerignore"
-
-
-def find_habitat_inputs(
-    files: Collection[str],
-    dockerfile_path: str | None,
-    config: HabitatConfig | None,
-    setup: Setup | None,
-) -> frozenset[str]:
-    """The habitat's inputs among ``files``, those tracked at the base commit: its Dockerfile,
-    ``dockerfile_path``, the ``.dockerignore`` at the root and beside it, ``config``'s
-    ``inputs``, ``setup``'s ``watch`` paths, and every file named as :func:`_is_input_name` says.
-    Configured paths are normalized first, so ``./tools/x.sh`` names the git path
-    ``tools/x.sh``."""
-    named = {
-        posixpath.normpath(path)
-        for path in (
-            _DOCKERIGNORE,
-            *_find_dockerfile_paths(dockerfile_path),
-            *_find_configured_inputs(config, setup),
-        )
-    }
-    return frozenset(
-        path for path in files if path in named or _is_input_name(posixpath.basename(path))
-    )
-
-
-def _find_configured_inputs(config: HabitatConfig | None, setup: Setup | None) -> tuple[str, ...]:
-    """The paths, as configured, of ``config``'s ``inputs`` and ``setup``'s ``watch``."""
-    return (
-        *(config.inputs if config is not None else ()),
-        *(setup.watch if setup is not None else ()),
-    )
-
-
-def _find_dockerfile_paths(dockerfile_path: str | None) -> tuple[str, ...]:
-    """The Dockerfile ``dockerfile_path`` and the ``.dockerignore`` beside it, if there is
-    one."""
-    if dockerfile_path is None:
-        return ()
-    return (dockerfile_path, posixpath.join(posixpath.dirname(dockerfile_path), _DOCKERIGNORE))
-
-
-def _is_input_name(name: str) -> bool:
-    """Whether a file called ``name`` is a habitat input wherever it is: one of
-    :data:`HABITAT_INPUT_NAMES`, or a ``requirements*.txt``."""
-    return name in HABITAT_INPUT_NAMES or (
-        name.startswith(_REQUIREMENTS_PREFIX) and name.endswith(_REQUIREMENTS_SUFFIX)
-    )
-
-
-InputBaseline = Literal["proven", "landing"]
-"""What a landing's inputs are compared with to tell whether a habitat went stale: the inputs it
-was ``proven`` from, or those at the base before the ``landing``, the landing's own change."""
-
-_PROVEN_FROM_INPUTS: frozenset[HabitatState] = frozenset({"proven", "stale"})
-"""The states of a habitat whose record's inputs are those it was proven from and runs on."""
-
-
-def choose_input_baseline(record: HabitatRecord) -> InputBaseline:
-    """What a landing's inputs are compared with for ``record``: the inputs it was proven from
-    while it's proven or stale; else, as a broken, never built or mid-build habitat isn't
-    running on its record's inputs, the inputs before the landing, so only the landing's own
-    change of them counts."""
-    return "proven" if record.state in _PROVEN_FROM_INPUTS else "landing"
-
-
-def find_stale_inputs(
-    record: HabitatRecord, before: Mapping[str, str], current: Mapping[str, str]
-) -> tuple[str, ...]:
-    """The input paths, sorted, that make ``record``'s habitat stale after a landing: those
-    whose blob id in ``current``, the inputs at the new base by path, differs from the one
-    :func:`choose_input_baseline` chooses, ``record``'s own or ``before``'s, the inputs before
-    the landing, those added or removed included. ``before`` is unused, and may be left empty,
-    when ``record``'s own are chosen."""
-    baseline = record.inputs if choose_input_baseline(record) == "proven" else before
-    paths = baseline.keys() | current.keys()
-    return tuple(sorted(path for path in paths if baseline.get(path) != current.get(path)))
-
-
-@dataclass(frozen=True)
-class ProofSteps:
-    """The ``steps`` that prove a habitat, in the order they run."""
-
-    steps: tuple[VerificationStep, ...]
-
-
-@dataclass(frozen=True)
-class NoProofSteps:
-    """Why nothing can prove a habitat: its ``message``."""
-
-    message: str
-
-
-NO_TASK_CHECKS = (
-    "No task checks are configured to prove this habitat; add verification steps to"
-    " .orbit/config.toml."
-)
-"""What's said when a habitat can't be proven for want of task checks."""
-
-
-def choose_proof_steps(
-    setup: Setup | None, task_checks: Sequence[VerificationStep]
-) -> ProofSteps | NoProofSteps:
-    """The steps that prove a habitat: ``setup``'s command as the step ``setup``, if there is
-    one, then the ``task_checks``; none, saying why, without task checks."""
-    if not task_checks:
-        return NoProofSteps(NO_TASK_CHECKS)
-    setup_steps = () if setup is None else (setup_step(setup),)
-    return ProofSteps((*setup_steps, *task_checks))
-
-
-def choose_checkout_modes(proof: ProofSteps, setup: Setup | None) -> tuple[MountMode, ...]:
-    """How each of ``proof``'s steps, as :func:`choose_proof_steps` chose them for ``setup``,
-    mounts the proof checkout: setup's, first, writable, so what it installs stays for the
-    checks; each check's as an overlay, so no check sees another's writes."""
-    setups = 0 if setup is None else 1
-    return tuple("writable" if index < setups else "overlay" for index in range(len(proof.steps)))
-
-
-PROOF_USER = "0:0"
-"""The user proof containers run as: the image's root, so what setup writes in the checkout
-stays orbit's, until user namespaces map another."""
-
-
-@dataclass(frozen=True)
-class ProofMounts:
-    """What a proof container mounts: the proof ``checkout``, as ``mode`` says, and the
-    ``mirror`` its objects come from, read-only, each at its own path."""
-
-    checkout: str
-    mirror: str
-    mode: MountMode
-
-
-def build_proof_spec(workspace_id: str, image: str, mounts: ProofMounts) -> ContainerSpec:
-    """The container a step proving the workspace ``workspace_id``'s slice ``image`` runs in:
-    as :data:`PROOF_USER`, with ``mounts``, on the open network, with only the image's own
-    environment, labelled with the workspace."""
-    return ContainerSpec(
-        image=image,
-        user=PROOF_USER,
-        binds=(
-            BindMount(mounts.checkout, mounts.checkout, mounts.mode),
-            BindMount(mounts.mirror, mounts.mirror, "read-only"),
-        ),
-        env={},
-        network="open",
-        memory_mb=None,
-        cpus=None,
-        labels={WORKSPACE_LABEL: workspace_id},
-    )
-
-
 @dataclass(frozen=True)
 class ProvenBuild:
     """A build its proof passed on: the ``habitat_digest`` and ``slice_digest`` of its images,
@@ -469,10 +189,10 @@ def prove(record: HabitatRecord, build: ProvenBuild, now: datetime) -> HabitatRe
 def break_habitat(record: HabitatRecord, failure: str) -> HabitatRecord:
     """``record`` broken by ``failure``, the end of it kept, within
     :data:`LAST_FAILURE_LIMIT`, and its last proven digests kept."""
-    return replace(record, state="broken", last_failure=_cut_failure(failure))
+    return replace(record, state="broken", last_failure=cut_failure(failure))
 
 
-def _cut_failure(failure: str) -> str:
+def cut_failure(failure: str) -> str:
     """``failure`` whole if it's within :data:`LAST_FAILURE_LIMIT`, else its end, after a
     marker, within it."""
     return keep_tail(failure, LAST_FAILURE_LIMIT, _CUT_MARKER)
@@ -520,51 +240,6 @@ def refuse_build(reason: HabitatRefusal) -> Refused:
     """The refusal of a habitat's build asked for, for ``reason``, coded and worded as
     :mod:`orbit.protocol.habitats` says."""
     return Refused(find_habitat_refusal_code(reason), word_habitat_refusal(reason))
-
-
-ProofOutcome = Literal["passed", "failed"]
-"""How a habitat's proof came out."""
-
-
-@dataclass(frozen=True)
-class ProofStart:
-    """A habitat's proof starting on the slice image ``digest``, built at ``commit``, at
-    ``started``."""
-
-    digest: str
-    commit: str
-    started: datetime
-
-
-@dataclass(frozen=True)
-class HabitatProof:
-    """A run of a habitat's proof on the slice image ``digest``, built at ``commit``, from
-    ``started`` to ``finished``, how it came out (``outcome``) and its ``output``: why it
-    failed, its end kept as a record's failure is."""
-
-    digest: str
-    commit: str
-    started: datetime
-    finished: datetime
-    outcome: ProofOutcome
-    output: str
-
-
-PROOFS_KEPT = 20
-"""How many of a workspace's habitat proofs are kept: storing one more drops the oldest."""
-
-
-def end_proof(start: ProofStart, finished: datetime, failure: str | None) -> HabitatProof:
-    """The proof ``start`` began, ended at ``finished``: passed without ``failure``, else
-    failed with it, the end of it kept within :data:`LAST_FAILURE_LIMIT`."""
-    return HabitatProof(
-        digest=start.digest,
-        commit=start.commit,
-        started=start.started,
-        finished=finished,
-        outcome="passed" if failure is None else "failed",
-        output="" if failure is None else _cut_failure(failure),
-    )
 
 
 def mark_stale(record: HabitatRecord) -> HabitatRecord:
@@ -627,30 +302,3 @@ def show_habitat(record: HabitatRecord) -> HabitatChanged:
         proven_at=record.proven_at,
         failure=record.last_failure,
     )
-
-
-class _UserConfig(BaseModel):
-    """The parts of the user config orbit reads; the rest is left for later orbits."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    habitats: HabitatSettings = HabitatSettings()
-
-
-def load_habitats(data: dict[str, Any]) -> HabitatSettings:
-    """The habitat settings in ``data``, a user config file's contents, over the defaults; its
-    tables but ``[habitats]`` are ignored.
-
-    Raises :class:`ConfigError` naming the key if ``[habitats]`` is invalid.
-    """
-    try:
-        return _UserConfig.model_validate(data).habitats
-    except ValidationError as exc:
-        raise ConfigError(validation_problems(exc)) from None
-
-
-def is_path_segment(name: str) -> bool:
-    """Whether ``name``, such as a workspace id or a checkout's name, can be one segment of a
-    path and of a git ref: letters, digits, ``.``, ``_`` and ``-`` only, and not ``.`` or
-    ``..``."""
-    return _SEGMENT.fullmatch(name) is not None and name not in (".", "..")

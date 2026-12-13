@@ -33,7 +33,8 @@ from orbit.agent.application.ports import (
     StoredSession,
     StoreFailed,
 )
-from orbit.agent.domain.habitats import HabitatProof, HabitatRecord
+from orbit.agent.domain.habitat_proofs import HabitatProof
+from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport

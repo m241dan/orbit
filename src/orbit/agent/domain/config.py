@@ -12,7 +12,7 @@ from pydantic_core import PydanticCustomError
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.checks import ConfiguredChecks, Setup, VerificationConfig, check_sets
 from orbit.agent.domain.config_errors import ConfigError, refuse_removed_tables, validation_problems
-from orbit.agent.domain.habitats import HabitatConfig
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.layers import (
     NO_USER_ROLES,
     Layer,

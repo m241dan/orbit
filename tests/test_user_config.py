@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.habitats import HabitatSettings
+from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.layers import Layer, RoleFields, UserRoles
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.built_in_roles import read_built_in_roles

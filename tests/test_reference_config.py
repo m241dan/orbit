@@ -20,7 +20,7 @@ from orbit.agent.domain.config import (
     Package,
     load_layered,
 )
-from orbit.agent.domain.habitats import HabitatConfig
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import ROLE_TABLES, Role, RoleTools, ServerGrant, old_tools_problems
 from orbit.agent.domain.skills import SkillMapping

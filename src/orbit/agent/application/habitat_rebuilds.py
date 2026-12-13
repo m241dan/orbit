@@ -11,13 +11,12 @@ from dataclasses import dataclass
 from orbit.agent.application.habitat_builder import HabitatBuilder
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
 from orbit.agent.application.ports import CoderTree, StoreFailed, TreeFailed
+from orbit.agent.domain.habitat_inputs import choose_input_baseline, find_stale_inputs
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
-    HabitatConfig,
     HabitatRecord,
     StartRebuild,
-    choose_input_baseline,
     choose_rebuild,
-    find_stale_inputs,
     word_rebuild_reason,
 )
 from orbit.tracing import current_span

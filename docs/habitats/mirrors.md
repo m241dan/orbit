@@ -8,6 +8,7 @@ covers:
   - src/orbit/agent/external/checkout_tree.py
   - src/orbit/agent/external/confined_files.py
   - src/orbit/agent/external/moved_dirs.py
+  - src/orbit/agent/domain/path_segments.py
 ---
 
 # Mirrors and checkouts

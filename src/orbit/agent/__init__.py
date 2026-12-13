@@ -89,7 +89,7 @@ from orbit.agent.domain.config_report import (
     subtree,
 )
 from orbit.agent.domain.config_update import InstructionLines, instructions_setting
-from orbit.agent.domain.habitats import HabitatSettings, find_runner_socket
+from orbit.agent.domain.habitat_settings import HabitatSettings, find_runner_socket
 from orbit.agent.domain.layers import Layer
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged, PurgeRefused, word_forgotten

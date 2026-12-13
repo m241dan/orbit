@@ -16,7 +16,7 @@ from orbit.agent.domain.config import (
 )
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.copies import expired
-from orbit.agent.domain.habitats import HabitatConfig
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.layers import (
     DEFAULT,
     NO_USER_ROLES,

@@ -39,22 +39,24 @@ from orbit.agent.domain.build_progress import (
     pass_line,
 )
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, MountMode
-from orbit.agent.domain.habitats import (
-    BuildActivity,
-    BuildBlocked,
-    HabitatConfig,
-    HabitatRecord,
+from orbit.agent.domain.habitat_proofs import (
     NoProofSteps,
     ProofMounts,
     ProofStart,
     ProofSteps,
-    ProvenBuild,
-    break_habitat,
     build_proof_spec,
-    check_build,
     choose_checkout_modes,
     choose_proof_steps,
     end_proof,
+)
+from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.habitats import (
+    BuildActivity,
+    BuildBlocked,
+    HabitatRecord,
+    ProvenBuild,
+    break_habitat,
+    check_build,
     is_built_on_open,
     prove,
     start_building,

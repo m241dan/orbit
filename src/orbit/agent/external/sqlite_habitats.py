@@ -12,7 +12,8 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from orbit.agent.domain.habitats import PROOFS_KEPT, HabitatProof, HabitatRecord
+from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
+from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.sqlite_usage import stored_time

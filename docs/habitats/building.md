@@ -7,6 +7,8 @@ covers:
   - src/orbit/agent/application/habitat_rebuilds.py
   - src/orbit/agent/domain/build_progress.py
   - src/orbit/agent/domain/habitats.py
+  - src/orbit/agent/domain/habitat_inputs.py
+  - src/orbit/agent/domain/habitat_proofs.py
   - src/orbit/agent/application/workspace_host.py
 ---
 

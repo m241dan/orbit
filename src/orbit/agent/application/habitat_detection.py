@@ -5,13 +5,9 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from orbit.agent.application.ports import CoderTree, Publish, SessionStore, StoreFailed, TreeFailed
-from orbit.agent.domain.habitats import (
-    HabitatConfig,
-    HabitatRecord,
-    detect_habitat,
-    find_habitat_inputs,
-    show_habitat,
-)
+from orbit.agent.domain.habitat_inputs import find_habitat_inputs
+from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.habitats import HabitatRecord, detect_habitat, show_habitat
 from orbit.protocol import HabitatChanged
 from orbit.tracing import AttributeKey, NoTelemetry, Span, SpanName, Telemetry, no_span
 

@@ -4,6 +4,8 @@ title: Habitat records
 description: The record orbit keeps of each workspace's habitat, its fields, sources and states, its inputs and when they're stale, the steps that prove it, its transitions, how it's detected as the workspace opens, stored per workspace in the SQLite store with its proofs, and deleted when the workspace is purged.
 covers:
   - src/orbit/agent/domain/habitats.py
+  - src/orbit/agent/domain/habitat_inputs.py
+  - src/orbit/agent/domain/habitat_proofs.py
   - src/orbit/agent/application/habitat_detection.py
   - src/orbit/agent/external/sqlite_habitats.py
 ---

@@ -17,13 +17,8 @@ from orbit.agent.application.habitat_detection import (
 )
 from orbit.agent.application.ports import ReadFailed, StoreFailed, TreeFailed
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.habitats import (
-    HabitatConfig,
-    HabitatOrigin,
-    HabitatRecord,
-    HabitatSettings,
-    start_habitat,
-)
+from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.protocol import Event, HabitatChanged, OwnershipOffered, TakeOwnership
 from orbit.tracing import SpanName
 from tests.agent_fakes import (

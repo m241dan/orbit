@@ -3,7 +3,7 @@ type: concept
 title: Habitat settings
 description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at and the tools_image the agent slice copies from; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
 covers:
-  - src/orbit/agent/domain/habitats.py
+  - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/external/user_config.py
 ---
 

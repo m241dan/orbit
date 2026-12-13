@@ -22,7 +22,7 @@ from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.coder_tree import word_not_own_file
-from orbit.agent.domain.habitats import is_path_segment
+from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.confined_files import NotOwnFile, read_confined
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import answer_git, commit_all, find_commit, read_git

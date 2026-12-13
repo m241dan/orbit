@@ -8,7 +8,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.habitats import HabitatSettings, load_habitats
+from orbit.agent.domain.habitat_settings import HabitatSettings, load_habitats
 from orbit.agent.domain.layers import Layer, UserRoles, load_user_roles
 from orbit.agent.domain.remotes import REMOTE_PATHS, RemoteSettings, load_remotes
 from orbit.agent.domain.runtimes import load_model_tables

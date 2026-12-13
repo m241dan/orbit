@@ -14,7 +14,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from orbit.agent.domain.config_update import FOR_EXAMPLE
-from orbit.agent.domain.habitats import HabitatSettings
+from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.layers import PlannerFields, RoleFields
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.remotes import RemoteSettings

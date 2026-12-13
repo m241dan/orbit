@@ -8,33 +8,37 @@ import pytest
 
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
-from orbit.agent.domain.habitats import (
-    LAST_FAILURE_LIMIT,
-    BuildActivity,
-    BuildBlocked,
-    HabitatConfig,
-    HabitatOrigin,
-    HabitatRecord,
+from orbit.agent.domain.habitat_inputs import (
     InputBaseline,
+    choose_input_baseline,
+    find_habitat_inputs,
+    find_stale_inputs,
+)
+from orbit.agent.domain.habitat_proofs import (
     NoProofSteps,
     ProofMounts,
     ProofStart,
     ProofSteps,
+    build_proof_spec,
+    choose_checkout_modes,
+    choose_proof_steps,
+    end_proof,
+)
+from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.habitats import (
+    LAST_FAILURE_LIMIT,
+    BuildActivity,
+    BuildBlocked,
+    HabitatOrigin,
+    HabitatRecord,
     ProvenBuild,
     QueueRebuild,
     StartRebuild,
     break_habitat,
-    build_proof_spec,
     check_build,
-    choose_checkout_modes,
-    choose_input_baseline,
-    choose_proof_steps,
     choose_rebuild,
     detect_habitat,
-    end_proof,
     find_dockerfile,
-    find_habitat_inputs,
-    find_stale_inputs,
     is_built_on_open,
     mark_stale,
     prove,

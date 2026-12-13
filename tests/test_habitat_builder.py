@@ -27,11 +27,9 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.domain.containers import BindMount, BuildSpec
-from orbit.agent.domain.habitats import (
-    NO_TASK_CHECKS,
-    HabitatRecord,
-    HabitatSettings,
-)
+from orbit.agent.domain.habitat_proofs import NO_TASK_CHECKS
+from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,

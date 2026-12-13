@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
-from orbit.agent.domain.habitats import HabitatSettings
+from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.layers import PlannerFields, RoleFields
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.server import ServerSettings

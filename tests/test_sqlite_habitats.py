@@ -7,13 +7,8 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ReadFailed, StorageFailed, StoreFailed
-from orbit.agent.domain.habitats import (
-    PROOFS_KEPT,
-    HabitatOrigin,
-    HabitatProof,
-    HabitatRecord,
-    start_habitat,
-)
+from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
