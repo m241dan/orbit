@@ -43,8 +43,9 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   after a rebase, so it lands, and is reviewed, once no hold is left, after a restart too, and a
   switch leaves it with the session it belongs to;
 - with habitats on, the task waiting for the habitat, if one is: its id, its needs, how often it
-  asked, the habitat's slice digest as it last asked, and whether it's paused or rerunning, so a
-  restart is paused for it again (version 42; an older record has none; see
+  asked, the habitat's slice digest and when it was last proven as it last asked, and whether
+  it's paused or rerunning, so a restart is paused for it again (version 42; version 43 adds when
+  the habitat was proven, an older wait having none; an older record has none; see
   [Habitat needs](../habitats/needs.md));
 - each conversational role's conversation, the planner's and any other's, as the runtime it ran
   on and the handle that runtime carries it on by, so its next prompt resumes that conversation;

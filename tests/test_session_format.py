@@ -67,8 +67,8 @@ BUMP = (
     "and a test that the old fixture migrates to it."
 )
 
-# Never edit these for a format change: they're what orbits at versions 1 to 42 wrote, and
-# they still need to read. A new version gets its own fixture (session-v43.json) and a
+# Never edit these for a format change: they're what orbits at versions 1 to 43 wrote, and
+# they still need to read. A new version gets its own fixture (session-v44.json) and a
 # migration test from the last one. From version 34 on, a fixture holds the ``record`` and its
 # ``tasks``' rows apart, as they're saved.
 SESSION_V1 = FIXTURES / "session-v1.json"
@@ -113,6 +113,7 @@ SESSION_V39 = FIXTURES / "session-v39.json"
 SESSION_V40 = FIXTURES / "session-v40.json"
 SESSION_V41 = FIXTURES / "session-v41.json"
 SESSION_V42 = FIXTURES / "session-v42.json"
+SESSION_V43 = FIXTURES / "session-v43.json"
 
 COUNT_CHANGED = (
     "The saved review count format changed. Don't edit REVIEW_COUNT_V1: the counts orbits "
@@ -227,7 +228,7 @@ def expected(
     lane: LaneSnapshot | None = None,
 ) -> SessionRecord:
     return SessionRecord(
-        version=42,
+        version=43,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -848,7 +849,7 @@ def test_a_version_33_session_file_migrates_to_the_same_record_its_tasks_held_in
     assert parse_record(SESSION_V33.read_text(encoding="utf-8")) == picking_depth()
 
 
-def golden_rows(fixture: Path = SESSION_V42) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V43) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """The ``fixture``, of version 34 on, by default the latest: the record, and its tasks'
     rows."""
     golden = json.loads(fixture.read_text(encoding="utf-8"))
@@ -1120,21 +1121,54 @@ def waiting_for_the_habitat() -> SessionRecord:
 
 
 def test_a_version_42_session_reads_as_its_record_with_its_task_waiting_for_the_habitat() -> None:
-    record, _ = golden_rows()
+    record, _ = golden_rows(SESSION_V42)
     read = read_golden(SESSION_V42, record)
     assert read == waiting_for_the_habitat()
     assert isinstance(read, SessionRecord)
     assert load_habitat_wait(read) == HabitatWait("2", ("protoc", "postgres"), 1, "sha256:slice-1")
 
 
-def test_a_session_record_is_written_in_the_version_42_format_its_tasks_in_rows() -> None:
-    record = waiting_for_the_habitat()
+ASKED_AT = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+"""When the habitat was last proven as the version 43 fixture's task last asked for it."""
+
+
+def asking_again() -> SessionRecord:
+    """The golden record as version 43 keeps it, as version 42 does but with its task 2 having
+    asked twice, the habitat last proven at :data:`ASKED_AT` as it did."""
+    wait = SavedHabitatWait(
+        task_id="2",
+        needs=("protoc", "postgres"),
+        asks=2,
+        digest="sha256:slice-1",
+        proven_at=ASKED_AT,
+    )
+    return waiting_for_the_habitat().model_copy(update={"habitat_wait": wait})
+
+
+def test_a_version_42_session_migrates_to_a_wait_with_no_proof_known() -> None:
+    record, _ = golden_rows(SESSION_V42)
+    read = read_golden(SESSION_V42, record)
+    assert isinstance(read, SessionRecord) and read.habitat_wait is not None
+    assert read.habitat_wait.proven_at is None
+
+
+def test_a_version_43_session_reads_as_its_record_with_when_the_habitat_was_proven() -> None:
+    record, _ = golden_rows()
+    read = read_golden(SESSION_V43, record)
+    assert read == asking_again()
+    assert isinstance(read, SessionRecord)
+    wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
+    assert load_habitat_wait(read) == wait
+
+
+def test_a_session_record_is_written_in_the_version_43_format_its_tasks_in_rows() -> None:
+    record = asking_again()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V42.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V43.name)
 
 
 def test_a_wait_for_the_habitat_saves_and_loads_as_it_was() -> None:
-    wait = HabitatWait("3", ("ffmpeg",), 2, None, "rerunning")
+    wait = HabitatWait("3", ("ffmpeg",), 2, None, "rerunning", ASKED_AT)
     record = waiting_for_the_habitat().model_copy(update={"habitat_wait": save_habitat_wait(wait)})
     assert load_habitat_wait(record) == wait
     assert save_habitat_wait(None) is None

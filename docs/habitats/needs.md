@@ -37,14 +37,14 @@ other task meanwhile, so tasks keep their order, and the user's run (`RunTasks`,
 refused, saying what the run waits for. The lanes that start by themselves run on, the builder's
 `habitat` lane among them, and the review lane isn't told the task ended.
 
-The wait, the task, its needs, how often it asked, the habitat's slice digest as it asked, and
-whether it's paused or rerunning, is kept with the session (see
+The wait, the task, its needs, how often it asked, the habitat's slice digest and when it was
+last proven as it asked, and whether it's paused or rerunning, is kept with the session (see
 [What a session holds](../sessions/what-a-session-holds.md)), so a restarted orbit, or a switch
 back to the session, is paused for it again and never runs the waiting task early. Once the
 session is open and its work lane ready, the wait is held against the habitat as it stands, which
-another session or an earlier run may have changed: proven with a slice other than the one the
-task asked at, the task reruns as below; broken, its failure is noted; unchanged, the run stays
-paused.
+another session or an earlier run may have changed: proven anew for the wait (with a slice other
+than the one the task asked at, or, after a second ask, again since it asked), the task reruns as
+below; broken, its failure is noted; unchanged, the run stays paused.
 
 ## Asking the builder
 
@@ -64,7 +64,8 @@ is halted, the run starts once the halt lifts; proven while the work lane's turn
 runs, it starts once that turn ends.
 The task reruns first, with a new agent, on the work its first attempt left in the coder's tree,
 as a fix does, and its prompt begins `Your earlier attempt left these changes; the habitat now
-has protoc and postgres.` A habitat proven with the same slice changes nothing. The wait is
+has protoc and postgres.` After a first ask, a habitat proven with the same slice changes
+nothing, even proven again. The wait is
 dropped once the rerun ends other than cut short (completed, unverified or given up); a rerun
 cancelled or ended in error keeps it, so it runs on its work again.
 
@@ -73,7 +74,10 @@ cancelled or ended in error keeps it, so it runs on its work again.
 A task that asks again after its rerun (a second `needs_habitat`) pauses the run again, counting
 the ask, but asks the builder nothing: a notice puts it in front of the owner, `Task 3 asked for
 the habitat again: protoc and postgres. Cancel it, or rebuild the habitat to let it try again.`
-The owner's rebuild proven with a new slice reruns it as above.
+Any proof after that ask reruns it as above, so the owner's rebuild lets it try again even when
+the Dockerfile is unchanged and the slice is the same: the wait keeps when the habitat was last
+proven as the task asked, and a later proof is told from that one; the same record published
+again changes nothing.
 
 ## A broken habitat
 

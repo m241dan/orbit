@@ -7,6 +7,7 @@ with the failure shown; removing the waiting task lifts it; and a restart is pau
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from itertools import count
 from typing import Any
 
@@ -112,6 +113,14 @@ class Rig:
     async def prove_anew(self) -> None:
         """Prove the habitat with a slice other than the one it had."""
         record = replace(self.record, state="proven", slice_digest="sha256:slice-2")
+        await detection_of(self.session).change(record)
+
+    async def rebuild(self) -> None:
+        """Prove the habitat again with the slice it had, as the owner's rebuild of an unchanged
+        Dockerfile does."""
+        proven_at = self.record.proven_at
+        assert proven_at is not None
+        record = replace(self.record, state="proven", proven_at=proven_at + timedelta(hours=1))
         await detection_of(self.session).change(record)
 
     async def halt(self) -> None:
@@ -224,7 +233,8 @@ async def test_a_rerun_ended_in_error_keeps_its_wait_to_run_on_its_work_again() 
     assert rig.status("1") == "error"
     lane = work_lane_of(rig.session)
     assert lane is not None
-    assert lane.habitat_wait == HabitatWait("1", NEEDS, 1, SLICE_ID, "rerunning")
+    proven_at = rig.record.proven_at
+    assert lane.habitat_wait == HabitatWait("1", NEEDS, 1, SLICE_ID, "rerunning", proven_at)
     assert turns_of(rig.session).paused is None
     await rig.session.close()
 
@@ -238,6 +248,30 @@ async def test_the_habitat_proven_with_the_same_slice_keeps_the_run_paused() -> 
     await rig.session.close()
 
 
+async def test_a_rebuild_proving_the_same_slice_after_a_first_ask_keeps_the_run_paused() -> None:
+    rig = await paused_rig()
+
+    await rig.rebuild()
+
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+    await rig.session.close()
+
+
+async def test_the_owners_rebuild_after_a_second_ask_reruns_the_task_on_the_same_slice() -> None:
+    rig = await paused_rig(asks, completes, completes)
+    await rig.prove_anew()
+    await eventually(lambda: len(rig.prompts) == 2 and turns_of(rig.session).paused is not None)
+
+    await rig.rebuild()
+    await eventually(lambda: rig.status("2") == "completed")
+
+    assert rig.record.slice_digest == "sha256:slice-2"
+    assert rig.status("1") == "completed"
+    assert rig.prompts[2].startswith(f"{RERUN}\n\n{CODEC.prompt}")
+    assert turns_of(rig.session).paused is None
+    await rig.session.close()
+
+
 async def test_a_second_ask_stays_paused_for_the_owner_without_another_builder_task() -> None:
     rig = await paused_rig(asks)
     await rig.prove_anew()
@@ -247,8 +281,20 @@ async def test_a_second_ask_stays_paused_for_the_owner_without_another_builder_t
     assert len(builder_tasks(rig.session)) == 1
     lane = work_lane_of(rig.session)
     assert lane is not None
-    assert lane.habitat_wait == HabitatWait("1", NEEDS, 2, "sha256:slice-2")
+    proven_at = rig.record.proven_at
+    assert lane.habitat_wait == HabitatWait("1", NEEDS, 2, "sha256:slice-2", proven_at=proven_at)
     assert rig.status("2") == "pending"
+    await rig.session.close()
+
+
+async def test_the_unchanged_habitat_published_again_after_a_second_ask_keeps_it_paused() -> None:
+    rig = await paused_rig(asks)
+    await rig.prove_anew()
+    await eventually(lambda: len(rig.prompts) == 2 and turns_of(rig.session).paused is not None)
+
+    await detection_of(rig.session).change(rig.record)
+
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
     await rig.session.close()
 
 

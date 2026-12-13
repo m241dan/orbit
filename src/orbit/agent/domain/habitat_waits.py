@@ -4,10 +4,12 @@ said to the coder, the builder and the owner.
 
 A task's first ask pauses the work lane and asks the builder; once the habitat is proven with a
 new slice, the task reruns, its wait kept so its tree is kept and its prompt says what changed,
-and a second ask from it pauses the lane again for the owner, without asking the builder."""
+and a second ask from it pauses the lane again for the owner, without asking the builder; then
+any proof after that ask, such as the owner's rebuild, reruns it, its slice changed or not."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
@@ -48,13 +50,15 @@ class HabitatNeed:
 class HabitatWait:
     """Task ``task_id``'s wait for the habitat to gain its ``needs``, which it has asked for
     ``asks`` times, the habitat's slice ``digest`` as it last asked (none for none), standing as
-    ``state`` says."""
+    ``state`` says, and when the habitat was last proven as it last asked (``proven_at``; none if
+    never), so a later proof is told from the same one published again."""
 
     task_id: str
     needs: tuple[str, ...]
     asks: int
     digest: str | None
     state: WaitState = "paused"
+    proven_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -92,23 +96,38 @@ def read_habitat_need(arguments: Mapping[str, Any]) -> HabitatNeed | str:
 
 
 def ask_habitat(
-    wait: HabitatWait | None, task_id: str, needs: tuple[str, ...], digest: str | None
+    wait: HabitatWait | None,
+    task_id: str,
+    needs: tuple[str, ...],
+    digest: str | None,
+    proven_at: datetime | None = None,
 ) -> HabitatWait:
     """The wait after task ``task_id`` asked the habitat for ``needs``, its slice ``digest`` as
-    it is: one more ask, paused again, if ``wait`` is that task's; else its first."""
+    it is and last proven at ``proven_at``: one more ask, paused again, if ``wait`` is that
+    task's; else its first."""
     if wait is not None and wait.task_id == task_id:
-        return replace(wait, needs=needs, asks=wait.asks + 1, digest=digest, state="paused")
-    return HabitatWait(task_id, needs, 1, digest)
+        asks = wait.asks + 1
+        return replace(
+            wait, needs=needs, asks=asks, digest=digest, state="paused", proven_at=proven_at
+        )
+    return HabitatWait(task_id, needs, 1, digest, proven_at=proven_at)
 
 
 def resume_wait(wait: HabitatWait, record: HabitatRecord) -> HabitatWait | None:
     """``wait`` rerunning its task, now the habitat stands as ``record``, if it was paused and
-    ``record`` is proven with a slice other than the one the task last asked at; none if it
-    stays as it is."""
-    renewed = record.slice_digest is not None and record.slice_digest != wait.digest
-    if wait.state != "paused" or record.state != "proven" or not renewed:
+    ``record`` proves the habitat anew for it; none if it stays as it is."""
+    if wait.state != "paused" or record.state != "proven" or not _is_renewed(wait, record):
         return None
     return replace(wait, state="rerunning")
+
+
+def _is_renewed(wait: HabitatWait, record: HabitatRecord) -> bool:
+    """Whether ``record``, proven, proves the habitat anew for ``wait``: with a slice other than
+    the one its task last asked at; or, once it asked again, proven since, as the owner's
+    rebuild proves it, though the slice is the same."""
+    new_slice = record.slice_digest is not None and record.slice_digest != wait.digest
+    reproven = wait.asks > 1 and record.proven_at is not None and record.proven_at != wait.proven_at
+    return new_slice or reproven
 
 
 def find_failure(wait: HabitatWait, record: HabitatRecord) -> str | None:

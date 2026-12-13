@@ -2,6 +2,7 @@
 asks count, when its wait reruns it or notes a broken habitat, and how each is said."""
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -28,13 +29,23 @@ from orbit.protocol.habitats import word_habitat_pause
 
 NEEDS = ("protoc", "postgres")
 WAIT = HabitatWait("3", NEEDS, 1, "sha256:slice-1")
+ASKED_AT = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+REBUILT_AT = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
 
 
-def record(state: str, digest: str | None, failure: str | None = None) -> HabitatRecord:
+def record(
+    state: str, digest: str | None, failure: str | None = None, proven_at: datetime | None = None
+) -> HabitatRecord:
     """A habitat's record standing in ``state``, its slice ``digest``, failed with
-    ``failure``."""
+    ``failure``, last proven at ``proven_at``."""
     started = start_habitat("w1", HabitatOrigin("repository", "Containerfile", None), ())
-    return replace(started, state=state, slice_digest=digest, last_failure=failure)  # type: ignore[arg-type]
+    return replace(
+        started,
+        state=state,  # type: ignore[arg-type]
+        slice_digest=digest,
+        last_failure=failure,
+        proven_at=proven_at,
+    )
 
 
 def test_a_need_reads_its_needs_once_each_in_order_and_its_reason() -> None:
@@ -79,6 +90,11 @@ def test_another_ask_from_the_same_task_counts_on_paused_at_the_slice_now() -> N
     assert asked == HabitatWait("3", ("ffmpeg",), 2, "sha256:slice-2")
 
 
+def test_an_ask_keeps_when_the_habitat_was_last_proven() -> None:
+    asked = ask_habitat(WAIT, "3", NEEDS, "sha256:slice-1", ASKED_AT)
+    assert asked == HabitatWait("3", NEEDS, 2, "sha256:slice-1", proven_at=ASKED_AT)
+
+
 def test_an_ask_from_another_task_is_its_first() -> None:
     assert ask_habitat(WAIT, "4", ("ffmpeg",), None) == HabitatWait("4", ("ffmpeg",), 1, None)
 
@@ -92,15 +108,48 @@ def test_a_wait_asked_with_no_slice_reruns_once_one_is_proven() -> None:
     assert resume_wait(wait, record("proven", "sha256:slice-1")) is not None
 
 
+def test_a_habitat_proven_again_after_a_second_ask_reruns_the_task_on_the_same_slice() -> None:
+    wait = replace(WAIT, asks=2, proven_at=ASKED_AT)
+    rebuilt = record("proven", "sha256:slice-1", proven_at=REBUILT_AT)
+    assert resume_wait(wait, rebuilt) == replace(wait, state="rerunning")
+
+
+def test_a_habitat_first_proven_after_a_second_ask_reruns_the_task() -> None:
+    wait = replace(WAIT, asks=2)
+    assert resume_wait(wait, record("proven", "sha256:slice-1", proven_at=REBUILT_AT)) is not None
+
+
 @pytest.mark.parametrize(
     ("wait", "seen"),
     [
         (WAIT, record("proven", "sha256:slice-1")),
+        (
+            replace(WAIT, proven_at=ASKED_AT),
+            record("proven", "sha256:slice-1", proven_at=REBUILT_AT),
+        ),
+        (
+            replace(WAIT, asks=2, proven_at=ASKED_AT),
+            record("proven", "sha256:slice-1", proven_at=ASKED_AT),
+        ),
+        (replace(WAIT, asks=2), record("proven", "sha256:slice-1")),
+        (
+            replace(WAIT, asks=2, proven_at=ASKED_AT),
+            record("building", "sha256:slice-1", proven_at=REBUILT_AT),
+        ),
         (WAIT, record("proven", None)),
         (WAIT, record("building", "sha256:slice-2")),
         (replace(WAIT, state="rerunning"), record("proven", "sha256:slice-2")),
     ],
-    ids=["same-slice", "no-slice", "not-proven", "rerunning"],
+    ids=[
+        "same-slice",
+        "first-ask-reproven-same-slice",
+        "second-ask-same-proof",
+        "second-ask-never-proven",
+        "second-ask-not-proven",
+        "no-slice",
+        "not-proven",
+        "rerunning",
+    ],
 )
 def test_a_wait_stays_as_it_is_until_the_habitat_is_proven_anew(
     wait: HabitatWait, seen: HabitatRecord

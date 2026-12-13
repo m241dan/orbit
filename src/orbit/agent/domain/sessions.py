@@ -56,7 +56,7 @@ from orbit.protocol import (
 )
 from orbit.wording import noun, shorten_commit
 
-FORMAT_VERSION = 42
+FORMAT_VERSION = 43
 """The version of the record format this orbit writes, and the newest it reads."""
 
 ROWS_VERSION = 34
@@ -465,6 +465,7 @@ _MIGRATIONS: dict[int, Migration] = {
     39: _unchanged,
     40: _unchanged,
     41: _unchanged,
+    42: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."
@@ -522,7 +523,8 @@ class SavedWaiting(BaseModel):
 class SavedHabitatWait(BaseModel):
     """A task's wait for the habitat as a session saves it: task ``task_id``, waiting for the
     habitat to gain its ``needs``, which it asked for ``asks`` times, the habitat's slice
-    ``digest`` as it last asked, if any, standing as ``state`` says."""
+    ``digest`` as it last asked, if any, standing as ``state`` says, and when the habitat was
+    last proven as it last asked (``proven_at``), if ever; none as before version 43."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -531,6 +533,7 @@ class SavedHabitatWait(BaseModel):
     asks: int = Field(ge=1)
     digest: str | None = None
     state: WaitState = "paused"
+    proven_at: AwareDatetime | None = None
 
 
 class SavedDepthNotes(BaseModel):
@@ -640,7 +643,9 @@ def load_habitat_wait(record: SessionRecord) -> HabitatWait | None:
     saved = record.habitat_wait
     if saved is None:
         return None
-    return HabitatWait(saved.task_id, saved.needs, saved.asks, saved.digest, saved.state)
+    return HabitatWait(
+        saved.task_id, saved.needs, saved.asks, saved.digest, saved.state, saved.proven_at
+    )
 
 
 def save_habitat_wait(wait: HabitatWait | None) -> SavedHabitatWait | None:
@@ -653,6 +658,7 @@ def save_habitat_wait(wait: HabitatWait | None) -> SavedHabitatWait | None:
         asks=wait.asks,
         digest=wait.digest,
         state=wait.state,
+        proven_at=wait.proven_at,
     )
 
 

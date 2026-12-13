@@ -4,10 +4,11 @@ slice, then reruns, its tree kept and its prompt saying what changed.
 
 Its first ask asks the builder, adding the needs to its task queued or running, or queuing one;
 a second ask from the same task keeps the lane paused for the owner, with a notice, asking the
-builder nothing. A habitat that breaks meanwhile keeps it paused, with the builder's failure in a
-notice. Removing the waiting task drops the wait, and its rerun ending drops it too. The wait is
-saved with the session, and taken on again as it opens, still paused, then held against the
-habitat as it stands, which may have changed while another session was open."""
+builder nothing, until the habitat is proven again, as the owner's rebuild proves it. A habitat
+that breaks meanwhile keeps it paused, with the builder's failure in a notice. Removing the
+waiting task drops the wait, and its rerun ending drops it too. The wait is saved with the
+session, and taken on again as it opens, still paused, then held against the habitat as it
+stands, which may have changed while another session was open."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -89,8 +90,10 @@ class HabitatWaits:
         needs, pausing the work lane: on its first ask, asking the builder; on another, putting
         it in front of the owner."""
         record = self._parts.record()
-        digest = None if record is None else record.slice_digest
-        wait = ask_habitat(self._wait, task_id, need.needs, digest)
+        digest, proven_at = (
+            (None, None) if record is None else (record.slice_digest, record.proven_at)
+        )
+        wait = ask_habitat(self._wait, task_id, need.needs, digest, proven_at)
         self._wait, self._noted = wait, None
         await self._parts.changed()
         if wait.asks == 1:
@@ -125,8 +128,8 @@ class HabitatWaits:
 
     async def see(self, record: HabitatRecord) -> None:
         """Act on the habitat now standing as ``record``: rerun the waiting task once it's
-        proven with a new slice, starting the lane; or note the builder's failure once it
-        breaks, staying paused."""
+        proven anew, with a new slice or, after a second ask, again, starting the lane; or note
+        the builder's failure once it breaks, staying paused."""
         wait = self._wait
         if wait is None:
             return
