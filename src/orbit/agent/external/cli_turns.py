@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from orbit.agent.application.ports import HostPlace, Place, Spawner, SpawnOptions
+from orbit.agent.application.ports import HostPlace, Place, RunningProcess, Spawner, SpawnOptions
 from orbit.agent.external.processes import start_failure
 from orbit.protocol import Event, TurnFinished
 
@@ -105,7 +105,7 @@ class CliCommand:
 
 async def started(
     stack: contextlib.AsyncExitStack, spawner: Spawner, command: CliCommand, stdin: int
-) -> asyncio.subprocess.Process:
+) -> RunningProcess:
     """``command``'s CLI, started by ``spawner`` in its place, running with ``stdin`` (such as
     ``asyncio.subprocess.PIPE``) as its stdin and its stdout and stderr piped, stopped with
     whatever it started when ``stack`` closes.
@@ -136,7 +136,7 @@ async def started(
 
 
 async def followed(
-    process: asyncio.subprocess.Process,
+    process: RunningProcess,
     events: Callable[[asyncio.StreamReader], AsyncIterator[Event]],
     crash: Callable[[int, str], Exception],
 ) -> AsyncIterator[Event]:
@@ -165,7 +165,7 @@ async def followed(
 
 
 def _pipes(
-    process: asyncio.subprocess.Process,
+    process: RunningProcess,
 ) -> tuple[asyncio.StreamReader, asyncio.StreamReader]:
     """The process's stdout and stderr; it was started with both piped."""
     assert process.stdout and process.stderr

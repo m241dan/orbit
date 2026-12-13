@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
@@ -21,12 +22,7 @@ from orbit.agent.domain.runner_rules import (
     check_exec,
 )
 from orbit.agent.external import podman_runner
-from orbit.agent.external.podman_runner import (
-    ContainerInfo,
-    ContainerRefused,
-    PodmanFailed,
-    PodmanRunner,
-)
+from orbit.agent.external.podman_runner import ContainerRefused, PodmanFailed, PodmanRunner
 from tests.waiting import eventually
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"

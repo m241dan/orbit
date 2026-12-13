@@ -504,6 +504,28 @@ source_modules = [
 forbidden_modules = ["pypdf"]
 allow_indirect_imports = true
 
+# Only orbit serve's adapters and orbit runner reach the runner; the rest of orbit goes through
+# the HabitatRuntime port.
+[[tool.importlinter.contracts]]
+name = "Only external adapters and the CLI use the runner"
+type = "forbidden"
+source_modules = [
+    "orbit.agent.application",
+    "orbit.agent.domain",
+    "orbit.protocol",
+    "orbit.tui",
+    "orbit.headless",
+    "orbit.client",
+    "orbit.web",
+    "orbit.execution",
+]
+forbidden_modules = [
+    "orbit.agent.external.runner_wire",
+    "orbit.agent.external.runner_server",
+    "orbit.agent.external.runner_client",
+    "orbit.agent.external.podman_runner",
+]
+
 # The frontend's presentation rules are plain functions; the widgets are what touch Textual.
 [[tool.importlinter.contracts]]
 name = "TUI view is independent of Textual"

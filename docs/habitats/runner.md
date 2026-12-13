@@ -1,11 +1,12 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, every refusal, the socket's permissions, the orbit.runner label and the leftovers it removes as it starts.
+description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, and RunnerClient, the HabitatRuntime orbit serve will reach it through.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
   - src/orbit/agent/external/runner_server.py
+  - src/orbit/agent/external/runner_client.py
 ---
 
 # The runner
@@ -13,7 +14,7 @@ covers:
 Agents and checks will run in containers. Only one small process holds Podman: `orbit runner`.
 It accepts a narrow, allow-listed set of requests over a Unix socket and refuses anything else,
 so a bug in the control plane can't start a privileged container. Nothing connects to it yet;
-`orbit serve` will, in a later step.
+`orbit serve` will, in a later step, through `RunnerClient` (see [The client](#the-client)).
 
 ```bash
 orbit runner --socket /run/orbit/runner.sock --checkouts /srv/checkouts --homes /srv/homes
@@ -96,3 +97,25 @@ Each refusal's reason names the field or value at fault:
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
   label;
 - during an `exec`, a frame that isn't one of the client's, which also kills the command.
+
+## The client
+
+`orbit serve`'s side reaches the runner through the `HabitatRuntime` port (in
+`orbit.agent.application.ports`): `start(spec)` returns the container's id, `spawn(container_id,
+command, cwd, env)` runs a command in it, `stop(container_id)` removes it, and `listed(labels)`
+returns the runner's containers carrying those labels, each a `ContainerInfo`. `RunnerClient`
+(`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one
+connection a request. Nothing wires it in yet.
+
+Every failure is a `RuntimeFailed`, its message saying which: `The runner refused: <reason>`,
+`The runner couldn't carry out the request: <Podman's message>`, or, when nothing accepts a
+connection at the path (it's missing, or a stale socket), `The runner isn't answering at
+<socket>: …`. An answer that isn't the request's outcome, or none, fails too.
+
+`spawn` opens an `exec` session and yields a `RunningProcess`, the same shape as a process
+started on the host: its `stdout` and `stderr` are streams fed from the runner's frames, writing
+to its `stdin` sends `stdin` frames of at most 64 KiB and closing it sends `close_stdin`,
+`send_signal` sends a `signal` frame (one of the six the runner forwards), and `wait()` returns
+the `exited` status, or raises `RuntimeFailed` when the runner refused or failed the command.
+Leaving the block while the command runs ends the session, which the runner answers by killing
+the command, and waits up to ten seconds for the runner to close the connection.

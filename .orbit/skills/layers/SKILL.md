@@ -30,6 +30,8 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
   rich, typer).
 - `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx, and the
   only place that reads PDFs, with pypdf, through `pypdf_reader`.
+- Only `orbit.agent.external` and `orbit.cli` import the runner's modules (`runner_wire`,
+  `runner_server`, `runner_client`, `podman_runner`); the rest reach it through `HabitatRuntime`.
 - The domain and the protocol record no telemetry. Tracing goes through `orbit.tracing`, and only
   the CLI uses `orbit.telemetry` (but for `orbit.agent.external.user_reference`, which reads its
   `TelemetrySettings`) and `orbit.profiling`; only the CLI and `orbit.web` use

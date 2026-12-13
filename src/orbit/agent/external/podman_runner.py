@@ -23,10 +23,10 @@ import signal
 import sys
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
@@ -98,17 +98,6 @@ class ContainerRefused(Exception):
 class PodmanFailed(Exception):
     """Podman couldn't be started, failed, or printed what it shouldn't; the message is
     Podman's, or says why."""
-
-
-@dataclass(frozen=True)
-class ContainerInfo:
-    """The container ``id``, started from ``image``, carrying ``labels``, in ``state`` (such as
-    ``running`` or ``exited``) as Podman names it."""
-
-    id: str
-    image: str
-    labels: Mapping[str, str]
-    state: str
 
 
 class _ListedContainer(BaseModel):

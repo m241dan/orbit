@@ -12,9 +12,9 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import assert_never
 
+from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.external.podman_runner import (
-    ContainerInfo,
     ContainerRefused,
     PodmanFailed,
     PodmanRunner,

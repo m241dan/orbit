@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.desk import make_process_tag
+from orbit.agent.application.ports import RunningProcess
 from orbit.agent.external.acp_client import (
     AcpClosed,
     AcpConnection,
@@ -82,7 +83,7 @@ async def connected(
 @contextlib.asynccontextmanager
 async def running(
     tmp_path: Path, prefix: tuple[str, ...] = (), **scenario: Any
-) -> AsyncIterator[tuple[asyncio.subprocess.Process, AcpConnection]]:
+) -> AsyncIterator[tuple[RunningProcess, AcpConnection]]:
     """The ACP stand-in's process playing ``scenario``, run after ``prefix``, and a connection
     to it."""
     scenario_path = tmp_path / "scenario.json"

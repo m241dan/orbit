@@ -2,7 +2,7 @@
 :mod:`orbit.agent.external` (or tests) implement them; the CLI picks which.
 """
 
-from asyncio.subprocess import Process
+from asyncio import StreamReader
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
@@ -15,6 +15,7 @@ from orbit.agent.domain.certificate_list import ListedCertificate
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.listings import FoundDirectory
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
@@ -279,16 +280,123 @@ class SpawnOptions:
     limit: int = STREAM_LIMIT
 
 
+class ProcessInput(Protocol):
+    """A running process's stdin, as Orbit's callers write to it."""
+
+    def write(self, data: bytes) -> None:
+        """Send ``data`` to the process, buffered until :meth:`drain`."""
+        ...
+
+    async def drain(self) -> None:
+        """Wait until what was written can be sent on."""
+        ...
+
+    def close(self) -> None:
+        """End the process's stdin."""
+        ...
+
+
+class RunningProcess(Protocol):
+    """A started process, as Orbit's callers use it: its streams, those piped when it started
+    and ``None`` otherwise, its exit, and the signals sent to it. ``asyncio.subprocess.Process``
+    is one."""
+
+    @property
+    def stdin(self) -> ProcessInput | None:
+        """The process's stdin, when piped."""
+        ...
+
+    @property
+    def stdout(self) -> StreamReader | None:
+        """The process's stdout, when piped."""
+        ...
+
+    @property
+    def stderr(self) -> StreamReader | None:
+        """The process's stderr, when piped."""
+        ...
+
+    @property
+    def returncode(self) -> int | None:
+        """The process's exit status, once it has exited."""
+        ...
+
+    async def wait(self) -> int:
+        """The process's exit status, once it exits."""
+        ...
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        """Everything the process writes to its stdout and its stderr until it exits, its stdin
+        closed."""
+        ...
+
+    def send_signal(self, signal: int) -> None:
+        """Send the process the signal numbered ``signal``."""
+        ...
+
+
 class Spawner(Protocol):
     """Starts commands in a place."""
 
     def spawn(
         self, command: Sequence[str], place: Place, options: SpawnOptions
-    ) -> AbstractAsyncContextManager[Process]:
+    ) -> AbstractAsyncContextManager[RunningProcess]:
         """``command`` started in ``place`` as ``options`` say; leaving the block stops it and
         whatever it started.
 
         Raises ``OSError`` when the program can't start.
+        """
+        ...
+
+
+class RuntimeFailed(RuntimeError):
+    """The habitat runtime refused a request, failed carrying it out (Podman's message), or
+    didn't answer; the message says which."""
+
+
+@dataclass(frozen=True)
+class ContainerInfo:
+    """The container ``id``, started from ``image``, carrying ``labels``, in ``state`` (such as
+    ``running`` or ``exited``) as Podman names it."""
+
+    id: str
+    image: str
+    labels: Mapping[str, str]
+    state: str
+
+
+class HabitatRuntime(Protocol):
+    """Starts containers, runs commands in them, and stops and lists them."""
+
+    async def start(self, spec: ContainerSpec) -> str:
+        """Start a container from ``spec`` and return its id.
+
+        Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
+        """
+        ...
+
+    def spawn(
+        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+    ) -> AbstractAsyncContextManager[RunningProcess]:
+        """``command`` running in the container ``container_id``, in ``cwd`` with the variables
+        ``env``, its stdin, stdout and stderr piped; leaving the block kills it if it still runs.
+
+        Raises :class:`RuntimeFailed` when the runtime doesn't answer; the process's
+        ``wait`` and ``communicate`` raise it when the command was refused or failed.
+        """
+        ...
+
+    async def stop(self, container_id: str) -> None:
+        """Remove the container ``container_id``, killing what runs in it.
+
+        Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
+        """
+        ...
+
+    async def listed(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
+        """The runtime's containers carrying every one of ``labels``.
+
+        Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
         """
         ...
 

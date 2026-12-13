@@ -1,0 +1,384 @@
+"""The runner's client over a real Unix socket, against ``serve_runner`` with its
+``PodmanRunner`` running the stand-in ``podman`` of ``tests/fake_podman.py``, or against a
+stand-in runner answering what a real one never would."""
+
+import asyncio
+import json
+import signal
+import socket
+import sys
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from orbit.agent.application.ports import ContainerInfo, RunningProcess, RuntimeFailed
+from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
+from orbit.agent.external.podman_runner import PodmanRunner
+from orbit.agent.external.runner_client import RunnerClient, RunnerProcess
+from orbit.agent.external.runner_server import STOPPING
+from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
+from orbit.execution.cancelling import stop
+from tests.runner_sockets import WAIT, served
+from tests.waiting import eventually
+
+FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
+
+RUNNER_ID = "test-runner"
+
+OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}
+"""A container ``ps`` lists carrying the runner's label."""
+
+SPEC = ContainerSpec(
+    image="debian",
+    user="root",
+    binds=(),
+    env={},
+    network="open",
+    memory_mb=None,
+    cpus=None,
+    labels={},
+)
+"""A spec the runner accepts."""
+
+
+def make_runner(
+    tmp_path: Path, scenario: Mapping[str, Any], roots: tuple[Path, ...] = ()
+) -> tuple[PodmanRunner, Path]:
+    """A runner whose Podman is the stand-in answering ``scenario``, ``ps`` listing its own
+    container unless the scenario says otherwise, binding from ``roots``, and the scenario's
+    path."""
+    scenario_path = tmp_path / "scenario.json"
+    scenario_path.write_text(json.dumps({"ps": listing(OWN), **scenario}))
+    podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
+    return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots]), scenario_path
+
+
+def listing(*containers: Mapping[str, Any]) -> dict[str, Any]:
+    """The answer of a ``ps`` listing ``containers``."""
+    return {"stdout": json.dumps(list(containers))}
+
+
+def calls(scenario_path: Path) -> list[list[str]]:
+    """The arguments of the calls the stand-in recorded, oldest first."""
+    path = Path(f"{scenario_path}.calls")
+    if not path.exists():
+        return []
+    return [json.loads(line)["argv"] for line in path.read_text().splitlines()]
+
+
+def is_started(scenario_path: Path) -> bool:
+    """Whether the stand-in has started a command in the container."""
+    return any(a[:2] == ["exec", "--interactive"] for a in calls(scenario_path))
+
+
+def is_kill(arguments: list[str]) -> bool:
+    """Whether ``arguments`` deliver SIGKILL to a command in the container."""
+    return arguments[:2] == ["exec", "own"] and str(signal.SIGKILL.value) in arguments
+
+
+async def test_start_returns_the_containers_id(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        container_id = await RunnerClient(socket_path).start(SPEC)
+
+    assert container_id == "abc123"
+
+
+async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, (root,))
+    socket_path = tmp_path / "r.sock"
+    spec = ContainerSpec(
+        image="debian",
+        user="root",
+        binds=(BindMount(str(root), "/work", "read-only"),),
+        env={"A": "b"},
+        network="none",
+        memory_mb=512,
+        cpus=1.5,
+        labels={"kind": "turn"},
+    )
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).start(spec)
+
+    [run] = [a for a in calls(scenario) if a[0] == "run"]
+    assert f"type=bind,src={root},dst=/work,ro" in run
+    assert "A=b" in run
+    assert "kind=turn" in run
+    assert "none" in run
+
+
+async def test_a_spec_binding_outside_the_roots_fails_with_the_runners_reason(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    runner, _ = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, (root,))
+    socket_path = tmp_path / "r.sock"
+    spec = ContainerSpec(
+        image="debian",
+        user="root",
+        binds=(BindMount(str(tmp_path), "/work", "writable"),),
+        env={},
+        network="open",
+        memory_mb=None,
+        cpus=None,
+        labels={},
+    )
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="refused") as raised:
+            await RunnerClient(socket_path).start(spec)
+
+    assert "outside the runner's roots" in str(raised.value)
+
+
+async def test_podman_failing_fails_with_its_message(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"run": {"exit": 125, "stderr": "no such image"}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="no such image"):
+            await RunnerClient(socket_path).start(SPEC)
+
+
+async def test_listed_returns_what_ps_lists(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        infos = await RunnerClient(socket_path).listed({})
+
+    assert infos == [ContainerInfo("own", "debian", {RUNNER_LABEL: RUNNER_ID}, "running")]
+
+
+async def test_stop_removes_the_container(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).stop("own")
+
+    assert ["rm", "--force", "own"] in calls(scenario)
+
+
+async def test_stopping_another_runners_container_fails_as_refused(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="refused"):
+            await RunnerClient(socket_path).stop("theirs")
+
+
+async def test_a_path_nothing_listens_on_fails_naming_it(tmp_path: Path) -> None:
+    socket_path = tmp_path / "missing.sock"
+
+    with pytest.raises(RuntimeFailed, match="isn't answering") as raised:
+        await RunnerClient(socket_path).listed({})
+
+    assert str(socket_path) in str(raised.value)
+
+
+async def test_a_socket_nothing_accepts_on_fails_naming_it(tmp_path: Path) -> None:
+    socket_path = tmp_path / "stale.sock"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as bound:
+        bound.bind(str(socket_path))
+
+        with pytest.raises(RuntimeFailed, match="isn't answering") as raised:
+            await RunnerClient(socket_path).stop("own")
+
+    assert str(socket_path) in str(raised.value)
+
+
+async def test_spawn_relays_stdin_to_stdout_and_waits_for_the_status(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"exec": {}})
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        served(socket_path, runner),
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+    ):
+        assert process.stdin is not None and process.stdout is not None
+        process.stdin.write(b"hi\n")
+        await process.stdin.drain()
+        process.stdin.close()
+        line = await asyncio.wait_for(process.stdout.readline(), WAIT)
+        status = await asyncio.wait_for(process.wait(), WAIT)
+
+    assert (line, status, process.returncode) == (b"hi\n", 0, 0)
+
+
+async def test_stdin_larger_than_a_frame_reaches_the_command_whole(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"exec": {}})
+    socket_path = tmp_path / "r.sock"
+    data = bytes(range(256)) * (2 * CHUNK // 256) + b"end"
+
+    async with (
+        served(socket_path, runner),
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+    ):
+        assert process.stdin is not None and process.stdout is not None
+        process.stdin.write(data)
+        process.stdin.close()
+        process.stdin.close()
+        process.stdin.write(b"late")
+        output = await asyncio.wait_for(process.stdout.read(), WAIT)
+
+    assert output == data
+
+
+async def test_communicate_gives_stdout_and_stderr_apart(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"exec": {"local": True}})
+    socket_path = tmp_path / "r.sock"
+    command = ["sh", "-c", "echo out; echo err >&2; exit 2"]
+
+    async with (
+        served(socket_path, runner),
+        RunnerClient(socket_path).spawn("own", command, "/", {}) as process,
+    ):
+        output = await asyncio.wait_for(process.communicate(), WAIT)
+
+    assert output == (b"out\n", b"err\n")
+    assert process.returncode == 2
+
+
+async def test_leaving_the_block_while_the_command_runs_kills_it(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"exec": {"hang": True}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        async with RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process:
+            await eventually(lambda: is_started(scenario), timeout=WAIT)
+        killed = any(map(is_kill, calls(scenario)))
+
+    assert killed
+    assert process.returncode is None
+
+
+async def test_a_signal_sent_reaches_the_command(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"exec": {"hang": True}})
+    socket_path = tmp_path / "r.sock"
+    term = str(signal.SIGTERM.value)
+
+    def is_delivered() -> bool:
+        return any(a[:2] == ["exec", "own"] and a[5:6] == [term] for a in calls(scenario))
+
+    async with (
+        served(socket_path, runner),
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+    ):
+        await eventually(lambda: is_started(scenario), timeout=WAIT)
+        process.send_signal(signal.SIGTERM)
+        await eventually(is_delivered, timeout=WAIT)
+
+
+async def test_a_command_the_runner_refuses_fails_its_wait(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        served(socket_path, runner),
+        RunnerClient(socket_path).spawn("theirs", ["cat"], "/", {}) as process,
+    ):
+        with pytest.raises(RuntimeFailed, match="refused"):
+            await asyncio.wait_for(process.wait(), WAIT)
+        assert process.stdout is not None
+        assert await process.stdout.read() == b""
+
+    assert process.returncode is None
+
+
+async def test_the_runner_failing_a_command_fails_its_communicate(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"exec": {"hang": True}})
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        served(socket_path, runner) as serving,
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+    ):
+        await eventually(lambda: is_started(scenario), timeout=WAIT)
+        await stop(serving)
+        with pytest.raises(RuntimeFailed, match=STOPPING):
+            await asyncio.wait_for(process.communicate(), WAIT)
+
+
+async def test_spawning_where_nothing_listens_fails_naming_the_path(tmp_path: Path) -> None:
+    socket_path = tmp_path / "missing.sock"
+
+    with pytest.raises(RuntimeFailed, match="isn't answering"):
+        async with RunnerClient(socket_path).spawn("own", ["cat"], "/", {}):
+            pass
+
+
+@asynccontextmanager
+async def answering(socket_path: Path, answer: bytes) -> AsyncIterator[None]:
+    """A stand-in runner on ``socket_path`` that reads each request's first line, sends
+    ``answer`` and closes the connection."""
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readline()
+        writer.write(answer)
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_unix_server(handle, str(socket_path))
+    try:
+        yield
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+@pytest.mark.parametrize(
+    ("answer", "named"),
+    [
+        (b"", "without answering"),
+        (b'{"frame": "done"}\n', "done"),
+        (b'{"frame": "nonsense"}\n', "isn't one of its frames"),
+        (b"x" * (MAX_LINE + 1) + b"\n", "Lost the runner"),
+    ],
+    ids=["nothing", "wrong frame", "not a frame", "too long"],
+)
+async def test_an_answer_that_isnt_the_requests_outcome_fails(
+    tmp_path: Path, answer: bytes, named: str
+) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    async with answering(socket_path, answer):
+        with pytest.raises(RuntimeFailed, match=named):
+            await RunnerClient(socket_path).start(SPEC)
+
+
+@pytest.mark.parametrize(
+    ("answer", "named"),
+    [
+        (b"", "before the command exited"),
+        (b'{"frame": "started", "container_id": "c"}\n', "started"),
+    ],
+    ids=["nothing", "wrong frame"],
+)
+async def test_a_session_ending_without_an_exit_status_fails_its_wait(
+    tmp_path: Path, answer: bytes, named: str
+) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        answering(socket_path, answer),
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+    ):
+        with pytest.raises(RuntimeFailed, match=named):
+            await asyncio.wait_for(process.wait(), WAIT)
+
+
+def test_both_kinds_of_process_are_running_processes() -> None:
+    kinds: list[type[RunningProcess]] = [asyncio.subprocess.Process, RunnerProcess]
+
+    assert len(kinds) == 2

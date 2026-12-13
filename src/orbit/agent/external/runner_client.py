@@ -1,0 +1,296 @@
+"""The runner's client: the ``HabitatRuntime`` over ``orbit runner``'s Unix socket, one
+connection a request, an ``exec`` session's frames turned into a process's streams, its exit
+status and the signals sent to it."""
+
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator, Mapping, Sequence
+from pathlib import Path
+
+from pydantic import BaseModel, ValidationError
+
+from orbit.agent.application.ports import ContainerInfo, RuntimeFailed
+from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.external.runner_wire import (
+    CHUNK,
+    MAX_LINE,
+    CloseStdinFrame,
+    ContainersFrame,
+    DoneFrame,
+    ExecRequest,
+    ExitedFrame,
+    FailedFrame,
+    ListRequest,
+    RefusedFrame,
+    RunnerFrame,
+    SignalFrame,
+    StartedFrame,
+    StartRequest,
+    StderrFrame,
+    StdinFrame,
+    StdoutFrame,
+    StopRequest,
+    WireBind,
+    describe_invalid,
+    encode_frame,
+    parse_runner_frame,
+)
+from orbit.execution.cancelling import stop_all
+
+END_WAIT = 10
+"""Seconds leaving a command's block waits, at most, for the runner to say it has killed the
+command."""
+
+
+class RunnerClient:
+    """The habitat runtime ``orbit runner`` serves on the Unix socket at ``socket_path``."""
+
+    def __init__(self, socket_path: Path) -> None:
+        self._socket_path = socket_path
+
+    async def start(self, spec: ContainerSpec) -> str:
+        """Start a container from ``spec`` and return its id.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.
+        """
+        started = await self._ask(_build_start_request(spec), StartedFrame)
+        return started.container_id
+
+    @contextlib.asynccontextmanager
+    async def spawn(
+        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+    ) -> AsyncIterator[RunnerProcess]:
+        """``command`` running in the runner's container ``container_id``, in ``cwd`` with the
+        variables ``env``; leaving the block while it runs ends the session, which the runner
+        answers by killing it, and waits a while for the runner to close the connection.
+
+        Raises ``RuntimeFailed`` when the runner doesn't answer; the process's ``wait`` and
+        ``communicate`` raise it when the runner refuses or fails the command.
+        """
+        reader, writer = await self._connect()
+        try:
+            request = ExecRequest(
+                request="exec",
+                container_id=container_id,
+                command=tuple(command),
+                cwd=cwd,
+                env=dict(env),
+            )
+            writer.write(encode_frame(request))
+            process = RunnerProcess(reader, writer, self._socket_path)
+            try:
+                yield process
+            finally:
+                await process.end()
+        finally:
+            writer.close()
+
+    async def stop(self, container_id: str) -> None:
+        """Remove the runner's container ``container_id``, killing what runs in it.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.
+        """
+        await self._ask(StopRequest(request="stop", container_id=container_id), DoneFrame)
+
+    async def listed(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
+        """The runner's containers carrying every one of ``labels``.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.
+        """
+        answer = await self._ask(ListRequest(request="list", labels=dict(labels)), ContainersFrame)
+        return [
+            ContainerInfo(container.id, container.image, container.labels, container.state)
+            for container in answer.containers
+        ]
+
+    async def _ask[T: BaseModel](self, request: BaseModel, expected: type[T]) -> T:
+        """The runner's ``expected`` answer to ``request``, on a connection of its own.
+
+        Raises ``RuntimeFailed`` when it answers with a refusal, a failure or anything else,
+        or doesn't answer.
+        """
+        reader, writer = await self._connect()
+        try:
+            writer.write(encode_frame(request))
+            frame = await _read_frame(reader, self._socket_path)
+        finally:
+            writer.close()
+        if isinstance(frame, expected):
+            return frame
+        raise _fail(frame, self._socket_path, "without answering")
+
+    async def _connect(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        """A new connection to the runner.
+
+        Raises ``RuntimeFailed`` when nothing accepts it at the socket's path.
+        """
+        try:
+            return await asyncio.open_unix_connection(str(self._socket_path), limit=MAX_LINE)
+        except OSError as error:
+            raise RuntimeFailed(
+                f"The runner isn't answering at {self._socket_path}: {error.strerror or error}"
+            ) from None
+
+
+class _FrameInput:
+    """A command's stdin, written as ``stdin`` frames on ``writer`` and ended with a
+    ``close_stdin`` frame."""
+
+    def __init__(self, writer: asyncio.StreamWriter) -> None:
+        self._writer = writer
+        self._closed = False
+
+    def write(self, data: bytes) -> None:
+        """Send ``data`` to the command, in frames of at most ``CHUNK`` bytes; nothing once
+        closed."""
+        if self._closed:
+            return
+        for start in range(0, len(data), CHUNK):
+            frame = StdinFrame(frame="stdin", data=bytes(data[start : start + CHUNK]))
+            self._writer.write(encode_frame(frame))
+
+    async def drain(self) -> None:
+        """Wait until what was written can be sent on."""
+        await self._writer.drain()
+
+    def close(self) -> None:
+        """End the command's stdin, once."""
+        if not self._closed:
+            self._closed = True
+            self._writer.write(encode_frame(CloseStdinFrame(frame="close_stdin")))
+
+
+class RunnerProcess:
+    """A command the runner on ``socket_path`` runs for an ``exec`` session, whose frames
+    ``reader`` and ``writer`` carry: a ``RunningProcess`` whose stdin, stdout and stderr are
+    always piped."""
+
+    def __init__(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, socket_path: Path
+    ) -> None:
+        self.stdin = _FrameInput(writer)
+        self.stdout = asyncio.StreamReader()
+        self.stderr = asyncio.StreamReader()
+        self.returncode: int | None = None
+        self._writer = writer
+        self._following = asyncio.create_task(self._follow(reader, socket_path))
+
+    async def wait(self) -> int:
+        """The command's exit status, once it exits.
+
+        Raises ``RuntimeFailed`` when the runner refused or failed it, or the session ended
+        without its status.
+        """
+        return await asyncio.shield(self._following)
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        """Everything the command writes to its stdout and its stderr until it exits, its stdin
+        closed.
+
+        Raises ``RuntimeFailed`` as :meth:`wait` does.
+        """
+        self.stdin.close()
+        output, errors = await asyncio.gather(self.stdout.read(), self.stderr.read())
+        await self.wait()
+        return output, errors
+
+    def send_signal(self, signal: int) -> None:
+        """Send the command the signal numbered ``signal``.
+
+        Raises ``ValueError`` when it isn't one the runner forwards.
+        """
+        self._writer.write(encode_frame(SignalFrame(frame="signal", number=signal)))
+
+    async def end(self) -> None:
+        """End the session if the command still runs, which the runner answers by killing it,
+        and wait up to ``END_WAIT`` seconds for the runner to close the connection."""
+        if not self._following.done():
+            with contextlib.suppress(OSError):
+                self._writer.write_eof()
+            await asyncio.wait({self._following}, timeout=END_WAIT)
+        await stop_all({self._following})
+
+    async def _follow(self, reader: asyncio.StreamReader, socket_path: Path) -> int:
+        """Feed the command's output from the runner's frames on ``reader`` to its streams
+        until the runner sends its exit status, returning it.
+
+        Raises ``RuntimeFailed`` when the runner sends a refusal, a failure, anything else, or
+        nothing more.
+        """
+        try:
+            while (
+                status := self._take(await _read_frame(reader, socket_path), socket_path)
+            ) is None:
+                pass
+            self.returncode = status
+            return status
+        finally:
+            self.stdout.feed_eof()
+            self.stderr.feed_eof()
+
+    def _take(self, frame: RunnerFrame | None, socket_path: Path) -> int | None:
+        """The exit status ``frame`` carries, or none once its output is fed to the command's
+        stream.
+
+        Raises ``RuntimeFailed`` when it's neither, as from the runner on ``socket_path``.
+        """
+        match frame:
+            case StdoutFrame(data=data):
+                self.stdout.feed_data(data)
+                return None
+            case StderrFrame(data=data):
+                self.stderr.feed_data(data)
+                return None
+            case ExitedFrame(status=status):
+                return status
+            case _:
+                raise _fail(frame, socket_path, "before the command exited")
+
+
+async def _read_frame(reader: asyncio.StreamReader, socket_path: Path) -> RunnerFrame | None:
+    """The next frame the runner on ``socket_path`` sends on ``reader``; none once it has
+    closed the connection.
+
+    Raises ``RuntimeFailed`` when it sends what isn't a frame or the connection is lost.
+    """
+    try:
+        line = await reader.readline()
+        return parse_runner_frame(line) if line else None
+    except ValidationError as error:
+        raise RuntimeFailed(
+            f"The runner at {socket_path} sent what isn't one of its frames:"
+            f" {describe_invalid(error)}"
+        ) from None
+    except (OSError, ValueError) as error:
+        raise RuntimeFailed(f"Lost the runner at {socket_path}: {error}") from None
+
+
+def _fail(frame: RunnerFrame | None, socket_path: Path, when: str) -> RuntimeFailed:
+    """The failure of a request the runner on ``socket_path`` answered with ``frame``, which
+    isn't the answer it asked for, or that the runner closed ``when``, with no frame."""
+    match frame:
+        case RefusedFrame(reason=reason):
+            return RuntimeFailed(f"The runner refused: {reason}")
+        case FailedFrame(message=message):
+            return RuntimeFailed(f"The runner couldn't carry out the request: {message}")
+        case None:
+            return RuntimeFailed(f"The runner at {socket_path} closed the connection {when}")
+        case _:
+            return RuntimeFailed(f"The runner answered with an unexpected {frame.frame} frame")
+
+
+def _build_start_request(spec: ContainerSpec) -> StartRequest:
+    """The ``start`` request asking for ``spec``."""
+    return StartRequest(
+        request="start",
+        image=spec.image,
+        user=spec.user,
+        binds=tuple(
+            WireBind(source=bind.source, target=bind.target, mode=bind.mode) for bind in spec.binds
+        ),
+        env=dict(spec.env),
+        network=spec.network,
+        memory_mb=spec.memory_mb,
+        cpus=spec.cpus,
+        labels=dict(spec.labels),
+    )

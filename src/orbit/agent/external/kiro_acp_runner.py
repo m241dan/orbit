@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Self, get_args
 
-from orbit.agent.application.ports import AgentLaunch, ResumeFailed, Spawner
+from orbit.agent.application.ports import AgentLaunch, ResumeFailed, RunningProcess, Spawner
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
 from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
 from orbit.agent.domain.runtimes import (
@@ -311,7 +311,7 @@ class _Turn:
                 status = await process.wait()
                 raise crashed(DESCRIPTION.executable, status, connection.read_stderr()) from None
 
-    async def _start(self, stack: contextlib.AsyncExitStack) -> asyncio.subprocess.Process:
+    async def _start(self, stack: contextlib.AsyncExitStack) -> RunningProcess:
         """The running ``kiro-cli acp``, stopped when ``stack`` closes."""
         args = (*self._kiro.command, *ACP_ARGS)
         launch = self._launch

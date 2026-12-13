@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Any, Self
 
+from orbit.agent.application.ports import ProcessInput, RunningProcess
 from orbit.agent.external.cli_turns import StderrTail
 from orbit.execution.cancelling import stop
 
@@ -78,7 +79,7 @@ class AcpConnection:
     """A JSON-RPC 2.0 connection to an ACP agent, writing to its ``stdin`` and reading from its
     ``stdout``, keeping the tail of its stderr. Open one with :meth:`open`."""
 
-    def __init__(self, stdin: asyncio.StreamWriter, stdout: asyncio.StreamReader) -> None:
+    def __init__(self, stdin: ProcessInput, stdout: asyncio.StreamReader) -> None:
         self._stdin = stdin
         self._stdout = stdout
         self._write_lock = asyncio.Lock()
@@ -91,7 +92,7 @@ class AcpConnection:
 
     @classmethod
     @contextlib.asynccontextmanager
-    async def open(cls, process: asyncio.subprocess.Process) -> AsyncIterator[Self]:
+    async def open(cls, process: RunningProcess) -> AsyncIterator[Self]:
         """A connection over ``process``'s stdin and stdout, both piped, reading its stdout, and
         draining its stderr when that's piped too, until this is left."""
         assert process.stdin and process.stdout

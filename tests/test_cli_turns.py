@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.desk import make_process_tag
+from orbit.agent.application.ports import RunningProcess
 from orbit.agent.external.cli_turns import (
     STDERR_TAIL,
     CliCommand,
@@ -198,7 +199,7 @@ class Running:
 
     def __init__(self, command: CliCommand) -> None:
         self.command = command
-        self.process: asyncio.subprocess.Process | None = None
+        self.process: RunningProcess | None = None
         self.printed = asyncio.Event()
 
     async def run(self) -> None:

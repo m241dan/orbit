@@ -22,7 +22,13 @@ from functools import partial
 from typing import Any, Self, get_args
 from urllib.parse import quote
 
-from orbit.agent.application.ports import AgentLaunch, ResumeFailed, Spawner
+from orbit.agent.application.ports import (
+    AgentLaunch,
+    ProcessInput,
+    ResumeFailed,
+    RunningProcess,
+    Spawner,
+)
 from orbit.agent.domain.agents import Agent, attribute_task
 from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
 from orbit.agent.domain.runtimes import (
@@ -403,13 +409,13 @@ def _known(values: dict[str, Any], names: Mapping[str, str] | tuple[str, ...]) -
     return {field: values[key] for key, field in fields.items() if values.get(key) is not None}
 
 
-def _stdin(process: asyncio.subprocess.Process) -> asyncio.StreamWriter:
+def _stdin(process: RunningProcess) -> ProcessInput:
     """The process's stdin; it was started with it piped."""
     assert process.stdin
     return process.stdin
 
 
-async def _send(stdin: asyncio.StreamWriter, prompt: str) -> None:
+async def _send(stdin: ProcessInput, prompt: str) -> None:
     """Write ``prompt`` to the CLI and close its stdin."""
     # A CLI that exits before reading its prompt (rejecting its flags, say) breaks the pipe;
     # what it printed says why, so the turn reads that rather than failing here.
@@ -535,7 +541,7 @@ class _Turn:
                 yield event
 
     async def _converse(
-        self, turn_id: str, stdin: asyncio.StreamWriter, stdout: asyncio.StreamReader
+        self, turn_id: str, stdin: ProcessInput, stdout: asyncio.StreamReader
     ) -> AsyncIterator[Event]:
         """Send the prompt on ``stdin``, then translate what the CLI prints on ``stdout``."""
         await _send(stdin, self._prompt)
