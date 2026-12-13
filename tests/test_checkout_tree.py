@@ -224,6 +224,22 @@ async def test_setting_aside_the_tip_takes_its_commits_off_kept_under_a_ref(
     assert git(repo, "rev-parse", "HEAD") == base
 
 
+async def test_setting_aside_onto_a_base_that_moved_since_the_tree_committed(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    await committed(tree, "b.txt", "two\n", "Add b")
+    tip = await tree.head()
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+    moved = git(repo, "rev-parse", "HEAD")
+
+    aside = await tree.set_aside(moved, tip)
+
+    assert aside.replay == "replayed"
+    assert await tree.head() == moved
+    assert git(repo, "rev-parse", aside.ref) == tip
+
+
 async def test_setting_aside_commits_beneath_replays_those_after_onto_the_start(
     make_tree: TreeMaker, repo: Path
 ) -> None:
