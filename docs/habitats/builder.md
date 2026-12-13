@@ -1,9 +1,10 @@
 ---
 type: concept
 title: The habitat builder
-description: The built-in habitat-builder role, its lane, workspace and instructions, the propose_habitat tool and how its arguments are checked, and the habitat_attempts setting.
+description: The built-in habitat-builder role, its lane, workspace and instructions, the propose_habitat tool and how its arguments and files are checked, how a proposal is held, built, proven, retried and landed, the habitat_attempts setting, and when builder tasks are queued.
 covers:
   - src/orbit/agent/domain/habitat_proposals.py
+  - src/orbit/agent/application/habitat_proposals.py
   - src/orbit/agent/external/instructions/habitat-builder.md
 ---
 
@@ -12,8 +13,9 @@ covers:
 A habitat's Dockerfile lives in the repository (see [The project's habitat
 table](../configuration/project-config.md#the-habitat)), and one built-in role changes it: the
 `habitat-builder`. It writes a Dockerfile where there is none, fixes one that can't run the
-checks, and adds what coders find missing. Nothing queues its tasks yet; a later step of the
-habitat work queues them, and builds, proves and lands what it proposes.
+checks, and adds what coders find missing. Orbit queues its tasks (see [Builder
+tasks](#builder-tasks)), and builds, proves and lands what it proposes (see [How a proposal is
+taken](#how-a-proposal-is-taken)).
 
 ## The role
 
@@ -55,11 +57,67 @@ with the agent's turn going on: a `dockerfile_path` that's absolute or has a `..
 (`Proposal refused: dockerfile_path: Value error, '../x' isn't a relative path inside the
 project`), an empty `target`, a host with a scheme, port or path, as `[habitat] allowed_hosts`
 refuses it, and a verify step without a name, command or program, or with another's name. A
-valid proposal is held on the agent's run, and its task ends unverified, as a completion that's
-awaiting verification does, until orbit builds and proves proposals.
+valid proposal is held on the agent's run, and the call waits while orbit takes it, as a
+`complete_task` call waits for verification. Where habitats can't be built (habitats off, or no
+runtime or checkouts), there's nothing to take it, so it ends the task unverified at once.
+
+## How a proposal is taken
+
+`HabitatProposals` (`orbit.agent.application.habitat_proposals`), one per workspace, takes each
+proposal through the agent desk's `take_proposal`:
+
+1. **Its files.** Orbit reads the files the builder's copy changed since the commit it shares
+   with the base, committed or not, untracked ones included (`read_changes` on the tree), and
+   checks them with `check_proposal_files` (`orbit.agent.domain.habitat_proposals`). Only the
+   Dockerfile `dockerfile_path` names, `.dockerignore` and `.orbit/config.toml` may change, and in
+   the config, compared key by key after parsing the TOML before and after, only `[habitat]`'s
+   `dockerfile`, `target` and `inputs`: `test_podman` and `allowed_hosts` are refused like any
+   other key. Every offending path, or every offending dotted key, is named:
+   `Orbit refused your proposal: Only the habitat Dockerfile (Containerfile), .dockerignore and
+   .orbit/config.toml may change; you changed src/a.py.` The Dockerfile must be among the files
+   written or already tracked at the base.
+2. **Confirmation.** A proposal naming hosts beyond the habitat record's, or verify steps other
+   than the record's while the repository configures no task checks, waits for the owner
+   (`choose_confirmation`): it's held as the workspace's awaiting proposal, the habitat is
+   published, nothing is built, and the task ends unverified, `Not landed: Your proposal waits
+   for the owner to confirm its new hosts or verify steps.`
+3. **The build.** Any other is written into a fresh checkout of the base, `proposal-<n>`, and
+   built, sliced and proven there by the `HabitatBuilder`'s `build_proposal`, with the record's
+   source `builder`, its Dockerfile and target the proposal's, and its `verify` steps proving it
+   only where there are no task checks (see [Building and proving habitats](building.md#builds-of-a-proposal)).
+4. **The landing.** A proven proposal is committed in the checkout as `Update the habitat:
+   <the notes' first line>` and landed on the base branch by the fast-forward a coder's landing
+   uses (`land_commit` in `orbit.agent.external.git_tree`), the commit fetched into the
+   repository under `refs/orbit/habitat-proposal`. Once it lands, the proven digests become the
+   habitat's, its `inputs` read at the landed commit, so the landing starts no rebuild unless
+   another input changed with it; the record is saved and published, and the builder's task
+   completes. When the base moved past the checkout's start, or the user's checkout can't take
+   the fast-forward, the landing is `blocked`: the habitat keeps its old record, and the task
+   ends unverified, `Not landed: The proven habitat couldn't land: <why>`, the reason saying the
+   commit waits on `refs/orbit/habitat-proposal`. A proposal that changes nothing at all is
+   proven at the base, with nothing to land.
+
+The proposal's checkout is dropped however it ends.
 
 ## Attempts
 
-A project's `habitat_attempts` (default 3, at least 1), beside `fix_attempts` in
-`.orbit/config.toml`, is how many proposals the builder may make for one task before the habitat
-is broken; nothing counts them until orbit builds and proves proposals.
+A refused proposal, files that can't be read, or a build or proof that fails goes back to the
+same agent as the reply to its call, its turn going on: the failing phase or step and the end of
+its output, then `Fix it, then call propose_habitat again. (Attempt 2 of 3.)`. A project's
+`habitat_attempts` (default 3, at least 1), beside `fix_attempts` in `.orbit/config.toml`, is
+how many proposals the builder may make for one task (`Limits.max_proposals`). The last failing
+one breaks the habitat with its failure, saved and published, and the task ends given up.
+
+## Builder tasks
+
+Orbit queues a `habitat-builder` task, with origin `habitat`, at the front of the board, and
+kicks its lane:
+
+- when a workspace opens with habitats on and a builder, and its habitat has no Dockerfile:
+  `Create the habitat: this repository has no habitat Dockerfile. …`;
+- when a build orbit started (not a builder's proposal) ends `broken`: `Fix the habitat: its
+  build failed.`, with the failure.
+
+Never a second while one is queued or running for the workspace, nor while the builder role is
+disabled. `add_need` adds a need to the prompt of the task queued or running, `Also needed:
+<need>`, or queues one asking for it.

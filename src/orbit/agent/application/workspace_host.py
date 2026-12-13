@@ -5,10 +5,11 @@ It takes commands from the frontends, asks the domain what follows from them, dr
 ports to do it, and reports what happened as events.
 """
 
-from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
@@ -25,6 +26,11 @@ from orbit.agent.application.habitat_builder import (
     HabitatCheckouts,
 )
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
+from orbit.agent.application.habitat_proposals import (
+    BuilderQueue,
+    HabitatProposals,
+    ProposalParts,
+)
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.handover import Handover, HandoverParts
 from orbit.agent.application.handshake import HostGreeting
@@ -483,6 +489,7 @@ class WorkspaceHost:
         self._startup = self._startup_check(parts.verification)
         self._builder = self._make_habitat_builder(parts)
         self._rebuilds = self._make_habitat_rebuilds(parts)
+        self._proposals = self._make_habitat_proposals(parts)
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()  # One backoff per runtime, which every lane counts on.
         self._work = self._work_lane()
@@ -564,6 +571,33 @@ class WorkspaceHost:
             return None
         rebuilds = RebuildParts(self._habitat, self._builder, tree, parts.habitat_config)
         return HabitatRebuilds(rebuilds)
+
+    def _make_habitat_proposals(self, parts: HostParts) -> HabitatProposals | None:
+        """What takes the habitat builder's proposals, building them in the ``parts``'
+        checkouts, and queues its tasks, in the session's lanes, if there's a builder; none
+        otherwise. The desk hands it the proposals, and the builder its broken builds."""
+        desk, builder, made = self._desk, self._builder, parts.habitat_checkouts
+        if self._habitat is None or builder is None or desk is None or made is None:
+            return None
+        tree = desk.agents.tree
+        assert tree is not None  # A builder works only with a tree.
+        proposal_parts = ProposalParts(
+            parts.workspace_id,
+            self._habitat,
+            builder,
+            tree,
+            made.checkouts,
+            parts.habitat_config,
+            lambda: self._verifier.task_checks,
+            parts.clock,
+        )
+        queue = BuilderQueue(
+            self._tasks, lambda: desk.agents.roles, lambda role: self._lanes.kick_for(role)
+        )
+        proposals = HabitatProposals(proposal_parts, queue)
+        desk.take_proposal = proposals.take
+        builder.on_broken = proposals.queue_fix
+        return proposals
 
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
         """Where the workspace's habitat is built and proven, from the ``parts``' runtime,
@@ -1714,9 +1748,13 @@ class WorkspaceHost:
         if self._copies is not None:
             self._copy_keeper.start(self._keep_copies(self._copies))
         if self._habitat is not None:
-            builder = self._builder
-            opening = self._habitat.detect() if builder is None else builder.open()
-            self._detecting.start(opening)
+            self._detecting.start(self._open_habitat(self._habitat))
+
+    def _open_habitat(self, detection: HabitatDetection) -> Coroutine[Any, Any, None]:
+        """What opens the habitat ``detection`` owns: its proposals', which build it, if
+        there's a builder, else the detection alone."""
+        proposals = self._proposals
+        return detection.detect() if proposals is None else proposals.open()
 
     def _run_check(self, checks: str, trigger: str) -> None:
         """Run the checks a trigger's ``checks`` names, as the trigger named ``trigger`` fired,

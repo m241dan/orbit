@@ -31,6 +31,7 @@ from orbit.agent.application.ports import (
     Publish,
     ReadChecks,
     Reply,
+    TakeProposal,
     TempDirs,
     Tool,
     ToolListing,
@@ -302,6 +303,9 @@ class AgentDesk:
         # Why a task, by id, can't complete yet, such as a merge pass with findings undecided;
         # none if it can.
         self.completion_refusal: Callable[[str], str | None] = _completes
+        # Builds, proves and lands a habitat the builder proposed; none while habitats can't
+        # be built, when a proposal only ends the builder's task.
+        self.take_proposal: TakeProposal | None = None
         # The report tools as an agent in the role named calls them; none without a store.
         self.report_tools: Callable[[str], Mapping[str, Tool]] = lambda role: {}
         # The tools that read the session's task list; none until given.

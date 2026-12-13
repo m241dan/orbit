@@ -77,13 +77,15 @@ class Limits:
 
     ``max_attempts``: fixes asked of it before falling back to a fresh agent.
     ``max_checks``: verification steps it may run itself before claiming done.
+    ``max_proposals``: habitats the builder may propose before the habitat is broken.
     """
 
     max_attempts: int = 5
     max_checks: int = 20
+    max_proposals: int = 3
 
     def __post_init__(self) -> None:
-        if self.max_attempts < 1 or self.max_checks < 1:
+        if min(self.max_attempts, self.max_checks, self.max_proposals) < 1:
             raise ValueError("Limits must be at least 1.")
 
 
@@ -126,6 +128,7 @@ class AgentTask:
         self.alive = True
         self.attempt = 0
         self.checks = 0
+        self.proposals = 0  # Habitats proposed and taken on by orbit.
         self.summaries: list[str] = []  # One per claim orbit accepted, in order.
 
     def get_task(self, steps: Sequence[str] = (), can_check: bool = False) -> str:
@@ -191,7 +194,32 @@ class AgentTask:
         if self.phase != "working":
             return REFUSALS[self.phase]
         self.phase = "proposed"
+        self.proposals += 1
         return None
+
+    @property
+    def last_proposal(self) -> bool:
+        """Whether the proposal taken on is the last the agent may make."""
+        return self.proposals >= self.limits.max_proposals
+
+    def retry_proposal(self, failure: str) -> str:
+        """The proposal failed as ``failure`` says: back to work on another, the reply asking
+        for it."""
+        self.phase = "working"
+        return (
+            f"{failure}\n\nFix it, then call propose_habitat again."
+            f" (Attempt {self.proposals + 1} of {self.limits.max_proposals}.)"
+        )
+
+    def land_proposal(self) -> str:
+        """The proposal was proven and landed: the task is done."""
+        self.phase = "done"
+        return "Orbit proved your habitat and landed it. " + STOP
+
+    def break_proposal(self, failure: str) -> str:
+        """The last proposal failed as ``failure`` says: the task is given up."""
+        self.phase = "gave_up"
+        return f"{failure}\n\nThat was the last attempt; the habitat is broken. {STOP}"
 
     def request_check(self) -> str | None:
         """Whether the agent may run a verification step now; ``None`` if so, else why not."""

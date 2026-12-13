@@ -1,15 +1,18 @@
 """A habitat builder's run: propose_habitat ends its turn with the proposal held on the run, and
-a refused proposal leaves its turn going on."""
+a refused proposal leaves its turn going on; a proposal orbit fails to take ends the run."""
 
 import asyncio
 from typing import Any
 
+import pytest
+
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.outcomes import Outcome
+from orbit.agent.application.ports import ProposalTaken, StoreFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.habitat_proposals import HabitatProposal
+from orbit.agent.domain.habitat_proposals import HabitatProposal, ProposalVerdict
 from orbit.protocol import CODER, HABITAT_BUILDER, Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import Call, Script, agents_for
 
@@ -97,3 +100,27 @@ async def test_a_coder_isnt_granted_propose_habitat() -> None:
     run, _ = await run_task(CODER, proposes)
     assert run.proposal is None
     assert "propose_habitat" in reply_texts[0]
+
+
+async def test_a_proposal_orbit_fails_to_take_ends_the_run_raising_why() -> None:
+    async def take(taken: ProposalTaken) -> ProposalVerdict:
+        raise StoreFailed("disk full")
+
+    async def proposes(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("propose_habitat", **PROPOSAL)
+        return "completed"
+
+    tasks = TaskBoard()
+    task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
+    agents, _ = agents_for(proposes)
+
+    async def publish(event: Event) -> None:
+        pass
+
+    desk = AgentDesk(agents, publish)
+    desk.take_proposal = take
+    run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
+
+    with pytest.raises(StoreFailed, match="disk full"):
+        await asyncio.wait_for(run.run(None, "."), 5)

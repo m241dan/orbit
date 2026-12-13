@@ -36,16 +36,19 @@ from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import (
     BRANCH,
     IGNORE_HEADER,
+    LANDED_REF,
     GitCoderTree,
+    Landing,
     abort_rebase,
-    advance_branch,
     catch_up,
     commit_all,
     count_stashes,
     find_commit,
     is_dirty,
+    land_commit,
     list_untracked,
     merge_without_moving,
+    note_kept,
     put_aside,
     read_ancestry,
     read_git,
@@ -127,10 +130,16 @@ class CheckoutCoderTree:
             case "detached" | "merged":
                 return merge_without_moving(step)
             case "fast-forward":
-                return await self._land(path, env, base, coder)
+                return await self._land(Landing(path, f"refs/heads/{BRANCH}", coder, env))
         merge = await rebase_onto(path, base, self._base, env)
         await self._publish(path, env)
         return merge
+
+    async def land(self, path: str, commit: str) -> Merge:
+        self._base = await self._main.fix_base()
+        source = Path(path)
+        landing = Landing(source, f"+HEAD:{LANDED_REF}", commit, await pin_config(source))
+        return note_kept(await self._land(landing))
 
     async def has_changes(self) -> bool:
         return await is_dirty(*await self._open())
@@ -180,6 +189,9 @@ class CheckoutCoderTree:
 
     async def copies(self) -> list[str]:
         return await self._main.copies()
+
+    async def read_changes(self, path: str, base: str) -> Mapping[str, str | None]:
+        return await self._main.read_changes(path, base)
 
     async def untracked(self) -> frozenset[str]:
         return await list_untracked(*await self._open())
@@ -240,12 +252,10 @@ class CheckoutCoderTree:
         await self._refresh(path, env)
         return tip
 
-    async def _land(self, path: Path, env: Mapping[str, str], base: str, coder: str) -> Merge:
-        """Fetch ``coder``, the tip of the checkout at ``path``, into the main repository and
-        fast-forward the base branch from ``base`` to it; once merged, catch the mirror up."""
-        assert self._base is not None
-        await read_git(self._root, "fetch", "--quiet", str(path), f"refs/heads/{BRANCH}", env=env)
-        merge = await advance_branch(self._root, self._base, base, coder, coder)
+    async def _land(self, landing: Landing) -> Merge:
+        """Fetch ``landing``'s commit into the main repository and fast-forward the base branch
+        to it, as :func:`land_commit` does; once merged, catch the mirror up."""
+        merge = await land_commit(self._root, self._base, landing)
         if merge.result == "merged":
             await self._mirror.sync()
         return merge

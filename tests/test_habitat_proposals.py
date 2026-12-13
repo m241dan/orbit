@@ -1,16 +1,27 @@
 """The habitat builder's proposals: a propose_habitat call's arguments read into a proposal, or
-refused naming the argument at fault."""
+refused naming the argument at fault; the files a proposal may change, whether it waits for the
+owner, and the builder's prompts."""
 
 from typing import Any
 
 import pytest
 
 from orbit.agent.domain.habitat_proposals import (
+    CREATE_PROMPT,
     NOTES_LIMIT,
     HabitatProposal,
+    ProposalFiles,
     ProposalRefused,
+    add_need,
+    check_proposal_files,
+    choose_confirmation,
+    find_config_changes,
+    propose_record,
     read_habitat_proposal,
+    word_fix_prompt,
+    word_landing,
 )
+from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.verification import VerificationStep
 
 VALID: dict[str, Any] = {
@@ -110,3 +121,120 @@ def test_notes_within_the_limit_stay_whole() -> None:
     proposal = read_habitat_proposal(VALID | {"notes": "x" * NOTES_LIMIT})
     assert isinstance(proposal, HabitatProposal)
     assert proposal.notes == "x" * NOTES_LIMIT
+
+
+PROPOSED = HabitatProposal("Containerfile", None, (), (), "Adds uv.\nAnd ruff.")
+CONFIG = '[habitat]\nallowed_hosts = ["pypi.org"]\n\n[checks]\nsetup = "uv sync"\n'
+TESTS_STEP = VerificationStep("Tests", ("pytest",))
+
+
+def test_a_changed_dockerfile_and_dockerignore_are_the_proposals_files() -> None:
+    changed = {"Containerfile": "FROM wolfi-base\n", ".dockerignore": None}
+    assert check_proposal_files(changed, PROPOSED, None, None) == ProposalFiles(changed)
+
+
+def test_other_changed_files_are_refused_every_one_named() -> None:
+    changed = {"Containerfile": "FROM x\n", "src/a.py": "", "README.md": None}
+    refused = check_proposal_files(changed, PROPOSED, None, None)
+    assert refused == ProposalRefused(
+        "files",
+        "Only the habitat Dockerfile (Containerfile), .dockerignore and .orbit/config.toml may"
+        " change; you changed README.md, src/a.py.",
+    )
+
+
+def test_the_habitat_tables_dockerfile_target_and_inputs_may_change() -> None:
+    after = CONFIG.replace(
+        "[habitat]\n", '[habitat]\ndockerfile = "dev.Dockerfile"\ntarget = "dev"\ninputs = ["a"]\n'
+    )
+    proposal = HabitatProposal("dev.Dockerfile", "dev", (), (), "")
+    changed = {"dev.Dockerfile": "FROM x\n", ".orbit/config.toml": after}
+    assert check_proposal_files(changed, proposal, CONFIG, after) == ProposalFiles(changed)
+
+
+@pytest.mark.parametrize(
+    ("after", "keys"),
+    [
+        (CONFIG.replace("[habitat]\n", "[habitat]\ntest_podman = true\n"), "habitat.test_podman"),
+        (CONFIG.replace('"pypi.org"', '"pypi.org", "x.org"'), "habitat.allowed_hosts"),
+        (CONFIG.replace("uv sync", "pip install"), "checks.setup"),
+        ("fix_attempts = 2\n", "checks.setup, fix_attempts, habitat.allowed_hosts"),
+    ],
+)
+def test_other_config_changes_are_refused_naming_each_key(after: str, keys: str) -> None:
+    changed = {".orbit/config.toml": after}
+    refused = check_proposal_files(changed, PROPOSED, CONFIG, after, ("Containerfile",))
+    assert refused == ProposalRefused(
+        "config",
+        "In .orbit/config.toml only [habitat]'s dockerfile, target and inputs may change; you"
+        f" changed {keys}.",
+    )
+
+
+def test_a_config_that_isnt_toml_is_refused() -> None:
+    changed = {".orbit/config.toml": "[habitat"}
+    refused = check_proposal_files(changed, PROPOSED, CONFIG, "[habitat", ("Containerfile",))
+    assert isinstance(refused, ProposalRefused)
+    assert refused.argument == "config"
+    assert refused.reason.startswith(".orbit/config.toml isn't valid TOML:")
+
+
+def test_a_config_added_whole_differs_in_each_of_its_keys() -> None:
+    assert find_config_changes(None, '[habitat]\ntarget = "dev"\n') == ["habitat.target"]
+
+
+@pytest.mark.parametrize(
+    ("changed", "tracked"),
+    [({".dockerignore": "x"}, ()), ({"Containerfile": None}, ("Containerfile",))],
+)
+def test_a_dockerfile_neither_written_nor_tracked_is_refused(
+    changed: dict[str, str | None], tracked: tuple[str, ...]
+) -> None:
+    assert check_proposal_files(changed, PROPOSED, None, None, tracked) == ProposalRefused(
+        "dockerfile_path", "Containerfile isn't in the repository, nor among the files you changed."
+    )
+
+
+def test_a_tracked_dockerfile_left_unchanged_is_accepted() -> None:
+    changed = {".dockerignore": "x"}
+    accepted = check_proposal_files(changed, PROPOSED, None, None, ("Containerfile",))
+    assert accepted == ProposalFiles(changed)
+
+
+RECORD = start_habitat("w1", HabitatOrigin("repository", "Containerfile", None), ("pypi.org",))
+
+
+@pytest.mark.parametrize(
+    ("proposal", "checks", "confirmation"),
+    [
+        (PROPOSED, (), "build"),
+        (HabitatProposal("Containerfile", None, (), ("pypi.org",), ""), (), "build"),
+        (HabitatProposal("Containerfile", None, (), ("x.org",), ""), (TESTS_STEP,), "confirm"),
+        (HabitatProposal("Containerfile", None, (TESTS_STEP,), (), ""), (), "confirm"),
+        (HabitatProposal("Containerfile", None, (TESTS_STEP,), (), ""), (TESTS_STEP,), "build"),
+    ],
+)
+def test_new_hosts_or_unconfirmed_verify_steps_wait_for_the_owner(
+    proposal: HabitatProposal, checks: tuple[VerificationStep, ...], confirmation: str
+) -> None:
+    assert choose_confirmation(proposal, RECORD, checks) == confirmation
+
+
+def test_a_proposed_record_comes_from_the_builder_with_its_dockerfile_and_target() -> None:
+    proposed = propose_record(RECORD, HabitatProposal("dev.Dockerfile", "dev", (), (), ""))
+    assert (proposed.source, proposed.dockerfile_path, proposed.target) == (
+        "builder",
+        "dev.Dockerfile",
+        "dev",
+    )
+
+
+def test_a_landing_is_titled_by_the_notes_first_line() -> None:
+    assert word_landing(PROPOSED) == "Update the habitat: Adds uv."
+    assert word_landing(HabitatProposal("Containerfile", None, (), (), "")) == "Update the habitat"
+
+
+def test_the_builders_prompts_say_whats_needed() -> None:
+    assert "no habitat Dockerfile" in CREATE_PROMPT
+    assert "Build failed:\nboom" in word_fix_prompt("Build failed:\nboom")
+    assert add_need("Fix it.", "ffmpeg") == "Fix it.\n\nAlso needed: ffmpeg"

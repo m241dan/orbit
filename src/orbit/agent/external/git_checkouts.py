@@ -17,13 +17,19 @@ container stopped.
 
 import asyncio
 import contextlib
-from collections.abc import Callable, Iterable, Iterator
+import os
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.domain.path_segments import is_path_segment
-from orbit.agent.external.confined_files import NotOwnFile, read_confined
+from orbit.agent.external.confined_files import (
+    NotOwnFile,
+    open_dir,
+    read_confined,
+    write_confined,
+)
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import answer_git, commit_all, find_commit, read_git
 from orbit.agent.external.moved_dirs import (
@@ -194,6 +200,19 @@ class GitCheckouts:
             await read_git(mirror.path, "fetch", "--quiet", str(tree), f"+HEAD:{RUN_REFS}{name}")
         return commit
 
+    async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
+        """Write ``files`` into the checkout at ``path``, by path from its root, each one's
+        text, or ``None`` to delete it, through directories opened without following a
+        symlink.
+
+        Raises ``TreeFailed`` when ``path`` isn't one of these checkouts, or a file, or a
+        directory on its way, isn't its own or can't be written or deleted.
+        """
+        workspace_id, name = self._split_path(path)
+        tree = self._build_path(workspace_id, name)
+        for relative, text in files.items():
+            await asyncio.to_thread(_write_checkout_file, tree, Path(relative), text)
+
     async def drop(self, path: str) -> None:
         """Delete the checkout at ``path``, if it's there, then the refs its mirror kept for
         it, if the mirror's there.
@@ -242,6 +261,26 @@ class GitCheckouts:
         if tree.parent.parent != self._root.resolve():
             raise TreeFailed(f"{path} isn't a checkout in {self._root}.")
         return tree.parent.name, tree.name
+
+
+def _write_checkout_file(tree: Path, relative: Path, text: str | None) -> None:
+    """Write ``text`` to the file ``relative`` in the checkout at ``tree``, or delete it, if
+    it's there, when that's ``None``.
+
+    Raises ``TreeFailed`` when it, or a directory above it, isn't its own, or it can't be
+    written or deleted.
+    """
+    with confine_checkout_errors(
+        tree, relative, lambda error: f"Couldn't write {relative} in {tree}: {error}"
+    ):
+        if text is not None:
+            write_confined(tree, relative, text)
+            return
+        with (
+            open_dir(tree, relative.parent.parts) as directory,
+            contextlib.suppress(FileNotFoundError),
+        ):
+            os.unlink(relative.name, dir_fd=directory)
 
 
 async def _build(mirror: Path, target: Path, commit: str, branch: str | None) -> None:

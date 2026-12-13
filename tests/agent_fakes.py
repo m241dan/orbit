@@ -1052,6 +1052,9 @@ class FakeTree:
         self.files: dict[tuple[str, str], str] = {}  # (Commit, path) -> its text there.
         # The commit and paths of each call to read_files(), in order.
         self.asked_read: list[tuple[str, tuple[str, ...]]] = []
+        # Copy path -> the files changed in it, as read_changes() tells them.
+        self.copy_changes: dict[str, dict[str, str | None]] = {}
+        self.landed: list[tuple[str, str]] = []  # The (checkout, commit) of each land().
 
     async def prepare(self, keep: bool) -> str:
         self.prepared.append(keep)
@@ -1067,6 +1070,10 @@ class FakeTree:
         return True
 
     async def integrate(self) -> Merge:
+        return self.merges.pop(0) if self.merges else Merge("merged")
+
+    async def land(self, path: str, commit: str) -> Merge:
+        self.landed.append((path, commit))
         return self.merges.pop(0) if self.merges else Merge("merged")
 
     async def has_changes(self) -> bool:
@@ -1152,6 +1159,10 @@ class FakeTree:
 
     async def copies(self) -> list[str]:
         return self.copies_left
+
+    async def read_changes(self, path: str, base: str) -> dict[str, str | None]:
+        self._fail("read_changes")
+        return dict(self.copy_changes.get(path, {}))
 
     async def untracked(self) -> frozenset[str]:
         return self.untracked_sets.pop(0) if self.untracked_sets else frozenset()

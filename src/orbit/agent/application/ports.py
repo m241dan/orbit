@@ -17,6 +17,7 @@ from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.habitat_proofs import HabitatProof
+from orbit.agent.domain.habitat_proposals import HabitatProposal, ProposalVerdict
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.listings import FoundDirectory
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
@@ -99,6 +100,22 @@ ChangedPaths = Callable[[str, str, str], Awaitable[list[str] | None]]
 """The repository-relative paths that differ between two fingerprints of the working tree in a
 directory, as :data:`Workspace` gives them: the directory, then the tree before and the tree
 after; ``None`` when that can't be told."""
+
+
+@dataclass(frozen=True)
+class ProposalTaken:
+    """A habitat the builder proposed for task ``task_id``: its ``proposal``, the files of
+    which are changed in the copy at ``root``, and whether it's the ``last`` the builder may
+    make."""
+
+    task_id: str
+    root: str
+    proposal: HabitatProposal
+    last: bool
+
+
+TakeProposal = Callable[[ProposalTaken], Awaitable[ProposalVerdict]]
+"""Checks, builds, proves and lands a habitat the builder proposed, returning how that went."""
 
 
 class TreeFailed(Exception):
@@ -640,6 +657,11 @@ class Checkouts(Protocol):
         in the mirror; returns it, or ``None`` when there was nothing to commit."""
         ...
 
+    async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
+        """Write ``files`` into the checkout at ``path``: by path from its root, each one's
+        text, or ``None`` to delete it."""
+        ...
+
     async def drop(self, path: str) -> None:
         """Delete the checkout at ``path``, if it's there, and the refs the mirror kept for
         it."""
@@ -673,6 +695,13 @@ class CoderTree(Protocol):
 
     async def integrate(self) -> Merge:
         """Merge the tree's commits into the base branch, fast-forward only."""
+        ...
+
+    async def land(self, path: str, commit: str) -> Merge:
+        """Land ``commit``, the head of the checkout at ``path``, on the base branch, by the
+        fast-forward :meth:`integrate` uses, ``blocked`` when the base moved past where it
+        starts or the user's checkout can't take it; it's kept under a ref of the repository's
+        either way."""
         ...
 
     async def has_changes(self) -> bool:
@@ -748,6 +777,12 @@ class CoderTree(Protocol):
 
     async def copies(self) -> list[str]:
         """The paths of the copies in the copies' folder that this tree didn't make."""
+        ...
+
+    async def read_changes(self, path: str, base: str) -> Mapping[str, str | None]:
+        """The files the copy at ``path`` changed since the commit it shares with ``base``,
+        committed or not, untracked ones included: by path from its root, each one's text, or
+        ``None`` for one deleted."""
         ...
 
     async def untracked(self) -> frozenset[str]:

@@ -124,14 +124,16 @@ CHECKOUTS = "/state/checkouts"
 class FakeCheckouts:
     """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``: each made is in
     :attr:`made`, with its commit, each dropped in :attr:`dropped`, and those in :attr:`left`,
-    by name, are found as left from earlier. Given a ``drop_failure``, dropping raises
-    :class:`TreeFailed` with it once the drop is recorded."""
+    by name, are found as left from earlier; the files written into each are in
+    :attr:`written`. Given a ``drop_failure``, dropping raises :class:`TreeFailed` with it once
+    the drop is recorded."""
 
     def __init__(self, drop_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
         self.made: list[tuple[str, str]] = []
         self.dropped: list[str] = []
         self.left: dict[str, str] = {}
+        self.written: list[tuple[str, dict[str, str | None]]] = []
 
     async def make(self, workspace_id: str, commit: str, name: str) -> str:
         path = f"{CHECKOUTS}/{workspace_id}/{name}"
@@ -140,6 +142,9 @@ class FakeCheckouts:
 
     async def collect(self, path: str, message: str) -> str | None:
         return None
+
+    async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
+        self.written.append((path, dict(files)))
 
     async def drop(self, path: str) -> None:
         await asyncio.sleep(0)  # Dropping takes a while, as deleting a tree does.

@@ -1,5 +1,6 @@
 """Workspace hosts opening with habitats on, building through the stand-ins of
-``tests.habitat_fakes``, and what they publish as their habitats are detected and built."""
+``tests.habitat_fakes``, what they publish as their habitats are detected and built, and the
+habitat builder's tasks they queue."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -9,7 +10,7 @@ from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import Event, HabitatChanged
+from orbit.protocol import HABITAT_BUILDER, Event, HabitatChanged, TaskState
 from tests.agent_fakes import (
     FakeStore,
     FakeTree,
@@ -83,3 +84,8 @@ async def built(session: WorkspaceHost) -> list[Event]:
 def states(events: Sequence[Event]) -> list[str]:
     """The states of the habitat each ``HabitatChanged`` among ``events`` gives, in order."""
     return [event.state for event in events if isinstance(event, HabitatChanged)]
+
+
+def builder_tasks(session: WorkspaceHost) -> list[TaskState]:
+    """The habitat builder's tasks on ``session``'s board, in board order."""
+    return [state for state in session._board.tasks if state.task.role == HABITAT_BUILDER]

@@ -78,6 +78,11 @@ def gave_up(reason: str) -> Ending:
     return _headed("Gave up", reason), reason
 
 
+def explain_unlanded(reason: str) -> Ending:
+    """Why a task ended with its habitat proposal not landed, for ``reason``."""
+    return _headed("Not landed", reason), reason
+
+
 def error(message: str) -> Ending:
     """Why a task ended in error, as ``message`` says."""
     return _headed("Error", message), message

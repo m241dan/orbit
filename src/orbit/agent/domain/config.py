@@ -191,7 +191,11 @@ class _FileConfig(_Config):
 
     @property
     def limits(self) -> Limits:
-        return Limits(max_attempts=self.fix_attempts, max_checks=self.max_checks)
+        return Limits(
+            max_attempts=self.fix_attempts,
+            max_checks=self.max_checks,
+            max_proposals=self.habitat_attempts,
+        )
 
     @property
     def review_limits(self) -> ReviewLimits:

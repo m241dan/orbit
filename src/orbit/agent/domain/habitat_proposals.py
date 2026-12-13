@@ -1,16 +1,21 @@
 """The habitat builder's proposals: what a ``propose_habitat`` call's arguments must hold, read
-into a proposal orbit can build, prove and land, or refused naming the argument at fault."""
+into a proposal orbit can build, prove and land, or refused naming the argument at fault; which
+files a proposal may change, whether it waits for the owner's confirmation, how it ends, and the
+prompts of the builder's tasks."""
 
-from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import Any
+import tomllib
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from orbit.agent.domain.checks import check_relative_paths, check_steps
 from orbit.agent.domain.config_errors import dotted
 from orbit.agent.domain.habitat_settings import check_host_names
+from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.verification import VerificationStep
+from orbit.protocol import extract_title
 from orbit.wording import keep_head
 
 NOTES_LIMIT = 4000
@@ -101,3 +106,219 @@ def _refuse(error: ValidationError) -> ProposalRefused:
     problem = error.errors()[0]
     location = problem["loc"]
     return ProposalRefused(str(location[0]), f"{dotted(location)}: {problem['msg']}")
+
+
+CONFIG_PATH = ".orbit/config.toml"
+"""The project's config, whose ``[habitat]`` table a proposal may change."""
+
+DOCKERIGNORE = ".dockerignore"
+"""The file a proposal may change beside its Dockerfile and the project's config."""
+
+PROPOSED_KEYS = frozenset({"habitat.dockerfile", "habitat.target", "habitat.inputs"})
+"""The keys of the project's config a proposal may change, dotted."""
+
+
+@dataclass(frozen=True)
+class ProposalFiles:
+    """The ``files`` a proposal changes, by path from the repository's root: each one's text,
+    or none for one it deletes."""
+
+    files: Mapping[str, str | None] = field(hash=False)
+
+
+def check_proposal_files(
+    changed: Mapping[str, str | None],
+    proposal: HabitatProposal,
+    config_before: str | None,
+    config_after: str | None,
+    tracked: Collection[str] = (),
+) -> ProposalFiles | ProposalRefused:
+    """The files ``changed`` (by path, their text, or none for one deleted) that ``proposal``
+    lands, or why it's refused, listing every offender: a file other than its Dockerfile,
+    :data:`DOCKERIGNORE` and :data:`CONFIG_PATH`; a key of the config, parsed from
+    ``config_before`` and ``config_after`` (none for no config), other than
+    :data:`PROPOSED_KEYS`; or a Dockerfile neither among those changed nor ``tracked`` at the
+    base."""
+    refused = (
+        _check_paths(changed, proposal.dockerfile_path)
+        or _check_config(config_before, config_after)
+        or _check_dockerfile_present(changed, proposal.dockerfile_path, tracked)
+    )
+    return refused or ProposalFiles(dict(changed))
+
+
+def _check_paths(changed: Mapping[str, str | None], dockerfile: str) -> ProposalRefused | None:
+    """Why the files ``changed`` are refused, naming each but ``dockerfile``,
+    :data:`DOCKERIGNORE` and :data:`CONFIG_PATH`; none if there are no others."""
+    allowed = {dockerfile, DOCKERIGNORE, CONFIG_PATH}
+    others = sorted(path for path in changed if path not in allowed)
+    if not others:
+        return None
+    return ProposalRefused(
+        "files",
+        f"Only the habitat Dockerfile ({dockerfile}), {DOCKERIGNORE} and {CONFIG_PATH} may"
+        f" change; you changed {', '.join(others)}.",
+    )
+
+
+def _check_config(before: str | None, after: str | None) -> ProposalRefused | None:
+    """Why the config's change from ``before`` to ``after`` is refused, naming each key but
+    :data:`PROPOSED_KEYS` it changes, or as it isn't TOML; none if it changes no other."""
+    keys = find_config_changes(before, after)
+    if isinstance(keys, ProposalRefused):
+        return keys
+    refused_keys = [key for key in keys if key not in PROPOSED_KEYS]
+    if not refused_keys:
+        return None
+    return ProposalRefused(
+        "config",
+        f"In {CONFIG_PATH} only [habitat]'s dockerfile, target and inputs may change; you"
+        f" changed {', '.join(refused_keys)}.",
+    )
+
+
+def _check_dockerfile_present(
+    changed: Mapping[str, str | None], dockerfile: str, tracked: Collection[str]
+) -> ProposalRefused | None:
+    """Why a proposal naming ``dockerfile`` is refused when the files ``changed`` leave none
+    there, it being neither written by them nor ``tracked``; none if it's there."""
+    present = changed[dockerfile] is not None if dockerfile in changed else dockerfile in tracked
+    if present:
+        return None
+    return ProposalRefused(
+        "dockerfile_path", f"{dockerfile} isn't in the repository, nor among the files you changed."
+    )
+
+
+def find_config_changes(before: str | None, after: str | None) -> list[str] | ProposalRefused:
+    """The dotted keys whose values differ between the configs ``before`` and ``after``, each
+    TOML text or none for no config, a table's keys compared one by one; or the refusal of a
+    config that isn't TOML."""
+    try:
+        old = tomllib.loads(before or "")
+        new = tomllib.loads(after or "")
+    except tomllib.TOMLDecodeError as exc:
+        return ProposalRefused("config", f"{CONFIG_PATH} isn't valid TOML: {exc}")
+    return _diff_tables(old, new, "")
+
+
+def _diff_tables(old: Mapping[str, object], new: Mapping[str, object], prefix: str) -> list[str]:
+    """The keys, under ``prefix``, whose values differ between the tables ``old`` and
+    ``new``."""
+    return [
+        key
+        for name in sorted(old.keys() | new.keys())
+        for key in _diff_values(old.get(name), new.get(name), f"{prefix}{name}")
+    ]
+
+
+def _diff_values(old: object, new: object, key: str) -> list[str]:
+    """The keys, at or under ``key``, whose values differ between ``old`` and ``new``, either
+    none for a key missing: those within, when both are tables or missing, else ``key``."""
+    if old == new:
+        return []
+    if isinstance(old, dict | None) and isinstance(new, dict | None):
+        return _diff_tables(old or {}, new or {}, f"{key}.")
+    return [key]
+
+
+Confirmation = Literal["confirm", "build"]
+"""Whether a proposal waits for the owner's confirmation before it's built, or is built now."""
+
+
+def choose_confirmation(
+    proposal: HabitatProposal, record: HabitatRecord, task_checks: Sequence[VerificationStep]
+) -> Confirmation:
+    """Whether ``proposal`` waits for the owner: it names hosts beyond ``record``'s, or verify
+    steps other than ``record``'s while the repository has no ``task_checks``."""
+    new_hosts = not set(proposal.allowed_hosts) <= set(record.allowed_hosts)
+    new_steps = not task_checks and bool(proposal.verify) and proposal.verify != record.verify
+    return "confirm" if new_hosts or new_steps else "build"
+
+
+def propose_record(record: HabitatRecord, proposal: HabitatProposal) -> HabitatRecord:
+    """``record`` as ``proposal`` would have it: from the builder, its Dockerfile and target."""
+    return replace(
+        record,
+        source="builder",
+        dockerfile_path=proposal.dockerfile_path,
+        target=proposal.target,
+    )
+
+
+def word_landing(proposal: HabitatProposal) -> str:
+    """The message of the commit landing ``proposal``: its notes' first line, if any."""
+    title = extract_title(proposal.notes)
+    return f"Update the habitat: {title}" if title else "Update the habitat"
+
+
+def word_refusal(refused: ProposalRefused) -> str:
+    """What the builder is told of its proposal's files, ``refused``."""
+    return f"Orbit refused your proposal: {refused.reason}"
+
+
+def word_held() -> str:
+    """Why a proposal waits: the owner confirms its new hosts or verify steps first."""
+    return "Your proposal waits for the owner to confirm its new hosts or verify steps."
+
+
+def word_blocked(reason: str) -> str:
+    """Why a proven proposal didn't land, as ``reason`` says."""
+    return f"The proven habitat couldn't land: {reason}"
+
+
+@dataclass(frozen=True)
+class ProposalLanded:
+    """The proposal was proven and landed as ``commit``."""
+
+    commit: str
+
+
+@dataclass(frozen=True)
+class ProposalFailed:
+    """The proposal was refused, or its build or proof failed, as ``failure`` says; the builder
+    may try again."""
+
+    failure: str
+
+
+@dataclass(frozen=True)
+class ProposalBroke:
+    """The proposal failed, as ``failure`` says, on the last attempt: the habitat is broken."""
+
+    failure: str
+
+
+@dataclass(frozen=True)
+class ProposalEnded:
+    """The proposal ended the task without landing, for ``reason``: it waits for the owner's
+    confirmation, or its landing was blocked."""
+
+    reason: str
+
+
+type ProposalVerdict = ProposalLanded | ProposalFailed | ProposalBroke | ProposalEnded
+"""How orbit took a proposal: landed, failed with attempts left, broke the habitat, or ended
+the task without landing."""
+
+
+CREATE_PROMPT = (
+    "Create the habitat: this repository has no habitat Dockerfile. Write one that can run the"
+    " project's setup and checks, and propose it with propose_habitat."
+)
+"""The prompt of the builder's task queued when a workspace opens with no habitat Dockerfile."""
+
+
+def word_fix_prompt(failure: str) -> str:
+    """The prompt of the builder's task queued when a build orbit started broke with
+    ``failure``."""
+    return (
+        "Fix the habitat: its build failed.\n\n"
+        f"{failure}\n\nChange the habitat Dockerfile so it builds and runs the project's setup"
+        " and checks, and propose it with propose_habitat."
+    )
+
+
+def add_need(prompt: str, need: str) -> str:
+    """``prompt``, a builder's task's, asking for ``need`` too."""
+    return f"{prompt}\n\nAlso needed: {need}"

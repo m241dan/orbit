@@ -15,6 +15,7 @@ from typing import Any, Literal, assert_never
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import (
+    ProposalTaken,
     Reply,
     Tool,
 )
@@ -43,10 +44,21 @@ from orbit.agent.domain.check_reuse import (
     read_check_step,
     read_summary,
 )
-from orbit.agent.domain.endings import error, task_ending, timeout_ending
+from orbit.agent.domain.endings import (
+    Ending,
+    error,
+    explain_unlanded,
+    task_ending,
+    timeout_ending,
+)
 from orbit.agent.domain.habitat_proposals import (
     HabitatProposal,
+    ProposalBroke,
+    ProposalEnded,
+    ProposalFailed,
+    ProposalLanded,
     ProposalRefused,
+    ProposalVerdict,
     read_habitat_proposal,
 )
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
@@ -103,6 +115,14 @@ class _Claim:
     answer: asyncio.Future[Reply]
     request: Span
     ticket: CompletionTicket
+
+
+@dataclass(frozen=True)
+class _Proposed:
+    """A habitat proposed, its ``proposal``, and the call waiting for how orbit took it."""
+
+    answer: asyncio.Future[Reply]
+    proposal: HabitatProposal
 
 
 @dataclass(frozen=True)
@@ -185,13 +205,14 @@ class AgentRun:
         self._error: str | None = None  # The first error published while the agent ran.
         self._given_up = ""  # Why the agent gave up, if it did.
         self._proposal: HabitatProposal | None = None  # The habitat it proposed, if it did.
+        self._landing: Ending | None = None  # Why its proposal ended the task unlanded, if so.
         state = self._board.get(task_id)
         self._work = AgentTask(state.task, desk.agents.limits)
         self._role: Role | None = desk.agents.roles.get(self._work.task.role)
         # Its trigger's tab, if any, and if that trigger queues its role.
         self._tab = trigger_tab(desk.agents.triggers, state.origin, state.task.role)
         self._stream_task: asyncio.Task[None] | None = None  # The agent's process, once launched.
-        self._inbox: asyncio.Queue[_Claim | _Exit | Wake] = asyncio.Queue()
+        self._inbox: asyncio.Queue[_Claim | _Proposed | _Exit | Wake] = asyncio.Queue()
         self._checking = asyncio.Lock()  # One verification step at a time.
         self._checks: set[asyncio.Task[_Checked]] = set()  # The agent's, in flight.
         self._failure: Failure | None = None
@@ -252,9 +273,10 @@ class AgentRun:
             self._desk.close(self.agent)  # Even if the agent never got as far as starting.
             self._drain()
             await self._end_checks()
-        status, (reason, detail) = task_ending(
+        status, ending = task_ending(
             self._work.phase, self._killed or self._failure, self._given_up, self._error
         )
+        reason, detail = self._landing or ending
         summaries = tuple(self._work.summaries)
         return Outcome(status, self._failure, summaries, reason, detail)
 
@@ -363,6 +385,8 @@ class AgentRun:
                 return
             if isinstance(item, _Claim):
                 await self._verify(before, item)
+            if isinstance(item, _Proposed):
+                await self._take_proposal(item)
 
     async def _end_checks(self) -> None:
         """Stop the checks the agent's calls are still running: once the run is over, its tree
@@ -373,7 +397,7 @@ class AgentRun:
         """Answer the calls left in the inbox once the run loop has stopped taking them."""
         while not self._inbox.empty():
             item = self._inbox.get_nowait()
-            if isinstance(item, _Claim):
+            if isinstance(item, _Claim | _Proposed):
                 _cancel(item.answer)
 
     async def _exited(self, before: object, reason: AgentExitReason) -> None:
@@ -587,8 +611,8 @@ class AgentRun:
         return Reply(reply)
 
     async def _propose_habitat(self, arguments: dict[str, Any]) -> Reply:
-        # Until orbit builds and proves proposals, one ends the task as a completion that's
-        # awaiting verification does: unverified, the proposal held on the run.
+        # Taken by the run loop, as a claim is, while the call waits for how it went; where
+        # habitats can't be built, one ends the task unverified, the proposal held on the run.
         proposal = read_habitat_proposal(arguments)
         if isinstance(proposal, ProposalRefused):
             return Reply(f"Proposal refused: {proposal.reason}", is_error=True)
@@ -596,5 +620,39 @@ class AgentRun:
         if refusal is not None:
             return Reply(refusal, is_error=True)
         self._proposal = proposal
-        self._inbox.put_nowait("proposed")
-        return Reply(f"Orbit takes on your proposal from here. {STOP}")
+        if self._desk.take_proposal is None:
+            self._inbox.put_nowait("proposed")
+            return Reply(f"Orbit takes on your proposal from here. {STOP}")
+        answer: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
+        self._inbox.put_nowait(_Proposed(answer, proposal))
+        # Shielded: if the agent disconnects, the proposal is still seen through.
+        return await asyncio.shield(answer)
+
+    async def _take_proposal(self, proposed: _Proposed) -> None:
+        """Have orbit take ``proposed``'s habitat, then answer its call with how it went."""
+        take = self._desk.take_proposal
+        assert take is not None  # Only proposals to take are queued.
+        last = self._work.last_proposal
+        try:
+            taken = ProposalTaken(self._task_id, self._root, proposed.proposal, last)
+            reply = self._settle_proposal(await take(taken))
+        except BaseException as exc:
+            _fail(proposed.answer, exc)
+            raise
+        _answer(proposed.answer, Reply(reply))
+
+    def _settle_proposal(self, verdict: ProposalVerdict) -> str:
+        """The reply to a proposal that went as ``verdict`` says, its work moved on so."""
+        match verdict:
+            case ProposalLanded():
+                return self._work.land_proposal()
+            case ProposalFailed(failure=failure):
+                return self._work.retry_proposal(failure)
+            case ProposalBroke(failure=failure):
+                self._given_up = failure
+                return self._work.break_proposal(failure)
+            case ProposalEnded(reason=reason):
+                self._landing = explain_unlanded(reason)
+                return f"{reason} {STOP}"
+            case unexpected:
+                assert_never(unexpected)

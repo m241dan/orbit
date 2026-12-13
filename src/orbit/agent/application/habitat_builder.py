@@ -6,6 +6,9 @@ proven or broken, saved and published.
 One build runs at a time per workspace, in the background with no span current, and at most
 one more waits in its queue, run once the running one ends; the builder is the single owner of
 whether a build runs, starting one or queuing it behind the running one, newest reason winning.
+A builder's proposal is built, sliced and proven in its caller's task, from a checkout holding
+its files, taking its turn with those builds; its record is only published building and proving
+meanwhile, and put back as it was, as whoever proposed it decides what becomes of it.
 Every container and checkout a build makes is gone when it ends, however it ends, cancellation
 and closing included.
 """
@@ -14,6 +17,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Final
 
 from orbit.agent.application.check_slots import CheckSeat
@@ -84,6 +88,9 @@ OPENED: Final = "opened"
 ASKED: Final = "asked by the owner"
 """The reason for a build the owner asked for, with ``BuildHabitat``."""
 
+PROPOSED: Final = "proposed by the builder"
+"""The reason for a build of the habitat builder's proposal."""
+
 _PHASE_OUTCOMES: dict[HabitatPhase, str] = {
     "build": AttributeKey.HABITAT_BUILD_OUTCOME,
     "slice": AttributeKey.HABITAT_SLICE_OUTCOME,
@@ -144,6 +151,29 @@ class _Images:
 
     habitat: str
     slice: str
+
+
+@dataclass(frozen=True)
+class ProposedBuild:
+    """A proposal to build: the ``checkout`` holding its files, made at ``base``, the
+    ``record`` it would make, and the ``verify`` steps that prove it while the repository has
+    no task checks."""
+
+    checkout: str
+    base: str
+    record: HabitatRecord
+    verify: tuple[VerificationStep, ...]
+
+
+@dataclass(frozen=True)
+class BuildFailed:
+    """A build of a proposal that failed, as ``failure`` says."""
+
+    failure: str
+
+
+async def _ignore_break(record: HabitatRecord) -> None:
+    """Do nothing about ``record``, broken."""
 
 
 class _PhaseFailed(Exception):
@@ -227,12 +257,15 @@ class HabitatBuilder:
         self._lines = _ProgressLines(parts)
         self._queued: str | None = None  # Why the build queued behind the running one is run.
         self._running = Background("habitat build", self._publish)
+        self._turn = asyncio.Lock()  # Held by the build running, the background's or a proposal's.
+        # Told of each build started in the background that ends broken.
+        self.on_broken: Callable[[HabitatRecord], Awaitable[None]] = _ignore_break
 
     @property
     def activity(self) -> BuildActivity:
-        """Whether a build runs now in the background, or one was just started there, before
-        its task first runs."""
-        return "building" if self._running.running else "idle"
+        """Whether a build runs now, in the background or of a proposal, or one was just
+        started in the background, before its task first runs."""
+        return "building" if self._running.running or self._turn.locked() else "idle"
 
     def start(self, reason: str) -> None:
         """Start a build for ``reason`` in the background, or, while one runs, queue it to run
@@ -264,9 +297,12 @@ class HabitatBuilder:
         saving and publishing the record as it goes, then the build queued meanwhile, if any,
         as :meth:`start` says. A store that fails ends the build, the failure recorded on the
         span and the record broken by it published unsaved."""
-        record = self._parts.detection.record
-        assert record is not None  # Only a habitat detected is built.
-        await self._build_once(record, reason)
+        async with self._turn:
+            record = self._parts.detection.record
+            assert record is not None  # Only a habitat detected is built.
+            ended = await self._build_once(record, reason)
+        if ended.state == "broken":
+            await self.on_broken(ended)
         queued = self._queued
         if queued is not None:
             self._queued = None
@@ -278,6 +314,56 @@ class HabitatBuilder:
             return await self._build_traced(record, reason)
         finally:
             await waited_out(self._lines.stop())
+
+    async def build_proposal(self, proposed: ProposedBuild) -> ProvenBuild | BuildFailed:
+        """The build of ``proposed``'s checkout, sliced and proven, or why it failed, in a span
+        of its own, once the build running, if any, has ended; the habitat's record published
+        building and proving meanwhile, unsaved, then put back as it was. A build queued
+        meanwhile starts once it ends. Raises :class:`StoreFailed` when its proof can't be
+        stored."""
+        try:
+            async with self._turn:
+                return await self._build_proposal_traced(proposed)
+        finally:
+            await waited_out(self._lines.stop())
+            self._start_queued()
+
+    def _start_queued(self) -> None:
+        """Start the build queued, if any, unless one runs in the background, which runs it."""
+        queued = self._queued
+        if queued is not None and not self._running.running:
+            self._queued = None
+            self._running.start(self._run(queued))
+
+    async def _build_proposal_traced(self, proposed: ProposedBuild) -> ProvenBuild | BuildFailed:
+        """The build of ``proposed``, or why it failed, in a span of its own."""
+        attributes = {
+            AttributeKey.WORKSPACE_ID: self._parts.workspace_id,
+            AttributeKey.HABITAT_BUILD_REASON: PROPOSED,
+        }
+        with self._parts.telemetry.span(SpanName.HABITAT_BUILD, attributes) as span:
+            built = await self._build_proposal(proposed, span)
+            state = "broken" if isinstance(built, BuildFailed) else "proven"
+            span.set(**{AttributeKey.HABITAT_STATE: state})
+            return built
+
+    async def _build_proposal(
+        self, proposed: ProposedBuild, span: Span
+    ) -> ProvenBuild | BuildFailed:
+        """The build of ``proposed``, or why it failed, recording each phase's outcome on
+        ``span``, the habitat's record shown building and proving, then put back."""
+        detection = self._parts.detection
+        before = detection.record or proposed.record
+        await detection.show(start_building(before))
+        try:
+            build = partial(self._build_in, proposed.checkout, proposed.record)
+            images = await self._make_images_with(build, span)
+            await detection.show(start_proving(before))
+            return await self._prove_stored(images, proposed.base, proposed.verify, span)
+        except _PhaseFailed as failed:
+            return BuildFailed(failed.failure)
+        finally:
+            await detection.show(before)
 
     async def _build_traced(self, record: HabitatRecord, reason: str) -> HabitatRecord:
         """The record ``record`` comes to, built for ``reason`` in a span of its own."""
@@ -327,7 +413,12 @@ class HabitatBuilder:
     async def _make_images(self, record: HabitatRecord, base: str, span: Span) -> _Images:
         """The habitat image built from ``record``'s Dockerfile at ``base``, and the slice
         added onto it. Raises :class:`_PhaseFailed` naming the phase that failed."""
-        habitat = await self._run_phase("build", span, lambda: self._build_image(record, base))
+        return await self._make_images_with(partial(self._build_image, record, base), span)
+
+    async def _make_images_with(self, build: Callable[[], Awaitable[str]], span: Span) -> _Images:
+        """The habitat image ``build`` makes, and the slice added onto it. Raises
+        :class:`_PhaseFailed` naming the phase that failed."""
+        habitat = await self._run_phase("build", span, build)
         site = self._site
         labels = self._make_labels()
         sliced = await self._run_phase(
@@ -345,10 +436,15 @@ class HabitatBuilder:
         assert record.dockerfile_path is not None  # Only a habitat with one is built.
         checkout = await self._make_checkout(base, "build")
         try:
-            spec = BuildSpec(checkout, record.dockerfile_path, record.target, self._make_labels())
-            return await self._site.runtime.build(spec, self._make_sender("build"))
+            return await self._build_in(checkout, record)
         finally:
             await _clean_up(self._site.checkouts.drop(checkout))
+
+    async def _build_in(self, checkout: str, record: HabitatRecord) -> str:
+        """The id of the image built from ``record``'s Dockerfile in ``checkout``."""
+        assert record.dockerfile_path is not None  # Only a habitat with one is built.
+        spec = BuildSpec(checkout, record.dockerfile_path, record.target, self._make_labels())
+        return await self._site.runtime.build(spec, self._make_sender("build"))
 
     async def _prove_images(
         self, record: HabitatRecord, images: _Images, base: str, span: Span
@@ -356,21 +452,35 @@ class HabitatBuilder:
         """``record`` proven on ``images``, built at ``base``, or broken by the step that
         failed, its proof stored either way. Raises :class:`StoreFailed` when the proof can't
         be stored."""
-        start = ProofStart(images.slice, base, self._parts.clock())
         try:
-            build = await self._run_phase("prove", span, lambda: self._prove(images, base))
+            build = await self._prove_stored(images, base, (), span)
         except _PhaseFailed as failed:
-            await self._store_proof(start, failed.failure)
             return break_habitat(record, failed.failure)
-        await self._store_proof(start, None)
         return prove(record, build, self._parts.clock())
 
-    async def _prove(self, images: _Images, base: str) -> ProvenBuild:
-        """The build of ``images`` at ``base``, proven by the steps that prove it now, each
-        run in a fresh container, holding a check slot. Raises :class:`_PhaseFailed` when there
-        are none, or for the first that fails."""
+    async def _prove_stored(
+        self, images: _Images, base: str, verify: tuple[VerificationStep, ...], span: Span
+    ) -> ProvenBuild:
+        """The build of ``images`` at ``base`` proven as :meth:`_prove` proves it, its proof
+        stored either way. Raises :class:`_PhaseFailed` for the step that failed, and
+        :class:`StoreFailed` when the proof can't be stored."""
+        start = ProofStart(images.slice, base, self._parts.clock())
+        try:
+            build = await self._run_phase("prove", span, lambda: self._prove(images, base, verify))
+        except _PhaseFailed as failed:
+            await self._store_proof(start, failed.failure)
+            raise
+        await self._store_proof(start, None)
+        return build
+
+    async def _prove(
+        self, images: _Images, base: str, verify: tuple[VerificationStep, ...]
+    ) -> ProvenBuild:
+        """The build of ``images`` at ``base``, proven by the steps that prove it now, the task
+        checks, else ``verify``, each run in a fresh container, holding a check slot. Raises
+        :class:`_PhaseFailed` when there are none, or for the first that fails."""
         setup = self._site.tree.setup
-        proof = choose_proof_steps(setup, self._parts.task_checks())
+        proof = choose_proof_steps(setup, tuple(self._parts.task_checks()) or verify)
         if isinstance(proof, NoProofSteps):
             raise _PhaseFailed(proof.message)
         async with self._site.seat.hold():

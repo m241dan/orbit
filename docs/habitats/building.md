@@ -177,6 +177,20 @@ A landing never waits for the build, and its results and events are the same as 
 habitats. When git can't list the inputs, or the store can't save the record, the error is
 recorded on the landing's task span and nothing changes. With habitats off, none of this runs.
 
+## Builds of a proposal
+
+The habitat builder's proposals (see [How a proposal is taken](builder.md#how-a-proposal-is-taken))
+are built through `build_proposal`, which takes a prepared checkout holding the proposal's files,
+the record the proposal would make, its `source` `builder` and its Dockerfile and target, and its
+`verify` steps. It takes its turn with the background builds: it waits for one running, and a
+build started while it runs is queued and starts once it ends; `activity` is `building`
+meanwhile. The build, slice and proof run as any build's, under a span with the reason `proposed
+by the builder`, the proof stored as any proof is, the proof steps the task checks, else the
+proposal's `verify` steps. The habitat's record is only published `building` and `proving`,
+unsaved, and put back as it was once it ends: whoever proposed it decides whether it's proven,
+once it lands, or broken. Only a background build that ends `broken` tells the builder's
+`on_broken`, which queues a builder task to fix it.
+
 ## In place of the startup check
 
 While `[habitats] enabled`, the proof replaces the [startup check](../verification/startup-check.md):

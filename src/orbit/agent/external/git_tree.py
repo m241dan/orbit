@@ -14,6 +14,7 @@ import io
 import shutil
 import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import BinaryIO, Literal
@@ -29,6 +30,7 @@ from orbit.agent.domain.coder_tree import (
     unmerged_note,
 )
 from orbit.agent.domain.commits import Commit
+from orbit.agent.external.confined_files import NotOwnFile, read_confined
 from orbit.agent.external.git import GitResult, git
 from orbit.agent.external.git_excludes import ExcludeFailed, add_excludes
 from orbit.agent.external.processes import run_process, start_failure
@@ -45,6 +47,9 @@ SNAPSHOT_PREFIXES = ("snapshot-", "review-")
 COPIES_DIR = "copies"
 """The folder in ``.git/orbit`` the copies are made in."""
 COPY_PREFIX = "copy-"
+LANDED_REF = "refs/orbit/habitat-proposal"
+"""The ref, in the main repository, a checkout's commit landed by ``land`` is kept under."""
+NO_CHECKOUT_LANDINGS = "The coder's worktree lands no checkout's commits; habitats land those."
 
 
 async def run_setup(command: Sequence[str], cwd: Path) -> tuple[bool, str]:
@@ -367,6 +372,73 @@ async def advance_branch(root: Path, branch: str, base: str, coder: str, source:
     return Merge("merged")
 
 
+@dataclass(frozen=True)
+class Landing:
+    """A commit to land: ``commit``, fetched from the repository at ``source`` by ``refspec``,
+    git there running with ``env``."""
+
+    source: Path
+    refspec: str
+    commit: str
+    env: Mapping[str, str] | None = None
+
+
+async def land_commit(root: Path, branch: str | None, landing: Landing) -> Merge:
+    """Fetch ``landing``'s commit into the repository at ``root`` and move ``branch`` up to it
+    as :func:`advance_branch` does, if it's a fast-forward from the branch's tip; ``blocked``
+    when the branch has moved past where the commit starts, ``detached`` without a branch."""
+    if branch is None:
+        return merge_without_moving("detached")
+    await read_git(root, "fetch", "--quiet", str(landing.source), landing.refspec, env=landing.env)
+    base = await read_tip(root, branch)
+    commit = landing.commit
+    match merge_plan(True, *await read_ancestry(root, commit, base)):
+        case "merged":
+            return Merge("merged")
+        case "fast-forward":
+            return await advance_branch(root, branch, base, commit, commit)
+    return Merge("blocked", f"{branch} has moved on since {commit[:12]} was made from it.")
+
+
+def note_kept(merge: Merge) -> Merge:
+    """``merge``, of a commit landed under :data:`LANDED_REF`, saying where the commit waits
+    unless it merged."""
+    if merge.result == "merged":
+        return merge
+    return Merge(merge.result, f"{merge.detail} The commit waits on {LANDED_REF}.".lstrip())
+
+
+async def read_tree_changes(
+    path: Path, base: str, env: Mapping[str, str] | None = None
+) -> dict[str, str | None]:
+    """The files the tree at ``path`` changed since the commit its ``HEAD`` shares with
+    ``base``, committed or not, untracked ones included, by path, each one's text, or none for
+    one deleted.
+
+    Raises ``TreeFailed`` when git fails, or a changed file isn't a regular file of the tree's
+    own or isn't UTF-8 text.
+    """
+    start = await read_git(path, "merge-base", "HEAD", base, env=env)
+    changed = await read_git(path, "diff", "--name-only", "-z", "--no-renames", start, env=env)
+    untracked = await read_git(path, "ls-files", "--others", "--exclude-standard", "-z", env=env)
+    names = sorted({name for name in f"{changed}\0{untracked}".split("\0") if name})
+    return {name: await asyncio.to_thread(_read_changed, path, name) for name in names}
+
+
+def _read_changed(tree: Path, name: str) -> str | None:
+    """The text of the file ``name`` in the tree at ``tree``, none if it's gone.
+
+    Raises ``TreeFailed`` when it isn't a regular file of the tree's own, or can't be read as
+    UTF-8 text.
+    """
+    try:
+        return read_confined(tree, Path(name))
+    except NotOwnFile as error:
+        raise TreeFailed(f"{name} in {tree} isn't a regular file of the tree's own.") from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise TreeFailed(f"Couldn't read {name} in {tree}: {error}") from error
+
+
 async def rebase_onto(
     path: Path, base: str, base_name: str, env: Mapping[str, str] | None = None
 ) -> Merge:
@@ -466,6 +538,9 @@ class GitCoderTree:
             coder_in_base, base_in_coder = await read_ancestry(self._root, coder, base)
         step = merge_plan(self._base is not None, coder_in_base, base_in_coder)
         return await self._merge(step, base, coder)
+
+    async def land(self, path: str, commit: str) -> Merge:
+        raise TreeFailed(NO_CHECKOUT_LANDINGS)
 
     async def has_changes(self) -> bool:
         return await is_dirty(await self._coder())
@@ -574,6 +649,9 @@ class GitCoderTree:
             _tree_dirs, await self._copies_dir(), (COPY_PREFIX,), "copies"
         )
         return sorted(str(path) for path in found - self._copies)
+
+    async def read_changes(self, path: str, base: str) -> dict[str, str | None]:
+        return await read_tree_changes(Path(path), base)
 
     async def _sha(self, commit: str) -> str:
         """The full id of ``commit``.
