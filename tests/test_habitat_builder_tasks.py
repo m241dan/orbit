@@ -4,8 +4,9 @@ needs joining the queued task's prompt; a host taking its proposals only while h
 with checkouts to build in; proposals whose files can't be read, whose habitat
 isn't detected, that change nothing, or that git fails to land; confirmed proposals, proven by
 the verify steps confirmed while there are no task checks, carried onto a base that moved while
-they were held, or broken when git fails, the base changed their files, their build or proof
-fails, or their landing is blocked; and a held proposal dropped once a later one lands."""
+they were held, or broken when git fails, the base changed their files or no longer finds
+their Dockerfile or target, their build or proof fails, or their landing is blocked; and a held
+proposal dropped once a later one lands."""
 
 import asyncio
 from collections.abc import Mapping
@@ -429,6 +430,59 @@ async def test_a_confirmed_proposal_whose_file_the_base_changed_too_breaks_the_h
     assert record is not None and record.last_failure is not None
     assert record.last_failure.startswith("Orbit refused your proposal: The base changed")
     assert "Containerfile" in record.last_failure
+    assert (setup.runtime.builds, setup.tree.landed) == ([], [])
+    await setup.proposals.close()
+
+
+@pytest.mark.parametrize(
+    ("config", "found"),
+    [
+        ('[habitat]\ntarget = "ci"\n', "[habitat] target in .orbit/config.toml must be unset"),
+        (
+            '[habitat]\ndockerfile = "Other.Dockerfile"\n',
+            "[habitat] dockerfile in .orbit/config.toml must name Containerfile",
+        ),
+    ],
+)
+async def test_a_confirmed_proposal_the_bases_config_no_longer_finds_breaks_the_habitat(
+    config: str, found: str
+) -> None:
+    setup = set_up("Containerfile", checkouts=Committing())
+    await holding(setup)
+    move_base(setup, "FROM wolfi-base\n")
+    setup.tree.tracked["moved"] += [".orbit/config.toml", "Other.Dockerfile"]
+    setup.tree.files.update(
+        {("moved", ".orbit/config.toml"): config, ("moved", "Other.Dockerfile"): "FROM alpine\n"}
+    )
+
+    await setup.proposals.confirm(None, ["pypi.org"])
+    await eventually(lambda: broken(setup))
+
+    record = setup.detection.record
+    assert record is not None and record.last_failure is not None
+    assert record.last_failure.startswith(f"Orbit refused your proposal: {found}")
+    assert (setup.runtime.builds, setup.tree.landed) == ([], [])
+    await setup.proposals.close()
+
+
+async def test_a_confirmed_proposal_whose_tracked_dockerfile_the_base_removed_breaks_it() -> None:
+    setup = set_up("Containerfile", checkouts=Committing())
+    await setup.detection.detect()
+    setup.tree.copy_changes[COPY] = {".dockerignore": ".git\n"}
+    await setup.proposals.take(ProposalTaken("1", COPY, HOSTED, False))
+    setup.tree.base = "moved"
+    setup.tree.tracked["moved"] = ["README.md"]
+    setup.tree.files[("moved", "README.md")] = "Hi\n"
+
+    await setup.proposals.confirm(None, ["pypi.org"])
+    await eventually(lambda: broken(setup))
+
+    record = setup.detection.record
+    assert record is not None
+    assert record.last_failure == (
+        "Orbit refused your proposal: Containerfile isn't in the repository, nor among the"
+        " files you changed."
+    )
     assert (setup.runtime.builds, setup.tree.landed) == ([], [])
     await setup.proposals.close()
 

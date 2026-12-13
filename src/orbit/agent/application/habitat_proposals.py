@@ -201,15 +201,23 @@ class HabitatProposals:
 
     async def _rebase(self, held: _Held) -> _Held | ProposalRefused:
         """``held`` with its files carried from the base it was read at onto the base's latest
-        commit; or why they're refused, the base having changed them too. Raises
-        :class:`TreeFailed` when git fails."""
-        base = await self._parts.tree.base_commit()
+        commit and checked there; or why they're refused, the base having changed them too, or
+        no longer finding its Dockerfile or target. Raises :class:`TreeFailed` when git
+        fails."""
+        tree = self._parts.tree
+        base = await tree.base_commit()
         changed = held.files.files
+        tracked = await tree.tracked_files(base)
         bases = await self._read_bases(held.base, base, sorted({*changed, CONFIG_PATH}))
         rebased = rebase_proposal_files(changed, bases)
         if isinstance(rebased, ProposalRefused):
             return rebased
-        return replace(held, base=base, files=ProposalFiles(rebased))
+        before = bases.base[CONFIG_PATH]
+        after = rebased.get(CONFIG_PATH, before)
+        checked = check_proposal_files(rebased, held.proposal, before, after, tracked)
+        if isinstance(checked, ProposalRefused):
+            return checked
+        return replace(held, base=base, files=checked)
 
     async def open(self) -> None:
         """Detect the habitat and build it as its workspace opens, then queue a builder's task
