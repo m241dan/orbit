@@ -15,6 +15,7 @@ from orbit.agent.external.git import git as real_git
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror, run_git
 from tests.git_repo import commit_file, git
+from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
 
@@ -444,6 +445,50 @@ async def test_two_makes_of_one_name_together_leave_one_checkout_kept_by_its_ref
     assert git(mirror, "rev-parse", "refs/orbit/checkouts/run-1") == git(
         Path(paths[0]), "rev-parse", "HEAD"
     )
+
+
+async def test_a_second_make_of_one_name_waits_for_the_first_to_land_then_fails(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "b.txt", "two\n", "second")
+    mirror = state / "mirrors" / "ws1.git"
+    checking_out = asyncio.Event()
+    released = asyncio.Event()
+    repointed = asyncio.Event()
+
+    async def held_first_checkout(
+        cwd: Path, *args: str, env: Mapping[str, str] | None = None
+    ) -> str:
+        if args[0] == "checkout" and not checking_out.is_set():
+            checking_out.set()
+            await asyncio.wait_for(released.wait(), timeout=60)
+        holding = checking_out.is_set() and not released.is_set()
+        if holding and args[:2] == ("update-ref", "refs/orbit/checkouts/run-1"):
+            repointed.set()
+        return await run_git(cwd, *args, env=env)
+
+    monkeypatch.setattr(git_checkouts, "run_git", held_first_checkout)
+    first = asyncio.create_task(checkouts.make("ws1", start, "run-1"))
+    await asyncio.wait_for(checking_out.wait(), timeout=10)
+    second = asyncio.create_task(checkouts.make("ws1", "main", "run-1"))
+    repointing = asyncio.create_task(repointed.wait())
+    quieting = asyncio.create_task(quiet_within(1.0))
+    await asyncio.wait({repointing, quieting}, timeout=10, return_when=asyncio.FIRST_COMPLETED)
+    repointing.cancel()
+    quieting.cancel()
+
+    assert not repointed.is_set()
+    assert not second.done()
+    assert git(mirror, "rev-parse", "refs/orbit/checkouts/run-1") == start
+    released.set()
+    path = Path(await asyncio.wait_for(first, timeout=10))
+    with pytest.raises(TreeFailed, match="A checkout named run-1 is already"):
+        await asyncio.wait_for(second, timeout=10)
+    assert git(path, "rev-parse", "HEAD") == start
+    assert git(mirror, "rev-parse", "refs/orbit/checkouts/run-1") == start
 
 
 async def test_a_stale_ref_with_no_checkout_doesnt_stop_a_make(repo: Path, tmp_path: Path) -> None:
