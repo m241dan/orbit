@@ -158,8 +158,12 @@ async def test_make_raises_tree_failed_when_the_checkouts_folder_cant_be_made(
     state.mkdir()
     (state / "checkouts").write_text("in the way")
 
-    with pytest.raises(TreeFailed, match="Couldn't make"):
+    with pytest.raises(TreeFailed, match="Couldn't make") as raised:
         await checkouts_of(repo, state).make("ws1", "main", "run-1")
+
+    message = str(raised.value)
+    assert message.startswith(f"Couldn't make {state / 'checkouts' / 'ws1'}: ")
+    assert "the checkout" not in message
 
 
 @pytest.mark.parametrize(("workspace_id", "name"), [("ws1", "../x"), ("ws1", "a/b"), ("..", "x")])
@@ -509,10 +513,12 @@ async def test_a_make_whose_rename_fails_raises_tree_failed_leaving_no_ref(
 
     monkeypatch.setattr(Path, "rename", refuse)
 
-    with pytest.raises(TreeFailed, match="Couldn't make the checkout"):
+    with pytest.raises(TreeFailed, match="Couldn't make the checkout") as raised:
         await checkouts.make("ws1", "main", "run-1")
 
-    assert not (state / "checkouts" / "ws1" / "run-1").exists()
+    target = state / "checkouts" / "ws1" / "run-1"
+    assert str(raised.value).startswith(f"Couldn't make the checkout {target}: ")
+    assert not target.exists()
     assert mirror_refs(state) == set()
 
 
