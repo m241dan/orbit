@@ -53,8 +53,11 @@ from tests.agent_fakes import (
     session_for,
     settle,
     start,
+    turns_of,
     verified,
 )
+from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
+from tests.habitat_hosts import built, opening
 from tests.loop_quiet import quiet_within
 from tests.task_clocks import NOW
 from tests.telemetry_helpers import Traced
@@ -211,6 +214,31 @@ async def test_a_task_that_gives_up_says_why_and_has_its_event() -> None:
     assert attributes(task)["orbit.task.reason"] == "Gave up: The task contradicts the code."
     assert [event.name for event in task.events] == ["orbit.task.gave_up"]
     assert task.status.status_code is StatusCode.UNSET
+
+
+async def test_a_need_for_the_habitat_has_its_event_and_a_refused_one_none() -> None:
+    traced = Traced()
+
+    async def asks_twice(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("needs_habitat", needs=[], reason="Nothing.")
+        await call("needs_habitat", needs=["protoc"], reason="It compiles .proto files.")
+        return "completed"
+
+    session, _, _ = opening(
+        FakeBuildRuntime(),
+        PlacedSteps(),
+        scripts=(asks_twice,),
+        habitat_checkouts=None,
+        telemetry=traced.telemetry,
+    )
+    await built(session)
+    await send(session, AddTask(task=TaskSpec(prompt="a")))
+    await send(session, RunTasks())
+    await eventually(lambda: turns_of(session).paused is not None)
+    await session.close()
+
+    assert [event.name for event in traced.task().events] == ["orbit.task.habitat_needed"]
 
 
 async def test_a_review_of_landed_work_records_nothing_on_the_tasks_span(
