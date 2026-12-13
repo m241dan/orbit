@@ -341,6 +341,20 @@ def test_the_setup_the_project_file_gives_is_listed_field_by_field() -> None:
     assert "setup" not in settings
 
 
+def test_without_a_habitat_there_is_none_by_default() -> None:
+    assert report()["habitat"] == Setting(None, DEFAULT)
+
+
+def test_the_habitat_the_project_file_gives_is_listed_field_by_field() -> None:
+    settings = report({"habitat": {"target": "x"}})
+    assert subtree(settings, "habitat") == {
+        "habitat.dockerfile": Setting(None, DEFAULT),
+        "habitat.target": Setting("x", PROJECT),
+        "habitat.inputs": Setting((), DEFAULT),
+        "habitat.allowed_hosts": Setting((), DEFAULT),
+    }
+
+
 def test_the_project_files_sections_come_in_order() -> None:
     sections = [key.split(".")[0] for key in with_skills() if key not in LIMIT_KEYS]
     assert sorted(set(sections), key=sections.index) == [
@@ -348,6 +362,7 @@ def test_the_project_files_sections_come_in_order() -> None:
         "triggers",
         "verification",
         "setup",
+        "habitat",
         "skills",
         "mcp",
         "skill_files",

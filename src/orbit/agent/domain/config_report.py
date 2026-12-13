@@ -115,12 +115,14 @@ class UnknownKey(LookupError):
 def config_report(sources: ConfigSources, tables: Mapping[str, BaseModel]) -> ConfigReport:
     """The settings in effect that ``sources`` give, each with the layer it came from: the
     limits, each role field by field, each trigger field by field, the verification steps and
-    their sets' tables, the setup, the skills by path, each MCP server field by field and every
-    skill file, then each of the user config's ``tables``, by name, as read, field by field."""
+    their sets' tables, the setup, the habitat, the skills by path, each MCP server field by
+    field and every skill file, then each of the user config's ``tables``, by name, as read,
+    field by field."""
     config, project = sources.config, sources.project
     report = _limits(config, project) | _roles(sources) | _triggers(sources)
     report |= _steps(config.verification.steps, project)
     report |= _verification_sets(config.verification.sets, project) | _setup(config, project)
+    report |= _report_habitat(config, project)
     report |= _skills(config.skills, project) | _servers(sources)
     report |= _skill_files(config.skill_library)
     for name, table in tables.items():
@@ -258,6 +260,14 @@ def _setup(config: OrbitConfig, project: Written) -> ConfigReport:
     if config.setup is None:
         return {"setup": Setting(None, DEFAULT)}
     return _table("setup", config.setup, project)
+
+
+def _report_habitat(config: OrbitConfig, project: Written) -> ConfigReport:
+    """``config``'s habitat, field by field, each from the ``project`` file if it sets it; no
+    habitat as one setting, as only a file gives one."""
+    if config.habitat is None:
+        return {"habitat": Setting(None, DEFAULT)}
+    return _table("habitat", config.habitat, project)
 
 
 def _skills(mappings: tuple[SkillMapping, ...], project: Written) -> ConfigReport:

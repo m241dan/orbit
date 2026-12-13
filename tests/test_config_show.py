@@ -317,6 +317,7 @@ def test_without_a_key_every_section_is_listed_in_groups_in_order(project: Path)
         *(f"triggers.{name}.on" for name in TRIGGER_NAMES),
         "verification.steps",
         "setup",
+        "habitat",
         "skills",
         "mcp",
         *(f"skill_files.{name}.SKILL.md" for name in SKILL_NAMES),
