@@ -51,7 +51,10 @@ and its proofs with its other records.
 With `[habitats] enabled = true` in your user config, orbit detects a workspace's habitat as it
 opens, in the background, so opening never waits for it or fails because of it. A read-only
 orbit, one whose repository another orbit owns, detects nothing: the record is the owner's to
-keep. With habitats off, nothing is detected, saved or sent, and Snapshots carry no habitat.
+keep. Once it takes the repository over (see
+[Read-only orbits](../protocol/read-only-orbits.md#taking-the-repository-over)), it detects the
+habitat then, as it would have on opening; declining detects nothing. Each orbit detects it at
+most once while it runs. With habitats off, nothing is detected, saved or sent, and Snapshots carry no habitat.
 
 Detection reads the files git tracks at the base commit (none outside a git repository) and finds
 the Dockerfile with `find_dockerfile`:

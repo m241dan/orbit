@@ -1,6 +1,6 @@
-"""Detecting a workspace's habitat as it opens: the record saved and published, kept when it
-still holds, left as it was when the tree or store fails, and nothing at all with habitats
-off."""
+"""Detecting a workspace's habitat as it opens, or as a read-only orbit takes the repository
+over: the record saved and published, kept when it still holds, left as it was when the tree or
+store fails, and nothing at all with habitats off."""
 
 from dataclasses import replace
 from typing import Any
@@ -17,15 +17,22 @@ from orbit.agent.domain.habitats import (
     HabitatSettings,
     start_habitat,
 )
-from orbit.protocol import Event, HabitatChanged
+from orbit.protocol import Event, HabitatChanged, OwnershipOffered, TakeOwnership
 from orbit.tracing import SpanName
 from tests.agent_fakes import (
+    ACCEPTED,
     OWNER,
+    FakeCopies,
+    FakeLock,
     FakeStore,
     FakeTree,
+    copy_keeping_of,
+    events_until,
     habitat_detecting_of,
+    send,
     session_for,
     snapshot_of,
+    start_owned_of,
     until_marked,
 )
 from tests.telemetry_helpers import Traced
@@ -179,6 +186,94 @@ async def test_a_read_only_workspace_detects_nothing() -> None:
 
     assert habitats(events) == []
     assert store.habitat_kept is None
+    await session.close()
+
+
+EXPECTED = HabitatChanged(
+    workspace_id="w1",
+    state="none",
+    source="configured",
+    dockerfile_path="deploy/Containerfile",
+    target="toolchain",
+)
+"""What a workspace detecting Orbit's own table publishes, its Dockerfile tracked."""
+
+
+class CountingTree(FakeTree):
+    """A tree counting how often its tracked files are listed, as each detection does once."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.listings = 0
+
+    async def tracked_files(self, commit: str) -> list[str]:
+        self.listings += 1
+        return await super().tracked_files(commit)
+
+
+async def answered(session: WorkspaceHost, take: bool) -> list[Event]:
+    """The events ``session`` publishes once it offers the repository, up to accepting the
+    answer ``take`` and, if taken, until its habitat's detection ends."""
+    events = await events_until(session, lambda event: isinstance(event, OwnershipOffered))
+    await send(session, TakeOwnership(take=take))
+    answer = await events_until(session, lambda event: event == ACCEPTED)
+    await eventually(lambda: not habitat_detecting_of(session).running, poll=0)
+    return events + answer + await until_marked(session)
+
+
+async def test_taking_the_repository_over_detects_and_publishes_the_habitat() -> None:
+    store = FakeStore()
+    tree = tree_tracking("deploy/Containerfile")
+    session = opening(store, tree, owner=OWNER, lock=FakeLock(free=True))
+    before = await until_marked(session)
+    assert habitats(before) == []
+    assert (await snapshot_of(session)).habitat is None
+
+    events = await answered(session, take=True)
+
+    assert habitats(events) == [EXPECTED]
+    assert store.habitat_kept == CONFIGURED
+    assert (await snapshot_of(session)).habitat == EXPECTED
+    await session.close()
+
+
+async def test_taking_the_repository_over_starts_keeping_the_copies() -> None:
+    lock = FakeLock(free=True)
+    session = opening(FakeStore(), FakeTree(), owner=OWNER, lock=lock, copies=FakeCopies())
+    await until_marked(session)
+    assert not copy_keeping_of(session).running
+
+    await answered(session, take=True)
+
+    assert copy_keeping_of(session).running
+    await session.close()
+
+
+async def test_declining_the_repository_neither_detects_nor_keeps_copies() -> None:
+    store = FakeStore()
+    tree = tree_tracking("deploy/Containerfile")
+    lock = FakeLock(free=True)
+    session = opening(store, tree, owner=OWNER, lock=lock, copies=FakeCopies())
+    await until_marked(session)
+
+    events = await answered(session, take=False)
+
+    assert habitats(events) == []
+    assert store.habitat_kept is None
+    assert not copy_keeping_of(session).running
+    await session.close()
+
+
+async def test_an_owning_workspace_detects_its_habitat_once() -> None:
+    tree = CountingTree()
+    tree.tracked[tree.base] = ["deploy/Containerfile"]
+    session = opening(FakeStore(), tree)
+    await opened(session)
+
+    start_owned_of(session)()
+    await until_marked(session)
+
+    assert tree.listings == 1
     await session.close()
 
 

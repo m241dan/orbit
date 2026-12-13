@@ -40,8 +40,9 @@ class HandoverParts:
     ``publish_catalog``, which sends every listening connection the catalog, ``recover``, which
     imports the fallback files the owner left and returns notes on them, ``recount``, which
     reads the repository's super review count and the holds on merges kept again, ``kick``,
-    which starts the reviews waiting, and ``start_schedules``, which starts firing the
-    ``schedule`` triggers, as the owner's opening would."""
+    which starts the reviews waiting, ``start_schedules``, which starts firing the
+    ``schedule`` triggers, as the owner's opening would, and ``start_owned``, which starts the
+    background work only the owner does: keeping the copies and detecting the habitat."""
 
     offer: Offer
     queue: Queue
@@ -52,6 +53,7 @@ class HandoverParts:
     recount: Callable[[], Awaitable[None]]
     kick: Callable[[], None]
     start_schedules: Callable[[], None]
+    start_owned: Callable[[], None]
 
 
 class Handover:
@@ -93,12 +95,13 @@ class Handover:
 
     async def _run_queued(self, command_id: str) -> None:
         """Run the work queued for ``command_id``, then kick the reviews waiting and start the
-        schedules, even if running the queued work fails."""
+        schedules and the owner's background work, even if running the queued work fails."""
         try:
             await self._parts.queue.own(command_id)
         finally:  # After the queued work, so its tasks get agents first, even if it fails.
             self._parts.kick()
             self._parts.start_schedules()
+            self._parts.start_owned()
 
     async def _announce_reporting(self) -> None:
         """Announce the ownership, reporting a failure as an ``ErrorOccurred`` coded

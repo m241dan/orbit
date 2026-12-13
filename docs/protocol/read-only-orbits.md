@@ -31,7 +31,10 @@ connection, whatever workspace it's attached to, whose entry for the workspace h
 false, then reading again the super review count and the holds on merges the owner left, a hold
 it lifted gone and one it started on, the session state re-sent, then running the work queued,
 in order, a command refused now reported as an `ErrorOccurred` with the refusal's code, such as a
-`ReleaseHold` once the owner left no hold on. Until that queued work has run, work sent meanwhile
+`ReleaseHold` once the owner left no hold on, then starting what only an owner does in the
+background: keeping the conversational roles' copies and, with habitats on, detecting the
+workspace's habitat, which publishes `HabitatChanged` and fills in `Snapshot.habitat` (see
+[Habitat records](../habitats/records.md#detection)). Until that queued work has run, work sent meanwhile
 queues behind it, accepted as `queued_until_owned` too, though `read_only` is false already;
 the workspace's entry in later `Catalog`s, and later
 `Snapshot`s, have `read_only` false too. Declining sends no `Catalog`, as nothing in it changes.

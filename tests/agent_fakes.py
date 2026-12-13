@@ -1743,6 +1743,16 @@ def habitat_detecting_of(session: WorkspaceHost) -> Background:
     return session._detecting
 
 
+def copy_keeping_of(session: WorkspaceHost) -> Background:
+    """The background work keeping the session's conversational roles' copies."""
+    return session._copy_keeper
+
+
+def start_owned_of(session: WorkspaceHost) -> Callable[[], None]:
+    """What starts the background work only the orbit owning ``session``'s repository does."""
+    return session._start_owned_background
+
+
 def releasing_of(session: WorkspaceHost) -> Background:
     """The background work landing the work waiting for the session's holds on merges."""
     work = session._work

@@ -440,6 +440,7 @@ class WorkspaceHost:
         self._startup_notes = (*owner_notes, *parts.startup_notes)
         self._closing = False
         self._started = False
+        self._owned_started = False  # Whether the owner's background work was started.
         self._opens = parts.check_at_startup and not self._takeover.read_only
         self._check_asked = False  # Whether a trigger asked for the startup check.
         self._copies = self._role_copies(parts.clock)
@@ -803,7 +804,8 @@ class WorkspaceHost:
 
     def _make_handover(self, check_at_startup: bool) -> Handover:
         """What answers the offer of the repository, starting the schedules once it's taken if
-        ``check_at_startup``, as opening the workspace would have."""
+        ``check_at_startup``, as opening the workspace would have, and the background work only
+        the owner does."""
         parts = HandoverParts(
             self._takeover,
             self._commands,
@@ -814,6 +816,8 @@ class WorkspaceHost:
             self._reread_saved,
             self._kick_lanes,
             self._start_schedules if check_at_startup else lambda: None,
+            # Offers open only once start_background has started the takeover.
+            self._start_owned_background,
         )
         return Handover(parts)
 
@@ -1605,7 +1609,10 @@ class WorkspaceHost:
 
     def _start_owned_background(self) -> None:
         """Start the keeping of the copies and the detection of the habitat, each if there's
-        one, as only the orbit owning the repository does."""
+        one, as only the orbit owning the repository does; once."""
+        if self._owned_started:
+            return
+        self._owned_started = True
         if self._copies is not None:
             self._copy_keeper.start(self._keep_copies(self._copies))
         if self._habitat is not None:
