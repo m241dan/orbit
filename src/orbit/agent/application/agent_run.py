@@ -16,9 +16,6 @@ from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import (
     Reply,
-    StepKilled,
-    StepOutcome,
-    StepPassed,
     Tool,
 )
 from orbit.agent.application.run_window import RunWindow
@@ -65,6 +62,9 @@ from orbit.agent.domain.triggers import trigger_tab
 from orbit.agent.domain.verification import (
     FixTarget,
     Killed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
     VerificationStep,
     check_reply,
     describe_kill,

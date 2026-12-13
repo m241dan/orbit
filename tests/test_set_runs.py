@@ -13,9 +13,6 @@ from opentelemetry.sdk.trace import ReadableSpan
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.ports import (
     Place,
-    StepFailed,
-    StepKilled,
-    StepOutcome,
     StepRunner,
     TreeFailed,
 )
@@ -25,6 +22,9 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
+    StepFailed,
+    StepKilled,
+    StepOutcome,
     VerificationStep,
     describe_retry,
     set_failed_note,

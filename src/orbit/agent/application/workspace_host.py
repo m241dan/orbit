@@ -51,8 +51,6 @@ from orbit.agent.application.ports import (
     Fallback,
     RepositoryLock,
     SessionStore,
-    StepFailed,
-    StepOutcome,
     UsageLedger,
 )
 from orbit.agent.application.ports import Place as ProcessPlace
@@ -123,7 +121,7 @@ from orbit.agent.domain.triggers import (
     verification_state,
 )
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
-from orbit.agent.domain.verification import CheckSet, VerificationStep
+from orbit.agent.domain.verification import CheckSet, StepFailed, StepOutcome, VerificationStep
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     HANDLED,

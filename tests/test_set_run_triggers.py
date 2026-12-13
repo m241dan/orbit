@@ -9,11 +9,14 @@ from collections.abc import Callable
 from typing import Any
 
 from orbit.agent import VerificationStep, WorkspaceHost
-from orbit.agent.application.ports import Place, StepOutcome, StepPassed, StoreFailed
+from orbit.agent.application.ports import (
+    Place,
+    StoreFailed,
+)
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.verification import CheckSet
+from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed
 from orbit.protocol import (
     AgentExited,
     AgentStarted,

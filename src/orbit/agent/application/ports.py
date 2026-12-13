@@ -33,7 +33,7 @@ from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import OrbitToolNames
 from orbit.agent.domain.usage import UsageFetch
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import StepOutcome, VerificationStep
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import (
     Event,
@@ -48,33 +48,6 @@ from orbit.protocol.batches import BatchSummary
 
 Publish = Callable[[Event], Awaitable[None]]
 """Publishes an event to the frontend."""
-
-
-@dataclass(frozen=True)
-class StepPassed:
-    """A verification step exited 0, printing ``output``."""
-
-    output: str
-
-
-@dataclass(frozen=True)
-class StepFailed:
-    """A verification step failed, printing ``output``, or a line saying why when it printed
-    nothing or couldn't start."""
-
-    output: str
-
-
-@dataclass(frozen=True)
-class StepKilled:
-    """A verification step was ended by SIGKILL, whoever sent it, likely the OOM killer, having
-    printed ``output``: the machine's failure, not the code's."""
-
-    output: str
-
-
-StepOutcome = StepPassed | StepFailed | StepKilled
-"""How a verification step's run came out."""
 
 
 @dataclass(frozen=True)

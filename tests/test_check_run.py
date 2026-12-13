@@ -8,10 +8,14 @@ import pytest
 
 from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
-from orbit.agent.application.ports import Place, StepOutcome, StepRunner, TreeFailed
+from orbit.agent.application.ports import (
+    Place,
+    StepRunner,
+    TreeFailed,
+)
 from orbit.agent.application.verifier import Failure
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.verification import Killed, VerificationStep
+from orbit.agent.domain.verification import Killed, StepOutcome, VerificationStep
 from orbit.protocol import (
     GIT_FAILED,
     AgentExited,

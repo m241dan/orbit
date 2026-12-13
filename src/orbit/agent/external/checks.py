@@ -2,19 +2,19 @@
 
 import asyncio
 import os
-import signal
 
 from orbit.agent.application.ports import (
     Place,
     Spawner,
     SpawnOptions,
-    StepFailed,
-    StepKilled,
-    StepOutcome,
-    StepPassed,
     StepRunner,
 )
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepOutcome,
+    VerificationStep,
+    classify_step_exit,
+)
 from orbit.agent.external.processes import start_failure
 
 # Steps' output is quoted to agents, so colour codes are noise: NO_COLOR (no-color.org) asks
@@ -34,7 +34,7 @@ def build_step_runner(spawner: Spawner) -> StepRunner:
             returncode, output = await _run(spawner, step, root, place)
         except OSError as error:
             return StepFailed(start_failure(step.command, root, error))
-        return _classify(returncode, output.decode(errors="replace"))
+        return classify_step_exit(returncode, output.decode(errors="replace"))
 
     return run_step
 
@@ -58,11 +58,3 @@ async def _run(
         output, _ = await process.communicate()
     assert process.returncode is not None
     return process.returncode, output
-
-
-def _classify(returncode: int, text: str) -> StepOutcome:
-    """How a step that exited with ``returncode``, printing ``text``, came out."""
-    if returncode == 0:
-        return StepPassed(text)
-    shown = text if text.strip() else f"No output; exit status {returncode}."
-    return StepKilled(shown) if returncode == -signal.SIGKILL else StepFailed(shown)

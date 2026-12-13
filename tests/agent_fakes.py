@@ -38,9 +38,6 @@ from orbit.agent.application.ports import (
     ReadFailed,
     Reply,
     SessionStore,
-    StepFailed,
-    StepOutcome,
-    StepPassed,
     StepRunner,
     StoredSession,
     StoreFailed,
@@ -101,7 +98,13 @@ from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import claude_failure
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_totals
-from orbit.agent.domain.verification import MAX_FALLBACK_FIXES, CheckSet
+from orbit.agent.domain.verification import (
+    MAX_FALLBACK_FIXES,
+    CheckSet,
+    StepFailed,
+    StepOutcome,
+    StepPassed,
+)
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.claude_cli import orbit_tool_name

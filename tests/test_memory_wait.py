@@ -13,10 +13,12 @@ from typing import Any
 from orbit.agent import ControlPlane, HostParts, PlaneParts, Verification, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat
 from orbit.agent.application.connection import SessionConnection
-from orbit.agent.application.ports import HostPlace, StepOutcome, StepPassed
+from orbit.agent.application.ports import (
+    HostPlace,
+)
 from orbit.agent.domain.memory import MEMORY_RECHECK, MemoryWait
 from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.verification import CheckSet, VerificationStep
+from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
 from orbit.protocol import (
     OVERVIEW,
     Activity,

@@ -6,12 +6,14 @@ released."""
 import asyncio
 
 from orbit.agent import VerificationStep, WorkspaceHost
-from orbit.agent.application.ports import Place, StepOutcome, StepPassed
+from orbit.agent.application.ports import (
+    Place,
+)
 from orbit.agent.application.startup_check import CANCELLED_NOTE
 from orbit.agent.domain.checks import word_steps_changed
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.verification import CheckSet
+from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed
 from orbit.protocol import (
     AddTask,
     AgentStarted,

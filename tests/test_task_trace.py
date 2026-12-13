@@ -12,11 +12,14 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent import VerificationStep, WorkspaceHost
-from orbit.agent.application.ports import Merge, StepKilled
+from orbit.agent.application.ports import (
+    Merge,
+)
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import role_task
+from orbit.agent.domain.verification import StepKilled
 from orbit.protocol import (
     CODER,
     AddTask,

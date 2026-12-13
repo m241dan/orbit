@@ -45,13 +45,16 @@ from orbit.agent import (
     read_planner_depths,
     write_workspace_tree,
 )
-from orbit.agent.application.ports import HostPlace, StepPassed, UsageSource
+from orbit.agent.application.ports import (
+    HostPlace,
+    UsageSource,
+)
 from orbit.agent.domain.ownership import read_only_note
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, default_name
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.usage import UsageUnavailable
-from orbit.agent.domain.verification import CheckSet
+from orbit.agent.domain.verification import CheckSet, StepPassed
 from orbit.agent.external.machine import read_machine
 from orbit.agent.external.sqlite_schema import MIGRATIONS
 from orbit.cli import app

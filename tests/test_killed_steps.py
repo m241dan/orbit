@@ -8,7 +8,6 @@ import pytest
 
 from orbit.agent import Verification
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
-from orbit.agent.application.ports import StepKilled, StepPassed
 from orbit.agent.application.startup_check import CheckSite, StartupCheck
 from orbit.agent.application.startup_trace import StartupTracing
 from orbit.agent.application.tasks import Tasks
@@ -17,6 +16,8 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     Killed,
+    StepKilled,
+    StepPassed,
     StepReport,
     VerificationStep,
     can_raise_triggers,

@@ -64,7 +64,10 @@ Each step's command starts through the `Spawner` port in a place (see
 [The backend's code](../development/backend.md)), on the host for now: as orbit's own user, in the
 directory the step runs in, with orbit's environment plus `NO_COLOR=1`, its output and errors read
 together. `build_step_runner` (in `orbit.agent.external.checks`) builds the step runner over the
-spawner the CLI gives every agent too; everything a step started is stopped when it ends. A step
+spawner the CLI gives every agent too; everything a step started is stopped when it ends, and
+`classify_step_exit` (in `orbit.agent.domain.verification`) says how it came out from its exit
+status and output: passed on 0, killed on SIGKILL, failed otherwise, with `No output; exit status
+N.` in place of output it didn't print. A step
 asked to run in a container place, which no habitat runtime starts yet, fails as a program that
 can't start does, its output naming the container.
 

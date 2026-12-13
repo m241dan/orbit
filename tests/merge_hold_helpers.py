@@ -7,9 +7,12 @@ from collections.abc import Callable
 
 from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.application.merge_holds import MergeHolds
-from orbit.agent.application.ports import Merge, Place, StepOutcome
+from orbit.agent.application.ports import (
+    Merge,
+    Place,
+)
 from orbit.agent.application.set_runs import SetRuns
-from orbit.agent.domain.verification import CheckSet
+from orbit.agent.domain.verification import CheckSet, StepOutcome
 from orbit.protocol import REVIEWER, Event, Notice, TaskMerged, TaskState, TurnEndReason
 from tests.agent_fakes import (
     TRIGGERS,

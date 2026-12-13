@@ -6,7 +6,11 @@ import asyncio
 from orbit.agent import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import Place, Publish, Reply, StepKilled, StepOutcome, StepPassed
+from orbit.agent.application.ports import (
+    Place,
+    Publish,
+    Reply,
+)
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.agent_task import unknown_step
@@ -19,6 +23,7 @@ from orbit.agent.domain.check_reuse import (
     CheckWindow,
     count_reusable_steps,
 )
+from orbit.agent.domain.verification import StepKilled, StepOutcome, StepPassed
 from orbit.protocol import AssistantMessage, Event, TaskSpec, ToolCallStarted, TurnEndReason
 from tests.agent_fakes import STEP, Call, FakeTree, Script, Steps, agents_for
 from tests.loop_quiet import quiet_within

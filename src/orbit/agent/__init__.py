@@ -39,10 +39,6 @@ from orbit.agent.application.ports import (
     SessionStore,
     Spawner,
     SpawnOptions,
-    StepFailed,
-    StepKilled,
-    StepOutcome,
-    StepPassed,
     StepRunner,
     StoredSession,
     StoreFailed,
@@ -115,7 +111,13 @@ from orbit.agent.domain.server import (
     suggest_mtls_settings,
 )
 from orbit.agent.domain.storage import StorageSettings
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+)
 from orbit.agent.domain.workspaces import PathKind
 from orbit.agent.external.batch_paths import (
     read_path_facts,

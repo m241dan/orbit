@@ -15,13 +15,15 @@ from orbit.agent import (
 )
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import HostPlace, StepFailed
+from orbit.agent.application.ports import (
+    HostPlace,
+)
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.work_turns import WorkTurns
 from orbit.agent.application.workspace_host import NO_STEP_RUNNER
-from orbit.agent.domain.verification import MAX_FALLBACK_FIXES
+from orbit.agent.domain.verification import MAX_FALLBACK_FIXES, StepFailed
 from orbit.protocol import (
     AGENT_FAILED,
     NOT_CONFIGURED,

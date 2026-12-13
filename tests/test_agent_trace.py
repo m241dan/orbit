@@ -18,9 +18,9 @@ from orbit.agent.application.ports import (
     CallHandler,
     Reply,
     ResumeFailed,
-    StepKilled,
     ToolLister,
 )
+from orbit.agent.domain.verification import StepKilled
 from orbit.agent.external.mcp_host import list_every_tool
 from orbit.protocol import (
     CODER,

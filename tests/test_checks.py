@@ -7,12 +7,14 @@ from pathlib import Path
 from orbit.agent.application.ports import (
     ContainerPlace,
     HostPlace,
+)
+from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
     StepOutcome,
     StepPassed,
+    VerificationStep,
 )
-from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.processes import HostSpawner
 from tests.agent_fakes import python_step

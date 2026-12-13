@@ -7,11 +7,13 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import Merge, StepKilled
+from orbit.agent.application.ports import (
+    Merge,
+)
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.verification import failure_report
+from orbit.agent.domain.verification import StepKilled, failure_report
 from orbit.protocol import (
     GIT_FAILED,
     ErrorOccurred,

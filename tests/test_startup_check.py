@@ -9,9 +9,12 @@ import pytest
 from orbit.agent import HostParts, Setup, Verification, VerificationStep, WorkspaceHost
 from orbit.agent.application import triggers as triggers_module
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
-from orbit.agent.application.ports import Place, StepOutcome, StepPassed, TreeFailed
+from orbit.agent.application.ports import (
+    Place,
+    TreeFailed,
+)
 from orbit.agent.application.startup_check import CANCELLED_NOTE, CheckSite, StartupCheck
-from orbit.agent.domain.verification import startup_fix_prompt
+from orbit.agent.domain.verification import StepOutcome, StepPassed, startup_fix_prompt
 from orbit.protocol import (
     CODER,
     GIT_FAILED,

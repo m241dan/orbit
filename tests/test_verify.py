@@ -1,6 +1,8 @@
 import pytest
 
-from orbit.agent.application.ports import Place, StepOutcome, StepPassed
+from orbit.agent.application.ports import (
+    Place,
+)
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier, first_failure
 from orbit.agent.domain.board import TaskBoard
@@ -11,6 +13,8 @@ from orbit.agent.domain.verification import (
     OUTPUT_LIMIT,
     FallbackFixes,
     FixTarget,
+    StepOutcome,
+    StepPassed,
     StepProgress,
     StepReport,
     VerificationStep,

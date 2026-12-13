@@ -2,6 +2,7 @@
 what a named set's failure says."""
 
 import shlex
+import signal
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Annotated, Literal, assert_never
@@ -60,6 +61,43 @@ class VerificationStep:
             )
         ),
     ] = ()
+
+
+@dataclass(frozen=True)
+class StepPassed:
+    """A verification step exited 0, printing ``output``."""
+
+    output: str
+
+
+@dataclass(frozen=True)
+class StepFailed:
+    """A verification step failed, printing ``output``, or a line saying why when it printed
+    nothing or couldn't start."""
+
+    output: str
+
+
+@dataclass(frozen=True)
+class StepKilled:
+    """A verification step was ended by SIGKILL, whoever sent it, likely the OOM killer, having
+    printed ``output``: the machine's failure, not the code's."""
+
+    output: str
+
+
+StepOutcome = StepPassed | StepFailed | StepKilled
+"""How a verification step's run came out."""
+
+
+def classify_step_exit(returncode: int, text: str) -> StepOutcome:
+    """How a step that exited with ``returncode``, printing ``text``, came out: passed on 0,
+    killed when SIGKILL ended it, failed otherwise, with a line saying so when it printed
+    nothing."""
+    if returncode == 0:
+        return StepPassed(text)
+    shown = text if text.strip() else f"No output; exit status {returncode}."
+    return StepKilled(shown) if returncode == -signal.SIGKILL else StepFailed(shown)
 
 
 SetEffect = Literal["holds_merges", "reports"]

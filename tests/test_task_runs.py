@@ -16,13 +16,17 @@ from orbit.agent import (
 )
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import Place, StepOutcome, TreeFailed
+from orbit.agent.application.ports import (
+    Place,
+    TreeFailed,
+)
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import BUG, CANCELLED
 from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.verification import StepOutcome
 from orbit.protocol import (
     AGENT_FAILED,
     BUSY,

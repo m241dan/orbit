@@ -19,16 +19,18 @@ from typing import Literal
 
 from orbit.agent.application.ports import (
     Place,
-    StepFailed,
-    StepKilled,
-    StepOutcome,
-    StepPassed,
     StepRunner,
 )
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.shell_commands import find_tool_program
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+)
 from orbit.protocol import (
     AgentExitReason,
     Event,
