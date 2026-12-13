@@ -13,7 +13,7 @@ from orbit.agent.application.ports import Checkouts, TreeFailed
 from orbit.agent.external import git_checkouts
 from orbit.agent.external.git import GitResult
 from orbit.agent.external.git import git as real_git
-from orbit.agent.external.git_checkouts import GitCheckouts
+from orbit.agent.external.git_checkouts import GitCheckouts, find_checkout_path, find_checkouts_dir
 from orbit.agent.external.git_mirror import GitMirror, run_git
 from tests.git_repo import commit_file, git
 from tests.loop_quiet import quiet_within
@@ -867,3 +867,29 @@ def test_a_checkouts_branch_upstreams_are_trusted_config() -> None:
     names = ["core.bare", "branch.main.remote", "branch.main.merge", "branch.main.rebase", ""]
 
     assert git_checkouts.find_untrusted_config(names) == ["branch.main.rebase"]
+
+
+async def test_find_checkout_path_gives_where_the_checkout_is_made(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    start = git(repo, "rev-parse", "HEAD")
+    made = Path(await checkouts_of(repo, state).make("ws1", start, "run-1"))
+
+    assert find_checkout_path(state, "ws1", "run-1") == made
+    assert find_checkouts_dir(state, "ws1") == made.parent
+
+
+@pytest.mark.parametrize("workspace_id", ["a/b", "..", "", "."])
+def test_find_checkouts_dir_gives_none_for_an_id_that_isnt_one_segment(
+    workspace_id: str, tmp_path: Path
+) -> None:
+    assert find_checkouts_dir(tmp_path, workspace_id) is None
+    assert find_checkout_path(tmp_path, workspace_id, "run-1") is None
+
+
+@pytest.mark.parametrize("name", ["a/b", "..", "", ".building"])
+def test_find_checkout_path_gives_none_for_a_name_that_cant_name_a_checkout(
+    name: str, tmp_path: Path
+) -> None:
+    assert find_checkout_path(tmp_path, "ws1", name) is None

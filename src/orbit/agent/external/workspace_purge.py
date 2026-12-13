@@ -12,7 +12,6 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from orbit.agent.application.purge import erase, purge
-from orbit.agent.domain.habitats import is_path_segment
 from orbit.agent.domain.purging import (
     Purged,
     PurgeLosses,
@@ -26,8 +25,8 @@ from orbit.agent.external.checkout_tree import NAME
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.fallback_files import remove_fallback_files
 from orbit.agent.external.file_uploads import remove_uploads
-from orbit.agent.external.git_checkouts import CHECKOUTS_DIR
-from orbit.agent.external.git_mirror import MIRRORS_DIR
+from orbit.agent.external.git_checkouts import find_checkout_path, find_checkouts_dir
+from orbit.agent.external.git_mirror import find_mirror_path
 from orbit.agent.external.repository import orbit_dir
 from orbit.agent.external.run_file import running_server
 from orbit.agent.external.sqlite_store import SqliteStore
@@ -41,11 +40,11 @@ async def purge_losses(workspace: RegisteredWorkspace, state_dir: Path) -> Purge
     would be deleted, and what the coder's checkout holds that hasn't landed, if it has one."""
     root = Path(workspace.path)
     cloned = tuple(await clone_loss(root)) if workspace.managed else ()
-    places = _find_places(state_dir, workspace.id)
-    if places is None:
+    checkout = find_checkout_path(state_dir, workspace.id, NAME)
+    mirror = find_mirror_path(state_dir, workspace.id)
+    if checkout is None or mirror is None:
         return PurgeLosses(clone=cloned)
-    checkouts, mirror = places
-    return PurgeLosses(cloned, tuple(await find_checkout_loss(checkouts / NAME, root, mirror)))
+    return PurgeLosses(cloned, tuple(await find_checkout_loss(checkout, root, mirror)))
 
 
 class StorePurging:
@@ -108,16 +107,16 @@ class StorePurging:
     async def remove_checkouts(self, workspace_id: str) -> None:
         """Delete the checkouts of the workspace ``workspace_id`` in the state directory and all
         they hold, if they're there."""
-        places = _find_places(self._store.state_dir, workspace_id)
-        if places is not None:
-            await asyncio.to_thread(_remove_moved_aside, places[0])
+        checkouts = find_checkouts_dir(self._store.state_dir, workspace_id)
+        if checkouts is not None:
+            await asyncio.to_thread(_remove_moved_aside, checkouts)
 
     async def remove_mirror(self, workspace_id: str) -> None:
         """Delete the mirror of the workspace ``workspace_id`` in the state directory, if it's
         there."""
-        places = _find_places(self._store.state_dir, workspace_id)
-        if places is not None:
-            await asyncio.to_thread(_remove_moved_aside, places[1])
+        mirror = find_mirror_path(self._store.state_dir, workspace_id)
+        if mirror is not None:
+            await asyncio.to_thread(_remove_moved_aside, mirror)
 
     async def remove_records(self, workspace_id: str) -> int:
         """Delete the records of the workspace ``workspace_id``; returns how many sessions it
@@ -161,14 +160,6 @@ def _locked(root: Path) -> Iterator[str | None]:
         yield None if owner is None else locked_refusal(str(root), owner)
     finally:
         lock.close()
-
-
-def _find_places(state_dir: Path, workspace_id: str) -> tuple[Path, Path] | None:
-    """Where the workspace ``workspace_id`` keeps its checkouts and its mirror in
-    ``state_dir``; none when its id can't name them, so orbit made neither."""
-    if not is_path_segment(workspace_id):
-        return None
-    return state_dir / CHECKOUTS_DIR / workspace_id, state_dir / MIRRORS_DIR / f"{workspace_id}.git"
 
 
 def _remove_clone(clone: Path) -> None:

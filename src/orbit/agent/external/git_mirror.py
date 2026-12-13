@@ -40,6 +40,18 @@ async def run_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -
     return result.text
 
 
+def find_mirror_path(state_dir: Path | str, workspace_id: str) -> Path | None:
+    """Where the mirror of the workspace ``workspace_id`` is kept in ``state_dir``; none when
+    its id isn't one path segment, so it can't name one."""
+    return _build_mirror_path(state_dir, workspace_id) if is_path_segment(workspace_id) else None
+
+
+def _build_mirror_path(state_dir: Path | str, workspace_id: str) -> Path:
+    """Where the mirror of the workspace ``workspace_id`` would be kept in ``state_dir``, its
+    id unchecked."""
+    return Path(state_dir) / MIRRORS_DIR / f"{workspace_id}.git"
+
+
 class GitMirror:
     """The mirror of the workspace ``workspace_id``'s repository, whose main checkout is at
     ``main_root``, kept in ``state_dir``."""
@@ -47,7 +59,8 @@ class GitMirror:
     def __init__(self, state_dir: Path | str, workspace_id: str, main_root: str) -> None:
         self._workspace_id = workspace_id
         self._main_root = main_root
-        self.path = Path(state_dir) / MIRRORS_DIR / f"{workspace_id}.git"
+        # Unchecked, so a mirror of a bad id can still be built and refuse in sync.
+        self.path = _build_mirror_path(state_dir, workspace_id)
 
     @property
     def lock(self) -> asyncio.Lock:

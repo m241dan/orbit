@@ -46,7 +46,10 @@ checkouts; `GitCheckouts` (`orbit.agent.external.git_checkouts`) implements it, 
 `<state>/checkouts/<workspace-id>/<name>`. Workspace ids and names must be single path segments
 (letters, digits, `.`, `_` and `-`, but not `.` or `..`), since both become paths and refs,
 and a checkout's name can't start with a dot, since hidden names are those of checkouts being
-built or deleted; any other is refused with `TreeFailed`, creating nothing.
+built or deleted; any other is refused with `TreeFailed`, creating nothing. The two adapters own
+these layouts: `find_mirror_path` (`git_mirror`), `find_checkouts_dir` and `find_checkout_path`
+(`git_checkouts`) say where a workspace's mirror, checkouts and named checkout live, or none for
+an id or name that can't name one, and purging asks them rather than rebuilding the paths.
 
 - `make(workspace_id, commit, name)` syncs the mirror, writes `refs/orbit/checkouts/<name>` there
   at the commit, runs `git clone --shared --no-checkout` from the mirror and checks the commit

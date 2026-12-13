@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.external.git_mirror import GitMirror
+from orbit.agent.external.git_mirror import GitMirror, find_mirror_path
 from tests.git_repo import commit_file, git
 
 
@@ -92,3 +92,17 @@ async def test_two_syncs_of_a_fresh_mirror_together_both_succeed(
 
     assert list(paths) == [str(state / "mirrors" / "ws1.git")] * 2
     assert refs(first.path) == {"refs/heads/main", "refs/heads/feature"}
+
+
+async def test_find_mirror_path_gives_where_the_mirror_is_made(repo: Path, tmp_path: Path) -> None:
+    mirror = GitMirror(tmp_path / "state", "ws1", str(repo))
+    made = Path(await mirror.sync())
+
+    assert find_mirror_path(tmp_path / "state", "ws1") == mirror.path == made
+
+
+@pytest.mark.parametrize("workspace_id", ["a/b", "..", "", "."])
+def test_find_mirror_path_gives_none_for_an_id_that_isnt_one_segment(
+    workspace_id: str, tmp_path: Path
+) -> None:
+    assert find_mirror_path(tmp_path, workspace_id) is None

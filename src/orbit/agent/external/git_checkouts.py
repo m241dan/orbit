@@ -110,12 +110,29 @@ def _read_alternates(path: Path) -> list[Path]:
     return [listed.parent.parent / line.strip() for line in text.splitlines() if line.strip()]
 
 
+def find_checkouts_dir(state_dir: Path | str, workspace_id: str) -> Path | None:
+    """The folder the workspace ``workspace_id``'s checkouts are made in, in ``state_dir``;
+    none when its id isn't one path segment, so it can't name one."""
+    return Path(state_dir) / CHECKOUTS_DIR / workspace_id if is_path_segment(workspace_id) else None
+
+
+def find_checkout_path(state_dir: Path | str, workspace_id: str, name: str) -> Path | None:
+    """Where the workspace ``workspace_id``'s checkout ``name`` lives in ``state_dir``; none
+    when either isn't one path segment, or ``name`` starts with a dot."""
+    directory = find_checkouts_dir(state_dir, workspace_id)
+    # Hidden names are those of checkouts being built or deleted.
+    if directory is None or not is_path_segment(name) or name.startswith("."):
+        return None
+    return directory / name
+
+
 class GitCheckouts:
     """The shared checkouts kept in ``state_dir``, each made from the mirror ``mirrors`` gives
     for its workspace id."""
 
     def __init__(self, state_dir: Path | str, mirrors: Callable[[str], GitMirror]) -> None:
-        self._root = Path(state_dir) / CHECKOUTS_DIR
+        self._state_dir = Path(state_dir)
+        self._root = self._state_dir / CHECKOUTS_DIR
         self._mirrors = mirrors
 
     async def make(
@@ -194,13 +211,11 @@ class GitCheckouts:
 
         Raises ``TreeFailed`` when either isn't one path segment.
         """
-        for value in (workspace_id, name):
-            if not is_path_segment(value):
-                raise TreeFailed(f"{value!r} can't name a checkout.")
-        # Hidden names are those of checkouts being built or deleted.
-        if name.startswith("."):
-            raise TreeFailed(f"{name!r} can't name a checkout.")
-        return self._root / workspace_id / name
+        path = find_checkout_path(self._state_dir, workspace_id, name)
+        if path is None:
+            refused = workspace_id if not is_path_segment(workspace_id) else name
+            raise TreeFailed(f"{refused!r} can't name a checkout.")
+        return path
 
     def _split_path(self, path: str) -> tuple[str, str]:
         """The workspace id and name of the checkout at ``path``.
