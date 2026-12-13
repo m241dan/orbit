@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
+    ExecRefused,
     ListRefused,
     SpecRefused,
     build_exec_arguments,
@@ -39,6 +40,7 @@ from orbit.agent.domain.runner_rules import (
     build_signal_arguments,
     build_signal_slots,
     build_wrapped_command,
+    check_exec,
     check_spec,
     select_own,
     word_not_own,
@@ -161,9 +163,13 @@ class PodmanRunner:
         relay's process group and then kills the command if it still runs, even when the relay
         was killed or the command hadn't yet recorded its pid.
 
-        Raises ``ContainerRefused`` when the container isn't one of the runner's, and
-        ``PodmanFailed`` when Podman fails to list them.
+        Raises ``ContainerRefused`` when the runner's rules refuse ``command``, ``cwd`` or
+        ``env``, or the container isn't one of the runner's, and ``PodmanFailed`` when Podman
+        fails to list them.
         """
+        check = check_exec(command, cwd, env)
+        if isinstance(check, ExecRefused):
+            raise ContainerRefused(check.reason)
         await self._check_own(container_id)
         pid_file = f"{PID_DIRECTORY}/orbit-exec-{uuid.uuid4().hex}.pid"
         arguments = build_exec_arguments(

@@ -14,9 +14,11 @@ from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
     RECORD_PID,
+    ExecRefused,
     build_exec_arguments,
     build_run_arguments,
     build_signal_arguments,
+    check_exec,
 )
 from orbit.agent.external import podman_runner
 from orbit.agent.external.podman_runner import (
@@ -324,6 +326,25 @@ async def test_exec_and_stop_refuse_a_container_without_the_runners_label(tmp_pa
         await runner.stop("other")
 
     assert [call["argv"][0] for call in calls(scenario)] == ["ps", "ps"]
+
+
+@pytest.mark.parametrize(
+    ("command", "cwd"),
+    [([], "/"), (["true"], "work"), (["true"], "/work/../etc")],
+)
+async def test_exec_refuses_what_the_exec_rules_refuse_without_calling_podman(
+    tmp_path: Path, command: list[str], cwd: str
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
+    check = check_exec(command, cwd, {})
+    assert isinstance(check, ExecRefused)
+
+    with pytest.raises(ContainerRefused) as refused:
+        async with runner.exec("own", command, cwd, {}):
+            pass  # pragma: no cover
+
+    assert refused.value.reason == check.reason
+    assert calls(scenario) == []
 
 
 async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:

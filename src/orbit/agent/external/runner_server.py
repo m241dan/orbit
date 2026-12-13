@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import assert_never
 
 from orbit.agent.domain.containers import BindMount, ContainerSpec
-from orbit.agent.domain.runner_rules import ExecRefused, check_exec
 from orbit.agent.external.podman_runner import (
     ContainerInfo,
     ContainerRefused,
@@ -286,15 +285,12 @@ def _build_spec(request: StartRequest) -> ContainerSpec:
 async def _run_exec(
     request: ExecRequest, connection: _Connection, podman_runner: PodmanRunner
 ) -> Outcome | None:
-    """The outcome of running ``request``'s command: its exit status, the refusal of the
-    request or of a frame the client sent, which kills the command, or none when the client
-    left, which kills it too.
+    """The outcome of running ``request``'s command: its exit status, the refusal of a frame
+    the client sent, which kills the command, or none when the client left, which kills it
+    too.
 
     Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
     """
-    check = check_exec(request.command, request.cwd, request.env)
-    if isinstance(check, ExecRefused):
-        return RefusedFrame(reason=check.reason)
     async with podman_runner.exec(
         request.container_id, request.command, request.cwd, request.env
     ) as process:
