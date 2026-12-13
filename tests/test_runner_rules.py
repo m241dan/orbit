@@ -1,0 +1,283 @@
+"""Tests of the runner's rules: which container specs it accepts, and the Podman arguments it
+builds from them."""
+
+from dataclasses import replace
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode
+from orbit.agent.domain.runner_rules import (
+    SpecAccepted,
+    SpecRefused,
+    build_exec_arguments,
+    build_run_arguments,
+    check_spec,
+)
+
+ROOTS = ("/scratch/checkouts",)
+"""The runner's one root."""
+
+SPEC = ContainerSpec(
+    image="docker.io/library/debian:bookworm-slim",
+    user="1000:1000",
+    binds=(),
+    env={},
+    network="open",
+    memory_mb=None,
+    cpus=None,
+    labels={},
+)
+"""A spec with no binds, variables, limits or labels."""
+
+_PROPERTY_SETTINGS = settings(database=None)
+"""Hypothesis' default example count, with no saved examples carried between runs."""
+
+
+def bind_spec(source: str, target: str = "/work/repo") -> ContainerSpec:
+    """:data:`SPEC` with one writable bind of ``source`` at ``target``."""
+    return replace(SPEC, binds=(BindMount(source, target, "writable"),))
+
+
+def check_own_sources(
+    spec: ContainerSpec, roots: tuple[str, ...] = ROOTS
+) -> SpecAccepted | SpecRefused:
+    """How ``spec`` is checked against ``roots`` when each source is its own real path."""
+    return check_spec(spec, roots, {bind.source: bind.source for bind in spec.binds})
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        SPEC,
+        bind_spec("/scratch/checkouts/task-1"),
+        bind_spec("/scratch/checkouts"),
+        bind_spec("/scratch/checkouts/"),
+        replace(SPEC, env={"_A1": "x"}, labels={"orbit.task": "7"}, memory_mb=512, cpus=1.5),
+    ],
+)
+def test_check_spec_accepts_a_spec_whose_binds_stay_inside_the_roots(spec: ContainerSpec) -> None:
+    assert check_own_sources(spec) == SpecAccepted()
+
+
+def test_check_spec_accepts_a_root_of_slash_for_any_absolute_source() -> None:
+    assert check_own_sources(bind_spec("/anything/at/all"), ("/",)) == SpecAccepted()
+
+
+@pytest.mark.parametrize(
+    ("spec", "named"),
+    [
+        (bind_spec("/scratch/checkouts-evil/x"), "'/scratch/checkouts-evil/x'"),
+        (bind_spec("/scratch"), "'/scratch'"),
+        (bind_spec("scratch/checkouts/x"), "'scratch/checkouts/x'"),
+        (bind_spec("/scratch/checkouts/../etc"), "'/scratch/checkouts/../etc'"),
+        (bind_spec("/scratch/checkouts/a,dst=/proc"), "'/scratch/checkouts/a,dst=/proc'"),
+        (bind_spec("/scratch/checkouts/a:b"), "'/scratch/checkouts/a:b'"),
+    ],
+)
+def test_check_spec_refuses_a_source_outside_the_roots_naming_it(
+    spec: ContainerSpec, named: str
+) -> None:
+    refusal = check_own_sources(spec)
+
+    assert isinstance(refusal, SpecRefused)
+    assert named in refusal.reason
+
+
+def test_check_spec_refuses_a_source_whose_real_path_leaves_the_roots() -> None:
+    refusal = check_spec(
+        bind_spec("/scratch/checkouts/link"), ROOTS, {"/scratch/checkouts/link": "/etc"}
+    )
+
+    assert refusal == SpecRefused(
+        "the bind source '/scratch/checkouts/link', really '/etc', is outside the runner's roots"
+    )
+
+
+def test_check_spec_refuses_a_source_with_no_real_path() -> None:
+    assert check_spec(bind_spec("/scratch/checkouts/x"), ROOTS, {}) == SpecRefused(
+        "the bind source '/scratch/checkouts/x' has no known real path"
+    )
+
+
+def test_check_spec_refuses_a_relative_root() -> None:
+    assert isinstance(check_own_sources(bind_spec("/scratch/x"), ("scratch",)), SpecRefused)
+
+
+def test_check_spec_refuses_any_bind_when_there_are_no_roots() -> None:
+    assert check_own_sources(bind_spec("/scratch/checkouts/x"), ()) == SpecRefused(
+        "the runner has no roots, so the bind of '/scratch/checkouts/x' is refused"
+    )
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["relative", "/", "/proc", "/sys/fs", "/dev/fuse", "/work/../proc", "/work/a,ro", "/work:O"],
+)
+def test_check_spec_refuses_a_target_that_is_not_allowed_naming_it(target: str) -> None:
+    refusal = check_own_sources(bind_spec("/scratch/checkouts/x", target))
+
+    assert isinstance(refusal, SpecRefused)
+    assert repr(target) in refusal.reason
+
+
+def test_check_spec_accepts_an_ordinary_absolute_target() -> None:
+    assert check_own_sources(bind_spec("/scratch/checkouts/x", "/work/repo")) == SpecAccepted()
+
+
+@pytest.mark.parametrize(
+    ("spec", "named"),
+    [
+        (replace(SPEC, image="-v"), "'-v'"),
+        (replace(SPEC, image=""), "image is empty"),
+        (replace(SPEC, env={"1X": "1"}), "'1X'"),
+        (replace(SPEC, env={"A-B": "1"}), "'A-B'"),
+        (replace(SPEC, labels={"orbit.runner": "other"}), "'orbit.runner'"),
+        (replace(SPEC, labels={"orbit.runner=x": "y"}), "'orbit.runner=x'"),
+        (replace(SPEC, labels={"": "y"}), "''"),
+        (replace(SPEC, user="--privileged"), "'--privileged'"),
+        (replace(SPEC, memory_mb=0), "0 MB"),
+        (replace(SPEC, cpus=0.0), "0.0"),
+        (replace(SPEC, cpus=float("nan")), "nan"),
+        (replace(SPEC, cpus=float("inf")), "inf"),
+    ],
+)
+def test_check_spec_refuses_a_bad_name_or_limit_naming_it(spec: ContainerSpec, named: str) -> None:
+    refusal = check_own_sources(spec)
+
+    assert isinstance(refusal, SpecRefused)
+    assert named in refusal.reason
+
+
+def test_build_run_arguments_gives_every_part_of_the_spec() -> None:
+    spec = ContainerSpec(
+        image="debian:bookworm-slim",
+        user="1000",
+        binds=(
+            BindMount("/r/a", "/work/a", "read-only"),
+            BindMount("/r/b", "/work/b", "writable"),
+            BindMount("/r/c", "/work/c", "overlay"),
+        ),
+        env={"A": "1", "B": "two words"},
+        network="none",
+        memory_mb=512,
+        cpus=1.5,
+        labels={"orbit.task": "7"},
+    )
+
+    assert build_run_arguments(spec, "local") == (
+        "run",
+        "--detach",
+        "--init",
+        "--label",
+        "orbit.runner=local",
+        "--label",
+        "orbit.task=7",
+        "--user",
+        "1000",
+        "--env",
+        "A=1",
+        "--env",
+        "B=two words",
+        "--mount",
+        "type=bind,src=/r/a,dst=/work/a,ro",
+        "--mount",
+        "type=bind,src=/r/b,dst=/work/b",
+        "-v",
+        "/r/c:/work/c:O",
+        "--network",
+        "none",
+        "--memory",
+        "512m",
+        "--cpus",
+        "1.5",
+        "--entrypoint",
+        "sleep",
+        "debian:bookworm-slim",
+        "infinity",
+    )
+
+
+def test_build_run_arguments_gives_no_network_argument_for_an_open_network() -> None:
+    assert build_run_arguments(SPEC, "local") == (
+        "run",
+        "--detach",
+        "--init",
+        "--label",
+        "orbit.runner=local",
+        "--user",
+        "1000:1000",
+        "--entrypoint",
+        "sleep",
+        "docker.io/library/debian:bookworm-slim",
+        "infinity",
+    )
+
+
+_WORDS = st.text(alphabet="ab0-_=:,./ host", max_size=8)
+"""Short strings, among them option-like and separator-holding ones."""
+
+_MODES: st.SearchStrategy[MountMode] = st.sampled_from(["read-only", "writable", "overlay"])
+"""Every mount mode."""
+
+_BINDS = st.builds(
+    BindMount,
+    source=_WORDS.map(lambda word: f"/scratch/checkouts/{word}"),
+    target=_WORDS.map(lambda word: f"/{word}"),
+    mode=_MODES,
+)
+"""Binds under the runner's root, at generated targets."""
+
+_SPECS = st.builds(
+    ContainerSpec,
+    image=_WORDS,
+    user=_WORDS,
+    binds=st.lists(_BINDS, max_size=3).map(tuple),
+    env=st.dictionaries(_WORDS, _WORDS, max_size=3),
+    network=st.sampled_from(["open", "none"]),
+    memory_mb=st.none() | st.integers(min_value=1, max_value=1 << 20),
+    cpus=st.none() | st.floats(min_value=0.1, max_value=64),
+    labels=st.dictionaries(_WORDS, _WORDS, max_size=3),
+)
+"""Container specs, many of which the runner accepts."""
+
+_FORBIDDEN_ARGUMENTS = frozenset(
+    {
+        "--privileged",
+        "--cap-add",
+        "--device",
+        "--security-opt",
+        "--userns",
+        "--uidmap",
+        "--network=host",
+    }
+)
+"""Podman arguments the runner must never give."""
+
+
+@_PROPERTY_SETTINGS
+@given(spec=_SPECS.filter(lambda spec: check_own_sources(spec) == SpecAccepted()))
+def test_build_run_arguments_never_gives_a_privileged_argument_for_an_accepted_spec(
+    spec: ContainerSpec,
+) -> None:
+    arguments = build_run_arguments(spec, "local")
+    networks = [arguments[index + 1] for index, word in enumerate(arguments) if word == "--network"]
+
+    assert _FORBIDDEN_ARGUMENTS.isdisjoint(arguments)
+    assert "host" not in networks
+
+
+def test_build_exec_arguments_runs_the_command_in_the_container() -> None:
+    assert build_exec_arguments("c1", ["sh", "-c", "echo hi"], "/work", {"A": "1"}) == (
+        "exec",
+        "--interactive",
+        "--workdir",
+        "/work",
+        "--env",
+        "A=1",
+        "c1",
+        "sh",
+        "-c",
+        "echo hi",
+    )

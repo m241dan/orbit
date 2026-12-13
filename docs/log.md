@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The runner's container spec and rules are in the domain: `ContainerSpec` and `BindMount` in `orbit.agent.domain.containers`, and `check_spec`, `build_run_arguments` and `build_exec_arguments` in `orbit.agent.domain.runner_rules`, which refuse binds outside the runner's roots, system targets, option-like images and users, bad variable names and the `orbit.runner` label, and build Podman's arguments from the spec alone ([The backend's code](development/backend.md), [Runner and Podman adapter](plans/00074-feature-runner-and-podman-adapter.md)). Nothing uses them yet.
 - The plan of [Runner and Podman adapter](plans/00074-feature-runner-and-podman-adapter.md), step 2 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - `classify_step_exit`'s table test adds an exit-2 row and rows for a step ended by SIGSEGV or SIGTERM, which fail rather than count as killed, so only SIGKILL makes a step killed ([Verification steps](verification/steps.md)). Behaviour is unchanged.
 - `SpawnOptions.tag` is renamed `process_tag`, so the process tag carries one name from `AgentLaunch` and `CliCommand` to the spawner; `SqliteStore.read_role`'s failure names the role rather than its agents, as it also reads the role's oldest event; and `test_stray_processes` uses `UNSCANNED` without a `FAILED` alias ([The backend's code](development/backend.md)). Behaviour is unchanged.

@@ -1,0 +1,237 @@
+"""The runner's rules: which container specs it accepts, and the Podman arguments it builds
+from one, so no argument comes from anywhere but the spec."""
+
+import math
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import assert_never
+
+from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
+
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+"""What an environment variable's name may be."""
+
+_SYSTEM_DIRECTORIES = frozenset({"proc", "sys", "dev"})
+"""The top-level directories no bind may be mounted at or under."""
+
+_MOUNT_SEPARATORS = (",", ":")
+"""The characters that separate the fields of ``--mount`` and ``-v``, so a path holding one
+could add a field of its own."""
+
+
+@dataclass(frozen=True)
+class SpecAccepted:
+    """The runner may start a container from the spec."""
+
+
+@dataclass(frozen=True)
+class SpecRefused:
+    """The runner won't start a container from the spec, for ``reason``."""
+
+    reason: str
+
+
+SpecCheck = SpecAccepted | SpecRefused
+"""Whether the runner accepts a container spec."""
+
+
+def check_spec(
+    spec: ContainerSpec, roots: Sequence[str], real_sources: Mapping[str, str]
+) -> SpecCheck:
+    """Whether the runner, with the resolved root directories ``roots``, accepts ``spec``, each
+    bind's source resolved to its real path in ``real_sources``; refused, the reason names the
+    first offender."""
+    reasons = (
+        *_check_names(spec),
+        *_check_limits(spec),
+        *(reason for bind in spec.binds for reason in _check_bind(bind, roots, real_sources)),
+    )
+    return SpecRefused(reasons[0]) if reasons else SpecAccepted()
+
+
+def _check_names(spec: ContainerSpec) -> tuple[str, ...]:
+    """Why ``spec``'s image, user, variable names or labels are refused, if they are."""
+    return (
+        *_check_options(spec),
+        *(
+            f"the environment variable name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
+            for name in spec.env
+            if not _ENV_NAME.fullmatch(name)
+        ),
+        *(reason for reason in map(_check_label, spec.labels) if reason),
+    )
+
+
+def _check_options(spec: ContainerSpec) -> tuple[str, ...]:
+    """Why ``spec``'s image or user, each one argument to Podman, is refused, if it is."""
+    return (
+        *(("the image is empty",) if not spec.image else ()),
+        *(
+            (f"the image {spec.image!r} could be read as an option",)
+            if _is_option(spec.image)
+            else ()
+        ),
+        *((f"the user {spec.user!r} could be read as an option",) if _is_option(spec.user) else ()),
+    )
+
+
+def _check_label(name: str) -> str:
+    """Why a request's label ``name`` is refused, or nothing when it's allowed."""
+    if name == RUNNER_LABEL:
+        return f"the label {RUNNER_LABEL!r} is the runner's own"
+    if not name or "=" in name:
+        return f"the label name {name!r} is empty or holds '='"
+    return ""
+
+
+def _check_limits(spec: ContainerSpec) -> tuple[str, ...]:
+    """Why ``spec``'s memory or CPU limit is refused, if it is."""
+    return (
+        *(
+            (f"the memory limit {spec.memory_mb} MB isn't positive",)
+            if spec.memory_mb is not None and spec.memory_mb <= 0
+            else ()
+        ),
+        *(
+            (f"the CPU limit {spec.cpus} isn't a positive number",)
+            if spec.cpus is not None and not (math.isfinite(spec.cpus) and spec.cpus > 0)
+            else ()
+        ),
+    )
+
+
+def _check_bind(
+    bind: BindMount, roots: Sequence[str], real_sources: Mapping[str, str]
+) -> tuple[str, ...]:
+    """Why ``bind`` is refused, given the runner's ``roots`` and the sources' real paths."""
+    if not roots:
+        return (f"the runner has no roots, so the bind of {bind.source!r} is refused",)
+    return (*_check_source(bind.source, roots, real_sources), *_check_target(bind.target))
+
+
+def _check_source(
+    source: str, roots: Sequence[str], real_sources: Mapping[str, str]
+) -> tuple[str, ...]:
+    """Why the bind source ``source`` is refused, if it is."""
+    real_source = real_sources.get(source)
+    if real_source is None:
+        return (f"the bind source {source!r} has no known real path",)
+    if _has_separator(source):
+        return (f"the bind source {source!r} holds ',' or ':'",)
+    if not any(_is_within(real_source, root) for root in roots):
+        return (
+            f"the bind source {source!r}, really {real_source!r}, is outside the runner's roots",
+        )
+    return ()
+
+
+def _check_target(target: str) -> tuple[str, ...]:
+    """Why the bind target ``target`` is refused, if it is."""
+    if not target.startswith("/") or {".", ".."} & set(_split_path(target)):
+        return (f"the bind target {target!r} isn't an absolute, normal path",)
+    if _has_separator(target):
+        return (f"the bind target {target!r} holds ',' or ':'",)
+    parts = _split_path(target)
+    if not parts or parts[0] in _SYSTEM_DIRECTORIES:
+        return (f"the bind target {target!r} is '/', '/proc', '/sys', '/dev' or under them",)
+    return ()
+
+
+def _is_within(path: str, root: str) -> bool:
+    """Whether the absolute ``path`` is ``root`` or inside it, comparing whole components."""
+    path_parts = _split_path(path)
+    root_parts = _split_path(root)
+    return (
+        path.startswith("/")
+        and root.startswith("/")
+        and not {".", ".."} & set(path_parts)
+        and path_parts[: len(root_parts)] == root_parts
+    )
+
+
+def _split_path(path: str) -> tuple[str, ...]:
+    """The non-empty components of ``path``."""
+    return tuple(part for part in path.split("/") if part)
+
+
+def _has_separator(path: str) -> bool:
+    """Whether ``path`` holds a character that separates mount fields."""
+    return any(separator in path for separator in _MOUNT_SEPARATORS)
+
+
+def _is_option(value: str) -> bool:
+    """Whether ``value`` could be read as an option."""
+    return value.startswith("-")
+
+
+def build_run_arguments(spec: ContainerSpec, runner_id: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that start a container from the accepted
+    ``spec``, idling under ``sleep infinity`` and labelled as runner ``runner_id``'s."""
+    return (
+        "run",
+        "--detach",
+        "--init",
+        "--label",
+        f"{RUNNER_LABEL}={runner_id}",
+        *(
+            argument
+            for name, value in spec.labels.items()
+            for argument in ("--label", f"{name}={value}")
+        ),
+        "--user",
+        spec.user,
+        *_build_env_arguments(spec.env),
+        *(argument for bind in spec.binds for argument in _build_bind_arguments(bind)),
+        *_build_limit_arguments(spec),
+        "--entrypoint",
+        "sleep",
+        spec.image,
+        "infinity",
+    )
+
+
+def _build_limit_arguments(spec: ContainerSpec) -> tuple[str, ...]:
+    """The Podman arguments that cut ``spec``'s network off and limit its memory and CPUs, as it
+    asks."""
+    return (
+        *(("--network", "none") if spec.network == "none" else ()),
+        *(("--memory", f"{spec.memory_mb}m") if spec.memory_mb is not None else ()),
+        *(("--cpus", str(spec.cpus)) if spec.cpus is not None else ()),
+    )
+
+
+def _build_bind_arguments(bind: BindMount) -> tuple[str, ...]:
+    """The Podman arguments that mount ``bind``."""
+    match bind.mode:
+        case "read-only":
+            return ("--mount", f"type=bind,src={bind.source},dst={bind.target},ro")
+        case "writable":
+            return ("--mount", f"type=bind,src={bind.source},dst={bind.target}")
+        case "overlay":
+            return ("-v", f"{bind.source}:{bind.target}:O")
+        case _:
+            assert_never(bind.mode)
+
+
+def _build_env_arguments(env: Mapping[str, str]) -> tuple[str, ...]:
+    """The Podman arguments that set each variable of ``env``."""
+    return tuple(
+        argument for name, value in env.items() for argument in ("--env", f"{name}={value}")
+    )
+
+
+def build_exec_arguments(
+    container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+) -> tuple[str, ...]:
+    """The arguments after the Podman program that run ``command`` in the container
+    ``container_id``, in ``cwd`` with the variables ``env``, its stdin kept open."""
+    return (
+        "exec",
+        "--interactive",
+        "--workdir",
+        cwd,
+        *_build_env_arguments(env),
+        container_id,
+        *command,
+    )

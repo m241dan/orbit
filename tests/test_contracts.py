@@ -1083,6 +1083,8 @@ NOT_TELEMETRY_NAMES = frozenset(
         ("agent/external/sqlite_store.py", "orbit.db"),
         # The logger telemetry's own warnings are logged on, under the ``orbit`` logger.
         ("tui/view/transcript.py", "orbit.telemetry"),
+        # The Podman label carrying the id of the runner that started a container.
+        ("agent/domain/containers.py", "orbit.runner"),
     }
 )
 """The strings, by module, that start ``orbit.`` without naming anything of telemetry's."""
