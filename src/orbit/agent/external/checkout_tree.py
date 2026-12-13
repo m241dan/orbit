@@ -5,7 +5,8 @@ the branch ``orbit/coder``, kept between tasks as the worktree is. Its commits l
 branch as the worktree's do: rebased onto a moved base in the checkout, then fetched into the
 main repository and fast-forwarded there, after which the mirror catches up. Work is never
 deleted: changes left behind are stashed in the checkout, and commits that can't be merged stay
-on its ``orbit/coder``.
+on its ``orbit/coder``, but for those set aside, which stay under their ref in the checkout and,
+fetched there, in the main repository.
 
 The main repository's history, snapshots and copies are read through a ``GitCoderTree`` over
 it, as without habitats. So that its history reads see the checkout's commits before they land,
@@ -21,7 +22,7 @@ from collections.abc import Collection, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from orbit.agent.application.ports import CopyChanges, Merge, TreeFailed
+from orbit.agent.application.ports import CopyChanges, Merge, SetAside, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import (
     merge_plan,
@@ -54,6 +55,7 @@ from orbit.agent.external.git_tree import (
     read_git,
     read_tip,
     rebase_onto,
+    set_commits_aside,
     set_up_tree,
 )
 
@@ -165,6 +167,17 @@ class CheckoutCoderTree:
 
     async def list_commits(self, start: str, end: str) -> list[Commit]:
         return await self._main.list_commits(start, end)
+
+    async def set_aside(self, start: str, end: str) -> SetAside:
+        path, env = await self._open()
+        # The base may have moved since the checkout last fetched it.
+        await self._refresh(path, env)
+        aside = await set_commits_aside(path, start, end, env)
+        await read_git(
+            self._root, "fetch", "--quiet", str(path), f"+{aside.ref}:{aside.ref}", env=env
+        )
+        await self._publish(path, env)
+        return aside
 
     async def tracked_files(self, commit: str) -> list[str]:
         return await self._main.tracked_files(commit)

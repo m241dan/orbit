@@ -1,7 +1,8 @@
 """Refusing a coder's change to the habitat's Dockerfile at landing: a landing whose changes
-include it is refused, its commit kept in the tree and the base unchanged, as is work that waited
-under a hold on merges as the hold lifts; with habitats off, or with a change to another
-Dockerfile, the work lands as it would."""
+include it is refused, its commits set aside under a ref and the base unchanged, so no later
+landing carries them, as is work that waited under a hold on merges as the hold lifts; a fix
+landing on such waiting work sets the work aside, told of as blocked, and lands alone; with
+habitats off, or with a change to another Dockerfile, the work lands as it would."""
 
 import asyncio
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.coder_tree import word_conflict_set_aside
 from orbit.agent.domain.habitats import HABITAT_DOCKERFILE_REFUSAL, HabitatOrigin, start_habitat
 from orbit.agent.domain.merge_holds import BlockingTask
 from orbit.agent.domain.verification import VerificationStep
@@ -23,7 +25,8 @@ from orbit.protocol import BUGS_REVIEWER, Event, TaskMerged, TaskSpec
 from orbit.tracing import NoTelemetry
 from tests.agent_fakes import ROLES, FakeHalt, checking, claims_done, desk_for
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
-from tests.merge_hold_helpers import NO_REVIEW, LandingTree
+from tests.history_tree import ROOT, HistoryTree
+from tests.merge_hold_helpers import NO_REVIEW
 from tests.waiting import eventually
 
 HABITAT_DOCKERFILE = "deploy/Containerfile"
@@ -50,7 +53,7 @@ class Landing:
     lane: WorkLane
     tasks: Tasks
     task_ids: list[str]
-    tree: LandingTree
+    tree: HistoryTree
     holds: MergeHolds
     seen: Recording
 
@@ -61,8 +64,12 @@ class Landing:
     def merges(self) -> list[TaskMerged]:
         return [event for event in self.seen.events if isinstance(event, TaskMerged)]
 
+    def told(self) -> list[tuple[str, str, str]]:
+        """Each task's merge as told: its id, result and detail, in order."""
+        return [(merge.task_id, merge.result, merge.detail) for merge in self.merges()]
 
-async def habitat_rebuilds(tree: LandingTree, seen: Recording) -> HabitatRebuilds:
+
+async def habitat_rebuilds(tree: HistoryTree, seen: Recording) -> HabitatRebuilds:
     """The rebuilds of a habitat built from :data:`HABITAT_DOCKERFILE`, its record in place."""
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, seen))
     origin = HabitatOrigin("repository", HABITAT_DOCKERFILE, None)
@@ -84,14 +91,18 @@ async def habitat_rebuilds(tree: LandingTree, seen: Recording) -> HabitatRebuild
     return HabitatRebuilds(RebuildParts(detection, HabitatBuilder(parts), tree, None))
 
 
-async def landing(changes: tuple[str, ...], habitats: bool = True, tasks: int = 1) -> Landing:
-    """A lane on ``tasks`` tasks whose work changes the files ``changes``, its habitat built
-    from :data:`HABITAT_DOCKERFILE` if ``habitats`` are on."""
+async def landing(
+    *changes: tuple[str, ...], habitats: bool = True, queued: int | None = None
+) -> Landing:
+    """A lane whose tasks' work each changes the files of one of ``changes``, in turn, the first
+    ``queued`` of them, all unless given, on the board and the rest for tasks added later, its
+    habitat built from :data:`HABITAT_DOCKERFILE` if ``habitats`` are on."""
     seen = Recording()
-    tree = LandingTree(changes=changes)
+    tree = HistoryTree(*changes)
     board = Tasks(TaskBoard(), seen)
-    task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(tasks)]
-    desk = desk_for(seen, *([claims_done] * tasks), tree=tree, triggers=NO_REVIEW)
+    count = len(changes) if queued is None else queued
+    task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(count)]
+    desk = desk_for(seen, *([claims_done] * len(changes)), tree=tree, triggers=NO_REVIEW)
     verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), board, seen, tree)
     hold_parts = HoldParts(
         board, lambda: ROLES, tree, Recording(), None, FakeHalt(), lambda role: None, unrun
@@ -107,7 +118,7 @@ def unrun(name: str, trigger: str) -> None:
     """Run no set again: none holds merges here."""
 
 
-async def test_a_landing_changing_the_habitat_dockerfile_is_refused_keeping_the_commit() -> None:
+async def test_a_landing_changing_the_habitat_dockerfile_is_refused_setting_it_aside() -> None:
     lane = await landing(("src/a.py", HABITAT_DOCKERFILE))
 
     await lane.run()
@@ -119,10 +130,23 @@ async def test_a_landing_changing_the_habitat_dockerfile_is_refused_keeping_the_
         "Only the habitat builder changes the habitat Dockerfile; ask for what you need with "
         "needs_habitat."
     )
-    assert lane.tree.base == "base"
-    assert len(lane.tree.commits) == 1
-    assert lane.tree.asked_changed == [("c0", "c1")]
+    assert lane.tree.base == ROOT
+    assert lane.tree.tip == ROOT
+    assert lane.tree.kept == {"refs/orbit/set-aside/c1": "c1"}
+    assert lane.tree.set_asides == [(ROOT, "c1")]
     assert lane.merges() == []
+
+
+async def test_a_refused_commit_never_reaches_the_base_with_the_next_landing() -> None:
+    lane = await landing((HABITAT_DOCKERFILE,), ("src/b.py",))
+
+    await lane.run()
+
+    first, second = (lane.tasks.board.get(task_id) for task_id in lane.task_ids)
+    assert (first.status, first.reason) == ("unverified", HABITAT_DOCKERFILE_REFUSAL)
+    assert second.status == "completed"
+    assert lane.tree.contents(lane.tree.base) == {"src/b.py"}
+    assert lane.told() == [(second.id, "merged", "")]
 
 
 async def test_a_landing_changing_that_dockerfile_with_habitats_off_lands() -> None:
@@ -146,7 +170,7 @@ async def test_a_landing_changing_another_dockerfile_lands() -> None:
 
 
 async def test_held_work_changing_the_habitat_dockerfile_is_refused_as_the_hold_lifts() -> None:
-    lane = await landing((HABITAT_DOCKERFILE,), tasks=2)
+    lane = await landing((HABITAT_DOCKERFILE,), (HABITAT_DOCKERFILE,))
     await lane.holds.hold_finding(CRASH, "9", "batch-1")
     await lane.run()
     assert lane.lane.waiting_to_merge == tuple(lane.task_ids)
@@ -154,10 +178,80 @@ async def test_held_work_changing_the_habitat_dockerfile_is_refused_as_the_hold_
     await lane.holds.release()
     await eventually(lambda: not lane.lane.waiting_to_merge)
 
-    assert lane.tree.base == "base"
-    assert len(lane.tree.commits) == 2
-    assert lane.tree.asked_changed == [("base", "c2")]
-    assert [(merge.result, merge.detail) for merge in lane.merges()] == [
-        ("blocked", HABITAT_DOCKERFILE_REFUSAL),
-        ("blocked", HABITAT_DOCKERFILE_REFUSAL),
+    assert lane.tree.base == ROOT
+    assert lane.tree.tip == ROOT
+    assert lane.tree.kept == {"refs/orbit/set-aside/c2": "c2"}
+    assert lane.tree.asked_changed == [(ROOT, "c2")]
+    assert lane.told() == [
+        (lane.task_ids[0], "blocked", HABITAT_DOCKERFILE_REFUSAL),
+        (lane.task_ids[1], "blocked", HABITAT_DOCKERFILE_REFUSAL),
     ]
+
+
+async def test_released_work_refused_never_reaches_the_base_with_the_next_landing() -> None:
+    lane = await landing((HABITAT_DOCKERFILE,), ("src/b.py",), queued=1)
+    await lane.holds.hold_finding(CRASH, "9", "batch-1")
+    await lane.run()
+    await lane.holds.release()
+    await eventually(lambda: not lane.lane.waiting_to_merge)
+
+    later = lane.tasks.board.add(TaskSpec(prompt="Task 1."))
+    await lane.run()
+
+    assert lane.tasks.board.get(later).status == "completed"
+    assert lane.tree.contents(lane.tree.base) == {"src/b.py"}
+    assert lane.told() == [
+        (lane.task_ids[0], "blocked", HABITAT_DOCKERFILE_REFUSAL),
+        (later, "merged", ""),
+    ]
+
+
+async def test_a_fix_on_waiting_work_that_changed_the_dockerfile_lands_alone() -> None:
+    lane = await landing((HABITAT_DOCKERFILE,), ("src/a.py",))
+    waiting, fix = lane.task_ids
+    await lane.holds.hold_finding(CRASH, fix, "batch-1")
+
+    await lane.run()
+
+    state = lane.tasks.board.get(fix)
+    assert (state.status, state.reason) == ("completed", "")
+    assert lane.lane.waiting_to_merge == ()
+    assert lane.tree.contents(lane.tree.base) == {"src/a.py"}
+    assert lane.tree.kept == {"refs/orbit/set-aside/c2": "c2"}
+    assert lane.told() == [
+        (waiting, "blocked", HABITAT_DOCKERFILE_REFUSAL),
+        (fix, "merged", ""),
+    ]
+
+
+async def test_a_fix_conflicting_without_the_refused_work_beneath_is_set_aside_with_it() -> None:
+    lane = await landing((HABITAT_DOCKERFILE,), ("src/a.py",))
+    lane.tree.replay = "dropped"
+    waiting, fix = lane.task_ids
+    await lane.holds.hold_finding(CRASH, fix, "batch-1")
+
+    await lane.run()
+
+    assert lane.tasks.board.get(fix).status == "completed"
+    assert lane.lane.waiting_to_merge == ()
+    assert lane.tree.base == ROOT
+    assert lane.tree.tip == ROOT
+    assert lane.told() == [
+        (waiting, "blocked", HABITAT_DOCKERFILE_REFUSAL),
+        (fix, "conflict", word_conflict_set_aside("refs/orbit/set-aside/c2")),
+    ]
+
+
+async def test_a_fix_changing_the_dockerfile_on_waiting_work_is_refused_alone() -> None:
+    lane = await landing(("src/a.py",), (HABITAT_DOCKERFILE,))
+    waiting, fix = lane.task_ids
+    await lane.holds.hold_finding(CRASH, fix, "batch-1")
+
+    await lane.run()
+
+    state = lane.tasks.board.get(fix)
+    assert (state.status, state.reason) == ("unverified", HABITAT_DOCKERFILE_REFUSAL)
+    assert lane.lane.waiting_to_merge == (waiting,)
+    assert lane.tree.base == ROOT
+    assert lane.tree.tip == "c1"
+    assert lane.told() == []

@@ -558,6 +558,20 @@ class Merge:
     detail: str = ""
 
 
+Replay = Literal["replayed", "dropped"]
+"""What came of the commits after those set aside: ``replayed`` where the set aside ones started,
+or ``dropped`` with them, as they conflicted without them."""
+
+
+@dataclass(frozen=True)
+class SetAside:
+    """Commits taken off the coder's branch, kept under the ref ``ref``, and what came of the
+    commits after them, ``replay``."""
+
+    ref: str
+    replay: Replay
+
+
 class TempDirs(Protocol):
     """Makes the empty temporary directories agents whose role works in none work in, and
     removes them."""
@@ -747,6 +761,12 @@ class CoderTree(Protocol):
 
     async def list_commits(self, start: str, end: str) -> list[Commit]:
         """The commits after ``start`` up to ``end``, oldest first."""
+        ...
+
+    async def set_aside(self, start: str, end: str) -> SetAside:
+        """Take the commits after ``start`` up to ``end`` off the tree's branch, its tip kept
+        under a ref of its own so nothing is lost, and replay those after ``end`` onto
+        ``start``; those are taken off too if they conflict."""
         ...
 
     async def tracked_files(self, commit: str) -> list[str]:

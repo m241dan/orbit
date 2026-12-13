@@ -41,7 +41,14 @@ left the waiting work lands, in order, a conflict handled as any merge's (see
 piece is told of with a `TaskMerged` before the session's state stops listing it in
 `waiting_to_merge`; if the work, rebased onto your commits, fails its recheck, each piece's
 `TaskMerged` is `rebased`, its detail naming the step that failed (`⚠ Not merged (rebased): Lint
-failed after rebasing`).
+failed after rebasing`). With habitats enabled, waiting work that changed the habitat's Dockerfile
+is refused instead: each piece's `TaskMerged` is `blocked`, `Only the habitat builder changes the
+habitat Dockerfile; ask for what you need with needs_habitat.`, and the work is set aside, off
+`orbit/coder`, so it never lands with later work. A fix landing on such waiting work isn't refused
+for it: the waiting work is set aside and told of as `blocked` the same way, and the fix lands
+alone, replayed onto the base, so the hold can lift; a fix that conflicts without the waiting work
+is set aside with it, its merge `conflict`, and the next fix starts from the base (see
+[How work lands](../tasks/landing.md#when-it-cant-be-merged)).
 
 ## When the fix doesn't work
 

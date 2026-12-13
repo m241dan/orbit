@@ -3,7 +3,9 @@
 It lives inside the repository's git directory (``.git/orbit/coder``), on the branch
 ``orbit/coder``, so the main checkout never sees it. Its commits are merged into the branch
 that was checked out when orbit started, fast-forward only. Work is never deleted: changes
-left behind are stashed, and commits that can't be merged stay on ``orbit/coder``.
+left behind are stashed, and commits that can't be merged stay on ``orbit/coder``, but for
+those set aside, as a landing refused takes its commits off it, which stay under
+``refs/orbit/set-aside/<commit>``.
 """
 
 import asyncio
@@ -20,7 +22,7 @@ from functools import partial
 from pathlib import Path
 from typing import BinaryIO, Literal
 
-from orbit.agent.application.ports import CopyChanges, Merge, TreeFailed
+from orbit.agent.application.ports import CopyChanges, Merge, Replay, SetAside, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import (
     MergeStep,
@@ -51,6 +53,8 @@ COPIES_DIR = "copies"
 COPY_PREFIX = "copy-"
 LANDED_REF = "refs/orbit/habitat-proposal"
 """The ref, in the main repository, a checkout's commit landed by ``land`` is kept under."""
+SET_ASIDE_REFS = "refs/orbit/set-aside"
+"""Where the tip of a branch whose commits were set aside is kept, under its commit's id."""
 NO_CHECKOUT_LANDINGS = "The coder's worktree lands no checkout's commits; habitats land those."
 
 
@@ -504,6 +508,37 @@ async def rebase_onto(
     return Merge("conflict", f"The work on {BRANCH} conflicts with {base_name}: {files}.")
 
 
+async def set_commits_aside(
+    path: Path, start: str, end: str, env: Mapping[str, str] | None = None
+) -> SetAside:
+    """Take the commits after ``start`` up to ``end`` off the tree at ``path``, its tip kept
+    under :data:`SET_ASIDE_REFS`, replaying those after ``end`` onto ``start``, or taking them
+    off too if they don't replay cleanly.
+
+    Raises ``TreeFailed`` with git's message when git fails.
+    """
+    tip = await read_git(path, "rev-parse", "HEAD", env=env)
+    ref = f"{SET_ASIDE_REFS}/{tip}"
+    await read_git(path, "update-ref", ref, tip, env=env)
+    return SetAside(ref, await _replay_onto(path, start, end, env))
+
+
+async def _replay_onto(path: Path, start: str, end: str, env: Mapping[str, str] | None) -> Replay:
+    """Replay the commits of the tree at ``path`` after ``end`` onto ``start``; if they don't
+    replay cleanly, leave the tree at ``start``.
+
+    Raises ``TreeFailed`` with git's message when git fails.
+    """
+    try:
+        rebase = await try_git(path, ("rebase", "-q", "--onto", start, end), env)
+    finally:  # Cancelled or failed too: never leave the tree mid-rebase.
+        await _abort_rebase_shielded(path, env)
+    if rebase.ok:
+        return "replayed"
+    await read_git(path, "reset", "-q", "--hard", start, env=env)
+    return "dropped"
+
+
 async def _abort_rebase_shielded(path: Path, env: Mapping[str, str] | None) -> None:
     """Abort the rebase in progress in ``path``, if there is one, finishing even when
     cancelled, and ignoring failures so the error that stopped it is the one raised."""
@@ -631,6 +666,9 @@ class GitCoderTree:
     async def list_commits(self, start: str, end: str) -> list[Commit]:
         listed = await read_git(self._root, "log", "--format=%H %s", "--reverse", f"{start}..{end}")
         return [_listed_commit(line) for line in listed.splitlines()]
+
+    async def set_aside(self, start: str, end: str) -> SetAside:
+        return await set_commits_aside(await self._coder(), start, end)
 
     async def tracked_files(self, commit: str) -> list[str]:
         listed = await read_git(

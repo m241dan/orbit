@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import CoderTree, TreeFailed
+from orbit.agent.application.ports import CoderTree, SetAside, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.external.checkout_tree import (
@@ -202,6 +202,62 @@ async def test_no_leftovers_once_everything_is_merged(make_tree: TreeMaker, repo
     await committed(tree, "b.txt", "two\n", "Add b")
     await tree.integrate()
     assert await tree.leftovers() == []
+
+
+# Setting commits aside, as a refused landing does
+
+
+async def test_setting_aside_the_tip_takes_its_commits_off_kept_under_a_ref(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    base = git(repo, "rev-parse", "HEAD")
+    await committed(tree, "b.txt", "two\n", "Add b")
+    tip = await tree.head()
+
+    aside = await tree.set_aside(base, tip)
+
+    assert aside == SetAside(f"refs/orbit/set-aside/{tip}", "replayed")
+    assert await tree.head() == base
+    assert git(repo, "rev-parse", aside.ref) == tip
+    assert (await tree.integrate()).result == "merged"
+    assert git(repo, "rev-parse", "HEAD") == base
+
+
+async def test_setting_aside_commits_beneath_replays_those_after_onto_the_start(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    base = git(repo, "rev-parse", "HEAD")
+    await committed(tree, "b.txt", "two\n", "Add b")
+    beneath = await tree.head()
+    path = await committed(tree, "c.txt", "three\n", "Add c")
+    tip = await tree.head()
+
+    aside = await tree.set_aside(base, beneath)
+
+    assert aside.replay == "replayed"
+    assert log(path) == ["Add c", *log(repo)]
+    assert not (path / "b.txt").exists()
+    assert git(repo, "rev-parse", aside.ref) == tip
+
+
+async def test_commits_that_conflict_without_those_set_aside_are_taken_off_too(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    base = git(repo, "rev-parse", "HEAD")
+    await committed(tree, "b.txt", "two\n", "Add b")
+    beneath = await tree.head()
+    path = await committed(tree, "b.txt", "three\n", "Edit b")
+    tip = await tree.head()
+
+    aside = await tree.set_aside(base, beneath)
+
+    assert aside.replay == "dropped"
+    assert await tree.head() == base
+    assert git(path, "status", "--porcelain") == ""
+    assert git(repo, "rev-parse", aside.ref) == tip
 
 
 # The checkout itself

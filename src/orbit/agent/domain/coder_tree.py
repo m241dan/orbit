@@ -83,6 +83,15 @@ def word_stashes_in_checkout(count: int, path: str) -> str | None:
     )
 
 
+def word_conflict_set_aside(ref: str) -> str:
+    """Why a task's work that conflicts without the refused work beneath it didn't merge: both
+    are set aside, kept on ``ref``."""
+    return (
+        "The work beneath this task's was refused, and this task's conflicts without it; both "
+        f"are kept on {ref}."
+    )
+
+
 def stale_snapshots_note(count: int) -> str | None:
     """The note that earlier runs left ``count`` snapshot worktrees; none for none."""
     if not count:

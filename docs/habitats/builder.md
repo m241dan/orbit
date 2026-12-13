@@ -28,9 +28,12 @@ verifies nor merges its own work. Its orbit tools are `get_task`, `propose_habit
 
 Only the builder changes the habitat Dockerfile. With habitats enabled, a coder's landing whose
 changes include the habitat's Dockerfile (its record's `dockerfile_path`) is refused before it
-merges (`refuse_habitat_change` in `orbit.agent.domain.habitats`), the task ending unverified,
-`Only the habitat builder changes the habitat Dockerfile; ask for what you need with
-needs_habitat.`, and its commit kept on `orbit/coder` as other refused landings keep it (see
+merges (`refuse_habitat_change` in `orbit.agent.domain.habitats`), checked over everything that
+would reach the base, the task ending unverified, `Only the habitat builder changes the habitat
+Dockerfile; ask for what you need with needs_habitat.`, and its commits set aside: taken off
+`orbit/coder` and kept under `refs/orbit/set-aside/<commit>`, so no later landing carries them to the
+base. Work waiting under a merge hold that made the change is told of as `blocked` with that reason
+and set aside the same way, and a fix landing on it lands alone (see
 [How work lands](../tasks/landing.md#when-it-cant-be-merged)). Another Dockerfile, and the
 builder's own proposals, which land through `HabitatProposals` rather than the coder's
 landing, are unaffected.

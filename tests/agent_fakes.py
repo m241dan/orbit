@@ -39,6 +39,7 @@ from orbit.agent.application.ports import (
     ReadFailed,
     Reply,
     SessionStore,
+    SetAside,
     StepRunner,
     StoredSession,
     StoreFailed,
@@ -1062,6 +1063,7 @@ class FakeTree:
         # Copy path -> the commit it shares with the base; the base it's read against if none.
         self.copy_starts: dict[str, str] = {}
         self.landed: list[tuple[str, str]] = []  # The (checkout, commit) of each land().
+        self.set_asides: list[tuple[str, str]] = []  # The (start, end) of each set_aside().
 
     async def prepare(self, keep: bool) -> str:
         self.prepared.append(keep)
@@ -1131,6 +1133,11 @@ class FakeTree:
         self._fail("list_commits")
         ids = [f"c{n}" for n in range(_commit_number(start) + 1, _commit_number(end) + 1)]
         return [Commit(commit_id, f"Subject of {commit_id}") for commit_id in ids]
+
+    async def set_aside(self, start: str, end: str) -> SetAside:
+        self.set_asides.append((start, end))
+        self._fail("set_aside")
+        return SetAside(f"refs/orbit/set-aside/{await self.head()}", "replayed")
 
     async def tracked_files(self, commit: str) -> list[str]:
         self._fail("tracked_files")
