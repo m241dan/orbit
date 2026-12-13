@@ -227,11 +227,16 @@ async def put_aside(path: Path, env: Mapping[str, str] | None = None) -> None:
         await read_git(path, "stash", "push", "-q", "-u", "-m", message, env=env)
 
 
+async def count_stashes(cwd: Path, env: Mapping[str, str] | None = None) -> int:
+    """The number of stashes of unverified work in the repository at ``cwd``."""
+    stashes = await read_git(cwd, "stash", "list", "--format=%s", env=env)
+    return sum(STASH_MESSAGE in line for line in stashes.splitlines())
+
+
 async def note_stashes(cwd: Path, env: Mapping[str, str] | None = None) -> str | None:
     """The note on the stashes of unverified work in the repository at ``cwd``; none for
     none."""
-    stashes = await read_git(cwd, "stash", "list", "--format=%s", env=env)
-    return stashed_note(sum(STASH_MESSAGE in line for line in stashes.splitlines()))
+    return stashed_note(await count_stashes(cwd, env))
 
 
 async def catch_up(

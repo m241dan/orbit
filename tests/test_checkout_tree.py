@@ -292,6 +292,30 @@ async def test_leftovers_report_the_work_the_worktree_held_back_in_the_main_repo
     assert "stash" in notes[1]
 
 
+async def test_leftovers_name_the_checkout_beside_the_main_repositorys_work(
+    repo: Path, state: Path
+) -> None:
+    git(repo, "checkout", "-q", "-b", "orbit/coder")
+    commit_file(repo, "b.txt", "two\n", "Held back")
+    git(repo, "checkout", "-q", "main")
+    (repo / "a.txt").write_text("half done\n")
+    git(repo, "stash", "push", "-q", "-m", "orbit: unverified work")
+    tree = checkout_tree(repo, state)
+    path = await committed(tree, "c.txt", "three\n", "Add c")
+    (path / "d.txt").write_text("half done\n")
+    await tree.prepare(keep=False)
+
+    notes = await tree.leftovers()
+    assert len(notes) == 4
+    checkout_unmerged, checkout_stashed, main_unmerged, main_stashed = notes
+    assert checkout_unmerged != main_unmerged
+    assert checkout_stashed != main_stashed
+    assert str(path) in checkout_unmerged
+    assert f"git -C {path} stash list" in checkout_stashed
+    assert main_unmerged == "1 commit on orbit/coder not yet merged into main."
+    assert main_stashed == "1 stash of unverified orbit work; see git stash list."
+
+
 async def test_leftovers_with_the_base_unchanged_fetch_nothing(repo: Path, state: Path) -> None:
     tree = checkout_tree(repo, state)
     path = await committed(tree, "b.txt", "two\n", "Add b")

@@ -20,7 +20,11 @@ from pathlib import Path
 
 from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.coder_tree import merge_plan, unmerged_note
+from orbit.agent.domain.coder_tree import (
+    merge_plan,
+    word_stashes_in_checkout,
+    word_unmerged_in_checkout,
+)
 from orbit.agent.domain.commits import Commit
 from orbit.agent.external.git_checkouts import GitCheckouts, pin_config
 from orbit.agent.external.git_mirror import GitMirror
@@ -32,10 +36,10 @@ from orbit.agent.external.git_tree import (
     advance_branch,
     catch_up,
     commit_all,
+    count_stashes,
     is_dirty,
     list_untracked,
     merge_without_moving,
-    note_stashes,
     put_aside,
     read_ancestry,
     read_git,
@@ -188,9 +192,10 @@ class CheckoutCoderTree:
 
     async def _note_work(self, path: Path) -> list[str | None]:
         """The notes on the commits not yet merged and the stashed work in the checkout at
-        ``path``."""
+        ``path``, each naming the checkout."""
         env = await pin_config(path)
-        return [await self._note_unmerged(path, env), await note_stashes(path, env)]
+        stashed = word_stashes_in_checkout(await count_stashes(path, env), str(path))
+        return [await self._note_unmerged(path, env), stashed]
 
     async def _note_unmerged(self, path: Path, env: Mapping[str, str]) -> str | None:
         """The note on the commits on the checkout's ``orbit/coder`` the base branch lacks;
@@ -207,7 +212,7 @@ class CheckoutCoderTree:
         count = await read_git(
             path, "rev-list", "--count", f"refs/remotes/origin/{base}..refs/heads/{BRANCH}", env=env
         )
-        return unmerged_note(int(count), BRANCH, base)
+        return word_unmerged_in_checkout(int(count), BRANCH, base, str(path))
 
     async def _ensure(self) -> Path:
         """The checkout, made at the base's latest commit on ``orbit/coder`` if it isn't there,

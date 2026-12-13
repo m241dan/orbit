@@ -10,6 +10,8 @@ from orbit.agent.domain.coder_tree import (
     stale_snapshots_note,
     stashed_note,
     unmerged_note,
+    word_stashes_in_checkout,
+    word_unmerged_in_checkout,
 )
 
 
@@ -85,6 +87,34 @@ def test_the_stashed_note_counts_one_stash_as_one() -> None:
 
 def test_the_stashed_note_counts_several_stashes() -> None:
     assert stashed_note(2) == "2 stashes of unverified orbit work; see git stash list."
+
+
+def test_no_unmerged_commits_in_the_checkout_need_no_note() -> None:
+    assert word_unmerged_in_checkout(0, "orbit/coder", "main", "/state/coder") is None
+
+
+def test_the_checkouts_unmerged_note_names_the_checkout() -> None:
+    assert word_unmerged_in_checkout(2, "orbit/coder", "main", "/state/coder") == (
+        "2 commits on orbit/coder in the coder's checkout /state/coder not yet merged into main."
+    )
+
+
+def test_no_stashes_in_the_checkout_need_no_note() -> None:
+    assert word_stashes_in_checkout(0, "/state/coder") is None
+
+
+def test_the_checkouts_stashed_note_points_git_at_the_checkout() -> None:
+    assert word_stashes_in_checkout(1, "/state/coder") == (
+        "1 stash of unverified orbit work in the coder's checkout /state/coder; "
+        "see git -C /state/coder stash list."
+    )
+
+
+def test_the_checkouts_stashed_note_quotes_a_path_with_spaces() -> None:
+    assert word_stashes_in_checkout(2, "/my state/coder") == (
+        "2 stashes of unverified orbit work in the coder's checkout /my state/coder; "
+        "see git -C '/my state/coder' stash list."
+    )
 
 
 def test_no_stale_snapshots_need_no_note() -> None:

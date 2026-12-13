@@ -2,6 +2,7 @@
 up with that branch, and the notes on what earlier runs left behind. The caller asks git for the
 facts and carries out the step."""
 
+import shlex
 from typing import Literal
 
 from orbit.wording import counted, noun
@@ -48,6 +49,28 @@ def stashed_note(count: int) -> str | None:
     if not count:
         return None
     return f"{counted(count, 'stash', 'stashes')} of unverified orbit work; see git stash list."
+
+
+def word_unmerged_in_checkout(count: int, branch: str, base: str, path: str) -> str | None:
+    """The note that ``count`` commits on ``branch`` in the coder's checkout at ``path`` aren't
+    merged into ``base``; none for none."""
+    if not count:
+        return None
+    return (
+        f"{counted(count, 'commit')} on {branch} in the coder's checkout {path} "
+        f"not yet merged into {base}."
+    )
+
+
+def word_stashes_in_checkout(count: int, path: str) -> str | None:
+    """The note that ``count`` stashes in the coder's checkout at ``path`` hold unverified work;
+    none for none."""
+    if not count:
+        return None
+    return (
+        f"{counted(count, 'stash', 'stashes')} of unverified orbit work in the coder's checkout "
+        f"{path}; see git -C {shlex.quote(path)} stash list."
+    )
 
 
 def stale_snapshots_note(count: int) -> str | None:
