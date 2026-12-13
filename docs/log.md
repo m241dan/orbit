@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The plan of [Spike S4](plans/00071-spike-s4-state-ownership-disk.md) of the Habitat Builder design is recorded: Kiro's state, file ownership across user mappings, and the disk each mapping costs. Behaviour is unchanged.
 - `deploy/compose.habitat-dev.yaml`, an override for Orbit's own development, adds `podman-test`, a Podman apart from the stack's for tests that need a real one, and gives orbit's container its socket and scratch volume, with the options [Spike S1](plans/00070-spike-s1-nested-podman.md) found. `compose.yaml` is unchanged.
 - The results of [Spike S1, nested Podman](plans/00070-spike-s1-nested-podman.md) of the Habitat Builder design are recorded: which options let a rootful Podman run inside a rootless container on the owner's host with its limits, networks and overlay mounts working, and what keep-id breaks. Behaviour is unchanged.
 
