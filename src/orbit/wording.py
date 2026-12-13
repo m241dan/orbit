@@ -114,3 +114,35 @@ def word_memory_wait(free: int, needed: int) -> str:
     """A wait for memory while ``free`` bytes are free and ``needed`` are needed: ``waiting for
     memory: 1.2 GB free, needs 2 GB``."""
     return f"waiting for memory: {word_gigabytes(free)} free, needs {word_gigabytes(needed)}"
+
+
+def word_bytes(count: int) -> str:
+    """``count`` bytes, readably: whole bytes under 1 KB, else whole KB, rounded, under 1 MB, else
+    whole MB, rounded: ``512 bytes``, ``3 KB``, ``2 MB``."""
+    if count < 1024:
+        return f"{count} bytes"
+    if count < 1024 * 1024:
+        return f"{round(count / 1024)} KB"
+    return f"{round(count / (1024 * 1024))} MB"
+
+
+def join_ends(head: bytes, cut_bytes: int, tail: bytes, setting: str) -> str:
+    """``head`` and ``tail``, UTF-8, around a marker naming the ``cut_bytes`` cut by the
+    ``setting`` orbit's user set: ``… 3 KB cut by orbit's tool_output_kb …`` on a line of its
+    own; a character split at either end is dropped rather than garbled."""
+    return (
+        f"{head.decode(errors='ignore')}\n… {word_bytes(cut_bytes)} cut by orbit's {setting} …"
+        f"\n{tail.decode(errors='ignore')}"
+    )
+
+
+def keep_ends(text: str, limit_bytes: int, setting: str) -> str:
+    """``text`` whole if it's within ``limit_bytes`` in UTF-8, else its first and last half of
+    the limit around the marker :func:`join_ends` says."""
+    encoded = text.encode()
+    if len(encoded) <= limit_bytes:
+        return text
+    half = limit_bytes // 2
+    return join_ends(
+        encoded[:half], len(encoded) - 2 * half, encoded[len(encoded) - half :], setting
+    )

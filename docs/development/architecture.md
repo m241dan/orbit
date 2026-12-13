@@ -60,15 +60,15 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   it carries the current span's trace context in an envelope (`carry`) and finds the remote
   span one carries (`carried`), knowing envelopes only as `Carrier`s. `NoTelemetry` records
   and carries nothing but still nests spans. `Gauges` reports live values, each gauge a
-  callback read as metrics are collected; `NoGauges` reports nothing. It imports no orbit package, and neither
+  callback read as metrics are collected; `NoGauges` reports nothing. It imports no orbit package but `orbit.wording`, and neither
   `orbit.protocol` nor the backend's domain imports it. Trace context crosses the wire in the
   envelopes' `traceparent` and `tracestate`, which `orbit.protocol`'s `trace_carrier` and
   `with_trace_carrier` read and set.
   Beside the port, `orbit.tracing.redaction` holds pure Domain rules for what telemetry text may
   carry: `redact_text` replaces secrets, `cut_text` cuts long text to its head and tail, and
-  `prepare_body` does both through nested values. Its cut marker has the same shape as
-  `orbit.agent.domain.storage._cut_text`'s (`… N KB cut by orbit's <setting> …`); the import
-  contracts stop either module importing the other, so the two are kept in step by hand.
+  `prepare_body` does both through nested values. Its cut and marker
+  (`… N KB cut by orbit's <setting> …`) are `orbit.wording`'s, shared with the stored events'
+  cut in `orbit.agent.domain.storage`.
   `orbit.tracing.names` writes telemetry's vocabulary once: span, record and event names,
   attribute keys and command outcomes, which every module that records telemetry, in the
   backend, `orbit.telemetry` and the TUI, takes from it and `orbit.telemetry.metrics` reads; a
@@ -76,7 +76,9 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
 - `orbit.wording`: wording the backend's domain and the frontend's view share, standard library
   only: `join_in_words` joins words as `a, b and c`, and `noun` and `counted` make a noun
   plural unless its count is one (`commit`, `2 commits`), and `keep_head` and `keep_tail` cut
-  text to a number of characters from its start or end, a marker counted inside them. It imports no orbit package. A
+  text to a number of characters from its start or end, a marker counted inside them, and
+  `keep_ends` cuts text to its first and last half of a number of UTF-8 bytes around the
+  marker `join_ends` writes, naming the size cut as `word_bytes` words it. It imports no orbit package. A
   contract in `tests/test_contracts.py` fails on a wording picked by hand by whether a count is
   one (`"x" if n == 1 else "xs"`) unless its allow-list names it as also inflecting a verb or
   pronoun.

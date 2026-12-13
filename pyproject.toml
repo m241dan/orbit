@@ -281,9 +281,10 @@ forbidden_modules = [
 ]
 
 # The tracing port knows nothing of what it traces, and stays off the wire contract and the
-# domain's pure rules.
+# domain's pure rules; it may use the shared wording, which imports no orbit package, for the
+# cut marker it shares with the stored events.
 [[tool.importlinter.contracts]]
-name = "Tracing imports no orbit package"
+name = "Tracing imports no orbit package but the shared wording"
 type = "forbidden"
 source_modules = ["orbit.tracing"]
 forbidden_modules = [
@@ -296,7 +297,6 @@ forbidden_modules = [
     "orbit.profiling",
     "orbit.telemetry",
     "orbit.execution",
-    "orbit.wording",
     "orbit.web",
     "orbit.__main__",
     "pydantic",

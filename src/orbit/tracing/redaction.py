@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from orbit.tracing.names import AttributeKey, RecordName
 from orbit.tracing.port import Attributes, AttributeValue
+from orbit.wording import join_ends, keep_ends
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
@@ -193,25 +194,9 @@ def _redact_patterns(text: str) -> str:
 
 
 def cut_text(text: str, limit_bytes: int, setting: str) -> str:
-    """``text`` whole if it's no longer than ``limit_bytes`` in UTF-8 or the limit is 0, else its
-    first and last half of the limit around a marker naming how much was cut and by ``setting``.
-    """
-    encoded = text.encode()
-    if limit_bytes == 0 or len(encoded) <= limit_bytes:
-        return text
-    half = limit_bytes // 2
-    return _join_cut(
-        encoded[:half], len(encoded) - 2 * half, encoded[len(encoded) - half :], setting
-    )
-
-
-def _join_cut(head: bytes, cut_bytes: int, tail: bytes, setting: str) -> str:
-    """``head`` and ``tail`` around a marker naming the ``cut_bytes`` cut by ``setting``."""
-    # A character split at either end is dropped rather than garbled.
-    return (
-        f"{head.decode(errors='ignore')}\n… {_format_size(cut_bytes)} cut by orbit's {setting} …"
-        f"\n{tail.decode(errors='ignore')}"
-    )
+    """``text`` whole if the limit is 0, else cut to ``limit_bytes`` in UTF-8 as
+    :func:`keep_ends` says, the marker naming ``setting``."""
+    return text if limit_bytes == 0 else keep_ends(text, limit_bytes, setting)
 
 
 type _Slice = tuple[int, bytes]
@@ -244,7 +229,7 @@ def _cut_slices(
     # An ASCII string knows it is; another is encoded only to be counted.
     middle_bytes = len(middle) if middle.isascii() else len(middle.encode())
     cut_bytes = len(head) + middle_bytes + len(tail) - 2 * half
-    return _join_cut(head[:half], cut_bytes, tail[len(tail) - half :], setting)
+    return join_ends(head[:half], cut_bytes, tail[len(tail) - half :], setting)
 
 
 def _find_slices(text: str, half: int, secrets: Mapping[str, str]) -> tuple[_Slice, _Slice] | None:
@@ -351,15 +336,6 @@ def _can_precede_at(text: str, position: int) -> bool:
     return _USERINFO_AFTER.match(text, position, end) is not None or (
         end < len(text) and _USERINFO_RUN_AFTER.fullmatch(text, position, end) is not None
     )
-
-
-def _format_size(count: int) -> str:
-    """``count`` bytes, readably."""
-    if count < 1024:
-        return f"{count} bytes"
-    if count < 1024 * 1024:
-        return f"{round(count / 1024)} KB"
-    return f"{round(count / (1024 * 1024))} MB"
 
 
 def prepare_body(

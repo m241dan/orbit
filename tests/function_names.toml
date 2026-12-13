@@ -1450,7 +1450,6 @@ nouns = [
     "orbit.agent.domain.skills:skill_catalogue",
     "orbit.agent.domain.skills:skill_instructions",
     "orbit.agent.domain.skills:unknown_skill",
-    "orbit.agent.domain.storage:_size",
     "orbit.agent.domain.storage_halt:_unsaved",
     "orbit.agent.domain.storage_halt:halting_message",
     "orbit.agent.domain.storage_halt:lost_spans",

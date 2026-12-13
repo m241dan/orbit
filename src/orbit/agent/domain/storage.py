@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
 from orbit.protocol import Event
+from orbit.wording import keep_ends
 
 
 class StorageSettings(BaseModel):
@@ -108,22 +109,5 @@ def _cut_sequence(value: list[Any] | tuple[Any, ...], limit: int) -> list[Any] |
 
 
 def _cut_text(text: str, limit: int) -> str:
-    """``text`` whole if it's no longer than ``limit`` bytes, else its first and last half of
-    the limit around a marker naming how much was cut."""
-    encoded = text.encode()
-    if len(encoded) <= limit:
-        return text
-    half = limit // 2
-    # A character split at either end is dropped rather than garbled.
-    head = encoded[:half].decode(errors="ignore")
-    tail = encoded[len(encoded) - half :].decode(errors="ignore")
-    return f"{head}\n… {_size(len(encoded) - 2 * half)} cut by orbit's tool_output_kb …\n{tail}"
-
-
-def _size(count: int) -> str:
-    """``count`` bytes, readably."""
-    if count < 1024:
-        return f"{count} bytes"
-    if count < 1024 * 1024:
-        return f"{round(count / 1024)} KB"
-    return f"{round(count / (1024 * 1024))} MB"
+    """``text`` cut to ``limit`` bytes as :func:`keep_ends` says, naming ``tool_output_kb``."""
+    return keep_ends(text, limit, "tool_output_kb")

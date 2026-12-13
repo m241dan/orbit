@@ -2,7 +2,8 @@
 what releasing merge holds leaves undone, what is said when no verification steps are
 configured, text from outside cleaned of control characters, a noun made plural unless its
 count is one, alone or after the count, a wait for free memory in GB, a commit's short form,
-and text cut to a number of characters from its start or end."""
+text cut to a number of characters from its start or end, and text cut to a number of UTF-8
+bytes from both ends around a marker naming the size cut."""
 
 import pytest
 
@@ -11,12 +12,15 @@ from orbit.tui.view.confirm import release_message
 from orbit.wording import (
     NO_STEPS_NOTE,
     counted,
+    join_ends,
     join_in_words,
+    keep_ends,
     keep_head,
     keep_tail,
     noun,
     shorten_commit,
     strip_controls,
+    word_bytes,
     word_gigabytes,
     word_memory_wait,
     word_undone,
@@ -230,3 +234,47 @@ def test_keeping_the_tail_cuts_text_past_the_limit_to_the_marker_and_its_end(
     text: str, limit: int, marker: str, kept: str
 ) -> None:
     assert keep_tail(text, limit, marker) == kept
+
+
+@pytest.mark.parametrize(
+    ("count", "text"),
+    [
+        (0, "0 bytes"),
+        (1023, "1023 bytes"),
+        (1024, "1 KB"),
+        (1535, "1 KB"),
+        (1537, "2 KB"),
+        (1024 * 1024 - 1, "1024 KB"),
+        (1024 * 1024, "1 MB"),
+        (int(2.4 * 1024 * 1024), "2 MB"),
+        (int(2.6 * 1024 * 1024), "3 MB"),
+    ],
+)
+def test_bytes_are_worded_whole_in_bytes_kb_or_mb(count: int, text: str) -> None:
+    assert word_bytes(count) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "kept"),
+    [
+        ("abcd", 6, "abcd"),
+        ("abcdef", 6, "abcdef"),
+        ("abcdefg", 6, "abc\n… 1 bytes cut by orbit's x_kb …\nefg"),
+        ("abcdefgh", 5, "ab\n… 4 bytes cut by orbit's x_kb …\ngh"),
+        ("aébcdefgh", 4, "a\n… 6 bytes cut by orbit's x_kb …\ngh"),
+        ("abcdefgé", 2, "a\n… 7 bytes cut by orbit's x_kb …\n"),
+        ("é", 0, "\n… 2 bytes cut by orbit's x_kb …\n"),
+        ("a" * 4096, 2048, f"{'a' * 1024}\n… 2 KB cut by orbit's x_kb …\n{'a' * 1024}"),
+    ],
+)
+def test_keeping_the_ends_cuts_text_past_the_byte_limit_to_its_halves_around_the_marker(
+    text: str, limit: int, kept: str
+) -> None:
+    assert keep_ends(text, limit, "x_kb") == kept
+
+
+def test_joining_the_ends_drops_a_character_split_at_either_end() -> None:
+    encoded = "éaé".encode()
+    assert (
+        join_ends(encoded[1:3], 7, encoded[:-1], "x_kb") == "a\n… 7 bytes cut by orbit's x_kb …\néa"
+    )

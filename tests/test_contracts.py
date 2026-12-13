@@ -13,7 +13,7 @@ import orbit.tui
 TESTS = Path(__file__).parent
 PYPROJECT = TESTS.parent / "pyproject.toml"
 VIEW_CONTRACT = "TUI view is independent of Textual"
-TRACING_CONTRACT = "Tracing imports no orbit package"
+TRACING_CONTRACT = "Tracing imports no orbit package but the shared wording"
 EXECUTION_CONTRACT = "Execution imports no orbit package"
 WORDING_CONTRACT = "Shared wording imports no orbit package"
 
@@ -234,10 +234,11 @@ def test_web_noun_names_are_found_however_the_function_is_declared() -> None:
     assert _unexplained_noun_names(source) == [1, 2, 3, 4, 5, 6, 13]
 
 
-def test_tracing_imports_no_orbit_package() -> None:
+def test_tracing_imports_no_orbit_package_but_the_shared_wording() -> None:
     forbidden: list[str] = _contract(TRACING_CONTRACT)["forbidden_modules"]
     modules = pkgutil.iter_modules(orbit.__path__, prefix="orbit.")
-    others = sorted(module.name for module in modules if module.name != "orbit.tracing")
+    allowed = {"orbit.tracing", "orbit.wording"}
+    others = sorted(module.name for module in modules if module.name not in allowed)
     missing = [module for module in others if not _forbids(forbidden, module)]
     assert not missing, f"{TRACING_CONTRACT!r} doesn't forbid {', '.join(missing)}"
 
@@ -571,7 +572,7 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 FUNCTION_NAMES = TESTS / "function_names.toml"
 """The verbs a function's name may start with, and the baseline of the noun names orbit's
 functions had when the ratchet began, each keyed ``module:qualname``, which may only shrink."""
-NOUN_BASELINE_SIZE = 2124
+NOUN_BASELINE_SIZE = 2123
 """How many noun names the baseline lists; lower it as entries are removed, never raise it.
 Keying the baseline by ``module:qualname`` rather than bare name raised it once, and holding a
 name that ends in a result noun to a wording verb raised it again, to this."""
