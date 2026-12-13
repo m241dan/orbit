@@ -40,6 +40,7 @@ from orbit.protocol import (
     INVALID,
     OVERVIEW,
     PAUSED_FOR_API_UNAVAILABLE,
+    PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
     PROTOCOL_VERSION,
     QUEUED_UNTIL_OWNED,
@@ -423,6 +424,13 @@ def test_a_pause_is_said_once_and_again_after_it_lifts() -> None:
         "Paused: kiro's API isn't answering; waiting.",
     ]
     assert taken.outcome is None
+
+
+def test_a_pause_for_the_habitat_says_what_it_waits_for() -> None:
+    waiting = paused(PAUSED_FOR_HABITAT).model_copy(update={"paused_needs": ("protoc", "\x1bpg")})
+    assert take_all(watching(), waiting).lines == [
+        "Run paused: waiting for the habitat to gain protoc and pg."
+    ]
 
 
 def test_a_pause_of_another_session_is_ignored() -> None:

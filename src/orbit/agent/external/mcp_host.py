@@ -36,6 +36,7 @@ from orbit.agent.domain.tools import (
     LIST_REPORTS,
     LIST_TASKS,
     MOVE_DRAFT,
+    NEEDS_HABITAT,
     ORBIT_TOOLS,
     PROPOSE_HABITAT,
     PROPOSE_TASK,
@@ -95,6 +96,13 @@ PROPOSE_HABITAT_DESCRIPTION = (
     " repository configures no task checks; allowed_hosts, host names beyond the configured ones"
     " its builds and runs must reach; and notes for the owner. Orbit builds and proves it, and"
     " sends a failure back as your next turn; new hosts and verify steps wait for the owner."
+)
+
+NEEDS_HABITAT_DESCRIPTION = (
+    "Say the environment lacks system tools or services the task needs, such as protoc or"
+    " postgres, listing every one at once in needs, with the reason. It ends your task: orbit"
+    " pauses the run until the habitat has them, then a new agent runs the task again with your"
+    " changes kept. Language dependencies go in the project's lockfile instead."
 )
 
 READ_SKILL_DESCRIPTION = (
@@ -209,8 +217,12 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
 
 
 def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:
-    """Give ``server`` the tool the habitat builder proposes its habitat with, passed to
-    ``call``."""
+    """Give ``server`` the tool the habitat builder proposes its habitat with, and the one a
+    coder asks for what the habitat lacks with, passed to ``call``."""
+
+    @server.tool(name=NEEDS_HABITAT, structured_output=False, description=NEEDS_HABITAT_DESCRIPTION)
+    async def ask_for_habitat(needs: list[str], reason: str, ctx: Context) -> str:
+        return await call(ctx, NEEDS_HABITAT, {"needs": needs, "reason": reason})
 
     @server.tool(structured_output=False, description=PROPOSE_HABITAT_DESCRIPTION)
     async def propose_habitat(

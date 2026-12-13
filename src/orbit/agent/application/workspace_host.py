@@ -32,6 +32,7 @@ from orbit.agent.application.habitat_proposals import (
     ProposalParts,
 )
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
+from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
 from orbit.agent.application.handover import Handover, HandoverParts
 from orbit.agent.application.handshake import HostGreeting
 from orbit.agent.application.history import SessionHistory
@@ -141,6 +142,7 @@ from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
 from orbit.agent.domain.runtimes import ModelAliases
 from orbit.agent.domain.storage import StorageSettings
+from orbit.agent.domain.tools import HABITAT_TOOLS
 from orbit.agent.domain.triggers import (
     SetOutcome,
     VerificationState,
@@ -412,8 +414,7 @@ class WorkspaceHost:
     """
 
     def __init__(self, parts: HostParts = _NO_PARTS) -> None:
-        # What its work will be traced with.
-        self.telemetry = parts.telemetry
+        self.telemetry = parts.telemetry  # What its work will be traced with.
         self.owned: Callable[[], None] = lambda: None
         # The usage limits fetched last, which the control plane serving this host knows.
         self.latest_usage: Callable[[], UsageChanged | None] = lambda: None
@@ -493,6 +494,7 @@ class WorkspaceHost:
         self._builder = self._make_habitat_builder(parts)
         self._rebuilds = self._make_habitat_rebuilds(parts)
         self._proposals = self._make_habitat_proposals(parts)
+        self._waits = self._make_habitat_waits()
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()  # One backoff per runtime, which every lane counts on.
         self._work = self._work_lane()
@@ -604,6 +606,33 @@ class WorkspaceHost:
         self._habitat.awaiting = proposals.show_awaiting
         return proposals
 
+    def _make_habitat_waits(self) -> HabitatWaits | None:
+        """The work lane's wait for the habitat, asking the builder for what its tasks need and
+        seeing each change of the habitat, if habitats are enabled; none otherwise."""
+        detection = self._habitat
+        if detection is None:
+            return None
+        parts = WaitParts(
+            lambda: detection.record,
+            self._events.put_nowait,
+            self._wait_changed,
+            self._ask_builder,
+        )
+        waits = HabitatWaits(parts)
+        detection.watch = waits.see
+        return waits
+
+    async def _wait_changed(self) -> None:
+        """Publish the work lane's pause and save the session, as its wait for the habitat
+        changed."""
+        self._states.check()
+        await self._save()
+
+    async def _ask_builder(self, need: str) -> None:
+        """Ask the habitat builder for ``need``, if there's a builder."""
+        if self._proposals is not None:
+            await self._proposals.add_need(need)
+
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
         """Where the workspace's habitat is built and proven, from the ``parts``' runtime,
         checkouts and step runner, in the agents' tree, holding a background check slot; none
@@ -635,12 +664,13 @@ class WorkspaceHost:
         publishing as :meth:`_publish_agents` does, tracing with their telemetry, holding the
         agents' calls that need approval among the session's, answering the tools that read
         its task list and telling the session's outbox what's known of its agents; none without
-        agents."""
+        agents. With habitats off, no role is granted the habitat's tools."""
         if agents is None:
             return None
         desk = AgentDesk(
             agents, self._publish_agents, parts.telemetry, parts.workspace_id, self._tool_calls
         )
+        desk.withheld = frozenset() if parts.habitats.enabled else HABITAT_TOOLS
         desk.session = lambda: self._keeper.id
         desk.task_list_tools = build_task_list_tools(self._board)
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
@@ -952,7 +982,7 @@ class WorkspaceHost:
 
     def _work_turns(self) -> WorkTurns:
         """What decides when the work lane runs, publishing the open session's state as its run's
-        pause changes."""
+        pause changes, and starting the run again as the wait for the habitat, if any, lifts."""
         parts = WorkParts(
             self._work,
             self._lanes,
@@ -964,8 +994,12 @@ class WorkspaceHost:
             lambda: self._states.check(),
             self._lanes.work,
             self._outages,
+            self._waits,
         )
-        return WorkTurns(parts)
+        turns = WorkTurns(parts)
+        if self._waits is not None:
+            self._waits.resume = turns.resume_habitat
+        return turns
 
     def _moves_kept_in(self, store: SessionStore | None) -> RecordMoves:
         """What moves the records tasks name whose numbers others took, keeping each move in
@@ -1001,6 +1035,7 @@ class WorkspaceHost:
             self._recheck_startup,
             self._memory,
             self._rebuilds,
+            self._waits,
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
 
@@ -1607,8 +1642,7 @@ class WorkspaceHost:
     def _paused(self) -> str | None:
         """The runtime paused, on which no lane that starts by itself starts a task; none while
         none is."""
-        paused = self._turns.paused
-        return None if paused is None else paused.runtime
+        return self._turns.runtime_paused
 
     async def _reviews_changed(self) -> None:
         """Save the review state, which may have changed, and the repository's super review

@@ -65,6 +65,12 @@ from orbit.agent.domain.habitat_proposals import (
     read_habitat_proposal,
     word_invalid_proposal,
 )
+from orbit.agent.domain.habitat_waits import (
+    HabitatNeed,
+    read_habitat_need,
+    word_need_reply,
+    word_waiting_reason,
+)
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import finding_report
@@ -74,6 +80,7 @@ from orbit.agent.domain.tools import (
     DISMISS_FINDING,
     GET_TASK,
     GIVE_UP,
+    NEEDS_HABITAT,
     PROPOSE_HABITAT,
     REPORT_FINDING,
     REPORT_PROGRESS,
@@ -107,7 +114,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
-Wake = Literal["gave_up", "proposed"]
+Wake = Literal["gave_up", "proposed", "habitat"]
 """Why the run loop wakes up, other than a claim that the task is done or the agent's exit."""
 
 
@@ -210,6 +217,7 @@ class AgentRun:
         self._given_up = ""  # Why the agent gave up, if it did.
         self._proposal: HabitatProposal | None = None  # The habitat it proposed, if it did.
         self._landing: Ending | None = None  # Why its proposal ended the task unlanded, if so.
+        self._need: HabitatNeed | None = None  # What it asked the habitat for, if it did.
         state = self._board.get(task_id)
         self._work = AgentTask(state.task, desk.agents.limits)
         self._role: Role | None = desk.agents.roles.get(self._work.task.role)
@@ -235,6 +243,7 @@ class AgentRun:
             REPORT_FINDING: self._report_finding,
             DISMISS_FINDING: self._dismiss_finding,
             PROPOSE_HABITAT: self._propose_habitat,
+            NEEDS_HABITAT: self._ask_habitat,
         }
 
     @property
@@ -277,12 +286,23 @@ class AgentRun:
             self._desk.close(self.agent)  # Even if the agent never got as far as starting.
             self._drain()
             await self._end_checks()
+        return self._make_outcome()
+
+    def _make_outcome(self) -> Outcome:
+        """How the task ended, as the agent's run left its work: its status, the failure to
+        hand a fresh agent, the agent's summaries, why it ended badly, and what it asked the
+        habitat for, if it did."""
         status, ending = task_ending(
             self._work.phase, self._killed or self._failure, self._given_up, self._error
         )
-        reason, detail = self._landing or ending
+        reason, detail = self._landing or self._word_waiting() or ending
         summaries = tuple(self._work.summaries)
-        return Outcome(status, self._failure, summaries, reason, detail)
+        return Outcome(status, self._failure, summaries, reason, detail, self._need)
+
+    def _word_waiting(self) -> Ending | None:
+        """Why the task waits for the habitat, if the agent asked it for what it lacks; none
+        if it didn't."""
+        return None if self._need is None else word_waiting_reason(self._need)
 
     async def _noting(self, event: Event) -> None:
         """Publish ``event``, keeping the first error's message to say why the run ended."""
@@ -321,7 +341,9 @@ class AgentRun:
 
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         name = self._work.task.role
-        tools = {**self._tools, **self._desk.tools(name, self.agent.id)}
+        answered = {**self._tools, **self._desk.tools(name, self.agent.id)}
+        withheld = self._desk.withheld
+        tools = {each: answer for each, answer in answered.items() if each not in withheld}
         return await dispatch(name, self.role, tools, tool, arguments)
 
     # The agent's process
@@ -624,6 +646,21 @@ class AgentRun:
         )
         self._inbox.put_nowait("gave_up")
         return Reply(reply)
+
+    async def _ask_habitat(self, arguments: dict[str, Any]) -> Reply:
+        need = read_habitat_need(arguments)
+        if isinstance(need, str):
+            return Reply(need, is_error=True)
+        match self._work.ask_habitat(word_need_reply()):
+            case CallRefused(text=refusal):
+                return Reply(refusal, is_error=True)
+            case CallAccepted(text=reply):
+                self._need = need
+                self._span.event(SpanEventName.HABITAT_NEEDED)
+                self._inbox.put_nowait("habitat")
+                return Reply(reply)
+            case unexpected:
+                assert_never(unexpected)
 
     async def _propose_habitat(self, arguments: dict[str, Any]) -> Reply:
         # Taken by the run loop, as a claim is, while the call waits for how it went; where

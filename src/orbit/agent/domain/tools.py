@@ -29,6 +29,7 @@ READ_TASK = "read_task"
 READ_SKILL = "read_skill"
 FINISH_GOAL = "finish_goal"
 PROPOSE_HABITAT = "propose_habitat"
+NEEDS_HABITAT = "needs_habitat"
 
 DRAFT_TOOLS = (LIST_DRAFTS, READ_DRAFT, EDIT_DRAFT, REMOVE_DRAFT, MOVE_DRAFT, FINISH_GOAL)
 """The tools a role that proposes tasks is granted for its drafts, and to say its goal is done."""
@@ -52,8 +53,13 @@ ORBIT_TOOLS = (
     READ_TASK,
     READ_SKILL,
     PROPOSE_HABITAT,
+    NEEDS_HABITAT,
 )
 """Every tool orbit's MCP server offers agents."""
+
+HABITAT_TOOLS = frozenset({NEEDS_HABITAT})
+"""The tools granted only while habitats are enabled: with them off, every role's grant goes
+without them."""
 
 
 @dataclass(frozen=True)

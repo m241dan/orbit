@@ -132,11 +132,15 @@ GIVEN_UP_OUTCOME = "given_up"
 
 PauseReason = str
 """Why a session's run waits to start again by itself: ``usage_limit``, Claude's usage limit
-stopped it, or ``api_unavailable``, Claude's API not answering did; a peer may send others."""
+stopped it, ``api_unavailable``, Claude's API not answering did, or ``habitat``, a coder asked
+for what the habitat lacks, and the run waits for the habitat to gain it; a peer may send
+others."""
 
 PAUSED_FOR_USAGE_LIMIT = "usage_limit"
 PAUSED_FOR_API_UNAVAILABLE = "api_unavailable"
-"""The pause reasons' names: Claude's usage limit and Claude's API not answering."""
+PAUSED_FOR_HABITAT = "habitat"
+"""The pause reasons' names: Claude's usage limit, Claude's API not answering, and the habitat
+lacking what a coder needs."""
 
 
 Disposition = str

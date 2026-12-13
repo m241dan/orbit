@@ -9,6 +9,7 @@ from rich.text import Text
 from orbit.protocol import (
     DEFAULT_RUNTIME,
     PAUSED_FOR_API_UNAVAILABLE,
+    PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
     ActivateSession,
     Activity,
@@ -22,6 +23,7 @@ from orbit.protocol import (
     WorkspaceEntry,
     find_workspace,
 )
+from orbit.protocol.habitats import word_habitat_pause
 from orbit.tui.view.common import (
     SPINNER_FRAMES,
     STATUS_ICONS,
@@ -330,7 +332,11 @@ def paused_words(summary: SessionSummary, zone: tzinfo | None = None) -> str | N
     """What ``summary``'s session says of its run while it's paused, until a time in ``zone``
     (the local one by default): ``run paused: claude's API isn't answering; trying again at
     14:20``, ``run paused: usage limit on claude; starts again at 18:01``, or ``run paused;
-    starts again at 14:20`` for a reason not known; none while it isn't paused."""
+    starts again at 14:20`` for a reason not known; or, while it waits for the habitat, ``Run
+    paused: waiting for the habitat to gain protoc and postgres``; none while it isn't
+    paused."""
+    if summary.paused_for == PAUSED_FOR_HABITAT:
+        return word_habitat_pause(summary.paused_needs)
     until = summary.paused_until
     if until is None:
         return None

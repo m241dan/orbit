@@ -1,10 +1,10 @@
 """Saved sessions: stretches of work the user can come back to.
 
 A saved session keeps its task list, its review state, the verified work waiting in the coder's
-tree for merges to resume, and each conversational role's conversation, with the runtime it ran
-on, and the settings it ran with. It is unrelated to the backend's connection,
-:class:`WorkspaceHost`. The caller reads and writes the store and the clock; these rules only
-shape what's in them.
+tree for merges to resume, the task waiting for the habitat, if any, and each conversational
+role's conversation, with the runtime it ran on, and the settings it ran with. It is unrelated
+to the backend's connection, :class:`WorkspaceHost`. The caller reads and writes the store and
+the clock; these rules only shape what's in them.
 """
 
 from collections import Counter
@@ -35,6 +35,7 @@ from orbit.agent.domain.endings import (
     QUEUED_BEFORE_LENSES,
     QUEUED_FOR_RETIRED_ROLE,
 )
+from orbit.agent.domain.habitat_waits import HabitatWait, WaitState
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot
 from orbit.agent.domain.roles import RETIRED_ROLES, word_depth_note
@@ -55,7 +56,7 @@ from orbit.protocol import (
 )
 from orbit.wording import noun, shorten_commit
 
-FORMAT_VERSION = 41
+FORMAT_VERSION = 42
 """The version of the record format this orbit writes, and the newest it reads."""
 
 ROWS_VERSION = 34
@@ -420,7 +421,8 @@ def _find_changed_from(note: object) -> PlannerDepth | None:
 # its planner's depths may be ``autonomous``, which an older orbit can't read. Version 37 changed
 # nothing in an older record either, but its planner's depth may be ``auto``, which an older orbit
 # can't read. Version 38 added the auto depth's state; an older record has none, as if no goal
-# were set.
+# were set. Version 42 added the task waiting for the habitat, which an older record has none
+# of.
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
@@ -462,6 +464,7 @@ _MIGRATIONS: dict[int, Migration] = {
     38: _unchanged,
     39: _unchanged,
     40: _unchanged,
+    41: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."
@@ -516,6 +519,20 @@ class SavedWaiting(BaseModel):
     subjects: tuple[str, ...] = ()
 
 
+class SavedHabitatWait(BaseModel):
+    """A task's wait for the habitat as a session saves it: task ``task_id``, waiting for the
+    habitat to gain its ``needs``, which it asked for ``asks`` times, the habitat's slice
+    ``digest`` as it last asked, if any, standing as ``state`` says."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    task_id: str = Field(min_length=1)
+    needs: tuple[str, ...] = Field(min_length=1)
+    asks: int = Field(ge=1)
+    digest: str | None = None
+    state: WaitState = "paused"
+
+
 class SavedDepthNotes(BaseModel):
     """What the planner had heard of its depth as a session saves it: ``heard``, the depth it was
     last prompted at, none before its conversation's first prompt or where it isn't known, and
@@ -563,7 +580,8 @@ class SessionRecord(BaseModel):
     picks for the planner (``planner_depth``; none for its role's), its
     ``tasks`` and the highest id handed out to one, those since removed included
     (``last_task``), the work of theirs ``waiting`` in the coder's tree for merges to resume, in the
-    order it lands, and, when reviews are on, its ``reviews``' state, and what its agents have
+    order it lands, the task's wait for the habitat (``habitat_wait``), if one waits, and, when
+    reviews are on, its ``reviews``' state, and what its agents have
     ``spent`` in all, the planner and tasks since removed included: by role (``role_spent``),
     and what each role caused its consultants to spend, by asker then consultant
     (``caused_spent``)."""
@@ -588,6 +606,7 @@ class SessionRecord(BaseModel):
     autopilot: SavedAutopilot | None = None
     tasks: tuple[TaskState, ...] = ()
     waiting: tuple[SavedWaiting, ...] = ()
+    habitat_wait: SavedHabitatWait | None = None
     reviews: LaneSnapshot | None = None
     spent: Usage = Usage()
     role_spent: dict[str, Usage] = Field(default={})
@@ -614,6 +633,27 @@ def load_planner_notes(record: SessionRecord) -> PlannerNotes:
 def save_depth_notes(depth_notes: DepthNotes) -> SavedDepthNotes:
     """``depth_notes``, what the planner has heard of its depth, as a session saves it."""
     return SavedDepthNotes(heard=depth_notes.heard, pending=depth_notes.pending)
+
+
+def load_habitat_wait(record: SessionRecord) -> HabitatWait | None:
+    """The task's wait for the habitat ``record`` saved; none if it saved none."""
+    saved = record.habitat_wait
+    if saved is None:
+        return None
+    return HabitatWait(saved.task_id, saved.needs, saved.asks, saved.digest, saved.state)
+
+
+def save_habitat_wait(wait: HabitatWait | None) -> SavedHabitatWait | None:
+    """The task's ``wait`` for the habitat, if any, as a session saves it."""
+    if wait is None:
+        return None
+    return SavedHabitatWait(
+        task_id=wait.task_id,
+        needs=wait.needs,
+        asks=wait.asks,
+        digest=wait.digest,
+        state=wait.state,
+    )
 
 
 def load_autopilot(record: SessionRecord) -> AutoState:

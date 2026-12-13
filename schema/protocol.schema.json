@@ -3484,7 +3484,7 @@
       "type": "object"
     },
     "SessionStateChanged": {
-      "description": "Session ``session`` is now ``active`` (the workspace's open session) or not, in\n``state``, with ``viewers`` connections viewing it, ``activity`` in progress in it, and,\nwhile its run waits to start again by itself, starting again at ``paused_until``, stopped\nfor ``paused_for`` on the runtime ``paused_runtime``, and what it spent by role\n(``role_spent``) and what each role caused its consultants to spend, by asker then consultant\n(``caused_spent``), as its turns end, or none for a session that isn't open, and the named\nsets holding merges (``merge_holds``) with the ids of the tasks whose work waits for them to\nlift (``waiting_to_merge``), empty for a session that isn't open; sent to every connection\nwhenever one of them changes, and never logged.",
+      "description": "Session ``session`` is now ``active`` (the workspace's open session) or not, in\n``state``, with ``viewers`` connections viewing it, ``activity`` in progress in it, and,\nwhile its run waits to start again by itself, starting again at ``paused_until``, stopped\nfor ``paused_for`` on the runtime ``paused_runtime``, or waiting for the habitat to gain\n``paused_needs``, and what it spent by role\n(``role_spent``) and what each role caused its consultants to spend, by asker then consultant\n(``caused_spent``), as its turns end, or none for a session that isn't open, and the named\nsets holding merges (``merge_holds``) with the ids of the tasks whose work waits for them to\nlift (``waiting_to_merge``), empty for a session that isn't open; sent to every connection\nwhenever one of them changes, and never logged.",
       "properties": {
         "active": {
           "title": "Active",
@@ -3535,6 +3535,14 @@
           ],
           "default": null,
           "title": "Paused For"
+        },
+        "paused_needs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Paused Needs",
+          "type": "array"
         },
         "paused_runtime": {
           "anyOf": [
@@ -3619,7 +3627,7 @@
       "type": "object"
     },
     "SessionSummary": {
-      "description": "A saved session as the list of sessions shows it: how many of its tasks stand at each\nstatus in ``counts``, and what they cost together in ``usage``. ``current`` marks the\nsession open here, ``locked`` one open in another orbit, and ``unreadable`` says why a\nsession can't be opened, if it can't. In a ``Catalog``, ``active`` marks the workspace's\nopen session, ``state`` says whether it's running, ``viewers`` counts the connections\nviewing it, ``activity`` says what's in progress in it, and, while its run waits to start\nagain by itself, ``paused_until`` says when it does, ``paused_for`` why and\n``paused_runtime`` on which runtime.",
+      "description": "A saved session as the list of sessions shows it: how many of its tasks stand at each\nstatus in ``counts``, and what they cost together in ``usage``. ``current`` marks the\nsession open here, ``locked`` one open in another orbit, and ``unreadable`` says why a\nsession can't be opened, if it can't. In a ``Catalog``, ``active`` marks the workspace's\nopen session, ``state`` says whether it's running, ``viewers`` counts the connections\nviewing it, ``activity`` says what's in progress in it, and, while its run waits to start\nagain by itself, ``paused_until`` says when it does, ``paused_for`` why and\n``paused_runtime`` on which runtime; while it waits for the habitat, ``paused_needs`` says\nwhat the habitat is to gain, with no time to start again.",
       "properties": {
         "active": {
           "default": false,
@@ -3697,6 +3705,14 @@
           ],
           "default": null,
           "title": "Paused For"
+        },
+        "paused_needs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Paused Needs",
+          "type": "array"
         },
         "paused_runtime": {
           "anyOf": [

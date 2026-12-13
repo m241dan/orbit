@@ -465,8 +465,7 @@ async def test_a_wake_in_a_reviews_pause_runs_work_up_to_claude_work_and_the_res
     await events_until(session, idle())
     assert roles_of(fake) == ["drafter"]
     assert roles_of(claude) == [REVIEWER]
-    state = turns_of(session).paused
-    assert state is not None and state.runtime == CLAUDE
+    assert turns_of(session).runtime_paused == CLAUDE
 
     waits.release.set()
     await events_until(session, idle())

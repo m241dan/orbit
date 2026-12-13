@@ -1,7 +1,7 @@
 """Detecting a workspace's habitat as it opens: finding its Dockerfile at the base commit,
 keeping the record saved when it still holds, and telling the frontends when it changes."""
 
-from collections.abc import Callable, Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
 
 from orbit.agent.application.ports import CoderTree, Publish, SessionStore, StoreFailed, TreeFailed
@@ -43,15 +43,22 @@ def _show_none(_: HabitatRecord) -> HabitatAwaiting | None:
     return None
 
 
+async def _watch_nothing(_: HabitatRecord) -> None:
+    """Act on no change of the habitat's record."""
+
+
 class HabitatDetection:
     """The workspace's habitat, as detected from the parts in ``parts``: it owns the record
-    current, the one saved until a detection replaces it."""
+    current, the one saved until a detection replaces it, and tells :attr:`watch` of each record
+    it publishes."""
 
     def __init__(self, parts: DetectionParts) -> None:
         self._parts = parts
         self._record: HabitatRecord | None = None
         # How the proposal awaiting the owner, if any, is shown beside a record.
         self.awaiting: Callable[[HabitatRecord], HabitatAwaiting | None] = _show_none
+        # What acts on each record published, such as the work lane's wait for the habitat.
+        self.watch: Callable[[HabitatRecord], Awaitable[None]] = _watch_nothing
 
     @property
     def record(self) -> HabitatRecord | None:
@@ -71,6 +78,7 @@ class HabitatDetection:
         again."""
         self._record = record
         await self._parts.publish(show_habitat(record, self.awaiting(record)))
+        await self.watch(record)
 
     @property
     def current(self) -> HabitatChanged | None:

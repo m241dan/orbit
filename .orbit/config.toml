@@ -280,7 +280,7 @@ allowed_hosts = ["cdn.playwright.dev"]
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.coder.tools]
 # The orbit tools its agents may call.
-# orbit = ["get_task", "complete_task", "run_check", "report_progress", "give_up"]
+# orbit = ["get_task", "complete_task", "run_check", "report_progress", "give_up", "needs_habitat"]
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "shell"
 # Whether its agents may search and fetch the web.

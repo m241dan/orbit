@@ -1,0 +1,325 @@
+"""A coder's habitat needs end to end in a host with habitats on: ``needs_habitat`` queues one
+builder task and pauses the work lane for the habitat, running nothing else; a habitat proven
+anew reruns the task by itself on the work it left, its prompt saying what changed, a rerun cut
+short keeping its wait; a second ask
+stays paused for the owner without asking the builder again; a broken habitat keeps the pause
+with the failure shown; removing the waiting task lifts it; and a restart is paused again."""
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Any
+
+from orbit.agent import WorkspaceHost
+from orbit.agent.application.ports import Reply
+from orbit.agent.domain.habitat_waits import HabitatPaused, HabitatWait
+from orbit.agent.domain.habitats import HabitatRecord
+from orbit.protocol import (
+    HABITAT_ORIGIN,
+    AddTask,
+    Notice,
+    RemoveTask,
+    RunTasks,
+    SessionSummary,
+    TaskSpec,
+    TurnEndReason,
+    with_state,
+)
+from orbit.tui.view.sessions import paused_words
+from tests.agent_fakes import (
+    Call,
+    FakeCopies,
+    FakeStore,
+    FakeTree,
+    Script,
+    gives_up,
+    send,
+    turns_of,
+    until_marked,
+    work_lane_of,
+)
+from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, PlacedSteps
+from tests.habitat_hosts import (
+    TRACKED,
+    builder_tasks,
+    built,
+    detection_of,
+    opening,
+    state_of,
+    tree_tracking,
+)
+from tests.waiting import eventually
+
+NEEDS = ("protoc", "postgres")
+CODEC = TaskSpec(prompt="Add the protobuf codec.")
+FLAG = TaskSpec(prompt="Add a flag.")
+PAUSED = "Run paused: waiting for the habitat to gain protoc and postgres"
+RERUN = "Your earlier attempt left these changes; the habitat now has protoc and postgres."
+ASKED_AGAIN = (
+    "Task 1 asked for the habitat again: protoc and postgres. Cancel it, or rebuild the habitat"
+    " to let it try again."
+)
+
+
+def asks(prompts: list[str]) -> Script:
+    """A coder that fetches its task, noting its prompt in ``prompts``, and asks the habitat for
+    :data:`NEEDS`."""
+
+    async def script(call: Call) -> TurnEndReason:
+        prompts.append((await call("get_task")).text)
+        await call("needs_habitat", needs=list(NEEDS), reason="It compiles .proto files.")
+        return "completed"
+
+    return script
+
+
+def completes(prompts: list[str]) -> Script:
+    """A coder that fetches its task, noting its prompt in ``prompts``, and claims it done."""
+
+    async def script(call: Call) -> TurnEndReason:
+        prompts.append((await call("get_task")).text)
+        await call("complete_task", summary="done")
+        return "completed"
+
+    return script
+
+
+@dataclass
+class Rig:
+    """A host with habitats on, its agents working in ``tree`` and saving to ``store``, each
+    coder's prompt noted in ``prompts``, in order."""
+
+    session: WorkspaceHost
+    store: FakeStore
+    tree: FakeTree
+    prompts: list[str]
+
+    @property
+    def record(self) -> HabitatRecord:
+        record = detection_of(self.session).record
+        assert record is not None
+        return record
+
+    def status(self, task_id: str) -> str:
+        return self.session._board.get(task_id).status
+
+    async def prove_anew(self) -> None:
+        """Prove the habitat with a slice other than the one it had."""
+        record = replace(self.record, state="proven", slice_digest="sha256:slice-2")
+        await detection_of(self.session).change(record)
+
+    async def notices(self) -> list[str]:
+        """The notices published since this was last asked."""
+        events = await until_marked(self.session)
+        return [event.message for event in events if isinstance(event, Notice)]
+
+
+def hosting(*scripts: Script, **parts: Any) -> Rig:
+    """A host with habitats on whose agents play ``scripts``, with ``parts`` as
+    :func:`opening` takes them."""
+    tree = tree_tracking(*TRACKED)
+    session, kept_in, _ = opening(
+        FakeBuildRuntime(), PlacedSteps(), tree=tree, scripts=scripts, copies=FakeCopies(), **parts
+    )
+    return Rig(session, kept_in, tree, [])
+
+
+async def paused_rig(*later: Callable[[list[str]], Script]) -> Rig:
+    """A host whose first coder asks for :data:`NEEDS` on :data:`CODEC`, with :data:`FLAG`
+    queued after it, whose builder gives up, then whose agents play ``later``, each coder's
+    prompt noted; returned once the run is paused for the habitat and the builder's task has
+    ended."""
+    prompts: list[str] = []
+    rig = hosting(asks(prompts), gives_up, *(script(prompts) for script in later))
+    rig.prompts = prompts
+    await built(rig.session)
+    await send(rig.session, AddTask(task=CODEC))
+    await send(rig.session, AddTask(task=FLAG))
+    await send(rig.session, RunTasks())
+    await eventually(lambda: turns_of(rig.session).paused is not None)
+    await eventually(lambda: [t.status for t in builder_tasks(rig.session)] == ["gave_up"])
+    return rig
+
+
+def shown_pause(session: WorkspaceHost) -> str | None:
+    """What the TUI's status line says of ``session``'s pause, from its state as sent."""
+    summary = SessionSummary(id=session._keeper.id, name="main")
+    return paused_words(with_state(summary, state_of(session)))
+
+
+async def test_a_coder_needing_the_habitat_queues_one_builder_task_and_pauses_the_run() -> None:
+    rig = await paused_rig()
+
+    [builder] = builder_tasks(rig.session)
+    assert builder.origin == HABITAT_ORIGIN
+    assert builder.task.prompt.startswith("Task 1 needs the habitat to gain protoc and postgres.")
+    assert "It compiles .proto files." in builder.task.prompt
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+    assert shown_pause(rig.session) == PAUSED
+    assert (rig.status("1"), rig.status("2")) == ("pending", "pending")
+    assert rig.session._board.get("1").reason == PAUSED
+    assert len(rig.prompts) == 1
+    await rig.session.close()
+
+
+async def test_a_run_waiting_for_the_habitat_refuses_the_users_run() -> None:
+    rig = await paused_rig()
+
+    await send(rig.session, RunTasks())
+
+    assert len(rig.prompts) == 1
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+    await rig.session.close()
+
+
+async def test_the_habitat_proven_anew_reruns_the_task_on_its_work_saying_what_changed() -> None:
+    rig = await paused_rig(completes, completes)
+
+    await rig.prove_anew()
+    await eventually(lambda: rig.status("2") == "completed")
+
+    assert rig.status("1") == "completed"
+    assert rig.prompts[1].startswith(f"{RERUN}\n\n{CODEC.prompt}")
+    assert rig.prompts[2].startswith(FLAG.prompt)
+    assert rig.tree.prepared[:2] == [False, True]
+    assert turns_of(rig.session).paused is None
+    lane = work_lane_of(rig.session)
+    assert lane is not None and lane.habitat_wait is None
+    assert "Starting the run again: the habitat changed." in await rig.notices()
+    await rig.session.close()
+
+
+def leaves(prompts: list[str]) -> Script:
+    """A coder that exits without fetching its task, which ends it in error."""
+
+    async def script(call: Call) -> TurnEndReason:
+        return "completed"
+
+    return script
+
+
+async def test_a_rerun_ended_in_error_keeps_its_wait_to_run_on_its_work_again() -> None:
+    rig = await paused_rig(leaves, completes)
+
+    await rig.prove_anew()
+    await eventually(lambda: rig.status("2") == "completed")
+
+    assert rig.status("1") == "error"
+    lane = work_lane_of(rig.session)
+    assert lane is not None
+    assert lane.habitat_wait == HabitatWait("1", NEEDS, 1, SLICE_ID, "rerunning")
+    assert turns_of(rig.session).paused is None
+    await rig.session.close()
+
+
+async def test_the_habitat_proven_with_the_same_slice_keeps_the_run_paused() -> None:
+    rig = await paused_rig()
+
+    await detection_of(rig.session).change(replace(rig.record, slice_digest=SLICE_ID))
+
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+    await rig.session.close()
+
+
+async def test_a_second_ask_stays_paused_for_the_owner_without_another_builder_task() -> None:
+    rig = await paused_rig(asks)
+    await rig.prove_anew()
+    await eventually(lambda: len(rig.prompts) == 2 and turns_of(rig.session).paused is not None)
+
+    assert ASKED_AGAIN in await rig.notices()
+    assert len(builder_tasks(rig.session)) == 1
+    lane = work_lane_of(rig.session)
+    assert lane is not None
+    assert lane.habitat_wait == HabitatWait("1", NEEDS, 2, "sha256:slice-2")
+    assert rig.status("2") == "pending"
+    await rig.session.close()
+
+
+async def test_a_broken_habitat_keeps_the_run_paused_showing_the_failure_once() -> None:
+    rig = await paused_rig()
+    broken = replace(rig.record, state="broken", last_failure="Build failed:\nno protoc package")
+
+    await detection_of(rig.session).change(broken)
+    await detection_of(rig.session).show(broken)
+
+    notices = await rig.notices()
+    failure = "The habitat the run waits for broke, so the run stays paused:\nBuild failed:\n"
+    assert [notice for notice in notices if notice.startswith(failure)] == [
+        f"{failure}no protoc package"
+    ]
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+    await rig.session.close()
+
+
+async def test_removing_the_waiting_task_lifts_the_pause_and_runs_the_next() -> None:
+    rig = await paused_rig(completes)
+
+    await send(rig.session, RemoveTask(task_id="1"))
+    await eventually(lambda: rig.status("2") == "completed")
+
+    assert rig.prompts[1].startswith(FLAG.prompt)
+    assert turns_of(rig.session).paused is None
+    assert "Starting the run again: the task waiting for the habitat was removed." in (
+        await rig.notices()
+    )
+    await rig.session.close()
+
+
+async def test_removing_another_task_keeps_the_run_paused_until_the_waiting_one_goes() -> None:
+    rig = await paused_rig()
+
+    await send(rig.session, RemoveTask(task_id="2"))
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+    await send(rig.session, RemoveTask(task_id="1"))
+
+    assert turns_of(rig.session).paused is None
+    assert len(rig.prompts) == 1
+    await rig.session.close()
+
+
+async def test_a_need_that_breaks_the_rules_is_refused_and_one_after_it_too() -> None:
+    replies: list[Reply] = []
+
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        replies.append(await call("needs_habitat", needs=[], reason="Nothing."))
+        replies.append(await call("needs_habitat", needs=["protoc"], reason="It compiles."))
+        replies.append(await call("needs_habitat", needs=["protoc"], reason="Again."))
+        return "completed"
+
+    rig = hosting(script, gives_up)
+    await built(rig.session)
+    await send(rig.session, AddTask(task=CODEC))
+    await send(rig.session, RunTasks())
+    await eventually(lambda: turns_of(rig.session).paused is not None)
+
+    assert [reply.is_error for reply in replies] == [True, False, True]
+    assert replies[0].text.startswith("needs_habitat refused: needs:")
+    assert replies[1].text.startswith("Orbit pauses the run until the habitat has what you need")
+    assert replies[2].text == "This task waits for the habitat. End your turn now."
+    await rig.session.close()
+
+
+async def test_without_a_builder_the_run_still_pauses_for_the_habitat() -> None:
+    prompts: list[str] = []
+    rig = hosting(asks(prompts), habitat_checkouts=None)
+    await built(rig.session)
+    await send(rig.session, AddTask(task=CODEC))
+    await send(rig.session, RunTasks())
+    await eventually(lambda: turns_of(rig.session).paused is not None)
+
+    assert builder_tasks(rig.session) == []
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+    await rig.session.close()
+
+
+async def test_a_restart_with_a_task_waiting_for_the_habitat_is_paused_again() -> None:
+    rig = await paused_rig()
+    await rig.session.close()
+
+    again = hosting(store=rig.store, new_id=lambda: "session-2")
+    await again.session.open_latest()
+    await built(again.session)
+
+    assert turns_of(again.session).paused == HabitatPaused(NEEDS)
+    assert shown_pause(again.session) == PAUSED
+    await again.session.close()

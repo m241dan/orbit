@@ -5,6 +5,7 @@ description: A role's [roles.<name>.tools] table, orbit's tools, the workspace l
 covers:
   - src/orbit/agent/domain/roles.py
   - src/orbit/agent/domain/tools.py
+  - src/orbit/agent/application/desk.py
   - src/orbit/agent/domain/verification.py
   - src/orbit/cli/options.py
   - src/orbit/tui/view/settings.py
@@ -17,7 +18,8 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
 - `orbit`: the orbit tools its agents may call, the Tools column of the built-in roles' table (see
   [Roles](../configuration/roles.md)); left out of a role of your own, `get_task`,
   `complete_task`, `report_progress` and `give_up`. Every role also has `read_skill`, which it
-  mustn't list.
+  mustn't list. The coder's `needs_habitat` is granted only while habitats are enabled; with
+  them off, no role has it (see [Habitat needs](../habitats/needs.md)).
 - `workspace`: what its agents may do in their workspace, its **workspace level**: `none`, `read`
   (the default), `write` or `shell` (see the levels under
   [Workspace levels and web access](workspace-levels.md)). The `coder`, the

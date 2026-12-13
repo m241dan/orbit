@@ -75,7 +75,14 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
     "coder": {
         "model": None,
         "tools": {
-            "orbit": ("get_task", "complete_task", "run_check", "report_progress", "give_up"),
+            "orbit": (
+                "get_task",
+                "complete_task",
+                "run_check",
+                "report_progress",
+                "give_up",
+                "needs_habitat",
+            ),
             "workspace": "shell",
             "web": True,
             "mcp": (),
@@ -214,9 +221,12 @@ BUILT_IN_FIELDS |= {
 }
 
 BUILT_IN_FIELDS["overview-writer"] = BUILT_IN_FIELDS["coder"] | {
-    "skills": ("code-style", "overview")
+    "skills": ("code-style", "overview"),
+    "tools": BUILT_IN_FIELDS["coder"]["tools"]
+    | {"orbit": ("get_task", "complete_task", "run_check", "report_progress", "give_up")},
 }
-"""The overview writer: a coder's settings, tools and worktree, with the overview skill."""
+"""The overview writer: a coder's settings and worktree, with the overview skill, and a coder's
+tools but ``needs_habitat``."""
 
 BUILT_IN_FIELDS["habitat-builder"] = BUILT_IN_FIELDS["coder"] | {
     "tools": {

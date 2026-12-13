@@ -55,7 +55,7 @@ enabled = true
 runtime = "claude"
 
 [roles.coder.tools]
-orbit = ["get_task", "complete_task", "run_check", "report_progress", "give_up"]
+orbit = ["get_task", "complete_task", "run_check", "report_progress", "give_up", "needs_habitat"]
 workspace = "shell"
 web = true
 

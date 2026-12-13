@@ -182,7 +182,9 @@ kicks its lane:
 - when a workspace opens with habitats on and a builder, and its habitat has no Dockerfile:
   `Create the habitat: this repository has no habitat Dockerfile. …`;
 - when a build orbit started (not a builder's proposal) ends `broken`: `Fix the habitat: its
-  build failed.`, with the failure.
+  build failed.`, with the failure;
+- when a coder first asks for what the habitat lacks with `needs_habitat`: `Task 3 needs the
+  habitat to gain protoc and postgres. …` (see [Habitat needs](needs.md#asking-the-builder)).
 
 Never a second while one is queued or running for the workspace, nor while the builder role is
 disabled. `add_need` adds a need to the prompt of the task queued or running, `Also needed:

@@ -20,7 +20,15 @@ from orbit.agent.domain.verification import (
 from orbit.protocol import AgentExitReason, TaskSpec
 
 Phase = Literal[
-    "assigned", "working", "verifying", "done", "fallback", "gave_up", "crashed", "proposed"
+    "assigned",
+    "working",
+    "verifying",
+    "done",
+    "fallback",
+    "gave_up",
+    "crashed",
+    "proposed",
+    "habitat",
 ]
 """Where the agent's work stands.
 
@@ -30,6 +38,7 @@ no fixes left to ask of this agent, so another one takes over, or a step was kil
 ran, which fails the task. ``gave_up``: the agent said it can't. ``crashed``: its process ended
 in an error while it worked, which fails the task, as a crash isn't a claim of done.
 ``proposed``: the habitat builder proposed a habitat, which orbit, not the agent, takes on.
+``habitat``: the agent asked for what the habitat lacks, so the task waits for it, to run again.
 """
 
 ExitOutcome = Literal["verify", "crashed", "unfetched", "settled"]
@@ -41,7 +50,9 @@ never asked for its task, which fails it. ``settled``: its work was already past
 nothing more is done.
 """
 
-FINISHED: frozenset[Phase] = frozenset({"done", "fallback", "gave_up", "crashed", "proposed"})
+FINISHED: frozenset[Phase] = frozenset(
+    {"done", "fallback", "gave_up", "crashed", "proposed", "habitat"}
+)
 
 STOP = "End your turn now."
 REFUSALS: dict[Phase, str] = {
@@ -52,6 +63,7 @@ REFUSALS: dict[Phase, str] = {
     "gave_up": "This task is finished. " + STOP,
     "crashed": "This task is finished. " + STOP,
     "proposed": "This task is finished. " + STOP,
+    "habitat": "This task waits for the habitat. " + STOP,
 }
 NO_STEPS = "No verification steps are configured."
 NO_SUGGESTIONS = "Orbit isn't taking suggestions."
@@ -208,6 +220,15 @@ class AgentTask:
             return CallRefused(REFUSALS[self.phase])
         self.phase = "gave_up"
         return CallAccepted(f"Understood; the task is marked as given up. {STOP}")
+
+    def ask_habitat(self, reply: str) -> CallAnswer:
+        """End the agent's work asking for what the habitat lacks, taking it to ``habitat``,
+        answered with ``reply``: accepted while ``working``, else refused by phase, the phase
+        unchanged."""
+        if self.phase != "working":
+            return CallRefused(REFUSALS[self.phase])
+        self.phase = "habitat"
+        return CallAccepted(reply)
 
     def propose(self) -> CallAnswer:
         """End the agent's turn with a habitat proposal, taking the work to ``proposed``:

@@ -1,10 +1,13 @@
 """The rules of a habitat's build that a server and its frontends both follow: why a build asked
 for with ``BuildHabitat``, or a proposal confirmed with ``ConfirmHabitat``, is refused, the code
-it's refused with, and how that's said."""
+it's refused with, and how that's said; and how a run waiting for the habitat to gain what a
+coder needs is said."""
 
+from collections.abc import Sequence
 from typing import Final, Literal
 
 from orbit.protocol.codes import BUSY, INVALID, NOT_CONFIGURED
+from orbit.wording import join_in_words
 
 HabitatRefusal = Literal["habitats_off", "no_dockerfile", "build_running"]
 """Why a habitat's build asked for is refused: habitats aren't enabled on the orbit, the
@@ -71,3 +74,9 @@ def word_confirm_refusal(reason: ConfirmRefusal) -> str:
 def find_confirm_refusal_code(reason: ConfirmRefusal) -> str:
     """The code a habitat proposal's confirmation refused for ``reason`` is refused with."""
     return _CONFIRM_CODES[reason]
+
+
+def word_habitat_pause(needs: Sequence[str]) -> str:
+    """What says a run is paused until the habitat gains ``needs``: ``Run paused: waiting for
+    the habitat to gain protoc and postgres``."""
+    return f"Run paused: waiting for the habitat to gain {join_in_words(needs)}"

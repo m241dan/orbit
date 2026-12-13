@@ -36,6 +36,7 @@ from orbit.protocol import (
     OVERVIEW_PAGE,
     OVERVIEW_WRITER,
     PAUSED_FOR_API_UNAVAILABLE,
+    PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
     PLAN_TASK,
     PLANNER,
@@ -75,6 +76,7 @@ from orbit.protocol import (
     TokenRefused,
     WorkspaceEntry,
 )
+from orbit.protocol.habitats import word_habitat_pause
 from orbit.wording import shorten_commit, strip_controls
 
 OVERVIEW_SESSION = "overview"
@@ -543,7 +545,7 @@ def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:
         agents={agent.task_id: agent.agent_id for agent in snapshot.agents},
         waiting_to_merge=frozenset(snapshot.waiting_to_merge),
     )
-    paused = _note_pause(viewed, summary.paused_for, summary.paused_runtime)
+    paused = _note_pause(viewed, summary.paused_for, summary.paused_runtime, summary.paused_needs)
     if state.phase != "attaching":
         return _follow_on(paused, _follow_tasks)
     return _follow_on(paused, lambda attached: _start_work(attached, snapshot.agents))
@@ -708,16 +710,27 @@ def _take_session_state(state: Overview, changed: SessionStateChanged) -> Next:
         return Next(state)
     tracked = replace(state, waiting_to_merge=frozenset(changed.waiting_to_merge))
     return _follow_on(
-        _note_pause(tracked, changed.paused_for, changed.paused_runtime), _follow_bootstrap
+        _note_pause(tracked, changed.paused_for, changed.paused_runtime, changed.paused_needs),
+        _follow_bootstrap,
     )
 
 
-def _note_pause(state: Overview, reason: PauseReason | None, runtime: str | None) -> Next:
+def _note_pause(
+    state: Overview, reason: PauseReason | None, runtime: str | None, needs: Sequence[str]
+) -> Next:
     """``orbit overview`` at ``state`` as its session's run is paused for ``reason`` on
-    ``runtime``, or isn't for none: a pause is said once, as it begins."""
+    ``runtime``, or waiting for the habitat to gain ``needs``, or isn't for none: a pause is
+    said once, as it begins."""
     if reason is None:
         return Next(replace(state, paused=None))
     if state.paused is not None:
         return Next(state)
-    line = f"Paused: {word_pause(reason, runtime)}; waiting."
-    return Next(replace(state, paused=reason), lines=(line,))
+    return Next(replace(state, paused=reason), lines=(_word_pause_line(reason, runtime, needs),))
+
+
+def _word_pause_line(reason: PauseReason, runtime: str | None, needs: Sequence[str]) -> str:
+    """The line saying a run paused for ``reason`` on ``runtime``, or waiting for the habitat
+    to gain ``needs``, without the control characters they may hold."""
+    if reason == PAUSED_FOR_HABITAT:
+        return f"{strip_controls(word_habitat_pause(needs))}."
+    return f"Paused: {word_pause(reason, runtime)}; waiting."

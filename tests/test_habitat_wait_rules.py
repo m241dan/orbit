@@ -1,0 +1,143 @@
+"""The rules of a coder's habitat needs: what a ``needs_habitat`` call must hold, how a task's
+asks count, when its wait reruns it or notes a broken habitat, and how each is said."""
+
+from dataclasses import replace
+from typing import Any
+
+import pytest
+
+from orbit.agent.domain.habitat_waits import (
+    MAX_NEEDS,
+    NEED_LIMIT,
+    REASON_LIMIT,
+    HabitatNeed,
+    HabitatWait,
+    ask_habitat,
+    find_failure,
+    read_habitat_need,
+    resume_wait,
+    word_asked_again,
+    word_broken_wait,
+    word_builder_need,
+    word_rerun_prompt,
+    word_waiting_reason,
+    word_waiting_refusal,
+)
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.protocol.habitats import word_habitat_pause
+
+NEEDS = ("protoc", "postgres")
+WAIT = HabitatWait("3", NEEDS, 1, "sha256:slice-1")
+
+
+def record(state: str, digest: str | None, failure: str | None = None) -> HabitatRecord:
+    """A habitat's record standing in ``state``, its slice ``digest``, failed with
+    ``failure``."""
+    started = start_habitat("w1", HabitatOrigin("repository", "Containerfile", None), ())
+    return replace(started, state=state, slice_digest=digest, last_failure=failure)  # type: ignore[arg-type]
+
+
+def test_a_need_reads_its_needs_once_each_in_order_and_its_reason() -> None:
+    arguments = {"needs": [" protoc ", "postgres", "protoc"], "reason": " It compiles. "}
+    assert read_habitat_need(arguments) == HabitatNeed(NEEDS, "It compiles.")
+
+
+def test_a_need_without_a_reason_has_none() -> None:
+    assert read_habitat_need({"needs": ["protoc"]}) == HabitatNeed(("protoc",), "")
+
+
+def test_a_needs_long_reason_is_cut() -> None:
+    need = read_habitat_need({"needs": ["protoc"], "reason": "x" * (REASON_LIMIT + 10)})
+    assert isinstance(need, HabitatNeed) and need.reason.endswith("[… cut]")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "refusal"),
+    [
+        ({"needs": []}, "needs_habitat refused: needs:"),
+        ({"needs": ["  "]}, "needs_habitat refused: needs.1:"),
+        ({"needs": ["x" * (NEED_LIMIT + 1)]}, "needs_habitat refused: needs.1:"),
+        ({"needs": ["tool"] * (MAX_NEEDS + 1)}, "needs_habitat refused: needs:"),
+        ({"reason": "why"}, "needs_habitat refused: needs:"),
+        ({"needs": ["protoc"], "other": 1}, "needs_habitat refused: other:"),
+    ],
+)
+def test_a_need_that_breaks_the_rules_is_refused_naming_the_argument(
+    arguments: dict[str, Any], refusal: str
+) -> None:
+    refused = read_habitat_need(arguments)
+    assert isinstance(refused, str) and refused.startswith(refusal)
+
+
+def test_a_tasks_first_ask_waits_paused_at_the_habitats_slice() -> None:
+    assert ask_habitat(None, "3", NEEDS, "sha256:slice-1") == WAIT
+
+
+def test_another_ask_from_the_same_task_counts_on_paused_at_the_slice_now() -> None:
+    rerunning = replace(WAIT, state="rerunning")
+    asked = ask_habitat(rerunning, "3", ("ffmpeg",), "sha256:slice-2")
+    assert asked == HabitatWait("3", ("ffmpeg",), 2, "sha256:slice-2")
+
+
+def test_an_ask_from_another_task_is_its_first() -> None:
+    assert ask_habitat(WAIT, "4", ("ffmpeg",), None) == HabitatWait("4", ("ffmpeg",), 1, None)
+
+
+def test_a_habitat_proven_with_a_new_slice_reruns_the_task() -> None:
+    assert resume_wait(WAIT, record("proven", "sha256:slice-2")) == replace(WAIT, state="rerunning")
+
+
+def test_a_wait_asked_with_no_slice_reruns_once_one_is_proven() -> None:
+    wait = replace(WAIT, digest=None)
+    assert resume_wait(wait, record("proven", "sha256:slice-1")) is not None
+
+
+@pytest.mark.parametrize(
+    ("wait", "seen"),
+    [
+        (WAIT, record("proven", "sha256:slice-1")),
+        (WAIT, record("proven", None)),
+        (WAIT, record("building", "sha256:slice-2")),
+        (replace(WAIT, state="rerunning"), record("proven", "sha256:slice-2")),
+    ],
+    ids=["same-slice", "no-slice", "not-proven", "rerunning"],
+)
+def test_a_wait_stays_as_it_is_until_the_habitat_is_proven_anew(
+    wait: HabitatWait, seen: HabitatRecord
+) -> None:
+    assert resume_wait(wait, seen) is None
+
+
+def test_a_broken_habitat_tells_its_failure_to_a_paused_wait() -> None:
+    assert find_failure(WAIT, record("broken", None, "no protoc")) == "no protoc"
+    assert find_failure(WAIT, record("broken", None)) == "The habitat's build failed."
+
+
+def test_a_habitat_that_isnt_broken_or_a_wait_not_paused_tells_no_failure() -> None:
+    assert find_failure(WAIT, record("proven", "sha256:slice-1")) is None
+    assert find_failure(replace(WAIT, state="rerunning"), record("broken", None, "x")) is None
+
+
+def test_a_needs_wording() -> None:
+    need = HabitatNeed(NEEDS, "It compiles.")
+    assert word_habitat_pause(NEEDS) == (
+        "Run paused: waiting for the habitat to gain protoc and postgres"
+    )
+    assert word_waiting_reason(need) == (word_habitat_pause(NEEDS), "It compiles.")
+    assert word_builder_need("3", need) == (
+        "Task 3 needs the habitat to gain protoc and postgres. Its reason: It compiles.\n\n"
+        "Add what it needs to the habitat Dockerfile, and propose it with propose_habitat."
+    )
+    assert word_builder_need("3", HabitatNeed(("ffmpeg",), "")).startswith(
+        "Task 3 needs the habitat to gain ffmpeg.\n\n"
+    )
+    assert word_asked_again("3", NEEDS) == (
+        "Task 3 asked for the habitat again: protoc and postgres. Cancel it, or rebuild the"
+        " habitat to let it try again."
+    )
+    assert word_broken_wait("boom").endswith("stays paused:\nboom")
+    assert word_rerun_prompt("Do it.", NEEDS) == (
+        "Your earlier attempt left these changes; the habitat now has protoc and postgres."
+        "\n\nDo it."
+    )
+    assert "remove the task that asked" in word_waiting_refusal(NEEDS)

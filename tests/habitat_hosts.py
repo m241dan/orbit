@@ -1,16 +1,23 @@
 """Workspace hosts opening with habitats on, building through the stand-ins of
 ``tests.habitat_fakes``, what they publish as their habitats are detected and built, and the
-habitat builder's tasks they queue."""
+habitat builder's tasks they queue, their habitats' detection and their sessions' state."""
 
 from collections.abc import Sequence
 from typing import Any
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.habitat_detection import HabitatDetection
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import HABITAT_BUILDER, Event, HabitatChanged, TaskState
+from orbit.protocol import (
+    HABITAT_BUILDER,
+    Event,
+    HabitatChanged,
+    SessionStateChanged,
+    TaskState,
+)
 from tests.agent_fakes import (
     FakeStore,
     FakeTree,
@@ -89,3 +96,17 @@ def states(events: Sequence[Event]) -> list[str]:
 def builder_tasks(session: WorkspaceHost) -> list[TaskState]:
     """The habitat builder's tasks on ``session``'s board, in board order."""
     return [state for state in session._board.tasks if state.task.role == HABITAT_BUILDER]
+
+
+def detection_of(session: WorkspaceHost) -> HabitatDetection:
+    """What detects ``session``'s habitat, and owns its record.
+
+    Fails the test if the session detects no habitat."""
+    detection = session._habitat
+    assert detection is not None, "the session detects no habitat"
+    return detection
+
+
+def state_of(session: WorkspaceHost) -> SessionStateChanged:
+    """The state of ``session``'s open session as connections are sent it now."""
+    return session._states.current()[session._keeper.id]

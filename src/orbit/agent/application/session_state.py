@@ -1,16 +1,22 @@
 """Each session's state as connections see it: whether it's the open one, whether it's running
-and what's in progress in it, until when, why and on which runtime its run is paused, what it
+and what's in progress in it, until when, why and on which runtime its run is paused, or what
+the habitat is to gain while it waits for it, what it
 spent by role, the holds on merges and the work waiting for them, and how many connections view
 it, published whenever any of these changes; and telling when the open session is idle."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from orbit.agent.application.connection import Connections
 from orbit.agent.domain.activity import Activity, reported
+from orbit.agent.domain.habitat_waits import HabitatPaused, RunPause
 from orbit.agent.domain.role_spend import RoleSpend
 from orbit.agent.domain.usage_limits import Paused
-from orbit.protocol import Event, MergeHold, SessionStateChanged
+from orbit.protocol import PAUSED_FOR_HABITAT, Event, MergeHold, SessionStateChanged
+
+_PauseFields = tuple[datetime | None, str | None, str | None, tuple[str, ...]]
+"""Until when a run is paused, why, on which runtime and what the habitat is to gain."""
 
 
 def _stay_put() -> None:
@@ -30,7 +36,7 @@ class StateParts:
     activity: Callable[[], Activity]
     connections: Connections
     post: Callable[[Event], None]
-    paused: Callable[[], Paused | None]
+    paused: Callable[[], RunPause | None]
     spend: Callable[[], RoleSpend]
     holds: Callable[[], tuple[MergeHold, ...]]
     waiting: Callable[[], tuple[str, ...]]
@@ -48,20 +54,32 @@ def _open(session_id: str, viewers: int, parts: StateParts) -> SessionStateChang
     the activity in progress, the pause, the spend by role, the holds on merges and the work
     waiting for them that ``parts`` say."""
     activity, paused, spend = parts.activity(), parts.paused(), parts.spend()
+    until, reason, runtime, needs = _pause_fields(paused)
     return SessionStateChanged(
         session=session_id,
         active=True,
         state="running" if activity.running else "idle",
         viewers=viewers,
         activity=reported(activity),
-        paused_until=paused.until if paused else None,
-        paused_for=paused.reason if paused else None,
-        paused_runtime=paused.runtime if paused else None,
+        paused_until=until,
+        paused_for=reason,
+        paused_runtime=runtime,
+        paused_needs=needs,
         role_spent=spend.by_role,
         caused_spent=spend.caused,
         merge_holds=parts.holds(),
         waiting_to_merge=parts.waiting(),
     )
+
+
+def _pause_fields(paused: RunPause | None) -> _PauseFields:
+    """How a session's state says its run is ``paused``: until when, why, on which runtime and
+    what the habitat is to gain, each none or empty where it doesn't apply."""
+    if isinstance(paused, Paused):
+        return paused.until, paused.reason, paused.runtime, ()
+    if isinstance(paused, HabitatPaused):
+        return None, PAUSED_FOR_HABITAT, None, paused.needs
+    return None, None, None, ()
 
 
 class SessionStates:

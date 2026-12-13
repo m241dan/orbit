@@ -21,6 +21,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes
+from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.refusals import STOPPING, Refused, reason
 from orbit.agent.domain.reviews import LaneSnapshot
 from orbit.agent.domain.role_spend import RoleSpend
@@ -43,6 +44,7 @@ from orbit.agent.domain.sessions import (
     renamable,
     save_autopilot,
     save_depth_notes,
+    save_habitat_wait,
     session_name,
     stored_summary,
     tasks_summary,
@@ -190,7 +192,8 @@ class Contents:
     work in, by role, the ``consultations`` pending, the number of the
     last asked (``last_consultation``), the number of the last of its agents'
     calls held for approval (``last_tool_call``), the highest id handed out to one of its tasks
-    (``last_task``), what its agents spent by role (``spend``), and the rows of its tasks
+    (``last_task``), what its agents spent by role (``spend``), the task's wait for the habitat
+    (``habitat_wait``), if one waits, and the rows of its tasks
     ``changed`` since they were last taken. Contents are equal when they hold the same but for
     their tasks, which their changes tell apart, so telling costs no more as the tasks grow."""
 
@@ -210,6 +213,7 @@ class Contents:
     last_task: int = 0
     spend: RoleSpend = field(default_factory=RoleSpend)
     waiting: tuple[SavedWaiting, ...] = ()
+    habitat_wait: HabitatWait | None = None
     changed: TaskRows = field(default=NO_ROWS, compare=False)
 
 
@@ -373,6 +377,7 @@ class SessionKeeper:
             autopilot=save_autopilot(contents.autopilot),
             tasks=contents.tasks,
             waiting=contents.waiting,
+            habitat_wait=save_habitat_wait(contents.habitat_wait),
             reviews=contents.reviews,
             spent=contents.spent,
             role_spent=contents.spend.by_role,

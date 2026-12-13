@@ -6,6 +6,7 @@ from datetime import tzinfo
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from orbit.protocol import (
+    PAUSED_FOR_HABITAT,
     AgentRef,
     AgentsChanged,
     Catalog,
@@ -17,6 +18,7 @@ from orbit.protocol import (
     Welcome,
     WorkspaceEntry,
 )
+from orbit.protocol.habitats import word_habitat_pause
 from orbit.tui.view.common import coder_wait
 from orbit.tui.view.sessions import ACTIVE_NOTE, paused_note, waiting_words
 from orbit.tui.view.usage import NO_COST, cost_text
@@ -30,7 +32,8 @@ class SessionStatus(_Report):
     """The session ``name``d, by its ``id``: whether it's its workspace's ``active`` one, its
     ``state``, whether its run is ``waiting_for_coder``, at ``coder_position`` in line if that's
     known, and, while its run is paused, when it starts again, ``paused_until``, why,
-    ``paused_for``, and on which runtime, ``paused_runtime``."""
+    ``paused_for``, on which runtime, ``paused_runtime``, and, while it waits for the habitat,
+    what the habitat is to gain, ``paused_needs``."""
 
     id: str
     name: str
@@ -41,6 +44,7 @@ class SessionStatus(_Report):
     paused_until: AwareDatetime | None
     paused_for: PauseReason | None
     paused_runtime: str | None
+    paused_needs: tuple[str, ...] = ()
 
 
 class WorkspaceStatus(_Report):
@@ -127,6 +131,7 @@ def _session(summary: SessionSummary) -> SessionStatus:
         paused_until=summary.paused_until,
         paused_for=summary.paused_for,
         paused_runtime=summary.paused_runtime,
+        paused_needs=summary.paused_needs,
     )
 
 
@@ -186,15 +191,24 @@ def _workspace_lines(workspace: WorkspaceStatus, zone: tzinfo | None) -> list[st
 
 def _session_line(session: SessionStatus, zone: tzinfo | None) -> str:
     """``session``: its name, whether it's active, its state or its wait for a coder, and,
-    while its run is paused, until when, a time in ``zone``: ``main · active · running``."""
+    while its run is paused, until when, a time in ``zone``, or for what the habitat is to gain:
+    ``main · active · running``."""
     notes = [session.name, *([ACTIVE_NOTE] if session.active else [])]
     notes.append(
         waiting_words(session.coder_position) if session.waiting_for_coder else session.state
     )
-    if session.paused_until is not None:
-        paused = paused_note(session.paused_until, session.paused_for, session.paused_runtime, zone)
-        notes.append(paused)
-    return " · ".join(notes)
+    paused = _pause_words(session, zone)
+    return " · ".join([*notes, *([paused] if paused is not None else [])])
+
+
+def _pause_words(session: SessionStatus, zone: tzinfo | None) -> str | None:
+    """What ``session`` says of its run while it's paused, until a time in ``zone``, or for
+    what the habitat is to gain; none while it isn't paused."""
+    if session.paused_for == PAUSED_FOR_HABITAT:
+        return word_habitat_pause(session.paused_needs)
+    if session.paused_until is None:
+        return None
+    return paused_note(session.paused_until, session.paused_for, session.paused_runtime, zone)
 
 
 def _agent_line(agent: AgentStatus) -> str:

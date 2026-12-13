@@ -42,7 +42,7 @@ connects as a frontend, says `Hello` as `orbit-status`, watches the control-plan
 [Watching what runs](#watching-what-runs) below), prints what it's told and disconnects. `--json` prints the same as
 one JSON object instead: `url`, `server_version`, `workspaces` (each with `id`, `label`, `path`
 and `sessions`, each with `id`, `name`, `active`, `state`, `waiting_for_coder`,
-`coder_position`, `paused_until`, `paused_for` and `paused_runtime`), `agents` (each with `workspace`,
+`coder_position`, `paused_until`, `paused_for`, `paused_runtime` and `paused_needs`), `agents` (each with `workspace`,
 `workspace_label`, `session`, `agent_id`, `role` and `task_id`) and `usage` (`today` and
 `lifetime`, each with `tokens`, `cost_usd` and `credits`). It exits with status 0 once it has printed; 1
 when no `orbit serve` is running here, saying `No orbit serve is running for this account.`; and

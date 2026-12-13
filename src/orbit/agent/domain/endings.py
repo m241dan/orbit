@@ -61,6 +61,7 @@ STATUSES: dict[Phase, TaskStatus] = {
     "gave_up": "gave_up",
     "crashed": "error",
     "proposed": "unverified",
+    "habitat": "pending",
 }
 """What a task ends as when its agent's run leaves its work in each phase."""
 

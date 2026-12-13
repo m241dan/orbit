@@ -1,0 +1,181 @@
+"""A coder's habitat needs: what a ``needs_habitat`` call's arguments must hold, the wait of
+the task that asked until the habitat gains what it needs, when that wait ends, and how it's
+said to the coder, the builder and the owner.
+
+A task's first ask pauses the work lane and asks the builder; once the habitat is proven with a
+new slice, the task reruns, its wait kept so its tree is kept and its prompt says what changed,
+and a second ask from it pauses the lane again for the owner, without asking the builder."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+
+from orbit.agent.domain.config_errors import dotted
+from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.usage_limits import Paused
+from orbit.protocol.habitats import word_habitat_pause
+from orbit.wording import join_in_words, keep_head
+
+MAX_NEEDS = 20
+"""The most needs one ``needs_habitat`` call may list."""
+
+NEED_LIMIT = 200
+"""The most characters one need may have."""
+
+REASON_LIMIT = 2000
+"""The most characters of a need's reason orbit keeps; a longer one is cut to this."""
+
+_CUT = "\n[… cut]"
+
+WaitState = Literal["paused", "rerunning"]
+"""Where a habitat wait stands: ``paused``, the work lane waits for the habitat to gain what
+the task needs; or ``rerunning``, the habitat was proven anew and the task runs again, its wait
+kept until that run ends, so a second ask is told from a first."""
+
+
+@dataclass(frozen=True)
+class HabitatNeed:
+    """What a coder asked the habitat for: its ``needs``, each a system tool or service, and its
+    ``reason``."""
+
+    needs: tuple[str, ...]
+    reason: str
+
+
+@dataclass(frozen=True)
+class HabitatWait:
+    """Task ``task_id``'s wait for the habitat to gain its ``needs``, which it has asked for
+    ``asks`` times, the habitat's slice ``digest`` as it last asked (none for none), standing as
+    ``state`` says."""
+
+    task_id: str
+    needs: tuple[str, ...]
+    asks: int
+    digest: str | None
+    state: WaitState = "paused"
+
+
+@dataclass(frozen=True)
+class HabitatPaused:
+    """A run paused until the habitat gains ``needs``, with no time to start again and no
+    runtime paused."""
+
+    needs: tuple[str, ...]
+
+
+RunPause = Paused | HabitatPaused
+"""Why the work lane's run waits to start again: a runtime's usage limit or outage, until a
+time, or the habitat lacking what a task needs."""
+
+Need = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NEED_LIMIT)]
+
+
+class _Need(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    needs: tuple[Need, ...] = Field(min_length=1, max_length=MAX_NEEDS)
+    reason: str = ""
+
+
+def read_habitat_need(arguments: Mapping[str, Any]) -> HabitatNeed | str:
+    """What a ``needs_habitat`` call's ``arguments`` ask for, each need once, in order, the
+    reason cut to :data:`REASON_LIMIT`; or why it's refused, naming the argument at fault."""
+    try:
+        need = _Need.model_validate(dict(arguments))
+    except ValidationError as exc:
+        problem = exc.errors()[0]
+        return f"needs_habitat refused: {dotted(problem['loc'])}: {problem['msg']}"
+    reason = keep_head(need.reason.strip(), REASON_LIMIT, _CUT)
+    return HabitatNeed(tuple(dict.fromkeys(need.needs)), reason)
+
+
+def ask_habitat(
+    wait: HabitatWait | None, task_id: str, needs: tuple[str, ...], digest: str | None
+) -> HabitatWait:
+    """The wait after task ``task_id`` asked the habitat for ``needs``, its slice ``digest`` as
+    it is: one more ask, paused again, if ``wait`` is that task's; else its first."""
+    if wait is not None and wait.task_id == task_id:
+        return replace(wait, needs=needs, asks=wait.asks + 1, digest=digest, state="paused")
+    return HabitatWait(task_id, needs, 1, digest)
+
+
+def resume_wait(wait: HabitatWait, record: HabitatRecord) -> HabitatWait | None:
+    """``wait`` rerunning its task, now the habitat stands as ``record``, if it was paused and
+    ``record`` is proven with a slice other than the one the task last asked at; none if it
+    stays as it is."""
+    renewed = record.slice_digest is not None and record.slice_digest != wait.digest
+    if wait.state != "paused" or record.state != "proven" or not renewed:
+        return None
+    return replace(wait, state="rerunning")
+
+
+def find_failure(wait: HabitatWait, record: HabitatRecord) -> str | None:
+    """Why the habitat broke, as ``record`` says, while ``wait`` is paused for it; none while
+    it isn't paused or the habitat isn't broken."""
+    if wait.state != "paused" or record.state != "broken":
+        return None
+    return record.last_failure or "The habitat's build failed."
+
+
+def word_need_reply() -> str:
+    """What a coder whose ``needs_habitat`` orbit accepted is told."""
+    return (
+        "Orbit pauses the run until the habitat has what you need; a new agent then runs the"
+        " task again, with your changes kept. End your turn now."
+    )
+
+
+def word_waiting_reason(need: HabitatNeed) -> tuple[str, str]:
+    """Why a task waits for the habitat to gain ``need``'s needs: the pause in a line, and the
+    coder's reason in full."""
+    return word_habitat_pause(need.needs), need.reason
+
+
+def word_builder_need(task_id: str, need: HabitatNeed) -> str:
+    """What the builder is asked for of task ``task_id``'s ``need``: its needs, its reason and
+    the task."""
+    reason = f" Its reason: {need.reason}" if need.reason else ""
+    return (
+        f"Task {task_id} needs the habitat to gain {join_in_words(need.needs)}.{reason}\n\n"
+        "Add what it needs to the habitat Dockerfile, and propose it with propose_habitat."
+    )
+
+
+def word_asked_again(task_id: str, needs: tuple[str, ...]) -> str:
+    """The notice putting task ``task_id``, which asked the habitat for ``needs`` again, in
+    front of the owner."""
+    return (
+        f"Task {task_id} asked for the habitat again: {join_in_words(needs)}. Cancel it, or rebuild"
+        " the habitat to let it try again."
+    )
+
+
+def word_broken_wait(failure: str) -> str:
+    """The notice saying the habitat a run waits for broke with ``failure``."""
+    return f"The habitat the run waits for broke, so the run stays paused:\n{failure}"
+
+
+def word_rerun_prompt(prompt: str, needs: tuple[str, ...]) -> str:
+    """``prompt``, a task's, as its rerun gets it once the habitat has its ``needs``."""
+    return (
+        f"Your earlier attempt left these changes; the habitat now has {join_in_words(needs)}."
+        f"\n\n{prompt}"
+    )
+
+
+def word_waiting_refusal(needs: tuple[str, ...]) -> str:
+    """Why the user's run is refused while the work lane waits for the habitat to gain
+    ``needs``."""
+    return (
+        f"The run waits for the habitat to gain {join_in_words(needs)}; remove the task that"
+        " asked to run the others."
+    )
+
+
+HABITAT_RESUMING_NOTE = "Starting the run again: the habitat changed."
+"""What's said as a run the habitat paused starts again, the habitat proven anew."""
+
+WAIT_DROPPED_NOTE = "Starting the run again: the task waiting for the habitat was removed."
+"""What's said as a run the habitat paused starts again, the task that waited removed."""

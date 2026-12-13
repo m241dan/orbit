@@ -14,6 +14,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Failure
 from orbit.agent.domain.endings import CANCELLED, Ending, bug, error
+from orbit.agent.domain.habitat_waits import HabitatNeed
 from orbit.execution.cancelling import cancelling
 from orbit.protocol import ACTIVE_STATUSES, AGENT_FAILED, GIT_FAILED, ErrorOccurred, TaskStatus
 
@@ -21,14 +22,16 @@ from orbit.protocol import ACTIVE_STATUSES, AGENT_FAILED, GIT_FAILED, ErrorOccur
 @dataclass(frozen=True)
 class Outcome:
     """How a task ended: its status, the failure to hand a fresh agent if it fell back, the agent's
-    summaries of what it did, one per claim, and why it ended badly, in a line (``reason``) and in
-    full (``detail``)."""
+    summaries of what it did, one per claim, why it ended badly, in a line (``reason``) and in
+    full (``detail``), and what the agent asked the ``habitat`` for, if it ended asking, which
+    leaves the task pending."""
 
     status: TaskStatus
     failure: Failure | None = None
     summaries: tuple[str, ...] = ()
     reason: str = ""
     detail: str = ""
+    habitat: HabitatNeed | None = None
 
 
 def ended(status: TaskStatus, why: Ending) -> Outcome:

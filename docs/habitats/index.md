@@ -17,6 +17,9 @@
 - [The habitat builder](builder.md): the built-in `habitat-builder` role, which writes and fixes
   the habitat's Dockerfile in a throwaway copy, in its own `habitat` lane, and ends its task with
   `propose_habitat`, checked as it arrives.
+- [Habitat needs](needs.md): the coder's `needs_habitat`, granted only while habitats are on,
+  which pauses the work lane until the habitat is proven anew, asks the builder, and reruns the
+  task on the work it left.
 - [The habitat commands](commands.md): `orbit habitat status`, which prints each served
   workspace's habitat, and `orbit habitat build`, which asks for a build and follows it until
   it's proven or broken.

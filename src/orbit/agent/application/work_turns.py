@@ -12,7 +12,11 @@ outages in every lane count on in a row, and which an agent on it ending its run
 without one, or hitting its usage limit, starts over. While one pause is in force, it stays, and
 the work lane's own stop takes its place.
 Meanwhile the work lane runs its tasks in order up to the first on the paused runtime, then waits
-for the pause to end."""
+for the pause to end.
+
+A run that ends at a task asking for what the habitat lacks waits for the habitat instead, with
+no time to start again: the user's run is refused meanwhile, and the run starts again by itself
+once the habitat is proven anew, or the task waiting is removed."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -20,11 +24,19 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.habitat_waits import HabitatWaits
 from orbit.agent.application.lane_runner import Kickable
 from orbit.agent.application.lanes import Background, SessionGate, TurnSlot
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.work_lane import WorkLane
+from orbit.agent.domain.habitat_waits import (
+    HABITAT_RESUMING_NOTE,
+    WAIT_DROPPED_NOTE,
+    HabitatPaused,
+    RunPause,
+    word_waiting_refusal,
+)
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import disabled_note
 from orbit.agent.domain.usage_limits import (
@@ -41,6 +53,7 @@ from orbit.agent.domain.usage_limits import (
     tasks_resuming_note,
 )
 from orbit.protocol import (
+    INVALID,
     NOT_CONFIGURED,
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_USAGE_LIMIT,
@@ -64,7 +77,8 @@ class WorkParts:
     whether it's halted, ``usage``, the usage limits fetched last, if any, ``paused_changed``,
     called whenever :attr:`WorkTurns.paused` changes, the work lane's ``name``, the lane whose
     roles merge, each runtime's ``outages``, the ones the ``work`` lane notes its runs' stops and
-    its agents' runs in, which time every lane's pauses for an outage."""
+    its agents' runs in, which time every lane's pauses for an outage, and the ``waits`` for the
+    habitat, if habitats are enabled, which pause the work lane while a task waits there."""
 
     work: WorkLane | None
     lanes: Kickable | None
@@ -76,6 +90,7 @@ class WorkParts:
     paused_changed: Callable[[], None] = lambda: None
     name: BusyLane = WORK_LANE
     outages: Outages = field(default_factory=Outages)
+    waits: HabitatWaits | None = None
 
 
 @dataclass(frozen=True)
@@ -131,11 +146,25 @@ class WorkTurns:
         return self._turns.running
 
     @property
-    def paused(self) -> Paused | None:
+    def paused(self) -> RunPause | None:
         """When the run the usage limit or an outage stopped starts again, why and on which
-        runtime, until it does or its wait is cancelled or dropped; none while no run waits
-        to."""
-        return self._paused
+        runtime, until it does or its wait is cancelled or dropped; or else what the habitat is
+        to gain while the run waits for it; none while no run waits to."""
+        if self._paused is not None:
+            return self._paused
+        needs = self._find_habitat_needs()
+        return None if needs is None else HabitatPaused(needs)
+
+    @property
+    def runtime_paused(self) -> str | None:
+        """The runtime a usage limit or an outage paused, on which no lane that starts by
+        itself starts a task; none while none is."""
+        return None if self._paused is None else self._paused.runtime
+
+    def _find_habitat_needs(self) -> tuple[str, ...] | None:
+        """What the work lane waits for the habitat to gain; none while it doesn't wait."""
+        waits = self._parts.waits
+        return None if waits is None else waits.needs
 
     async def run_tasks(self) -> None:
         """Start a run for the user, lifting a hold; refused without agents, with a task still to
@@ -144,14 +173,18 @@ class WorkTurns:
         await self._start_asked()
 
     def check_run_tasks(self) -> None:
-        """Refuse :meth:`run_tasks` if it couldn't start a run at all, without agents, or if a
-        task still to run is in a disabled role, which no run runs, naming that role."""
+        """Refuse :meth:`run_tasks` if it couldn't start a run at all, without agents, if a
+        task still to run is in a disabled role, which no run runs, naming that role, or while
+        the run waits for the habitat, naming what it waits for."""
         work = self._parts.work
         if work is None:
             raise Refused(NOT_CONFIGURED, NO_AGENTS_MESSAGE)
         disabled = work.disabled_waiting
         if disabled is not None:
             raise Refused(NOT_CONFIGURED, disabled_note(disabled))
+        needs = self._find_habitat_needs()
+        if needs is not None:
+            raise Refused(INVALID, word_waiting_refusal(needs))
 
     def hold(self) -> None:
         """Cancel the run, or its wait to start again, which lets the other lanes start their
@@ -169,6 +202,29 @@ class WorkTurns:
         """Run the work a review queued, started by the review's span, the current one, unless
         something runs, the user cancelled or the session is halted."""
         await self._start(current_span(), asked=False)
+
+    async def resume_habitat(self) -> None:
+        """Start the run the habitat paused again, now the habitat is proven anew, unless
+        something keeps it waiting."""
+        await self._lift_habitat(HABITAT_RESUMING_NOTE)
+
+    async def drop_task(self, task_id: str) -> None:
+        """Drop the wait of task ``task_id``, removed, for the habitat, if it waited, and start
+        the run it paused again, unless something keeps it waiting."""
+        waits = self._parts.waits
+        if waits is not None and await waits.cancel(task_id):
+            await self._lift_habitat(WAIT_DROPPED_NOTE)
+
+    async def _lift_habitat(self, note: str) -> None:
+        """Tell that the run's wait for the habitat lifted, and start the run again, saying
+        ``note``, started by the span current, unless something keeps it waiting or no work is
+        left."""
+        self._parts.paused_changed()
+        work = self._startable(asked=False)
+        if work is None:
+            return
+        self._parts.post(Notice(message=note))
+        await self._turns.start(self._run(work, current_span()))
 
     def forget_wait(self) -> bool:
         """Cancel the wait to start again of a run the usage limit or an outage stopped, or its
@@ -233,7 +289,8 @@ class WorkTurns:
         """Whether work not asked for waits: held, already running, waiting to start again
         itself or halted."""
         waiting = self._waiting and not self._lane_wait
-        return self._held or self.running or waiting or self._parts.gate.halted()
+        habitat = self._find_habitat_needs() is not None
+        return self._held or self.running or waiting or habitat or self._parts.gate.halted()
 
     async def _start_asked(self) -> None:
         """Start a run the user asked for, started by the span current, the command's: drop the

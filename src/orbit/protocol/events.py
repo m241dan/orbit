@@ -751,7 +751,8 @@ class SessionStateChanged(_Message):
     """Session ``session`` is now ``active`` (the workspace's open session) or not, in
     ``state``, with ``viewers`` connections viewing it, ``activity`` in progress in it, and,
     while its run waits to start again by itself, starting again at ``paused_until``, stopped
-    for ``paused_for`` on the runtime ``paused_runtime``, and what it spent by role
+    for ``paused_for`` on the runtime ``paused_runtime``, or waiting for the habitat to gain
+    ``paused_needs``, and what it spent by role
     (``role_spent``) and what each role caused its consultants to spend, by asker then consultant
     (``caused_spent``), as its turns end, or none for a session that isn't open, and the named
     sets holding merges (``merge_holds``) with the ids of the tasks whose work waits for them to
@@ -767,6 +768,7 @@ class SessionStateChanged(_Message):
     paused_until: AwareDatetime | None = None
     paused_for: PauseReason | None = None
     paused_runtime: str | None = None
+    paused_needs: tuple[str, ...] = ()
     role_spent: dict[str, Usage] | None = None
     caused_spent: dict[str, dict[str, Usage]] | None = None
     merge_holds: tuple[MergeHold, ...] = ()
@@ -786,6 +788,7 @@ def with_state(summary: SessionSummary, changed: SessionStateChanged) -> Session
         "paused_until": changed.paused_until,
         "paused_for": changed.paused_for,
         "paused_runtime": changed.paused_runtime,
+        "paused_needs": changed.paused_needs,
     }
     return summary.model_copy(update=update)
 

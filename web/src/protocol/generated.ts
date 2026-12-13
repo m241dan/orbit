@@ -588,7 +588,8 @@ export interface WorkspaceEntry {
  * open session, ``state`` says whether it's running, ``viewers`` counts the connections
  * viewing it, ``activity`` says what's in progress in it, and, while its run waits to start
  * again by itself, ``paused_until`` says when it does, ``paused_for`` why and
- * ``paused_runtime`` on which runtime.
+ * ``paused_runtime`` on which runtime; while it waits for the habitat, ``paused_needs`` says
+ * what the habitat is to gain, with no time to start again.
  */
 export interface SessionSummary {
   active?: boolean;
@@ -602,6 +603,7 @@ export interface SessionSummary {
   locked?: boolean;
   name: string;
   paused_for?: string | null;
+  paused_needs?: string[];
   paused_runtime?: string | null;
   paused_until?: string | null;
   state?: "running" | "idle";
@@ -1546,7 +1548,8 @@ export interface OwnershipDeclined {
  * Session ``session`` is now ``active`` (the workspace's open session) or not, in
  * ``state``, with ``viewers`` connections viewing it, ``activity`` in progress in it, and,
  * while its run waits to start again by itself, starting again at ``paused_until``, stopped
- * for ``paused_for`` on the runtime ``paused_runtime``, and what it spent by role
+ * for ``paused_for`` on the runtime ``paused_runtime``, or waiting for the habitat to gain
+ * ``paused_needs``, and what it spent by role
  * (``role_spent``) and what each role caused its consultants to spend, by asker then consultant
  * (``caused_spent``), as its turns end, or none for a session that isn't open, and the named
  * sets holding merges (``merge_holds``) with the ids of the tasks whose work waits for them to
@@ -1563,6 +1566,7 @@ export interface SessionStateChanged {
   } | null;
   merge_holds?: MergeHold[];
   paused_for?: string | null;
+  paused_needs?: string[];
   paused_runtime?: string | null;
   paused_until?: string | null;
   role_spent?: {

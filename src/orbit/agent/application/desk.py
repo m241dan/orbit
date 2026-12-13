@@ -306,6 +306,8 @@ class AgentDesk:
         # Builds, proves and lands a habitat the builder proposed; none while habitats can't
         # be built, when a proposal only ends the builder's task.
         self.take_proposal: TakeProposal | None = None
+        # Orbit's tools no role is granted here, such as the habitat's while habitats are off.
+        self.withheld: frozenset[str] = frozenset()
         # The report tools as an agent in the role named calls them; none without a store.
         self.report_tools: Callable[[str], Mapping[str, Tool]] = lambda role: {}
         # The tools that read the session's task list; none until given.
@@ -401,7 +403,7 @@ class AgentDesk:
             own,
             cwd,
             self._instructions(agent, role),
-            role.granted_tools,
+            self.grant_tools(role),
             self._workspace_id,
             self.session(),
             process_tag=self.agents.new_process_tag(),
@@ -422,6 +424,11 @@ class AgentDesk:
     def launched(self, agent_id: str | None) -> AgentLaunch | None:
         """How agent ``agent_id``, if it's running, was last launched; none before it was."""
         return None if agent_id is None else self._launches.get(agent_id)
+
+    def grant_tools(self, role: Role) -> tuple[str, ...]:
+        """The orbit tools an agent in ``role`` may call here: its role's, but those
+        :attr:`withheld`."""
+        return tuple(tool for tool in role.granted_tools if tool not in self.withheld)
 
     def tools(self, role: str, agent_id: str | None) -> dict[str, Tool]:
         """The tools the desk answers for an agent in the role named ``role``, agent ``agent_id``
@@ -535,7 +542,7 @@ class AgentDesk:
         if agent is None:
             return ToolListing(ORBIT_TOOLS)
         role = self.agents.roles[agent.role]
-        return ToolListing(role.granted_tools, await self._proxied_tools(agent))
+        return ToolListing(self.grant_tools(role), await self._proxied_tools(agent))
 
     async def _proxied_tools(self, agent: Agent) -> tuple[ProxiedTool, ...]:
         """The proxied tools ``agent``'s role allows; none without a proxy, or if listing them

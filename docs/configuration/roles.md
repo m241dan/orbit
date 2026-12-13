@@ -23,7 +23,7 @@ Built in, every one with web access:
 
 | Role | Tools | Verified | Default model / workspace | Skills |
 |---|---|---|---|---|
-| `coder` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up` | yes | default / `shell` | `code-style`, `security` |
+| `coder` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up`, `needs_habitat` | yes | default / `shell` | `code-style`, `security` |
 | `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
 | `planner` | `propose_task`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task` | no | default / `read` | `code-style` |
 | `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |
@@ -59,8 +59,10 @@ It works as a coder does, in the worktree, in the `work` lane, verified, its com
 
 The `habitat-builder` writes and fixes the habitat's Dockerfile, in a throwaway `copy` of the
 project, in its own `habitat` lane, unverified and never merged: it ends its task by proposing
-the habitat with `propose_habitat` (see [The habitat builder](../habitats/builder.md)). Nothing
-queues its tasks yet.
+the habitat with `propose_habitat` (see [The habitat builder](../habitats/builder.md)).
+
+The coder's `needs_habitat` is granted only while habitats are enabled: with them off, no role
+has it, whatever its `tools.orbit` says (see [Habitat needs](../habitats/needs.md)).
 
 Every role also has `read_skill`, which reads the files of its agents' skills (see
 [Reading a skill's files](../skills/read-skill.md)); a role's `tools.orbit` naming it is refused (`read_skill comes

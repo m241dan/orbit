@@ -1,0 +1,85 @@
+---
+type: concept
+title: Habitat needs
+description: The coder's needs_habitat tool, granted only while habitats are on, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew, second asks, a broken habitat, removing the waiting task, and the wait kept across a restart.
+covers:
+  - src/orbit/agent/domain/habitat_waits.py
+  - src/orbit/agent/application/habitat_waits.py
+---
+
+# Habitat needs
+
+With habitats enabled, a coder that finds the environment lacks a system tool or service the
+task needs, such as `protoc` or `postgres`, says so with `needs_habitat`, listing everything at
+once, rather than working around it or giving up. Language dependencies go in the project's
+lockfile instead; the coder's instructions say both.
+
+## The tool
+
+`needs_habitat(needs, reason)` is granted to the `coder` only while habitats are enabled: with
+them off, no role is granted it, whatever its `tools.orbit` says, so it's neither listed to the
+agent nor answered (`Your role (coder) can't use needs_habitat.`). `needs` is a list of 1 to 20
+names, each 1 to 200 characters once trimmed, each kept once, in order; `reason`, cut at 2000
+characters, says why. A call breaking these is refused as a tool error naming the argument, such
+as `needs_habitat refused: needs: List should have at least 1 item after validation, not 0`.
+
+An accepted call ends the agent's work, as `give_up` does, in the phase `habitat`, telling it:
+`Orbit pauses the run until the habitat has what you need; a new agent then runs the task again,
+with your changes kept. End your turn now.` A later orbit tool call is refused: `This task waits
+for the habitat. End your turn now.` The task's span gets the event `orbit.task.habitat_needed`.
+
+## The pause
+
+The task doesn't fail: it goes back to pending, its reason `Run paused: waiting for the habitat
+to gain protoc and postgres`, first in line, and the work lane's run ends there, paused with the
+reason `habitat` (see [Pauses](../tasks/pauses.md#waiting-for-the-habitat)). The lane runs no
+other task meanwhile, so tasks keep their order, and the user's run (`RunTasks`, `ctrl+r`) is
+refused, saying what the run waits for. The lanes that start by themselves run on, the builder's
+`habitat` lane among them, and the review lane isn't told the task ended.
+
+The wait, the task, its needs, how often it asked, the habitat's slice digest as it asked, and
+whether it's paused or rerunning, is kept with the session (see
+[What a session holds](../sessions/what-a-session-holds.md)), so a restarted orbit, or a switch
+back to the session, is paused for it again and never runs the waiting task early.
+
+## Asking the builder
+
+On a task's first ask, the habitat builder is asked for what it needs (see
+[The habitat builder](builder.md#builder-tasks)): `Task 3 needs the habitat to gain protoc and
+postgres. Its reason: …`, followed by what to do, joins the prompt of the builder task queued or
+running as `Also needed: …`, or else is the prompt of a new one, with origin `habitat`. Without a
+builder (no checkouts to build in), nothing is asked, and the run stays paused until the owner
+acts.
+
+## The rerun
+
+When the habitat is next proven with a slice other than the one the task asked at, whether the
+builder's proposal landed or the owner rebuilt it, the work lane starts again by itself, saying
+`Starting the run again: the habitat changed.`, unless the user held it or the session is halted.
+The task reruns first, with a new agent, on the work its first attempt left in the coder's tree,
+as a fix does, and its prompt begins `Your earlier attempt left these changes; the habitat now
+has protoc and postgres.` A habitat proven with the same slice changes nothing. The wait is
+dropped once the rerun ends other than cut short (completed, unverified or given up); a rerun
+cancelled or ended in error keeps it, so it runs on its work again.
+
+## A second ask
+
+A task that asks again after its rerun (a second `needs_habitat`) pauses the run again, counting
+the ask, but asks the builder nothing: a notice puts it in front of the owner, `Task 3 asked for
+the habitat again: protoc and postgres. Cancel it, or rebuild the habitat to let it try again.`
+The owner's rebuild proven with a new slice reruns it as above.
+
+## A broken habitat
+
+A habitat that ends `broken` while the run waits keeps it paused, with a notice of the builder's
+failure, said once for each failure: `The habitat the run waits for broke, so the run stays
+paused:` and the failure.
+
+## Removing the waiting task
+
+Removing the waiting task (`RemoveTask`) drops the wait and lifts the pause; the run starts again
+by itself with the next task, saying `Starting the run again: the task waiting for the habitat
+was removed.`, if there's one. Removing any other task leaves the pause as it is.
+
+The plan's decisions 13 and 15–18 are in
+[Habitat-builder role](../plans/00078-feature-habitat-builder-role.md).

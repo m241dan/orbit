@@ -53,10 +53,10 @@ from orbit.agent.domain.autopilot import (
     word_waiting,
 )
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.habitat_waits import RunPause
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.usage_limits import (
     Outages,
-    Paused,
     RuntimeStop,
     choose_resume_time,
 )
@@ -89,7 +89,7 @@ class WorkLaneState(Protocol):
     def running(self) -> bool: ...
 
     @property
-    def paused(self) -> Paused | None: ...
+    def paused(self) -> RunPause | None: ...
 
 
 def _word_stop(stop: StopAuto) -> tuple[Notice, AutoEnded]:

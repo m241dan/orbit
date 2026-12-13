@@ -481,7 +481,8 @@ class SessionSummary(_Message):
     open session, ``state`` says whether it's running, ``viewers`` counts the connections
     viewing it, ``activity`` says what's in progress in it, and, while its run waits to start
     again by itself, ``paused_until`` says when it does, ``paused_for`` why and
-    ``paused_runtime`` on which runtime."""
+    ``paused_runtime`` on which runtime; while it waits for the habitat, ``paused_needs`` says
+    what the habitat is to gain, with no time to start again."""
 
     id: str
     name: str
@@ -498,6 +499,7 @@ class SessionSummary(_Message):
     paused_until: AwareDatetime | None = None
     paused_for: PauseReason | None = None
     paused_runtime: str | None = None
+    paused_needs: tuple[str, ...] = ()
 
 
 class SessionRef(_Message):

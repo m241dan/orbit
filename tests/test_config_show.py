@@ -180,7 +180,9 @@ def test_roles_lists_each_role_field_with_the_layer_it_came_from(
     lines = result.stdout.splitlines()
     assert 'roles.reviewer.model = "sonnet"   project .orbit/config.toml' in lines
     assert f'roles.planner.model = "opus"   user {user_path}' in lines
-    tools = '["get_task", "complete_task", "run_check", "report_progress", "give_up"]'
+    tools = (
+        '["get_task", "complete_task", "run_check", "report_progress", "give_up", "needs_habitat"]'
+    )
     assert f"roles.coder.tools.orbit = {tools}   package" in lines
     assert 'roles.coder.tools.workspace = "shell"   package' in lines
     assert "roles.coder.tools.web = true   package" in lines

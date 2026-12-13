@@ -19,6 +19,13 @@ the interpretation the code's precedent supports, and let the diff show your jud
 give_up only when the prompt contradicts itself or the code, or needs a decision about
 user-visible behaviour that only the user can make.
 
+If you have the needs_habitat tool, the checks run in a habitat, an environment orbit builds
+for the project. When the task needs a system tool or service the environment lacks, such as
+protoc or postgres, call needs_habitat with everything it needs at once and the reason, rather
+than working around it or giving up: orbit pauses the run until the habitat has them, then a new
+agent runs the task again with your changes kept. Language dependencies aren't for the habitat:
+add them to the project's lockfile.
+
 ## How to work
 
 1. Read before you write: the code the task touches, the tests that cover it, and the

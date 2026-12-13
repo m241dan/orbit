@@ -118,6 +118,7 @@ async def test_offers_orbit_tools_with_their_arguments() -> None:
         assert tools["propose_task"].input_schema["required"] == ["title", "prompt"]
         assert tools["read_skill"].input_schema["required"] == ["skill", "file"]
         assert tools["propose_habitat"].input_schema["required"] == ["dockerfile_path"]
+        assert tools["needs_habitat"].input_schema["required"] == ["needs", "reason"]
         assert all(tool.description for tool in tools.values())
 
 
@@ -280,6 +281,15 @@ async def test_a_habitat_proposal_passes_each_argument_with_defaults_for_those_l
                 "notes": "Adds uv.",
             },
         ),
+    ]
+
+
+async def test_a_habitat_need_passes_its_needs_and_reason() -> None:
+    handler = RecordingHandler()
+    async with serving(handler) as url, connected(url) as client:
+        await client.call_tool("needs_habitat", {"needs": ["protoc"], "reason": "It compiles."})
+    assert handler.calls == [
+        ("tok-1", "needs_habitat", {"needs": ["protoc"], "reason": "It compiles."})
     ]
 
 

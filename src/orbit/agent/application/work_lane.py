@@ -15,7 +15,9 @@ on, the startup check running again over task checks that changed; one that chan
 inputs marks it stale and starts its rebuild, without waiting for it. A run stops at a task its
 agent couldn't do for the usage limit or for the API not answering, as the launcher of its role's
 runtime tells its error, at a fix that ends in error, which must run before anything puts its
-work aside, once the session halts, and before a task its caller holds back.
+work aside, once the session halts, before a task its caller holds back, and, with habitats on,
+at a task whose agent asked for what the habitat lacks, which waits for the habitat, then reruns
+first on the work it left.
 """
 
 import asyncio
@@ -29,6 +31,7 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.coder_slots import CoderSeat
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds
+from orbit.agent.application.habitat_waits import HabitatWaits
 from orbit.agent.application.landing import Lander, Landing, Refusal, RefuseChanges, Stacked
 from orbit.agent.application.lane_runner import runtime_stop
 from orbit.agent.application.lanes import OPEN_GATE, Background, SessionGate, StoppableRun
@@ -60,6 +63,7 @@ from orbit.agent.domain.endings import (
     end_unverified,
     gave_up,
 )
+from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedWaiting
@@ -87,9 +91,10 @@ from orbit.protocol import (
 )
 from orbit.tracing import AttributeKey, NoSpan, Span, current_span
 
-RunEnd = Literal["finished", "cancelled", "limited", "api_unavailable", "fix_failed"]
+RunEnd = Literal["finished", "cancelled", "limited", "api_unavailable", "fix_failed", "habitat"]
 """Why a run ended: no task was left to run, one was cancelled, an agent hit its runtime's usage
-limit or found its runtime's API not answering, or a fix ended in error."""
+limit or found its runtime's API not answering, a fix ended in error, or an agent asked for what
+the habitat lacks."""
 
 Seating = Literal["seated", "unneeded", "dropped"]
 """How seating a task for a coder's slot ended: it may run, the board's next task stopped
@@ -117,8 +122,10 @@ class Beside:
     on merges, if any, which keep a task's work waiting in the tree; ``save``, which saves
     the session as the work waiting changes; ``recheck``, which runs the startup check
     again over the task checks a landing changed; its place at the ``memory`` gate, if
-    any, which a task holding a coder's slot passes before it starts; and the ``habitats``'
-    rebuilds, if habitats are enabled, which each landing tells where the base was before it."""
+    any, which a task holding a coder's slot passes before it starts; the ``habitats``'
+    rebuilds, if habitats are enabled, which each landing tells where the base was before it;
+    and the ``waits`` for the habitat, if habitats are enabled, which a task asking for what the
+    habitat lacks waits in, rerunning first, its tree kept, once the habitat has it."""
 
     review: ReviewLane | None = None
     startup: StartupCheck | None = None
@@ -136,6 +143,7 @@ class Beside:
     recheck: Callable[[], Awaitable[None]] = _not_rechecked
     memory: MemorySeat | None = None
     habitats: HabitatRebuilds | None = None
+    waits: HabitatWaits | None = None
 
 
 @dataclass(frozen=True)
@@ -198,6 +206,7 @@ class WorkLane:
         self._recheck_startup = beside.recheck
         self._memory = beside.memory
         self._habitats = beside.habitats
+        self._waits = beside.waits
         self._waiting: list[_Waiting] = []  # The work waiting in the tree, in the order it lands.
         # The work that landed stacked beneath a task's, each with its last commit, if still
         # there, until told of.
@@ -223,12 +232,16 @@ class WorkLane:
         self._resume: str | None = None
         self._runtime_stop: RuntimeStop | None = None  # The failure that last stopped a run.
 
-    def reset(self, waiting: Sequence[SavedWaiting] = ()) -> None:
+    def reset(
+        self, waiting: Sequence[SavedWaiting] = (), habitat_wait: HabitatWait | None = None
+    ) -> None:
         """Forget the fix counts, the task a run stopped at and what its tasks landed and
         started from, of the session left, whose task ids the next one reuses, and take on the
-        work the session opened saved ``waiting``, in the order it lands. The session left keeps
-        its own work waiting, as it was saved as the switch began, to land once it's open
-        again."""
+        work the session opened saved ``waiting``, in the order it lands, and its
+        ``habitat_wait``, if any, when habitats are enabled. The session left keeps its own work
+        waiting, as it was saved as the switch began, to land once it's open again."""
+        if self._waits is not None:
+            self._waits.restore(habitat_wait)
         self._fallbacks = FallbackFixes()
         self._resume = None
         self._landed.clear()
@@ -251,6 +264,12 @@ class WorkLane:
             SavedWaiting(state=each.state, count=each.count, subjects=each.subjects)
             for each in self._waiting
         )
+
+    @property
+    def habitat_wait(self) -> HabitatWait | None:
+        """The task's wait for the habitat, as the session saves it; none while no task
+        waits, or habitats are off."""
+        return None if self._waits is None else self._waits.wait
 
     def release(self) -> None:
         """Land the work waiting, in the background, as no hold is left, once no task works in
@@ -302,12 +321,18 @@ class WorkLane:
         return coders.busy
 
     def next_work(self, tried: Collection[str] = ()) -> str | None:
-        """The next task for the work lane, the one a run stopped at first; the roles of the
-        review lane, if there is one, and of the lanes that start by themselves run there, and the
-        disabled roles' run nowhere."""
+        """The next task for the work lane, the one a run stopped at first, or else the one
+        waiting for the habitat; the roles of the review lane, if there is one, and of the lanes
+        that start by themselves run there, and the disabled roles' run nowhere."""
         reviews = self._review.roles if self._review is not None else frozenset()
         exclude = self._elsewhere | reviews | self._disabled
-        return self._board.next_runnable(skip=tried, exclude=exclude, first=self._resume)
+        first = self._resume or self._find_waiting_task()
+        return self._board.next_runnable(skip=tried, exclude=exclude, first=first)
+
+    def _find_waiting_task(self) -> str | None:
+        """The task waiting for the habitat, which reruns first; none if none waits."""
+        wait = None if self._waits is None else self._waits.wait
+        return None if wait is None else wait.task_id
 
     @property
     def disabled_waiting(self) -> str | None:
@@ -457,14 +482,30 @@ class WorkLane:
 
     async def _end_at(self, started: TaskState, outcome: Outcome) -> RunEnd | None:
         """Why the run ends at the task that was ``started``, as it was then, which ended in
-        ``outcome``: it was cancelled or stopped, or the run stops at its error, to run it first
-        next time; none if the run goes on."""
+        ``outcome``: it was cancelled or stopped, its agent asked for what the habitat lacks, or
+        the run stops at its error, to run it first next time; none if the run goes on."""
         if outcome.status == "cancelled" or self._agent.stopped:
             return "cancelled"
+        if await self._wait_for_habitat(started.id, outcome):
+            return "habitat"
         if outcome.status == "error" and (end := await self._stop_at(started, outcome)):
             self._resume = started.id
             return end
         return None
+
+    async def _wait_for_habitat(self, task_id: str, outcome: Outcome) -> bool:
+        """Have task ``task_id``, which ended in ``outcome``, wait for the habitat if its agent
+        asked for what it lacks, or else drop its wait, if any, once its rerun ended without
+        being cut short, which leaves it to run again, its tree kept; returns whether it
+        waits."""
+        if self._waits is None:
+            return False
+        if outcome.habitat is not None:
+            await self._waits.ask(task_id, outcome.habitat)
+            return True
+        if outcome.status not in CUT_SHORT_STATUSES:
+            await self._waits.settle(task_id)
+        return False
 
     async def _stop_at(self, started: TaskState, error: Outcome) -> RunEnd | None:
         """Why the run stops at the task that was ``started``, as it was then, which ended in
@@ -539,7 +580,8 @@ class WorkLane:
         commit = self._landed.pop(state.id, None)
         fix_landed = state.id in self._fixes_landed
         self._fixes_landed.discard(state.id)
-        if outcome is None:  # Cut short: only work that landed is told of, to be reviewed.
+        # Cut short, or waiting for the habitat: only work that landed is told of, reviewed.
+        if outcome is None or outcome.habitat is not None:
             if commit is not None:
                 await self._report_landed(state, commit, current_span())
             return
@@ -580,8 +622,8 @@ class WorkLane:
     async def _run_agent(self, task_id: str) -> Outcome:
         """Run task ``task_id`` through a new agent in its role's workspace and land its work;
         a fallback queues a fix for a fresh one."""
-        # A fix carries on from the work it fixes.
-        keep = self._board.get(task_id).fixes is not None
+        # A fix carries on from the work it fixes, as a task the habitat held does from its own.
+        keep = self._board.get(task_id).fixes is not None or self._has_wait(task_id)
         where = self._workspace(task_id)
         guard: AbstractAsyncContextManager[None] = (
             self._tree_lock if where == "worktree" else nullcontext()
@@ -592,6 +634,10 @@ class WorkLane:
                 return await self._run_prepared(task_id, root)
         finally:
             self._starts.pop(task_id, None)
+
+    def _has_wait(self, task_id: str) -> bool:
+        """Whether task ``task_id`` waited for the habitat, so it reruns on the work it left."""
+        return self._waits is not None and self._waits.has_wait(task_id)
 
     async def _run_prepared(self, task_id: str, root: str) -> Outcome:
         """Run task ``task_id``, its workspace readied at ``root``, through a new agent and land
@@ -605,6 +651,9 @@ class WorkLane:
         with self._tracing.run() as run:
             fixing = self._fallbacks.find_target(task_id)
             agent = AgentRun(task_id, self._tasks, verifier, self._desk, fixing)
+            rerun = None if self._waits is None else self._waits.rerun_prompt(task_id, task.prompt)
+            if rerun is not None:
+                agent.replace_prompt(rerun)
             outcome = await self._agent.run_alone(agent.run(before, root, run))
             self._heard_from(task.role, outcome)
             return await self._settle(task_id, outcome, root, before)

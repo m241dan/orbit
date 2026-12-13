@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from orbit.cli.status_report import status_json, status_report, status_text
 from orbit.protocol import (
+    PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
     Activity,
     AgentRef,
@@ -106,6 +107,20 @@ def test_a_paused_session_is_reported_with_when_why_and_on_which_runtime() -> No
     )
 
 
+def test_a_session_waiting_for_the_habitat_says_what_it_waits_for() -> None:
+    waiting = SessionSummary(
+        id="s4", name="proto", paused_for=PAUSED_FOR_HABITAT, paused_needs=("protoc", "postgres")
+    )
+    entry = WorkspaceEntry(id="w1", label="orbit", sessions=(waiting,))
+    catalog = NOTHING.model_copy(update={"workspaces": (entry,)})
+    report = status_report(WELCOME, catalog, NO_AGENTS, NO_TOTALS, URL)
+    assert report.workspaces[0].sessions[0].paused_needs == ("protoc", "postgres")
+    assert (
+        "    proto · idle · Run paused: waiting for the habitat to gain protoc and postgres\n"
+        in status_text(report)
+    )
+
+
 def test_a_wait_for_a_coder_with_no_place_in_line_says_just_that() -> None:
     waiting = WAITING.model_copy(update={"activity": (Activity(kind="waiting_for_coder"),)})
     entry = WorkspaceEntry(id="w1", label="orbit", sessions=(waiting,))
@@ -162,6 +177,7 @@ def test_the_json_is_one_object_with_the_same_values() -> None:
         "paused_until": None,
         "paused_for": None,
         "paused_runtime": None,
+        "paused_needs": [],
     }
     assert orbit["sessions"][1]["coder_position"] == 2
     assert orbit["sessions"][2]["paused_until"] == "2026-10-25T18:01:00Z"

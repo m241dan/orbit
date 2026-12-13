@@ -3,6 +3,7 @@
 import asyncio
 
 from orbit.agent import WorkspaceHost
+from orbit.agent.application.ports import Reply
 from orbit.agent.domain.agent_task import NO_STEPS
 from orbit.agent.domain.roles import Role
 from orbit.protocol import (
@@ -52,7 +53,25 @@ async def test_an_agent_is_launched_with_its_roles_instructions_and_tools() -> N
     await asyncio.wait_for(run(session), 5)
     [launch] = launcher.launches
     assert launch.instructions == ROLES["coder"].instructions
-    assert launch.tools == (*ROLES["coder"].tools.orbit, "read_skill")
+    granted = tuple(tool for tool in ROLES["coder"].tools.orbit if tool != "needs_habitat")
+    assert launch.tools == (*granted, "read_skill")
+
+
+async def test_with_habitats_off_a_coder_isnt_granted_needs_habitat() -> None:
+    async def asks(call: Call) -> TurnEndReason:
+        await call("get_task")
+        replies.append(await call("needs_habitat", needs=["protoc"], reason="It compiles."))
+        await call("complete_task", summary="ok")
+        return "completed"
+
+    replies: list[Reply] = []
+    session, _, launcher = session_for(asks)
+    events = await asyncio.wait_for(run(session), 5)
+    [launch] = launcher.launches
+    assert "needs_habitat" in ROLES["coder"].tools.orbit
+    assert "needs_habitat" not in launch.tools
+    assert replies == [Reply("Your role (coder) can't use needs_habitat.", is_error=True)]
+    assert statuses(events) == ["completed"]
 
 
 def on_fake(*names: str) -> dict[str, Role]:

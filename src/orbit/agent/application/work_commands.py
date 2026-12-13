@@ -468,12 +468,14 @@ class WorkCommands:
             await self._parts.reviews_changed()
 
     async def _remove(self, task_id: str) -> None:
-        """Remove a task, and take it out of its review batch, if any."""
+        """Remove a task, and take it out of its review batch, if any, and drop its wait for
+        the habitat, if it waited, lifting the work lane's pause."""
         state = self._parts.tasks.board.find(task_id)
         await self._parts.tasks.change(lambda board: board.remove(task_id))
         if self._parts.lane is not None:
             assert state is not None  # The board removed it, so it was there.
             await self._parts.lane.removed(task_id, state)
+        await self._parts.turns.drop_task(task_id)
 
     async def _cancel_turn(self, lane: str) -> None:
         """Stop the work in ``lane``: the work lane's run, holding it; every task running in a lane

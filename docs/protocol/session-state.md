@@ -47,7 +47,11 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
   when it starts again (timezone-aware), why: `usage_limit` or `api_unavailable`, and on which
   runtime, such as `claude`: the runtime of the role whose agent hit it. `paused_for` is an open
   string, so later versions may add reasons; a frontend shows one it doesn't know as a pause
-  without a reason. `paused_runtime` was added to version 2; a frontend takes a pause without
+  without a reason. While the run waits for the habitat, `paused_for` is `habitat`,
+  `paused_until` and `paused_runtime` are null, and `paused_needs` lists what the habitat is to
+  gain, empty otherwise; it's set as a coder's `needs_habitat` pauses the run and cleared as the
+  habitat is proven anew or the waiting task is removed (see
+  [Habitat needs](../habitats/needs.md)). `paused_runtime` was added to version 2; a frontend takes a pause without
   one as on `DEFAULT_RUNTIME`, Claude, the only runtime before it. All three are set as the run
   stops and cleared once it starts again, once its wait is cancelled (`CancelTurn`), dropped (a
   switch to another session, or the server closing), or replaced by a run the user starts
@@ -75,7 +79,7 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
 
 Whenever one of them changes for a session, every welcomed connection gets
 `SessionStateChanged(session, active, state, viewers, activity, paused_until, paused_for,
-paused_runtime, role_spent, caused_spent, merge_holds, waiting_to_merge)` with
+paused_runtime, paused_needs, role_spent, caused_spent, merge_holds, waiting_to_merge)` with
 the new values: a turn ending with usage, a task run, review, planner turn or the startup check
 starting or ending, a run moving on to its next task, its place in line for a coder changing,
 joining the line or leaving it as it gets one, a run pausing or its pause ending, a connection

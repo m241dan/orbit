@@ -20,6 +20,7 @@ from orbit.agent.application.work_turns import (
 )
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import STOPPED_BY_YOU
+from orbit.agent.domain.habitat_waits import RunPause
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.runtimes import CLAUDE, Failure
 from orbit.agent.domain.triggers import VerificationState
@@ -125,7 +126,7 @@ class Lane:
     posted: list[Event]
     halt: Halt
     sleeps: Sleeps
-    pauses: list[Paused | None] = field(default_factory=list)
+    pauses: list[RunPause | None] = field(default_factory=list)
 
     def roles(self) -> list[str]:
         return [state.task.role for state in self.tasks.board.tasks]
@@ -165,7 +166,7 @@ async def lane_verified(verification: VerificationState) -> AsyncIterator[Lane]:
     posted: list[Event] = []
     halt, sleeps = Halt(), Sleeps()
     tasks = Tasks(TaskBoard(), lambda _: asyncio.sleep(0))
-    pauses: list[Paused | None] = []
+    pauses: list[RunPause | None] = []
     parts = lane_parts(tasks, posted, verification, halt, sleeps.pause)
     parts = replace(parts, paused_changed=lambda: pauses.append(turns.paused))
     turns = WorkTurns(parts)
