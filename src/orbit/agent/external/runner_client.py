@@ -6,10 +6,11 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Mapping, Sequence
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from orbit.agent.application.ports import ContainerInfo, RuntimeFailed
+from orbit.agent.application.ports import STREAM_LIMIT, ContainerInfo, RuntimeFailed
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.external.runner_wire import (
     CHUNK,
@@ -43,10 +44,13 @@ command."""
 
 
 class RunnerClient:
-    """The habitat runtime ``orbit runner`` serves on the Unix socket at ``socket_path``."""
+    """The habitat runtime ``orbit runner`` serves on the Unix socket at ``socket_path``, the
+    streams of the commands it spawns reading lines of up to ``limit`` bytes and holding back
+    the runner while more than twice that waits unread, as a host process's pipes would."""
 
-    def __init__(self, socket_path: Path) -> None:
+    def __init__(self, socket_path: Path, limit: int = STREAM_LIMIT) -> None:
         self._socket_path = socket_path
+        self._limit = limit
 
     async def start(self, spec: ContainerSpec) -> str:
         """Start a container from ``spec`` and return its id.
@@ -77,7 +81,7 @@ class RunnerClient:
                 env=dict(env),
             )
             writer.write(encode_frame(request))
-            process = RunnerProcess(reader, writer, self._socket_path)
+            process = RunnerProcess(reader, writer, self._socket_path, self._limit)
             try:
                 yield process
             finally:
@@ -160,17 +164,61 @@ class _FrameInput:
             self._writer.write(encode_frame(CloseStdinFrame(frame="close_stdin")))
 
 
+class _FrameFlow(asyncio.ReadTransport):
+    """The flow control of a stream fed from frames: the transport its ``StreamReader`` pauses
+    while more than twice its limit waits unread and resumes once its reader drains it, which
+    holds back reading the frames until then; released for good once the session ends."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._room = asyncio.Event()
+        self._room.set()
+        self._control: Literal["holding", "released"] = "holding"
+
+    def pause_reading(self) -> None:
+        """Hold back reading frames, unless released."""
+        if self._control == "holding":
+            self._room.clear()
+
+    def resume_reading(self) -> None:
+        """Read frames again."""
+        self._room.set()
+
+    def release(self) -> None:
+        """Read frames from now on, however much waits unread."""
+        self._control = "released"
+        self._room.set()
+
+    async def wait_for_room(self) -> None:
+        """Return once frames may be read."""
+        await self._room.wait()
+
+
+def _make_stream(limit: int) -> tuple[asyncio.StreamReader, _FrameFlow]:
+    """A stream reading lines of up to ``limit`` bytes, and the flow control it holds back."""
+    stream = asyncio.StreamReader(limit)
+    flow = _FrameFlow()
+    stream.set_transport(flow)
+    return stream, flow
+
+
 class RunnerProcess:
     """A command the runner on ``socket_path`` runs for an ``exec`` session, whose frames
     ``reader`` and ``writer`` carry: a ``RunningProcess`` whose stdin, stdout and stderr are
-    always piped."""
+    always piped, its streams reading lines of up to ``limit`` bytes. Reading frames waits
+    while more than twice that of the stream a frame fed waits unread, so the runner, and the
+    command's pipe behind it, are held back too."""
 
     def __init__(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, socket_path: Path
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        socket_path: Path,
+        limit: int = STREAM_LIMIT,
     ) -> None:
         self.stdin = _FrameInput(writer)
-        self.stdout = asyncio.StreamReader()
-        self.stderr = asyncio.StreamReader()
+        self.stdout, self._stdout_flow = _make_stream(limit)
+        self.stderr, self._stderr_flow = _make_stream(limit)
         self.returncode: int | None = None
         self._writer = writer
         self._following = asyncio.create_task(self._follow(reader, socket_path))
@@ -203,7 +251,10 @@ class RunnerProcess:
 
     async def end(self) -> None:
         """End the session if the command still runs, which the runner answers by killing it,
-        and wait up to ``END_WAIT`` seconds for the runner to close the connection."""
+        and wait up to ``END_WAIT`` seconds for the runner to close the connection, reading on
+        whatever waits unread."""
+        self._stdout_flow.release()
+        self._stderr_flow.release()
         if not self._following.done():
             with contextlib.suppress(OSError):
                 self._writer.write_eof()
@@ -221,7 +272,8 @@ class RunnerProcess:
             while (
                 status := self._take(await _read_frame(reader, socket_path), socket_path)
             ) is None:
-                pass
+                await self._stdout_flow.wait_for_room()
+                await self._stderr_flow.wait_for_room()
             self.returncode = status
             return status
         finally:

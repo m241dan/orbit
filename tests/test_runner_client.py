@@ -17,12 +17,18 @@ import pytest
 from orbit.agent.application.ports import ContainerInfo, RunningProcess, RuntimeFailed
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
 from orbit.agent.external.podman_runner import PodmanRunner
-from orbit.agent.external.runner_client import RunnerClient, RunnerProcess
+from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerProcess
 from orbit.agent.external.runner_server import STOPPING
-from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
+from orbit.agent.external.runner_wire import (
+    CHUNK,
+    MAX_LINE,
+    ExitedFrame,
+    StdoutFrame,
+    encode_frame,
+)
 from orbit.execution.cancelling import stop
 from tests.runner_sockets import WAIT, served
-from tests.waiting import eventually
+from tests.waiting import eventually, never_awaited
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
@@ -376,6 +382,113 @@ async def test_a_session_ending_without_an_exit_status_fails_its_wait(
     ):
         with pytest.raises(RuntimeFailed, match=named):
             await asyncio.wait_for(process.wait(), WAIT)
+
+
+FLOOD = bytes(range(256)) * (CHUNK // 256)
+"""One frame's worth of output a chatty stand-in sends again and again."""
+
+FLOODS = 64
+"""How many frames of ``FLOOD`` it sends: far more than the client's bound and the socket's
+buffers hold together."""
+
+
+class Flooding:
+    """A stand-in runner's progress sending ``FLOODS`` frames of ``FLOOD`` to its client."""
+
+    def __init__(self) -> None:
+        self.sent = 0
+
+    async def is_done(self) -> bool:
+        """Whether every frame went out."""
+        return self.sent == FLOODS
+
+
+@asynccontextmanager
+async def flooding(socket_path: Path) -> AsyncIterator[Flooding]:
+    """A stand-in runner on ``socket_path`` that answers an ``exec`` with ``FLOODS`` frames of
+    ``FLOOD`` on stdout, draining after each, then exits with status 3; it aborts the
+    connection, as a killed command's session ends, once the client ends its side."""
+    flood = Flooding()
+
+    async def send(writer: asyncio.StreamWriter) -> None:
+        for _ in range(FLOODS):
+            writer.write(encode_frame(StdoutFrame(frame="stdout", data=FLOOD)))
+            await writer.drain()
+            flood.sent += 1
+        writer.write(encode_frame(ExitedFrame(frame="exited", status=3)))
+        await writer.drain()
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readline()
+        sending = asyncio.create_task(send(writer))
+        await reader.read()
+        await stop(sending)
+        writer.transport.abort()
+
+    server = await asyncio.start_unix_server(handle, str(socket_path))
+    try:
+        yield flood
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+async def test_output_the_caller_doesnt_read_holds_the_runner_back(tmp_path: Path) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        flooding(socket_path) as flood,
+        RunnerClient(socket_path).spawn("own", ["yes"], "/", {}) as process,
+    ):
+        await eventually(lambda: flood.sent > 0, timeout=WAIT)
+        await never_awaited(flood.is_done, window=0.5)
+        assert process.stdout is not None
+        output = await asyncio.wait_for(process.stdout.read(), WAIT)
+        status = await asyncio.wait_for(process.wait(), WAIT)
+
+    assert output == FLOOD * FLOODS
+    assert status == 3
+
+
+async def test_communicate_reads_held_back_output_whole(tmp_path: Path) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        flooding(socket_path),
+        RunnerClient(socket_path, limit=CHUNK).spawn("own", ["yes"], "/", {}) as process,
+    ):
+        output = await asyncio.wait_for(process.communicate(), WAIT)
+
+    assert output == (FLOOD * FLOODS, b"")
+    assert process.returncode == 3
+
+
+async def test_leaving_the_block_while_output_is_held_back_ends_promptly(
+    tmp_path: Path,
+) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    async with flooding(socket_path) as flood:
+        async with asyncio.timeout(END_WAIT / 2):
+            async with RunnerClient(socket_path).spawn("own", ["yes"], "/", {}) as process:
+                await eventually(lambda: flood.sent > 0, timeout=WAIT)
+                await never_awaited(flood.is_done, window=0.5)
+
+    assert process.returncode is None
+
+
+async def test_leaving_the_block_right_after_reading_held_back_output_ends_promptly(
+    tmp_path: Path,
+) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    async with flooding(socket_path):
+        async with asyncio.timeout(END_WAIT / 2):
+            async with RunnerClient(socket_path, limit=1).spawn("own", ["yes"], "/", {}) as process:
+                assert process.stdout is not None
+                first = await process.stdout.readexactly(len(FLOOD))
+
+    assert first == FLOOD
 
 
 def test_both_kinds_of_process_are_running_processes() -> None:
