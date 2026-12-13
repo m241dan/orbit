@@ -21,7 +21,7 @@ from orbit.agent.domain.habitats import (
     start_habitat,
 )
 from orbit.agent.domain.path_segments import is_path_segment
-from orbit.protocol import HabitatChanged
+from orbit.protocol import HabitatChanged, HabitatSource
 
 
 def test_without_habitats_they_are_off() -> None:
@@ -209,6 +209,24 @@ def test_a_stored_record_for_another_target_is_replaced_by_a_fresh_one() -> None
 
     origin_found = HabitatOrigin("configured", "deploy/Containerfile", "toolchain")
     assert record == start_habitat("w1", origin_found, ("cdn.example.com",))
+
+
+@pytest.mark.parametrize(
+    ("stored_source", "config", "source_found"),
+    [
+        ("repository", HabitatConfig(dockerfile="Dockerfile"), "configured"),
+        ("configured", None, "repository"),
+    ],
+)
+def test_a_stored_record_from_another_source_is_replaced_by_a_fresh_one(
+    stored_source: HabitatSource, config: HabitatConfig | None, source_found: HabitatSource
+) -> None:
+    origin = HabitatOrigin(stored_source, "Dockerfile", None)
+    stored = replace(start_habitat("w1", origin, ()), state="proven", slice_digest="sha256:s")
+
+    record = detect_habitat("w1", config, {"Dockerfile"}, stored)
+
+    assert record == start_habitat("w1", HabitatOrigin(source_found, "Dockerfile", None), ())
 
 
 BUILDER_ORIGIN = HabitatOrigin("builder", "deploy/Containerfile", "toolchain")
