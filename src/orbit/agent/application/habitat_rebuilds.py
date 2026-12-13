@@ -15,11 +15,11 @@ from orbit.agent.application.ports import CoderTree, StoreFailed, TreeFailed
 from orbit.agent.domain.habitats import (
     HabitatConfig,
     HabitatRecord,
+    StartRebuild,
     choose_input_baseline,
+    choose_rebuild,
     find_habitat_inputs,
     find_stale_inputs,
-    is_mid_build,
-    mark_stale,
     word_rebuild_reason,
 )
 from orbit.tracing import current_span
@@ -97,10 +97,13 @@ class HabitatRebuilds:
         return await tree.read_blob_ids(commit, inputs)
 
     async def _start_rebuild(self, record: HabitatRecord, reason: str) -> None:
-        """Mark ``record`` stale, unless a build runs, then build it for ``reason``, queued
-        behind a build that runs. Raises :class:`StoreFailed` when it can't be saved."""
-        if not is_mid_build(record):
-            await self._parts.detection.change(mark_stale(record))
+        """Mark ``record`` stale and build it for ``reason``, unless the builder builds
+        already, or a build can't start, when it's only queued behind the one that runs. Raises
+        :class:`StoreFailed` when it can't be saved."""
         builder = self._parts.builder
-        if builder.building or not self._parts.start(builder.build(reason)):
-            builder.queue(reason)
+        step = choose_rebuild(record, builder.activity)
+        if isinstance(step, StartRebuild):
+            await self._parts.detection.change(step.record)
+            if builder.activity == "idle" and self._parts.start(builder.build(reason)):
+                return
+        builder.queue(reason)

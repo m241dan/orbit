@@ -135,8 +135,13 @@ as `HabitatChanged`, and starts a build in the background for the reason
 other files, such as `src/a.py`, changes nothing, so a `broken` habitat waits for a change of
 its inputs or the owner's rebuild, however many landings it sees.
 
-While a build runs, the record stays `building` or `proving`, and the change only queues one
-more build, run as soon as the running one ends, whatever started it. At most one build is
+The builder alone says whether a build runs: `choose_rebuild` takes the record and the
+builder's `BuildActivity` and returns `StartRebuild`, carrying the record marked `stale`, for an
+idle builder, or `QueueRebuild` for one building, whatever the record says yet, as in the moment
+between a build starting and its first save of the `building` record. While a build runs, the
+record is left as the build saves it, and the change only queues one more build, run as soon as
+the running one ends, whatever started it; a build the background can't start yet is queued
+too. At most one build is
 queued: a later landing replaces the queued build's reason, so the newest base is built once.
 The record keeps its proven digests while `stale`, `building` and `proving`, so anything reading
 the slice digest meanwhile gets the last proven image until the rebuild is proven; a rebuild

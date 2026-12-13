@@ -20,19 +20,21 @@ from orbit.agent.domain.habitats import (
     ProofStart,
     ProofSteps,
     ProvenBuild,
+    QueueRebuild,
+    StartRebuild,
     break_habitat,
     build_proof_spec,
     check_build,
     choose_checkout_modes,
     choose_input_baseline,
     choose_proof_steps,
+    choose_rebuild,
     detect_habitat,
     end_proof,
     find_dockerfile,
     find_habitat_inputs,
     find_stale_inputs,
     is_built_on_open,
-    is_mid_build,
     mark_stale,
     prove,
     start_building,
@@ -373,21 +375,22 @@ def test_marking_stale_keeps_the_digests() -> None:
     assert mark_stale(PROVEN) == replace(PROVEN, state="stale")
 
 
-@pytest.mark.parametrize(
-    ("state", "mid_build"),
-    [
-        ("none", False),
-        ("stale", False),
-        ("building", True),
-        ("proving", True),
-        ("proven", False),
-        ("broken", False),
-    ],
-)
-def test_a_habitat_is_mid_build_only_while_building_or_proving(
-    state: HabitatState, mid_build: bool
+ALL_STATES: tuple[HabitatState, ...] = ("none", "stale", "building", "proving", "proven", "broken")
+
+
+@pytest.mark.parametrize("state", ALL_STATES)
+def test_a_rebuild_with_the_builder_idle_marks_the_habitat_stale_and_starts(
+    state: HabitatState,
 ) -> None:
-    assert is_mid_build(replace(PROVEN, state=state)) is mid_build
+    record = replace(PROVEN, state=state)
+    assert choose_rebuild(record, "idle") == StartRebuild(mark_stale(record))
+
+
+@pytest.mark.parametrize("state", ALL_STATES)
+def test_a_rebuild_while_the_builder_builds_only_queues_whatever_the_record_says(
+    state: HabitatState,
+) -> None:
+    assert choose_rebuild(replace(PROVEN, state=state), "building") == QueueRebuild()
 
 
 def test_a_rebuild_for_changed_inputs_names_them() -> None:

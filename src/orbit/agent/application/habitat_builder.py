@@ -243,9 +243,9 @@ class HabitatBuilder:
         self._queued: str | None = None  # Why the build queued behind the running one is run.
 
     @property
-    def building(self) -> bool:
+    def activity(self) -> BuildActivity:
         """Whether a build runs now."""
-        return self._activity == "building"
+        return self._activity
 
     def queue(self, reason: str) -> None:
         """Queue a build for ``reason`` to run once the running one ends, in place of any queued

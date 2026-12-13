@@ -1351,7 +1351,7 @@ class WorkspaceHost:
     def _find_build_activity(self, builder: HabitatBuilder) -> BuildActivity:
         """Whether ``builder`` builds the habitat now, or a build of it was just started: one
         starts building once its task first runs."""
-        return "building" if builder.building or self._building.running else "idle"
+        return "building" if self._building.running else builder.activity
 
     def check_addressed(self, connection: SessionConnection, session: str | None) -> None:
         """Refuse a command for ``session``, if it names one, unless it's the session

@@ -301,7 +301,7 @@ async def test_a_build_asked_for_while_one_runs_is_refused() -> None:
     await until_marked(session)
     await eventually(lambda: len(steps.runs) == 1)
     builder = session._builder
-    assert builder is not None and builder.building
+    assert builder is not None and builder.activity == "building"
 
     assert await builder.build("asked") == BuildRefused(word_habitat_refusal(HABITAT_BUILD_RUNNING))
     steps.gate.set()

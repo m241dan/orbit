@@ -562,14 +562,29 @@ def mark_stale(record: HabitatRecord) -> HabitatRecord:
     return replace(record, state="stale")
 
 
-_MID_BUILD: frozenset[HabitatState] = frozenset({"building", "proving"})
-"""The states of a habitat whose build runs."""
+@dataclass(frozen=True)
+class StartRebuild:
+    """Save the habitat's ``record``, gone stale, and start its rebuild."""
+
+    record: HabitatRecord
 
 
-def is_mid_build(record: HabitatRecord) -> bool:
-    """Whether ``record``'s habitat is being built or proven, so a change of its inputs only
-    queues another build rather than marking it stale."""
-    return record.state in _MID_BUILD
+@dataclass(frozen=True)
+class QueueRebuild:
+    """Only queue a rebuild behind the build that runs, leaving the habitat's record as it is."""
+
+
+type RebuildStep = StartRebuild | QueueRebuild
+"""What a change of a habitat's inputs does: mark it stale and rebuild it, or queue a build."""
+
+
+def choose_rebuild(record: HabitatRecord, activity: BuildActivity) -> RebuildStep:
+    """What a change of the inputs of ``record``'s habitat does while its builder is
+    ``activity``: only queue a build behind the one that runs, whatever the record says yet,
+    else mark it stale and start one."""
+    if activity == "building":
+        return QueueRebuild()
+    return StartRebuild(mark_stale(record))
 
 
 def word_rebuild_reason(paths: Sequence[str]) -> str:

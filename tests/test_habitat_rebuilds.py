@@ -111,6 +111,22 @@ class SavesFailing(FakeStore):
         await super().save_habitat(record)
 
 
+class HeldSaves(FakeStore):
+    """A store holding each save of a ``building`` record until :attr:`gate` is set, noting
+    in :attr:`held` that one waits."""
+
+    def __init__(self, workspace_id: str) -> None:
+        super().__init__(workspace_id=workspace_id)
+        self.gate = asyncio.Event()
+        self.held = False
+
+    async def save_habitat(self, record: HabitatRecord) -> None:
+        if record.state == "building":
+            self.held = True
+            await self.gate.wait()
+        await super().save_habitat(record)
+
+
 class Recording:
     """Publishing that keeps every event."""
 
@@ -365,6 +381,24 @@ async def test_a_habitat_without_a_dockerfile_isnt_checked_after_a_landing() -> 
 
     assert rebuild.tree.asked_tracked == []
     assert rebuild.runtime.builds == []
+
+
+async def test_a_landing_as_a_build_starts_before_its_record_says_so_only_queues() -> None:
+    store = HeldSaves(workspace_id="w1")
+    rebuild = await rebuilding(InputsTree({"c1": ("uv.lock",)}), store=store)
+    rebuild.building.start(rebuild.builder.build("asked"))
+    await eventually(lambda: store.held, poll=0)
+    rebuild.tree.base = "c1"
+
+    await rebuild.rebuilds.check("base")
+
+    assert rebuild.record.state == "proven"
+    assert "stale" not in rebuild.states()
+    store.gate.set()
+    await rebuild.built()
+    assert len(rebuild.runtime.builds) == 2
+    assert rebuild.record.state == "proven"
+    assert rebuild.record.built_at_commit == "c1"
 
 
 async def test_a_rebuild_the_background_cant_start_yet_runs_after_the_next_build() -> None:
