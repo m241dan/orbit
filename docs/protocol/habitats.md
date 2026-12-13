@@ -1,0 +1,34 @@
+---
+type: concept
+title: Habitats on the wire
+description: HabitatChanged, the event that carries a workspace's habitat record to frontends, and the Snapshot's habitat.
+covers:
+  - src/orbit/protocol/events.py
+  - src/orbit/agent/domain/habitats.py
+  - src/orbit/agent/application/views.py
+---
+
+# Habitats on the wire
+
+`HabitatChanged` carries a workspace's habitat record (see [Habitat records](../habitats/records.md))
+to frontends:
+
+- `workspace_id`: the workspace whose habitat it is.
+- `state`: `none`, `building`, `proving`, `proven`, `broken` or `stale`, as the record has it.
+- `source`: where its Dockerfile came from, `configured` (the project's `[habitat]` table),
+  `repository` (the repository's root) or `builder` (the habitat builder).
+- `dockerfile_path` and `target`: the Dockerfile, if one was found, and its build stage, none for
+  the last.
+- `digest`: the digest of the habitat's slice, the image runs use, once it's built.
+- `proven_at`: when it was last proven, and `failure`: why it last failed, if it did.
+
+Every field but `workspace_id`, `state` and `source` defaults to `null`, so a peer may leave
+them out. It's meant for the connections attached to the workspace whenever its record changes;
+it belongs to no session, so its envelope carries `session=null`. The backend makes it from a
+record with `show_habitat`, in `orbit.agent.domain.habitats`.
+
+A `Snapshot`'s `habitat` is the attached workspace's habitat as a `HabitatChanged`, or `null`
+while it has no record, and for an older peer. Orbit doesn't detect habitats yet, so it sends no
+`HabitatChanged` and its Snapshots carry none.
+
+The TUI, the web app and `orbit overview` accept the event and ignore it for now.

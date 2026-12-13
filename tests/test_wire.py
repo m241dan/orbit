@@ -12,6 +12,7 @@ from orbit.protocol import (
     CommandEnvelope,
     Event,
     EventEnvelope,
+    HabitatChanged,
     HistoryPage,
     Notice,
     ProtocolError,
@@ -100,6 +101,28 @@ def test_decode_event_keeps_an_auto_outcome_it_doesnt_know() -> None:
         seq=1, payload=AutoEnded(outcome="some_future_reason", phases=3, summary="")
     )
     assert decode_event(text) == expected
+
+
+def test_a_habitat_without_its_optional_fields_decodes_with_none_for_them() -> None:
+    text = (
+        '{"seq":1,"payload":{"type":"habitat_changed","workspace_id":"w1","state":"building",'
+        '"source":"builder"}}'
+    )
+    expected = HabitatChanged(workspace_id="w1", state="building", source="builder")
+
+    assert decode_event(text) == EventEnvelope(seq=1, payload=expected)
+
+
+def test_a_snapshot_without_a_habitat_decodes_with_none() -> None:
+    snapshot = next(e.payload for e in EXAMPLES if isinstance(e.payload, Snapshot))
+    data = json.loads(encode(EventEnvelope(seq=1, payload=snapshot)))
+    del data["payload"]["habitat"]
+
+    decoded = decode_event(json.dumps(data))
+
+    assert decoded is not None and isinstance(decoded.payload, Snapshot)
+    assert decoded.payload.habitat is None
+    assert snapshot.habitat is not None
 
 
 def test_decode_event_skips_an_unknown_event_type() -> None:

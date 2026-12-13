@@ -51,6 +51,7 @@ from orbit.protocol import (
     Connected,
     Ended,
     FireTrigger,
+    HabitatChanged,
     HandshakeFailed,
     Hello,
     LinkState,
@@ -473,6 +474,12 @@ def test_the_events_ending_fail_it() -> None:
 def test_other_events_change_nothing() -> None:
     state = watching()
     assert take(state, envelope(Notice(message="Workspace: /repo"))) == Next(state)
+
+
+def test_the_workspaces_habitat_changes_nothing() -> None:
+    state = watching()
+    habitat = HabitatChanged(workspace_id=WORKSPACE, state="building", source="builder")
+    assert take(state, envelope(habitat)) == Next(state)
 
 
 @pytest.mark.parametrize(

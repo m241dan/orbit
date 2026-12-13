@@ -61,6 +61,7 @@ test.each([
   },
   { type: "command_accepted", command_id: "c1" },
   { type: "command_refused", command_id: "c1", code: "unknown", message: "no" },
+  { type: "habitat_changed", workspace_id: "w1", state: "proven", source: "repository" },
 ])("a well-formed $type payload is read", (payload) => {
   expect(decodeEvent(frame(payload))?.payload).toEqual(payload);
 });

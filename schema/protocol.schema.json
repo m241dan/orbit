@@ -1805,6 +1805,7 @@
               "conversation_reset": "#/$defs/ConversationReset",
               "directory_listing": "#/$defs/DirectoryListing",
               "error_occurred": "#/$defs/ErrorOccurred",
+              "habitat_changed": "#/$defs/HabitatChanged",
               "history_page": "#/$defs/HistoryPage",
               "log_gap": "#/$defs/LogGap",
               "message_sent": "#/$defs/MessageSent",
@@ -1970,6 +1971,9 @@
             },
             {
               "$ref": "#/$defs/SessionStateChanged"
+            },
+            {
+              "$ref": "#/$defs/HabitatChanged"
             },
             {
               "$ref": "#/$defs/Snapshot"
@@ -2166,6 +2170,111 @@
         "type"
       ],
       "title": "FireTrigger",
+      "type": "object"
+    },
+    "HabitatChanged": {
+      "description": "The habitat of the workspace ``workspace_id``, the container image its agents' work is to\nrun in, as its record now stands: its ``state``, where its Dockerfile came from\n(``source``), the Dockerfile, ``dockerfile_path``, if one was found, its build stage,\n``target``, by default the last, the ``digest`` of the slice runs use, once built, when it\nwas last proven (``proven_at``), and why it last failed (``failure``); sent to the\nconnections attached to that workspace whenever its record changes.",
+      "properties": {
+        "digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Digest"
+        },
+        "dockerfile_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dockerfile Path"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure"
+        },
+        "proven_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proven At"
+        },
+        "source": {
+          "enum": [
+            "configured",
+            "repository",
+            "builder"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "none",
+            "building",
+            "proving",
+            "proven",
+            "broken",
+            "stale"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "type": {
+          "const": "habitat_changed",
+          "default": "habitat_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "state",
+        "source",
+        "type"
+      ],
+      "title": "HabitatChanged",
       "type": "object"
     },
     "HandoffCounts": {
@@ -3621,7 +3730,7 @@
       "type": "object"
     },
     "Snapshot": {
-      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, with ``transcript_unread`` saying why it holds\nnone when they couldn't be read (empty when they were), and, while the session is halted\nbecause storage failed, ``storage_halt``: why, and how to resume; ``read_only`` says another\norbit owns the repository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.\n``planner_depth`` is the depth the session picks for the planner, none for its role's, and\n``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.",
+      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, with ``transcript_unread`` saying why it holds\nnone when they couldn't be read (empty when they were), and, while the session is halted\nbecause storage failed, ``storage_halt``: why, and how to resume; ``read_only`` says another\norbit owns the repository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.\n``planner_depth`` is the depth the session picks for the planner, none for its role's, and\n``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.\n``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it\nhas no record.",
       "properties": {
         "active": {
           "default": true,
@@ -3659,6 +3768,17 @@
           },
           "title": "Caused Spent",
           "type": "object"
+        },
+        "habitat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HabitatChanged"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "merge_holds": {
           "default": [],

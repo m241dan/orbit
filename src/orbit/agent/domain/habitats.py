@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
 from orbit.agent.domain.verification import VerificationStep
+from orbit.protocol import HabitatChanged
 
 _SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 _HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
@@ -143,6 +144,21 @@ def start_habitat(
         built_at_commit=None,
         proven_at=None,
         last_failure=last_failure,
+    )
+
+
+def show_habitat(record: HabitatRecord) -> HabitatChanged:
+    """The event that sends ``record`` to frontends, carrying the digest of the slice runs
+    use."""
+    return HabitatChanged(
+        workspace_id=record.workspace_id,
+        state=record.state,
+        source=record.source,
+        dockerfile_path=record.dockerfile_path,
+        target=record.target,
+        digest=record.slice_digest,
+        proven_at=record.proven_at,
+        failure=record.last_failure,
     )
 
 

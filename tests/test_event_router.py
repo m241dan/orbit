@@ -23,6 +23,7 @@ from orbit.protocol import (
     DirectoryListing,
     ErrorOccurred,
     Event,
+    HabitatChanged,
     OwnershipDeclined,
     OwnershipOffered,
     OwnershipTaken,
@@ -230,6 +231,11 @@ def test_a_batch_deleted_reaches_the_navigation() -> None:
 
 def test_the_planners_depth_reaches_nothing_but_what_every_event_does() -> None:
     assert routed(PlannerDepthChanged(depth="product", in_effect="product")) == TRACKED
+
+
+def test_the_habitat_reaches_nothing_but_what_every_event_does() -> None:
+    habitat = HabitatChanged(workspace_id="w1", state="proven", source="repository")
+    assert routed(habitat) == TRACKED
 
 
 def test_reasoning_reaches_nothing_but_what_every_event_does() -> None:

@@ -55,3 +55,7 @@ before still reads, its `passed` and `run` read as the `result` they meant (see
 `ToolCallStarted`'s `orbit_tool`, orbit's own name for the tool a call is to when it's one of
 orbit's, came within version 6, as a new field defaulting to `null` (see
 [Turns and agent runs](turns-and-agent-runs.md)).
+
+`HabitatChanged`, a workspace's habitat record, and the Snapshot's `habitat`, defaulting to
+`null`, came within version 6; an older frontend skips the event as one it doesn't know (see
+[Habitats on the wire](habitats.md)).

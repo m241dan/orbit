@@ -57,6 +57,7 @@ from orbit.protocol import (
     EventEnvelope,
     FindingState,
     FireTrigger,
+    HabitatChanged,
     Hello,
     History,
     HistoryPage,
@@ -279,6 +280,17 @@ def event(payload: Event) -> EventEnvelope:
 
 REPORT_TIME = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
 
+HABITAT = HabitatChanged(
+    workspace_id="w1",
+    state="broken",
+    source="configured",
+    dockerfile_path="docker/dev.Dockerfile",
+    target="dev",
+    digest="sha256:slice",
+    proven_at=WHEN,
+    failure="The checks failed in the habitat.",
+)
+
 COMMANDS: tuple[CommandEnvelope, ...] = (
     command(Hello(client="tui", protocol_version=3, since=4)),
     command(SendMessage(agent=PLANNER, text="hello")),
@@ -484,6 +496,8 @@ EVENTS: tuple[EventEnvelope, ...] = (
         )
     ),
     event(SessionStateChanged(session="s2", active=False, state="idle", viewers=1)),
+    event(HABITAT),
+    event(HabitatChanged(workspace_id="w1", state="none", source="repository")),
     event(
         Snapshot(
             session=SUMMARY,
@@ -526,6 +540,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
             caused_spent={PLANNER: {"experimenter": USAGE}},
             merge_holds=(HOLD,),
             waiting_to_merge=("t3",),
+            habitat=HABITAT,
         )
     ),
     event(

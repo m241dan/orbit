@@ -1,14 +1,22 @@
-"""The user's habitat settings and a project's habitat table."""
+"""The user's habitat settings, a project's habitat table, and the event a habitat's record is
+sent as."""
+
+from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.habitats import (
     HabitatConfig,
+    HabitatOrigin,
     HabitatSettings,
     is_path_segment,
     load_habitats,
+    show_habitat,
+    start_habitat,
 )
+from orbit.protocol import HabitatChanged
 
 
 def test_without_habitats_they_are_off() -> None:
@@ -72,3 +80,36 @@ def test_a_habitat_table_reads_every_key() -> None:
     assert habitat.target == "toolchain"
     assert habitat.inputs == ("tools/setup.sh",)
     assert habitat.allowed_hosts == ("cdn.playwright.dev", "localhost", "a-b.example")
+
+
+ORIGIN = HabitatOrigin("configured", "docker/dev.Dockerfile", "dev")
+
+
+def test_a_proven_habitat_is_sent_with_its_slice_digest_and_proof() -> None:
+    proven_at = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+    record = replace(
+        start_habitat("w1", ORIGIN, ()),
+        base_digest="sha256:base",
+        habitat_digest="sha256:habitat",
+        slice_digest="sha256:slice",
+        state="proven",
+        proven_at=proven_at,
+    )
+
+    assert show_habitat(record) == HabitatChanged(
+        workspace_id="w1",
+        state="proven",
+        source="configured",
+        dockerfile_path="docker/dev.Dockerfile",
+        target="dev",
+        digest="sha256:slice",
+        proven_at=proven_at,
+    )
+
+
+def test_a_fresh_habitat_is_sent_without_a_digest_and_with_its_failure() -> None:
+    record = start_habitat("w1", HabitatOrigin("repository", None, None), (), "no Dockerfile")
+
+    assert show_habitat(record) == HabitatChanged(
+        workspace_id="w1", state="none", source="repository", failure="no Dockerfile"
+    )

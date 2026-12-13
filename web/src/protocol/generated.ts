@@ -54,6 +54,7 @@ export interface ProtocolMessages {
   EventEnvelope?: EventEnvelope;
   FindingState?: FindingState;
   FireTrigger?: FireTrigger;
+  HabitatChanged?: HabitatChanged;
   HandoffCounts?: HandoffCounts;
   Hello?: Hello;
   History?: History;
@@ -1103,6 +1104,7 @@ export interface EventEnvelope {
     | OwnershipTaken
     | OwnershipDeclined
     | SessionStateChanged
+    | HabitatChanged
     | Snapshot
     | HistoryPage
     | Catalog
@@ -1535,6 +1537,25 @@ export interface MergeHold {
   set: string;
 }
 /**
+ * The habitat of the workspace ``workspace_id``, the container image its agents' work is to
+ * run in, as its record now stands: its ``state``, where its Dockerfile came from
+ * (``source``), the Dockerfile, ``dockerfile_path``, if one was found, its build stage,
+ * ``target``, by default the last, the ``digest`` of the slice runs use, once built, when it
+ * was last proven (``proven_at``), and why it last failed (``failure``); sent to the
+ * connections attached to that workspace whenever its record changes.
+ */
+export interface HabitatChanged {
+  digest?: string | null;
+  dockerfile_path?: string | null;
+  failure?: string | null;
+  proven_at?: string | null;
+  source: "configured" | "repository" | "builder";
+  state: "none" | "building" | "proving" | "proven" | "broken" | "stale";
+  target?: string | null;
+  type: "habitat_changed";
+  workspace_id: string;
+}
+/**
  * The session a connection views as it stands, sent in answer to ``Attach`` and after every
  * switch; its envelope's ``seq`` is the point it's current to.
  *
@@ -1560,6 +1581,8 @@ export interface MergeHold {
  * tasks whose verified work waits in the coder's tree for them to lift, in the order it lands.
  * ``planner_depth`` is the depth the session picks for the planner, none for its role's, and
  * ``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.
+ * ``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it
+ * has no record.
  */
 export interface Snapshot {
   active?: boolean;
@@ -1573,6 +1596,7 @@ export interface Snapshot {
       [k: string]: Usage;
     };
   };
+  habitat?: HabitatChanged | null;
   merge_holds?: MergeHold[];
   model_choices: string[];
   model_ids?: {

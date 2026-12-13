@@ -1,7 +1,7 @@
 /** The app's state as a reducer of what happens to it. */
 
 import type { LinkState } from "../link/state";
-import type { DirectoryListing, EventEnvelope, TaskState } from "../protocol";
+import type { DirectoryListing, EventEnvelope, HabitatChanged, TaskState } from "../protocol";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import type { PromptFile } from "../view/attachments";
 import { findMark } from "../view/browsing";
@@ -1067,6 +1067,19 @@ test("a directory listing with the workspace picker closed changes nothing", () 
   const state = after(...ON_W2);
   const listing: DirectoryListing = { type: "directory_listing", path: "/", entries: [], total: 0 };
   const envelope = { seq: 99, workspace: null, session: null, payload: listing };
+
+  expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
+});
+
+test("the workspace's habitat changes nothing", () => {
+  const state = after(...ON_W2);
+  const habitat: HabitatChanged = {
+    type: "habitat_changed",
+    workspace_id: "w2",
+    state: "proven",
+    source: "repository",
+  };
+  const envelope = { seq: 99, workspace: "w2", session: null, payload: habitat };
 
   expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
 });

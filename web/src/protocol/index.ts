@@ -42,6 +42,7 @@ export type {
   ErrorOccurred,
   EventEnvelope,
   FindingState,
+  HabitatChanged,
   Hello,
   History,
   HistoryPage,

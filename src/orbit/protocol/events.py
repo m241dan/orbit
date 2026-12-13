@@ -551,6 +551,25 @@ class RunningAgent(_Message):
     tab: str | None = None
 
 
+class HabitatChanged(_Message):
+    """The habitat of the workspace ``workspace_id``, the container image its agents' work is to
+    run in, as its record now stands: its ``state``, where its Dockerfile came from
+    (``source``), the Dockerfile, ``dockerfile_path``, if one was found, its build stage,
+    ``target``, by default the last, the ``digest`` of the slice runs use, once built, when it
+    was last proven (``proven_at``), and why it last failed (``failure``); sent to the
+    connections attached to that workspace whenever its record changes."""
+
+    type: Literal["habitat_changed"] = "habitat_changed"
+    workspace_id: str
+    state: Literal["none", "building", "proving", "proven", "broken", "stale"]
+    source: Literal["configured", "repository", "builder"]
+    dockerfile_path: str | None = None
+    target: str | None = None
+    digest: str | None = None
+    proven_at: AwareDatetime | None = None
+    failure: str | None = None
+
+
 class Snapshot(_Message):
     """The session a connection views as it stands, sent in answer to ``Attach`` and after every
     switch; its envelope's ``seq`` is the point it's current to.
@@ -577,6 +596,8 @@ class Snapshot(_Message):
     tasks whose verified work waits in the coder's tree for them to lift, in the order it lands.
     ``planner_depth`` is the depth the session picks for the planner, none for its role's, and
     ``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.
+    ``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it
+    has no record.
     """
 
     type: Literal["snapshot"] = "snapshot"
@@ -609,6 +630,7 @@ class Snapshot(_Message):
     planner_depth_in_effect: PlannerDepth = DEFAULT_PLANNER_DEPTH
     planner_depth_default: PlannerDepth = DEFAULT_PLANNER_DEPTH
     transcript_unread: str = ""
+    habitat: HabitatChanged | None = None
     _dropped_oldest: int | None = PrivateAttr(default=None)
 
     @field_validator("transcript", mode="before")
@@ -1029,6 +1051,7 @@ Event = Annotated[
     | OwnershipTaken
     | OwnershipDeclined
     | SessionStateChanged
+    | HabitatChanged
     | Snapshot
     | HistoryPage
     | Catalog

@@ -51,6 +51,7 @@ const EVENT_TYPES: Readonly<Record<EventType, true>> = {
   ownership_taken: true,
   ownership_declined: true,
   session_state_changed: true,
+  habitat_changed: true,
   snapshot: true,
   history_page: true,
   catalog: true,

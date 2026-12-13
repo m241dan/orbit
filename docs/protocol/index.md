@@ -40,6 +40,7 @@
   `VerificationSkipped` and `StartupChecked`, beside `VerificationChanged`.
 - [Review status](review-status.md): `ReviewStatus`, whether review is paused and how many
   batches are open.
+- [Habitats on the wire](habitats.md): `HabitatChanged` and the Snapshot's `habitat`.
 - [Reports](reports.md): listing, showing and deleting the workspace's reports.
 - [Paging through history](history.md): `History` and `HistoryPage`.
 - [Resuming storage](resuming-storage.md): `ResumeStorage` and `LogGap`.

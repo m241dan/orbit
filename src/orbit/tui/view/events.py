@@ -25,6 +25,7 @@ from orbit.protocol import (
     DirectoryListing,
     ErrorOccurred,
     Event,
+    HabitatChanged,
     HistoryPage,
     MessageSent,
     OwnershipDeclined,
@@ -96,8 +97,10 @@ StateEvent = (
     | StreamEvent
     | ReportEvent
     | ApprovalEvent
+    | HabitatChanged
 )
-"""Snapshots of backend state, or a decision it waits for, and the reports asked for."""
+"""Snapshots of backend state, or a decision it waits for, the reports asked for, and the
+workspace's habitat, which the TUI doesn't show yet."""
 
 TurnEvent = (
     TurnStarted

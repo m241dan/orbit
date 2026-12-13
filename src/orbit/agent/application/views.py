@@ -36,6 +36,7 @@ from orbit.protocol import (
     DeleteReport,
     DeleteSession,
     EventEnvelope,
+    HabitatChanged,
     History,
     ListReports,
     MergeHold,
@@ -245,10 +246,13 @@ class SessionViews:
         assert named is not None  # An empty name is refused.
         self._parts.connections.renamed(SessionRef(id=session_id, name=named))
 
-    def snapshot(self, **session: Unpack[SessionParts]) -> Snapshot:
+    def snapshot(
+        self, *, habitat: HabitatChanged | None = None, **session: Unpack[SessionParts]
+    ) -> Snapshot:
         """The snapshot of a session made of its own parts, ``session``, and the workspace's as
         they stand: the storage halt, whether it's read-only and the repository offered, its
-        open session and the planner's model choices, with the id each resolves to."""
+        open session, the planner's model choices, with the id each resolves to, and its
+        ``habitat``, if it has one."""
         parts = self._parts
         choices, ids = parts.settings.choices()
         return Snapshot(
@@ -258,6 +262,7 @@ class SessionViews:
             read_only=parts.takeover.read_only,
             ownership_offered=parts.takeover.offered,
             open_session=self.open_session(),
+            habitat=habitat,
             **session,
         )
 

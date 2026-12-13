@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The protocol has `HabitatChanged`, a workspace's habitat record (`workspace_id`, `state`, `source`, `dockerfile_path`, `target`, the slice's `digest`, `proven_at` and `failure`), a session-less event, and `Snapshot.habitat`, defaulting to `null`, both within `PROTOCOL_VERSION` 6; `show_habitat` makes the event from a `HabitatRecord`, and `SessionViews.snapshot` takes a `habitat`. Nothing sends them yet, and the TUI, the web app and `orbit overview` ignore the event ([Habitats on the wire](protocol/habitats.md)).
 - [Forgetting a workspace](storage/forgetting.md) now lists the workspace's habitat record and its proofs among what `orbit db forget` deletes, as purging already did. Behaviour is unchanged.
 - A workspace's store saves only its own habitat record: `save_habitat` refuses a record whose `workspace_id` names another workspace with `StoreFailed`, writing nothing, so it can't replace another workspace's record or leave an orphan row; `SqliteStore.save_habitat` takes the workspace, as `save_report` does, and the fake store refuses the same way ([Habitat records](habitats/records.md)).
 - `orbit config show` reports the project's `[habitat]` table field by field, after the setup (`habitat.dockerfile`, `habitat.target`, `habitat.inputs` and `habitat.allowed_hosts`, each from the project file if it sets it), or `habitat = null` without one, so `orbit config show habitat` shows the hosts a habitat may reach instead of failing ([Seeing the configuration in effect](configuration/config-show.md)).
