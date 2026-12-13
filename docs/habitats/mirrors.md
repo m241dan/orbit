@@ -107,7 +107,10 @@ checkout goes through `pin_config` (`orbit.agent.external.git_checkouts`), as `m
   overridden.
 - It runs git with command-line config (through `GIT_CONFIG_COUNT`, so any key can be named)
   that wins over every config file: `core.hooksPath=/dev/null`, so nothing in `.git/hooks`
-  runs; `core.fsmonitor=false`; an empty `core.sshCommand`; and, for each filter driver your
+  runs; `core.fsmonitor=false`; an empty `core.sshCommand`; `commit.gpgSign=false` and
+  `tag.gpgSign=false`, with `gpg.program`, `gpg.ssh.program` and `gpg.x509.program` all
+  `/dev/null`, so neither your own `commit.gpgSign=true` nor anything that turns signing on
+  runs a signing program; and, for each filter driver your
   own config defines (such as Git LFS's), empty `clean`, `smudge` and `process` commands and
   `required=false`. A `.gitattributes` in the tree, or `.git/info/attributes`, can then name a
   filter but leaves git nothing to run, so a checkout's files are checked out and committed
@@ -115,7 +118,10 @@ checkout goes through `pin_config` (`orbit.agent.external.git_checkouts`), as `m
   `--no-ext-diff`.
 
 `collect`'s fetch runs in the mirror, but `git upload-pack` reads the checkout's config, which
-`collect` has checked first. The checks are made once, as `collect` starts, so a step that
-mounts a checkout into a container must stop the container before `collect`; and `make` and
+`collect` has checked first. The checks are made once, as `collect` starts: a filter driver
+defined after `pin_config` lists them, or a `.git` swapped for a symlink or a `gitdir:` file
+after it checks, goes unseen. So `collect` assumes nothing else can write to the checkout while
+it runs, and a step that mounts a checkout into a container must stop the container before
+`collect`, and keep anything else from writing to it until `collect` returns; and `make` and
 `find` check the alternates file, so a checkout can't borrow objects from elsewhere unseen.
 Step 7 mustn't mount a checkout's `.git` read-write without these.

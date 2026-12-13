@@ -612,6 +612,124 @@ async def test_make_checks_out_without_running_the_users_filters(
     assert not marker.exists()
 
 
+async def test_collect_runs_no_fsmonitor_the_users_own_config_sets(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    marker = tmp_path / "monitored"
+    write_marker_script(tmp_path / "monitor.sh", marker)
+    user_config = tmp_path / "gitconfig"
+    user_config.write_text(f"[core]\n\tfsmonitor = {tmp_path / 'monitor.sh'}\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+    (path / "a.txt").write_text("changed\n")
+
+    commit = await checkouts.collect(str(path), "the work")
+
+    assert commit is not None
+    assert not marker.exists()
+
+
+async def test_make_checks_out_without_running_the_users_fsmonitor(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    marker = tmp_path / "monitored"
+    write_marker_script(tmp_path / "monitor.sh", marker)
+    user_config = tmp_path / "gitconfig"
+    user_config.write_text(f"[core]\n\tfsmonitor = {tmp_path / 'monitor.sh'}\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+
+    path = Path(await checkouts_of(repo, tmp_path / "state").make("ws1", "main", "run-1"))
+
+    assert (path / "a.txt").read_text() == "one\n"
+    assert not marker.exists()
+
+
+async def test_collect_runs_no_filter_process_the_users_own_config_defines(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    marker = tmp_path / "filtered"
+    write_marker_script(tmp_path / "process.sh", marker)
+    user_config = tmp_path / "gitconfig"
+    user_config.write_text(f'[filter "lfs"]\n\tprocess = {tmp_path / "process.sh"}\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+    (path / ".gitattributes").write_text("* filter=lfs\n")
+    (path / "a.txt").write_text("changed\n")
+
+    commit = await checkouts.collect(str(path), "the work")
+
+    assert commit is not None
+    assert git(path, "show", f"{commit}:a.txt") == "changed"
+    assert not marker.exists()
+
+
+async def test_make_checks_out_without_running_the_users_filter_process(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit_file(repo, ".gitattributes", "* filter=lfs\n", "attributes")
+    marker = tmp_path / "filtered"
+    write_marker_script(tmp_path / "process.sh", marker)
+    user_config = tmp_path / "gitconfig"
+    user_config.write_text(f'[filter "lfs"]\n\tprocess = {tmp_path / "process.sh"}\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+
+    path = Path(await checkouts_of(repo, tmp_path / "state").make("ws1", "main", "run-1"))
+
+    assert (path / "a.txt").read_text() == "one\n"
+    assert not marker.exists()
+
+
+async def test_collect_commits_unsigned_though_the_users_own_config_signs(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    marker = tmp_path / "signed"
+    write_marker_script(tmp_path / "gpg.sh", marker)
+    user_config = tmp_path / "gitconfig"
+    user_config.write_text(
+        f"[commit]\n\tgpgSign = true\n[user]\n\tsigningKey = key\n"
+        f"[gpg]\n\tprogram = {tmp_path / 'gpg.sh'}\n"
+    )
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+    (path / "a.txt").write_text("changed\n")
+
+    commit = await checkouts.collect(str(path), "the work")
+
+    assert commit is not None
+    assert "gpgsig" not in git(path, "cat-file", "commit", commit)
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize(
+    ("signing_format", "program_section"),
+    [("openpgp", "gpg"), ("ssh", 'gpg "ssh"'), ("x509", 'gpg "x509"')],
+)
+async def test_a_signed_commit_in_a_checkout_runs_none_of_the_users_signing_programs(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    signing_format: str,
+    program_section: str,
+) -> None:
+    path = Path(await checkouts_of(repo, tmp_path / "state").make("ws1", "main", "run-1"))
+    marker = tmp_path / "signed"
+    write_marker_script(tmp_path / "sign.sh", marker)
+    user_config = tmp_path / "gitconfig"
+    user_config.write_text(
+        f"[user]\n\tsigningKey = key::ssh-ed25519 AAAA\n[gpg]\n\tformat = {signing_format}\n"
+        f"[{program_section}]\n\tprogram = {tmp_path / 'sign.sh'}\n"
+    )
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+    pinned = await git_checkouts.pin_config(path)
+
+    await real_git(path, "commit", "-q", "-S", "--allow-empty", "-m", "signed", env=pinned)
+
+    assert not marker.exists()
+
+
 async def test_collect_refuses_a_checkout_whose_git_dir_isnt_its_own(
     repo: Path, tmp_path: Path
 ) -> None:
