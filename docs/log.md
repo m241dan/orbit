@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- Both runtimes build the environment their agents inherit with `build_agent_env`, in the new domain module `orbit.agent.domain.agent_env`: Claude Code's without its effort level, OTLP headers, content opt-ins and trace context, Kiro's without the OTLP headers, as before ([The backend's code](development/backend.md), [Spawn through a place](plans/00073-feature-spawn-through-a-place.md)). Behaviour is unchanged.
 - The plan of [Spawn through a place](plans/00073-feature-spawn-through-a-place.md), step 1 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - The results of [Spike S3](plans/00072-spike-s3-shared-checkouts.md) of the Habitat Builder design are recorded: `git clone --shared` checkouts work in a container writable, read-only and as an overlay with the mirror mounted read-only at its own path, what a missing mirror looks like, collecting into the mirror, and the mirror settings that keep borrowed objects safe. Behaviour is unchanged.
 - The plan of [Spike S3](plans/00072-spike-s3-shared-checkouts.md) of the Habitat Builder design is recorded: shared checkouts from a bare mirror mounted read-only in a container. Behaviour is unchanged.

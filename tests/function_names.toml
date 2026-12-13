@@ -668,7 +668,6 @@ nouns = [
     "_in_snapshot",
     "_in_transcript",
     "_in_unit",
-    "_inherited",
     "_inserted",
     "_insertion",
     "_insertions",

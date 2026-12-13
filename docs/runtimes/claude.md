@@ -5,6 +5,7 @@ description: How orbit starts the claude CLI for an agent, with only orbit's MCP
 covers:
   - src/orbit/agent/external/claude_cli.py
   - src/orbit/agent/domain/tools.py
+  - src/orbit/agent/domain/agent_env.py
 ---
 
 # Running agents on Claude Code

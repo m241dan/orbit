@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/external/mcp_host.py
   - src/orbit/agent/domain/agents.py
   - src/orbit/agent/external/claude_cli.py
+  - src/orbit/agent/domain/agent_env.py
   - src/orbit/agent/external/kiro_agents.py
 ---
 

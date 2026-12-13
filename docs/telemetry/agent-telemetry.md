@@ -4,6 +4,7 @@ title: Agents' own telemetry
 description: The Claude Code CLI's own metrics, logs and beta traces, sent to orbit's collector with the OTLP exporter, the variables agents get and the attributes labelling them.
 covers:
   - src/orbit/agent/external/claude_cli.py
+  - src/orbit/agent/domain/agent_env.py
   - src/orbit/telemetry/settings.py
 ---
 

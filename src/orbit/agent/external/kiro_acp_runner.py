@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from typing import Any, Self, get_args
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
+from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
 from orbit.agent.domain.runtimes import (
     Capabilities,
@@ -109,12 +110,6 @@ AGENT_RULES = (
     "You are an agent working for orbit, which hands out tasks and verifies the work. Talk to"
     " orbit only through its MCP tools (@orbit)."
 )
-
-
-def build_kiro_env() -> dict[str, str]:
-    """The environment an agent's ``kiro-cli`` runs in: orbit's own, without the OTLP headers it
-    may hold, as they may hold the key to orbit's collector, which an agent could leak."""
-    return {name: value for name, value in os.environ.items() if name not in OTLP_HEADER_VARIABLES}
 
 
 def build_session_params(cwd: str, name: str, effort: Effort | None) -> dict[str, Any]:
@@ -316,7 +311,15 @@ class _Turn:
         """The running ``kiro-cli acp``, stopped when ``stack`` closes."""
         args = (*self._kiro.command, *ACP_ARGS)
         launch = self._launch
-        command = CliCommand(args, build_kiro_env(), launch.cwd, MISSING_HINT, launch.process_tag)
+        command = CliCommand(
+            args,
+            # Without the OTLP headers orbit's environment may hold, as they may hold the key
+            # to orbit's collector, which an agent could leak.
+            build_agent_env(os.environ, InheritedVariables.EVERY_VARIABLE, OTLP_HEADER_VARIABLES),
+            launch.cwd,
+            MISSING_HINT,
+            launch.process_tag,
+        )
         return await started(stack, command, asyncio.subprocess.PIPE)
 
     def _configure(self, stack: contextlib.AsyncExitStack) -> str:

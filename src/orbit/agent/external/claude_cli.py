@@ -23,6 +23,7 @@ from typing import Any, Self, get_args
 from urllib.parse import quote
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
+from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.agents import Agent, attribute_task
 from orbit.agent.domain.runtimes import (
     Capabilities,
@@ -157,6 +158,9 @@ UNSENT_VARIABLES = (
     "TRACEPARENT",
     "TRACESTATE",
 )
+# Orbit's variables an agent doesn't inherit: its effort level, the OTLP headers, the variables
+# putting content in its telemetry and a trace context, whatever the exporter.
+DROPPED_VARIABLES = frozenset({EFFORT_VARIABLE, *OTLP_HEADER_VARIABLES, *UNSENT_VARIABLES})
 
 
 def orbit_tool_name(tool: str) -> str:
@@ -217,7 +221,7 @@ def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
     headers, content opt-ins and trace context, with the agent's token, and with the
     ``telemetry`` variables, if any."""
     return {
-        **_inherited(),
+        **build_agent_env(os.environ, InheritedVariables.EVERY_VARIABLE, DROPPED_VARIABLES),
         TOKEN_VARIABLE: agent.token,
         "ENABLE_TOOL_SEARCH": "false",  # Load orbit's tools up front, not on first use.
         # The user's auto-memory is about their own sessions; an agent's context is its task.
@@ -226,14 +230,6 @@ def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
         "MCP_TOOL_TIMEOUT": str(TOOL_TIMEOUT_MS),
         **telemetry,
     }
-
-
-def _inherited() -> dict[str, str]:
-    """Orbit's environment, as an agent inherits it: without its effort level, the OTLP headers,
-    the variables putting content in its telemetry and a trace context, whatever the
-    exporter."""
-    dropped = (EFFORT_VARIABLE, *OTLP_HEADER_VARIABLES, *UNSENT_VARIABLES)
-    return {name: value for name, value in os.environ.items() if name not in dropped}
 
 
 def agent_telemetry_env(
