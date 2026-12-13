@@ -11,6 +11,7 @@ import contextlib
 import datetime
 import hashlib
 import io
+import os
 import shutil
 import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -33,6 +34,7 @@ from orbit.agent.domain.commits import Commit
 from orbit.agent.external.confined_files import NotOwnFile, read_confined
 from orbit.agent.external.git import GitResult, git
 from orbit.agent.external.git_excludes import ExcludeFailed, add_excludes
+from orbit.agent.external.pinned_config import write_pinned_env
 from orbit.agent.external.processes import run_process, start_failure
 from orbit.agent.external.repository import ORBIT_DIR, find_git_common_dir
 from orbit.agent.external.whole_files import write_whole
@@ -221,6 +223,19 @@ async def answer_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None
     """
     result = await try_git(cwd, args, env)
     return result if result.status == 1 else _check_git(result, args)
+
+
+async def list_filter_drivers(cwd: Path, env: Mapping[str, str]) -> list[str]:
+    """The names of the filter drivers git's config defines in ``cwd``, git running with the
+    environment variables in ``env``.
+
+    Raises ``TreeFailed`` when git can't tell.
+    """
+    result = await answer_git(
+        cwd, "config", "--name-only", "-z", "--get-regexp", r"^filter\.", env=env
+    )
+    keys = (name.removeprefix("filter.") for name in result.text.split("\0") if name)
+    return sorted({key.rpartition(".")[0] for key in keys})
 
 
 async def ask_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> bool:
@@ -424,6 +439,34 @@ async def read_tree_changes(
     names = sorted({name for name in f"{changed}\0{untracked}".split("\0") if name})
     files = {name: await asyncio.to_thread(_read_changed, path, name) for name in names}
     return CopyChanges(start, files)
+
+
+def _find_worktree_admin(common: Path, tree: Path) -> Path:
+    """The directory in the repository's shared git directory ``common`` that git keeps the
+    linked worktree at ``tree`` in, sharing ``common`` itself.
+
+    Raises ``TreeFailed`` when the repository records no such worktree.
+    """
+    own = Path(os.path.realpath(tree)) / ".git"
+    try:
+        admins = sorted((common / "worktrees").iterdir())
+    except OSError as error:
+        raise TreeFailed(f"{tree} isn't one of the repository's worktrees: {error}") from error
+    found = [admin for admin in admins if _is_admin_of(admin, own, common)]
+    if not found:
+        raise TreeFailed(f"{tree} isn't one of the repository's worktrees.")
+    return found[0]
+
+
+def _is_admin_of(admin: Path, own: Path, common: Path) -> bool:
+    """Whether ``admin`` keeps the worktree whose ``.git`` is at ``own``, sharing the git
+    directory ``common``."""
+    try:
+        gitdir = Path((admin / "gitdir").read_text().strip())
+        shared = (admin / (admin / "commondir").read_text().strip()).resolve()
+    except OSError, UnicodeDecodeError:
+        return False
+    return gitdir == own and shared == common.resolve()
 
 
 def _read_changed(tree: Path, name: str) -> str | None:
@@ -652,7 +695,14 @@ class GitCoderTree:
         return sorted(str(path) for path in found - self._copies)
 
     async def read_changes(self, path: str, base: str) -> CopyChanges:
-        return await read_tree_changes(Path(path), base)
+        # The copy's own .git is the agent's to change, so git reads the repository's record
+        # of it instead, with whatever config could run a command pinned off.
+        tree = Path(path)
+        common = await self._common_dir()
+        admin = await asyncio.to_thread(_find_worktree_admin, common, tree)
+        located = {"GIT_DIR": str(admin), "GIT_WORK_TREE": str(tree)}
+        drivers = await list_filter_drivers(tree, {**located, **write_pinned_env()})
+        return await read_tree_changes(tree, base, {**located, **write_pinned_env(drivers)})
 
     async def _sha(self, commit: str) -> str:
         """The full id of ``commit``.

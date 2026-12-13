@@ -31,12 +31,13 @@ from orbit.agent.external.confined_files import (
     write_confined,
 )
 from orbit.agent.external.git_mirror import GitMirror
-from orbit.agent.external.git_tree import answer_git, commit_all, find_commit, read_git
+from orbit.agent.external.git_tree import commit_all, find_commit, list_filter_drivers, read_git
 from orbit.agent.external.moved_dirs import (
     BuildingDirFailed,
     build_in_place,
     remove_moved_aside,
 )
+from orbit.agent.external.pinned_config import write_pinned_env
 from orbit.execution.cancelling import waited_out
 
 CHECKOUTS_DIR = "checkouts"
@@ -68,21 +69,6 @@ TRUSTED_CONFIG = frozenset(
 )
 """The keys a checkout's own config may set, besides its branches' upstreams: what
 ``git clone`` writes."""
-PINNED_CONFIG = (
-    ("core.hooksPath", "/dev/null"),
-    ("core.fsmonitor", "false"),
-    ("core.sshCommand", ""),
-    ("commit.gpgSign", "false"),
-    ("tag.gpgSign", "false"),
-    ("gpg.program", "/dev/null"),
-    ("gpg.ssh.program", "/dev/null"),
-    ("gpg.x509.program", "/dev/null"),
-    ("fetch.recurseSubmodules", "false"),
-    ("submodule.recurse", "false"),
-)
-"""The config every git command in a checkout runs with, over everything else's."""
-BLANK_FILTER = (("clean", ""), ("smudge", ""), ("process", ""), ("required", "false"))
-"""The config, under each filter driver's name, that leaves git nothing of it to run."""
 
 
 def check_alternates(path: Path) -> None:
@@ -373,11 +359,7 @@ async def pin_config(tree: Path) -> dict[str, str]:
     anything ``git clone`` doesn't write.
     """
     await _check_config(tree)
-    drivers = await _list_filter_drivers(tree)
-    blanked = [
-        (f"filter.{driver}.{key}", value) for driver in drivers for key, value in BLANK_FILTER
-    ]
-    return _write_config_env([*PINNED_CONFIG, *blanked])
+    return write_pinned_env(await list_filter_drivers(tree, write_pinned_env()))
 
 
 async def _check_config(tree: Path) -> None:
@@ -396,7 +378,7 @@ async def _check_config(tree: Path) -> None:
         "--list",
         "--name-only",
         "-z",
-        env=_write_config_env(PINNED_CONFIG),
+        env=write_pinned_env(),
     )
     untrusted = find_untrusted_config(listed.split("\0"))
     if untrusted:
@@ -415,36 +397,6 @@ def find_untrusted_config(names: Iterable[str]) -> list[str]:
         and name not in TRUSTED_CONFIG
         and not (name.startswith("branch.") and name.endswith((".remote", ".merge")))
     ]
-
-
-async def _list_filter_drivers(tree: Path) -> list[str]:
-    """The names of the filter drivers git's config defines for the checkout at ``tree``.
-
-    Raises ``TreeFailed`` when git can't tell.
-    """
-    result = await answer_git(
-        tree,
-        "config",
-        "--name-only",
-        "-z",
-        "--get-regexp",
-        r"^filter\.",
-        env=_write_config_env(PINNED_CONFIG),
-    )
-    keys = (name.removeprefix("filter.") for name in result.text.split("\0") if name)
-    return sorted({key.rpartition(".")[0] for key in keys})
-
-
-def _write_config_env(config: Iterable[tuple[str, str]]) -> dict[str, str]:
-    """The environment variables that give git ``config``, as command-line config would, even
-    for keys ``-c`` can't name."""
-    pairs = list(config)
-    numbered = (
-        item
-        for index, (key, value) in enumerate(pairs)
-        for item in ((f"GIT_CONFIG_KEY_{index}", key), (f"GIT_CONFIG_VALUE_{index}", value))
-    )
-    return {"GIT_CONFIG_COUNT": str(len(pairs)), **dict(numbered)}
 
 
 async def _remove_directory(directory: Path) -> None:

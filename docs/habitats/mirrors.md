@@ -5,6 +5,7 @@ description: Each workspace's bare git mirror in orbit's state directory, the sh
 covers:
   - src/orbit/agent/external/git_mirror.py
   - src/orbit/agent/external/git_checkouts.py
+  - src/orbit/agent/external/pinned_config.py
   - src/orbit/agent/external/checkout_tree.py
   - src/orbit/agent/external/confined_files.py
   - src/orbit/agent/external/moved_dirs.py
@@ -163,6 +164,17 @@ it runs, and a step that mounts a checkout into a container must stop the contai
 `collect`, and keep anything else from writing to it until `collect` returns; and `make` and
 `find` check the alternates file, so a checkout can't borrow objects from elsewhere unseen.
 Step 7 mustn't mount a checkout's `.git` read-write without these.
+
+A habitat-builder's copy is a linked worktree of the main repository, and its `.git` file is
+just as much the agent's to change: it could point it at a git dir of its own with
+`core.fsmonitor` set to a command, or set `core.fsmonitor` in the worktree's config. So
+`read_changes`, which runs `git merge-base`, `git diff` and `git ls-files` in the copy when the
+agent calls `propose_habitat`, never reads the copy's `.git`. It finds the directory the main
+repository keeps the worktree in, `<git dir>/worktrees/<name>`, whose `gitdir` names the
+copy's `.git` and whose `commondir` leads back to the repository's own git dir, refusing with
+`TreeFailed` a copy the repository has no such record of; and it runs git with `GIT_DIR` set
+to that directory and `GIT_WORK_TREE` to the copy, under the same pinned config
+(`orbit.agent.external.pinned_config`), every filter driver git's config defines there blanked.
 
 The coder's checkout also distrusts the files orbit reads and writes under its `.git`:
 `ignore`, with `.git/info/exclude`, and `prepare`, with the setup record `.git/coder.synced`,
