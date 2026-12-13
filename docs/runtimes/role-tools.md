@@ -21,7 +21,8 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
 - `workspace`: what its agents may do in their workspace, its **workspace level**: `none`, `read`
   (the default), `write` or `shell` (see the levels under
   [Workspace levels and web access](workspace-levels.md)). The `coder`, the
-  `experimenter` and the `overview-writer` have `shell`, every other built-in role `read`.
+  `experimenter`, the `overview-writer` and the `habitat-builder` have `shell`, every other
+  built-in role `read`.
 - `web`: whether its agents may search and fetch the web, `true` by default, as it is for every
   built-in role.
 - `mcp`: the external MCP servers its agents may use, none by default, each declared in an
