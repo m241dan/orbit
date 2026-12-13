@@ -48,7 +48,8 @@ An event travels in an `EventEnvelope`:
   should that fail, it's reserved with the next block, or as the server stops. A local orbit's
   store, while it's halted, reserves the block once it resumes.
 - `session`: the session the event belongs to. The event's type decides it: the types in
-  `SESSIONLESS_EVENTS` (`UsageChanged`, `Catalog`, `SessionStateChanged`, `WorkspaceCloning`,
+  `SESSIONLESS_EVENTS` (`UsageChanged`, `Catalog`, `SessionStateChanged`, `HabitatChanged`,
+  `HabitatProgress`, `WorkspaceCloning`,
   `BatchChanged`, `BatchDeleted`, `BatchFinished`, `AgentsChanged`, `UsageTotals`, `DirectoryListing`, `ReportsListed` and `ReportShown`)
   belong to no session, carry `null` and are never logged, and every other event carries the
   open session's id, but for the answers to a connection viewing another session (its

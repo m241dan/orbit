@@ -77,7 +77,8 @@ the background, for the reason `asked by the owner` (see
 The reasons are `HabitatRefusal`s in `orbit.protocol.habitats` (`HABITATS_OFF`,
 `NO_HABITAT_DOCKERFILE` and `HABITAT_BUILD_RUNNING`), worded by `word_habitat_refusal` and coded
 by `find_habitat_refusal_code` in that one place; the backend's `check_build` and `refuse_build`,
-in `orbit.agent.domain.habitats`, use them, and so does a build the builder refuses itself.
+in `orbit.agent.domain.habitats`, use them. Only the workspace host refuses a build: the builder
+never does, queuing a build asked for while one runs in place of any already queued.
 
 ## ConfirmHabitat
 
