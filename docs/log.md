@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The real-Podman tests also need a non-empty `ORBIT_TEST_SCRATCH` to run, as [Developing orbit](development/setup.md) says, so with it unset they skip instead of erroring with a `KeyError`; the skip reason and the `podman` marker name all three variables.
 - `PodmanRunner.exec`'s relay delivers signals with the shell's builtin `kill`, so a signal sent to it now reaches the command in images such as debian's slim one, which ship no `kill` program; the real-Podman signal test waits for the command to run before signalling and expects exactly 128 plus the signal ([The backend's code](development/backend.md)).
 - Leaving `PodmanRunner.exec`'s block kills the command in the container whatever the relay's status, and stops the relay's process group, so a caller that `kill()`s the relay no longer leaves the `podman exec` client and the command running; `spawned` takes `stop=GroupStop.ALWAYS` to stop a program's group even once it has exited, its other callers keeping `GroupStop.IF_RUNNING` ([The backend's code](development/backend.md)).
 - `check_exec` in `orbit.agent.domain.runner_rules` refuses an `exec` request with an empty command, a working directory that isn't an absolute, normal path, or a variable name that isn't `[A-Za-z_][A-Za-z0-9_]*`, such as `A=B`, which `build_exec_arguments` would turn into `--env A=B=c`; the spec and exec checks word a bad name through one helper ([The backend's code](development/backend.md)). Nothing calls it yet.

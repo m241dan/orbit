@@ -115,7 +115,7 @@ asyncio_mode = "auto"
 # the tests has a bound of its own, of seconds.
 timeout = 60
 markers = [
-    "podman: needs a real test Podman; skipped unless ORBIT_PODMAN_TESTS=1 and ORBIT_TEST_CONTAINER_HOST are set",
+    "podman: needs a real test Podman; skipped unless ORBIT_PODMAN_TESTS=1, ORBIT_TEST_CONTAINER_HOST and ORBIT_TEST_SCRATCH are set",
 ]
 
 [tool.coverage.run]

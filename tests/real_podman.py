@@ -7,7 +7,7 @@ import os
 import shutil
 import subprocess
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,13 +21,24 @@ IMAGE = "docker.io/library/debian:bookworm-slim"
 TEST_LABEL = "orbit.test"
 """The label on every container a real-Podman test starts, its value the test run's id."""
 
-ENABLED = os.environ.get("ORBIT_PODMAN_TESTS") == "1" and bool(
-    os.environ.get("ORBIT_TEST_CONTAINER_HOST")
-)
-"""Whether the real-Podman tests run: only when asked for, with a test Podman given."""
+
+def is_enabled(env: Mapping[str, str]) -> bool:
+    """Whether ``env`` asks for the real-Podman tests and gives them a test Podman and a
+    scratch directory."""
+    return (
+        env.get("ORBIT_PODMAN_TESTS") == "1"
+        and bool(env.get("ORBIT_TEST_CONTAINER_HOST"))
+        and bool(env.get("ORBIT_TEST_SCRATCH"))
+    )
+
+
+ENABLED = is_enabled(os.environ)
+"""Whether the real-Podman tests run: only when asked for, with a test Podman and a scratch
+directory given."""
 
 needs_podman = pytest.mark.skipif(
-    not ENABLED, reason="set ORBIT_PODMAN_TESTS=1 and ORBIT_TEST_CONTAINER_HOST to run"
+    not ENABLED,
+    reason="set ORBIT_PODMAN_TESTS=1, ORBIT_TEST_CONTAINER_HOST and ORBIT_TEST_SCRATCH to run",
 )
 """Skips a real-Podman test unless the real-Podman tests run."""
 
