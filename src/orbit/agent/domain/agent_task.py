@@ -188,14 +188,14 @@ class AgentTask:
         self.phase = "gave_up"
         return f"Understood; the task is marked as given up. {STOP}"
 
-    def propose(self) -> str | None:
-        """Whether the agent may end its turn with a habitat proposal now, taking the work to
-        ``proposed``; ``None`` if so, else why not."""
+    def propose(self) -> str:
+        """End the agent's turn with a habitat proposal, taking the work to ``proposed``: the
+        reply accepting it, or, outside ``working``, refusing it."""
         if self.phase != "working":
             return REFUSALS[self.phase]
         self.phase = "proposed"
         self.proposals += 1
-        return None
+        return f"Orbit takes on your proposal from here. {STOP}"
 
     @property
     def last_proposal(self) -> bool:

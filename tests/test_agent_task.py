@@ -5,6 +5,7 @@ import pytest
 from orbit.agent.domain.agent_task import (
     NO_STEPS,
     NO_SUGGESTIONS,
+    STOP,
     AgentTask,
     ExitOutcome,
     Limits,
@@ -221,6 +222,7 @@ PHASE_STEPS: dict[Phase, Callable[[AgentTask], object]] = {
     ),
     "gave_up": lambda agent_task: (agent_task.get_task(), agent_task.give_up("can't")),
     "crashed": lambda agent_task: (agent_task.get_task(), agent_task.exited("crashed")),
+    "proposed": lambda agent_task: (agent_task.get_task(), agent_task.propose()),
 }
 
 
@@ -330,6 +332,32 @@ def test_giving_up_or_checking_outside_work_is_refused_by_phase() -> None:
     assert "finished" in finished.give_up("no")
     assert "finished" in (finished.request_check() or "")
     assert finished.phase == "done"
+
+
+def test_a_proposal_while_working_is_taken_on_and_ends_the_turn() -> None:
+    agent_task = working()
+    reply = agent_task.propose()
+    assert reply == "Orbit takes on your proposal from here. " + STOP
+    assert (agent_task.phase, agent_task.proposals) == ("proposed", 1)
+
+
+@pytest.mark.parametrize(
+    ("phase", "reply"),
+    [
+        ("assigned", "Call get_task first."),
+        ("verifying", "Orbit is already verifying your work; wait for that reply."),
+        ("done", "This task is finished. " + STOP),
+        ("fallback", "This task is finished. " + STOP),
+        ("gave_up", "This task is finished. " + STOP),
+        ("crashed", "This task is finished. " + STOP),
+        ("proposed", "This task is finished. " + STOP),
+    ],
+)
+def test_a_proposal_outside_work_is_refused_by_phase(phase: Phase, reply: str) -> None:
+    agent_task = in_phase(phase)
+    proposals = agent_task.proposals
+    assert agent_task.propose() == reply
+    assert (agent_task.phase, agent_task.proposals) == (phase, proposals)
 
 
 def test_every_accepted_claim_keeps_its_summary() -> None:

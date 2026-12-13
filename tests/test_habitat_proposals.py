@@ -19,6 +19,7 @@ from orbit.agent.domain.habitat_proposals import (
     propose_record,
     read_habitat_proposal,
     word_fix_prompt,
+    word_invalid_proposal,
     word_landing,
 )
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
@@ -102,6 +103,13 @@ def test_bad_arguments_are_refused_naming_the_argument(
 def test_a_call_without_a_dockerfile_path_is_refused_naming_it() -> None:
     assert read_habitat_proposal({}) == ProposalRefused(
         "dockerfile_path", "dockerfile_path: Field required"
+    )
+
+
+def test_an_invalid_proposal_is_worded_with_its_reason() -> None:
+    refused = ProposalRefused("stage", "stage: Extra inputs are not permitted")
+    assert word_invalid_proposal(refused) == (
+        "Proposal refused: stage: Extra inputs are not permitted"
     )
 
 

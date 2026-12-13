@@ -101,6 +101,12 @@ def read_habitat_proposal(arguments: Mapping[str, Any]) -> HabitatProposal | Pro
     )
 
 
+def word_invalid_proposal(refused: ProposalRefused) -> str:
+    """What the builder is told of a ``propose_habitat`` call whose arguments are
+    ``refused``."""
+    return f"Proposal refused: {refused.reason}"
+
+
 def _refuse(error: ValidationError) -> ProposalRefused:
     """The refusal naming ``error``'s first problem: its argument, where in it, and why."""
     problem = error.errors()[0]

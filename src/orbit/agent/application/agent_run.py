@@ -60,6 +60,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalRefused,
     ProposalVerdict,
     read_habitat_proposal,
+    word_invalid_proposal,
 )
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
 from orbit.agent.domain.refusals import Refused
@@ -615,14 +616,14 @@ class AgentRun:
         # habitats can't be built, one ends the task unverified, the proposal held on the run.
         proposal = read_habitat_proposal(arguments)
         if isinstance(proposal, ProposalRefused):
-            return Reply(f"Proposal refused: {proposal.reason}", is_error=True)
-        refusal = self._work.propose()
-        if refusal is not None:
-            return Reply(refusal, is_error=True)
+            return Reply(word_invalid_proposal(proposal), is_error=True)
+        reply = self._work.propose()
+        if self._work.phase != "proposed":
+            return Reply(reply, is_error=True)
         self._proposal = proposal
         if self._desk.take_proposal is None:
             self._inbox.put_nowait("proposed")
-            return Reply(f"Orbit takes on your proposal from here. {STOP}")
+            return Reply(reply)
         answer: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
         self._inbox.put_nowait(_Proposed(answer, proposal))
         # Shielded: if the agent disconnects, the proposal is still seen through.
