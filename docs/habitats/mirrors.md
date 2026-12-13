@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Mirrors and checkouts
-description: Each workspace's bare git mirror in orbit's state directory, the shared checkouts made from it, their refs under refs/orbit, when the mirror fetches, the alternates check, and why nothing in a checkout names the main repository.
+description: Each workspace's bare git mirror in orbit's state directory, the shared checkouts made from it, their refs under refs/orbit, when the mirror fetches, the alternates check, why nothing in a checkout names the main repository, and why orbit never trusts a checkout's .git.
 covers:
   - src/orbit/agent/external/git_mirror.py
   - src/orbit/agent/external/git_checkouts.py
@@ -65,3 +65,36 @@ A shared checkout borrows the mirror's objects through `.git/objects/info/altern
 passes even when the borrowed objects are gone, `make` and `find` check that each directory the
 alternates file names exists, and raise `TreeFailed` naming the first that's missing, such as
 after the mirror was moved away.
+
+## A checkout's `.git` is untrusted
+
+The habitat design relies on this: orbit never trusts a checkout's `.git` config or hooks,
+because whatever works in the tree, such as an agent in a container it's mounted into
+read-write, can change them, and orbit runs host git there. Anything that runs git in a
+checkout goes through `pin_config` (`orbit.agent.external.git_checkouts`), as `make`'s
+`git checkout` and every command of `collect` do:
+
+- It refuses, with `TreeFailed`, a checkout whose `.git` isn't a directory of its own (a
+  symlink, a `gitdir:` file, or one with a `commondir` file pointing git at another config).
+- It refuses a checkout whose own config (`git config --local`, which doesn't follow includes)
+  sets any key `git clone` doesn't write. Only `core.repositoryformatversion`, `core.filemode`,
+  `core.bare`, `core.logallrefupdates`, `core.symlinks`, `core.ignorecase`,
+  `core.precomposeunicode`, `extensions.objectformat`, `extensions.refstorage`,
+  `remote.origin.url`, `remote.origin.fetch` and `branch.<name>.remote` and `.merge` pass, so
+  `core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, `filter.*`, `include.*`,
+  `commit.gpgSign` with `gpg.program`, `core.pager` and the like are all refused, not just
+  overridden.
+- It runs git with command-line config (through `GIT_CONFIG_COUNT`, so any key can be named)
+  that wins over every config file: `core.hooksPath=/dev/null`, so nothing in `.git/hooks`
+  runs; `core.fsmonitor=false`; an empty `core.sshCommand`; and, for each filter driver your
+  own config defines (such as Git LFS's), empty `clean`, `smudge` and `process` commands and
+  `required=false`. A `.gitattributes` in the tree, or `.git/info/attributes`, can then name a
+  filter but leaves git nothing to run, so a checkout's files are checked out and committed
+  as they're stored, unfiltered. `collect`'s `git diff --cached --quiet` also passes
+  `--no-ext-diff`.
+
+`collect`'s fetch runs in the mirror, but `git upload-pack` reads the checkout's config, which
+`collect` has checked first. The checks are made once, as `collect` starts, so a step that
+mounts a checkout into a container must stop the container before `collect`; and `make` and
+`find` check the alternates file, so a checkout can't borrow objects from elsewhere unseen.
+Step 7 mustn't mount a checkout's `.git` read-write without these.

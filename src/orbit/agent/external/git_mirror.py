@@ -12,6 +12,7 @@ race to rename into place, and two fetches contend for its ref locks.
 import asyncio
 import shutil
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
@@ -27,12 +28,13 @@ FETCHED = ("+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
 _LOCKS: dict[Path, asyncio.Lock] = {}
 
 
-async def run_git(cwd: Path, *args: str) -> str:
-    """What ``git args`` prints to stdout in ``cwd``.
+async def run_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
+    """What ``git args`` prints to stdout in ``cwd``, with the variables in ``env``, if given,
+    set over orbit's own environment.
 
     Raises ``TreeFailed`` with git's message when it fails.
     """
-    result = await git(cwd, *args)
+    result = await git(cwd, *args, env=env)
     if not result.ok:
         raise TreeFailed(f"git {args[0]} failed: {result.message}")
     return result.text

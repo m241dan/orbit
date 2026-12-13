@@ -1,7 +1,9 @@
 """Shared checkouts from a workspace's mirror, against real throwaway git repositories."""
 
 import asyncio
+import re
 import shutil
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ import pytest
 from orbit.agent.application.ports import Checkouts, TreeFailed
 from orbit.agent.external import git_checkouts
 from orbit.agent.external.git import GitResult
+from orbit.agent.external.git import git as real_git
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror, run_git
 from tests.git_repo import commit_file, git
@@ -213,8 +216,10 @@ async def test_collect_raises_tree_failed_when_git_cant_tell_what_is_staged(
     checkouts = checkouts_of(repo, tmp_path / "state")
     path = await checkouts.make("ws1", "main", "run-1")
 
-    async def broken_diff(cwd: Path | str, *args: str) -> GitResult:
-        return GitResult(128, b"", b"fatal: broken index")
+    async def broken_diff(cwd: Path | str, *args: str, env: Mapping[str, str]) -> GitResult:
+        if args[0] == "diff":
+            return GitResult(128, b"", b"fatal: broken index")
+        return await real_git(cwd, *args, env=env)
 
     monkeypatch.setattr(git_checkouts, "git", broken_diff)
 
@@ -295,8 +300,10 @@ async def test_make_fails_its_alternates_check_when_the_borrowed_objects_are_gon
     state = tmp_path / "state"
     real_clone = run_git
 
-    async def clone_then_lose_the_objects(cwd: Path, *args: str) -> str:
-        output = await real_clone(cwd, *args)
+    async def clone_then_lose_the_objects(
+        cwd: Path, *args: str, env: Mapping[str, str] | None = None
+    ) -> str:
+        output = await real_clone(cwd, *args, env=env)
         if args[0] == "checkout":
             (cwd / ".git" / "objects" / "info" / "alternates").write_text("/no/such/objects\n")
         return output
@@ -321,11 +328,11 @@ async def test_a_make_cancelled_mid_checkout_leaves_nothing_and_the_name_free(
     checkouts = checkouts_of(repo, state)
     checking_out = asyncio.Event()
 
-    async def held_checkout(cwd: Path, *args: str) -> str:
+    async def held_checkout(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
         if args[0] == "checkout":
             checking_out.set()
             await asyncio.Event().wait()
-        return await run_git(cwd, *args)
+        return await run_git(cwd, *args, env=env)
 
     monkeypatch.setattr(git_checkouts, "run_git", held_checkout)
     making = asyncio.create_task(checkouts.make("ws1", "main", "run-1"))
@@ -404,3 +411,147 @@ async def test_collect_waits_for_the_mirrors_lock_to_fetch(repo: Path, tmp_path:
     commit = await collecting
 
     assert git(mirror.path, "rev-parse", "refs/orbit/runs/run-1") == commit
+
+
+def write_marker_script(path: Path, marker: Path) -> None:
+    path.write_text(f"#!/bin/sh\ntouch {marker}\ncat\n")
+    path.chmod(0o755)
+
+
+async def test_collect_commits_without_running_the_checkouts_hooks(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    marker = tmp_path / "hooked"
+    write_marker_script(path / ".git" / "hooks" / "pre-commit", marker)
+    (path / "a.txt").write_text("changed\n")
+
+    commit = await checkouts.collect(str(path), "the work")
+
+    assert commit is not None
+    assert git(path, "rev-parse", "HEAD") == commit
+    assert not marker.exists()
+
+
+async def test_collect_refuses_a_checkout_whose_config_sets_an_fsmonitor(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    marker = tmp_path / "monitored"
+    write_marker_script(tmp_path / "monitor.sh", marker)
+    git(path, "config", "core.fsmonitor", str(tmp_path / "monitor.sh"))
+    (path / "a.txt").write_text("changed\n")
+
+    with pytest.raises(TreeFailed, match=r"config orbit doesn't trust: core\.fsmonitor"):
+        await checkouts.collect(str(path), "the work")
+
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("core.hooksPath", "hooks"),
+        ("core.sshCommand", "ssh"),
+        ("commit.gpgSign", "true"),
+        ("include.path", "../elsewhere"),
+    ],
+)
+async def test_collect_refuses_a_checkout_whose_config_sets_what_clone_doesnt(
+    repo: Path, tmp_path: Path, key: str, value: str
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    git(path, "config", key, value)
+
+    with pytest.raises(TreeFailed, match=f"doesn't trust: {re.escape(key.lower())}"):
+        await checkouts.collect(str(path), "the work")
+
+
+async def test_collect_refuses_a_checkout_whose_config_defines_a_filter(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    marker = tmp_path / "filtered"
+    git(path, "config", "filter.evil.clean", f"touch {marker}; cat")
+    (path / ".gitattributes").write_text("* filter=evil\n")
+    (path / "a.txt").write_text("changed\n")
+
+    with pytest.raises(TreeFailed, match=r"doesn't trust: filter\.evil\.clean"):
+        await checkouts.collect(str(path), "the work")
+
+    assert not marker.exists()
+
+
+async def test_collect_runs_no_filter_the_users_own_config_defines(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    marker = tmp_path / "filtered"
+    user_config = tmp_path / "gitconfig"
+    user_config.write_text(
+        f'[filter "lfs"]\n\tclean = touch {marker}; cat\n\trequired = true\n'
+        f'[filter "odd=name"]\n\tsmudge = touch {marker}; cat\n'
+    )
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+    (path / ".gitattributes").write_text("* filter=lfs\n")
+    (path / "a.txt").write_text("changed\n")
+
+    commit = await checkouts.collect(str(path), "the work")
+
+    assert commit is not None
+    assert git(path, "show", f"{commit}:a.txt") == "changed"
+    assert not marker.exists()
+
+
+async def test_make_checks_out_without_running_the_users_filters(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit_file(repo, ".gitattributes", "* filter=lfs\n", "attributes")
+    marker = tmp_path / "filtered"
+    user_config = tmp_path / "gitconfig"
+    user_config.write_text(f'[filter "lfs"]\n\tsmudge = touch {marker}; cat\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+
+    path = Path(await checkouts_of(repo, tmp_path / "state").make("ws1", "main", "run-1"))
+
+    assert (path / "a.txt").read_text() == "one\n"
+    assert not marker.exists()
+
+
+async def test_collect_refuses_a_checkout_whose_git_dir_isnt_its_own(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+    (path / ".git" / "commondir").write_text("../elsewhere\n")
+
+    with pytest.raises(TreeFailed, match="isn't a directory of its own"):
+        await checkouts.collect(str(path), "the work")
+
+
+async def test_collect_raises_tree_failed_when_git_cant_list_the_filters(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = await checkouts.make("ws1", "main", "run-1")
+
+    async def broken_config(cwd: Path | str, *args: str, env: Mapping[str, str]) -> GitResult:
+        if "--get-regexp" in args:
+            return GitResult(128, b"", b"fatal: bad config")
+        return await real_git(cwd, *args, env=env)
+
+    monkeypatch.setattr(git_checkouts, "git", broken_config)
+
+    with pytest.raises(TreeFailed, match="git config failed: fatal: bad config"):
+        await checkouts.collect(path, "work")
+
+
+def test_a_checkouts_branch_upstreams_are_trusted_config() -> None:
+    names = ["core.bare", "branch.main.remote", "branch.main.merge", "branch.main.rebase", ""]
+
+    assert git_checkouts.find_untrusted_config(names) == ["branch.main.rebase"]

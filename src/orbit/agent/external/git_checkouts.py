@@ -5,13 +5,17 @@ main repository.
 Each checkout's commit is kept in the mirror under ``refs/orbit/checkouts/<name>``, and the
 commit it collects under ``refs/orbit/runs/<name>``, so pruning the mirror never deletes an
 object a checkout borrows.
+
+A checkout's ``.git`` is untrusted: whatever works in the tree can change it. So every git
+command orbit runs in a checkout first checks its config holds only what ``git clone`` writes,
+and runs with hooks, fsmonitor, the ssh command and every filter driver pinned off.
 """
 
 import asyncio
 import contextlib
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
@@ -28,6 +32,31 @@ RUN_REFS = "refs/orbit/runs/"
 """Where the mirror keeps the commit each checkout collected, by its name."""
 ALTERNATES = Path(".git") / "objects" / "info" / "alternates"
 """Where a checkout names the object directories it borrows from."""
+TRUSTED_CONFIG = frozenset(
+    {
+        "core.repositoryformatversion",
+        "core.filemode",
+        "core.bare",
+        "core.logallrefupdates",
+        "core.symlinks",
+        "core.ignorecase",
+        "core.precomposeunicode",
+        "extensions.objectformat",
+        "extensions.refstorage",
+        "remote.origin.url",
+        "remote.origin.fetch",
+    }
+)
+"""The keys a checkout's own config may set, besides its branches' upstreams: what
+``git clone`` writes."""
+PINNED_CONFIG = (
+    ("core.hooksPath", "/dev/null"),
+    ("core.fsmonitor", "false"),
+    ("core.sshCommand", ""),
+)
+"""The config every git command in a checkout runs with, over everything else's."""
+BLANK_FILTER = (("clean", ""), ("smudge", ""), ("process", ""), ("required", "false"))
+"""The config, under each filter driver's name, that leaves git nothing of it to run."""
 
 
 def check_alternates(path: Path) -> None:
@@ -95,15 +124,17 @@ class GitCheckouts:
         commits, and fetch the commit into the mirror under ``refs/orbit/runs/<name>``;
         returns it, or ``None`` when there was nothing to commit.
 
-        Raises ``TreeFailed`` when ``path`` isn't one of these checkouts, or git fails.
+        Raises ``TreeFailed`` when ``path`` isn't one of these checkouts, its config holds
+        anything ``git clone`` doesn't write, or git fails.
         """
         workspace_id, name = self._split_path(path)
         tree = self._build_path(workspace_id, name)
-        await run_git(tree, "add", "-A")
-        if await _is_nothing_staged(tree):
+        pinned = await pin_config(tree)
+        await run_git(tree, "add", "-A", env=pinned)
+        if await _is_nothing_staged(tree, pinned):
             return None
-        await run_git(tree, "commit", "-q", "--cleanup=whitespace", "-m", message)
-        commit = await run_git(tree, "rev-parse", "HEAD")
+        await run_git(tree, "commit", "-q", "--cleanup=whitespace", "-m", message, env=pinned)
+        commit = await run_git(tree, "rev-parse", "HEAD", env=pinned)
         mirror = self._mirrors(workspace_id)
         async with mirror.lock:
             await run_git(mirror.path, "fetch", "--quiet", str(tree), f"+HEAD:{RUN_REFS}{name}")
@@ -201,7 +232,7 @@ async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) ->
         target.parent, "clone", "--quiet", "--shared", "--no-checkout", str(mirror), str(target)
     )
     checking_out = ("--detach", commit) if branch is None else ("-b", branch, commit)
-    await run_git(target, "checkout", "--quiet", *checking_out)
+    await run_git(target, "checkout", "--quiet", *checking_out, env=await pin_config(target))
     check_alternates(target)
 
 
@@ -223,12 +254,97 @@ async def _resolve(mirror: Path, commit: str) -> str:
     return result.text
 
 
-async def _is_nothing_staged(tree: Path) -> bool:
-    """Whether nothing is staged in ``tree``.
+async def pin_config(tree: Path) -> dict[str, str]:
+    """The environment that pins, for git in the checkout at ``tree``, its hooks, fsmonitor,
+    ssh command and every filter driver git's config defines off, once its own config is
+    checked.
+
+    Raises ``TreeFailed`` when its ``.git`` isn't a directory of its own, or its config holds
+    anything ``git clone`` doesn't write.
+    """
+    await _check_config(tree)
+    drivers = await _list_filter_drivers(tree)
+    blanked = [
+        (f"filter.{driver}.{key}", value) for driver in drivers for key, value in BLANK_FILTER
+    ]
+    return _write_config_env([*PINNED_CONFIG, *blanked])
+
+
+async def _check_config(tree: Path) -> None:
+    """Check that the checkout at ``tree`` keeps its own ``.git`` directory, whose config sets
+    only what ``git clone`` writes.
+
+    Raises ``TreeFailed`` naming what it found otherwise.
+    """
+    git_dir = tree / ".git"
+    if git_dir.is_symlink() or not git_dir.is_dir() or (git_dir / "commondir").exists():
+        raise TreeFailed(f"{tree} isn't a shared checkout: its .git isn't a directory of its own.")
+    listed = await run_git(
+        tree,
+        "config",
+        "--local",
+        "--list",
+        "--name-only",
+        "-z",
+        env=_write_config_env(PINNED_CONFIG),
+    )
+    untrusted = find_untrusted_config(listed.split("\0"))
+    if untrusted:
+        raise TreeFailed(
+            f"The checkout {tree} sets config orbit doesn't trust: {', '.join(untrusted)}."
+        )
+
+
+def find_untrusted_config(names: Iterable[str]) -> list[str]:
+    """The config keys among ``names`` that a checkout's own config mustn't set: all but
+    ``TRUSTED_CONFIG`` and its branches' upstreams."""
+    return [
+        name
+        for name in names
+        if name
+        and name not in TRUSTED_CONFIG
+        and not (name.startswith("branch.") and name.endswith((".remote", ".merge")))
+    ]
+
+
+async def _list_filter_drivers(tree: Path) -> list[str]:
+    """The names of the filter drivers git's config defines for the checkout at ``tree``.
 
     Raises ``TreeFailed`` when git can't tell.
     """
-    result = await git(tree, "diff", "--cached", "--quiet")
+    result = await git(
+        tree,
+        "config",
+        "--name-only",
+        "-z",
+        "--get-regexp",
+        r"^filter\.",
+        env=_write_config_env(PINNED_CONFIG),
+    )
+    if result.status not in (0, 1):
+        raise TreeFailed(f"git config failed: {result.message}")
+    keys = (name.removeprefix("filter.") for name in result.text.split("\0") if name)
+    return sorted({key.rpartition(".")[0] for key in keys})
+
+
+def _write_config_env(config: Iterable[tuple[str, str]]) -> dict[str, str]:
+    """The environment variables that give git ``config``, as command-line config would, even
+    for keys ``-c`` can't name."""
+    pairs = list(config)
+    numbered = (
+        item
+        for index, (key, value) in enumerate(pairs)
+        for item in ((f"GIT_CONFIG_KEY_{index}", key), (f"GIT_CONFIG_VALUE_{index}", value))
+    )
+    return {"GIT_CONFIG_COUNT": str(len(pairs)), **dict(numbered)}
+
+
+async def _is_nothing_staged(tree: Path, pinned: Mapping[str, str]) -> bool:
+    """Whether nothing is staged in ``tree``, running git with the environment ``pinned``.
+
+    Raises ``TreeFailed`` when git can't tell.
+    """
+    result = await git(tree, "diff", "--cached", "--quiet", "--no-ext-diff", env=pinned)
     if result.status not in (0, 1):
         raise TreeFailed(f"git diff failed: {result.message}")
     return result.ok
