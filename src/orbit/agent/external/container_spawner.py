@@ -30,7 +30,7 @@ class ContainerSpawner:
         else on the host.
 
         Raises ``OSError`` when the program can't start, or, with its message, when the runtime
-        doesn't answer to start it in a container.
+        doesn't answer to start it in a container or refuses it once it's waited on.
         """
         if isinstance(place, ContainerPlace):
             return self._spawn_in(place, command, options)
@@ -42,7 +42,8 @@ class ContainerSpawner:
     ) -> AsyncIterator[RunningProcess]:
         """``command`` running in the container ``place`` names, with ``options``' environment.
 
-        Raises ``OSError`` with the runtime's message when it fails to start it.
+        Raises ``OSError`` with the runtime's message when it fails to start it, whether as the
+        block opens or, as the runner answers an exec only once it's waited on, inside it.
         """
         started = self.runtime.spawn(place.container_id, command, place.cwd, options.env)
         async with contextlib.AsyncExitStack() as stack:
@@ -50,4 +51,7 @@ class ContainerSpawner:
                 process = await stack.enter_async_context(started)
             except RuntimeFailed as error:
                 raise OSError(str(error)) from None
-            yield process
+            try:
+                yield process
+            except RuntimeFailed as error:
+                raise OSError(str(error)) from None

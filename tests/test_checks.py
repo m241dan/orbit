@@ -156,3 +156,26 @@ async def test_a_step_in_a_container_whose_runtime_fails_to_start_it_names_the_m
     assert outcome == StepFailed(
         "Could not start 'true' in .: the runner at /run/orbit/runner.sock didn't answer."
     )
+
+
+async def test_a_step_in_a_container_whose_runtime_refuses_it_running_names_the_message() -> None:
+    runtime = FakeHabitatRuntime(running_failure="no container c1")
+    run_in_container = build_step_runner(ContainerSpawner(runtime, HostSpawner()))
+    outcome = await run_in_container(
+        VerificationStep("t", ("true",)), ".", ContainerPlace("c1", "/work/repo")
+    )
+    assert outcome == StepFailed("Could not start 'true' in .: no container c1.")
+
+
+async def test_a_step_in_a_container_writing_only_to_stderr_reports_it() -> None:
+    run_in_container = build_step_runner(ContainerSpawner(FakeHabitatRuntime(), HostSpawner()))
+    step = python_step("import sys; print('boom', file=sys.stderr); sys.exit(1)")
+    outcome = await run_in_container(step, ".", ContainerPlace("c1", "/work/repo"))
+    assert outcome == StepFailed("boom\n")
+
+
+async def test_a_step_in_a_container_writing_to_both_streams_reports_both() -> None:
+    run_in_container = build_step_runner(ContainerSpawner(FakeHabitatRuntime(), HostSpawner()))
+    step = python_step("import sys; print('out'); print('err', file=sys.stderr); sys.exit(1)")
+    outcome = await run_in_container(step, ".", ContainerPlace("c1", "/work/repo"))
+    assert outcome == StepFailed("out\nerr\n")

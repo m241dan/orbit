@@ -2,12 +2,14 @@
 on the host in its stead, or refusing to start any."""
 
 import contextlib
+from asyncio import StreamReader
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
     ContainerInfo,
     HostPlace,
+    ProcessInput,
     RunningProcess,
     RuntimeFailed,
     SpawnOptions,
@@ -27,13 +29,58 @@ class ContainerSpawn:
     env: Mapping[str, str]
 
 
+class FailingProcess:
+    """A started ``process`` whose runtime refuses it once it's waited on: waiting on it or
+    talking to it raises :class:`RuntimeFailed` with ``failure``, as a runner refusing an exec
+    after accepting the request does."""
+
+    def __init__(self, process: RunningProcess, failure: str) -> None:
+        self.process = process
+        self.failure = failure
+
+    @property
+    def stdin(self) -> ProcessInput | None:
+        """The process's stdin, when piped."""
+        return self.process.stdin
+
+    @property
+    def stdout(self) -> StreamReader | None:
+        """The process's stdout, when piped."""
+        return self.process.stdout
+
+    @property
+    def stderr(self) -> StreamReader | None:
+        """The process's stderr, when piped."""
+        return self.process.stderr
+
+    @property
+    def returncode(self) -> int | None:
+        """The process's exit status, once it has exited."""
+        return self.process.returncode
+
+    async def wait(self) -> int:
+        """Raise :class:`RuntimeFailed` with the failure."""
+        raise RuntimeFailed(self.failure)
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        """Raise :class:`RuntimeFailed` with the failure."""
+        raise RuntimeFailed(self.failure)
+
+    def send_signal(self, signal: int) -> None:
+        """Send the process the signal numbered ``signal``."""
+        self.process.send_signal(signal)
+
+
 class FakeHabitatRuntime:
     """Records each command it's asked to start in :attr:`spawns`, then starts it on the host in
-    this process's directory, or, given a ``failure``, raises :class:`RuntimeFailed` with it as
-    it starts. It starts, stops, lists and builds nothing else."""
+    this process's directory, its stdout and stderr piped apart as the runner's are, or, given a
+    ``failure``, raises :class:`RuntimeFailed` with it as it starts. Given a
+    ``running_failure``, the process it yields is a :class:`FailingProcess` refusing with it. It
+    starts, stops, lists and builds nothing else."""
 
-    def __init__(self, failure: str | None = None) -> None:
+    def __init__(self, failure: str | None = None, running_failure: str | None = None) -> None:
         self.failure = failure
+        self.running_failure = running_failure
         self.spawns: list[ContainerSpawn] = []
         self.processes: list[RunningProcess] = []
 
@@ -47,8 +94,13 @@ class FakeHabitatRuntime:
             raise RuntimeFailed(self.failure)
         options = SpawnOptions(cwd=".", env=env, stdout=-1, stderr=-1)
         async with HostSpawner().spawn(command, HostPlace(), options) as process:
-            self.processes.append(process)
-            yield process
+            yielded = (
+                process
+                if self.running_failure is None
+                else FailingProcess(process, self.running_failure)
+            )
+            self.processes.append(yielded)
+            yield yielded
 
     async def start(self, spec: ContainerSpec) -> str:
         """Refuse to start a container."""

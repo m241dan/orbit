@@ -50,7 +50,8 @@ async def _run(
     spawner: Spawner, step: VerificationStep, root: str, place: Place
 ) -> tuple[int, bytes]:
     """``step``'s exit status and combined output, run through ``spawner`` in ``root`` in
-    ``place`` with no input.
+    ``place`` with no input: its streams interleaved where the spawner merges them, as the host
+    does, else its stdout followed by its stderr.
 
     Raises ``OSError`` when it can't start.
     """
@@ -62,6 +63,6 @@ async def _run(
         stderr=asyncio.subprocess.STDOUT,
     )
     async with spawner.spawn(step.command, place, options) as process:
-        output, _ = await process.communicate()
+        output, errors = await process.communicate()
     assert process.returncode is not None
-    return process.returncode, output
+    return process.returncode, output + (errors or b"")

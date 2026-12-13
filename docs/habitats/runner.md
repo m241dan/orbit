@@ -172,7 +172,8 @@ the habitat builder; without, there's none.
 the runtimes and the step runner when habitats are enabled, in place of the `HostSpawner`: a
 command in a `ContainerPlace` starts through the runtime's `spawn`, in the place's directory with
 the options' environment, and one in a `HostPlace` through the `HostSpawner`. A `RuntimeFailed`
-as the command starts becomes an `OSError` with its message, so callers report it as a start
+as the command starts, or raised inside the block (the runner answers an exec's refusal only once
+the process is waited on), becomes an `OSError` with its message, so callers report it as a start
 failure, as they do on the host. Nothing asks for a container place yet.
 
 Every failure is a `RuntimeFailed`, its message saying which: `The runner refused: <reason>`,
