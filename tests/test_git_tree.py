@@ -1701,3 +1701,27 @@ async def test_a_setup_that_cant_start_raises_a_tree_failure(repo: Path) -> None
     tree = GitCoderTree(str(repo), Setup(command=("orbit-no-such-command", "--sync")))
     with pytest.raises(TreeFailed, match=r"^Could not start 'orbit-no-such-command': no such pro"):
         await tree.prepare(keep=False)
+
+
+async def test_dropping_a_tree_git_never_registered_says_git_worktree_failed(
+    repo: Path, tmp_path: Path
+) -> None:
+    stray = tmp_path / "stray"
+    stray.mkdir()
+    with pytest.raises(TreeFailed, match=r"^git worktree failed: .*is not a working tree"):
+        await GitCoderTree(str(repo)).drop(str(stray))
+
+
+async def test_reading_worktree_lines_outside_a_repository_says_why_unlocked(
+    tmp_path: Path,
+) -> None:
+    async with asyncio.timeout(10):
+        with pytest.raises(TreeFailed, match=r"^git worktree failed: .*not a git repository"):
+            await git_tree.read_worktree_lines(tmp_path, None, "list", "--porcelain")
+
+
+async def test_reading_worktree_lines_gives_the_non_blank_lines(repo: Path) -> None:
+    common = await find_git_common_dir(str(repo))
+    assert common is not None
+    lines = await git_tree.read_worktree_lines(repo, Path(common), "list", "--porcelain")
+    assert lines[0] == f"worktree {repo}" and all(line.strip() for line in lines)

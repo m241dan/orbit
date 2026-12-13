@@ -180,8 +180,33 @@ async def read_git_lines(
 
     Raises ``TreeFailed`` with git's message when it fails.
     """
-    result = _check_git(await try_git(cwd, args, env, feed), args)
+    return _split_lines(_check_git(await try_git(cwd, args, env, feed), args))
+
+
+def _split_lines(result: GitResult) -> list[str]:
+    """The lines ``result`` printed to stdout, but for blank ones."""
     return [line for line in result.output.decode(errors="replace").splitlines() if line.strip()]
+
+
+async def try_worktree(root: Path, common_dir: Path | None, *args: str) -> GitResult:
+    """The result of ``git worktree args`` in ``root``, whether it failed or not, run one at a
+    time per repository under the lock for its shared git directory ``common_dir``, as git
+    fails on one while another lists or changes the registered worktrees; unlocked when
+    there's no ``common_dir``, so git fails and says why."""
+    if common_dir is None:
+        return await git(root, "worktree", *args)
+    async with find_worktree_lock(common_dir):
+        return await git(root, "worktree", *args)
+
+
+async def read_worktree_lines(root: Path, common_dir: Path | None, *args: str) -> list[str]:
+    """The lines ``git worktree args`` prints to stdout in ``root``, but for blank ones, run as
+    :func:`try_worktree` runs it.
+
+    Raises ``TreeFailed`` with git's message when it fails.
+    """
+    result = await try_worktree(root, common_dir, *args)
+    return _split_lines(_check_git(result, ("worktree", *args)))
 
 
 async def answer_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> GitResult:
@@ -658,8 +683,6 @@ class GitCoderTree:
                 return await advance_branch(self._root, self._base, base, coder, BRANCH)
         return await rebase_onto(await self._coder(), base, str(self._base))
 
-    # Git
-
     # Paths
 
     async def _run_worktree(self, *args: str) -> str:
@@ -667,16 +690,12 @@ class GitCoderTree:
 
         Raises ``TreeFailed`` with git's message when it fails.
         """
-        result = await self._try_worktree(*args)
-        if not result.ok:
-            raise TreeFailed(f"git worktree failed: {result.message}")
-        return result.text
+        return _check_git(await self._try_worktree(*args), ("worktree", *args)).text
 
     async def _try_worktree(self, *args: str) -> GitResult:
-        """The result of ``git worktree args``, run one at a time per repository, as git fails
-        on one while another lists or changes the registered worktrees."""
-        async with find_worktree_lock(await self._common_dir()):
-            return await git(self._root, "worktree", *args)
+        """The result of ``git worktree args``, run one at a time per repository, as
+        :func:`try_worktree` runs it."""
+        return await try_worktree(self._root, await self._common_dir(), *args)
 
     async def _common_dir(self) -> Path:
         """The repository's shared git directory, found once."""

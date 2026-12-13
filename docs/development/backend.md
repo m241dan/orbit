@@ -90,8 +90,9 @@ the server's TLS settings, key and certificate before it listens, with the messa
 bundles that carry a client's to it, and `CertsDir` (also there) is the `CertificateFiles`
 port's adapter, the files in `certs` in the config directory. `worktree_locks` holds one
 in-memory lock per repository's shared git directory (`find_worktree_lock`), which
-`git_tree` and `clone_loss` take around the `git worktree` commands that list or change its
-worktrees, so the sessions one orbit runs never run two at once.
+`git_tree.try_worktree` takes around the `git worktree` commands that list or change its
+worktrees, for the coder's tree and for `clone_loss` alike, so the sessions one orbit runs
+never run two at once.
 
 ## Application
 

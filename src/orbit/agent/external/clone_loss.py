@@ -6,9 +6,8 @@ from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.purging import clone_losses, unchecked_clone
-from orbit.agent.external.git_tree import find_commit, read_git_lines
+from orbit.agent.external.git_tree import find_commit, read_git_lines, read_worktree_lines
 from orbit.agent.external.repository import find_git_common_dir
-from orbit.agent.external.worktree_locks import find_worktree_lock
 
 _BRANCHES = ("for-each-ref", "--format=%(refname:short)", "refs/heads")
 
@@ -49,12 +48,9 @@ async def _list_worktrees(path: Path) -> list[str]:
     lock orbit's other worktree commands on the repository take, as orbit may still be adding
     or removing one of its worktrees there. Raises :class:`TreeFailed` with git's message if it
     fails."""
-    listing = ("worktree", "list", "--porcelain")
     common = await find_git_common_dir(str(path))
-    if common is None:  # No repository to lock: git fails, and says why.
-        return await read_git_lines(path, *listing)
-    async with find_worktree_lock(Path(common)):
-        return await read_git_lines(path, *listing)
+    common_dir = None if common is None else Path(common)  # None: git fails, and says why.
+    return await read_worktree_lines(path, common_dir, "list", "--porcelain")
 
 
 async def _unpushed(path: Path, branch: str) -> int:
