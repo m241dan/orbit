@@ -9,6 +9,7 @@ import pytest
 
 from orbit.agent import (
     RUNNERS,
+    AgentLauncher,
     ClaudeCliRunner,
     HostSpawner,
     KiroAcpRunner,
@@ -34,6 +35,7 @@ from orbit.protocol import (
 from orbit.telemetry import AgentCollector
 from tests.agent_fakes import ROLES
 from tests.cli_fakes import AGENT_LAUNCH, FAKE_RUNTIME, FakeRuntimeLauncher
+from tests.spawner_fakes import RecordingSpawner
 from tests.stand_ins import stand_in
 
 NOT_ON_PATH = (
@@ -56,6 +58,42 @@ def disabled(roles: dict[str, Role], *names: str) -> dict[str, Role]:
         name: role.model_copy(update={"enabled": False}) if name in names else role
         for name, role in roles.items()
     }
+
+
+async def start_turn(launcher: AgentLauncher) -> None:
+    """Run one turn of :data:`AGENT_LAUNCH`'s agent on ``launcher``, whose spawner starts
+    nothing, so the turn fails to start."""
+    with pytest.raises(RuntimeError, match=r"^Could not start "):
+        [event async for event in launcher.run_agent(AGENT_LAUNCH)]
+
+
+async def test_a_claude_launcher_built_by_its_runner_starts_turns_through_its_spawner() -> None:
+    spawner = RecordingSpawner()
+    await start_turn(build_launcher(CLAUDE, spawner, AgentCollector()))
+    assert [spawn.command[0] for spawn in spawner.spawns] == ["claude"]
+
+
+async def test_a_kiro_launcher_built_by_its_runner_starts_turns_through_its_spawner(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    spawner = RecordingSpawner()
+    await start_turn(RUNNERS[KIRO].build(RunnerWiring(spawner)))
+    assert [spawn.command[0] for spawn in spawner.spawns] == ["kiro-cli"]
+
+
+@pytest.mark.parametrize(("runtime", "executable"), [(CLAUDE, "claude"), (KIRO, "kiro-cli")])
+async def test_each_launcher_the_runtimes_build_starts_turns_through_their_spawner(
+    monkeypatch: pytest.MonkeyPatch,
+    stand_in_bin: Path,
+    tmp_path: Path,
+    runtime: str,
+    executable: str,
+) -> None:
+    put_kiro_on_path(monkeypatch, tmp_path, stand_in_bin, "echo kiro-cli 2.32.0")
+    spawner = RecordingSpawner()
+    await start_turn(build_runtimes(on(KIRO, CODER), spawner)[runtime])
+    assert [spawn.command[0] for spawn in spawner.spawns] == [executable]
 
 
 def test_claude_is_claude_codes_cli_on_path() -> None:

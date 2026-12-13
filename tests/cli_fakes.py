@@ -47,9 +47,9 @@ class FakeRuntimeLauncher(ClaudeCliRunner):
     def __init__(
         self,
         *,
+        spawner: Spawner,
         endpoint: str | None = None,
         protocol: str = "http/protobuf",
-        spawner: Spawner | None = None,
     ) -> None:
         super().__init__((FAKE_EXECUTABLE,), endpoint=endpoint, protocol=protocol, spawner=spawner)
 

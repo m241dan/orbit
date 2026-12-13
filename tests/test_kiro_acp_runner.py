@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent import HostSpawner
 from orbit.agent.application.ports import AgentLaunch, HostPlace, ResumeFailed
 from orbit.agent.domain.agent_env import InheritedVariables, build_agent_env
 from orbit.agent.domain.agents import Agent
@@ -70,7 +71,9 @@ def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({**scenario, "agents_dir": str(agents_dir)}))
     command = (sys.executable, str(FAKE_ACP), str(scenario_path))
-    return KiroAcpRunner(command=command, files=KiroAgentFiles(agents_dir)), scenario_path
+    return KiroAcpRunner(
+        command=command, files=KiroAgentFiles(agents_dir), spawner=HostSpawner()
+    ), scenario_path
 
 
 def launch_of(
@@ -331,14 +334,17 @@ async def test_orbits_tool_calls_come_through_as_starts_and_finishes(tmp_path: P
 async def test_a_config_that_cant_be_written_fails_the_turn_saying_so(tmp_path: Path) -> None:
     blocked = tmp_path / "blocked"
     blocked.write_text("")
-    runner = KiroAcpRunner(command=("kiro-cli",), files=KiroAgentFiles(blocked))
+    runner = KiroAcpRunner(
+        command=("kiro-cli",), files=KiroAgentFiles(blocked), spawner=HostSpawner()
+    )
     with pytest.raises(RuntimeError, match="Couldn't write the agent's Kiro config"):
         await run_agent(runner, launch_of(CODER))
 
 
 async def test_a_missing_kiro_cli_fails_the_turn_with_kiros_install_hint(tmp_path: Path) -> None:
     missing = str(tmp_path / "no-such-kiro")
-    runner = KiroAcpRunner(command=(missing,), files=KiroAgentFiles(tmp_path / "agents"))
+    files = KiroAgentFiles(tmp_path / "agents")
+    runner = KiroAcpRunner(command=(missing,), files=files, spawner=HostSpawner())
     with pytest.raises(RuntimeError) as raised:
         await run_agent(runner, launch_of(CODER))
     assert str(raised.value) == (
@@ -786,7 +792,7 @@ def test_kiro_over_acp_reports_orbits_tools_by_their_kiro_names() -> None:
 
 
 def test_kiros_failures_are_told_from_its_errors() -> None:
-    runner = KiroAcpRunner()
+    runner = KiroAcpRunner(spawner=RecordingSpawner())
     outage = (
         "Kiro could not load the available models. (ModelRegistryUnavailableError, SERVER_ERROR)"
     )
@@ -801,5 +807,5 @@ def test_sweeping_removes_the_configs_crashed_runs_left_over_a_day(tmp_path: Pat
     new = files.write("new", {})
     stale = (now - timedelta(days=2)).timestamp()
     os.utime(tmp_path / "agents" / f"{old}.json", (stale, stale))
-    KiroAcpRunner(files=files).sweep(now)
+    KiroAcpRunner(files=files, spawner=RecordingSpawner()).sweep(now)
     assert [path.name for path in configs(tmp_path)] == [f"{new}.json"]

@@ -8,7 +8,7 @@ from typing import Any, get_args
 
 import pytest
 
-from orbit.agent import ClaudeCliRunner
+from orbit.agent import ClaudeCliRunner, HostSpawner
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import Failure
@@ -302,7 +302,9 @@ def make_runner(
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     command = (sys.executable, str(FAKE_CLAUDE), str(scenario_path))
-    runner = ClaudeCliRunner(command=command, endpoint=endpoint, protocol="grpc")
+    runner = ClaudeCliRunner(
+        command=command, endpoint=endpoint, protocol="grpc", spawner=HostSpawner()
+    )
     return runner, scenario_path
 
 
@@ -493,7 +495,7 @@ async def test_a_new_turn_failing_is_not_a_failure_to_resume(tmp_path: Path) -> 
 async def test_a_resumed_turn_whose_cli_cannot_start_is_not_a_failure_to_resume(
     tmp_path: Path,
 ) -> None:
-    runner = ClaudeCliRunner(command=(str(tmp_path / "no-such-claude"),))
+    runner = ClaudeCliRunner(command=(str(tmp_path / "no-such-claude"),), spawner=HostSpawner())
     runner.set_conversation("agent-3", "saved-7")
     with pytest.raises(RuntimeError, match=r"Could not start .*no-such-claude") as raised:
         await run(runner, "Carry on.")
@@ -620,7 +622,7 @@ async def test_runner_rejects_non_json_output(tmp_path: Path) -> None:
 
 
 async def test_runner_reports_missing_cli(tmp_path: Path) -> None:
-    runner = ClaudeCliRunner(command=(str(tmp_path / "no-such-claude"),))
+    runner = ClaudeCliRunner(command=(str(tmp_path / "no-such-claude"),), spawner=HostSpawner())
     with pytest.raises(RuntimeError) as raised:
         await run(runner, "hi")
     assert str(raised.value) == (
@@ -707,7 +709,7 @@ async def test_runner_reports_a_cli_it_may_not_run(tmp_path: Path) -> None:
     script = tmp_path / "claude"
     script.write_text("#!/bin/sh\n")
     script.chmod(0o644)
-    runner = ClaudeCliRunner(command=(str(script),))
+    runner = ClaudeCliRunner(command=(str(script),), spawner=HostSpawner())
     with pytest.raises(RuntimeError) as raised:
         await run(runner, "hi")
     assert str(raised.value) == f"Could not start {str(script)!r} in .: Permission denied."
@@ -1139,7 +1141,7 @@ def test_without_a_collector_agents_send_no_telemetry() -> None:
 def test_an_agents_traces_carry_on_the_trace_context_its_launch_carries() -> None:
     launch = replace(LAUNCH, traceparent=PARENT, tracestate="orbit=1")
 
-    env = ClaudeCliRunner(endpoint="http://c:4317").env(launch)
+    env = ClaudeCliRunner(endpoint="http://c:4317", spawner=RecordingSpawner()).env(launch)
 
     assert env["CLAUDE_CODE_ENHANCED_TELEMETRY_BETA"] == "1"
     assert env["OTEL_TRACES_EXPORTER"] == "otlp"
@@ -1148,7 +1150,7 @@ def test_an_agents_traces_carry_on_the_trace_context_its_launch_carries() -> Non
 
 @pytest.mark.usefixtures("untelemetered")
 def test_an_agents_launch_without_a_trace_context_starts_no_parent() -> None:
-    env = ClaudeCliRunner(endpoint="http://c:4317").env(LAUNCH)
+    env = ClaudeCliRunner(endpoint="http://c:4317", spawner=RecordingSpawner()).env(LAUNCH)
 
     assert env["OTEL_TRACES_EXPORTER"] == "otlp"
     assert not {"TRACEPARENT", "TRACESTATE"} & set(env)
@@ -1160,7 +1162,7 @@ def test_an_agent_sending_telemetry_never_inherits_orbits_own_trace_context(
 ) -> None:
     monkeypatch.setenv("TRACEPARENT", "00-11111111111111111111111111111111-2222222222222222-01")
     monkeypatch.setenv("TRACESTATE", "foreign=1")
-    runner = ClaudeCliRunner(endpoint="http://c:4317")
+    runner = ClaudeCliRunner(endpoint="http://c:4317", spawner=RecordingSpawner())
 
     unparented = runner.env(LAUNCH)
     parented = runner.env(replace(LAUNCH, traceparent=PARENT))
@@ -1174,7 +1176,7 @@ def test_an_agent_sending_telemetry_never_inherits_orbits_own_trace_context(
 def test_without_a_collector_an_agent_gets_no_trace_variables() -> None:
     launch = replace(LAUNCH, traceparent=PARENT, tracestate="orbit=1")
 
-    env = ClaudeCliRunner().env(launch)
+    env = ClaudeCliRunner(spawner=RecordingSpawner()).env(launch)
 
     assert not set(TRACE_VARIABLES) & set(env)
 
@@ -1187,7 +1189,7 @@ def test_an_agent_sending_telemetry_to_orbits_collector_gets_none_of_the_content
         monkeypatch.setenv(name, "http://elsewhere:4318" if name.endswith("ENDPOINT") else "1")
     monkeypatch.setenv("ORBIT_UNRELATED", "kept")
 
-    env = ClaudeCliRunner(endpoint="http://c:4317").env(LAUNCH)
+    env = ClaudeCliRunner(endpoint="http://c:4317", spawner=RecordingSpawner()).env(LAUNCH)
 
     assert not set(CONTENT_VARIABLES) & set(env)
     assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://c:4317"
@@ -1272,7 +1274,7 @@ def test_the_cli_reports_orbits_tools_by_their_mcp_names() -> None:
 
 
 def test_the_cli_can_do_everything_orbit_asks_of_a_runtime_at_every_level() -> None:
-    capabilities = ClaudeCliRunner().capabilities
+    capabilities = ClaudeCliRunner(spawner=RecordingSpawner()).capabilities
 
     assert (capabilities.resume, capabilities.usage, capabilities.max_turns) == (True, True, True)
     assert capabilities.workspace_levels == frozenset(get_args(WorkspaceLevel))
@@ -1282,7 +1284,7 @@ def test_the_cli_can_do_everything_orbit_asks_of_a_runtime_at_every_level() -> N
 
 
 def test_the_cli_tells_its_usage_limits_and_api_outages_with_no_reset_time() -> None:
-    runner = ClaudeCliRunner()
+    runner = ClaudeCliRunner(spawner=RecordingSpawner())
     overloaded = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
 
     assert runner.failure("You've hit your session limit") == Failure("usage_limit")
@@ -1292,4 +1294,4 @@ def test_the_cli_tells_its_usage_limits_and_api_outages_with_no_reset_time() -> 
 def test_the_cli_tells_no_failure_in_any_other_error() -> None:
     bad_request = 'API Error: 400 {"error":{"type":"invalid_request_error"}}'
 
-    assert ClaudeCliRunner().failure(bad_request) is None
+    assert ClaudeCliRunner(spawner=RecordingSpawner()).failure(bad_request) is None

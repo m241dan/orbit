@@ -44,7 +44,6 @@ from orbit.agent.external.cli_turns import (
     followed,
     started,
 )
-from orbit.agent.external.processes import HostSpawner
 from orbit.protocol import (
     AGENT_FAILED,
     AssistantMessage,
@@ -422,10 +421,9 @@ async def _send(stdin: asyncio.StreamWriter, prompt: str) -> None:
 
 class ClaudeCliRunner(Conversations):
     """Runs agents as Claude CLI sessions connected to orbit, run as ``command`` and started by
-    ``spawner`` (a :class:`HostSpawner` by default), which send their telemetry to the OTLP
-    collector at ``endpoint`` over ``protocol``, if given. Its full
-    model ids are those ``full_model_ids`` takes, starting with ``MODEL_ID_PREFIX``, and
-    ``description`` says what it is."""
+    ``spawner``, which send their telemetry to the OTLP collector at ``endpoint`` over
+    ``protocol``, if given. Its full model ids are those ``full_model_ids`` takes, starting with
+    ``MODEL_ID_PREFIX``, and ``description`` says what it is."""
 
     capabilities = CAPABILITIES
     orbit_tools = name_orbit_tools(orbit_tool_name)
@@ -438,11 +436,11 @@ class ClaudeCliRunner(Conversations):
         *,
         endpoint: str | None = None,
         protocol: str = "http/protobuf",
-        spawner: Spawner | None = None,
+        spawner: Spawner,
     ) -> None:
         super().__init__()
         self._command = tuple(command)
-        self._spawner = spawner or HostSpawner()
+        self._spawner = spawner
         self._endpoint = endpoint
         self._protocol = protocol
 

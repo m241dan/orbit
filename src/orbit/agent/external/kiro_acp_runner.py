@@ -55,7 +55,6 @@ from orbit.agent.external.kiro_agents import (
     build_kiro_acp_agent_config,
     kiro_tool_name,
 )
-from orbit.agent.external.processes import HostSpawner
 from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
@@ -141,9 +140,9 @@ class _Kiro:
 
 class KiroAcpRunner(Conversations):
     """Runs agents as Kiro sessions over ACP, connected to orbit, with ``kiro-cli acp`` run as
-    ``command`` and started by ``spawner``, a :class:`HostSpawner` by default, each agent with its
-    config among ``files``, ``~/.kiro/agents``' by default. Its
-    full model ids are those ``full_model_ids`` takes, and ``description`` says what it is."""
+    ``command`` and started by ``spawner``, each agent with its config among ``files``,
+    ``~/.kiro/agents``' by default. Its full model ids are those ``full_model_ids`` takes, and
+    ``description`` says what it is."""
 
     capabilities = CAPABILITIES
     orbit_tools = name_orbit_tools(kiro_tool_name)
@@ -154,14 +153,12 @@ class KiroAcpRunner(Conversations):
         self,
         command: Sequence[str] = (DESCRIPTION.executable,),
         *,
+        spawner: Spawner,
         files: KiroAgentFiles | None = None,
-        spawner: Spawner | None = None,
     ) -> None:
         super().__init__()
         self._effort_told: EffortTold = frozenset()
-        self._kiro = _Kiro(
-            tuple(command), spawner or HostSpawner(), files or KiroAgentFiles(), self._note_effort
-        )
+        self._kiro = _Kiro(tuple(command), spawner, files or KiroAgentFiles(), self._note_effort)
 
     @classmethod
     def build(cls, wiring: RunnerWiring) -> Self:
