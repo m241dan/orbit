@@ -12,7 +12,7 @@ import pytest
 from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode
 from orbit.agent.external.podman_runner import PodmanRunner
 from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman
-from tests.waiting import eventually_awaited
+from tests.waiting import eventually_awaited, never_awaited
 
 pytestmark = [pytest.mark.podman, needs_podman]
 
@@ -21,6 +21,10 @@ WAIT = 20
 
 LIST_COMMANDS = "for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline; echo; done"
 """A script printing the command line of every process in the container, one a line."""
+
+STARTUP = 5
+"""Seconds, longer than any lag in starting a command, that a command left before it started
+is watched for, to see it never starts."""
 
 
 def make_spec(run: PodmanRun, binds: Sequence[BindMount] = ()) -> ContainerSpec:
@@ -157,7 +161,9 @@ async def test_leaving_exec_as_soon_as_it_yields_ends_the_command(
     async with runner.exec(container_id, ["sleep", "60"], "/", {}):
         pass
 
-    await eventually_awaited(lambda: sleep_gone(runner, container_id), timeout=WAIT, poll=0.2)
+    # Gone at once proves nothing, since ``sleep`` may not have started yet: it must not start
+    # after the block is left.
+    await never_awaited(lambda: sleep_listed(runner, container_id), window=STARTUP, poll=0.2)
 
 
 async def test_a_stopped_container_is_no_longer_listed(

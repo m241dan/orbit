@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- The real-Podman test that leaves `PodmanRunner.exec`'s block as soon as it yields now watches for five seconds that `sleep 60` never starts, through `never_awaited` in `tests/waiting.py`, rather than passing on a first look taken before the command could have started.
 - The Podman adapter's relay now takes the arguments of the `exec` delivering each signal it
   forwards from `runner_rules`' new `build_signal_slots`, from which `build_signal_arguments`
   is built too, so the forwarded signals and the kill on leaving a command's block can't drift.

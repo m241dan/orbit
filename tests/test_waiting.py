@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from tests.waiting import eventually, eventually_awaited, eventually_sync
+from tests.waiting import eventually, eventually_awaited, eventually_sync, never_awaited
 
 
 class Countdown:
@@ -67,6 +67,36 @@ async def test_waiting_on_an_awaited_condition_returns_once_it_holds() -> None:
 
     await eventually_awaited(holds)
     assert condition.asked == 3
+
+
+async def test_watching_a_condition_that_never_holds_returns_after_looking_more_than_once() -> None:
+    asked: list[None] = []
+
+    async def never() -> bool:
+        asked.append(None)
+        return False
+
+    await never_awaited(never, window=0.05)
+    assert len(asked) > 1
+
+
+async def test_watching_a_condition_fails_as_soon_as_it_holds() -> None:
+    condition = Countdown(3)
+
+    async def holds() -> bool:
+        return condition()
+
+    with pytest.raises(AssertionError):
+        await never_awaited(holds, window=5)
+    assert condition.asked == 3
+
+
+async def test_watching_for_no_while_still_looks_once() -> None:
+    async def always() -> bool:
+        return True
+
+    with pytest.raises(AssertionError):
+        await never_awaited(always, window=0)
 
 
 def test_waiting_in_the_thread_fails_with_a_timeout_when_the_condition_never_holds() -> None:

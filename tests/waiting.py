@@ -27,6 +27,21 @@ async def eventually_awaited(
             await asyncio.sleep(poll)
 
 
+async def never_awaited(
+    condition: Callable[[], Awaitable[object]], *, window: float, poll: float = 0.01
+) -> None:
+    """Return once what ``condition`` gives, awaited, hasn't held for ``window`` seconds,
+    looking at least once and again every ``poll`` seconds; raises :class:`AssertionError` the
+    first time it holds."""
+    deadline = asyncio.get_running_loop().time() + window
+    while True:
+        if await condition():
+            raise AssertionError(f"Came true within {window} s")
+        if asyncio.get_running_loop().time() >= deadline:
+            return
+        await asyncio.sleep(poll)
+
+
 def eventually_sync(
     condition: Callable[[], object], *, timeout: float = 5, poll: float = 0.01
 ) -> None:
