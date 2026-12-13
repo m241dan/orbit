@@ -1,13 +1,16 @@
 ---
 type: concept
 title: Habitats on the wire
-description: HabitatChanged, the event that carries a workspace's habitat record to frontends, the Snapshot's habitat, and HabitatProgress, the lines of a habitat build's progress.
+description: HabitatChanged, the event that carries a workspace's habitat record to frontends, the Snapshot's habitat, HabitatProgress, the lines of a habitat build's progress, and BuildHabitat, the command asking for a build, with its refusals.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/application/views.py
   - src/orbit/agent/application/habitat_detection.py
   - src/orbit/agent/application/habitat_builder.py
+  - src/orbit/protocol/commands.py
+  - src/orbit/protocol/habitats.py
+  - src/orbit/agent/application/control_plane.py
 ---
 
 # Habitats on the wire
@@ -43,4 +46,27 @@ and its Snapshots carry none.
 sent (see [Progress](../habitats/building.md#progress)). Like `HabitatChanged`, it belongs to no
 session and goes to the connections attached to the workspace.
 
-The TUI, the web app and `orbit overview` accept both events and ignore them for now.
+The TUI, the web app and `orbit overview` accept both events and ignore them for now;
+`orbit habitat` shows them (see [The habitat commands](../habitats/commands.md)).
+
+## BuildHabitat
+
+`BuildHabitat` (`workspace_id`) asks for the habitat of the workspace `workspace_id` to be built
+and proven, as the owner asks. It's a control-plane command: its envelope's `workspace` is `null`,
+and it may come before `Attach`, though only the connections attached to the workspace hear its
+`HabitatProgress` and `HabitatChanged`. It gets exactly one outcome. Accepted, the build starts in
+the background, for the reason `asked by the owner` (see
+[Building and proving habitats](../habitats/building.md)). Refused:
+
+| Code | Message | When |
+|---|---|---|
+| `unknown` | `No workspace '<id>'; …`, naming those served | The workspace isn't served, as every command naming a workspace is refused. |
+| `not_configured` | `Habitats aren't enabled on this orbit; set [habitats] enabled = true and restart orbit serve.` | `[habitats] enabled` is off. |
+| `not_configured` | `This repository has no habitat Dockerfile yet.` | No Dockerfile was found, nothing has been detected yet (as while another orbit owns the repository), or the workspace has no builder (no runner, checkouts or tree). |
+| `busy` | `This habitat is already being built.` | A build of it runs, or was just started. |
+| `invalid` | `Orbit is stopping.` | The workspace's host is closing. |
+
+The reasons are `HabitatRefusal`s in `orbit.protocol.habitats` (`HABITATS_OFF`,
+`NO_HABITAT_DOCKERFILE` and `HABITAT_BUILD_RUNNING`), worded by `word_habitat_refusal` and coded
+by `find_habitat_refusal_code` in that one place; the backend's `check_build` and `refuse_build`,
+in `orbit.agent.domain.habitats`, use them, and so does a build the builder refuses itself.

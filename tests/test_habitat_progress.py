@@ -1,0 +1,227 @@
+"""The rules of ``orbit habitat``: the lines it says following a build and when the build has
+ended, the workspaces it shows and the session it views each through, and the lines it says of
+each habitat."""
+
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import Any
+
+from orbit.headless.batch_progress import Failed
+from orbit.headless.habitat_progress import (
+    ATTACH_ID,
+    BUILD_ID,
+    FAILURE_LINES,
+    HELLO_ID,
+    NO_HABITAT,
+    Broken,
+    BuildOutcome,
+    ExitCode,
+    Proven,
+    WorkspaceHabitat,
+    exit_code,
+    find_named_workspaces,
+    find_viewed_session,
+    follow_build,
+    pick_catalog,
+    pick_snapshot,
+    shorten_digest,
+    word_habitats,
+)
+from orbit.protocol import (
+    CommandAccepted,
+    CommandRefused,
+    Event,
+    HabitatChanged,
+    HabitatProgress,
+    HabitatState,
+    SessionSummary,
+    WorkspaceEntry,
+)
+from tests.overview_fakes import catalog, snapshot
+
+DIGEST = "sha256:0123456789abcdef0123"
+PROVEN_AT = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+
+
+def changed(state: HabitatState, workspace_id: str = "w1", **fields: Any) -> HabitatChanged:
+    """The habitat of the workspace ``workspace_id`` moving to ``state``, with ``fields``."""
+    return HabitatChanged(
+        workspace_id=workspace_id,
+        state=state,
+        source="repository",
+        dockerfile_path="Dockerfile",
+        **fields,
+    )
+
+
+def followed(events: Sequence[Event]) -> tuple[list[str], BuildOutcome | None]:
+    """The lines ``orbit habitat build`` says following ``events`` for the workspace ``w1``,
+    up to the one that ends the build, and how it ended, if one did."""
+    lines: list[str] = []
+    for event in events:
+        step = follow_build(event, "w1")
+        lines.extend(step.lines)
+        if step.outcome is not None:
+            return lines, step.outcome
+    return lines, None
+
+
+def test_a_build_proven_says_each_line_and_change_then_ends_with_exit_0() -> None:
+    lines, outcome = followed(
+        (
+            HabitatProgress(workspace_id="w1", phase="build", line="step 1"),
+            changed("proving"),
+            HabitatProgress(workspace_id="w1", phase="prove", line="ok"),
+            changed("proven", digest=DIGEST, proven_at=PROVEN_AT),
+        )
+    )
+
+    assert lines == [
+        "build: step 1",
+        "Habitat proving.",
+        "prove: ok",
+        "Habitat proven: 0123456789ab.",
+    ]
+    assert outcome == Proven()
+    assert exit_code(outcome) == 0
+
+
+def test_a_build_broken_says_its_failure_and_ends_with_exit_1() -> None:
+    lines, outcome = followed(
+        (
+            HabitatProgress(workspace_id="w1", phase="prove", line="Running Tests"),
+            changed("broken", failure="Tests failed:\nexit 1"),
+        )
+    )
+
+    assert lines == ["prove: Running Tests", "Habitat broken.", "  Tests failed:", "  exit 1"]
+    assert outcome == Broken()
+    assert exit_code(outcome) == 1
+
+
+def test_a_build_refused_ends_failed_with_its_reason() -> None:
+    refusal = CommandRefused(command_id=BUILD_ID, code="busy", message="Being\x1b built.")
+
+    lines, outcome = followed((CommandAccepted(command_id="other"), refusal))
+
+    assert lines == []
+    assert outcome == Failed("Being built.")
+    assert exit_code(Failed("no")) == ExitCode.FAILED
+
+
+def test_another_workspaces_habitat_says_nothing_and_ends_nothing() -> None:
+    lines, outcome = followed(
+        (
+            HabitatProgress(workspace_id="w2", phase="build", line="step 1"),
+            changed("proven", workspace_id="w2"),
+        )
+    )
+
+    assert (lines, outcome) == ([], None)
+
+
+def test_progress_and_failures_are_said_without_control_characters() -> None:
+    lines, _ = followed(
+        (
+            HabitatProgress(workspace_id="w1", phase="build", line="\x1b[31mred"),
+            changed("broken", failure="\x1b[1mbad"),
+        )
+    )
+
+    assert lines == ["build: [31mred", "Habitat broken.", "  [1mbad"]
+
+
+def test_the_catalog_and_snapshot_are_picked_and_their_refusals_fail() -> None:
+    shown = catalog()
+    viewed = snapshot()
+
+    assert pick_catalog(shown) == shown
+    assert pick_catalog(CommandRefused(command_id=HELLO_ID, code="x", message="no")) == Failed("no")
+    assert pick_catalog(viewed) is None
+    assert pick_snapshot(viewed) == viewed
+    assert pick_snapshot(CommandRefused(command_id=ATTACH_ID, code="x", message="no")) == Failed(
+        "no"
+    )
+    assert pick_snapshot(shown) is None
+
+
+def entry(workspace_id: str, path: str | None, *sessions: SessionSummary) -> WorkspaceEntry:
+    return WorkspaceEntry(
+        id=workspace_id, label=f"label-{workspace_id}", path=path, sessions=sessions
+    )
+
+
+ONE = entry("w1", "/code/one")
+TWO = entry("w2", "/code/two")
+
+
+def test_every_workspace_is_shown_unless_one_is_named_by_id_or_path() -> None:
+    assert find_named_workspaces((ONE, TWO), None) == (ONE, TWO)
+    assert find_named_workspaces((ONE, TWO), "w2") == (TWO,)
+    assert find_named_workspaces((ONE, TWO), "/code/one") == (ONE,)
+
+
+def test_a_workspace_not_served_fails_naming_it() -> None:
+    assert find_named_workspaces((ONE,), "/code/\x1bthree") == Failed(
+        "No workspace /code/three is served by the orbit serve running here."
+    )
+
+
+def test_a_workspace_is_viewed_through_its_open_session_else_its_first() -> None:
+    saved = SessionSummary(id="s1", name="saved", active=False)
+    open_one = SessionSummary(id="s2", name="open", active=True)
+
+    assert find_viewed_session(entry("w1", None, saved, open_one)) == "s2"
+    assert find_viewed_session(entry("w1", None, saved)) == "s1"
+    assert find_viewed_session(entry("w1", None)) is None
+
+
+def test_a_digest_is_said_without_its_algorithm_and_cut_short() -> None:
+    assert shorten_digest(DIGEST) == "0123456789ab"
+    assert shorten_digest("abc") == "abc"
+
+
+def test_a_proven_habitat_says_each_of_its_details() -> None:
+    habitat = changed("proven", target="dev", digest=DIGEST, proven_at=PROVEN_AT)
+
+    assert word_habitats((WorkspaceHabitat(ONE, habitat),), UTC) == (
+        "/code/one",
+        "  state: proven",
+        "  source: repository",
+        "  dockerfile: Dockerfile, target dev",
+        "  digest: 0123456789ab",
+        "  proven: 2026-12-13 12:00",
+    )
+
+
+def test_a_broken_habitat_says_the_last_lines_of_its_failure() -> None:
+    failure = "\n".join(f"line {number}" for number in range(15))
+    habitat = changed("broken", failure=failure)
+
+    lines = word_habitats((WorkspaceHabitat(ONE, habitat),), UTC)
+
+    assert lines[:4] == (
+        "/code/one",
+        "  state: broken",
+        "  source: repository",
+        "  dockerfile: Dockerfile, last stage",
+    )
+    assert lines[4] == "  failure:"
+    assert lines[5:] == tuple(f"    line {number}" for number in range(15 - FAILURE_LINES, 15))
+
+
+def test_a_workspace_without_a_habitat_or_path_says_so_by_its_label() -> None:
+    no_dockerfile = HabitatChanged(workspace_id="w2", state="none", source="repository")
+
+    lines = word_habitats(
+        (WorkspaceHabitat(entry("w1", None), None), WorkspaceHabitat(TWO, no_dockerfile)), UTC
+    )
+
+    assert lines == (
+        "label-w1",
+        f"  {NO_HABITAT}",
+        "/code/two",
+        "  state: none",
+        "  source: repository",
+        "  dockerfile: none",
+    )

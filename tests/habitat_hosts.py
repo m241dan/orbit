@@ -1,0 +1,80 @@
+"""Workspace hosts opening with habitats on, building through the stand-ins of
+``tests.habitat_fakes``, and what they publish as their habitats are detected and built."""
+
+from collections.abc import Sequence
+from typing import Any
+
+from orbit.agent import WorkspaceHost
+from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.habitats import HabitatSettings
+from orbit.agent.domain.verification import VerificationStep
+from orbit.protocol import Event, HabitatChanged
+from tests.agent_fakes import (
+    FakeStore,
+    FakeTree,
+    checking,
+    habitat_building_of,
+    habitat_detecting_of,
+    session_for,
+    until_marked,
+)
+from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
+from tests.waiting import eventually
+
+ON = HabitatSettings(enabled=True, tools_image="localhost/tools:test")
+MIRROR = "/state/mirrors/w1.git"
+SETUP = Setup(command=("uv", "sync"), watch=("pyproject.toml",))
+LINT = VerificationStep(name="Lint", command=("ruff", "check"))
+TESTS = VerificationStep(name="Tests", command=("pytest",))
+TRACKED = ("Dockerfile", "uv.lock", "pyproject.toml", "src/main.py")
+
+
+def tree_tracking(*files: str, setup: Setup | None = SETUP) -> FakeTree:
+    """A tree whose base commit tracks ``files``, set up with ``setup``."""
+    tree = FakeTree()
+    tree.tracked[tree.base] = list(files)
+    tree.setup = setup
+    return tree
+
+
+def opening(
+    runtime: FakeBuildRuntime,
+    steps: PlacedSteps,
+    *,
+    checks: tuple[VerificationStep, ...] = (LINT, TESTS),
+    tree: FakeTree | None = None,
+    **parts: Any,
+) -> tuple[WorkspaceHost, FakeStore, FakeCheckouts]:
+    """The workspace ``w1`` opening with habitats on, building with ``runtime`` and proving
+    with ``steps`` and ``checks``, its agents working in ``tree``, by default one tracking
+    :data:`TRACKED`; ``parts`` go to its host, its ``store`` and ``checkouts`` fresh ones unless
+    they give them. Its store and checkouts come with it."""
+    given = parts.pop("store", None)
+    kept_in: FakeStore = given if given is not None else FakeStore()
+    given_checkouts = parts.pop("checkouts", None)
+    made_in: FakeCheckouts = given_checkouts if given_checkouts is not None else FakeCheckouts()
+    options: dict[str, Any] = {
+        "habitats": ON,
+        "habitat_runtime": runtime,
+        "habitat_checkouts": HabitatCheckouts(made_in, MIRROR),
+        "verification": checking(checks, steps),
+        **parts,
+    }
+    built_in = tree if tree is not None else tree_tracking(*TRACKED)
+    session, _, _ = session_for(tree=built_in, store=kept_in, workspace_id="w1", **options)
+    return session, kept_in, made_in
+
+
+async def built(session: WorkspaceHost) -> list[Event]:
+    """The events ``session`` publishes as a frontend attaches, its habitat is detected and
+    built."""
+    events = await until_marked(session)
+    await eventually(lambda: not habitat_detecting_of(session).running, poll=0)
+    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    return events + await until_marked(session)
+
+
+def states(events: Sequence[Event]) -> list[str]:
+    """The states of the habitat each ``HabitatChanged`` among ``events`` gives, in order."""
+    return [event.state for event in events if isinstance(event, HabitatChanged)]

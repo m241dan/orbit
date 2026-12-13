@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/application/habitat_rebuilds.py
   - src/orbit/agent/domain/build_progress.py
   - src/orbit/agent/domain/habitats.py
+  - src/orbit/agent/application/workspace_host.py
 ---
 
 # Building and proving habitats
@@ -29,11 +30,17 @@ workspace cancels it.
 After each landing that moves the base, the habitat is checked for inputs that changed, and
 rebuilt if any did (see [Rebuilds after a landing](#rebuilds-after-a-landing)).
 
+The owner can ask for a build at any time with `BuildHabitat` (see
+[Habitats on the wire](../protocol/habitats.md#buildhabitat)), as `orbit habitat build` sends it
+(see [The habitat commands](commands.md)): the host's `build_habitat` starts it in the background
+for the reason `asked by the owner` (`ASKED`), whatever the habitat's state.
+
 One build runs per workspace at a time: asking for another while one runs is refused, saying
-"The habitat is being built already.", and a habitat without a Dockerfile is refused with "The
-workspace has no habitat Dockerfile to build." The domain's `check_build` makes that decision,
-from the record and whether a build runs, and its wording, with each phase's name, is the
-domain's too. A build that fails never stops the workspace opening.
+"This habitat is already being built.", and a habitat without a Dockerfile is refused with "This
+repository has no habitat Dockerfile yet." The domain's `check_build` makes that decision, from
+the record and whether a build runs, returning a `HabitatRefusal`, which `refuse_build` codes and
+words as `orbit.protocol.habitats` does; each phase's name is the domain's too. A build that fails
+never stops the workspace opening.
 
 ## Building and the slice
 

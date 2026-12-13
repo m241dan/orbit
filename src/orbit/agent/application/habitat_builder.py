@@ -62,6 +62,7 @@ from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import stop, waited_out
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, HabitatPhase, HabitatProgress
+from orbit.protocol.habitats import word_habitat_refusal
 from orbit.tracing import (
     AttributeKey,
     NoTelemetry,
@@ -75,6 +76,9 @@ from orbit.tracing import (
 
 OPENED: Final = "opened"
 """The reason for a build started as its workspace opens."""
+
+ASKED: Final = "asked by the owner"
+"""The reason for a build the owner asked for, with ``BuildHabitat``."""
 
 _PHASE_OUTCOMES: dict[HabitatPhase, str] = {
     "build": AttributeKey.HABITAT_BUILD_OUTCOME,
@@ -255,7 +259,7 @@ class HabitatBuilder:
         fails ends the build, the failure recorded on the span."""
         record = check_build(self._parts.detection.record, self._activity)
         if isinstance(record, str):
-            return BuildRefused(record)
+            return BuildRefused(word_habitat_refusal(record))
         self._activity = "building"
         try:
             return BuildEnded(await self._build_queued(record, reason))

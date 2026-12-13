@@ -66,6 +66,7 @@ from orbit.protocol import (
     INVALID,
     AddWorkspace,
     Attach,
+    BuildHabitat,
     Catalog,
     Command,
     CommandAccepted,
@@ -97,6 +98,10 @@ type _BatchBase = Literal["listed", "owed"]
 """Whether every connection welcomed was sent the batches kept, ``listed``, or a ``Catalog`` went
 out without them, ``owed``, as the store couldn't read them, so the next batch change brings a
 ``Catalog`` listing them all."""
+
+_OwnCommand = AddWorkspace | RemoveWorkspace | Attach | Watch | ListDirectory | BuildHabitat
+"""The control plane's own commands but for the batches': those it handles itself, rather than
+pass to a workspace's host."""
 
 type _Taken = Disposition | BatchUpdate
 """What came of a command handled: its disposition, or what a ``StartBatch`` that updated the
@@ -284,6 +289,10 @@ class ControlPlane:
     batches kept, driving the hosts through connections of its own, hearing every host's events
     and each change to the workspaces served, and asking the hosts directly for their open
     sessions and to disarm a session's auto wake-up.
+
+    ``BuildHabitat``, from any connection welcomed, attached or not, has the host of the
+    workspace it names start building its habitat, as :meth:`WorkspaceHost.build_habitat`
+    does; refused as ``unknown`` for a workspace not served.
 
     Given ``browsing``, ``ListDirectory``, from any connection welcomed, is answered to that
     connection alone with the listing of a directory on the server's host, each directory a
@@ -645,20 +654,29 @@ class ControlPlane:
         they're for."""
         command = envelope.payload
         assert not isinstance(command, Hello)  # The handshake answers it.
+        if isinstance(command, StartBatch | StopBatch | ResumeBatch | DeleteBatch):
+            return await self._batch_command(command)
+        if isinstance(command, _OwnCommand):
+            await self._handle_own(command, envelope.command_id, connection)
+            return HANDLED
+        host = self._addressed(envelope.workspace, envelope.session, connection)
+        return await host.handle(command, envelope.command_id, connection)
+
+    async def _handle_own(
+        self, command: _OwnCommand, command_id: str, connection: SessionConnection
+    ) -> None:
+        """Handle ``command``, one of the control plane's own but for the batches', sent as
+        ``command_id`` from ``connection`` once it's welcomed."""
         if isinstance(command, AddWorkspace | RemoveWorkspace):
             await self._change(command, connection)
-        elif isinstance(command, StartBatch | StopBatch | ResumeBatch | DeleteBatch):
-            return await self._batch_command(command)
         elif isinstance(command, Attach):
-            await self._attach(command, envelope.command_id, connection)
+            await self._attach(command, command_id, connection)
         elif isinstance(command, Watch):
             await self._stream.watch(connection, command.streams)
         elif isinstance(command, ListDirectory):
             await self._list(command, connection)
         else:
-            host = self._addressed(envelope.workspace, envelope.session, connection)
-            return await host.handle(command, envelope.command_id, connection)
-        return HANDLED
+            self._hosts[served_workspace(command.workspace_id, self._served)].build_habitat()
 
     async def _change(
         self, command: AddWorkspace | RemoveWorkspace, connection: SessionConnection

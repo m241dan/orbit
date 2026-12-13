@@ -14,8 +14,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from orbit.agent.domain.checks import Setup, check_relative_paths, setup_step
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BindMount, ContainerSpec, MountMode
+from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatChanged, HabitatPhase, HabitatSource, HabitatState
+from orbit.protocol.habitats import (
+    HABITAT_BUILD_RUNNING,
+    NO_HABITAT_DOCKERFILE,
+    HabitatRefusal,
+    find_habitat_refusal_code,
+    word_habitat_refusal,
+)
 
 _SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 _HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
@@ -464,24 +472,26 @@ def word_phase_failure(phase: HabitatPhase, output: str) -> str:
     return word_failure(PHASE_NAMES[phase], output)
 
 
-BUILD_RUNNING = "The habitat is being built already."
-"""Why a build asked for while one runs is refused."""
-
-NO_DOCKERFILE = "The workspace has no habitat Dockerfile to build."
-"""Why a build of a workspace without a Dockerfile is refused."""
-
 BuildActivity = Literal["building", "idle"]
 """Whether a workspace's habitat is being built now."""
 
 
-def check_build(record: HabitatRecord | None, activity: BuildActivity) -> HabitatRecord | str:
+def check_build(
+    record: HabitatRecord | None, activity: BuildActivity
+) -> HabitatRecord | HabitatRefusal:
     """The habitat's ``record`` to build while ``activity``, or why its build is refused: one
     runs already, or there's no Dockerfile to build."""
     if activity == "building":
-        return BUILD_RUNNING
+        return HABITAT_BUILD_RUNNING
     if record is None or record.dockerfile_path is None:
-        return NO_DOCKERFILE
+        return NO_HABITAT_DOCKERFILE
     return record
+
+
+def refuse_build(reason: HabitatRefusal) -> Refused:
+    """The refusal of a habitat's build asked for, for ``reason``, coded and worded as
+    :mod:`orbit.protocol.habitats` says."""
+    return Refused(find_habitat_refusal_code(reason), word_habitat_refusal(reason))
 
 
 ProofOutcome = Literal["passed", "failed"]

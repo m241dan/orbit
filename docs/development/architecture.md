@@ -110,7 +110,10 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   reads the batches or follows one; and `batch_run` is Application, carrying those out over the
   same `Connection` port. `orbit overview`'s bootstrapping of the docs bundle has its own Domain
   rules too: `bundle_progress`, how `orbit overview` bootstraps the docs bundle, and
-  `task_landing`, when a task `orbit overview` follows has settled.
+  `task_landing`, when a task `orbit overview` follows has settled. `orbit habitat` is built
+  the same way: `habitat_progress` is Domain, what it shows of each habitat and makes of a
+  build's events, and `habitat_run` is Application, reading the habitats and building one over
+  the `Connection` port (see [The habitat commands](../habitats/commands.md)).
 - `orbit.cli`: the composition root, and the only place the two sides are wired together: it
   plugs the external adapters into a `WorkspaceHost`, builds a `ControlPlane` around it and
   hands that to the TUI, with the telemetry both trace with. It runs the backend on its own
@@ -123,7 +126,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   It's a module per command (`chat`, `web` for `orbit web` through `web.start_web`, `runner` for `orbit runner` through
   `runner.start_runner`, `serve`,
   `status`, `overview`, `init`, `certs`, `config` for `orbit config show`, `batch` for the `orbit
-  batch` subcommands `init`, `check`, `start`, `status`, `stop`, `resume` and `delete`, and
+  batch` subcommands `init`, `check`, `start`, `status`, `stop`, `resume` and `delete`,
+  `habitat` for the `orbit habitat` subcommands `status` and `build`, and
   `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for both chat
   and serve, `status_report` what `orbit status` reports and how it prints it, `config_text` how
   `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how

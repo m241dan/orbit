@@ -18,6 +18,7 @@ from orbit.agent.application.connection import Connections, Place, SessionConnec
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.habitat_builder import (
+    ASKED,
     OPENED,
     BuilderParts,
     BuilderSite,
@@ -115,7 +116,14 @@ from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
-from orbit.agent.domain.habitats import HabitatConfig, HabitatSettings, is_built_on_open
+from orbit.agent.domain.habitats import (
+    BuildActivity,
+    HabitatConfig,
+    HabitatSettings,
+    check_build,
+    is_built_on_open,
+    refuse_build,
+)
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.ownership import WorkspaceOwner, queued_dropped_note, read_only_note
 from orbit.agent.domain.refusals import STOPPING, Refused
@@ -160,6 +168,7 @@ from orbit.protocol import (
     UsageChanged,
     WorkspaceEntry,
 )
+from orbit.protocol.habitats import HABITATS_OFF, NO_HABITAT_DOCKERFILE
 from orbit.tracing import NoTelemetry, Telemetry
 
 
@@ -1322,6 +1331,27 @@ class WorkspaceHost:
         if self._closing or session != self._keeper.id:
             return
         await self._autopilot.stop()
+
+    def build_habitat(self) -> None:
+        """Start building and proving the workspace's habitat in the background, as the owner
+        asks; refused once closing, when habitats are off, without a builder or a Dockerfile to
+        build, and while a build runs or is about to."""
+        if self._closing:
+            raise Refused(INVALID, STOPPING)
+        habitat, builder = self._habitat, self._builder
+        if habitat is None:
+            raise refuse_build(HABITATS_OFF)
+        if builder is None:
+            raise refuse_build(NO_HABITAT_DOCKERFILE)
+        checked = check_build(habitat.record, self._find_build_activity(builder))
+        if isinstance(checked, str):
+            raise refuse_build(checked)
+        self._building.start(builder.build(ASKED))
+
+    def _find_build_activity(self, builder: HabitatBuilder) -> BuildActivity:
+        """Whether ``builder`` builds the habitat now, or a build of it was just started: one
+        starts building once its task first runs."""
+        return "building" if builder.building or self._building.running else "idle"
 
     def check_addressed(self, connection: SessionConnection, session: str | None) -> None:
         """Refuse a command for ``session``, if it names one, unless it's the session

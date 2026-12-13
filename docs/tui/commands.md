@@ -1,12 +1,13 @@
 ---
 type: concept
 title: The command line
-description: Every orbit command, from orbit chat and orbit serve to orbit overview and orbit batch's seven subcommands, with the flags they take most often.
+description: Every orbit command, from orbit chat and orbit serve to orbit overview, orbit batch's seven subcommands and orbit habitat's two, with the flags they take most often.
 covers:
   - src/orbit/cli/__init__.py
   - src/orbit/cli/options.py
   - src/orbit/cli/overview.py
   - src/orbit/cli/batch.py
+  - src/orbit/cli/habitat.py
 ---
 
 # The command line
@@ -72,6 +73,8 @@ uv run orbit batch status bug-sweep --follow   # one batch's repositories, follo
 uv run orbit batch stop bug-sweep              # stop it, letting running phases finish (--now cancels)
 uv run orbit batch resume bug-sweep            # carry on, retrying its failed repositories
 uv run orbit batch delete bug-sweep            # delete a stopped or finished batch, keeping sessions
+uv run orbit habitat status                    # each served workspace's habitat: state, digest, failure
+uv run orbit habitat build                     # build and prove this workspace's habitat, and follow it
 uv run orbit version                           # show the installed version
 ```
 
@@ -84,5 +87,5 @@ How `orbit serve`, `--connect`, `--remote`, `orbit web`, `orbit status`, `orbit 
 [Seeing the configuration in effect](../configuration/config-show.md); `orbit overview` in
 [orbit overview](../tasks/overview-command.md); `orbit batch` in
 [Batch files](../batches/batch-files.md) and [Running batches](../batches/running-batches.md);
-and `--profile` in
+`orbit habitat` in [The habitat commands](../habitats/commands.md); and `--profile` in
 [Profiling](../development/profiling.md).

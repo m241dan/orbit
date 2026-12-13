@@ -9,9 +9,7 @@ import pytest
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitats import (
-    BUILD_RUNNING,
     LAST_FAILURE_LIMIT,
-    NO_DOCKERFILE,
     BuildActivity,
     HabitatConfig,
     HabitatOrigin,
@@ -44,6 +42,11 @@ from orbit.agent.domain.habitats import (
 )
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatPhase, HabitatState
+from orbit.protocol.habitats import (
+    HABITAT_BUILD_RUNNING,
+    NO_HABITAT_DOCKERFILE,
+    HabitatRefusal,
+)
 
 ORIGIN = HabitatOrigin("repository", "Containerfile", None)
 INPUTS = {"uv.lock": "blob-uv", ".nvmrc": "blob-nvm", "Containerfile": "blob-cf"}
@@ -416,19 +419,19 @@ def test_a_phase_failure_names_the_phase(phase: HabitatPhase, output: str, failu
 @pytest.mark.parametrize(
     ("dockerfile", "activity", "refusal"),
     [
-        ("Containerfile", "building", BUILD_RUNNING),
-        (None, "building", BUILD_RUNNING),
-        (None, "idle", NO_DOCKERFILE),
+        ("Containerfile", "building", HABITAT_BUILD_RUNNING),
+        (None, "building", HABITAT_BUILD_RUNNING),
+        (None, "idle", NO_HABITAT_DOCKERFILE),
     ],
 )
 def test_a_build_is_refused_while_one_runs_or_without_a_dockerfile(
-    dockerfile: str | None, activity: BuildActivity, refusal: str
+    dockerfile: str | None, activity: BuildActivity, refusal: HabitatRefusal
 ) -> None:
     assert check_build(_with_state("none", dockerfile), activity) == refusal
 
 
 def test_a_build_without_a_record_is_refused_for_want_of_a_dockerfile() -> None:
-    assert check_build(None, "idle") == NO_DOCKERFILE
+    assert check_build(None, "idle") == NO_HABITAT_DOCKERFILE
 
 
 def test_a_build_with_a_dockerfile_and_none_running_may_start() -> None:

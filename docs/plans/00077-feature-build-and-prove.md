@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Build and prove requirements
-status: in-progress
+status: done
 date: 2026-12-13
 ---
 

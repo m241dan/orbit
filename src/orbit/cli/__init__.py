@@ -7,6 +7,7 @@ from orbit.cli import (
     certs,
     chat,
     config,
+    habitat,
     init,
     maintenance,
     overview,
@@ -33,6 +34,10 @@ batch_app = typer.Typer(
     help="Run one staged goal across many repositories, as a batch file says.", no_args_is_help=True
 )
 app.add_typer(batch_app, name="batch")
+habitat_app = typer.Typer(
+    help="Show and build the habitats of the workspaces orbit serve serves.", no_args_is_help=True
+)
+app.add_typer(habitat_app, name="habitat")
 app.command()(chat.chat)
 app.command("web")(web.start_web)
 app.command("runner")(runner.start_runner)
@@ -57,3 +62,5 @@ batch_app.command()(batch.status)
 batch_app.command()(batch.stop)
 batch_app.command()(batch.resume)
 batch_app.command()(batch.delete)
+habitat_app.command("status")(habitat.show_status)
+habitat_app.command()(habitat.build)

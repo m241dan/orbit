@@ -391,6 +391,20 @@ class DeleteBatch(_Message):
     name: str = Field(min_length=1)
 
 
+class BuildHabitat(_Message):
+    """Build and prove the habitat of the workspace ``workspace_id``, as the owner asks: accepted
+    once the build starts, its progress then told as ``HabitatProgress`` and ``HabitatChanged``
+    to the connections attached to that workspace. A control-plane command: its envelope's
+    ``workspace`` is ``null``, and it may come before ``Attach``.
+
+    Refused with ``unknown`` for a workspace not served; with ``not_configured`` when habitats
+    aren't enabled on the orbit, or the workspace has no habitat Dockerfile; and with ``busy``
+    while a build of it runs, each with the reason ``orbit.protocol.habitats`` words."""
+
+    type: Literal["build_habitat"] = "build_habitat"
+    workspace_id: str = Field(min_length=1)
+
+
 class ListReports(_Message):
     """Ask for the workspace's saved reports, answered to this connection alone with
     ``ReportsListed``."""
@@ -451,6 +465,7 @@ Command = Annotated[
     | StopBatch
     | ResumeBatch
     | DeleteBatch
+    | BuildHabitat
     | ListReports
     | ShowReport
     | DeleteReport,
