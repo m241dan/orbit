@@ -269,6 +269,57 @@ async def test_leftover_changes_are_stashed_in_the_checkout_unless_kept(
     assert any("stash" in note for note in await tree.leftovers())
 
 
+async def test_leftovers_report_the_work_the_worktree_held_back_in_the_main_repository(
+    repo: Path, state: Path
+) -> None:
+    git(repo, "checkout", "-q", "-b", "orbit/coder")
+    commit_file(repo, "b.txt", "two\n", "Held back")
+    git(repo, "checkout", "-q", "main")
+    (repo / "a.txt").write_text("half done\n")
+    git(repo, "stash", "push", "-q", "-m", "orbit: unverified work")
+    tree = checkout_tree(repo, state)
+    await tree.prepare(keep=False)
+
+    notes = await tree.leftovers()
+    assert len(notes) == 2
+    assert "1 commit" in notes[0] and "orbit/coder" in notes[0]
+    assert "stash" in notes[1]
+
+
+async def test_leftovers_with_the_base_unchanged_fetch_nothing(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    fetched = [state / "mirrors" / "ws1.git" / "FETCH_HEAD", path / ".git" / "FETCH_HEAD"]
+    before = [file.stat().st_mtime_ns for file in fetched]
+
+    notes = await tree.leftovers()
+    assert len(notes) == 1
+    assert "1 commit" in notes[0] and "orbit/coder" in notes[0]
+    assert [file.stat().st_mtime_ns for file in fetched] == before
+
+
+async def test_leftovers_count_against_a_base_that_moved_since_the_last_fetch(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    await committed(tree, "b.txt", "two\n", "Add b")
+    git(repo, "merge", "-q", "--ff-only", "refs/orbit/coder")
+
+    assert await tree.leftovers() == []
+
+
+async def test_leftovers_count_against_a_base_the_checkout_has_not_fetched_yet(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    await committed(tree, "b.txt", "two\n", "Add b")
+    git(repo, "checkout", "-q", "-b", "dev")
+
+    notes = await checkout_tree(repo, state).leftovers()
+    assert len(notes) == 1
+    assert "1 commit" in notes[0] and "dev" in notes[0]
+
+
 async def test_prepare_aborts_a_rebase_an_earlier_run_left_in_the_checkout(
     repo: Path, state: Path
 ) -> None:

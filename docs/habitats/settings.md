@@ -24,7 +24,9 @@ choice rather than a project's, so it lives in your own config, not in a workspa
 `.orbit/config.toml`. On, a git workspace's coder works in a checkout of the workspace's mirror
 rather than the worktree in `.git/orbit` (see [Mirrors and checkouts](mirrors.md) and
 [Where tasks run](../tasks/worktree.md)); the backend reads it from its user config as it builds
-each workspace's agents.
+each workspace's agents. Work the worktree held back when you turn it on, commits on your
+repository's `orbit/coder` and stashes, stays in your repository, and orbit goes on noting it as a
+frontend attaches.
 
 `orbit serve` reads it as it starts, so changing it takes a restart of `orbit serve`.
 `orbit config show` lists it as `habitats.enabled`, with the layer it came from, and the user

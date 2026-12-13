@@ -41,6 +41,7 @@ from orbit.agent.external.git_tree import (
     read_git,
     read_tip,
     rebase_onto,
+    run_git,
     set_up_tree,
 )
 
@@ -175,8 +176,9 @@ class CheckoutCoderTree:
     async def leftovers(self) -> list[str]:
         found = await self._checkouts.find(self._workspace_id, NAME)
         kept = await self._note_work(Path(found)) if found is not None else []
-        notes = [*kept, await self._main.note_stale_snapshots()]
-        return [note for note in notes if note]
+        # The main repository's notes: the work the worktree held back before habitats were on,
+        # and the stale snapshots.
+        return [note for note in kept if note] + await self._main.leftovers()
 
     async def _note_work(self, path: Path) -> list[str | None]:
         """The notes on the commits not yet merged and the stashed work in the checkout at
@@ -186,11 +188,16 @@ class CheckoutCoderTree:
 
     async def _note_unmerged(self, path: Path, env: Mapping[str, str]) -> str | None:
         """The note on the commits on the checkout's ``orbit/coder`` the base branch lacks;
-        none for none, or without a base branch."""
+        none for none, or without a base branch. The checkout fetches only when the base
+        branch has moved since it last did, as this runs on every attach."""
         base = await self._main.find_base_branch()
         if base is None:
             return None
-        await self._refresh(path, env)
+        fetched = await run_git(
+            path, ("rev-parse", "--verify", "-q", f"refs/remotes/origin/{base}"), env
+        )
+        if not fetched.ok or fetched.text != await read_tip(self._root, base):
+            await self._refresh(path, env)
         count = await read_git(
             path, "rev-list", "--count", f"refs/remotes/origin/{base}..refs/heads/{BRANCH}", env=env
         )

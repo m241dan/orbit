@@ -46,6 +46,13 @@ checkout's `orbit/coder` is fetched into it under `refs/orbit/coder` whenever it
 commits of work not yet landed are read there too. The
 workspace must still be a git work tree, and `--no-worktree` still turns the coder's tree off.
 
+Turning the switch on starts a fresh checkout at the base: work the worktree held back, commits
+left on your repository's `orbit/coder` and its stashes, stays in your repository, untouched,
+and the notes shown as a frontend attaches still report it beside the checkout's own unmerged
+commits and stashes. Those notes count the checkout's commits against the base it last fetched,
+fetching again only when your base branch has moved since, so attaching doesn't sync the mirror
+each time.
+
 ## The base and the setup command
 
 Before each task the worktree catches up with the branch you had checked out when orbit started
