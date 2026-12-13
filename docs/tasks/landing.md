@@ -37,6 +37,14 @@ When it can't be merged, it stays committed on `orbit/coder` and the conversatio
 - `blocked`: uncommitted changes in your checkout are in the way. Commit or stash them.
 - `detached`: you started orbit on a detached HEAD, so there's no branch to merge into.
 
+With [`[habitats] enabled`](../habitats/settings.md), a landing whose changes, from the start
+of the work to the tree's head, include the habitat's Dockerfile is refused before it merges:
+only the habitat builder changes it (see [The habitat builder](../habitats/builder.md#the-role)).
+The task ends unverified, `Only the habitat builder changes the habitat Dockerfile; ask for what
+you need with needs_habitat.`, with no fix queued, and its commit stays on `orbit/coder`. Work
+that waited under a merge hold is refused the same way as the hold lifts, told of as `blocked`
+with that reason.
+
 ## Landing and review
 
 A commit is reviewed, and counts toward a super review, only once it has merged into the base: work

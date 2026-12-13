@@ -26,6 +26,15 @@ shell tools and the web, gets the coder's skills, `code-style` and `security`, a
 verifies nor merges its own work. Its orbit tools are `get_task`, `propose_habitat`,
 `report_progress` and `give_up`, with `read_skill` as every role has.
 
+Only the builder changes the habitat Dockerfile. With habitats enabled, a coder's landing whose
+changes include the habitat's Dockerfile (its record's `dockerfile_path`) is refused before it
+merges (`refuse_habitat_change` in `orbit.agent.domain.habitats`), the task ending unverified,
+`Only the habitat builder changes the habitat Dockerfile; ask for what you need with
+needs_habitat.`, and its commit kept on `orbit/coder` as other refused landings keep it (see
+[How work lands](../tasks/landing.md#when-it-cant-be-merged)). Another Dockerfile, and the
+builder's own proposals, which land through `HabitatProposals` rather than the coder's
+landing, are unaffected.
+
 Its instructions, `habitat-builder.md`, tell it to:
 
 - read the repository's manifests, lockfiles, CI config, `devcontainer.json` and tool-version

@@ -26,6 +26,7 @@ from orbit.agent.domain.habitat_proofs import (
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
+    HABITAT_DOCKERFILE_REFUSAL,
     LAST_FAILURE_LIMIT,
     BuildActivity,
     BuildBlocked,
@@ -46,6 +47,7 @@ from orbit.agent.domain.habitats import (
     is_built_on_open,
     mark_stale,
     prove,
+    refuse_habitat_change,
     start_building,
     start_habitat,
     start_proving,
@@ -394,6 +396,28 @@ def test_breaking_cuts_a_failure_one_past_the_limit_to_the_limit() -> None:
 
 def test_marking_stale_keeps_the_digests() -> None:
     assert mark_stale(PROVEN) == replace(PROVEN, state="stale")
+
+
+DEPLOYED = replace(PROVEN, dockerfile_path="deploy/Containerfile")
+
+
+@pytest.mark.parametrize(
+    ("changed", "record", "refusal"),
+    [
+        (("deploy/Containerfile",), DEPLOYED, HABITAT_DOCKERFILE_REFUSAL),
+        (("src/a.py", "deploy/Containerfile"), DEPLOYED, HABITAT_DOCKERFILE_REFUSAL),
+        (("src/a.py",), DEPLOYED, None),
+        (("Dockerfile", "deploy/Containerfile.dev", "Containerfile"), DEPLOYED, None),
+        (("deploy/.dockerignore", "uv.lock"), DEPLOYED, None),
+        ((), DEPLOYED, None),
+        (("deploy/Containerfile",), replace(DEPLOYED, dockerfile_path=None), None),
+        (("deploy/Containerfile",), None, None),
+    ],
+)
+def test_a_landing_is_refused_only_when_it_changes_the_habitat_dockerfile(
+    changed: tuple[str, ...], record: HabitatRecord | None, refusal: str | None
+) -> None:
+    assert refuse_habitat_change(changed, record) == refusal
 
 
 ALL_STATES: tuple[HabitatState, ...] = ("none", "stale", "building", "proving", "proven", "broken")

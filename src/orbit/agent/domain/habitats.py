@@ -1,6 +1,7 @@
 """Habitats, the trees and containers agents' work runs in: the record kept of each
 workspace's habitat, as detected when it opens, its transitions as it's built, proven and goes
-stale, the refusal of a build, and how its failures are worded."""
+stale, the refusal of a build and of a coder's change to its Dockerfile, and how its failures
+are worded."""
 
 import posixpath
 from collections.abc import Collection, Mapping, Sequence
@@ -333,6 +334,22 @@ def choose_rebuild(record: HabitatRecord, activity: BuildActivity) -> RebuildSte
 def word_rebuild_reason(paths: Sequence[str]) -> str:
     """Why a habitat is rebuilt after a landing changed its inputs ``paths``."""
     return f"inputs changed: {', '.join(paths)}"
+
+
+HABITAT_DOCKERFILE_REFUSAL = (
+    "Only the habitat builder changes the habitat Dockerfile; ask for what you need with "
+    "needs_habitat."
+)
+"""Why a coder's landing that changes the habitat's Dockerfile is refused."""
+
+
+def refuse_habitat_change(changed: Collection[str], record: HabitatRecord | None) -> str | None:
+    """Why a coder's landing that changed the files ``changed`` is refused, if it changed the
+    Dockerfile of the habitat ``record`` keeps; none if it didn't, or there's no habitat or no
+    Dockerfile."""
+    if record is None or record.dockerfile_path is None:
+        return None
+    return HABITAT_DOCKERFILE_REFUSAL if record.dockerfile_path in changed else None
 
 
 _BUILT_ON_OPEN: frozenset[HabitatState] = frozenset({"none", "stale", "building", "proving"})

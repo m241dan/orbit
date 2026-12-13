@@ -29,7 +29,7 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.coder_slots import CoderSeat
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds
-from orbit.agent.application.landing import Lander, Landing, Stacked
+from orbit.agent.application.landing import Lander, Landing, Refusal, RefuseChanges, Stacked
 from orbit.agent.application.lane_runner import runtime_stop
 from orbit.agent.application.lanes import OPEN_GATE, Background, SessionGate, StoppableRun
 from orbit.agent.application.memory_gate import MemorySeat
@@ -666,7 +666,7 @@ class WorkLane:
         if self._held_back(state):
             await self._wait(state, message)
             return outcome
-        lander = Lander(tree, self._recheck(state), self._publish_noting)
+        lander = Lander(tree, self._recheck(state), self._publish_noting, self._refuse_changes())
         landing = await self._land_reloading_checks(
             tree, lambda: self._merge(task_id, lander, message, root)
         )
@@ -674,6 +674,11 @@ class WorkLane:
             return _fail_rebased(landing.failure)
         self._landed_fix(state, landing)
         return outcome
+
+    def _refuse_changes(self) -> RefuseChanges | None:
+        """What refuses a coder's landing by the files it changed: the habitat's rebuilds, which
+        refuse a change to its Dockerfile, when habitats are enabled; none otherwise."""
+        return None if self._habitats is None else self._habitats.refuse_changes
 
     async def _land_reloading_checks(
         self, tree: CoderTree, land: Callable[[], Awaitable[Landing]]
@@ -872,7 +877,7 @@ class WorkLane:
         """What landing the work ``waiting`` in ``tree`` came to, rechecked after a rebase as
         the last piece's work; what merged is noted as landed, however the landing ends."""
         last = waiting[-1].state
-        lander = Lander(tree, self._recheck(last), self._publish_noting)
+        lander = Lander(tree, self._recheck(last), self._publish_noting, self._refuse_changes())
         stacked = [each.stacked for each in waiting]
         try:
             return await lander.land_stacked(await tree.prepare(True), stacked)
@@ -975,17 +980,21 @@ class WorkLane:
 def _unmerged(landing: Landing) -> tuple[MergeResult, str]:
     """What came of ``landing``, which didn't merge, and why, as its merge is told of: a
     recheck that failed after a rebase, as the work was replayed on top, ``rebased``, and
-    failed."""
+    failed; a refusal, ``blocked``, for its reason."""
     if landing.failure is None:
         assert landing.result is not None  # A landing that didn't fail its recheck merged.
         return landing.result, landing.detail
+    if isinstance(landing.failure, Refusal):
+        return "blocked", landing.failure.reason
     return "rebased", _fail_rebased(landing.failure).reason
 
 
-def _fail_rebased(failure: Failure | Killed) -> Outcome:
+def _fail_rebased(failure: Failure | Killed | Refusal) -> Outcome:
     """How a task whose work failed its recheck after a rebase, with ``failure``, ends: a
     step's failure falls back to a fix, while a step the system killed every time fails the
-    task with no fix."""
+    task with no fix, as does a landing refused, for its reason."""
+    if isinstance(failure, Refusal):
+        return Outcome("unverified", reason=failure.reason, detail=failure.reason)
     ending = end_unverified(failure, "after_rebase")
     return Outcome("unverified", ending.carries, reason=ending.reason, detail=ending.detail)
 
