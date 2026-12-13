@@ -71,8 +71,9 @@ again, and one finished already, or carried on finished after a restart, isn't.
 batch under (`No batch named nope.`) and `invalid` by a local orbit, and each change is followed
 by `BatchChanged`, or for `DeleteBatch` `BatchDeleted`, before the `CommandAccepted`. `StopBatch` makes a running batch `stopped`,
 its `mode` `finish` (the default) letting its running phases finish and `now` cancelling their
-work too; `ResumeBatch` makes a batch not running `running` again. Stopping a stopped batch, or
-resuming a running one, is accepted and changes nothing. `DeleteBatch` is refused `busy` for a
+work too; `ResumeBatch` makes a batch not running `running` again. Stopping a stopped batch is
+accepted with its record unchanged, its running repositories' wake-ups disarmed and, `now`,
+their work cancelled again; resuming a running one is accepted and changes nothing. `DeleteBatch` is refused `busy` for a
 running batch, `Stop the batch first.`; otherwise the batch is no longer kept, its sessions are,
 and the workspaces it added (`added`) stop being served, but for those the server won't remove,
 being busy or viewed. What each does to the repositories is in
