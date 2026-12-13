@@ -20,7 +20,6 @@ from orbit.wording import (
     noun,
     shorten_commit,
     strip_controls,
-    word_bytes,
     word_gigabytes,
     word_memory_wait,
     word_undone,
@@ -250,8 +249,10 @@ def test_keeping_the_tail_cuts_text_past_the_limit_to_the_marker_and_its_end(
         (int(2.6 * 1024 * 1024), "3 MB"),
     ],
 )
-def test_bytes_are_worded_whole_in_bytes_kb_or_mb(count: int, text: str) -> None:
-    assert word_bytes(count) == text
+def test_the_cut_marker_words_its_size_whole_in_bytes_and_1024_byte_kb_or_mb(
+    count: int, text: str
+) -> None:
+    assert join_ends(b"a", count, b"z", "x_kb") == f"a\n… {text} cut by orbit's x_kb …\nz"
 
 
 @pytest.mark.parametrize(

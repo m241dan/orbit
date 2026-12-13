@@ -78,7 +78,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   plural unless its count is one (`commit`, `2 commits`), and `keep_head` and `keep_tail` cut
   text to a number of characters from its start or end, a marker counted inside them, and
   `keep_ends` cuts text to its first and last half of a number of UTF-8 bytes around the
-  marker `join_ends` writes, naming the size cut as `word_bytes` words it. It imports no orbit package. A
+  marker `join_ends` writes, naming the size cut in whole bytes, KB or MB of 1024 bytes to the KB, as the `*_kb` settings the marker names count them. It exports no byte-size wording of its own: a size worded for users, such as an attachment's, goes through `orbit.protocol.attachments.word_size`, in KB and MB of 1000 bytes. It imports no orbit package. A
   contract in `tests/test_contracts.py` fails on a wording picked by hand by whether a count is
   one (`"x" if n == 1 else "xs"`) unless its allow-list names it as also inflecting a verb or
   pronoun.

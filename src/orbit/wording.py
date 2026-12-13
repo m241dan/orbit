@@ -116,9 +116,11 @@ def word_memory_wait(free: int, needed: int) -> str:
     return f"waiting for memory: {word_gigabytes(free)} free, needs {word_gigabytes(needed)}"
 
 
-def word_bytes(count: int) -> str:
-    """``count`` bytes, readably: whole bytes under 1 KB, else whole KB, rounded, under 1 MB, else
-    whole MB, rounded: ``512 bytes``, ``3 KB``, ``2 MB``."""
+def _word_cut_size(count: int) -> str:
+    """``count`` bytes as the cut marker words them: whole bytes under 1 KB, else whole KB,
+    rounded, under 1 MB, else whole MB, rounded: ``512 bytes``, ``3 KB``, ``2 MB``. A KB here is
+    1024 bytes, as in the ``*_kb`` settings the marker names; a size worded for users goes
+    through ``orbit.protocol.attachments.word_size`` instead."""
     if count < 1024:
         return f"{count} bytes"
     if count < 1024 * 1024:
@@ -131,7 +133,7 @@ def join_ends(head: bytes, cut_bytes: int, tail: bytes, setting: str) -> str:
     ``setting`` orbit's user set: ``… 3 KB cut by orbit's tool_output_kb …`` on a line of its
     own; a character split at either end is dropped rather than garbled."""
     return (
-        f"{head.decode(errors='ignore')}\n… {word_bytes(cut_bytes)} cut by orbit's {setting} …"
+        f"{head.decode(errors='ignore')}\n… {_word_cut_size(cut_bytes)} cut by orbit's {setting} …"
         f"\n{tail.decode(errors='ignore')}"
     )
 
