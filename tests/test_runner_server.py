@@ -16,7 +16,12 @@ import pytest
 
 from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
 from orbit.agent.external.podman_runner import PodmanRunner
-from orbit.agent.external.runner_server import STOPPING, SocketPathTaken, serve_runner
+from orbit.agent.external.runner_server import (
+    STOPPING,
+    SocketInUse,
+    SocketPathTaken,
+    serve_runner,
+)
 from orbit.agent.external.runner_wire import MAX_LINE
 from orbit.execution.cancelling import stop
 from tests.runner_sockets import WAIT, ask, encode, read_frames, served
@@ -384,6 +389,22 @@ async def test_a_stale_socket_at_the_path_is_replaced(tmp_path: Path) -> None:
 
     async with served(socket_path, runner):
         assert (await ask(socket_path, encode({"request": "list"})))[0]["frame"] == "containers"
+
+
+async def test_a_socket_another_runner_listens_on_makes_the_runner_refuse_to_start(
+    tmp_path: Path,
+) -> None:
+    first, _ = make_runner(tmp_path, {})
+    (tmp_path / "second").mkdir()
+    second, second_scenario = make_runner(tmp_path / "second", {"ps": listing(OWN)})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, first):
+        with pytest.raises(SocketInUse, match="another runner is listening"):
+            await serve_runner(socket_path, second, lambda _: None)
+
+        assert (await ask(socket_path, encode({"request": "list"})))[0]["frame"] == "containers"
+    assert calls(second_scenario) == []
 
 
 async def test_a_regular_file_at_the_path_makes_the_runner_refuse_to_start(

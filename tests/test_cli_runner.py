@@ -1,6 +1,7 @@
 """``orbit runner``: its options checked, its Podman built, and where it listens said."""
 
 import os
+import socket
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -109,6 +110,19 @@ def test_a_regular_file_at_the_socket_path_exits_2(tmp_path: Path) -> None:
 
     assert result.exit_code == 2
     assert f"Can't listen on {socket_path}: it exists and isn't a socket" in result.output
+
+
+def test_a_socket_another_runner_listens_on_exits_2(tmp_path: Path) -> None:
+    socket_path = tmp_path / "r.sock"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listening:
+        listening.bind(str(socket_path))
+        listening.listen()
+
+        result = runner.invoke(app, ["runner", "--socket", str(socket_path)])
+
+    assert result.exit_code == 2
+    assert f"Can't listen on {socket_path}: another runner is listening on it" in result.output
+    assert socket_path.is_socket()
 
 
 def test_podman_failing_to_remove_the_leftovers_exits_2(

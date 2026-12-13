@@ -60,6 +60,11 @@ class SocketPathTaken(FileExistsError):
     """The runner's socket path holds something that isn't a socket, which it won't replace."""
 
 
+class SocketInUse(OSError):
+    """The runner's socket path holds a socket another runner still listens on, which it won't
+    replace."""
+
+
 async def serve_runner(
     socket_path: Path, podman_runner: PodmanRunner, announce: Callable[[str], None]
 ) -> None:
@@ -67,10 +72,11 @@ async def serve_runner(
     removed its leftovers, and tell ``announce`` the path once listening; runs until cancelled,
     then answers every open connection, closes them and removes the socket.
 
-    Raises ``SocketPathTaken`` when ``socket_path`` holds what isn't a socket, ``OSError`` when
-    it can't listen, and ``PodmanFailed`` when removing the leftovers fails.
+    Raises ``SocketPathTaken`` when ``socket_path`` holds what isn't a socket, ``SocketInUse``
+    when another runner listens on it, ``OSError`` when it can't listen, and ``PodmanFailed``
+    when removing the leftovers fails.
     """
-    _check_replaceable(socket_path)
+    await _check_replaceable(socket_path)
     await podman_runner.remove_leftovers()
     connections: set[asyncio.Task[None]] = set()
 
@@ -94,10 +100,11 @@ async def serve_runner(
         await server.wait_closed()
 
 
-def _check_replaceable(socket_path: Path) -> None:
-    """Remove a stale socket at ``socket_path``, if one's there.
+async def _check_replaceable(socket_path: Path) -> None:
+    """Remove a stale socket at ``socket_path``, one nothing listens on, if one's there.
 
-    Raises ``SocketPathTaken`` when the path holds something else.
+    Raises ``SocketPathTaken`` when the path holds something else, and ``SocketInUse`` when
+    something listens on it.
     """
     try:
         mode = socket_path.lstat().st_mode
@@ -105,7 +112,22 @@ def _check_replaceable(socket_path: Path) -> None:
         return
     if not stat.S_ISSOCK(mode):
         raise SocketPathTaken(errno.EEXIST, "it exists and isn't a socket", str(socket_path))
+    if await _is_listened_on(socket_path):
+        raise SocketInUse(errno.EADDRINUSE, "another runner is listening on it", str(socket_path))
     socket_path.unlink()
+
+
+async def _is_listened_on(socket_path: Path) -> bool:
+    """Whether something accepts connections on the socket at ``socket_path``.
+
+    Raises ``OSError`` when connecting fails other than by being refused.
+    """
+    try:
+        _, writer = await asyncio.open_unix_connection(str(socket_path))
+    except ConnectionRefusedError:
+        return False
+    await _close(writer)
+    return True
 
 
 def _bind(socket_path: Path) -> socket.socket:

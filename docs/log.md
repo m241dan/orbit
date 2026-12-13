@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- `orbit runner` refuses a socket path another runner still listens on, raising the new `SocketInUse` and exiting with status 2, `Can't listen on <socket>: another runner is listening on it`, before removing any leftovers, so a second runner with the same id no longer steals the first's socket and removes its running containers; only a socket nothing listens on is replaced ([The runner](habitats/runner.md)).
 - The real-Podman test that leaves `PodmanRunner.exec`'s block as soon as it yields now watches for five seconds that `sleep 60` never starts, through `never_awaited` in `tests/waiting.py`, rather than passing on a first look taken before the command could have started.
 - The Podman adapter's relay now takes the arguments of the `exec` delivering each signal it
   forwards from `runner_rules`' new `build_signal_slots`, from which `build_signal_arguments`

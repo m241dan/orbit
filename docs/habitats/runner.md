@@ -38,9 +38,11 @@ answers every open connection, closes them and removes the socket.
 ## The socket
 
 The socket file is created with mode 0600, so only the runner's user can connect. A stale socket
-left at the path is replaced; anything else there, such as a regular file, is left alone and the
-runner exits with status 2: `Can't listen on <socket>: it exists and isn't a socket`. The socket
-is removed when the runner stops.
+left at the path, one nothing listens on, is replaced. A socket another runner still listens on
+is left alone, and so are that runner's containers: the runner exits with status 2, `Can't listen
+on <socket>: another runner is listening on it`, before removing any leftovers. Anything else
+there, such as a regular file, is left alone too and the runner exits with status 2: `Can't
+listen on <socket>: it exists and isn't a socket`. The socket is removed when the runner stops.
 
 ## Leftovers
 

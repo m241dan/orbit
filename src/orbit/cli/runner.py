@@ -19,7 +19,7 @@ SocketOption = Annotated[
         "--socket",
         metavar="PATH",
         help="The Unix socket to serve on, made readable by this user alone; a stale socket"
-        " there is replaced, anything else refused.",
+        " there is replaced, one another runner listens on or anything else refused.",
     ),
 ]
 CheckoutsOption = Annotated[
