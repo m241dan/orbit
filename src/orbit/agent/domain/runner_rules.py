@@ -1,9 +1,9 @@
-"""The runner's rules: which container specs it accepts, and the Podman arguments it builds
-from one, so no argument comes from anywhere but the spec."""
+"""The runner's rules: which container specs it accepts, which containers are its own, and the
+Podman arguments it builds, so no argument comes from anywhere but the request."""
 
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -14,6 +14,10 @@ _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 _SYSTEM_DIRECTORIES = frozenset({"proc", "sys", "dev"})
 """The top-level directories no bind may be mounted at or under."""
+
+RECORD_PID = 'echo $$ > "$0" && exec "$@"'
+"""The ``sh`` script every command runs under, given the pid file as ``$0`` and the command as
+its arguments: it records its pid, then becomes the command."""
 
 _MOUNT_SEPARATORS = (",", ":")
 """The characters that separate the fields of ``--mount`` and ``-v``, so a path holding one
@@ -297,3 +301,76 @@ def build_exec_arguments(
         container_id,
         *command,
     )
+
+
+def build_wrapped_command(pid_file: str, command: Sequence[str]) -> tuple[str, ...]:
+    """``command`` run under :data:`RECORD_PID`, which records its pid in ``pid_file`` first."""
+    return ("sh", "-c", RECORD_PID, pid_file, *command)
+
+
+@dataclass(frozen=True)
+class ListAccepted:
+    """The runner may list its containers with the Podman ``arguments``."""
+
+    arguments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ListRefused:
+    """The runner won't list containers by the requested labels, for ``reason``."""
+
+    reason: str
+
+
+ListCheck = ListAccepted | ListRefused
+"""Whether the runner accepts a request to list its containers, and how it lists them."""
+
+
+def build_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck:
+    """The arguments after the Podman program that list runner ``runner_id``'s containers
+    carrying every one of ``labels``, or why a label is refused, worded as :func:`check_spec`
+    words it, so a request can't name another runner's label."""
+    reasons = tuple(reason for reason in map(_check_label, labels) if reason)
+    if reasons:
+        return ListRefused(reasons[0])
+    return ListAccepted(
+        (
+            "ps",
+            "--all",
+            "--format",
+            "json",
+            *(
+                argument
+                for name, value in _add_runner_label(labels, runner_id).items()
+                for argument in ("--filter", f"label={name}={value}")
+            ),
+        )
+    )
+
+
+def select_own[T](
+    containers: Sequence[T],
+    labels_of: Callable[[T], Mapping[str, str]],
+    labels: Mapping[str, str],
+    runner_id: str,
+) -> list[T]:
+    """Those of ``containers``, each labelled as ``labels_of`` says, that carry every one of
+    ``labels`` and runner ``runner_id``'s label."""
+    wanted = _add_runner_label(labels, runner_id).items()
+    return [container for container in containers if wanted <= labels_of(container).items()]
+
+
+def _add_runner_label(labels: Mapping[str, str], runner_id: str) -> dict[str, str]:
+    """``labels`` with runner ``runner_id``'s label beside them."""
+    return {**labels, RUNNER_LABEL: runner_id}
+
+
+def word_not_own(container_id: str, runner_id: str) -> str:
+    """Why the container ``container_id``, not one of runner ``runner_id``'s, is refused."""
+    return f"the container {container_id!r} isn't one of runner {runner_id!r}'s containers"
+
+
+def build_remove_arguments(container_ids: Sequence[str]) -> tuple[str, ...]:
+    """The arguments after the Podman program that remove the containers ``container_ids``,
+    killing what runs in them."""
+    return ("rm", "--force", *container_ids)

@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- `PodmanRunner`'s listing and ownership rules are in `orbit.agent.domain.runner_rules`: `build_list_arguments`, `select_own`, `word_not_own`, `build_wrapped_command` (with `RECORD_PID`) and `build_remove_arguments`; `listed` and `prune` now raise `ContainerRefused` for an `orbit.runner` label, or one `check_spec` would refuse, rather than silently listing the runner's own containers ([The backend's code](development/backend.md)).
 - The real-Podman tests prune only another run's containers created more than six hours ago (`choose_crashed` in `tests/real_podman.py`), so two runs sharing the dev stack's `podman-test` service no longer remove each other's running containers ([Developing orbit](development/setup.md)).
 - The real-Podman tests also need a non-empty `ORBIT_TEST_SCRATCH` to run, as [Developing orbit](development/setup.md) says, so with it unset they skip instead of erroring with a `KeyError`; the skip reason and the `podman` marker name all three variables.
 - `PodmanRunner.exec`'s relay delivers signals with the shell's builtin `kill`, so a signal sent to it now reaches the command in images such as debian's slim one, which ship no `kill` program; the real-Podman signal test waits for the command to run before signalling and expects exactly 128 plus the signal ([The backend's code](development/backend.md)).

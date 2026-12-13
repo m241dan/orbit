@@ -11,9 +11,12 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec
-from orbit.agent.domain.runner_rules import build_exec_arguments, build_run_arguments
-from orbit.agent.external.podman_runner import (
+from orbit.agent.domain.runner_rules import (
     RECORD_PID,
+    build_exec_arguments,
+    build_run_arguments,
+)
+from orbit.agent.external.podman_runner import (
     ContainerInfo,
     ContainerRefused,
     PodmanFailed,
@@ -297,11 +300,15 @@ async def test_listed_filters_by_the_runners_label_and_the_given_ones(tmp_path: 
     ]
 
 
-async def test_listed_cant_be_widened_to_another_runners_label(tmp_path: Path) -> None:
-    other = {**OWN, "Id": "other", "Labels": {RUNNER_LABEL: "another"}}
-    runner, _ = make_runner(tmp_path, {"ps": listing(other)})
+async def test_listed_refuses_another_runners_label_without_calling_podman(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
 
-    assert await runner.listed({RUNNER_LABEL: "another"}) == []
+    with pytest.raises(ContainerRefused, match=f"the label '{RUNNER_LABEL}' is the runner's own"):
+        await runner.listed({RUNNER_LABEL: "other"})
+
+    assert calls(scenario) == []
 
 
 async def test_ps_printing_what_isnt_a_list_of_containers_fails(tmp_path: Path) -> None:

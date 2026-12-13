@@ -23,22 +23,24 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
+from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.runner_rules import (
+    ListRefused,
     SpecRefused,
     build_exec_arguments,
+    build_list_arguments,
+    build_remove_arguments,
     build_run_arguments,
+    build_wrapped_command,
     check_spec,
+    select_own,
+    word_not_own,
 )
 from orbit.agent.external.processes import GroupStop, spawned, start_failure
 
 DROPPED_VARIABLES = ("PODMAN_USERNS", "CONTAINER_HOST")
 """The variables of orbit's environment Podman never gets: a client inheriting keep-id asks the
 server for it and every run then fails, and the server is always given by the command."""
-
-RECORD_PID = 'echo $$ > "$0" && exec "$@"'
-"""The ``sh`` script every command runs under, given the pid file as ``$0`` and the command as
-its arguments: it records its pid, then becomes the command."""
 
 PID_DIRECTORY = "/tmp"
 """Where in the container each command's pid file is written."""
@@ -163,7 +165,7 @@ class PodmanRunner:
         await self._check_own(container_id)
         pid_file = f"{PID_DIRECTORY}/orbit-exec-{uuid.uuid4().hex}.pid"
         arguments = build_exec_arguments(
-            container_id, ("sh", "-c", RECORD_PID, pid_file, *command), cwd, env
+            container_id, build_wrapped_command(pid_file, command), cwd, env
         )
         relay = (
             sys.executable,
@@ -198,30 +200,29 @@ class PodmanRunner:
         ``PodmanFailed`` when Podman fails.
         """
         await self._check_own(container_id)
-        await self._run(("rm", "--force", container_id))
+        await self._run(build_remove_arguments((container_id,)))
 
     async def listed(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         """The runner's containers carrying every one of ``labels``.
 
-        Raises ``PodmanFailed`` when Podman fails or prints what isn't its list.
+        Raises ``ContainerRefused`` when the runner's rules refuse a label, such as its own
+        ``orbit.runner``, and ``PodmanFailed`` when Podman fails or prints what isn't its list.
         """
-        wanted = {**labels, RUNNER_LABEL: self._runner_id}
-        filters = tuple(
-            argument
-            for name, value in wanted.items()
-            for argument in ("--filter", f"label={name}={value}")
-        )
-        infos = _parse_listing(await self._run(("ps", "--all", "--format", "json", *filters)))
-        return [info for info in infos if wanted.items() <= info.labels.items()]
+        listing = build_list_arguments(labels, self._runner_id)
+        if isinstance(listing, ListRefused):
+            raise ContainerRefused(listing.reason)
+        infos = _parse_listing(await self._run(listing.arguments))
+        return select_own(infos, _read_labels, labels, self._runner_id)
 
     async def prune(self, labels: Mapping[str, str]) -> None:
         """Remove every one of the runner's containers carrying every one of ``labels``.
 
-        Raises ``PodmanFailed`` when Podman fails.
+        Raises ``ContainerRefused`` when the runner's rules refuse a label, and
+        ``PodmanFailed`` when Podman fails.
         """
         infos = await self.listed(labels)
         if infos:
-            await self._run(("rm", "--force", *(info.id for info in infos)))
+            await self._run(build_remove_arguments([info.id for info in infos]))
 
     async def remove_leftovers(self) -> None:
         """Remove every container carrying the runner's label, such as those a runner with
@@ -237,10 +238,7 @@ class PodmanRunner:
         Raises ``ContainerRefused`` when it isn't, and ``PodmanFailed`` when Podman fails.
         """
         if container_id not in {info.id for info in await self.listed({})}:
-            raise ContainerRefused(
-                f"the container {container_id!r} isn't one of runner"
-                f" {self._runner_id!r}'s containers"
-            )
+            raise ContainerRefused(word_not_own(container_id, self._runner_id))
 
     async def _kill_recorded(self, container_id: str, pid_file: str) -> None:
         """Kill the command in ``container_id`` whose pid ``pid_file`` holds, if it still runs;
@@ -274,6 +272,11 @@ class PodmanRunner:
 def _build_podman_env() -> dict[str, str]:
     """Orbit's environment without the variables Podman never gets."""
     return {name: value for name, value in os.environ.items() if name not in DROPPED_VARIABLES}
+
+
+def _read_labels(info: ContainerInfo) -> Mapping[str, str]:
+    """The labels ``info``'s container carries."""
+    return info.labels
 
 
 def _parse_listing(output: str) -> list[ContainerInfo]:

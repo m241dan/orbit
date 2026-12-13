@@ -7,16 +7,24 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode
+from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, ContainerSpec, MountMode
 from orbit.agent.domain.runner_rules import (
+    RECORD_PID,
     ExecAccepted,
     ExecRefused,
+    ListAccepted,
+    ListRefused,
     SpecAccepted,
     SpecRefused,
     build_exec_arguments,
+    build_list_arguments,
+    build_remove_arguments,
     build_run_arguments,
+    build_wrapped_command,
     check_exec,
     check_spec,
+    select_own,
+    word_not_own,
 )
 
 ROOTS = ("/scratch/checkouts",)
@@ -360,3 +368,93 @@ def test_check_exec_refuses_a_bad_variable_cwd_or_command_naming_it(
 
     assert isinstance(refusal, ExecRefused)
     assert named in refusal.reason
+
+
+def test_build_wrapped_command_runs_the_command_under_the_pid_recorder() -> None:
+    assert build_wrapped_command("/tmp/x.pid", ["cat", "-n"]) == (
+        "sh",
+        "-c",
+        RECORD_PID,
+        "/tmp/x.pid",
+        "cat",
+        "-n",
+    )
+
+
+_PS = ("ps", "--all", "--format", "json")
+"""The arguments every listing starts with."""
+
+
+@pytest.mark.parametrize(
+    ("labels", "filters"),
+    [
+        ({}, ("--filter", f"label={RUNNER_LABEL}=r1")),
+        (
+            {"kind": "turn"},
+            ("--filter", "label=kind=turn", "--filter", f"label={RUNNER_LABEL}=r1"),
+        ),
+        (
+            {"kind": "turn", "lane": "2"},
+            (
+                "--filter",
+                "label=kind=turn",
+                "--filter",
+                "label=lane=2",
+                "--filter",
+                f"label={RUNNER_LABEL}=r1",
+            ),
+        ),
+    ],
+)
+def test_build_list_arguments_filters_by_the_labels_and_the_runners_own(
+    labels: dict[str, str], filters: tuple[str, ...]
+) -> None:
+    assert build_list_arguments(labels, "r1") == ListAccepted((*_PS, *filters))
+
+
+@pytest.mark.parametrize(
+    ("labels", "named"),
+    [
+        ({RUNNER_LABEL: "other"}, f"the label '{RUNNER_LABEL}' is the runner's own"),
+        ({"kind": "turn", RUNNER_LABEL: "r1"}, f"'{RUNNER_LABEL}'"),
+        ({"": "x"}, "the label name ''"),
+        ({"a=b": "x"}, "'a=b'"),
+    ],
+)
+def test_build_list_arguments_refuses_a_bad_label_naming_it(
+    labels: dict[str, str], named: str
+) -> None:
+    refusal = build_list_arguments(labels, "r1")
+
+    assert isinstance(refusal, ListRefused)
+    assert named in refusal.reason
+
+
+@pytest.mark.parametrize(
+    ("labels", "kept"),
+    [
+        ({}, ["own", "own-turn"]),
+        ({"kind": "turn"}, ["own-turn"]),
+        ({"kind": "check"}, []),
+    ],
+)
+def test_select_own_keeps_the_containers_with_every_wanted_label_and_the_runners(
+    labels: dict[str, str], kept: list[str]
+) -> None:
+    containers = {
+        "own": {RUNNER_LABEL: "r1"},
+        "own-turn": {RUNNER_LABEL: "r1", "kind": "turn"},
+        "other-turn": {RUNNER_LABEL: "r2", "kind": "turn"},
+        "bare-turn": {"kind": "turn"},
+        "unlabelled": {},
+    }
+
+    assert select_own(list(containers), containers.__getitem__, labels, "r1") == kept
+
+
+def test_word_not_own_names_the_container_and_the_runner() -> None:
+    assert word_not_own("c1", "r1") == "the container 'c1' isn't one of runner 'r1''s containers"
+
+
+def test_build_remove_arguments_force_removes_every_container() -> None:
+    assert build_remove_arguments(["c1", "c2"]) == ("rm", "--force", "c1", "c2")
