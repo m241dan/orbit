@@ -1,7 +1,7 @@
 """The lines orbit adds to a git exclude file: its header once, each path once, after the lines
 already there, and nothing to write when every path is there."""
 
-from orbit.agent.domain.exclude_lines import add_exclude_lines
+from orbit.agent.domain.exclude_lines import add_exclude_lines, add_exclude_text
 
 HEADER = "# Added by orbit:"
 
@@ -40,3 +40,15 @@ def test_nothing_is_written_when_no_paths_are_given() -> None:
 def test_a_file_without_a_trailing_newline_keeps_its_last_line_whole() -> None:
     lines = "*.log\nbuild/".splitlines()
     assert add_exclude_lines(lines, HEADER, ["a/"]) == ("*.log", "build/", HEADER, "a/")
+
+
+def test_a_missing_file_gains_the_header_and_the_paths_as_text() -> None:
+    assert add_exclude_text(None, HEADER, ["a/"]) == f"{HEADER}\na/\n"
+
+
+def test_a_files_text_gains_the_missing_paths_on_lines_of_their_own() -> None:
+    assert add_exclude_text("*.log", HEADER, ["a/"]) == f"*.log\n{HEADER}\na/\n"
+
+
+def test_text_holding_every_path_needs_no_writing() -> None:
+    assert add_exclude_text("a/", HEADER, ["a/"]) is None

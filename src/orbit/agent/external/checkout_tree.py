@@ -15,7 +15,8 @@ runs with its config checked and pinned, as ``GitCheckouts`` runs them.
 """
 
 import asyncio
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 
 from orbit.agent.application.ports import Merge, TreeFailed
@@ -26,13 +27,20 @@ from orbit.agent.domain.coder_tree import (
     word_unmerged_in_checkout,
 )
 from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.exclude_lines import add_exclude_text
+from orbit.agent.external.confined_files import (
+    NotOwnFile,
+    read_confined,
+    update_confined,
+    write_confined,
+)
 from orbit.agent.external.git_checkouts import GitCheckouts, pin_config
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import (
     BRANCH,
+    IGNORE_HEADER,
     GitCoderTree,
     abort_rebase,
-    add_ignores,
     advance_branch,
     catch_up,
     commit_all,
@@ -96,8 +104,7 @@ class CheckoutCoderTree:
         if not keep:
             await put_aside(path, env)
         await catch_up(path, await self._clean_base(path, env), str(self._base), env)
-        stamp = await asyncio.to_thread(confine_git_file, path, STAMP)
-        await set_up_tree(self.setup, path, stamp)
+        await set_up_tree(self.setup, path, partial(read_stamp, path), partial(write_stamp, path))
         await self._publish(path, env)
         return str(path)
 
@@ -177,8 +184,7 @@ class CheckoutCoderTree:
 
     async def ignore(self, paths: Collection[str]) -> None:
         path, _ = await self._open()
-        exclude = await asyncio.to_thread(confine_git_file, path, EXCLUDE)
-        await asyncio.to_thread(add_ignores, exclude, paths)
+        await asyncio.to_thread(ignore_in, path, paths)
 
     def use_setup(self, setup: Setup | None) -> None:
         self.setup = setup
@@ -269,25 +275,53 @@ class CheckoutCoderTree:
         return path, await pin_config(path)
 
 
-def confine_git_file(tree: Path, relative: Path) -> Path:
-    """The file ``relative`` in the checkout at ``tree``, once it's a regular file or missing,
-    and every directory above it up to the checkout's ``.git`` is a real directory or missing.
+def read_stamp(tree: Path) -> str | None:
+    """The digest the setup record in the checkout at ``tree`` holds; none when there isn't one.
 
-    Raises ``TreeFailed`` when any of them is a symlink or something else, which would have
-    orbit read or write a file outside the checkout.
+    Raises ``TreeFailed`` when it, or a directory above it, isn't its own, or it can't be read.
     """
-    target = tree / relative
-    parents = [tree.joinpath(*relative.parts[:end]) for end in range(1, len(relative.parts))]
-    if not all(_is_own(parent, Path.is_dir) for parent in parents) or not _is_own(
-        target, Path.is_file
-    ):
-        raise TreeFailed(
-            f"The checkout {tree}'s {relative} isn't a file of its own: "
-            "it, or a directory above it, is a symlink or isn't what it should be."
-        )
-    return target
+    try:
+        return read_confined(tree, STAMP)
+    except NotOwnFile as error:
+        raise _refuse(tree, STAMP) from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise TreeFailed(f"Couldn't read the setup record in {tree / STAMP}: {error}") from error
 
 
-def _is_own(path: Path, is_kind: Callable[[Path], bool]) -> bool:
-    """Whether ``path`` is missing, or no symlink and of the kind ``is_kind`` checks."""
-    return not path.is_symlink() and (not path.exists() or is_kind(path))
+def write_stamp(tree: Path, digest: str) -> None:
+    """Record ``digest`` as the setup last run in the checkout at ``tree``.
+
+    Raises ``TreeFailed`` when the record, or a directory above it, isn't its own, or it can't
+    be written.
+    """
+    try:
+        write_confined(tree, STAMP, digest)
+    except NotOwnFile as error:
+        raise _refuse(tree, STAMP) from error
+    except OSError as error:
+        raise TreeFailed(f"Couldn't record the setup in {tree / STAMP}: {error}") from error
+
+
+def ignore_in(tree: Path, paths: Collection[str]) -> None:
+    """Add ``paths`` to the exclude file of the checkout at ``tree`` under orbit's header, once
+    each, making it and its directory if they're missing.
+
+    Raises ``TreeFailed`` when it, or a directory above it, isn't its own, or it can't be read
+    or written.
+    """
+    try:
+        update_confined(tree, EXCLUDE, partial(add_exclude_text, header=IGNORE_HEADER, paths=paths))
+    except NotOwnFile as error:
+        raise _refuse(tree, EXCLUDE) from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise TreeFailed(f"Couldn't ignore files in {tree / EXCLUDE}: {error}") from error
+
+
+def _refuse(tree: Path, relative: Path) -> TreeFailed:
+    """The refusal of the file ``relative`` in the checkout at ``tree``, when it or a directory
+    above it is a symlink or something else, which would have orbit read or write a file
+    outside the checkout."""
+    return TreeFailed(
+        f"The checkout {tree}'s {relative} isn't a file of its own: "
+        "it, or a directory above it, is a symlink or isn't what it should be."
+    )

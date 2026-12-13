@@ -3,7 +3,7 @@
 from collections.abc import Collection
 from pathlib import Path
 
-from orbit.agent.domain.exclude_lines import add_exclude_lines
+from orbit.agent.domain.exclude_lines import add_exclude_text
 from orbit.agent.external.whole_files import write_whole
 
 
@@ -19,9 +19,9 @@ def add_excludes(exclude: Path, header: str, paths: Collection[str]) -> None:
     """
     try:
         exclude.parent.mkdir(exist_ok=True)
-        lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
-        updated = add_exclude_lines(lines, header, paths)
+        text = exclude.read_text(encoding="utf-8") if exclude.exists() else None
+        updated = add_exclude_text(text, header, paths)
         if updated is not None:
-            write_whole(exclude, "\n".join(updated) + "\n")
+            write_whole(exclude, updated)
     except (OSError, UnicodeDecodeError) as error:
         raise ExcludeFailed(str(error)) from error

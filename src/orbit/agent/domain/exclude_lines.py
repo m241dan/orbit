@@ -14,3 +14,10 @@ def add_exclude_lines(
         return None
     heading = () if header in lines else (header,)
     return (*lines, *heading, *new)
+
+
+def add_exclude_text(text: str | None, header: str, paths: Collection[str]) -> str | None:
+    """The exclude file's ``text``, ``None`` for a missing file, with each of ``paths`` it lacks
+    added as :func:`add_exclude_lines` adds them; ``None`` when nothing needs writing."""
+    updated = add_exclude_lines(text.splitlines() if text is not None else [], header, paths)
+    return None if updated is None else "\n".join(updated) + "\n"

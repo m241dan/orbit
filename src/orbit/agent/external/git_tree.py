@@ -13,7 +13,8 @@ import hashlib
 import io
 import shutil
 import tempfile
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import BinaryIO, Literal
 
@@ -83,6 +84,17 @@ def _read_stamp(stamp: Path) -> str | None:
         return None
     except (OSError, UnicodeDecodeError) as error:
         raise TreeFailed(f"Couldn't read the setup record in {stamp}: {error}") from error
+
+
+def _write_stamp(stamp: Path, digest: str) -> None:
+    """Record ``digest`` in ``stamp``.
+
+    Raises ``TreeFailed`` when it can't be written.
+    """
+    try:
+        write_whole(stamp, digest)
+    except OSError as error:
+        raise TreeFailed(f"Couldn't record the setup in {stamp}: {error}") from error
 
 
 def add_ignores(exclude: Path, paths: Collection[str]) -> None:
@@ -253,21 +265,25 @@ async def catch_up(
             _ = await rebase_onto(path, base, base_name, env)
 
 
-async def set_up_tree(setup: Setup | None, path: Path, stamp: Path) -> None:
-    """Run ``setup``, if there is one, in the tree at ``path``, unless the digest the file
-    ``stamp`` records says it ran with the same command and watched files; then record it."""
+async def set_up_tree(
+    setup: Setup | None,
+    path: Path,
+    read_stamp: Callable[[], str | None],
+    write_stamp: Callable[[str], None],
+) -> None:
+    """Run ``setup``, if there is one, in the tree at ``path``, unless the digest
+    ``read_stamp`` gives says it ran with the same command and watched files; then record it
+    with ``write_stamp``. Each is called in a thread, and raises ``TreeFailed`` when it can't
+    read or record the digest."""
     if setup is None:
         return
     digest = await asyncio.to_thread(_fingerprint, setup, path)
-    if await asyncio.to_thread(_read_stamp, stamp) == digest:
+    if await asyncio.to_thread(read_stamp) == digest:
         return
     ok, output = await run_setup(setup.command, path)
     if not ok:
         raise TreeFailed(f"Setting up the coder's tree failed: {output}")
-    try:
-        await asyncio.to_thread(write_whole, stamp, digest)
-    except OSError as error:
-        raise TreeFailed(f"Couldn't record the setup in {stamp}: {error}") from error
+    await asyncio.to_thread(write_stamp, digest)
 
 
 def merge_without_moving(step: Literal["detached", "merged"]) -> Merge:
@@ -360,7 +376,10 @@ class GitCoderTree:
         if not keep:
             await put_aside(path)
         await catch_up(path, await self._clean_base(path), str(self._base))
-        await set_up_tree(self.setup, path, await self._stamp())
+        stamp = await self._stamp()
+        await set_up_tree(
+            self.setup, path, partial(_read_stamp, stamp), partial(_write_stamp, stamp)
+        )
         return str(path)
 
     async def fix_base(self) -> str | None:

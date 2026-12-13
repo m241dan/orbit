@@ -10,10 +10,15 @@ import pytest
 
 from orbit.agent.application.ports import CoderTree, TreeFailed
 from orbit.agent.domain.checks import Setup
-from orbit.agent.external.checkout_tree import CheckoutCoderTree
+from orbit.agent.external.checkout_tree import (
+    CheckoutCoderTree,
+    ignore_in,
+    read_stamp,
+    write_stamp,
+)
 from orbit.agent.external.git_checkouts import GitCheckouts, pin_config
 from orbit.agent.external.git_mirror import GitMirror
-from orbit.agent.external.git_tree import GitCoderTree
+from orbit.agent.external.git_tree import IGNORE_HEADER, GitCoderTree
 from tests.git_repo import commit_file, git, init_repo
 
 TreeMaker = Callable[[Path], CoderTree]
@@ -802,3 +807,66 @@ async def test_prepare_refuses_a_setup_stamp_symlinked_outside(
         await tree.prepare(keep=True)
 
     assert outside.read_text() == "the user's file\n"
+
+
+async def test_prepare_refuses_a_git_directory_symlinked_outside_for_the_stamp(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    tree = checkout_tree(repo, state, Setup(command=("true",)))
+    path = Path(await tree.prepare(keep=False))
+    git_dir = path / ".git"
+    outside = tmp_path / "outside"
+    git_dir.rename(outside)
+    git_dir.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(TreeFailed, match="isn't a file of its own"):
+        read_stamp(path)
+    with pytest.raises(TreeFailed, match="isn't a file of its own"):
+        write_stamp(path, "digest")
+
+    assert (outside / "coder.synced").read_text() != "digest"
+
+
+def test_a_stamp_that_isnt_a_file_is_refused_when_recorded(tmp_path: Path) -> None:
+    (tmp_path / ".git" / "coder.synced").mkdir(parents=True)
+    with pytest.raises(TreeFailed, match="isn't a file of its own"):
+        write_stamp(tmp_path, "digest")
+
+
+def test_a_stamp_that_cant_be_decoded_raises_a_tree_failure(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "coder.synced").write_bytes(b"\xff")
+    with pytest.raises(TreeFailed, match="Couldn't read the setup record"):
+        read_stamp(tmp_path)
+
+
+def test_a_stamp_in_a_checkout_that_isnt_there_cant_be_recorded(tmp_path: Path) -> None:
+    with pytest.raises(TreeFailed, match="Couldn't record the setup"):
+        write_stamp(tmp_path / "gone", "digest")
+
+
+def test_a_recorded_stamp_reads_back(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    write_stamp(tmp_path, "digest")
+    assert read_stamp(tmp_path) == "digest"
+
+
+def test_an_exclude_file_that_cant_be_decoded_raises_a_tree_failure(tmp_path: Path) -> None:
+    (tmp_path / ".git" / "info").mkdir(parents=True)
+    (tmp_path / ".git" / "info" / "exclude").write_bytes(b"\xff")
+    with pytest.raises(TreeFailed, match="Couldn't ignore files"):
+        ignore_in(tmp_path, ["build/"])
+
+
+async def test_ignore_adds_each_path_once_after_the_lines_already_there(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    exclude = path / ".git" / "info" / "exclude"
+    exclude.write_text("*.log\n")
+
+    await tree.ignore(["build/"])
+    await tree.ignore(["build/"])
+
+    assert exclude.read_text() == f"*.log\n{IGNORE_HEADER}\nbuild/\n"

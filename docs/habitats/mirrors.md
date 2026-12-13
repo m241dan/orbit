@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/external/git_mirror.py
   - src/orbit/agent/external/git_checkouts.py
   - src/orbit/agent/external/checkout_tree.py
+  - src/orbit/agent/external/confined_files.py
 ---
 
 # Mirrors and checkouts
@@ -139,8 +140,15 @@ it runs, and a step that mounts a checkout into a container must stop the contai
 `find` check the alternates file, so a checkout can't borrow objects from elsewhere unseen.
 Step 7 mustn't mount a checkout's `.git` read-write without these.
 
-The coder's checkout also distrusts the files orbit reads and writes under its `.git`: before
-`ignore` touches `.git/info/exclude`, or `prepare` the setup record `.git/coder.synced`, it
-refuses with `TreeFailed` unless the file is a regular file or missing and every directory
+The coder's checkout also distrusts the files orbit reads and writes under its `.git`:
+`ignore`, with `.git/info/exclude`, and `prepare`, with the setup record `.git/coder.synced`,
+refuse with `TreeFailed` unless the file is a regular file or missing and every directory
 above it up to `.git` is a real directory or missing, none a symlink, so a symlink can't have
-orbit copy a host file's lines into the checkout or write into a directory outside it.
+orbit copy a host file's lines into the checkout or write into a directory outside it. The
+check is made as the file is opened, not beforehand (`orbit.agent.external.confined_files`):
+`.git` and `.git/info` are opened one inside the other without following symlinks, a missing
+one made first, and the file is read, and written whole through a temporary file renamed
+over it, relative to its directory's descriptor. So something still running in the checkout,
+such as a coder's background job, that swaps a directory or the file for a symlink after the
+check can't redirect the read or the write: once the directory is open, orbit keeps working in
+it wherever its name now points.
