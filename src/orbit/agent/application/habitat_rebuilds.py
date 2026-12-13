@@ -5,7 +5,7 @@ the landing, and any difference marks it stale, saved and published, and starts 
 queued behind a build that runs already. The record keeps its proven digests until the rebuild is
 proven, and a landing never waits for the build."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from orbit.agent.application.habitat_builder import HabitatBuilder
@@ -15,6 +15,7 @@ from orbit.agent.domain.habitat_inputs import choose_input_baseline, find_stale_
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
     HabitatRecord,
+    LandingChange,
     StartRebuild,
     choose_rebuild,
     refuse_habitat_change,
@@ -42,10 +43,10 @@ class HabitatRebuilds:
     def __init__(self, parts: RebuildParts) -> None:
         self._parts = parts
 
-    def refuse_changes(self, changed: Sequence[str]) -> str | None:
-        """Why a coder's landing that changed the files ``changed`` is refused, as
+    def refuse_changes(self, change: LandingChange) -> str | None:
+        """Why a coder's landing that made ``change`` is refused, as
         :func:`refuse_habitat_change` says of the habitat's record now; none if it may merge."""
-        return refuse_habitat_change(changed, self._parts.detection.record)
+        return refuse_habitat_change(change, self._parts.detection.record)
 
     async def read_base(self) -> str | None:
         """The base's commit before a landing; none if git can't tell, the failure recorded on

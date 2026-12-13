@@ -6,7 +6,9 @@ from dataclasses import dataclass
 
 from orbit.agent.application.ports import CoderTree, Merge, SetAside
 from orbit.agent.application.verifier import Failure, Verifier
+from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.coder_tree import word_conflict_set_aside
+from orbit.agent.domain.habitats import LandingChange
 from orbit.agent.domain.merge_holds import stacked_commits
 from orbit.agent.domain.verification import Killed
 from orbit.execution.cancelling import waited_out
@@ -19,8 +21,8 @@ MAX_REBASES = 3
 PublishMerge = Callable[[TaskMerged], Awaitable[None]]
 """Publishes what came of merging a task's work."""
 
-RefuseChanges = Callable[[Sequence[str]], str | None]
-"""Why a landing that changed the files given is refused; none if it may merge."""
+RefuseChanges = Callable[[LandingChange], str | None]
+"""Why a landing that made the change given is refused; none if it may merge."""
 
 
 @dataclass(frozen=True)
@@ -172,13 +174,28 @@ class Lander:
         return await waited_out(self._landed(merge, stacked, stack))
 
     async def _find_refusal(self, start: str) -> Refusal | None:
-        """Why the work in the tree since ``start`` is refused, if it changed files ``refuse``
-        refuses; none if it may merge, or nothing refuses."""
+        """Why the work in the tree since ``start`` is refused, if ``refuse`` refuses the
+        change it made; none if it may merge, or nothing refuses."""
         if self._refuse is None:
             return None
-        changed = await self._tree.changed_files(start, await self._tree.head())
-        reason = self._refuse(changed)
+        head = await self._tree.head()
+        changed = tuple(await self._tree.changed_files(start, head))
+        reason = self._refuse(await self._read_change(changed, start, head))
         return None if reason is None else Refusal(reason)
+
+    async def _read_change(self, changed: tuple[str, ...], start: str, head: str) -> LandingChange:
+        """The change made by the commits after ``start`` up to ``head``, which changed the
+        files ``changed``, with the project's config as each has it, if they changed it."""
+        if CONFIG_PATH not in changed:
+            return LandingChange(changed)
+        before = await self._read_config(start)
+        return LandingChange(changed, before, await self._read_config(head))
+
+    async def _read_config(self, commit: str) -> str | None:
+        """The project's config as ``commit`` has it; none if it tracks none."""
+        if CONFIG_PATH not in await self._tree.tracked_files(commit):
+            return None
+        return (await self._tree.read_files(commit, [CONFIG_PATH]))[CONFIG_PATH]
 
     async def _stack(self, start: str, beneath: Sequence[Stacked]) -> _Stack | None:
         """The work stacked in the tree, with the commits since ``start`` its own on top of the

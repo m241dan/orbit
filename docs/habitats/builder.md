@@ -32,10 +32,17 @@ merges (`refuse_habitat_change` in `orbit.agent.domain.habitats`), checked over 
 would reach the base, the task ending unverified, `Only the habitat builder changes the habitat
 Dockerfile; ask for what you need with needs_habitat.`, and its commits set aside: taken off
 `orbit/coder` and kept under `refs/orbit/set-aside/<commit>`, so no later landing carries them to the
-base. Work waiting under a merge hold that made the change is told of as `blocked` with that reason
+base. A coder can't choose another Dockerfile either: with no Dockerfile in the record, a landing
+adding a root `Containerfile` or `Dockerfile` (`ROOT_DOCKERFILES`, which detection would find) is
+refused the same way, and one that changes `[habitat]`'s `dockerfile`, `target` or
+`allowed_hosts` (`HABITAT_CONFIG_KEYS`) between the work's start and head is refused `Only the
+habitat builder changes [habitat]'s dockerfile, target and allowed_hosts in .orbit/config.toml; ask
+for what you need with needs_habitat.`, as is a change to or from a config that isn't TOML. `Lander`
+reads the config at both ends when the landing changed it, and the rule compares their tables.
+Work waiting under a merge hold that made the change is told of as `blocked` with that reason
 and set aside the same way, and a fix landing on it lands alone (see
-[How work lands](../tasks/landing.md#when-it-cant-be-merged)). Another Dockerfile, and the
-builder's own proposals, which land through `HabitatProposals` rather than the coder's
+[How work lands](../tasks/landing.md#when-it-cant-be-merged)). Another Dockerfile, other config
+keys, `[habitat] inputs` among them, and the builder's own proposals, which land through `HabitatProposals` rather than the coder's
 landing, are unaffected.
 
 Its instructions, `habitat-builder.md`, tell it to:

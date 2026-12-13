@@ -37,16 +37,22 @@ When it can't be merged, it stays committed on `orbit/coder` and the conversatio
 - `blocked`: uncommitted changes in your checkout are in the way. Commit or stash them.
 - `detached`: you started orbit on a detached HEAD, so there's no branch to merge into.
 
-With [`[habitats] enabled`](../habitats/settings.md), a landing whose changes include the
-habitat's Dockerfile is refused before it merges: only the habitat builder changes it (see
-[The habitat builder](../habitats/builder.md#the-role)). Orbit checks what would reach the base,
+With [`[habitats] enabled`](../habitats/settings.md), a landing that changes the habitat's
+Dockerfile, or chooses another, is refused before it merges: only the habitat builder changes it
+(see [The habitat builder](../habitats/builder.md#the-role)). That's a landing whose changes
+include the habitat's Dockerfile; that adds a root `Containerfile` or `Dockerfile` while the
+habitat has no Dockerfile; or that changes `[habitat]`'s `dockerfile`, `target` or `allowed_hosts`
+in `.orbit/config.toml`, refused `Only the habitat builder changes [habitat]'s dockerfile, target
+and allowed_hosts in .orbit/config.toml; ask for what you need with needs_habitat.` Other config
+changes, `[habitat] inputs` among them, land. Orbit checks what would reach the base,
 every commit from the base to the tree's head, so a change can't slip through with a later
 landing. The commits that made the change are set aside: taken off `orbit/coder` and kept under
 `refs/orbit/set-aside/<commit>`, the tip they were taken from, in your repository (with habitats on,
 in the checkout too), so the work is never lost and the next task starts without it.
 
 - When the task's own commits made the change, the task ends unverified, `Only the habitat builder
-  changes the habitat Dockerfile; ask for what you need with needs_habitat.`, with no fix queued,
+  changes the habitat Dockerfile; ask for what you need with needs_habitat.` (or the config's
+  refusal), with no fix queued,
   and its commits are set aside. Work waiting beneath it under a merge hold stays waiting.
 - When the change is in the commits beneath the task's own, such as work that waited under a
   merge hold beneath a fix, those commits are set aside, each waiting piece told of as `blocked`

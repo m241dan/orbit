@@ -1,6 +1,7 @@
 """Refusing a coder's change to the habitat's Dockerfile at landing: a landing whose changes
 include it is refused, its commits set aside under a ref and the base unchanged, so no later
-landing carries them, as is work that waited under a hold on merges as the hold lifts; a fix
+landing carries them, as is work that waited under a hold on merges as the hold lifts, and a
+landing that repoints the config's ``[habitat]`` Dockerfile; a fix
 landing on such waiting work sets the work aside, told of as blocked, and lands alone; with
 habitats off, or with a change to another Dockerfile, the work lands as it would."""
 
@@ -17,8 +18,14 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.coder_tree import word_conflict_set_aside
-from orbit.agent.domain.habitats import HABITAT_DOCKERFILE_REFUSAL, HabitatOrigin, start_habitat
+from orbit.agent.domain.habitats import (
+    HABITAT_CONFIG_REFUSAL,
+    HABITAT_DOCKERFILE_REFUSAL,
+    HabitatOrigin,
+    start_habitat,
+)
 from orbit.agent.domain.merge_holds import BlockingTask
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import BUGS_REVIEWER, Event, TaskMerged, TaskSpec
@@ -167,6 +174,35 @@ async def test_a_landing_changing_another_dockerfile_lands() -> None:
     assert lane.tasks.board.get(lane.task_ids[0]).status == "completed"
     assert lane.tree.base == "c1"
     assert [merge.result for merge in lane.merges()] == ["merged"]
+
+
+async def test_a_landing_adding_a_dockerfile_and_repointing_the_config_to_it_is_refused() -> None:
+    lane = await landing(("dev/Containerfile", CONFIG_PATH))
+    lane.tree.tracked = {ROOT: [CONFIG_PATH], "c1": [CONFIG_PATH, "dev/Containerfile"]}
+    lane.tree.files = {
+        (ROOT, CONFIG_PATH): f'[habitat]\ndockerfile = "{HABITAT_DOCKERFILE}"\n',
+        ("c1", CONFIG_PATH): '[habitat]\ndockerfile = "dev/Containerfile"\n',
+    }
+
+    await lane.run()
+
+    state = lane.tasks.board.get(lane.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", HABITAT_CONFIG_REFUSAL)
+    assert lane.tree.base == ROOT
+    assert lane.tree.tip == ROOT
+    assert lane.tree.kept == {"refs/orbit/set-aside/c1": "c1"}
+    assert lane.merges() == []
+
+
+async def test_a_landing_changing_other_config_keys_lands() -> None:
+    lane = await landing((CONFIG_PATH,))
+    lane.tree.tracked = {"c1": [CONFIG_PATH]}
+    lane.tree.files = {("c1", CONFIG_PATH): '[habitat]\ninputs = ["tools.txt"]\n'}
+
+    await lane.run()
+
+    assert lane.tasks.board.get(lane.task_ids[0]).status == "completed"
+    assert lane.tree.base == "c1"
 
 
 async def test_held_work_changing_the_habitat_dockerfile_is_refused_as_the_hold_lifts() -> None:

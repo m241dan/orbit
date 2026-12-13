@@ -1,14 +1,16 @@
 """Habitats, the trees and containers agents' work runs in: the record kept of each
 workspace's habitat, as detected when it opens, its transitions as it's built, proven and goes
-stale, the refusal of a build and of a coder's change to its Dockerfile, and how its failures
-are worded."""
+stale, the refusal of a build and of a coder's change to its Dockerfile or the config that
+picks it, and how its failures are worded."""
 
 import posixpath
+import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
+from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.verification import VerificationStep
@@ -343,13 +345,60 @@ HABITAT_DOCKERFILE_REFUSAL = (
 """Why a coder's landing that changes the habitat's Dockerfile is refused."""
 
 
-def refuse_habitat_change(changed: Collection[str], record: HabitatRecord | None) -> str | None:
-    """Why a coder's landing that changed the files ``changed`` is refused, if it changed the
-    Dockerfile of the habitat ``record`` keeps; none if it didn't, or there's no habitat or no
-    Dockerfile."""
-    if record is None or record.dockerfile_path is None:
+HABITAT_CONFIG_REFUSAL = (
+    f"Only the habitat builder changes [habitat]'s dockerfile, target and allowed_hosts in "
+    f"{CONFIG_PATH}; ask for what you need with needs_habitat."
+)
+"""Why a coder's landing that changes which Dockerfile, stage or hosts the habitat uses is
+refused."""
+
+HABITAT_CONFIG_KEYS = ("dockerfile", "target", "allowed_hosts")
+"""The keys of a project's ``[habitat]`` table only the habitat builder changes."""
+
+
+@dataclass(frozen=True)
+class LandingChange:
+    """What a coder's landing changed: the files ``changed``, and the project's config as it
+    was at the landing's start, ``config_before``, and is at its head, ``config_after``, each
+    TOML text, or none for no config or one the landing didn't change."""
+
+    changed: tuple[str, ...]
+    config_before: str | None = None
+    config_after: str | None = None
+
+
+def refuse_habitat_change(change: LandingChange, record: HabitatRecord | None) -> str | None:
+    """Why a coder's landing that made ``change`` is refused, if it chose the habitat
+    ``record`` keeps another Dockerfile: by changing its Dockerfile, by adding one of
+    :data:`ROOT_DOCKERFILES` when it has none, or by changing the :data:`HABITAT_CONFIG_KEYS`
+    of the config's ``[habitat]`` table; none if it didn't, or there's no habitat."""
+    if record is None:
         return None
-    return HABITAT_DOCKERFILE_REFUSAL if record.dockerfile_path in changed else None
+    if _has_dockerfile_change(change.changed, record.dockerfile_path):
+        return HABITAT_DOCKERFILE_REFUSAL
+    before = _read_habitat_keys(change.config_before)
+    return None if before == _read_habitat_keys(change.config_after) else HABITAT_CONFIG_REFUSAL
+
+
+def _has_dockerfile_change(changed: Collection[str], dockerfile_path: str | None) -> bool:
+    """Whether the files ``changed`` include the habitat's Dockerfile, ``dockerfile_path``, or,
+    with none, one of :data:`ROOT_DOCKERFILES`, which detection would then find."""
+    if dockerfile_path is None:
+        return any(name in changed for name in ROOT_DOCKERFILES)
+    return dockerfile_path in changed
+
+
+def _read_habitat_keys(config: str | None) -> tuple[object, ...] | None:
+    """The values of :data:`HABITAT_CONFIG_KEYS` in ``config``'s ``[habitat]`` table, TOML
+    text or none for no config, each none if unset; none if it isn't TOML or its ``habitat``
+    isn't a table, so a change to or from such a config counts as one."""
+    try:
+        habitat = tomllib.loads(config or "").get("habitat", {})
+    except tomllib.TOMLDecodeError:
+        return None
+    if not isinstance(habitat, dict):
+        return None
+    return tuple(habitat.get(key) for key in HABITAT_CONFIG_KEYS)
 
 
 _BUILT_ON_OPEN: frozenset[HabitatState] = frozenset({"none", "stale", "building", "proving"})

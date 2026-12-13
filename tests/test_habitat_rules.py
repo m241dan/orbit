@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.checks import CONFIG_PATH, Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_inputs import (
     InputBaseline,
@@ -26,6 +26,7 @@ from orbit.agent.domain.habitat_proofs import (
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
+    HABITAT_CONFIG_REFUSAL,
     HABITAT_DOCKERFILE_REFUSAL,
     LAST_FAILURE_LIMIT,
     BuildActivity,
@@ -35,6 +36,7 @@ from orbit.agent.domain.habitats import (
     HabitatOrigin,
     HabitatRecord,
     HabitatsOff,
+    LandingChange,
     NoBuilder,
     ProvenBuild,
     QueueRebuild,
@@ -417,7 +419,68 @@ DEPLOYED = replace(PROVEN, dockerfile_path="deploy/Containerfile")
 def test_a_landing_is_refused_only_when_it_changes_the_habitat_dockerfile(
     changed: tuple[str, ...], record: HabitatRecord | None, refusal: str | None
 ) -> None:
-    assert refuse_habitat_change(changed, record) == refusal
+    assert refuse_habitat_change(LandingChange(changed), record) == refusal
+
+
+UNDETECTED = replace(DEPLOYED, dockerfile_path=None)
+
+
+@pytest.mark.parametrize(
+    ("changed", "refusal"),
+    [
+        (("Containerfile",), HABITAT_DOCKERFILE_REFUSAL),
+        (("src/a.py", "Dockerfile"), HABITAT_DOCKERFILE_REFUSAL),
+        (("dev/Containerfile",), None),
+        (("src/Dockerfile", "src/a.py"), None),
+    ],
+)
+def test_a_landing_with_no_habitat_dockerfile_is_refused_when_it_adds_a_root_one(
+    changed: tuple[str, ...], refusal: str | None
+) -> None:
+    assert refuse_habitat_change(LandingChange(changed), UNDETECTED) == refusal
+
+
+CONFIG = '[habitat]\ndockerfile = "deploy/Containerfile"\nallowed_hosts = ["pypi.org"]\n'
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "refusal"),
+    [
+        (
+            CONFIG,
+            CONFIG.replace("deploy/Containerfile", "dev/Containerfile"),
+            HABITAT_CONFIG_REFUSAL,
+        ),
+        (CONFIG, CONFIG + 'target = "dev"\n', HABITAT_CONFIG_REFUSAL),
+        (
+            CONFIG,
+            CONFIG.replace('"pypi.org"', '"pypi.org", "evil.example"'),
+            HABITAT_CONFIG_REFUSAL,
+        ),
+        (None, '[habitat]\ndockerfile = "dev/Containerfile"\n', HABITAT_CONFIG_REFUSAL),
+        (CONFIG, None, HABITAT_CONFIG_REFUSAL),
+        ("[habitat\n", CONFIG, HABITAT_CONFIG_REFUSAL),
+        (CONFIG, "habitat = 1\n", HABITAT_CONFIG_REFUSAL),
+        (CONFIG, CONFIG + 'inputs = ["tools.txt"]\n', None),
+        (CONFIG, CONFIG + "[roles.coder]\nenabled = false\n", None),
+        ('[checks]\nlint = "ruff"\n', '[checks]\nlint = "ruff check"\n', None),
+        (None, '[checks]\nlint = "ruff"\n', None),
+        ("[habitat\n", "[habitat\n", None),
+        (None, None, None),
+    ],
+)
+def test_a_landing_is_refused_when_it_changes_the_habitat_keys_of_the_config(
+    before: str | None, after: str | None, refusal: str | None
+) -> None:
+    change = LandingChange((CONFIG_PATH,), before, after)
+
+    assert refuse_habitat_change(change, DEPLOYED) == refusal
+
+
+def test_a_config_change_with_no_habitat_lands() -> None:
+    change = LandingChange((CONFIG_PATH,), None, CONFIG)
+
+    assert refuse_habitat_change(change, None) is None
 
 
 ALL_STATES: tuple[HabitatState, ...] = ("none", "stale", "building", "proving", "proven", "broken")
