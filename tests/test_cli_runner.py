@@ -41,6 +41,40 @@ def recording(monkeypatch: pytest.MonkeyPatch) -> Runner:
     return fake
 
 
+ROOT_OPTIONS = ["--checkouts", "--homes", "--mirrors", "--workspaces", "--contracts"]
+
+
+@pytest.mark.parametrize("option", ROOT_OPTIONS)
+def test_a_root_option_given_a_symlinked_directory_passes_its_real_path(
+    option: str, tmp_path: Path, recording: Runner
+) -> None:
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), option, str(tmp_path / "link")]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert recording.built == [(("podman",), "local", [os.path.realpath(tmp_path / "real")])]
+
+
+@pytest.mark.parametrize("option", ROOT_OPTIONS)
+def test_a_root_option_given_a_non_directory_exits_2_naming_it(
+    option: str, tmp_path: Path, recording: Runner
+) -> None:
+    not_directory = tmp_path / "file"
+    not_directory.write_text("not a directory")
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), option, str(not_directory)]
+    )
+
+    assert result.exit_code == 2
+    assert f"{option} {not_directory} isn't a directory." in result.output
+    assert recording.sockets == []
+
+
 def test_a_missing_checkouts_directory_exits_2_naming_it(tmp_path: Path, recording: Runner) -> None:
     missing = tmp_path / "missing"
 
