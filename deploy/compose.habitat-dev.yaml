@@ -1,0 +1,65 @@
+# deploy/compose.habitat-dev.yaml: a Podman of its own for tests that need a real one
+# (ORBIT_PODMAN_TESTS=1), beside a stack that Orbit's own development runs in. An override for
+# rootless podman, so compose.yaml stays as it ships; a stack that only serves Orbit leaves it out.
+#
+#   podman-compose -f compose.yaml -f compose.habitat-dev.yaml up -d
+#
+# It isn't the Podman that runs the stack, so nothing a test or an agent does through it can stop
+# Orbit or read Orbit's volumes. It shares nothing with Orbit but its socket and one scratch
+# volume, and is bounded by what it can reach, not by a clock: its own storage, its own scratch,
+# 8 GB and 4,096 processes. To wipe it: stop it and remove podman-test-storage.
+#
+# The options are the narrowest set spike S1 found
+# (docs/plans/00070-spike-s1-nested-podman.md), with S1's two other findings in its command:
+# the image's containers.conf turns cgroups off and shares the outer namespaces, so a drop-in turns
+# isolation back on, or --memory and --pids-limit would be accepted and not applied; and the
+# container's processes move out of its cgroup's root, so controllers can be enabled for the
+# containers tests start.
+services:
+  podman-test:
+    image: quay.io/podman/stable:v5.6      # pin the release you test with
+    # The default rootless namespace, not .env's keep-id: its root is then your user, who owns the
+    # container's cgroup and can move processes in it, and who is orbit's user under keep-id, so
+    # the socket root makes is orbit's with no chown. Under keep-id its root is another id, and
+    # the cgroup step below is refused.
+    userns_mode: host
+    devices: [/dev/fuse]
+    cap_add: [SYS_ADMIN, NET_ADMIN]
+    security_opt:
+      - unmask=/sys/fs/cgroup
+      - unmask=/proc/sys
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        mkdir -p /sys/fs/cgroup/init
+        for p in $$(cat /sys/fs/cgroup/cgroup.procs); do echo "$$p" > /sys/fs/cgroup/init/cgroup.procs 2>/dev/null || true; done
+        echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
+        mkdir -p /etc/containers/containers.conf.d
+        printf '[containers]\nnetns="bridge"\nuserns=""\nipcns="private"\nutsns="private"\ncgroupns="private"\ncgroups="enabled"\n' > /etc/containers/containers.conf.d/90-isolated.conf
+        podman system service --time=0 unix:///run/podman-test/podman.sock &
+        wait
+    volumes:
+      - podman-test-sock:/run/podman-test
+      - podman-test-scratch:/var/lib/orbit-test
+      - podman-test-storage:/var/lib/containers
+    mem_limit: 8g
+    pids_limit: 4096
+    networks: [edge]                       # to pull test images; no other network
+    restart: unless-stopped
+  orbit:
+    environment:
+      ORBIT_TEST_CONTAINER_HOST: unix:///run/podman-test/podman.sock
+      # .env's keep-id is for the stack's own podman-compose, and reaches orbit's environment
+      # through env_file; a Podman client there sends it to the test Podman, which then fails to
+      # make an ID-mapped copy of every image (lchown: invalid argument). Blank, it's unset.
+      PODMAN_USERNS: ""
+      ORBIT_TEST_SCRATCH: /var/lib/orbit-test
+    volumes:
+      - podman-test-sock:/run/podman-test
+      - podman-test-scratch:/var/lib/orbit-test
+volumes:
+  podman-test-sock: {}
+  podman-test-scratch: {}
+  podman-test-storage: {}

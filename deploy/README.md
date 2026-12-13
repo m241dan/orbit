@@ -10,6 +10,8 @@ observability stack:
   OTLP over HTTP on the host's loopback alone; and the OpenTelemetry Collector, Tempo,
   Prometheus, Loki and Grafana its telemetry goes to, on internal networks orbit's agents can't
   reach the stores from.
+- `compose.habitat-dev.yaml` is an override for Orbit's own development on rootless podman: it adds
+  `podman-test`, a Podman apart from the stack's, for tests that need a real one.
 - `nginx/nginx.conf.template` is nginx's configuration, and `observability/` the stack's.
 - `setup.sh` makes what the repository mustn't hold: `.env` (from `.env.example`), `grafana.env`,
   `orbit-config/` (its `config.toml` from `config.example.toml`) and the certificates, and the
