@@ -81,7 +81,8 @@ tree: the checkout `coder` (`<state>/checkouts/<workspace-id>/coder`), made by `
 branch `orbit/coder` at the base's latest commit the first time it's prepared and found again
 with `find` from then on, so it's kept between tasks with its commits and stashes. To catch up
 with the base, and to land, it syncs the mirror and fetches into the checkout from the mirror's
-path, with the explicit refspec `+refs/heads/*:refs/remotes/origin/*`, never from the
+path, with the explicit refspec `+refs/heads/*:refs/remotes/origin/*` and
+`--no-recurse-submodules`, never from the
 checkout's `origin`, which whatever works in the checkout could point at another host;
 landing then fetches the checkout's `orbit/coder` into the main repository and fast-forwards the
 base there, as [How work lands](../tasks/landing.md) says. History, snapshots and copies are read
@@ -121,11 +122,14 @@ checkout goes through `pin_config` (`orbit.agent.external.git_checkouts`), as `m
   runs; `core.fsmonitor=false`; an empty `core.sshCommand`; `commit.gpgSign=false` and
   `tag.gpgSign=false`, with `gpg.program`, `gpg.ssh.program` and `gpg.x509.program` all
   `/dev/null`, so neither your own `commit.gpgSign=true` nor anything that turns signing on
-  runs a signing program; `fetch.recurseSubmodules=false` and `submodule.recurse=false`, so
-  no fetch, checkout or rebase reaches into a submodule's git dir under `.git/modules/<name>`,
-  whose own config (and `remote.origin.url`) the checkout's checks never read and whatever
-  works in it could point at any server, even for a submodule that isn't checked out, and
-  whatever a `.gitmodules` in the tree asks for; and, for each filter driver your
+  runs a signing program; `fetch.recurseSubmodules=false` and `submodule.recurse=false`, as
+  the defaults that keep fetches, checkouts and rebases out of a submodule's git dir under
+  `.git/modules/<name>`, whose own config (and `remote.origin.url`) the checkout's checks
+  never read and whatever works in it could point at any server, even for a submodule that
+  isn't checked out. A `.gitmodules` in the tree can set `fetchRecurseSubmodules` per
+  submodule, which gitmodules(5) says only the command line overrides, so every fetch run
+  with a checkout as the working repository (the coder's checkout's catch-up fetch) also
+  passes `--no-recurse-submodules`; and, for each filter driver your
   own config defines (such as Git LFS's), empty `clean`, `smudge` and `process` commands and
   `required=false`. A `.gitattributes` in the tree, or `.git/info/attributes`, can then name a
   filter but leaves git nothing to run, so a checkout's files are checked out and committed

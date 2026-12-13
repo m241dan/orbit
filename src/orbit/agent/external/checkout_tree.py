@@ -264,9 +264,12 @@ class CheckoutCoderTree:
     async def _refresh(self, path: Path, env: Mapping[str, str]) -> None:
         """Catch the mirror up with the main repository, then the checkout at ``path`` with the
         mirror, fetched from its path rather than the checkout's ``origin``, which whatever works
-        in the checkout could point anywhere."""
+        in the checkout could point anywhere, and into no submodule, whatever the checkout's
+        ``.gitmodules`` asks for."""
         mirror = await self._mirror.sync()
-        await read_git(path, "fetch", "--quiet", mirror, ORIGIN_REFSPEC, env=env)
+        await read_git(
+            path, "fetch", "--quiet", "--no-recurse-submodules", mirror, ORIGIN_REFSPEC, env=env
+        )
 
     async def _open(self) -> tuple[Path, dict[str, str]]:
         """The checkout's path, and the environment its git runs with.

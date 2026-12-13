@@ -770,6 +770,40 @@ async def test_catching_up_fetches_nothing_into_submodules_the_checkout_planted(
     ]
 
 
+async def test_catching_up_fetches_nothing_into_submodules_the_checkouts_gitmodules_recurses(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    library = init_repo(tmp_path / "library")
+    commit_file(library, "lib.txt", "one\n", "lib start")
+    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library), "lib")
+    git(repo, "commit", "-q", "-m", "Add lib")
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    planted = tmp_path / "planted"
+    git(tmp_path, "clone", "-q", str(library), str(planted))
+    commit_file(planted, "x.txt", "planted\n", "planted commit")
+    module = plant_module(path, planted)
+    git(module, "config", "core.bare", "false")
+    git(module, "config", "core.worktree", "../../../lib")
+    (path / "lib" / ".git").write_text("gitdir: ../.git/modules/lib\n")
+    # gitmodules(5): only the command line overrides a per-submodule setting.
+    git(path, "config", "-f", ".gitmodules", "submodule.lib.fetchRecurseSubmodules", "true")
+    git(path, "commit", "-q", "-am", "Recurse into lib")
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+
+    assert (await tree.integrate()).result == "rebased"
+    commit_file(repo, "d.txt", "four\n", "another user's commit")
+    await tree.prepare(keep=False)
+
+    assert log(path)[0] == "Recurse into lib"
+    assert git(module, "for-each-ref") == ""
+    assert git(module, "count-objects", "-v").splitlines()[:3] == [
+        "count: 0",
+        "size: 0",
+        "in-pack: 0",
+    ]
+
+
 async def test_ignore_refuses_an_exclude_file_symlinked_outside(
     repo: Path, state: Path, tmp_path: Path
 ) -> None:
