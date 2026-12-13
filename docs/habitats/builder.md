@@ -77,7 +77,10 @@ proposal through the agent desk's `take_proposal`:
    your proposal: The base changed Containerfile since your copy was made from it; merge the
    base's latest commit, <sha>, into your copy, then propose again.`; and the config lands as
    the base has it, comments included, with only the keys the copy changed since the start set
-   as the copy has them (`merge_config`), so a coder's config change landed meanwhile stays.
+   as the copy has them (`merge_config`), so a coder's config change landed meanwhile stays. A
+   key the copy changed that the base changed too, to another value, is refused the same way,
+   naming each such key: `The base changed habitat.inputs in .orbit/config.toml since your copy
+   was made from it; …`.
    Files the base left alone land as the copy has them. Orbit then checks them with
    `check_proposal_files` (`orbit.agent.domain.habitat_proposals`). Only the Dockerfile
    `dockerfile_path` names, `.dockerignore` and `.orbit/config.toml` may change, and in the

@@ -320,24 +320,64 @@ def rebase_proposal_files(
     """The files ``changed`` (by path, their text, or none for one deleted) as they land on the
     base ``bases`` describes: each as the copy has it where the base hasn't changed it since
     the copy's start, and :data:`CONFIG_PATH` as the base has it with the keys the copy changed
-    set as the copy has them; or why they're refused, naming every other file the base changed
-    differently since then, so none of the base's changes is reverted."""
+    set as the copy has them; or why they're refused, naming every other file, and every key of
+    the config the copy changed, that the base changed differently since then, so none of the
+    base's changes is reverted."""
     moved = _find_moved(changed, bases)
     if moved:
-        return ProposalRefused(
-            "files",
-            f"The base changed {', '.join(moved)} since your copy was made from it; merge the"
-            f" base's latest commit, {bases.base_commit[:12]}, into your copy, then propose"
-            " again.",
-        )
+        return _refuse_moved("files", ", ".join(moved), bases.base_commit)
     if CONFIG_PATH not in changed or not _has_moved(bases, CONFIG_PATH):
         return dict(changed)
-    config = merge_config(
-        bases.start.get(CONFIG_PATH), changed[CONFIG_PATH], bases.base.get(CONFIG_PATH)
+    return _rebase_config(changed, bases)
+
+
+def _refuse_moved(argument: str, what: str, base_commit: str) -> ProposalRefused:
+    """The refusal, of ``argument``, of a proposal changing ``what`` the base, now at
+    ``base_commit``, changed too, telling the builder to merge it."""
+    return ProposalRefused(
+        argument,
+        f"The base changed {what} since your copy was made from it; merge the base's latest"
+        f" commit, {base_commit[:12]}, into your copy, then propose again.",
     )
+
+
+def _rebase_config(
+    changed: Mapping[str, str | None], bases: ProposalBases
+) -> dict[str, str | None] | ProposalRefused:
+    """The files ``changed`` with :data:`CONFIG_PATH` merged onto the base ``bases`` describes;
+    or why they're refused, naming every key the base changed otherwise since the start."""
+    configs = (bases.start.get(CONFIG_PATH), changed[CONFIG_PATH], bases.base.get(CONFIG_PATH))
+    config = _check_config_moved(*configs, bases.base_commit) or merge_config(*configs)
     if isinstance(config, ProposalRefused):
         return config
     return {**changed, CONFIG_PATH: config}
+
+
+def _check_config_moved(
+    start: str | None, copy: str | None, base: str | None, base_commit: str
+) -> ProposalRefused | None:
+    """Why the config ``copy`` is refused, naming each key it changed since ``start`` that
+    ``base``, at ``base_commit``, changed to another value too, or as one isn't TOML; none if
+    the base changed no such key."""
+    tables = _parse_configs(start, copy, base)
+    if isinstance(tables, ProposalRefused):
+        return tables
+    old, new, latest = tables
+    moved = [
+        ".".join(path)
+        for path in _diff_tables(old, new, ())
+        if _find_value(latest, path) not in (_find_value(old, path), _find_value(new, path))
+    ]
+    if not moved:
+        return None
+    return _refuse_moved("config", f"{', '.join(moved)} in {CONFIG_PATH}", base_commit)
+
+
+def _find_value(value: object, path: _KeyPath) -> object:
+    """The value at ``path`` within ``value``; none where a key is missing or not a table."""
+    if not path:
+        return value
+    return _find_value(value.get(path[0]) if isinstance(value, dict) else None, path[1:])
 
 
 def _find_moved(changed: Mapping[str, str | None], bases: ProposalBases) -> list[str]:

@@ -379,3 +379,69 @@ def test_a_base_config_that_isnt_toml_refuses_the_merge() -> None:
     merged = rebase_proposal_files({config: "a = 1"}, bases)
     assert isinstance(merged, ProposalRefused)
     assert merged.reason.startswith(".orbit/config.toml isn't valid TOML:")
+
+
+def _rebase_config(start: str, copy: str, base: str) -> dict[str, str | None] | ProposalRefused:
+    """The files a proposal changing only the config to ``copy`` lands on ``base``, both moved
+    on from ``start``; or why it's refused."""
+    config = ".orbit/config.toml"
+    return rebase_proposal_files(
+        {config: copy}, ProposalBases(BASE, {config: start}, {config: base})
+    )
+
+
+def test_a_config_key_the_base_changed_otherwise_is_refused_naming_it() -> None:
+    refused = _rebase_config(
+        '[habitat]\ninputs = ["a"]',
+        '[habitat]\ninputs = ["a", "c"]\n',
+        '[habitat]\ninputs = ["a", "b"]',
+    )
+    assert refused == ProposalRefused(
+        "config",
+        "The base changed habitat.inputs in .orbit/config.toml since your copy was made from"
+        " it; merge the base's latest commit, 0123456789ab, into your copy, then propose again.",
+    )
+
+
+def test_config_keys_the_base_changed_otherwise_are_refused_every_one_named() -> None:
+    refused = _rebase_config(
+        '[habitat]\ninputs = ["a"]\ntarget = "dev"',
+        '[habitat]\ninputs = ["c"]\ntarget = "prod"\n',
+        '[habitat]\ninputs = ["b"]\ntarget = "test"',
+    )
+    assert isinstance(refused, ProposalRefused)
+    assert refused.reason.startswith("The base changed habitat.inputs, habitat.target in ")
+
+
+def test_a_config_key_the_base_changed_to_the_copys_value_lands() -> None:
+    merged = _rebase_config(
+        '[habitat]\ninputs = ["a"]',
+        '[habitat]\ninputs = ["a", "c"]\n',
+        '[habitat]\ninputs = ["a", "c"]',
+    )
+    assert merged == {".orbit/config.toml": '[habitat]\ninputs = ["a", "c"]\n'}
+
+
+def test_a_config_key_the_base_changed_beside_the_copys_lands_with_both() -> None:
+    merged = _rebase_config(
+        '[habitat]\ninputs = ["a"]\ntarget = "dev"',
+        '[habitat]\ninputs = ["a", "c"]\ntarget = "dev"\n',
+        '[habitat]\ninputs = ["a"]\ntarget = "prod"',
+    )
+    assert merged == {".orbit/config.toml": '[habitat]\ninputs = ["a", "c"]\ntarget = "prod"\n'}
+
+
+def test_a_config_key_the_copy_removed_and_the_base_changed_is_refused() -> None:
+    refused = _rebase_config(
+        '[habitat]\ninputs = ["a"]\ntarget = "dev"',
+        '[habitat]\ntarget = "dev"\n',
+        '[habitat]\ninputs = ["a", "b"]\ntarget = "dev"',
+    )
+    assert isinstance(refused, ProposalRefused)
+    assert refused.reason.startswith("The base changed habitat.inputs in ")
+
+
+def test_a_merge_of_a_config_that_isnt_toml_is_refused() -> None:
+    merged = merge_config(None, "a = [", None)
+    assert isinstance(merged, ProposalRefused)
+    assert merged.reason.startswith(".orbit/config.toml isn't valid TOML:")
