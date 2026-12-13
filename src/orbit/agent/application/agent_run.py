@@ -42,8 +42,8 @@ from orbit.agent.domain.check_reuse import (
     CheckTicket,
     CompletionTicket,
     Reuse,
-    name_check_step,
-    name_summary,
+    read_check_step,
+    read_summary,
 )
 from orbit.agent.domain.endings import error, task_ending, timeout_ending
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
@@ -468,7 +468,7 @@ class AgentRun:
 
     async def _complete_task(self, arguments: dict[str, Any]) -> Reply:
         # Admitted before any refusal: the stream reports every call's start, refused or not.
-        summary = name_summary(arguments)
+        summary = read_summary(arguments)
         ticket = self._run_window.admit_completion(summary)
         refusal = self._desk.completion_refusal(self._task_id)
         if refusal is not None:
@@ -482,7 +482,7 @@ class AgentRun:
         return await asyncio.shield(answer)
 
     async def _run_check(self, arguments: dict[str, Any]) -> Reply:
-        step_name = name_check_step(arguments)
+        step_name = read_check_step(arguments)
         ticket = self._run_window.admit_check(step_name)
         steps = {step.name: step for step in self._visible_steps()}
         if not steps:

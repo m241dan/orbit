@@ -146,21 +146,21 @@ def classify_call(orbit_tool: str | None, arguments: Mapping[str, object]) -> Ca
     """The kind of the call with ``arguments`` to the tool Orbit names ``orbit_tool``; a call to
     any other of Orbit's tools, or to a tool that isn't Orbit's (``None``), is foreign."""
     if orbit_tool == RUN_CHECK:
-        return CheckCall(name_check_step(arguments))
+        return CheckCall(read_check_step(arguments))
     if orbit_tool in (GET_TASK, REPORT_PROGRESS):
         return SafeCall()
     if orbit_tool == COMPLETE_TASK:
-        return CompletionCall(name_summary(arguments))
+        return CompletionCall(read_summary(arguments))
     return ForeignCall()
 
 
-def name_check_step(arguments: Mapping[str, object]) -> str:
+def read_check_step(arguments: Mapping[str, object]) -> str:
     """The step a ``run_check`` call with ``arguments`` names, empty when it names none."""
     step = arguments.get("step")
     return step if isinstance(step, str) else ""
 
 
-def name_summary(arguments: Mapping[str, object]) -> str | None:
+def read_summary(arguments: Mapping[str, object]) -> str | None:
     """The summary a ``complete_task`` call with ``arguments`` gives, ``None`` when it gives no
     string."""
     summary = arguments.get("summary")
