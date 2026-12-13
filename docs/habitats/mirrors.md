@@ -79,7 +79,9 @@ With habitats enabled, `CheckoutCoderTree` (`orbit.agent.external.checkout_tree`
 tree: the checkout `coder` (`<state>/checkouts/<workspace-id>/coder`), made by `make` on the
 branch `orbit/coder` at the base's latest commit the first time it's prepared and found again
 with `find` from then on, so it's kept between tasks with its commits and stashes. To catch up
-with the base, and to land, it syncs the mirror and runs `git fetch origin` in the checkout;
+with the base, and to land, it syncs the mirror and fetches into the checkout from the mirror's
+path, with the explicit refspec `+refs/heads/*:refs/remotes/origin/*`, never from the
+checkout's `origin`, which whatever works in the checkout could point at another host;
 landing then fetches the checkout's `orbit/coder` into the main repository and fast-forwards the
 base there, as [How work lands](../tasks/landing.md) says. History, snapshots and copies are read
 in the main repository, so whenever the checkout's `orbit/coder` moves (after a commit, a
@@ -125,3 +127,9 @@ it runs, and a step that mounts a checkout into a container must stop the contai
 `collect`, and keep anything else from writing to it until `collect` returns; and `make` and
 `find` check the alternates file, so a checkout can't borrow objects from elsewhere unseen.
 Step 7 mustn't mount a checkout's `.git` read-write without these.
+
+The coder's checkout also distrusts the files orbit reads and writes under its `.git`: before
+`ignore` touches `.git/info/exclude`, or `prepare` the setup record `.git/coder.synced`, it
+refuses with `TreeFailed` unless the file is a regular file or missing and every directory
+above it up to `.git` is a real directory or missing, none a symlink, so a symlink can't have
+orbit copy a host file's lines into the checkout or write into a directory outside it.

@@ -15,7 +15,7 @@ runs with its config checked and pinned, as ``GitCheckouts`` runs them.
 """
 
 import asyncio
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
 from orbit.agent.application.ports import Merge, TreeFailed
@@ -53,6 +53,8 @@ EXCLUDE = Path(".git") / "info" / "exclude"
 """The checkout's git exclude file."""
 PUBLISHED = f"refs/orbit/{NAME}"
 """The ref, in the main repository, that holds the checkout's ``orbit/coder``."""
+ORIGIN_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"
+"""What the checkout fetches from the mirror: its branches, as ``origin``'s."""
 
 
 class CheckoutCoderTree:
@@ -89,7 +91,8 @@ class CheckoutCoderTree:
         if not keep:
             await put_aside(path, env)
         await catch_up(path, await self._clean_base(path, env), str(self._base), env)
-        await set_up_tree(self.setup, path, path / STAMP)
+        stamp = await asyncio.to_thread(confine_git_file, path, STAMP)
+        await set_up_tree(self.setup, path, stamp)
         await self._publish(path, env)
         return str(path)
 
@@ -168,7 +171,8 @@ class CheckoutCoderTree:
 
     async def ignore(self, paths: Collection[str]) -> None:
         path, _ = await self._open()
-        await asyncio.to_thread(add_ignores, path / EXCLUDE, paths)
+        exclude = await asyncio.to_thread(confine_git_file, path, EXCLUDE)
+        await asyncio.to_thread(add_ignores, exclude, paths)
 
     def use_setup(self, setup: Setup | None) -> None:
         self.setup = setup
@@ -241,9 +245,10 @@ class CheckoutCoderTree:
 
     async def _refresh(self, path: Path, env: Mapping[str, str]) -> None:
         """Catch the mirror up with the main repository, then the checkout at ``path`` with the
-        mirror."""
-        await self._mirror.sync()
-        await read_git(path, "fetch", "--quiet", "origin", env=env)
+        mirror, fetched from its path rather than the checkout's ``origin``, which whatever works
+        in the checkout could point anywhere."""
+        mirror = await self._mirror.sync()
+        await read_git(path, "fetch", "--quiet", mirror, ORIGIN_REFSPEC, env=env)
 
     async def _open(self) -> tuple[Path, dict[str, str]]:
         """The checkout's path, and the environment its git runs with.
@@ -255,3 +260,27 @@ class CheckoutCoderTree:
             raise TreeFailed(f"The coder's checkout of {self._root} isn't there; prepare it first.")
         path = Path(found)
         return path, await pin_config(path)
+
+
+def confine_git_file(tree: Path, relative: Path) -> Path:
+    """The file ``relative`` in the checkout at ``tree``, once it's a regular file or missing,
+    and every directory above it up to the checkout's ``.git`` is a real directory or missing.
+
+    Raises ``TreeFailed`` when any of them is a symlink or something else, which would have
+    orbit read or write a file outside the checkout.
+    """
+    target = tree / relative
+    parents = [tree.joinpath(*relative.parts[:end]) for end in range(1, len(relative.parts))]
+    if not all(_is_own(parent, Path.is_dir) for parent in parents) or not _is_own(
+        target, Path.is_file
+    ):
+        raise TreeFailed(
+            f"The checkout {tree}'s {relative} isn't a file of its own: "
+            "it, or a directory above it, is a symlink or isn't what it should be."
+        )
+    return target
+
+
+def _is_own(path: Path, is_kind: Callable[[Path], bool]) -> bool:
+    """Whether ``path`` is missing, or no symlink and of the kind ``is_kind`` checks."""
+    return not path.is_symlink() and (not path.exists() or is_kind(path))

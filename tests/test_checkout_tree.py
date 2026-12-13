@@ -496,3 +496,104 @@ async def test_a_checkout_whose_config_sets_untrusted_keys_is_refused(
         await call(tree)
 
     assert not marker.exists()
+
+
+# The checkout's origin and files under its .git are untrusted
+
+
+async def test_catching_up_fetches_from_the_mirror_whatever_the_checkouts_origin_names(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(repo), str(other))
+    git(other, "checkout", "-q", "-b", "planted")
+    commit_file(other, "x.txt", "planted\n", "planted commit")
+    git(path, "remote", "set-url", "origin", str(other))
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+
+    assert (await tree.integrate()).result == "rebased"
+    assert (await tree.integrate()).result == "merged"
+    commit_file(repo, "d.txt", "four\n", "another user's commit")
+    await tree.prepare(keep=False)
+
+    assert log(path)[0] == "another user's commit"
+    refs = git(path, "for-each-ref", "--format=%(refname)")
+    assert "planted" not in refs
+    assert "planted commit" not in git(path, "log", "--all", "--format=%s")
+
+
+async def test_ignore_refuses_an_exclude_file_symlinked_outside(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    secret = tmp_path / "id_ed25519"
+    secret.write_text("PRIVATE KEY\n")
+    exclude = path / ".git" / "info" / "exclude"
+    exclude.unlink(missing_ok=True)
+    exclude.symlink_to(secret)
+
+    with pytest.raises(TreeFailed, match="isn't a file of its own"):
+        await tree.ignore(["build/"])
+
+    assert secret.read_text() == "PRIVATE KEY\n"
+    copied = [
+        file
+        for file in files_under(path)
+        if not file.is_symlink() and "PRIVATE KEY" in file.read_text(errors="replace")
+    ]
+    assert copied == []
+
+
+async def test_ignore_refuses_an_info_directory_symlinked_outside(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    info = path / ".git" / "info"
+    for file in info.iterdir():
+        file.unlink()
+    info.rmdir()
+    info.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(TreeFailed, match="isn't a file of its own"):
+        await tree.ignore(["build/"])
+
+    assert list(outside.iterdir()) == []
+
+
+async def test_ignore_writes_a_missing_exclude_file_in_the_checkout(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state)
+    path = Path(await tree.prepare(keep=False))
+    info = path / ".git" / "info"
+    for file in info.iterdir():
+        file.unlink()
+    info.rmdir()
+
+    await tree.ignore(["build/"])
+
+    assert "build/" in (info / "exclude").read_text().splitlines()
+
+
+async def test_prepare_refuses_a_setup_stamp_symlinked_outside(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    tree = checkout_tree(repo, state, Setup(command=("true",)))
+    path = Path(await tree.prepare(keep=False))
+    outside = tmp_path / "outside.txt"
+    outside.write_text("the user's file\n")
+    stamp = path / ".git" / "coder.synced"
+    stamp.unlink()
+    stamp.symlink_to(outside)
+    tree.use_setup(Setup(command=("sh", "-c", "true")))
+
+    with pytest.raises(TreeFailed, match="isn't a file of its own"):
+        await tree.prepare(keep=True)
+
+    assert outside.read_text() == "the user's file\n"
