@@ -35,6 +35,8 @@ day by day.
   them.
 - [Serving](serving/index.md): running the control plane with `orbit serve`, TLS and
   certificates, connecting to it from other machines, and hosting it in a container.
+- [Habitats](habitats/index.md): the containers agents and checks will run in, and `orbit runner`,
+  the one process that talks to Podman.
 - [Storage](storage/index.md): where orbit keeps things, the SQLite store, backing it up and
   forgetting a workspace, and storage failures.
 - [The TUI](tui/index.md): the conversation window, the task list, the prompt, the sidebar, the

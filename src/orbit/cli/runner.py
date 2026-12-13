@@ -1,0 +1,126 @@
+"""orbit runner: the one process holding Podman, serving the runner's requests on a Unix
+socket."""
+
+import asyncio
+import contextlib
+import os
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
+from orbit.agent.external.runner_server import serve_runner
+from orbit.cli.errors import exit_on
+
+SocketOption = Annotated[
+    Path,
+    typer.Option(
+        "--socket",
+        metavar="PATH",
+        help="The Unix socket to serve on, made readable by this user alone; a stale socket"
+        " there is replaced, anything else refused.",
+    ),
+]
+CheckoutsOption = Annotated[
+    Path | None,
+    typer.Option("--checkouts", metavar="DIR", help="A root containers may bind checkouts from."),
+]
+HomesOption = Annotated[
+    Path | None,
+    typer.Option("--homes", metavar="DIR", help="A root containers may bind homes from."),
+]
+MirrorsOption = Annotated[
+    Path | None,
+    typer.Option("--mirrors", metavar="DIR", help="A root containers may bind mirrors from."),
+]
+WorkspacesOption = Annotated[
+    Path | None,
+    typer.Option("--workspaces", metavar="DIR", help="A root containers may bind workspaces from."),
+]
+ContractsOption = Annotated[
+    Path | None,
+    typer.Option("--contracts", metavar="DIR", help="A root containers may bind contracts from."),
+]
+RunnerIdOption = Annotated[
+    str,
+    typer.Option(
+        "--id",
+        help="The runner's id, the orbit.runner label on every container it starts; at start it"
+        " removes the containers carrying it.",
+    ),
+]
+PodmanOption = Annotated[
+    str, typer.Option("--podman", metavar="PROGRAM", help="The Podman program to run.")
+]
+PodmanUrlOption = Annotated[
+    str | None,
+    typer.Option("--podman-url", metavar="URL", help="Pass --url URL to every Podman call."),
+]
+
+
+def start_runner(
+    # #lizard forgives(parameter_count): Typer takes each of the command's options as a parameter.
+    socket: SocketOption,
+    checkouts: CheckoutsOption = None,
+    homes: HomesOption = None,
+    mirrors: MirrorsOption = None,
+    workspaces: WorkspacesOption = None,
+    contracts: ContractsOption = None,
+    runner_id: RunnerIdOption = "local",
+    podman: PodmanOption = "podman",
+    podman_url: PodmanUrlOption = None,
+) -> None:
+    """Serve the runner's requests on a Unix socket, the one process that talks to Podman.
+
+    Containers may bind only from the root directories given, and inside them; with none, no
+    binds. Ctrl+C stops it, removing the socket.
+    """
+    roots = _resolve_roots(
+        {
+            "--checkouts": checkouts,
+            "--homes": homes,
+            "--mirrors": mirrors,
+            "--workspaces": workspaces,
+            "--contracts": contracts,
+        }
+    )
+    command = (podman, *(("--url", podman_url) if podman_url else ()))
+    _serve(socket, PodmanRunner(command, runner_id, roots))
+
+
+def _resolve_roots(given: dict[str, Path | None]) -> list[str]:
+    """The real paths of the root directories ``given``, by their options, leaving out those
+    not given.
+
+    Exits with status 2 if one isn't a directory.
+    """
+    for option, root in given.items():
+        if root is not None and not root.is_dir():
+            typer.echo(f"{option} {root} isn't a directory.", err=True)
+            raise typer.Exit(2)
+    return [os.path.realpath(root) for root in given.values() if root is not None]
+
+
+def _serve(socket: Path, podman_runner: PodmanRunner) -> None:
+    """Serve on ``socket`` through ``podman_runner``, saying on stdout where once listening,
+    until Ctrl+C.
+
+    Exits with status 2 if it can't listen on ``socket`` or remove the runner's leftovers.
+    """
+
+    def announce(served: str) -> None:
+        typer.echo(f"orbit runner listening on {served}")
+
+    def describe_unlistenable(error: OSError) -> str:
+        return f"Can't listen on {socket}: {error.strerror or error}"
+
+    def describe_failed(error: PodmanFailed) -> str:
+        return f"Can't remove the runner's leftover containers: {error}"
+
+    with (
+        exit_on(OSError, message=describe_unlistenable),
+        exit_on(PodmanFailed, message=describe_failed),
+        contextlib.suppress(KeyboardInterrupt),
+    ):
+        asyncio.run(serve_runner(socket, podman_runner, announce))

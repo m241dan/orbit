@@ -1,0 +1,355 @@
+"""The runner's server: a Unix socket, one request a connection, each answered through
+``PodmanRunner`` with exactly one outcome; an ``exec`` keeps its connection for the session,
+relaying stdin, the end of stdin and signals to the command, and its output back as frames."""
+
+import asyncio
+import contextlib
+import errno
+import os
+import socket
+import stat
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import assert_never
+
+from orbit.agent.domain.containers import BindMount, ContainerSpec
+from orbit.agent.domain.runner_rules import ExecRefused, check_exec
+from orbit.agent.external.podman_runner import (
+    ContainerInfo,
+    ContainerRefused,
+    PodmanFailed,
+    PodmanRunner,
+)
+from orbit.agent.external.runner_wire import (
+    CHUNK,
+    MAX_LINE,
+    CloseStdinFrame,
+    ContainersFrame,
+    DoneFrame,
+    ExecRequest,
+    ExitedFrame,
+    FailedFrame,
+    ListRequest,
+    Outcome,
+    PruneRequest,
+    RefusedFrame,
+    Request,
+    SignalFrame,
+    StartedFrame,
+    StartRequest,
+    StderrFrame,
+    StdinFrame,
+    StdoutFrame,
+    StopRequest,
+    WireContainer,
+    encode_frame,
+    parse_client_frame,
+    parse_request,
+    word_too_long,
+)
+from orbit.execution.cancelling import stop_all
+
+SOCKET_MODE = 0o600
+"""The socket file's permissions: only the runner's user may connect."""
+
+STOPPING = "the runner is stopping"
+"""The failure a connection still open when the runner stops is answered with."""
+
+
+class SocketPathTaken(FileExistsError):
+    """The runner's socket path holds something that isn't a socket, which it won't replace."""
+
+
+async def serve_runner(
+    socket_path: Path, podman_runner: PodmanRunner, announce: Callable[[str], None]
+) -> None:
+    """Serve requests on a Unix socket at ``socket_path`` through ``podman_runner``, having
+    removed its leftovers, and tell ``announce`` the path once listening; runs until cancelled,
+    then answers every open connection, closes them and removes the socket.
+
+    Raises ``SocketPathTaken`` when ``socket_path`` holds what isn't a socket, ``OSError`` when
+    it can't listen, and ``PodmanFailed`` when removing the leftovers fails.
+    """
+    _check_replaceable(socket_path)
+    await podman_runner.remove_leftovers()
+    connections: set[asyncio.Task[None]] = set()
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        connections.add(task)
+        try:
+            await _serve_connection(reader, writer, podman_runner)
+        finally:
+            connections.discard(task)
+
+    server = await asyncio.start_unix_server(handle, sock=_bind(socket_path), limit=MAX_LINE)
+    try:
+        announce(str(socket_path))
+        await asyncio.Future()
+    finally:
+        server.close()
+        await stop_all(set(connections))
+        socket_path.unlink(missing_ok=True)
+        await server.wait_closed()
+
+
+def _check_replaceable(socket_path: Path) -> None:
+    """Remove a stale socket at ``socket_path``, if one's there.
+
+    Raises ``SocketPathTaken`` when the path holds something else.
+    """
+    try:
+        mode = socket_path.lstat().st_mode
+    except FileNotFoundError:
+        return
+    if not stat.S_ISSOCK(mode):
+        raise SocketPathTaken(errno.EEXIST, "it exists and isn't a socket", str(socket_path))
+    socket_path.unlink()
+
+
+def _bind(socket_path: Path) -> socket.socket:
+    """A Unix socket bound at ``socket_path``, its file created with ``SOCKET_MODE``.
+
+    Raises ``OSError`` when it can't be bound.
+    """
+    bound = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        # The umask makes the file private from the moment it exists; the chmod makes sure.
+        previous = os.umask(0o777 & ~SOCKET_MODE)
+        try:
+            bound.bind(str(socket_path))
+        finally:
+            os.umask(previous)
+        os.chmod(socket_path, SOCKET_MODE)
+    except OSError:
+        bound.close()
+        raise
+    return bound
+
+
+class _Connection:
+    """One client's connection, ``reader`` and ``writer``."""
+
+    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self._reader = reader
+        self._writer = writer
+
+    async def read_line(self) -> bytes | RefusedFrame:
+        """The next line the client sent, empty once it closed, or the refusal of one longer
+        than ``MAX_LINE``."""
+        try:
+            return await self._reader.readline()
+        except ValueError:
+            return RefusedFrame(reason=word_too_long())
+
+    async def send(self, frame: StdoutFrame | StderrFrame) -> None:
+        """Send ``frame``, a chunk of output, waiting while the client is slow to read it."""
+        self._writer.write(encode_frame(frame))
+        await self._writer.drain()
+
+    def answer(self, outcome: Outcome) -> None:
+        """Send ``outcome``, the request's one outcome, without waiting for the client."""
+        self._writer.write(encode_frame(outcome))
+
+
+async def _serve_connection(
+    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, podman_runner: PodmanRunner
+) -> None:
+    """Answer the request on the connection ``reader`` and ``writer`` once, whatever happens,
+    then close it; a failure ends only this connection."""
+    connection = _Connection(reader, writer)
+    try:
+        outcome = await _answer(connection, podman_runner)
+        if outcome is not None:
+            connection.answer(outcome)
+    except asyncio.CancelledError:
+        connection.answer(FailedFrame(message=STOPPING))
+        raise
+    except Exception as error:
+        connection.answer(FailedFrame(message=f"the runner failed: {error}"))
+    finally:
+        await _close(writer)
+
+
+async def _close(writer: asyncio.StreamWriter) -> None:
+    """Flush and close ``writer``, as far as the client lets it."""
+    with contextlib.suppress(OSError):
+        await writer.drain()
+    writer.close()
+    with contextlib.suppress(OSError):
+        await writer.wait_closed()
+
+
+async def _answer(connection: _Connection, podman_runner: PodmanRunner) -> Outcome | None:
+    """The outcome of the request the connection's first line holds; none when the client
+    closed before sending one or left during an ``exec``."""
+    line = await connection.read_line()
+    if isinstance(line, RefusedFrame):
+        return line
+    if not line:
+        return None
+    request = parse_request(line)
+    if isinstance(request, RefusedFrame):
+        return request
+    try:
+        return await _dispatch(request, connection, podman_runner)
+    except ContainerRefused as refused:
+        return RefusedFrame(reason=refused.reason)
+    except PodmanFailed as failed:
+        return FailedFrame(message=str(failed))
+
+
+async def _dispatch(
+    request: Request, connection: _Connection, podman_runner: PodmanRunner
+) -> Outcome | None:
+    """The outcome of ``request``, carried out through ``podman_runner``.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    """
+    match request:
+        case ExecRequest():
+            return await _run_exec(request, connection, podman_runner)
+        case _:
+            return await _answer_plain(request, podman_runner)
+
+
+async def _answer_plain(
+    request: StartRequest | StopRequest | ListRequest | PruneRequest, podman_runner: PodmanRunner
+) -> Outcome:
+    """The outcome of ``request``, one answered with a single frame, carried out through
+    ``podman_runner``.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    """
+    match request:
+        case StartRequest():
+            return StartedFrame(container_id=await podman_runner.start(_build_spec(request)))
+        case StopRequest(container_id=container_id):
+            await podman_runner.stop(container_id)
+            return DoneFrame()
+        case ListRequest(labels=labels):
+            return _build_containers_frame(await podman_runner.listed(labels))
+        case PruneRequest(labels=labels):
+            await podman_runner.prune(labels)
+            return DoneFrame()
+        case _:
+            assert_never(request)
+
+
+def _build_containers_frame(infos: Sequence[ContainerInfo]) -> ContainersFrame:
+    """The answer to a ``list`` that found the containers ``infos``."""
+    return ContainersFrame(
+        containers=tuple(
+            WireContainer(id=info.id, image=info.image, labels=dict(info.labels), state=info.state)
+            for info in infos
+        )
+    )
+
+
+def _build_spec(request: StartRequest) -> ContainerSpec:
+    """The container spec ``request`` asks for."""
+    return ContainerSpec(
+        image=request.image,
+        user=request.user,
+        binds=tuple(BindMount(bind.source, bind.target, bind.mode) for bind in request.binds),
+        env=request.env,
+        network=request.network,
+        memory_mb=request.memory_mb,
+        cpus=request.cpus,
+        labels=request.labels,
+    )
+
+
+async def _run_exec(
+    request: ExecRequest, connection: _Connection, podman_runner: PodmanRunner
+) -> Outcome | None:
+    """The outcome of running ``request``'s command: its exit status, the refusal of the
+    request or of a frame the client sent, which kills the command, or none when the client
+    left, which kills it too.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    """
+    check = check_exec(request.command, request.cwd, request.env)
+    if isinstance(check, ExecRefused):
+        return RefusedFrame(reason=check.reason)
+    async with podman_runner.exec(
+        request.container_id, request.command, request.cwd, request.env
+    ) as process:
+        return await _carry_session(process, connection)
+
+
+async def _carry_session(
+    process: asyncio.subprocess.Process, connection: _Connection
+) -> ExitedFrame | RefusedFrame | None:
+    """Relay the client's frames to ``process`` and its output back, until it exits, giving
+    its status, or the client sends what's refused or leaves."""
+    finished = asyncio.create_task(_finish(process, connection))
+    incoming = asyncio.create_task(_take_frames(process, connection))
+    try:
+        await asyncio.wait({finished, incoming}, return_when=asyncio.FIRST_COMPLETED)
+        if finished.done():
+            return ExitedFrame(status=finished.result())
+        return incoming.result()
+    finally:
+        await stop_all({finished, incoming})
+
+
+async def _finish(process: asyncio.subprocess.Process, connection: _Connection) -> int:
+    """``process``'s exit status, once it has exited and all its output is sent."""
+    assert process.stdout is not None
+    assert process.stderr is not None
+    await asyncio.gather(
+        _pump(process.stdout, connection, StdoutFrame),
+        _pump(process.stderr, connection, StderrFrame),
+    )
+    return await process.wait()
+
+
+async def _pump(
+    stream: asyncio.StreamReader,
+    connection: _Connection,
+    frame: type[StdoutFrame] | type[StderrFrame],
+) -> None:
+    """Send everything ``stream`` gives as ``frame`` chunks, until its end."""
+    while chunk := await stream.read(CHUNK):
+        await connection.send(frame(data=chunk))
+
+
+async def _take_frames(
+    process: asyncio.subprocess.Process, connection: _Connection
+) -> RefusedFrame | None:
+    """Carry out each frame the client sends on ``process``; returns once the client leaves,
+    with nothing, or sends a frame that's refused, with its refusal."""
+    while True:
+        line = await connection.read_line()
+        if isinstance(line, RefusedFrame):
+            return line
+        if not line:
+            return None
+        frame = parse_client_frame(line)
+        if isinstance(frame, RefusedFrame):
+            return frame
+        await _carry_out(frame, process)
+
+
+async def _carry_out(
+    frame: StdinFrame | CloseStdinFrame | SignalFrame, process: asyncio.subprocess.Process
+) -> None:
+    """Hand ``frame`` to ``process``: its bytes to stdin, the end of stdin, or its signal; a
+    command that has already exited or closed its stdin takes none of them."""
+    stdin = process.stdin
+    assert stdin is not None
+    match frame:
+        case StdinFrame(data=data):
+            if not stdin.is_closing():
+                stdin.write(data)
+                with contextlib.suppress(OSError):
+                    await stdin.drain()
+        case CloseStdinFrame():
+            stdin.close()
+        case SignalFrame(number=number):
+            with contextlib.suppress(ProcessLookupError):
+                process.send_signal(number)
+        case _:
+            assert_never(frame)

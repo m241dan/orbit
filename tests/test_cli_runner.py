@@ -1,0 +1,139 @@
+"""``orbit runner``: its options checked, its Podman built, and where it listens said."""
+
+import os
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
+from orbit.cli import app
+
+runner = CliRunner()
+
+
+@dataclass
+class Runner:
+    """What ``orbit runner`` built: each Podman runner's arguments, and the sockets served."""
+
+    built: list[tuple[tuple[str, ...], str, list[str]]] = field(default_factory=list)
+    sockets: list[Path] = field(default_factory=list)
+
+    def build(self, podman: Sequence[str], runner_id: str, roots: Sequence[str]) -> PodmanRunner:
+        self.built.append((tuple(podman), runner_id, list(roots)))
+        return PodmanRunner(podman, runner_id, roots)
+
+    async def serve_runner(
+        self, socket_path: Path, podman_runner: PodmanRunner, announce: Callable[[str], None]
+    ) -> None:
+        self.sockets.append(socket_path)
+        announce(str(socket_path))
+
+
+@pytest.fixture
+def recording(monkeypatch: pytest.MonkeyPatch) -> Runner:
+    fake = Runner()
+    monkeypatch.setattr("orbit.cli.runner.PodmanRunner", fake.build)
+    monkeypatch.setattr("orbit.cli.runner.serve_runner", fake.serve_runner)
+    return fake
+
+
+def test_a_missing_checkouts_directory_exits_2_naming_it(tmp_path: Path, recording: Runner) -> None:
+    missing = tmp_path / "missing"
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--checkouts", str(missing)]
+    )
+
+    assert result.exit_code == 2
+    assert f"--checkouts {missing} isn't a directory." in result.output
+    assert recording.sockets == []
+
+
+def test_the_runner_defaults_to_local_podman_with_no_roots(
+    tmp_path: Path, recording: Runner
+) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    result = runner.invoke(app, ["runner", "--socket", str(socket_path)])
+
+    assert result.exit_code == 0, result.output
+    assert recording.built == [(("podman",), "local", [])]
+    assert recording.sockets == [socket_path]
+    assert result.output == f"orbit runner listening on {socket_path}\n"
+
+
+def test_the_runner_resolves_its_roots_and_passes_the_podman_url(
+    tmp_path: Path, recording: Runner
+) -> None:
+    (tmp_path / "homes").mkdir()
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+
+    result = runner.invoke(
+        app,
+        [
+            "runner",
+            "--socket",
+            str(tmp_path / "r.sock"),
+            "--homes",
+            str(tmp_path / "homes"),
+            "--contracts",
+            str(tmp_path / "link"),
+            "--id",
+            "ci",
+            "--podman",
+            "podman-remote",
+            "--podman-url",
+            "unix:///run/podman.sock",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert recording.built == [
+        (
+            ("podman-remote", "--url", "unix:///run/podman.sock"),
+            "ci",
+            [os.path.realpath(tmp_path / "homes"), os.path.realpath(tmp_path / "real")],
+        )
+    ]
+
+
+def test_a_regular_file_at_the_socket_path_exits_2(tmp_path: Path) -> None:
+    socket_path = tmp_path / "r.sock"
+    socket_path.write_text("mine")
+
+    result = runner.invoke(app, ["runner", "--socket", str(socket_path)])
+
+    assert result.exit_code == 2
+    assert f"Can't listen on {socket_path}: it exists and isn't a socket" in result.output
+
+
+def test_podman_failing_to_remove_the_leftovers_exits_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fail(*_: object) -> None:
+        raise PodmanFailed("podman ps exited with 125: no service")
+
+    monkeypatch.setattr("orbit.cli.runner.serve_runner", fail)
+
+    result = runner.invoke(app, ["runner", "--socket", str(tmp_path / "r.sock")])
+
+    assert result.exit_code == 2
+    assert (
+        "Can't remove the runner's leftover containers: podman ps exited with 125: no service"
+        in result.output
+    )
+
+
+def test_ctrl_c_stops_the_runner_quietly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def interrupt(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("orbit.cli.runner.serve_runner", interrupt)
+
+    result = runner.invoke(app, ["runner", "--socket", str(tmp_path / "r.sock")])
+
+    assert result.exit_code == 0

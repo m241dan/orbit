@@ -1,0 +1,57 @@
+"""Talking to a runner's server over its Unix socket, as a test's client: sending a request and
+the frames of an ``exec`` session, and reading the runner's frames back."""
+
+import asyncio
+import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from orbit.agent.external.podman_runner import PodmanRunner
+from orbit.agent.external.runner_server import serve_runner
+from orbit.execution.cancelling import stop
+
+WAIT = 10
+"""Seconds a test waits, at most, for the runner to answer."""
+
+
+@asynccontextmanager
+async def served(
+    socket_path: Path, podman_runner: PodmanRunner
+) -> AsyncIterator[asyncio.Task[None]]:
+    """The runner serving on ``socket_path`` through ``podman_runner``, once it listens; stopped
+    when the block ends."""
+    listening = asyncio.Event()
+    task = asyncio.create_task(serve_runner(socket_path, podman_runner, lambda _: listening.set()))
+    try:
+        waiting = asyncio.create_task(listening.wait())
+        await asyncio.wait({waiting, task}, timeout=WAIT, return_when=asyncio.FIRST_COMPLETED)
+        waiting.cancel()
+        if task.done():
+            task.result()
+        yield task
+    finally:
+        await stop(task)
+
+
+def encode(message: dict[str, Any]) -> bytes:
+    """``message`` as one line of the wire."""
+    return json.dumps(message).encode() + b"\n"
+
+
+async def read_frames(reader: asyncio.StreamReader) -> list[dict[str, Any]]:
+    """Every frame the runner sends until it closes the connection."""
+    output = await asyncio.wait_for(reader.read(), WAIT)
+    return [json.loads(line) for line in output.splitlines()]
+
+
+async def ask(socket_path: Path, line: bytes) -> list[dict[str, Any]]:
+    """The frames the runner on ``socket_path`` answers the request ``line`` with."""
+    reader, writer = await asyncio.open_unix_connection(str(socket_path))
+    try:
+        writer.write(line)
+        await writer.drain()
+        return await read_frames(reader)
+    finally:
+        writer.close()

@@ -1,0 +1,92 @@
+---
+type: concept
+title: The runner
+description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, every refusal, the socket's permissions, the orbit.runner label and the leftovers it removes as it starts.
+covers:
+  - src/orbit/cli/runner.py
+  - src/orbit/agent/external/runner_wire.py
+  - src/orbit/agent/external/runner_server.py
+---
+
+# The runner
+
+Agents and checks will run in containers. Only one small process holds Podman: `orbit runner`.
+It accepts a narrow, allow-listed set of requests over a Unix socket and refuses anything else,
+so a bug in the control plane can't start a privileged container. Nothing connects to it yet;
+`orbit serve` will, in a later step.
+
+```bash
+orbit runner --socket /run/orbit/runner.sock --checkouts /srv/checkouts --homes /srv/homes
+orbit runner --socket runner.sock --podman podman-remote --podman-url unix:///run/podman.sock
+```
+
+Once listening it prints `orbit runner listening on <socket>`, and serves until Ctrl+C, which
+answers every open connection, closes them and removes the socket.
+
+## Options
+
+- `--socket PATH`, required: the Unix socket it serves on.
+- `--checkouts DIR`, `--homes DIR`, `--mirrors DIR`, `--workspaces DIR`, `--contracts DIR`, each
+  optional: the roots containers may bind from. Each is resolved to its real path; one that isn't
+  a directory exits with status 2, `--checkouts <dir> isn't a directory.` A runner given none
+  allows no binds.
+- `--id ID`, default `local`: the runner's id, the value of the `orbit.runner` label on every
+  container it starts.
+- `--podman PROGRAM`, default `podman`, and `--podman-url URL`, which adds `--url URL` to every
+  Podman call. Podman never gets orbit's `PODMAN_USERNS` or `CONTAINER_HOST`.
+
+## The socket
+
+The socket file is created with mode 0600, so only the runner's user can connect. A stale socket
+left at the path is replaced; anything else there, such as a regular file, is left alone and the
+runner exits with status 2: `Can't listen on <socket>: it exists and isn't a socket`. The socket
+is removed when the runner stops.
+
+## Leftovers
+
+Before it serves its first request, the runner removes every container carrying its own
+`orbit.runner=<id>` label, so a runner that crashed leaves nothing behind for the next one with
+its id. If Podman fails then, it exits with status 2: `Can't remove the runner's leftover
+containers: <Podman's message>`.
+
+## The wire
+
+One connection carries one request. Every line is one JSON object of at most 1 MiB, its newline
+left out; byte chunks are base64. The request is the first line, chosen by its `request` field:
+
+- `start`: `image`, `user`, `binds` (each `{source, target, mode}`, mode `read-only`, `writable`
+  or `overlay`), `env`, `network` (`open` or `none`), `memory_mb`, `cpus` and `labels`. Answered
+  `{"frame": "started", "container_id": …}`.
+- `exec`: `container_id`, `command`, `cwd` and `env`. The connection stays open for the session:
+  the client sends `stdin` (`data`), `close_stdin` and `signal` (`number`) frames, and the runner
+  sends `stdout` and `stderr` frames (`data`) and finally `{"frame": "exited", "status": …}`. A
+  signal reaches the command, not the container. Closing the connection kills the command.
+- `stop`: `container_id`. Answered `{"frame": "done"}`.
+- `list`: `labels`. Answered `{"frame": "containers", "containers": [...]}`, each with `id`,
+  `image`, `labels` and `state`.
+- `prune`: `labels`, removing every one of the runner's containers carrying them. Answered
+  `{"frame": "done"}`.
+
+Every request gets exactly one outcome: its answer, `{"frame": "refused", "reason": …}` naming
+why, or `{"frame": "failed", "message": …}` carrying Podman's message (or saying the runner
+failed, or `the runner is stopping` for a connection still open when it stops). One
+connection's failure never stops the runner.
+
+## Refusals
+
+Each refusal's reason names the field or value at fault:
+
+- a line that isn't JSON, isn't an object, names an unknown `request`, or is longer than 1 MiB;
+- a field the request doesn't know, such as `privileged`, `cap_add` or `devices`: every model is
+  closed, so there is no field through which a flag could reach Podman;
+- a `network` other than `open` or `none`, `host` included; a value of the wrong type, NaN or
+  infinity;
+- a bind whose source, with symlinks resolved, isn't one of the roots or inside one, or isn't an
+  absolute, normal path, or holds `,` or `:`; a target that isn't absolute, or is `/`, `/proc`,
+  `/sys`, `/dev` or under them;
+- an image or user that could be read as an option, an empty image, a variable name that isn't
+  `[A-Za-z_][A-Za-z0-9_]*`, a label `orbit.runner`, or a limit that isn't positive;
+- an `exec` with an empty command or a working directory that isn't an absolute, normal path;
+- a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
+  label;
+- during an `exec`, a frame that isn't one of the client's, which also kills the command.

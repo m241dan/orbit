@@ -2,7 +2,19 @@
 
 import typer
 
-from orbit.cli import batch, certs, chat, config, init, maintenance, overview, serve, status, web
+from orbit.cli import (
+    batch,
+    certs,
+    chat,
+    config,
+    init,
+    maintenance,
+    overview,
+    runner,
+    serve,
+    status,
+    web,
+)
 
 app = typer.Typer(help="Orbit command-line tool.", no_args_is_help=True)
 db = typer.Typer(help="Look after orbit's database of saved sessions.", no_args_is_help=True)
@@ -23,6 +35,7 @@ batch_app = typer.Typer(
 app.add_typer(batch_app, name="batch")
 app.command()(chat.chat)
 app.command("web")(web.start_web)
+app.command("runner")(runner.start_runner)
 app.command()(serve.serve)
 app.command()(status.status)
 app.command()(init.init)

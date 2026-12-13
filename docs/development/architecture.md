@@ -120,7 +120,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   backend: it hands the TUI an `orbit.client.WebSocketSession`, which runs on the TUI's own event
   loop, and telemetry of its own; neither does a chat that `discover_control_plane` finds a
   running `orbit serve` for.
-  It's a module per command (`chat`, `web` for `orbit web` through `web.start_web`, `serve`,
+  It's a module per command (`chat`, `web` for `orbit web` through `web.start_web`, `runner` for `orbit runner` through
+  `runner.start_runner`, `serve`,
   `status`, `overview`, `init`, `certs`, `config` for `orbit config show`, `batch` for the `orbit
   batch` subcommands `init`, `check`, `start`, `status`, `stop`, `resume` and `delete`, and
   `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for both chat

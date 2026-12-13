@@ -1,0 +1,72 @@
+"""The runner's wire: what its lines may hold, and how frames are carried."""
+
+import pytest
+from pydantic import ValidationError
+
+from orbit.agent.external.runner_wire import (
+    ExitedFrame,
+    RefusedFrame,
+    StartRequest,
+    StdinFrame,
+    StdoutFrame,
+    encode_frame,
+    parse_client_frame,
+    parse_request,
+    parse_runner_frame,
+)
+
+
+def test_a_runner_frame_survives_the_wire() -> None:
+    frames = [StdoutFrame(data=b"\x00hi\xff"), ExitedFrame(status=3)]
+
+    assert [parse_runner_frame(encode_frame(frame)) for frame in frames] == frames
+
+
+def test_bytes_go_on_the_wire_as_base64() -> None:
+    assert encode_frame(StdoutFrame(data=b"hi")) == b'{"frame":"stdout","data":"aGk="}\n'
+
+
+def test_a_line_that_isnt_a_runner_frame_raises() -> None:
+    with pytest.raises(ValidationError):
+        parse_runner_frame(b'{"frame": "started"}')
+
+
+def test_a_start_request_fills_in_what_it_leaves_out() -> None:
+    line = b'{"request": "start", "image": "debian", "user": "root", "network": "none"}'
+
+    assert parse_request(line) == StartRequest(
+        request="start", image="debian", user="root", network="none"
+    )
+
+
+@pytest.mark.parametrize(
+    ("line", "named"),
+    [
+        (
+            b'{"request": "start", "image": "d", "user": "r", "network": "open", "cpus": NaN}',
+            "cpus",
+        ),
+        (
+            b'{"request": "start", "image": "d", "user": "r", "network": "open", "memory_mb": "1"}',
+            "memory_mb",
+        ),
+        (b'{"request": "stop", "container_id": "a", "binds": []}', "binds"),
+    ],
+)
+def test_a_request_with_a_field_out_of_bounds_is_refused_naming_it(line: bytes, named: str) -> None:
+    refused = parse_request(line)
+
+    assert isinstance(refused, RefusedFrame)
+    assert named in refused.reason
+
+
+def test_a_stdin_frame_carries_its_bytes() -> None:
+    assert parse_client_frame(b'{"frame": "stdin", "data": "aGk="}') == StdinFrame(
+        frame="stdin", data=b"hi"
+    )
+
+
+def test_a_stdin_frame_whose_data_isnt_a_string_is_refused() -> None:
+    refused = parse_client_frame(b'{"frame": "stdin", "data": 1}')
+
+    assert refused == RefusedFrame(reason="stdin.data: Value error, isn't a base64 string")
