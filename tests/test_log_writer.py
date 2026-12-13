@@ -1,7 +1,7 @@
 """The writer keeping sessions' events in the store's log, and what the session logs through it."""
 
 import asyncio
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from pathlib import Path
 
 import pytest
@@ -9,7 +9,7 @@ import pytest
 from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.log_writer import LogWriter, Overflow
 from orbit.agent.application.ports import ReadFailed, StoreFailed
-from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
+from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, join_page, shown
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
 from orbit.protocol import (
@@ -832,6 +832,60 @@ async def test_recent_events_written_while_the_log_is_read_are_there_once() -> N
     assert await reading == [notice(1), notice(2)]
     await writer.close()
     assert log.logged == [notice(1), notice(2)]
+
+
+class GatedReads(FakeStore):
+    """A log whose reads of recent and earlier events take what's logged as they start, then
+    wait for ``gate``, with ``reading`` set while one does."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate = asyncio.Event()
+        self.reading = asyncio.Event()
+
+    async def _held(self) -> list[EventEnvelope]:
+        """What's logged as the read starts, once the gate opens."""
+        logged = list(self.logged)
+        self.reading.set()
+        await self.gate.wait()
+        return logged
+
+    async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
+        logged = await self._held()
+        return shown([e for e in logged if e.session == session_id])[-limit:]
+
+    async def before(
+        self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
+    ) -> LogPage:
+        logged = await self._held()
+        found = [e for e in logged if e.session == session_id and e.seq < before_seq]
+        return join_page(LogPage(()), shown(found), before_seq, limit)
+
+
+async def written_while_read[T](read: Callable[[LogWriter], Coroutine[object, object, T]]) -> T:
+    """What ``read`` reads from a writer whose event 1 is moved from its queue to the log while
+    the log is read, and whose event 2 is added meanwhile."""
+    log = GatedReads()
+    writer = LogWriter(log, Published())
+    writer.add("a", notice(1))
+    reading = asyncio.create_task(read(writer))
+    await log.reading.wait()
+    await eventually(lambda: log.logged, poll=0)  # 1 is in the log now, not in the read.
+    writer.add("a", notice(2))
+    log.gate.set()
+    found = await reading
+    await writer.close()
+    return found
+
+
+async def test_recent_events_moved_to_the_log_while_it_is_read_are_there_once() -> None:
+    assert await written_while_read(lambda w: w.recent("a", 10)) == [notice(1), notice(2)]
+
+
+async def test_earlier_events_moved_to_the_log_while_it_is_read_are_there_once() -> None:
+    page = await written_while_read(lambda w: w.before("a", 10, 10))
+
+    assert page == LogPage((notice(1), notice(2)))
 
 
 async def test_events_before_a_seq_are_the_logged_ones_then_those_still_queued() -> None:

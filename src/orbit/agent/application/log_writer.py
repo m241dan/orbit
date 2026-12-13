@@ -1,7 +1,7 @@
 """The writer that keeps sessions' events in their log, behind their delivery."""
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from orbit.agent.application.failures import ReportedOnce, outcome, unexpected
@@ -144,21 +144,19 @@ class LogWriter:
         """The last ``limit`` events of the session ``session_id`` of the types frontends show,
         oldest first: those in the log, and after them those still to be written, each once.
         Raises :class:`ReadFailed` when the log can't be read."""
-        # Read on both sides of the log's read: an event written meanwhile is in the log, or
-        # was still to be written before it, and one added meanwhile is still to be written.
-        before = self._unwritten(session_id)
-        logged = await self._log.recent(session_id, limit)
-        return latest(in_order(shown([*logged, *before, *self._unwritten(session_id)])), limit)
+        logged, unwritten = await self._read_around(
+            session_id, lambda: self._log.recent(session_id, limit)
+        )
+        return latest(in_order(shown([*logged, *unwritten])), limit)
 
     async def read_role(self, session_id: str, role: str) -> PagedRole:
         """The role ``role`` of the session ``session_id``, with the ids of the agents started
         in it and its oldest event, logged or still to be written. Raises :class:`ReadFailed`
         when the log can't be read."""
-        # Read on both sides of the log's read, as recent does.
-        pending = self._unwritten(session_id)
-        logged = await self._log.read_role(session_id, role)
-        unwritten = find_paged_role([*pending, *self._unwritten(session_id)], role)
-        return join_paged_roles(logged, unwritten)
+        logged, unwritten = await self._read_around(
+            session_id, lambda: self._log.read_role(session_id, role)
+        )
+        return join_paged_roles(logged, find_paged_role(unwritten, role))
 
     async def before(
         self, session_id: str, before_seq: int, limit: int, role: PagedRole | None = None
@@ -169,30 +167,47 @@ class LogWriter:
         events when one is given, its agents being those it names and any started in it still
         to be written, a page the log may stop short of them. Raises :class:`ReadFailed` when
         the log can't be read."""
-        # Read on both sides of the log's read, as recent does.
-        pending = self._unwritten(session_id)
-        logged = await self._log.before(session_id, before_seq, limit, role)
-        unwritten = [*pending, *self._unwritten(session_id)]
+        logged, unwritten = await self._read_around(
+            session_id, lambda: self._log.before(session_id, before_seq, limit, role)
+        )
         wanted = unwritten if role is None else select_paged_role_events(unwritten, role)
         return join_page(logged, wanted, before_seq, limit)
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
         """The events of the session ``session_id`` after ``after_seq``, oldest first, logged or
         still to be written, each once. Raises :class:`ReadFailed` when the log can't be read."""
-        # Read on both sides of the log's read, as recent does.
-        pending = self._unwritten(session_id)
-        logged = await self._log.after(session_id, after_seq)
-        found = in_order([*logged, *pending, *self._unwritten(session_id)])
-        return [envelope for envelope in found if envelope.seq > after_seq]
+        logged, unwritten = await self._read_around(
+            session_id, lambda: self._log.after(session_id, after_seq)
+        )
+        return [
+            envelope for envelope in in_order([*logged, *unwritten]) if envelope.seq > after_seq
+        ]
 
     async def bounds(self, session_id: str, since: int) -> LogBounds:
         """Where the log of the session ``session_id`` stands in its workspace's, for a frontend
         that saw the events up to ``since``, counting the events still to be written as logged.
         Raises :class:`ReadFailed` when the log can't be read."""
-        # Read on both sides of the log's read, as recent does.
-        pending = self._pending()
-        logged = await self._log.bounds(session_id, since)
-        return pending_bounds(logged, session_id, since, [*pending, *self._pending()])
+        logged, pending = await self._read_around_all(lambda: self._log.bounds(session_id, since))
+        return pending_bounds(logged, session_id, since, pending)
+
+    async def _read_around[T](
+        self, session_id: str, read: Callable[[], Awaitable[T]]
+    ) -> tuple[T, list[EventEnvelope]]:
+        """What ``read`` reads from the log, and the envelopes of the session ``session_id``
+        still to be written as it starts and as it ends, as :meth:`_read_around_all` takes
+        them. Raises :class:`ReadFailed` when the log can't be read."""
+        logged, pending = await self._read_around_all(read)
+        return logged, [envelope for session, envelope in pending if session == session_id]
+
+    async def _read_around_all[T](self, read: Callable[[], Awaitable[T]]) -> tuple[T, Queued]:
+        """What ``read`` reads from the log, and the envelopes still to be written as it starts
+        and as it ends, some maybe twice. Raises :class:`ReadFailed` when the log can't be
+        read."""
+        # Taken on both sides of the log's read: an event written meanwhile is in the log, or
+        # was still to be written before it, and one added meanwhile is still to be written.
+        before = self._pending()
+        logged = await read()
+        return logged, [*before, *self._pending()]
 
     async def trimmed(self, session_id: str) -> bool:
         """Whether events of the session ``session_id`` were trimmed from the log. Raises
