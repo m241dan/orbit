@@ -85,7 +85,9 @@ in an `orbit.connection` span until it closes; `TokenFile` (in `token_file`) is 
 token it checks, read afresh for each frontend, and rotates it, `tls_warnings` (in `tls`) checks
 the server's TLS settings, key and certificate before it listens, with the messages in
 `tls_messages`, `RunFile` (in `run_file`) says where it listens, both written through
-`whole_files`, and `user_config` reads `[storage]`, `[server]`, `[remotes]` and `[roles]`.
+`whole_files`, and `user_config` reads `[storage]`, `[server]`, `[remotes]`, `[roles]`,
+`[habitats]` (`read_habitats`) and the runtimes' model aliases in `[runtimes.<name>.models]`
+(`read_user_models`).
 `certificates` is orbit's own private CA, the server and client certificates it signs and the
 bundles that carry a client's to it, and `CertsDir` (also there) is the `CertificateFiles`
 port's adapter, the files in `certs` in the config directory. `worktree_locks` holds one
