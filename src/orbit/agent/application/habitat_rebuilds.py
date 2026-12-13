@@ -5,9 +5,8 @@ the landing, and any difference marks it stale, saved and published, and starts 
 queued behind a build that runs already. The record keeps its proven digests until the rebuild is
 proven, and a landing never waits for the build."""
 
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 
 from orbit.agent.application.habitat_builder import HabitatBuilder
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
@@ -23,21 +22,17 @@ from orbit.agent.domain.habitats import (
 )
 from orbit.tracing import current_span
 
-type StartBuild = Callable[[Coroutine[Any, Any, object]], bool]
-"""Starts a build in the background, returning whether it started: not while one runs."""
-
 
 @dataclass(frozen=True)
 class RebuildParts:
     """What rebuilding a habitat uses: the ``detection`` owning its record, the ``builder``
-    that builds it, the ``tree`` landings move the base of, the project's ``[habitat]`` table,
-    ``config``, and what ``start``\\s a build in the background."""
+    that builds it, the ``tree`` landings move the base of, and the project's ``[habitat]``
+    table, ``config``."""
 
     detection: HabitatDetection
     builder: HabitatBuilder
     tree: CoderTree
     config: HabitatConfig | None
-    start: StartBuild
 
 
 class HabitatRebuilds:
@@ -96,12 +91,10 @@ class HabitatRebuilds:
 
     async def _start_rebuild(self, record: HabitatRecord, reason: str) -> None:
         """Mark ``record`` stale and build it for ``reason``, unless the builder builds
-        already, or a build can't start, when it's only queued behind the one that runs. Raises
-        :class:`StoreFailed` when it can't be saved."""
+        already, when it's only queued behind the one that runs. Raises :class:`StoreFailed`
+        when it can't be saved."""
         builder = self._parts.builder
         step = choose_rebuild(record, builder.activity)
         if isinstance(step, StartRebuild):
             await self._parts.detection.change(step.record)
-            if builder.activity == "idle" and self._parts.start(builder.build(reason)):
-                return
-        builder.queue(reason)
+        builder.start(reason)

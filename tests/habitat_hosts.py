@@ -15,7 +15,7 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     checking,
-    habitat_building_of,
+    habitat_building,
     habitat_detecting_of,
     session_for,
     until_marked,
@@ -76,7 +76,7 @@ async def built(session: WorkspaceHost) -> list[Event]:
     built."""
     events = await until_marked(session)
     await eventually(lambda: not habitat_detecting_of(session).running, poll=0)
-    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    await eventually(lambda: not habitat_building(session), poll=0)
     return events + await until_marked(session)
 
 

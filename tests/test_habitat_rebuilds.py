@@ -24,7 +24,6 @@ from orbit.agent.application.habitat_detection import (
     read_habitat_inputs,
 )
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
-from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import Merge, StoreFailed, TreeFailed
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
@@ -51,7 +50,7 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     desk_for,
-    habitat_building_of,
+    habitat_building,
     start,
     until_marked,
 )
@@ -152,9 +151,8 @@ def proven_record() -> HabitatRecord:
 @dataclass
 class Rebuilding:
     """A work lane on its ``task_ids``, each claimed done, landing in ``tree``, whose landings
-    rebuild the habitat ``detection`` owns with ``builder``, through ``rebuilds``, started in
-    ``building``, sliced by ``runtime`` and proven by ``steps``, the habitat's changes
-    published to ``seen``."""
+    rebuild the habitat ``detection`` owns with ``builder``, through ``rebuilds``, sliced by
+    ``runtime`` and proven by ``steps``, the habitat's changes published to ``seen``."""
 
     lane: WorkLane
     tasks: Tasks
@@ -163,7 +161,6 @@ class Rebuilding:
     detection: HabitatDetection
     builder: HabitatBuilder
     rebuilds: HabitatRebuilds
-    building: Background
     runtime: FakeBuildRuntime
     steps: PlacedSteps
     seen: Recording
@@ -174,7 +171,7 @@ class Rebuilding:
 
     async def built(self) -> None:
         """Wait for the builds started to end."""
-        await eventually(lambda: not self.building.running, poll=0)
+        await eventually(lambda: self.builder.activity == "idle", poll=0)
 
     def states(self) -> list[str]:
         return [event.state for event in self.seen.events if isinstance(event, HabitatChanged)]
@@ -212,8 +209,7 @@ async def rebuilding(
             telemetry if telemetry is not None else NoTelemetry(),
         )
     )
-    building = Background("habitat build", seen)
-    rebuilds = HabitatRebuilds(RebuildParts(detection, builder, tree, config, building.start))
+    rebuilds = HabitatRebuilds(RebuildParts(detection, builder, tree, config))
     board = Tasks(TaskBoard(), seen)
     task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(tasks)]
     desk = desk_for(seen, *([claims_done] * tasks), tree=tree, triggers=NO_REVIEW)
@@ -229,7 +225,6 @@ async def rebuilding(
         detection,
         builder,
         rebuilds,
-        building,
         runtime,
         steps,
         seen,
@@ -275,14 +270,14 @@ async def test_a_landing_editing_no_input_changes_nothing_and_builds_nothing() -
 
     assert rebuild.states() == ["proven"]
     assert rebuild.runtime.builds == []
-    assert not rebuild.building.running
+    assert rebuild.builder.activity == "idle"
     assert rebuild.tree.asked_tracked == ["c1"]
 
 
 async def test_a_landing_during_a_build_queues_one_more_build_run_after_it() -> None:
     rebuild = await rebuilding(InputsTree({"c1": (".python-version",)}))
     rebuild.steps.gate = asyncio.Event()
-    rebuild.building.start(rebuild.builder.build("asked"))
+    rebuild.builder.start("asked")
     await eventually(lambda: len(rebuild.steps.runs) == 1, poll=0)
 
     await rebuild.run()
@@ -301,7 +296,7 @@ async def test_two_landings_during_a_build_queue_one_more_for_the_newest_reason(
     edits = {"c1": (".python-version",), "c2": ("uv.lock",)}
     rebuild = await rebuilding(InputsTree(edits), tasks=2, telemetry=traced.telemetry)
     rebuild.steps.gate = asyncio.Event()
-    rebuild.building.start(rebuild.builder.build("asked"))
+    rebuild.builder.start("asked")
     await eventually(lambda: len(rebuild.steps.runs) == 1, poll=0)
 
     await rebuild.run()
@@ -390,7 +385,7 @@ async def test_a_habitat_without_a_dockerfile_isnt_checked_after_a_landing() -> 
 async def test_a_landing_as_a_build_starts_before_its_record_says_so_only_queues() -> None:
     store = HeldSaves(workspace_id="w1")
     rebuild = await rebuilding(InputsTree({"c1": ("uv.lock",)}), store=store)
-    rebuild.building.start(rebuild.builder.build("asked"))
+    rebuild.builder.start("asked")
     await eventually(lambda: store.held, poll=0)
     rebuild.tree.base = "c1"
 
@@ -405,21 +400,6 @@ async def test_a_landing_as_a_build_starts_before_its_record_says_so_only_queues
     assert rebuild.record.built_at_commit == "c1"
 
 
-async def test_a_rebuild_the_background_cant_start_yet_runs_after_the_next_build() -> None:
-    rebuild = await rebuilding(InputsTree({"c1": ("uv.lock",)}))
-    refused = HabitatRebuilds(
-        RebuildParts(rebuild.detection, rebuild.builder, rebuild.tree, None, refuse)
-    )
-    rebuild.tree.base = "c1"
-
-    await refused.check("base")
-    await rebuild.builder.build("asked")
-
-    assert rebuild.states()[:2] == ["proven", "stale"]
-    assert len(rebuild.runtime.builds) == 2
-    assert rebuild.record.built_at_commit == "c1"
-
-
 async def test_a_broken_unbuilt_habitat_isnt_rebuilt_by_a_landing_editing_no_input() -> None:
     rebuild = await rebuilding(InputsTree({"c1": ("src/a.py",)}))
     broken = break_habitat(start_habitat("w1", ORIGIN, ()), "Dockerfile: unknown instruction")
@@ -430,7 +410,7 @@ async def test_a_broken_unbuilt_habitat_isnt_rebuilt_by_a_landing_editing_no_inp
     assert rebuild.record == broken
     assert rebuild.states() == ["proven", "broken"]
     assert rebuild.runtime.builds == []
-    assert not rebuild.building.running
+    assert rebuild.builder.activity == "idle"
 
 
 async def test_a_broken_habitat_proven_before_isnt_rebuilt_by_a_landing_editing_no_input() -> None:
@@ -523,7 +503,7 @@ async def landed_in_host(
     events = await built(session)
     await start(session, "Edit it.")
     await eventually(lambda: board_of(session).get("1").status == "completed")
-    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    await eventually(lambda: not habitat_building(session), poll=0)
     events += await until_marked(session)
     await session.close()
     return states(events)
@@ -556,9 +536,3 @@ async def test_a_host_with_habitats_off_builds_nothing_as_a_task_edits_the_lockf
 
     assert seen == []
     assert runtime.builds == []
-
-
-def refuse(work: Any) -> bool:
-    """Start no build, as a background still running one doesn't."""
-    work.close()
-    return False

@@ -18,8 +18,6 @@ from orbit.agent.application.connection import Connections, Place, SessionConnec
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.habitat_builder import (
-    ASKED,
-    OPENED,
     BuilderParts,
     BuilderSite,
     HabitatBuilder,
@@ -117,11 +115,8 @@ from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
 from orbit.agent.domain.habitats import (
-    BuildActivity,
     HabitatConfig,
     HabitatSettings,
-    check_build,
-    is_built_on_open,
     refuse_build,
 )
 from orbit.agent.domain.merge_holds import holding_sets
@@ -481,7 +476,6 @@ class WorkspaceHost:
         self._record_moves = self._moves_kept_in(parts.store)
         self._startup = self._startup_check(parts.verification)
         self._builder = self._make_habitat_builder(parts)
-        self._building = Background("habitat build", self._events.put)
         self._rebuilds = self._make_habitat_rebuilds(parts)
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()  # One backoff per runtime, which every lane counts on.
@@ -562,9 +556,7 @@ class WorkspaceHost:
         tree = self._desk.agents.tree if self._desk is not None else None
         if self._habitat is None or self._builder is None or tree is None:
             return None
-        rebuilds = RebuildParts(
-            self._habitat, self._builder, tree, parts.habitat_config, self._building.start
-        )
+        rebuilds = RebuildParts(self._habitat, self._builder, tree, parts.habitat_config)
         return HabitatRebuilds(rebuilds)
 
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
@@ -1343,15 +1335,9 @@ class WorkspaceHost:
             raise refuse_build(HABITATS_OFF)
         if builder is None:
             raise refuse_build(NO_HABITAT_DOCKERFILE)
-        checked = check_build(habitat.record, self._find_build_activity(builder))
-        if isinstance(checked, str):
-            raise refuse_build(checked)
-        self._building.start(builder.build(ASKED))
-
-    def _find_build_activity(self, builder: HabitatBuilder) -> BuildActivity:
-        """Whether ``builder`` builds the habitat now, or a build of it was just started: one
-        starts building once its task first runs."""
-        return "building" if self._building.running else builder.activity
+        refusal = builder.ask()
+        if refusal is not None:
+            raise refuse_build(refusal)
 
     def check_addressed(self, connection: SessionConnection, session: str | None) -> None:
         """Refuse a command for ``session``, if it names one, unless it's the session
@@ -1628,8 +1614,9 @@ class WorkspaceHost:
             self._schedules.close,
             self._copy_keeper.close,
             self._detecting.close,
-            self._building.close,
         ]
+        if self._builder is not None:
+            stops.append(self._builder.close)
         stops += [self._decline_tool_calls, self._autopilot.close]
         stops += self._work_stops(self._stop_turns, final=True)
         stops += [self._seats.close_retired, self._seats.close]
@@ -1713,15 +1700,9 @@ class WorkspaceHost:
         if self._copies is not None:
             self._copy_keeper.start(self._keep_copies(self._copies))
         if self._habitat is not None:
-            self._detecting.start(self._detect_habitat(self._habitat))
-
-    async def _detect_habitat(self, detection: HabitatDetection) -> None:
-        """Detect the habitat with ``detection``, then start building it in the background, if
-        it's built as its workspace opens and there's a builder."""
-        await detection.detect()
-        record = detection.record
-        if self._builder is not None and record is not None and is_built_on_open(record):
-            self._building.start(self._builder.build(OPENED))
+            builder = self._builder
+            opening = self._habitat.detect() if builder is None else builder.open()
+            self._detecting.start(opening)
 
     def _run_check(self, checks: str, trigger: str) -> None:
         """Run the checks a trigger's ``checks`` names, as the trigger named ``trigger`` fired,

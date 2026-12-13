@@ -31,7 +31,7 @@ from tests.agent_fakes import (
     COMMAND_ID,
     Stop,
     events_until,
-    habitat_building_of,
+    habitat_building,
     refused,
     send,
     session_for,
@@ -112,7 +112,7 @@ async def test_a_build_asked_for_is_accepted_and_builds_and_proves_the_habitat_a
     await built(session)
 
     events = await answer_to(session, BUILD_W1)
-    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    await eventually(lambda: not habitat_building(session), poll=0)
     later = await until_marked(session)
 
     await session.close()
@@ -135,7 +135,7 @@ async def test_a_second_build_asked_for_at_once_is_refused_as_the_first_starts()
     await send(session, BUILD_W1)
     await send(session, BUILD_W1)
     events = await events_until(session, Stop("refused", lambda e: isinstance(e, CommandRefused)))
-    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    await eventually(lambda: not habitat_building(session), poll=0)
 
     assert outcomes(events) == [
         ACCEPTED,

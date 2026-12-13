@@ -39,7 +39,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.execution.sleeping import Sleep
-from orbit.protocol import Event, HabitatProgress
+from orbit.protocol import ErrorOccurred, Event, HabitatProgress
 from orbit.protocol.habitats import (
     HABITAT_BUILD_RUNNING,
     NO_HABITAT_DOCKERFILE,
@@ -51,7 +51,7 @@ from tests.agent_fakes import (
     FakeTree,
     builds_habitat,
     control_plane,
-    habitat_building_of,
+    habitat_building,
     habitat_detecting_of,
     until_marked,
 )
@@ -268,7 +268,7 @@ async def test_a_tree_that_fails_at_the_base_breaks_the_build() -> None:
     session, store, _ = opening(FakeBuildRuntime(), PlacedSteps(), tree=tree)
     await until_marked(session)
     await eventually(lambda: not habitat_detecting_of(session).running, poll=0)
-    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    await eventually(lambda: not habitat_building(session), poll=0)
     builder = session._builder
     assert builder is not None
     tree.failures["base_commit"] = TreeFailed("git rev-parse failed")
@@ -754,6 +754,71 @@ async def test_a_cancelled_build_leaves_no_timer_running() -> None:
     assert asyncio.all_tasks() == before
 
 
+async def test_opening_a_habitat_due_to_be_built_starts_one_build_in_the_background() -> None:
+    clock = Clock()
+    runtime = FakeBuildRuntime()
+    builder = await builder_of(runtime, PlacedSteps(), [], clock, sleep_forever)
+
+    await builder.open()
+
+    assert builder.activity == "building"
+    await eventually(lambda: builder.activity == "idle", poll=0)
+    assert len(runtime.builds) == 1
+    await builder.close()
+
+
+async def test_builds_started_while_one_runs_queue_one_more_run_after_it() -> None:
+    clock, steps = Clock(), PlacedSteps()
+    steps.gate = asyncio.Event()
+    runtime = FakeBuildRuntime()
+    builder = await builder_of(runtime, steps, [], clock, sleep_forever)
+    builder.start("asked")
+    await eventually(lambda: len(steps.runs) == 1, poll=0)
+
+    builder.start("first")
+    builder.start("newest")
+    steps.gate.set()
+    await eventually(lambda: builder.activity == "idle", poll=0)
+
+    assert len(runtime.builds) == 2
+    await builder.close()
+
+
+async def test_closing_the_builder_stops_its_running_build_and_starts_none_after() -> None:
+    clock, steps = Clock(), PlacedSteps()
+    steps.gate = asyncio.Event()
+    runtime = FakeBuildRuntime()
+    builder = await builder_of(runtime, steps, [], clock, sleep_forever)
+    builder.start("asked")
+    await eventually(lambda: len(steps.runs) == 1, poll=0)
+
+    await builder.close()
+    builder.start("again")
+
+    assert runtime.running == []
+    assert builder.activity == "idle"
+    assert len(runtime.builds) == 1
+
+
+class CrashingRuntime(FakeBuildRuntime):
+    """A runtime whose builds fail with an error nothing expects."""
+
+    async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
+        raise ValueError("bug")
+
+
+async def test_a_build_that_crashes_posts_the_crash() -> None:
+    posted: list[Event] = []
+    builder = await builder_of(CrashingRuntime(), PlacedSteps(), posted, Clock(), sleep_forever)
+
+    builder.start("asked")
+    await eventually(lambda: builder.activity == "idle", poll=0)
+
+    [crash] = [event for event in posted if isinstance(event, ErrorOccurred)]
+    assert "habitat build" in crash.message
+    await builder.close()
+
+
 async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -> None:
     tree = tree_tracking(*TRACKED)
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
@@ -836,7 +901,7 @@ async def test_the_proof_waits_for_a_check_slot_taken_elsewhere_before_running_a
 
     assert steps.runs == []
     other.release()
-    await eventually(lambda: not habitat_building_of(session).running, poll=0)
+    await eventually(lambda: not habitat_building(session), poll=0)
     assert [run.name for run in steps.runs] == ["setup", "Lint", "Tests"]
     assert kept(store).state == "proven"
     await session.close()

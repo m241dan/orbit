@@ -3,9 +3,11 @@ agent slice added onto it, and the result proven by running ``[setup]`` and the 
 fresh containers of the slice, holding a check slot, then the proof stored and the record
 proven or broken, saved and published.
 
-One build runs at a time per workspace, and at most one more waits in its queue, run once the
-running one ends; every container and checkout a build makes is gone when it ends, however it
-ends, cancellation included.
+One build runs at a time per workspace, in the background with no span current, and at most
+one more waits in its queue, run once the running one ends; the builder is the single owner of
+whether a build runs, starting one or queuing it behind the running one, newest reason winning.
+Every container and checkout a build makes is gone when it ends, however it ends, cancellation
+and closing included.
 """
 
 import asyncio
@@ -16,6 +18,7 @@ from typing import Any, Final
 
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
+from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
@@ -51,6 +54,7 @@ from orbit.agent.domain.habitats import (
     choose_checkout_modes,
     choose_proof_steps,
     end_proof,
+    is_built_on_open,
     prove,
     start_building,
     start_proving,
@@ -61,7 +65,7 @@ from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import stop, waited_out
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, HabitatPhase, HabitatProgress
-from orbit.protocol.habitats import word_habitat_refusal
+from orbit.protocol.habitats import HabitatRefusal, word_habitat_refusal
 from orbit.tracing import (
     AttributeKey,
     NoTelemetry,
@@ -231,7 +235,8 @@ class _ProgressLines:
 
 class HabitatBuilder:
     """Builds, slices and proves the workspace's habitat from the parts in ``parts``, one build
-    at a time, at most one more queued behind it: the single owner of its builds."""
+    at a time, at most one more queued behind it: the single owner of its builds, which it runs
+    in the background, a crash of one posted with ``parts.post``."""
 
     def __init__(self, parts: BuilderParts) -> None:
         self._parts = parts
@@ -240,21 +245,52 @@ class HabitatBuilder:
         self._checkouts_made = 0
         self._lines = _ProgressLines(parts)
         self._queued: str | None = None  # Why the build queued behind the running one is run.
+        self._running = Background("habitat build", self._publish)
 
     @property
     def activity(self) -> BuildActivity:
-        """Whether a build runs now."""
-        return self._activity
+        """Whether a build runs now, or one was just started in the background: it starts
+        building once its task first runs."""
+        return "building" if self._running.running else self._activity
 
-    def queue(self, reason: str) -> None:
-        """Queue a build for ``reason`` to run once the running one ends, in place of any queued
-        already, so the newest is built."""
-        self._queued = reason
+    def start(self, reason: str) -> None:
+        """Start a build for ``reason`` in the background, or, while one runs, queue it to run
+        once that one ends, in place of any queued already, so the newest is built. Nothing
+        once closed."""
+        if self.activity == "building":
+            self._queued = reason
+            return
+        self._running.start(self.build(reason))
+
+    def ask(self) -> HabitatRefusal | None:
+        """Start a build the owner asked for in the background; why it's refused instead, while
+        one runs or without a Dockerfile, if it is."""
+        checked = check_build(self._parts.detection.record, self.activity)
+        if isinstance(checked, str):
+            return checked
+        self.start(ASKED)
+        return None
+
+    async def open(self) -> None:
+        """Detect the habitat, then start building it if it's built as its workspace opens."""
+        detection = self._parts.detection
+        await detection.detect()
+        record = detection.record
+        if record is not None and is_built_on_open(record):
+            self.start(OPENED)
+
+    async def close(self) -> None:
+        """Stop the build running in the background, if any, and start none from now on."""
+        await self._running.close()
+
+    async def _publish(self, event: Event) -> None:
+        """Post ``event``, a build's crash."""
+        self._parts.post(event)
 
     async def build(self, reason: str) -> BuildOutcome:
         """Build, slice and prove the habitat, for ``reason``, in a span of its own, saving and
         publishing the record as it goes, then the build queued meanwhile, if any, as
-        :meth:`queue` says; refused while a build runs, or without a Dockerfile. A store that
+        :meth:`start` says; refused while a build runs, or without a Dockerfile. A store that
         fails ends the build, the failure recorded on the span."""
         record = check_build(self._parts.detection.record, self._activity)
         if isinstance(record, str):

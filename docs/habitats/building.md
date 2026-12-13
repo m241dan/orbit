@@ -23,9 +23,15 @@ and sent as `HabitatChanged`.
 
 As a workspace opens, once its habitat is detected (see [Detection](records.md#detection)), a
 habitat that has a Dockerfile and is `none`, `stale`, or `building` or `proving` (left so by a
-stopped orbit) is built and proven in the background. A `broken` or `proven` one isn't. A
-read-only orbit builds nothing, as it detects nothing. The build is the host's: closing the
-workspace cancels it.
+stopped orbit) is built and proven in the background, as `is_built_on_open` says. A `broken` or
+`proven` one isn't. The builder's `open` detects the habitat and starts that build; the host only
+starts `open` and closes the builder. A read-only orbit builds nothing, as it detects nothing.
+Closing the workspace closes the builder, cancelling its build and starting none after.
+
+Every build starts the same way, through the builder's `start`: it runs the build in the
+background, with no span current, or, while one runs or was just started, queues it behind that
+one, at most one queued and the newest reason winning. The builder owns its background task, so
+its `activity` alone says whether a build runs.
 
 After each landing that moves the base, the habitat is checked for inputs that changed, and
 rebuilt if any did (see [Rebuilds after a landing](#rebuilds-after-a-landing)).
@@ -33,7 +39,8 @@ rebuilt if any did (see [Rebuilds after a landing](#rebuilds-after-a-landing)).
 The owner can ask for a build at any time with `BuildHabitat` (see
 [Habitats on the wire](../protocol/habitats.md#buildhabitat)), as `orbit habitat build` sends it
 (see [The habitat commands](commands.md)): the host's `build_habitat` starts it in the background
-for the reason `asked by the owner` (`ASKED`), whatever the habitat's state.
+through the builder's `ask`, for the reason `asked by the owner` (`ASKED`), whatever the
+habitat's state.
 
 One build runs per workspace at a time: asking for another while one runs is refused, saying
 "This habitat is already being built.", and a habitat without a Dockerfile is refused with "This
@@ -148,9 +155,8 @@ builder's `BuildActivity` and returns `StartRebuild`, carrying the record marked
 idle builder, or `QueueRebuild` for one building, whatever the record says yet, as in the moment
 between a build starting and its first save of the `building` record. While a build runs, the
 record is left as the build saves it, and the change only queues one more build, run as soon as
-the running one ends, whatever started it; a build the background can't start yet is queued
-too. At most one build is
-queued: a later landing replaces the queued build's reason, so the newest base is built once.
+the running one ends, whatever started it, as the builder's `start` queues it. At most one
+build is queued: a later landing replaces the queued build's reason, so the newest base is built once.
 The record keeps its proven digests while `stale`, `building` and `proving`, so anything reading
 the slice digest meanwhile gets the last proven image until the rebuild is proven; a rebuild
 that breaks keeps them too.

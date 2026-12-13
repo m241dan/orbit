@@ -1761,9 +1761,10 @@ def habitat_detecting_of(session: WorkspaceHost) -> Background:
     return session._detecting
 
 
-def habitat_building_of(session: WorkspaceHost) -> Background:
-    """The background work building the session's workspace's habitat."""
-    return session._building
+def habitat_building(session: WorkspaceHost) -> bool:
+    """Whether the session builds its workspace's habitat now, or a build of it was just
+    started."""
+    return session._builder is not None and session._builder.activity == "building"
 
 
 def builds_habitat(session: WorkspaceHost) -> bool:
