@@ -2,8 +2,10 @@
 workspace opens with no habitat Dockerfile, or as a build orbit started breaks, never a second;
 needs joining the queued task's prompt; a host taking its proposals only while habitats are on
 with checkouts to build in; proposals whose files can't be read, whose habitat
-isn't detected, that change nothing, or that git fails to land; and confirmed proposals, proven
-by the verify steps confirmed while there are no task checks, or broken when git fails."""
+isn't detected, that change nothing, or that git fails to land; confirmed proposals, proven by
+the verify steps confirmed while there are no task checks, carried onto a base that moved while
+they were held, or broken when git fails, the base changed their files, their build or proof
+fails, or their landing is blocked; and a held proposal dropped once a later one lands."""
 
 import asyncio
 from collections.abc import Mapping
@@ -22,7 +24,7 @@ from orbit.agent.application.habitat_proposals import (
     HabitatProposals,
     ProposalParts,
 )
-from orbit.agent.application.ports import ProposalTaken, TreeFailed
+from orbit.agent.application.ports import Merge, ProposalTaken, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.habitat_proposals import (
@@ -32,15 +34,17 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalEnded,
     ProposalFailed,
     ProposalLanded,
+    word_blocked,
     word_held,
 )
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import StepFailed, VerificationStep
 from orbit.protocol import (
     HABITAT_BUILDER,
     HABITAT_ORIGIN,
     Event,
+    HabitatChanged,
     HabitatStep,
     RunTasks,
     TaskSpec,
@@ -54,6 +58,8 @@ from tests.waiting import eventually
 TESTS = VerificationStep("Tests", ("pytest",))
 PROPOSAL = HabitatProposal("Containerfile", None, (), (), "Adds pytest.")
 COPY = "/copies/copy-1"
+HOSTED = HabitatProposal("Containerfile", None, (), ("pypi.org",), "Adds pytest.")
+PROPOSAL_COMMIT = "proposal-commit"
 
 
 async def publish_nothing(event: Event) -> None:
@@ -71,11 +77,19 @@ class FailingWrites(FakeCheckouts):
         raise TreeFailed("disk full")
 
 
+class Committing(FakeCheckouts):
+    """Checkouts whose changes are collected into the commit :data:`PROPOSAL_COMMIT`."""
+
+    async def collect(self, path: str, message: str) -> str | None:
+        return PROPOSAL_COMMIT
+
+
 @dataclass
 class Setup:
     """Proposals taken over ``tree``, built through ``runtime`` in ``checkouts`` and proven by
     ``steps``, their habitat detected by ``detection`` and built by ``builder``, queuing the
-    builder's tasks on ``tasks``' board, kicking the lanes ``kicked`` lists."""
+    builder's tasks on ``tasks``' board, kicking the lanes ``kicked`` lists; the habitat's
+    changes ``detection`` published are in ``published``."""
 
     tree: FakeTree
     runtime: FakeBuildRuntime
@@ -86,6 +100,7 @@ class Setup:
     proposals: HabitatProposals
     tasks: Tasks
     kicked: list[str] = field(default_factory=list)
+    published: list[Event] = field(default_factory=list)
 
 
 def set_up(
@@ -101,7 +116,12 @@ def set_up(
     tree.files.update({(tree.base, path): f"{path} at the base\n" for path in tracked})
     made_in = checkouts or FakeCheckouts()
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
+    published: list[Event] = []
+
+    async def publish(event: Event) -> None:
+        published.append(event)
+
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish))
     site = BuilderSite(runtime, "tools", made_in, MIRROR, tree, steps, UNCAPPED)
 
     def clock() -> datetime:
@@ -117,7 +137,9 @@ def set_up(
     kicked: list[str] = []
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: roles, kicked.append))
     detection.awaiting = proposals.show_awaiting
-    return Setup(tree, runtime, made_in, steps, detection, builder, proposals, tasks, kicked)
+    return Setup(
+        tree, runtime, made_in, steps, detection, builder, proposals, tasks, kicked, published
+    )
 
 
 def taken(last: bool = False) -> ProposalTaken:
@@ -341,18 +363,121 @@ async def test_confirmed_verify_steps_prove_the_proposal_without_task_checks() -
 async def test_a_confirmed_proposal_git_fails_to_write_breaks_the_habitat() -> None:
     setup = set_up("Containerfile", checkouts=FailingWrites())
     await setup.detection.detect()
-    proposal = HabitatProposal("Containerfile", None, (), ("pypi.org",), "Adds pytest.")
-    await setup.proposals.take(ProposalTaken("1", COPY, proposal, False))
+    await setup.proposals.take(ProposalTaken("1", COPY, HOSTED, False))
 
     await setup.proposals.confirm(None, ["pypi.org"])
 
-    def broken() -> bool:
-        record = setup.detection.record
-        return record is not None and record.state == "broken"
-
-    await eventually(broken)
+    await eventually(lambda: broken(setup))
     record = setup.detection.record
     assert record is not None
     assert record.last_failure == "Git failed with your proposal: disk full"
     assert record.allowed_hosts == ("pypi.org",)
     await setup.proposals.close()
+
+
+def broken(setup: Setup) -> bool:
+    """Whether ``setup``'s habitat is broken."""
+    record = setup.detection.record
+    return record is not None and record.state == "broken"
+
+
+async def holding(setup: Setup, dockerfile: str = "FROM wolfi-base\n") -> None:
+    """Have ``setup``'s proposals hold :data:`HOSTED`, its Containerfile ``dockerfile``, for
+    the owner's confirmation."""
+    await setup.detection.detect()
+    setup.tree.copy_changes[COPY] = {"Containerfile": dockerfile}
+    await setup.proposals.take(ProposalTaken("1", COPY, HOSTED, False))
+
+
+def move_base(setup: Setup, containerfile: str = "Containerfile at the base\n") -> None:
+    """Land another commit on ``setup``'s base, ``moved``, its Containerfile
+    ``containerfile`` and a new ``README.md``."""
+    tree = setup.tree
+    tree.base = "moved"
+    tree.tracked["moved"] = ["Containerfile", "README.md"]
+    tree.files.update({("moved", "Containerfile"): containerfile, ("moved", "README.md"): "Hi\n"})
+
+
+async def test_a_confirmed_proposal_lands_on_the_base_that_moved_while_it_was_held() -> None:
+    setup = set_up("Containerfile", checkouts=Committing())
+    await holding(setup)
+    move_base(setup)
+
+    await setup.proposals.confirm(None, ["pypi.org"])
+    await eventually(lambda: proven(setup))
+
+    checkout = f"{CHECKOUTS}/w1/proposal-1"
+    assert setup.checkouts.made[0] == (checkout, "moved")
+    assert setup.checkouts.written == [(checkout, {"Containerfile": "FROM wolfi-base\n"})]
+    assert setup.tree.landed == [(checkout, PROPOSAL_COMMIT)]
+    assert [build.dockerfile for build in setup.runtime.builds] == ["Containerfile"]
+    record = setup.detection.record
+    assert record is not None
+    assert (record.dockerfile_path, record.built_at_commit) == ("Containerfile", PROPOSAL_COMMIT)
+    await setup.proposals.close()
+
+
+async def test_a_confirmed_proposal_whose_file_the_base_changed_too_breaks_the_habitat() -> None:
+    setup = set_up("Containerfile", checkouts=Committing())
+    await holding(setup)
+    move_base(setup, "FROM alpine\n")
+
+    await setup.proposals.confirm(None, ["pypi.org"])
+    await eventually(lambda: broken(setup))
+
+    record = setup.detection.record
+    assert record is not None and record.last_failure is not None
+    assert record.last_failure.startswith("Orbit refused your proposal: The base changed")
+    assert "Containerfile" in record.last_failure
+    assert (setup.runtime.builds, setup.tree.landed) == ([], [])
+    await setup.proposals.close()
+
+
+async def test_a_confirmed_proposal_whose_landing_is_blocked_breaks_the_habitat() -> None:
+    setup = set_up("Containerfile", checkouts=Committing())
+    await holding(setup)
+    setup.tree.merges.append(Merge("blocked", "main has moved on since the proposal"))
+
+    await setup.proposals.confirm(None, ["pypi.org"])
+    await eventually(lambda: broken(setup))
+
+    record = setup.detection.record
+    assert record is not None
+    assert record.last_failure == word_blocked("main has moved on since the proposal")
+    await setup.proposals.close()
+
+
+@pytest.mark.parametrize("failing", ["build", "verify"])
+async def test_a_confirmed_proposal_whose_build_or_proof_fails_breaks_the_habitat(
+    failing: str,
+) -> None:
+    setup = set_up("Containerfile", checkouts=Committing())
+    await holding(setup)
+    if failing == "build":
+        setup.runtime.build_failure = "no such image"
+    else:
+        setup.steps.outcomes["Tests"] = StepFailed("2 tests failed")
+
+    await setup.proposals.confirm(None, ["pypi.org"])
+    await eventually(lambda: broken(setup))
+
+    record = setup.detection.record
+    assert record is not None and record.last_failure is not None
+    assert ("no such image" if failing == "build" else "2 tests failed") in record.last_failure
+    assert setup.tree.landed == []
+    await setup.proposals.close()
+
+
+async def test_a_later_proposal_landing_drops_the_one_held_and_publishes_none_awaiting() -> None:
+    setup = set_up("Containerfile")
+    await holding(setup)
+    held = setup.detection.current
+
+    verdict = await setup.proposals.take(taken())
+
+    assert isinstance(verdict, ProposalLanded)
+    assert held is not None and held.awaiting is not None
+    assert setup.proposals.awaiting is None
+    changes = [event for event in setup.published if isinstance(event, HabitatChanged)]
+    assert changes[-1].awaiting is None
+    assert changes[-1].state == "proven"

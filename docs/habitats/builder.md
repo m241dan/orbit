@@ -153,9 +153,16 @@ The owner confirms it with `ConfirmHabitat`, naming exactly the verify steps and
 `allowed_hosts` and its verify steps, if it names any, become the record's `verify`
 (`confirm_record`), saved and published (published unsaved when the store fails), and the
 proposal is built in the background from the files held, then proven and landed as any other
-(steps 3 and 4 above). No builder's turn waits for it, so a failure, of git, the build or the
-proof, breaks the habitat with its failure at once, as a last attempt does; it queues no fix
-task. A landing blocked meanwhile leaves the habitat as it was.
+(steps 3 and 4 above). Since the owner usually confirms after other work has landed, the files
+held are first carried from the base they were read at onto the base's latest commit
+(`rebase_proposal_files`, as for a fresh proposal), and the checkout is made there. No
+builder's turn waits for it, so a failure breaks the habitat with its failure at once, as a last
+attempt does, and queues no fix task: git failing, the base having changed the same file or
+config key since (the refusal's wording), the build or the proof failing, or the landing being
+blocked as the base moved again while it built (`The proven habitat couldn't land: <why>`).
+
+A later proposal that needs no confirmation and lands drops the one awaiting, whose files were
+read at an older base, and the habitat is published with nothing awaiting.
 
 ## Attempts
 

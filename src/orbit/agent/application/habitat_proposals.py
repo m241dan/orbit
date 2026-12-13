@@ -5,12 +5,13 @@ Dockerfile, ``.dockerignore`` and ``[habitat]``'s ``dockerfile``, ``target`` and
 the project's config may change. One that needs the owner's confirmation, for new hosts or
 verify steps, is held as the workspace's awaiting proposal, with its files as read then, and the
 habitat published showing it; once the owner confirms it, its hosts and steps become the
-habitat's and it's built in the background as any other is, a failure breaking the habitat, as
-no builder waits to try again. Any other is written into a checkout of the base, built, sliced
-and proven there by the :class:`HabitatBuilder`, collected into one commit and landed on the
-base by fast-forward, and the proven digests become the habitat's, its inputs read at the
-landed commit. A refusal or a failed build goes back to the builder to try again, until its
-last attempt breaks the habitat.
+habitat's, its files are carried onto the base as it is then, and it's built in the background
+as any other is, a refusal, a failure or a blocked landing breaking the habitat, as no builder
+waits to try again; a later proposal landing first drops it. Any other is written into a
+checkout of the base, built, sliced and proven there by the :class:`HabitatBuilder`, collected
+into one commit and landed on the base by fast-forward, and the proven digests become the
+habitat's, its inputs read at the landed commit. A refusal or a failed build goes back to the
+builder to try again, until its last attempt breaks the habitat.
 
 The builder's tasks are queued here too, with origin ``habitat``: one when the workspace opens
 with no habitat Dockerfile, one when a build orbit started breaks, never a second while one is
@@ -181,14 +182,34 @@ class HabitatProposals:
         await self._confirmed.close()
 
     async def _build_confirmed(self, held: _Held) -> None:
-        """Build ``held``'s proposal, confirmed, as the builder's last attempt, since none
-        waits to try again: a failure breaks the habitat."""
+        """Build ``held``'s proposal, confirmed, its files carried onto the base as it is now,
+        as the builder's last attempt, since none waits to try again: a refusal, a failure or
+        a blocked landing breaks the habitat."""
         record = self._parts.detection.record
         assert record is not None  # Only a habitat detected holds a proposal.
         try:
-            await self._build(held, True, record)
+            rebased = await self._rebase(held)
+            if isinstance(rebased, ProposalRefused):
+                await self._fail(True, word_refusal(rebased))
+                return
+            verdict = await self._build(rebased, True, record)
         except TreeFailed as exc:
             await self._fail(True, f"Git failed with your proposal: {exc}")
+            return
+        if isinstance(verdict, ProposalEnded):  # Its landing was blocked.
+            await self._fail(True, verdict.reason)
+
+    async def _rebase(self, held: _Held) -> _Held | ProposalRefused:
+        """``held`` with its files carried from the base it was read at onto the base's latest
+        commit; or why they're refused, the base having changed them too. Raises
+        :class:`TreeFailed` when git fails."""
+        base = await self._parts.tree.base_commit()
+        changed = held.files.files
+        bases = await self._read_bases(held.base, base, sorted({*changed, CONFIG_PATH}))
+        rebased = rebase_proposal_files(changed, bases)
+        if isinstance(rebased, ProposalRefused):
+            return rebased
+        return replace(held, base=base, files=ProposalFiles(rebased))
 
     async def open(self) -> None:
         """Detect the habitat and build it as its workspace opens, then queue a builder's task
@@ -251,10 +272,19 @@ class HabitatProposals:
         held = _Held(taken.proposal, read.base, read.files)
         if choose_confirmation(held.proposal, record, self._parts.task_checks()) == "confirm":
             return await self._hold(held, record)
+        return await self._build_taken(held, taken.last, record)
+
+    async def _build_taken(self, held: _Held, last: bool, record: HabitatRecord) -> ProposalVerdict:
+        """How ``held``'s proposal, needing no confirmation, went once built as ``record``
+        comes to be, a failure breaking the habitat if it's the ``last`` attempt; any proposal
+        held for the owner's confirmation dropped once it lands."""
         try:
-            return await self._build(held, taken.last, record)
+            verdict = await self._build(held, last, record)
         except TreeFailed as exc:
-            return await self._fail(taken.last, f"Git failed with your proposal: {exc}")
+            return await self._fail(last, f"Git failed with your proposal: {exc}")
+        if isinstance(verdict, ProposalLanded | ProposalLandedUnsaved):
+            await self._drop_held()
+        return verdict
 
     async def _read(self, taken: ProposalTaken) -> _Read:
         """``taken``'s files, as its copy changed them since the commit it shares with the
@@ -316,6 +346,16 @@ class HabitatProposals:
         self._held = held
         await self._parts.detection.show(record)
         return ProposalEnded(word_held())
+
+    async def _drop_held(self) -> None:
+        """Drop the proposal held for the owner's confirmation, if any, its files read at a
+        base a landing has since moved, publishing the habitat without it."""
+        if self._held is None:
+            return
+        self._held = None
+        record = self._parts.detection.record
+        assert record is not None  # The proposal that just landed proved it.
+        await self._parts.detection.show(record)
 
     async def _build(self, held: _Held, last: bool, record: HabitatRecord) -> ProposalVerdict:
         """``held``'s proposal, its files written into a checkout of its base, built and proven
