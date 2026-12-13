@@ -349,11 +349,42 @@ async def test_a_make_cancelled_mid_checkout_leaves_nothing_and_the_name_free(
     assert await checkouts.make("ws1", "main", "run-1")
 
 
-async def test_a_make_whose_rename_fails_raises_tree_failed_leaving_nothing(
+async def test_a_make_cancelled_as_it_writes_its_ref_leaves_no_ref(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    writing = asyncio.Event()
+
+    async def held_ref_write(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
+        output = await run_git(cwd, *args, env=env)
+        if args[:2] == ("update-ref", "refs/orbit/checkouts/run-1"):
+            writing.set()
+            await asyncio.Event().wait()
+        return output
+
+    monkeypatch.setattr(git_checkouts, "run_git", held_ref_write)
+    making = asyncio.create_task(checkouts.make("ws1", "main", "run-1"))
+    await asyncio.wait_for(writing.wait(), timeout=10)
+
+    making.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await making
+
+    assert mirror_refs(state) == set()
+    assert not (state / "checkouts" / "ws1" / "run-1").exists()
+
+
+async def test_a_make_that_loses_its_name_to_another_checkout_leaves_that_ones_ref(
     repo: Path, tmp_path: Path
 ) -> None:
     state = tmp_path / "state"
     checkouts = checkouts_of(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "b.txt", "two\n", "second")
+    await GitMirror(state, "ws1", str(repo)).sync()
+    mirror = state / "mirrors" / "ws1.git"
+    git(mirror, "update-ref", "refs/orbit/checkouts/run-1", start)
     real_clone = git_checkouts._clone
 
     async def clone_then_block_the_name(
@@ -369,7 +400,65 @@ async def test_a_make_whose_rename_fails_raises_tree_failed_leaving_nothing(
             await checkouts.make("ws1", "main", "run-1")
 
     assert [path.name for path in (state / "checkouts" / "ws1").iterdir()] == ["run-1"]
+    assert git(mirror, "rev-parse", "refs/orbit/checkouts/run-1") == start
+
+
+async def test_a_make_whose_rename_fails_raises_tree_failed_leaving_no_ref(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    await GitMirror(state, "ws1", str(repo)).sync()
+
+    def refuse(self: Path, target: Path) -> Path:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(Path, "rename", refuse)
+
+    with pytest.raises(TreeFailed, match="Couldn't make the checkout"):
+        await checkouts.make("ws1", "main", "run-1")
+
+    assert not (state / "checkouts" / "ws1" / "run-1").exists()
     assert mirror_refs(state) == set()
+
+
+async def test_two_makes_of_one_name_together_leave_one_checkout_kept_by_its_ref(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "b.txt", "two\n", "second")
+
+    results = await asyncio.gather(
+        checkouts.make("ws1", start, "run-1"),
+        checkouts.make("ws1", "main", "run-1"),
+        return_exceptions=True,
+    )
+
+    paths = [result for result in results if isinstance(result, str)]
+    failures = [result for result in results if isinstance(result, TreeFailed)]
+    assert len(paths) == 1
+    assert len(failures) == 1
+    mirror = state / "mirrors" / "ws1.git"
+    assert git(mirror, "rev-parse", "refs/orbit/checkouts/run-1") == git(
+        Path(paths[0]), "rev-parse", "HEAD"
+    )
+
+
+async def test_a_stale_ref_with_no_checkout_doesnt_stop_a_make(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    start = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "b.txt", "two\n", "second")
+    await GitMirror(state, "ws1", str(repo)).sync()
+    mirror = state / "mirrors" / "ws1.git"
+    git(mirror, "update-ref", "refs/orbit/checkouts/run-1", start)
+
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+
+    assert git(mirror, "rev-parse", "refs/orbit/checkouts/run-1") == git(path, "rev-parse", "HEAD")
+    assert git(path, "rev-parse", "HEAD") != start
 
 
 async def test_a_hidden_name_cant_name_a_checkout(repo: Path, tmp_path: Path) -> None:

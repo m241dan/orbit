@@ -32,6 +32,10 @@ RUN_REFS = "refs/orbit/runs/"
 """Where the mirror keeps the commit each checkout collected, by its name."""
 ALTERNATES = Path(".git") / "objects" / "info" / "alternates"
 """Where a checkout names the object directories it borrows from."""
+
+# One per checkout's path, held by a make from checking the name is free until it's renamed
+# into place, so two makes of one name can't both write its ref.
+_LOCKS: dict[Path, asyncio.Lock] = {}
 TRUSTED_CONFIG = frozenset(
     {
         "core.repositoryformatversion",
@@ -100,23 +104,19 @@ class GitCheckouts:
         mirror caught up with the main checkout, detached, or on a new ``branch`` there if
         given; returns its path. It's built under a hidden name of its own beside that path and
         renamed into place last, so a checkout that fails or is cancelled partway leaves
-        nothing at its path, and its ref is deleted.
+        nothing at its path, and its ref as it was before. Makes of one name take turns, from
+        checking the name is free to the rename.
 
         Raises ``TreeFailed`` when a name isn't one path segment, starts with a dot or is
         already in use, or git fails.
         """
         target = self._build_path(workspace_id, name)
-        if target.exists():
-            raise TreeFailed(f"A checkout named {name} is already at {target}.")
-        mirror = Path(await self._mirrors(workspace_id).sync())
-        resolved = await _resolve(mirror, commit)
-        ref = f"{CHECKOUT_REFS}{name}"
-        try:
-            await run_git(mirror, "update-ref", ref, resolved)
-            await _build(mirror, target, resolved, branch)
-        except BaseException:
-            await waited_out(_delete_ref(mirror, ref))
-            raise
+        async with _LOCKS.setdefault(target, asyncio.Lock()):
+            if target.exists():
+                raise TreeFailed(f"A checkout named {name} is already at {target}.")
+            mirror = Path(await self._mirrors(workspace_id).sync())
+            resolved = await _resolve(mirror, commit)
+            await _claim_and_build(mirror, target, f"{CHECKOUT_REFS}{name}", resolved, branch)
         return str(target)
 
     async def collect(self, path: str, message: str) -> str | None:
@@ -236,11 +236,51 @@ async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) ->
     check_alternates(target)
 
 
-async def _delete_ref(mirror: Path, ref: str) -> None:
-    """Delete ``ref`` from ``mirror``, ignoring a failure, so the error that stopped a make is
-    the one raised."""
+async def _claim_and_build(
+    mirror: Path, target: Path, ref: str, commit: str, branch: str | None
+) -> None:
+    """Point ``ref`` in ``mirror`` at ``commit`` and build the checkout at ``target`` as
+    ``_build`` does; on every failure, cancellation included, put ``ref`` back as it was, if
+    it's still this make's.
+
+    Raises ``TreeFailed`` when something else moves ``ref`` meanwhile, git fails, or a
+    directory can't be made or renamed.
+    """
+    previous = await _read_ref(mirror, ref)
+    await _write_ref(mirror, ref, commit, previous)
+    try:
+        await _build(mirror, target, commit, branch)
+    except BaseException:
+        await waited_out(_restore_ref(mirror, ref, commit, previous))
+        raise
+
+
+async def _read_ref(mirror: Path, ref: str) -> str | None:
+    """The commit ``ref`` names in ``mirror``; ``None`` when there's no such ref."""
+    result = await git(mirror, "rev-parse", "--verify", "--quiet", ref)
+    return result.text if result.ok else None
+
+
+async def _write_ref(mirror: Path, ref: str, commit: str, previous: str | None) -> None:
+    """Point ``ref`` in ``mirror`` at ``commit``, only if it still names ``previous``, or is
+    still absent when that's ``None``; if cancelled, put it back as it was.
+
+    Raises ``TreeFailed`` when git refuses, writing nothing.
+    """
+    try:
+        await run_git(mirror, "update-ref", ref, commit, previous or "")
+    except asyncio.CancelledError:
+        await waited_out(_restore_ref(mirror, ref, commit, previous))
+        raise
+
+
+async def _restore_ref(mirror: Path, ref: str, commit: str, previous: str | None) -> None:
+    """Put ``ref`` in ``mirror`` back at ``previous``, or delete it when that's ``None``, only
+    if it still names ``commit``, ignoring a failure, so the error that stopped a make is the
+    one raised."""
+    restoring = ("-d", ref, commit) if previous is None else (ref, previous, commit)
     with contextlib.suppress(TreeFailed):
-        await run_git(mirror, "update-ref", "-d", ref)
+        await run_git(mirror, "update-ref", *restoring)
 
 
 async def _resolve(mirror: Path, commit: str) -> str:

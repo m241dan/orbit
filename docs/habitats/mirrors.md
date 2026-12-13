@@ -52,8 +52,13 @@ built or deleted; any other is refused with `TreeFailed`, creating nothing.
   out, detached, or on a new branch when the caller passes `branch`. It clones and checks out
   in a new hidden directory beside the checkout's path (`.<name>.<random>`), checks its
   alternates there and renames it into place last, so a make that fails or is cancelled
-  partway, such as when orbit shuts down or a task is stopped, deletes that directory and the
-  ref and leaves nothing at the path for `find` to hand out. A name already in use is refused.
+  partway, such as when orbit shuts down or a task is stopped, deletes that directory, puts
+  the ref back as it was (deleting it when it wasn't there) and leaves nothing at the path for
+  `find` to hand out. A name already in use is refused. Makes of one name take turns, holding a
+  lock kept per checkout path from checking the name is free until the rename, and the ref is
+  written only if it still names what the make read, and put back only if it still names the
+  make's commit; so a duplicated or retried make that loses never touches the ref of the
+  checkout that landed, and every checkout's commit stays kept by its ref.
 - `collect(path, message)` stages everything (`git add -A`); with nothing staged it returns
   `None`, and otherwise commits as the coder's tree commits and fetches the commit into the
   mirror as `refs/orbit/runs/<name>`, returning it.
