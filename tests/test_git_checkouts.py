@@ -1,5 +1,6 @@
 """Shared checkouts from a workspace's mirror, against real throwaway git repositories."""
 
+import asyncio
 import shutil
 from pathlib import Path
 
@@ -295,3 +296,63 @@ async def test_make_fails_its_alternates_check_when_the_borrowed_objects_are_gon
 async def test_a_tree_that_borrows_nothing_isnt_a_shared_checkout(tmp_path: Path) -> None:
     with pytest.raises(TreeFailed, match="isn't a shared checkout"):
         git_checkouts.check_alternates(tmp_path)
+
+
+async def test_a_make_cancelled_mid_checkout_leaves_nothing_and_the_name_free(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    checking_out = asyncio.Event()
+
+    async def held_checkout(cwd: Path, *args: str) -> str:
+        if args[0] == "checkout":
+            checking_out.set()
+            await asyncio.Event().wait()
+        return await run_git(cwd, *args)
+
+    monkeypatch.setattr(git_checkouts, "run_git", held_checkout)
+    making = asyncio.create_task(checkouts.make("ws1", "main", "run-1"))
+    await asyncio.wait_for(checking_out.wait(), timeout=10)
+
+    making.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await making
+
+    assert await checkouts.find("ws1", "run-1") is None
+    assert list((state / "checkouts" / "ws1").iterdir()) == []
+    assert mirror_refs(state) == set()
+    monkeypatch.setattr(git_checkouts, "run_git", run_git)
+    assert await checkouts.make("ws1", "main", "run-1")
+
+
+async def test_a_make_whose_rename_fails_raises_tree_failed_leaving_nothing(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    real_clone = git_checkouts._clone
+
+    async def clone_then_block_the_name(
+        mirror: Path, target: Path, commit: str, branch: str | None
+    ) -> None:
+        await real_clone(mirror, target, commit, branch)
+        (target.parent / "run-1").mkdir()
+        (target.parent / "run-1" / "in-the-way").write_text("x")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(git_checkouts, "_clone", clone_then_block_the_name)
+        with pytest.raises(TreeFailed, match="Couldn't make the checkout"):
+            await checkouts.make("ws1", "main", "run-1")
+
+    assert [path.name for path in (state / "checkouts" / "ws1").iterdir()] == ["run-1"]
+    assert mirror_refs(state) == set()
+
+
+async def test_a_hidden_name_cant_name_a_checkout(repo: Path, tmp_path: Path) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+
+    with pytest.raises(TreeFailed, match="can't name a checkout"):
+        await checkouts.make("ws1", "main", ".run-1.abc")
+    with pytest.raises(TreeFailed, match="can't name a checkout"):
+        await checkouts.find("ws1", ".run-1.abc")

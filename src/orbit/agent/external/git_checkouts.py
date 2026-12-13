@@ -8,7 +8,9 @@ object a checkout borrows.
 """
 
 import asyncio
+import contextlib
 import shutil
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.habitats import is_path_segment
 from orbit.agent.external.git import git
 from orbit.agent.external.git_mirror import GitMirror, run_git
+from orbit.execution.cancelling import waited_out
 
 CHECKOUTS_DIR = "checkouts"
 """The folder in the state directory the checkouts are made in."""
@@ -66,22 +69,24 @@ class GitCheckouts:
     ) -> str:
         """Make the checkout ``name`` of the workspace ``workspace_id`` at ``commit``, from its
         mirror caught up with the main checkout, detached, or on a new ``branch`` there if
-        given; returns its path. A checkout that fails partway is deleted, with its ref.
+        given; returns its path. It's built under a hidden name of its own beside that path and
+        renamed into place last, so a checkout that fails or is cancelled partway leaves
+        nothing at its path, and its ref is deleted.
 
-        Raises ``TreeFailed`` when a name isn't one path segment or is already in use, or git
-        fails.
+        Raises ``TreeFailed`` when a name isn't one path segment, starts with a dot or is
+        already in use, or git fails.
         """
         target = self._build_path(workspace_id, name)
         if target.exists():
             raise TreeFailed(f"A checkout named {name} is already at {target}.")
         mirror = Path(await self._mirrors(workspace_id).sync())
         resolved = await _resolve(mirror, commit)
-        await run_git(mirror, "update-ref", f"{CHECKOUT_REFS}{name}", resolved)
+        ref = f"{CHECKOUT_REFS}{name}"
         try:
-            await _clone(mirror, target, resolved, branch)
-        except TreeFailed:
-            await _remove_directory(target)
-            await run_git(mirror, "update-ref", "-d", f"{CHECKOUT_REFS}{name}")
+            await run_git(mirror, "update-ref", ref, resolved)
+            await _build(mirror, target, resolved, branch)
+        except BaseException:
+            await waited_out(_delete_ref(mirror, ref))
             raise
         return str(target)
 
@@ -139,6 +144,9 @@ class GitCheckouts:
         for value in (workspace_id, name):
             if not is_path_segment(value):
                 raise TreeFailed(f"{value!r} can't name a checkout.")
+        # Hidden names are those of checkouts being built or deleted.
+        if name.startswith("."):
+            raise TreeFailed(f"{name!r} can't name a checkout.")
         return self._root / workspace_id / name
 
     def _split_path(self, path: str) -> tuple[str, str]:
@@ -152,22 +160,55 @@ class GitCheckouts:
         return tree.parent.name, tree.name
 
 
-async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) -> None:
-    """Clone ``mirror`` into ``target``, borrowing its objects, and check out ``commit``,
-    detached, or on a new ``branch`` there if given; then check the borrowed objects.
+async def _build(mirror: Path, target: Path, commit: str, branch: str | None) -> None:
+    """Make the checkout at ``target`` as ``_clone`` does, in a new hidden directory beside it
+    that's renamed into place last and deleted on every other path, cancellation included.
 
-    Raises ``TreeFailed`` when git fails or the directory can't be made.
+    Raises ``TreeFailed`` when git fails or a directory can't be made or renamed.
+    """
+    building = _make_building_dir(target)
+    try:
+        await _clone(mirror, building, commit, branch)
+        building.rename(target)
+    except OSError as error:
+        raise TreeFailed(f"Couldn't make the checkout {target}: {error}") from error
+    finally:
+        await waited_out(asyncio.to_thread(shutil.rmtree, building, ignore_errors=True))
+
+
+def _make_building_dir(target: Path) -> Path:
+    """A new, empty directory beside ``target`` to build it in, named for it with a leading
+    dot and unlike any other.
+
+    Raises ``TreeFailed`` when it can't be made.
     """
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
+        return Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
     except OSError as error:
         raise TreeFailed(f"Couldn't make {target.parent}: {error}") from error
+
+
+async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) -> None:
+    """Clone ``mirror`` into the empty directory ``target``, borrowing its objects, and check
+    out ``commit``, detached, or on a new ``branch`` there if given; then check the borrowed
+    objects.
+
+    Raises ``TreeFailed`` when git fails.
+    """
     await run_git(
         target.parent, "clone", "--quiet", "--shared", "--no-checkout", str(mirror), str(target)
     )
     checking_out = ("--detach", commit) if branch is None else ("-b", branch, commit)
     await run_git(target, "checkout", "--quiet", *checking_out)
     check_alternates(target)
+
+
+async def _delete_ref(mirror: Path, ref: str) -> None:
+    """Delete ``ref`` from ``mirror``, ignoring a failure, so the error that stopped a make is
+    the one raised."""
+    with contextlib.suppress(TreeFailed):
+        await run_git(mirror, "update-ref", "-d", ref)
 
 
 async def _resolve(mirror: Path, commit: str) -> str:

@@ -36,13 +36,17 @@ The mirror fetches before each checkout is made from it.
 The `Checkouts` port (`orbit.agent.application.ports`) makes, collects, drops and finds
 checkouts; `GitCheckouts` (`orbit.agent.external.git_checkouts`) implements it, keeping each at
 `<state>/checkouts/<workspace-id>/<name>`. Workspace ids and names must be single path segments
-(letters, digits, `.`, `_` and `-`, but not `.` or `..`), since both become paths and refs;
-any other is refused with `TreeFailed`, creating nothing.
+(letters, digits, `.`, `_` and `-`, but not `.` or `..`), since both become paths and refs,
+and a checkout's name can't start with a dot, since hidden names are those of checkouts being
+built or deleted; any other is refused with `TreeFailed`, creating nothing.
 
 - `make(workspace_id, commit, name)` syncs the mirror, writes `refs/orbit/checkouts/<name>` there
   at the commit, runs `git clone --shared --no-checkout` from the mirror and checks the commit
-  out, detached, or on a new branch when the caller passes `branch`. A name already in use is
-  refused, and a checkout that fails partway is deleted with its ref.
+  out, detached, or on a new branch when the caller passes `branch`. It clones and checks out
+  in a new hidden directory beside the checkout's path (`.<name>.<random>`), checks its
+  alternates there and renames it into place last, so a make that fails or is cancelled
+  partway, such as when orbit shuts down or a task is stopped, deletes that directory and the
+  ref and leaves nothing at the path for `find` to hand out. A name already in use is refused.
 - `collect(path, message)` stages everything (`git add -A`); with nothing staged it returns
   `None`, and otherwise commits as the coder's tree commits and fetches the commit into the
   mirror as `refs/orbit/runs/<name>`, returning it.
