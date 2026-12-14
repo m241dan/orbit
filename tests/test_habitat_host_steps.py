@@ -1,10 +1,13 @@
 """Where a workspace host runs verification steps with habitats on: a named set's steps
 refused while the habitat was never proven, and, once it's proven while the host is open, a
 task's verification and a named set each running their steps in containers from the proven
-slice, mounting the mirror read-only; and on the host without a runtime."""
+slice, mounting the mirror read-only, limited to the memory the habitats settings say; and
+on the host without a runtime."""
 
 import asyncio
 from typing import Any
+
+import pytest
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import ContainerPlace, HostPlace
@@ -14,7 +17,7 @@ from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import TaskState
 from tests.agent_fakes import agent_exited, checking, claims_done, events_until, run, sets_of
 from tests.habitat_fakes import CHECKOUTS, SLICE_ID, FakeBuildRuntime, PlacedSteps, StepRun
-from tests.habitat_hosts import LINT, MIRROR, TESTS, built, opening, proven_store
+from tests.habitat_hosts import LINT, MIRROR, ON, TESTS, built, opening, proven_store
 
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "slow")
 SLOW = CheckSet("slow", (MUTATION,))
@@ -109,3 +112,28 @@ async def test_without_a_runtime_a_task_and_a_set_run_their_steps_on_the_host() 
     assert [step_run.name for step_run in runs] == list(CHECKED)
     assert [step_run.place for step_run in runs] == [HostPlace()] * len(CHECKED)
     assert runtime.started == []
+
+
+@pytest.mark.parametrize(("memory_mb", "limit"), [(4096, 4096), (0, None), (2048, 2048)])
+async def test_a_tasks_verification_steps_have_the_habitats_memory_limit(
+    memory_mb: int, limit: int | None
+) -> None:
+    runtime = FakeBuildRuntime()
+    steps = PlacedSteps()
+    habitats = ON.model_copy(update={"memory_mb": memory_mb})
+    session = opening_with_slow(runtime, steps, habitats=habitats)
+    await built(session)
+
+    await run(session)
+    await session.close()
+
+    started = dict(runtime.started)
+    runs = checked_runs(steps)
+    places = [step_run.place for step_run in runs]
+    assert [step_run.name for step_run in runs] == ["Lint", "Tests"]
+    assert all(isinstance(place, ContainerPlace) for place in places)
+    assert {
+        started[place.container_id].memory_mb
+        for place in places
+        if isinstance(place, ContainerPlace)
+    } == {limit}
