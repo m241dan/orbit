@@ -14,6 +14,10 @@ as a server-side exec session does, and the client exits as it does; any other r
 ``build`` writes its answer's ``"iid"``, when given, to the ``--iidfile`` it's handed. An
 ``exec`` not run locally, once its stdin ends, appends ``{"argv": [...], "stdin": str}`` to
 ``SCENARIO.json.stdin``.
+Unless the scenario answers them, ``images`` and ``rmi`` work on the images in
+``SCENARIO.json.images``, a JSON list of ``podman images`` entries, none when it's absent:
+``images`` prints them all, whatever its filters, and ``rmi ID`` removes the one with that id,
+or, for one marked ``"InUse": true``, exits 2 as Podman does for an image in use.
 Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
 ``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
 ``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
@@ -27,6 +31,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 RECORDED_ENV = ("PODMAN_USERNS", "CONTAINER_HOST")
 
@@ -125,10 +130,49 @@ def answer_build(scenario_path: Path, answer: dict[str, object]) -> None:
         Path(image_id_file).write_text(str(answer["iid"]))
 
 
+def read_images(scenario_path: Path) -> list[dict[str, Any]]:
+    """The images in the scenario's store; none when it has none."""
+    path = Path(f"{scenario_path}.images")
+    return json.loads(path.read_text()) if path.exists() else []
+
+
+def answer_images(scenario_path: Path) -> dict[str, Any]:
+    """The answer to an ``images`` or ``rmi`` from the scenario's store, having removed the
+    image an ``rmi`` names unless it's in use."""
+    images = read_images(scenario_path)
+    if sys.argv[2] == "images":
+        return {"stdout": json.dumps(images)}
+    return remove_image(scenario_path, images, sys.argv[3])
+
+
+def remove_image(
+    scenario_path: Path, images: list[dict[str, Any]], image_id: str
+) -> dict[str, Any]:
+    """The answer to an ``rmi`` of ``image_id`` from the store holding ``images``, having
+    removed it from the store unless it's in use."""
+    by_id = {image["Id"]: image for image in images}
+    named = by_id.pop(image_id, None)
+    if named is None:
+        return {"stderr": f"{image_id}: image not known", "exit": 1}
+    if named.get("InUse"):
+        return {"stderr": f"image {image_id} is in use by a container", "exit": 2}
+    Path(f"{scenario_path}.images").write_text(json.dumps(list(by_id.values())))
+    return {"stdout": f"Deleted: {image_id}\n"}
+
+
+def find_answer(scenario_path: Path, subcommand: str) -> dict[str, Any]:
+    """The answer to ``subcommand``: the scenario's, or, for an ``images`` or ``rmi`` it
+    leaves out, the store's."""
+    scenario = json.loads(scenario_path.read_text())
+    if subcommand in ("images", "rmi") and subcommand not in scenario:
+        return answer_images(scenario_path)
+    return dict(scenario.get(subcommand, {}))
+
+
 def main() -> int:
     scenario_path = Path(sys.argv[1])
     subcommand = sys.argv[2]
-    answer = json.loads(scenario_path.read_text()).get(subcommand, {})
+    answer = find_answer(scenario_path, subcommand)
     if subcommand == "exec" and answer.get("local"):
         return run_locally(scenario_path, answer)
     if subcommand == "build":

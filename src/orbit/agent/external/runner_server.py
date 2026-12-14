@@ -40,6 +40,8 @@ from orbit.agent.external.runner_wire import (
     ProcessesRequest,
     PruneRequest,
     RefusedFrame,
+    RemovedFrame,
+    RemoveImagesRequest,
     Request,
     SignalFrame,
     StartedFrame,
@@ -248,6 +250,8 @@ async def _dispatch(
             return await _run_build(request, connection, podman_runner)
         case ProcessesRequest(container_id=container_id):
             return _build_processes_frame(await podman_runner.list_processes(container_id))
+        case RemoveImagesRequest(workspace_id=workspace_id, keep=keep):
+            return RemovedFrame(image_ids=await podman_runner.remove_images(workspace_id, keep))
         case _:
             return await _answer_plain(request, podman_runner)
 

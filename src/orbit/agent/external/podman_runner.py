@@ -1,7 +1,7 @@
 """The runner's Podman adapter: the one place that runs the Podman CLI, starting, running
 commands in, listing the processes of, listing and removing the containers of one runner, and
-building its images, the agent slice's from a Dockerfile it writes in a temporary directory of
-its own.
+building and removing its images, the agent slice's built from a Dockerfile it writes in a
+temporary directory of its own.
 
 ``podman exec`` doesn't pass a signal its client gets on to the command it runs (checked
 against Podman 5.8 through ``podman-remote``: the client exits 143 at once while the command
@@ -40,14 +40,18 @@ from orbit.agent.domain.inherited_env import (
 )
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
+    IMAGE_IN_USE,
     ExecRefused,
     ImageBuildRefused,
+    ListedImage,
     ListRefused,
     SpecRefused,
     StatsUnreadable,
     build_build_arguments,
     build_exec_arguments,
     build_home_file_arguments,
+    build_image_list_arguments,
+    build_image_remove_arguments,
     build_list_arguments,
     build_owner_arguments,
     build_processes_arguments,
@@ -63,6 +67,7 @@ from orbit.agent.domain.runner_rules import (
     check_image_user,
     check_slice,
     check_spec,
+    choose_removable_images,
     parse_process_stats,
     select_own,
     word_build_failure,
@@ -147,6 +152,20 @@ class _ListedContainer(BaseModel):
 
 _LISTED = TypeAdapter(list[_ListedContainer])
 """What ``podman ps --format json`` prints: a list of containers."""
+
+
+class _ListedImage(BaseModel):
+    """An image as ``podman images --format json`` prints it, keeping what orbit reads."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(alias="Id")
+    labels: dict[str, str] | None = Field(alias="Labels")
+    created: int = Field(alias="Created")
+
+
+_LISTED_IMAGES = TypeAdapter(list[_ListedImage])
+"""What ``podman images --format json`` prints: a list of images."""
 
 
 class PodmanRunner:
@@ -392,6 +411,36 @@ class PodmanRunner:
         if status != 0:
             raise PodmanFailed(word_build_failure(arguments[0], status, output, errors))
 
+    async def remove_images(self, workspace_id: str, keep: Sequence[str]) -> tuple[str, ...]:
+        """Remove the runner's images of the workspace ``workspace_id``, but those whose ids
+        are among ``keep``, newest first, and return the ids of those removed; one a container
+        uses, or another image is built on, Podman leaves in place, and it's passed over.
+
+        Raises ``ContainerRefused`` when the runner's rules refuse the workspace, and
+        ``PodmanFailed`` when Podman fails, as a removal does other than for an image in use,
+        or prints what isn't its list of images.
+        """
+        listing = build_image_list_arguments(workspace_id, self._runner_id)
+        if isinstance(listing, ListRefused):
+            raise ContainerRefused(listing.reason)
+        images = _parse_images(await self._run(listing.arguments))
+        chosen = choose_removable_images(images, workspace_id, keep, self._runner_id)
+        removed = [image_id for image_id in chosen if await self._remove_image(image_id)]
+        return tuple(removed)
+
+    async def _remove_image(self, image_id: str) -> bool:
+        """Whether the image ``image_id`` was removed, rather than left in place as one in use.
+
+        Raises ``PodmanFailed`` when Podman fails otherwise.
+        """
+        arguments = build_image_remove_arguments(image_id)
+        status, _, errors = await self._run_with_status(arguments)
+        if status == IMAGE_IN_USE:
+            return False
+        if status != 0:
+            raise PodmanFailed(_word_failure(arguments, status, errors))
+        return True
+
     async def remove_leftovers(self) -> None:
         """Remove every container carrying the runner's label, such as those a runner with
         its id left behind when it crashed.
@@ -419,6 +468,19 @@ class PodmanRunner:
 
         Raises ``PodmanFailed`` when it can't start or exits other than 0.
         """
+        status, output, errors = await self._run_with_status(arguments, given)
+        if status != 0:
+            raise PodmanFailed(_word_failure(arguments, status, errors))
+        return output.decode(errors="replace")
+
+    async def _run_with_status(
+        self, arguments: Sequence[str], given: bytes | None = None
+    ) -> tuple[int, bytes, bytes]:
+        """The status Podman exits with running ``arguments`` with ``given`` as its input, or
+        none, and what it prints to its stdout and its stderr.
+
+        Raises ``PodmanFailed`` when it can't start.
+        """
         command = (*self._podman, *arguments)
         try:
             async with spawned(
@@ -431,10 +493,15 @@ class PodmanRunner:
                 output, errors = await process.communicate(given)
         except OSError as error:
             raise PodmanFailed(start_failure(command, None, error)) from None
-        if process.returncode != 0:
-            message = errors.decode(errors="replace").strip()
-            raise PodmanFailed(f"podman {arguments[0]} exited with {process.returncode}: {message}")
-        return output.decode(errors="replace")
+        assert process.returncode is not None
+        return process.returncode, output, errors
+
+
+def _word_failure(arguments: Sequence[str], status: int, errors: bytes) -> str:
+    """The message of Podman run with ``arguments`` exiting with ``status``, its stderr
+    ``errors`` after it."""
+    message = errors.decode(errors="replace").strip()
+    return f"podman {arguments[0]} exited with {status}: {message}"
 
 
 async def _pump_output(
@@ -493,3 +560,17 @@ def _parse_listing(output: str) -> list[ContainerInfo]:
         ContainerInfo(container.id, container.image, container.labels or {}, container.state)
         for container in containers
     ]
+
+
+def _parse_images(output: str) -> list[ListedImage]:
+    """The images ``podman images --format json`` printed as ``output``.
+
+    Raises ``PodmanFailed`` when it isn't Podman's list of images.
+    """
+    try:
+        images = _LISTED_IMAGES.validate_json(output)
+    except ValidationError as error:
+        raise PodmanFailed(
+            f"podman images printed what isn't its list of images: {error}"
+        ) from None
+    return [ListedImage(image.id, image.labels or {}, image.created) for image in images]

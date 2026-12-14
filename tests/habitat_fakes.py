@@ -4,7 +4,7 @@ step ran."""
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
@@ -15,7 +15,7 @@ from orbit.agent.application.ports import (
     RuntimeFailed,
     TreeFailed,
 )
-from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, BuildSpec, ContainerSpec
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
 
@@ -30,6 +30,18 @@ BUILD_LINES = ("STEP 1/2: FROM debian", "STEP 2/2: RUN true")
 
 SLICE_LINES = ("COPY /opt/orbit-tools/bin",)
 """The lines :class:`FakeBuildRuntime`'s slices print."""
+
+FAKE_RUNNER_ID = "fake-runner"
+"""The runner :class:`FakeBuildRuntime` takes images labelled with as its own."""
+
+
+@dataclass(frozen=True)
+class FakeImage:
+    """An image :class:`FakeBuildRuntime` holds, carrying ``labels``, used by a container when
+    ``in_use``."""
+
+    labels: Mapping[str, str]
+    in_use: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,8 +61,10 @@ class FakeBuildRuntime:
     a ``build_failure``, raises :class:`RuntimeFailed` with it; a slice prints
     :data:`SLICE_LINES` and gives :data:`SLICE_ID`, or, given a ``slice_failure``, raises with
     it. Given a ``start_failure``, starting raises with it, starting nothing; given a
-    ``stop_failure``, stopping raises with it, leaving the container running. It runs no
-    commands, and lists no processes."""
+    ``stop_failure``, stopping raises with it, leaving the container running. Removing images
+    takes from :attr:`images`, by id, those labelled as :data:`FAKE_RUNNER_ID`'s and the
+    workspace's, not kept and not in use; given a ``remove_failure``, it raises with it,
+    removing none. It runs no commands, and lists no processes."""
 
     def __init__(
         self,
@@ -59,11 +73,14 @@ class FakeBuildRuntime:
         slice_failure: str | None = None,
         start_failure: str | None = None,
         stop_failure: str | None = None,
+        remove_failure: str | None = None,
     ) -> None:
         self.build_failure = build_failure
         self.slice_failure = slice_failure
         self.start_failure = start_failure
         self.stop_failure = stop_failure
+        self.remove_failure = remove_failure
+        self.images: dict[str, FakeImage] = {}
         self.builds: list[BuildSpec] = []
         self.slices: list[SliceAsked] = []
         self.started: list[tuple[str, ContainerSpec]] = []
@@ -121,6 +138,27 @@ class FakeBuildRuntime:
         if self.slice_failure is not None:
             raise RuntimeFailed(self.slice_failure)
         return SLICE_ID
+
+    async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
+        if self.remove_failure is not None:
+            raise RuntimeFailed(self.remove_failure)
+        removed = frozenset(
+            image_id
+            for image_id, image in self.images.items()
+            if is_removable(image_id, image, workspace_id, keep)
+        )
+        self.images = {
+            image_id: image for image_id, image in self.images.items() if image_id not in removed
+        }
+        return removed
+
+
+def is_removable(image_id: str, image: FakeImage, workspace_id: str, keep: Collection[str]) -> bool:
+    """Whether :class:`FakeBuildRuntime` may remove ``image``, ``image_id``, with the images of
+    the workspace ``workspace_id`` but ``keep``: it's labelled as :data:`FAKE_RUNNER_ID`'s and
+    the workspace's, isn't kept, and no container uses it."""
+    own = {RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: workspace_id}
+    return own.items() <= image.labels.items() and image_id not in keep and not image.in_use
 
 
 CHECKOUTS = "/state/checkouts"

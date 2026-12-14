@@ -11,6 +11,8 @@ from orbit.agent.external.runner_wire import (
     ProcessesFrame,
     ProcessesRequest,
     RefusedFrame,
+    RemovedFrame,
+    RemoveImagesRequest,
     SignalFrame,
     StartRequest,
     StdinFrame,
@@ -168,3 +170,17 @@ def test_a_processes_frame_survives_the_wire() -> None:
 def test_a_processes_frame_with_a_process_out_of_bounds_raises(process: bytes) -> None:
     with pytest.raises(ValidationError):
         parse_runner_frame(b'{"frame": "processes", "processes": [' + process + b"]}")
+
+
+def test_a_remove_images_request_keeps_nothing_unless_it_says() -> None:
+    line = b'{"request": "remove_images", "workspace_id": "w1"}'
+
+    assert parse_request(line) == RemoveImagesRequest(
+        request="remove_images", workspace_id="w1", keep=()
+    )
+
+
+def test_a_removed_frame_survives_the_wire() -> None:
+    frame = RemovedFrame(image_ids=("old-habitat", "old-slice"))
+
+    assert parse_runner_frame(encode_frame(frame)) == frame

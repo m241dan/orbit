@@ -3,7 +3,7 @@ on the host in its stead, or refusing to start any."""
 
 import contextlib
 from asyncio import StreamReader
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
@@ -79,7 +79,8 @@ class FakeHabitatRuntime:
     ``running_failure``, the process it yields is a :class:`FailingProcess` refusing with it.
     Each container's processes are listed as the next of its ``scans`` says, recorded in
     :attr:`scanned`, raising :class:`RuntimeFailed` for :data:`UNSCANNED` and for a container it
-    has no scans for, as for one that's gone. It starts, stops, lists and builds nothing else."""
+    has no scans for, as for one that's gone. It starts, stops, lists, builds and removes
+    nothing else."""
 
     def __init__(
         self,
@@ -148,3 +149,7 @@ class FakeHabitatRuntime:
     ) -> str:
         """Refuse to add a slice."""
         raise RuntimeFailed("the fake runtime adds no slices")
+
+    async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
+        """Refuse to remove images."""
+        raise RuntimeFailed("the fake runtime removes no images")

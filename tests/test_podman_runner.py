@@ -12,16 +12,25 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.ports import ContainerInfo
-from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
+from orbit.agent.domain.containers import (
+    RUNNER_LABEL,
+    WORKSPACE_LABEL,
+    BindMount,
+    BuildSpec,
+    ContainerSpec,
+)
 from orbit.agent.domain.runner_rules import (
     FAILURE_LINES,
     FORWARDED_SIGNALS,
     HOME_FILES_LIMIT,
     RECORD_PID,
     ExecRefused,
+    ListAccepted,
     build_build_arguments,
     build_exec_arguments,
     build_home_file_arguments,
+    build_image_list_arguments,
+    build_image_remove_arguments,
     build_owner_arguments,
     build_processes_arguments,
     build_remove_arguments,
@@ -786,3 +795,66 @@ async def test_add_slice_refuses_an_image_that_could_be_read_as_an_option(tmp_pa
         await runner.add_slice("-x", "tools", {}, Output().take)
 
     assert calls(scenario) == []
+
+
+def store_images(scenario_path: Path, *images: dict[str, Any]) -> None:
+    """Put ``images``, ``podman images`` entries, in the stand-in's store."""
+    Path(f"{scenario_path}.images").write_text(json.dumps(list(images)))
+
+
+def own_image(image_id: str, created: int) -> dict[str, Any]:
+    """A ``podman images`` entry for the runner's image ``image_id`` of workspace ``w1``,
+    created at ``created``."""
+    labels = {RUNNER_LABEL: RUNNER_ID, WORKSPACE_LABEL: "w1"}
+    return {"Id": image_id, "Labels": labels, "Created": created}
+
+
+async def test_remove_images_lists_the_workspaces_images_and_removes_them_newest_first(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    store_images(scenario, own_image("habitat", 1), own_image("slice", 2), own_image("kept", 3))
+
+    removed = await runner.remove_images("w1", ["kept"])
+
+    listing = build_image_list_arguments("w1", RUNNER_ID)
+    assert isinstance(listing, ListAccepted)
+    assert removed == ("slice", "habitat")
+    assert [call["argv"] for call in calls(scenario)] == [
+        list(listing.arguments),
+        list(build_image_remove_arguments("slice")),
+        list(build_image_remove_arguments("habitat")),
+    ]
+
+
+async def test_remove_images_passes_over_an_image_podman_says_is_in_use(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    store_images(scenario, own_image("idle", 1), {**own_image("running", 2), "InUse": True})
+
+    assert await runner.remove_images("w1", []) == ("idle",)
+
+
+async def test_remove_images_refuses_an_empty_workspace_without_calling_podman(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+
+    with pytest.raises(ContainerRefused, match="the workspace id is empty"):
+        await runner.remove_images("", [])
+
+    assert calls(scenario) == []
+
+
+async def test_a_failing_image_removal_fails_with_podmans_message(tmp_path: Path) -> None:
+    # Listed, but not in the store, so gone by the time it's removed.
+    runner, _ = make_runner(tmp_path, {"images": {"stdout": json.dumps([own_image("gone", 1)])}})
+
+    with pytest.raises(PodmanFailed, match="podman rmi exited with 1: gone: image not known"):
+        await runner.remove_images("w1", [])
+
+
+async def test_images_printing_what_isnt_a_list_of_images_fails(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"images": {"stdout": '{"Id": "x"}'}})
+
+    with pytest.raises(PodmanFailed, match="isn't its list of images"):
+        await runner.remove_images("w1", [])

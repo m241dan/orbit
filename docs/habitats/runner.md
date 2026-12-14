@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, image builds and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
+description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, image builds, removing a workspace's images and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -110,8 +110,17 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   Dockerfile (see [The agent slice](#the-agent-slice)) in a temporary directory of its own, not
   under its roots and removed afterwards, and builds it as `build` does, streaming its output
   and answering `built`.
+- `remove_images`: `workspace_id` and `keep`, a list of image ids. The runner lists its images
+  of that workspace (`podman images --format json --filter label=orbit.workspace=<workspace_id>
+  --filter label=orbit.runner=<id>`), keeps again only those carrying both labels, as it does
+  for containers, and removes each whose id, compared without `sha256:`, isn't in `keep`, newest
+  first, so a slice goes before the habitat image it was built on, with `podman rmi <id>`, never
+  `--force`. An image a container uses, or another image is built on, Podman leaves in place,
+  exiting 2, and the runner passes it over; any other failure fails the request at that image.
+  Answered `{"frame": "removed", "image_ids": […]}`, the ids it removed.
 
-Images carry the `orbit.runner=<id>` label too; the runner doesn't remove them.
+Images carry the `orbit.runner=<id>` label too; the runner removes only those carrying it, and
+only through `remove_images`.
 
 Every request gets exactly one outcome: its answer, `{"frame": "refused", "reason": …}` naming
 why, or `{"frame": "failed", "message": …}` carrying Podman's message (or saying the runner
@@ -216,6 +225,7 @@ Each refusal's reason names the field or value at fault:
   directory, or home files holding more than 512 KiB together;
 - a label name, in a `start`, `list` or `prune`, that is `orbit.runner`, the runner's own, or is
   empty or holds `=`;
+- a `remove_images` with an empty `workspace_id`;
 - an `exec` with an empty command or a working directory that isn't an absolute, normal path;
 - a `build` when the runner was given no roots; a `context` that isn't an absolute, normal path,
   or, with symlinks resolved, isn't one of the roots or inside one, so no image is ever built from
@@ -240,7 +250,9 @@ returns the runner's containers carrying those labels, each a `ContainerInfo`. `
 on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), and
 `add_slice(habitat_image, tools_image, labels, on_line)` return the built image's id, calling
 `on_line` with each line of the build's output as it comes, stdout's and stderr's apart, a line
-longer than the client's `limit` in pieces of that length. `RunnerClient`
+longer than the client's `limit` in pieces of that length. `remove_images(workspace_id, keep)`
+removes the runtime's images of that workspace but those kept, and returns the ids removed;
+nothing calls it yet. `RunnerClient`
 (`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one
 connection a request. With `[habitats] enabled`, the backend builds one at the socket path of
 `[habitats] runner` (see [Habitat settings](settings.md)) and hands it to the workspace host for

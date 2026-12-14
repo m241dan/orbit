@@ -15,6 +15,7 @@ from hypothesis import strategies as st
 
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
+    WORKSPACE_LABEL,
     BindMount,
     BuildSpec,
     ContainerSpec,
@@ -25,6 +26,7 @@ from orbit.agent.domain.runner_rules import (
     FAILURE_LINES,
     FORWARDED_SIGNALS,
     HOME_FILES_LIMIT,
+    IMAGE_ID_PREFIX,
     LAST_MAPPED_ID,
     LIST_PROCESSES,
     MAPPED_ID,
@@ -40,6 +42,7 @@ from orbit.agent.domain.runner_rules import (
     ImageBuildAccepted,
     ImageBuildRefused,
     ListAccepted,
+    ListedImage,
     ListRefused,
     SignalSlots,
     SpecAccepted,
@@ -49,6 +52,8 @@ from orbit.agent.domain.runner_rules import (
     build_exec_arguments,
     build_home_file_arguments,
     build_id_maps,
+    build_image_list_arguments,
+    build_image_remove_arguments,
     build_list_arguments,
     build_owner_arguments,
     build_processes_arguments,
@@ -65,6 +70,7 @@ from orbit.agent.domain.runner_rules import (
     check_signal,
     check_slice,
     check_spec,
+    choose_removable_images,
     parse_process_stats,
     select_own,
     word_build_failure,
@@ -686,6 +692,59 @@ def test_word_not_own_names_the_container_and_the_runner() -> None:
 
 def test_build_remove_arguments_force_removes_every_container() -> None:
     assert build_remove_arguments(["c1", "c2"]) == ("rm", "--force", "c1", "c2")
+
+
+def test_build_image_list_arguments_filters_by_the_workspace_and_the_runners_own() -> None:
+    assert build_image_list_arguments("w1", "r1") == ListAccepted(
+        (
+            "images",
+            "--format",
+            "json",
+            "--filter",
+            f"label={WORKSPACE_LABEL}=w1",
+            "--filter",
+            f"label={RUNNER_LABEL}=r1",
+        )
+    )
+
+
+def test_build_image_list_arguments_refuses_an_empty_workspace() -> None:
+    assert build_image_list_arguments("", "r1") == ListRefused("the workspace id is empty")
+
+
+def test_choose_removable_images_takes_the_runners_images_of_the_workspace_but_the_kept() -> None:
+    own = {RUNNER_LABEL: "r1", WORKSPACE_LABEL: "w1"}
+    images = [
+        ListedImage("kept", own, 1),
+        ListedImage("old", own, 2),
+        ListedImage("foreign", {WORKSPACE_LABEL: "w1"}, 3),
+        ListedImage("other-runner", {**own, RUNNER_LABEL: "r2"}, 4),
+        ListedImage("other-workspace", {**own, WORKSPACE_LABEL: "w2"}, 5),
+    ]
+
+    assert choose_removable_images(images, "w1", {"kept"}, "r1") == ("old",)
+
+
+def test_choose_removable_images_puts_the_newest_first() -> None:
+    own = {RUNNER_LABEL: "r1", WORKSPACE_LABEL: "w1"}
+    images = [ListedImage("habitat", own, 1), ListedImage("slice", own, 2)]
+
+    assert choose_removable_images(images, "w1", (), "r1") == ("slice", "habitat")
+
+
+@pytest.mark.parametrize(
+    ("listed", "kept"),
+    [("abc", f"{IMAGE_ID_PREFIX}abc"), (f"{IMAGE_ID_PREFIX}abc", "abc")],
+    ids=["a kept id with the prefix", "a listed id with the prefix"],
+)
+def test_choose_removable_images_compares_ids_without_their_prefix(listed: str, kept: str) -> None:
+    own = {RUNNER_LABEL: "r1", WORKSPACE_LABEL: "w1"}
+
+    assert choose_removable_images([ListedImage(listed, own, 1)], "w1", {kept}, "r1") == ()
+
+
+def test_build_image_remove_arguments_remove_the_image_without_forcing() -> None:
+    assert build_image_remove_arguments("i1") == ("rmi", "i1")
 
 
 def stat_line(pid: str, name: str = "sleep", start_ticks: str = "4242") -> str:

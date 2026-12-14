@@ -152,6 +152,15 @@ class AddSliceRequest(_Closed):
     labels: dict[str, str] = Field(default_factory=dict)
 
 
+class RemoveImagesRequest(_Closed):
+    """Remove the runner's images of the workspace ``workspace_id``, but those whose ids are
+    among ``keep``."""
+
+    request: Literal["remove_images"]
+    workspace_id: str
+    keep: tuple[str, ...] = ()
+
+
 Request = Annotated[
     StartRequest
     | ExecRequest
@@ -160,7 +169,8 @@ Request = Annotated[
     | ProcessesRequest
     | PruneRequest
     | BuildRequest
-    | AddSliceRequest,
+    | AddSliceRequest
+    | RemoveImagesRequest,
     Field(discriminator="request"),
 ]
 """A request, the first line of a connection."""
@@ -242,6 +252,13 @@ class BuiltFrame(_Closed):
     image_id: str
 
 
+class RemovedFrame(_Closed):
+    """A ``remove_images`` removed the images ``image_ids``."""
+
+    frame: Literal["removed"] = "removed"
+    image_ids: tuple[str, ...]
+
+
 class StdoutFrame(_Closed):
     """The bytes ``data`` the command or build wrote to its stdout."""
 
@@ -283,6 +300,7 @@ RunnerFrame = Annotated[
     | ProcessesFrame
     | DoneFrame
     | BuiltFrame
+    | RemovedFrame
     | StdoutFrame
     | StderrFrame
     | ExitedFrame
@@ -299,6 +317,7 @@ Outcome = (
     | ProcessesFrame
     | DoneFrame
     | BuiltFrame
+    | RemovedFrame
     | ExitedFrame
     | RefusedFrame
     | FailedFrame

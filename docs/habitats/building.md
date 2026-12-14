@@ -68,7 +68,9 @@ checkout, up to its `target`, labelled `orbit.workspace=<workspace-id>` (see
 
 The runner then adds the agent slice from `[habitats] tools_image` onto the image built. The ids
 of the two images become the record's `habitat_digest` and `slice_digest` once proven;
-`base_digest` stays empty for now.
+`base_digest` stays empty for now. Both images stay on Podman's disk after a rebuild: the runner
+can remove a workspace's images but those kept (`remove_images`, see
+[The runner](runner.md#the-wire)), but nothing asks it to yet.
 
 ## The proof
 

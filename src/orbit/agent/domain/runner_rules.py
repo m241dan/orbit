@@ -1,7 +1,7 @@
-"""The runner's rules: which container specs and image builds it accepts, which containers are
-its own, the Podman arguments it builds, so no argument comes from anywhere but the request, how
-it reads the processes in a container, and the Dockerfile that adds the agent slice to a habitat
-image."""
+"""The runner's rules: which container specs and image builds it accepts, which containers and
+images are its own and which images it removes, the Podman arguments it builds, so no argument
+comes from anywhere but the request, how it reads the processes in a container, and the
+Dockerfile that adds the agent slice to a habitat image."""
 
 import math
 import re
@@ -10,7 +10,13 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import assert_never
 
-from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
+from orbit.agent.domain.containers import (
+    RUNNER_LABEL,
+    WORKSPACE_LABEL,
+    BindMount,
+    BuildSpec,
+    ContainerSpec,
+)
 from orbit.agent.domain.stray_processes import ProcessIdentity
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -566,13 +572,14 @@ class ListAccepted:
 
 @dataclass(frozen=True)
 class ListRefused:
-    """The runner won't list containers by the requested labels, for ``reason``."""
+    """The runner won't list containers or images by the requested labels, for ``reason``."""
 
     reason: str
 
 
 ListCheck = ListAccepted | ListRefused
-"""Whether the runner accepts a request to list its containers, and how it lists them."""
+"""Whether the runner accepts a request to list its containers or images, and how it lists
+them."""
 
 
 def build_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck:
@@ -623,6 +630,72 @@ def build_remove_arguments(container_ids: Sequence[str]) -> tuple[str, ...]:
     """The arguments after the Podman program that remove the containers ``container_ids``,
     killing what runs in them."""
     return ("rm", "--force", *container_ids)
+
+
+IMAGE_ID_PREFIX = "sha256:"
+"""What may come before an image's id, left out when ids are compared."""
+
+IMAGE_IN_USE = 2
+"""The status ``podman rmi`` exits with when the image is used by a container or has images
+built on it, which it then leaves in place."""
+
+
+@dataclass(frozen=True)
+class ListedImage:
+    """An image Podman lists: its ``id``, its ``labels``, and when it was ``created``, in
+    seconds since the epoch."""
+
+    id: str
+    labels: Mapping[str, str]
+    created: int
+
+
+def build_image_list_arguments(workspace_id: str, runner_id: str) -> ListCheck:
+    """The arguments after the Podman program that list runner ``runner_id``'s images of the
+    workspace ``workspace_id``, or why the workspace is refused: an empty id would name no
+    workspace."""
+    if not workspace_id:
+        return ListRefused("the workspace id is empty")
+    return ListAccepted(
+        (
+            "images",
+            "--format",
+            "json",
+            *(
+                argument
+                for name, value in _add_runner_label(
+                    {WORKSPACE_LABEL: workspace_id}, runner_id
+                ).items()
+                for argument in ("--filter", f"label={name}={value}")
+            ),
+        )
+    )
+
+
+def choose_removable_images(
+    images: Sequence[ListedImage], workspace_id: str, keep: Iterable[str], runner_id: str
+) -> tuple[str, ...]:
+    """The ids of those of ``images`` that carry runner ``runner_id``'s label and the workspace
+    ``workspace_id``'s, but aren't among ``keep``, newest first, so each goes before the image
+    it was built on; ids are compared without ``IMAGE_ID_PREFIX``."""
+    kept = {image_id.removeprefix(IMAGE_ID_PREFIX) for image_id in keep}
+    own = select_own(images, _read_image_labels, {WORKSPACE_LABEL: workspace_id}, runner_id)
+    return tuple(
+        image.id
+        for image in sorted(own, key=lambda image: image.created, reverse=True)
+        if image.id.removeprefix(IMAGE_ID_PREFIX) not in kept
+    )
+
+
+def _read_image_labels(image: ListedImage) -> Mapping[str, str]:
+    """The labels ``image`` carries."""
+    return image.labels
+
+
+def build_image_remove_arguments(image_id: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that remove the image ``image_id``, unless a
+    container uses it or an image is built on it."""
+    return ("rmi", image_id)
 
 
 LIST_PROCESSES = (

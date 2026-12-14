@@ -4,7 +4,7 @@ status and the signals sent to it, and a build's frames into lines of its output
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -29,6 +29,8 @@ from orbit.agent.external.runner_wire import (
     ProcessesFrame,
     ProcessesRequest,
     RefusedFrame,
+    RemovedFrame,
+    RemoveImagesRequest,
     RunnerFrame,
     SignalFrame,
     StartedFrame,
@@ -163,6 +165,19 @@ class RunnerClient:
             labels=dict(labels),
         )
         return await self._ask_built(request, on_line)
+
+    async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
+        """Remove the runner's images of the workspace ``workspace_id``, but those whose ids
+        are among ``keep``, and return the ids of those removed; one a container uses, or
+        another image is built on, stays.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails a removal or doesn't answer.
+        """
+        request = RemoveImagesRequest(
+            request="remove_images", workspace_id=workspace_id, keep=tuple(sorted(keep))
+        )
+        answer = await self._ask(request, RemovedFrame)
+        return frozenset(answer.image_ids)
 
     async def _ask_built(
         self, request: BuildRequest | AddSliceRequest, on_line: Callable[[str], None]

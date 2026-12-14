@@ -397,7 +397,7 @@ class ContainerInfo:
 
 class HabitatRuntime(Protocol):
     """Starts containers, runs commands in them, lists the processes in them, and stops and
-    lists them; builds images, and adds the agent slice to them."""
+    lists them; builds images, adds the agent slice to them, and removes them."""
 
     async def start(self, spec: ContainerSpec) -> str:
         """Start a container from ``spec`` and return its id.
@@ -461,6 +461,16 @@ class HabitatRuntime(Protocol):
 
         Raises :class:`RuntimeFailed` when it's refused, fails (with the build's last lines) or
         the runtime doesn't answer.
+        """
+        ...
+
+    async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
+        """Remove the runtime's own images of the workspace ``workspace_id``, but those whose
+        ids are among ``keep``, and return the ids of those removed; one a container uses, or
+        another image is built on, stays.
+
+        Raises :class:`RuntimeFailed` when it's refused, a removal fails or the runtime doesn't
+        answer.
         """
         ...
 
