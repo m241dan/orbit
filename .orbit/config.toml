@@ -3,6 +3,8 @@
 
 # In-session fixes asked of the same agent before its task falls back.
 # fix_attempts = 5
+# How many proposals the habitat builder may make for one task before the habitat is broken.
+# habitat_attempts = 3
 # Verification steps an agent may run itself before claiming done.
 # max_checks = 20
 # Fresh-agent fix tasks one task's chain may queue for each failing step.
@@ -23,8 +25,6 @@
 # super_review_sample = 10
 # Concepts a knowledge review reads besides those the changes touched; 0, none.
 # knowledge_review_sample = 5
-# How many proposals the habitat builder may make for one task before the habitat is broken.
-# habitat_attempts = 3
 
 # The verification steps, in order; the task checks, in no set, verify every task.
 # Quick checks first, so a failure shows up in seconds rather than after the tests.
@@ -174,7 +174,7 @@ allowed_hosts = ["cdn.playwright.dev"]
 # enabled = true
 # Its effort: "low", "medium", "high", "xhigh" or "max"; unset, the user config's, else the CLI's.
 # effort: unset
-# How deep the planner's questions go: "technical", "behaviour" or "product"; unset, "behaviour".
+# Its depth: "technical", "behaviour", "product", "auto" or "autonomous"; unset, "behaviour".
 # depth: unset
 # The runtime its agents run on: "claude" or "kiro". Left out, the user config's, else "claude".
 # runtime = "claude"
@@ -190,7 +190,7 @@ allowed_hosts = ["cdn.playwright.dev"]
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.planner.tools]
 # The orbit tools its agents may call.
-# orbit = ["propose_task", "report_progress", "save_report", "list_reports", "read_report"]
+# orbit: 7 of orbit's own; orbit config show roles.planner.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.

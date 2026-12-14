@@ -68,8 +68,8 @@ downloads from beyond the public registries (Playwright's browsers).
 
 Beside `fix_attempts` at the top of the file, `habitat_attempts` (default 3, at least 1; `0` is
 refused, `habitat_attempts: Input should be greater than or equal to 1`) is how many proposals
-the habitat builder may make for one task before the habitat is broken, not yet counted (see
-[The habitat builder](../habitats/builder.md)).
+the habitat builder may make for one task before the habitat is broken, each failing one counted
+and the last breaking it (see [The habitat builder's attempts](../habitats/builder.md#attempts)).
 
 ## Reading it
 
