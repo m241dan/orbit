@@ -1177,31 +1177,40 @@ def _write_fake_tools(bin_dir: Path, record: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("target", "chowns"),
+    ("targets", "chowns"),
     [
         (
-            "/home/a/.local/share/kiro-cli/data.sqlite3",
+            ("/home/a/.local/share/kiro-cli/data.sqlite3",),
             [
                 "-h -- 1000:1000 /home/a/.local/share/kiro-cli",
                 "-h -- 1000:1000 /home/a/.local/share",
                 "-h -- 1000:1000 /home/a/.local",
             ],
         ),
-        ("/home/a/.kiro/sessions", ["-h -- 1000:1000 /home/a/.kiro"]),
-        ("/usr/lib/x", []),
-        ("/work", []),
+        (("/home/a/.kiro/sessions",), ["-h -- 1000:1000 /home/a/.kiro"]),
+        (("/usr/lib/x",), []),
+        (("/work",), []),
+        (
+            ("/work", "/home/a/.kiro/sessions", "/home/a/.local/share/kiro-cli/data.sqlite3"),
+            [
+                "-h -- 1000:1000 /home/a/.kiro",
+                "-h -- 1000:1000 /home/a/.local/share/kiro-cli",
+                "-h -- 1000:1000 /home/a/.local/share",
+                "-h -- 1000:1000 /home/a/.local",
+            ],
+        ),
     ],
-    ids=["nested", "one-level", "under-none-of-the-users", "top-level"],
+    ids=["nested", "one-level", "under-none-of-the-users", "top-level", "every-target-in-one-run"],
 )
 def test_the_bind_parents_script_chowns_the_root_owned_parents_below_the_users_directory(
-    tmp_path: Path, target: str, chowns: list[str]
+    tmp_path: Path, targets: tuple[str, ...], chowns: list[str]
 ) -> None:
     record = tmp_path / "chowns"
     _write_fake_tools(tmp_path / "bin", record)
     environment = {**os.environ, "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"}
 
     subprocess.run(
-        ["sh", "-c", OWN_BIND_PARENTS, "1000", "1000", target], check=True, env=environment
+        ["sh", "-c", OWN_BIND_PARENTS, "1000", "1000", *targets], check=True, env=environment
     )
 
     assert (record.read_text().splitlines() if record.exists() else []) == chowns
