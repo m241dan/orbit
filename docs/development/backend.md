@@ -32,8 +32,9 @@ it and a `HostSpawner`, starting a `ContainerPlace`'s command through the runtim
 verification steps start through the same spawner, by way of the step runner
 `build_step_runner` (in `checks`) builds over it, in the place each caller passes: the habitat
 proof runs `setup` and the task checks in a `ContainerPlace` (see
-[Building a habitat](../habitats/building.md)), while agents' runs and a task's own verification
-(`verifier`'s) use a `HostPlace`;
+[Building a habitat](../habitats/building.md)), as, with habitats enabled, do a task's
+verification (`verifier`'s), `run_check`, the recheck and named sets
+([In the habitat](../verification/steps.md#in-the-habitat)), while agents' runs use a `HostPlace`;
 `McpHost` is orbit's
 MCP server, whose middleware lists each agent's own tools and passes its calls to proxied
 ones on; `StdioConnector` (in `mcp_stdio`) starts an external MCP server's command as a child

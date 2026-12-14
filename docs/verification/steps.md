@@ -64,8 +64,9 @@ failure are unchanged once it runs.
 
 ## How a step starts
 
-Each step's command starts through the `Spawner` port in a place (see
-[The backend's code](../development/backend.md)), on the host for now: as orbit's own user, in the
+This section describes habitats off; with them enabled, every step runs in a container instead
+(see [In the habitat](#in-the-habitat)). Each step's command starts through the `Spawner` port in
+a place (see [The backend's code](../development/backend.md)), on the host: as orbit's own user, in the
 directory the step runs in, with orbit's environment plus `NO_COLOR=1`, its output and errors read
 together. `build_step_runner` (in `orbit.agent.external.checks`) builds the step runner over the
 spawner the CLI gives every agent too; everything a step started is stopped when it ends, and
