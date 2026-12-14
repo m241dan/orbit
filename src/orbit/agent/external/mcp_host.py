@@ -36,7 +36,7 @@ from orbit.agent.application.ports import (
     ToolLister,
     ToolListing,
 )
-from orbit.agent.domain.egress import MCP_LOOPBACK, MCP_PATH, build_http_url
+from orbit.agent.domain.egress import MCP_LOOPBACK, MCP_PATH, build_http_url, is_mcp_loopback
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
@@ -429,14 +429,15 @@ class McpHost:
 
 def _bind_sockets(listen: str | None) -> list[socket.socket]:
     """The sockets the host serves on: ``127.0.0.1`` on a free port, and ``listen`` on the same
-    port when given; ``listen`` alone when it listens on every address, loopback among them.
+    port when given; ``listen`` alone when it listens on every address, loopback among them, or
+    is ``127.0.0.1`` itself.
 
     Raises ``OSError`` when one can't be bound, having closed any that was.
     """
     if listen in WILDCARDS:
         return [_bind_one(listen, 0)]
     loopback = _bind_one(MCP_LOOPBACK, 0)
-    if listen is None:
+    if listen is None or listen == MCP_LOOPBACK:
         return [loopback]
     try:
         return [loopback, _bind_one(listen, loopback.getsockname()[1])]
@@ -446,12 +447,15 @@ def _bind_sockets(listen: str | None) -> list[socket.socket]:
 
 
 def _bind_one(host: str, port: int) -> socket.socket:
-    """A socket bound to ``host`` on ``port``, a free one when 0.
+    """A socket bound to ``host`` on ``port``, a free one when 0; on ``::``, taking IPv4 too.
 
     Raises ``OSError`` when it can't be bound, having closed it.
     """
     sock = socket.socket(socket.AF_INET6) if ":" in host else socket.socket()
     try:
+        if host == "::":
+            # Some systems default to IPv6 alone, which would leave 127.0.0.1 unserved.
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         sock.bind((host, port))
     except BaseException:
         sock.close()
@@ -466,9 +470,9 @@ def _close_all(sockets: list[socket.socket]) -> None:
 
 
 def _guard_with_token(app: ASGIApp, is_issued: TokenCheck) -> ASGIApp:
-    """``app``, refusing with 401 a request that reached the host other than at ``127.0.0.1``
-    unless ``is_issued`` accepts its bearer token; which agent the token is, is the handler's
-    to judge."""
+    """``app``, refusing with 401 a request that reached the host other than at loopback,
+    ``127.0.0.1`` or ``::1``, unless ``is_issued`` accepts its bearer token; which agent the
+    token is, is the handler's to judge."""
 
     async def answer(scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and _is_unissued(scope, is_issued):
@@ -483,10 +487,10 @@ def _guard_with_token(app: ASGIApp, is_issued: TokenCheck) -> ASGIApp:
 
 
 def _is_unissued(scope: Scope, is_issued: TokenCheck) -> bool:
-    """Whether the request ``scope`` describes reached the host other than at ``127.0.0.1``
-    without a bearer token ``is_issued`` accepts."""
+    """Whether the request ``scope`` describes reached the host other than at loopback without
+    a bearer token ``is_issued`` accepts."""
     server = scope.get("server") or ("", 0)
-    return server[0] != MCP_LOOPBACK and not is_issued(bearer_token(Headers(scope=scope)))
+    return not is_mcp_loopback(server[0]) and not is_issued(bearer_token(Headers(scope=scope)))
 
 
 def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:

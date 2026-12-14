@@ -105,10 +105,12 @@ leftovers when a runner with its id starts.
 
 `McpHost` binds `127.0.0.1`, which the gateway can't reach. With `[habitats] enabled` it also
 listens on `[habitats] mcp_listen`, if it's set, on the same port: an address on every
-interface takes loopback in, so then it binds that address alone, and otherwise it binds
-`127.0.0.1` and the address both. Its host check is the same either way, so a request must name
+interface, `0.0.0.0` or `::` (which takes IPv4 too), takes loopback in, so then it binds that
+address alone, as it does `127.0.0.1` itself, and otherwise it binds `127.0.0.1` and the address
+both. Its host check is the same either way, so a request must name
 `Host: 127.0.0.1:<port>`, as the gateway sets it, or be answered `421 Invalid Host header`; and a
-request that reaches it other than at `127.0.0.1` is answered 401 unless its bearer token is one
+request that reaches it other than at loopback, `127.0.0.1` or `::1` (also as the
+IPv4-mapped `::ffff:127.0.0.1` a socket on `::` sees), is answered 401 unless its bearer token is one
 Orbit issued to an agent and hasn't revoked, which `McpHost` asks the desk's agent registry
 through the check `start` is given, so no session opens for it. The token then decides who is
 calling, as for any agent (see [How agents reach

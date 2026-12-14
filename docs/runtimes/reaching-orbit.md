@@ -20,7 +20,7 @@ With habitats enabled, agents in containers reach orbit through the runner's gat
 `http://orbit-gateway-<runner id>:8080/mcp`, the only thing their run network reaches: it relays
 their calls, tokens and all, to orbit's MCP server, which then also listens on `[habitats]
 mcp_listen` on the same port, answers only requests naming `Host: 127.0.0.1:<port>`, as the
-gateway sets it, and refuses with 401 a request reaching it beyond `127.0.0.1` unless its bearer
+gateway sets it, and refuses with 401 a request reaching it beyond loopback, `127.0.0.1` or `::1`, unless its bearer
 token is one orbit issued and hasn't revoked; with `mcp_listen` unset it listens on `127.0.0.1`
 alone, and the gateway can't reach it (see [The gateway](../habitats/gateway.md)).
 

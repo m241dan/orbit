@@ -7,11 +7,24 @@ from orbit.agent.domain.egress import (
     Upstream,
     build_downstream_headers,
     build_upstream_headers,
+    is_mcp_loopback,
     parse_listen,
     parse_upstream,
 )
 
 UPSTREAM = Upstream("orbit", 18779, "/mcp")
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "::1", "::ffff:127.0.0.1"])
+def test_the_loopback_address_in_either_family_is_loopback(address: str) -> None:
+    assert is_mcp_loopback(address)
+
+
+@pytest.mark.parametrize(
+    "address", ["127.0.0.2", "::ffff:127.0.0.2", "10.89.0.3", "fd00::3", "", "localhost"]
+)
+def test_any_other_address_or_none_is_beyond_loopback(address: str) -> None:
+    assert not is_mcp_loopback(address)
 
 
 @pytest.mark.parametrize(

@@ -563,11 +563,37 @@ async def test_with_a_listen_address_loopback_still_takes_requests_without_a_tok
     assert answer.status_code == 200
 
 
-async def test_listening_on_every_address_takes_loopback_in_and_gates_the_rest() -> None:
-    async with listening("0.0.0.0") as port:
+def has_ipv6() -> bool:
+    """Whether this machine can bind ``::1``."""
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind(("::1", 0))
+    except OSError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize("listen", ["0.0.0.0", "::"])
+async def test_listening_on_every_address_takes_loopback_in_and_gates_the_rest(
+    listen: str,
+) -> None:
+    async with listening(listen) as port:
         local = await initialize(f"127.0.0.1:{port}", f"127.0.0.1:{port}", token=None)
         beyond = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}", token="x")
     assert (local.status_code, beyond.status_code) == (200, 401)
+
+
+@pytest.mark.skipif(not has_ipv6(), reason="this machine has no IPv6 loopback")
+async def test_listening_on_every_ipv6_address_takes_ipv6_loopback_in_without_a_token() -> None:
+    async with listening("::") as port:
+        answer = await initialize(f"[::1]:{port}", f"127.0.0.1:{port}", token=None)
+    assert answer.status_code == 200
+
+
+async def test_listening_on_loopback_alone_serves_there_without_a_token() -> None:
+    async with listening("127.0.0.1") as port:
+        answer = await initialize(f"127.0.0.1:{port}", f"127.0.0.1:{port}", token=None)
+    assert answer.status_code == 200
 
 
 async def test_an_ipv6_listen_address_is_listened_on() -> None:

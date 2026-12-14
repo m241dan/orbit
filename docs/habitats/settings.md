@@ -52,7 +52,8 @@ slice added: `deploy/Containerfile`'s `bootstrap` stage, by default
 `mcp_listen` is the address orbit serve's MCP server also listens on, with `enabled` on, for the
 runner's gateway, an IP address: orbit's address on the network it shares with the runner. It
 has no default: unset, the MCP server listens on `127.0.0.1` alone and the gateway can't reach
-it. `0.0.0.0`, every interface, belongs only inside the compose container, whose
+it; set to `127.0.0.1` it listens there alone too. Loopback, `127.0.0.1` or `::1`, takes
+requests without a token whatever it's set to. `0.0.0.0` or `::`, every interface, belongs only inside the compose container, whose
 `deploy/config.example.toml` sets it; straight on a workstation it would offer the MCP server to
 the whole LAN. `mcp_upstream_host` is the name or address
 the gateway reaches orbit serve by, by default `orbit`, the compose service name (see [The

@@ -2,6 +2,7 @@
 ``--upstream`` names, the headers it passes each way, and its timeouts; and the loopback
 address and path Orbit's MCP host serves on, which the host and the gateway both read."""
 
+import ipaddress
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -10,6 +11,22 @@ from urllib.parse import SplitResult, urlsplit
 MCP_LOOPBACK = "127.0.0.1"
 """The address Orbit's MCP host serves agents on its own machine at, and the only ``Host`` it
 answers, on its port."""
+
+_LOOPBACKS = frozenset({ipaddress.ip_address(MCP_LOOPBACK), ipaddress.ip_address("::1")})
+
+
+def is_mcp_loopback(address: str) -> bool:
+    """Whether ``address``, where a request reached Orbit's MCP host, is its machine's own
+    loopback: :data:`MCP_LOOPBACK` or ``::1``, an IPv4-mapped address read as the IPv4 one it
+    carries, as a socket listening on ``::`` sees one; any other address, even elsewhere in
+    ``127.0.0.0/8``, and anything that isn't an address, are beyond it."""
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    mapped = parsed.ipv4_mapped if isinstance(parsed, ipaddress.IPv6Address) else None
+    return (mapped or parsed) in _LOOPBACKS
+
 
 MCP_PATH = "/mcp"
 """The path Orbit's MCP host serves on, which the gateway relays."""
