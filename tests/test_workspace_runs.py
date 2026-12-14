@@ -493,6 +493,24 @@ async def test_a_habitat_build_through_the_host_keeps_the_bootstrap_slice_its_tu
     await session.close()
 
 
+async def test_a_rebuild_through_the_host_keeps_the_slice_a_turn_holds_until_released() -> None:
+    runtime = FakeBuildRuntime()
+    session, _ = contained_with_habitats(runtime)
+    await built(session)
+    assert session._desk is not None and session._desk.agents.containers is not None
+    held = session._desk.agents.containers.held
+    runtime.habitat_id, runtime.slice_id = REBUILT_HABITAT, REBUILT_SLICE
+
+    with held.hold(SLICE_ID):  # A turn holds its image from its choice, before it starts.
+        await build_asked(session, REBUILT_SLICE)
+        assert SLICE_ID in runtime.images
+    runtime.habitat_id, runtime.slice_id = "sha256:habitat-3", "sha256:slice-3"
+    await build_asked(session, "sha256:slice-3")
+
+    assert SLICE_ID not in runtime.images
+    await session.close()
+
+
 async def test_a_host_without_contained_turns_removes_superseded_images_after_a_build() -> None:
     runtime = FakeBuildRuntime()
     session, _, _ = opening(runtime, PlacedSteps())
