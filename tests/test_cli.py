@@ -1025,15 +1025,18 @@ def test_chat_works_in_the_coder_checkout_only_when_habitats_are_enabled(
 def lay_out_uploads(root: Path, outside: Path, layout: str) -> None:
     """Give the workspace at ``root`` an uploads folder as ``layout`` says: ``real``, a
     ``symlinked-uploads`` folder or a ``symlinked-orbit`` directory, each link to a directory
-    in ``outside``."""
+    in ``outside``; or none, with no ``.orbit`` when ``missing``, and an ``.orbit`` without
+    one when ``missing-uploads``."""
     (outside / "uploads").mkdir(parents=True)
+    if layout == "missing":
+        return
     if layout == "symlinked-orbit":
         (root / ".orbit").symlink_to(outside)
         return
     (root / ".orbit").mkdir()
     if layout == "real":
         (root / ".orbit" / "uploads").mkdir()
-    else:
+    elif layout == "symlinked-uploads":
         (root / ".orbit" / "uploads").symlink_to(outside / "uploads")
 
 
@@ -1049,8 +1052,10 @@ async def planners_uploads_binds(mounts: RunMounts) -> list[BindMount]:
         return [bind for bind in place.binds if bind.target == UPLOADS_TARGET]
 
 
-@pytest.mark.parametrize("layout", ["real", "symlinked-uploads", "symlinked-orbit"])
-def test_chat_with_habitats_enabled_binds_the_planners_uploads_only_when_theyre_real(
+@pytest.mark.parametrize(
+    "layout", ["real", "missing", "missing-uploads", "symlinked-uploads", "symlinked-orbit"]
+)
+def test_chat_with_habitats_enabled_binds_the_planners_uploads_unless_theyre_symlinked(
     launched: list[WorkspaceHost],
     monkeypatch: pytest.MonkeyPatch,
     config_dir: Path,
@@ -1071,7 +1076,8 @@ def test_chat_with_habitats_enabled_binds_the_planners_uploads_only_when_theyre_
     assert isinstance(mounts, RunMounts)
     binds = asyncio.run(planners_uploads_binds(mounts))
     uploads = BindMount(str(root / ".orbit" / "uploads"), UPLOADS_TARGET, "read-only")
-    assert binds == ([uploads] if layout == "real" else [])
+    assert binds == ([] if layout.startswith("symlinked") else [uploads])
+    assert (root / ".orbit" / "uploads").is_dir()
 
 
 def test_chat_with_habitats_enabled_detects_the_habitat_the_project_configures(
