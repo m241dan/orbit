@@ -12,6 +12,7 @@ from typing import Protocol
 import typer
 
 from orbit.agent import (
+    AddressingRuntime,
     Agents,
     BootstrapSlices,
     CheckoutCoderTree,
@@ -24,6 +25,7 @@ from orbit.agent import (
     EnvironmentCredentials,
     FileUploads,
     GatewayLink,
+    GatewayPolicy,
     GitCheckouts,
     GitCoderTree,
     GitMirror,
@@ -45,7 +47,9 @@ from orbit.agent import (
     OrbitConfig,
     PlaneParts,
     PypdfReader,
+    RefusalReports,
     Role,
+    RunAddresses,
     RunMounts,
     RunnerClient,
     ScheduleClock,
@@ -65,11 +69,13 @@ from orbit.agent import (
     WorkspaceLock,
     WorkspaceOwner,
     WorkspaceUnavailable,
+    build_refusal_reports,
     build_step_runner,
     copies_folder,
     file_names,
     find_mcp_folder,
     find_memory_limit,
+    find_remote_host,
     find_runner_socket,
     in_git_work_tree,
     list_changed_paths,
@@ -82,6 +88,7 @@ from orbit.agent import (
     read_config,
     read_habitats,
     read_machine,
+    read_origin_url,
     read_planner_depths,
     read_storage,
     top_level,
@@ -350,18 +357,20 @@ def _host_maker(
     planner's role again over it, telling the planner its ``depths``' texts, listing the saved
     sessions to pick from if ``pick_session``; its processes start in the habitat runtime's
     containers, as well as on the host, if habitats are enabled."""
-    runtime = build_habitat_runtime(user.habitats)
+    runtime, reports = _note_run_addresses(build_habitat_runtime(user.habitats), backend.telemetry)
     spawner = _build_spawner(runtime)
     verification = _verification(config, spawner)
     agents = replace(
-        _agents(config, root, backend, user, spawner),
+        _agents(config, root, backend, user, spawner, reports),
         planner_depths=depths,
         container_scanner=None if runtime is None else make_container_scanner(runtime),
     )
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
     def make(opened: OpenedStore) -> WorkspaceHost:
-        housed, habitat_checkouts = _place_tree(agents, opened, user.habitats, runtime, backend)
+        housed, habitat_checkouts = _place_tree(
+            agents, opened, user.habitats, runtime, backend, reports
+        )
         return WorkspaceHost(
             HostParts(
                 settings=settings,
@@ -402,6 +411,19 @@ def build_habitat_runtime(habitats: HabitatSettings) -> HabitatRuntime | None:
     if not habitats.enabled:
         return None
     return RunnerClient(Path(find_runner_socket(habitats.runner)))
+
+
+def _note_run_addresses(
+    runtime: HabitatRuntime | None, telemetry: Telemetry
+) -> tuple[HabitatRuntime | None, RefusalReports | None]:
+    """``runtime``, noting the address of each run container it starts, and where the gateway
+    reports its proxy's refusals, with a fresh token, each recorded with ``telemetry`` as the run
+    at its address; none of either without a runtime."""
+    if runtime is None:
+        return None, None
+    addresses = RunAddresses()
+    token = secrets.token_urlsafe(32)
+    return AddressingRuntime(runtime, addresses), build_refusal_reports(token, telemetry, addresses)
 
 
 def _build_spawner(runtime: HabitatRuntime | None) -> Spawner:
@@ -457,7 +479,13 @@ def _settings(
 
 
 def _agents(
-    config: OrbitConfig, root: Path, backend: Backend, user: UserConfig, spawner: Spawner
+    # #lizard forgives(parameter_count): Entry wires the agents from each of these, read apart.
+    config: OrbitConfig,
+    root: Path,
+    backend: Backend,
+    user: UserConfig,
+    spawner: Spawner,
+    reports: RefusalReports | None,
 ) -> Agents:
     """The agents that run tasks as ``config`` says in the workspace at ``root``, on the
     runtimes its enabled roles run on, given the models those runtimes take, the skills and the
@@ -466,7 +494,8 @@ def _agents(
     collector, reading the planner's role, and the checks a landing changes, again over the
     ``user`` config, with its runtime, telling them this machine's size, and listing the live
     processes each agent's tag marks, their processes starting through ``spawner``; with its
-    habitats enabled, orbit's MCP host also listens where they say, for the runner's gateway.
+    habitats enabled, orbit's MCP host also listens where they say, for the runner's gateway,
+    and takes the refusals it reports as ``reports`` say.
 
     Raises :class:`WorkspaceUnavailable` if a runtime the enabled roles run on isn't on PATH.
     """
@@ -477,7 +506,7 @@ def _agents(
     runtime = backend.runtime
     habitats = user.habitats
     return Agents(
-        McpHost(habitats.mcp_listen if habitats.enabled else None),
+        McpHost(habitats.mcp_listen if habitats.enabled else None, reports),
         build_runtimes(config.roles, spawner, backend.collector),
         secrets.token_urlsafe,
         config.roles,
@@ -504,11 +533,13 @@ def _agents(
 
 
 def _place_tree(
+    # #lizard forgives(parameter_count): Entry wires the tree from each of these, read apart.
     agents: Agents,
     opened: OpenedStore,
     habitats: HabitatSettings,
     runtime: HabitatRuntime | None,
     backend: Backend,
+    reports: RefusalReports | None,
 ) -> tuple[Agents, HabitatCheckouts | None]:
     """``agents`` working in the coder's checkout of their workspace's mirror, in the state
     directory of the store ``opened`` for it, reading the repository through the worktree tree
@@ -519,8 +550,10 @@ def _place_tree(
     turns running in a fresh container ``runtime`` starts, from the bootstrap image ``habitats``
     name until the habitat is proven, binding the runtime state kept in the state directory and
     seeded from orbit's own user's home, reaching orbit through ``runtime``'s gateway as
-    ``habitats`` say, each container's memory limited as they say and labelled with the
-    ``backend``'s orbit id; else ``agents`` as they are, and no checkouts."""
+    ``habitats`` say, its proxy told what runs may reach as they and the host of the
+    repository's ``origin`` say and reporting refusals with ``reports``' token, each
+    container's memory limited as they say and labelled with the ``backend``'s orbit id; else
+    ``agents`` as they are, and no checkouts."""
     if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled or runtime is None:
         return agents, None
     store = opened.store
@@ -529,7 +562,9 @@ def _place_tree(
     tree = CheckoutCoderTree(agents.tree, mirror, checkouts, store.workspace_id)
     root = agents.root
     mounts = RunMounts(store.workspace_id, checkouts, str(mirror.path), lambda: make_uploads(root))
-    gateway = GatewayLink(runtime, habitats.mcp_upstream_host, store.workspace_id)
+    remote_host = find_remote_host(read_origin_url(root) or "")
+    policy = GatewayPolicy(habitats, remote_host, "" if reports is None else reports.token)
+    gateway = GatewayLink(runtime, habitats.mcp_upstream_host, store.workspace_id, policy)
     containers = TurnContainers(
         runtime,
         IdentityHomes(store.ledger.state_dir, Path.home()),

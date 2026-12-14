@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.ports import StartedContainer
 from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
 from orbit.agent.domain.runner_networks import GatewaySettings
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
@@ -84,7 +85,7 @@ async def test_a_valid_start_is_answered_with_the_containers_id(tmp_path: Path) 
     async with served(socket_path, runner):
         frames = await ask(socket_path, encode(START))
 
-    assert frames == [{"frame": "started", "container_id": "abc123"}]
+    assert frames == [{"frame": "started", "container_id": "abc123", "address": None}]
 
 
 @pytest.mark.parametrize(
@@ -118,13 +119,14 @@ async def test_a_start_asking_for_more_than_the_wire_allows_is_refused_without_p
 
 
 async def test_a_start_on_a_run_network_joins_that_network(tmp_path: Path) -> None:
-    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    answers = {"run": {"stdout": "abc123\n"}, "inspect": {"stdout": "10.213.1.2\n"}}
+    runner, scenario = make_runner(tmp_path, answers)
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
         frames = await ask(socket_path, encode({**START, "network": {"workspace_id": "w1"}}))
 
-    assert frames == [{"frame": "started", "container_id": "abc123"}]
+    assert frames == [{"frame": "started", "container_id": "abc123", "address": "10.213.1.2"}]
     [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
     assert run[run.index("--network") : run.index("--network") + 2] == [
         "--network",
@@ -150,6 +152,8 @@ GATEWAY = {
     "upstream_host": "orbit",
     "upstream_port": 18779,
     "workspace_id": "w1",
+    "allowed": ["api.anthropic.com"],
+    "report_token": "token",
 }
 """A ``gateway`` request a runner with a gateway image accepts."""
 
@@ -164,7 +168,7 @@ async def test_a_gateway_is_answered_with_the_url_runs_reach_it_at(tmp_path: Pat
         frames = await ask(socket_path, encode(GATEWAY))
 
     assert frames == [{"frame": "gateway", "url": "http://orbit-gateway-testrunner:8080/mcp"}]
-    assert [argv[0] for argv in calls(scenario)][-1] == "run"
+    assert [argv[0] for argv in calls(scenario)][-2:] == ["run", "exec"]
 
 
 async def test_a_gateway_without_a_gateway_image_is_refused(tmp_path: Path) -> None:
@@ -177,6 +181,18 @@ async def test_a_gateway_without_a_gateway_image_is_refused(tmp_path: Path) -> N
 
     assert frame["frame"] == "refused"
     assert "--gateway-image" in frame["reason"]
+    assert calls(scenario) == before
+
+
+async def test_a_gateway_allowing_what_isnt_a_host_name_is_refused(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        before = calls(scenario)
+        [frame] = await ask(socket_path, encode({**GATEWAY, "allowed": ["https://evil/"]}))
+
+    assert frame == {"frame": "refused", "reason": "allowed: 'https://evil/' isn't a host name"}
     assert calls(scenario) == before
 
 
@@ -269,7 +285,7 @@ async def test_podman_failing_is_answered_with_its_message(tmp_path: Path) -> No
 class BrokenRunner(PodmanRunner):
     """A runner whose ``start`` fails as nothing expects."""
 
-    async def start(self, spec: ContainerSpec) -> str:
+    async def start(self, spec: ContainerSpec) -> StartedContainer:
         raise RuntimeError("broken")
 
 

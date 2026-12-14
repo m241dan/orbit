@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import ContainerInfo
+from orbit.agent.application.ports import ContainerInfo, StartedContainer
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
     WORKSPACE_LABEL,
@@ -107,7 +107,7 @@ async def test_start_runs_podman_with_the_specs_arguments_and_returns_the_printe
     runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, (root,))
     spec = make_spec(BindMount(str(root / "work"), "/work", "writable"))
 
-    container_id = await runner.start(spec)
+    container_id = (await runner.start(spec)).container_id
 
     assert container_id == "abc123"
     assert [call["argv"] for call in calls(scenario)] == [
@@ -143,7 +143,7 @@ async def test_start_writes_the_home_files_into_the_started_container(tmp_path: 
     runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
     spec = replace(make_spec(), home_files={".claude/settings.json": "{}"})
 
-    assert await runner.start(spec) == "abc123"
+    assert await runner.start(spec) == StartedContainer("abc123")
 
     assert [call["argv"][0] for call in calls(scenario)] == ["run", "exec"]
     assert stdins(scenario) == [
@@ -165,7 +165,7 @@ async def test_a_mapped_start_gives_the_bind_parents_to_its_user_before_the_home
     owner_arguments = build_owner_arguments("abc123", spec)
     assert owner_arguments is not None
 
-    assert await runner.start(spec) == "abc123"
+    assert await runner.start(spec) == StartedContainer("abc123")
 
     assert [call["argv"] for call in calls(scenario)][1:] == [
         list(owner_arguments),

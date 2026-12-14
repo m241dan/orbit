@@ -13,8 +13,10 @@ from orbit.agent.application.ports import (
     RunningProcess,
     RuntimeFailed,
     SpawnOptions,
+    StartedContainer,
 )
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 from orbit.agent.external.processes import HostSpawner
 
@@ -113,7 +115,7 @@ class FakeHabitatRuntime:
             self.started.append(yielded)
             yield yielded
 
-    async def start(self, spec: ContainerSpec) -> str:
+    async def start(self, spec: ContainerSpec) -> StartedContainer:
         """Refuse to start a container."""
         raise RuntimeFailed("the fake runtime starts no containers")
 
@@ -166,8 +168,6 @@ class FakeHabitatRuntime:
         """Refuse to say how much memory it can give."""
         raise RuntimeFailed("the fake runtime has no memory to give")
 
-    async def ensure_gateway(
-        self, upstream_host: str, upstream_port: int, workspace_id: str
-    ) -> str:
+    async def ensure_gateway(self, target: GatewayTarget) -> str:
         """Refuse to ready a gateway."""
         raise RuntimeFailed("the fake runtime runs no gateway")

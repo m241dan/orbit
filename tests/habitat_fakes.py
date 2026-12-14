@@ -14,9 +14,17 @@ from orbit.agent.application.ports import (
     Place,
     RunningProcess,
     RuntimeFailed,
+    StartedContainer,
     TreeFailed,
 )
-from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, BuildSpec, ContainerSpec
+from orbit.agent.domain.containers import (
+    RUNNER_LABEL,
+    WORKSPACE_LABEL,
+    BuildSpec,
+    ContainerSpec,
+    RunNetwork,
+)
+from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
 from orbit.tracing import Attributes, AttributeValue, NoSpan
@@ -67,7 +75,8 @@ FAKE_CAPACITY = 16384
 
 class FakeBuildRuntime:
     """Records each build in :attr:`builds`, each slice in :attr:`slices`, each container it
-    starts in :attr:`started`, numbered ``container-<n>``, and each it stops in
+    starts in :attr:`started`, numbered ``container-<n>``, at ``10.213.1.<n + 1>`` when it's on a
+    run network, and each it stops in
     :attr:`stopped`. A build prints :data:`BUILD_LINES` and gives :attr:`habitat_id`, at first
     :data:`HABITAT_ID`, or, given a ``build_failure``, raises :class:`RuntimeFailed` with it; a
     slice prints :data:`SLICE_LINES` and gives :attr:`slice_id`, at first :data:`SLICE_ID`, or,
@@ -103,7 +112,7 @@ class FakeBuildRuntime:
         self.remove_failure = remove_failure
         self.gateway_failure: str | None = None
         self.gateway_url = GATEWAY_URL
-        self.gateways: list[tuple[str, int, str]] = []
+        self.gateways: list[GatewayTarget] = []
         self.network_failure: str | None = None
         self.removed_networks: list[str] = []
         self.memory_capacity = FAKE_CAPACITY
@@ -123,12 +132,14 @@ class FakeBuildRuntime:
         """The containers started and not stopped."""
         return [name for name, _ in self.started if name not in self.stopped]
 
-    async def start(self, spec: ContainerSpec) -> str:
+    async def start(self, spec: ContainerSpec) -> StartedContainer:
         if self.start_failure is not None:
             raise RuntimeFailed(self.start_failure)
-        name = f"container-{len(self.started) + 1}"
+        number = len(self.started) + 1
+        name = f"container-{number}"
         self.started.append((name, spec))
-        return name
+        address = f"10.213.1.{number + 1}" if isinstance(spec.network, RunNetwork) else None
+        return StartedContainer(name, address)
 
     @contextlib.asynccontextmanager
     async def spawn(
@@ -187,11 +198,9 @@ class FakeBuildRuntime:
         )
         return self.slice_id
 
-    async def ensure_gateway(
-        self, upstream_host: str, upstream_port: int, workspace_id: str
-    ) -> str:
+    async def ensure_gateway(self, target: GatewayTarget) -> str:
         await asyncio.sleep(0)  # Readying it takes a while, as asking Podman does.
-        self.gateways.append((upstream_host, upstream_port, workspace_id))
+        self.gateways.append(target)
         if self.gateway_failure is not None:
             raise RuntimeFailed(self.gateway_failure)
         return self.gateway_url

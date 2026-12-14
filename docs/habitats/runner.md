@@ -91,7 +91,10 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   see [The gateway](gateway.md#networks)), `memory_mb`, `cpus`, `labels` and
   `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)),
   and `home_files` (see [Home files](#home-files)). Answered `{"frame": "started",
-  "container_id": …}` once the home files are written.
+  "container_id": …, "address": …}` once the home files are written, `address` the container's
+  address on its workspace's run network, read with `podman inspect --format '{{(index
+  .NetworkSettings.Networks "orbit-run-<runner id>-<workspace id>").IPAddress}}'`, or `null` on
+  any other network; a failed read removes the container and fails the request.
 - `exec`: `container_id`, `command`, `cwd` and `env`. The connection stays open for the session:
   the client sends `stdin` (`data`), `close_stdin` and `signal` (`number`) frames, and the runner
   sends `stdout` and `stderr` frames (`data`) and finally `{"frame": "exited", "status": …}`. A
@@ -152,12 +155,15 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   network, disconnects its own gateway from it, and removes it, unless another container is on
   it, counting one already gone as removed (see [The gateway](gateway.md#networks)). Answered
   `{"frame": "done"}`.
-- `gateway`: `upstream_host`, `upstream_port` (1 to 65535) and `workspace_id`. The runner
-  lists every network (`podman network ls --format json`), creates its egress network and the
-  workspace's run network if they're missing, on subnets from its pool, and starts its gateway,
-  connects it to the run network, or restarts it when it's stopped or relays elsewhere, one
-  request at a time (see [The gateway](gateway.md)). Answered `{"frame": "gateway", "url":
-  "http://orbit-gateway-<id>:8080/mcp"}`.
+- `gateway`: `upstream_host`, `upstream_port` (1 to 65535), `workspace_id`, `allowed`, what
+  that workspace's runs may reach through the gateway's proxy (`"open"` or a list of host
+  names), and `report_token`, the token the proxy reports refusals with (empty for none). The
+  runner lists every network (`podman network ls --format json`), creates its egress network and
+  the workspace's run network if they're missing, on subnets from its pool, and starts its
+  gateway, connects it to the run network, or restarts it when it's stopped or relays elsewhere,
+  then writes the gateway's allow file when what it holds changed or the gateway started, one
+  request at a time (see [The gateway](gateway.md#the-allow-file)). Answered `{"frame":
+  "gateway", "url": "http://orbit-gateway-<id>:8080/mcp"}`.
 - `capacity`, with no fields: the memory, in MB, the runner can give containers, `--memory-mb`
   when given, else what its cgroup or the machine says (see [Options](#options)), read off the
   loop by `orbit.agent.external.meminfo`'s `read_memory_capacity` through
@@ -285,8 +291,9 @@ Each refusal's reason names the field or value at fault:
   for a `build`;
 - a `gateway` when the runner was given no `--gateway-image` (or one that's empty or starts with
   `-`), when its id or the workspace id isn't such a word, its upstream host neither a host name
-  nor an IP address, or its port outside 1 to 65535, when its pool has no /24 left, or when a
-  network with other labels holds the name of its egress or run network;
+  nor an IP address, or its port outside 1 to 65535, when `allowed` lists what isn't a host
+  name, when its pool has no /24 left, or when a network with other labels holds the name of its
+  egress or run network;
 - a `remove_network` when the runner's id or the workspace id isn't such a word;
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
   label. Before an `exec`, `stop` or `processes` the runner asks Podman for that one container
@@ -300,7 +307,8 @@ Each refusal's reason names the field or value at fault:
 ## The client
 
 `orbit serve`'s side reaches the runner through the `HabitatRuntime` port (in
-`orbit.agent.application.ports`): `start(spec)` returns the container's id, `spawn(container_id,
+`orbit.agent.application.ports`): `start(spec)` returns the container, a `StartedContainer` of
+its id and its address on its workspace's run network, if it's on one, `spawn(container_id,
 command, cwd, env)` runs a command in it, `stop(container_id)` removes it, `list_processes(container_id)`
 lists every process in it, each a `ProcessIdentity` of pid and start time, `list_containers(labels)`
 returns the runner's containers carrying those labels, each a `ContainerInfo`, and
@@ -312,9 +320,10 @@ longer than the client's `limit` in pieces of that length. `remove_images(worksp
 removes the runtime's images of that workspace but those kept, and returns the ids removed.
 `remove_network(workspace_id)` removes that workspace's run network, as a purge asks.
 `find_capacity()` returns the memory, in MB, the runtime can give containers, a `capacity`
-request. `ensure_gateway(upstream_host, upstream_port, workspace_id)` readies the gateway
-and returns the MCP URL runs on that workspace's run network reach Orbit at (see [The
-gateway](gateway.md)). `RunnerClient`
+request. `ensure_gateway(target)`, `target` a `GatewayTarget` (`upstream_host`,
+`upstream_port`, `workspace_id`, `egress` and `report_token`), readies the gateway, tells its
+proxy what that workspace's runs may reach, and returns the MCP URL runs on its run network reach
+Orbit at (see [The gateway](gateway.md)). `RunnerClient`
 (`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one
 connection a request. With `[habitats] enabled`, the backend builds one at the socket path of
 `[habitats] runner` (see [Habitat settings](settings.md)) and hands it to the workspace host for

@@ -161,7 +161,7 @@ async def test_a_run_on_its_run_network_lists_the_tools_through_the_gateway_alon
             None,
             {TEST_LABEL: test_podman.run_id},
         )
-        container_id = await runner.start(spec)
+        container_id = (await runner.start(spec)).container_id
         printed = await run_client(runner, container_id, url)
     finally:
         podman(test_podman, "rm", "--force", stand_in)

@@ -29,6 +29,7 @@ from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import Capabilities, Failure
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.storage_halt import StorageErrorKind
@@ -287,6 +288,15 @@ TokenCheck = Callable[[str], bool]
 """Whether a token is one orbit issued to an agent and hasn't revoked."""
 
 
+@dataclass(frozen=True)
+class RefusalReports:
+    """Where the gateway's proxy reports the hosts it refused: with the bearer ``token`` orbit
+    gave it, each to ``record``, given the refused run's address and the host."""
+
+    token: str
+    record: Callable[[str, str], None]
+
+
 class AgentHost(Protocol):
     """Where agents reach orbit: a server that passes their tool calls to a handler, lists
     each agent's tools as a lister says, and takes requests from beyond loopback only with a
@@ -408,14 +418,24 @@ class ContainerInfo:
     state: str
 
 
+@dataclass(frozen=True)
+class StartedContainer:
+    """The container ``container_id`` a runtime started, at ``address`` on its workspace's run
+    network, none on any other network."""
+
+    container_id: str
+    address: str | None = None
+
+
 class HabitatRuntime(Protocol):
     """Starts containers, runs commands in them, lists the processes in them, and stops, lists
     and prunes them; builds images, adds the agent slice to them, and removes them; readies the
     gateway through which runs reach orbit, removes a workspace's run network, and says how
     much memory it can give containers."""
 
-    async def start(self, spec: ContainerSpec) -> str:
-        """Start a container from ``spec`` and return its id.
+    async def start(self, spec: ContainerSpec) -> StartedContainer:
+        """Start a container from ``spec`` and return it, with its address on its workspace's
+        run network.
 
         Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
         """
@@ -515,12 +535,10 @@ class HabitatRuntime(Protocol):
         """
         ...
 
-    async def ensure_gateway(
-        self, upstream_host: str, upstream_port: int, workspace_id: str
-    ) -> str:
-        """The MCP URL runs on the workspace ``workspace_id``'s run network reach orbit at,
-        through the runtime's gateway relaying to ``orbit serve`` at ``upstream_host`` on
-        ``upstream_port``, started or readied as it needs.
+    async def ensure_gateway(self, target: GatewayTarget) -> str:
+        """The MCP URL runs on ``target``'s workspace's run network reach orbit at, through the
+        runtime's gateway relaying to ``orbit serve`` at its upstream, started or readied as it
+        needs, its proxy letting them reach what ``target`` allows, told again each time.
 
         Raises :class:`RuntimeFailed` when it's refused, as when the runtime runs no gateway,
         fails or the runtime doesn't answer.

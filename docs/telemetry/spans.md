@@ -120,6 +120,13 @@ span: it goes to log records tied to spans by trace and span id (see
   reach the gate on containers' limits while the runner's capacity can't be found adds an
   `orbit.habitat.capacity_unread` event to the span current, its `error` the runtime's; it then
   starts without waiting (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
+- With habitats enabled, each host the gateway's proxy refuses a run, as the gateway reports it,
+  is one span, `orbit.egress.refusal`, starting its own trace, with an `orbit.egress.refused`
+  event: the workspace (`orbit.workspace.id`), task (`orbit.task.id`) and role (`orbit.role`) of
+  the container orbit started at the refused address, each left out that its labels don't name,
+  as a step's or a proof's name no task, and all three left out for an address orbit didn't
+  start; the host (`orbit.egress.host`) and the address (`orbit.egress.client_address`) always
+  (see [The gateway](../habitats/gateway.md#refusal-reports)).
 - Each frontend's WebSocket to `orbit serve` is one span, `orbit.connection`, starting its own
   trace, from when it's accepted until it's closed: where it connected from, the client and
   protocol version its `Hello` gave, and, as events, that `hello`, a `reconnect` with the `seq` it

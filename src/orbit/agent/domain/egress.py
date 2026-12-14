@@ -1,7 +1,8 @@
 """The gateway's relay rules: the address ``orbit egress --listen`` names, the upstream
 ``--upstream`` names, the headers it passes each way, and its timeouts; the loopback address
-and path Orbit's MCP host serves on, which the host and the gateway both read; and the hosts
-each workspace's runs may reach, and those ``fetch_page`` refuses."""
+and path Orbit's MCP host serves on, which the host and the gateway both read; the hosts each
+workspace's runs may reach, and those ``fetch_page`` refuses; and the gateway's proxy's rules:
+which ``CONNECT`` it carries on, for which run network, to which addresses."""
 
 import ipaddress
 from collections.abc import Collection, Iterable, Mapping
@@ -287,3 +288,128 @@ def is_fetch_blocked(blocked: Collection[str], host: str) -> bool:
 def _fold_host(host: str) -> str:
     """``host`` as hosts are compared: lowercase, without a trailing dot."""
     return host.lower().removesuffix(".")
+
+
+PROXY_CONNECT_TIMEOUT = timedelta(seconds=10)
+"""How long the gateway's proxy waits to connect to the host a ``CONNECT`` names, and for a
+client to send its request."""
+
+HTTPS_PORT = 443
+"""The only port the gateway's proxy connects to: HTTPS's."""
+
+REFUSED_PATH = "/egress/refused"
+"""The path on ``orbit serve``'s MCP host the gateway reports each refused host to."""
+
+
+@dataclass(frozen=True)
+class NetworkEgress:
+    """What the runs on the workspace ``workspace_id``'s run network, ``subnet``, may reach,
+    ``egress``."""
+
+    subnet: ipaddress.IPv4Network
+    workspace_id: str
+    egress: Egress
+
+
+@dataclass(frozen=True)
+class GatewayAllowances:
+    """What the gateway's proxy allows each run network, ``networks``, and the token it reports
+    refusals to ``orbit serve`` with, ``report_token``."""
+
+    report_token: str
+    networks: tuple[NetworkEgress, ...]
+
+
+@dataclass(frozen=True)
+class ConnectAllowed:
+    """A ``CONNECT`` the proxy carries on: to ``host`` on :data:`HTTPS_PORT`, once it resolves
+    only to public addresses."""
+
+    host: str
+
+
+@dataclass(frozen=True)
+class ConnectRefused:
+    """A request the proxy answers 403, reporting ``host`` to ``orbit serve`` when the client's
+    list refused it, none for a request that isn't a ``CONNECT`` to :data:`HTTPS_PORT`."""
+
+    host: str | None
+
+
+type ConnectCheck = ConnectAllowed | ConnectRefused
+"""Whether the proxy carries a request on."""
+
+
+def check_connect(
+    allowances: GatewayAllowances | None, client_address: str, request_line: str
+) -> ConnectCheck:
+    """Whether the proxy carries on the request whose first line is ``request_line``, from
+    ``client_address``, as ``allowances``, none before the runner wrote any, say: only a
+    ``CONNECT`` naming a host and :data:`HTTPS_PORT`, from an address on a run network whose
+    list allows that host; a host refused by its list, or from an address on no run network, is
+    reported."""
+    host = _read_connect_host(request_line)
+    if host is None:
+        return ConnectRefused(None)
+    network = find_client_network(allowances, client_address)
+    if network is None or not is_allowed(network.egress, host):
+        return ConnectRefused(host)
+    return ConnectAllowed(host)
+
+
+def _read_connect_host(request_line: str) -> str | None:
+    """The host ``request_line`` asks to ``CONNECT`` to on :data:`HTTPS_PORT`, folded as
+    :func:`is_allowed` compares hosts; none for any other method, port or target, or a host
+    that's neither a host name nor an IPv4 address."""
+    parts = request_line.split(" ")
+    if len(parts) != 3 or parts[0] != "CONNECT" or not parts[2].startswith("HTTP/1."):
+        return None
+    named, _, port = parts[1].rpartition(":")
+    host = _fold_host(named)
+    if port != str(HTTPS_PORT) or not _is_connect_host(host):
+        return None
+    return host
+
+
+def _is_connect_host(host: str) -> bool:
+    """Whether ``host`` is a host name or an IPv4 address."""
+    try:
+        return isinstance(ipaddress.ip_address(host), ipaddress.IPv4Address)
+    except ValueError:
+        return is_host_name(host)
+
+
+def find_client_network(
+    allowances: GatewayAllowances | None, client_address: str
+) -> NetworkEgress | None:
+    """The run network of ``allowances`` whose subnet holds ``client_address``, an IPv4-mapped
+    one read as the IPv4 address it carries; none for an address on none, or that isn't an
+    address."""
+    address = _read_ipv4(client_address)
+    if allowances is None or address is None:
+        return None
+    return next((each for each in allowances.networks if address in each.subnet), None)
+
+
+def _read_ipv4(address: str) -> ipaddress.IPv4Address | None:
+    """The IPv4 address ``address`` is, or carries mapped into IPv6; none otherwise."""
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return None
+    if isinstance(parsed, ipaddress.IPv6Address):
+        return parsed.ipv4_mapped
+    return parsed
+
+
+def is_public_address(address: str) -> bool:
+    """Whether ``address`` is one the proxy may connect to: a globally reachable address, not
+    private, loopback, link-local, shared or reserved, an IPv4-mapped one judged as the IPv4
+    address it carries; anything that isn't an address is not."""
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    mapped = parsed.ipv4_mapped if isinstance(parsed, ipaddress.IPv6Address) else None
+    judged = mapped or parsed
+    return judged.is_global and not judged.is_multicast

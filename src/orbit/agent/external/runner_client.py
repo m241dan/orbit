@@ -10,7 +10,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from orbit.agent.application.ports import STREAM_LIMIT, ContainerInfo, RuntimeFailed
+from orbit.agent.application.ports import (
+    STREAM_LIMIT,
+    ContainerInfo,
+    RuntimeFailed,
+    StartedContainer,
+)
 from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerSpec,
@@ -18,7 +23,9 @@ from orbit.agent.domain.containers import (
     NetworkPolicy,
     RunNetwork,
 )
+from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
+from orbit.agent.external.gateway_wire import encode_egress
 from orbit.agent.external.runner_wire import (
     CHUNK,
     MAX_LINE,
@@ -73,13 +80,14 @@ class RunnerClient:
         self._socket_path = socket_path
         self._limit = limit
 
-    async def start(self, spec: ContainerSpec) -> str:
-        """Start a container from ``spec`` and return its id.
+    async def start(self, spec: ContainerSpec) -> StartedContainer:
+        """Start a container from ``spec`` and return it, with its address on its workspace's
+        run network.
 
         Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.
         """
         started = await self._ask(_build_start_request(spec), StartedFrame)
-        return started.container_id
+        return StartedContainer(started.container_id, started.address)
 
     @contextlib.asynccontextmanager
     async def spawn(
@@ -210,21 +218,21 @@ class RunnerClient:
         request = RemoveNetworkRequest(request="remove_network", workspace_id=workspace_id)
         await self._ask(request, DoneFrame)
 
-    async def ensure_gateway(
-        self, upstream_host: str, upstream_port: int, workspace_id: str
-    ) -> str:
-        """The MCP URL runs on the workspace ``workspace_id``'s run network reach orbit at,
-        through the runner's gateway relaying to ``orbit serve`` at ``upstream_host`` on
-        ``upstream_port``, which the runner starts or readies as it needs.
+    async def ensure_gateway(self, target: GatewayTarget) -> str:
+        """The MCP URL runs on ``target``'s workspace's run network reach orbit at, through the
+        runner's gateway relaying to ``orbit serve`` at its upstream, which the runner starts or
+        readies as it needs, its proxy letting them reach what ``target`` allows.
 
         Raises ``RuntimeFailed`` when the runner refuses it, as when it runs no gateway, fails
         or doesn't answer.
         """
         request = GatewayRequest(
             request="gateway",
-            upstream_host=upstream_host,
-            upstream_port=upstream_port,
-            workspace_id=workspace_id,
+            upstream_host=target.upstream_host,
+            upstream_port=target.upstream_port,
+            workspace_id=target.workspace_id,
+            allowed=encode_egress(target.egress),
+            report_token=target.report_token,
         )
         answer = await self._ask(request, GatewayFrame)
         return answer.url

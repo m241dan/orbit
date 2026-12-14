@@ -79,7 +79,7 @@ async def test_the_runner_client_runs_commands_signals_them_and_stops_the_contai
 
     try:
         async with served(socket_path, podman_runner):
-            container_id = await client.start(spec)
+            container_id = (await client.start(spec)).container_id
             replying = ["sh", "-c", "read x; echo got $x; exit 4"]
             async with client.spawn(container_id, replying, "/", {}) as process:
                 assert process.stdin is not None and process.stdout is not None
@@ -127,7 +127,7 @@ def write_context(directory: Path, dockerfile: str, files: dict[str, str] | None
 async def run_in(client: RunnerClient, spec: ContainerSpec, image: str, script: str) -> bytes:
     """What ``script`` prints run by ``sh`` in a container of ``spec`` started from ``image``,
     the container removed afterwards."""
-    container_id = await client.start(replace(spec, image=image))
+    container_id = (await client.start(replace(spec, image=image))).container_id
     try:
         async with client.spawn(container_id, ["sh", "-c", script], "/", {}) as process:
             output, _ = await asyncio.wait_for(process.communicate(), WAIT)

@@ -18,6 +18,7 @@ from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, Network, RunNetwork
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
+from orbit.agent.external.gateway_wire import decode_egress
 from orbit.agent.external.meminfo import read_memory_capacity
 from orbit.agent.external.podman_runner import (
     ContainerRefused,
@@ -298,14 +299,31 @@ async def _answer_found(
         case ProcessesRequest(container_id=container_id):
             return _build_processes_frame(await podman_runner.list_processes(container_id))
         case GatewayRequest():
-            target = GatewayTarget(
-                request.upstream_host, request.upstream_port, request.workspace_id
-            )
-            return GatewayFrame(url=await podman_runner.ensure_gateway(target))
+            return await _answer_gateway(request, podman_runner)
         case CapacityRequest():
             return await _answer_capacity(served.find_capacity)
         case _:
             assert_never(request)
+
+
+async def _answer_gateway(request: GatewayRequest, podman_runner: PodmanRunner) -> Outcome:
+    """The URL runs reach orbit at through the gateway ``request`` asks ``podman_runner`` for;
+    refused when a host it allows isn't a host name.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    """
+    try:
+        egress = decode_egress(request.allowed)
+    except ValueError as error:
+        return RefusedFrame(reason=f"allowed: {error}")
+    target = GatewayTarget(
+        request.upstream_host,
+        request.upstream_port,
+        request.workspace_id,
+        egress,
+        request.report_token,
+    )
+    return GatewayFrame(url=await podman_runner.ensure_gateway(target))
 
 
 async def _answer_removal(
@@ -357,7 +375,8 @@ async def _answer_plain(
     """
     match request:
         case StartRequest():
-            return StartedFrame(container_id=await podman_runner.start(_build_spec(request)))
+            started = await podman_runner.start(_build_spec(request))
+            return StartedFrame(container_id=started.container_id, address=started.address)
         case StopRequest(container_id=container_id):
             await podman_runner.stop(container_id)
             return DoneFrame()

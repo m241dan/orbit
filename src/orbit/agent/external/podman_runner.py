@@ -27,13 +27,15 @@ import sys
 import tempfile
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from ipaddress import IPv4Network
 from pathlib import Path
 from typing import Literal, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from orbit.agent.application.ports import ContainerInfo
+from orbit.agent.application.ports import ContainerInfo, StartedContainer
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec, RunNetwork
+from orbit.agent.domain.egress import GatewayAllowances, NetworkEgress
 from orbit.agent.domain.inherited_env import (
     PODMAN_DROPPED_VARIABLES,
     InheritedVariables,
@@ -54,6 +56,8 @@ from orbit.agent.domain.runner_networks import (
     NetworkRemoval,
     NetworkUser,
     SubnetsExhausted,
+    build_address_arguments,
+    build_allow_write_arguments,
     build_gateway_list_arguments,
     build_gateway_run_arguments,
     build_gateway_url,
@@ -68,7 +72,11 @@ from orbit.agent.domain.runner_networks import (
     choose_gateway_step,
     choose_network_creations,
     choose_network_detach,
+    drop_allowance,
+    find_run_subnet,
     name_run_network,
+    put_allowance,
+    read_address,
     read_network_removal,
 )
 from orbit.agent.domain.runner_rules import (
@@ -111,6 +119,7 @@ from orbit.agent.domain.runner_rules import (
     word_not_own,
 )
 from orbit.agent.domain.stray_processes import ProcessIdentity
+from orbit.agent.external.gateway_wire import encode_allowances
 from orbit.agent.external.processes import GroupStop, spawned, start_failure
 from orbit.agent.external.runner_wire import CHUNK
 
@@ -263,15 +272,20 @@ class PodmanRunner:
         self._owner_id = owner_id
         self._gateway = gateway
         self._gateway_lock = asyncio.Lock()  # One request at a time sets the gateway up.
+        # What the gateway's proxy allows each run network, and what was last written into the
+        # gateway, none since it last started; both held under the gateway lock.
+        self._allowances = GatewayAllowances("", ())
+        self._written: GatewayAllowances | None = None
 
-    async def start(self, spec: ContainerSpec) -> str:
+    async def start(self, spec: ContainerSpec) -> StartedContainer:
         """Start a container from ``spec``, give a mapped user the directories the runtime made
         to mount its binds, write its home files into its user's home as that user, and return
-        its id.
+        it, with its address on its workspace's run network, if it's on one.
 
         Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, and
-        ``PodmanFailed`` when Podman fails or prints no id, or those directories can't be given
-        or a home file can't be written, having removed the container.
+        ``PodmanFailed`` when Podman fails or prints no id, or those directories can't be given,
+        a home file can't be written or its address can't be read, having removed the
+        container.
         """
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
         check = check_spec(spec, self._roots, real_sources, self._runner_id)
@@ -284,8 +298,14 @@ class PodmanRunner:
         ).strip()
         if not container_id:
             raise PodmanFailed("podman run printed no container id")
-        await self._prepare_home(container_id, spec)
-        return container_id
+        try:
+            await self._prepare_home(container_id, spec)
+            address = await self._find_address(container_id, spec)
+        except PodmanFailed:
+            with contextlib.suppress(PodmanFailed):
+                await self._run(build_remove_arguments((container_id,)))
+            raise
+        return StartedContainer(container_id, address)
 
     async def _prepare_home(self, container_id: str, spec: ContainerSpec) -> None:
         """Give ``container_id``'s mapped user the directories the runtime made to mount
@@ -293,18 +313,24 @@ class PodmanRunner:
         ``spec``'s home files into that user's home, as that user.
 
         Raises ``PodmanFailed`` when the directories can't be given or a home file can't be
-        written, having removed the container.
+        written.
         """
         owner_arguments = build_owner_arguments(container_id, spec)
-        try:
-            if owner_arguments is not None:
-                await self._run(owner_arguments)
-            for path, text in spec.home_files.items():
-                await self._run(build_home_file_arguments(container_id, path), text.encode())
-        except PodmanFailed:
-            with contextlib.suppress(PodmanFailed):
-                await self._run(build_remove_arguments((container_id,)))
-            raise
+        if owner_arguments is not None:
+            await self._run(owner_arguments)
+        for path, text in spec.home_files.items():
+            await self._run(build_home_file_arguments(container_id, path), text.encode())
+
+    async def _find_address(self, container_id: str, spec: ContainerSpec) -> str | None:
+        """The address ``container_id``, started from ``spec``, has on its workspace's run
+        network; none on any other network, or when Podman prints none.
+
+        Raises ``PodmanFailed`` when Podman fails.
+        """
+        if not isinstance(spec.network, RunNetwork):
+            return None
+        network = name_run_network(self._runner_id, spec.network.workspace_id)
+        return read_address(await self._run(build_address_arguments(container_id, network)))
 
     @contextlib.asynccontextmanager
     async def exec(
@@ -540,7 +566,9 @@ class PodmanRunner:
         """The MCP URL runs on the workspace's run network reach orbit at, through the runner's
         gateway relaying to ``request``'s upstream, having created the egress network and the
         workspace's run network if they're missing, and started the gateway, connected it to
-        that network, or restarted it relaying elsewhere, as it needed; one request at a time.
+        that network, or restarted it relaying elsewhere, as it needed, and written into it
+        what its proxy allows each run network, ``request``'s egress for its own, whenever that
+        changed or the gateway started; one request at a time.
 
         Raises ``ContainerRefused`` when the runner's rules refuse ``request``, such as when
         it was given no gateway image, or its pool has no subnet left, and ``PodmanFailed``
@@ -552,13 +580,32 @@ class PodmanRunner:
             raise ContainerRefused(check.reason)
         assert image is not None  # The check refuses a request without one.
         async with self._gateway_lock:
-            await self._make_networks(request.workspace_id)
-            await self._ensure_gateway_running(request, image)
+            subnet = await self._make_networks(request.workspace_id)
+            if await self._ensure_gateway_running(request, image):
+                self._written = None
+            network = (
+                None
+                if subnet is None
+                else NetworkEgress(subnet, request.workspace_id, request.egress)
+            )
+            self._allowances = put_allowance(self._allowances, request.report_token, network)
+            await self._write_allowances()
         return build_gateway_url(self._runner_id)
 
-    async def _make_networks(self, workspace_id: str) -> None:
-        """Create the runner's egress network and the workspace ``workspace_id``'s run network,
-        those missing.
+    async def _write_allowances(self) -> None:
+        """Write what the gateway's proxy allows into the gateway, unless it holds that already.
+
+        Raises ``PodmanFailed`` when Podman fails.
+        """
+        if self._allowances == self._written:
+            return
+        written = self._allowances
+        await self._run(build_allow_write_arguments(self._runner_id), encode_allowances(written))
+        self._written = written
+
+    async def _make_networks(self, workspace_id: str) -> IPv4Network | None:
+        """The subnet of the workspace ``workspace_id``'s run network, having created it and the
+        runner's egress network, those missing; none when Podman lists it with none.
 
         Raises ``ContainerRefused`` when its pool has no subnet left or a network with other
         labels holds one's name, and ``PodmanFailed`` when Podman fails or prints what isn't its
@@ -572,10 +619,11 @@ class PodmanRunner:
             raise ContainerRefused(plan.reason)
         for creation in plan:
             await self._run(build_network_create_arguments(creation))
+        return find_run_subnet(networks, plan, self._runner_id, workspace_id)
 
-    async def _ensure_gateway_running(self, request: GatewayTarget, image: str) -> None:
-        """Have the runner's gateway, from ``image``, relay to ``request``'s upstream from its
-        workspace's run network.
+    async def _ensure_gateway_running(self, request: GatewayTarget, image: str) -> bool:
+        """Whether the runner's gateway was started afresh, from ``image``, having it relay to
+        ``request``'s upstream from its workspace's run network.
 
         Raises ``PodmanFailed`` when Podman fails or prints what isn't its list of containers.
         """
@@ -583,16 +631,18 @@ class PodmanRunner:
         step = choose_gateway_step(_parse_gateways(listed), request, self._runner_id)
         match step:
             case GatewayReady():
-                pass
+                return False
             case GatewayConnect(container_id=container_id):
                 network = name_run_network(self._runner_id, request.workspace_id)
                 await self._run(build_network_connect_arguments(network, container_id))
+                return False
             case GatewayStart(removed=removed, networks=networks):
                 if removed:
                     await self._run(build_remove_arguments(removed))
                 await self._run(
                     build_gateway_run_arguments(request, image, self._runner_id, networks)
                 )
+                return True
             case _:
                 assert_never(step)
 
@@ -617,7 +667,10 @@ class PodmanRunner:
                 return NetworkRemoval.IN_USE
             for container_id in detach.container_ids:
                 await self._run(build_network_disconnect_arguments(network, container_id))
-            return await self._remove_network(network)
+            removal = await self._remove_network(network)
+            if removal is NetworkRemoval.REMOVED:
+                self._allowances = drop_allowance(self._allowances, workspace_id)
+            return removal
 
     async def _remove_network(self, network: str) -> NetworkRemoval:
         """What became of ``network``: removed or gone already, or left in place as one a

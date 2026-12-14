@@ -412,7 +412,9 @@ class AgentDesk:
     async def find_gateway_url(self) -> str:
         """Where contained runs reach orbit: through the runner's gateway, relaying to the host,
         which starts first if it hasn't; asked of the runtime before every contained run, so a
-        gateway that went away is started or reconnected, and a ready one costs one check.
+        gateway that went away is started or reconnected, and a ready one costs one check, and
+        told what runs may reach with the habitat as it stands and the runtimes the roles run
+        on.
 
         Raises :class:`RuntimeFailed` when the runtime refuses or fails it, or there's no
         gateway, as habitats are off.
@@ -420,7 +422,8 @@ class AgentDesk:
         gateway = self.agents.gateway
         if gateway is None:
             raise RuntimeFailed(NO_GATEWAY)
-        return await gateway.find_url(await self.url())
+        runtimes = {role.runtime for role in self.agents.roles.values()}
+        return await gateway.find_url(await self.url(), self.habitat_record(), runtimes)
 
     def _started(self, starting: asyncio.Task[str]) -> None:
         """Forget ``starting`` if it failed, so the next call starts the host again."""

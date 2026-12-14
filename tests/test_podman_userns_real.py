@@ -60,7 +60,7 @@ async def test_a_mapped_containers_files_belong_to_the_tests_user_who_commits_th
         labels={TEST_LABEL: test_podman.run_id},
         identity="mapped",
     )
-    container_id = await runner.start(spec)
+    container_id = (await runner.start(spec)).container_id
 
     assert await run_in(runner, container_id, ["id", "-u"]) == (b"1000\n", 0)
     write = ["sh", "-c", "echo container > /work/from-container"]

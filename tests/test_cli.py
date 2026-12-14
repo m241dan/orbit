@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from orbit import __version__
 from orbit.agent import (
+    AddressingRuntime,
     CheckoutCoderTree,
     ClaudeCliRunner,
     ConfigError,
@@ -1048,7 +1049,13 @@ def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
         gateway = session.agents.gateway
         assert isinstance(gateway, GatewayLink)
         assert asyncio.run(gateway.find_url("http://127.0.0.1:1/mcp")) == GATEWAY_URL
-        assert runtime.gateways == [("o", 1, store_in(session).workspace_id)]
+        [target] = runtime.gateways
+        assert (target.upstream_host, target.upstream_port, target.workspace_id) == (
+            "o",
+            1,
+            store_in(session).workspace_id,
+        )
+        assert target.report_token
     else:
         assert host.listen is None
         assert session.agents.gateway is None
@@ -2141,8 +2148,10 @@ def test_chat_with_habitats_enabled_starts_processes_through_the_configured_runn
     assert step_spawner is runtimes_spawner
     assert isinstance(step_spawner, ContainerSpawner)
     assert isinstance(step_spawner.host, HostSpawner)
-    assert isinstance(step_spawner.runtime, RunnerClient)
-    assert step_spawner.runtime._socket_path == Path("/tmp/orbit-test/runner.sock")
+    assert isinstance(step_spawner.runtime, AddressingRuntime)
+    client = step_spawner.runtime._runtime
+    assert isinstance(client, RunnerClient)
+    assert client._socket_path == Path("/tmp/orbit-test/runner.sock")
     [parts] = host_parts
     assert parts.habitat_runtime is step_spawner.runtime
 

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Network modes and allowed hosts
-description: The [habitats] network mode, open, allow-list or mirrors-only, and the rules in orbit.agent.domain.egress that choose the hosts each workspace's runs may reach, the runtimes' exact hosts, the https origin's host, open_network, and the fetch_blocked hosts fetch_page will refuse; nothing applies them yet.
+description: The [habitats] network mode, open, allow-list or mirrors-only, and the rules in orbit.agent.domain.egress that choose the hosts each workspace's runs may reach, the runtimes' exact hosts, the https origin's host, open_network, and the fetch_blocked hosts fetch_page will refuse; the gateway's proxy applies them to whatever reaches it.
 covers:
   - src/orbit/agent/domain/egress.py
   - src/orbit/agent/domain/habitat_settings.py
@@ -11,9 +11,12 @@ covers:
 
 While habitats are on, `[habitats] network` in your own `config.toml` (see
 [Habitat settings](settings.md)) says what a workspace's runs may reach. The rules that choose
-each workspace's hosts live in `orbit.agent.domain.egress`; nothing applies them yet, so every
-mode behaves as `open` does today. The gateway's proxy will apply them, as the
-[Network allow-list plan](../plans/00085-feature-network-allow-list.md) records.
+each workspace's hosts live in `orbit.agent.domain.egress`. The gateway's HTTPS proxy applies
+them, each workspace's list told to it before every contained run, and refuses the rest with 403
+(see [The gateway](gateway.md#the-proxy)). Runs aren't sent through
+the proxy yet, so for now only what reaches it is held to them; the
+[Network allow-list plan](../plans/00085-feature-network-allow-list.md) puts runs, checks,
+proofs and builds behind it next.
 
 ## The modes
 

@@ -11,13 +11,16 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.ports import StartedContainer
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, ContainerSpec, RunNetwork
+from orbit.agent.domain.egress import EgressList, EgressOpen
 from orbit.agent.domain.runner_networks import (
     GATEWAY_LABEL,
     NETWORK_LABEL,
     GatewaySettings,
     GatewayTarget,
     NetworkRemoval,
+    build_allow_write_arguments,
 )
 from orbit.agent.external.podman_runner import ContainerRefused, PodmanFailed, PodmanRunner
 
@@ -124,7 +127,15 @@ def run_gateway(*networks: str) -> list[str]:
         "0.0.0.0:8080",
         "--upstream",
         UPSTREAM,
+        "--proxy-listen",
+        "0.0.0.0:3128",
+        "--allow-file",
+        "/tmp/orbit-gateway-allow.json",
     ]
+
+
+WRITE_ALLOW = list(build_allow_write_arguments(RUNNER_ID))
+"""The arguments that write the gateway's allow file."""
 
 
 async def test_a_first_gateway_creates_both_networks_and_starts_on_them(tmp_path: Path) -> None:
@@ -163,6 +174,7 @@ async def test_a_first_gateway_creates_both_networks_and_starts_on_them(tmp_path
         ],
         GATEWAY_PS,
         run_gateway("orbit-egress-r1", "orbit-run-r1-w1"),
+        WRITE_ALLOW,
     ]
 
 
@@ -174,7 +186,7 @@ async def test_a_second_gateway_for_the_same_workspace_reuses_everything(tmp_pat
 
     assert await runner.ensure_gateway(TARGET) == URL
 
-    assert argvs(scenario) == [NETWORK_LS, GATEWAY_PS]
+    assert argvs(scenario) == [NETWORK_LS, GATEWAY_PS, WRITE_ALLOW]
 
 
 async def test_a_new_workspace_gets_a_further_subnet_and_the_gateway_connected(
@@ -189,7 +201,11 @@ async def test_a_new_workspace_gets_a_further_subnet_and_the_gateway_connected(
 
     calls = argvs(scenario)
     assert calls[1][-3:] == ["--subnet", "10.213.2.0/24", "orbit-run-r1-w1"]
-    assert calls[2:] == [GATEWAY_PS, ["network", "connect", "orbit-run-r1-w1", "gw"]]
+    assert calls[2:] == [
+        GATEWAY_PS,
+        ["network", "connect", "orbit-run-r1-w1", "gw"],
+        WRITE_ALLOW,
+    ]
 
 
 async def test_a_run_network_under_an_old_name_is_created_afresh_and_connected(
@@ -205,7 +221,11 @@ async def test_a_run_network_under_an_old_name_is_created_afresh_and_connected(
 
     calls = argvs(scenario)
     assert calls[1][-3:] == ["--subnet", "10.213.2.0/24", "orbit-run-r1-w1"]
-    assert calls[2:] == [GATEWAY_PS, ["network", "connect", "orbit-run-r1-w1", "gw"]]
+    assert calls[2:] == [
+        GATEWAY_PS,
+        ["network", "connect", "orbit-run-r1-w1", "gw"],
+        WRITE_ALLOW,
+    ]
 
 
 async def test_a_changed_upstream_restarts_the_gateway_on_its_run_networks(tmp_path: Path) -> None:
@@ -219,6 +239,7 @@ async def test_a_changed_upstream_restarts_the_gateway_on_its_run_networks(tmp_p
     assert argvs(scenario)[2:] == [
         ["rm", "--force", "gw"],
         run_gateway("orbit-egress-r1", "orbit-run-r1-w0", "orbit-run-r1-w1"),
+        WRITE_ALLOW,
     ]
 
 
@@ -233,6 +254,7 @@ async def test_a_stopped_gateway_is_restarted(tmp_path: Path) -> None:
     assert argvs(scenario)[2:] == [
         ["rm", "--force", "gw"],
         run_gateway("orbit-egress-r1", "orbit-run-r1-w1"),
+        WRITE_ALLOW,
     ]
 
 
@@ -315,15 +337,136 @@ async def test_a_start_on_a_run_network_joins_it_alone(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"run": {"stdout": "c1\n"}})
     spec = ContainerSpec("debian", "root", (), {}, RunNetwork("w1"), None, None, {})
 
-    assert await runner.start(spec) == "c1"
+    assert await runner.start(spec) == StartedContainer("c1")
 
-    [argv] = argvs(scenario)
+    [argv, _] = argvs(scenario)
     assert argv[argv.index("--network") : argv.index("--network") + 2] == [
         "--network",
         "orbit-run-r1-w1",
     ]
     assert argv.count("--network") == 1
     assert "--cap-add" not in argv
+
+
+RUN_SPEC = ContainerSpec("debian", "root", (), {}, RunNetwork("w1"), None, None, {})
+"""A container on workspace ``w1``'s run network."""
+
+
+async def test_a_start_on_a_run_network_answers_its_address_there(tmp_path: Path) -> None:
+    scenario = {"run": {"stdout": "c1\n"}, "inspect": {"stdout": "10.213.1.5\n"}}
+    runner, scenario_path = make_runner(tmp_path, scenario)
+
+    assert await runner.start(RUN_SPEC) == StartedContainer("c1", "10.213.1.5")
+
+    template = '{{(index .NetworkSettings.Networks "orbit-run-r1-w1").IPAddress}}'
+    assert argvs(scenario_path)[1] == ["inspect", "--format", template, "c1"]
+
+
+async def test_a_start_on_another_network_asks_no_address(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "c1\n"}})
+    spec = ContainerSpec("debian", "root", (), {}, "none", None, None, {})
+
+    assert await runner.start(spec) == StartedContainer("c1")
+    assert [argv[0] for argv in argvs(scenario)] == ["run"]
+
+
+async def test_a_start_whose_address_podman_cant_read_removes_the_container(
+    tmp_path: Path,
+) -> None:
+    scenario = {"run": {"stdout": "c1\n"}, "inspect": {"stderr": "no such container", "exit": 125}}
+    runner, scenario_path = make_runner(tmp_path, scenario)
+
+    with pytest.raises(PodmanFailed, match="no such container"):
+        await runner.start(RUN_SPEC)
+
+    assert argvs(scenario_path)[-1] == ["rm", "--force", "c1"]
+
+
+def allow_files(scenario_path: Path) -> list[dict[str, Any]]:
+    """The allow files the runner wrote into the gateway, oldest first."""
+    path = Path(f"{scenario_path}.stdin")
+    if not path.exists():
+        return []
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    return [json.loads(record["stdin"]) for record in records if record["argv"] == WRITE_ALLOW]
+
+
+LISTED = GatewayTarget(
+    "orbit", 18779, "w1", EgressList(frozenset({"api.anthropic.com", "pypi.org"})), "tok"
+)
+"""A gateway asked for with a list and a report token."""
+
+
+async def test_the_allow_file_carries_each_run_networks_list_and_the_token(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(
+        tmp_path, {"network ls": answer([PODMAN_DEFAULT]), "ps": answer([])}
+    )
+
+    await runner.ensure_gateway(LISTED)
+
+    assert allow_files(scenario) == [
+        {
+            "report_token": "tok",
+            "networks": [
+                {
+                    "subnet": "10.213.1.0/24",
+                    "workspace_id": "w1",
+                    "allowed": ["api.anthropic.com", "pypi.org"],
+                }
+            ],
+        }
+    ]
+
+
+async def test_a_changed_list_reaches_the_running_gateway_without_restarting_it(
+    tmp_path: Path,
+) -> None:
+    listed = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w1"))
+    runner, scenario = make_runner(
+        tmp_path, {"network ls": answer([EGRESS, RUN_W1]), "ps": answer([listed])}
+    )
+
+    await runner.ensure_gateway(LISTED)
+    await runner.ensure_gateway(LISTED)
+    await runner.ensure_gateway(GatewayTarget("orbit", 18779, "w1", EgressOpen(), "tok"))
+
+    assert [file["networks"][0]["allowed"] for file in allow_files(scenario)] == [
+        ["api.anthropic.com", "pypi.org"],
+        "open",
+    ]
+    assert not [argv for argv in argvs(scenario) if argv[0] in ("run", "rm")]
+
+
+async def test_a_restarted_gateway_is_given_every_run_networks_list_again(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    Path(f"{scenario}.networks").write_text(json.dumps([PODMAN_DEFAULT]))
+    Path(f"{scenario}.containers").write_text(json.dumps([]))
+
+    await runner.ensure_gateway(LISTED)
+    await runner.ensure_gateway(GatewayTarget("orbit", 18779, "w2", EgressOpen(), "tok"))
+    Path(f"{scenario}.containers").write_text(json.dumps([]))
+    await runner.ensure_gateway(GatewayTarget("orbit", 18779, "w2", EgressOpen(), "tok"))
+
+    files = allow_files(scenario)
+    assert [len(file["networks"]) for file in files] == [1, 2, 2]
+    assert files[1] == files[2]
+
+
+async def test_a_removed_run_network_leaves_the_allow_file(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    Path(f"{scenario}.networks").write_text(json.dumps([PODMAN_DEFAULT]))
+    Path(f"{scenario}.containers").write_text(json.dumps([]))
+
+    await runner.ensure_gateway(LISTED)
+    await runner.remove_network("w1")
+    await runner.ensure_gateway(GatewayTarget("orbit", 18779, "w2", EgressOpen(), "tok"))
+
+    [_, file] = allow_files(scenario)
+    assert [network["workspace_id"] for network in file["networks"]] == ["w2"]
 
 
 async def test_a_start_naming_a_run_network_no_workspace_names_is_refused(tmp_path: Path) -> None:

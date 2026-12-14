@@ -137,8 +137,8 @@ async def _start(runtime: HabitatRuntime, spec: ContainerSpec) -> str:
     for the start to end and removes the container started, so none is left behind."""
     starting = asyncio.ensure_future(runtime.start(spec))
     try:
-        return await shielded(starting)
+        return (await shielded(starting)).container_id
     except asyncio.CancelledError:
         if not starting.cancelled() and starting.exception() is None:
-            await clean_up(runtime.stop(starting.result()))
+            await clean_up(runtime.stop(starting.result().container_id))
         raise

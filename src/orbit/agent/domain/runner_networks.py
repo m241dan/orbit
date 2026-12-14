@@ -8,13 +8,20 @@ import ipaddress
 import itertools
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from ipaddress import IPv4Network
 from typing import assert_never
 
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, RunNetwork
-from orbit.agent.domain.egress import MCP_PATH, build_http_url
+from orbit.agent.domain.egress import (
+    MCP_PATH,
+    Egress,
+    EgressOpen,
+    GatewayAllowances,
+    NetworkEgress,
+    build_http_url,
+)
 
 DEFAULT_RUN_SUBNETS = IPv4Network("10.213.0.0/16")
 """The pool the runner's networks take their subnets from, unless ``--run-subnets`` names
@@ -42,6 +49,17 @@ GATEWAY_LABEL = "orbit.gateway"
 
 GATEWAY_PORT = 8080
 """The port the gateway relays from, on every network it's on."""
+
+PROXY_PORT = 3128
+"""The port the gateway's HTTPS proxy listens on, on every network it's on."""
+
+ALLOW_FILE = "/tmp/orbit-gateway-allow.json"
+"""Where in the gateway's container the runner writes what its proxy allows each run network,
+and the token it reports refusals with, so neither is on its command line."""
+
+# Writes its stdin to the file ``$1`` names, whole: to a file beside it first, then moved over
+# it, so the gateway never reads half of it.
+WRITE_ALLOW_FILE = 'cat > "$1.new" && mv "$1.new" "$1"'
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 """What a workspace's id may be to name a network: one word Podman takes as a name."""
@@ -108,11 +126,15 @@ class ListedGateway:
 @dataclass(frozen=True)
 class GatewayTarget:
     """What a gateway is asked for: relaying to ``orbit serve`` at ``upstream_host`` on
-    ``upstream_port``, reachable from the run network of the workspace ``workspace_id``."""
+    ``upstream_port``, reachable from the run network of the workspace ``workspace_id``, its
+    proxy letting that network's runs reach ``egress`` and reporting refusals with
+    ``report_token``, none when empty."""
 
     upstream_host: str
     upstream_port: int
     workspace_id: str
+    egress: Egress = field(default_factory=EgressOpen)
+    report_token: str = ""
 
     @property
     def upstream(self) -> str:
@@ -492,8 +514,9 @@ def build_gateway_run_arguments(
 ) -> tuple[str, ...]:
     """The arguments after the Podman program that start runner ``runner_id``'s gateway from
     ``image`` on ``networks``, labelled as its and with the upstream it relays to, running
-    ``orbit egress`` from every address on :data:`GATEWAY_PORT` to ``request``'s upstream, with
-    no added capabilities."""
+    ``orbit egress`` from every address on :data:`GATEWAY_PORT` to ``request``'s upstream, and
+    its proxy from every address on :data:`PROXY_PORT`, reading :data:`ALLOW_FILE`, with no
+    added capabilities."""
     return (
         "run",
         "--detach",
@@ -513,7 +536,81 @@ def build_gateway_run_arguments(
         f"0.0.0.0:{GATEWAY_PORT}",
         "--upstream",
         request.upstream,
+        "--proxy-listen",
+        f"0.0.0.0:{PROXY_PORT}",
+        "--allow-file",
+        ALLOW_FILE,
     )
+
+
+def build_allow_write_arguments(runner_id: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that write their stdin to runner
+    ``runner_id``'s gateway's :data:`ALLOW_FILE`, whole, through :data:`WRITE_ALLOW_FILE`."""
+    return (
+        "exec",
+        "--interactive",
+        name_gateway(runner_id),
+        "sh",
+        "-c",
+        WRITE_ALLOW_FILE,
+        "sh",
+        ALLOW_FILE,
+    )
+
+
+def find_run_subnet(
+    networks: Iterable[ListedNetwork],
+    creations: Iterable[NetworkCreation],
+    runner_id: str,
+    workspace_id: str,
+) -> IPv4Network | None:
+    """The subnet of runner ``runner_id``'s run network for the workspace ``workspace_id``: the
+    one it was created on, among ``creations``, or the first IPv4 one it's listed with, among
+    ``networks``; none when it's in neither, or listed with none."""
+    name = name_run_network(runner_id, workspace_id)
+    created = (creation.subnet for creation in creations if creation.name == name)
+    listed = (
+        subnet for network in networks if network.name == name for subnet in _read_subnets(network)
+    )
+    return next(itertools.chain(created, listed), None)
+
+
+def put_allowance(
+    allowances: GatewayAllowances, report_token: str, network: NetworkEgress | None
+) -> GatewayAllowances:
+    """``allowances`` reporting with ``report_token``, and with ``network`` in place of any
+    other for its workspace or on its subnet, when given."""
+    kept = tuple(
+        each
+        for each in allowances.networks
+        if network is None
+        or (each.workspace_id != network.workspace_id and each.subnet != network.subnet)
+    )
+    added = () if network is None else (network,)
+    return GatewayAllowances(report_token, (*kept, *added))
+
+
+def drop_allowance(allowances: GatewayAllowances, workspace_id: str) -> GatewayAllowances:
+    """``allowances`` without the workspace ``workspace_id``'s run network."""
+    kept = tuple(each for each in allowances.networks if each.workspace_id != workspace_id)
+    return GatewayAllowances(allowances.report_token, kept)
+
+
+def build_address_arguments(container_id: str, network: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that print the address the container
+    ``container_id`` has on ``network``."""
+    template = f'{{{{(index .NetworkSettings.Networks "{network}").IPAddress}}}}'
+    return ("inspect", "--format", template, container_id)
+
+
+def read_address(output: str) -> str | None:
+    """The address ``podman inspect`` printed as ``output``; none when it printed what isn't
+    one, such as nothing."""
+    printed = output.strip()
+    try:
+        return str(ipaddress.ip_address(printed))
+    except ValueError:
+        return None
 
 
 def build_network_connect_arguments(network: str, container_id: str) -> tuple[str, ...]:

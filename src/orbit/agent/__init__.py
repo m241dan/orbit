@@ -29,7 +29,12 @@ from orbit.agent.application.container_processes import make_container_scanner
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.credentials import LayeredCredentials
 from orbit.agent.application.desk import Agents
-from orbit.agent.application.gateway_link import GatewayLink
+from orbit.agent.application.egress_refusals import (
+    AddressingRuntime,
+    RunAddresses,
+    build_refusal_reports,
+)
+from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import (
     AgentLauncher,
@@ -41,6 +46,7 @@ from orbit.agent.application.ports import (
     HostPlace,
     KeyType,
     Place,
+    RefusalReports,
     SessionStore,
     Spawner,
     SpawnOptions,
@@ -94,6 +100,7 @@ from orbit.agent.domain.config_report import (
     subtree,
 )
 from orbit.agent.domain.config_update import InstructionLines, instructions_setting
+from orbit.agent.domain.egress import find_remote_host
 from orbit.agent.domain.habitat_settings import (
     HabitatSettings,
     find_memory_limit,
@@ -198,6 +205,7 @@ from orbit.agent.external.repository import (
     in_git_work_tree,
     list_tracked_files,
     orbit_dir,
+    read_origin_url,
 )
 from orbit.agent.external.run_file import RunFile, ServeLock, running_server
 from orbit.agent.external.runner_client import RunnerClient
@@ -255,6 +263,7 @@ __all__ = [
     "TASK_CELL",
     "UPLOADS_DIR",
     "USER_CONFIG_FILE",
+    "AddressingRuntime",
     "AgentLauncher",
     "Agents",
     "BootstrapSlices",
@@ -287,6 +296,7 @@ __all__ = [
     "FallbackFiles",
     "FileUploads",
     "GatewayLink",
+    "GatewayPolicy",
     "GitCheckouts",
     "GitCoderTree",
     "GitMirror",
@@ -331,11 +341,13 @@ __all__ = [
     "Purged",
     "PypdfReader",
     "RecoveryFailed",
+    "RefusalReports",
     "RemoteSettings",
     "RepositoryUnreadable",
     "Restored",
     "Role",
     "RolesResult",
+    "RunAddresses",
     "RunFile",
     "RunMounts",
     "RunnerClient",
@@ -394,6 +406,7 @@ __all__ = [
     "WorkspaceUnavailable",
     "add_roles",
     "add_skills",
+    "build_refusal_reports",
     "build_step_runner",
     "bundle_directory",
     "certificate_lines",
@@ -405,6 +418,7 @@ __all__ = [
     "file_names",
     "find_mcp_folder",
     "find_memory_limit",
+    "find_remote_host",
     "find_runner_socket",
     "forget_workspace",
     "git_top_level",
@@ -440,6 +454,7 @@ __all__ = [
     "read_config_sources",
     "read_habitats",
     "read_machine",
+    "read_origin_url",
     "read_package_models",
     "read_path_facts",
     "read_planner_depths",

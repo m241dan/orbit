@@ -25,6 +25,12 @@ def _git_query(path: str, *args: str) -> str | None:
         return None
 
 
+def read_origin_url(path: str) -> str | None:
+    """The URL of the ``origin`` remote of the repository ``path`` is in; none without one,
+    outside a repository or without git."""
+    return _git_query(path, "remote", "get-url", "origin")
+
+
 def in_git_work_tree(path: str) -> bool:
     """Whether ``path`` is inside a git work tree (and git can be run)."""
     return _git_query(path, "rev-parse", "--is-inside-work-tree") == "true"

@@ -16,7 +16,7 @@ from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, H
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.held_images import HeldImages
-from orbit.agent.application.ports import Place, RuntimeFailed
+from orbit.agent.application.ports import Place, RuntimeFailed, StartedContainer
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
@@ -56,7 +56,7 @@ class StrictRuntime(FakeBuildRuntime):
         self.gates: dict[str, asyncio.Event] = {}
         self.waiting = asyncio.Event()
 
-    async def start(self, spec: ContainerSpec) -> str:
+    async def start(self, spec: ContainerSpec) -> StartedContainer:
         gate = self.gates.get(spec.image)
         if gate is not None:
             self.waiting.set()

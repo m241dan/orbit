@@ -10,6 +10,7 @@ import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from ipaddress import IPv4Network
 from pathlib import Path
 from typing import Any
 
@@ -28,11 +29,13 @@ from orbit.agent.domain.containers import (
     ContainerSpec,
     RunNetwork,
 )
+from orbit.agent.domain.egress import EgressList, GatewayAllowances, NetworkEgress
 from orbit.agent.domain.habitat_proofs import ProofMounts, build_proof_spec
 from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_limit
-from orbit.agent.domain.runner_networks import GatewaySettings
+from orbit.agent.domain.runner_networks import GatewaySettings, GatewayTarget
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.domain.stray_processes import ProcessIdentity
+from orbit.agent.external.gateway_wire import parse_allowances
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerProcess
 from orbit.agent.external.runner_server import STOPPING
@@ -122,7 +125,7 @@ async def test_start_returns_the_containers_id(tmp_path: Path) -> None:
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        container_id = await RunnerClient(socket_path).start(SPEC)
+        container_id = (await RunnerClient(socket_path).start(SPEC)).container_id
 
     assert container_id == "abc123"
 
@@ -145,11 +148,31 @@ async def test_gateway_returns_the_url_runs_reach_orbit_at(tmp_path: Path) -> No
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        url = await RunnerClient(socket_path).ensure_gateway("orbit", 18779, "w1")
+        url = await RunnerClient(socket_path).ensure_gateway(GatewayTarget("orbit", 18779, "w1"))
 
     assert url == "http://orbit-gateway-testrunner:8080/mcp"
     [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
-    assert run[-2:] == ["--upstream", "http://orbit:18779/mcp"]
+    assert run[run.index("--upstream") + 1] == "http://orbit:18779/mcp"
+
+
+async def test_gateway_hands_the_runner_the_list_and_token_it_writes_into_the_gateway(
+    tmp_path: Path,
+) -> None:
+    _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}, "ps": listing()})
+    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    runner = PodmanRunner(podman, RUNNER_ID, [], 0, GatewaySettings("localhost/orbit"))
+    socket_path = tmp_path / "r.sock"
+    allowed = EgressList(frozenset({"api.anthropic.com"}))
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).ensure_gateway(
+            GatewayTarget("orbit", 18779, "w1", allowed, "tok")
+        )
+
+    [written] = [json.loads(line) for line in Path(f"{scenario}.stdin").read_text().splitlines()]
+    assert parse_allowances(written["stdin"].encode()) == GatewayAllowances(
+        "tok", (NetworkEgress(IPv4Network("10.213.1.0/24"), "w1", allowed),)
+    )
 
 
 async def test_a_gateway_the_runner_refuses_fails_with_its_reason(tmp_path: Path) -> None:
@@ -158,7 +181,7 @@ async def test_a_gateway_the_runner_refuses_fails_with_its_reason(tmp_path: Path
 
     async with served(socket_path, runner):
         with pytest.raises(RuntimeFailed, match=r"The runner refused: .*--gateway-image"):
-            await RunnerClient(socket_path).ensure_gateway("orbit", 18779, "w1")
+            await RunnerClient(socket_path).ensure_gateway(GatewayTarget("orbit", 18779, "w1"))
 
 
 async def test_remove_network_removes_the_workspaces_run_network(tmp_path: Path) -> None:

@@ -15,6 +15,7 @@ call does, and its reply comes back as the tool's result; every other call reach
 """
 
 import asyncio
+import secrets
 import socket
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, Literal, TypedDict
@@ -26,17 +27,25 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, ListToolsResult, TextContent
 from mcp.types import Tool as McpTool
 from starlette.datastructures import Headers
-from starlette.responses import PlainTextResponse
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from orbit.agent.application.ports import (
     CallHandler,
+    RefusalReports,
     Reply,
     TokenCheck,
     ToolLister,
     ToolListing,
 )
-from orbit.agent.domain.egress import MCP_LOOPBACK, MCP_PATH, build_http_url, is_mcp_loopback
+from orbit.agent.domain.egress import (
+    MCP_LOOPBACK,
+    MCP_PATH,
+    REFUSED_PATH,
+    build_http_url,
+    is_mcp_loopback,
+)
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
@@ -66,6 +75,7 @@ from orbit.agent.domain.tools import (
     SUGGEST_TASK,
 )
 from orbit.agent.external.embedded_server import EmbeddedServer
+from orbit.agent.external.gateway_wire import MAX_REPORT, parse_report
 from orbit.protocol import bearer_token
 
 INSTRUCTIONS = (
@@ -390,10 +400,13 @@ def is_never_issued(token: str) -> bool:
 class McpHost:
     """Serves orbit's MCP tools to agents until stopped: on ``127.0.0.1``, and, given
     ``listen``, on that address too, on the same port, for the runner's gateway, where a
-    request whose bearer token the check it's started with doesn't accept is refused."""
+    request whose bearer token the check it's started with doesn't accept is refused; given
+    ``reports``, it takes the refusals the gateway's proxy reports at :data:`REFUSED_PATH`,
+    with their token alone."""
 
-    def __init__(self, listen: str | None = None) -> None:
+    def __init__(self, listen: str | None = None, reports: RefusalReports | None = None) -> None:
         self.listen = listen
+        self._reports = reports
         self._server: uvicorn.Server | None = None
         self._serving: asyncio.Task[None] | None = None
 
@@ -409,7 +422,10 @@ class McpHost:
             app = build_server(handler, lister).streamable_http_app(
                 streamable_http_path=MCP_PATH, host=MCP_LOOPBACK
             )
-            served = app if self.listen is None else _guard_with_token(app, is_issued)
+            guarded = app if self.listen is None else _guard_with_token(app, is_issued)
+            served = (
+                guarded if self._reports is None else _take_refused_hosts(guarded, self._reports)
+            )
             server = EmbeddedServer(uvicorn.Config(served, log_level="warning", lifespan="on"))
         except BaseException:
             _close_all(sockets)
@@ -491,6 +507,60 @@ def _is_unissued(scope: Scope, is_issued: TokenCheck) -> bool:
     a bearer token ``is_issued`` accepts."""
     server = scope.get("server") or ("", 0)
     return not is_mcp_loopback(server[0]) and not is_issued(bearer_token(Headers(scope=scope)))
+
+
+WRONG_REPORT_TOKEN = "A refusal report needs the token orbit gave the gateway."
+"""The body of the 401 answering a refusal report without the gateway's token."""
+
+UNREADABLE_REPORT = "A refusal report is a JSON object of client_address and host."
+"""The body of the 400 answering a refusal report that isn't one."""
+
+
+def _take_refused_hosts(app: ASGIApp, reports: RefusalReports) -> ASGIApp:
+    """``app``, but for requests for :data:`REFUSED_PATH`, which are the gateway's refusal
+    reports, taken as ``reports`` say."""
+
+    async def answer(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] != REFUSED_PATH:
+            await app(scope, receive, send)
+            return
+        response = await _take_report(Request(scope, receive), reports)
+        await response(scope, receive, send)
+
+    return answer
+
+
+async def _take_report(request: Request, reports: RefusalReports) -> Response:
+    """The answer to ``request``, a refusal report: 405 unless it's a ``POST``, 401 unless its
+    bearer token is ``reports``' own, 413 for a body longer than :data:`MAX_REPORT` bytes, 400
+    for one that isn't a report, and 204 once ``reports`` recorded it."""
+    if request.method != "POST":
+        return PlainTextResponse("Method Not Allowed", status_code=405, headers={"Allow": "POST"})
+    given = bearer_token(request.headers).encode()
+    if not secrets.compare_digest(given, reports.token.encode()):
+        return PlainTextResponse(
+            WRONG_REPORT_TOKEN, status_code=401, headers={"WWW-Authenticate": "Bearer"}
+        )
+    body = await _read_report(request)
+    if body is None:
+        return PlainTextResponse(UNREADABLE_REPORT, status_code=413)
+    try:
+        report = parse_report(body)
+    except ValueError:
+        return PlainTextResponse(UNREADABLE_REPORT, status_code=400)
+    reports.record(report.client_address, report.host)
+    return Response(status_code=204)
+
+
+async def _read_report(request: Request) -> bytes | None:
+    """``request``'s body; none once it's longer than :data:`MAX_REPORT` bytes, read no
+    further."""
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_REPORT:
+            return None
+    return body
 
 
 def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:

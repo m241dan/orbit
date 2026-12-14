@@ -253,7 +253,7 @@ def test_neither_the_domain_nor_the_protocol_may_import_tracing() -> None:
 def test_only_external_adapters_and_the_cli_may_import_the_runner() -> None:
     contract = _contract("Only external adapters and the CLI use the runner")
     assert contract["type"] == "forbidden"
-    runner = ("runner_wire", "runner_server", "runner_client", "podman_runner")
+    runner = ("gateway_wire", "runner_wire", "runner_server", "runner_client", "podman_runner")
     assert set(contract["forbidden_modules"]) == {f"orbit.agent.external.{name}" for name in runner}
     sources = set(contract["source_modules"])
     assert {"orbit.agent.application", "orbit.agent.domain", "orbit.tui", "orbit.web"} <= sources

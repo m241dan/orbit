@@ -75,7 +75,12 @@ def test_a_start_request_naming_any_other_network_is_refused(network: bytes) -> 
 
 def test_a_gateway_request_and_its_answer_survive_the_wire() -> None:
     request = GatewayRequest(
-        request="gateway", upstream_host="orbit", upstream_port=18779, workspace_id="w1"
+        request="gateway",
+        upstream_host="orbit",
+        upstream_port=18779,
+        workspace_id="w1",
+        allowed=("api.anthropic.com",),
+        report_token="token",
     )
     answer = GatewayFrame(url="http://orbit-gateway-local:8080/mcp")
 

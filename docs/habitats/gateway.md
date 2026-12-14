@@ -1,21 +1,25 @@
 ---
 type: concept
 title: The gateway
-description: The runner's gateway container, which relays the MCP requests of runs on a workspace's internal run network to orbit serve; orbit egress, its streaming reverse proxy, with its rules and timeouts; the routed egress network and the run networks the runner creates from its subnet pool and removes when a workspace is purged; how the gateway reaches orbit serve, which also listens for it; and the settings and options that shape them.
+description: The runner's gateway container, which relays the MCP requests of runs on a workspace's internal run network to orbit serve and proxies their HTTPS to the hosts their run network's list allows; orbit egress, its streaming reverse proxy and its CONNECT proxy, with their rules and timeouts; the allow file the runner writes into it; the refusals it reports to orbit serve, recorded as orbit.egress.refused; the routed egress network and the run networks the runner creates from its subnet pool and removes when a workspace is purged; how the gateway reaches orbit serve, which also listens for it; and the settings and options that shape them.
 covers:
   - src/orbit/agent/domain/egress.py
   - src/orbit/agent/external/egress_proxy.py
   - src/orbit/cli/egress.py
   - src/orbit/agent/domain/runner_networks.py
   - src/orbit/agent/application/gateway_link.py
+  - src/orbit/agent/application/egress_refusals.py
+  - src/orbit/agent/external/gateway_wire.py
 ---
 
 # The gateway
 
 A run in a habitat container sits on its workspace's run network alone, which has no route out.
 The one thing on that network it can reach is the runner's gateway: a container that relays its
-MCP requests to `orbit serve`, so the run reaches Orbit's tools and nothing else. Spike S2
-([MCP through a gateway](../plans/00079-spike-s2-mcp-through-gateway.md)) chose its shape.
+MCP requests to `orbit serve`, so the run reaches Orbit's tools, and proxies its HTTPS to the
+hosts its workspace's list allows (see [Network modes and allowed hosts](network.md)), and
+nothing else. Spike S2 ([MCP through a gateway](../plans/00079-spike-s2-mcp-through-gateway.md))
+chose its shape.
 
 ## The relay: `orbit egress`
 
@@ -50,6 +54,100 @@ it.
   holds that long is still answered; there's no limit on a request as a whole. An upstream that
   can't be reached answers 502.
 - It logs nothing of bodies or headers, and no access log.
+
+## The proxy
+
+```bash
+orbit egress --listen 0.0.0.0:8080 --upstream http://orbit:18779/mcp \
+  --proxy-listen 0.0.0.0:3128 --allow-file /tmp/orbit-gateway-allow.json
+```
+
+Given `--proxy-listen HOST:PORT`, `orbit egress` also serves an HTTPS proxy there
+(`serve_proxy` in `orbit.agent.external.egress_proxy`, on asyncio streams), as the allow file
+`--allow-file` names allows, by default `/tmp/orbit-gateway-allow.json`; it prints `orbit egress
+proxying on <proxy-listen> as <allow file> allows`. A `--proxy-listen` that isn't `HOST:PORT`, or
+that can't be listened on, exits with status 2 as `--listen` does. Relay and proxy run together,
+and either failing stops both. Without `--proxy-listen` there's no proxy.
+
+For each connection the proxy reads the request's head, waiting 10 seconds for it
+(`PROXY_CONNECT_TIMEOUT`, its first 8 KB at most), and decides by `check_connect`, in
+`orbit.agent.domain.egress`:
+
+- Only `CONNECT <host>:443 HTTP/1.x` is carried on, `<host>` a host name or an IPv4 address.
+  Any other method, a plain `GET http://…` among them, another port, such as `CONNECT x:22`, or
+  a head that doesn't come in time is answered `403 Forbidden`.
+- The client's run network is found by its source address: the run network whose subnet holds
+  it, as the allow file lists them. That network's list decides, by `is_allowed`: an `open`
+  network's runs reach any host, a listed one's only the hosts listed, exactly. A host the list
+  doesn't hold, or any host from an address on no run network, is answered 403 and reported.
+- The proxy resolves the host itself, waiting 10 seconds, and connects only when every address it
+  resolves to is public (`is_public_address`: globally reachable, not private, loopback,
+  link-local, shared, reserved or multicast, an IPv4-mapped address judged as the IPv4 one it
+  carries); a host resolving to none, or to `127.0.0.1`, a `10.x` address or the like, is
+  answered 403 and reported. It connects to the first address that takes the connection within 10
+  seconds, and answers `502 Bad Gateway` when the host can't be resolved or reached.
+- Connected, it answers `200 Connection Established` and pipes bytes both ways until either side
+  closes, or neither sends anything for 31 minutes (`IDLE_TIMEOUT`), then closes both.
+
+It logs nothing of what it pipes, and no access log.
+
+## The allow file
+
+What the proxy allows each run network reaches it in a file the runner writes into the gateway,
+`/tmp/orbit-gateway-allow.json` (`ALLOW_FILE`), so neither the lists nor the report token is on
+its command line. It's a closed JSON model, `WireAllowances` in
+`orbit.agent.external.gateway_wire`:
+
+```json
+{"report_token": "…", "networks": [
+  {"subnet": "10.213.1.0/24", "workspace_id": "w1", "allowed": ["api.anthropic.com", "pypi.org"]},
+  {"subnet": "10.213.2.0/24", "workspace_id": "w2", "allowed": "open"}]}
+```
+
+The proxy reads it again whenever its inode, size or modification time changes, off the event
+loop; a file that's missing or isn't one leaves the last it read in force, and before it has read
+one it refuses everything, reporting nothing. The runner writes it whole, through `podman exec
+--interactive orbit-gateway-<runner id> sh -c 'cat > "$1.new" && mv "$1.new" "$1"' sh
+/tmp/orbit-gateway-allow.json`, so the proxy never reads half of it.
+
+Every `gateway` request carries the workspace's list, `allowed` (`"open"` or its hosts), and
+the report token (see [The runner](runner.md#the-wire)). The runner keeps every run network's
+list it was told, by workspace, with its subnet, as it created or listed it, the latest token,
+and what it last wrote; after readying the gateway it writes the file when that changed, or when
+the gateway started afresh, which holds none. So a list that changes reaches the running gateway
+at the next request, without restarting it, and a restarted gateway gets every run network's list
+again. A run network it removes leaves the file at its next write. Orbit asks for the gateway
+before every contained run (see [Reaching `orbit serve`](#reaching-orbit-serve)), each time with
+the list `choose_egress` gives then, from the `[habitats]` settings, the habitat's
+`allowed_hosts` as its record holds them, the runtimes its roles run on and the host of its
+`origin`, as `git remote get-url origin` gives it, read as the workspace opens: a habitat
+change the owner confirms, or a role's runtime, reaches the gateway with the next run.
+
+## Refusal reports
+
+Each refusal that names a host, one a list refused, one from an address on no run network, or
+one resolving to an address that isn't public, the proxy reports to `orbit serve`, best effort,
+in a task of its own, after answering the client: `POST http://<upstream host>:<port>/egress/refused`
+(`REFUSED_PATH`), with `Authorization: Bearer <report token>`, `Host` set as the relay sets it,
+and the body `{"client_address": "10.213.1.5", "host": "evil.example"}` (`RefusalReport`). A
+report the upstream can't take is dropped, never holding the client up; with no token, nothing
+is reported.
+
+Orbit gives the gateway a fresh random token as each workspace host is built (`orbit serve` or
+`orbit chat` with habitats on), through the runner. Its MCP host takes reports at
+`/egress/refused` before any other check: a request other than a `POST` is answered 405, one
+whose bearer token isn't that token 401 (`A refusal report needs the token orbit gave the
+gateway.`), a body over 4 KB 413, and one that isn't a report 400; a report is recorded and
+answered 204. Every other path is answered as before, so the token opens no MCP session.
+
+To tell which run a refused address was, the backend's runtime (`AddressingRuntime`, around
+`RunnerClient`) notes the address of each container it starts, from the runner's `started`
+answer, with its labels, in `RunAddresses`, and forgets it as the container is removed or pruned:
+an agent turn's, a verification or check step's and a proof step's. Each report is recorded as
+its own `orbit.egress.refusal` span with an `orbit.egress.refused` event: the workspace, task id
+and role of the container at that address, as its labels name them (a step's and a proof's name
+no task), the host and the address; an address orbit didn't start is recorded with neither
+workspace nor task (see [Spans](../telemetry/spans.md)).
 
 ## Networks
 
@@ -111,8 +209,9 @@ The request is refused, touching nothing, for a workspace id that names no run n
 The runner's `gateway` request (see [The runner](runner.md#the-wire)) readies one gateway per
 runner, `orbit-gateway-<runner id>`, from the image `orbit runner --gateway-image REF` names;
 without one, the request is refused: `the runner was started without --gateway-image, so it runs
-no gateway`. It runs `orbit egress --listen 0.0.0.0:8080 --upstream http://<host>:<port>/mcp`
-(as `--entrypoint orbit`), on the egress network, connected to each run network it's asked for
+no gateway`. It runs `orbit egress --listen 0.0.0.0:8080 --upstream http://<host>:<port>/mcp
+--proxy-listen 0.0.0.0:3128 --allow-file /tmp/orbit-gateway-allow.json` (as `--entrypoint
+orbit`), on the egress network, connected to each run network it's asked for
 with `podman network connect`, labelled `orbit.runner=<id>` and `orbit.gateway=<upstream URL>`,
 with no capability added. A gateway that's stopped, or relays to another upstream, as when `orbit
 serve` restarted on another port, is removed and started again on the egress network and every
@@ -142,8 +241,9 @@ network it shares with the runner; `0.0.0.0` belongs only inside the compose con
 The gateway reaches `orbit serve` by `[habitats] mcp_upstream_host`, by default `orbit`, the
 compose service name, which the runner's Podman resolves through the stack's DNS, on the port
 `McpHost` chose. Before every contained run the backend asks the runtime for the gateway
-(`HabitatRuntime.ensure_gateway(upstream_host, upstream_port, workspace_id)`, through
-`Desk.find_gateway_url` and the workspace's `GatewayLink`) and uses the URL it answers, keeping
+(`HabitatRuntime.ensure_gateway(target)`, a `GatewayTarget` naming the upstream host and port,
+the workspace, what its runs may reach and the report token, through `Desk.find_gateway_url` and
+the workspace's `GatewayLink` and its `GatewayPolicy`) and uses the URL it answers, keeping
 none: a gateway gone since, removed by a runner restarted under the same id or a container that
 died, is started or reconnected then, and asking for a ready one costs a single check. A refusal
 or failure fails that run, and the next asks again. With habitats off, there's no gateway, and

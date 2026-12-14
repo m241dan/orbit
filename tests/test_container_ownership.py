@@ -90,7 +90,7 @@ async def refuse_everywhere(runner: PodmanRunner, container_id: str) -> None:
 
 
 async def test_a_runner_runs_in_lists_and_stops_its_own_container(runners: Runners) -> None:
-    container_id = await runners.own.start(runners.spec)
+    container_id = (await runners.own.start(runners.spec)).container_id
 
     async with runners.own.exec(container_id, ["true"], "/", {}) as process:
         await asyncio.wait_for(process.communicate(b""), WAIT)
@@ -102,7 +102,7 @@ async def test_a_runner_runs_in_lists_and_stops_its_own_container(runners: Runne
 
 
 async def test_another_runners_container_is_refused_and_left_running(runners: Runners) -> None:
-    container_id = await runners.other.start(runners.spec)
+    container_id = (await runners.other.start(runners.spec)).container_id
 
     await refuse_everywhere(runners.own, container_id)
 
@@ -116,6 +116,6 @@ async def test_an_unknown_id_is_refused(runners: Runners) -> None:
 
 
 async def test_the_start_of_an_own_containers_id_is_refused(runners: Runners) -> None:
-    container_id = await runners.own.start(runners.spec)
+    container_id = (await runners.own.start(runners.spec)).container_id
 
     await refuse_everywhere(runners.own, container_id[:12])

@@ -51,7 +51,7 @@ async def run_step_in_container(
     """How ``step`` came out, run by ``run_step`` in a fresh ``container``, stopped once it
     ends. Raises :class:`RuntimeFailed` when the container can't be started."""
     runtime = container.runtime
-    container_id = await runtime.start(container.spec)
+    container_id = (await runtime.start(container.spec)).container_id
     try:
         place = ContainerPlace(container_id, container.checkout)
         return await run_step(step, container.checkout, place)

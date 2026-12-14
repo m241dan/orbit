@@ -35,6 +35,7 @@ class SpanName:
     HABITAT_PRUNE: Final = "orbit.habitat.prune"
     BATCH_STAGE: Final = "orbit.batch.stage"
     MCP_CALL: Final = "orbit.mcp.call"
+    EGRESS_REFUSAL: Final = "orbit.egress.refusal"
     TUI_ACTION: Final = "orbit.tui.action"
 
 
@@ -61,6 +62,7 @@ class SpanEventName:
     MCP_REFUSED: Final = "orbit.mcp.refused"
     HABITAT_CLEANUP_FAILED: Final = "orbit.habitat.cleanup_failed"
     HABITAT_CAPACITY_UNREAD: Final = "orbit.habitat.capacity_unread"
+    EGRESS_REFUSED: Final = "orbit.egress.refused"
 
 
 class AttributeKey:
@@ -128,6 +130,10 @@ class AttributeKey:
     HABITAT_PROOF_OUTCOME: Final = "orbit.habitat.proof.outcome"
     HABITAT_DIGEST: Final = "orbit.habitat.digest"
     HABITAT_SLICE_DIGEST: Final = "orbit.habitat.slice_digest"
+
+    # The gateway's proxy's refusals.
+    EGRESS_HOST: Final = "orbit.egress.host"
+    EGRESS_CLIENT: Final = "orbit.egress.client_address"
 
     # Agents, their turns, tool calls and requests.
     AGENT_SKILLS: Final = "orbit.agent.skills"

@@ -21,6 +21,7 @@ from pydantic import (
 
 from orbit.agent.domain.containers import Identity, MountMode, NetworkPolicy
 from orbit.agent.domain.runner_rules import MAX_PID, MAX_START_TICKS, check_signal
+from orbit.agent.external.gateway_wire import WireEgress
 
 MAX_LINE = 1024 * 1024
 """The most bytes a line may hold, its newline left out; a longer one is refused."""
@@ -178,13 +179,16 @@ class RemoveNetworkRequest(_Closed):
 
 class GatewayRequest(_Closed):
     """Have the runner's gateway relay to ``orbit serve`` at ``upstream_host`` on
-    ``upstream_port`` from the run network of the workspace ``workspace_id``, and answer the
-    MCP URL runs reach it at."""
+    ``upstream_port`` from the run network of the workspace ``workspace_id``, its proxy letting
+    that network's runs reach what ``allowed`` says and reporting refusals with
+    ``report_token``, none when empty, and answer the MCP URL runs reach it at."""
 
     request: Literal["gateway"]
     upstream_host: str
     upstream_port: Annotated[int, Field(ge=1, le=65535)]
     workspace_id: str
+    allowed: WireEgress
+    report_token: str
 
 
 class CapacityRequest(_Closed):
@@ -246,10 +250,12 @@ class WireContainer(_Closed):
 
 
 class StartedFrame(_Closed):
-    """The container ``container_id`` was started."""
+    """The container ``container_id`` was started, at ``address`` on its workspace's run
+    network, none on any other network."""
 
     frame: Literal["started"] = "started"
     container_id: str
+    address: str | None = None
 
 
 class ContainersFrame(_Closed):

@@ -94,7 +94,7 @@ async def run_in(
 async def test_a_command_gets_its_stdin_and_prints_it(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    container_id = await runner.start(make_spec(test_podman))
+    container_id = (await runner.start(make_spec(test_podman))).container_id
 
     assert await run_in(runner, container_id, ["cat"], b"hi") == (b"hi", 0)
 
@@ -102,7 +102,7 @@ async def test_a_command_gets_its_stdin_and_prints_it(
 async def test_a_commands_exit_status_is_relayed(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    container_id = await runner.start(make_spec(test_podman))
+    container_id = (await runner.start(make_spec(test_podman))).container_id
 
     assert await run_in(runner, container_id, ["sh", "-c", "exit 3"]) == (b"", 3)
 
@@ -110,7 +110,7 @@ async def test_a_commands_exit_status_is_relayed(
 async def test_a_signal_sent_to_the_process_ends_the_command(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    container_id = await runner.start(make_spec(test_podman))
+    container_id = (await runner.start(make_spec(test_podman))).container_id
 
     # ``sh`` says it's ready only once the relay has its handlers and ``podman exec`` runs, and
     # then becomes ``sleep``, keeping the recorded pid the signal is forwarded to.
@@ -145,7 +145,7 @@ async def sleep_gone(runner: PodmanRunner, container_id: str) -> bool:
 async def test_leaving_exec_with_the_command_running_ends_it(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    container_id = await runner.start(make_spec(test_podman))
+    container_id = (await runner.start(make_spec(test_podman))).container_id
 
     async with runner.exec(container_id, ["sleep", "60"], "/", {}):
         await eventually_awaited(lambda: sleep_listed(runner, container_id), timeout=WAIT, poll=0.2)
@@ -156,7 +156,7 @@ async def test_leaving_exec_with_the_command_running_ends_it(
 async def test_leaving_exec_after_killing_the_relay_ends_the_command(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    container_id = await runner.start(make_spec(test_podman))
+    container_id = (await runner.start(make_spec(test_podman))).container_id
 
     async with runner.exec(container_id, ["sleep", "60"], "/", {}) as process:
         await eventually_awaited(lambda: sleep_listed(runner, container_id), timeout=WAIT, poll=0.2)
@@ -169,7 +169,7 @@ async def test_leaving_exec_after_killing_the_relay_ends_the_command(
 async def test_leaving_exec_as_soon_as_it_yields_ends_the_command(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    container_id = await runner.start(make_spec(test_podman))
+    container_id = (await runner.start(make_spec(test_podman))).container_id
 
     async with runner.exec(container_id, ["sleep", "60"], "/", {}):
         pass
@@ -182,7 +182,7 @@ async def test_leaving_exec_as_soon_as_it_yields_ends_the_command(
 async def test_processes_lists_a_background_sleep_with_a_stable_start_time(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    container_id = await runner.start(make_spec(test_podman))
+    container_id = (await runner.start(make_spec(test_podman))).container_id
     command = ["sh", "-c", "sleep 60 > /dev/null 2>&1 & echo $!"]
     output, _ = await run_in(runner, container_id, command)
     pid = int(output)
@@ -197,7 +197,7 @@ async def test_processes_lists_a_background_sleep_with_a_stable_start_time(
 async def test_a_stopped_container_is_no_longer_listed(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    container_id = await runner.start(make_spec(test_podman))
+    container_id = (await runner.start(make_spec(test_podman))).container_id
     assert [info.state for info in await runner.list_containers({})] == ["running"]
 
     await runner.stop(container_id)
@@ -220,7 +220,9 @@ async def test_a_writable_bind_is_shared_both_ways(
     runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path
 ) -> None:
     (scratch_dir / "from-test").write_text("test\n")
-    container_id = await runner.start(make_spec(test_podman, [bind(scratch_dir, "writable")]))
+    container_id = (
+        await runner.start(make_spec(test_podman, [bind(scratch_dir, "writable")]))
+    ).container_id
 
     assert await run_in(runner, container_id, ["cat", "/work/from-test"]) == (b"test\n", 0)
     write = ["sh", "-c", "echo container > /work/from-container"]
@@ -232,7 +234,9 @@ async def test_an_overlay_binds_writes_stay_in_the_container(
     runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path
 ) -> None:
     (scratch_dir / "from-test").write_text("test\n")
-    container_id = await runner.start(make_spec(test_podman, [bind(scratch_dir, "overlay")]))
+    container_id = (
+        await runner.start(make_spec(test_podman, [bind(scratch_dir, "overlay")]))
+    ).container_id
 
     write = ["sh", "-c", "echo container > /work/from-container && cat /work/from-test"]
     assert await run_in(runner, container_id, write) == (b"test\n", 0)
@@ -248,7 +252,7 @@ async def test_home_files_are_written_into_the_started_container(
 ) -> None:
     spec = replace(make_spec(test_podman), home_files={".claude/settings.json": "{}"})
 
-    container_id = await runner.start(spec)
+    container_id = (await runner.start(spec)).container_id
 
     assert await run_in(runner, container_id, ["cat", "/root/.claude/settings.json"]) == (b"{}", 0)
 
@@ -311,7 +315,7 @@ async def test_a_mapped_user_writes_claudes_home_files_beside_its_state_binds(
     binds = make_state_binds(scratch_dir / "identity", CLAUDE)
     spec = make_mapped_spec(test_podman, agent_image, binds, build_claude_home_files())
 
-    container_id = await runner.start(spec)
+    container_id = (await runner.start(spec)).container_id
 
     read = ["cat", f"{AGENT_HOME}/.claude/settings.json"]
     assert await run_in(runner, container_id, read) == (b"{}\n", 0)
@@ -329,7 +333,7 @@ async def test_a_mapped_user_writes_kiros_agent_config_beside_its_state_binds(
     home_files = build_kiro_home_files("orbit-test", {"tools": []})
     spec = make_mapped_spec(test_podman, agent_image, binds, home_files)
 
-    container_id = await runner.start(spec)
+    container_id = (await runner.start(spec)).container_id
 
     read = ["cat", f"{AGENT_HOME}/.kiro/agents/orbit-test.json"]
     assert await run_in(runner, container_id, read) == (

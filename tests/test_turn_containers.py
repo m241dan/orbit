@@ -23,6 +23,7 @@ from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
     ContainerPlace,
     MakeUploads,
+    StartedContainer,
 )
 from orbit.agent.application.role_workspace import enter_snapshot_place, place_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
@@ -48,6 +49,7 @@ from orbit.agent.domain.mounts import (
     choose_state_binds,
 )
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL, TURN_LABEL
 from orbit.agent.domain.uploads import AttachedPath
@@ -107,7 +109,7 @@ class GatedStartRuntime(FakeBuildRuntime):
         self.gate = asyncio.Event()
         self.starting = asyncio.Event()
 
-    async def start(self, spec: ContainerSpec) -> str:
+    async def start(self, spec: ContainerSpec) -> StartedContainer:
         self.starting.set()
         await self.gate.wait()
         return await super().start(spec)
@@ -231,7 +233,7 @@ async def test_a_coder_turn_reaches_orbit_through_the_gateway_from_its_container
     [launch] = contained.launcher.launches
     assert launch.place == ContainerPlace("container-1", FakeTree.path)
     assert (launch.url, launch.cwd) == (GATEWAY_URL, FakeTree.path)
-    assert contained.runtime.gateways == [("orbit", 8123, WORKSPACE)]
+    assert contained.runtime.gateways == [GatewayTarget("orbit", 8123, WORKSPACE)]
 
 
 async def test_a_coder_turns_container_is_removed_once_it_ends() -> None:
