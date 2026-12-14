@@ -54,7 +54,10 @@ copy is made at its conversation's first turn, reused by the turns after it and 
 session, so it survives switching sessions and restarting orbit; it's removed when you reset the
 conversation (ctrl+n), or once its role's `copy_ttl_hours` have passed since the conversation's
 last turn, checked as orbit starts, for every saved session's copies, along with copy folders no
-session records, and every hour while it runs; the next turn makes a new one.
+session records, and every hour while it runs; the next turn makes a new one. With habitats
+enabled, a conversational role's copy is instead a writable checkout of the mirror, made at its
+conversation's first turn, reused by the turns after it and dropped when the conversation ends or
+is reset, as any other conversation's directory is; it isn't recorded in the session.
 
 ## A conversation's directory
 

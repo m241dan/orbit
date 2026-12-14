@@ -11,7 +11,8 @@ changed its depth. A restored session carries on its saved conversation,
 or starts a fresh one if that can't be resumed. A conversation runs in one directory, as its
 role's workspace says, from its first turn until it ends, as Claude Code resumes a conversation
 only from the directory it ran in; a role working in a copy has its session's copy, which
-outlives the conversation's agent.
+outlives the conversation's agent, or, with habitats enabled, a writable checkout of the mirror
+kept for the conversation.
 """
 
 import asyncio
@@ -428,8 +429,9 @@ class PlannerChat:
             async for event in self._converse_in(turn_id, prompt, settings, root):
                 yield event
         finally:
-            if self.copies is not None:
-                self.copies.leave(self._role)
+            copies = self._find_session_copies()
+            if copies is not None:
+                copies.leave(self._role)
 
     async def _converse_in(
         self, turn_id: str, prompt: str, settings: Settings, root: str
@@ -476,12 +478,14 @@ class PlannerChat:
     async def _conversation_root(self) -> str:
         """The directory the planner's conversation runs in, as its role's workspace says: made
         on the conversation's first turn and kept for the turns after it, until :meth:`close`; a
-        role working in a copy has its copy among the session's, as each turn starts.
+        role working in a copy has its copy among the session's, as each turn starts, unless
+        habitats are enabled, when its copy is a writable checkout of the mirror, kept as any
+        other place is.
 
         Making it raises as :func:`place_for` does, leaving the next turn to try again.
         """
-        copies = self.copies
-        if copies is not None and self._desk.agents.roles[self._role].workspace == "copy":
+        copies = self._find_session_copies()
+        if copies is not None:
             return await copies.enter(self._role)
         if self._root is None:
             role = self._desk.agents.roles[self._role]  # Read again on a reset.
@@ -492,6 +496,14 @@ class PlannerChat:
             place = await self._workspace.enter_async_context(where)
             self._root, self._uploads = place.root, place.uploads
         return self._root
+
+    def _find_session_copies(self) -> RoleCopies | None:
+        """The session's copies, when its role works in one of them: given them, its workspace
+        is ``copy`` and habitats are off; none otherwise."""
+        copies = self.copies
+        workspace = self._desk.agents.roles[self._role].workspace
+        in_copy = copies is not None and workspace == "copy" and self._desk.agents.mounts is None
+        return copies if in_copy else None
 
     def _compose_prompt(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
         """The prompt to send: the note naming the files the turn's message carries, if any,
