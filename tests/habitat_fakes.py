@@ -204,9 +204,9 @@ class FakeCheckouts:
     """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``: each made is in
     :attr:`made`, with its commit, each dropped in :attr:`dropped`, both in order in
     :attr:`calls`, and those in :attr:`left`, by name, are found as left from earlier; the files
-    written into each are in :attr:`written`. Given a ``make_failure``, making raises
-    :class:`TreeFailed` with it, recording nothing; given a ``drop_failure``, dropping raises
-    :class:`TreeFailed` with it once the drop is recorded."""
+    written into each are in :attr:`written`, and each workroom made is in :attr:`workrooms`.
+    Given a ``make_failure``, making raises :class:`TreeFailed` with it, recording nothing; given
+    a ``drop_failure``, dropping raises :class:`TreeFailed` with it once the drop is recorded."""
 
     def __init__(self, drop_failure: str | None = None, make_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
@@ -216,6 +216,7 @@ class FakeCheckouts:
         self.dropped: list[str] = []
         self.left: dict[str, str] = {}
         self.written: list[tuple[str, dict[str, str | None]]] = []
+        self.workrooms: list[str] = []
 
     async def make(self, workspace_id: str, commit: str, name: str) -> str:
         if self.make_failure is not None:
@@ -223,6 +224,12 @@ class FakeCheckouts:
         path = f"{CHECKOUTS}/{workspace_id}/{name}"
         self.calls.append(("make", path))
         self.made.append((path, commit))
+        return path
+
+    async def make_workroom(self, workspace_id: str, name: str) -> str:
+        path = f"{CHECKOUTS}/{workspace_id}/{name}"
+        self.calls.append(("make", path))
+        self.workrooms.append(path)
         return path
 
     async def collect(self, path: str, message: str) -> str | None:

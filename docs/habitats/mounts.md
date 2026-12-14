@@ -25,7 +25,7 @@ and the workspace's id to logical mounts:
 | `snapshot` | a checkout at the commit under review, the base commit | read-only |
 | `copy` | a checkout at the base commit, thrown away after the run | writable |
 | `checkout` | a checkout at the base commit | read-only |
-| `none` | no checkout: the run works in a temporary directory bound at `/work` | writable |
+| `none` | no checkout: the run works in an empty workroom among the checkouts, bound at `/work` | writable |
 
 The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
 read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A runtime's state for the agent's
@@ -62,16 +62,24 @@ runtime is known; its binds are `choose_state_binds`' (see
   the bind's target for a turn on the host. So the planner's prompt names each file
   a message carries under `/work/.orbit-uploads`,
   `Attached: /work/.orbit-uploads/2026-12-14-spec.md (text)`, rather than `.orbit/uploads/…`.
-- A run with no checkout gets a new temporary directory on the host, bound writable at `/work`,
-  where it works inside the container, and removed after it, however it ends; the planner's
-  uploads bind, at `/work/.orbit-uploads`, sits beneath it.
+- A run with no checkout gets a workroom: a new, empty directory among the workspace's
+  checkouts, made with `Checkouts.make_workroom` and named and numbered as a run's checkout is,
+  `workroom-3`, at `<state>/checkouts/<workspace-id>/workroom-3`, so under the runner's
+  `--checkouts` root, which it binds from (the system's temporary directory is under none of its
+  roots, and a runner in another container may not see it). One an earlier orbit left under
+  that name is deleted first. It's bound writable at `/work`, where the run works inside the
+  container, and dropped after it as a run's checkout is, however it ends, cancelled or failed
+  included, a drop that fails reported the same way; the planner's uploads bind, at
+  `/work/.orbit-uploads`, sits beneath it. With habitats off, a `none` run still works in a
+  temporary directory in the system's.
 
-`RunMounts` only makes and drops the checkouts and the temporary directory, and finds the
+`RunMounts` only makes and drops the checkouts and the workroom, and finds the
 uploads folder. Which binds those give and where the run works are Domain rules:
 `place_mounts` (in `orbit.agent.domain.mounts`) takes the logical mounts and the host paths
 they were made at (`MountPaths`: the checkouts', the mirror's, the uploads folder's and, for a
-run without a checkout, its temporary directory's) and returns the container's workdir and
-binds (`MountPlace`), and `name_checkout` names a run's own checkout, `<kind>-<n>`.
+run without a checkout, its workroom's) and returns the container's workdir and
+binds (`MountPlace`), and `name_checkout` names a run's own checkout, `<kind>-<n>`, and its workroom,
+`workroom-<n>` (`WORKROOM`).
 
 Host runs work in the first checkout's path, so a `checkout` role reads a fresh checkout of the
 base, not your checkout, while habitats are on.

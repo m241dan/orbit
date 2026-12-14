@@ -54,7 +54,7 @@ async def place_for(
             yield RunPlace(path, path, ())
         return
     chosen = choose_mounts(where, await tree.base_commit(), mounts.workspace_id, mounts_for)
-    site = RunSite(tree, agents.temp_dirs, desk.publish)
+    site = RunSite(tree, desk.publish)
     async with mounts.materialize(chosen, site, keep) as place:
         yield place
 
@@ -73,7 +73,7 @@ async def enter_snapshot_place(
             yield RunPlace(path, path, ())
         return
     chosen = choose_mounts("snapshot", commit, mounts.workspace_id, "other-run")
-    site = RunSite(tree, desk.agents.temp_dirs, desk.publish)
+    site = RunSite(tree, desk.publish)
     async with mounts.materialize(chosen, site, False) as place:
         yield place
 

@@ -98,7 +98,6 @@ from orbit.telemetry import AgentCollector
 from orbit.tui.view.settings import tools_label
 from tests.agent_fakes import (
     CLAUDE_MODELS,
-    FakeTempDirs,
     FakeTree,
     builds_habitat,
     detects_habitat,
@@ -1097,7 +1096,7 @@ async def unheard(event: Event) -> None:
 
 async def planners_uploads_binds(mounts: RunMounts) -> list[BindMount]:
     """The binds of the uploads folder in the place ``mounts`` make for the planner."""
-    site = RunSite(FakeTree(), FakeTempDirs(), unheard)
+    site = RunSite(FakeTree(), unheard)
     planner = (UploadsMount(mounts.workspace_id, UPLOADS_TARGET),)
     async with mounts.materialize(planner, site, False) as place:
         return [bind for bind in place.binds if bind.target == UPLOADS_TARGET]

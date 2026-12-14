@@ -1,9 +1,10 @@
 """Role workspaces while habitats are enabled, against real throwaway repositories: each a
 checkout of the workspace's mirror bound at its own path, with the mirror bound read-only, a
-run's own checkout dropped after it, however it ends; or none, working in its temporary
-directory bound at ``/work``."""
+run's own checkout dropped after it, however it ends; or none, working in an empty workroom among
+the checkouts, bound at ``/work`` and dropped after it the same way."""
 
 import asyncio
+import os
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,8 @@ from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import NO_CHECKOUT_WORKDIR, UPLOADS_TARGET
 from orbit.agent.domain.roles import Workspace
+from orbit.agent.domain.runner_rules import SpecAccepted, check_spec
+from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.file_uploads import find_uploads
 from orbit.agent.external.git_checkouts import GitCheckouts
@@ -144,16 +147,69 @@ async def test_a_worktree_run_writes_in_the_coders_checkout_kept_after(
     assert Path(path, "a.txt").is_file()
 
 
-async def test_a_run_in_none_works_in_its_temporary_directory_bound_at_work(
+async def test_a_run_in_none_works_in_an_empty_workroom_among_the_checkouts_bound_at_work(
     habitats: Habitats,
 ) -> None:
+    path = str(habitats.checkouts_dir / "workroom-1")
     async with place_for("none", habitats.desk) as place:
-        bind = BindMount("/tmp/orbit-1", NO_CHECKOUT_WORKDIR, "writable")
-        assert place == RunPlace("/tmp/orbit-1", NO_CHECKOUT_WORKDIR, (bind,))
-        assert habitats.temp_dirs.removed == []
+        bind = BindMount(path, NO_CHECKOUT_WORKDIR, "writable")
+        assert place == RunPlace(path, NO_CHECKOUT_WORKDIR, (bind,))
+        assert list(Path(path).iterdir()) == []
+        Path(path, "notes.md").write_text("draft\n")
     assert NO_CHECKOUT_WORKDIR == "/work"
-    assert habitats.temp_dirs.removed == ["/tmp/orbit-1"]
-    assert not habitats.checkouts_dir.exists()
+    assert not Path(path).exists()
+    assert habitats.temp_dirs.made == []
+
+
+async def test_a_contained_planner_with_no_checkout_is_accepted_by_the_runner(
+    habitats: Habitats, repo: Path, state: Path
+) -> None:
+    (repo / ".orbit" / "uploads").mkdir(parents=True)
+    roots = (*(str(state / name) for name in ("checkouts", "homes", "mirrors")), str(repo))
+    async with place_for("none", habitats.desk, mounts_for="conversational-planner") as place:
+        turn = TurnFacts("ws1", "t1", "planner", "turn-1")
+        spec = build_turn_spec(TurnSpecParts("sha256:slice", place.binds, {}, turn))
+        real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
+        assert check_spec(spec, roots, real_sources) == SpecAccepted()
+        assert place.binds[-1] == BindMount(habitats.uploads, UPLOADS_TARGET, "read-only")
+
+
+async def test_a_runs_workroom_is_dropped_when_the_run_fails(habitats: Habitats) -> None:
+    with pytest.raises(RuntimeError, match="broke"):
+        async with place_for("none", habitats.desk) as place:
+            assert Path(place.root).is_dir()
+            raise RuntimeError("broke")
+    assert not Path(place.root).exists()
+
+
+async def test_a_runs_workroom_is_dropped_when_the_run_is_cancelled(habitats: Habitats) -> None:
+    inside = asyncio.Event()
+    entered_at: list[str] = []
+
+    async def run() -> None:
+        async with place_for("none", habitats.desk) as place:
+            entered_at.append(place.root)
+            inside.set()
+            await asyncio.Event().wait()
+
+    task = asyncio.create_task(run())
+    await asyncio.wait_for(inside.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert entered_at == [str(habitats.checkouts_dir / "workroom-1")]
+    assert not Path(entered_at[0]).exists()
+
+
+async def test_a_workroom_left_under_a_runs_name_is_replaced_by_an_empty_one(
+    habitats: Habitats,
+) -> None:
+    left = habitats.checkouts_dir / "workroom-1"
+    left.mkdir(parents=True)
+    (left / "old.txt").write_text("stale\n")
+    async with place_for("none", habitats.desk) as place:
+        assert place.root == str(left)
+        assert list(left.iterdir()) == []
 
 
 async def planners_place(habitats: Habitats) -> RunPlace:
@@ -259,6 +315,15 @@ async def test_a_checkout_that_cant_be_dropped_is_published_and_the_run_stands()
     faked = Faked(checkouts)
     async with place_for("copy", faked.desk) as place:
         pass
+    message = f"The checkout at {place.root} couldn't be dropped and is left over: disk full"
+    assert faked.events == [ErrorOccurred(code=GIT_FAILED, message=message)]
+
+
+async def test_a_workroom_that_cant_be_dropped_is_published_and_the_run_stands() -> None:
+    checkouts = FakeCheckouts(drop_failure="disk full")
+    faked = Faked(checkouts)
+    async with place_for("none", faked.desk) as place:
+        assert checkouts.workrooms == ["/state/checkouts/ws1/workroom-1"]
     message = f"The checkout at {place.root} couldn't be dropped and is left over: disk full"
     assert faked.events == [ErrorOccurred(code=GIT_FAILED, message=message)]
 

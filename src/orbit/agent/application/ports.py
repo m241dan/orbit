@@ -755,6 +755,12 @@ class Checkouts(Protocol):
         fails."""
         ...
 
+    async def make_workroom(self, workspace_id: str, name: str) -> str:
+        """Make the empty directory ``name`` among the workspace ``workspace_id``'s checkouts,
+        for a run that works in no checkout, one left under its name by an earlier orbit
+        replaced; returns its path, which :meth:`drop` deletes."""
+        ...
+
     async def collect(self, path: str, message: str) -> str | None:
         """Commit everything in the checkout at ``path`` with ``message`` and keep the commit
         in the mirror; returns it, or ``None`` when there was nothing to commit."""

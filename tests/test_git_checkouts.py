@@ -954,3 +954,79 @@ def test_find_checkout_path_gives_none_for_a_name_that_cant_name_a_checkout(
     name: str, tmp_path: Path
 ) -> None:
     assert find_checkout_path(tmp_path, "ws1", name) is None
+
+
+async def test_make_workroom_makes_an_empty_directory_among_the_checkouts(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+
+    path = Path(await checkouts_of(repo, state).make_workroom("ws1", "workroom-1"))
+
+    assert path == state / "checkouts" / "ws1" / "workroom-1"
+    assert path.is_dir()
+    assert list(path.parent.iterdir()) == [path]
+    assert list(path.iterdir()) == []
+
+
+async def test_make_workroom_replaces_one_left_under_its_name(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    left = state / "checkouts" / "ws1" / "workroom-1"
+    (left / "deep").mkdir(parents=True)
+    (left / "deep" / "old.txt").write_text("stale\n")
+
+    path = Path(await checkouts_of(repo, state).make_workroom("ws1", "workroom-1"))
+
+    assert path == left
+    assert list(path.iterdir()) == []
+
+
+async def test_drop_deletes_a_workroom_and_everything_in_it(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    await GitMirror(state, "ws1", str(repo)).sync()
+    path = Path(await checkouts.make_workroom("ws1", "workroom-1"))
+    (path / "notes.md").write_text("draft\n")
+
+    await checkouts.drop(str(path))
+
+    assert not path.exists()
+    assert mirror_refs(state) == set()
+
+
+async def test_make_workroom_raises_tree_failed_when_the_checkouts_folder_cant_be_made(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "checkouts").write_text("in the way")
+
+    with pytest.raises(TreeFailed) as raised:
+        await checkouts_of(repo, state).make_workroom("ws1", "workroom-1")
+
+    assert str(raised.value).startswith(f"Couldn't make {state / 'checkouts' / 'ws1'}: ")
+
+
+async def test_make_workroom_raises_tree_failed_when_it_cant_be_renamed_into_place(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = tmp_path / "state"
+
+    def refuse(self: Path, target: Path) -> Path:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(Path, "rename", refuse)
+
+    with pytest.raises(TreeFailed) as raised:
+        await checkouts_of(repo, state).make_workroom("ws1", "workroom-1")
+
+    target = state / "checkouts" / "ws1" / "workroom-1"
+    assert str(raised.value).startswith(f"Couldn't make the workroom {target}: ")
+    assert list(target.parent.iterdir()) == []
+
+
+async def test_make_workroom_refuses_a_name_that_isnt_one_segment(
+    repo: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(TreeFailed, match="can't name a checkout"):
+        await checkouts_of(repo, tmp_path / "state").make_workroom("ws1", "../x")

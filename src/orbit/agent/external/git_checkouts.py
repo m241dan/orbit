@@ -169,6 +169,20 @@ class GitCheckouts:
             await _claim_and_build(mirror, target, f"{CHECKOUT_REFS}{name}", resolved, branch)
         return str(target)
 
+    async def make_workroom(self, workspace_id: str, name: str) -> str:
+        """Make the empty directory ``name`` among the workspace ``workspace_id``'s checkouts,
+        whatever an earlier orbit left under its name deleted first, and built in place as
+        ``make`` builds a checkout; returns its path. Makes of one name take turns.
+
+        Raises ``TreeFailed`` when a name isn't one path segment or starts with a dot, or the
+        directory can't be deleted, made or renamed.
+        """
+        target = self._build_path(workspace_id, name)
+        async with _LOCKS.setdefault(target, asyncio.Lock()):
+            await _remove_directory(target)
+            await _build_empty(target)
+        return str(target)
+
     async def collect(self, path: str, message: str) -> str | None:
         """Commit everything in the checkout at ``path`` with ``message``, as ``GitCoderTree``
         commits, and fetch the commit into the mirror under ``refs/orbit/runs/<name>``;
@@ -283,6 +297,23 @@ async def _build(mirror: Path, target: Path, commit: str, branch: str | None) ->
         raise TreeFailed(f"Couldn't make {target.parent}: {error}") from error
     except OSError as error:
         raise TreeFailed(f"Couldn't make the checkout {target}: {error}") from error
+
+
+async def _build_empty(target: Path) -> None:
+    """Make the empty directory ``target`` in place, as ``build_in_place`` makes a directory.
+
+    Raises ``TreeFailed`` when a directory can't be made or renamed.
+    """
+    try:
+        await build_in_place(target, _leave_empty)
+    except BuildingDirFailed as error:
+        raise TreeFailed(f"Couldn't make {target.parent}: {error}") from error
+    except OSError as error:
+        raise TreeFailed(f"Couldn't make the workroom {target}: {error}") from error
+
+
+async def _leave_empty(building: Path) -> None:
+    """Build nothing in ``building``, so it stays empty."""
 
 
 async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) -> None:

@@ -154,6 +154,11 @@ def _bind_uploads(mounts: Sequence[Mount], folder: str | None) -> tuple[BindMoun
     )
 
 
+WORKROOM = "workroom"
+"""What a run with no checkout's workroom, the empty directory among the checkouts it works in,
+is named for, as :func:`name_checkout` numbers it: ``workroom-3``."""
+
+
 def name_checkout(target: str, number: int) -> str:
     """The name of a run's own checkout for ``target``, the ``number``th run's: ``snapshot-3``."""
     return f"{target}-{number}"

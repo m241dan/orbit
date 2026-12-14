@@ -448,7 +448,7 @@ async def test_two_planner_turns_run_in_two_containers_of_one_checkout() -> None
     assert contained.desk.agents.roles[PLANNER].workspace == "checkout"
 
 
-async def test_a_planner_working_in_none_writes_in_its_temporary_directory_bound_at_work(
+async def test_a_planner_working_in_none_writes_in_its_workroom_bound_at_work(
     tmp_path: Path,
 ) -> None:
     planner = ROLES[PLANNER].model_copy(update={"workspace": "none"})
@@ -460,7 +460,7 @@ async def test_a_planner_working_in_none_writes_in_its_temporary_directory_bound
     [spec] = contained.specs
     uploads = str(tmp_path / ".orbit" / "uploads")
     assert spec.binds[:2] == (
-        BindMount("/tmp/orbit-1", NO_CHECKOUT_WORKDIR, "writable"),
+        BindMount("/state/checkouts/ws1/workroom-1", NO_CHECKOUT_WORKDIR, "writable"),
         BindMount(uploads, UPLOADS_TARGET, "read-only"),
     )
     assert contained.launcher.launches[-1].place == ContainerPlace(
