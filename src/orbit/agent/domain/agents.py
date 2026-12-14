@@ -62,6 +62,10 @@ class AgentRegistry:
     def by_token(self, token: str) -> Agent | None:
         return self._by_token.get(token)
 
+    def is_issued(self, token: str) -> bool:
+        """Whether ``token`` is one this registry handed out and hasn't revoked."""
+        return token in self._by_token
+
     def revoke(self, agent_id: str) -> None:
         """Stop agent ``agent_id``'s token from resolving; harmless if it already doesn't."""
         self._by_token = {t: a for t, a in self._by_token.items() if a.id != agent_id}

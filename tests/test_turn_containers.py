@@ -15,7 +15,13 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.lane_runner import run_in_role_workspace
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import CallHandler, ContainerPlace, FindUploads, ToolLister
+from orbit.agent.application.ports import (
+    CallHandler,
+    ContainerPlace,
+    FindUploads,
+    TokenCheck,
+    ToolLister,
+)
 from orbit.agent.application.role_workspace import enter_snapshot_place
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.tasks import Tasks
@@ -28,7 +34,7 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL, TURN_LABEL
 from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
-from orbit.agent.external.mcp_host import list_every_tool
+from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.protocol import (
     PLANNER,
     REVIEWER,
@@ -74,8 +80,13 @@ MIRROR_BIND = BindMount(MIRROR, MIRROR, "read-only")
 class PortedHost(FakeHost):
     """A host serving where a gateway can relay to it, on a port of its own."""
 
-    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
-        await super().start(handler, lister)
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
+        await super().start(handler, lister, is_issued)
         return HOST_URL
 
 

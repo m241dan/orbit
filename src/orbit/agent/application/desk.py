@@ -393,7 +393,7 @@ class AgentDesk:
             # Detached: the host serves every later agent, not the task whose launch started it.
             with no_span():
                 self._starting = asyncio.ensure_future(
-                    self.agents.host.start(self.handle, self.list_tools)
+                    self.agents.host.start(self.handle, self.list_tools, self.registry.is_issued)
                 )
             self._starting.add_done_callback(self._started)
         # Shielded: one caller giving up doesn't cancel the start the others wait on.

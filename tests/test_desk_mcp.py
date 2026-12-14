@@ -221,6 +221,16 @@ async def test_a_token_no_agent_has_lists_orbits_tools_and_nothing_proxied(tmp_p
     assert await host.list_tools("nobody") == ToolListing(ORBIT_TOOLS)
 
 
+async def test_the_host_accepts_an_agents_token_until_its_agent_closes(tmp_path: Path) -> None:
+    host = FakeHost()
+    desk = desk_with(host, FakeConnector(), tmp_path)
+    coder = desk.open(Answering(), "coder", "1")
+    await desk.url()
+    issued = host.is_issued(coder.token)
+    desk.close(coder)
+    assert (issued, host.is_issued(coder.token)) == (True, False)
+
+
 async def test_an_agent_lists_its_roles_orbit_tools_and_the_proxied_ones(tmp_path: Path) -> None:
     host = FakeHost()
     desk = desk_with(host, FakeConnector(), tmp_path)

@@ -92,13 +92,18 @@ leftovers when a runner with its id starts.
 ## Reaching `orbit serve`
 
 `McpHost` binds `127.0.0.1`, which the gateway can't reach. With `[habitats] enabled` it also
-listens on `[habitats] mcp_listen`, by default `0.0.0.0`, on the same port: an address on every
+listens on `[habitats] mcp_listen`, if it's set, on the same port: an address on every
 interface takes loopback in, so then it binds that address alone, and otherwise it binds
 `127.0.0.1` and the address both. Its host check is the same either way, so a request must name
 `Host: 127.0.0.1:<port>`, as the gateway sets it, or be answered `421 Invalid Host header`; and a
-request that reaches it other than at `127.0.0.1` without a bearer token is answered 401. The
-token decides who is calling, as for any agent (see [How agents reach
-orbit](../runtimes/reaching-orbit.md)). With habitats off it binds `127.0.0.1` alone, as ever.
+request that reaches it other than at `127.0.0.1` is answered 401 unless its bearer token is one
+Orbit issued to an agent and hasn't revoked, which `McpHost` asks the desk's agent registry
+through the check `start` is given, so no session opens for it. The token then decides who is
+calling, as for any agent (see [How agents reach
+orbit](../runtimes/reaching-orbit.md)). With habitats off, or `mcp_listen` unset, it binds
+`127.0.0.1` alone, and then the gateway can't reach it. Set `mcp_listen` to Orbit's address on the
+network it shares with the runner; `0.0.0.0` belongs only inside the compose container, whose
+`deploy/config.example.toml` sets it.
 
 The gateway reaches `orbit serve` by `[habitats] mcp_upstream_host`, by default `orbit`, the
 compose service name, which the runner's Podman resolves through the stack's DNS, on the port
@@ -112,8 +117,9 @@ or failure fails that run, and the next asks again. With habitats off, there's n
 
 ## Settings
 
-- `[habitats] mcp_listen`: "Where orbit serve's MCP server also listens for the runner's gateway
-  when habitats are enabled." An IP address, default `0.0.0.0`.
+- `[habitats] mcp_listen`: "Where orbit serve's MCP server also listens for the runner's
+  gateway; unset, nowhere." An IP address, with no default: Orbit's address on the network it
+  shares with the runner, or `0.0.0.0` inside the compose container alone.
 - `[habitats] mcp_upstream_host`: "The name or address the runner's gateway reaches orbit serve
   by." A host name or IP address, default `orbit`.
 - `orbit runner --gateway-image REF`: the image the gateway runs `orbit egress` from, one with

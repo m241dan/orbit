@@ -58,9 +58,9 @@ def test_the_bootstrap_image_is_read() -> None:
     assert settings.bootstrap_image == "example.com/bootstrap:1"
 
 
-def test_the_gateways_way_to_orbit_serve_has_its_defaults() -> None:
+def test_the_gateways_way_to_orbit_serve_listens_nowhere_beyond_loopback_by_default() -> None:
     settings = load_habitats({})
-    assert (settings.mcp_listen, settings.mcp_upstream_host) == ("0.0.0.0", "orbit")
+    assert (settings.mcp_listen, settings.mcp_upstream_host) == (None, "orbit")
 
 
 def test_the_gateways_way_to_orbit_serve_is_read() -> None:

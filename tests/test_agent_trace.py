@@ -18,10 +18,11 @@ from orbit.agent.application.ports import (
     CallHandler,
     Reply,
     ResumeFailed,
+    TokenCheck,
     ToolLister,
 )
 from orbit.agent.domain.verification import StepKilled
-from orbit.agent.external.mcp_host import list_every_tool
+from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.protocol import (
     CODER,
     PLANNER,
@@ -78,9 +79,14 @@ class ServerHost(FakeHost):
         super().__init__()
         self._context = contextvars.Context()
 
-    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
         self._context = contextvars.copy_context()
-        return await super().start(handler, lister)
+        return await super().start(handler, lister, is_issued)
 
     async def call(self, token: str, tool: str, **arguments: Any) -> Reply:
         return await asyncio.create_task(

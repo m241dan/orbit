@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 import pytest
 import yaml
 
+from orbit.agent.domain.habitat_settings import load_habitats
 from orbit.agent.domain.remotes import RemoteSettings, load_remotes
 from orbit.agent.domain.server import ServerSettings, load_server
 from orbit.telemetry.metrics import DECISION_KEYS, TOOL_CALL_KEYS
@@ -517,6 +518,11 @@ def test_the_example_config_is_one_orbit_accepts() -> None:
     telemetry = load_telemetry(CONFIG_EXAMPLE)
     assert (server.host, server.tls) == ("0.0.0.0", "tls")
     assert telemetry.exporter == "otlp"
+
+
+def test_the_example_config_has_the_gateway_reach_orbit_on_every_address_in_the_container() -> None:
+    habitats = load_habitats(CONFIG_EXAMPLE)
+    assert (habitats.enabled, habitats.mcp_listen) == (False, "0.0.0.0")
 
 
 def test_the_example_config_names_the_certificates_orbit_certs_init_writes() -> None:

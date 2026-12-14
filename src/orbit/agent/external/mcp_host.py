@@ -3,9 +3,10 @@
 It serves streamable HTTP on a random port on 127.0.0.1, inside the app's event loop; given an
 address to listen on as well, as with habitats enabled, it serves on that address on the same
 port for the runner's gateway, which sets ``Host`` to ``127.0.0.1:<port>``, so the SDK's check
-of ``Host`` still holds, and refuses a request reaching it there without a bearer token. Each
-agent sends ``Authorization: Bearer <token>``; every tool call goes to the handler with that
-token, which decides who is asking.
+of ``Host`` still holds, and refuses a request reaching it there unless its bearer token is one
+orbit issued and hasn't revoked, as the check it's started with says. Each agent sends
+``Authorization: Bearer <token>``; every tool call goes to the handler with that token, which
+decides who is asking.
 
 A middleware, ``MCPServer``'s provisional ``middleware=`` hook, makes each agent's ``tools/list``
 its own: orbit's tools its role lacks are dropped, and the proxied tools of the MCP servers its
@@ -28,7 +29,13 @@ from starlette.datastructures import Headers
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from orbit.agent.application.ports import CallHandler, Reply, ToolLister, ToolListing
+from orbit.agent.application.ports import (
+    CallHandler,
+    Reply,
+    TokenCheck,
+    ToolLister,
+    ToolListing,
+)
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
@@ -370,26 +377,40 @@ LOOPBACK = "127.0.0.1"
 """The address agents on orbit's own machine reach the host at, with no token needed to
 connect."""
 
-MISSING_TOKEN = "Orbit's MCP server takes requests from beyond loopback only with a token."
-"""The body of the 401 answering a request from beyond loopback without a bearer token."""
+UNISSUED_TOKEN = (
+    "Orbit's MCP server takes requests from beyond loopback only with a token it issued."
+)
+"""The body of the 401 answering a request from beyond loopback without a bearer token orbit
+issued and hasn't revoked."""
+
+
+def is_never_issued(token: str) -> bool:
+    """Whether ``token`` was issued: never, for a host started without a check, which then
+    takes requests from loopback alone."""
+    return False
 
 
 class McpHost:
     """Serves orbit's MCP tools to agents until stopped: on ``127.0.0.1``, and, given
     ``listen``, on that address too, on the same port, for the runner's gateway, where a
-    request without a bearer token is refused."""
+    request whose bearer token the check it's started with doesn't accept is refused."""
 
     def __init__(self, listen: str | None = None) -> None:
         self.listen = listen
         self._server: uvicorn.Server | None = None
         self._serving: asyncio.Task[None] | None = None
 
-    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
         sockets = _bind_sockets(self.listen)
         try:
             port = sockets[0].getsockname()[1]
             app = build_server(handler, lister).streamable_http_app()
-            served = app if self.listen is None else _guard_with_token(app)
+            served = app if self.listen is None else _guard_with_token(app, is_issued)
             server = EmbeddedServer(uvicorn.Config(served, log_level="warning", lifespan="on"))
         except BaseException:
             _close_all(sockets)
@@ -445,14 +466,15 @@ def _close_all(sockets: list[socket.socket]) -> None:
         sock.close()
 
 
-def _guard_with_token(app: ASGIApp) -> ASGIApp:
+def _guard_with_token(app: ASGIApp, is_issued: TokenCheck) -> ASGIApp:
     """``app``, refusing with 401 a request that reached the host other than at ``127.0.0.1``
-    and carries no bearer token; the token, if any, is the handler's to judge."""
+    unless ``is_issued`` accepts its bearer token; which agent the token is, is the handler's
+    to judge."""
 
     async def answer(scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and _is_without_token(scope):
+        if scope["type"] == "http" and _is_unissued(scope, is_issued):
             refusal = PlainTextResponse(
-                MISSING_TOKEN, status_code=401, headers={"WWW-Authenticate": "Bearer"}
+                UNISSUED_TOKEN, status_code=401, headers={"WWW-Authenticate": "Bearer"}
             )
             await refusal(scope, receive, send)
             return
@@ -461,11 +483,11 @@ def _guard_with_token(app: ASGIApp) -> ASGIApp:
     return answer
 
 
-def _is_without_token(scope: Scope) -> bool:
+def _is_unissued(scope: Scope, is_issued: TokenCheck) -> bool:
     """Whether the request ``scope`` describes reached the host other than at ``127.0.0.1``
-    without a bearer token."""
+    without a bearer token ``is_issued`` accepts."""
     server = scope.get("server") or ("", 0)
-    return server[0] != LOOPBACK and not bearer_token(Headers(scope=scope))
+    return server[0] != LOOPBACK and not is_issued(bearer_token(Headers(scope=scope)))
 
 
 def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:

@@ -275,14 +275,19 @@ class ToolListing:
 ToolLister = Callable[[str], Awaitable[ToolListing]]
 """Lists the tools an agent may call, by its token."""
 
+TokenCheck = Callable[[str], bool]
+"""Whether a token is one orbit issued to an agent and hasn't revoked."""
+
 
 class AgentHost(Protocol):
-    """Where agents reach orbit: a server that passes their tool calls to a handler, and lists
-    each agent's tools as a lister says."""
+    """Where agents reach orbit: a server that passes their tool calls to a handler, lists
+    each agent's tools as a lister says, and takes requests from beyond loopback only with a
+    token a check says orbit issued."""
 
-    async def start(self, handler: CallHandler, lister: ToolLister) -> str:
-        """Start serving calls to ``handler``, listing each agent's tools as ``lister`` says;
-        returns the URL agents connect to. Raises :class:`HostFailed` when it can't serve."""
+    async def start(self, handler: CallHandler, lister: ToolLister, is_issued: TokenCheck) -> str:
+        """Start serving calls to ``handler``, listing each agent's tools as ``lister`` says and
+        taking requests from beyond loopback only with a token ``is_issued`` accepts; returns
+        the URL agents connect to. Raises :class:`HostFailed` when it can't serve."""
         ...
 
     async def stop(self) -> None:

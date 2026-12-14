@@ -17,6 +17,7 @@ from orbit.agent.application.ports import (
     HostFailed,
     Place,
     Reply,
+    TokenCheck,
     ToolLister,
     TreeFailed,
 )
@@ -31,7 +32,7 @@ from orbit.agent.domain.check_reuse import (
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.tools import OrbitToolNames, name_orbit_tools
 from orbit.agent.domain.verification import StepFailed, StepOutcome, failure_report
-from orbit.agent.external.mcp_host import list_every_tool
+from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.protocol import (
     AGENT_FAILED,
     CHECKS_EXHAUSTED,
@@ -960,9 +961,14 @@ class SpanSeeingHost(FakeHost):
         super().__init__()
         self.span: Span | None = None
 
-    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
         self.span = current_span()
-        return await super().start(handler, lister)
+        return await super().start(handler, lister, is_issued)
 
 
 async def test_the_host_started_inside_a_span_runs_with_no_span_current() -> None:
@@ -1001,10 +1007,15 @@ class StoppedAsItFailsHost(FailingHost):
         self.desk: AgentDesk | None = None
         self.stopping: list[asyncio.Task[None]] = []
 
-    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
         assert self.desk is not None
         self.stopping.append(asyncio.ensure_future(self.desk.stop()))
-        return await super().start(handler, lister)
+        return await super().start(handler, lister, is_issued)
 
 
 async def test_stopping_as_a_start_fails_stops_nothing() -> None:

@@ -473,10 +473,12 @@ async def initialize(address: str, host: str, token: str | None = "tok-1") -> ht
 
 
 @asynccontextmanager
-async def listening(listen: str) -> AsyncIterator[int]:
-    """The port of a host listening on ``listen`` as well as on loopback."""
+async def listening(listen: str, issued: set[str] | None = None) -> AsyncIterator[int]:
+    """The port of a host listening on ``listen`` as well as on loopback, taking from beyond
+    loopback the tokens in ``issued``, by default ``tok-1`` alone."""
+    tokens = {"tok-1"} if issued is None else issued
     host = McpHost(listen)
-    url = await host.start(RecordingHandler())
+    url = await host.start(RecordingHandler(), is_issued=tokens.__contains__)
     try:
         yield int(url.split(":")[2].split("/")[0])
     finally:
@@ -487,6 +489,24 @@ async def test_with_a_listen_address_it_answers_there_the_gateways_host_and_a_to
     async with listening("127.0.0.2") as port:
         answer = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}")
     assert answer.status_code == 200
+    assert answer.headers.get("mcp-session-id")
+
+
+async def test_an_issued_tokens_call_there_reaches_the_handler_with_the_token() -> None:
+    handler = RecordingHandler()
+    host = McpHost("127.0.0.2")
+    url = await host.start(handler, is_issued={"tok-1"}.__contains__)
+    port = int(url.split(":")[2].split("/")[0])
+    headers = {"Authorization": "Bearer tok-1", "Host": f"127.0.0.1:{port}"}
+    try:
+        async with (
+            httpx2.AsyncClient(headers=headers) as http,
+            Client(streamable_http_client(f"http://127.0.0.2:{port}/mcp", http_client=http)) as c,
+        ):
+            await c.call_tool(GET_TASK, {})
+    finally:
+        await host.stop()
+    assert handler.calls == [("tok-1", GET_TASK, {})]
 
 
 async def test_a_request_there_naming_another_host_is_misdirected() -> None:
@@ -498,8 +518,35 @@ async def test_a_request_there_naming_another_host_is_misdirected() -> None:
 async def test_a_request_there_without_a_token_is_unauthorized() -> None:
     async with listening("127.0.0.2") as port:
         answer = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}", token=None)
-    assert (answer.status_code, answer.text) == (401, mcp_host.MISSING_TOKEN)
+    assert (answer.status_code, answer.text) == (401, mcp_host.UNISSUED_TOKEN)
     assert answer.headers["www-authenticate"] == "Bearer"
+
+
+async def test_a_request_there_with_a_token_orbit_didnt_issue_opens_no_session() -> None:
+    async with listening("127.0.0.2") as port:
+        answer = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}", token="x")
+    assert (answer.status_code, answer.text) == (401, mcp_host.UNISSUED_TOKEN)
+    assert "mcp-session-id" not in answer.headers
+
+
+async def test_a_request_there_with_a_revoked_token_is_unauthorized() -> None:
+    issued = {"tok-1"}
+    async with listening("127.0.0.2", issued) as port:
+        served = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}")
+        issued.discard("tok-1")
+        revoked = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}")
+    assert (served.status_code, revoked.status_code) == (200, 401)
+
+
+async def test_a_host_started_without_a_check_takes_no_token_from_beyond_loopback() -> None:
+    host = McpHost("127.0.0.2")
+    url = await host.start(RecordingHandler())
+    port = int(url.split(":")[2].split("/")[0])
+    try:
+        answer = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}")
+    finally:
+        await host.stop()
+    assert answer.status_code == 401
 
 
 async def test_with_a_listen_address_loopback_still_takes_requests_without_a_token() -> None:
@@ -511,7 +558,7 @@ async def test_with_a_listen_address_loopback_still_takes_requests_without_a_tok
 async def test_listening_on_every_address_takes_loopback_in_and_gates_the_rest() -> None:
     async with listening("0.0.0.0") as port:
         local = await initialize(f"127.0.0.1:{port}", f"127.0.0.1:{port}", token=None)
-        beyond = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}", token=None)
+        beyond = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}", token="x")
     assert (local.status_code, beyond.status_code) == (200, 401)
 
 

@@ -19,7 +19,7 @@ enabled = false   # run agents' work in trees made from a mirror of each reposit
 runner = "unix:///run/orbit/runner.sock"   # where orbit serve reaches orbit runner
 tools_image = "localhost/orbit-tools:latest"   # the image the agent slice copies tools from
 bootstrap_image = "localhost/orbit-bootstrap:latest"   # the planner's before a proven habitat
-mcp_listen = "0.0.0.0"   # where orbit serve's MCP server also listens, for the gateway
+mcp_listen = "10.89.0.3"   # orbit's address on its network with the runner, for the gateway
 mcp_upstream_host = "orbit"   # the name or address the gateway reaches orbit serve by
 ```
 
@@ -50,7 +50,11 @@ slice added: `deploy/Containerfile`'s `bootstrap` stage, by default
 `localhost/orbit-bootstrap:latest`, built locally as
 [The bootstrap image](bootstrap.md#the-bootstrap-stage) says; it can't start with `-` either.
 `mcp_listen` is the address orbit serve's MCP server also listens on, with `enabled` on, for the
-runner's gateway, an IP address, by default `0.0.0.0`; `mcp_upstream_host` is the name or address
+runner's gateway, an IP address: orbit's address on the network it shares with the runner. It
+has no default: unset, the MCP server listens on `127.0.0.1` alone and the gateway can't reach
+it. `0.0.0.0`, every interface, belongs only inside the compose container, whose
+`deploy/config.example.toml` sets it; straight on a workstation it would offer the MCP server to
+the whole LAN. `mcp_upstream_host` is the name or address
 the gateway reaches orbit serve by, by default `orbit`, the compose service name (see [The
 gateway](gateway.md#reaching-orbit-serve)).
 
@@ -58,7 +62,7 @@ gateway](gateway.md#reaching-orbit-serve)).
 `habitats.tools_image`, `habitats.bootstrap_image`, `habitats.mcp_listen` and
 `habitats.mcp_upstream_host`, each with the layer it came from, and the user reference config (see
 [Your own config.toml](../configuration/user-reference.md)) carries them commented out at their
-defaults.
+defaults, `mcp_listen` unset.
 
 ## Invalid settings
 

@@ -22,8 +22,9 @@ class HabitatSettings(BaseModel):
     the ``tools_image`` the agent slice copies the agents' runtimes from; the
     ``bootstrap_image`` the planner runs in before its repository's habitat is proven, and the
     habitat builder always, with the agent slice added; the address ``mcp_listen`` orbit's MCP
-    host also listens on for the runner's gateway; and the ``mcp_upstream_host`` the gateway
-    reaches ``orbit serve`` by."""
+    host also listens on for the runner's gateway, none by default, when it listens on loopback
+    alone and the gateway can't reach it; and the ``mcp_upstream_host`` the gateway reaches
+    ``orbit serve`` by."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -50,10 +51,10 @@ class HabitatSettings(BaseModel):
         " builder always.",
     )
 
-    mcp_listen: str = Field(
-        default="0.0.0.0",
-        description="Where orbit serve's MCP server also listens for the runner's gateway when"
-        " habitats are enabled.",
+    mcp_listen: str | None = Field(
+        default=None,
+        description="Where orbit serve's MCP server also listens for the runner's gateway;"
+        " unset, nowhere.",
     )
     mcp_upstream_host: str = Field(
         default="orbit",

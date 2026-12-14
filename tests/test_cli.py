@@ -1055,6 +1055,24 @@ def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
         assert session.agents.gateway is None
 
 
+def test_chat_with_habitats_enabled_and_no_mcp_listen_serves_on_loopback_alone(
+    launched: list[WorkspaceHost],
+    monkeypatch: pytest.MonkeyPatch,
+    config_dir: Path,
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert session.agents is not None
+    host = session.agents.host
+    assert isinstance(host, McpHost)
+    assert host.listen is None
+
+
 def lay_out_uploads(root: Path, outside: Path, layout: str) -> None:
     """Give the workspace at ``root`` an uploads folder as ``layout`` says: ``real``, a
     ``symlinked-uploads`` folder or a ``symlinked-orbit`` directory, each link to a directory

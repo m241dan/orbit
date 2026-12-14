@@ -5,9 +5,9 @@ import pytest
 
 from orbit.agent.application.desk import NO_GATEWAY, AgentDesk, Agents
 from orbit.agent.application.gateway_link import GatewayLink
-from orbit.agent.application.ports import CallHandler, RuntimeFailed, ToolLister
+from orbit.agent.application.ports import CallHandler, RuntimeFailed, TokenCheck, ToolLister
 from orbit.agent.external.file_uploads import FileUploads
-from orbit.agent.external.mcp_host import list_every_tool
+from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import Event
 from tests.agent_fakes import FakeHost, FakeTempDirs
@@ -19,8 +19,13 @@ HOST_URL = "http://127.0.0.1:18779/mcp"
 class PortedHost(FakeHost):
     """A host serving at :data:`HOST_URL`."""
 
-    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
-        await super().start(handler, lister)
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
+        await super().start(handler, lister, is_issued)
         return HOST_URL
 
 

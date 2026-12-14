@@ -70,3 +70,15 @@ def test_the_planners_task_is_attributed_to_no_task() -> None:
 
 def test_an_ordinary_task_is_attributed_to_itself() -> None:
     assert attribute_task("7") == "7"
+
+
+def test_a_token_is_issued_from_registering_until_its_agent_is_revoked() -> None:
+    agents = registry()
+    agents.register("coder", task_id="1")
+    issued = agents.is_issued("token-1")
+    agents.revoke("agent-1")
+    assert (issued, agents.is_issued("token-1"), agents.is_issued("token-2")) == (
+        True,
+        False,
+        False,
+    )

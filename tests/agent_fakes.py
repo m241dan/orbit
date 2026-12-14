@@ -44,6 +44,7 @@ from orbit.agent.application.ports import (
     StoredSession,
     StoreFailed,
     TempDirFailed,
+    TokenCheck,
     ToolLister,
     ToolListing,
     TreeFailed,
@@ -115,7 +116,7 @@ from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.claude_cli import orbit_tool_name
 from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
-from orbit.agent.external.mcp_host import list_every_tool
+from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.runtimes import list_runtime_names
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
@@ -274,13 +275,20 @@ class FakeHost:
     def __init__(self) -> None:
         self.handler: CallHandler | None = None
         self.lister: ToolLister = list_every_tool
+        self.is_issued: TokenCheck = is_never_issued
         self.starts = 0
         self.stops = 0
 
-    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
         self.starts += 1
         self.handler = handler
         self.lister = lister
+        self.is_issued = is_issued
         return URL
 
     async def stop(self) -> None:
@@ -303,10 +311,15 @@ class GatedHost(FakeHost):
         self.gate = asyncio.Event()
         self.entered = asyncio.Event()
 
-    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
         self.entered.set()
         await self.gate.wait()
-        return await super().start(handler, lister)
+        return await super().start(handler, lister, is_issued)
 
 
 class FailingHost(FakeHost):
@@ -316,11 +329,16 @@ class FailingHost(FakeHost):
         super().__init__()
         self.failures = failures
 
-    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
         if self.failures:
             self.failures -= 1
             raise HostFailed("Orbit's MCP server failed to start.")
-        return await super().start(handler, lister)
+        return await super().start(handler, lister, is_issued)
 
 
 EVERYTHING = Capabilities(
