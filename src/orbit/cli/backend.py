@@ -66,11 +66,11 @@ from orbit.agent import (
     file_names,
     find_mcp_folder,
     find_runner_socket,
-    find_uploads,
     in_git_work_tree,
     list_changed_paths,
     list_runtime_names,
     list_tagged_processes,
+    make_uploads,
     open_workspace,
     read_checks,
     read_config,
@@ -441,7 +441,8 @@ def _place_tree(
     directory of the store ``opened`` for it, reading the repository through the worktree tree
     they hold, with the checkouts their habitat is built in, if ``habitats`` are enabled and
     they work in one, each run's workspace made from checkouts of the mirror and the uploads
-    folder bound only while it's a real directory in their root; else ``agents`` as
+    folder, made in their root when it's missing, bound only while it's a real directory there,
+    so a folder the first upload would make later is bound from the start; else ``agents`` as
     they are, and no checkouts."""
     if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled:
         return agents, None
@@ -450,7 +451,7 @@ def _place_tree(
     checkouts = GitCheckouts(store.ledger.state_dir, lambda _: mirror)
     tree = CheckoutCoderTree(agents.tree, mirror, checkouts, store.workspace_id)
     root = agents.root
-    mounts = RunMounts(store.workspace_id, checkouts, str(mirror.path), lambda: find_uploads(root))
+    mounts = RunMounts(store.workspace_id, checkouts, str(mirror.path), lambda: make_uploads(root))
     return replace(agents, tree=tree, mounts=mounts), HabitatCheckouts(checkouts, str(mirror.path))
 
 

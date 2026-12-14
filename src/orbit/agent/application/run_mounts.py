@@ -1,8 +1,8 @@
 """A run's mounts made real while habitats are enabled: the checkouts of the workspace's mirror
 they name, made for the run or the coder's own, each bound at its own path, with the mirror bound
-read-only beside them, as their alternates need it, and the uploads folder bound read-only while
-it's a real directory in the workspace; the run's own checkouts dropped once it ends, however it
-ends."""
+read-only beside them, as their alternates need it, and the uploads folder, made if it's missing,
+bound read-only while it's a real directory in the workspace; the run's own checkouts dropped
+once it ends, however it ends."""
 
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -53,8 +53,8 @@ class RunSite:
 
 class RunMounts:
     """Makes the mounts of runs in the workspace ``workspace_id``: its checkouts made by
-    ``checkouts`` from its mirror at ``mirror``, and its uploads folder where ``uploads`` finds it
-    as each run starts.
+    ``checkouts`` from its mirror at ``mirror``, and its uploads folder where ``uploads`` finds it,
+    making it if it's missing, as each run that mounts it starts.
 
     Each run's own checkout is named for its kind and numbered, ``snapshot-3``, one left under
     that name by an earlier orbit dropped first.
@@ -77,8 +77,9 @@ class RunMounts:
         coder's readied as :meth:`CoderTree.prepare` does with ``keep``, or a run's own made at
         its commit and dropped on the way out; without one, in a new temporary directory on the
         host, removed on the way out. Its workdir and binds are as :func:`place_mounts` says,
-        and the place names where the run reads the uploads folder; when the folder is missing,
-        a symlink or lies through one, it isn't bound at all. Runtime state is bound by
+        and the place names where the run reads the uploads folder, made first if it's missing,
+        so that one a later upload stores into is the one bound; when it's a symlink or lies
+        through one, it isn't bound at all. Runtime state is bound by
         whatever knows the runtime.
 
         Making a checkout raises :class:`TreeFailed` as the tree or the checkouts do, and making

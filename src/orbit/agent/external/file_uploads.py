@@ -129,6 +129,23 @@ def _find_uploads(root: Path) -> str | None:
         return None
 
 
+async def make_uploads(root: str) -> str | None:
+    """The path of the uploads directory of the workspace at ``root``, made now if it's missing
+    and ``.orbit`` isn't a symlink, as :func:`find_uploads` then finds it; none when it can't be
+    made there, or when it's a symlink or not a directory."""
+    return await asyncio.to_thread(_make_uploads, Path(root))
+
+
+def _make_uploads(root: Path) -> str | None:
+    """The path :func:`make_uploads` makes for the workspace at ``root``."""
+    try:
+        if is_confined(root):
+            (root / UPLOADS_DIR).mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    return _find_uploads(root)
+
+
 def remove_uploads(root: Path) -> int:
     """How many files the uploads directory of the workspace at ``root`` held, having deleted
     it and all it holds, if it's there, and nothing else of the workspace's ``.orbit``; raises

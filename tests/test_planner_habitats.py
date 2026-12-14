@@ -1,6 +1,7 @@
 """The planner's conversation with habitats enabled: it works in a fresh checkout of the base,
-which never has the uploads, so the files a turn carries are named where it reads them, and its
-place binds the uploads folder, which another conversational role's doesn't; a role working in
+which never has the uploads, so the files a turn carries are named where it reads them, even
+when the uploads folder is first made after its place, and its place binds the uploads folder,
+which another conversational role's doesn't; a role working in
 a copy works in a writable checkout kept for the conversation, not in the session's copies."""
 
 from collections.abc import AsyncIterator, Sequence
@@ -10,6 +11,7 @@ from pathlib import Path
 
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
+from orbit.agent.application.ports import FindUploads
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.run_mounts import RunMounts, RunPlace, RunSite
 from orbit.agent.application.tasks import Tasks
@@ -18,6 +20,7 @@ from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import UPLOADS_TARGET, Mount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.uploads import AttachedPath
+from orbit.agent.external.file_uploads import make_uploads
 from orbit.protocol import PLANNER, Event, Settings
 from tests.agent_fakes import (
     ROLES,
@@ -27,7 +30,7 @@ from tests.agent_fakes import (
     agents_for,
     chats,
 )
-from tests.habitat_fakes import FakeCheckouts, uploads_at
+from tests.habitat_fakes import FakeCheckouts
 
 ARCHITECT = "architect"
 EXPERIMENTER = "experimenter"
@@ -44,11 +47,11 @@ SPEC = AttachedPath(".orbit/uploads/2026-12-14-spec.md", "text")
 
 class RecordingMounts(RunMounts):
     """Run mounts that record each place they make in :attr:`places`, their checkouts made by
-    :attr:`checkouts`."""
+    :attr:`checkouts` and their uploads folder found by ``uploads``."""
 
-    def __init__(self, uploads: str) -> None:
+    def __init__(self, uploads: FindUploads) -> None:
         self.checkouts = FakeCheckouts()
-        super().__init__("ws1", self.checkouts, "/state/mirrors/ws1.git", uploads_at(uploads))
+        super().__init__("ws1", self.checkouts, "/state/mirrors/ws1.git", uploads)
         self.places: list[RunPlace] = []
 
     @asynccontextmanager
@@ -68,8 +71,9 @@ def chat_with_habitats(
     root: Path, role: str = PLANNER, turns: int = 1
 ) -> tuple[PlannerChat, ScriptedLauncher, RecordingMounts]:
     """A chat with the conversational ``role`` over the checkout ``root``, with habitats
-    enabled, playing ``turns`` turns, and the launcher and mounts it uses."""
-    mounts = RecordingMounts(str(root / ".orbit" / "uploads"))
+    enabled, playing ``turns`` turns, and the launcher and mounts it uses, which make the
+    uploads folder in ``root`` as orbit does."""
+    mounts = RecordingMounts(lambda: make_uploads(str(root)))
     agents, launcher = agents_for(
         roles=ROLES_WITH_ARCHITECT, tree=FakeTree(), root=str(root), mounts=mounts
     )
@@ -103,6 +107,52 @@ async def test_with_habitats_the_planners_attached_paths_exist_from_its_cwd(
     launch = launcher.launches[-1]
     assert launch.cwd == "/state/checkouts/ws1/checkout-1"
     assert Path(launch.cwd, attached_path(launch.prompt)).is_file()
+
+
+def store_spec(root: Path) -> None:
+    """Store :data:`SPEC` in the uploads folder of the checkout ``root``, as an upload does,
+    making the folder if it's missing."""
+    stored = root / SPEC.path
+    stored.parent.mkdir(parents=True, exist_ok=True)
+    stored.write_text("# Spec")
+
+
+async def test_with_habitats_a_spec_attached_after_the_first_turn_exists_from_the_planners_cwd(
+    tmp_path: Path,
+) -> None:
+    chat, launcher, _ = chat_with_habitats(tmp_path, turns=2)
+    assert await chat.answer("Hello.", Settings()) == "completed"
+    store_spec(tmp_path)
+    assert await chat.answer("Plan from it.", Settings(), attached=(SPEC,)) == "completed"
+    launch = launcher.launches[-1]
+    assert Path(launch.cwd, attached_path(launch.prompt)).is_file()
+
+
+async def test_with_habitats_a_later_spec_is_read_from_the_folder_the_bind_names(
+    tmp_path: Path,
+) -> None:
+    chat, launcher, mounts = chat_with_habitats(tmp_path, turns=2)
+    await chat.answer("Hello.", Settings())
+    store_spec(tmp_path)
+    await chat.answer("Plan from it.", Settings(), attached=(SPEC,))
+    uploads = str(tmp_path / ".orbit" / "uploads")
+    assert Path(attached_path(launcher.launches[-1].prompt)).parent == Path(uploads)
+    assert [place.uploads for place in mounts.places] == [uploads]
+    assert BindMount(uploads, UPLOADS_TARGET, "read-only") in mounts.places[0].binds
+
+
+async def test_with_habitats_a_symlinked_uploads_folder_is_bound_on_no_turn(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "outside").mkdir()
+    (tmp_path / ".orbit").mkdir()
+    (tmp_path / ".orbit" / "uploads").symlink_to(tmp_path / "outside")
+    chat, launcher, mounts = chat_with_habitats(tmp_path, turns=2)
+    await chat.answer("Hello.", Settings())
+    await chat.answer("Plan from it.", Settings(), attached=(SPEC,))
+    assert not any(bind.target == UPLOADS_TARGET for bind in mounts.places[0].binds)
+    assert [place.uploads for place in mounts.places] == [None]
+    assert attached_path(launcher.launches[-1].prompt) == SPEC.path
 
 
 async def test_with_habitats_off_the_planners_note_names_the_upload_from_the_checkout() -> None:

@@ -168,7 +168,7 @@ from orbit.agent.external.directory_lister import DirectoryLister
 from orbit.agent.external.environment_credentials import EnvironmentCredentials
 from orbit.agent.external.fallback_files import FallbackFiles
 from orbit.agent.external.file_names import file_names
-from orbit.agent.external.file_uploads import FileUploads, find_uploads
+from orbit.agent.external.file_uploads import FileUploads, make_uploads
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
@@ -392,7 +392,6 @@ __all__ = [
     "file_names",
     "find_mcp_folder",
     "find_runner_socket",
-    "find_uploads",
     "forget_workspace",
     "git_top_level",
     "has_git_identity",
@@ -413,6 +412,7 @@ __all__ = [
     "list_tagged_processes",
     "list_tracked_files",
     "local_tls",
+    "make_uploads",
     "not_on_path",
     "open_workspace",
     "open_workspace_store",

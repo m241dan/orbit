@@ -10,7 +10,13 @@ import pytest
 
 from orbit.agent.application.ports import StoredUpload, Upload, UploadFailed
 from orbit.agent.domain.uploads import name_pdf_text
-from orbit.agent.external.file_uploads import EXCLUDE_COMMENT, FileUploads, Write, find_uploads
+from orbit.agent.external.file_uploads import (
+    EXCLUDE_COMMENT,
+    FileUploads,
+    Write,
+    find_uploads,
+    make_uploads,
+)
 from orbit.agent.external.whole_files import create_whole_bytes
 from tests.git_repo import init_repo
 
@@ -261,3 +267,41 @@ async def test_an_uploads_file_that_isnt_a_directory_isnt_found(tmp_path: Path) 
 
 async def test_an_uploads_directory_that_cant_be_looked_at_isnt_found(tmp_path: Path) -> None:
     assert await find_uploads(str(tmp_path / ("x" * 300))) is None
+
+
+async def test_a_missing_uploads_directory_is_made_and_found(tmp_path: Path) -> None:
+    assert await make_uploads(str(tmp_path)) == str(uploads_dir(tmp_path))
+    assert uploads_dir(tmp_path).is_dir()
+
+
+async def test_an_uploads_directory_already_there_is_kept_as_it_is(tmp_path: Path) -> None:
+    uploads_dir(tmp_path).mkdir(parents=True)
+    (uploads_dir(tmp_path) / "2026-12-14-spec.md").write_text("# Spec")
+    assert await make_uploads(str(tmp_path)) == str(uploads_dir(tmp_path))
+    assert (uploads_dir(tmp_path) / "2026-12-14-spec.md").read_text() == "# Spec"
+
+
+async def test_no_uploads_directory_is_made_through_a_symlinked_orbit(tmp_path: Path) -> None:
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "project").mkdir()
+    (tmp_path / "project" / ".orbit").symlink_to(tmp_path / "outside")
+    assert await make_uploads(str(tmp_path / "project")) is None
+    assert list((tmp_path / "outside").iterdir()) == []
+
+
+async def test_a_symlinked_uploads_directory_isnt_made_or_found(tmp_path: Path) -> None:
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "project" / ".orbit").mkdir(parents=True)
+    uploads_dir(tmp_path / "project").symlink_to(tmp_path / "outside")
+    assert await make_uploads(str(tmp_path / "project")) is None
+
+
+async def test_no_uploads_directory_is_made_under_an_orbit_file(tmp_path: Path) -> None:
+    (tmp_path / ".orbit").write_text("a file")
+    assert await make_uploads(str(tmp_path)) is None
+
+
+async def test_an_uploads_directory_in_a_root_that_cant_be_looked_at_isnt_made(
+    tmp_path: Path,
+) -> None:
+    assert await make_uploads(str(tmp_path / ("x" * 300))) is None

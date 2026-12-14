@@ -603,8 +603,9 @@ class IdentityStates(Protocol):
 
 
 FindUploads = Callable[[], Awaitable[str | None]]
-"""The path of the workspace's uploads folder, looked at now, if it's a real directory inside
-the workspace; none when it's missing, a symlink, lies through one, or can't be looked at."""
+"""The path of the workspace's uploads folder, made now if it's missing, if it's a real
+directory inside the workspace; none when it can't be made there, is a symlink, lies through
+one, or can't be looked at."""
 
 
 class UploadFailed(Exception):
