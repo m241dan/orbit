@@ -111,6 +111,12 @@ proven digest, the recheck in the coder's checkout and a set in a checkout of th
 the mirror for its run, never in a snapshot of your repository, the set's setup mounting that
 checkout writable so what it installs stays for the steps. The [startup check](startup-check.md) gives way to the habitat's proof.
 
+The workspace host builds this one `StepImages` as it's wired, from the habitat's detection,
+the habitat runtime and the checkouts and mirror it's given, and hands the same value to the
+verifier and to the named sets' runs, so both always run their steps in the same place. It reads
+the habitat's record afresh as each run starts, so a habitat proven while the workspace is open
+is used without reopening it. Without a habitat runtime or checkouts, its steps run on the host.
+
 While the workspace's habitat was never proven, no step runs: each fails with `This repository
 has no proven habitat yet; build one first.`, rather than running on the host. With habitats
 off, every step runs on the host as above.

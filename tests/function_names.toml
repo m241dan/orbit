@@ -957,7 +957,6 @@ nouns = [
     "orbit.agent.application.workspace_host:_LanePauses.heard_from",
     "orbit.agent.application.workspace_host:_nothing_parked",
     "orbit.agent.application.workspace_host:_unannounced",
-    "orbit.agent.application.workspace_host:_verifier",
     "orbit.agent.application.workspace_source:WorkspaceSource.kind",
     "orbit.agent.application.workspace_source:WorkspaceSource.latest_added",
     "orbit.agent.application.workspace_source:WorkspaceSource.losses",

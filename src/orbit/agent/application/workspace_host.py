@@ -59,7 +59,7 @@ from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
-from orbit.agent.application.outbox import EventSink, Outbox, Shown
+from orbit.agent.application.outbox import Outbox, Shown
 from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
@@ -184,33 +184,13 @@ from orbit.protocol.habitats import HABITATS_OFF, NOTHING_AWAITING
 from orbit.tracing import NoTelemetry, Telemetry
 
 
-def _verifier(
-    verification: Verification,
-    tasks: Tasks,
-    events: EventSink,
-    desk: AgentDesk | None,
-    telemetry: Telemetry,
-) -> Verifier:
-    """What checks ``tasks`` with ``verification`` and the task checks ``desk``'s agents hold
-    as each verification starts, in their tree, if any, with none without a desk, timing the
-    steps agents' calls run with ``telemetry``."""
-    verifier = Verifier(
-        verification,
-        lambda: desk.agents.checks.task_checks if desk else (),
-        tasks,
-        events.put,
-        desk.agents.tree if desk else None,
-    )
-    verifier.telemetry = telemetry
-    return verifier
-
-
-def _choose_step_images(parts: HostParts, detection: HabitatDetection) -> StepImages:
-    """Where verification steps run with habitats enabled: in containers from the slice of the
-    habitat ``detection`` holds, through the ``parts``' runtime, mounting their mirror, if
-    there's a runtime and checkouts to build it with; on the host otherwise."""
+def _choose_step_images(parts: HostParts, detection: HabitatDetection | None) -> StepImages:
+    """Where verification steps run: in containers from the slice of the habitat ``detection``
+    holds, as it holds it when each run starts, through the ``parts``' runtime, mounting their
+    mirror, if habitats are enabled and there's a runtime and checkouts to build it with; on the
+    host otherwise. The host builds it once, and its verifications and named sets share it."""
     runtime, made = parts.habitat_runtime, parts.habitat_checkouts
-    if runtime is None or made is None:
+    if detection is None or runtime is None or made is None:
         return StepImages()
     return StepImages(
         ContainerSite(
@@ -474,9 +454,9 @@ class WorkspaceHost:
         self._board = self._tasks.board
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._desk = self._agent_desk(parts.agents, parts)
-        self._verifier = _verifier(
-            parts.verification, self._tasks, self._events, self._desk, parts.telemetry
-        )
+        self._habitat = self._make_habitat_detection(parts)
+        self._images = _choose_step_images(parts, self._habitat)
+        self._verifier = self._make_verifier(parts)
         self._reports = self._kept_reports(parts.store, parts.clock)
         self._workspace = parts.workspace
         self._managed = parts.managed
@@ -492,7 +472,6 @@ class WorkspaceHost:
         self._copies = self._role_copies(parts.clock)
         self._sleep = parts.sleep
         self._copy_keeper = Background("copies", self._events.put)
-        self._habitat = self._make_habitat_detection(parts)
         self._detecting = Background("habitat detection", self._events.put)
         self._seats = self._conversation_seats()
         self._triggers = self._trigger_engine()
@@ -548,8 +527,7 @@ class WorkspaceHost:
 
     def _make_habitat_detection(self, parts: HostParts) -> HabitatDetection | None:
         """What detects the workspace's habitat from the ``parts``' ``habitat_config``, in its
-        agents' tree, if habitats are enabled; none otherwise. The verifier's steps run from the
-        slice it detects, as :func:`_choose_step_images` says."""
+        agents' tree, if habitats are enabled; none otherwise."""
         if not parts.habitats.enabled:
             return None
         tree = self._desk.agents.tree if self._desk is not None else None
@@ -561,9 +539,7 @@ class WorkspaceHost:
             self._events.put,
             parts.telemetry,
         )
-        habitat = HabitatDetection(detection)
-        self._verifier.images = _choose_step_images(parts, habitat)
-        return habitat
+        return HabitatDetection(detection)
 
     def _make_habitat_builder(self, parts: HostParts) -> HabitatBuilder | None:
         """What builds and proves the workspace's habitat with the ``parts``' runtime, in their
@@ -675,6 +651,23 @@ class WorkspaceHost:
         viewers = self._connections.viewed()[self._keeper.id]
         self._seats.note_viewers(viewers)
         self._tool_calls.note_viewers(viewers)
+
+    def _make_verifier(self, parts: HostParts) -> Verifier:
+        """What checks the tasks with the ``parts``' verification and the task checks the desk's
+        agents hold as each verification starts, in their tree, if any, with none without a
+        desk, timing the steps agents' calls run with the ``parts``' telemetry and running its
+        steps where the host's step images say, as the named sets do."""
+        desk = self._desk
+        verifier = Verifier(
+            parts.verification,
+            lambda: desk.agents.checks.task_checks if desk else (),
+            self._tasks,
+            self._events.put,
+            desk.agents.tree if desk else None,
+        )
+        verifier.telemetry = parts.telemetry
+        verifier.images = self._images
+        return verifier
 
     def _agent_desk(self, agents: Agents | None, parts: HostParts) -> AgentDesk | None:
         """The desk launching ``agents`` for the ``parts``' workspace, in the session open,
@@ -1092,7 +1085,8 @@ class WorkspaceHost:
     ) -> SetRuns:
         """The runs of the named ``sets``, and of those a reloaded config gives, that triggers
         naming them ask for, through ``verification``'s step runner, in snapshots of the base of
-        ``tree``, traced with this host's telemetry, the runs of those that hold merges holding
+        ``tree``, where this host's verifications run their steps, traced with this host's
+        telemetry, the runs of those that hold merges holding
         them while they fail, as ``holds`` keeps them, and each run that ends raising
         ``set_finished``."""
         site = SetSite(
@@ -1103,7 +1097,7 @@ class WorkspaceHost:
             holds.heard,
             self._set_finished,
             self._make_background_seat(),
-            self._verifier.images,
+            self._images,
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
 
