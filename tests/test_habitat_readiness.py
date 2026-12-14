@@ -18,6 +18,7 @@ from orbit.protocol import (
     AddTask,
     CommandAccepted,
     CommandRefused,
+    EditTask,
     Event,
     FireTrigger,
     RunTasks,
@@ -103,6 +104,49 @@ async def test_accepting_a_coders_draft_before_the_habitat_is_proven_is_refused(
 
     assert await answer_to(session, AcceptTask(task_id=draft)) == NOT_READY
     assert session._board.get(draft).status == "draft"
+    await session.close()
+
+
+async def test_editing_a_coders_draft_before_the_habitat_is_proven_is_refused() -> None:
+    session = await hosting()
+    draft = session._board.add_draft(CODER_TASK, PLANNER)
+
+    assert await answer_to(session, EditTask(task_id=draft, task=CODER_TASK)) == NOT_READY
+    assert session._board.get(draft).status == "draft"
+    await session.close()
+
+
+async def test_editing_a_planners_task_into_a_coders_before_the_habitat_is_proven_is_refused() -> (
+    None
+):
+    session = await hosting()
+    planners = TaskSpec(prompt="Plan it.", role=PLANNER)
+    task_id = session._board.add_draft(planners, PLANNER)
+
+    assert await answer_to(session, EditTask(task_id=task_id, task=CODER_TASK)) == NOT_READY
+    assert session._board.get(task_id).task == planners
+    assert session._board.get(task_id).status == "draft"
+    await session.close()
+
+
+async def test_editing_a_draft_into_a_planners_task_before_the_habitat_is_proven_is_accepted() -> (
+    None
+):
+    session = await hosting()
+    draft = session._board.add_draft(CODER_TASK, PLANNER)
+    planners = TaskSpec(prompt="Plan it.", role=PLANNER)
+
+    assert await answer_to(session, EditTask(task_id=draft, task=planners)) == ACCEPTED
+    assert session._board.get(draft).task == planners
+    await session.close()
+
+
+async def test_editing_a_coders_draft_once_the_habitat_is_proven_is_accepted() -> None:
+    session = await hosting(store=keeping(PROVEN))
+    draft = session._board.add_draft(CODER_TASK, PLANNER)
+
+    assert await answer_to(session, EditTask(task_id=draft, task=CODER_TASK)) == ACCEPTED
+    assert session._board.get(draft).status != "draft"
     await session.close()
 
 

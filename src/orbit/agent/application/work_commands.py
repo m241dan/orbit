@@ -457,11 +457,12 @@ class WorkCommands:
         self._parts.lanes.kick_for(state.task.role)
 
     async def _edit(self, task_id: str, task: TaskSpec) -> None:
-        """Edit a task, if the board allows it, its new role isn't disabled, that role's
-        runtime takes its model and each of its skills is one, and start it if its lane starts
-        by itself. An edited task in a review batch has to finish again before the batch
-        does."""
+        """Edit a task, if the board allows it, its new role isn't disabled and the habitat is
+        ready for it, that role's runtime takes its model and each of its skills is one, and
+        start it if its lane starts by itself. An edited task in a review batch has to finish
+        again before the batch does."""
         check_enabled(self._roles(), task.role)
+        self._check_ready(task.role)
         self._check_model(task.role, task.settings)
         self._check_skills(task)
         lane = self._parts.lane

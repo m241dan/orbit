@@ -114,7 +114,7 @@ builder's, is refused while the repository's habitat has no proven slice (see
 
 | Code | Message | When |
 |---|---|---|
-| `not_configured` | `This repository has no proven habitat yet; build one first.` | `AddTask` or `AcceptTask` for another role's task, `RunTasks`, `FireTrigger` but for a trigger queuing only the exempt roles' tasks, or `SendMessage` to a conversational role other than the planner, while the habitat has never been proven. |
+| `not_configured` | `This repository has no proven habitat yet; build one first.` | `AddTask`, `AcceptTask` or `EditTask` for another role's task, `RunTasks`, `FireTrigger` but for a trigger queuing only the exempt roles' tasks, or `SendMessage` to a conversational role other than the planner, while the habitat has never been proven. |
 
 The reason is `HABITAT_NOT_READY` (`habitat-not-ready`), a `WorkRefusal` in
 `orbit.protocol.habitats`, worded by `word_work_refusal` and coded by `find_work_refusal_code`

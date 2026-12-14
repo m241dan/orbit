@@ -42,7 +42,9 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   again, its attempts and the reason it last ended cleared; an edited task in a review batch has
   to finish again before the batch does. It's refused with `not_configured` for a disabled role,
   with `invalid` for a model its role's runtime doesn't take and with `unknown` for a skill that
-  isn't one, as `AddTask` is, and with `busy` while the task runs or is verified (`Task 't3'
+  isn't one, as `AddTask` is, and, as `AddTask` is, with `not_configured` for a task of any
+  role but the planner and the habitat builder while the repository's habitat was never proven,
+  leaving the task as it was, and with `busy` while the task runs or is verified (`Task 't3'
   can't be edited while it runs.`), and with `invalid` for a review orbit queued itself, a task
   whose `queued_as` is `review`, whatever its role, whose batch is spent: `Reviews can't be
   edited; remove it instead.`

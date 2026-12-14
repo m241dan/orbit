@@ -56,8 +56,8 @@ With habitats on, while `check_habitat_ready` says the habitat has no proven sli
 built, or no record detected yet), the work commands refuse what would start a role's work but
 the planner's and the habitat builder's (`EXEMPT_ROLES`), with `not_configured` and "This
 repository has no proven habitat yet; build one first." (reason `habitat-not-ready`, see
-[Habitats on the wire](../protocol/habitats.md#work-before-a-proven-habitat)): `AddTask` and
-`AcceptTask` for another role's task, `RunTasks`, `FireTrigger` for a review, a trigger running
+[Habitats on the wire](../protocol/habitats.md#work-before-a-proven-habitat)): `AddTask`,
+`AcceptTask` and `EditTask` for another role's task, `RunTasks`, `FireTrigger` for a review, a trigger running
 checks or one queuing any other role's task, and `SendMessage` to a conversational role other
 than the planner. The planner's chat is never refused for it.
 
