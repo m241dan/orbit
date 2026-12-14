@@ -125,20 +125,26 @@ CHECKOUTS = "/state/checkouts"
 
 class FakeCheckouts:
     """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``: each made is in
-    :attr:`made`, with its commit, each dropped in :attr:`dropped`, and those in :attr:`left`,
-    by name, are found as left from earlier; the files written into each are in
-    :attr:`written`. Given a ``drop_failure``, dropping raises :class:`TreeFailed` with it once
-    the drop is recorded."""
+    :attr:`made`, with its commit, each dropped in :attr:`dropped`, both in order in
+    :attr:`calls`, and those in :attr:`left`, by name, are found as left from earlier; the files
+    written into each are in :attr:`written`. Given a ``make_failure``, making raises
+    :class:`TreeFailed` with it, recording nothing; given a ``drop_failure``, dropping raises
+    :class:`TreeFailed` with it once the drop is recorded."""
 
-    def __init__(self, drop_failure: str | None = None) -> None:
+    def __init__(self, drop_failure: str | None = None, make_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
+        self.make_failure = make_failure
+        self.calls: list[tuple[str, str]] = []
         self.made: list[tuple[str, str]] = []
         self.dropped: list[str] = []
         self.left: dict[str, str] = {}
         self.written: list[tuple[str, dict[str, str | None]]] = []
 
     async def make(self, workspace_id: str, commit: str, name: str) -> str:
+        if self.make_failure is not None:
+            raise TreeFailed(self.make_failure)
         path = f"{CHECKOUTS}/{workspace_id}/{name}"
+        self.calls.append(("make", path))
         self.made.append((path, commit))
         return path
 
@@ -150,6 +156,7 @@ class FakeCheckouts:
 
     async def drop(self, path: str) -> None:
         await asyncio.sleep(0)  # Dropping takes a while, as deleting a tree does.
+        self.calls.append(("drop", path))
         self.dropped.append(path)
         if self.drop_failure is not None:
             raise TreeFailed(self.drop_failure)
