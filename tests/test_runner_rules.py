@@ -3,6 +3,7 @@ arguments it builds from them, and the agent slice's Dockerfile."""
 
 import os
 import posixpath
+import shutil
 import signal
 import subprocess
 from dataclasses import replace
@@ -742,10 +743,26 @@ def test_a_name_split_by_a_newline_makes_the_listing_unreadable() -> None:
     assert isinstance(parse_process_stats(stat_line("7", "a\nb")), StatsUnreadable)
 
 
-def test_the_listing_script_lists_live_processes_with_their_start_ticks_but_not_itself() -> None:
+def find_shell(command: tuple[str, ...]) -> tuple[str, ...]:
+    """The shell ``command`` with its program found on ``PATH``, skipping the test when it
+    isn't there."""
+    program = shutil.which(command[0])
+    if program is None:
+        pytest.skip(f"{command[0]} isn't on PATH, so the listing can't be tried under it")
+    return (program, *command[1:])
+
+
+@pytest.mark.parametrize(
+    "command",
+    [("sh",), ("busybox", "sh")],
+    ids=["host sh", "busybox ash"],
+)
+def test_the_listing_script_lists_live_processes_with_their_start_ticks_but_not_itself(
+    command: tuple[str, ...],
+) -> None:
     own = Path("/proc/self/stat").read_text()
     shown = subprocess.run(
-        ["sh", "-c", f"echo $$; {LIST_PROCESSES}"],
+        [*find_shell(command), "-c", f"echo $$; {LIST_PROCESSES}"],
         capture_output=True,
         text=True,
         check=True,

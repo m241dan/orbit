@@ -93,7 +93,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   process's `/proc/<pid>/stat` line with the shell's builtins alone, leaving itself out, so the
   listing starts no process of its own. Unlike `podman top`'s elapsed time, the stat line's
   start time is the same from one listing to the next, and the script needs only the `sh` the
-  runner already runs commands under, Debian's `dash` and Wolfi's busybox `ash` alike. A line
+  runner already runs commands under, Debian's `dash` and Wolfi's busybox `ash` alike; its test runs it under
+  both, the busybox case only where `busybox` is on `PATH`. A line
   that isn't a stat line, as a process whose name holds a newline would print, fails the
   request rather than leave a process out; so does a container that has stopped.
 - `prune`: `labels`, removing every one of the runner's containers carrying them. Answered
