@@ -17,6 +17,7 @@ import typer
 from orbit.agent import (
     Browsing,
     DirectoryLister,
+    HostParts,
     ImportBlocked,
     OrbitConfig,
     PathKind,
@@ -695,7 +696,7 @@ def test_serving_gates_containers_on_the_runners_capacity_only_when_habitats_are
 
 
 def test_serving_labels_its_workspaces_turns_with_its_own_orbit_id(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_parts: list[HostParts]
 ) -> None:
     root = directory(tmp_path, "first")
     config_dir = user_config(tmp_path, "[habitats]\nenabled = true\n")
@@ -708,7 +709,9 @@ def test_serving_labels_its_workspaces_turns_with_its_own_orbit_id(
         [host] = plane.hosts
 
     assert host.agents is not None and host.agents.containers is not None
-    assert host.agents.containers.orbit_id == name_orbit("serve", str(state))
+    orbit_id = name_orbit("serve", str(state))
+    assert host.agents.containers.orbit_id == orbit_id
+    assert [parts.orbit_id for parts in host_parts] == [orbit_id]
 
 
 async def start_and_close(plane: ControlPlane) -> None:

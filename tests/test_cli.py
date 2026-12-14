@@ -1093,6 +1093,7 @@ def test_chat_gates_containers_on_the_runners_capacity_only_when_habitats_are_en
 
 def test_chat_labels_its_runs_with_its_own_orbit_id(
     launched: list[WorkspaceHost],
+    host_parts: list[HostParts],
     monkeypatch: pytest.MonkeyPatch,
     config_dir: Path,
     state: Path,
@@ -1107,7 +1108,9 @@ def test_chat_labels_its_runs_with_its_own_orbit_id(
     [session] = launched
     assert session.agents is not None and session.agents.containers is not None
     lock = Path.cwd() / ".orbit" / "workspace.lock"
-    assert session.agents.containers.orbit_id == name_orbit("chat", str(state), str(lock))
+    orbit_id = name_orbit("chat", str(state), str(lock))
+    assert session.agents.containers.orbit_id == orbit_id
+    assert [parts.orbit_id for parts in host_parts] == [orbit_id]
 
 
 def lay_out_uploads(root: Path, outside: Path, layout: str) -> None:

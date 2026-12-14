@@ -1,8 +1,8 @@
 """Where a workspace host runs verification steps with habitats on: a named set's steps
 refused while the habitat was never proven, and, once it's proven while the host is open, a
 task's verification and a named set each running their steps in containers from the proven
-slice, mounting the mirror read-only, limited to the memory the habitats settings say; and
-on the host without a runtime."""
+slice, mounting the mirror read-only, limited to the memory the habitats settings say and
+labelled as runs of the host's orbit; and on the host without a runtime."""
 
 import asyncio
 from typing import Any
@@ -11,7 +11,7 @@ import pytest
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import ContainerPlace, HostPlace
-from orbit.agent.domain.containers import BindMount
+from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount
 from orbit.agent.domain.step_images import NOT_READY_MESSAGE
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import TaskState
@@ -137,3 +137,22 @@ async def test_a_tasks_verification_steps_have_the_habitats_memory_limit(
         for place in places
         if isinstance(place, ContainerPlace)
     } == {limit}
+
+
+async def test_a_tasks_verification_containers_are_labelled_as_runs_of_the_hosts_orbit() -> None:
+    runtime = FakeBuildRuntime()
+    steps = PlacedSteps()
+    session = opening_with_slow(runtime, steps, orbit_id="serve-1")
+    await built(session)
+
+    await run(session)
+    await session.close()
+
+    started = dict(runtime.started)
+    places = [step_run.place for step_run in checked_runs(steps)]
+    assert len(places) == 2
+    assert {
+        started[place.container_id].labels[STARTED_BY_LABEL]
+        for place in places
+        if isinstance(place, ContainerPlace)
+    } == {"serve-1"}

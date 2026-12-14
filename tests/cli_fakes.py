@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from orbit.agent import ClaudeCliRunner, ControlPlane, WorkspaceHost
+from orbit.agent import ClaudeCliRunner, ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch, Spawner, UsageSource
 from orbit.agent.domain.agents import Agent
@@ -266,4 +266,17 @@ def runners(monkeypatch: pytest.MonkeyPatch) -> list[ClaudeCliRunner]:
             built.append(self)
 
     monkeypatch.setitem(RUNNERS, CLAUDE, RecordedRunner)
+    return built
+
+
+@pytest.fixture
+def host_parts(monkeypatch: pytest.MonkeyPatch) -> list[HostParts]:
+    """The parts of each workspace host the CLI builds."""
+    built: list[HostParts] = []
+
+    def make(*args: Any, **kwargs: Any) -> HostParts:
+        built.append(HostParts(*args, **kwargs))
+        return built[-1]
+
+    monkeypatch.setattr("orbit.cli.backend.HostParts", make)
     return built
