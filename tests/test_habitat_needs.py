@@ -1,11 +1,12 @@
 """A coder's habitat needs end to end in a host with habitats on: ``needs_habitat`` queues one
-builder task and pauses the work lane for the habitat, running nothing else; a habitat proven
-anew reruns the task by itself on the work it left, its prompt saying what changed, a rerun cut
-short keeping its wait; a second ask stays paused for the owner without asking the builder
-again; a broken habitat keeps the pause with the failure shown; removing the waiting task lifts
-it; a restart is paused again, rerunning the task if the habitat stored was proven anew; and
-the review lane isn't told the waiting task ended, so its batch is reviewed only once its rerun
-lands."""
+builder task and pauses the work lane for the habitat, running nothing else, as a coder's check
+lacking a program does, while a role not granted it, or a recheck after a rebase, is asked for a
+fix instead; a habitat proven anew reruns the task by itself on the work it left, its prompt
+saying what changed, a rerun cut short keeping its wait; a second ask stays paused for the owner
+without asking the builder again; a broken habitat keeps the pause with the failure shown;
+removing the waiting task lifts it; a restart is paused again, rerunning the task if the habitat
+stored was proven anew; and the review lane isn't told the waiting task ended, so its batch is
+reviewed only once its rerun lands."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -14,11 +15,13 @@ from itertools import count
 from typing import Any
 
 from orbit.agent import WorkspaceHost
-from orbit.agent.application.ports import Reply
+from orbit.agent.application.ports import Merge, Reply
 from orbit.agent.domain.habitat_waits import HabitatPaused, HabitatWait, word_broken_wait
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.tools import NEEDS_HABITAT
 from orbit.agent.domain.verification import StepFailed
 from orbit.protocol import (
+    CODER,
     HABITAT_ORIGIN,
     REVIEWER,
     WORK_LANE,
@@ -37,6 +40,7 @@ from orbit.protocol import (
 )
 from orbit.tui.view.sessions import paused_words
 from tests.agent_fakes import (
+    ROLES,
     Call,
     FakeCopies,
     FakeStore,
@@ -48,6 +52,7 @@ from tests.agent_fakes import (
     suggests,
     turns_of,
     until_marked,
+    with_orbit_tools,
     work_lane_of,
 )
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, PlacedSteps
@@ -67,6 +72,7 @@ CODEC = TaskSpec(prompt="Add the protobuf codec.")
 FLAG = TaskSpec(prompt="Add a flag.")
 PAUSED = "Run paused: waiting for the habitat to gain protoc and postgres"
 RERUN = "Your earlier attempt left these changes; the habitat now has protoc and postgres."
+MISSING = StepFailed("sh: 1: protoc: not found\n", 127)
 ASKED_AGAIN = (
     "Task 1 asked for the habitat again: protoc and postgres. Cancel it, or rebuild the habitat"
     " to let it try again."
@@ -227,6 +233,75 @@ async def test_a_coders_check_lacking_a_program_asks_the_builder_in_place_of_a_f
     assert session._board.get("1").status == "pending"
     assert len(prompts) == 1
     assert replies[0].startswith("Verification failed at 'Tests': the habitat lacks the program")
+    await session.close()
+
+
+async def test_a_role_not_granted_needs_habitat_is_asked_to_fix_a_check_lacking_a_program() -> None:
+    replies: list[str] = []
+    steps = PlacedSteps()
+
+    async def fixes_once(call: Call) -> TurnEndReason:
+        await call("get_task")
+        replies.append((await call("complete_task", summary="added it")).text)
+        steps.outcomes.pop("Tests")
+        replies.append((await call("complete_task", summary="installed it")).text)
+        return "completed"
+
+    tools = tuple(tool for tool in ROLES[CODER].tools.orbit if tool != NEEDS_HABITAT)
+    roles = {**ROLES, CODER: with_orbit_tools(ROLES[CODER], tools)}
+    session, _, _ = opening(
+        FakeBuildRuntime(), steps, scripts=(fixes_once,), copies=FakeCopies(), roles=roles
+    )
+    await built(session)
+    steps.outcomes["Tests"] = MISSING
+    await send(session, AddTask(task=CODEC))
+    await send(session, RunTasks())
+    await eventually(lambda: session._board.get("1").status == "completed")
+
+    assert "protoc: not found" in replies[0] and "1 of 5" in replies[0]
+    assert "passed" in replies[1]
+    assert builder_tasks(session) == []
+    assert turns_of(session).paused is None
+    await session.close()
+
+
+async def test_a_recheck_after_a_rebase_lacking_a_program_queues_a_fix_not_a_wait() -> None:
+    steps = PlacedSteps()
+
+    async def lands_onto_a_moved_base(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("complete_task", summary="done")
+        steps.outcomes["Tests"] = MISSING
+        return "completed"
+
+    async def fixes(call: Call) -> TurnEndReason:
+        steps.outcomes.pop("Tests")
+        await call("get_task")
+        await call("complete_task", summary="fixed")
+        return "completed"
+
+    tree = tree_tracking(*TRACKED)
+    tree.merges = [Merge("rebased")]
+    session, _, _ = opening(
+        FakeBuildRuntime(),
+        steps,
+        tree=tree,
+        scripts=(lands_onto_a_moved_base, fixes),
+        copies=FakeCopies(),
+    )
+    await built(session)
+    await send(session, AddTask(task=CODEC))
+    await send(session, RunTasks())
+    await eventually(lambda: [t.status for t in session._board.tasks] == ["completed"] * 2)
+
+    first, fix = session._board.tasks
+    assert fix.fixes == first.id
+    assert fix.task.prompt.startswith("Fix the failed verification step: Tests")
+    assert "protoc: not found" in fix.task.prompt
+    assert builder_tasks(session) == []
+    assert turns_of(session).paused is None
+    lane = work_lane_of(session)
+    assert lane is not None and lane.habitat_wait is None
     await session.close()
 
 

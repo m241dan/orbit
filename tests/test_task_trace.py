@@ -19,7 +19,7 @@ from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import role_task
-from orbit.agent.domain.verification import StepKilled
+from orbit.agent.domain.verification import StepFailed, StepKilled
 from orbit.protocol import (
     CODER,
     AddTask,
@@ -239,6 +239,29 @@ async def test_a_need_for_the_habitat_has_its_event_and_a_refused_one_none() -> 
     await session.close()
 
     assert [event.name for event in traced.task().events] == ["orbit.task.habitat_needed"]
+
+
+async def test_a_step_lacking_a_program_has_the_need_for_the_habitats_event() -> None:
+    traced = Traced()
+    steps = PlacedSteps()
+    session, _, _ = opening(
+        FakeBuildRuntime(),
+        steps,
+        scripts=(claims_done,),
+        habitat_checkouts=None,
+        telemetry=traced.telemetry,
+    )
+    await built(session)
+    steps.outcomes["Tests"] = StepFailed("sh: 1: protoc: not found\n", 127)
+    await send(session, AddTask(task=TaskSpec(prompt="a")))
+    await send(session, RunTasks())
+    await eventually(lambda: turns_of(session).paused is not None)
+    await session.close()
+
+    task = traced.task()
+    assert [step["result"] for step in step_events(task)] == ["passed", "failed"]
+    others = [event.name for event in task.events if event.name != "orbit.verify.step"]
+    assert others == ["orbit.task.habitat_needed"]
 
 
 async def test_a_review_of_landed_work_records_nothing_on_the_tasks_span(

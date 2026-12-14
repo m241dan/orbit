@@ -4,15 +4,22 @@ from orbit.agent.application.ports import (
     Place,
 )
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verification, Verifier, first_failure
+from orbit.agent.application.verifier import (
+    Verification,
+    Verifier,
+    convert_missing,
+    first_failure,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import Setup, setup_step
+from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.verification import (
     CUT,
     HEAD_LIMIT,
     OUTPUT_LIMIT,
     FallbackFixes,
     FixTarget,
+    Killed,
     StepOutcome,
     StepPassed,
     StepProgress,
@@ -251,6 +258,23 @@ async def test_first_failure_is_none_when_every_step_passes() -> None:
 
     assert await first_failure((python_step(""),), run_step, ".") is None
     assert await first_failure((), run_step, ".") is None
+
+
+def test_a_step_lacking_a_program_is_converted_to_its_failure_with_its_output() -> None:
+    step = python_step("", "Tests")
+    missing = MissingTool(step, "protoc", "sh: 1: protoc: not found\n")
+
+    assert convert_missing(missing) == (step, "sh: 1: protoc: not found\n")
+
+
+def test_a_failure_a_killed_step_and_none_pass_through_conversion_unchanged() -> None:
+    step = python_step("", "Tests")
+    failure = (step, "1 test failed")
+    killed = Killed(step)
+
+    assert convert_missing(failure) is failure
+    assert convert_missing(killed) is killed
+    assert convert_missing(None) is None
 
 
 def test_a_setup_runs_as_a_step_named_setup() -> None:

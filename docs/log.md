@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 
+- Tests now pin how a step lacking a program is routed with habitats on ([Habitat needs](habitats/needs.md#a-missing-program)): a verifying role not granted `needs_habitat` is asked for a fix, a recheck after a rebase queues a fix task rather than a habitat wait, `convert_missing` turns only a `MissingTool` into a failure, and a coder's need has its `orbit.task.habitat_needed` span event. Behaviour is unchanged.
 - A step that couldn't start for want of its program now says so as a fact: the step runner sets `StepFailed.unstarted_program` from a `FileNotFoundError` (through `find_missing_program` in `orbit.agent.external.processes`), and `is_missing_tool` reads it rather than matching orbit's `Could not start … no such program.` wording, which is unchanged; output that only looks like that line names no program by that route ([Habitat needs](habitats/needs.md#a-missing-program)).
 - A coder's step failing for want of a program is told more strictly ([Habitat needs](habitats/needs.md#a-missing-program)): a shell's `No such file or directory` counts only for the step's own program, so a redirect's target, a sourced file or a script passed to a shell is a plain failure, even at exit 127; a program's name is taken only of 1 to 100 printable non-space characters; and the need it makes is cut to 200 characters, as `needs_habitat`'s are.
 - The plan of [Spike S2](plans/00079-spike-s2-mcp-through-gateway.md) of the Habitat Builder design is recorded. Behaviour is unchanged.
