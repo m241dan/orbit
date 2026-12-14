@@ -67,16 +67,17 @@ from tests.agent_fakes import (
 from tests.habitat_fakes import (
     CHECKOUTS,
     GATEWAY_URL,
+    HOMES,
     SLICE_ID,
     EventSpan,
     FakeBuildRuntime,
     FakeCheckouts,
+    FakeIdentityStates,
 )
 from tests.scanner_fakes import FakeContainerScanner
 
 WORKSPACE = "ws1"
 MIRROR = "/state/mirrors/ws1.git"
-HOMES = "/state/homes/orbit-agent"
 BOOTSTRAP_IMAGE = "localhost/orbit-bootstrap:latest"
 TOOLS_IMAGE = "localhost/orbit-tools:latest"
 HOST_URL = "http://127.0.0.1:8123/mcp"
@@ -99,17 +100,6 @@ class PortedHost(FakeHost):
     ) -> str:
         await super().start(handler, lister, is_issued)
         return HOST_URL
-
-
-class FakeIdentityStates:
-    """Identity states kept at :data:`HOMES`, recording each identity and runtime prepared."""
-
-    def __init__(self) -> None:
-        self.prepared: list[tuple[str, str]] = []
-
-    async def prepare(self, identity: str, runtime: str) -> str:
-        self.prepared.append((identity, runtime))
-        return HOMES
 
 
 class GatedStartRuntime(FakeBuildRuntime):

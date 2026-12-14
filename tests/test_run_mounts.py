@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.role_workspace import place_for, workspace_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.domain.containers import BindMount
@@ -326,6 +327,14 @@ async def test_a_workroom_that_cant_be_dropped_is_published_and_the_run_stands()
         assert checkouts.workrooms == ["/state/checkouts/ws1/workroom-1"]
     message = f"The checkout at {place.root} couldn't be dropped and is left over: disk full"
     assert faked.events == [ErrorOccurred(code=GIT_FAILED, message=message)]
+
+
+async def test_a_workroom_that_cant_be_made_fails_with_nothing_to_drop() -> None:
+    checkouts = FakeCheckouts(make_failure="disk full")
+    with pytest.raises(TreeFailed, match="disk full"):
+        async with place_for("none", Faked(checkouts).desk):
+            pass
+    assert (checkouts.calls, checkouts.workrooms, checkouts.dropped) == ([], [], [])
 
 
 async def test_a_run_with_no_checkout_binds_no_uploads_it_cant_find() -> None:

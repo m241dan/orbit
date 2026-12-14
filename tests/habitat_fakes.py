@@ -196,6 +196,21 @@ def is_removable(image_id: str, image: FakeImage, workspace_id: str, keep: Colle
     return own.items() <= image.labels.items() and image_id not in keep and not image.in_use
 
 
+HOMES = "/state/homes/orbit-agent"
+"""Where :class:`FakeIdentityStates` keeps identities' states."""
+
+
+class FakeIdentityStates:
+    """Identity states kept at :data:`HOMES`, recording each identity and runtime prepared."""
+
+    def __init__(self) -> None:
+        self.prepared: list[tuple[str, str]] = []
+
+    async def prepare(self, identity: str, runtime: str) -> str:
+        self.prepared.append((identity, runtime))
+        return HOMES
+
+
 CHECKOUTS = "/state/checkouts"
 """Where :class:`FakeCheckouts` says its checkouts are."""
 
@@ -227,6 +242,8 @@ class FakeCheckouts:
         return path
 
     async def make_workroom(self, workspace_id: str, name: str) -> str:
+        if self.make_failure is not None:
+            raise TreeFailed(self.make_failure)
         path = f"{CHECKOUTS}/{workspace_id}/{name}"
         self.calls.append(("make", path))
         self.workrooms.append(path)

@@ -9,10 +9,13 @@ from typing import Any
 import pytest
 
 from orbit.agent import WorkspaceHost
+from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import Publish, ResumeFailed, TempDirFailed, TreeFailed
+from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import Role, Workspace
 from orbit.protocol import (
@@ -57,6 +60,7 @@ from tests.agent_fakes import (
     sole,
     until_idle,
 )
+from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeIdentityStates
 from tests.waiting import eventually
 
 
@@ -118,6 +122,32 @@ async def test_a_task_whose_temporary_directory_cant_be_made_ends_in_error() -> 
     assert ErrorOccurred(code=AGENT_FAILED, message=message) in events
     [task] = board(events)
     assert (task.status, task.reason_detail) == ("error", message)
+    await session.close()
+
+
+async def no_uploads() -> str | None:
+    """No uploads folder."""
+    return None
+
+
+async def test_with_habitats_a_task_whose_workroom_cant_be_made_ends_in_error() -> None:
+    checkouts, runtime = FakeCheckouts(make_failure="disk full"), FakeBuildRuntime()
+    slices = BootstrapSlices(runtime, "localhost/orbit-tools:latest", {})
+    session, _, launcher = session_for(
+        roles=sketcher("none"),
+        tree=FakeTree(),
+        mounts=RunMounts("ws1", checkouts, "/state/mirrors/ws1.git", no_uploads),
+        containers=TurnContainers(
+            runtime, FakeIdentityStates(), slices, "localhost/orbit-bootstrap:latest"
+        ),
+    )
+    await send(session, AddTask(task=sketch()))
+    events = await events_until(session, idle("sketch"))
+    assert (launcher.launches, runtime.started) == ([], [])
+    assert (checkouts.workrooms, checkouts.dropped) == ([], [])
+    assert ErrorOccurred(code=GIT_FAILED, message="disk full") in events
+    [task] = board(events)
+    assert (task.status, task.reason_detail) == ("error", "disk full")
     await session.close()
 
 
