@@ -114,8 +114,19 @@ task is stopped, leaves the line holding nothing.
 A wait shows as the free-memory gate's do, through the same `waiting_for_memory` activity: the
 memory free is what the limits held leave of the capacity (`0` when they fill it) and the memory
 needed the run's limit, a MB being 2²⁰ bytes, so with 8 GB of capacity and two 4096 MB turns
-running, a third shows `⏳ waiting for memory: 0 GB free, needs 4.3 GB`. A turn and an agent's
-`run_check` each hold a limit, so two agents each running a check need room for four containers.
+running, a third shows `⏳ waiting for memory: 0 GB free, needs 4.3 GB`.
+
+An agent's `run_check` and its `complete_task` verification run while its turn is still live,
+the turn's container holding its limit, so a container asked for by a task whose containers in
+that workspace already hold limits, as that check run's is, borrows them rather than waiting behind them, which would wait
+forever: it holds only what they don't cover (`count_borrowed`), and lends what it holds on in
+turn while it runs. One whose borrowing covers its limit, as with one `memory_mb` for every
+container, holds nothing more and passes at once, ahead of the line; one that still needs some
+waits in line for the rest. `is_passing_at_once` (in `orbit.agent.domain.memory`) decides, given
+what the asker lends. So a turn and its own check need room for one limit beyond what others
+hold: with capacity for four 4096 MB turns all running, each one's check still runs, while a
+check of a task with no turn running waits. A borrowed limit is lent back as the check ends, and
+the turn's own given back as its container is removed, so nothing stays held.
 
 The [coder cap and control-plane stream plan](../plans/00018-feature-coder-cap-and-control-plane-stream.md)
 records the requirements, and the [batches plan](../plans/00059-feature-batches.md) those of

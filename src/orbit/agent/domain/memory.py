@@ -76,3 +76,22 @@ def count_passing(capacity: int, reserved: int, line: Sequence[int]) -> int:
     if not line or not can_take_memory(capacity, reserved, line[0]):
         return 0
     return 1 + count_passing(capacity, reserved + line[0], line[1:])
+
+
+def count_borrowed(needed: int, lent: int) -> int:
+    """The MB of its ``needed`` a container borrows from the ``lent`` MB its asker's containers
+    already hold and haven't lent on, as an agent's check run borrows its turn's: all it needs
+    while they hold that much, else what they hold."""
+    return min(needed, max(lent, 0))
+
+
+def is_passing_at_once(
+    capacity: int, reserved: int, line: Sequence[int], needed: int, lent: int
+) -> bool:
+    """Whether a container limited to ``needed`` MB, asked for by one whose containers lend it
+    ``lent`` MB, may start now while ``reserved`` of the runner's ``capacity`` MB are held and
+    ``line`` waits: at once, ahead of the line, when what it borrows covers its limit, as it
+    holds nothing more, so a turn's own check never waits behind that turn's limit; else when
+    the rest of its limit passes behind the line, as :func:`count_passing` says."""
+    rest = needed - count_borrowed(needed, lent)
+    return rest == 0 or count_passing(capacity, reserved, [*line, rest]) > len(line)

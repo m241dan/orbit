@@ -1,10 +1,18 @@
 """Whether containers waiting at the gate on containers' memory limits may start: while what the
 runner can give, less what the containers started hold, is enough, first come, first served, and
-one too big for the runner alone once nothing is held."""
+one too big for the runner alone once nothing is held; a container asked for by one already
+holding limits borrows them, passing at once when they cover its own."""
 
 import pytest
 
-from orbit.agent.domain.memory import MEGABYTE, can_take_memory, convert_megabytes, count_passing
+from orbit.agent.domain.memory import (
+    MEGABYTE,
+    can_take_memory,
+    convert_megabytes,
+    count_borrowed,
+    count_passing,
+    is_passing_at_once,
+)
 
 
 @pytest.mark.parametrize(
@@ -39,6 +47,36 @@ def test_the_head_of_the_line_passes_in_order_none_passing_one_that_may_not(
     reserved: int, line: list[int], passing: int
 ) -> None:
     assert count_passing(8192, reserved, line) == passing
+
+
+@pytest.mark.parametrize(
+    ("needed", "lent", "borrowed"),
+    [(4096, 0, 0), (4096, 4096, 4096), (4096, 8192, 4096), (4096, 1024, 1024), (4096, -4096, 0)],
+)
+def test_a_container_borrows_what_its_asker_lends_up_to_its_own_limit(
+    needed: int, lent: int, borrowed: int
+) -> None:
+    assert count_borrowed(needed, lent) == borrowed
+
+
+@pytest.mark.parametrize(
+    ("capacity", "reserved", "line", "lent", "passes"),
+    [
+        (4096, 4096, [], 4096, True),
+        (6144, 4096, [], 4096, True),
+        (16384, 16384, [4096], 4096, True),
+        (16384, 16384, [4096], 0, False),
+        (8192, 4096, [], 0, True),
+        (8192, 4096, [8192], 0, False),
+        (8192, 8192, [], 1024, False),
+        (8192, 5120, [], 1024, True),
+        (4096, 9000, [], 9000, True),
+    ],
+)
+def test_a_container_passes_at_once_when_borrowing_covers_it_else_behind_the_line(
+    capacity: int, reserved: int, line: list[int], lent: int, passes: bool
+) -> None:
+    assert is_passing_at_once(capacity, reserved, line, 4096, lent) is passes
 
 
 def test_megabytes_are_counted_in_mebibytes() -> None:

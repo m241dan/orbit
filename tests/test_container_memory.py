@@ -1,7 +1,8 @@
 """The gate on containers' memory limits: a container's limit is held while what the runner can
 give, less the limits held, is enough, the others waiting first come, first served, shown with
 the memory left and their limit, until a container is removed; a wait cancelled holds nothing,
-no limit or an unknown capacity waits for nothing, and a limit above the capacity runs alone."""
+no limit or an unknown capacity waits for nothing, and a limit above the capacity runs alone; a
+check asked for by a task whose turn holds a limit borrows it rather than waiting behind it."""
 
 import asyncio
 from contextlib import AbstractAsyncContextManager
@@ -281,3 +282,79 @@ async def enter(held: AbstractAsyncContextManager[None]) -> None:
 async def test_the_unlimited_gate_and_holding_nothing_never_wait() -> None:
     async with UNLIMITED.hold("a", "s", "t1", LIMIT), hold_nothing(LIMIT):
         assert UNLIMITED.find_waits("a", "s") == ()
+
+
+@pytest.mark.parametrize("capacity", [LIMIT, 6144])
+async def test_a_turns_own_check_borrows_the_turns_limit_and_passes_at_once(capacity: int) -> None:
+    memory = ContainerMemory(FakeCapacity(capacity).find)
+    turn = await started(memory, "t1")
+
+    check = await started(memory, "t1")
+
+    await check.remove()
+    await turn.remove()
+
+
+async def test_turns_filling_the_capacity_each_run_their_own_check_while_others_wait() -> None:
+    memory = ContainerMemory(FakeCapacity(4 * LIMIT).find)
+    turns = [await started(memory, f"t{number}") for number in range(4)]
+    stranger = await waiting(memory, "x")
+
+    checks = [await started(memory, f"t{number}") for number in range(4)]
+
+    assert memory.find_waits("a", "s") == (wait_of("x", 0),)
+    assert not stranger.started.is_set()
+    for check in checks:
+        await check.remove()
+    assert not stranger.started.is_set()
+    await turns[0].remove()
+    await asyncio.wait_for(stranger.started.wait(), 5)
+    for holder in (*turns[1:], stranger):
+        await holder.remove()
+
+
+async def test_a_nested_check_and_its_turn_ended_give_everything_back_to_the_next_in_line() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    turn = await started(memory, "t1")
+    next_in_line = await waiting(memory, "t2")
+    check = await started(memory, "t1")
+
+    await check.remove()
+    assert not next_in_line.started.is_set()
+    await turn.remove()
+
+    await asyncio.wait_for(next_in_line.started.wait(), 5)
+    await next_in_line.remove()
+    whole = await started(memory, "t3")
+    await whole.remove()
+
+
+async def test_a_check_borrows_only_from_its_own_workspaces_task() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    turn = await started(memory, "t1")
+    other = asyncio.create_task(enter(memory.hold("b", "s", "t1", LIMIT)))
+    await eventually(lambda: memory.find_waits("b", "s") != ())
+
+    assert memory.find_waits("b", "s") == (wait_of("t1", 0),)
+    other.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await other
+    await turn.remove()
+
+
+async def test_a_check_borrowing_part_of_its_limit_waits_for_the_rest_and_gives_back_both() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    turn = await started(memory, "t1", 1024)
+    other = await started(memory, "t2", 3072)
+    check = await waiting(memory, "t1")
+
+    assert memory.find_waits("a", "s") == (wait_of("t1", 0, 3072),)
+    await cancelled(check)
+    retried = await waiting(memory, "t1")
+    await other.remove()
+    await asyncio.wait_for(retried.started.wait(), 5)
+
+    await retried.remove()
+    await turn.remove()
+    whole = await started(memory, "t3")
+    await whole.remove()
