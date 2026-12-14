@@ -126,6 +126,14 @@ def test_a_blocked_entry_blocks_its_host_and_every_host_under_it(host: str) -> N
     assert is_fetch_blocked(["example.com"], host)
 
 
+@pytest.mark.parametrize("entry", ["Example.COM", "example.com.", "Example.COM."])
+@pytest.mark.parametrize("host", ["example.com", "docs.example.com"])
+def test_a_blocked_entry_in_any_case_with_or_without_a_trailing_dot_blocks_its_hosts(
+    entry: str, host: str
+) -> None:
+    assert is_fetch_blocked([entry], host)
+
+
 @pytest.mark.parametrize("host", ["notexample.com", "example.com.evil.org", "example.org"])
 def test_a_blocked_entry_leaves_other_hosts_alone(host: str) -> None:
     assert not is_fetch_blocked(["example.com"], host)
