@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 
+- The plan of [Spike S6](plans/00081-spike-s6-chainguard-images.md) of the Habitat Builder design is recorded. Behaviour is unchanged.
 - The results of [Spike S5](plans/00080-spike-s5-runtime-hosts.md) are recorded: Claude Code and Kiro send every connection through `HTTPS_PROXY` as a `CONNECT` tunnel and honour `NO_PROXY`, with no bypass seen; without a login Claude Code reaches `api.anthropic.com`, `platform.claude.com` and `raw.githubusercontent.com`, and Kiro AWS's Cognito, telemetry and OIDC hosts; `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and Kiro's `telemetry.enabled` false cut everything but the model and token hosts; both carry on when a host is refused; Kiro's `web_search` runs in AWS. Behaviour is unchanged.
 - The plan of [Spike S5](plans/00080-spike-s5-runtime-hosts.md) of the Habitat Builder design is recorded. Behaviour is unchanged.
 - A step's start failure is classified once, by `classify_start_failure` in `orbit.agent.external.processes` (a missing directory, a missing program, or another `OSError`), looking at the directory once; the step runner words its message and takes its missing program from that one value, so they can't disagree. Messages are unchanged ([Habitat needs](habitats/needs.md#a-missing-program)).
