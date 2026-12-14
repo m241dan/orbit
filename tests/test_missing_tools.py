@@ -8,7 +8,7 @@ from orbit.agent.domain.habitat_waits import (
     REASON_LIMIT,
     HabitatNeed,
     MissingTool,
-    is_missing_tool,
+    find_missing_program,
     make_tool_need,
     word_tool_reply,
 )
@@ -41,7 +41,7 @@ BUILD = VerificationStep(name="Build", command=("make", "all"))
 def test_a_failed_step_names_the_program_it_lacked_or_none(
     failed: StepFailed, program: str | None
 ) -> None:
-    assert is_missing_tool(failed, BUILD.command) == program
+    assert find_missing_program(failed, BUILD.command) == program
 
 
 @pytest.mark.parametrize(
@@ -64,19 +64,19 @@ def test_a_failed_step_names_the_program_it_lacked_or_none(
 def test_a_shell_missing_a_file_other_than_the_program_names_no_program(
     failed: StepFailed, command: tuple[str, ...]
 ) -> None:
-    assert is_missing_tool(failed, command) is None
+    assert find_missing_program(failed, command) is None
 
 
 def test_a_step_that_could_not_start_for_want_of_its_program_names_it_whatever_it_printed() -> None:
     failed = StepFailed("something else entirely\n", unstarted_program="protoc")
 
-    assert is_missing_tool(failed, BUILD.command) == "protoc"
+    assert find_missing_program(failed, BUILD.command) == "protoc"
 
 
 def test_a_shell_missing_the_steps_own_program_names_it() -> None:
     failed = StepFailed("bash: line 1: protoc: No such file or directory\n", 1)
 
-    assert is_missing_tool(failed, ("protoc", "--version")) == "protoc"
+    assert find_missing_program(failed, ("protoc", "--version")) == "protoc"
 
 
 @pytest.mark.parametrize(
@@ -87,13 +87,13 @@ def test_a_shell_missing_the_steps_own_program_names_it() -> None:
 def test_a_shell_line_naming_an_unfit_program_names_no_program_from_it(name: str) -> None:
     failed = StepFailed(f"sh: 1: {name}: not found\nbash: {name}: command not found\n", 1)
 
-    assert is_missing_tool(failed, BUILD.command) is None
+    assert find_missing_program(failed, BUILD.command) is None
 
 
 def test_a_shell_line_naming_an_unfit_program_falls_back_to_the_command_at_127() -> None:
     failed = StepFailed(f"sh: 1: {'p' * 300}: not found\n", 127)
 
-    assert is_missing_tool(failed, BUILD.command) == "make"
+    assert find_missing_program(failed, BUILD.command) == "make"
 
 
 def test_a_missing_programs_need_is_cut_to_the_need_limit() -> None:
@@ -105,13 +105,13 @@ def test_a_missing_programs_need_is_cut_to_the_need_limit() -> None:
 
 
 def test_a_step_without_a_command_exiting_127_names_no_program() -> None:
-    assert is_missing_tool(StepFailed("", 127), ()) is None
+    assert find_missing_program(StepFailed("", 127), ()) is None
 
 
 def test_the_latest_line_naming_a_missing_program_wins() -> None:
     failed = StepFailed("sh: 1: protoc: not found\nsh: 1: buf: not found\n", 127)
 
-    assert is_missing_tool(failed, BUILD.command) == "buf"
+    assert find_missing_program(failed, BUILD.command) == "buf"
 
 
 def test_a_missing_program_is_asked_for_naming_its_step_with_the_last_lines_as_reason() -> None:
@@ -151,14 +151,14 @@ def test_a_coder_lacking_a_program_is_told_the_run_waits_for_the_habitat() -> No
 def test_a_shell_not_finding_a_path_names_no_program_even_at_127(
     failed: StepFailed, command: tuple[str, ...]
 ) -> None:
-    assert is_missing_tool(failed, command) is None
+    assert find_missing_program(failed, command) is None
 
 
 @pytest.mark.parametrize("path", ["./gen.sh", "scripts/gen.sh", "/usr/local/bin/protoc"])
 def test_a_step_that_could_not_start_a_path_names_no_program(path: str) -> None:
     failed = StepFailed(f"Could not start {path!r}: no such program.", unstarted_program=path)
 
-    assert is_missing_tool(failed, (path,)) is None
+    assert find_missing_program(failed, (path,)) is None
 
 
 @pytest.mark.parametrize(
@@ -170,10 +170,10 @@ def test_a_step_that_could_not_start_a_path_names_no_program(path: str) -> None:
     ],
 )
 def test_a_step_whose_program_is_a_path_names_no_program_from_its_own_word(output: str) -> None:
-    assert is_missing_tool(StepFailed(output, 127), ("./gen.sh",)) is None
+    assert find_missing_program(StepFailed(output, 127), ("./gen.sh",)) is None
 
 
 def test_a_bare_name_not_found_after_a_path_not_found_is_the_program() -> None:
     failed = StepFailed("sh: 1: ./gen.sh: not found\nsh: 1: protoc: not found\n", 127)
 
-    assert is_missing_tool(failed, ("sh", "-c", "x")) == "protoc"
+    assert find_missing_program(failed, ("sh", "-c", "x")) == "protoc"

@@ -141,7 +141,7 @@ _Unfound = str | _MissingFile | None
 program missing, or nothing of either."""
 
 
-def is_missing_tool(failed: StepFailed, command: Sequence[str]) -> str | None:
+def find_missing_program(failed: StepFailed, command: Sequence[str]) -> str | None:
     """The program a step running ``command`` lacked, as its failure ``failed`` says: the
     program it couldn't start for want of; else the program its output's last lines say a
     shell couldn't find; else,
@@ -160,7 +160,7 @@ def is_missing_tool(failed: StepFailed, command: Sequence[str]) -> str | None:
 
 def _name_missing(failed: StepFailed, command: Sequence[str]) -> str | None:
     """The name a step running ``command`` lacked, as its failure ``failed`` says, path or
-    not, by the rules :func:`is_missing_tool` lists."""
+    not, by the rules :func:`find_missing_program` lists."""
     if failed.unstarted_program is not None:
         return failed.unstarted_program
     program = command[0] if command else None

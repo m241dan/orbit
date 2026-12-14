@@ -33,7 +33,7 @@ for the habitat. End your turn now.` The task's span gets the event `orbit.task.
 ## A missing program
 
 With habitats enabled, a coder's verification that fails at a step lacking a program counts as
-the coder asking for it, in place of a fix in the session or a fix task. `is_missing_tool` (in
+the coder asking for it, in place of a fix in the session or a fix task. `find_missing_program` (in
 `orbit.agent.domain.habitat_waits`) names the program from the step's result: for a step that
 couldn't start for want of its program, that program, which the step runner carries in
 `StepFailed.unstarted_program` rather than in its output's wording (`Could not start 'protoc': no

@@ -20,7 +20,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.check_reuse import Reuse, count_reusable_steps
-from orbit.agent.domain.habitat_waits import MissingTool, is_missing_tool
+from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
@@ -133,7 +133,7 @@ def _classify_unpassed(
     ``outcome`` says."""
     if isinstance(outcome, StepKilled):
         return Killed(step)
-    program = is_missing_tool(outcome, step.command)
+    program = find_missing_program(outcome, step.command)
     return (step, outcome.output) if program is None else MissingTool(step, program, outcome.output)
 
 
