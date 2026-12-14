@@ -49,6 +49,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.purge import purge
 from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.application.role_copies import TreeCopies
+from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.schedules import ScheduleClock
 from orbit.agent.application.tool_proxy import McpProxying
 from orbit.agent.application.verifier import Verification
@@ -114,6 +115,7 @@ from orbit.agent.domain.server import (
     suggest_mtls_settings,
 )
 from orbit.agent.domain.storage import StorageSettings
+from orbit.agent.domain.uploads import UPLOADS_DIR
 from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
@@ -242,6 +244,7 @@ __all__ = [
     "ROLE_CELL",
     "RUNNERS",
     "TASK_CELL",
+    "UPLOADS_DIR",
     "USER_CONFIG_FILE",
     "AgentLauncher",
     "Agents",
@@ -322,6 +325,7 @@ __all__ = [
     "Role",
     "RolesResult",
     "RunFile",
+    "RunMounts",
     "RunnerClient",
     "RunnerWiring",
     "RunningServer",

@@ -11,6 +11,10 @@
 - [Mirrors and checkouts](mirrors.md): each workspace's bare mirror in orbit's state directory
   and the shared checkouts made from it, their refs under `refs/orbit`, and the alternates
   check.
+- [A run's mounts](mounts.md): what each role workspace kind becomes while habitats are on,
+  checkouts of the mirror bound at their own paths, read-only or writable, with the mirror bound
+  read-only, the planner's uploads at `/work/.orbit-uploads`, and a run's own checkouts dropped
+  after it.
 - [Building and proving habitats](building.md): when a workspace's habitat is built, the build
   context and the agent slice, the proof run in fresh containers holding a check slot, what's
   recorded, failures, progress, and how it replaces the startup check while habitats are on.

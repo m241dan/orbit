@@ -1,0 +1,52 @@
+---
+type: concept
+title: A run's mounts
+description: What each role workspace kind becomes while habitats are enabled, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the planner's uploads, and throwaway checkouts dropped after each run.
+covers:
+  - src/orbit/agent/domain/mounts.py
+  - src/orbit/agent/application/run_mounts.py
+---
+
+# A run's mounts
+
+With [`[habitats] enabled`](settings.md) on, a run's [role workspace](../configuration/role-workspaces.md)
+is no longer a directory of the main repository: it's a set of mounts for the container the run
+will work in, made from the workspace's [mirror](mirrors.md). Nothing starts containers with them
+yet, so agents still run on the host, in the checkout the mounts name.
+
+## Choosing the mounts
+
+`choose_mounts` (in `orbit.agent.domain.mounts`) maps the role's workspace kind, the base commit
+and the workspace's id to logical mounts:
+
+| Kind | Mount | Mode |
+|---|---|---|
+| `worktree` | the coder's checkout, kept between tasks | writable |
+| `snapshot` | a checkout at the commit under review, the base commit | read-only |
+| `copy` | a checkout at the base commit, thrown away after the run | writable |
+| `checkout` | a checkout at the base commit | read-only |
+| `none` | no checkout: the run works in `/work` inside the container | |
+
+The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
+read-only at `/work/.orbit-uploads`, whatever its kind. A runtime's state for the agent's
+identity is a mount too (`RuntimeStateMount`), added by whatever knows the runtime.
+
+## Making them
+
+`RunMounts` (in `orbit.agent.application.run_mounts`) makes each mount real for a run:
+
+- The coder's checkout is [the coder's checkout](mirrors.md#the-coders-checkout), readied for
+  the task as without habitats.
+- Every other checkout is the run's own, made from the mirror with `Checkouts.make` and named for
+  its kind and numbered, as `snapshot-3`; one an earlier orbit left under that name is dropped
+  first. It's dropped when the run's workspace ends, however the run ends, cancelled or failed
+  included; a drop that fails is reported (`The checkout at … couldn't be dropped and is left
+  over: …`) and the run's outcome stands.
+- Each checkout is bound at its own path, as its mount's mode says, and the mirror is bound
+  read-only at its own path beside them, as a shared checkout's alternates name it.
+- The uploads folder is bound read-only at `/work/.orbit-uploads`.
+- A run with no checkout works in `/work` inside the container, with no checkout bound; on the
+  host it gets a new temporary directory, removed after it.
+
+Host runs work in the first checkout's path, so a `checkout` role reads a fresh checkout of the
+base, not your checkout, while habitats are on.

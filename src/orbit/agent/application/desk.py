@@ -37,6 +37,7 @@ from orbit.agent.application.ports import (
     ToolListing,
     Uploads,
 )
+from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.skill_delivery import SkillDelivery
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tool_proxy import Caller, McpProxying, ToolProxy
@@ -178,7 +179,9 @@ class Agents:
     workspace, and ``pdfs`` reads the PDFs among them. ``new_process_tag`` makes the tag every
     process a launch's agent starts carries, a fresh one for each launch, and ``live_processes``
     lists the live processes carrying a tag, for telling the processes an agent left running;
-    without it, that can't be told.
+    without it, that can't be told. ``mounts`` make each run's workspace from checkouts of the
+    workspace's mirror while habitats are enabled; without them, runs work where their roles'
+    workspaces say, on the host.
     """
 
     host: AgentHost
@@ -210,6 +213,7 @@ class Agents:
     runtime_names: Mapping[str, str] = field(default_factory=dict, kw_only=True)
     new_process_tag: Callable[[], str] = field(default=make_process_tag, kw_only=True)
     live_processes: LiveProcesses | None = field(default=None, kw_only=True)
+    mounts: RunMounts | None = field(default=None, kw_only=True)
 
     @property
     def triggers(self) -> Mapping[str, Trigger]:

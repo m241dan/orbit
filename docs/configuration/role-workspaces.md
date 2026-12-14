@@ -35,6 +35,16 @@ task you add works in its role's. Outside a git repository, or with `--no-worktr
 `snapshot` work in place. Tasks in a role with `workspace = "worktree"` count toward `max_coders`
 (see [Taking turns](../tasks/taking-turns.md)).
 
+## With habitats enabled
+
+With [`[habitats] enabled`](../habitats/settings.md) on, each kind becomes checkouts of the
+workspace's mirror, bound into the run's container as [A run's mounts](../habitats/mounts.md)
+says: `worktree` the coder's checkout, writable; `snapshot` and `checkout` a fresh checkout of the
+base commit, read-only; `copy` a fresh checkout of the base commit, writable; each made for the
+run and dropped after it but the coder's; `none` no checkout, working in `/work`. The planner also
+reads the uploads at `/work/.orbit-uploads`. Until runs start in containers, agents work on the
+host in those checkouts, so a `checkout` role reads a checkout of the base rather than yours.
+
 ## Copies
 
 A task in a `copy` role gets a fresh copy for each run, removed after it. A conversational role's

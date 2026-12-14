@@ -12,6 +12,7 @@ from typing import Protocol
 import typer
 
 from orbit.agent import (
+    UPLOADS_DIR,
     Agents,
     CheckoutCoderTree,
     ConfigError,
@@ -43,6 +44,7 @@ from orbit.agent import (
     PlaneParts,
     PypdfReader,
     Role,
+    RunMounts,
     RunnerClient,
     ScheduleClock,
     ServedWorkspace,
@@ -438,14 +440,17 @@ def _place_tree(
     """``agents`` working in the coder's checkout of their workspace's mirror, in the state
     directory of the store ``opened`` for it, reading the repository through the worktree tree
     they hold, with the checkouts their habitat is built in, if ``habitats`` are enabled and
-    they work in one; else ``agents`` as they are, and no checkouts."""
+    they work in one, each run's workspace made from checkouts of the mirror; else ``agents`` as
+    they are, and no checkouts."""
     if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled:
         return agents, None
     store = opened.store
     mirror = GitMirror(store.ledger.state_dir, store.workspace_id, agents.root)
     checkouts = GitCheckouts(store.ledger.state_dir, lambda _: mirror)
     tree = CheckoutCoderTree(agents.tree, mirror, checkouts, store.workspace_id)
-    return replace(agents, tree=tree), HabitatCheckouts(checkouts, str(mirror.path))
+    uploads = str(Path(agents.root) / UPLOADS_DIR)
+    mounts = RunMounts(store.workspace_id, checkouts, str(mirror.path), uploads)
+    return replace(agents, tree=tree, mounts=mounts), HabitatCheckouts(checkouts, str(mirror.path))
 
 
 def _with_copies(agents: Agents, opened: OpenedStore, config: OrbitConfig) -> Agents:

@@ -25,7 +25,7 @@ from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.planner_trace import turn_ended
 from orbit.agent.application.ports import Reply, ResumeFailed, Tool
 from orbit.agent.application.role_copies import RoleCopies
-from orbit.agent.application.role_workspace import workspace_for
+from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, refuse_finish_goal
@@ -44,6 +44,7 @@ from orbit.agent.domain.depth_notes import (
 )
 from orbit.agent.domain.endings import timeout_ending
 from orbit.agent.domain.machine import append_machine_line
+from orbit.agent.domain.mounts import MountsFor
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.skills import proposed_skills
@@ -476,15 +477,18 @@ class PlannerChat:
         on the conversation's first turn and kept for the turns after it, until :meth:`close`; a
         role working in a copy has its copy among the session's, as each turn starts.
 
-        Making it raises as :func:`workspace_for` does, leaving the next turn to try again.
+        Making it raises as :func:`place_for` does, leaving the next turn to try again.
         """
         copies = self.copies
         if copies is not None and self._desk.agents.roles[self._role].workspace == "copy":
             return await copies.enter(self._role)
         if self._root is None:
             role = self._desk.agents.roles[self._role]  # Read again on a reset.
-            where = workspace_for(role.workspace, self._desk)
-            self._root = await self._workspace.enter_async_context(where)
+            mounts_for: MountsFor = (
+                "conversational-planner" if self._role == PLANNER else "other-run"
+            )
+            where = place_for(role.workspace, self._desk, mounts_for=mounts_for)
+            self._root = (await self._workspace.enter_async_context(where)).root
         return self._root
 
     def _compose_prompt(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
