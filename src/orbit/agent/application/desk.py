@@ -401,8 +401,8 @@ class AgentDesk:
 
     async def find_gateway_url(self) -> str:
         """Where contained runs reach orbit: through the runner's gateway, relaying to the host,
-        which starts first if it hasn't; asked for before the workspace's first contained run,
-        and kept.
+        which starts first if it hasn't; asked of the runtime before every contained run, so a
+        gateway that went away is started or reconnected, and a ready one costs one check.
 
         Raises :class:`RuntimeFailed` when the runtime refuses or fails it, or there's no
         gateway, as habitats are off.

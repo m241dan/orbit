@@ -32,8 +32,9 @@ With habitats off, agents run on the host exactly as before.
    `IdentityStates.prepare` readies `orbit-agent`'s state for the role's runtime, and
    `choose_state_binds` binds it under the container's home, `/home/orbit-agent`
    (`AGENT_HOME`), as [An identity's runtime state](identity.md) says.
-3. **The gateway.** The desk asks for the workspace's gateway URL once and keeps it (see
-   [The gateway](gateway.md)); the turn's launch reaches orbit there, with its bearer token, in
+3. **The gateway.** The desk asks the runtime for the workspace's gateway URL before every
+   contained run, so a gateway that went away is started or reconnected, and a ready one costs
+   one check (see [The gateway](gateway.md)); the turn's launch reaches orbit there, with its bearer token, in
    place of the host's URL.
 4. **Home files.** The launcher of the role's runtime gives the files written fresh into the
    container's home (`AgentLauncher.build_home_files`): Claude Code's empty settings, or the
