@@ -3,6 +3,7 @@ planner's until its repository's habitat is proven, the bootstrap image with the
 added; every other role's, the slice its repository's habitat was last proven on, or none, its
 work refused, while there's none."""
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from orbit.agent.domain.habitats import HabitatRecord
@@ -68,6 +69,19 @@ def choose_run_image(
     :func:`choose_run_start` says, the ``bootstrap_slice`` where it starts from that."""
     start = choose_run_start(role, record)
     return bootstrap_slice if isinstance(start, BootstrapRun) else start
+
+
+def choose_kept_images(
+    record: HabitatRecord | None, bootstrap_slices: Collection[str]
+) -> frozenset[str]:
+    """The ids of the images removing a workspace's own keeps, with the habitat ``record``
+    keeps, none if detected yet, and the ``bootstrap_slices`` remembered: the record's image
+    and slice, its last proven ones while it's rebuilt, broken or stale, as runs start from
+    that slice, as :func:`choose_run_start` says; and every bootstrap slice."""
+    digests = () if record is None else (record.habitat_digest, record.slice_digest)
+    return frozenset(digest for digest in digests if digest is not None) | frozenset(
+        bootstrap_slices
+    )
 
 
 def refuse_unready() -> Refused:

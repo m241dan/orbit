@@ -10,6 +10,7 @@ from orbit.agent.domain.run_images import (
     BootstrapRun,
     HabitatNotReady,
     check_habitat_ready,
+    choose_kept_images,
     choose_run_image,
     choose_run_start,
     is_exempt_trigger,
@@ -109,3 +110,27 @@ def test_a_run_starts_from_the_bootstrap_slice_before_it_is_built(
     role: str, record: HabitatRecord | None, start: str | BootstrapRun | HabitatNotReady
 ) -> None:
     assert choose_run_start(role, record) == start
+
+
+HABITAT = "sha256:habitat"
+BUILT = replace(PROVEN, habitat_digest=HABITAT)
+"""A habitat proven on its image and slice."""
+
+
+@pytest.mark.parametrize(
+    ("record", "bootstrap_slices", "keep"),
+    [
+        (BUILT, (), {HABITAT, DIGEST}),
+        (replace(BUILT, state="broken", last_failure="Tests failed."), (), {HABITAT, DIGEST}),
+        (replace(BUILT, state="stale"), (), {HABITAT, DIGEST}),
+        (replace(BUILT, state="building"), (), {HABITAT, DIGEST}),
+        (NONE, (), set()),
+        (None, (), set()),
+        (None, (BOOTSTRAP,), {BOOTSTRAP}),
+        (BUILT, (BOOTSTRAP, "sha256:other"), {HABITAT, DIGEST, BOOTSTRAP, "sha256:other"}),
+    ],
+)
+def test_image_removal_keeps_the_last_proven_images_and_the_bootstrap_slices(
+    record: HabitatRecord | None, bootstrap_slices: tuple[str, ...], keep: set[str]
+) -> None:
+    assert choose_kept_images(record, bootstrap_slices) == keep

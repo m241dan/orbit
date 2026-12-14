@@ -380,6 +380,21 @@ class HabitatProposals:
         await self._parts.detection.show(record)
 
     async def _build(self, held: _Held, last: bool, record: HabitatRecord) -> ProposalVerdict:
+        """``held``'s proposal built and landed, as :meth:`_build_in_checkout` says, its images
+        removed by the builder unless it lands. Raises :class:`TreeFailed` when git fails, and
+        :class:`StoreFailed` when its proof can't be stored."""
+        try:
+            verdict = await self._build_in_checkout(held, last, record)
+        except TreeFailed, StoreFailed:
+            await self._parts.builder.remove_superseded()
+            raise
+        if not isinstance(verdict, ProposalLanded | ProposalLandedUnsaved):
+            await self._parts.builder.remove_superseded()
+        return verdict
+
+    async def _build_in_checkout(
+        self, held: _Held, last: bool, record: HabitatRecord
+    ) -> ProposalVerdict:
         """``held``'s proposal, its files written into a checkout of its base, built and proven
         there, then landed, as ``record`` comes to be; a failure breaking the habitat if it's
         the ``last`` attempt; the checkout dropped however it ends. Raises :class:`TreeFailed`

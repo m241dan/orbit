@@ -191,6 +191,7 @@ async def test_a_proposal_failing_its_proof_then_passing_lands_as_one_proven_com
     assert record.built_at_commit == rig.head()
     assert record.inputs == {"Containerfile": git(rig.repo, "rev-parse", "main:Containerfile")}
     assert len(rig.runtime.builds) == 2
+    assert set(rig.runtime.images) == {HABITAT_ID, SLICE_ID}
     rebuilds = HabitatRebuilds(RebuildParts(rig.detection, rig.builder, rig.tree, None))
     await rebuilds.check(start)
     assert (len(rig.runtime.builds), rig.builder.activity) == (2, "idle")
@@ -267,6 +268,46 @@ async def test_three_failing_proposals_break_the_habitat_and_give_the_task_up(
     assert rig.record.state == "broken"
     assert rig.record.last_failure == "Build failed:\nno such image"
     assert (rig.head(), len(rig.runtime.builds)) == (start, 3)
+
+
+async def test_a_proposal_failing_its_proof_has_its_images_removed(tmp_path: Path) -> None:
+    rig = await make_rig(tmp_path)
+    rig.steps.outcomes["Tests"] = step_outcome(False, "pytest: not found")
+    replies: list[str] = []
+
+    async def proposes(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        write(copy, "Containerfile", WOLFI)
+        replies.append((await call("propose_habitat", **PROPOSAL)).text)
+        return "completed"
+
+    await run_builder(rig, proposes)
+
+    assert replies[0].startswith("Tests failed:")
+    assert (len(rig.runtime.builds), rig.runtime.images) == (1, {})
+
+
+async def test_a_proposal_git_fails_to_collect_has_its_images_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = await make_rig(tmp_path)
+
+    async def fail_to_collect(checkout: str, message: str) -> str | None:
+        raise TreeFailed("index.lock exists")
+
+    monkeypatch.setattr(rig.checkouts, "collect", fail_to_collect)
+    replies: list[str] = []
+
+    async def proposes(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        write(copy, "Containerfile", WOLFI)
+        replies.append((await call("propose_habitat", **PROPOSAL)).text)
+        return "completed"
+
+    await run_builder(rig, proposes)
+
+    assert replies[0].startswith("Git failed with your proposal: index.lock exists")
+    assert (len(rig.runtime.builds), rig.runtime.images) == (1, {})
 
 
 async def test_a_landing_whose_record_cant_be_saved_settles_with_the_proven_record_unsaved(

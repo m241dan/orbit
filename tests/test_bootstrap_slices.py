@@ -64,3 +64,10 @@ async def test_a_failed_build_is_raised_and_built_again_when_next_asked_for() ->
     runtime.slice_failure = None
     assert await slices.find_slice(BOOTSTRAP) == SLICE_ID
     assert len(runtime.slices) == 2
+
+
+async def test_the_slices_built_are_known_and_none_before_any() -> None:
+    slices = BootstrapSlices(FakeBuildRuntime(), TOOLS, LABELS)
+    assert slices.known == frozenset()
+    await slices.find_slice(BOOTSTRAP)
+    assert slices.known == {SLICE_ID}

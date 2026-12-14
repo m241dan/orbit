@@ -26,6 +26,11 @@ class BootstrapSlices:
         self._slices: dict[str, str] = {}  # Bootstrap image -> its slice's id.
         self._building = asyncio.Lock()
 
+    @property
+    def known(self) -> frozenset[str]:
+        """The ids of the slices built so far, each remembered for the process's life."""
+        return frozenset(self._slices.values())
+
     async def find_slice(self, image: str) -> str:
         """The id of the slice added onto the bootstrap ``image``, built unless it was before.
 

@@ -62,10 +62,12 @@ class SliceAsked:
 class FakeBuildRuntime:
     """Records each build in :attr:`builds`, each slice in :attr:`slices`, each container it
     starts in :attr:`started`, numbered ``container-<n>``, and each it stops in
-    :attr:`stopped`. A build prints :data:`BUILD_LINES` and gives :data:`HABITAT_ID`, or, given
-    a ``build_failure``, raises :class:`RuntimeFailed` with it; a slice prints
-    :data:`SLICE_LINES` and gives :data:`SLICE_ID`, or, given a ``slice_failure``, raises with
-    it; given a :attr:`slice_gate`, a slice, once recorded, waits for it to be set. Given a
+    :attr:`stopped`. A build prints :data:`BUILD_LINES` and gives :attr:`habitat_id`, at first
+    :data:`HABITAT_ID`, or, given a ``build_failure``, raises :class:`RuntimeFailed` with it; a
+    slice prints :data:`SLICE_LINES` and gives :attr:`slice_id`, at first :data:`SLICE_ID`, or,
+    given a ``slice_failure``, raises with it; each image built or sliced is held in
+    :attr:`images`, labelled as its own and as asked, a slice built on its habitat image; given
+    a :attr:`slice_gate`, a slice, once recorded, waits for it to be set. Given a
     ``start_failure``, starting raises with it, starting nothing; given a ``stop_failure``,
     stopping raises with it, leaving the container running. Removing images takes from
     :attr:`images`, by id, those labelled as :data:`FAKE_RUNNER_ID`'s and the workspace's, not
@@ -94,6 +96,8 @@ class FakeBuildRuntime:
         self.gateways: list[tuple[str, int, str]] = []
         self.slice_gate: asyncio.Event | None = None
         self.images: dict[str, FakeImage] = {}
+        self.habitat_id = HABITAT_ID
+        self.slice_id = SLICE_ID
         self.builds: list[BuildSpec] = []
         self.slices: list[SliceAsked] = []
         self.started: list[tuple[str, ContainerSpec]] = []
@@ -136,7 +140,8 @@ class FakeBuildRuntime:
             on_line(line)
         if self.build_failure is not None:
             raise RuntimeFailed(self.build_failure)
-        return HABITAT_ID
+        self.images[self.habitat_id] = FakeImage({**spec.labels, RUNNER_LABEL: FAKE_RUNNER_ID})
+        return self.habitat_id
 
     async def add_slice(
         self,
@@ -152,7 +157,10 @@ class FakeBuildRuntime:
             on_line(line)
         if self.slice_failure is not None:
             raise RuntimeFailed(self.slice_failure)
-        return SLICE_ID
+        self.images[self.slice_id] = FakeImage(
+            {**labels, RUNNER_LABEL: FAKE_RUNNER_ID}, parent=habitat_image
+        )
+        return self.slice_id
 
     async def ensure_gateway(
         self, upstream_host: str, upstream_port: int, workspace_id: str

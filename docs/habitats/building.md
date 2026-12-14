@@ -75,9 +75,18 @@ checkout, up to its `target`, labelled `orbit.workspace=<workspace-id>` (see
 
 The runner then adds the agent slice from `[habitats] tools_image` onto the image built. The ids
 of the two images become the record's `habitat_digest` and `slice_digest` once proven;
-`base_digest` stays empty for now. Both images stay on Podman's disk after a rebuild: the runner
-can remove a workspace's images but those kept (`remove_images`, see
-[The runner](runner.md#the-wire)), but nothing asks it to yet.
+`base_digest` stays empty for now.
+
+Once a build ends, its record saved, proven or broken, the builder asks the runner to remove the
+workspace's images but those kept (`remove_images`, see [The runner](runner.md#the-wire)): the
+record's `habitat_digest` and `slice_digest`, which are those it was last proven on while a
+rebuild is broken or stale, as runs keep starting from that slice, and every bootstrap slice
+built so far, as `choose_kept_images` (in `orbit.agent.domain.run_images`) says. So a proven
+rebuild removes the images before it, and a broken one its own. A proposal's build that ends
+without landing has its images removed the same way, unless a build runs, whose end removes
+them. The runner passes over an image a container uses and those a kept one is built on. The
+removal runs as a cleanup: a failure is recorded on the span as `orbit.habitat.cleanup_failed`, and
+the build's outcome stands.
 
 ## The proof
 

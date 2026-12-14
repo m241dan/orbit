@@ -10,11 +10,12 @@ A builder's proposal is built, sliced and proven in its caller's task, from a ch
 its files, taking its turn with those builds; its record is only published building and proving
 meanwhile, and put back as it was, as whoever proposed it decides what becomes of it.
 Every container and checkout a build makes is gone when it ends, however it ends, cancellation
-and closing included.
+and closing included. Once a build ends, and once a proposal's ends without landing, the
+workspace's images but those the habitat and the bootstrap slices use are removed.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -23,6 +24,7 @@ from typing import Final
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.container_steps import (
     StepContainer,
+    clean_up,
     run_step_in_container,
 )
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
@@ -71,6 +73,7 @@ from orbit.agent.domain.habitats import (
     word_phase_failure,
     word_save_failure,
 )
+from orbit.agent.domain.run_images import choose_kept_images
 from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import stop, waited_out
 from orbit.execution.sleeping import Sleep, sleep_for
@@ -132,8 +135,8 @@ class BuilderParts:
     the ``detection`` owning the record, the project's ``[habitat]`` table, ``config``, the
     ``task_checks`` that prove it now, the ``store`` its proofs are kept in, if any, what
     ``post``\\s its progress, the ``clock`` its progress is throttled by, the
-    ``telemetry`` each build is traced with, and what ``sleep``\\s until a line held back is
-    due."""
+    ``telemetry`` each build is traced with, what ``sleep``\\s until a line held back is due,
+    and the ``bootstrap_slices`` remembered now, whose images are never removed."""
 
     workspace_id: str
     site: BuilderSite
@@ -145,6 +148,7 @@ class BuilderParts:
     clock: Callable[[], datetime]
     telemetry: Telemetry = field(default_factory=NoTelemetry)
     sleep: Sleep = sleep_for
+    bootstrap_slices: Callable[[], Collection[str]] = frozenset
 
 
 @dataclass(frozen=True)
@@ -351,20 +355,48 @@ class HabitatBuilder:
             await detection.show(before)
 
     async def _build_traced(self, record: HabitatRecord, reason: str) -> HabitatRecord:
-        """The record ``record`` comes to, built for ``reason`` in a span of its own."""
+        """The record ``record`` comes to, built for ``reason`` in a span of its own, the
+        images it superseded removed as it ends."""
         attributes = {
             AttributeKey.WORKSPACE_ID: self._parts.workspace_id,
             AttributeKey.HABITAT_BUILD_REASON: reason,
         }
         with no_span(), self._parts.telemetry.span(SpanName.HABITAT_BUILD, attributes) as span:
-            try:
-                ended = await self._build(record, span)
-            except StoreFailed as exc:
-                failure = word_save_failure(str(exc))
-                span.error(failure, exc)
-                return await self._break_unsaved(record, failure)
-            span.set(**{AttributeKey.HABITAT_STATE: ended.state})
+            ended = await self._build_saved(record, span)
+            await self._remove_superseded()
             return ended
+
+    async def _build_saved(self, record: HabitatRecord, span: Span) -> HabitatRecord:
+        """The record ``record`` comes to once built, recording its state on ``span``; or, when
+        a store fails, broken by it, published unsaved, the failure recorded on ``span``."""
+        try:
+            ended = await self._build(record, span)
+        except StoreFailed as exc:
+            failure = word_save_failure(str(exc))
+            span.error(failure, exc)
+            return await self._break_unsaved(record, failure)
+        span.set(**{AttributeKey.HABITAT_STATE: ended.state})
+        return ended
+
+    async def remove_superseded(self) -> None:
+        """Remove the workspace's images the habitat and the bootstrap slices don't use, as a
+        proposal's build ends without landing, a failure recorded on the span current; nothing
+        while a build runs, as its end removes them."""
+        if self._turn.locked():
+            return
+        async with self._turn:
+            await self._remove_superseded()
+
+    async def _remove_superseded(self) -> None:
+        """Remove the workspace's images but those :func:`choose_kept_images` keeps with the
+        habitat's record and the bootstrap slices, a failure recorded on the span current."""
+        parts = self._parts
+        keep = choose_kept_images(parts.detection.record, parts.bootstrap_slices())
+        await clean_up(self._remove_images(keep))
+
+    async def _remove_images(self, keep: frozenset[str]) -> None:
+        """Remove the workspace's images but ``keep``."""
+        await self._site.runtime.remove_images(self._parts.workspace_id, keep)
 
     async def _break_unsaved(self, record: HabitatRecord, failure: str) -> HabitatRecord:
         """The habitat's record, else ``record``, broken by ``failure``, a store's, published

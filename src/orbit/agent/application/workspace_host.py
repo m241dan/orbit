@@ -573,8 +573,14 @@ class WorkspaceHost:
             self._events.put_nowait,
             parts.clock,
             parts.telemetry,
+            bootstrap_slices=self._find_bootstrap_slices,
         )
         return HabitatBuilder(builder)
+
+    def _find_bootstrap_slices(self) -> frozenset[str]:
+        """The bootstrap slices the agents' turns built so far, none without contained turns."""
+        containers = self._desk.agents.containers if self._desk is not None else None
+        return frozenset() if containers is None else containers.slices.known
 
     def _make_habitat_rebuilds(self, parts: HostParts) -> HabitatRebuilds | None:
         """What rebuilds the workspace's habitat in the background as landings change its
