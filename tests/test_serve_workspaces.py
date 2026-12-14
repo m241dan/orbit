@@ -15,6 +15,8 @@ import pytest
 import typer
 
 from orbit.agent import (
+    Browsing,
+    DirectoryLister,
     ImportBlocked,
     OrbitConfig,
     PathKind,
@@ -40,6 +42,7 @@ from orbit.cli.backend import Backend, Directories, UserConfig, open_backend
 from orbit.cli.served import _added, _workspaces
 from orbit.protocol import INTERNAL, INVALID, PLANNER, StartupChecked
 from tests.agent_fakes import agent_exited, events_until, logged_with_traceback
+from tests.habitat_fakes import FakeBuildRuntime, is_gating
 from tests.waiting import eventually
 
 FLAGS = Backend(None, None, None, False, False, False, new=False, name=None)
@@ -669,6 +672,24 @@ def test_serving_configures_the_workspaces_it_serves_with_its_user_config(tmp_pa
         roles = asyncio.run(roles_of(serving.served, second))
 
     assert roles[PLANNER].model == "opus"
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_serving_gates_containers_on_the_runners_capacity_only_when_habitats_are_enabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool
+) -> None:
+    root = directory(tmp_path, "first")
+    config_dir = user_config(tmp_path, f"[habitats]\nenabled = {str(enabled).lower()}\n")
+    runtime = FakeBuildRuntime()
+    runtime.memory_capacity = 4096
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
+
+    with served.serve_workspaces(FLAGS, [root], tmp_path / "state", config_dir, CLONES) as serving:
+        plane = serving.build(Browsing(DirectoryLister(), str(tmp_path)))
+        [host] = plane.hosts
+        gating = asyncio.run(is_gating(host.container_memory, 4096))
+
+    assert gating is enabled
 
 
 def test_serving_stops_with_a_later_workspace_added_unservable_leaving_the_others_unflagged(

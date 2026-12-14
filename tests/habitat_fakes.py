@@ -7,6 +7,7 @@ import contextlib
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.ports import (
     ContainerInfo,
     MakeUploads,
@@ -19,6 +20,7 @@ from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, BuildSp
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
 from orbit.tracing import Attributes, AttributeValue, NoSpan
+from tests.waiting import eventually
 
 HABITAT_ID = "sha256:habitat"
 """The id of the image :class:`FakeBuildRuntime` builds."""
@@ -202,6 +204,24 @@ class FakeBuildRuntime:
             image_id: image for image_id, image in self.images.items() if image_id not in removed
         }
         return removed
+
+
+async def is_gating(memory: ContainerMemory, megabytes: int) -> bool:
+    """Whether ``memory`` holds a second container of ``megabytes`` MB waiting while a first
+    holds as much, rather than letting it start at once."""
+    async with memory.hold("w", "s", "t1", megabytes):
+        entered = asyncio.Event()
+
+        async def hold_second() -> None:
+            async with memory.hold("w", "s", "t2", megabytes):
+                entered.set()
+
+        second = asyncio.create_task(hold_second())
+        await eventually(lambda: entered.is_set() or memory.find_waits("w", "s"))
+        waiting = not entered.is_set()
+        second.cancel()
+        await asyncio.gather(second, return_exceptions=True)
+    return waiting
 
 
 def find_ancestors(

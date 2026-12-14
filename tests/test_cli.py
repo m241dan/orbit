@@ -111,7 +111,7 @@ from tests.agent_fakes import (
 )
 from tests.cli_fakes import LocalApp
 from tests.conftest import OFFLINE
-from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime
+from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime, is_gating
 from tests.store_views import (
     SAVED,
     WHEN,
@@ -1070,6 +1070,25 @@ def test_chat_with_habitats_enabled_and_no_mcp_listen_serves_on_loopback_alone(
     host = session.agents.host
     assert isinstance(host, McpHost)
     assert host.listen is None
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_chat_gates_containers_on_the_runners_capacity_only_when_habitats_are_enabled(
+    launched: list[WorkspaceHost],
+    monkeypatch: pytest.MonkeyPatch,
+    config_dir: Path,
+    enabled: bool,
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text(f"[habitats]\nenabled = {str(enabled).lower()}\n")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    runtime = FakeBuildRuntime()
+    runtime.memory_capacity = 4096
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert asyncio.run(is_gating(session.container_memory, 4096)) is enabled
 
 
 def lay_out_uploads(root: Path, outside: Path, layout: str) -> None:
