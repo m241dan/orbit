@@ -43,9 +43,12 @@
   socket and who may open it, the requests it serves, image builds and the agent slice, every
   refusal, and the leftovers it removes as it starts.
 - [The gateway](gateway.md): the runner's gateway container, relaying the MCP requests of runs on
-  a workspace's internal run network to `orbit serve` with `orbit egress`; the egress and run
-  networks and their subnets, and how `orbit serve` listens for it.
+  a workspace's internal run network to `orbit serve` with `orbit egress`; its HTTPS `CONNECT`
+  proxy, which carries on only the hosts its run network's list allows; the allow file the
+  runner writes into it; the refusals it reports to `orbit serve`; the egress and run networks
+  and their subnets, and how `orbit serve` listens for it.
 - [Network modes and allowed hosts](network.md): `[habitats] network`, `open`, `allow-list` or
   `mirrors-only`, and the rules choosing the hosts each workspace's runs may reach: the
   runtimes' exact hosts, the registries, the habitat's hosts or the mirrors, the `https` origin's
-  host, `open_network`, and the `fetch_blocked` hosts; nothing applies them yet.
+  host, `open_network`, and the `fetch_blocked` hosts; the gateway's proxy applies them to
+  whatever reaches it, though runs aren't sent through it yet.

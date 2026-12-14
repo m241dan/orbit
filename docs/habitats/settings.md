@@ -82,7 +82,9 @@ default none; and `mirror_env` the environment variables naming those mirrors, s
 `PIP_INDEX_URL`, which builds get in `mirrors-only`. `open_network` lists workspaces, by id, kept
 open in `allow-list`, and `fetch_blocked` hosts `fetch_page` refuses, each with every host under
 it. [Network modes and allowed hosts](network.md) says how each workspace's hosts are chosen;
-nothing applies them yet, so every mode behaves as `open`.
+the gateway's proxy applies them to whatever reaches it (see
+[The gateway](gateway.md#the-proxy)), but runs aren't sent through it yet, so for now every mode
+behaves as `open` for them.
 
 `orbit config show` lists them as `habitats.enabled`, `habitats.runner`,
 `habitats.tools_image`, `habitats.bootstrap_image`, `habitats.mcp_listen`,
