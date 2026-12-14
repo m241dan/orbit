@@ -81,7 +81,11 @@ Each is found again by its name and its labels and reused, never created twice; 
 carrying the labels under another name, such as `orbit-run-<workspace id>` from before run
 networks' names held the runner's id, isn't reused: the correctly named one is created on a free
 /24, the old one's subnet still taken, so the gateway's connect and the runs' `--network` name a
-network that's there. Runs join their workspace's
+network that's there. A network under the right name but with other labels, such as one another
+runner left before runners' ids lost their `-`, or one made by hand without orbit's labels,
+refuses the request, since Podman won't create a second network of that name: `the network
+<name> is already there with labels other than this runner's, so it belongs to something else;
+remove it so the runner can create its own`. Runs join their workspace's
 run network alone (`ContainerSpec.network` is `RunNetwork(workspace_id)`), with no capability
 added; there they reach the gateway, by its container name, and that network's DNS, which
 answers only its containers' names, and nothing else.

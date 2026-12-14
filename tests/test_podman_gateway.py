@@ -256,6 +256,18 @@ async def test_a_pool_with_no_subnet_left_is_refused(tmp_path: Path) -> None:
     assert argvs(scenario) == [NETWORK_LS]
 
 
+async def test_a_run_network_name_held_by_another_runners_network_is_refused(
+    tmp_path: Path,
+) -> None:
+    theirs = {**RUN_W1, "labels": {RUNNER_LABEL: "r2", NETWORK_LABEL: "run", WORKSPACE_LABEL: "w1"}}
+    runner, scenario = make_runner(tmp_path, {"network ls": answer([EGRESS, theirs])})
+
+    with pytest.raises(ContainerRefused, match="orbit-run-r1-w1 is already there"):
+        await runner.ensure_gateway(TARGET)
+
+    assert argvs(scenario) == [NETWORK_LS]
+
+
 async def test_concurrent_gateways_are_set_up_one_after_the_other(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {})
     Path(f"{scenario}.networks").write_text(json.dumps([PODMAN_DEFAULT]))

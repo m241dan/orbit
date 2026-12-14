@@ -267,7 +267,8 @@ Each refusal's reason names the field or value at fault:
   for a `build`;
 - a `gateway` when the runner was given no `--gateway-image` (or one that's empty or starts with
   `-`), when its id or the workspace id isn't such a word, its upstream host neither a host name
-  nor an IP address, or its port outside 1 to 65535, or when its pool has no /24 left;
+  nor an IP address, or its port outside 1 to 65535, when its pool has no /24 left, or when a
+  network with other labels holds the name of its egress or run network;
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
   label;
 - during an `exec`, a frame that isn't one of the client's, or a well-formed `signal` frame for

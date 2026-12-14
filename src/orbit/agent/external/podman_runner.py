@@ -48,6 +48,7 @@ from orbit.agent.domain.runner_networks import (
     GatewayTarget,
     ListedGateway,
     ListedNetwork,
+    NetworkClash,
     SubnetsExhausted,
     build_gateway_list_arguments,
     build_gateway_run_arguments,
@@ -548,14 +549,15 @@ class PodmanRunner:
         """Create the runner's egress network and the workspace ``workspace_id``'s run network,
         those missing.
 
-        Raises ``ContainerRefused`` when its pool has no subnet left, and ``PodmanFailed`` when
-        Podman fails or prints what isn't its list of networks.
+        Raises ``ContainerRefused`` when its pool has no subnet left or a network with other
+        labels holds one's name, and ``PodmanFailed`` when Podman fails or prints what isn't its
+        list of networks.
         """
         networks = _parse_networks(await self._run(build_network_list_arguments()))
         plan = choose_network_creations(
             self._gateway.run_subnets, networks, self._runner_id, workspace_id
         )
-        if isinstance(plan, SubnetsExhausted):
+        if isinstance(plan, SubnetsExhausted | NetworkClash):
             raise ContainerRefused(plan.reason)
         for creation in plan:
             await self._run(build_network_create_arguments(creation))

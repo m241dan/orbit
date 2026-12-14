@@ -289,14 +289,47 @@ class SubnetsExhausted:
         return f"the run subnets {self.pool} have no /{NETWORK_PREFIX_LENGTH} left for a network"
 
 
+@dataclass(frozen=True)
+class NetworkClash:
+    """A network named ``name``, as one the runner would create, is there with other labels:
+    one left by another runner, or made by hand."""
+
+    name: str
+
+    @property
+    def reason(self) -> str:
+        """Why the network can't be created."""
+        return (
+            f"the network {self.name} is already there with labels other than this runner's,"
+            " so it belongs to something else; remove it so the runner can create its own"
+        )
+
+
+NetworkPlan = tuple[NetworkCreation, ...] | SubnetsExhausted | NetworkClash
+"""The networks a runner creates, or why it can't."""
+
+
 def choose_network_creations(
     pool: IPv4Network, networks: Sequence[ListedNetwork], runner_id: str, workspace_id: str
-) -> tuple[NetworkCreation, ...] | SubnetsExhausted:
+) -> NetworkPlan:
     """The networks runner ``runner_id`` creates, with ``networks`` already there, so it has its
     egress network and the workspace ``workspace_id``'s run network: each one not found by its
     name and labels, on the first /24 of ``pool`` that neither a network there nor the other
-    one created overlaps; or that ``pool`` has none left."""
+    one created overlaps; or that a network with other labels holds one's name, which Podman
+    won't create twice; or that ``pool`` has none left."""
     missing = _find_missing_networks(networks, runner_id, workspace_id)
+    clash = _find_clash(networks, [name for name, _, _ in missing])
+    return clash if clash is not None else _place_networks(pool, networks, missing)
+
+
+def _place_networks(
+    pool: IPv4Network,
+    networks: Sequence[ListedNetwork],
+    missing: Sequence[tuple[str, NetworkKind, dict[str, str]]],
+) -> tuple[NetworkCreation, ...] | SubnetsExhausted:
+    """The creations of the networks ``missing``, by name, kind and labels, each on the first
+    /24 of ``pool`` that neither one of ``networks`` nor another created overlaps; or that
+    ``pool`` has none left."""
     taken = [subnet for network in networks for subnet in _read_subnets(network)]
     subnets = _choose_subnets(pool, taken, len(missing))
     if len(subnets) < len(missing):
@@ -305,6 +338,13 @@ def choose_network_creations(
         NetworkCreation(name, kind, labels, subnet)
         for (name, kind, labels), subnet in zip(missing, subnets, strict=True)
     )
+
+
+def _find_clash(networks: Iterable[ListedNetwork], names: Sequence[str]) -> NetworkClash | None:
+    """The clash of the first of ``names``, those of networks not found by name and labels,
+    that one of ``networks`` holds anyway, under other labels; none when none is held."""
+    held = {network.name for network in networks}
+    return next((NetworkClash(name) for name in names if name in held), None)
 
 
 def _find_missing_networks(

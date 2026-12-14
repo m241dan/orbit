@@ -17,6 +17,7 @@ from orbit.agent.domain.runner_networks import (
     GatewayTarget,
     ListedGateway,
     ListedNetwork,
+    NetworkClash,
     NetworkCreation,
     NetworkKind,
     SubnetsExhausted,
@@ -166,11 +167,21 @@ def test_a_labelled_egress_network_under_another_name_is_replaced_on_a_free_slas
     )
 
 
-def test_a_network_under_the_right_name_but_another_runners_labels_isnt_reused() -> None:
-    run = ListedNetwork("orbit-run-r1-w1", label_network(NetworkKind.RUN, "r2", "w1"), ())
-    planned = choose_network_creations(POOL, [EGRESS, run], "r1", "w1")
-    assert isinstance(planned, tuple)
-    assert [creation.name for creation in planned] == ["orbit-run-r1-w1"]
+def test_a_run_network_under_the_right_name_but_another_runners_labels_is_a_clash() -> None:
+    run = ListedNetwork("orbit-run-r1-x-w", label_network(NetworkKind.RUN, "r1-x", "w"), ())
+    clash = choose_network_creations(POOL, [EGRESS, run], "r1", "x-w")
+    assert clash == NetworkClash("orbit-run-r1-x-w")
+    assert clash.reason == (
+        "the network orbit-run-r1-x-w is already there with labels other than this runner's,"
+        " so it belongs to something else; remove it so the runner can create its own"
+    )
+
+
+def test_an_egress_network_under_the_right_name_but_without_labels_is_a_clash() -> None:
+    egress = ListedNetwork("orbit-egress-r1", {}, ("10.213.0.0/24",))
+    run = ListedNetwork("orbit-run-r1-w1", label_network(NetworkKind.RUN, "r1", "w1"), ())
+    planned = choose_network_creations(POOL, [egress, run], "r1", "w1")
+    assert planned == NetworkClash("orbit-egress-r1")
 
 
 def test_another_runners_networks_arent_reused() -> None:
