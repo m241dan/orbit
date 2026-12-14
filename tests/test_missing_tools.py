@@ -4,6 +4,7 @@ otherwise, and what a coder lacking it is taken to ask the habitat for."""
 import pytest
 
 from orbit.agent.domain.habitat_waits import (
+    NEED_LIMIT,
     REASON_LIMIT,
     HabitatNeed,
     MissingTool,
@@ -27,7 +28,8 @@ BUILD = VerificationStep(name="Build", command=("make", "all"))
         (StepFailed("No output; exit status 127.", 127), "make"),
         (StepFailed("/bin/bash: line 3: go: command not found\nmake: *** Error 127\n", 2), "go"),
         (StepFailed("zsh: command not found: node\n", 1), "node"),
-        (StepFailed("/bin/sh: ./gen.sh: No such file or directory\n", 1), "./gen.sh"),
+        (StepFailed("/bin/sh: ./gen.sh: No such file or directory\n", 1), None),
+        (StepFailed("/bin/sh: make: No such file or directory\n", 1), "make"),
         (StepFailed("make: not found\n", 1), "make"),
         (StepFailed("cargo: not found\n", 1), None),
         (StepFailed("Could not start 'make' in .: Permission denied."), None),
@@ -39,6 +41,60 @@ def test_a_failed_step_names_the_program_it_lacked_or_none(
     failed: StepFailed, program: str | None
 ) -> None:
     assert is_missing_tool(failed, BUILD.command) == program
+
+
+@pytest.mark.parametrize(
+    ("failed", "command"),
+    [
+        (
+            StepFailed("bash: line 1: build/report.txt: No such file or directory\n", 1),
+            ("bash", "-c", "pytest > build/report.txt"),
+        ),
+        (
+            StepFailed("bash: line 1: env.sh: No such file or directory\n", 1),
+            ("bash", "-c", "source env.sh && pytest"),
+        ),
+        (
+            StepFailed("bash: scripts/check.sh: No such file or directory\n", 127),
+            ("bash", "scripts/check.sh"),
+        ),
+    ],
+)
+def test_a_shell_missing_a_file_other_than_the_program_names_no_program(
+    failed: StepFailed, command: tuple[str, ...]
+) -> None:
+    assert is_missing_tool(failed, command) is None
+
+
+def test_a_shell_missing_the_steps_own_program_names_it() -> None:
+    failed = StepFailed("bash: line 1: protoc: No such file or directory\n", 1)
+
+    assert is_missing_tool(failed, ("protoc", "--version")) == "protoc"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["p" * 300, "pro\x1btoc"],
+    ids=["too long", "control character"],
+)
+def test_a_shell_line_naming_an_unfit_program_names_no_program_from_it(name: str) -> None:
+    failed = StepFailed(f"sh: 1: {name}: not found\nbash: {name}: command not found\n", 1)
+
+    assert is_missing_tool(failed, BUILD.command) is None
+
+
+def test_a_shell_line_naming_an_unfit_program_falls_back_to_the_command_at_127() -> None:
+    failed = StepFailed(f"sh: 1: {'p' * 300}: not found\n", 127)
+
+    assert is_missing_tool(failed, BUILD.command) == "make"
+
+
+def test_a_missing_programs_need_is_cut_to_the_need_limit() -> None:
+    step = VerificationStep(name="S" * NEED_LIMIT, command=("make",))
+
+    need = make_tool_need(MissingTool(step, "p" * NEED_LIMIT, ""))
+
+    assert [len(each) for each in need.needs] == [NEED_LIMIT]
 
 
 def test_a_step_without_a_command_exiting_127_names_no_program() -> None:

@@ -36,12 +36,17 @@ With habitats enabled, a coder's verification that fails at a step lacking a pro
 the coder asking for it, in place of a fix in the session or a fix task. `is_missing_tool` (in
 `orbit.agent.domain.habitat_waits`) names the program from the step's result: the program its
 last output lines say a shell couldn't find (`sh: 1: protoc: not found`, `bash: cargo: command
-not found`, `zsh: command not found: node`, `/bin/sh: ./gen.sh: No such file or directory`), or
-the step's own program saying so of itself (`make: not found`), or, for a step that couldn't
-start, the program orbit says is missing (`Could not start 'protoc': no such program.`); failing
-those, the step's first command word when it exited 127, which a test that ran a missing program
-itself does too. A step failing otherwise, such as an assertion that says `user not found`, is a
-failure like any other.
+not found`, `zsh: command not found: node`), or the step's own program saying so of itself
+(`make: not found`, or a shell's `bash: line 1: make: No such file or directory`), or, for a step
+that couldn't start, the program orbit says is missing (`Could not start 'protoc': no such
+program.`); failing those, the step's first command word when it exited 127, which a test that
+ran a missing program itself does too. A name is taken only of 1 to 100 printable characters
+without spaces, so a longer name or one with a control character takes nothing from its line, and
+the need it makes is cut to 200 characters, as every need is. A shell's `No such file or
+directory` naming a file other than the step's program, such as a redirect's target (`pytest >
+build/report.txt`), a sourced file or a script it was given (`bash scripts/check.sh`), is the
+coder's to fix: the step is a failure like any other, even when it exited 127. So is a step
+failing otherwise, such as an assertion that says `user not found`.
 
 The task then ends as a `needs_habitat` call ends it, with the same pause, builder task, rerun
 and second ask, its need `the program protoc, used by Tests` and its reason the step's last

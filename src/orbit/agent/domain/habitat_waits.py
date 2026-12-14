@@ -112,44 +112,67 @@ def read_habitat_need(arguments: Mapping[str, Any]) -> HabitatNeed | str:
 MISSING_EXIT_STATUS = 127
 """The exit status a shell gives a command it couldn't find."""
 
-_NOT_FOUND = r"(?:command not found|not found|No such file or directory)"
-_SHELL_SAYS = re.compile(
-    rf"^(?:\S*/)?(?:ba|da|k|z)?sh: (?:line )?(?:\d+: )?(?P<program>[^\s:]+): {_NOT_FOUND}$"
+PROGRAM_LIMIT = 100
+"""The most characters of a program's name orbit takes from a step's output; a longer one
+isn't taken."""
+
+_PROGRAM = rf"(?P<program>[^\s:\x00-\x1f\x7f]{{1,{PROGRAM_LIMIT}}})"
+_SHELL = r"^(?:\S*/)?(?:ba|da|k|z)?sh: (?:line )?(?:\d+: )?"
+_SHELL_SAYS = re.compile(rf"{_SHELL}{_PROGRAM}: (?:command not found|not found)$")
+_SHELL_LACKS_FILE = re.compile(rf"{_SHELL}{_PROGRAM}: No such file or directory$")
+_ZSH_SAYS = re.compile(rf"^(?:\S*/)?zsh: command not found: {_PROGRAM}$")
+_PROGRAM_SAYS = re.compile(
+    rf"^{_PROGRAM}: (?:command not found|not found|No such file or directory)$"
 )
-_ZSH_SAYS = re.compile(r"^(?:\S*/)?zsh: command not found: (?P<program>\S+)$")
-_PROGRAM_SAYS = re.compile(rf"^(?P<program>[^\s:]+): {_NOT_FOUND}$")
 # The wording of orbit.agent.external.processes.start_failure for a program that's missing.
 _UNSTARTED = re.compile(
     r"^Could not start (?P<quote>['\"])(?P<program>.+?)(?P=quote): no such program"
 )
 
 
+@dataclass(frozen=True)
+class _MissingFile:
+    """A shell's word that a file other than the step's program, such as a redirect's target,
+    a sourced file or a script it was given, doesn't exist."""
+
+
+_Unfound = str | _MissingFile | None
+"""What a line of a step's output says: the program that wasn't found, a file other than the
+program missing, or nothing of either."""
+
+
 def is_missing_tool(failed: StepFailed, command: Sequence[str]) -> str | None:
     """The program a step running ``command`` lacked, as its failure ``failed`` says: the
     program its output's last lines say a shell couldn't find, or that couldn't start; else,
     when it exited with :data:`MISSING_EXIT_STATUS`, the command's first word; none if it
-    failed otherwise."""
+    failed otherwise, or if a shell's latest such line says a file other than the program is
+    missing, as for ``bash scripts/check.sh`` with the script gone, which is the coder's to
+    fix, even at that exit status."""
     program = command[0] if command else None
-    named = _find_unfound(failed, program)
-    if named is not None:
-        return named
+    found = _find_unfound(failed, program)
+    if isinstance(found, _MissingFile):
+        return None
+    if found is not None:
+        return found
     return program if failed.exit_status == MISSING_EXIT_STATUS else None
 
 
-def _find_unfound(failed: StepFailed, program: str | None) -> str | None:
-    """The program the last lines of ``failed``'s output say wasn't found, the latest first: one
+def _find_unfound(failed: StepFailed, program: str | None) -> _Unfound:
+    """What the last lines of ``failed``'s output say wasn't found, the latest first: a program
     a shell reports, or the step's own ``program`` reporting itself, or the program that
-    couldn't start; none if they say none."""
+    couldn't start, or a file other than ``program`` a shell reports missing; none if they say
+    none."""
     lines = reversed([line.strip() for line in output_tail(failed.output)])
     found = (_read_unfound(line, program, failed.exit_status) for line in lines)
     return next((each for each in found if each is not None), None)
 
 
-def _read_unfound(line: str, program: str | None, exit_status: int | None) -> str | None:
-    """The program ``line`` says wasn't found, if it says so as a shell does, as the step's
-    own ``program`` does, or, for a step that couldn't start, with no ``exit_status``, as
-    orbit says it; none otherwise."""
-    said = _read_shell_says(line)
+def _read_unfound(line: str, program: str | None, exit_status: int | None) -> _Unfound:
+    """What ``line`` says wasn't found: the program, if it says so as a shell does, as the
+    step's own ``program`` does, or, for a step that couldn't start, with no ``exit_status``,
+    as orbit says it; a missing file, if a shell says a file other than ``program`` doesn't
+    exist; none otherwise."""
+    said = _read_shell_says(line, program)
     if said is not None:
         return said
     own = _PROGRAM_SAYS.match(line)
@@ -159,17 +182,24 @@ def _read_unfound(line: str, program: str | None, exit_status: int | None) -> st
     return None if start is None else start["program"]
 
 
-def _read_shell_says(line: str) -> str | None:
-    """The program ``line`` says a shell couldn't find; none if it says none."""
+def _read_shell_says(line: str, program: str | None) -> _Unfound:
+    """What ``line`` says a shell couldn't find: the command it names, or the step's own
+    ``program`` it says doesn't exist; a missing file, if it says another file doesn't exist;
+    none if it says neither."""
     said = _SHELL_SAYS.match(line) or _ZSH_SAYS.match(line)
-    return None if said is None else said["program"]
+    if said is not None:
+        return said["program"]
+    lacks = _SHELL_LACKS_FILE.match(line)
+    if lacks is None:
+        return None
+    return program if lacks["program"] == program else _MissingFile()
 
 
 def make_tool_need(missing: MissingTool) -> HabitatNeed:
     """What a coder whose verification failed as ``missing`` says is taken to ask the habitat
-    for: the program, naming the step that used it, for the reason of the step's last output
-    lines."""
-    need = f"the program {missing.program}, used by {missing.step.name}"
+    for: the program, naming the step that used it, cut to :data:`NEED_LIMIT` as every need
+    is, for the reason of the step's last output lines."""
+    need = keep_head(f"the program {missing.program}, used by {missing.step.name}", NEED_LIMIT, "…")
     reason = keep_head("\n".join(output_tail(missing.output)), REASON_LIMIT, _CUT)
     return HabitatNeed((need,), reason)
 
