@@ -92,7 +92,9 @@ broken one its own.
 
 A run holds the digest it starts from for as long as it lasts, as it starts a fresh container
 from it step after step and between two steps no container keeps it in use: a task's run holds
-its slice from its start until it ends, a named set's run for its whole run, and a turn its
+its slice from its start until it ends, a check with no image of its own, as a landing's
+recheck after its rebase makes, the slice `Verifier.check` chooses once for all its steps until
+the check ends, a named set's run for its whole run, and a turn its
 image from its choice, before the awaits that start its container, until the container is
 removed; each releases it however it ends, cancellation included. `HeldImages` (in
 `orbit.agent.application.held_images`) is the workspace's one owner of what runs hold: the

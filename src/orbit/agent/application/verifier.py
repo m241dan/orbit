@@ -309,7 +309,9 @@ class Verifier:
         ignores it. With the claim's ``reuse``, the leading steps whose passes the agent's check
         window holds, as :func:`count_reusable_steps` counts them, are reused rather than run.
         A step the system killed runs again, as :func:`retry_kills` says; killed every time,
-        it's returned as killed.
+        it's returned as killed. The steps run from the claim's image, else from one chosen
+        once as the habitat stands, held for the whole check so no removal of superseded images
+        takes it between two steps.
         """
         state = self._board.get(task_id)
         configured = self._checks()
@@ -335,10 +337,12 @@ class Verifier:
             task_id, lambda board: board.set_status(task_id, "verifying", self._tasks.now())
         )
         reused = await self._count_reused(claim.reuse, picked.steps, root, after)
-        runner = self._runner(claim.request, claim.image)
-        async with self.seat.hold(task_id):
-            verifying = self._verify(task_id, picked.steps, root, runner, reused)
-            failure = await self._tidily(verifying)
+        image = self.images.choose_image() if claim.image is None else claim.image
+        runner = self._runner(claim.request, image)
+        with self.images.hold_image(image):
+            async with self.seat.hold(task_id):
+                verifying = self._verify(task_id, picked.steps, root, runner, reused)
+                failure = await self._tidily(verifying)
         record_result(failure)
         return failure
 

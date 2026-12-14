@@ -204,6 +204,48 @@ async def test_a_slice_a_finished_run_held_goes_with_the_next_removal() -> None:
     assert set(runtime.images) == {REBUILT_HABITAT, REBUILT_SLICE}
 
 
+def unclaimed_check(steps: PlacedSteps, site: ContainerSite) -> asyncio.Future[object]:
+    """A check of a task with no claimed image, as a landing's recheck makes, of
+    :data:`CHECKS` run by ``steps`` at ``site``, started."""
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="a"))
+    verifier = Verifier(
+        Verification(steps, edits_nothing), lambda: CHECKS, Tasks(board, ignore), ignore
+    )
+    verifier.images = StepImages(site)
+    return asyncio.ensure_future(verifier.check(task_id, None, CHECKOUT))
+
+
+async def test_a_check_with_no_claimed_image_holds_the_slice_it_chose_until_it_ends() -> None:
+    runtime, held = StrictRuntime(), HeldImages()
+    builder = await proven_builder(runtime, held)
+    steps = GatedAfterLint(runtime)
+    checking = unclaimed_check(steps, site_of(runtime, builder, held))
+    await asyncio.wait_for(runtime.waiting.wait(), 10)
+
+    assert held.held == {SLICE_ID}
+    steps.between.set()
+    assert await asyncio.wait_for(checking, 10) is None
+    assert held.held == frozenset()
+
+
+async def test_a_recheck_keeps_its_slice_as_a_rebuild_between_its_steps_supersedes_it() -> None:
+    runtime, held = StrictRuntime(), HeldImages()
+    builder = await proven_builder(runtime, held)
+    steps = GatedAfterLint(runtime)
+    checking = unclaimed_check(steps, site_of(runtime, builder, held))
+    await asyncio.wait_for(runtime.waiting.wait(), 10)
+
+    rebuilt_on_new_images(runtime)
+    await rebuild(builder)
+    steps.between.set()
+
+    assert await asyncio.wait_for(checking, 10) is None
+    assert [run.name for run in steps.runs] == ["Lint", "Tests"]
+    ran = [spec.image for _, spec in runtime.started if spec.identity == "mapped"]
+    assert ran == [SLICE_ID, SLICE_ID]
+
+
 def set_runs_at(site: ContainerSite, steps: PlacedSteps) -> SetRuns:
     """The runs of the set ``slow``, with :data:`CHECKS` run by ``steps`` at ``site``."""
     tree = FakeTree()
