@@ -1,5 +1,6 @@
 # Plans
 
+- [Container lifecycle requirements](00084-feature-container-lifecycle.md): Habitat Builder step 8, every container orbit starts gets a memory limit, the memory gate counts those limits against what the runner can give, and containers a previous orbit left are removed at start.
 - [MCP tool timeout requirements](00083-bugfix-mcp-tool-timeout.md): Claude Code agents no longer give up on an Orbit tool call that's silent for five minutes, such as a held run_check or consult.
 - [Runs in habitats requirements](00082-feature-runs-in-habitats.md): Habitat Builder step 7, with [habitats] enabled every agent turn and verification step runs in a container from its repository's habitat, as a mapped non-root user, seeing only its checkout and its runtime's login and conversations, and reaching orbit only through the gateway's MCP relay.
 - [Spike S6, Chainguard images](00081-spike-s6-chainguard-images.md): which of the stack's services have free Chainguard images, whether Wolfi's Podman runs as the runner, and whether orbit and its runtimes run on wolfi-base; only nginx and the OpenTelemetry collector are free and only the collector is a drop-in, Wolfi's Podman 6.0.2 runs nested with S1's options given fuse-overlayfs storage and host networking for builds, and orbit and its runtimes run on wolfi-base with git, shadow, posix-libc-utils and /usr/local/bin.
