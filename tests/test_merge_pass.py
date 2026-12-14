@@ -21,8 +21,8 @@ from orbit.agent.domain.merge_pass import (
     mark_dismissed,
     mark_filed,
     mark_task_ended,
-    parse_dismissal,
-    parse_review_suggestion,
+    read_dismissal,
+    read_review_suggestion,
     refuse_decision,
     refuse_filing,
     refuse_severity,
@@ -85,17 +85,17 @@ def outcomes(group: ReviewGroup) -> list[tuple[str, str, str | None, str | None]
 def test_a_review_suggestion_is_read_from_its_arguments_or_refused(
     arguments: dict[str, Any], expected: ReviewSuggestion | ArgumentsRefused
 ) -> None:
-    assert parse_review_suggestion(arguments) == expected
+    assert read_review_suggestion(arguments) == expected
 
 
 def test_a_dismissal_takes_its_finding_and_reason() -> None:
-    assert parse_dismissal({"finding": " F2 ", "reason": " Covered. "}) == Dismissal(
+    assert read_dismissal({"finding": " F2 ", "reason": " Covered. "}) == Dismissal(
         "F2", "Covered."
     )
 
 
 def test_a_dismissal_without_a_reason_is_refused() -> None:
-    assert parse_dismissal({"finding": "F2", "reason": "  "}) == ArgumentsRefused(NO_REASON)
+    assert read_dismissal({"finding": "F2", "reason": "  "}) == ArgumentsRefused(NO_REASON)
 
 
 # Deciding

@@ -73,7 +73,7 @@ from orbit.agent.domain.habitat_waits import (
     word_tool_reply,
     word_waiting_reason,
 )
-from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
+from orbit.agent.domain.merge_pass import read_dismissal, read_review_suggestion
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
@@ -646,7 +646,7 @@ class AgentRun:
     async def _suggest_task(self, arguments: dict[str, Any]) -> Reply:
         if self._desk.suggest is None:
             return Reply(NO_SUGGESTIONS, is_error=True)
-        suggestion = parse_review_suggestion(arguments)
+        suggestion = read_review_suggestion(arguments)
         if isinstance(suggestion, ArgumentsRefused):
             return Reply(suggestion.text, is_error=True)
         return await self._desk.suggest(self._task_id, suggestion)
@@ -662,7 +662,7 @@ class AgentRun:
     async def _dismiss_finding(self, arguments: dict[str, Any]) -> Reply:
         if self._desk.dismiss_finding is None:
             return Reply(NO_DISMISSALS, is_error=True)
-        dismissed = parse_dismissal(arguments)
+        dismissed = read_dismissal(arguments)
         if isinstance(dismissed, ArgumentsRefused):
             return Reply(dismissed.text, is_error=True)
         return await self._desk.dismiss_finding(self._task_id, dismissed)

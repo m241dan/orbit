@@ -2,8 +2,13 @@
 
 import pytest
 
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import built_in_roles
-from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal, task_suggestion
+from orbit.agent.domain.suggestions import (
+    read_task_suggestion,
+    suggested_task,
+    suggestion_refusal,
+)
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.protocol import BUILT_IN_ROLE_NAMES, Settings, TaskSpec
 
@@ -32,25 +37,27 @@ def test_a_suggested_task_names_no_skills_unless_given_them() -> None:
 
 def test_a_task_suggestion_is_its_stripped_title_and_prompt() -> None:
     arguments = {"title": " Add the flag ", "prompt": "\nAdd --fast. "}
-    assert task_suggestion(arguments) == ("Add the flag", "Add --fast.")
+    assert read_task_suggestion(arguments) == ("Add the flag", "Add --fast.")
 
 
 def test_a_task_suggestions_title_is_flattened_to_one_line() -> None:
     arguments = {"title": "Fix A\n  and\tB\n", "prompt": "Both."}
-    assert task_suggestion(arguments) == ("Fix A and B", "Both.")
+    assert read_task_suggestion(arguments) == ("Fix A and B", "Both.")
 
 
 @pytest.mark.parametrize("title", ["", " \n\t "])
 def test_a_task_suggestion_with_a_blank_title_is_refused(title: str) -> None:
-    assert task_suggestion({"title": title, "prompt": "Do X"}) == "A task needs a title."
+    assert read_task_suggestion({"title": title, "prompt": "Do X"}) == ArgumentsRefused(
+        "A task needs a title."
+    )
 
 
 def test_a_task_suggestion_without_a_title_is_refused() -> None:
-    assert task_suggestion({"prompt": "Do X"}) == "A task needs a title."
+    assert read_task_suggestion({"prompt": "Do X"}) == ArgumentsRefused("A task needs a title.")
 
 
 def test_a_task_suggestion_without_a_prompt_has_an_empty_one() -> None:
-    assert task_suggestion({"title": "Tidy"}) == ("Tidy", "")
+    assert read_task_suggestion({"title": "Tidy"}) == ("Tidy", "")
 
 
 def test_a_suggested_task_is_refused_while_the_coder_is_disabled_naming_it() -> None:

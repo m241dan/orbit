@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.layers import PACKAGE, Layer
-from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.skills import (
     NO_SKILLS,
     FrontMatter,
@@ -26,7 +26,7 @@ from orbit.agent.domain.skills import (
     load_skill,
     load_skill_library,
     parse_front_matter,
-    proposed_skills,
+    read_proposed_skills,
     skill_catalogue,
     skill_instructions,
 )
@@ -726,22 +726,22 @@ def test_no_skills_are_delivered_to_a_role_without_any() -> None:
 
 def test_a_proposed_task_names_the_skills_its_proposal_gives_in_order() -> None:
     arguments = {"title": "T", "prompt": "P", "skills": ["python", "application"]}
-    assert proposed_skills(arguments, DELIVERING) == ("python", "application")
+    assert read_proposed_skills(arguments, DELIVERING) == ("python", "application")
 
 
 def test_a_skill_a_proposal_names_twice_is_named_once_where_first_named() -> None:
     arguments = {"title": "T", "skills": ["python", "cpp", "python"]}
-    assert proposed_skills(arguments, DELIVERING) == ("python", "cpp")
+    assert read_proposed_skills(arguments, DELIVERING) == ("python", "cpp")
 
 
 @pytest.mark.parametrize("arguments", [{"title": "T"}, {"title": "T", "skills": None}])
 def test_a_proposal_naming_no_skills_gives_none(arguments: dict[str, object]) -> None:
-    assert proposed_skills(arguments, DELIVERING) == ()
+    assert read_proposed_skills(arguments, DELIVERING) == ()
 
 
 def test_a_proposals_first_unknown_skill_is_refused_listing_the_skills_in_name_order() -> None:
     arguments = {"title": "T", "skills": ["python", "pyton", "rust"]}
-    assert proposed_skills(arguments, DELIVERING) == (
+    assert read_proposed_skills(arguments, DELIVERING) == ArgumentsRefused(
         "Task skills names pyton, which isn't a skill; the skills are application, code-style,"
         " cpp, python, security."
     )

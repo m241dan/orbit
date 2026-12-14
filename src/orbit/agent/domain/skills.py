@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.layers import Layer
-from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.protocol import UNKNOWN
 from orbit.protocol import given_skills as combined_skills
 
@@ -351,13 +351,15 @@ def skill_catalogue(library: SkillLibrary) -> str:
     return f"{CATALOGUE_HEADING}\n\n" + "\n".join(lines)
 
 
-def proposed_skills(arguments: Mapping[str, Any], library: SkillLibrary) -> tuple[str, ...] | str:
+def read_proposed_skills(
+    arguments: Mapping[str, Any], library: SkillLibrary
+) -> tuple[str, ...] | ArgumentsRefused:
     """The skills, by name, an agent proposing a task with ``arguments`` gives it, each once,
     where first named, none if they name none; or why they're refused, as
     :func:`_task_skills_refusal` says."""
     names = [str(name) for name in arguments.get("skills") or ()]
     refusal = _task_skills_refusal(names, library)
-    return tuple(dict.fromkeys(names)) if refusal is None else refusal
+    return tuple(dict.fromkeys(names)) if refusal is None else ArgumentsRefused(refusal)
 
 
 def check_task_skills(skills: Sequence[str], library: SkillLibrary) -> None:

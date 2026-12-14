@@ -46,10 +46,14 @@ from orbit.agent.domain.depth_notes import (
 from orbit.agent.domain.endings import timeout_ending
 from orbit.agent.domain.machine import append_machine_line
 from orbit.agent.domain.mounts import MountsFor
-from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.runtimes import Failure
-from orbit.agent.domain.skills import proposed_skills
-from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal, task_suggestion
+from orbit.agent.domain.skills import read_proposed_skills
+from orbit.agent.domain.suggestions import (
+    read_task_suggestion,
+    suggested_task,
+    suggestion_refusal,
+)
 from orbit.agent.domain.tools import (
     CONSULT,
     EDIT_DRAFT,
@@ -542,12 +546,12 @@ class PlannerChat:
                 await self._desk.publish(AgentExited(agent_id=self._agent.id, reason="finished"))
 
     async def _propose_task(self, arguments: dict[str, Any]) -> Reply:
-        suggestion = task_suggestion(arguments)
-        if isinstance(suggestion, str):
-            return Reply(suggestion, is_error=True)
-        skills = proposed_skills(arguments, self._desk.agents.skill_library)
-        if isinstance(skills, str):
-            return Reply(skills, is_error=True)
+        suggestion = read_task_suggestion(arguments)
+        if isinstance(suggestion, ArgumentsRefused):
+            return Reply(suggestion.text, is_error=True)
+        skills = read_proposed_skills(arguments, self._desk.agents.skill_library)
+        if isinstance(skills, ArgumentsRefused):
+            return Reply(skills.text, is_error=True)
         roles = self._desk.agents.roles
         refusal = suggestion_refusal(roles)
         if refusal is not None:
@@ -579,9 +583,9 @@ class PlannerChat:
 
     async def _edit_draft(self, arguments: dict[str, Any]) -> Reply:
         task_id = str(arguments.get("task_id", ""))
-        suggestion = task_suggestion(arguments)
-        if isinstance(suggestion, str):
-            return Reply(suggestion, is_error=True)
+        suggestion = read_task_suggestion(arguments)
+        if isinstance(suggestion, ArgumentsRefused):
+            return Reply(suggestion.text, is_error=True)
         task = suggested_task(self._desk.agents.roles[CODER], *suggestion)
 
         def edit(board: TaskBoard) -> Reply:

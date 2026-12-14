@@ -8,6 +8,7 @@ so it's refused while the coder is disabled.
 from collections.abc import Mapping
 from typing import Any
 
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import Role, disabled_note, disabled_roles, role_task
 from orbit.protocol import CODER, TaskSpec
 
@@ -25,10 +26,10 @@ def suggestion_refusal(roles: Mapping[str, Role]) -> str | None:
     return disabled_note(CODER) if CODER in disabled_roles(roles) else None
 
 
-def task_suggestion(arguments: Mapping[str, Any]) -> tuple[str, str] | str:
+def read_task_suggestion(arguments: Mapping[str, Any]) -> tuple[str, str] | ArgumentsRefused:
     """The title, on one line, and prompt of the task an agent suggested or proposed with
     ``arguments``; or why it's refused."""
     title = " ".join(str(arguments.get("title", "")).split())
     if not title:
-        return "A task needs a title."
+        return ArgumentsRefused("A task needs a title.")
     return title, str(arguments.get("prompt", "")).strip()
