@@ -9,7 +9,7 @@ from orbit.agent.application.ports import ContainerPlace, HostPlace
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.step_images import (
-    HABITAT_NOT_READY,
+    NOT_READY_MESSAGE,
     DigestSteps,
     HostSteps,
     StepsRefused,
@@ -53,7 +53,7 @@ def test_the_image_follows_the_habitat_record() -> None:
     runtime = FakeBuildRuntime()
 
     assert images_of(runtime).choose_image() == DigestSteps("sha256:a")
-    assert images_of(runtime, None).choose_image() == StepsRefused(HABITAT_NOT_READY)
+    assert images_of(runtime, None).choose_image() == StepsRefused(NOT_READY_MESSAGE)
 
 
 async def test_a_host_step_runs_in_the_place_it_is_given() -> None:
@@ -117,7 +117,7 @@ async def test_a_container_that_fails_to_stop_leaves_the_steps_outcome_and_is_re
 
 async def test_refused_steps_fail_with_the_refusal_running_nothing() -> None:
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    run = images_of(runtime, None).make_runner(steps, StepsRefused(HABITAT_NOT_READY))
+    run = images_of(runtime, None).make_runner(steps, StepsRefused(NOT_READY_MESSAGE))
 
-    assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed(HABITAT_NOT_READY)
+    assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed(NOT_READY_MESSAGE)
     assert (steps.runs, runtime.started) == ([], [])

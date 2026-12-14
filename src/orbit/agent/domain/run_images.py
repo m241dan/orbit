@@ -6,7 +6,7 @@ work refused, while there's none."""
 from collections.abc import Collection
 from dataclasses import dataclass
 
-from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import HABITAT_BUILDER, PLANNER
@@ -29,7 +29,7 @@ def check_habitat_ready(role: str | None, record: HabitatRecord | None) -> Habit
     """Why work of ``role``, or of any role but the :data:`EXEMPT_ROLES` when none is named,
     can't start with the habitat ``record`` keeps, none if detected yet: it has no slice proven,
     while rebuilt or stale even; none if it can."""
-    if role in EXEMPT_ROLES or (record is not None and record.slice_digest is not None):
+    if role in EXEMPT_ROLES or find_proven_slice(record) is not None:
         return None
     return HabitatNotReady()
 
@@ -57,8 +57,9 @@ def choose_run_start(
     role, the run refused."""
     if role == HABITAT_BUILDER:
         return BootstrapRun()
-    if record is not None and record.slice_digest is not None:
-        return record.slice_digest
+    proven_slice = find_proven_slice(record)
+    if proven_slice is not None:
+        return proven_slice
     return check_habitat_ready(role, record) or BootstrapRun()
 
 

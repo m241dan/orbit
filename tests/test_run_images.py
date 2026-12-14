@@ -16,6 +16,7 @@ from orbit.agent.domain.run_images import (
     is_exempt_trigger,
     refuse_unready,
 )
+from orbit.agent.domain.step_images import StepsRefused, choose_step_image
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     CODER,
@@ -134,3 +135,23 @@ def test_image_removal_keeps_the_last_proven_images_and_the_bootstrap_slices(
     record: HabitatRecord | None, bootstrap_slices: tuple[str, ...], keep: set[str]
 ) -> None:
     assert choose_kept_images(record, bootstrap_slices) == keep
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        None,
+        NONE,
+        replace(NONE, state="building"),
+        replace(NONE, state="broken", last_failure="Tests failed."),
+        PROVEN,
+        STALE,
+        replace(PROVEN, state="broken", last_failure="Tests failed."),
+    ],
+)
+def test_a_roles_work_is_refused_exactly_when_its_steps_are(
+    record: HabitatRecord | None,
+) -> None:
+    assert isinstance(choose_run_image(CODER, record, BOOTSTRAP), HabitatNotReady) == isinstance(
+        choose_step_image(record), StepsRefused
+    )

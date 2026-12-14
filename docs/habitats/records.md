@@ -27,7 +27,9 @@ A record (`HabitatRecord`, in `orbit.agent.domain.habitats`) holds:
 - `dockerfile_path` and `target`: the Dockerfile in the repository, if one was found, and its
   build stage, none for the last.
 - `base_digest`, `habitat_digest` and `slice_digest`: the digests of the base image, the habitat
-  image and its slice, once built.
+  image and its slice, once built. `find_proven_slice` gives the slice a record was last proven
+  on, kept while it's rebuilt, broken or stale, or none: what runs start from and what steps run
+  from, so a role's work is refused exactly when its steps are.
 - `inputs`: the repository paths it was built from, each mapped to its blob id, so a change to
   one means a rebuild.
 - `verify`: the verification steps the owner confirmed for it (see

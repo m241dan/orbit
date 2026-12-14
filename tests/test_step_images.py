@@ -8,7 +8,7 @@ from orbit.agent.domain.containers import WORKSPACE_LABEL, BindMount
 from orbit.agent.domain.habitat_proofs import ProofMounts
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.step_images import (
-    HABITAT_NOT_READY,
+    NOT_READY_MESSAGE,
     REFUSED_ENVIRONMENT,
     DigestSteps,
     HostSteps,
@@ -23,11 +23,11 @@ FRESH = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
 
 
 def test_steps_are_refused_without_a_habitat_record() -> None:
-    assert choose_step_image(None) == StepsRefused(HABITAT_NOT_READY)
+    assert choose_step_image(None) == StepsRefused(NOT_READY_MESSAGE)
 
 
 def test_steps_are_refused_while_the_habitat_was_never_proven() -> None:
-    assert choose_step_image(replace(FRESH, state="building")) == StepsRefused(HABITAT_NOT_READY)
+    assert choose_step_image(replace(FRESH, state="building")) == StepsRefused(NOT_READY_MESSAGE)
 
 
 def test_steps_run_from_the_proven_slice_digest() -> None:
@@ -46,7 +46,7 @@ def test_each_image_has_its_own_environment() -> None:
     assert [
         find_environment(HostSteps()),
         find_environment(DigestSteps("sha256:a")),
-        find_environment(StepsRefused(HABITAT_NOT_READY)),
+        find_environment(StepsRefused(NOT_READY_MESSAGE)),
     ] == [HOST_ENVIRONMENT, "digest:sha256:a", REFUSED_ENVIRONMENT]
 
 

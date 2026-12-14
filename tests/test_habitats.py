@@ -20,8 +20,10 @@ from orbit.agent.domain.habitat_settings import (
 )
 from orbit.agent.domain.habitats import (
     HabitatOrigin,
+    HabitatRecord,
     detect_habitat,
     find_dockerfile,
+    find_proven_slice,
     show_habitat,
     start_habitat,
 )
@@ -345,3 +347,26 @@ def test_a_stored_builder_record_whose_dockerfile_or_target_changed_is_replaced(
     record = detect_habitat("w1", config, files, stored)
 
     assert record == detect_habitat("w1", config, files, None)
+
+
+NEVER_BUILT = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
+"""A habitat never built."""
+PROVEN = replace(NEVER_BUILT, state="proven", slice_digest="sha256:slice")
+
+
+@pytest.mark.parametrize(
+    ("record", "proven_slice"),
+    [
+        (None, None),
+        (NEVER_BUILT, None),
+        (replace(NEVER_BUILT, state="broken", last_failure="Tests failed."), None),
+        (PROVEN, "sha256:slice"),
+        (replace(PROVEN, state="broken", last_failure="Tests failed."), "sha256:slice"),
+        (replace(PROVEN, state="stale"), "sha256:slice"),
+        (replace(PROVEN, state="building"), "sha256:slice"),
+    ],
+)
+def test_the_proven_slice_is_the_last_one_proven_whatever_the_habitats_state(
+    record: HabitatRecord | None, proven_slice: str | None
+) -> None:
+    assert find_proven_slice(record) == proven_slice

@@ -458,6 +458,12 @@ def is_built_on_open(record: HabitatRecord) -> bool:
     return record.dockerfile_path is not None and record.state in _BUILT_ON_OPEN
 
 
+def find_proven_slice(record: HabitatRecord | None) -> str | None:
+    """The digest of the slice the habitat ``record`` keeps was last proven on, while it's
+    rebuilt, broken or stale even; none if there's no record yet or it was never proven."""
+    return None if record is None else record.slice_digest
+
+
 def show_habitat(record: HabitatRecord, awaiting: HabitatAwaiting | None = None) -> HabitatChanged:
     """The event that sends ``record`` to frontends, carrying the digest of the slice runs
     use, and the proposal ``awaiting`` the owner's confirmation, if any."""

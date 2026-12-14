@@ -9,7 +9,7 @@ from typing import Any
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import ContainerPlace, HostPlace
 from orbit.agent.domain.containers import BindMount
-from orbit.agent.domain.step_images import HABITAT_NOT_READY
+from orbit.agent.domain.step_images import NOT_READY_MESSAGE
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import TaskState
 from tests.agent_fakes import agent_exited, checking, claims_done, events_until, run, sets_of
@@ -72,7 +72,7 @@ async def test_before_the_proof_a_sets_steps_fail_as_the_habitat_isnt_ready() ->
     steps.gate.set()
     await session.close()
 
-    assert any(HABITAT_NOT_READY in str(event) for event in events)
+    assert any(NOT_READY_MESSAGE in str(event) for event in events)
     assert checked_runs(steps) == []
 
 

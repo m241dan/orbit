@@ -8,10 +8,10 @@ from typing import assert_never
 from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.habitat_proofs import ProofMounts, build_proof_spec
-from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
 from orbit.protocol import habitats
 
-HABITAT_NOT_READY = habitats.word_work_refusal(habitats.HABITAT_NOT_READY)
+NOT_READY_MESSAGE = habitats.word_work_refusal(habitats.HABITAT_NOT_READY)
 """What a step says when it can't run, as habitats are on and the repository has no proven
 habitat."""
 
@@ -46,9 +46,10 @@ def choose_step_image(record: HabitatRecord | None) -> DigestSteps | StepsRefuse
     """Where steps run with habitats on: from the slice digest ``record``'s habitat was last
     proven on, even while it's rebuilt; refused when there's no record or it was never
     proven."""
-    if record is None or record.slice_digest is None:
-        return StepsRefused(HABITAT_NOT_READY)
-    return DigestSteps(record.slice_digest)
+    proven_slice = find_proven_slice(record)
+    if proven_slice is None:
+        return StepsRefused(NOT_READY_MESSAGE)
+    return DigestSteps(proven_slice)
 
 
 def find_environment(image: StepImage) -> str:
