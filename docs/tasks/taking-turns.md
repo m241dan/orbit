@@ -1,11 +1,12 @@
 ---
 type: concept
 title: Taking turns
-description: The caps on coders and on check runs going at once across the workspaces a server serves, the lines they wait in, the gate on free memory, and how a wait shows.
+description: The caps on coders and on check runs going at once across the workspaces a server serves, the lines they wait in, the gate on free memory, the gate on containers' memory limits that replaces it with habitats enabled, and how a wait shows.
 covers:
   - src/orbit/agent/application/coder_slots.py
   - src/orbit/agent/application/check_slots.py
   - src/orbit/agent/application/memory_gate.py
+  - src/orbit/agent/application/container_memory.py
   - src/orbit/agent/domain/memory.py
   - src/orbit/agent/external/meminfo.py
   - src/orbit/agent/domain/server.py
@@ -86,6 +87,35 @@ switching its session ends the wait, starting nothing and giving back the slot i
 `ctrl+s` and cancelling a task end only the stopped task's own wait: the session's other check
 runs waiting for memory keep waiting, while removing the workspace or switching the session ends
 all of its waits.
+
+## Containers' memory limits
+
+With [`[habitats] enabled`](../habitats/settings.md), every turn and check run starts a container
+limited to `[habitats] memory_mb` MB, so the gate counts those limits rather than the host's free
+memory: `min_free_memory_gb` is ignored, and `ContainerMemory` (in
+`orbit.agent.application.container_memory`), one per control plane, gates them instead. A turn,
+as [How a turn runs in a container](../habitats/runs.md) says, holds its container's limit from
+just before the container starts until it's removed; a check run (a task's verification, an
+agent's `run_check`, a named set's run, or the habitat builder's proof) holds one, once it holds
+its check slot, for the rest of its run, as its steps' containers run one at a time.
+
+A limit is held while what the runner can give containers (its `capacity`, read once, the first
+time a limit is held, see [The runner](../habitats/runner.md#the-wire)) less the limits already
+held is at least it; otherwise it waits in one line across every workspace served, first come,
+first served, with no timeout, a later one never passing one waiting before it, however small.
+`count_passing` (in `orbit.agent.domain.memory`) decides who passes. Each limit given back, as a
+container is removed or a run ends however it does, cancellation included, lets the head of the
+line try again. A limit above the whole capacity passes alone, once nothing else is held, rather
+than waiting forever. With `memory_mb = 0` nothing waits; while the capacity can't be read, as
+when the runner doesn't answer, nothing waits either, an `orbit.habitat.capacity_unread` event is
+recorded on the span current, and the next hold reads it again. A wait cancelled, as when its
+task is stopped, leaves the line holding nothing.
+
+A wait shows as the free-memory gate's do, through the same `waiting_for_memory` activity: the
+memory free is what the limits held leave of the capacity (`0` when they fill it) and the memory
+needed the run's limit, a MB being 2²⁰ bytes, so with 8 GB of capacity and two 4096 MB turns
+running, a third shows `⏳ waiting for memory: 0 GB free, needs 4.3 GB`. A turn and an agent's
+`run_check` each hold a limit, so two agents each running a check need room for four containers.
 
 The [coder cap and control-plane stream plan](../plans/00018-feature-coder-cap-and-control-plane-stream.md)
 records the requirements, and the [batches plan](../plans/00059-feature-batches.md) those of

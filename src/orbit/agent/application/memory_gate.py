@@ -7,6 +7,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.ports import ReadAvailableMemory
 from orbit.agent.domain.memory import (
     MEMORY_RECHECK,
@@ -26,6 +27,11 @@ def _unread() -> int | None:
 
 def _unwatched() -> None:
     """Note a change no one watches."""
+
+
+def _find_unlimited() -> ContainerMemory:
+    """The gate on containers' limits no container waits at."""
+    return UNLIMITED
 
 
 async def _await_end(polling: asyncio.Task[None]) -> None:
@@ -166,12 +172,14 @@ class MemoryGate:
 
 @dataclass(frozen=True)
 class MemorySeat:
-    """A workspace's place at the memory gate ``gate`` gives, for the workspace ``group``'s
-    session ``member`` says, which may say another from one call to the next."""
+    """A workspace's place at the memory gate ``gate`` gives, and at the gate on the
+    ``containers``' limits, none by default, for the workspace ``group``'s session ``member``
+    says, which may say another from one call to the next."""
 
     gate: Callable[[], MemoryGate]
     group: str
     member: Callable[[], str]
+    containers: Callable[[], ContainerMemory] = _find_unlimited
 
     async def wait(self, asker: str | None = None) -> bool:
         """Wait for enough free memory, as :meth:`MemoryGate.wait` does, for a run asked for by
@@ -185,8 +193,11 @@ class MemorySeat:
 
     @property
     def waits(self) -> tuple[MemoryWait, ...]:
-        """The session's runs' waits for memory, in the order they began."""
-        return self.gate().find_waits(self.group, self.member())
+        """The session's runs' waits for free memory, in the order they began, then its
+        containers' waits for memory free of the limits held, in theirs."""
+        member = self.member()
+        gated = self.gate().find_waits(self.group, member)
+        return (*gated, *self.containers().find_waits(self.group, member))
 
 
 UNGATED = MemoryGate()

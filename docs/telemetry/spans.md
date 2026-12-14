@@ -112,6 +112,10 @@ span: it goes to log records tied to spans by trace and span id (see
   under the span current as it starts rather than starting its own trace; it records the
   workspace, each phase's outcome and the state the build reached (`orbit.habitat.state`:
   `proven` or `broken`), not the image's or the slice's digests.
+- With habitats enabled, a turn or check run whose container's memory limit is the first to
+  reach the gate on containers' limits while the runner's capacity can't be found adds an
+  `orbit.habitat.capacity_unread` event to the span current, its `error` the runtime's; it then
+  starts without waiting (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
 - Each frontend's WebSocket to `orbit serve` is one span, `orbit.connection`, starting its own
   trace, from when it's accepted until it's closed: where it connected from, the client and
   protocol version its `Hello` gave, and, as events, that `hello`, a `reconnect` with the `seq` it

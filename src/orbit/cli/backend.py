@@ -233,12 +233,15 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
         asyncio.run(store.close())
         raise
     served = opened.served
+    runtime = build_habitat_runtime(user.habitats)
+    parts = PlaneParts(
+        ledger=store,
+        container_capacity=None if runtime is None else runtime.find_capacity,
+        telemetry=flags.telemetry,
+        gauges=flags.gauges,
+    )
     return _InProcess(
-        lambda: ControlPlane(
-            [opened.make()],
-            usage_source,
-            parts=PlaneParts(ledger=store, telemetry=flags.telemetry, gauges=flags.gauges),
-        ),
+        lambda: ControlPlane([opened.make()], usage_source, parts=parts),
         store,
         opened.workspace_id,
         served.lock,

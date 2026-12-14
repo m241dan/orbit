@@ -27,6 +27,7 @@ from orbit.agent.application.connection import (
     SessionConnection,
 )
 from orbit.agent.application.connection_trace import attached, detached, heard
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.content_trace import (
     find_no_agent,
     record_command,
@@ -41,6 +42,7 @@ from orbit.agent.application.outbox import Seqs
 from orbit.agent.application.plane_gauges import PlaneGauges
 from orbit.agent.application.ports import (
     BatchStore,
+    FindCapacity,
     ReadAvailableMemory,
     SeqMark,
     StoreFailed,
@@ -227,8 +229,9 @@ class PlaneParts:
     gives only those it has; :class:`ControlPlane` says what each does. They're the ``mark`` of
     the store every workspace's log shares, the ``ledger`` whose usage totals it adds up, the
     ``clock`` telling today's midnight for them, the ``batches`` store it keeps batches in, the
-    ``sleep`` it waits with, what reads the ``free_memory`` its memory gate needs, and the
-    ``telemetry`` and ``gauges`` it traces and reports through."""
+    ``sleep`` it waits with, what reads the ``free_memory`` its memory gate needs, what finds
+    the ``container_capacity`` its gate on containers' limits counts from, while habitats are
+    enabled, and the ``telemetry`` and ``gauges`` it traces and reports through."""
 
     mark: SeqMark | None = None
     ledger: UsageLedger | None = None
@@ -236,6 +239,7 @@ class PlaneParts:
     clock: Clock = local_now
     sleep: Sleep = sleep_for
     free_memory: ReadAvailableMemory = _read_no_memory
+    container_capacity: FindCapacity | None = None
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
 
@@ -315,7 +319,12 @@ class ControlPlane:
     number until it's called. Holding its slot, a coder or a check run passes the memory gate:
     while less memory is free, as ``free_memory`` reads it, than :meth:`gate_memory` asks,
     none until it's called, it waits, reading it again every few seconds, and its session's
-    state says how much is free and how much is needed.
+    state says how much is free and how much is needed. Given the ``container_capacity``, as
+    while habitats are enabled, that gate is never set: each turn's container and each check
+    run instead hold their container's memory limit at the gate on containers' limits, as
+    :class:`ContainerMemory` says, waiting first, first come, first served, across the
+    workspaces served, while the limits held leave too little of the runner's capacity, their
+    session's state saying how much is left and how much is needed.
 
     A connection welcomed, attached or not, chooses the optional streams it receives with
     ``Watch``: the control-plane stream tells it every agent running across the workspaces
@@ -364,6 +373,8 @@ class ControlPlane:
         self._coders = CoderSlots(changed=self._check_states)
         self._checks = CheckSlots(changed=self._check_states)
         self._memory = MemoryGate(parts.free_memory, parts.sleep, self._check_states)
+        self._containers = ContainerMemory(parts.container_capacity, self._check_states)
+        self._container_capacity = parts.container_capacity
         self._stream = ControlStream(self._events, self._everywhere, parts.ledger, parts.clock)
         PlaneGauges(
             lambda: self.hosts, lambda: self._stream.agents, self._coders, self._lobby
@@ -433,6 +444,7 @@ class ControlPlane:
         host.coder_slots = self._coders
         host.check_slots = self._checks
         host.memory_gate = self._memory
+        host.container_memory = self._containers
         host.usage_recorded = self._stream.totals_changed
 
     def _reserve(self, seq: int) -> None:
@@ -466,8 +478,10 @@ class ControlPlane:
 
     def gate_memory(self, gigabytes: float | None) -> None:
         """Start no coder or check run across the workspaces served while less than
-        ``gigabytes`` GB of memory is free, or start them whatever is free if it's none."""
-        self._memory.set_needed(convert_to_bytes(gigabytes))
+        ``gigabytes`` GB of memory is free, or start them whatever is free if it's none; nothing
+        while the gate on containers' limits counts memory instead."""
+        if self._container_capacity is None:
+            self._memory.set_needed(convert_to_bytes(gigabytes))
 
     @property
     def checks_running(self) -> int:

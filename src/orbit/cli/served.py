@@ -104,11 +104,13 @@ def serve_workspaces(
 
         def build(browsing: Browsing) -> ControlPlane:
             hosts = [make() for make in makers]
+            runtime = build_habitat_runtime(user.habitats)
             parts = PlaneParts(
                 mark=store,
                 ledger=store,
                 batches=store,
                 free_memory=read_available_memory,
+                container_capacity=None if runtime is None else runtime.find_capacity,
                 telemetry=flags.telemetry,
                 gauges=flags.gauges,
             )

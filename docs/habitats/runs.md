@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, and removed once the turn ends; the agents pane shows the container.
+description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, and removed once the turn ends; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/domain/turn_specs.py
@@ -39,22 +39,32 @@ With habitats off, agents run on the host exactly as before.
 4. **Home files.** The launcher of the role's runtime gives the files written fresh into the
    container's home (`AgentLauncher.build_home_files`): Claude Code's empty settings, or the
    agent's Kiro config, which then holds the gateway's URL.
-5. **The container.** `HabitatRuntime.start` starts it from `build_turn_spec`'s spec (in
+5. **The memory gate.** With a `[habitats] memory_mb` limit, the turn first holds it at the
+   control plane's gate on containers' limits, `ContainerMemory` (in
+   `orbit.agent.application.container_memory`), through the `hold_memory` its `TurnSite` is
+   given: it waits there, first come, first served across the workspaces served, while what
+   the runner can give less the limits of the containers started and not yet removed is less
+   than its own, its session showing the wait as a memory wait, and holds the limit until its
+   container is removed (see
+   [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
+6. **The container.** `HabitatRuntime.start` starts it from `build_turn_spec`'s spec (in
    `orbit.agent.domain.turn_specs`): the image, `identity = "mapped"`, the binds, `HOME` set to
-   the container's home, the workspace's run network alone, no limits, the home files, and the
-   labels `orbit.workspace`, `orbit.task`, `orbit.role` and `orbit.turn` (a task's turn is its
-   agent's id; a conversation's, the turn's own).
-6. **The launch.** The runtime runs with `place = ContainerPlace(container_id, workdir)`, through
+   the container's home, the workspace's run network alone, the memory limit `memory_mb` sets,
+   the home files, and the labels `orbit.workspace`, `orbit.task`, `orbit.role` and
+   `orbit.turn` (a task's turn is its agent's id; a conversation's, the turn's own).
+7. **The launch.** The runtime runs with `place = ContainerPlace(container_id, workdir)`, through
    the `ContainerSpawner`, so its output is read as on the host. Its working directory is the
    place's workdir: the checkout's path, bound at the same path, or `/work` without one; Claude
    Code's `--add-dir` and Kiro's session `cwd` name it.
-7. **Check reuse.** A task's run hands its container's id to check reuse, whose per-turn process
+8. **Check reuse.** A task's run hands its container's id to check reuse, whose per-turn process
    scan lists every process in it (see
    [Reused steps](../verification/steps.md#reused-steps)).
-8. **Removal.** When the turn ends, however it ends (finished, failed, cancelled, or as orbit
+9. **Removal.** When the turn ends, however it ends (finished, failed, cancelled, or as orbit
    shuts down), the container is removed with everything it started, so nothing outlives it; a
-   removal that fails is recorded on the span and the turn's outcome stands. A turn cancelled
-   while its container starts waits for the start and removes what started.
+   removal that fails is recorded on the span and the turn's outcome stands, and the limit it
+   held is given back, letting the next in line at the gate try. A turn cancelled while its
+   container starts waits for the start and removes what started; one cancelled while it waits
+   at the gate leaves the line holding nothing.
 
 ## The environment
 

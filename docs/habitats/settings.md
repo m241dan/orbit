@@ -62,8 +62,10 @@ the gateway reaches orbit serve by, by default `orbit`, the compose service name
 gateway](gateway.md#reaching-orbit-serve)). `memory_mb` is the memory limit, in MB, of each
 container a run or check starts, by default 4096: every agent turn's, every verification and
 `run_check` step's, and every habitat proof step's container carries it, passed to Podman as
-`--memory <memory_mb>m` (see [The runner](runner.md#the-wire)). `0` sets no limit. Habitat
-builds aren't containers orbit sizes, so it doesn't apply to them.
+`--memory <memory_mb>m` (see [The runner](runner.md#the-wire)), and the memory gate counts it:
+a turn or check run waits while the limits held leave less than it of what the runner can give
+(see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)). `0` sets no limit, and
+nothing waits. Habitat builds aren't containers orbit sizes, so it doesn't apply to them.
 
 `orbit config show` lists them as `habitats.enabled`, `habitats.runner`,
 `habitats.tools_image`, `habitats.bootstrap_image`, `habitats.mcp_listen`,

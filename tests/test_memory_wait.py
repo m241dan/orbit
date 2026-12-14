@@ -3,7 +3,9 @@ and a check run, holding its own, wait while too little memory is free, their se
 much is free and needed, and start once enough is; ``ctrl+s``, removing the task or switching the
 session ends the wait, giving the slot back, and without a gate nothing waits. The startup check
 and a named set's run wait at the gate too, holding their slots, until enough is free or their
-workspace is removed."""
+workspace is removed. With habitats enabled, the free-memory gate is left unset, and a
+container's wait for its memory limit is told in its session's activity as the gate's waits
+are."""
 
 import asyncio
 import itertools
@@ -16,7 +18,7 @@ from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import (
     HostPlace,
 )
-from orbit.agent.domain.memory import MEMORY_RECHECK, MemoryWait
+from orbit.agent.domain.memory import MEMORY_RECHECK, MemoryWait, convert_megabytes
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
 from orbit.protocol import (
@@ -349,4 +351,45 @@ async def test_removing_a_workspace_ends_its_background_runs_wait_for_memory() -
     memory.free = 3 * GB
     clock.move(MEMORY_RECHECK)
     assert steps.runs == []
+    await plane.close()
+
+
+async def capacity_of_4096() -> int:
+    """A runner that can give containers 4096 MB."""
+    return 4096
+
+
+async def test_with_habitats_the_free_memory_gate_is_left_unset() -> None:
+    memory, clock = FakeMemory(LOW), MovedClock()
+    host = workspace(Steps())
+    parts = PlaneParts(
+        free_memory=memory.read, sleep=clock.sleep, container_capacity=capacity_of_4096
+    )
+    plane = ControlPlane([host], parts=parts)
+    plane.gate_memory(2)
+
+    assert await host.memory_gate.wait("a", host.saved_session.id, "t1")
+    assert clock.slept == []
+    await plane.close()
+
+
+async def test_a_containers_wait_for_its_limit_is_told_in_its_sessions_activity() -> None:
+    host = workspace(Steps())
+    plane = ControlPlane([host], parts=PlaneParts(container_capacity=capacity_of_4096))
+    connection = await joined(plane, host=host)
+    taken(connection)
+    other = host.container_memory.hold("b", "b-1", "t9", 4096)
+    await other.__aenter__()
+    waiting = host.container_memory.hold("a", host.saved_session.id, "t1", 4096)
+    entering = asyncio.create_task(waiting.__aenter__())
+    await eventually(lambda: host.activity.waiting_for_memory != ())
+
+    needed = convert_megabytes(4096)
+    assert host.activity.waiting_for_memory == (MemoryWait("t1", 0, needed),)
+    wait = Activity(kind="waiting_for_memory", task_id="t1", free_bytes=0, needed_bytes=needed)
+    assert wait in told_activity(connection)
+    await other.__aexit__(None, None, None)
+    await asyncio.wait_for(entering, 5)
+    assert not host.activity.waiting_for_memory
+    await waiting.__aexit__(None, None, None)
     await plane.close()

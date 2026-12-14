@@ -1,7 +1,8 @@
 """An agent run's checks with habitats on: its verification's steps and its agent's
 ``run_check``\\s each run in a fresh container from the slice digest the run started with, its
-checkout an overlay and the mirror read-only, recorded for check reuse as that digest; refused
-while the habitat was never proven; and on the host, as before, with habitats off."""
+checkout an overlay and the mirror read-only, recorded for check reuse as that digest, its
+container's memory limit held at the gate on containers' limits; refused while the habitat was
+never proven; and on the host, as before, with habitats off."""
 
 import asyncio
 from collections.abc import Callable, Coroutine
@@ -10,6 +11,8 @@ from typing import Any
 
 from orbit.agent import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.check_slots import CheckSeat, CheckSlots
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import ContainerPlace, HostPlace, Reply
@@ -23,6 +26,7 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.memory import MemoryWait, convert_megabytes
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import NOT_READY_MESSAGE, DigestSteps
 from orbit.agent.domain.verification import CheckSet, FixTarget, Killed, StepFailed
@@ -384,3 +388,31 @@ async def test_a_named_sets_mirror_checkout_that_cannot_be_dropped_leaves_its_ou
     await runs.close()
 
     assert runs.failures == {}
+
+
+async def test_a_verification_step_waits_for_its_containers_memory_and_runs_once_its_free() -> None:
+    runtime, steps = FakeBuildRuntime(), PlacedSteps()
+    runtime.memory_capacity = 4096
+    memory = ContainerMemory(runtime.find_capacity)
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="a"))
+    verifier = Verifier(Verification(steps), lambda: (LINT,), Tasks(board, ignore), ignore)
+    record = proven_on("sha256:a")
+    verifier.images = StepImages(
+        ContainerSite(runtime, "w1", MIRROR, lambda: record, FakeCheckouts())
+    )
+    slots = CheckSlots()
+    verifier.seat = CheckSeat(
+        lambda: slots, "w1", lambda: "s", containers=lambda: memory, megabytes=4096
+    )
+    other = memory.hold("w2", "s", "t9", 4096)
+    await other.__aenter__()
+
+    checking = asyncio.create_task(verifier.check(task_id, None, CHECKOUT))
+    await eventually(lambda: memory.find_waits("w1", "s") != ())
+
+    assert memory.find_waits("w1", "s") == (MemoryWait(task_id, 0, convert_megabytes(4096)),)
+    assert runtime.started == []
+    await other.__aexit__(None, None, None)
+    assert await asyncio.wait_for(checking, 5) is None
+    assert [run.name for run in steps.runs] == ["Lint"]

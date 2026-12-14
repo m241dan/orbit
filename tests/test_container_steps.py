@@ -49,6 +49,11 @@ def test_steps_run_on_the_host_without_a_site() -> None:
     assert StepImages().choose_image() == HostSteps()
 
 
+def test_steps_containers_are_limited_as_their_site_says_and_none_on_the_host() -> None:
+    assert images_of(FakeBuildRuntime()).memory_mb == 4096
+    assert StepImages().memory_mb is None
+
+
 def test_the_image_follows_the_habitat_record() -> None:
     runtime = FakeBuildRuntime()
 

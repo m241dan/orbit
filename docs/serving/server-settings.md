@@ -43,7 +43,8 @@ The keys about TLS are described in [TLS](tls.md), [Client certificates](client-
 `clone_dir` in [Cloning](cloning.md); and `max_coders`, 4 unless set and 0 for no cap, and
 `max_checks`, 2 unless set and 0 for no cap, which caps tasks' verifications, agents'
 `run_check` calls, startup checks and check-set runs together, and `min_free_memory_gb`, unset
-unless set and never negative, below which free memory no coder or check run starts, in
+unless set and never negative, below which free memory no coder or check run starts, ignored
+with habitats enabled, when containers' memory limits are gated instead, in
 [Taking turns](../tasks/taking-turns.md).
 
 ## Memory and the OOM killer

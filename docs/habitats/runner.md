@@ -161,7 +161,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   when given, else what its cgroup or the machine says (see [Options](#options)), read off the
   loop by `orbit.agent.external.meminfo`'s `read_memory_capacity` through
   `orbit.agent.domain.runner_memory`'s parsers. Answered `{"frame": "capacity", "memory_mb":
-  N}`, N at least 1, or `failed` when neither file can be read.
+  N}`, N at least 1, or `failed` when neither file can be read. The gate on containers' memory
+  limits asks it once (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
 
 Images carry the `orbit.runner=<id>` label too; the runner removes only those carrying it, and
 only through `remove_images`.

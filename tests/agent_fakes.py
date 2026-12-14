@@ -19,7 +19,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, get_args
 from weakref import WeakKeyDictionary
 
-from orbit.agent import Agents, ControlPlane, Verification, VerificationStep, WorkspaceHost
+from orbit.agent import (
+    Agents,
+    ControlPlane,
+    PlaneParts,
+    Verification,
+    VerificationStep,
+    WorkspaceHost,
+)
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.handshake import Handshake, HostGreeting
@@ -1678,10 +1685,12 @@ def replies(events: list[Event]) -> list[str]:
 _PLANES: WeakKeyDictionary[WorkspaceHost, ControlPlane] = WeakKeyDictionary()
 
 
-def served(host: WorkspaceHost, usage: UsageSource | None = None) -> ControlPlane:
-    """A control plane around ``host``, fetching usage from ``usage``, if given, which the
-    helpers here drive ``host`` through from now on."""
-    _PLANES[host] = ControlPlane([host], usage)
+def served(
+    host: WorkspaceHost, usage: UsageSource | None = None, parts: PlaneParts | None = None
+) -> ControlPlane:
+    """A control plane around ``host``, fetching usage from ``usage``, if given, with the
+    ``parts`` given, if any, which the helpers here drive ``host`` through from now on."""
+    _PLANES[host] = ControlPlane([host], usage, parts=parts or PlaneParts())
     return _PLANES[host]
 
 

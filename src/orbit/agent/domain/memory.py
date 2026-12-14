@@ -1,7 +1,9 @@
-"""The gate on free memory: what ``/proc/meminfo`` says is available, and whether a coder or a
-check run waits for more before it starts."""
+"""The gates on memory: what ``/proc/meminfo`` says is available, and whether a coder or a
+check run waits for more before it starts; and, with habitats enabled, whether a container may
+start while others' limits hold the runner's memory."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -9,6 +11,9 @@ from orbit.wording import GIGABYTE
 
 MEMORY_RECHECK = timedelta(seconds=5)
 """How long the runs waiting for memory wait before the free memory is read again."""
+
+MEGABYTE = 1024 * 1024
+"""The bytes in a MB, as containers' memory limits and the runner's capacity count them."""
 
 SHOWN_MEMORY = GIGABYTE // 10
 """The bytes in the tenth of a GB free memory is shown to."""
@@ -49,3 +54,25 @@ class MemoryWait:
     task_id: str | None
     free: int
     needed: int
+
+
+def convert_megabytes(megabytes: int) -> int:
+    """``megabytes`` MB in bytes."""
+    return megabytes * MEGABYTE
+
+
+def can_take_memory(capacity: int, reserved: int, needed: int) -> bool:
+    """Whether a container limited to ``needed`` MB may start while the containers started hold
+    ``reserved`` of the runner's ``capacity`` MB: while what's left is enough, or, for a limit
+    above the whole capacity, while nothing is held, so it runs alone rather than never."""
+    return capacity - reserved >= needed or (reserved == 0 and needed > capacity)
+
+
+def count_passing(capacity: int, reserved: int, line: Sequence[int]) -> int:
+    """How many containers at the head of ``line``, the MB each limits one waiting to, in the
+    order they came, may start now, first come, first served, while ``reserved`` of the
+    runner's ``capacity`` MB are held: each as :func:`can_take_memory` says, holding its own,
+    and none after one that may not."""
+    if not line or not can_take_memory(capacity, reserved, line[0]):
+        return 0
+    return 1 + count_passing(capacity, reserved + line[0], line[1:])

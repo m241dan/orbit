@@ -12,9 +12,11 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Any, Protocol
 
 from orbit.agent.application.agent_trace import AgentProcess, AgentTracing
+from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
 from orbit.agent.application.gateway_link import GatewayLink
@@ -345,6 +347,9 @@ class AgentDesk:
         # The record of the workspace's habitat as it stands now, which picks the image each
         # contained turn starts from; none until the host's detection is given.
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
+        # The gate on containers' memory limits each contained turn holds its limit at; none
+        # counts them until the host's is given.
+        self.container_memory: Callable[[], ContainerMemory] = lambda: UNLIMITED
         # Orbit's tools no role is granted here, such as the habitat's while habitats are off.
         self.withheld: frozenset[str] = frozenset()
         # The report tools as an agent in the role named calls them; none without a store.
@@ -481,9 +486,11 @@ class AgentDesk:
     ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer | None]]:
         """``launch``, for turn ``turn_id`` of its agent working in ``place``, as it runs: in a
         fresh container of its own, as :func:`enter_turn_container` starts it and removes it on
-        the way out, reaching orbit through the gateway, with that container, while there are
-        containers to run turns in and a place; else on the host, as it is, and no container.
-        The container is the agent's, as :attr:`running` shows it, while the turn runs in it.
+        the way out, reaching orbit through the gateway, with that container, its memory
+        limit held at :attr:`container_memory` for the agent's task in the session it was
+        launched in while it lives, while there are containers to run turns in and a place;
+        else on the host, as it is, and no container. The container is the agent's, as
+        :attr:`running` shows it, while the turn runs in it.
 
         Raises as :func:`enter_turn_container` does.
         """
@@ -494,7 +501,9 @@ class AgentDesk:
         containers, contained_place = containment
         agent = launch.agent
         runtime = self.agents.roles[agent.role].runtime
-        site = TurnSite(containers, self.agents.launcher(agent.role), self.find_gateway_url)
+        memory = self.container_memory()
+        hold = partial(memory.hold, launch.workspace_id, launch.session_id, agent.task_id)
+        site = TurnSite(containers, self.agents.launcher(agent.role), self.find_gateway_url, hold)
         turn = ContainedTurn(launch, contained_place, turn_id, runtime, self.habitat_record())
         async with enter_turn_container(turn, site) as (contained, container):
             self._launches[agent.id] = contained

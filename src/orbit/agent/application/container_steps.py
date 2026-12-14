@@ -92,6 +92,12 @@ class StepImages:
         return choose_step_image(self._site.record())
 
     @property
+    def memory_mb(self) -> int | None:
+        """The memory limit, in MB, of each container steps start at the site; none on the
+        host, or for no limit."""
+        return None if self._site is None else self._site.memory_mb
+
+    @property
     def held(self) -> frozenset[str]:
         """The digests runs hold at the site now; none on the host."""
         return frozenset() if self._site is None else self._site.held.held

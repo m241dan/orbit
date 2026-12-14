@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent import PlaneParts, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
@@ -57,6 +57,7 @@ from tests.agent_fakes import (
     habitat_building,
     habitat_detecting_of,
     habitat_shown,
+    served,
     until_marked,
 )
 from tests.batch_runner_fakes import HeldSleeps
@@ -1043,6 +1044,25 @@ async def test_the_proof_waits_for_a_check_slot_taken_elsewhere_before_running_a
 
     assert steps.runs == []
     other.release()
+    await eventually(lambda: not habitat_building(session), poll=0)
+    assert [run.name for run in steps.runs] == ["setup", "Lint", "Tests"]
+    assert kept(store).state == "proven"
+    await session.close()
+
+
+async def test_the_proof_waits_for_its_containers_memory_before_running_a_step() -> None:
+    runtime, steps = FakeBuildRuntime(), PlacedSteps()
+    runtime.memory_capacity = 4096
+    session, store, _ = opening(runtime, steps)
+    served(session, parts=PlaneParts(container_capacity=runtime.find_capacity))
+    other = session.container_memory.hold("w2", BACKGROUND, None, 4096)
+    await other.__aenter__()
+
+    await until_marked(session)
+    await eventually(lambda: session.container_memory.find_waits("w1", BACKGROUND) != (), poll=0)
+
+    assert steps.runs == []
+    await other.__aexit__(None, None, None)
     await eventually(lambda: not habitat_building(session), poll=0)
     assert [run.name for run in steps.runs] == ["setup", "Lint", "Tests"]
     assert kept(store).state == "proven"

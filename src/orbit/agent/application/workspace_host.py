@@ -16,6 +16,7 @@ from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlot
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import Connections, Place, SessionConnection
+from orbit.agent.application.container_memory import UNLIMITED
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
@@ -376,7 +377,11 @@ class WorkspaceHost:
     open session's activity says where its verification or ``run_check`` waits in line, and a
     switch of session drops its place. Holding its slot, a task's agent or a check run waits at
     :attr:`memory_gate` until enough memory is free, the open session's activity saying how much
-    is and how much is needed, and a switch of session ends the wait.
+    is and how much is needed, and a switch of session ends the wait. While habitats are
+    enabled, each turn's container and each check run hold their containers' memory limit at
+    :attr:`container_memory`, waiting first while the limits held leave too little of what the
+    runner can give, the open session's activity saying how much is left and how much is
+    needed.
 
     The one-off notices of a greeting are the workspace, no verification steps, the
     ``startup_notes`` and work left by earlier runs; like the rest of a greeting, they reach
@@ -439,12 +444,12 @@ class WorkspaceHost:
         self.latest_usage: Callable[[], UsageChanged | None] = lambda: None
         self.catalog_changed: Callable[[WorkspaceEntry], Awaitable[None]] = _unannounced
         self.usage_recorded: Callable[[], None] = lambda: None
-        # The coders' slots its tasks take, shared by the control plane serving this host.
+        # The coders' and check runs' slots, and the gates on free memory and on containers'
+        # memory limits they pass, shared by the control plane serving this host.
         self.coder_slots = CoderSlots()
-        # The check runs' slots, and the gate on free memory its coders and check runs pass,
-        # shared by the control plane serving this host likewise.
         self.check_slots = CheckSlots()
         self.memory_gate = MemoryGate()
+        self.container_memory = UNLIMITED
         self._takeover = self._make_takeover(parts)
         settings = parts.settings or Settings()
         self._settings = SessionSettings(
@@ -744,6 +749,7 @@ class WorkspaceHost:
         desk.session = lambda: self._keeper.id
         desk.task_list_tools = build_task_list_tools(self._board)
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
+        desk.container_memory = lambda: self.container_memory
         self._events.find_agent = desk.describe
         return desk
 
@@ -1171,6 +1177,8 @@ class WorkspaceHost:
             self._workspace_id,
             lambda: self._keeper.id,
             lambda: self.memory_gate,
+            lambda: self.container_memory,
+            self._images.memory_mb,
         )
 
     def _make_coder_seat(self) -> CoderSeat:
@@ -1179,8 +1187,14 @@ class WorkspaceHost:
 
     def _make_memory_seat(self) -> MemorySeat:
         """The open session's place at :attr:`memory_gate`, where its coders' tasks and check
-        runs wait for free memory."""
-        return MemorySeat(lambda: self.memory_gate, self._workspace_id, lambda: self._keeper.id)
+        runs wait for free memory, and at :attr:`container_memory`, where its turns' and check
+        runs' containers wait for memory free of the limits held."""
+        return MemorySeat(
+            lambda: self.memory_gate,
+            self._workspace_id,
+            lambda: self._keeper.id,
+            lambda: self.container_memory,
+        )
 
     def _make_background_seat(self) -> CheckSeat:
         """The seat at :attr:`check_slots` of the check runs no session owns: the startup check
@@ -1190,6 +1204,8 @@ class WorkspaceHost:
             self._workspace_id,
             lambda: BACKGROUND,
             lambda: self.memory_gate,
+            lambda: self.container_memory,
+            self._images.memory_mb,
         )
 
     def _merge_holds(

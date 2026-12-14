@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.cleanups import clean_up
+from orbit.agent.application.container_memory import HoldMemory, hold_nothing
 from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.ports import (
     AgentLaunch,
@@ -67,12 +68,14 @@ class ContainedTurn:
 @dataclass(frozen=True)
 class TurnSite:
     """Where turns' containers come from: ``containers``, the ``launcher`` of the turn's
-    runtime, which says its home files, and ``find_gateway``, which gives the URL contained runs
-    reach orbit at."""
+    runtime, which says its home files, ``find_gateway``, which gives the URL contained runs
+    reach orbit at, and ``hold_memory``, which holds each container's memory limit from before
+    it starts until it's removed, holding nothing by default."""
 
     containers: TurnContainers
     launcher: AgentLauncher
     find_gateway: Callable[[], Awaitable[str]]
+    hold_memory: HoldMemory = hold_nothing
 
 
 @asynccontextmanager
@@ -85,7 +88,8 @@ async def enter_turn_container(
     runtime's state for :data:`AGENT_IDENTITY`, its home files those its launcher gives, its
     launch reaching orbit at the gateway's URL, in its place's workdir; its image held from its
     choice until the container is removed, as it's chosen before the awaits that start it;
-    its memory limited as ``site``'s containers say.
+    its memory limited as ``site``'s containers say, that limit held at ``site``'s gate, waiting
+    for it first, from before the container starts until it's removed.
 
     Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that
     needs one; as the bootstrap slice's build, the identity's state, the gateway or the
@@ -103,13 +107,14 @@ async def enter_turn_container(
         parts = TurnSpecParts(image, binds, home_files, facts, containers.memory_mb)
         spec = build_turn_spec(parts)
         runtime = containers.runtime
-        container_id = await _start(runtime, spec)
-        try:
-            place = ContainerPlace(container_id, turn.place.workdir)
-            container = AgentContainer(container_id=container_id, digest=image)
-            yield replace(launch, place=place), container
-        finally:
-            await clean_up(runtime.stop(container_id))
+        async with site.hold_memory(containers.memory_mb):
+            container_id = await _start(runtime, spec)
+            try:
+                place = ContainerPlace(container_id, turn.place.workdir)
+                container = AgentContainer(container_id=container_id, digest=image)
+                yield replace(launch, place=place), container
+            finally:
+                await clean_up(runtime.stop(container_id))
 
 
 async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:

@@ -85,6 +85,10 @@ setup and triggers; raises :class:`ChecksUnreadable` when it can't be read or is
 ReadAvailableMemory = Callable[[], int | None]
 """Reads the bytes of memory free for new work now; none where that can't be read."""
 
+FindCapacity = Callable[[], Awaitable[int]]
+"""Finds the memory, in MB, the habitat runtime can give containers. Raises
+:class:`RuntimeFailed` when it can't find it or the runtime doesn't answer."""
+
 PlannerRoleReader = Callable[[], Role | ConfigError]
 """Reads the planner's role from the project's config again: the role, or why the config is
 invalid."""

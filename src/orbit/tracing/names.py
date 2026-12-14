@@ -59,6 +59,7 @@ class SpanEventName:
     TRIGGER_BUNDLE_UNREAD: Final = "orbit.trigger.bundle_unread"
     MCP_REFUSED: Final = "orbit.mcp.refused"
     HABITAT_CLEANUP_FAILED: Final = "orbit.habitat.cleanup_failed"
+    HABITAT_CAPACITY_UNREAD: Final = "orbit.habitat.capacity_unread"
 
 
 class AttributeKey:

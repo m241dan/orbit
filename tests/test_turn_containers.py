@@ -1,7 +1,8 @@
 """Each agent turn in a fresh container of its own while habitats are enabled: from the image its
 role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and
 its home files, on the workspace's run network, reaching orbit through the gateway, and removed
-once the turn ends, however it ends."""
+once the turn ends, however it ends, its memory limit held at the gate on containers' limits
+meanwhile, a turn waiting there while the limits held leave too little."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.lane_runner import run_in_role_workspace
@@ -26,6 +28,7 @@ from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import BindMount, ContainerSpec, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
@@ -71,6 +74,7 @@ from tests.habitat_fakes import (
     FakeIdentityStates,
 )
 from tests.scanner_fakes import FakeContainerScanner
+from tests.waiting import eventually
 
 WORKSPACE = "ws1"
 MIRROR = "/state/mirrors/ws1.git"
@@ -517,3 +521,74 @@ async def test_a_desk_given_no_habitat_record_refuses_a_coder_as_before_detectio
     outcome = await run_in_role_workspace(task_id, tasks, desk)
     assert outcome.detail == word_work_refusal(HABITAT_NOT_READY)
     assert contained.runtime.started == []
+
+
+class HeldTurns:
+    """Agents' turns that each wait for the gate they add to :attr:`gates`, in the order they
+    start, before claiming their task done."""
+
+    def __init__(self) -> None:
+        self.gates: list[asyncio.Event] = []
+
+    async def play(self, call: Call) -> TurnEndReason:
+        gate = asyncio.Event()
+        self.gates.append(gate)
+        await gate.wait()
+        return await claims_done(call)
+
+
+def gated_memory(contained: Contained, capacity: int = 8192) -> ContainerMemory:
+    """The gate on ``contained``'s containers' limits, its runtime giving ``capacity`` MB."""
+    contained.runtime.memory_capacity = capacity
+    memory = ContainerMemory(contained.runtime.find_capacity)
+    contained.desk.container_memory = lambda: memory
+    return memory
+
+
+async def test_a_third_turn_waits_for_memory_until_the_first_container_is_removed() -> None:
+    held = HeldTurns()
+    contained = make_contained(held.play, held.play, held.play)
+    memory = gated_memory(contained)
+    tasks = Tasks(TaskBoard(), contained.desk.publish)
+    task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {number}.")) for number in range(3)]
+    runs = [
+        asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
+        for task_id in task_ids
+    ]
+    await eventually(lambda: len(held.gates) == 2 and memory.find_waits(WORKSPACE, "") != ())
+    [wait] = memory.find_waits(WORKSPACE, "")
+
+    assert wait.free == 0
+    assert wait.needed == convert_megabytes(4096)
+    assert len(contained.runtime.started) == 2
+    held.gates[0].set()
+    await eventually(lambda: len(held.gates) == 3)
+    assert contained.runtime.stopped == ["container-1"]
+    assert memory.find_waits(WORKSPACE, "") == ()
+    for gate in held.gates:
+        gate.set()
+    await asyncio.wait_for(asyncio.gather(*runs), 5)
+    assert len(contained.runtime.stopped) == 3
+
+
+async def test_a_turn_without_a_memory_limit_never_waits_for_memory() -> None:
+    held = HeldTurns()
+    contained = make_contained(held.play, held.play, held.play)
+    containers = contained.desk.agents.containers
+    assert containers is not None
+    contained.desk.agents = replace(
+        contained.desk.agents, containers=replace(containers, memory_mb=None)
+    )
+    memory = gated_memory(contained, capacity=1024)
+    tasks = Tasks(TaskBoard(), contained.desk.publish)
+    task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {number}.")) for number in range(3)]
+    runs = [
+        asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
+        for task_id in task_ids
+    ]
+    await eventually(lambda: len(held.gates) == 3)
+
+    assert memory.find_waits(WORKSPACE, "") == ()
+    for gate in held.gates:
+        gate.set()
+    await asyncio.wait_for(asyncio.gather(*runs), 5)
