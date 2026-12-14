@@ -8,6 +8,8 @@ from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.ports import RuntimeFailed
 from orbit.agent.domain.containers import WORKSPACE_LABEL
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, SliceAsked
+from tests.loop_quiet import quiet_within
+from tests.waiting import eventually
 
 BOOTSTRAP = "localhost/orbit-bootstrap:latest"
 TOOLS = "localhost/orbit-tools:latest"
@@ -29,9 +31,17 @@ async def test_an_image_asked_for_again_is_remembered_rather_than_built_again() 
 
 
 async def test_an_image_asked_for_twice_at_once_is_built_once() -> None:
+    gate = asyncio.Event()
     runtime = FakeBuildRuntime()
+    runtime.slice_gate = gate
     slices = BootstrapSlices(runtime, TOOLS, LABELS)
-    found = await asyncio.gather(slices.find_slice(BOOTSTRAP), slices.find_slice(BOOTSTRAP))
+    first = asyncio.create_task(slices.find_slice(BOOTSTRAP))
+    second = asyncio.create_task(slices.find_slice(BOOTSTRAP))
+    await eventually(lambda: runtime.slices, poll=0)
+    await quiet_within(0.1)  # The second ask reaches the lock while the first is building.
+    gate.set()
+    async with asyncio.timeout(5):
+        found = await asyncio.gather(first, second)
     assert (list(found), len(runtime.slices)) == ([SLICE_ID, SLICE_ID], 1)
 
 

@@ -61,11 +61,12 @@ class FakeBuildRuntime:
     :attr:`stopped`. A build prints :data:`BUILD_LINES` and gives :data:`HABITAT_ID`, or, given
     a ``build_failure``, raises :class:`RuntimeFailed` with it; a slice prints
     :data:`SLICE_LINES` and gives :data:`SLICE_ID`, or, given a ``slice_failure``, raises with
-    it. Given a ``start_failure``, starting raises with it, starting nothing; given a
-    ``stop_failure``, stopping raises with it, leaving the container running. Removing images
-    takes from :attr:`images`, by id, those labelled as :data:`FAKE_RUNNER_ID`'s and the
-    workspace's, not kept and not in use; given a ``remove_failure``, it raises with it,
-    removing none. It runs no commands, and lists no processes."""
+    it; given a :attr:`slice_gate`, a slice, once recorded, waits for it to be set. Given a
+    ``start_failure``, starting raises with it, starting nothing; given a ``stop_failure``,
+    stopping raises with it, leaving the container running. Removing images takes from
+    :attr:`images`, by id, those labelled as :data:`FAKE_RUNNER_ID`'s and the workspace's, not
+    kept and not in use; given a ``remove_failure``, it raises with it, removing none. It runs
+    no commands, and lists no processes."""
 
     def __init__(
         self,
@@ -81,6 +82,7 @@ class FakeBuildRuntime:
         self.start_failure = start_failure
         self.stop_failure = stop_failure
         self.remove_failure = remove_failure
+        self.slice_gate: asyncio.Event | None = None
         self.images: dict[str, FakeImage] = {}
         self.builds: list[BuildSpec] = []
         self.slices: list[SliceAsked] = []
@@ -134,6 +136,8 @@ class FakeBuildRuntime:
         on_line: Callable[[str], None],
     ) -> str:
         self.slices.append(SliceAsked(habitat_image, tools_image, labels))
+        if self.slice_gate is not None:
+            await self.slice_gate.wait()
         for line in SLICE_LINES:
             on_line(line)
         if self.slice_failure is not None:
