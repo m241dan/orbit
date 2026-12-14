@@ -19,6 +19,7 @@ from orbit.agent.domain.knowledge import Concept, sample_concepts
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.protocol import (
     ENDED_FOR_GOOD_STATUSES,
     MANUAL_ORIGIN,
@@ -249,12 +250,12 @@ class ReviewGroup:
 def read_finding_report(arguments: Mapping[str, Any]) -> FindingReport | ArgumentsRefused:
     """The finding an agent reported with ``arguments``, its title on one line; or why it's
     refused."""
-    title = " ".join(str(arguments.get("title", "")).split())
+    title = read_words(arguments, "title")
     if not title:
         return ArgumentsRefused("A finding needs a title.")
     severity = arguments.get("severity")
     if severity in SEVERITIES:
-        return FindingReport(title, str(arguments.get("body", "")).strip(), severity)
+        return FindingReport(title, read_text(arguments, "body").strip(), severity)
     return ArgumentsRefused(f'A finding\'s severity is "blocking" or "normal", not {severity!r}.')
 
 

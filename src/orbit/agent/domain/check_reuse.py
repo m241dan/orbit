@@ -3,8 +3,9 @@ made for it, from which verification may count the agent's final passes as its o
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Literal, assert_never
+from typing import Any, Literal, assert_never
 
+from orbit.agent.domain.tool_arguments import read_string
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
     GET_TASK,
@@ -154,17 +155,15 @@ def classify_call(orbit_tool: str | None, arguments: Mapping[str, object]) -> Ca
     return ForeignCall()
 
 
-def read_check_step(arguments: Mapping[str, object]) -> str:
+def read_check_step(arguments: Mapping[str, Any]) -> str:
     """The step a ``run_check`` call with ``arguments`` names, empty when it names none."""
-    step = arguments.get("step")
-    return step if isinstance(step, str) else ""
+    return read_string(arguments, "step") or ""
 
 
-def read_summary(arguments: Mapping[str, object]) -> str | None:
+def read_summary(arguments: Mapping[str, Any]) -> str | None:
     """The summary a ``complete_task`` call with ``arguments`` gives, ``None`` when it gives no
     string."""
-    summary = arguments.get("summary")
-    return summary if isinstance(summary, str) else None
+    return read_string(arguments, "summary")
 
 
 def record_call_start(window: CheckWindow, call_id: str, kind: CallKind) -> CheckWindow:

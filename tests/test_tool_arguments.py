@@ -11,7 +11,12 @@ from orbit.agent.domain.autopilot import read_goal_summary
 from orbit.agent.domain.board import read_draft_move, read_task_id
 from orbit.agent.domain.consultations import read_consultation
 from orbit.agent.domain.skills import read_skill_file_request
-from orbit.agent.domain.tool_arguments import read_text
+from orbit.agent.domain.tool_arguments import (
+    read_optional_text,
+    read_string,
+    read_text,
+    read_words,
+)
 
 
 @pytest.mark.parametrize(
@@ -22,6 +27,44 @@ def test_a_named_value_is_read_as_its_text_and_empty_when_missing(
     arguments: dict[str, Any], expected: str
 ) -> None:
     assert read_text(arguments, "note") == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ({"title": "  Fix\n the   bug "}, "Fix the bug"),
+        ({}, ""),
+        ({"title": 3}, "3"),
+        ({"title": " \n "}, ""),
+    ],
+    ids=["present", "missing", "non-string", "blank"],
+)
+def test_words_are_read_as_text_on_one_line_and_empty_when_missing(
+    arguments: dict[str, Any], expected: str
+) -> None:
+    assert read_words(arguments, "title") == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [({"before": " 1 "}, " 1 "), ({}, None), ({"before": None}, None), ({"before": 1}, "1")],
+    ids=["present", "missing", "null", "non-string"],
+)
+def test_optional_text_is_read_as_its_text_and_none_when_missing_or_null(
+    arguments: dict[str, Any], expected: str | None
+) -> None:
+    assert read_optional_text(arguments, "before") == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [({"summary": " Done "}, " Done "), ({}, None), ({"summary": 3}, None), ({"summary": ""}, "")],
+    ids=["present", "missing", "non-string", "empty"],
+)
+def test_a_string_is_read_as_given_and_none_when_missing_or_not_a_string(
+    arguments: dict[str, Any], expected: str | None
+) -> None:
+    assert read_string(arguments, "summary") == expected
 
 
 @pytest.mark.parametrize(

@@ -4,11 +4,12 @@ import pytest
 
 from orbit.agent.domain.board import (
     NO_PAGE,
-    parse_page_number,
+    read_page_number,
     word_task,
     word_task_line,
     word_task_list_page,
 )
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.protocol import PLANNER_ORIGIN, REVIEWER, TaskSpec, TaskState, TaskStatus
 
 
@@ -135,10 +136,10 @@ def test_a_page_number_is_a_whole_number_one_or_more_and_one_unless_given(
     value: int | None, number: int
 ) -> None:
     arguments = {} if value is None else {"page": value}
-    assert parse_page_number(arguments) == number
+    assert read_page_number(arguments) == number
 
 
-@pytest.mark.parametrize("value", [0, -2, "two", "2", 1.5, True])
-def test_anything_else_is_no_page_number(value: object) -> None:
-    assert parse_page_number({"page": value}) is None
+@pytest.mark.parametrize("value", [0, -2, "two", "2", 1.5, True, None])
+def test_anything_else_is_refused_as_no_page_number(value: object) -> None:
+    assert read_page_number({"page": value}) == ArgumentsRefused(NO_PAGE)
     assert NO_PAGE == "page must be a whole number, 1 or more."

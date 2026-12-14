@@ -1466,3 +1466,82 @@ def test_unplain_docstrings_are_found_wherever_they_are() -> None:
 
 def test_a_module_docstring_may_open_with_a_gerund() -> None:
     assert _unplain_docstrings('"""Handing results to the hub."""\n') == []
+
+
+DOMAIN = SOURCE / "agent" / "domain"
+INLINE_ARGUMENT_READ = re.compile(r"\barguments\.get\(")
+"""A line that reads a tool call's argument inline, rather than through
+``orbit.agent.domain.tool_arguments``."""
+INLINE_ARGUMENT_READS_ALLOWED = frozenset(
+    {
+        ("board.py", 'arguments.get("page", 1)'),
+        ("merge_pass.py", 'arguments.get("findings")'),
+        ("merge_pass.py", 'arguments.get("severity")'),
+        ("reports.py", 'arguments.get("id")'),
+        ("reviews.py", 'arguments.get("severity")'),
+        ("shell_commands.py", "arguments.get(_SHELL_COMMAND_ARGUMENT)"),
+        ("skills.py", 'arguments.get("skills")'),
+    }
+)
+"""The domain's inline reads of tool arguments that aren't text, each read and checked by its
+own rule: a page number, finding ids, a severity, a report id, a shell command and skill names;
+each a module and part of its line."""
+
+
+def _inline_argument_reads(source: str) -> list[str]:
+    """The lines of ``source`` that read a tool call's argument inline."""
+    return [line for line in source.splitlines() if INLINE_ARGUMENT_READ.search(line)]
+
+
+def _source_inline_argument_reads() -> list[tuple[str, str]]:
+    """Each module of the domain but ``tool_arguments`` and each of its lines that reads a tool
+    call's argument inline."""
+    return [
+        (path.relative_to(DOMAIN).as_posix(), line)
+        for path in sorted(DOMAIN.rglob("*.py"))
+        if path != DOMAIN / "tool_arguments.py"
+        for line in _inline_argument_reads(path.read_text())
+    ]
+
+
+def _is_allowed_argument_read(module: str, line: str) -> bool:
+    """Whether ``line`` of ``module`` is one of the inline argument reads allowed."""
+    return any(
+        module == allowed and part in line for allowed, part in INLINE_ARGUMENT_READS_ALLOWED
+    )
+
+
+def test_no_domain_module_reads_a_tool_argument_inline_unless_allowed() -> None:
+    reads = [
+        f"{module}: {line.strip()}"
+        for module, line in _source_inline_argument_reads()
+        if not _is_allowed_argument_read(module, line)
+    ]
+    assert not reads, f"{'; '.join(reads)} read arguments inline; use tool_arguments' readers"
+
+
+def test_every_inline_argument_read_allowed_is_still_written() -> None:
+    reads = _source_inline_argument_reads()
+    stale = [
+        f"{module}: {part}"
+        for module, part in sorted(INLINE_ARGUMENT_READS_ALLOWED)
+        if not any(found == module and part in line for found, line in reads)
+    ]
+    assert not stale, f"{'; '.join(stale)} no longer read arguments inline; drop them"
+
+
+def test_inline_argument_reads_are_found_however_they_are_written() -> None:
+    source = (
+        '    title = str(arguments.get("title", ""))\n'
+        '    before = arguments.get("before")\n'
+        '    return read_text(arguments, "title")\n'
+        '    value = tool_arguments.get("x")\n'
+    )
+    assert _inline_argument_reads(source) == source.splitlines()[:2]
+
+
+def test_an_inline_argument_read_is_allowed_only_in_its_own_module() -> None:
+    line = '    given = arguments.get("id")'
+    assert _is_allowed_argument_read("reports.py", line)
+    assert not _is_allowed_argument_read("board.py", line)
+    assert not _is_allowed_argument_read("reports.py", '    t = arguments.get("title")')

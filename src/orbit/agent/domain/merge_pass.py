@@ -22,6 +22,7 @@ from orbit.agent.domain.reviews import (
     with_ended,
 )
 from orbit.agent.domain.suggestions import read_task_suggestion
+from orbit.agent.domain.tool_arguments import read_text
 
 NOT_A_MERGE_PASS = "Only a merge pass files findings; suggest the task without them."
 """The refusal of a suggestion naming findings from a review task that isn't a merge pass."""
@@ -101,10 +102,10 @@ def _finding_ids(value: object) -> tuple[str, ...] | None:
 
 def read_dismissal(arguments: Mapping[str, Any]) -> Dismissal | ArgumentsRefused:
     """The dismissal a merge pass made with ``arguments``; or why it's refused."""
-    reason = str(arguments.get("reason", "")).strip()
+    reason = read_text(arguments, "reason").strip()
     if not reason:
         return ArgumentsRefused(NO_REASON)
-    return Dismissal(str(arguments.get("finding", "")).strip(), reason)
+    return Dismissal(read_text(arguments, "finding").strip(), reason)
 
 
 def _finding(group: ReviewGroup, finding_id: str) -> Finding | None:

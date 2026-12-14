@@ -6,10 +6,10 @@ from typing import Any
 
 from orbit.agent.domain.endings import INTERRUPTED
 from orbit.agent.domain.records import renumbered
-from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.task_times import requeue_times, retime
-from orbit.agent.domain.tool_arguments import read_text
+from orbit.agent.domain.tool_arguments import read_optional_text, read_text
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
@@ -508,11 +508,13 @@ NO_PAGE = "page must be a whole number, 1 or more."
 """The error reply to a page of the task list that isn't one."""
 
 
-def parse_page_number(arguments: Mapping[str, Any]) -> int | None:
-    """The page of the task list ``arguments`` ask for as ``page``, 1 unless given; none
-    unless it's a whole number, 1 or more."""
+def read_page_number(arguments: Mapping[str, Any]) -> int | ArgumentsRefused:
+    """The page of the task list ``arguments`` ask for as ``page``, 1 unless given; refused with
+    :data:`NO_PAGE` unless it's a whole number, 1 or more."""
     page = arguments.get("page", 1)
-    return page if isinstance(page, int) and not isinstance(page, bool) and page >= 1 else None
+    if isinstance(page, int) and not isinstance(page, bool) and page >= 1:
+        return page
+    return ArgumentsRefused(NO_PAGE)
 
 
 def read_task_id(arguments: Mapping[str, Any]) -> str:
@@ -523,8 +525,7 @@ def read_task_id(arguments: Mapping[str, Any]) -> str:
 def read_draft_move(arguments: Mapping[str, Any]) -> tuple[str, str | None]:
     """The id of the draft ``arguments`` move, as ``task_id``, and of the draft it goes before,
     as ``before``; none for that when it goes to the end."""
-    before = arguments.get("before")
-    return read_task_id(arguments), None if before is None else str(before)
+    return read_task_id(arguments), read_optional_text(arguments, "before")
 
 
 def word_task_line(state: TaskState) -> str:

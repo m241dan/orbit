@@ -2,16 +2,16 @@
 
 from typing import Any
 
+from orbit.agent.application.desk import refuse_arguments
 from orbit.agent.application.ports import Reply, Tool
 from orbit.agent.domain.board import (
-    NO_PAGE,
     TaskBoard,
-    parse_page_number,
+    read_page_number,
     read_task_id,
     word_task,
     word_task_list_page,
 )
-from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.tools import LIST_TASKS, READ_TASK
 
 
@@ -19,9 +19,9 @@ def build_task_list_tools(board: TaskBoard) -> dict[str, Tool]:
     """The tools that read ``board``, the session's task list, as it is at each call."""
 
     async def list_tasks(arguments: dict[str, Any]) -> Reply:
-        page = parse_page_number(arguments)
-        if page is None:
-            return Reply(NO_PAGE, is_error=True)
+        page = read_page_number(arguments)
+        if isinstance(page, ArgumentsRefused):
+            return refuse_arguments(page)
         return Reply(word_task_list_page(board.tasks, page))
 
     async def read_task(arguments: dict[str, Any]) -> Reply:
