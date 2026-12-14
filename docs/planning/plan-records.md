@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/external/instructions/planner.md
   - src/orbit/agent/external/instructions/coder.md
   - src/orbit/agent/external/instructions/experimenter.md
+  - src/orbit/agent/external/instructions/habitat-builder.md
   - src/orbit/agent/external/instructions/lens-reviewer.md
   - src/orbit/agent/external/instructions/overview-writer.md
   - src/orbit/agent/external/instructions/reviewer.md
@@ -43,8 +44,8 @@ describes), and add a dated line to `docs/log.md`.
 ## Finding concepts
 
 Every agent that reads the bundle, the planner, the coder, the experimenter, the lens and super
-lens reviewers, the overview writer, the merge pass and the knowledge reviewer, is told the same recipe, worded for any
-project: grep the `title:` and `description:` lines of the bundle's front matter,
+lens reviewers, the overview writer, the merge pass, the knowledge reviewer and the habitat
+builder, is told the same recipe, worded for any project: grep the `title:` and `description:` lines of the bundle's front matter,
 case-insensitively, with a regex of two or three alternative words, such as
 `rg -i '^(title|description):.*(fix|placement)' docs`, read only the files that match, and browse
 `docs/index.md` and the area indexes only when nothing matches. No agent starts by browsing the
