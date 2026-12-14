@@ -68,6 +68,20 @@ class CountingLiveProcesses(FakeLiveProcesses):
         return await super().__call__(tag)
 
 
+class GatedLiveProcesses:
+    """Live processes that answer ``RUNTIME`` only once :attr:`gate` is set, :attr:`entered` set
+    as the first scan starts waiting."""
+
+    def __init__(self) -> None:
+        self.gate = asyncio.Event()
+        self.entered = asyncio.Event()
+
+    async def __call__(self, tag: str) -> frozenset[ProcessIdentity]:
+        self.entered.set()
+        await self.gate.wait()
+        return RUNTIME
+
+
 @pytest.fixture
 def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     """Have a claim wait a moment for its ``complete_task`` start."""
@@ -301,5 +315,19 @@ async def test_a_foreign_call_of_a_run_on_the_host_leaves_its_baseline_to_get_ta
     run_window.see(started("bash", "Bash"))
 
     await run_window.take_baseline()
+
+    assert await run_window.check_processes() == "clear"
+
+
+async def test_the_get_task_start_seen_while_the_host_baseline_is_scanned_keeps_it() -> None:
+    live = GatedLiveProcesses()
+    run_window = RunWindow(live)
+    run_window.note_launch("tag")
+    taking = asyncio.create_task(run_window.take_baseline())
+    await asyncio.wait_for(live.entered.wait(), 5)
+
+    run_window.see(orbit_started("get", "get_task"))
+    live.gate.set()
+    await asyncio.wait_for(taking, 5)
 
     assert await run_window.check_processes() == "clear"

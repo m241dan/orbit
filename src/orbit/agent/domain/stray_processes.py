@@ -1,5 +1,6 @@
 """Stray processes: whether an agent left a process running beyond those it had at its baseline,
-each process told by its pid and start time, and which of its calls takes that baseline."""
+each process told by its pid and start time, which of its calls takes that baseline, and what the
+starts its stream reports do to it."""
 
 from dataclasses import dataclass
 from typing import Literal, TypeIs
@@ -75,3 +76,36 @@ def find_baseline_move(mode: ScanMode, call: BaselineCall) -> BaselineMove:
             return "refuse"
         case _:
             return "scan"
+
+
+OwnStart = Literal["awaited", "reported"]
+"""Whether the stream has reported the start of the call that takes a turn's baseline, the turn's
+first call to Orbit's tools Orbit received, which pairs with the turn's first start of one of
+Orbit's tools the stream reports: ``"awaited"`` until it has, ``"reported"`` once it has, and
+always on the host, whose baseline waits for ``get_task``, before which no stray can start."""
+
+StartedCall = Literal["orbit", "foreign"]
+"""A call whose start the stream reported: to one of Orbit's tools (``"orbit"``), or to a tool
+that isn't Orbit's (``"foreign"``)."""
+
+StartMove = Literal["keep", "report", "refuse"]
+"""What a reported start does to a baseline: ``"keep"`` leaves it; ``"report"`` marks its call's
+own start reported, so the baseline can be trusted; ``"refuse"`` takes it as :data:`UNSCANNED`,
+so nothing is reused."""
+
+
+def find_start_move(
+    mode: ScanMode, call: StartedCall, own_start: OwnStart, baseline: ProcessScan | None
+) -> StartMove:
+    """What the reported start of ``call`` does to the ``baseline`` of a run scanned in ``mode``
+    (``None`` until its scan lands), whose call's own start is ``own_start``. The first start of
+    one of Orbit's tools while that is awaited is its own. A foreign start before the baseline's
+    call's own start refuses it, landed or not, as the stream and Orbit's tool calls arrive by
+    separate channels, so its tool may have started processes before the scan; one before the
+    scan lands refuses it where :func:`find_baseline_move` says so; and one after both is left to
+    the stray check."""
+    if call == "orbit":
+        return "report" if own_start == "awaited" else "keep"
+    if baseline is None:
+        return "refuse" if find_baseline_move(mode, "foreign") == "refuse" else "keep"
+    return "refuse" if own_start == "awaited" else "keep"

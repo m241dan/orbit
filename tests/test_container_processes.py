@@ -11,7 +11,7 @@ from orbit.agent.application.ports import ProcessScanFailed
 from orbit.agent.application.run_window import RunWindow
 from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT, Reuse
 from orbit.agent.domain.stray_processes import UNSCANNED, ProcessIdentity, ProcessScan
-from orbit.protocol import ToolCallStarted
+from orbit.protocol import AssistantMessage, ToolCallStarted
 from tests.runtime_fakes import FakeHabitatRuntime
 
 AGENT = frozenset({ProcessIdentity(pid=1, start_ticks=50), ProcessIdentity(pid=7, start_ticks=60)})
@@ -192,6 +192,45 @@ async def test_a_foreign_call_started_while_the_baseline_is_scanned_refuses_it()
     await asyncio.wait_for(taking, 5)
 
     assert await claim_reuse(run_window) is None
+
+
+async def test_a_foreign_start_before_the_baseline_calls_own_start_refuses_a_landed_baseline() -> (
+    None
+):
+    runtime = FakeHabitatRuntime(scans={"c1": [AGENT | {STRAY}, AGENT | {STRAY}]})
+    run_window = turn_window(runtime, "c1")
+    await run_window.see_orbit_call()
+
+    run_window.see(BASH)
+    run_window.see(GET_TASK)
+
+    assert await claim_reuse(run_window) is None
+
+
+async def test_the_baseline_calls_own_start_before_any_foreign_one_allows_reuse() -> None:
+    runtime = FakeHabitatRuntime(scans={"c1": [AGENT, AGENT]})
+    run_window = turn_window(runtime, "c1")
+    await run_window.see_orbit_call()
+
+    run_window.see(GET_TASK)
+    run_window.see(BASH)
+
+    assert await claim_reuse(run_window) is not None
+
+
+async def test_the_own_start_and_a_message_seen_while_the_baseline_is_scanned_keep_it() -> None:
+    gated = GatedScan()
+    run_window = RunWindow(None)
+    run_window.start_turn(gated)
+    taking = asyncio.create_task(run_window.see_orbit_call())
+    await asyncio.wait_for(gated.entered.wait(), 5)
+
+    run_window.see(GET_TASK)
+    run_window.see(AssistantMessage(turn_id="t", text="Reading the task."))
+    gated.gate.set()
+    await asyncio.wait_for(taking, 5)
+
+    assert await claim_reuse(run_window) is not None
 
 
 async def test_a_turns_container_is_scanned_whole_whatever_tag_the_agent_launched_with() -> None:

@@ -56,8 +56,12 @@ when Orbit can show its pass is the run verification would make now:
   container, so whatever the agent starts in the turn is a stray. A first call to one of Orbit's
   tools scans it before it's answered; a first call to any other tool, such as Bash, may have
   started processes before a scan could land, so the turn reuses nothing, nor does one in which
-  such a call starts while its baseline is being scanned. A scan that fails, or finds the
-  container gone, reuses nothing.
+  such a call starts while its baseline is being scanned. Orbit's tool calls and the stream
+  arrive by separate channels, so the baseline is trusted only once the stream reports the start
+  of the call that took it, the turn's first start of one of Orbit's tools: a foreign start
+  reported before it reuses nothing even when the scan has landed, and a claim waits for that
+  start, within the same five seconds, as for its `complete_task` start. A scan that fails, or
+  finds the container gone, reuses nothing.
 
 Reuse stops at the first step that misses any of these; verification runs that step and the rest
 as before, in order, stopping at the first failure. A reused step shows 🔁, counts as passed
