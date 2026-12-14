@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import json
 import socket
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -20,6 +20,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from orbit.agent.domain.egress import (
+    PROXY_CONNECT_TIMEOUT,
     REFUSED_PATH,
     Egress,
     EgressList,
@@ -30,6 +31,7 @@ from orbit.agent.domain.egress import (
     Upstream,
 )
 from orbit.agent.external.egress_proxy import (
+    MAX_HEAD,
     AllowFile,
     ProxyNet,
     Streams,
@@ -79,10 +81,43 @@ async def echo(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> No
     writer.close()
 
 
+Handler = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
+"""What serves each connection to a stand-in upstream."""
+
+
+@dataclass
+class Ticker:
+    """Stands in for an upstream that writes ``b"tick"`` every 0.1 s on its own, until the other
+    side closes; notes when it has stopped."""
+
+    stopped: bool = False
+
+    async def tick(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            with contextlib.suppress(OSError):
+                while not await self._ended_within(reader, timedelta(seconds=0.1)):
+                    writer.write(b"tick")
+                    await writer.drain()
+        finally:
+            writer.close()
+            self.stopped = True
+
+    @staticmethod
+    async def _ended_within(reader: asyncio.StreamReader, wait: timedelta) -> bool:
+        """Whether the other side closes within ``wait``, reading nothing it sends."""
+        try:
+            async with asyncio.timeout(wait.total_seconds()):
+                await reader.read()
+        except TimeoutError:
+            return False
+        return True
+
+
 @asynccontextmanager
-async def echoing() -> AsyncIterator[int]:
-    """The port of an echo server on loopback, serving until the block ends."""
-    server = await asyncio.start_server(echo, "127.0.0.1", 0)
+async def echoing(handler: Handler = echo) -> AsyncIterator[int]:
+    """The port of an echo server, or of one serving with ``handler``, on loopback, serving
+    until the block ends."""
+    server = await asyncio.start_server(handler, "127.0.0.1", 0)
     try:
         yield server.sockets[0].getsockname()[1]
     finally:
@@ -117,8 +152,19 @@ async def taking_reports(reports: Reports) -> AsyncIterator[int]:
         await task
 
 
+@dataclass(frozen=True)
+class Timeouts:
+    """How long the proxy waits for a client's head, or to connect, and lets a pipe idle."""
+
+    connect: timedelta = PROXY_CONNECT_TIMEOUT
+    idle: timedelta = timedelta(minutes=31)
+
+
+DEFAULT_TIMEOUTS = Timeouts()
+
+
 def make_net(
-    echo_port: int, names: Mapping[str, list[str]], idle: timedelta = timedelta(minutes=31)
+    echo_port: int, names: Mapping[str, list[str]], timeouts: Timeouts = DEFAULT_TIMEOUTS
 ) -> ProxyNet:
     """A proxy net resolving ``names`` as given, connecting every public address to the echo
     server at ``echo_port``, and refusing to connect to any other."""
@@ -134,7 +180,7 @@ def make_net(
             raise OSError(f"unreachable {address}")
         return await asyncio.open_connection("127.0.0.1", echo_port)
 
-    return ProxyNet(resolve, connect, idle=idle)
+    return ProxyNet(resolve, connect, connect_timeout=timeouts.connect, idle=timeouts.idle)
 
 
 def write_allowances(path: Path, egress: Egress, network: IPv4Network = LOOPBACK_NETWORK) -> None:
@@ -153,17 +199,21 @@ class Proxy:
 
 @asynccontextmanager
 async def proxying(
-    tmp_path: Path, names: Mapping[str, list[str]], idle: timedelta = timedelta(minutes=31)
+    tmp_path: Path,
+    names: Mapping[str, list[str]],
+    timeouts: Timeouts = DEFAULT_TIMEOUTS,
+    upstream_handler: Handler = echo,
 ) -> AsyncIterator[Proxy]:
-    """A proxy before an echo server and a stand-in for orbit serve, allowing
-    :data:`ALLOWED` to loopback clients, serving until the block ends."""
+    """A proxy before an echo server, or one serving with ``upstream_handler``, and a stand-in
+    for orbit serve, allowing :data:`ALLOWED` to loopback clients, serving until the block
+    ends."""
     reports = Reports()
     allow_file = tmp_path / "allow.json"
     write_allowances(allow_file, EgressList(frozenset({ALLOWED})))
-    async with echoing() as echo_port, taking_reports(reports) as report_port:
+    async with echoing(upstream_handler) as echo_port, taking_reports(reports) as report_port:
         sock = bind_loopback()
         upstream = Upstream("127.0.0.1", report_port, "/mcp")
-        net = make_net(echo_port, names, idle)
+        net = make_net(echo_port, names, timeouts)
         task = asyncio.create_task(serve_proxy(sock, upstream, allow_file, net))
         try:
             yield Proxy(await started(task, sock), allow_file, reports)
@@ -311,13 +361,70 @@ async def test_the_next_address_is_tried_when_one_cant_be_reached(tmp_path: Path
 
 
 async def test_a_pipe_idle_too_long_is_closed(tmp_path: Path) -> None:
-    async with proxying(tmp_path, {ALLOWED: [PUBLIC]}, idle=timedelta(seconds=0.2)) as proxy:
+    idle = Timeouts(idle=timedelta(seconds=0.2))
+    async with proxying(tmp_path, {ALLOWED: [PUBLIC]}, idle) as proxy:
         status, (reader, writer) = await ask(proxy.port, connect_to(ALLOWED))
         async with asyncio.timeout(5):
             rest = await reader.read()
         writer.close()
 
     assert (status, rest) == (b"HTTP/1.1 200 Connection Established", b"")
+
+
+async def test_a_pipe_carrying_bytes_stays_open_past_the_idle_time(tmp_path: Path) -> None:
+    idle = Timeouts(idle=timedelta(seconds=0.3))
+    async with proxying(tmp_path, {ALLOWED: [PUBLIC]}, idle) as proxy:
+        status, (reader, writer) = await ask(proxy.port, connect_to(ALLOWED))
+        echoed = []
+        for index in range(6):
+            await asyncio.sleep(0.1)  # fixed wait: paces the sends within the idle time
+            writer.write(b"%d" % index)
+            await writer.drain()
+            async with asyncio.timeout(5):
+                echoed.append(await reader.readexactly(1))
+        async with asyncio.timeout(5):
+            rest = await reader.read()
+        writer.close()
+
+    assert status == b"HTTP/1.1 200 Connection Established"
+    assert (echoed, rest) == ([b"0", b"1", b"2", b"3", b"4", b"5"], b"")
+
+
+async def test_bytes_from_the_host_alone_keep_the_pipe_open(tmp_path: Path) -> None:
+    ticker = Ticker()
+    idle = Timeouts(idle=timedelta(seconds=0.3))
+    async with proxying(tmp_path, {ALLOWED: [PUBLIC]}, idle, ticker.tick) as proxy:
+        status, (reader, writer) = await ask(proxy.port, connect_to(ALLOWED))
+        async with asyncio.timeout(5):
+            ticks = await reader.readexactly(len(b"tick") * 6)
+        writer.close()
+        await eventually(lambda: ticker.stopped)
+
+    assert status == b"HTTP/1.1 200 Connection Established"
+    assert ticks == b"tick" * 6
+
+
+async def test_a_client_slow_to_finish_its_head_is_refused(tmp_path: Path) -> None:
+    slow = Timeouts(connect=timedelta(seconds=0.2))
+    async with proxying(tmp_path, {ALLOWED: [PUBLIC]}, slow) as proxy:
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        writer.write(b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n")
+        await writer.drain()
+        async with asyncio.timeout(5):
+            rest = await reader.read()
+        writer.close()
+
+    assert rest.startswith(b"HTTP/1.1 403 Forbidden")
+
+
+async def test_a_head_longer_than_the_limit_is_refused(tmp_path: Path) -> None:
+    header = b"X-Padding: " + b"a" * MAX_HEAD + b"\r\n"
+    request = f"CONNECT {ALLOWED}:443 HTTP/1.1\r\n".encode() + header + b"\r\n"
+    async with proxying(tmp_path, {ALLOWED: [PUBLIC]}) as proxy:
+        status, streams = await ask(proxy.port, request)
+        await closed(streams)
+
+    assert status == b"HTTP/1.1 403 Forbidden"
 
 
 async def test_a_client_that_sends_no_head_is_refused(tmp_path: Path) -> None:
