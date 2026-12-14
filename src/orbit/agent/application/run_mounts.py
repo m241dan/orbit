@@ -1,7 +1,8 @@
 """A run's mounts made real while habitats are enabled: the checkouts of the workspace's mirror
 they name, made for the run or the coder's own, each bound at its own path, with the mirror bound
-read-only beside them, as their alternates need it, and the uploads folder, made if it's missing,
-bound read-only while it's a real directory in the workspace; the run's own checkouts dropped
+read-only beside them, as their alternates need it, or for a run with none a temporary directory
+bound writable at ``/work``; and the uploads folder, made if it's missing, bound read-only while
+it's a real directory in the workspace; the run's own checkouts and temporary directory dropped
 once it ends, however it ends."""
 
 from collections.abc import AsyncIterator, Sequence
@@ -77,11 +78,11 @@ class RunMounts:
         """The place a run with ``mounts`` works, made with ``site``: in its checkout, the
         coder's readied as :meth:`CoderTree.prepare` does with ``keep``, or a run's own made at
         its commit and dropped on the way out; without one, in a new temporary directory on the
-        host, removed on the way out. Its workdir and binds are as :func:`place_mounts` says,
-        and the place names where the run reads the uploads folder, made first if it's missing,
-        so that one a later upload stores into is the one bound; when it's a symlink or lies
-        through one, it isn't bound at all. Runtime state is bound by
-        whatever knows the runtime.
+        host, bound writable at the container's workdir and removed on the way out. Its workdir
+        and binds are as :func:`place_mounts` says, and the place names where the run reads the
+        uploads folder, made first if it's missing, so that one a later upload stores into is the
+        one bound; when it's a symlink or lies through one, it isn't bound at all. Runtime state
+        is bound by whatever knows the runtime.
 
         Making a checkout raises :class:`TreeFailed` as the tree or the checkouts do, and making
         a temporary directory :class:`TempDirFailed`. A failure to drop a run's checkout is
@@ -90,14 +91,16 @@ class RunMounts:
         async with AsyncExitStack() as stack:
             checkouts = await self._enter_checkouts(stack, mounts, site, keep)
             uploads = await self._find_uploads_for(mounts)
-            place = place_mounts(mounts, MountPaths(checkouts, self._mirror, uploads))
-            # A run on the host reads the uploads where they're stored; one in a container reads
-            # them at the bind's target, UPLOADS_TARGET, as the planner words its prompt.
-            root = (
-                checkouts[0]
+            workroom = (
+                None
                 if checkouts
                 else await stack.enter_async_context(enter_temp_dir(site.temp_dirs))
             )
+            paths = MountPaths(checkouts, self._mirror, uploads, workroom)
+            place = place_mounts(mounts, paths)
+            # A run on the host reads the uploads where they're stored; one in a container reads
+            # them at the bind's target, UPLOADS_TARGET, as the planner words its prompt.
+            root = checkouts[0] if workroom is None else workroom
             yield RunPlace(root, place.workdir, place.binds, uploads)
 
     async def _enter_checkouts(

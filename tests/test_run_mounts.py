@@ -1,6 +1,7 @@
 """Role workspaces while habitats are enabled, against real throwaway repositories: each a
 checkout of the workspace's mirror bound at its own path, with the mirror bound read-only, a
-run's own checkout dropped after it, however it ends; or none, working in ``/work``."""
+run's own checkout dropped after it, however it ends; or none, working in its temporary
+directory bound at ``/work``."""
 
 import asyncio
 from pathlib import Path
@@ -143,9 +144,12 @@ async def test_a_worktree_run_writes_in_the_coders_checkout_kept_after(
     assert Path(path, "a.txt").is_file()
 
 
-async def test_a_run_in_none_works_in_work_with_no_checkout_bound(habitats: Habitats) -> None:
+async def test_a_run_in_none_works_in_its_temporary_directory_bound_at_work(
+    habitats: Habitats,
+) -> None:
     async with place_for("none", habitats.desk) as place:
-        assert place == RunPlace("/tmp/orbit-1", NO_CHECKOUT_WORKDIR, ())
+        bind = BindMount("/tmp/orbit-1", NO_CHECKOUT_WORKDIR, "writable")
+        assert place == RunPlace("/tmp/orbit-1", NO_CHECKOUT_WORKDIR, (bind,))
         assert habitats.temp_dirs.removed == []
     assert NO_CHECKOUT_WORKDIR == "/work"
     assert habitats.temp_dirs.removed == ["/tmp/orbit-1"]
@@ -262,7 +266,7 @@ async def test_a_checkout_that_cant_be_dropped_is_published_and_the_run_stands()
 async def test_a_run_with_no_checkout_binds_no_uploads_it_cant_find() -> None:
     desk = Faked(FakeCheckouts(), uploads=None).desk
     async with place_for("none", desk, mounts_for="conversational-planner") as place:
-        assert place.binds == ()
+        assert place.binds == (BindMount(place.root, NO_CHECKOUT_WORKDIR, "writable"),)
         assert place.uploads is None
 
 

@@ -4,7 +4,7 @@ its home files, on the workspace's run network, reaching orbit through the gatew
 once the turn ends, however it ends."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -29,7 +29,14 @@ from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import BindMount, ContainerSpec, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, UPLOADS_TARGET, choose_state_binds
+from orbit.agent.domain.mounts import (
+    AGENT_HOME,
+    AGENT_IDENTITY,
+    NO_CHECKOUT_WORKDIR,
+    UPLOADS_TARGET,
+    choose_state_binds,
+)
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL, TURN_LABEL
 from orbit.agent.domain.uploads import AttachedPath
@@ -47,6 +54,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from tests.agent_fakes import (
+    ROLES,
     Call,
     FakeHost,
     FakeTree,
@@ -145,10 +153,11 @@ def make_contained(
     record: HabitatRecord | None = PROVEN,
     runtime: FakeBuildRuntime | None = None,
     uploads: FindUploads = no_uploads,
+    roles: Mapping[str, Role] = ROLES,
 ) -> Contained:
     """A desk whose agents play ``scripts``, running each turn in a container of ``runtime``,
     a new :class:`FakeBuildRuntime` unless given, with the habitat ``record``, its mounts finding
-    the uploads folder with ``uploads``."""
+    the uploads folder with ``uploads``, and its ``roles``, :data:`ROLES` unless given."""
     built = runtime or FakeBuildRuntime()
     checkouts = FakeCheckouts()
     identities = FakeIdentityStates()
@@ -158,6 +167,7 @@ def make_contained(
         *scripts,
         host=PortedHost(),
         tree=tree,
+        roles=roles,
         mounts=RunMounts(WORKSPACE, checkouts, MIRROR, uploads),
         gateway=GatewayLink(built, "orbit", WORKSPACE),
         containers=TurnContainers(built, identities, slices, BOOTSTRAP_IMAGE),
@@ -355,6 +365,26 @@ async def test_two_planner_turns_run_in_two_containers_of_one_checkout() -> None
         ContainerPlace("container-2", checkout),
     ]
     assert contained.desk.agents.roles[PLANNER].workspace == "checkout"
+
+
+async def test_a_planner_working_in_none_writes_in_its_temporary_directory_bound_at_work(
+    tmp_path: Path,
+) -> None:
+    planner = ROLES[PLANNER].model_copy(update={"workspace": "none"})
+    contained = make_contained(
+        uploads=lambda: make_uploads(str(tmp_path)), roles={**ROLES, PLANNER: planner}
+    )
+    chat = plan_with(contained, 1)
+    assert await chat.answer("Plan it.", Settings()) == "completed"
+    [spec] = contained.specs
+    uploads = str(tmp_path / ".orbit" / "uploads")
+    assert spec.binds[:2] == (
+        BindMount("/tmp/orbit-1", NO_CHECKOUT_WORKDIR, "writable"),
+        BindMount(uploads, UPLOADS_TARGET, "read-only"),
+    )
+    assert contained.launcher.launches[-1].place == ContainerPlace(
+        "container-1", NO_CHECKOUT_WORKDIR
+    )
 
 
 async def test_a_planner_turn_names_its_files_where_its_container_reads_them(

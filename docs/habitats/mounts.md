@@ -25,7 +25,7 @@ and the workspace's id to logical mounts:
 | `snapshot` | a checkout at the commit under review, the base commit | read-only |
 | `copy` | a checkout at the base commit, thrown away after the run | writable |
 | `checkout` | a checkout at the base commit | read-only |
-| `none` | no checkout: the run works in `/work` inside the container | |
+| `none` | no checkout: the run works in a temporary directory bound at `/work` | writable |
 
 The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
 read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A runtime's state for the agent's
@@ -60,15 +60,16 @@ runtime is known; its binds are `choose_state_binds`' (see
   in containers, reads it at the bind's target instead. So the planner's prompt names each file
   a message carries under `/work/.orbit-uploads`,
   `Attached: /work/.orbit-uploads/2026-12-14-spec.md (text)`, rather than `.orbit/uploads/…`.
-- A run with no checkout works in `/work` inside the container, with no checkout bound, and
-  gets a new temporary directory on the host besides, removed after it.
+- A run with no checkout gets a new temporary directory on the host, bound writable at `/work`,
+  where it works inside the container, and removed after it, however it ends; the planner's
+  uploads bind, at `/work/.orbit-uploads`, sits beneath it.
 
 `RunMounts` only makes and drops the checkouts and the temporary directory, and finds the
 uploads folder. Which binds those give and where the run works are Domain rules:
 `place_mounts` (in `orbit.agent.domain.mounts`) takes the logical mounts and the host paths
-they were made at (`MountPaths`: the checkouts', the mirror's and the uploads folder's) and
-returns the container's workdir and binds (`MountPlace`), and `name_checkout` names a run's own
-checkout, `<kind>-<n>`.
+they were made at (`MountPaths`: the checkouts', the mirror's, the uploads folder's and, for a
+run without a checkout, its temporary directory's) and returns the container's workdir and
+binds (`MountPlace`), and `name_checkout` names a run's own checkout, `<kind>-<n>`.
 
 Host runs work in the first checkout's path, so a `checkout` role reads a fresh checkout of the
 base, not your checkout, while habitats are on.

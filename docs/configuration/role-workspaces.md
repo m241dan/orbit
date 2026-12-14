@@ -41,7 +41,7 @@ With [`[habitats] enabled`](../habitats/settings.md) on, each kind becomes check
 workspace's mirror, bound into the run's container as [A run's mounts](../habitats/mounts.md)
 says: `worktree` the coder's checkout, writable; `snapshot` and `checkout` a fresh checkout of the
 base commit, read-only; `copy` a fresh checkout of the base commit, writable; each made for the
-run and dropped after it but the coder's; `none` no checkout, working in `/work`. The planner's
+run and dropped after it but the coder's; `none` no checkout, working in its new temporary directory, bound writable at `/work`. The planner's
 container also mounts the uploads at `/work/.orbit-uploads`, and the planner is told of the files
 a message carries there. Each turn runs in a container of its own (see
 [How a turn runs in a container](../habitats/runs.md)), so a `checkout` role reads a checkout of

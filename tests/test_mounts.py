@@ -30,6 +30,8 @@ FOLDER = "/src/app/.orbit/uploads"
 CODERS = "/state/checkouts/ws1/coder"
 SNAPSHOT = "/state/checkouts/ws1/snapshot-1"
 MIRROR_BIND = BindMount(MIRROR, MIRROR, "read-only")
+WORKROOM = "/tmp/orbit-agent-1"
+WORKROOM_BIND = BindMount(WORKROOM, NO_CHECKOUT_WORKDIR, "writable")
 
 
 @pytest.mark.parametrize(
@@ -66,25 +68,25 @@ def test_the_uploads_are_mounted_beside_the_containers_work() -> None:
 @pytest.mark.parametrize(
     ("mounts", "paths", "place"),
     [
-        ((), MountPaths((), MIRROR, None), MountPlace(NO_CHECKOUT_WORKDIR, ())),
+        ((), MountPaths((), MIRROR, None, None), MountPlace(NO_CHECKOUT_WORKDIR, ())),
         (
             (CheckoutMount("ws1", "abc", CODER, "writable"),),
-            MountPaths((CODERS,), MIRROR, None),
+            MountPaths((CODERS,), MIRROR, None, None),
             MountPlace(CODERS, (BindMount(CODERS, CODERS, "writable"), MIRROR_BIND)),
         ),
         (
             (CheckoutMount("ws1", "abc", "snapshot", "read-only"),),
-            MountPaths((SNAPSHOT,), MIRROR, None),
+            MountPaths((SNAPSHOT,), MIRROR, None, None),
             MountPlace(SNAPSHOT, (BindMount(SNAPSHOT, SNAPSHOT, "read-only"), MIRROR_BIND)),
         ),
         (
             (UPLOADS,),
-            MountPaths((), MIRROR, FOLDER),
+            MountPaths((), MIRROR, FOLDER, None),
             MountPlace(NO_CHECKOUT_WORKDIR, (BindMount(FOLDER, UPLOADS_TARGET, "read-only"),)),
         ),
         (
             (CheckoutMount("ws1", "abc", "snapshot", "read-only"), UPLOADS),
-            MountPaths((SNAPSHOT,), MIRROR, FOLDER),
+            MountPaths((SNAPSHOT,), MIRROR, FOLDER, None),
             MountPlace(
                 SNAPSHOT,
                 (
@@ -103,8 +105,20 @@ def test_mounts_made_at_their_paths_give_their_workdir_and_binds(
 
 
 def test_an_uploads_mount_binds_nothing_while_the_folder_isnt_found() -> None:
-    assert place_mounts((UPLOADS,), MountPaths((), MIRROR, None)) == MountPlace(
+    assert place_mounts((UPLOADS,), MountPaths((), MIRROR, None, None)) == MountPlace(
         NO_CHECKOUT_WORKDIR, ()
+    )
+
+
+def test_a_run_with_no_checkout_works_in_its_temporary_directory_bound_writable() -> None:
+    assert place_mounts((), MountPaths((), MIRROR, None, WORKROOM)) == MountPlace(
+        NO_CHECKOUT_WORKDIR, (WORKROOM_BIND,)
+    )
+
+
+def test_a_run_with_no_checkout_binds_the_uploads_beneath_its_temporary_directory() -> None:
+    assert place_mounts((UPLOADS,), MountPaths((), MIRROR, FOLDER, WORKROOM)) == MountPlace(
+        NO_CHECKOUT_WORKDIR, (WORKROOM_BIND, BindMount(FOLDER, UPLOADS_TARGET, "read-only"))
     )
 
 

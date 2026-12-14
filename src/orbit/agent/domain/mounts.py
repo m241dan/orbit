@@ -96,12 +96,14 @@ def _choose_checkouts(kind: Workspace, commit: str, workspace_id: str) -> tuple[
 @dataclass(frozen=True)
 class MountPaths:
     """Where a run's mounts were made on the host: ``checkouts``, the path of each checkout
-    mount's checkout, in the mounts' order; ``mirror``, the workspace's mirror; and ``uploads``,
-    the uploads folder, or none when it isn't found."""
+    mount's checkout, in the mounts' order; ``mirror``, the workspace's mirror; ``uploads``,
+    the uploads folder, or none when it isn't found; and ``workroom``, the temporary directory
+    made for a run with no checkout, or none for a run with one."""
 
     checkouts: tuple[str, ...]
     mirror: str
     uploads: str | None
+    workroom: str | None
 
 
 @dataclass(frozen=True)
@@ -113,16 +115,22 @@ class MountPlace:
 
 
 def place_mounts(mounts: Sequence[Mount], paths: MountPaths) -> MountPlace:
-    """The place a run with ``mounts``, made at ``paths``, works in its container: each checkout
-    bound at its own path in its mount's mode, the mirror read-only beside them when there's
-    one, as their alternates need it, and the uploads folder read-only at each uploads mount's
-    target when it's found. It works in its first checkout, or in :data:`NO_CHECKOUT_WORKDIR`
-    without one."""
+    """The place a run with ``mounts``, made at ``paths``, works in its container: its
+    temporary directory bound writable at :data:`NO_CHECKOUT_WORKDIR` when it has one, each
+    checkout bound at its own path in its mount's mode, the mirror read-only beside them when
+    there's one, as their alternates need it, and the uploads folder read-only at each uploads
+    mount's target when it's found, after the temporary directory it's nested in. It works in
+    its first checkout, or in :data:`NO_CHECKOUT_WORKDIR` without one."""
+    workroom = (
+        (BindMount(paths.workroom, NO_CHECKOUT_WORKDIR, "writable"),)
+        if paths.workroom is not None
+        else ()
+    )
     checkouts = _bind_checkouts(mounts, paths.checkouts)
     mirror = (BindMount(paths.mirror, paths.mirror, "read-only"),) if checkouts else ()
     uploads = _bind_uploads(mounts, paths.uploads)
     workdir = paths.checkouts[0] if paths.checkouts else NO_CHECKOUT_WORKDIR
-    return MountPlace(workdir, (*checkouts, *mirror, *uploads))
+    return MountPlace(workdir, (*workroom, *checkouts, *mirror, *uploads))
 
 
 def _bind_checkouts(mounts: Sequence[Mount], paths: Sequence[str]) -> tuple[BindMount, ...]:
