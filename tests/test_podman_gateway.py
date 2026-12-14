@@ -191,6 +191,22 @@ async def test_a_new_workspace_gets_a_further_subnet_and_the_gateway_connected(
     assert calls[2:] == [GATEWAY_PS, ["network", "connect", "orbit-run-r1-w1", "gw"]]
 
 
+async def test_a_run_network_under_an_old_name_is_created_afresh_and_connected(
+    tmp_path: Path,
+) -> None:
+    old = {**RUN_W1, "name": "orbit-run-w1"}
+    listed = gateway(networks=("orbit-egress-r1", "orbit-run-w1"))
+    runner, scenario = make_runner(
+        tmp_path, {"network ls": answer([EGRESS, old]), "ps": answer([listed])}
+    )
+
+    assert await runner.ensure_gateway(TARGET) == URL
+
+    calls = argvs(scenario)
+    assert calls[1][-3:] == ["--subnet", "10.213.2.0/24", "orbit-run-r1-w1"]
+    assert calls[2:] == [GATEWAY_PS, ["network", "connect", "orbit-run-r1-w1", "gw"]]
+
+
 async def test_a_changed_upstream_restarts_the_gateway_on_its_run_networks(tmp_path: Path) -> None:
     listed = gateway("http://10.89.0.3:4000/mcp", networks=("orbit-egress-r1", "orbit-run-r1-w0"))
     runner, scenario = make_runner(

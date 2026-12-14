@@ -70,7 +70,11 @@ another `--id`, or a second runner on the same Podman, clear of the networks ear
 left. A pool with no /24 left refuses the request: `the run subnets <pool> have no /24 left for
 a network`.
 
-Each is found again by its labels and reused, never created twice. Runs join their workspace's
+Each is found again by its name and its labels and reused, never created twice; a network
+carrying the labels under another name, such as `orbit-run-<workspace id>` from before run
+networks' names held the runner's id, isn't reused: the correctly named one is created on a free
+/24, the old one's subnet still taken, so the gateway's connect and the runs' `--network` name a
+network that's there. Runs join their workspace's
 run network alone (`ContainerSpec.network` is `RunNetwork(workspace_id)`), with no capability
 added; there they reach the gateway, by its container name, and that network's DNS, which
 answers only its containers' names, and nothing else.

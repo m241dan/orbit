@@ -116,9 +116,43 @@ def test_a_run_network_takes_the_first_slash_24_no_network_overlaps() -> None:
     assert [creation.subnet for creation in planned] == [IPv4Network("10.213.3.0/24")]
 
 
-def test_networks_found_by_their_labels_are_reused() -> None:
-    run = ListedNetwork("renamed", label_network(NetworkKind.RUN, "r1", "w1"), ())
+def test_networks_found_by_their_names_and_labels_are_reused() -> None:
+    run = ListedNetwork("orbit-run-r1-w1", label_network(NetworkKind.RUN, "r1", "w1"), ())
     assert choose_network_creations(POOL, [EGRESS, run], "r1", "w1") == ()
+
+
+def test_a_labelled_run_network_under_an_old_name_is_replaced_on_a_free_slash_24() -> None:
+    old = ListedNetwork(
+        "orbit-run-W", label_network(NetworkKind.RUN, "r1", "W"), ("10.213.1.0/24",)
+    )
+    assert choose_network_creations(POOL, [EGRESS, old], "r1", "W") == (
+        NetworkCreation(
+            "orbit-run-r1-W",
+            NetworkKind.RUN,
+            label_network(NetworkKind.RUN, "r1", "W"),
+            IPv4Network("10.213.2.0/24"),
+        ),
+    )
+
+
+def test_a_labelled_egress_network_under_another_name_is_replaced_on_a_free_slash_24() -> None:
+    old = ListedNetwork("egress", label_network(NetworkKind.EGRESS, "r1"), ("10.213.0.0/24",))
+    run = ListedNetwork("orbit-run-r1-w1", label_network(NetworkKind.RUN, "r1", "w1"), ())
+    assert choose_network_creations(POOL, [old, run], "r1", "w1") == (
+        NetworkCreation(
+            "orbit-egress-r1",
+            NetworkKind.EGRESS,
+            label_network(NetworkKind.EGRESS, "r1"),
+            IPv4Network("10.213.1.0/24"),
+        ),
+    )
+
+
+def test_a_network_under_the_right_name_but_another_runners_labels_isnt_reused() -> None:
+    run = ListedNetwork("orbit-run-r1-w1", label_network(NetworkKind.RUN, "r2", "w1"), ())
+    planned = choose_network_creations(POOL, [EGRESS, run], "r1", "w1")
+    assert isinstance(planned, tuple)
+    assert [creation.name for creation in planned] == ["orbit-run-r1-w1"]
 
 
 def test_another_runners_networks_arent_reused() -> None:
@@ -175,7 +209,9 @@ def test_an_egress_network_takes_the_first_free_slash_24_and_the_run_network_the
 
 
 def test_a_missing_egress_network_avoids_the_runners_own_run_network() -> None:
-    run = ListedNetwork("run", label_network(NetworkKind.RUN, "r1", "w1"), ("10.213.0.0/24",))
+    run = ListedNetwork(
+        "orbit-run-r1-w1", label_network(NetworkKind.RUN, "r1", "w1"), ("10.213.0.0/24",)
+    )
     planned = choose_network_creations(POOL, [run], "r1", "w1")
     assert isinstance(planned, tuple)
     assert [(creation.kind, creation.subnet) for creation in planned] == [

@@ -282,8 +282,8 @@ def choose_network_creations(
 ) -> tuple[NetworkCreation, ...] | SubnetsExhausted:
     """The networks runner ``runner_id`` creates, with ``networks`` already there, so it has its
     egress network and the workspace ``workspace_id``'s run network: each one not found by its
-    labels, on the first /24 of ``pool`` that neither a network there nor the other one created
-    overlaps; or that ``pool`` has none left."""
+    name and labels, on the first /24 of ``pool`` that neither a network there nor the other
+    one created overlaps; or that ``pool`` has none left."""
     missing = _find_missing_networks(networks, runner_id, workspace_id)
     taken = [subnet for network in networks for subnet in _read_subnets(network)]
     subnets = _choose_subnets(pool, taken, len(missing))
@@ -299,7 +299,9 @@ def _find_missing_networks(
     networks: Sequence[ListedNetwork], runner_id: str, workspace_id: str
 ) -> tuple[tuple[str, NetworkKind, dict[str, str]], ...]:
     """The name, kind and labels of each of runner ``runner_id``'s egress network and the
-    workspace ``workspace_id``'s run network that ``networks`` don't hold, found by labels."""
+    workspace ``workspace_id``'s run network that ``networks`` don't hold, found by name and
+    labels, so a labelled network under another name, such as one from before the run network's
+    name held its runner's id, isn't one every user derives the name of."""
     wanted = (
         (
             name_egress_network(runner_id),
@@ -313,13 +315,17 @@ def _find_missing_networks(
         ),
     )
     return tuple(
-        (name, kind, labels) for name, kind, labels in wanted if not _find_network(networks, labels)
+        (name, kind, labels)
+        for name, kind, labels in wanted
+        if not _find_network(networks, name, labels)
     )
 
 
-def _find_network(networks: Iterable[ListedNetwork], labels: Mapping[str, str]) -> bool:
-    """Whether one of ``networks`` carries every one of ``labels``."""
-    return any(labels.items() <= network.labels.items() for network in networks)
+def _find_network(networks: Iterable[ListedNetwork], name: str, labels: Mapping[str, str]) -> bool:
+    """Whether one of ``networks`` is named ``name`` and carries every one of ``labels``."""
+    return any(
+        network.name == name and labels.items() <= network.labels.items() for network in networks
+    )
 
 
 def _choose_subnets(
