@@ -36,9 +36,11 @@ from tests.agent_fakes import (
     chats,
     claims_done,
     events_until,
+    lane_of,
     refused,
     send,
     session_for,
+    suggests,
     work_lane_of,
 )
 from tests.habitat_fakes import SLICE_ID
@@ -213,6 +215,20 @@ async def test_a_task_orbit_queued_in_a_lane_of_its_own_runs_once_the_habitat_is
     task_id = session._board.add(audit())  # As a trigger queues one.
     runner = session._lanes.runner("security")
     assert runner is not None
+    runner.kick()
+    await eventually(lambda: not runner.running, poll=0)
+    assert session._board.get(task_id).status == "pending"
+
+    await detection_of(session).change(PROVEN)
+
+    await eventually(lambda: session._board.get(task_id).status == "completed")
+    await session.close()
+
+
+async def test_a_review_orbit_queued_in_the_review_lane_runs_once_the_habitat_is_proven() -> None:
+    session = await hosting(reviewers=(suggests(),), review=True)
+    task_id = session._board.add(TaskSpec(prompt="Review it.", role="reviewer"))  # As on landing.
+    runner = lane_of(session).runner
     runner.kick()
     await eventually(lambda: not runner.running, poll=0)
     assert session._board.get(task_id).status == "pending"
