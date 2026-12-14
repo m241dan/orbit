@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import socket
-from collections.abc import Iterator, Sized
+from collections.abc import Iterator, Sequence, Sized
 from contextlib import contextmanager, suppress
 from datetime import timedelta
 
@@ -54,19 +54,24 @@ class EmbeddedServer(uvicorn.Server):
     def capture_signals(self) -> Iterator[None]:
         yield
 
-    async def start_serving(self, sock: socket.socket, failure: str) -> asyncio.Task[None]:
-        """The task serving on ``sock``, once the server has started.
+    async def start_serving(
+        self, sock: socket.socket, failure: str, also: Sequence[socket.socket] = ()
+    ) -> asyncio.Task[None]:
+        """The task serving on ``sock``, and on the sockets ``also``, once the server has
+        started.
 
         Raises :class:`HostFailed` saying ``failure`` if serving ends before it starts. If
-        starting fails or is cancelled, serving is stopped and ``sock`` closed.
+        starting fails or is cancelled, serving is stopped and every socket closed.
         """
-        serving = asyncio.create_task(self.serve(sockets=[sock]))
+        sockets = [sock, *also]
+        serving = asyncio.create_task(self.serve(sockets=sockets))
         try:
             await self._started(serving, failure)
         except BaseException:
             self.should_exit = True
             await stop_all([serving])
-            sock.close()
+            for each in sockets:
+                each.close()
             raise
         return serving
 

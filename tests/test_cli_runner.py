@@ -4,11 +4,13 @@ import os
 import socket
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from ipaddress import IPv4Network
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from orbit.agent.domain.runner_networks import DEFAULT_RUN_SUBNETS, GatewaySettings
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
 from orbit.cli import app
 
@@ -21,14 +23,21 @@ class Runner:
 
     built: list[tuple[tuple[str, ...], str, list[str]]] = field(default_factory=list)
     owner_ids: list[int] = field(default_factory=list)
+    gateways: list[GatewaySettings] = field(default_factory=list)
     sockets: list[Path] = field(default_factory=list)
 
     def build(
-        self, podman: Sequence[str], runner_id: str, roots: Sequence[str], owner_id: int = 0
+        self,
+        podman: Sequence[str],
+        runner_id: str,
+        roots: Sequence[str],
+        owner_id: int = 0,
+        gateway: GatewaySettings = GatewaySettings(),  # noqa: B008 - frozen, so shared safely.
     ) -> PodmanRunner:
         self.built.append((tuple(podman), runner_id, list(roots)))
         self.owner_ids.append(owner_id)
-        return PodmanRunner(podman, runner_id, roots, owner_id)
+        self.gateways.append(gateway)
+        return PodmanRunner(podman, runner_id, roots, owner_id, gateway)
 
     async def serve_runner(
         self, socket_path: Path, podman_runner: PodmanRunner, announce: Callable[[str], None]
@@ -101,6 +110,7 @@ def test_the_runner_defaults_to_local_podman_with_no_roots(
     assert result.exit_code == 0, result.output
     assert recording.built == [(("podman",), "local", [])]
     assert recording.owner_ids == [0]
+    assert recording.gateways == [GatewaySettings(None, DEFAULT_RUN_SUBNETS)]
     assert recording.sockets == [socket_path]
     assert result.output == f"orbit runner listening on {socket_path}\n"
 
@@ -148,6 +158,41 @@ def test_the_owner_id_option_reaches_the_podman_runner(tmp_path: Path, recording
 
     assert result.exit_code == 0, result.output
     assert recording.owner_ids == [1001]
+
+
+def test_the_gateway_image_and_run_subnets_reach_the_podman_runner(
+    tmp_path: Path, recording: Runner
+) -> None:
+    result = runner.invoke(
+        app,
+        [
+            "runner",
+            "--socket",
+            str(tmp_path / "r.sock"),
+            "--gateway-image",
+            "localhost/orbit:latest",
+            "--run-subnets",
+            "10.77.0.0/20",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert recording.gateways == [
+        GatewaySettings("localhost/orbit:latest", IPv4Network("10.77.0.0/20"))
+    ]
+
+
+@pytest.mark.parametrize("pool", ["10.77.0.0/24", "fd00::/48", "10.77.0.1/16", "lots"])
+def test_run_subnets_that_arent_an_ipv4_pool_of_two_slash_24s_exit_2(
+    pool: str, tmp_path: Path, recording: Runner
+) -> None:
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--run-subnets", pool]
+    )
+
+    assert result.exit_code == 2
+    assert "--run-subnets takes an IPv4 CIDR such as 10.213.0.0/16" in result.output
+    assert recording.sockets == []
 
 
 @pytest.mark.parametrize("owner_id", ["-1", "root"])

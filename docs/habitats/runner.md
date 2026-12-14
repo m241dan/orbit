@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, image builds, removing a workspace's images and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
+description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, run networks and the gateway, image builds, removing a workspace's images and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -47,6 +47,11 @@ answers every open connection, closes them and removes the socket.
   Podman sees them; mapped containers run their user as it (see [Mapped
   containers](#mapped-containers)). 0 for a rootful runner. A negative or non-numeric one exits
   with status 2.
+- `--gateway-image REF`, optional: the image its gateway runs `orbit egress` from (see [The
+  gateway](gateway.md)); without it, every `gateway` request is refused.
+- `--run-subnets CIDR`, default `10.213.0.0/16`: the IPv4 pool its egress network and each
+  workspace's run network take a /24 from. One that isn't an IPv4 CIDR, or holds fewer than two
+  /24s, exits with status 2, `--run-subnets takes an IPv4 CIDR such as 10.213.0.0/16: …`.
 
 ## The socket
 
@@ -60,8 +65,8 @@ listen on <socket>: it exists and isn't a socket`. The socket is removed when th
 ## Leftovers
 
 Before it serves its first request, the runner removes every container carrying its own
-`orbit.runner=<id>` label, so a runner that crashed leaves nothing behind for the next one with
-its id. If Podman fails then, it exits with status 2: `Can't remove the runner's leftover
+`orbit.runner=<id>` label, its gateway among them, so a runner that crashed leaves nothing
+behind for the next one with its id; its networks stay, and are reused. If Podman fails then, it exits with status 2: `Can't remove the runner's leftover
 containers: <Podman's message>`.
 
 ## The wire
@@ -70,7 +75,9 @@ One connection carries one request. Every line is one JSON object of at most 1 M
 left out; byte chunks are base64. The request is the first line, chosen by its `request` field:
 
 - `start`: `image`, `user`, `binds` (each `{source, target, mode}`, mode `read-only`, `writable`
-  or `overlay`), `env`, `network` (`open` or `none`), `memory_mb`, `cpus`, `labels` and
+  or `overlay`), `env`, `network` (`open`, `none`, or `{"workspace_id": …}`, that workspace's run
+  network alone, `--network orbit-run-<workspace id>`, with no capability added; see [The
+  gateway](gateway.md#networks)), `memory_mb`, `cpus`, `labels` and
   `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)),
   and `home_files` (see [Home files](#home-files)). Answered `{"frame": "started",
   "container_id": …}` once the home files are written.
@@ -129,6 +136,13 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   says is `image not known`, exiting 1, and the runner counts it as removed; any other failure
   fails the request at that image. Answered `{"frame": "removed", "image_ids": […]}`, the ids it
   removed, the steps of a slice's build, which carry the habitat's labels, among them.
+
+- `gateway`: `upstream_host`, `upstream_port` (1 to 65535) and `workspace_id`. The runner
+  lists every network (`podman network ls --format json`), creates its egress network and the
+  workspace's run network if they're missing, on subnets from its pool, and starts its gateway,
+  connects it to the run network, or restarts it when it's stopped or relays elsewhere, one
+  request at a time (see [The gateway](gateway.md)). Answered `{"frame": "gateway", "url":
+  "http://orbit-gateway-<id>:8080/mcp"}`.
 
 Images carry the `orbit.runner=<id>` label too; the runner removes only those carrying it, and
 only through `remove_images`.
@@ -222,8 +236,9 @@ Each refusal's reason names the field or value at fault:
 - a line that isn't JSON, isn't an object, names an unknown `request`, or is longer than 1 MiB;
 - a field the request doesn't know, such as `privileged`, `cap_add` or `devices`: every model is
   closed, so there is no field through which a flag could reach Podman;
-- a `network` other than `open` or `none`, `host` included; a value of the wrong type, NaN or
-  infinity;
+- a `network` other than `open`, `none` or a workspace's run network, `host` and any network's
+  name included; a run network whose workspace id isn't one word of letters, digits and `_.-`
+  starting with a letter or digit; a value of the wrong type, NaN or infinity;
 - any bind at all when the runner was given no roots, with its own reason;
 - a bind whose source has no known real path, or isn't an absolute, normal path (one with a `.`
   or `..` part), or holds `,` or `:`, itself or with symlinks resolved, or, with symlinks
@@ -246,6 +261,9 @@ Each refusal's reason names the field or value at fault:
 - an `add_slice` whose `habitat_image` or `tools_image` could be read as an option or isn't one
   word of letters, digits and `._/:@-` (so it can't add a line to the Dockerfile), or a label as
   for a `build`;
+- a `gateway` when the runner was given no `--gateway-image` (or one that's empty or starts with
+  `-`), when its id or the workspace id isn't such a word, its upstream host neither a host name
+  nor an IP address, or its port outside 1 to 65535, or when its pool has no /24 left;
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
   label;
 - during an `exec`, a frame that isn't one of the client's, or a well-formed `signal` frame for
@@ -263,7 +281,9 @@ on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), a
 `on_line` with each line of the build's output as it comes, stdout's and stderr's apart, a line
 longer than the client's `limit` in pieces of that length. `remove_images(workspace_id, keep)`
 removes the runtime's images of that workspace but those kept, and returns the ids removed;
-nothing calls it yet. `RunnerClient`
+nothing calls it yet. `ensure_gateway(upstream_host, upstream_port, workspace_id)` readies the gateway
+and returns the MCP URL runs on that workspace's run network reach Orbit at (see [The
+gateway](gateway.md)). `RunnerClient`
 (`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one
 connection a request. With `[habitats] enabled`, the backend builds one at the socket path of
 `[habitats] runner` (see [Habitat settings](settings.md)) and hands it to the workspace host for

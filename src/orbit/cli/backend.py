@@ -22,6 +22,7 @@ from orbit.agent import (
     DirectoryCopies,
     EnvironmentCredentials,
     FileUploads,
+    GatewayLink,
     GitCheckouts,
     GitCoderTree,
     GitMirror,
@@ -294,14 +295,14 @@ def _host_maker(
     spawner = _build_spawner(runtime)
     verification = _verification(config, spawner)
     agents = replace(
-        _agents(config, root, backend, user.directory, spawner),
+        _agents(config, root, backend, user, spawner),
         planner_depths=depths,
         container_scanner=None if runtime is None else make_container_scanner(runtime),
     )
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
     def make(opened: OpenedStore) -> WorkspaceHost:
-        housed, habitat_checkouts = _place_tree(agents, opened, user.habitats)
+        housed, habitat_checkouts = _place_tree(agents, opened, user.habitats, runtime)
         return WorkspaceHost(
             HostParts(
                 settings=settings,
@@ -396,24 +397,27 @@ def _settings(
 
 
 def _agents(
-    config: OrbitConfig, root: Path, backend: Backend, config_dir: Path, spawner: Spawner
+    config: OrbitConfig, root: Path, backend: Backend, user: UserConfig, spawner: Spawner
 ) -> Agents:
     """The agents that run tasks as ``config`` says in the workspace at ``root``, on the
     runtimes its enabled roles run on, given the models those runtimes take, the skills and the
     checks as it says, in the coder tree if ``backend`` asks for a worktree and the workspace is a
     git work tree, reviewing landed work if it asks to, sending their own telemetry to its
-    collector, reading the planner's role, and the checks a landing changes, again over the user
-    config in ``config_dir``, with its runtime, telling them this machine's size, and listing
-    the live processes each agent's tag marks, their processes starting through ``spawner``.
+    collector, reading the planner's role, and the checks a landing changes, again over the
+    ``user`` config, with its runtime, telling them this machine's size, and listing the live
+    processes each agent's tag marks, their processes starting through ``spawner``; with its
+    habitats enabled, orbit's MCP host also listens where they say, for the runner's gateway.
 
     Raises :class:`WorkspaceUnavailable` if a runtime the enabled roles run on isn't on PATH.
     """
     where = str(root)
+    config_dir = user.directory
     worktree = backend.worktree and in_git_work_tree(where)
     tree = GitCoderTree(where, config.setup) if worktree else None
     runtime = backend.runtime
+    habitats = user.habitats
     return Agents(
-        McpHost(),
+        McpHost(habitats.mcp_listen if habitats.enabled else None),
         build_runtimes(config.roles, spawner, backend.collector),
         secrets.token_urlsafe,
         config.roles,
@@ -440,16 +444,20 @@ def _agents(
 
 
 def _place_tree(
-    agents: Agents, opened: OpenedStore, habitats: HabitatSettings
+    agents: Agents,
+    opened: OpenedStore,
+    habitats: HabitatSettings,
+    runtime: HabitatRuntime | None,
 ) -> tuple[Agents, HabitatCheckouts | None]:
     """``agents`` working in the coder's checkout of their workspace's mirror, in the state
     directory of the store ``opened`` for it, reading the repository through the worktree tree
     they hold, with the checkouts their habitat is built in, if ``habitats`` are enabled and
     they work in one, each run's workspace made from checkouts of the mirror and the uploads
     folder, made in their root when it's missing, bound only while it's a real directory there,
-    so a folder the first upload would make later is bound from the start; else ``agents`` as
+    so a folder the first upload would make later is bound from the start, and their contained
+    runs reaching orbit through ``runtime``'s gateway as ``habitats`` say; else ``agents`` as
     they are, and no checkouts."""
-    if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled:
+    if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled or runtime is None:
         return agents, None
     store = opened.store
     mirror = GitMirror(store.ledger.state_dir, store.workspace_id, agents.root)
@@ -457,7 +465,9 @@ def _place_tree(
     tree = CheckoutCoderTree(agents.tree, mirror, checkouts, store.workspace_id)
     root = agents.root
     mounts = RunMounts(store.workspace_id, checkouts, str(mirror.path), lambda: make_uploads(root))
-    return replace(agents, tree=tree, mounts=mounts), HabitatCheckouts(checkouts, str(mirror.path))
+    gateway = GatewayLink(runtime, habitats.mcp_upstream_host, store.workspace_id)
+    housed = replace(agents, tree=tree, mounts=mounts, gateway=gateway)
+    return housed, HabitatCheckouts(checkouts, str(mirror.path))
 
 
 def _with_copies(agents: Agents, opened: OpenedStore, config: OrbitConfig) -> Agents:

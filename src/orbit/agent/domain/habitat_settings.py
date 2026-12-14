@@ -1,5 +1,6 @@
 """Habitat settings: the user config's ``[habitats]`` and a project's ``[habitat]`` table."""
 
+import ipaddress
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -18,9 +19,11 @@ class HabitatSettings(BaseModel):
     """The user config's ``[habitats]``: ``enabled``, whether agents' work runs in trees made
     from a mirror of each repository, the first step towards running it in containers, off by
     default and experimental; the ``runner`` socket ``orbit serve`` reaches ``orbit runner`` at;
-    the ``tools_image`` the agent slice copies the agents' runtimes from; and the
+    the ``tools_image`` the agent slice copies the agents' runtimes from; the
     ``bootstrap_image`` the planner runs in before its repository's habitat is proven, and the
-    habitat builder always, with the agent slice added."""
+    habitat builder always, with the agent slice added; the address ``mcp_listen`` orbit's MCP
+    host also listens on for the runner's gateway; and the ``mcp_upstream_host`` the gateway
+    reaches ``orbit serve`` by."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -46,6 +49,35 @@ class HabitatSettings(BaseModel):
         description="The image the planner runs in until its habitat is proven, and the habitat"
         " builder always.",
     )
+
+    mcp_listen: str = Field(
+        default="0.0.0.0",
+        description="Where orbit serve's MCP server also listens for the runner's gateway when"
+        " habitats are enabled.",
+    )
+    mcp_upstream_host: str = Field(
+        default="orbit",
+        description="The name or address the runner's gateway reaches orbit serve by.",
+    )
+
+    @field_validator("mcp_listen")
+    @classmethod
+    def _check_listen(cls, listen: str) -> str:
+        try:
+            ipaddress.ip_address(listen)
+        except ValueError:
+            raise ValueError(f"{listen!r} isn't an IP address") from None
+        return listen
+
+    @field_validator("mcp_upstream_host")
+    @classmethod
+    def _check_upstream_host(cls, host: str) -> str:
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            if not _HOST.fullmatch(host) or host.startswith("-"):
+                raise ValueError(f"{host!r} isn't a host name or IP address") from None
+        return host
 
     @field_validator("runner")
     @classmethod

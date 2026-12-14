@@ -71,19 +71,26 @@ class WireBind(_Closed):
     mode: MountMode
 
 
+class WireRunNetwork(_Closed):
+    """The run network of the workspace ``workspace_id``."""
+
+    workspace_id: str
+
+
 class StartRequest(_Closed):
     """Start a container from ``image`` as ``user``, with ``binds``, the variables ``env``, the
-    ``network``, at most ``memory_mb`` megabytes of memory and ``cpus`` CPUs when given,
-    ``labels`` beside the runner's own, and the ``identity`` it runs as, with ``home_files``
-    written into its user's home before it's answered; the maps of a mapped one are the
-    runner's to choose, so a request can't carry any."""
+    ``network``, Podman's default one, none, or a workspace's run network alone, at most
+    ``memory_mb`` megabytes of memory and ``cpus`` CPUs when given, ``labels`` beside the
+    runner's own, and the ``identity`` it runs as, with ``home_files`` written into its user's
+    home before it's answered; the maps of a mapped one are the runner's to choose, so a request
+    can't carry any, and no other network can be named."""
 
     request: Literal["start"]
     image: str
     user: str
     binds: tuple[WireBind, ...] = ()
     env: dict[str, str] = Field(default_factory=dict)
-    network: NetworkPolicy
+    network: NetworkPolicy | WireRunNetwork
     memory_mb: int | None = None
     cpus: float | None = None
     labels: dict[str, str] = Field(default_factory=dict)
@@ -161,6 +168,17 @@ class RemoveImagesRequest(_Closed):
     keep: tuple[str, ...] = ()
 
 
+class GatewayRequest(_Closed):
+    """Have the runner's gateway relay to ``orbit serve`` at ``upstream_host`` on
+    ``upstream_port`` from the run network of the workspace ``workspace_id``, and answer the
+    MCP URL runs reach it at."""
+
+    request: Literal["gateway"]
+    upstream_host: str
+    upstream_port: Annotated[int, Field(ge=1, le=65535)]
+    workspace_id: str
+
+
 Request = Annotated[
     StartRequest
     | ExecRequest
@@ -170,7 +188,8 @@ Request = Annotated[
     | PruneRequest
     | BuildRequest
     | AddSliceRequest
-    | RemoveImagesRequest,
+    | RemoveImagesRequest
+    | GatewayRequest,
     Field(discriminator="request"),
 ]
 """A request, the first line of a connection."""
@@ -259,6 +278,13 @@ class RemovedFrame(_Closed):
     image_ids: tuple[str, ...]
 
 
+class GatewayFrame(_Closed):
+    """A ``gateway`` readied the gateway, which runs reach orbit through at ``url``."""
+
+    frame: Literal["gateway"] = "gateway"
+    url: str
+
+
 class StdoutFrame(_Closed):
     """The bytes ``data`` the command or build wrote to its stdout."""
 
@@ -301,6 +327,7 @@ RunnerFrame = Annotated[
     | DoneFrame
     | BuiltFrame
     | RemovedFrame
+    | GatewayFrame
     | StdoutFrame
     | StderrFrame
     | ExitedFrame
@@ -318,6 +345,7 @@ Outcome = (
     | DoneFrame
     | BuiltFrame
     | RemovedFrame
+    | GatewayFrame
     | ExitedFrame
     | RefusedFrame
     | FailedFrame

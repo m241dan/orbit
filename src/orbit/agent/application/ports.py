@@ -397,7 +397,8 @@ class ContainerInfo:
 
 class HabitatRuntime(Protocol):
     """Starts containers, runs commands in them, lists the processes in them, and stops and
-    lists them; builds images, adds the agent slice to them, and removes them."""
+    lists them; builds images, adds the agent slice to them, and removes them; and readies the
+    gateway through which runs reach orbit."""
 
     async def start(self, spec: ContainerSpec) -> str:
         """Start a container from ``spec`` and return its id.
@@ -472,6 +473,18 @@ class HabitatRuntime(Protocol):
 
         Raises :class:`RuntimeFailed` when it's refused, a removal fails or the runtime doesn't
         answer.
+        """
+        ...
+
+    async def ensure_gateway(
+        self, upstream_host: str, upstream_port: int, workspace_id: str
+    ) -> str:
+        """The MCP URL runs on the workspace ``workspace_id``'s run network reach orbit at,
+        through the runtime's gateway relaying to ``orbit serve`` at ``upstream_host`` on
+        ``upstream_port``, started or readied as it needs.
+
+        Raises :class:`RuntimeFailed` when it's refused, as when the runtime runs no gateway,
+        fails or the runtime doesn't answer.
         """
         ...
 

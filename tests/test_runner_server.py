@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
+from orbit.agent.domain.runner_networks import GatewaySettings
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_server import (
@@ -93,6 +94,8 @@ async def test_a_valid_start_is_answered_with_the_containers_id(tmp_path: Path) 
         ({"cap_add": ["SYS_ADMIN"]}, "cap_add"),
         ({"devices": ["/dev/kvm"]}, "devices"),
         ({"network": "host"}, "network"),
+        ({"network": "orbit-egress-test-runner"}, "network"),
+        ({"network": {"name": "orbit-run-w1"}}, "network"),
         ({"uidmap": ["0:0:65536"]}, "uidmap"),
         ({"gidmap": ["0:0:65536"]}, "gidmap"),
         ({"userns": "host"}, "userns"),
@@ -112,6 +115,80 @@ async def test_a_start_asking_for_more_than_the_wire_allows_is_refused_without_p
     assert frame["frame"] == "refused"
     assert named in frame["reason"]
     assert calls(scenario) == before
+
+
+async def test_a_start_on_a_run_network_joins_that_network(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode({**START, "network": {"workspace_id": "w1"}}))
+
+    assert frames == [{"frame": "started", "container_id": "abc123"}]
+    [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
+    assert run[run.index("--network") : run.index("--network") + 2] == ["--network", "orbit-run-w1"]
+
+
+async def test_a_start_on_a_run_network_no_workspace_names_is_refused(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        before = calls(scenario)
+        [frame] = await ask(socket_path, encode({**START, "network": {"workspace_id": "../w"}}))
+
+    assert frame["frame"] == "refused"
+    assert "run network's workspace id" in frame["reason"]
+    assert calls(scenario) == before
+
+
+GATEWAY = {
+    "request": "gateway",
+    "upstream_host": "orbit",
+    "upstream_port": 18779,
+    "workspace_id": "w1",
+}
+"""A ``gateway`` request a runner with a gateway image accepts."""
+
+
+async def test_a_gateway_is_answered_with_the_url_runs_reach_it_at(tmp_path: Path) -> None:
+    _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}})
+    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    runner = PodmanRunner(podman, RUNNER_ID, [], 0, GatewaySettings("localhost/orbit"))
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode(GATEWAY))
+
+    assert frames == [{"frame": "gateway", "url": "http://orbit-gateway-test-runner:8080/mcp"}]
+    assert [argv[0] for argv in calls(scenario)][-1] == "run"
+
+
+async def test_a_gateway_without_a_gateway_image_is_refused(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        before = calls(scenario)
+        [frame] = await ask(socket_path, encode(GATEWAY))
+
+    assert frame["frame"] == "refused"
+    assert "--gateway-image" in frame["reason"]
+    assert calls(scenario) == before
+
+
+@pytest.mark.parametrize("port", [0, 65536, "18779"])
+async def test_a_gateway_with_a_port_the_wire_doesnt_allow_is_refused(
+    tmp_path: Path, port: object
+) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        [frame] = await ask(socket_path, encode({**GATEWAY, "upstream_port": port}))
+
+    assert frame["frame"] == "refused"
+    assert "upstream_port" in frame["reason"]
 
 
 async def test_a_bind_outside_the_roots_is_refused_without_podman(tmp_path: Path) -> None:
@@ -547,6 +624,8 @@ async def test_a_build_streams_podmans_output_and_ends_with_the_image_id(tmp_pat
     ("fields", "named"),
     [
         ({"network": "host"}, "network"),
+        ({"network": "orbit-egress-test-runner"}, "network"),
+        ({"network": {"name": "orbit-run-w1"}}, "network"),
         ({"privileged": True}, "privileged"),
         ({"context": "/elsewhere"}, "outside the runner's roots"),
         ({"dockerfile": "../Dockerfile"}, "'../Dockerfile'"),

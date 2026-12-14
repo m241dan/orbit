@@ -11,7 +11,13 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from orbit.agent.application.ports import STREAM_LIMIT, ContainerInfo, RuntimeFailed
-from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.containers import (
+    BuildSpec,
+    ContainerSpec,
+    Network,
+    NetworkPolicy,
+    RunNetwork,
+)
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.runner_wire import (
     CHUNK,
@@ -25,6 +31,8 @@ from orbit.agent.external.runner_wire import (
     ExecRequest,
     ExitedFrame,
     FailedFrame,
+    GatewayFrame,
+    GatewayRequest,
     ListRequest,
     ProcessesFrame,
     ProcessesRequest,
@@ -40,6 +48,7 @@ from orbit.agent.external.runner_wire import (
     StdoutFrame,
     StopRequest,
     WireBind,
+    WireRunNetwork,
     describe_invalid,
     encode_frame,
     parse_runner_frame,
@@ -178,6 +187,25 @@ class RunnerClient:
         )
         answer = await self._ask(request, RemovedFrame)
         return frozenset(answer.image_ids)
+
+    async def ensure_gateway(
+        self, upstream_host: str, upstream_port: int, workspace_id: str
+    ) -> str:
+        """The MCP URL runs on the workspace ``workspace_id``'s run network reach orbit at,
+        through the runner's gateway relaying to ``orbit serve`` at ``upstream_host`` on
+        ``upstream_port``, which the runner starts or readies as it needs.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, as when it runs no gateway, fails
+        or doesn't answer.
+        """
+        request = GatewayRequest(
+            request="gateway",
+            upstream_host=upstream_host,
+            upstream_port=upstream_port,
+            workspace_id=workspace_id,
+        )
+        answer = await self._ask(request, GatewayFrame)
+        return answer.url
 
     async def _ask_built(
         self, request: BuildRequest | AddSliceRequest, on_line: Callable[[str], None]
@@ -485,10 +513,17 @@ def _build_start_request(spec: ContainerSpec) -> StartRequest:
             WireBind(source=bind.source, target=bind.target, mode=bind.mode) for bind in spec.binds
         ),
         env=dict(spec.env),
-        network=spec.network,
+        network=_build_wire_network(spec.network),
         memory_mb=spec.memory_mb,
         cpus=spec.cpus,
         labels=dict(spec.labels),
         identity=spec.identity,
         home_files=dict(spec.home_files),
     )
+
+
+def _build_wire_network(network: Network) -> NetworkPolicy | WireRunNetwork:
+    """``network`` as a ``start`` request names it."""
+    if isinstance(network, RunNetwork):
+        return WireRunNetwork(workspace_id=network.workspace_id)
+    return network

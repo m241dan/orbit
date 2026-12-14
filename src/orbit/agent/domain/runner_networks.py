@@ -1,0 +1,447 @@
+"""The runner's networks and its gateway: the routed egress network and each workspace's
+internal run network it creates, with subnets from its pool, the one gateway container that
+relays the runs' MCP requests to ``orbit serve``, and the Podman arguments for each, so no
+argument comes from anywhere but the request and the runner's own options."""
+
+import ipaddress
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
+from ipaddress import IPv4Network
+from typing import assert_never
+
+from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, RunNetwork
+
+DEFAULT_RUN_SUBNETS = IPv4Network("10.213.0.0/16")
+"""The pool the runner's networks take their subnets from, unless ``--run-subnets`` names
+another."""
+
+NETWORK_PREFIX_LENGTH = 24
+"""The size of each network's subnet: a /24 of the pool."""
+
+EGRESS_PREFIX = "orbit-egress-"
+"""What the name of a runner's egress network starts with, its runner's id following."""
+
+RUN_PREFIX = "orbit-run-"
+"""What the name of a workspace's run network starts with, its workspace's id following."""
+
+GATEWAY_PREFIX = "orbit-gateway-"
+"""What the name of a runner's gateway container starts with, its runner's id following."""
+
+NETWORK_LABEL = "orbit.network"
+"""The label on each network a runner creates, saying which kind it is."""
+
+GATEWAY_LABEL = "orbit.gateway"
+"""The label on a runner's gateway container, its value the URL it relays to."""
+
+GATEWAY_PORT = 8080
+"""The port the gateway relays from, on every network it's on."""
+
+GATEWAY_PATH = "/mcp"
+"""The path the gateway relays, the path of Orbit's MCP host."""
+
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+"""What a runner's or a workspace's id may be to name a network or container: one word Podman
+takes as a name."""
+
+_HOST_NAME = re.compile(
+    r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*"
+)
+"""What the gateway's upstream host may be when it isn't an IP address: a DNS name."""
+
+
+@dataclass(frozen=True)
+class GatewaySettings:
+    """The runner's own options for its networks and gateway: the gateway's ``image``, none
+    when it runs no gateway, and the pool its networks' subnets come from, ``run_subnets``."""
+
+    image: str | None = None
+    run_subnets: IPv4Network = DEFAULT_RUN_SUBNETS
+
+
+class NetworkKind(Enum):
+    """Which of a runner's networks one is: its routed egress network, or a workspace's
+    internal run network."""
+
+    EGRESS = "egress"
+    RUN = "run"
+
+
+@dataclass(frozen=True)
+class ListedNetwork:
+    """A network as ``podman network ls`` lists it: its ``name``, ``labels`` and ``subnets``."""
+
+    name: str
+    labels: Mapping[str, str]
+    subnets: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NetworkCreation:
+    """A network to create: ``name``, labelled ``labels``, on ``subnet``, internal for a run
+    network, ``kind``."""
+
+    name: str
+    kind: NetworkKind
+    labels: Mapping[str, str]
+    subnet: IPv4Network
+
+
+@dataclass(frozen=True)
+class ListedGateway:
+    """A gateway container as ``podman ps`` lists it: its ``container_id``, the ``upstream``
+    its label names, its ``state`` and the ``networks`` it's on."""
+
+    container_id: str
+    upstream: str
+    state: str
+    networks: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class GatewayTarget:
+    """What a gateway is asked for: relaying to ``orbit serve`` at ``upstream_host`` on
+    ``upstream_port``, reachable from the run network of the workspace ``workspace_id``."""
+
+    upstream_host: str
+    upstream_port: int
+    workspace_id: str
+
+    @property
+    def upstream(self) -> str:
+        """The URL the gateway relays to."""
+        host = f"[{self.upstream_host}]" if ":" in self.upstream_host else self.upstream_host
+        return f"http://{host}:{self.upstream_port}{GATEWAY_PATH}"
+
+
+@dataclass(frozen=True)
+class GatewayAccepted:
+    """The runner may start or reuse its gateway for the request."""
+
+
+@dataclass(frozen=True)
+class GatewayRefused:
+    """The runner won't start a gateway for the request, for ``reason``."""
+
+    reason: str
+
+
+GatewayCheck = GatewayAccepted | GatewayRefused
+"""Whether the runner accepts a request for its gateway."""
+
+
+@dataclass(frozen=True)
+class GatewayReady:
+    """The gateway runs, relaying to the upstream asked for, on the run network asked for."""
+
+
+@dataclass(frozen=True)
+class GatewayConnect:
+    """The gateway ``container_id`` runs, relaying to the upstream asked for, but isn't on the
+    run network asked for yet."""
+
+    container_id: str
+
+
+@dataclass(frozen=True)
+class GatewayStart:
+    """A gateway must start on ``networks``, the egress network first, having removed the
+    containers ``removed``: one stopped, or relaying elsewhere."""
+
+    removed: tuple[str, ...]
+    networks: tuple[str, ...]
+
+
+GatewayStep = GatewayReady | GatewayConnect | GatewayStart
+"""What the runner does to have its gateway ready for a request."""
+
+
+def parse_run_subnets(pool: str) -> IPv4Network:
+    """The pool ``pool``, an IPv4 CIDR such as ``10.213.0.0/16``, names.
+
+    Raises :class:`ValueError` if it isn't one, or holds fewer than two /24s: the egress
+    network's and one run network's.
+    """
+    network = IPv4Network(pool)
+    if network.prefixlen > NETWORK_PREFIX_LENGTH - 1:
+        raise ValueError(f"{pool} holds fewer than two /{NETWORK_PREFIX_LENGTH}s")
+    return network
+
+
+def name_egress_network(runner_id: str) -> str:
+    """The name of runner ``runner_id``'s egress network."""
+    return f"{EGRESS_PREFIX}{runner_id}"
+
+
+def name_run_network(workspace_id: str) -> str:
+    """The name of the workspace ``workspace_id``'s run network."""
+    return f"{RUN_PREFIX}{workspace_id}"
+
+
+def name_gateway(runner_id: str) -> str:
+    """The name of runner ``runner_id``'s gateway container, which the run networks' DNS
+    resolves."""
+    return f"{GATEWAY_PREFIX}{runner_id}"
+
+
+def build_gateway_url(runner_id: str) -> str:
+    """The MCP URL runs reach orbit at through runner ``runner_id``'s gateway."""
+    return f"http://{name_gateway(runner_id)}:{GATEWAY_PORT}{GATEWAY_PATH}"
+
+
+def check_run_network(network: RunNetwork) -> tuple[str, ...]:
+    """Why a container may not join ``network``, if it may not: its workspace's id names no
+    network."""
+    if _NAME.fullmatch(network.workspace_id):
+        return ()
+    return (f"the run network's workspace id {network.workspace_id!r} isn't {_NAME.pattern}",)
+
+
+def check_gateway(request: GatewayTarget, image: str | None, runner_id: str) -> GatewayCheck:
+    """Whether runner ``runner_id``, given the gateway image ``image`` or none, accepts
+    ``request``; refused, the reason names the first offender."""
+    reasons = (
+        *_check_image(image),
+        *(
+            (f"the runner's id {runner_id!r} isn't {_NAME.pattern}",)
+            if not _NAME.fullmatch(runner_id)
+            else ()
+        ),
+        *check_run_network(RunNetwork(request.workspace_id)),
+        *_check_upstream(request),
+    )
+    return GatewayRefused(reasons[0]) if reasons else GatewayAccepted()
+
+
+def _check_image(image: str | None) -> tuple[str, ...]:
+    """Why the gateway image ``image`` is refused, if it is: none was given, or it could be read
+    as an option."""
+    if image is None:
+        return ("the runner was started without --gateway-image, so it runs no gateway",)
+    if not image or image.startswith("-"):
+        return (f"the gateway image {image!r} is empty or could be read as an option",)
+    return ()
+
+
+def _check_upstream(request: GatewayTarget) -> tuple[str, ...]:
+    """Why ``request``'s upstream is refused, if it is: a host that's neither a DNS name nor an
+    IP address, or a port outside 1 to 65535."""
+    return (
+        *(
+            (f"the upstream host {request.upstream_host!r} isn't a host name or IP address",)
+            if not _is_host(request.upstream_host)
+            else ()
+        ),
+        *(
+            (f"the upstream port {request.upstream_port} isn't from 1 to 65535",)
+            if not 1 <= request.upstream_port <= 65535
+            else ()
+        ),
+    )
+
+
+def _is_host(host: str) -> bool:
+    """Whether ``host`` is a DNS name or an IP address."""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return _HOST_NAME.fullmatch(host) is not None
+    return True
+
+
+def label_network(kind: NetworkKind, runner_id: str, workspace_id: str = "") -> dict[str, str]:
+    """The labels of runner ``runner_id``'s network of ``kind``, a run network's naming its
+    workspace ``workspace_id``."""
+    return {
+        RUNNER_LABEL: runner_id,
+        NETWORK_LABEL: kind.value,
+        **({WORKSPACE_LABEL: workspace_id} if kind is NetworkKind.RUN else {}),
+    }
+
+
+@dataclass(frozen=True)
+class SubnetsExhausted:
+    """The pool ``pool`` has no /24 left for a run network."""
+
+    pool: IPv4Network
+
+    @property
+    def reason(self) -> str:
+        """Why the run network can't be created."""
+        return (
+            f"the run subnets {self.pool} have no /{NETWORK_PREFIX_LENGTH} left for a run network"
+        )
+
+
+def choose_network_creations(
+    pool: IPv4Network, networks: Sequence[ListedNetwork], runner_id: str, workspace_id: str
+) -> tuple[NetworkCreation, ...] | SubnetsExhausted:
+    """The networks runner ``runner_id`` creates, with ``networks`` already there, so it has its
+    egress network and the workspace ``workspace_id``'s run network: each one not found by its
+    labels, the egress network on the first /24 of ``pool`` and the run network on the first
+    after it that no network there overlaps; or that ``pool`` has none left."""
+    egress_labels = label_network(NetworkKind.EGRESS, runner_id)
+    run_labels = label_network(NetworkKind.RUN, runner_id, workspace_id)
+    egress = (
+        ()
+        if _find_network(networks, egress_labels)
+        else (
+            NetworkCreation(
+                name_egress_network(runner_id), NetworkKind.EGRESS, egress_labels, _cut(pool)[0]
+            ),
+        )
+    )
+    if _find_network(networks, run_labels):
+        return egress
+    subnet = _choose_run_subnet(pool, networks)
+    if subnet is None:
+        return SubnetsExhausted(pool)
+    run = NetworkCreation(name_run_network(workspace_id), NetworkKind.RUN, run_labels, subnet)
+    return (*egress, run)
+
+
+def _find_network(networks: Iterable[ListedNetwork], labels: Mapping[str, str]) -> bool:
+    """Whether one of ``networks`` carries every one of ``labels``."""
+    return any(labels.items() <= network.labels.items() for network in networks)
+
+
+def _cut(pool: IPv4Network) -> list[IPv4Network]:
+    """``pool``'s /24s, lowest first."""
+    return list(pool.subnets(new_prefix=NETWORK_PREFIX_LENGTH))
+
+
+def _choose_run_subnet(pool: IPv4Network, networks: Iterable[ListedNetwork]) -> IPv4Network | None:
+    """The first /24 of ``pool`` after the egress network's that none of ``networks``' subnets
+    overlaps; none when every one is taken."""
+    taken = [subnet for network in networks for subnet in _read_subnets(network)]
+    return next(
+        (subnet for subnet in _cut(pool)[1:] if not any(subnet.overlaps(other) for other in taken)),
+        None,
+    )
+
+
+def _read_subnets(network: ListedNetwork) -> tuple[IPv4Network, ...]:
+    """``network``'s IPv4 subnets, passing over any that aren't."""
+    parsed = (ipaddress.ip_network(subnet, strict=False) for subnet in network.subnets)
+    return tuple(subnet for subnet in parsed if isinstance(subnet, IPv4Network))
+
+
+def build_network_list_arguments() -> tuple[str, ...]:
+    """The arguments after the Podman program that list every network, so a run network's
+    subnet overlaps none of them."""
+    return ("network", "ls", "--format", "json")
+
+
+def build_network_create_arguments(creation: NetworkCreation) -> tuple[str, ...]:
+    """The arguments after the Podman program that create the network ``creation`` asks for,
+    a run network internal, with no route out."""
+    return (
+        "network",
+        "create",
+        *(
+            argument
+            for name, value in creation.labels.items()
+            for argument in ("--label", f"{name}={value}")
+        ),
+        *_build_internal_arguments(creation.kind),
+        "--subnet",
+        str(creation.subnet),
+        creation.name,
+    )
+
+
+def _build_internal_arguments(kind: NetworkKind) -> tuple[str, ...]:
+    """The Podman arguments that make a network of ``kind`` internal: a run network's."""
+    match kind:
+        case NetworkKind.RUN:
+            return ("--internal",)
+        case NetworkKind.EGRESS:
+            return ()
+        case _:
+            assert_never(kind)
+
+
+def build_gateway_list_arguments(runner_id: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that list runner ``runner_id``'s gateway
+    containers, stopped ones too."""
+    return (
+        "ps",
+        "--all",
+        "--format",
+        "json",
+        "--filter",
+        f"label={RUNNER_LABEL}={runner_id}",
+        "--filter",
+        f"label={GATEWAY_LABEL}",
+    )
+
+
+def choose_gateway_step(
+    gateways: Sequence[ListedGateway], request: GatewayTarget, runner_id: str
+) -> GatewayStep:
+    """What runner ``runner_id`` does, with ``gateways`` listed, to have its gateway ready for
+    ``request``: nothing when one runs relaying to its upstream on its run network; connect it
+    when it isn't on that network; else start one, having removed every one listed, on the
+    egress network, the run networks they were on and the request's."""
+    run_network = name_run_network(request.workspace_id)
+    if len(gateways) == 1 and _is_serving(gateways[0], request):
+        gateway = gateways[0]
+        if run_network in gateway.networks:
+            return GatewayReady()
+        return GatewayConnect(gateway.container_id)
+    joined = sorted(_find_run_networks(gateways) | {run_network})
+    return GatewayStart(
+        tuple(gateway.container_id for gateway in gateways),
+        (name_egress_network(runner_id), *joined),
+    )
+
+
+def _find_run_networks(gateways: Iterable[ListedGateway]) -> set[str]:
+    """The run networks any of ``gateways`` is on."""
+    return {
+        network
+        for gateway in gateways
+        for network in gateway.networks
+        if network.startswith(RUN_PREFIX)
+    }
+
+
+def _is_serving(gateway: ListedGateway, request: GatewayTarget) -> bool:
+    """Whether ``gateway`` runs, relaying to ``request``'s upstream."""
+    return gateway.state == "running" and gateway.upstream == request.upstream
+
+
+def build_gateway_run_arguments(
+    request: GatewayTarget, image: str, runner_id: str, networks: Sequence[str]
+) -> tuple[str, ...]:
+    """The arguments after the Podman program that start runner ``runner_id``'s gateway from
+    ``image`` on ``networks``, labelled as its and with the upstream it relays to, running
+    ``orbit egress`` from every address on :data:`GATEWAY_PORT` to ``request``'s upstream, with
+    no added capabilities."""
+    return (
+        "run",
+        "--detach",
+        "--init",
+        "--name",
+        name_gateway(runner_id),
+        "--label",
+        f"{RUNNER_LABEL}={runner_id}",
+        "--label",
+        f"{GATEWAY_LABEL}={request.upstream}",
+        *(argument for network in networks for argument in ("--network", network)),
+        "--entrypoint",
+        "orbit",
+        image,
+        "egress",
+        "--listen",
+        f"0.0.0.0:{GATEWAY_PORT}",
+        "--upstream",
+        request.upstream,
+    )
+
+
+def build_network_connect_arguments(network: str, container_id: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that connect the container ``container_id`` to
+    ``network``."""
+    return ("network", "connect", network, container_id)

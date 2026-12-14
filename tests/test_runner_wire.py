@@ -8,6 +8,8 @@ from orbit.agent.external.runner_wire import (
     BuildRequest,
     BuiltFrame,
     ExitedFrame,
+    GatewayFrame,
+    GatewayRequest,
     ProcessesFrame,
     ProcessesRequest,
     RefusedFrame,
@@ -18,6 +20,7 @@ from orbit.agent.external.runner_wire import (
     StdinFrame,
     StdoutFrame,
     WireProcess,
+    WireRunNetwork,
     encode_frame,
     parse_client_frame,
     parse_request,
@@ -46,6 +49,35 @@ def test_a_start_request_fills_in_what_it_leaves_out() -> None:
     assert parse_request(line) == StartRequest(
         request="start", image="debian", user="root", network="none"
     )
+
+
+def test_a_start_request_names_a_run_network_by_its_workspace() -> None:
+    line = b'{"request": "start", "image": "d", "user": "r", "network": {"workspace_id": "w1"}}'
+
+    request = parse_request(line)
+
+    assert isinstance(request, StartRequest)
+    assert request.network == WireRunNetwork(workspace_id="w1")
+
+
+@pytest.mark.parametrize("network", [b'"host"', b'"orbit-run-w1"', b'{"name": "w1"}'])
+def test_a_start_request_naming_any_other_network_is_refused(network: bytes) -> None:
+    line = b'{"request": "start", "image": "d", "user": "r", "network": %s}' % network
+
+    refused = parse_request(line)
+
+    assert isinstance(refused, RefusedFrame)
+    assert refused.reason.startswith("start.network")
+
+
+def test_a_gateway_request_and_its_answer_survive_the_wire() -> None:
+    request = GatewayRequest(
+        request="gateway", upstream_host="orbit", upstream_port=18779, workspace_id="w1"
+    )
+    answer = GatewayFrame(url="http://orbit-gateway-local:8080/mcp")
+
+    assert parse_request(encode_frame(request)) == request
+    assert parse_runner_frame(encode_frame(answer)) == answer
 
 
 def test_a_start_request_carries_its_identity_and_defaults_to_the_images() -> None:

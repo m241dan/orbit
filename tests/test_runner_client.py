@@ -21,7 +21,14 @@ from orbit.agent.application.ports import (
     RunningProcess,
     RuntimeFailed,
 )
-from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
+from orbit.agent.domain.containers import (
+    RUNNER_LABEL,
+    BindMount,
+    BuildSpec,
+    ContainerSpec,
+    RunNetwork,
+)
+from orbit.agent.domain.runner_networks import GatewaySettings
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.podman_runner import PodmanRunner
@@ -116,6 +123,40 @@ async def test_start_returns_the_containers_id(tmp_path: Path) -> None:
         container_id = await RunnerClient(socket_path).start(SPEC)
 
     assert container_id == "abc123"
+
+
+async def test_start_on_a_run_network_carries_it(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).start(replace(SPEC, network=RunNetwork("w1")))
+
+    [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
+    assert "orbit-run-w1" in run
+
+
+async def test_gateway_returns_the_url_runs_reach_orbit_at(tmp_path: Path) -> None:
+    _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}, "ps": listing()})
+    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    runner = PodmanRunner(podman, RUNNER_ID, [], 0, GatewaySettings("localhost/orbit"))
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        url = await RunnerClient(socket_path).ensure_gateway("orbit", 18779, "w1")
+
+    assert url == "http://orbit-gateway-test-runner:8080/mcp"
+    [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
+    assert run[-2:] == ["--upstream", "http://orbit:18779/mcp"]
+
+
+async def test_a_gateway_the_runner_refuses_fails_with_its_reason(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match=r"The runner refused: .*--gateway-image"):
+            await RunnerClient(socket_path).ensure_gateway("orbit", 18779, "w1")
 
 
 async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Path) -> None:

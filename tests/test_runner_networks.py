@@ -1,0 +1,182 @@
+"""The runner's network and gateway rules: what it accepts, which networks it creates on which
+subnets, and what it does to have its gateway ready."""
+
+from ipaddress import IPv4Network
+
+import pytest
+
+from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, RunNetwork
+from orbit.agent.domain.runner_networks import (
+    NETWORK_LABEL,
+    GatewayAccepted,
+    GatewayConnect,
+    GatewayReady,
+    GatewayRefused,
+    GatewayStart,
+    GatewayTarget,
+    ListedGateway,
+    ListedNetwork,
+    NetworkCreation,
+    NetworkKind,
+    SubnetsExhausted,
+    build_gateway_url,
+    check_gateway,
+    check_run_network,
+    choose_gateway_step,
+    choose_network_creations,
+    label_network,
+    parse_run_subnets,
+)
+
+POOL = IPv4Network("10.213.0.0/22")
+TARGET = GatewayTarget("orbit", 18779, "w1")
+EGRESS = ListedNetwork(
+    "orbit-egress-r1", label_network(NetworkKind.EGRESS, "r1"), ("10.213.0.0/24",)
+)
+
+
+def test_a_pool_is_an_ipv4_cidr_of_two_slash_24s_or_more() -> None:
+    assert parse_run_subnets("10.213.0.0/23") == IPv4Network("10.213.0.0/23")
+    for pool in ("10.213.0.0/24", "fd00::/64", "10.213.0.1/16", "pool"):
+        with pytest.raises(ValueError):
+            parse_run_subnets(pool)
+
+
+def test_runs_reach_the_gateway_by_its_container_name() -> None:
+    assert build_gateway_url("ci-1") == "http://orbit-gateway-ci-1:8080/mcp"
+
+
+def test_a_targets_upstream_brackets_an_ipv6_host() -> None:
+    assert TARGET.upstream == "http://orbit:18779/mcp"
+    assert GatewayTarget("fd00::3", 80, "w1").upstream == "http://[fd00::3]:80/mcp"
+
+
+@pytest.mark.parametrize("workspace_id", ["", "../w", "-w", "w/1", "w 1"])
+def test_a_run_network_no_workspace_id_names_is_refused(workspace_id: str) -> None:
+    assert check_run_network(RunNetwork(workspace_id)) != ()
+
+
+def test_a_run_network_of_a_workspace_id_is_accepted() -> None:
+    assert check_run_network(RunNetwork("0123abcd")) == ()
+
+
+@pytest.mark.parametrize(
+    ("target", "image", "runner_id", "reason"),
+    [
+        (TARGET, None, "r1", "the runner was started without --gateway-image"),
+        (TARGET, "-v", "r1", "the gateway image '-v' is empty or could be read as an option"),
+        (TARGET, "", "r1", "the gateway image '' is empty"),
+        (TARGET, "img", "r/1", "the runner's id 'r/1' isn't"),
+        (GatewayTarget("orbit", 18779, "../w"), "img", "r1", "the run network's workspace id"),
+        (GatewayTarget("orbit;rm", 1, "w1"), "img", "r1", "the upstream host 'orbit;rm' isn't"),
+        (GatewayTarget("-orbit", 1, "w1"), "img", "r1", "the upstream host '-orbit' isn't"),
+        (GatewayTarget("orbit", 0, "w1"), "img", "r1", "the upstream port 0 isn't from 1"),
+        (GatewayTarget("orbit", 65536, "w1"), "img", "r1", "the upstream port 65536 isn't"),
+    ],
+)
+def test_a_gateway_request_is_refused_naming_the_first_offender(
+    target: GatewayTarget, image: str | None, runner_id: str, reason: str
+) -> None:
+    check = check_gateway(target, image, runner_id)
+    assert isinstance(check, GatewayRefused)
+    assert check.reason.startswith(reason)
+
+
+@pytest.mark.parametrize("host", ["orbit", "orbit.example.com", "10.89.0.3", "fd00::3"])
+def test_a_gateway_request_for_a_host_name_or_address_is_accepted(host: str) -> None:
+    assert check_gateway(GatewayTarget(host, 18779, "w1"), "img", "r1") == GatewayAccepted()
+
+
+def test_with_no_networks_both_are_planned_on_the_pools_first_slash_24s() -> None:
+    assert choose_network_creations(POOL, [], "r1", "w1") == (
+        NetworkCreation(
+            "orbit-egress-r1",
+            NetworkKind.EGRESS,
+            {RUNNER_LABEL: "r1", NETWORK_LABEL: "egress"},
+            IPv4Network("10.213.0.0/24"),
+        ),
+        NetworkCreation(
+            "orbit-run-w1",
+            NetworkKind.RUN,
+            {RUNNER_LABEL: "r1", NETWORK_LABEL: "run", WORKSPACE_LABEL: "w1"},
+            IPv4Network("10.213.1.0/24"),
+        ),
+    )
+
+
+def test_a_run_network_takes_the_first_slash_24_no_network_overlaps() -> None:
+    others = [
+        EGRESS,
+        ListedNetwork("theirs", {}, ("10.213.1.128/25", "fd00::/64")),
+        ListedNetwork("w0", label_network(NetworkKind.RUN, "r1", "w0"), ("10.213.2.0/24",)),
+    ]
+    planned = choose_network_creations(POOL, others, "r1", "w1")
+    assert isinstance(planned, tuple)
+    assert [creation.subnet for creation in planned] == [IPv4Network("10.213.3.0/24")]
+
+
+def test_networks_found_by_their_labels_are_reused() -> None:
+    run = ListedNetwork("renamed", label_network(NetworkKind.RUN, "r1", "w1"), ())
+    assert choose_network_creations(POOL, [EGRESS, run], "r1", "w1") == ()
+
+
+def test_another_runners_networks_arent_reused() -> None:
+    theirs = ListedNetwork("x", label_network(NetworkKind.RUN, "r2", "w1"), ("10.213.1.0/24",))
+    planned = choose_network_creations(POOL, [EGRESS, theirs], "r1", "w1")
+    assert planned == (
+        NetworkCreation(
+            "orbit-run-w1",
+            NetworkKind.RUN,
+            label_network(NetworkKind.RUN, "r1", "w1"),
+            IPv4Network("10.213.2.0/24"),
+        ),
+    )
+
+
+def test_a_full_pool_is_exhausted() -> None:
+    taken = ListedNetwork("all", {}, ("10.213.0.0/16",))
+    exhausted = choose_network_creations(POOL, [EGRESS, taken], "r1", "w1")
+    assert exhausted == SubnetsExhausted(POOL)
+    assert exhausted.reason == "the run subnets 10.213.0.0/22 have no /24 left for a run network"
+
+
+def listed(
+    upstream: str = TARGET.upstream,
+    state: str = "running",
+    networks: tuple[str, ...] = ("orbit-egress-r1", "orbit-run-w1"),
+    container_id: str = "gw",
+) -> ListedGateway:
+    return ListedGateway(container_id, upstream, state, networks)
+
+
+def test_a_running_gateway_on_the_run_network_is_ready() -> None:
+    assert choose_gateway_step([listed()], TARGET, "r1") == GatewayReady()
+
+
+def test_a_running_gateway_off_the_run_network_is_connected() -> None:
+    gateway = listed(networks=("orbit-egress-r1",))
+    assert choose_gateway_step([gateway], TARGET, "r1") == GatewayConnect("gw")
+
+
+def test_with_no_gateway_one_starts_on_the_egress_and_run_networks() -> None:
+    assert choose_gateway_step([], TARGET, "r1") == GatewayStart(
+        (), ("orbit-egress-r1", "orbit-run-w1")
+    )
+
+
+@pytest.mark.parametrize(
+    "gateways",
+    [
+        [listed(upstream="http://orbit:1/mcp", networks=("orbit-egress-r1", "orbit-run-w0"))],
+        [listed(state="exited", networks=("orbit-egress-r1", "orbit-run-w0"))],
+        [listed(networks=("orbit-run-w0",)), listed(container_id="gw2", networks=("podman",))],
+    ],
+)
+def test_a_gateway_relaying_elsewhere_stopped_or_doubled_is_replaced_on_its_run_networks(
+    gateways: list[ListedGateway],
+) -> None:
+    step = choose_gateway_step(gateways, TARGET, "r1")
+    assert step == GatewayStart(
+        tuple(gateway.container_id for gateway in gateways),
+        ("orbit-egress-r1", "orbit-run-w0", "orbit-run-w1"),
+    )

@@ -38,6 +38,28 @@ from orbit.agent.domain.inherited_env import (
     InheritedVariables,
     inherit_variables,
 )
+from orbit.agent.domain.runner_networks import (
+    GATEWAY_LABEL,
+    GatewayConnect,
+    GatewayReady,
+    GatewayRefused,
+    GatewaySettings,
+    GatewayStart,
+    GatewayTarget,
+    ListedGateway,
+    ListedNetwork,
+    SubnetsExhausted,
+    build_gateway_list_arguments,
+    build_gateway_run_arguments,
+    build_gateway_url,
+    build_network_connect_arguments,
+    build_network_create_arguments,
+    build_network_list_arguments,
+    check_gateway,
+    choose_gateway_step,
+    choose_network_creations,
+    name_run_network,
+)
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
     IMAGE_ID_PREFIX,
@@ -170,19 +192,65 @@ _LISTED_IMAGES = TypeAdapter(list[_ListedImage])
 """What ``podman images --format json`` prints: a list of images."""
 
 
+class _ListedGateway(BaseModel):
+    """A gateway container as ``podman ps --format json`` prints it, keeping what orbit
+    reads."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(alias="Id")
+    labels: dict[str, str] | None = Field(alias="Labels")
+    state: str = Field(alias="State")
+    networks: list[str] | None = Field(alias="Networks", default=None)
+
+
+_LISTED_GATEWAYS = TypeAdapter(list[_ListedGateway])
+"""What ``podman ps --format json`` prints of the gateways: a list of containers."""
+
+
+class _Subnet(BaseModel):
+    """A subnet of a network as ``podman network ls --format json`` prints it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    subnet: str
+
+
+class _ListedNetwork(BaseModel):
+    """A network as ``podman network ls --format json`` prints it, keeping what orbit reads."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    labels: dict[str, str] | None = None
+    subnets: list[_Subnet] | None = None
+
+
+_LISTED_NETWORKS = TypeAdapter(list[_ListedNetwork])
+"""What ``podman network ls --format json`` prints: a list of networks."""
+
+
 class PodmanRunner:
     """Runs the containers of runner ``runner_id`` with the Podman command ``podman`` (such as
     ``("podman",)`` or ``("podman-remote", "--url", URL)``), binding only from the directories
-    ``roots`` and inside them, and running mapped containers' user as ``owner_id``, the id that
-    owns the roots as that Podman sees them."""
+    ``roots`` and inside them, running mapped containers' user as ``owner_id``, the id that
+    owns the roots as that Podman sees them, and its networks and gateway as ``gateway``
+    says."""
 
     def __init__(
-        self, podman: Sequence[str], runner_id: str, roots: Sequence[str], owner_id: int = 0
+        self,
+        podman: Sequence[str],
+        runner_id: str,
+        roots: Sequence[str],
+        owner_id: int = 0,
+        gateway: GatewaySettings = GatewaySettings(),  # noqa: B008 - frozen, so shared safely.
     ) -> None:
         self._podman = tuple(podman)
         self._runner_id = runner_id
         self._roots = tuple(os.path.realpath(root) for root in roots)
         self._owner_id = owner_id
+        self._gateway = gateway
+        self._gateway_lock = asyncio.Lock()  # One request at a time sets the gateway up.
 
     async def start(self, spec: ContainerSpec) -> str:
         """Start a container from ``spec``, give a mapped user the directories the runtime made
@@ -456,6 +524,65 @@ class PodmanRunner:
             case _:
                 assert_never(removal)
 
+    async def ensure_gateway(self, request: GatewayTarget) -> str:
+        """The MCP URL runs on the workspace's run network reach orbit at, through the runner's
+        gateway relaying to ``request``'s upstream, having created the egress network and the
+        workspace's run network if they're missing, and started the gateway, connected it to
+        that network, or restarted it relaying elsewhere, as it needed; one request at a time.
+
+        Raises ``ContainerRefused`` when the runner's rules refuse ``request``, such as when
+        it was given no gateway image, or its pool has no subnet left, and ``PodmanFailed``
+        when Podman fails or prints what isn't its list.
+        """
+        image = self._gateway.image
+        check = check_gateway(request, image, self._runner_id)
+        if isinstance(check, GatewayRefused):
+            raise ContainerRefused(check.reason)
+        assert image is not None  # The check refuses a request without one.
+        async with self._gateway_lock:
+            await self._make_networks(request.workspace_id)
+            await self._ensure_gateway_running(request, image)
+        return build_gateway_url(self._runner_id)
+
+    async def _make_networks(self, workspace_id: str) -> None:
+        """Create the runner's egress network and the workspace ``workspace_id``'s run network,
+        those missing.
+
+        Raises ``ContainerRefused`` when its pool has no subnet left, and ``PodmanFailed`` when
+        Podman fails or prints what isn't its list of networks.
+        """
+        networks = _parse_networks(await self._run(build_network_list_arguments()))
+        plan = choose_network_creations(
+            self._gateway.run_subnets, networks, self._runner_id, workspace_id
+        )
+        if isinstance(plan, SubnetsExhausted):
+            raise ContainerRefused(plan.reason)
+        for creation in plan:
+            await self._run(build_network_create_arguments(creation))
+
+    async def _ensure_gateway_running(self, request: GatewayTarget, image: str) -> None:
+        """Have the runner's gateway, from ``image``, relay to ``request``'s upstream from its
+        workspace's run network.
+
+        Raises ``PodmanFailed`` when Podman fails or prints what isn't its list of containers.
+        """
+        listed = await self._run(build_gateway_list_arguments(self._runner_id))
+        step = choose_gateway_step(_parse_gateways(listed), request, self._runner_id)
+        match step:
+            case GatewayReady():
+                pass
+            case GatewayConnect(container_id=container_id):
+                network = name_run_network(request.workspace_id)
+                await self._run(build_network_connect_arguments(network, container_id))
+            case GatewayStart(removed=removed, networks=networks):
+                if removed:
+                    await self._run(build_remove_arguments(removed))
+                await self._run(
+                    build_gateway_run_arguments(request, image, self._runner_id, networks)
+                )
+            case _:
+                assert_never(step)
+
     async def remove_leftovers(self) -> None:
         """Remove every container carrying the runner's label, such as those a runner with
         its id left behind when it crashed.
@@ -574,6 +701,49 @@ def _parse_listing(output: str) -> list[ContainerInfo]:
         ) from None
     return [
         ContainerInfo(container.id, container.image, container.labels or {}, container.state)
+        for container in containers
+    ]
+
+
+def _parse_networks(output: str) -> list[ListedNetwork]:
+    """The networks ``podman network ls --format json`` printed as ``output``.
+
+    Raises ``PodmanFailed`` when it isn't Podman's list of networks.
+    """
+    try:
+        networks = _LISTED_NETWORKS.validate_json(output)
+    except ValidationError as error:
+        raise PodmanFailed(
+            f"podman network ls printed what isn't its list of networks: {error}"
+        ) from None
+    return [
+        ListedNetwork(
+            network.name,
+            network.labels or {},
+            tuple(subnet.subnet for subnet in network.subnets or ()),
+        )
+        for network in networks
+    ]
+
+
+def _parse_gateways(output: str) -> list[ListedGateway]:
+    """The gateways ``podman ps --format json`` printed as ``output``.
+
+    Raises ``PodmanFailed`` when it isn't Podman's list of containers.
+    """
+    try:
+        containers = _LISTED_GATEWAYS.validate_json(output)
+    except ValidationError as error:
+        raise PodmanFailed(
+            f"podman ps printed what isn't its list of containers: {error}"
+        ) from None
+    return [
+        ListedGateway(
+            container.id,
+            (container.labels or {}).get(GATEWAY_LABEL, ""),
+            container.state,
+            tuple(container.networks or ()),
+        )
         for container in containers
     ]
 

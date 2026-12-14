@@ -444,3 +444,88 @@ async def test_a_call_to_an_orbit_tool_still_reaches_orbits_tool() -> None:
         result = await client.call_tool("complete_task", {"summary": "done"})
     assert handler.calls == [("tok-1", "complete_task", {"summary": "done"})]
     assert text(result) == "ok"
+
+
+# Listening for the runner's gateway, as with habitats enabled
+
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "gateway-test", "version": "1"},
+    },
+}
+
+
+async def initialize(address: str, host: str, token: str | None = "tok-1") -> httpx2.Response:
+    """The host's answer to an ``initialize`` sent to ``address`` naming ``host`` as its
+    ``Host``, with ``token``, if any."""
+    headers = {
+        "Host": host,
+        "Accept": "application/json, text/event-stream",
+        **({"Authorization": f"Bearer {token}"} if token else {}),
+    }
+    async with httpx2.AsyncClient() as http:
+        return await http.post(f"http://{address}/mcp", json=INITIALIZE, headers=headers)
+
+
+@asynccontextmanager
+async def listening(listen: str) -> AsyncIterator[int]:
+    """The port of a host listening on ``listen`` as well as on loopback."""
+    host = McpHost(listen)
+    url = await host.start(RecordingHandler())
+    try:
+        yield int(url.split(":")[2].split("/")[0])
+    finally:
+        await host.stop()
+
+
+async def test_with_a_listen_address_it_answers_there_the_gateways_host_and_a_token() -> None:
+    async with listening("127.0.0.2") as port:
+        answer = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}")
+    assert answer.status_code == 200
+
+
+async def test_a_request_there_naming_another_host_is_misdirected() -> None:
+    async with listening("127.0.0.2") as port:
+        answer = await initialize(f"127.0.0.2:{port}", "evil:80")
+    assert answer.status_code == 421
+
+
+async def test_a_request_there_without_a_token_is_unauthorized() -> None:
+    async with listening("127.0.0.2") as port:
+        answer = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}", token=None)
+    assert (answer.status_code, answer.text) == (401, mcp_host.MISSING_TOKEN)
+    assert answer.headers["www-authenticate"] == "Bearer"
+
+
+async def test_with_a_listen_address_loopback_still_takes_requests_without_a_token() -> None:
+    async with listening("127.0.0.2") as port:
+        answer = await initialize(f"127.0.0.1:{port}", f"127.0.0.1:{port}", token=None)
+    assert answer.status_code == 200
+
+
+async def test_listening_on_every_address_takes_loopback_in_and_gates_the_rest() -> None:
+    async with listening("0.0.0.0") as port:
+        local = await initialize(f"127.0.0.1:{port}", f"127.0.0.1:{port}", token=None)
+        beyond = await initialize(f"127.0.0.2:{port}", f"127.0.0.1:{port}", token=None)
+    assert (local.status_code, beyond.status_code) == (200, 401)
+
+
+async def test_an_ipv6_listen_address_is_listened_on() -> None:
+    async with listening("::1") as port:
+        answer = await initialize(f"[::1]:{port}", f"127.0.0.1:{port}")
+    assert answer.status_code == 200
+
+
+async def test_a_listen_address_that_cant_be_bound_closes_the_loopback_socket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sockets = Sockets()
+    monkeypatch.setattr(mcp_host, "socket", sockets)
+    with pytest.raises(OSError):
+        await McpHost("192.0.2.1").start(RecordingHandler())
+    assert [made.fileno() for made in sockets.made] == [-1, -1]

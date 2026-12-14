@@ -1,0 +1,118 @@
+---
+type: concept
+title: The gateway
+description: The runner's gateway container, which relays the MCP requests of runs on a workspace's internal run network to orbit serve; orbit egress, its streaming reverse proxy, with its rules and timeouts; the routed egress network and the run networks the runner creates from its subnet pool; how the gateway reaches orbit serve, which also listens for it; and the settings and options that shape them.
+covers:
+  - src/orbit/agent/domain/egress.py
+  - src/orbit/agent/external/egress_proxy.py
+  - src/orbit/cli/egress.py
+  - src/orbit/agent/domain/runner_networks.py
+  - src/orbit/agent/application/gateway_link.py
+---
+
+# The gateway
+
+A run in a habitat container sits on its workspace's run network alone, which has no route out.
+The one thing on that network it can reach is the runner's gateway: a container that relays its
+MCP requests to `orbit serve`, so the run reaches Orbit's tools and nothing else. Spike S2
+([MCP through a gateway](../plans/00079-spike-s2-mcp-through-gateway.md)) chose its shape.
+
+## The relay: `orbit egress`
+
+```bash
+orbit egress --listen 0.0.0.0:8080 --upstream http://orbit:18779/mcp
+```
+
+`orbit egress` is a streaming HTTP reverse proxy (`orbit.agent.external.egress_proxy`, a
+Starlette app over an `httpx` client, served by uvicorn), its rules in
+`orbit.agent.domain.egress`. `--listen` takes `HOST:PORT` (`[IPV6]:PORT` for IPv6), `--upstream`
+an `http://` URL with a host, a port and a path, and nothing else: no credentials, query or
+fragment. Either one malformed exits with status 2, `--listen takes HOST:PORT, such as
+0.0.0.0:8080, not <given>.`, and an address it can't listen on with `Can't listen on <listen>:
+<reason>`. Listening, it prints `orbit egress relaying <listen> to <upstream>`, and Ctrl+C stops
+it.
+
+- Only the upstream's own path is relayed; any other path is answered 404.
+- Each request goes on to the upstream over HTTP/1.1, its connections kept alive between
+  requests, with its method, query and headers, but those of the connection (`Connection`,
+  `Keep-Alive`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade` and the `Proxy-` ones).
+  `Authorization`, `Mcp-Session-Id` and `Mcp-Protocol-Version` pass through untouched. `Host` is
+  set to `127.0.0.1:<upstream port>`, the only host Orbit's MCP host answers, so its check against
+  DNS rebinding stays on.
+- Bodies stream both ways unbuffered: the request's as the client sends it, and the answer's
+  chunk by chunk as the upstream writes it, so each event of a server-sent stream reaches the run
+  when Orbit sends it, whatever `x-accel-buffering` says.
+- When the client goes, the upstream request is closed at once, even while no chunk is on its
+  way. That doesn't cancel the call in Orbit: the MCP SDK doesn't when a connection drops, so
+  Orbit ends an agent's calls itself when its run ends.
+- Timeouts: 5 seconds to connect to the upstream (`CONNECT_TIMEOUT`), and 31 minutes between the
+  bytes read or written (`IDLE_TIMEOUT`), past an agent's 30-minute tool timeout, so a call Orbit
+  holds that long is still answered; there's no limit on a request as a whole. An upstream that
+  can't be reached answers 502.
+- It logs nothing of bodies or headers, and no access log.
+
+## Networks
+
+The runner creates its networks on demand, as the first `gateway` request for them comes, each
+labelled `orbit.runner=<id>` and `orbit.network=egress` or `run`, and takes their subnets from
+the IPv4 pool `orbit runner --run-subnets CIDR` names, by default `10.213.0.0/16`, away from the
+networks Podman picks by itself (spike S2 saw an inner Podman choose an outer network's subnet):
+
+- **The egress network**, `orbit-egress-<runner id>`, routed, on the pool's first /24. Only the
+  gateway joins it; through it the gateway reaches `orbit serve`.
+- **A run network** per workspace, `orbit-run-<workspace id>`, `--internal`, so it has no route
+  out, labelled `orbit.workspace=<workspace id>` too, on the first further /24 of the pool that
+  no network Podman lists overlaps. A pool with none left refuses the request: `the run subnets
+  <pool> have no /24 left for a run network`.
+
+Each is found again by its labels and reused, never created twice. Runs join their workspace's
+run network alone (`ContainerSpec.network` is `RunNetwork(workspace_id)`), with no capability
+added; there they reach the gateway, by its container name, and that network's DNS, which
+answers only its containers' names, and nothing else.
+
+## The gateway container
+
+The runner's `gateway` request (see [The runner](runner.md#the-wire)) readies one gateway per
+runner, `orbit-gateway-<runner id>`, from the image `orbit runner --gateway-image REF` names;
+without one, the request is refused: `the runner was started without --gateway-image, so it runs
+no gateway`. It runs `orbit egress --listen 0.0.0.0:8080 --upstream http://<host>:<port>/mcp`
+(as `--entrypoint orbit`), on the egress network, connected to each run network it's asked for
+with `podman network connect`, labelled `orbit.runner=<id>` and `orbit.gateway=<upstream URL>`,
+with no capability added. A gateway that's stopped, or relays to another upstream, as when `orbit
+serve` restarted on another port, is removed and started again on the egress network and every
+run network it was on. Runs reach Orbit at `http://orbit-gateway-<runner id>:8080/mcp`, the URL
+the request answers. Carrying the runner's label, the gateway is removed with the runner's
+leftovers when a runner with its id starts.
+
+## Reaching `orbit serve`
+
+`McpHost` binds `127.0.0.1`, which the gateway can't reach. With `[habitats] enabled` it also
+listens on `[habitats] mcp_listen`, by default `0.0.0.0`, on the same port: an address on every
+interface takes loopback in, so then it binds that address alone, and otherwise it binds
+`127.0.0.1` and the address both. Its host check is the same either way, so a request must name
+`Host: 127.0.0.1:<port>`, as the gateway sets it, or be answered `421 Invalid Host header`; and a
+request that reaches it other than at `127.0.0.1` without a bearer token is answered 401. The
+token decides who is calling, as for any agent (see [How agents reach
+orbit](../runtimes/reaching-orbit.md)). With habitats off it binds `127.0.0.1` alone, as ever.
+
+The gateway reaches `orbit serve` by `[habitats] mcp_upstream_host`, by default `orbit`, the
+compose service name, which the runner's Podman resolves through the stack's DNS, on the port
+`McpHost` chose. Before a workspace's first contained run the backend asks the runtime for the
+gateway (`HabitatRuntime.ensure_gateway(upstream_host, upstream_port, workspace_id)`, through
+`Desk.find_gateway_url` and the workspace's `GatewayLink`), once, and keeps the URL it answers; a
+refusal or failure is asked again next time. With habitats off, there's no gateway, and
+`Desk.find_gateway_url` raises.
+
+## Settings
+
+- `[habitats] mcp_listen`: "Where orbit serve's MCP server also listens for the runner's gateway
+  when habitats are enabled." An IP address, default `0.0.0.0`.
+- `[habitats] mcp_upstream_host`: "The name or address the runner's gateway reaches orbit serve
+  by." A host name or IP address, default `orbit`.
+- `orbit runner --gateway-image REF`: the image the gateway runs `orbit egress` from, one with
+  `orbit` on its `PATH`; unset, no gateway.
+- `orbit runner --run-subnets CIDR`: the IPv4 pool the networks take their /24s from, default
+  `10.213.0.0/16`; one holding fewer than two /24s, or that isn't an IPv4 CIDR, exits with status
+  2.
+
+See [Habitat settings](settings.md) and [The runner](runner.md#options).

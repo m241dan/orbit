@@ -1,0 +1,280 @@
+"""The Podman adapter's networks and gateway, against the stand-in ``podman`` of
+``tests/fake_podman.py``."""
+
+import json
+import sys
+from ipaddress import IPv4Network
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, ContainerSpec, RunNetwork
+from orbit.agent.domain.runner_networks import (
+    GATEWAY_LABEL,
+    NETWORK_LABEL,
+    GatewaySettings,
+    GatewayTarget,
+)
+from orbit.agent.external.podman_runner import ContainerRefused, PodmanFailed, PodmanRunner
+
+FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
+
+RUNNER_ID = "r1"
+IMAGE = "localhost/orbit:latest"
+POOL = IPv4Network("10.213.0.0/16")
+TARGET = GatewayTarget("orbit", 18779, "w1")
+UPSTREAM = "http://orbit:18779/mcp"
+URL = "http://orbit-gateway-r1:8080/mcp"
+
+EGRESS = {
+    "name": "orbit-egress-r1",
+    "labels": {RUNNER_LABEL: RUNNER_ID, NETWORK_LABEL: "egress"},
+    "subnets": [{"subnet": "10.213.0.0/24", "gateway": "10.213.0.1"}],
+}
+RUN_W1 = {
+    "name": "orbit-run-w1",
+    "labels": {RUNNER_LABEL: RUNNER_ID, NETWORK_LABEL: "run", WORKSPACE_LABEL: "w1"},
+    "subnets": [{"subnet": "10.213.1.0/24"}],
+    "internal": True,
+}
+RUN_W0 = {
+    "name": "orbit-run-w0",
+    "labels": {RUNNER_LABEL: RUNNER_ID, NETWORK_LABEL: "run", WORKSPACE_LABEL: "w0"},
+    "subnets": [{"subnet": "10.213.1.0/24"}],
+}
+PODMAN_DEFAULT = {"name": "podman", "subnets": [{"subnet": "10.88.0.0/16"}]}
+
+
+def gateway(
+    upstream: str = UPSTREAM, state: str = "running", networks: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    """A gateway container as ``ps`` lists it."""
+    return {
+        "Id": "gw",
+        "Image": IMAGE,
+        "Labels": {RUNNER_LABEL: RUNNER_ID, GATEWAY_LABEL: upstream},
+        "State": state,
+        "Networks": list(networks),
+    }
+
+
+def make_runner(
+    tmp_path: Path, scenario: dict[str, Any], image: str | None = IMAGE
+) -> tuple[PodmanRunner, Path]:
+    """A runner whose Podman is the stand-in answering ``scenario``, with the gateway image
+    ``image``, and the scenario's path."""
+    scenario_path = tmp_path / "scenario.json"
+    scenario_path.write_text(json.dumps(scenario))
+    podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
+    return PodmanRunner(podman, RUNNER_ID, [], 0, GatewaySettings(image, POOL)), scenario_path
+
+
+def argvs(scenario_path: Path) -> list[list[str]]:
+    """The arguments of each call the stand-in recorded, oldest first."""
+    path = Path(f"{scenario_path}.calls")
+    if not path.exists():
+        return []
+    return [json.loads(line)["argv"] for line in path.read_text().splitlines()]
+
+
+def answer(listed: list[dict[str, Any]]) -> dict[str, str]:
+    return {"stdout": json.dumps(listed)}
+
+
+NETWORK_LS = ["network", "ls", "--format", "json"]
+GATEWAY_PS = [
+    "ps",
+    "--all",
+    "--format",
+    "json",
+    "--filter",
+    f"label={RUNNER_LABEL}={RUNNER_ID}",
+    "--filter",
+    f"label={GATEWAY_LABEL}",
+]
+
+
+def run_gateway(*networks: str) -> list[str]:
+    """The arguments that start the gateway on ``networks``."""
+    return [
+        "run",
+        "--detach",
+        "--init",
+        "--name",
+        "orbit-gateway-r1",
+        "--label",
+        f"{RUNNER_LABEL}={RUNNER_ID}",
+        "--label",
+        f"{GATEWAY_LABEL}={UPSTREAM}",
+        *(argument for network in networks for argument in ("--network", network)),
+        "--entrypoint",
+        "orbit",
+        IMAGE,
+        "egress",
+        "--listen",
+        "0.0.0.0:8080",
+        "--upstream",
+        UPSTREAM,
+    ]
+
+
+async def test_a_first_gateway_creates_both_networks_and_starts_on_them(tmp_path: Path) -> None:
+    runner, scenario = make_runner(
+        tmp_path, {"network ls": answer([PODMAN_DEFAULT]), "ps": answer([])}
+    )
+
+    assert await runner.ensure_gateway(TARGET) == URL
+
+    assert argvs(scenario) == [
+        NETWORK_LS,
+        [
+            "network",
+            "create",
+            "--label",
+            f"{RUNNER_LABEL}={RUNNER_ID}",
+            "--label",
+            f"{NETWORK_LABEL}=egress",
+            "--subnet",
+            "10.213.0.0/24",
+            "orbit-egress-r1",
+        ],
+        [
+            "network",
+            "create",
+            "--label",
+            f"{RUNNER_LABEL}={RUNNER_ID}",
+            "--label",
+            f"{NETWORK_LABEL}=run",
+            "--label",
+            f"{WORKSPACE_LABEL}=w1",
+            "--internal",
+            "--subnet",
+            "10.213.1.0/24",
+            "orbit-run-w1",
+        ],
+        GATEWAY_PS,
+        run_gateway("orbit-egress-r1", "orbit-run-w1"),
+    ]
+
+
+async def test_a_second_gateway_for_the_same_workspace_reuses_everything(tmp_path: Path) -> None:
+    listed = gateway(networks=("orbit-egress-r1", "orbit-run-w1"))
+    runner, scenario = make_runner(
+        tmp_path, {"network ls": answer([EGRESS, RUN_W1]), "ps": answer([listed])}
+    )
+
+    assert await runner.ensure_gateway(TARGET) == URL
+
+    assert argvs(scenario) == [NETWORK_LS, GATEWAY_PS]
+
+
+async def test_a_new_workspace_gets_a_further_subnet_and_the_gateway_connected(
+    tmp_path: Path,
+) -> None:
+    listed = gateway(networks=("orbit-egress-r1", "orbit-run-w0"))
+    runner, scenario = make_runner(
+        tmp_path, {"network ls": answer([EGRESS, RUN_W0]), "ps": answer([listed])}
+    )
+
+    assert await runner.ensure_gateway(TARGET) == URL
+
+    calls = argvs(scenario)
+    assert calls[1][-3:] == ["--subnet", "10.213.2.0/24", "orbit-run-w1"]
+    assert calls[2:] == [GATEWAY_PS, ["network", "connect", "orbit-run-w1", "gw"]]
+
+
+async def test_a_changed_upstream_restarts_the_gateway_on_its_run_networks(tmp_path: Path) -> None:
+    listed = gateway("http://10.89.0.3:4000/mcp", networks=("orbit-egress-r1", "orbit-run-w0"))
+    runner, scenario = make_runner(
+        tmp_path, {"network ls": answer([EGRESS, RUN_W0, RUN_W1]), "ps": answer([listed])}
+    )
+
+    await runner.ensure_gateway(TARGET)
+
+    assert argvs(scenario)[2:] == [
+        ["rm", "--force", "gw"],
+        run_gateway("orbit-egress-r1", "orbit-run-w0", "orbit-run-w1"),
+    ]
+
+
+async def test_a_stopped_gateway_is_restarted(tmp_path: Path) -> None:
+    listed = gateway(state="exited", networks=("orbit-egress-r1", "orbit-run-w1"))
+    runner, scenario = make_runner(
+        tmp_path, {"network ls": answer([EGRESS, RUN_W1]), "ps": answer([listed])}
+    )
+
+    await runner.ensure_gateway(TARGET)
+
+    assert argvs(scenario)[2:] == [
+        ["rm", "--force", "gw"],
+        run_gateway("orbit-egress-r1", "orbit-run-w1"),
+    ]
+
+
+async def test_without_a_gateway_image_a_gateway_is_refused_touching_nothing(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {}, image=None)
+
+    with pytest.raises(ContainerRefused, match="without --gateway-image"):
+        await runner.ensure_gateway(TARGET)
+
+    assert argvs(scenario) == []
+
+
+async def test_a_pool_with_no_subnet_left_is_refused(tmp_path: Path) -> None:
+    taken = {"name": "other", "subnets": [{"subnet": "10.213.0.0/16"}]}
+    runner, scenario = make_runner(tmp_path, {"network ls": answer([taken])})
+
+    with pytest.raises(ContainerRefused, match="no /24 left"):
+        await runner.ensure_gateway(TARGET)
+
+    assert argvs(scenario) == [NETWORK_LS]
+
+
+@pytest.mark.parametrize("command", ["network ls", "ps"])
+async def test_a_listing_that_isnt_podmans_fails(tmp_path: Path, command: str) -> None:
+    scenario = {"network ls": answer([EGRESS, RUN_W1]), "ps": answer([])}
+    runner, _ = make_runner(tmp_path, {**scenario, command: {"stdout": "{"}})
+
+    with pytest.raises(PodmanFailed, match="printed what isn't its list"):
+        await runner.ensure_gateway(TARGET)
+
+
+async def test_a_network_podman_fails_to_create_fails_the_gateway(tmp_path: Path) -> None:
+    runner, _ = make_runner(
+        tmp_path,
+        {
+            "network ls": answer([]),
+            "network create": {"stderr": "subnet already used", "exit": 125},
+        },
+    )
+
+    with pytest.raises(PodmanFailed, match="subnet already used"):
+        await runner.ensure_gateway(TARGET)
+
+
+async def test_a_start_on_a_run_network_joins_it_alone(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "c1\n"}})
+    spec = ContainerSpec("debian", "root", (), {}, RunNetwork("w1"), None, None, {})
+
+    assert await runner.start(spec) == "c1"
+
+    [argv] = argvs(scenario)
+    assert argv[argv.index("--network") : argv.index("--network") + 2] == [
+        "--network",
+        "orbit-run-w1",
+    ]
+    assert argv.count("--network") == 1
+    assert "--cap-add" not in argv
+
+
+async def test_a_start_naming_a_run_network_no_workspace_names_is_refused(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    spec = ContainerSpec("debian", "root", (), {}, RunNetwork("../host"), None, None, {})
+
+    with pytest.raises(ContainerRefused, match="run network's workspace id"):
+        await runner.start(spec)
+
+    assert argvs(scenario) == []

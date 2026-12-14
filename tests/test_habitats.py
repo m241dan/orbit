@@ -58,6 +58,19 @@ def test_the_bootstrap_image_is_read() -> None:
     assert settings.bootstrap_image == "example.com/bootstrap:1"
 
 
+def test_the_gateways_way_to_orbit_serve_has_its_defaults() -> None:
+    settings = load_habitats({})
+    assert (settings.mcp_listen, settings.mcp_upstream_host) == ("0.0.0.0", "orbit")
+
+
+def test_the_gateways_way_to_orbit_serve_is_read() -> None:
+    habitats = {"mcp_listen": "10.89.0.3", "mcp_upstream_host": "10.89.0.3"}
+    settings = load_habitats({"habitats": habitats})
+    assert (settings.mcp_listen, settings.mcp_upstream_host) == ("10.89.0.3", "10.89.0.3")
+    named = load_habitats({"habitats": {"mcp_listen": "::", "mcp_upstream_host": "orbit.lan"}})
+    assert (named.mcp_listen, named.mcp_upstream_host) == ("::", "orbit.lan")
+
+
 def test_the_runner_socket_is_the_urls_path() -> None:
     assert find_runner_socket("unix:///run/orbit/runner.sock") == "/run/orbit/runner.sock"
 
@@ -80,6 +93,12 @@ def test_other_tables_are_ignored() -> None:
         ({"bootstrap_image": "-v/:/host"}, "habitats.bootstrap_image"),
         ({"bootstrap_image": ""}, "habitats.bootstrap_image"),
         ({"bootstrap_image": 1}, "habitats.bootstrap_image"),
+        ({"mcp_listen": "orbit"}, "habitats.mcp_listen"),
+        ({"mcp_listen": ""}, "habitats.mcp_listen"),
+        ({"mcp_listen": 1}, "habitats.mcp_listen"),
+        ({"mcp_upstream_host": "-orbit"}, "habitats.mcp_upstream_host"),
+        ({"mcp_upstream_host": "orbit:80"}, "habitats.mcp_upstream_host"),
+        ({"mcp_upstream_host": ""}, "habitats.mcp_upstream_host"),
     ],
 )
 def test_an_invalid_setting_raises_config_error_naming_the_key(

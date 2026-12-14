@@ -39,6 +39,7 @@ uv run orbit web                               # serve the web app, relaying to 
 uv run orbit web --remote work --listen 127.0.0.1:8433  # to [remotes.work], on this address
 uv run orbit web --allow-host orbit.lan --assets web/dist  # another host name; other built assets
 uv run orbit runner --socket runner.sock --checkouts ~/checkouts  # the one process holding Podman
+uv run orbit egress --listen 0.0.0.0:8080 --upstream http://orbit:18779/mcp  # the gateway's relay
 uv run orbit status                            # what the orbit serve running here is doing
 uv run orbit status --remote work --json       # the same of another, as one JSON object
 uv run orbit init                              # start .orbit/config.toml from the reference config

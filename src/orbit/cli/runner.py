@@ -4,11 +4,17 @@ socket."""
 import asyncio
 import contextlib
 import os
+from ipaddress import IPv4Network
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from orbit.agent.domain.runner_networks import (
+    DEFAULT_RUN_SUBNETS,
+    GatewaySettings,
+    parse_run_subnets,
+)
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
 from orbit.agent.external.runner_server import serve_runner
 from orbit.cli.errors import exit_on
@@ -69,6 +75,25 @@ OwnerIdOption = Annotated[
     ),
 ]
 
+GatewayImageOption = Annotated[
+    str | None,
+    typer.Option(
+        "--gateway-image",
+        metavar="REF",
+        help="The image the runner's gateway runs orbit egress from; without it, the runner"
+        " refuses to start a gateway.",
+    ),
+]
+RunSubnetsOption = Annotated[
+    str,
+    typer.Option(
+        "--run-subnets",
+        metavar="CIDR",
+        help="The IPv4 pool the runner's egress network and each workspace's run network take a"
+        " /24 from.",
+    ),
+]
+
 
 def start_runner(
     # #lizard forgives(parameter_count): Typer takes each of the command's options as a parameter.
@@ -82,6 +107,8 @@ def start_runner(
     podman: PodmanOption = "podman",
     podman_url: PodmanUrlOption = None,
     owner_id: OwnerIdOption = 0,
+    gateway_image: GatewayImageOption = None,
+    run_subnets: RunSubnetsOption = str(DEFAULT_RUN_SUBNETS),
 ) -> None:
     """Serve the runner's requests on a Unix socket, the one process that talks to Podman.
 
@@ -97,8 +124,21 @@ def start_runner(
             "--contracts": contracts,
         }
     )
+    gateway = GatewaySettings(gateway_image, _parse_run_subnets(run_subnets))
     command = (podman, *(("--url", podman_url) if podman_url else ()))
-    _serve(socket, PodmanRunner(command, runner_id, roots, owner_id=owner_id))
+    _serve(socket, PodmanRunner(command, runner_id, roots, owner_id=owner_id, gateway=gateway))
+
+
+def _parse_run_subnets(run_subnets: str) -> IPv4Network:
+    """The pool --run-subnets, ``run_subnets``, names.
+
+    Exits with status 2 if it isn't an IPv4 CIDR holding two /24s or more.
+    """
+    try:
+        return parse_run_subnets(run_subnets)
+    except ValueError as error:
+        typer.echo(f"--run-subnets takes an IPv4 CIDR such as 10.213.0.0/16: {error}", err=True)
+        raise typer.Exit(2) from None
 
 
 def _resolve_roots(given: dict[str, Path | None]) -> list[str]:

@@ -17,6 +17,7 @@ from typing import Any, Protocol
 from orbit.agent.application.agent_trace import AgentProcess, AgentTracing
 from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
+from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.ports import (
     AgentHost,
@@ -32,6 +33,7 @@ from orbit.agent.application.ports import (
     Publish,
     ReadChecks,
     Reply,
+    RuntimeFailed,
     TakeProposal,
     TempDirs,
     Tool,
@@ -92,6 +94,9 @@ UNKNOWN_AGENT = Reply("Unknown or expired agent token.", is_error=True)
 STOPPED_HANDLING = Reply("Orbit stopped handling this call.", is_error=True)
 
 # The kind log records name in place of an agent's token, redacted while the agent is open.
+NO_GATEWAY = "Habitats are off, so contained runs have no gateway to reach orbit through."
+"""Why there's no gateway URL while habitats are off."""
+
 TOKEN_KIND = "orbit-token"
 
 _NO_TELEMETRY = NoTelemetry()
@@ -184,6 +189,8 @@ class Agents:
     turn's container, every process in it; without it, a contained run's can't be told.
     ``mounts`` make each run's workspace from checkouts of the workspace's mirror while habitats
     are enabled; without them, runs work where their roles' workspaces say, on the host.
+    ``gateway`` is how contained runs reach orbit, through the runner's gateway, while habitats
+    are enabled; without it, there are no contained runs to reach it.
     """
 
     host: AgentHost
@@ -217,6 +224,7 @@ class Agents:
     live_processes: LiveProcesses | None = field(default=None, kw_only=True)
     container_scanner: ContainerScanner | None = field(default=None, kw_only=True)
     mounts: RunMounts | None = field(default=None, kw_only=True)
+    gateway: GatewayLink | None = field(default=None, kw_only=True)
 
     @property
     def triggers(self) -> Mapping[str, Trigger]:
@@ -369,6 +377,19 @@ class AgentDesk:
             self._starting.add_done_callback(self._started)
         # Shielded: one caller giving up doesn't cancel the start the others wait on.
         return await asyncio.shield(self._starting)
+
+    async def find_gateway_url(self) -> str:
+        """Where contained runs reach orbit: through the runner's gateway, relaying to the host,
+        which starts first if it hasn't; asked for before the workspace's first contained run,
+        and kept.
+
+        Raises :class:`RuntimeFailed` when the runtime refuses or fails it, or there's no
+        gateway, as habitats are off.
+        """
+        gateway = self.agents.gateway
+        if gateway is None:
+            raise RuntimeFailed(NO_GATEWAY)
+        return await gateway.find_url(await self.url())
 
     def _started(self, starting: asyncio.Task[str]) -> None:
         """Forget ``starting`` if it failed, so the next call starts the host again."""

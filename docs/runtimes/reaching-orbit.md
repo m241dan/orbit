@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How agents reach orbit
-description: Orbit's MCP server on 127.0.0.1, the unguessable token each agent calls it with, and when the token is revoked.
+description: Orbit's MCP server on 127.0.0.1 and, with habitats on, on the address the runner's gateway reaches it at, through which contained agents reach it; the unguessable token each agent calls it with, and when the token is revoked.
 covers:
   - src/orbit/agent/external/mcp_host.py
   - src/orbit/agent/domain/agents.py
@@ -15,6 +15,13 @@ covers:
 Orbit starts its MCP server the first time an agent starts, on a random port on `127.0.0.1`. Each agent
 gets its own unguessable token, sent as `Authorization: Bearer …` with every call; orbit ignores calls
 whose token it didn't issue, and revokes a token when its agent's run ends.
+
+With habitats enabled, agents in containers reach orbit through the runner's gateway instead, at
+`http://orbit-gateway-<runner id>:8080/mcp`, the only thing their run network reaches: it relays
+their calls, tokens and all, to orbit's MCP server, which then also listens on `[habitats]
+mcp_listen` on the same port, answers only requests naming `Host: 127.0.0.1:<port>`, as the
+gateway sets it, and refuses a request reaching it beyond `127.0.0.1` without a bearer token
+with 401 (see [The gateway](../habitats/gateway.md)).
 
 On Claude Code, the token is passed to the CLI in the `ORBIT_AGENT_TOKEN` environment variable,
 which the MCP config references, so it never appears in the process list (see

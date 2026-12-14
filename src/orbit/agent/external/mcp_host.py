@@ -1,6 +1,9 @@
 """Orbit's MCP server: where agents' CLIs connect to fetch tasks and report back.
 
-It serves streamable HTTP on a random port on 127.0.0.1, inside the app's event loop. Each
+It serves streamable HTTP on a random port on 127.0.0.1, inside the app's event loop; given an
+address to listen on as well, as with habitats enabled, it serves on that address on the same
+port for the runner's gateway, which sets ``Host`` to ``127.0.0.1:<port>``, so the SDK's check
+of ``Host`` still holds, and refuses a request reaching it there without a bearer token. Each
 agent sends ``Authorization: Bearer <token>``; every tool call goes to the handler with that
 token, which decides who is asking.
 
@@ -21,6 +24,9 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, ListToolsResult, TextContent
 from mcp.types import Tool as McpTool
+from starlette.datastructures import Headers
+from starlette.responses import PlainTextResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from orbit.agent.application.ports import CallHandler, Reply, ToolLister, ToolListing
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
@@ -357,32 +363,109 @@ async def _proxy_call(handler: CallHandler, token: str, params: Mapping[str, Any
     return await handler(token, str(params["name"]), arguments)
 
 
-class McpHost:
-    """Serves orbit's MCP tools to agents until stopped."""
+WILDCARDS = frozenset({"0.0.0.0", "::"})
+"""The addresses that listen on every address, loopback among them."""
 
-    def __init__(self) -> None:
+LOOPBACK = "127.0.0.1"
+"""The address agents on orbit's own machine reach the host at, with no token needed to
+connect."""
+
+MISSING_TOKEN = "Orbit's MCP server takes requests from beyond loopback only with a token."
+"""The body of the 401 answering a request from beyond loopback without a bearer token."""
+
+
+class McpHost:
+    """Serves orbit's MCP tools to agents until stopped: on ``127.0.0.1``, and, given
+    ``listen``, on that address too, on the same port, for the runner's gateway, where a
+    request without a bearer token is refused."""
+
+    def __init__(self, listen: str | None = None) -> None:
+        self.listen = listen
         self._server: uvicorn.Server | None = None
         self._serving: asyncio.Task[None] | None = None
 
     async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
-        sock = socket.socket()
+        sockets = _bind_sockets(self.listen)
         try:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
+            port = sockets[0].getsockname()[1]
             app = build_server(handler, lister).streamable_http_app()
-            server = EmbeddedServer(uvicorn.Config(app, log_level="warning", lifespan="on"))
+            served = app if self.listen is None else _guard_with_token(app)
+            server = EmbeddedServer(uvicorn.Config(served, log_level="warning", lifespan="on"))
         except BaseException:
-            sock.close()
+            _close_all(sockets)
             raise
-        self._serving = await server.start_serving(sock, "Orbit's MCP server failed to start.")
+        self._serving = await server.start_serving(
+            sockets[0], "Orbit's MCP server failed to start.", also=sockets[1:]
+        )
         self._server = server
-        return f"http://127.0.0.1:{port}/mcp"
+        return f"http://{LOOPBACK}:{port}/mcp"
 
     async def stop(self) -> None:
         if self._server is None or self._serving is None:
             return
         self._server.should_exit = True
         await self._serving
+
+
+def _bind_sockets(listen: str | None) -> list[socket.socket]:
+    """The sockets the host serves on: ``127.0.0.1`` on a free port, and ``listen`` on the same
+    port when given; ``listen`` alone when it listens on every address, loopback among them.
+
+    Raises ``OSError`` when one can't be bound, having closed any that was.
+    """
+    if listen in WILDCARDS:
+        return [_bind_one(listen, 0)]
+    loopback = _bind_one(LOOPBACK, 0)
+    if listen is None:
+        return [loopback]
+    try:
+        return [loopback, _bind_one(listen, loopback.getsockname()[1])]
+    except BaseException:
+        loopback.close()
+        raise
+
+
+def _bind_one(host: str, port: int) -> socket.socket:
+    """A socket bound to ``host`` on ``port``, a free one when 0.
+
+    Raises ``OSError`` when it can't be bound, having closed it.
+    """
+    sock = socket.socket(socket.AF_INET6) if ":" in host else socket.socket()
+    try:
+        sock.bind((host, port))
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+def _close_all(sockets: list[socket.socket]) -> None:
+    """Close each of ``sockets``."""
+    for sock in sockets:
+        sock.close()
+
+
+def _guard_with_token(app: ASGIApp) -> ASGIApp:
+    """``app``, refusing with 401 a request that reached the host other than at ``127.0.0.1``
+    and carries no bearer token; the token, if any, is the handler's to judge."""
+
+    async def answer(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and _is_without_token(scope):
+            refusal = PlainTextResponse(
+                MISSING_TOKEN, status_code=401, headers={"WWW-Authenticate": "Bearer"}
+            )
+            await refusal(scope, receive, send)
+            return
+        await app(scope, receive, send)
+
+    return answer
+
+
+def _is_without_token(scope: Scope) -> bool:
+    """Whether the request ``scope`` describes reached the host other than at ``127.0.0.1``
+    without a bearer token."""
+    server = scope.get("server") or ("", 0)
+    return server[0] != LOOPBACK and not bearer_token(Headers(scope=scope))
 
 
 def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:

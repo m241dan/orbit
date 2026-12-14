@@ -2,7 +2,8 @@
 
 Usage: python fake_podman.py SCENARIO.json SUBCOMMAND [args...]
 
-The scenario maps a subcommand (``run``, ``exec``, ``rm``, ``ps``) to its answer,
+The scenario maps a subcommand (``run``, ``exec``, ``rm``, ``ps``, and ``network`` with its own
+subcommand, such as ``network ls``) to its answer,
 ``{"stdout": str, "stderr": str, "exit": int, "hang": bool}``, each part optional; a subcommand
 the scenario leaves out prints nothing and exits 0. ``exec`` prints its stdin rather than
 ``stdout``, which only one not ``--interactive``, as a listing of processes is, prints after
@@ -202,7 +203,8 @@ def find_answer(scenario_path: Path, subcommand: str) -> dict[str, Any]:
     scenario = json.loads(scenario_path.read_text())
     if subcommand in ("images", "rmi") and subcommand not in scenario:
         return answer_images(scenario_path)
-    return dict(scenario.get(subcommand, {}))
+    named = f"network {sys.argv[3]}" if subcommand == "network" else subcommand
+    return dict(scenario.get(named, {}))
 
 
 def main() -> int:

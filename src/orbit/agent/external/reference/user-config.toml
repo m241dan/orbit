@@ -72,6 +72,10 @@
 # tools_image = "localhost/orbit-tools:latest"
 # The image the planner runs in until its habitat is proven, and the habitat builder always.
 # bootstrap_image = "localhost/orbit-bootstrap:latest"
+# Where orbit serve's MCP server also listens for the runner's gateway when habitats are enabled.
+# mcp_listen = "0.0.0.0"
+# The name or address the runner's gateway reaches orbit serve by.
+# mcp_upstream_host = "orbit"
 
 # [roles]
 # The model the role's agents run, an alias or a full id.

@@ -26,6 +26,9 @@ HABITAT_ID = "sha256:habitat"
 SLICE_ID = "sha256:slice"
 """The id of the slice :class:`FakeBuildRuntime` adds."""
 
+GATEWAY_URL = "http://orbit-gateway-fake:8080/mcp"
+"""The MCP URL :class:`FakeBuildRuntime`'s gateway answers."""
+
 BUILD_LINES = ("STEP 1/2: FROM debian", "STEP 2/2: RUN true")
 """The lines :class:`FakeBuildRuntime`'s builds print."""
 
@@ -67,8 +70,9 @@ class FakeBuildRuntime:
     stopping raises with it, leaving the container running. Removing images takes from
     :attr:`images`, by id, those labelled as :data:`FAKE_RUNNER_ID`'s and the workspace's, not
     kept, not built on by a kept one, directly or through others, and not in use; given a
-    ``remove_failure``, it raises with it, removing none. It runs no commands, and lists no
-    processes."""
+    ``remove_failure``, it raises with it, removing none. Each gateway asked for is recorded in
+    :attr:`gateways` and answered with :data:`GATEWAY_URL`, or, while :attr:`gateway_failure`
+    is set, raises with it. It runs no commands, and lists no processes."""
 
     def __init__(
         self,
@@ -84,6 +88,8 @@ class FakeBuildRuntime:
         self.start_failure = start_failure
         self.stop_failure = stop_failure
         self.remove_failure = remove_failure
+        self.gateway_failure: str | None = None
+        self.gateways: list[tuple[str, int, str]] = []
         self.slice_gate: asyncio.Event | None = None
         self.images: dict[str, FakeImage] = {}
         self.builds: list[BuildSpec] = []
@@ -145,6 +151,15 @@ class FakeBuildRuntime:
         if self.slice_failure is not None:
             raise RuntimeFailed(self.slice_failure)
         return SLICE_ID
+
+    async def ensure_gateway(
+        self, upstream_host: str, upstream_port: int, workspace_id: str
+    ) -> str:
+        await asyncio.sleep(0)  # Readying it takes a while, as asking Podman does.
+        self.gateways.append((upstream_host, upstream_port, workspace_id))
+        if self.gateway_failure is not None:
+            raise RuntimeFailed(self.gateway_failure)
+        return GATEWAY_URL
 
     async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
         if self.remove_failure is not None:

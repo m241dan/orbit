@@ -10,7 +10,7 @@ MountMode = Literal["read-only", "writable", "overlay"]
 container."""
 
 NetworkPolicy = Literal["open", "none"]
-"""The network a container joins: Podman's default network, or none."""
+"""A network a container joins that no workspace names: Podman's default network, or none."""
 
 Identity = Literal["mapped", "image"]
 """Whom a container runs as: the mapped user, uid and gid 1000 mapped to the owner of the
@@ -22,6 +22,19 @@ RUNNER_LABEL = "orbit.runner"
 WORKSPACE_LABEL = "orbit.workspace"
 """The label the images and containers a habitat's build makes carry, its value the
 workspace's id."""
+
+
+@dataclass(frozen=True)
+class RunNetwork:
+    """The run network of the workspace ``workspace_id``: internal, with no route out, reaching
+    only the runner's gateway and the workspace's other runs."""
+
+    workspace_id: str
+
+
+Network = NetworkPolicy | RunNetwork
+"""The network a container joins: Podman's default one, none, or a workspace's run network
+alone."""
 
 
 @dataclass(frozen=True)
@@ -45,7 +58,7 @@ class ContainerSpec:
     user: str
     binds: tuple[BindMount, ...]
     env: Mapping[str, str]
-    network: NetworkPolicy
+    network: Network
     memory_mb: int | None
     cpus: float | None
     labels: Mapping[str, str]

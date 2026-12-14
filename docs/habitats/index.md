@@ -37,3 +37,6 @@
 - [The runner](runner.md): `orbit runner`, the one process that talks to Podman: its options, its
   socket and who may open it, the requests it serves, image builds and the agent slice, every
   refusal, and the leftovers it removes as it starts.
+- [The gateway](gateway.md): the runner's gateway container, relaying the MCP requests of runs on
+  a workspace's internal run network to `orbit serve` with `orbit egress`; the egress and run
+  networks and their subnets, and how `orbit serve` listens for it.

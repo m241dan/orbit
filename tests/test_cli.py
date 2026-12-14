@@ -23,6 +23,7 @@ from orbit.agent import (
     ControlPlane,
     CredentialsFile,
     EnvironmentCredentials,
+    GatewayLink,
     GitCheckouts,
     GitCoderTree,
     HostParts,
@@ -1020,6 +1021,32 @@ def test_chat_works_in_the_coder_checkout_only_when_habitats_are_enabled(
         assert mounts.workspace_id == store_in(session).workspace_id
     else:
         assert mounts is None
+
+
+@pytest.mark.parametrize("enabled", ["true", "false"])
+def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
+    launched: list[WorkspaceHost],
+    monkeypatch: pytest.MonkeyPatch,
+    config_dir: Path,
+    enabled: str,
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text(
+        f'[habitats]\nenabled = {enabled}\nmcp_listen = "10.89.0.3"\nmcp_upstream_host = "o"\n'
+    )
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert session.agents is not None
+    host = session.agents.host
+    assert isinstance(host, McpHost)
+    if enabled == "true":
+        assert host.listen == "10.89.0.3"
+        assert isinstance(session.agents.gateway, GatewayLink)
+    else:
+        assert host.listen is None
+        assert session.agents.gateway is None
 
 
 def lay_out_uploads(root: Path, outside: Path, layout: str) -> None:

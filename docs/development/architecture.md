@@ -133,7 +133,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   loop, and telemetry of its own; neither does a chat that `discover_control_plane` finds a
   running `orbit serve` for.
   It's a module per command (`chat`, `web` for `orbit web` through `web.start_web`, `runner` for `orbit runner` through
-  `runner.start_runner`, `serve`,
+  `runner.start_runner`, `egress` for `orbit egress` through `egress.start_egress`, `serve`,
   `status`, `overview`, `init`, `certs`, `config` for `orbit config show`, `batch` for the `orbit
   batch` subcommands `init`, `check`, `start`, `status`, `stop`, `resume` and `delete`,
   `habitat` for the `orbit habitat` subcommands `status` and `build`, and

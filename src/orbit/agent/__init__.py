@@ -28,6 +28,7 @@ from orbit.agent.application.container_processes import make_container_scanner
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.credentials import LayeredCredentials
 from orbit.agent.application.desk import Agents
+from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import (
     AgentLauncher,
@@ -277,6 +278,7 @@ __all__ = [
     "ExistingFile",
     "FallbackFiles",
     "FileUploads",
+    "GatewayLink",
     "GitCheckouts",
     "GitCoderTree",
     "GitMirror",

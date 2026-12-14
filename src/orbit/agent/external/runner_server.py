@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import assert_never
 
 from orbit.agent.application.ports import ContainerInfo
-from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec
+from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, Network, RunNetwork
+from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.podman_runner import (
     ContainerRefused,
@@ -34,6 +35,8 @@ from orbit.agent.external.runner_wire import (
     ExecRequest,
     ExitedFrame,
     FailedFrame,
+    GatewayFrame,
+    GatewayRequest,
     ListRequest,
     Outcome,
     ProcessesFrame,
@@ -52,6 +55,7 @@ from orbit.agent.external.runner_wire import (
     StopRequest,
     WireContainer,
     WireProcess,
+    WireRunNetwork,
     encode_frame,
     parse_client_frame,
     parse_request,
@@ -248,12 +252,32 @@ async def _dispatch(
             return await _run_exec(request, connection, podman_runner)
         case BuildRequest() | AddSliceRequest():
             return await _run_build(request, connection, podman_runner)
+        case ProcessesRequest() | RemoveImagesRequest() | GatewayRequest():
+            return await _answer_found(request, podman_runner)
+        case _:
+            return await _answer_plain(request, podman_runner)
+
+
+async def _answer_found(
+    request: ProcessesRequest | RemoveImagesRequest | GatewayRequest, podman_runner: PodmanRunner
+) -> Outcome:
+    """The outcome of ``request``, one answered with what ``podman_runner`` found or did: the
+    processes listed, the images removed, or the gateway's URL.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    """
+    match request:
         case ProcessesRequest(container_id=container_id):
             return _build_processes_frame(await podman_runner.list_processes(container_id))
         case RemoveImagesRequest(workspace_id=workspace_id, keep=keep):
             return RemovedFrame(image_ids=await podman_runner.remove_images(workspace_id, keep))
+        case GatewayRequest():
+            target = GatewayTarget(
+                request.upstream_host, request.upstream_port, request.workspace_id
+            )
+            return GatewayFrame(url=await podman_runner.ensure_gateway(target))
         case _:
-            return await _answer_plain(request, podman_runner)
+            assert_never(request)
 
 
 async def _run_build(
@@ -327,13 +351,20 @@ def _build_spec(request: StartRequest) -> ContainerSpec:
         user=request.user,
         binds=tuple(BindMount(bind.source, bind.target, bind.mode) for bind in request.binds),
         env=request.env,
-        network=request.network,
+        network=_read_network(request.network),
         memory_mb=request.memory_mb,
         cpus=request.cpus,
         labels=request.labels,
         identity=request.identity,
         home_files=request.home_files,
     )
+
+
+def _read_network(network: Network | WireRunNetwork) -> Network:
+    """The network a ``start`` names as ``network``."""
+    if isinstance(network, WireRunNetwork):
+        return RunNetwork(network.workspace_id)
+    return network
 
 
 async def _run_exec(

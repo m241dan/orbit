@@ -19,7 +19,10 @@ from orbit.agent.domain.containers import (
     BindMount,
     BuildSpec,
     ContainerSpec,
+    Network,
+    RunNetwork,
 )
+from orbit.agent.domain.runner_networks import check_run_network, name_run_network
 from orbit.agent.domain.stray_processes import ProcessIdentity
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -110,6 +113,7 @@ def check_spec(
     is what :func:`build_run_arguments` mounts; refused, the reason names the first offender."""
     reasons = (
         *_check_names(spec),
+        *_check_network(spec.network),
         *_check_limits(spec),
         *(reason for bind in spec.binds for reason in _check_bind(bind, roots, real_sources)),
         *_check_home_files(spec.home_files),
@@ -192,6 +196,12 @@ def _check_label(name: str) -> tuple[str, ...]:
     if not name or "=" in name:
         return (f"the label name {name!r} is empty or holds '='",)
     return ()
+
+
+def _check_network(network: Network) -> tuple[str, ...]:
+    """Why the network ``network`` is refused, if it is: a run network whose workspace's id
+    names no network."""
+    return check_run_network(network) if isinstance(network, RunNetwork) else ()
 
 
 def _check_limits(spec: ContainerSpec) -> tuple[str, ...]:
@@ -443,13 +453,27 @@ def _build_map_arguments(owner_id: int) -> tuple[str, ...]:
 
 
 def _build_limit_arguments(spec: ContainerSpec) -> tuple[str, ...]:
-    """The Podman arguments that cut ``spec``'s network off and limit its memory and CPUs, as it
-    asks."""
+    """The Podman arguments that give ``spec``'s container its network and limit its memory and
+    CPUs, as it asks."""
     return (
-        *(("--network", "none") if spec.network == "none" else ()),
+        *_build_network_arguments(spec.network),
         *(("--memory", f"{spec.memory_mb}m") if spec.memory_mb is not None else ()),
         *(("--cpus", str(spec.cpus)) if spec.cpus is not None else ()),
     )
+
+
+def _build_network_arguments(network: Network) -> tuple[str, ...]:
+    """The Podman arguments that put a container on ``network``: Podman's default one, none,
+    or a workspace's run network alone."""
+    match network:
+        case "open":
+            return ()
+        case "none":
+            return ("--network", "none")
+        case RunNetwork(workspace_id=workspace_id):
+            return ("--network", name_run_network(workspace_id))
+        case _:
+            assert_never(network)
 
 
 def _build_bind_arguments(bind: BindMount, real_source: str) -> tuple[str, ...]:

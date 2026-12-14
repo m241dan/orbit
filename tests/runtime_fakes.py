@@ -153,3 +153,9 @@ class FakeHabitatRuntime:
     async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
         """Refuse to remove images."""
         raise RuntimeFailed("the fake runtime removes no images")
+
+    async def ensure_gateway(
+        self, upstream_host: str, upstream_port: int, workspace_id: str
+    ) -> str:
+        """Refuse to ready a gateway."""
+        raise RuntimeFailed("the fake runtime runs no gateway")

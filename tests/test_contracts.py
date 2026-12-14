@@ -1242,6 +1242,10 @@ NOT_TELEMETRY_NAMES = frozenset(
         # The Podman label carrying the id of the workspace a habitat's image or container is
         # built for.
         ("agent/domain/containers.py", "orbit.workspace"),
+        # The Podman label on each network a runner creates, saying which kind it is.
+        ("agent/domain/runner_networks.py", "orbit.network"),
+        # The Podman label on a runner's gateway container, naming the URL it relays to.
+        ("agent/domain/runner_networks.py", "orbit.gateway"),
     }
 )
 """The strings, by module, that start ``orbit.`` without naming anything of telemetry's."""
