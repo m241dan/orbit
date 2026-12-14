@@ -117,14 +117,37 @@ Measured after each step by `podman system df` and by `du -sxk` of the graph roo
 
 ### Recommendation for steps 7 and 8
 
-- **User mapping.** Map the identity user to the uid that owns Orbit's checkout, as the test Podman sees it. Here that's its root, uid 0: `--uidmap 1000:0:1` with the rest of the container's ids mapped away from 0 (`--uidmap 0:1:1000 --uidmap 1001:1001:…`, same for gids). `--userns=auto:uidmapping=1000:0:1,gidmapping=1000:0:1` gives the same map with ranges Podman picks. Don't rely on keep-id on a rootful runner. Before steps 7 and 8 can use a user namespace, the runner's outer container needs to let one mount `proc`, probably `--security-opt unmask=ALL` (or `--privileged`) in place of S1's two unmasks; check that first. Until then, the only mapping that runs with its own network and leaves Orbit's files is no user namespace with the agent as the container's root, which gives up the container's root being unprivileged.
+- **User mapping.** Map the identity user to the uid that owns Orbit's checkout, as the test Podman sees it. Here that's its root, uid 0: `--uidmap 1000:0:1` with the rest of the container's ids mapped away from 0 (`--uidmap 0:1:1000 --uidmap 1001:1001:…`, same for gids). `--userns=auto:uidmapping=1000:0:1,gidmapping=1000:0:1` gives the same map with ranges Podman picks. Don't rely on keep-id on a rootful runner. Before steps 7 and 8 can use a user namespace, the runner's outer container needs to let one mount `proc` and bind its network namespace. This record first guessed `--security-opt unmask=ALL` would do; the [owner's check](#owners-check-2026-12-14) found it doesn't alone, and that `unmask=/proc/*` and `unmask=/sys/fs/cgroup` with `SYS_PTRACE` added to S1's capabilities do. With those, the mapping above runs with its own pid and network namespaces, and the agent runs as the mapped non-root user.
 - **Collecting.** With that mapping, Orbit can collect from the checkout directly, with `git add -A` and `git commit` as its own user, without sudo or `safe.directory`. The `git diff --binary` fallback isn't needed. Git run inside the container needs `safe.directory` for the checkout whenever the identity user isn't mapped to the checkout's owner.
 - **Kiro's state.** Don't mount `~/.local/share/kiro-cli` whole: it carries `node` and `kas/*/node_modules`, which run. Mount only `data.sqlite3` (login and state) from the state volume. Mount the conversation files, `~/.kiro/sessions` and `~/.kiro/session-index`, with it, as they aren't in that directory. Let `node` and `kas` be extracted fresh each turn, or come from the habitat image. Keep `~/.kiro/settings`, `agents`, `hooks`, `prompts` and `steering` out of the volume, written fresh each turn. Mounting a lone SQLite file needs its `-wal` and `-shm` beside it, or a directory holding just them.
 - **Disk.** On fuse-overlayfs, with this mapping or any other that runs, an image costs its size once (about 466 MB here), and a turn costs about 90 KiB of container layer plus what it writes, reclaimed when its container is removed. No prune is needed for ID-mapped copies, and a fixed range isn't needed for disk.
 
+### Owner's check, 2026-12-14
+
+Run by the owner, each in a temporary copy of `podman-test` with only its `cap_add` and `security_opt` changed, with the fixed map and user of question 2 and neither `--pid=host` nor `--network=host`:
+
+```sh
+podman-remote --url "$ORBIT_TEST_CONTAINER_HOST" run --rm \
+  --uidmap 0:1:1000 --uidmap 1000:0:1 --uidmap 1001:1001:64536 \
+  --gidmap 0:1:1000 --gidmap 1000:0:1 --gidmap 1001:1001:64536 \
+  --user 1000:1000 …
+```
+
+| Outer container's options | Outcome |
+| --- | --- |
+| S1's (`SYS_ADMIN`, `NET_ADMIN`; `unmask=/sys/fs/cgroup`, `unmask=/proc/sys`) | fails: `crun: mount 'proc' to 'proc': Operation not permitted` |
+| `unmask=ALL` | fails: `failed to bind mount ns at /run/user/0/netns/…: permission denied` |
+| S1's plus `SYS_PTRACE` | fails on the `proc` mount again |
+| `unmask=/proc/*` and `unmask=/sys/fs/cgroup`, plus `SYS_PTRACE` | works |
+| `unmask=ALL` plus `SYS_PTRACE` | works, but wider than needed |
+| `privileged` | works, but wider than needed |
+
+- **In the working runs** the probe file is owned by 1001 as Orbit sees it, the process runs as 1000:1000 with no effective capabilities, it has its own `eth0`, and `--memory` and `--pids-limit` are applied.
+- **Decision.** Run agents as the mapped non-root user, not root. Give step 11's runner service the same options as `podman-test` now has (`cap_add: [SYS_ADMIN, NET_ADMIN, SYS_PTRACE]`, `unmask=/sys/fs/cgroup`, `unmask=/proc/*`), not `privileged`.
+
 ### Not covered
 
 - Whether kiro-cli detects a changed `node` or `kas` package at start (needs a logged-in turn), and what a turn writes to `knowledge_bases`.
-- User-namespaced runs with their own pid and network namespaces, and whether `unmask=ALL` on the outer container allows them.
+- User-namespaced runs with their own pid and network namespaces, and whether `unmask=ALL` on the outer container allows them. The guess that it would was wrong: see the [owner's check](#owners-check-2026-12-14), which found the options that do.
 - Hosts where Podman uses native overlay (kernel idmapped mounts) or `vfs` rather than fuse-overlayfs. There the ID-mapped copy may come back per image and mapping, so measure again before relying on these numbers. Also rootless runners, and runners where Orbit's uid isn't the test Podman's root, which shifts the map's target.
 - Images with ids above the `auto` range (Debian's `nobody`, 65534, falls outside `auto`'s default 1024).

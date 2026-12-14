@@ -9,8 +9,12 @@
 # volume, and is bounded by what it can reach, not by a clock: its own storage, its own scratch,
 # 8 GB and 4,096 processes. To wipe it: stop it and remove podman-test-storage.
 #
-# The options are the narrowest set spike S1 found
-# (docs/plans/00070-spike-s1-nested-podman.md), with S1's two other findings in its command:
+# The options are the narrowest set spike S1 found (docs/plans/00070-spike-s1-nested-podman.md)
+# plus what user-namespaced containers need (the owner's check in
+# docs/plans/00071-spike-s4-state-ownership-disk.md): all of /proc unmasked, so a new user
+# namespace can mount its own proc, and SYS_PTRACE, without which Podman is refused when it binds
+# the container's network namespace. After changing them, the owner recreates the service by
+# hand. S1's two other findings are in its command:
 # the image's containers.conf turns cgroups off and shares the outer namespaces, so a drop-in turns
 # isolation back on, or --memory and --pids-limit would be accepted and not applied; and the
 # container's processes move out of its cgroup's root, so controllers can be enabled for the
@@ -24,10 +28,10 @@ services:
     # the cgroup step below is refused.
     userns_mode: host
     devices: [/dev/fuse]
-    cap_add: [SYS_ADMIN, NET_ADMIN]
+    cap_add: [SYS_ADMIN, NET_ADMIN, SYS_PTRACE]
     security_opt:
       - unmask=/sys/fs/cgroup
-      - unmask=/proc/sys
+      - unmask=/proc/*
     command:
       - sh
       - -c
