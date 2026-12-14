@@ -64,11 +64,14 @@ class HabitatSettings(BaseModel):
     @field_validator("mcp_listen")
     @classmethod
     def _check_listen(cls, listen: str) -> str:
+        """The canonical spelling of ``listen``, an IPv4-mapped address as its IPv4 form, so
+        ``::0`` reads as ``::`` and ``::ffff:127.0.0.1`` as ``127.0.0.1``."""
         try:
-            ipaddress.ip_address(listen)
+            address = ipaddress.ip_address(listen)
         except ValueError:
             raise ValueError(f"{listen!r} isn't an IP address") from None
-        return listen
+        mapped = address.ipv4_mapped if isinstance(address, ipaddress.IPv6Address) else None
+        return str(address if mapped is None else mapped)
 
     @field_validator("mcp_upstream_host")
     @classmethod

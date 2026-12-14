@@ -71,6 +71,22 @@ def test_the_gateways_way_to_orbit_serve_is_read() -> None:
     assert (named.mcp_listen, named.mcp_upstream_host) == ("::", "orbit.lan")
 
 
+@pytest.mark.parametrize(
+    ("listen", "canonical"),
+    [
+        ("::0", "::"),
+        ("0:0:0:0:0:0:0:0", "::"),
+        ("::ffff:127.0.0.1", "127.0.0.1"),
+        ("0000::0001", "::1"),
+        ("127.0.0.1", "127.0.0.1"),
+    ],
+)
+def test_the_gateways_listen_address_is_read_in_its_canonical_spelling(
+    listen: str, canonical: str
+) -> None:
+    assert HabitatSettings(mcp_listen=listen).mcp_listen == canonical
+
+
 def test_the_runner_socket_is_the_urls_path() -> None:
     assert find_runner_socket("unix:///run/orbit/runner.sock") == "/run/orbit/runner.sock"
 

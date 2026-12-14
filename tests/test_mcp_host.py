@@ -14,6 +14,7 @@ from mcp.types import CallToolRequest, CallToolRequestParams, CallToolResult, Te
 
 from orbit.agent.application.ports import HostFailed, Reply, ToolListing
 from orbit.agent.domain.egress import parse_upstream
+from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.tools import COMPLETE_TASK, GET_TASK, ORBIT_TOOLS
 from orbit.agent.external import mcp_host
@@ -592,6 +593,17 @@ async def test_listening_on_every_ipv6_address_takes_ipv6_loopback_in_without_a_
 
 async def test_listening_on_loopback_alone_serves_there_without_a_token() -> None:
     async with listening("127.0.0.1") as port:
+        answer = await initialize(f"127.0.0.1:{port}", f"127.0.0.1:{port}", token=None)
+    assert answer.status_code == 200
+
+
+@pytest.mark.parametrize("listen", ["::0", "::ffff:127.0.0.1"])
+async def test_another_spelling_of_every_address_or_loopback_serves_loopback_without_a_token(
+    listen: str,
+) -> None:
+    canonical = HabitatSettings(mcp_listen=listen).mcp_listen
+    assert canonical is not None
+    async with listening(canonical) as port:
         answer = await initialize(f"127.0.0.1:{port}", f"127.0.0.1:{port}", token=None)
     assert answer.status_code == 200
 
