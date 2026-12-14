@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 
+- The plan of [Runs in habitats](plans/00082-feature-runs-in-habitats.md), step 7 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - The results of [Spike S6](plans/00081-spike-s6-chainguard-images.md) are recorded: of the stack's services only nginx and the OpenTelemetry collector have free Chainguard images, the collector a drop-in given `--config` and nginx lacking the stream module orbit's TLS passthrough needs; Wolfi's Podman 6.0.2 runs rootful nested with S1's options, limits, networks, overlay mounts and builds passing given `fuse-overlayfs` storage and `--network host` for builds, as Wolfi has no `pasta`; orbit's bundle, `claude`, `kiro-cli` and `uv` run on `wolfi-base` with `git`, and `deploy/Containerfile`'s final stage also needs `shadow`, `posix-libc-utils` and `/usr/local/bin`. Behaviour is unchanged.
 - The recommendation of [Spike S5](plans/00080-spike-s5-runtime-hosts.md) now lists `app.kiro.dev` and `assets.app.kiro.dev` (and `eu-central-1.app.kiro.dev` with the other `eu-central-1` twins) among the Kiro hosts to allow, as Kiro's Firewalls page requires them for the CLI and the hosts table already said they can't be turned off. Behaviour is unchanged.
 - The plan of [Spike S6](plans/00081-spike-s6-chainguard-images.md) of the Habitat Builder design is recorded. Behaviour is unchanged.
