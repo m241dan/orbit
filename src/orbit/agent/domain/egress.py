@@ -1,11 +1,18 @@
 """The gateway's relay rules: the address ``orbit egress --listen`` names, the upstream
-``--upstream`` names, the headers it passes each way, and its
-timeouts."""
+``--upstream`` names, the headers it passes each way, and its timeouts; and the loopback
+address and path Orbit's MCP host serves on, which the host and the gateway both read."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 from urllib.parse import SplitResult, urlsplit
+
+MCP_LOOPBACK = "127.0.0.1"
+"""The address Orbit's MCP host serves agents on its own machine at, and the only ``Host`` it
+answers, on its port."""
+
+MCP_PATH = "/mcp"
+"""The path Orbit's MCP host serves on, which the gateway relays."""
 
 IDLE_TIMEOUT = timedelta(minutes=31)
 """How long the relay waits for the upstream to send or take the next bytes of a request: past
@@ -52,13 +59,19 @@ class Upstream:
     @property
     def url(self) -> str:
         """The URL requests for ``path`` go to."""
-        return f"http://{_wrap_ipv6_host(self.host)}:{self.port}{self.path}"
+        return build_http_url(self.host, self.port, self.path)
 
     @property
     def host_header(self) -> str:
         """The ``Host`` the relay sends: the loopback address on the upstream's port, as Orbit's
         MCP host answers only that."""
-        return f"127.0.0.1:{self.port}"
+        return f"{MCP_LOOPBACK}:{self.port}"
+
+
+def build_http_url(host: str, port: int, path: str) -> str:
+    """The ``http`` URL of ``path`` on ``host`` at ``port``, an IPv6 ``host`` in brackets, as
+    :func:`parse_upstream` reads it back."""
+    return f"http://{_wrap_ipv6_host(host)}:{port}{path}"
 
 
 def parse_listen(listen: str) -> Listen:

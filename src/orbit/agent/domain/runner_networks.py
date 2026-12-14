@@ -13,6 +13,7 @@ from ipaddress import IPv4Network
 from typing import assert_never
 
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, RunNetwork
+from orbit.agent.domain.egress import MCP_PATH, build_http_url
 
 DEFAULT_RUN_SUBNETS = IPv4Network("10.213.0.0/16")
 """The pool the runner's networks take their subnets from, unless ``--run-subnets`` names
@@ -40,9 +41,6 @@ GATEWAY_LABEL = "orbit.gateway"
 
 GATEWAY_PORT = 8080
 """The port the gateway relays from, on every network it's on."""
-
-GATEWAY_PATH = "/mcp"
-"""The path the gateway relays, the path of Orbit's MCP host."""
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 """What a runner's or a workspace's id may be to name a network or container: one word Podman
@@ -114,8 +112,7 @@ class GatewayTarget:
     @property
     def upstream(self) -> str:
         """The URL the gateway relays to."""
-        host = f"[{self.upstream_host}]" if ":" in self.upstream_host else self.upstream_host
-        return f"http://{host}:{self.upstream_port}{GATEWAY_PATH}"
+        return build_http_url(self.upstream_host, self.upstream_port, MCP_PATH)
 
 
 @dataclass(frozen=True)
@@ -195,7 +192,7 @@ def name_gateway(runner_id: str) -> str:
 
 def build_gateway_url(runner_id: str) -> str:
     """The MCP URL runs reach orbit at through runner ``runner_id``'s gateway."""
-    return f"http://{name_gateway(runner_id)}:{GATEWAY_PORT}{GATEWAY_PATH}"
+    return build_http_url(name_gateway(runner_id), GATEWAY_PORT, MCP_PATH)
 
 
 def check_run_network(network: RunNetwork) -> tuple[str, ...]:

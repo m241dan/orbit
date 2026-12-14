@@ -36,6 +36,7 @@ from orbit.agent.application.ports import (
     ToolLister,
     ToolListing,
 )
+from orbit.agent.domain.egress import MCP_LOOPBACK, MCP_PATH, build_http_url
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
@@ -373,10 +374,6 @@ async def _proxy_call(handler: CallHandler, token: str, params: Mapping[str, Any
 WILDCARDS = frozenset({"0.0.0.0", "::"})
 """The addresses that listen on every address, loopback among them."""
 
-LOOPBACK = "127.0.0.1"
-"""The address agents on orbit's own machine reach the host at, with no token needed to
-connect."""
-
 UNISSUED_TOKEN = (
     "Orbit's MCP server takes requests from beyond loopback only with a token it issued."
 )
@@ -409,7 +406,9 @@ class McpHost:
         sockets = _bind_sockets(self.listen)
         try:
             port = sockets[0].getsockname()[1]
-            app = build_server(handler, lister).streamable_http_app()
+            app = build_server(handler, lister).streamable_http_app(
+                streamable_http_path=MCP_PATH, host=MCP_LOOPBACK
+            )
             served = app if self.listen is None else _guard_with_token(app, is_issued)
             server = EmbeddedServer(uvicorn.Config(served, log_level="warning", lifespan="on"))
         except BaseException:
@@ -419,7 +418,7 @@ class McpHost:
             sockets[0], "Orbit's MCP server failed to start.", also=sockets[1:]
         )
         self._server = server
-        return f"http://{LOOPBACK}:{port}/mcp"
+        return build_http_url(MCP_LOOPBACK, port, MCP_PATH)
 
     async def stop(self) -> None:
         if self._server is None or self._serving is None:
@@ -436,7 +435,7 @@ def _bind_sockets(listen: str | None) -> list[socket.socket]:
     """
     if listen in WILDCARDS:
         return [_bind_one(listen, 0)]
-    loopback = _bind_one(LOOPBACK, 0)
+    loopback = _bind_one(MCP_LOOPBACK, 0)
     if listen is None:
         return [loopback]
     try:
@@ -487,7 +486,7 @@ def _is_unissued(scope: Scope, is_issued: TokenCheck) -> bool:
     """Whether the request ``scope`` describes reached the host other than at ``127.0.0.1``
     without a bearer token ``is_issued`` accepts."""
     server = scope.get("server") or ("", 0)
-    return server[0] != LOOPBACK and not is_issued(bearer_token(Headers(scope=scope)))
+    return server[0] != MCP_LOOPBACK and not is_issued(bearer_token(Headers(scope=scope)))
 
 
 def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:

@@ -13,6 +13,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolRequest, CallToolRequestParams, CallToolResult, TextContent
 
 from orbit.agent.application.ports import HostFailed, Reply, ToolListing
+from orbit.agent.domain.egress import parse_upstream
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.tools import COMPLETE_TASK, GET_TASK, ORBIT_TOOLS
 from orbit.agent.external import mcp_host
@@ -98,6 +99,13 @@ async def test_serves_on_a_random_local_port() -> None:
     async with serving(RecordingHandler()) as url:
         assert url.startswith("http://127.0.0.1:") and url.endswith("/mcp")
         assert int(url.split(":")[2].split("/")[0]) > 0
+
+
+async def test_serves_where_the_gateway_relays_with_the_host_it_sends() -> None:
+    async with serving(RecordingHandler()) as url:
+        upstream = parse_upstream(url)
+        assert url == upstream.url
+        assert url.removeprefix("http://").startswith(upstream.host_header + "/")
 
 
 async def test_offers_orbit_tools_with_their_arguments() -> None:

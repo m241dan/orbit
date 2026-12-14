@@ -6,6 +6,7 @@ from ipaddress import IPv4Network
 import pytest
 
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, RunNetwork
+from orbit.agent.domain.egress import MCP_LOOPBACK, MCP_PATH, Upstream, parse_upstream
 from orbit.agent.domain.runner_networks import (
     NETWORK_LABEL,
     GatewayAccepted,
@@ -222,3 +223,12 @@ def test_a_gateway_relaying_elsewhere_stopped_or_doubled_is_replaced_on_its_run_
         tuple(gateway.container_id for gateway in gateways),
         ("orbit-egress-r1", "orbit-run-r1-w0", "orbit-run-r1-w1"),
     )
+
+
+@pytest.mark.parametrize("host", ["10.89.0.3", "fd00::3", "orbit-host.internal"])
+def test_a_gateways_upstream_reads_back_as_the_mcp_hosts_path_and_loopback_host(
+    host: str,
+) -> None:
+    upstream = parse_upstream(GatewayTarget(host, 18779, "ws-1").upstream)
+    assert upstream == Upstream(host, 18779, MCP_PATH)
+    assert upstream.host_header == f"{MCP_LOOPBACK}:18779"
