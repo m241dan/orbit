@@ -6,10 +6,11 @@ once the turn ends, however it ends, so nothing it started outlives it."""
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.cleanups import clean_up
+from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.ports import (
     AgentLaunch,
     AgentLauncher,
@@ -36,13 +37,15 @@ class TurnRefused(Exception):
 @dataclass(frozen=True)
 class TurnContainers:
     """What runs agents' turns in containers: ``runtime`` starts and removes them,
-    ``identities`` keep each identity's runtime state they bind, and ``slices`` add the agent
-    slice onto ``bootstrap_image``, which runs start from before their habitat is proven."""
+    ``identities`` keep each identity's runtime state they bind, ``slices`` add the agent
+    slice onto ``bootstrap_image``, which runs start from before their habitat is proven, and
+    each turn's image is ``held`` from its choice until its container is removed."""
 
     runtime: HabitatRuntime
     identities: IdentityStates
     slices: BootstrapSlices
     bootstrap_image: str
+    held: HeldImages = field(default_factory=HeldImages)
 
 
 @dataclass(frozen=True)
@@ -77,7 +80,8 @@ async def enter_turn_container(
     removed on the way out, however the body ends, a failure to remove it recorded on the span
     current: from the image its role's run starts from, mounting its place's binds and its
     runtime's state for :data:`AGENT_IDENTITY`, its home files those its launcher gives, its
-    launch reaching orbit at the gateway's URL, in its place's workdir.
+    launch reaching orbit at the gateway's URL, in its place's workdir; its image held from its
+    choice until the container is removed, as it's chosen before the awaits that start it.
 
     Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that
     needs one; as the bootstrap slice's build, the identity's state, the gateway or the
@@ -85,20 +89,22 @@ async def enter_turn_container(
     """
     containers = site.containers
     image = await _choose_image(turn, containers)
-    root = await containers.identities.prepare(AGENT_IDENTITY, turn.runtime)
-    launch = replace(turn.launch, url=await site.find_gateway())
-    binds = (*turn.place.binds, *choose_state_binds(root, turn.runtime, AGENT_HOME))
-    agent = launch.agent
-    facts = TurnFacts(launch.workspace_id, agent.task_id, agent.role, turn.turn_id)
-    home_files = site.launcher.build_home_files(launch)
-    spec = build_turn_spec(TurnSpecParts(image, binds, home_files, facts))
-    runtime = containers.runtime
-    container_id = await _start(runtime, spec)
-    try:
-        place = ContainerPlace(container_id, turn.place.workdir)
-        yield replace(launch, place=place), AgentContainer(container_id=container_id, digest=image)
-    finally:
-        await clean_up(runtime.stop(container_id))
+    with containers.held.hold(image):
+        root = await containers.identities.prepare(AGENT_IDENTITY, turn.runtime)
+        launch = replace(turn.launch, url=await site.find_gateway())
+        binds = (*turn.place.binds, *choose_state_binds(root, turn.runtime, AGENT_HOME))
+        agent = launch.agent
+        facts = TurnFacts(launch.workspace_id, agent.task_id, agent.role, turn.turn_id)
+        home_files = site.launcher.build_home_files(launch)
+        spec = build_turn_spec(TurnSpecParts(image, binds, home_files, facts))
+        runtime = containers.runtime
+        container_id = await _start(runtime, spec)
+        try:
+            place = ContainerPlace(container_id, turn.place.workdir)
+            container = AgentContainer(container_id=container_id, digest=image)
+            yield replace(launch, place=place), container
+        finally:
+            await clean_up(runtime.stop(container_id))
 
 
 async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:

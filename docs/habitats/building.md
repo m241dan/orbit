@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/application/habitat_checkouts.py
   - src/orbit/agent/application/fresh_checkouts.py
   - src/orbit/agent/application/cleanups.py
+  - src/orbit/agent/application/held_images.py
   - src/orbit/agent/application/container_steps.py
   - src/orbit/agent/application/habitat_rebuilds.py
   - src/orbit/agent/domain/build_progress.py
@@ -84,9 +85,22 @@ of the two images become the record's `habitat_digest` and `slice_digest` once p
 Once a build ends, its record saved, proven or broken, the builder asks the runner to remove the
 workspace's images but those kept (`remove_images`, see [The runner](runner.md#the-wire)): the
 record's `habitat_digest` and `slice_digest`, which are those it was last proven on while a
-rebuild is broken or stale, as runs keep starting from that slice, and every bootstrap slice
-built so far, as `choose_kept_images` (in `orbit.agent.domain.run_images`) says. So a proven
-rebuild removes the images before it, and a broken one its own. A proposal's build that ends
+rebuild is broken or stale, as runs keep starting from that slice; every bootstrap slice
+built so far; and every digest a run holds now, as `choose_kept_images` (in
+`orbit.agent.domain.run_images`) says. So a proven rebuild removes the images before it, and a
+broken one its own.
+
+A run holds the digest it starts from for as long as it lasts, as it starts a fresh container
+from it step after step and between two steps no container keeps it in use: a task's run holds
+its slice from its start until it ends, a named set's run for its whole run, and a turn its
+image from its choice, before the awaits that start its container, until the container is
+removed; each releases it however it ends, cancellation included. `HeldImages` (in
+`orbit.agent.application.held_images`) is the workspace's one owner of what runs hold: the
+contained turns' `TurnContainers.held`, which `WorkspaceHost` gives the `ContainerSite` of its
+step images and the builder's `BuilderParts.held_images`, or a fresh one of the host's without
+contained turns. `StepImages.hold_image` holds a run's `DigestSteps`, and nothing for steps run
+on the host or refused. A superseded image left because a run held it is removed by the next
+removal after the run releases it, at the next build's or proposal's end. A proposal's build that ends
 without landing has its images removed the same way, unless a build runs, whose end removes
 them. The runner passes over an image a container uses and those a kept one is built on. The
 removal runs as a cleanup: a failure is recorded on the span as `orbit.habitat.cleanup_failed`, and

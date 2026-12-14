@@ -5,12 +5,13 @@ none; a run that sets its checkout up from a digest, as a named set's does, in a
 from the mirror for it."""
 
 from collections.abc import Callable
-from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from contextlib import AbstractAsyncContextManager, AbstractContextManager, nullcontext
+from dataclasses import dataclass, field
 from typing import assert_never
 
 from orbit.agent.application.cleanups import clean_up
 from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
+from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.ports import (
     Checkouts,
     ContainerPlace,
@@ -62,13 +63,15 @@ class ContainerSite:
     """Where the workspace ``workspace_id``'s verification steps run while habitats are on:
     in containers ``runtime`` starts, mounting its mirror at ``mirror`` beside their checkout,
     from the slice of the habitat whose ``record`` its detection holds now; a run that needs a
-    checkout of its own has ``checkouts`` make it from that mirror."""
+    checkout of its own has ``checkouts`` make it from that mirror, and each run's digest is
+    ``held`` while the run lasts."""
 
     runtime: HabitatRuntime
     workspace_id: str
     mirror: str
     record: Callable[[], HabitatRecord | None]
     checkouts: Checkouts
+    held: HeldImages = field(default_factory=HeldImages)
 
 
 class StepImages:
@@ -84,6 +87,20 @@ class StepImages:
         if self._site is None:
             return HostSteps()
         return choose_step_image(self._site.record())
+
+    @property
+    def held(self) -> frozenset[str]:
+        """The digests runs hold at the site now; none on the host."""
+        return frozenset() if self._site is None else self._site.held.held
+
+    def hold_image(self, image: StepImage) -> AbstractContextManager[None]:
+        """Hold ``image``'s digest, if it has one, at the site while the body runs, so no
+        image removal takes it from the run between two of its steps; nothing for steps run on
+        the host or refused."""
+        if not isinstance(image, DigestSteps):
+            return nullcontext()
+        assert self._site is not None  # Only a site's images have digests.
+        return self._site.held.hold(image.digest)
 
     def make_runner(
         self, run_step: StepRunner, image: StepImage, mode: MountMode = "overlay"

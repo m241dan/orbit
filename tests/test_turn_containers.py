@@ -16,11 +16,8 @@ from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.lane_runner import run_in_role_workspace
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
-    CallHandler,
     ContainerPlace,
     MakeUploads,
-    TokenCheck,
-    ToolLister,
 )
 from orbit.agent.application.role_workspace import enter_snapshot_place
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
@@ -41,7 +38,6 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL, TURN_LABEL
 from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
-from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.protocol import (
     PLANNER,
     REVIEWER,
@@ -57,8 +53,8 @@ from orbit.tracing import SpanEventName, use_span
 from tests.agent_fakes import (
     ROLES,
     Call,
-    FakeHost,
     FakeTree,
+    PortedHost,
     ScriptedLauncher,
     agents_for,
     chats,
@@ -80,26 +76,12 @@ WORKSPACE = "ws1"
 MIRROR = "/state/mirrors/ws1.git"
 BOOTSTRAP_IMAGE = "localhost/orbit-bootstrap:latest"
 TOOLS_IMAGE = "localhost/orbit-tools:latest"
-HOST_URL = "http://127.0.0.1:8123/mcp"
 DIGEST = "sha256:proven"
 NONE = start_habitat(WORKSPACE, HabitatOrigin("repository", "Dockerfile", None), ())
 """A habitat never built."""
 PROVEN = replace(NONE, state="proven", slice_digest=DIGEST)
 CODER_BIND = BindMount(FakeTree.path, FakeTree.path, "writable")
 MIRROR_BIND = BindMount(MIRROR, MIRROR, "read-only")
-
-
-class PortedHost(FakeHost):
-    """A host serving where a gateway can relay to it, on a port of its own."""
-
-    async def start(
-        self,
-        handler: CallHandler,
-        lister: ToolLister = list_every_tool,
-        is_issued: TokenCheck = is_never_issued,
-    ) -> str:
-        await super().start(handler, lister, is_issued)
-        return HOST_URL
 
 
 class GatedStartRuntime(FakeBuildRuntime):
@@ -251,6 +233,23 @@ async def test_a_running_agent_shows_its_container_while_its_turn_runs() -> None
     await run_in_role_workspace(task_id, tasks, contained.desk)
     assert seen == [AgentContainer(container_id="container-1", digest=DIGEST)]
     assert contained.desk.running == ()
+
+
+async def test_a_turn_holds_its_slice_while_it_runs_and_releases_it_after() -> None:
+    held: list[frozenset[str]] = []
+    contained = make_contained()
+    containers = contained.desk.agents.containers
+    assert containers is not None
+
+    async def looks(call: Call) -> TurnEndReason:
+        held.append(containers.held.held)
+        return await claims_done(call)
+
+    contained.launcher.scripts.append(looks)
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert held == [{DIGEST}]
+    assert containers.held.held == frozenset()
 
 
 async def test_a_coder_turn_has_check_reuse_scan_its_container() -> None:

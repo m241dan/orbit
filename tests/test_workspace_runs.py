@@ -11,12 +11,15 @@ import pytest
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.gateway_link import GatewayLink
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import Publish, ResumeFailed, TempDirFailed, TreeFailed
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.containers import WORKSPACE_LABEL
 from orbit.agent.domain.roles import Role, Workspace
 from orbit.protocol import (
     AGENT_FAILED,
@@ -26,6 +29,7 @@ from orbit.protocol import (
     REVIEWER,
     AddTask,
     AgentExited,
+    BuildHabitat,
     CancelTurn,
     ConversationReset,
     ErrorOccurred,
@@ -43,14 +47,17 @@ from tests.agent_fakes import (
     Call,
     FakeTempDirs,
     FakeTree,
+    PortedHost,
     Script,
     ScriptedLauncher,
     agents_for,
     board,
     board_of,
     chats,
+    checking,
     claims_done,
     events_until,
+    habitat_building,
     hangs,
     idle,
     of_type,
@@ -60,7 +67,23 @@ from tests.agent_fakes import (
     sole,
     until_idle,
 )
-from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeIdentityStates
+from tests.habitat_fakes import (
+    SLICE_ID,
+    FakeBuildRuntime,
+    FakeCheckouts,
+    FakeIdentityStates,
+    PlacedSteps,
+)
+from tests.habitat_hosts import (
+    LINT,
+    MIRROR,
+    ON,
+    TRACKED,
+    built,
+    detection_of,
+    opening,
+    tree_tracking,
+)
 from tests.waiting import eventually
 
 
@@ -411,3 +434,73 @@ async def test_a_role_working_in_none_in_the_review_lane_runs_in_a_temporary_dir
     cwds = await reviewed(sketch(), claims_done, tree=FakeTree(), roles=roles, temp_dirs=temp_dirs)
     assert cwds == ["/tmp/orbit-1"]
     assert temp_dirs.removed == ["/tmp/orbit-1"]
+
+
+BOOTSTRAP_SLICE = "sha256:bootstrap-slice"
+REBUILT_HABITAT = "sha256:habitat-2"
+REBUILT_SLICE = "sha256:slice-2"
+
+
+def contained_with_habitats(runtime: FakeBuildRuntime) -> tuple[WorkspaceHost, ScriptedLauncher]:
+    """The workspace ``w1`` with habitats on, building with ``runtime`` and running its turns
+    in containers of the same ``runtime``, its bootstrap slices labelled as the workspace's,
+    and the launcher playing its agents."""
+    slices = BootstrapSlices(runtime, ON.tools_image, {WORKSPACE_LABEL: "w1"})
+    session, _, launcher = session_for(
+        tree=tree_tracking(*TRACKED),
+        workspace_id="w1",
+        habitats=ON,
+        habitat_runtime=runtime,
+        habitat_checkouts=HabitatCheckouts(FakeCheckouts(), MIRROR),
+        verification=checking((LINT,), PlacedSteps()),
+        host=PortedHost(),
+        mounts=RunMounts("w1", FakeCheckouts(), MIRROR, no_uploads),
+        gateway=GatewayLink(runtime, "orbit", "w1"),
+        containers=TurnContainers(
+            runtime, FakeIdentityStates(), slices, "localhost/orbit-bootstrap:latest"
+        ),
+    )
+    return session, launcher
+
+
+async def build_asked(session: WorkspaceHost, slice_digest: str) -> None:
+    """Have ``session`` build its habitat, as the owner asks, and wait for it to be proven on
+    ``slice_digest``, and the build to end."""
+    await send(session, BuildHabitat(workspace_id="w1"))
+    detection = detection_of(session)
+    await eventually(
+        lambda: detection.record is not None and detection.record.slice_digest == slice_digest,
+        poll=0,
+    )
+    await eventually(lambda: not habitat_building(session), poll=0)
+
+
+async def test_a_habitat_build_through_the_host_keeps_the_bootstrap_slice_its_turns_built() -> None:
+    runtime = FakeBuildRuntime(build_failure="no network")
+    session, launcher = contained_with_habitats(runtime)
+    await built(session)  # Its build as it opens breaks, so the planner starts from bootstrap.
+    runtime.build_failure, runtime.slice_id = None, BOOTSTRAP_SLICE
+    launcher.planner_turns = [chats]
+    await plan(session, "Plan it.")
+    assert {spec.image for _, spec in runtime.started} == {BOOTSTRAP_SLICE}
+    runtime.slice_id = SLICE_ID
+    await build_asked(session, SLICE_ID)
+    runtime.habitat_id, runtime.slice_id = REBUILT_HABITAT, REBUILT_SLICE
+
+    await build_asked(session, REBUILT_SLICE)
+
+    assert set(runtime.images) == {BOOTSTRAP_SLICE, REBUILT_HABITAT, REBUILT_SLICE}
+    await session.close()
+
+
+async def test_a_host_without_contained_turns_removes_superseded_images_after_a_build() -> None:
+    runtime = FakeBuildRuntime()
+    session, _, _ = opening(runtime, PlacedSteps())
+    await built(session)
+    runtime.habitat_id, runtime.slice_id = REBUILT_HABITAT, REBUILT_SLICE
+
+    await build_asked(session, REBUILT_SLICE)
+
+    assert session._desk is not None and session._desk.agents.containers is None
+    assert set(runtime.images) == {REBUILT_HABITAT, REBUILT_SLICE}
+    await session.close()

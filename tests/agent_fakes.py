@@ -303,6 +303,24 @@ class FakeHost:
         return await self.lister(token)
 
 
+PORTED_URL = "http://127.0.0.1:8123/mcp"
+"""Where :class:`PortedHost` serves."""
+
+
+class PortedHost(FakeHost):
+    """A host serving at :data:`PORTED_URL`, where a gateway can relay to it, on a port of its
+    own."""
+
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
+        await super().start(handler, lister, is_issued)
+        return PORTED_URL
+
+
 class GatedHost(FakeHost):
     """A host whose start waits for ``gate`` to be set; ``entered`` is set once it's waiting."""
 

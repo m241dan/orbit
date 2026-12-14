@@ -73,15 +73,18 @@ def choose_run_image(
 
 
 def choose_kept_images(
-    record: HabitatRecord | None, bootstrap_slices: Collection[str]
+    record: HabitatRecord | None, bootstrap_slices: Collection[str], held: Collection[str]
 ) -> frozenset[str]:
     """The ids of the images removing a workspace's own keeps, with the habitat ``record``
-    keeps, none if detected yet, and the ``bootstrap_slices`` remembered: the record's image
-    and slice, its last proven ones while it's rebuilt, broken or stale, as runs start from
-    that slice, as :func:`choose_run_start` says; and every bootstrap slice."""
+    keeps, none if detected yet, the ``bootstrap_slices`` remembered and the digests runs
+    ``held`` now: the record's image and slice, its last proven ones while it's rebuilt, broken
+    or stale, as runs start from that slice, as :func:`choose_run_start` says; every bootstrap
+    slice; and every digest a run still starts its containers from, superseded or not."""
     digests = () if record is None else (record.habitat_digest, record.slice_digest)
-    return frozenset(digest for digest in digests if digest is not None) | frozenset(
-        bootstrap_slices
+    return (
+        frozenset(digest for digest in digests if digest is not None)
+        | frozenset(bootstrap_slices)
+        | frozenset(held)
     )
 
 

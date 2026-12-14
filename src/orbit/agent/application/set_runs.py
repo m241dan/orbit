@@ -110,7 +110,8 @@ class SetSite:
     ``set_finished`` for each run that ended, returning whether a trigger queued a task for it,
     and each run holds a check run's slot at ``seat`` from its setup to its last step; its steps
     run where ``images`` says as it starts, its setup's writing the snapshot, or the mirror's
-    checkout ``images`` makes in its place for steps run from a digest."""
+    checkout ``images`` makes in its place for steps run from a digest, which ``images`` holds
+    while the run lasts."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -227,7 +228,8 @@ class SetRun:
                 return SetResult(check_set, commit, trigger, found)
 
             wording = CheckWording(cancelled_note(check_set.name), check_set.name)
-            await self._check_run.run(check, self._report, wording)
+            with self._site.images.hold_image(self._image):
+                await self._check_run.run(check, self._report, wording)
 
     async def _in_snapshot(self, check_set: CheckSet) -> tuple[str, Failure | Killed | None]:
         """Run ``check_set``'s steps in a snapshot of the base's latest commit, or a checkout of

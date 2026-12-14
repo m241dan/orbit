@@ -118,6 +118,10 @@ BUILT = replace(PROVEN, habitat_digest=HABITAT)
 """A habitat proven on its image and slice."""
 
 
+SUPERSEDED = "sha256:superseded"
+"""A slice a rebuild superseded that a run still starts its steps from."""
+
+
 @pytest.mark.parametrize(
     ("record", "bootstrap_slices", "keep"),
     [
@@ -134,7 +138,22 @@ BUILT = replace(PROVEN, habitat_digest=HABITAT)
 def test_image_removal_keeps_the_last_proven_images_and_the_bootstrap_slices(
     record: HabitatRecord | None, bootstrap_slices: tuple[str, ...], keep: set[str]
 ) -> None:
-    assert choose_kept_images(record, bootstrap_slices) == keep
+    assert choose_kept_images(record, bootstrap_slices, ()) == keep
+
+
+@pytest.mark.parametrize(
+    ("record", "held", "keep"),
+    [
+        (BUILT, (), {HABITAT, DIGEST, BOOTSTRAP}),
+        (BUILT, (SUPERSEDED,), {HABITAT, DIGEST, BOOTSTRAP, SUPERSEDED}),
+        (BUILT, (DIGEST,), {HABITAT, DIGEST, BOOTSTRAP}),
+        (None, (SUPERSEDED,), {BOOTSTRAP, SUPERSEDED}),
+    ],
+)
+def test_image_removal_keeps_the_digests_runs_hold(
+    record: HabitatRecord | None, held: tuple[str, ...], keep: set[str]
+) -> None:
+    assert choose_kept_images(record, (BOOTSTRAP,), held) == keep
 
 
 @pytest.mark.parametrize(

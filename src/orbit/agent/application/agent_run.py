@@ -8,7 +8,7 @@ disconnects while waiting for the result.
 """
 
 import asyncio
-from contextlib import suppress
+from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass
 from typing import Any, Literal, assert_never
 
@@ -300,14 +300,22 @@ class AgentRun:
         self._root = root
         if self._verifier is not None:
             self._image = self._verifier.images.choose_image()
-        self._agent = self._desk.open(self, task.role, self._task_id, task.skills, self._tab)
-        try:
-            await self._see_through(before)
-        finally:
-            self._desk.close(self.agent)  # Even if the agent never got as far as starting.
-            self._drain()
-            await self._end_checks()
+        with self._hold_image():
+            self._agent = self._desk.open(self, task.role, self._task_id, task.skills, self._tab)
+            try:
+                await self._see_through(before)
+            finally:
+                self._desk.close(self.agent)  # Even if the agent never got as far as starting.
+                self._drain()
+                await self._end_checks()
         return self._make_outcome()
+
+    def _hold_image(self) -> AbstractContextManager[None]:
+        """Hold the digest the run's steps start from, if they start from one, while the run
+        lasts, as each step starts a fresh container from it."""
+        if self._verifier is None:
+            return nullcontext()
+        return self._verifier.images.hold_image(self._image)
 
     def _make_outcome(self) -> Outcome:
         """How the task ended, as the agent's run left its work: its status, the failure to

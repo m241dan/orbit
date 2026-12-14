@@ -37,6 +37,7 @@ from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildPar
 from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
 from orbit.agent.application.handover import Handover, HandoverParts
 from orbit.agent.application.handshake import HostGreeting
+from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.history import SessionHistory
 from orbit.agent.application.host_views import (
     ActivityParts,
@@ -188,19 +189,21 @@ from orbit.protocol.habitats import HABITATS_OFF, NOTHING_AWAITING
 from orbit.tracing import NoTelemetry, Telemetry
 
 
-def _choose_step_images(parts: HostParts, detection: HabitatDetection | None) -> StepImages:
+def _choose_step_images(
+    parts: HostParts, detection: HabitatDetection | None, held: HeldImages
+) -> StepImages:
     """Where verification steps run: in containers from the slice of the habitat ``detection``
-    holds, as it holds it when each run starts, through the ``parts``' runtime, mounting their
-    mirror, if habitats are enabled and there's a runtime and checkouts to build it with; on the
-    host otherwise. The host builds it once, and its verifications and named sets share it."""
+    holds, as it holds it when each run starts, ``held`` while the run lasts, through the
+    ``parts``' runtime, mounting their mirror, if habitats are enabled and there's a runtime and
+    checkouts to build it with; on the host otherwise. The host builds it once, and its
+    verifications and named sets share it."""
     runtime, made = parts.habitat_runtime, parts.habitat_checkouts
     if detection is None or runtime is None or made is None:
         return StepImages()
-    return StepImages(
-        ContainerSite(
-            runtime, parts.workspace_id, made.mirror, lambda: detection.record, made.checkouts
-        )
+    site = ContainerSite(
+        runtime, parts.workspace_id, made.mirror, lambda: detection.record, made.checkouts, held
     )
+    return StepImages(site)
 
 
 def _make_habitat_checkouts(parts: HostParts) -> NumberedCheckouts | None:
@@ -466,7 +469,7 @@ class WorkspaceHost:
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._desk = self._agent_desk(parts.agents, parts)
         self._habitat = self._make_habitat_detection(parts)
-        self._images = _choose_step_images(parts, self._habitat)
+        self._images = _choose_step_images(parts, self._habitat, self._find_held_images())
         self._verifier = self._make_verifier(parts)
         self._reports = self._kept_reports(parts.store, parts.clock)
         self._workspace = parts.workspace
@@ -574,8 +577,15 @@ class WorkspaceHost:
             parts.clock,
             parts.telemetry,
             bootstrap_slices=self._find_bootstrap_slices,
+            held_images=lambda: self._images.held,
         )
         return HabitatBuilder(builder)
+
+    def _find_held_images(self) -> HeldImages:
+        """What holds the digests the workspace's runs start from: the contained turns' own,
+        which their task runs and named sets share, or a fresh one without contained turns."""
+        containers = self._desk.agents.containers if self._desk is not None else None
+        return HeldImages() if containers is None else containers.held
 
     def _find_bootstrap_slices(self) -> frozenset[str]:
         """The bootstrap slices the agents' turns built so far, none without contained turns."""
