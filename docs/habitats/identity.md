@@ -1,7 +1,7 @@
 ---
 type: concept
 title: An identity's runtime state
-description: Where each identity's runtime login and conversations live under orbit's state directory, what a container binds from it for Claude Code and for Kiro and why never Kiro's whole data directory, how it's seeded by copying your own login once, and the home files written fresh into each container.
+description: Where each identity's runtime login and conversations live under orbit's state directory, what a container binds from it for Claude Code and for Kiro and why never Kiro's whole data directory, how it's seeded by copying your own login once, what it holds without one, and the home files written fresh into each container.
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/external/identity_homes.py
@@ -28,8 +28,12 @@ Each identity's state is `<state>/homes/<identity>/`, one directory per runtime 
 <state>/homes/orbit-agent/
   claude/
     .credentials.json
+    .seeded
+    .seeding
     projects/
   kiro/
+    .seeded
+    .seeding
     kiro-cli-db/
       data.sqlite3
       data.sqlite3-wal
@@ -64,20 +68,36 @@ apart from the rest of `~/.kiro`.
 ## Seeding
 
 `IdentityHomes.prepare(identity, runtime)` (in `orbit.agent.external.identity_homes`) makes the
-runtime's state and returns the identity's root. While the state holds no login (Claude Code's
-`.credentials.json`, Kiro's `data.sqlite3`), it copies your own login files for that runtime
-into it, leaving yours in place, so your login on the host keeps working:
+runtime's state and returns the identity's root. Until the state is seeded, it copies your own
+login files for that runtime into it, leaving yours in place, so your login on the host keeps
+working:
 
 - Claude Code: `~/.claude/.credentials.json`. Your `~/.claude/projects` isn't copied: an
   identity's conversations start fresh.
-- Kiro: `~/.local/share/kiro-cli/data.sqlite3`, with its `-wal` and `-shm` when they're there.
+- Kiro: `~/.local/share/kiro-cli/data.sqlite3`, copied with SQLite's backup API over a read-only
+  connection, so the copy is the database at one moment with its `-wal` folded in, even while
+  your Kiro is writing it. The state's own `-wal` and `-shm` are emptied before the copy
+  replaces its database, so a stale log is never applied to it.
 
-Once the state holds a login, nothing is copied again, even if yours changes. A file you don't
-have is left out, so the state holds no login, and a run will fail to log in, which its runtime
-reports as it does today; the next `prepare` tries again. The directories the binds need, and
-empty `-wal` and `-shm` files for Kiro, are made whether or not anything was copied. A state
-that can't be made or copied raises `IdentityStateFailed` naming the identity, runtime and root,
-never what a file holds; no file's contents are logged or traced.
+Every file is copied to a temporary file and then replaced whole, so a copy that fails, or one
+racing another, never leaves half a login. Once every seed is copied, `prepare` makes an empty
+`.seeded` file in the runtime's state, beside what's bound and never bound itself; from then on
+nothing is copied again, even if yours changes. A seeding that fails partway leaves no
+`.seeded`, so the next `prepare` copies everything again. The login file can't tell whether the
+state is seeded: it's made empty when you have none, and Kiro writes its tables into an empty
+database. Seedings of one state take turns, holding a lock on `.seeding` beside it, so one never
+empties a database another has just seeded and a turn is using.
+
+Every source a container binds exists after `prepare`, whether or not anything was copied: the
+directories, and, while nothing is seeded, an empty `.credentials.json` for Claude Code and empty
+`data.sqlite3`, `-wal` and `-shm` for Kiro. Without your login, the state holds none, and a run
+fails to log in, which its runtime reports as it does today: Claude Code reads the empty
+`.credentials.json` as not logged in (`Not logged in · Please run /login`), and Kiro reads the
+empty file as an empty database (`Not logged in`), writing its tables into it. Once you log in,
+the next `prepare` seeds the state, replacing those files. Directories and files that a racing
+`prepare` made first are kept. A state that can't be made or copied raises
+`IdentityStateFailed` naming the identity, runtime and root, never what a file holds; no file's
+contents are logged or traced.
 
 ## Home files
 

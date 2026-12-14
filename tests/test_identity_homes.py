@@ -1,21 +1,56 @@
-"""Identity runtime states in a temp state directory: seeded once from orbit's own user's login
-files, owner-only, with the originals left in place, and the binds' sources made."""
+"""Identity runtime states in a temp state directory: seeded from orbit's own user's login
+files until a seeding finishes, owner-only, with the originals left in place, and every bind's
+source made, even without a login and when calls race."""
 
+import asyncio
 import os
+import sqlite3
 import stat
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.application.ports import IdentityStateFailed
+from orbit.agent.domain.mounts import choose_state_binds
 from orbit.agent.external.identity_homes import IdentityHomes
 
 KIRO_FILES = ("data.sqlite3", "data.sqlite3-wal", "data.sqlite3-shm")
+
+STATE_FILES = (".seeded", ".seeding")
+"""The files orbit keeps in a runtime's state beside what's bound."""
 
 
 def mode(path: Path) -> int:
     """The permission bits of ``path``."""
     return stat.S_IMODE(path.stat().st_mode)
+
+
+def make_kiro_database(directory: Path, token: str) -> None:
+    """Make Kiro's database in ``directory``, in WAL mode, holding ``token`` in its write-ahead
+    log alone, never checkpointed into the database file."""
+    directory.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(directory / "data.sqlite3")) as database:
+        database.execute("PRAGMA journal_mode=WAL")
+        database.execute("PRAGMA wal_autocheckpoint=0")
+        database.execute("CREATE TABLE auth (token TEXT)")
+        database.execute("INSERT INTO auth VALUES (?)", (token,))
+        database.commit()
+        database.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
+
+
+def read_kiro_tokens(directory: Path) -> list[str]:
+    """The tokens Kiro's database in ``directory`` holds, read without changing it."""
+    uri = f"{(directory / 'data.sqlite3').as_uri()}?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as database:
+        return [token for (token,) in database.execute("SELECT token FROM auth")]
+
+
+def assert_bind_sources_exist(root: Path, runtime: str) -> None:
+    """Assert that every source of ``runtime``'s binds under ``root`` exists, owner-only."""
+    for bind in choose_state_binds(str(root), runtime, "/home/orbit-agent"):
+        source = Path(bind.source)
+        assert mode(source) == (0o700 if source.is_dir() else 0o600)
 
 
 @pytest.fixture
@@ -34,10 +69,16 @@ def own_home(tmp_path: Path) -> Path:
     (home / ".claude" / ".credentials.json").write_text('{"token": "claude"}')
     (home / ".claude" / "projects" / "p" / "c.jsonl").write_text("conversation")
     kiro = home / ".local" / "share" / "kiro-cli"
-    kiro.mkdir(parents=True)
-    for name in KIRO_FILES:
-        (kiro / name).write_text(f"kiro {name}")
+    make_kiro_database(kiro, "kiro")
     (kiro / "node").write_text("runs")
+    return home
+
+
+@pytest.fixture
+def empty_home(tmp_path: Path) -> Path:
+    """Orbit's own user's home, logged in to neither runtime."""
+    home = tmp_path / "empty"
+    home.mkdir()
     return home
 
 
@@ -61,23 +102,23 @@ async def test_claudes_conversations_arent_copied(state: Path, own_home: Path) -
     assert list((root / "claude" / "projects").iterdir()) == []
 
 
-async def test_kiros_database_files_are_copied_owner_only_and_nothing_else(
+async def test_kiros_database_is_copied_whole_with_its_log_folded_in_and_nothing_else(
     state: Path, own_home: Path
 ) -> None:
     root = Path(await IdentityHomes(state, own_home).prepare("orbit-agent", "kiro"))
 
     database = root / "kiro" / "kiro-cli-db"
     assert sorted(path.name for path in database.iterdir()) == sorted(KIRO_FILES)
+    assert read_kiro_tokens(database) == ["kiro"]
     for name in KIRO_FILES:
-        assert (database / name).read_text() == f"kiro {name}"
         assert mode(database / name) == 0o600
-        assert (own_home / ".local" / "share" / "kiro-cli" / name).exists()
-    assert sorted(path.name for path in (root / "kiro").iterdir()) == [
-        "kiro-cli-db",
-        "session-index",
-        "sessions",
-    ]
+    assert (database / "data.sqlite3-wal").read_bytes() == b""
+    assert read_kiro_tokens(own_home / ".local" / "share" / "kiro-cli") == ["kiro"]
+    assert sorted(path.name for path in (root / "kiro").iterdir()) == sorted(
+        ("kiro-cli-db", "session-index", "sessions", *STATE_FILES)
+    )
     assert mode(root / "kiro" / "sessions") == 0o700
+    assert mode(root / "kiro" / ".seeded") == 0o600
 
 
 async def test_a_second_use_copies_nothing(state: Path, own_home: Path) -> None:
@@ -90,42 +131,92 @@ async def test_a_second_use_copies_nothing(state: Path, own_home: Path) -> None:
     assert (root / "claude" / ".credentials.json").read_text() == '{"token": "claude"}'
 
 
-async def test_a_missing_login_leaves_the_state_without_one(state: Path, tmp_path: Path) -> None:
-    empty_home = tmp_path / "empty"
-    empty_home.mkdir()
+@pytest.mark.parametrize("runtime", ["claude", "kiro"])
+async def test_a_missing_login_leaves_an_empty_login_and_every_bind_source(
+    state: Path, empty_home: Path, runtime: str
+) -> None:
+    root = Path(await IdentityHomes(state, empty_home).prepare("orbit-agent", runtime))
 
+    assert_bind_sources_exist(root, runtime)
+    assert not (root / runtime / ".seeded").exists()
+
+
+async def test_claude_without_a_login_gets_an_empty_credentials_file(
+    state: Path, empty_home: Path
+) -> None:
     root = Path(await IdentityHomes(state, empty_home).prepare("orbit-agent", "claude"))
 
-    assert not (root / "claude" / ".credentials.json").exists()
+    assert (root / "claude" / ".credentials.json").read_bytes() == b""
     assert (root / "claude" / "projects").is_dir()
 
 
-async def test_kiro_without_a_login_gets_empty_log_files_and_no_database(
-    state: Path, tmp_path: Path
+async def test_kiro_without_a_login_gets_empty_database_files(
+    state: Path, empty_home: Path
 ) -> None:
-    empty_home = tmp_path / "empty"
-    empty_home.mkdir()
-
     root = Path(await IdentityHomes(state, empty_home).prepare("orbit-agent", "kiro"))
 
-    database = root / "kiro" / "kiro-cli-db"
-    assert not (database / "data.sqlite3").exists()
-    for name in KIRO_FILES[1:]:
-        assert (database / name).read_bytes() == b""
-        assert mode(database / name) == 0o600
+    for name in KIRO_FILES:
+        assert (root / "kiro" / "kiro-cli-db" / name).read_bytes() == b""
 
 
-async def test_a_login_appearing_later_is_seeded_over_the_empty_log_files(
-    state: Path, own_home: Path, tmp_path: Path
+async def test_claudes_login_appearing_later_is_seeded(
+    state: Path, empty_home: Path, own_home: Path
 ) -> None:
-    empty_home = tmp_path / "empty"
-    empty_home.mkdir()
-    await IdentityHomes(state, empty_home).prepare("orbit-agent", "kiro")
+    await IdentityHomes(state, empty_home).prepare("orbit-agent", "claude")
 
-    root = Path(await IdentityHomes(state, own_home).prepare("orbit-agent", "kiro"))
+    root = Path(await IdentityHomes(state, own_home).prepare("orbit-agent", "claude"))
 
-    wal = root / "kiro" / "kiro-cli-db" / "data.sqlite3-wal"
-    assert wal.read_text() == "kiro data.sqlite3-wal"
+    assert (root / "claude" / ".credentials.json").read_text() == '{"token": "claude"}'
+
+
+async def test_kiros_login_appearing_later_is_seeded_over_what_kiro_wrote_meanwhile(
+    state: Path, empty_home: Path, own_home: Path
+) -> None:
+    root = Path(await IdentityHomes(state, empty_home).prepare("orbit-agent", "kiro"))
+    database = root / "kiro" / "kiro-cli-db"
+    make_kiro_database(database, "none yet")
+
+    await IdentityHomes(state, own_home).prepare("orbit-agent", "kiro")
+
+    assert read_kiro_tokens(database) == ["kiro"]
+    assert (database / "data.sqlite3-wal").read_bytes() == b""
+
+
+async def test_a_kiro_log_that_cant_be_read_fails_and_the_next_prepare_seeds(
+    state: Path, own_home: Path
+) -> None:
+    wal = own_home / ".local" / "share" / "kiro-cli" / "data.sqlite3-wal"
+    homes = IdentityHomes(state, own_home)
+    wal.chmod(0)
+
+    with pytest.raises(IdentityStateFailed, match="orbit-agent's kiro state"):
+        await homes.prepare("orbit-agent", "kiro")
+
+    wal.chmod(0o600)
+    root = Path(await homes.prepare("orbit-agent", "kiro"))
+    assert read_kiro_tokens(root / "kiro" / "kiro-cli-db") == ["kiro"]
+    assert (root / "kiro" / ".seeded").exists()
+
+
+@pytest.mark.parametrize("runtime", ["claude", "kiro"])
+async def test_racing_prepares_all_succeed_with_the_layout_owner_only(
+    state: Path, own_home: Path, runtime: str
+) -> None:
+    homes = IdentityHomes(state, own_home)
+
+    roots = await asyncio.gather(*(homes.prepare("orbit-agent", runtime) for _ in range(8)))
+
+    assert set(roots) == {str(state / "homes" / "orbit-agent")}
+    assert_bind_sources_exist(Path(roots[0]), runtime)
+    assert (Path(roots[0]) / runtime / ".seeded").exists()
+
+
+async def test_a_runtime_orbit_doesnt_know_gets_only_its_directory(
+    state: Path, own_home: Path
+) -> None:
+    root = Path(await IdentityHomes(state, own_home).prepare("orbit-agent", "unknown"))
+
+    assert list((root / "unknown").iterdir()) == []
 
 
 async def test_a_state_that_cant_be_made_fails_naming_the_identity(
@@ -149,4 +240,6 @@ async def test_a_copy_that_fails_leaves_no_temporary_file(
     with pytest.raises(IdentityStateFailed, match="Permission denied"):
         await IdentityHomes(state, own_home).prepare("orbit-agent", "claude")
 
-    assert list((state / "homes" / "orbit-agent" / "claude").iterdir()) == []
+    assert [path.name for path in (state / "homes" / "orbit-agent" / "claude").iterdir()] == [
+        ".seeding"
+    ]

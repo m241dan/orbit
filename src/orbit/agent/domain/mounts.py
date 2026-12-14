@@ -178,21 +178,28 @@ class StatePath:
     target: str
 
 
+SeedForm = Literal["file", "sqlite"]
+"""How a seed is copied: as a ``file``, byte for byte, or as an ``sqlite`` database, from one
+moment of it and its write-ahead log, into the target alone."""
+
+
 @dataclass(frozen=True)
 class StateSeed:
-    """The file ``source``, relative to orbit's own user's home, copied to ``target``, relative
-    to an identity's runtime state."""
+    """The file ``source``, relative to orbit's own user's home, copied as ``form`` says to
+    ``target``, relative to an identity's runtime state."""
 
     source: str
     target: str
+    form: SeedForm
 
 
 @dataclass(frozen=True)
 class StateLayout:
     """What a runtime keeps for an identity: the ``directories`` and the ``placeholders``, empty
-    files, made so their binds have a source; the ``binds`` into the container's home; the
-    ``seeds`` copied from orbit's own user's home while the state is empty; and the ``login``
-    file whose absence means it's empty."""
+    files, made so their binds have a source, the login's among them; the ``binds`` into the
+    container's home; the ``seeds`` copied from orbit's own user's home, in order, until the
+    state is seeded; and the ``login`` file, the last seed: while orbit's user hasn't its
+    source, nothing is copied."""
 
     directories: tuple[str, ...]
     placeholders: tuple[str, ...]
@@ -204,18 +211,19 @@ class StateLayout:
 STATE_LAYOUTS: Mapping[str, StateLayout] = {
     CLAUDE: StateLayout(
         directories=("projects",),
-        placeholders=(),
+        placeholders=(".credentials.json",),
         binds=(
             StatePath(".credentials.json", ".claude/.credentials.json"),
             StatePath("projects", ".claude/projects"),
         ),
-        seeds=(StateSeed(".claude/.credentials.json", ".credentials.json"),),
+        seeds=(StateSeed(".claude/.credentials.json", ".credentials.json", "file"),),
         login=".credentials.json",
     ),
     # Kiro reads its database from KIRO_DATABASE_DIRECTORY alone, so each file is bound there.
+    # The database is copied whole from one moment, its log folded in, so it's the only seed.
     KIRO: StateLayout(
         directories=(KIRO_DATABASE, "sessions", "session-index"),
-        placeholders=tuple(f"{KIRO_DATABASE}/{name}" for name in KIRO_DATABASE_FILES[1:]),
+        placeholders=tuple(f"{KIRO_DATABASE}/{name}" for name in KIRO_DATABASE_FILES),
         binds=(
             *(
                 StatePath(f"{KIRO_DATABASE}/{name}", f"{KIRO_DATABASE_DIRECTORY}/{name}")
@@ -224,9 +232,12 @@ STATE_LAYOUTS: Mapping[str, StateLayout] = {
             StatePath("sessions", ".kiro/sessions"),
             StatePath("session-index", ".kiro/session-index"),
         ),
-        seeds=tuple(
-            StateSeed(f"{KIRO_DATABASE_DIRECTORY}/{name}", f"{KIRO_DATABASE}/{name}")
-            for name in KIRO_DATABASE_FILES
+        seeds=(
+            StateSeed(
+                f"{KIRO_DATABASE_DIRECTORY}/{KIRO_DATABASE_FILES[0]}",
+                f"{KIRO_DATABASE}/{KIRO_DATABASE_FILES[0]}",
+                "sqlite",
+            ),
         ),
         login=f"{KIRO_DATABASE}/{KIRO_DATABASE_FILES[0]}",
     ),

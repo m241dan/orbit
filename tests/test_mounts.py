@@ -166,9 +166,9 @@ def test_kiro_never_binds_its_data_directory_whole() -> None:
 
 
 @pytest.mark.parametrize("runtime", ["claude", "kiro"])
-def test_every_bind_source_is_made_seeded_or_the_login(runtime: str) -> None:
+def test_every_bind_source_is_made_and_the_login_is_the_last_seed(runtime: str) -> None:
     layout = find_state_layout(runtime)
-    made = {*layout.directories, *layout.placeholders, layout.login}
 
-    assert {path.source for path in layout.binds} <= made
-    assert {seed.target for seed in layout.seeds} <= {path.source for path in layout.binds}
+    assert {path.source for path in layout.binds} <= {*layout.directories, *layout.placeholders}
+    assert {seed.target for seed in layout.seeds} <= set(layout.placeholders)
+    assert layout.seeds[-1].target == layout.login
