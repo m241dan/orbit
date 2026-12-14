@@ -784,7 +784,7 @@ class ImageRemoval(Enum):
     """The image is gone: removed, or gone already."""
 
     IN_USE = "in use"
-    """The image is left in place, used by a container or built on."""
+    """The image is left in place, as one a container uses."""
 
     FAILED = "failed"
     """Podman failed otherwise."""

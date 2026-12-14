@@ -25,7 +25,7 @@ import signal
 import sys
 import tempfile
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Literal, assert_never
 
@@ -92,9 +92,6 @@ OutputStream = Literal["stdout", "stderr"]
 OutputSink = Callable[[OutputStream, bytes], Awaitable[None]]
 """Where a build's output goes, chunk by chunk, as it's written."""
 
-RemovalOutcome = Literal["removed", "in-use"]
-"""What became of an image the runner removes: gone, removed or gone already, or left in place
-as one a container uses."""
 
 # Run by the interpreter orbit runs on in place of the ``podman exec`` client: it starts the
 # client with its own stdin, stdout and stderr, delivers each signal it catches to the command
@@ -434,10 +431,15 @@ class PodmanRunner:
             raise ContainerRefused(listing.reason)
         images = _parse_images(await self._run(listing.arguments))
         chosen = choose_removable_images(images, workspace_id, keep, self._runner_id)
-        outcomes = [(image.image_id, await self._remove_image(image)) for image in chosen]
-        return tuple(_select_removed(outcomes))
+        return tuple(
+            [
+                image.image_id
+                for image in chosen
+                if await self._remove_image(image) is ImageRemoval.REMOVED
+            ]
+        )
 
-    async def _remove_image(self, image: RemovableImage) -> RemovalOutcome:
+    async def _remove_image(self, image: RemovableImage) -> ImageRemoval:
         """What became of ``image``: gone, removed or gone already, as one an earlier removal
         pruned is, or left in place as one in use.
 
@@ -447,10 +449,8 @@ class PodmanRunner:
         status, _, errors = await self._run_with_status(arguments)
         removal = read_image_removal(status, errors.decode(errors="replace"))
         match removal:
-            case ImageRemoval.REMOVED:
-                return "removed"
-            case ImageRemoval.IN_USE:
-                return "in-use"
+            case ImageRemoval.REMOVED | ImageRemoval.IN_USE:
+                return removal
             case ImageRemoval.FAILED:
                 raise PodmanFailed(_word_failure(arguments, status, errors))
             case _:
@@ -542,19 +542,6 @@ def _read_image_id(image_id_file: Path) -> str:
     if not written:
         raise PodmanFailed("podman build wrote no image id")
     return written.removeprefix(IMAGE_ID_PREFIX)
-
-
-def _select_removed(outcomes: Sequence[tuple[str, RemovalOutcome]]) -> Iterator[str]:
-    """The ids among ``outcomes``, each an image's id and what became of it, of the images
-    removed, in their order."""
-    for image_id, outcome in outcomes:
-        match outcome:
-            case "removed":
-                yield image_id
-            case "in-use":
-                pass
-            case _:
-                assert_never(outcome)
 
 
 def _count(items: Sequence[str]) -> tuple[str, ...]:
