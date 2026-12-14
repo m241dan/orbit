@@ -23,7 +23,7 @@ from orbit.agent.application.ports import (
     ToolLister,
 )
 from orbit.agent.application.role_workspace import enter_snapshot_place
-from orbit.agent.application.run_mounts import RunMounts
+from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.board import TaskBoard
@@ -480,6 +480,30 @@ async def test_a_planner_turn_names_its_files_where_its_container_reads_them(
     await chat.answer("Plan from it.", Settings(), attached=attached)
     prompt = contained.launcher.launches[-1].prompt
     assert f"{UPLOADS_TARGET}/2026-12-14-spec.md" in prompt.splitlines()[0]
+
+
+def test_a_desk_with_containers_runs_a_turn_with_a_place_contained() -> None:
+    place = RunPlace(FakeTree.path, FakeTree.path, ())
+    assert make_contained().desk.is_turn_contained(place)
+
+
+def test_a_desk_with_containers_runs_a_turn_without_a_place_on_the_host() -> None:
+    assert not make_contained().desk.is_turn_contained(None)
+
+
+def test_a_desk_without_containers_runs_a_turn_with_a_place_on_the_host() -> None:
+    agents, _ = agents_for()
+    place = RunPlace(FakeTree.path, FakeTree.path, ())
+    assert not AgentDesk(agents, make_contained().desk.publish).is_turn_contained(place)
+
+
+async def test_a_planner_turn_told_the_uploads_target_is_turn_contained(tmp_path: Path) -> None:
+    contained = make_contained(uploads=lambda: make_uploads(str(tmp_path)))
+    chat = plan_with(contained, 1)
+    await chat.answer("Plan from it.", Settings(), attached=(AttachedPath("x.md", "text"),))
+    launch = contained.launcher.launches[-1]
+    assert UPLOADS_TARGET in launch.prompt.splitlines()[0]
+    assert launch.place == ContainerPlace("container-1", f"{CHECKOUTS}/{WORKSPACE}/checkout-1")
 
 
 async def test_a_desk_given_no_habitat_record_refuses_a_coder_as_before_detection() -> None:

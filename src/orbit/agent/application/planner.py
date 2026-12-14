@@ -515,8 +515,8 @@ class PlannerChat:
     def _read_uploads(self, place: RunPlace) -> str | None:
         """Where the conversation working in ``place`` reads the uploads folder, if it binds
         it: at the bind's target, :data:`UPLOADS_TARGET`, while its turns run in containers,
-        else where they're stored."""
-        contained = place.uploads is not None and self._desk.agents.containers is not None
+        as :meth:`AgentDesk.is_turn_contained` says, else where they're stored."""
+        contained = place.uploads is not None and self._desk.is_turn_contained(place)
         return UPLOADS_TARGET if contained else place.uploads
 
     def _find_session_copies(self) -> RoleCopies | None:

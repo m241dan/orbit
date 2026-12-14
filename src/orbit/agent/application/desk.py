@@ -482,14 +482,15 @@ class AgentDesk:
 
         Raises as :func:`enter_turn_container` does.
         """
-        containers = self.agents.containers
-        if containers is None or place is None:
+        containment = self._find_containment(place)
+        if containment is None:
             yield launch, None
             return
+        containers, contained_place = containment
         agent = launch.agent
         runtime = self.agents.roles[agent.role].runtime
-        turn = ContainedTurn(launch, place, turn_id, runtime, self.habitat_record())
         site = TurnSite(containers, self.agents.launcher(agent.role), self.find_gateway_url)
+        turn = ContainedTurn(launch, contained_place, turn_id, runtime, self.habitat_record())
         async with enter_turn_container(turn, site) as (contained, container):
             self._launches[agent.id] = contained
             self._containers[agent.id] = container
@@ -497,6 +498,17 @@ class AgentDesk:
                 yield contained, container
             finally:
                 self._containers.pop(agent.id, None)
+
+    def is_turn_contained(self, place: RunPlace | None) -> bool:
+        """Whether a turn working in ``place`` runs in a container of its own, as
+        :meth:`enter_container` runs it, rather than on the host."""
+        return self._find_containment(place) is not None
+
+    def _find_containment(self, place: RunPlace | None) -> tuple[TurnContainers, RunPlace] | None:
+        """The containers a turn working in ``place`` runs in, with that place, while there
+        are containers to run turns in and a place; none when it runs on the host."""
+        containers = self.agents.containers
+        return None if containers is None or place is None else (containers, place)
 
     def launched(self, agent_id: str | None) -> AgentLaunch | None:
         """How agent ``agent_id``, if it's running, was last launched; none before it was."""

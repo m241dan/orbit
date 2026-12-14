@@ -11,7 +11,7 @@ from pathlib import Path
 
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import FindUploads
+from orbit.agent.application.ports import FindUploads, HostPlace
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.run_mounts import RunMounts, RunPlace, RunSite
 from orbit.agent.application.tasks import Tasks
@@ -139,6 +139,18 @@ async def test_with_habitats_a_later_spec_is_read_from_the_folder_the_bind_names
     assert Path(attached_path(launcher.launches[-1].prompt)).parent == Path(uploads)
     assert [place.uploads for place in mounts.places] == [uploads]
     assert BindMount(uploads, UPLOADS_TARGET, "read-only") in mounts.places[0].binds
+
+
+async def test_with_habitats_and_no_containers_a_turn_on_the_host_is_told_the_stored_uploads(
+    tmp_path: Path,
+) -> None:
+    chat, launcher, mounts = chat_with_habitats(tmp_path)
+    store_spec(tmp_path)
+    await chat.answer("Plan from it.", Settings(), attached=(SPEC,))
+    [place] = mounts.places
+    assert place.uploads is not None
+    assert Path(attached_path(launcher.launches[-1].prompt)).parent == Path(place.uploads)
+    assert launcher.launches[-1].place == HostPlace()
 
 
 async def test_with_habitats_a_symlinked_uploads_folder_is_bound_on_no_turn(
