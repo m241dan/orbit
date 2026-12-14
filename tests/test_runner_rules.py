@@ -1066,3 +1066,61 @@ def test_the_bind_parents_script_changes_nothing_without_root_owned_parents_of_t
     subprocess.run(["sh", "-c", OWN_BIND_PARENTS, uid, gid, *targets], check=True)
 
     assert (tmp_path / "home" / ".claude").stat() == before
+
+
+_FAKE_OWNERS = {
+    "/home": 0,
+    "/home/a": 1000,
+    "/home/a/.local": 0,
+    "/home/a/.local/share": 0,
+    "/home/a/.local/share/kiro-cli": 0,
+    "/home/a/.kiro": 0,
+    "/usr": 0,
+    "/usr/lib": 0,
+}
+"""The owners the fake ``stat`` answers with, by path."""
+
+
+def _write_fake_tools(bin_dir: Path, record: Path) -> None:
+    """Write a fake ``stat``, answering ``-c %u -- <path>`` from :data:`_FAKE_OWNERS`, and a
+    fake ``chown``, appending its arguments as a line to ``record``, into ``bin_dir``."""
+    owners = "".join(f"  '{path}') echo {uid};;\n" for path, uid in _FAKE_OWNERS.items())
+    tools = {
+        "stat": f'#!/bin/sh\ncase "$4" in\n{owners}  *) exit 1;;\nesac\n',
+        "chown": f"#!/bin/sh\necho \"$*\" >> '{record}'\n",
+    }
+    bin_dir.mkdir()
+    for name, script in tools.items():
+        (bin_dir / name).write_text(script)
+        (bin_dir / name).chmod(0o755)
+
+
+@pytest.mark.parametrize(
+    ("target", "chowns"),
+    [
+        (
+            "/home/a/.local/share/kiro-cli/data.sqlite3",
+            [
+                "-h -- 1000:1000 /home/a/.local/share/kiro-cli",
+                "-h -- 1000:1000 /home/a/.local/share",
+                "-h -- 1000:1000 /home/a/.local",
+            ],
+        ),
+        ("/home/a/.kiro/sessions", ["-h -- 1000:1000 /home/a/.kiro"]),
+        ("/usr/lib/x", []),
+        ("/work", []),
+    ],
+    ids=["nested", "one-level", "under-none-of-the-users", "top-level"],
+)
+def test_the_bind_parents_script_chowns_the_root_owned_parents_below_the_users_directory(
+    tmp_path: Path, target: str, chowns: list[str]
+) -> None:
+    record = tmp_path / "chowns"
+    _write_fake_tools(tmp_path / "bin", record)
+    environment = {**os.environ, "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+
+    subprocess.run(
+        ["sh", "-c", OWN_BIND_PARENTS, "1000", "1000", target], check=True, env=environment
+    )
+
+    assert (record.read_text().splitlines() if record.exists() else []) == chowns
