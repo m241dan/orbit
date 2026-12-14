@@ -3,15 +3,18 @@ every process in it, its baseline retaken at the turn's first tool call and comp
 ``complete_task``; a turn whose first call is foreign reuses nothing."""
 
 import asyncio
+from datetime import timedelta
 
 import pytest
 
+from orbit.agent.application import run_window as run_window_module
 from orbit.agent.application.container_processes import make_container_scanner
 from orbit.agent.application.ports import ProcessScanFailed
 from orbit.agent.application.run_window import RunWindow
-from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT, Reuse
+from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT, CompletionTicket, Reuse
 from orbit.agent.domain.stray_processes import UNSCANNED, ProcessIdentity, ProcessScan
 from orbit.protocol import AssistantMessage, ToolCallStarted
+from tests.loop_quiet import quiet_within
 from tests.runtime_fakes import FakeHabitatRuntime
 
 AGENT = frozenset({ProcessIdentity(pid=1, start_ticks=50), ProcessIdentity(pid=7, start_ticks=60)})
@@ -62,6 +65,24 @@ async def reuse_after(*scans: ProcessScan) -> Reuse | None:
     run_window = turn_window(FakeHabitatRuntime(scans={"c1": scans}), "c1")
     await run_window.see_orbit_call()
     return await claim_reuse(run_window)
+
+
+async def held_on_own_start(runtime: FakeHabitatRuntime) -> tuple[RunWindow, CompletionTicket]:
+    """A run's window whose ``complete_task`` call, with the returned ticket, was reported in
+    its first turn, in container ``c1``, and whose second turn, in ``c2``, took its baseline at
+    an Orbit call whose own start isn't reported yet."""
+    run_window = turn_window(runtime, "c1")
+    ticket = run_window.admit_completion("done")
+    run_window.see(DONE)
+    run_window.start_turn(make_container_scanner(runtime)("c2"))
+    await run_window.see_orbit_call()
+    return run_window, ticket
+
+
+@pytest.fixture
+def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have a claim wait a moment for the starts it waits on."""
+    monkeypatch.setattr(run_window_module, "COMPLETION_WAIT", timedelta(seconds=0.05))
 
 
 async def test_the_scanner_lists_every_process_in_the_container_whatever_the_tag() -> None:
@@ -241,3 +262,21 @@ async def test_a_turns_container_is_scanned_whole_whatever_tag_the_agent_launche
     await run_window.see_orbit_call()
 
     assert await run_window.check_processes() == "clear"
+
+
+async def test_a_claim_reported_before_the_turn_waits_for_the_baseline_calls_own_start() -> None:
+    run_window, ticket = await held_on_own_start(FakeHabitatRuntime(scans={"c2": [AGENT, AGENT]}))
+    finding = asyncio.create_task(run_window.find_reuse(ticket, HOST_ENVIRONMENT))
+    assert await quiet_within(1)
+    assert not finding.done()
+
+    run_window.see(GET_TASK)
+
+    assert await asyncio.wait_for(finding, 5) is not None
+
+
+@pytest.mark.usefixtures("short_wait")
+async def test_a_claim_whose_baseline_calls_own_start_never_comes_reuses_nothing() -> None:
+    run_window, ticket = await held_on_own_start(FakeHabitatRuntime(scans={"c2": [AGENT, AGENT]}))
+
+    assert await run_window.find_reuse(ticket, HOST_ENVIRONMENT) is None

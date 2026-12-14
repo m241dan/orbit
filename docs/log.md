@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 
+- Tests in `tests/test_container_processes.py` pin that a claim reported in an earlier turn waits for the start of the call that took the current turn's baseline: it reuses once an Orbit start is reported, and nothing when none comes within `COMPLETION_WAIT` ([Reused steps](verification/steps.md#reused-steps)). Behaviour is unchanged.
 - The rule that a fresh checkout replaces one an earlier orbit left under its name is written once, as `make_fresh_checkout` in `orbit.agent.application.fresh_checkouts`, which `NumberedCheckouts.make`, `RunMounts` and the container steps' checkouts call ([Building and proving habitats](habitats/building.md)). Behaviour is unchanged.
 - `find_missing_program` in `orbit.agent.external.processes`, which fills `StepFailed.unstarted_program`, is renamed `find_unstarted_program` after that field, so it no longer shares a name with the Domain's `find_missing_program` in `orbit.agent.domain.habitat_waits` ([Habitat needs](habitats/needs.md#a-missing-program)). Behaviour is unchanged.
 - The runner's container and image code share more: `podman_runner` uses the domain's `IMAGE_ID_PREFIX` rather than its own copy, one `_build_label_filters` in `orbit.agent.domain.runner_rules` builds the label filters of both listings, `select_own` takes `items`, and `_remove_image` returns a `RemovalOutcome` (`"removed"` or `"in-use"`) rather than a bool ([Building a habitat](habitats/building.md)). Behaviour is unchanged.
