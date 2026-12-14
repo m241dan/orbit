@@ -3,7 +3,9 @@
 Kiro finds an agent's config by name among the files in ``~/.kiro/agents``, so each agent's is
 written there under a name of its own run's, so no other run, workspace or project shares it,
 readable by its owner alone as it holds the agent's token, just before the agent
-starts, and removed once it ends. Configs a crash left behind are swept away a day later.
+starts, and removed once it ends. Configs a crash left behind are swept away a day later. With
+habitats on, the same config goes into the agent's container as a home file instead, written
+fresh into its ``~/.kiro/agents`` each turn.
 """
 
 import contextlib
@@ -19,7 +21,9 @@ from orbit.agent.domain.tools import orbit_tool_grant
 from orbit.agent.external.whole_files import write_private
 from orbit.protocol import Settings, WorkspaceLevel
 
-AGENTS_DIR = Path("~/.kiro/agents")
+AGENTS_HOME_DIR = ".kiro/agents"
+"""Where in a home Kiro finds its agents' configs."""
+AGENTS_DIR = Path("~") / AGENTS_HOME_DIR
 PREFIX = "orbit-"
 """What the names of orbit's agents, and their config files, start with."""
 SERVER = "orbit"
@@ -123,6 +127,23 @@ def build_kiro_acp_agent_config(rules: str, launch: AgentLaunch) -> dict[str, An
     }
 
 
+def name_agent_config(agent_id: str) -> str:
+    """A name for agent ``agent_id``'s config no other run shares, which Kiro knows it by."""
+    # Agent ids repeat across workspaces, and a guessable name lets a project shadow it.
+    return f"{PREFIX}{agent_id}-{secrets.token_hex(8)}"
+
+
+def render_agent_config(name: str, config: dict[str, Any]) -> str:
+    """The text of the config file of the agent named ``name``, holding ``config``."""
+    return json.dumps({"name": name, **config}, indent=2) + "\n"
+
+
+def build_kiro_home_files(name: str, config: dict[str, Any]) -> dict[str, str]:
+    """The home files giving a container the agent named ``name`` with ``config``: its config
+    file under ``~/.kiro/agents``, as :class:`KiroAgentFiles` writes it on the host."""
+    return {f"{AGENTS_HOME_DIR}/{name}.json": render_agent_config(name, config)}
+
+
 class KiroAgentFiles:
     """The config files of orbit's Kiro agents in ``agents_dir``."""
 
@@ -132,9 +153,8 @@ class KiroAgentFiles:
     def write(self, agent_id: str, config: dict[str, Any]) -> str:
         """Write ``config`` as agent ``agent_id``'s, owner-only, under a name no other run
         shares, and return that name, which Kiro knows it by. Raises ``OSError`` when it can't."""
-        # Agent ids repeat across workspaces, and a guessable name lets a project shadow it.
-        name = f"{PREFIX}{agent_id}-{secrets.token_hex(8)}"
-        write_private(self._path(name), json.dumps({"name": name, **config}, indent=2) + "\n")
+        name = name_agent_config(agent_id)
+        write_private(self._path(name), render_agent_config(name, config))
         return name
 
     def remove(self, name: str) -> None:

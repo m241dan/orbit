@@ -143,6 +143,22 @@ async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Pat
     assert "none" in run
 
 
+async def test_start_carries_the_specs_home_files_into_the_started_container(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).start(
+            replace(SPEC, home_files={".claude/settings.json": "{}"})
+        )
+
+    [written] = [json.loads(line) for line in Path(f"{scenario}.stdin").read_text().splitlines()]
+    assert written["argv"][-1] == ".claude/settings.json"
+    assert written["stdin"] == "{}"
+
+
 async def test_a_mapped_spec_runs_as_1000_with_the_maps_to_the_runners_owner(
     tmp_path: Path,
 ) -> None:

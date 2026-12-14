@@ -586,6 +586,22 @@ class TempDirs(Protocol):
         ...
 
 
+class IdentityStateFailed(Exception):
+    """An identity's runtime state couldn't be made or seeded; the message says why, naming
+    paths but never what a file holds."""
+
+
+class IdentityStates(Protocol):
+    """Keeps each identity's runtime state, under orbit's state directory, from which its
+    containers bind their runtime's login and conversations."""
+
+    async def prepare(self, identity: str, runtime: str) -> str:
+        """The root of ``identity``'s runtime state, with what ``runtime`` keeps there made and,
+        while it holds no login, seeded from orbit's own user's. Raises
+        :class:`IdentityStateFailed` when it can't be."""
+        ...
+
+
 FindUploads = Callable[[], Awaitable[str | None]]
 """The path of the workspace's uploads folder, looked at now, if it's a real directory inside
 the workspace; none when it's missing, a symlink, lies through one, or can't be looked at."""

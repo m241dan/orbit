@@ -5,6 +5,7 @@ import asyncio
 import signal
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -213,3 +214,13 @@ async def test_an_overlay_binds_writes_stay_in_the_container(
         0,
     )
     assert not (scratch_dir / "from-container").exists()
+
+
+async def test_home_files_are_written_into_the_started_container(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    spec = replace(make_spec(test_podman), home_files={".claude/settings.json": "{}"})
+
+    container_id = await runner.start(spec)
+
+    assert await run_in(runner, container_id, ["cat", "/root/.claude/settings.json"]) == (b"{}", 0)

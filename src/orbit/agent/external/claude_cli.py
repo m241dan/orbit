@@ -222,6 +222,18 @@ def agent_args(launch: AgentLaunch) -> list[str]:
     return [*args, "--allowedTools", ",".join(tools.allowed), "--append-system-prompt", rules]
 
 
+SETTINGS_FILE = ".claude/settings.json"
+"""Where in a home Claude Code reads its user settings."""
+
+
+def build_claude_home_files() -> dict[str, str]:
+    """The home files of a container a Claude Code agent runs in: its user settings, empty, so
+    no hook or setting of orbit's user comes along; orbit gives the agent everything else
+    through its flags and environment, on the host as in a container, and writes no settings
+    there."""
+    return {SETTINGS_FILE: json.dumps({}) + "\n"}
+
+
 def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
     """The environment ``agent``'s CLI runs in: orbit's own, without its effort level, OTLP
     headers, content opt-ins and trace context, with the agent's token, and with the

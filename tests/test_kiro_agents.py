@@ -1,6 +1,6 @@
 """Kiro's agent configs: what one holds for each workspace level and web access, and the
 owner-only files they're written to under ``~/.kiro/agents``, removed after their run or, left
-over, a day later."""
+over, a day later, and the same config as a container's home file."""
 
 import json
 import os
@@ -15,7 +15,11 @@ import pytest
 from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.domain.agents import Agent
-from orbit.agent.external.kiro_agents import KiroAgentFiles, build_kiro_acp_agent_config
+from orbit.agent.external.kiro_agents import (
+    KiroAgentFiles,
+    build_kiro_acp_agent_config,
+    build_kiro_home_files,
+)
 from orbit.protocol import Settings, WorkspaceLevel
 
 URL = "http://127.0.0.1:4321/mcp"
@@ -91,6 +95,14 @@ def test_a_config_is_written_owner_only_under_the_agents_name(tmp_path: Path) ->
     assert re.fullmatch(r"orbit-agent-7-[0-9a-f]{16}", name)
     assert json.loads(path.read_text()) == {"name": name, **acp_config()}
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_a_containers_home_file_holds_the_config_written_on_the_host(tmp_path: Path) -> None:
+    name = KiroAgentFiles(tmp_path).write("agent-7", acp_config())
+
+    home_files = build_kiro_home_files(name, acp_config())
+
+    assert home_files == {f".kiro/agents/{name}.json": (tmp_path / f"{name}.json").read_text()}
 
 
 def test_writing_makes_the_agents_directory_owner_only(tmp_path: Path) -> None:

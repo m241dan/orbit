@@ -16,10 +16,13 @@ from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, Co
 from orbit.agent.domain.runner_rules import (
     FAILURE_LINES,
     FORWARDED_SIGNALS,
+    HOME_FILES_LIMIT,
     RECORD_PID,
     ExecRefused,
     build_build_arguments,
     build_exec_arguments,
+    build_home_file_arguments,
+    build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
     build_slice_dockerfile,
@@ -110,6 +113,70 @@ async def test_a_mapped_start_runs_with_the_maps_to_the_runners_owner(tmp_path: 
         list(build_run_arguments(spec, RUNNER_ID, {}, 1001))
     ]
     assert "1000:1001:1" in calls(scenario)[0]["argv"]
+
+
+def stdins(scenario_path: Path) -> list[dict[str, Any]]:
+    """The stdin of each ``exec`` the stand-in answered, oldest first."""
+    path = Path(f"{scenario_path}.stdin")
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+async def test_start_writes_the_home_files_into_the_started_container(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    spec = replace(make_spec(), home_files={".claude/settings.json": "{}"})
+
+    assert await runner.start(spec) == "abc123"
+
+    assert [call["argv"][0] for call in calls(scenario)] == ["run", "exec"]
+    assert stdins(scenario) == [
+        {
+            "argv": list(build_home_file_arguments("abc123", ".claude/settings.json")),
+            "stdin": "{}",
+        }
+    ]
+
+
+@pytest.mark.parametrize("path", ["../x", "/etc/x"])
+async def test_a_home_file_leaving_the_home_is_refused_without_calling_podman(
+    tmp_path: Path, path: str
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+
+    with pytest.raises(ContainerRefused, match="the home file"):
+        await runner.start(replace(make_spec(), home_files={path: ""}))
+
+    assert calls(scenario) == []
+
+
+async def test_home_files_over_the_limit_are_refused_without_calling_podman(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    spec = replace(make_spec(), home_files={"big": "x" * (HOME_FILES_LIMIT + 1)})
+
+    with pytest.raises(ContainerRefused, match="more than"):
+        await runner.start(spec)
+
+    assert calls(scenario) == []
+
+
+@pytest.mark.parametrize("removal", [{}, {"exit": 1}])
+async def test_a_home_file_that_cant_be_written_fails_having_removed_the_container(
+    tmp_path: Path, removal: dict[str, Any]
+) -> None:
+    scenario_answers = {
+        "run": {"stdout": "abc123\n"},
+        "exec": {"stderr": "sh: can't create\n", "exit": 2},
+        "rm": removal,
+    }
+    runner, scenario = make_runner(tmp_path, scenario_answers)
+
+    with pytest.raises(PodmanFailed, match="podman exec exited with 2: sh: can't create"):
+        await runner.start(replace(make_spec(), home_files={"a": "b"}))
+
+    assert calls(scenario)[-1]["argv"] == list(build_remove_arguments(("abc123",)))
 
 
 async def test_a_bind_outside_the_roots_is_refused_without_calling_podman(tmp_path: Path) -> None:

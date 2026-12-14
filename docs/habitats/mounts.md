@@ -29,7 +29,8 @@ and the workspace's id to logical mounts:
 
 The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
 read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A runtime's state for the agent's
-identity is a mount too (`RuntimeStateMount`), added by whatever knows the runtime.
+identity is a mount too (`RuntimeStateMount`), added by whatever knows the runtime; its binds are
+`choose_state_binds`' (see [An identity's runtime state](identity.md)).
 
 ## Making them
 

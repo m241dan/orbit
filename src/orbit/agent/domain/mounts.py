@@ -1,13 +1,16 @@
 """What a run's container mounts, before anything is made for it: checkouts of the workspace's
 mirror, an identity's runtime state, and the planner's uploads, chosen from its role's
-workspace; and, once they're made, the binds and working directory they give the container."""
+workspace; and, once they're made, the binds and working directory they give the container;
+and how an identity's runtime state is laid out, seeded and bound."""
 
+import posixpath
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from orbit.agent.domain.containers import BindMount, MountMode
 from orbit.agent.domain.roles import Workspace
+from orbit.agent.domain.runtimes import CLAUDE, KIRO
 
 UPLOADS_TARGET = "/work/.orbit-uploads"
 """Where the planner's container mounts the repository's uploads folder."""
@@ -146,3 +149,120 @@ def _bind_uploads(mounts: Sequence[Mount], folder: str | None) -> tuple[BindMoun
 def name_checkout(target: str, number: int) -> str:
     """The name of a run's own checkout for ``target``, the ``number``th run's: ``snapshot-3``."""
     return f"{target}-{number}"
+
+
+AGENT_IDENTITY = "orbit-agent"
+"""The identity every agent's container runs as, for now."""
+
+HOMES_DIRECTORY = "homes"
+"""The directory of orbit's state directory that holds each identity's runtime state."""
+
+KIRO_DATABASE_DIRECTORY = ".local/share/kiro-cli"
+"""Where in a home Kiro keeps its database, beside a ``node`` and packages it runs, so the
+directory is never bound whole."""
+
+KIRO_DATABASE_FILES = ("data.sqlite3", "data.sqlite3-wal", "data.sqlite3-shm")
+"""Kiro's database, its login and state, with the write-ahead log and shared memory SQLite
+keeps beside it."""
+
+KIRO_DATABASE = "kiro-cli-db"
+"""The directory of Kiro's state holding its database files."""
+
+
+@dataclass(frozen=True)
+class StatePath:
+    """The file or directory ``source``, relative to an identity's runtime state, bound at
+    ``target``, relative to the container user's home."""
+
+    source: str
+    target: str
+
+
+@dataclass(frozen=True)
+class StateSeed:
+    """The file ``source``, relative to orbit's own user's home, copied to ``target``, relative
+    to an identity's runtime state."""
+
+    source: str
+    target: str
+
+
+@dataclass(frozen=True)
+class StateLayout:
+    """What a runtime keeps for an identity: the ``directories`` and the ``placeholders``, empty
+    files, made so their binds have a source; the ``binds`` into the container's home; the
+    ``seeds`` copied from orbit's own user's home while the state is empty; and the ``login``
+    file whose absence means it's empty."""
+
+    directories: tuple[str, ...]
+    placeholders: tuple[str, ...]
+    binds: tuple[StatePath, ...]
+    seeds: tuple[StateSeed, ...]
+    login: str
+
+
+STATE_LAYOUTS: Mapping[str, StateLayout] = {
+    CLAUDE: StateLayout(
+        directories=("projects",),
+        placeholders=(),
+        binds=(
+            StatePath(".credentials.json", ".claude/.credentials.json"),
+            StatePath("projects", ".claude/projects"),
+        ),
+        seeds=(StateSeed(".claude/.credentials.json", ".credentials.json"),),
+        login=".credentials.json",
+    ),
+    # Kiro reads its database from KIRO_DATABASE_DIRECTORY alone, so each file is bound there.
+    KIRO: StateLayout(
+        directories=(KIRO_DATABASE, "sessions", "session-index"),
+        placeholders=tuple(f"{KIRO_DATABASE}/{name}" for name in KIRO_DATABASE_FILES[1:]),
+        binds=(
+            *(
+                StatePath(f"{KIRO_DATABASE}/{name}", f"{KIRO_DATABASE_DIRECTORY}/{name}")
+                for name in KIRO_DATABASE_FILES
+            ),
+            StatePath("sessions", ".kiro/sessions"),
+            StatePath("session-index", ".kiro/session-index"),
+        ),
+        seeds=tuple(
+            StateSeed(f"{KIRO_DATABASE_DIRECTORY}/{name}", f"{KIRO_DATABASE}/{name}")
+            for name in KIRO_DATABASE_FILES
+        ),
+        login=f"{KIRO_DATABASE}/{KIRO_DATABASE_FILES[0]}",
+    ),
+}
+"""What each runtime keeps for an identity: Claude Code its login and conversations, Kiro its
+database and sessions; nothing else of the home, which is written fresh each turn."""
+
+NO_STATE = StateLayout((), (), (), (), "")
+"""The layout of a runtime orbit keeps nothing for."""
+
+
+def find_state_layout(runtime: str) -> StateLayout:
+    """The layout of what ``runtime`` keeps for an identity; :data:`NO_STATE` for one orbit
+    doesn't know."""
+    return STATE_LAYOUTS.get(runtime, NO_STATE)
+
+
+def find_identity_root(state_dir: str, identity: str) -> str:
+    """Where ``identity``'s runtime state lives in orbit's state directory ``state_dir``:
+    ``<state>/homes/<identity>``."""
+    return posixpath.join(state_dir, HOMES_DIRECTORY, identity)
+
+
+def choose_state_binds(
+    identity_root: str, runtime: str, container_home: str
+) -> tuple[BindMount, ...]:
+    """The writable binds of what ``runtime`` keeps under ``identity_root``, each from
+    ``<root>/<runtime>/`` to its place under ``container_home``: for Claude Code its login and
+    ``projects``; for Kiro its three database files, one by one, and its sessions; none for a
+    runtime orbit doesn't know."""
+    state = posixpath.join(identity_root, runtime)
+    return tuple(
+        BindMount(
+            posixpath.join(state, path.source),
+            posixpath.join(container_home, path.target),
+            "writable",
+        )
+        for path in find_state_layout(runtime).binds
+    )

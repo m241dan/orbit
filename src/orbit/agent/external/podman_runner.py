@@ -45,6 +45,7 @@ from orbit.agent.domain.runner_rules import (
     SpecRefused,
     build_build_arguments,
     build_exec_arguments,
+    build_home_file_arguments,
     build_list_arguments,
     build_remove_arguments,
     build_run_arguments,
@@ -157,10 +158,12 @@ class PodmanRunner:
         self._owner_id = owner_id
 
     async def start(self, spec: ContainerSpec) -> str:
-        """Start a container from ``spec`` and return its id.
+        """Start a container from ``spec``, write its home files into its user's home as that
+        user, and return its id.
 
         Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, and
-        ``PodmanFailed`` when Podman fails or prints no id.
+        ``PodmanFailed`` when Podman fails or prints no id, or a home file can't be written,
+        having removed the container.
         """
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
         check = check_spec(spec, self._roots, real_sources)
@@ -173,7 +176,21 @@ class PodmanRunner:
         ).strip()
         if not container_id:
             raise PodmanFailed("podman run printed no container id")
+        await self._write_home_files(container_id, spec.home_files)
         return container_id
+
+    async def _write_home_files(self, container_id: str, home_files: Mapping[str, str]) -> None:
+        """Write each of ``home_files`` into the home of ``container_id``'s user, as that user.
+
+        Raises ``PodmanFailed`` when one can't be written, having removed the container.
+        """
+        try:
+            for path, text in home_files.items():
+                await self._run(build_home_file_arguments(container_id, path), text.encode())
+        except PodmanFailed:
+            with contextlib.suppress(PodmanFailed):
+                await self._run(build_remove_arguments((container_id,)))
+            raise
 
     @contextlib.asynccontextmanager
     async def exec(
@@ -368,8 +385,8 @@ class PodmanRunner:
         with contextlib.suppress(PodmanFailed):
             await self._run(build_signal_arguments(container_id, signal.SIGKILL, pid_file))
 
-    async def _run(self, arguments: Sequence[str]) -> str:
-        """What Podman prints running ``arguments`` with no input.
+    async def _run(self, arguments: Sequence[str], given: bytes | None = None) -> str:
+        """What Podman prints running ``arguments`` with ``given`` as its input, or none.
 
         Raises ``PodmanFailed`` when it can't start or exits other than 0.
         """
@@ -378,11 +395,11 @@ class PodmanRunner:
             async with spawned(
                 command,
                 env=_build_podman_env(),
-                stdin=asyncio.subprocess.DEVNULL,
+                stdin=asyncio.subprocess.DEVNULL if given is None else asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             ) as process:
-                output, errors = await process.communicate()
+                output, errors = await process.communicate(given)
         except OSError as error:
             raise PodmanFailed(start_failure(command, None, error)) from None
         if process.returncode != 0:

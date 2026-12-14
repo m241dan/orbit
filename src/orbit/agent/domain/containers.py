@@ -2,7 +2,7 @@
 limits and labels; and what an image it builds is built from."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 MountMode = Literal["read-only", "writable", "overlay"]
@@ -38,7 +38,8 @@ class ContainerSpec:
     """A container running ``image`` as ``user``, with ``binds``, the variables ``env``, the
     ``network``, at most ``memory_mb`` megabytes of memory and ``cpus`` CPUs when set, and
     ``labels`` beside the runner's own; with the ``identity`` ``"mapped"``, it runs as the
-    mapped user instead of ``user``."""
+    mapped user instead of ``user``. ``home_files`` maps paths relative to its user's home to
+    the text the runner writes there, as that user, before it answers that it started."""
 
     image: str
     user: str
@@ -49,6 +50,7 @@ class ContainerSpec:
     cpus: float | None
     labels: Mapping[str, str]
     identity: Identity = "image"
+    home_files: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -1,10 +1,12 @@
 """The mounts a run's role workspace chooses: the coder's checkout writable, a checkout at the
-commit read-only or writable, none, and the planner's uploads beside them."""
+commit read-only or writable, none, and the planner's uploads beside them; and the binds of an
+identity's runtime state."""
 
 import pytest
 
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import (
+    AGENT_IDENTITY,
     CODER,
     NO_CHECKOUT_WORKDIR,
     UPLOADS_TARGET,
@@ -14,6 +16,9 @@ from orbit.agent.domain.mounts import (
     MountPlace,
     UploadsMount,
     choose_mounts,
+    choose_state_binds,
+    find_identity_root,
+    find_state_layout,
     name_checkout,
     place_mounts,
 )
@@ -105,3 +110,65 @@ def test_an_uploads_mount_binds_nothing_while_the_folder_isnt_found() -> None:
 
 def test_a_runs_checkout_is_named_for_its_target_and_numbered() -> None:
     assert name_checkout("snapshot", 3) == "snapshot-3"
+
+
+ROOT = "/state/homes/orbit-agent"
+HOME = "/home/orbit-agent"
+
+
+def test_an_identitys_root_is_under_the_state_directorys_homes() -> None:
+    assert find_identity_root("/state", AGENT_IDENTITY) == ROOT
+
+
+@pytest.mark.parametrize(
+    ("runtime", "binds"),
+    [
+        (
+            "claude",
+            (
+                BindMount(
+                    f"{ROOT}/claude/.credentials.json",
+                    f"{HOME}/.claude/.credentials.json",
+                    "writable",
+                ),
+                BindMount(f"{ROOT}/claude/projects", f"{HOME}/.claude/projects", "writable"),
+            ),
+        ),
+        (
+            "kiro",
+            (
+                *(
+                    BindMount(
+                        f"{ROOT}/kiro/kiro-cli-db/{name}",
+                        f"{HOME}/.local/share/kiro-cli/{name}",
+                        "writable",
+                    )
+                    for name in ("data.sqlite3", "data.sqlite3-wal", "data.sqlite3-shm")
+                ),
+                BindMount(f"{ROOT}/kiro/sessions", f"{HOME}/.kiro/sessions", "writable"),
+                BindMount(f"{ROOT}/kiro/session-index", f"{HOME}/.kiro/session-index", "writable"),
+            ),
+        ),
+        ("unknown", ()),
+    ],
+)
+def test_each_runtime_binds_only_its_login_and_conversations(
+    runtime: str, binds: tuple[BindMount, ...]
+) -> None:
+    assert choose_state_binds(ROOT, runtime, HOME) == binds
+
+
+def test_kiro_never_binds_its_data_directory_whole() -> None:
+    targets = {bind.target for bind in choose_state_binds(ROOT, "kiro", HOME)}
+
+    assert f"{HOME}/.local/share/kiro-cli" not in targets
+    assert f"{HOME}/.local/share" not in targets
+
+
+@pytest.mark.parametrize("runtime", ["claude", "kiro"])
+def test_every_bind_source_is_made_seeded_or_the_login(runtime: str) -> None:
+    layout = find_state_layout(runtime)
+    made = {*layout.directories, *layout.placeholders, layout.login}
+
+    assert {path.source for path in layout.binds} <= made
+    assert {seed.target for seed in layout.seeds} <= {path.source for path in layout.binds}

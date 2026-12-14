@@ -74,8 +74,9 @@ class WireBind(_Closed):
 class StartRequest(_Closed):
     """Start a container from ``image`` as ``user``, with ``binds``, the variables ``env``, the
     ``network``, at most ``memory_mb`` megabytes of memory and ``cpus`` CPUs when given,
-    ``labels`` beside the runner's own, and the ``identity`` it runs as; the maps of a mapped
-    one are the runner's to choose, so a request can't carry any."""
+    ``labels`` beside the runner's own, and the ``identity`` it runs as, with ``home_files``
+    written into its user's home before it's answered; the maps of a mapped one are the
+    runner's to choose, so a request can't carry any."""
 
     request: Literal["start"]
     image: str
@@ -87,6 +88,7 @@ class StartRequest(_Closed):
     cpus: float | None = None
     labels: dict[str, str] = Field(default_factory=dict)
     identity: Identity = "image"
+    home_files: dict[str, str] = Field(default_factory=dict)
 
 
 class ExecRequest(_Closed):

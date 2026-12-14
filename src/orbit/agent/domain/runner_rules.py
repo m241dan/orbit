@@ -49,6 +49,15 @@ FORWARDED_SIGNALS = (
 """The signals the relay catches and delivers to the command; any other would act on the relay
 itself, stopping or killing it while the command runs on, so a request for one is refused."""
 
+HOME_FILES_LIMIT = 512 * 1024
+"""The most bytes, encoded as UTF-8, a spec's home files may hold together: far below the most
+a request's line may hold, so a refusal names them rather than the line."""
+
+WRITE_HOME_FILE = 'umask 077 && cd && case "$0" in */*) mkdir -p -- "${0%/*}";; esac && cat > "$0"'
+"""The ``sh`` script that writes its stdin to the file ``$0``, relative to the home of the
+container's user, making the directories it lies in, owner-only, as a home file may hold a
+token."""
+
 _MOUNT_SEPARATORS = (",", ":")
 """The characters that separate the fields of ``--mount`` and ``-v``, so a path holding one
 could add a field of its own."""
@@ -80,6 +89,7 @@ def check_spec(
         *_check_names(spec),
         *_check_limits(spec),
         *(reason for bind in spec.binds for reason in _check_bind(bind, roots, real_sources)),
+        *_check_home_files(spec.home_files),
     )
     return SpecRefused(reasons[0]) if reasons else SpecAccepted()
 
@@ -174,6 +184,37 @@ def _check_limits(spec: ContainerSpec) -> tuple[str, ...]:
             if spec.cpus is not None and not (math.isfinite(spec.cpus) and spec.cpus > 0)
             else ()
         ),
+    )
+
+
+def _check_home_files(home_files: Mapping[str, str]) -> tuple[str, ...]:
+    """Why ``home_files`` are refused, if they are: a path that isn't relative to the home or
+    could leave it, or more than :data:`HOME_FILES_LIMIT` bytes together."""
+    size = sum(len(text.encode()) for text in home_files.values())
+    return (
+        *(
+            f"the home file {path!r} isn't a relative path to a file without '..'"
+            for path in home_files
+            if not _is_home_file_path(path)
+        ),
+        *(
+            (f"the home files hold {size} bytes, more than {HOME_FILES_LIMIT}",)
+            if size > HOME_FILES_LIMIT
+            else ()
+        ),
+    )
+
+
+def _is_home_file_path(path: str) -> bool:
+    """Whether ``path`` names a file under a home: relative, with no ``..`` component or NUL,
+    and not ending in a directory."""
+    parts = path.split("/")
+    return (
+        bool(path)
+        and not path.startswith("/")
+        and "\0" not in path
+        and ".." not in parts
+        and parts[-1] not in {"", "."}
     )
 
 
@@ -430,6 +471,13 @@ def build_exec_arguments(
         container_id,
         *command,
     )
+
+
+def build_home_file_arguments(container_id: str, path: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that write their stdin to the home file ``path``,
+    accepted by :func:`check_spec`, in the container ``container_id``, as its user, through
+    :data:`WRITE_HOME_FILE`."""
+    return ("exec", "--interactive", container_id, "sh", "-c", WRITE_HOME_FILE, path)
 
 
 def build_wrapped_command(pid_file: str, command: Sequence[str]) -> tuple[str, ...]:

@@ -20,6 +20,7 @@ from orbit.agent.external.claude_cli import (
     TOOL_TIMEOUT_MS,
     agent_env,
     agent_telemetry_env,
+    build_claude_home_files,
     orbit_tool_name,
     tool_rules,
     translate,
@@ -1345,3 +1346,10 @@ def test_the_cli_tells_no_failure_in_any_other_error() -> None:
     bad_request = 'API Error: 400 {"error":{"type":"invalid_request_error"}}'
 
     assert ClaudeCliRunner(spawner=RecordingSpawner()).failure(bad_request) is None
+
+
+def test_a_containers_claude_settings_are_empty_so_nothing_hooks_in() -> None:
+    home_files = build_claude_home_files()
+
+    assert list(home_files) == [".claude/settings.json"]
+    assert json.loads(home_files[".claude/settings.json"]) == {}

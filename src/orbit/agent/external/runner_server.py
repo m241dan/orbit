@@ -312,6 +312,7 @@ def _build_spec(request: StartRequest) -> ContainerSpec:
         cpus=request.cpus,
         labels=request.labels,
         identity=request.identity,
+        home_files=request.home_files,
     )
 
 

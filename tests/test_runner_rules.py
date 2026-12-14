@@ -22,10 +22,12 @@ from orbit.agent.domain.runner_rules import (
     DELIVER_SIGNAL,
     FAILURE_LINES,
     FORWARDED_SIGNALS,
+    HOME_FILES_LIMIT,
     LAST_MAPPED_ID,
     MAPPED_ID,
     RECORD_PID,
     SLICE_USER_SCRIPT,
+    WRITE_HOME_FILE,
     ExecAccepted,
     ExecRefused,
     IdMap,
@@ -38,6 +40,7 @@ from orbit.agent.domain.runner_rules import (
     SpecRefused,
     build_build_arguments,
     build_exec_arguments,
+    build_home_file_arguments,
     build_id_maps,
     build_list_arguments,
     build_remove_arguments,
@@ -945,3 +948,69 @@ def test_a_bad_label_is_refused_with_the_same_first_reason_by_every_request(
     labels: dict[str, str], reason: str
 ) -> None:
     assert _refuse_labels(labels) == (reason,) * 4
+
+
+@pytest.mark.parametrize(
+    "home_files",
+    [
+        {},
+        {".claude/settings.json": "{}"},
+        {".kiro/agents/orbit-a.json": "{}", "notes": "x"},
+        {"a/./b": "", "-dash": ""},
+    ],
+)
+def test_check_spec_accepts_home_files_relative_to_the_home(home_files: dict[str, str]) -> None:
+    assert check_spec(replace(SPEC, home_files=home_files), ROOTS, {}) == SpecAccepted()
+
+
+@pytest.mark.parametrize("path", ["../x", "a/../../x", "/etc/x", "", "a/", "a/.", "a\0b", ".."])
+def test_check_spec_refuses_a_home_file_that_could_leave_the_home_naming_it(path: str) -> None:
+    refusal = check_spec(replace(SPEC, home_files={path: ""}), ROOTS, {})
+
+    assert refusal == SpecRefused(
+        f"the home file {path!r} isn't a relative path to a file without '..'"
+    )
+
+
+def test_check_spec_refuses_home_files_over_the_limit_together() -> None:
+    half = "x" * (HOME_FILES_LIMIT // 2 + 1)
+
+    refusal = check_spec(replace(SPEC, home_files={"a": half, "b": half}), ROOTS, {})
+
+    assert refusal == SpecRefused(
+        f"the home files hold {len(half) * 2} bytes, more than {HOME_FILES_LIMIT}"
+    )
+
+
+def test_check_spec_counts_the_home_files_in_utf8_bytes() -> None:
+    text = "é" * (HOME_FILES_LIMIT // 2)
+
+    assert check_spec(replace(SPEC, home_files={"a": text}), ROOTS, {}) == SpecAccepted()
+    assert isinstance(
+        check_spec(replace(SPEC, home_files={"a": text + "é"}), ROOTS, {}), SpecRefused
+    )
+
+
+def test_a_home_file_is_written_from_stdin_by_the_containers_user() -> None:
+    assert build_home_file_arguments("abc", ".claude/settings.json") == (
+        "exec",
+        "--interactive",
+        "abc",
+        "sh",
+        "-c",
+        WRITE_HOME_FILE,
+        ".claude/settings.json",
+    )
+
+
+@pytest.mark.parametrize("path", ["settings.json", ".claude/settings.json", ".kiro/agents/a.json"])
+def test_the_home_file_script_writes_under_home_owner_only(tmp_path: Path, path: str) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+
+    subprocess.run(
+        ["sh", "-c", WRITE_HOME_FILE, path], input=b"{}", env={"HOME": str(home)}, check=True
+    )
+
+    assert (home / path).read_text() == "{}"
+    assert (home / path).stat().st_mode & 0o777 == 0o600

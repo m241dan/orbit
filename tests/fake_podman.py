@@ -10,7 +10,9 @@ is, rather than the ``exec`` that delivers a signal) reads nothing and sleeps in
 ``"local": true``, ``exec`` runs its command here, the host standing in for the container: an
 interactive one starts in a session of its own after ``"delay"`` seconds, outliving this client
 as a server-side exec session does, and the client exits as it does; any other runs to its end.
-``build`` writes its answer's ``"iid"``, when given, to the ``--iidfile`` it's handed.
+``build`` writes its answer's ``"iid"``, when given, to the ``--iidfile`` it's handed. An
+``exec`` not run locally, once its stdin ends, appends ``{"argv": [...], "stdin": str}`` to
+``SCENARIO.json.stdin``.
 Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
 ``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
 ``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
@@ -20,7 +22,6 @@ interactive ``exec`` appends it once its command is started, the others first.
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -90,11 +91,18 @@ def run_locally(scenario_path: Path, answer: dict[str, object]) -> int:
     return started.wait()
 
 
-def answer_exec(answer: dict[str, object]) -> None:
-    """Print the stdin of an ``exec`` not run locally, having hung first if ``answer`` says so."""
+def answer_exec(scenario_path: Path, answer: dict[str, object]) -> None:
+    """Print the stdin of an ``exec`` not run locally, having hung first if ``answer`` says so,
+    and record it once it ends."""
     if "--interactive" in sys.argv and answer.get("hang"):
         time.sleep(60)
-    shutil.copyfileobj(sys.stdin.buffer, sys.stdout.buffer)
+    received = bytearray()
+    while chunk := os.read(sys.stdin.fileno(), 65536):
+        sys.stdout.buffer.write(chunk)
+        received += chunk
+    record = {"argv": sys.argv[2:], "stdin": received.decode(errors="replace")}
+    with open(f"{scenario_path}.stdin", "a") as stdins:
+        stdins.write(json.dumps(record) + "\n")
 
 
 def option_value(name: str) -> str | None:
@@ -125,7 +133,7 @@ def main() -> int:
     else:
         record_call(scenario_path)
     if subcommand == "exec":
-        answer_exec(answer)
+        answer_exec(scenario_path, answer)
     else:
         sys.stdout.write(answer.get("stdout", ""))
     sys.stdout.flush()

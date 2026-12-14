@@ -55,6 +55,21 @@ def test_a_start_request_carries_its_identity_and_defaults_to_the_images() -> No
     assert image.identity == "image"
 
 
+def test_a_start_request_carries_its_home_files_and_defaults_to_none() -> None:
+    line = (
+        b'{"request": "start", "image": "d", "user": "r", "network": "open",'
+        b' "home_files": {".claude/settings.json": "{}"}}'
+    )
+
+    given = parse_request(line)
+    absent = parse_request(b'{"request": "start", "image": "d", "user": "r", "network": "open"}')
+
+    assert isinstance(given, StartRequest)
+    assert given.home_files == {".claude/settings.json": "{}"}
+    assert isinstance(absent, StartRequest)
+    assert absent.home_files == {}
+
+
 @pytest.mark.parametrize(
     ("line", "named"),
     [

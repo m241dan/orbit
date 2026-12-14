@@ -69,8 +69,9 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
 
 - `start`: `image`, `user`, `binds` (each `{source, target, mode}`, mode `read-only`, `writable`
   or `overlay`), `env`, `network` (`open` or `none`), `memory_mb`, `cpus`, `labels` and
-  `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)).
-  Answered `{"frame": "started", "container_id": …}`.
+  `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)),
+  and `home_files` (see [Home files](#home-files)). Answered `{"frame": "started",
+  "container_id": …}` once the home files are written.
 - `exec`: `container_id`, `command`, `cwd` and `env`. The connection stays open for the session:
   the client sends `stdin` (`data`), `close_stdin` and `signal` (`number`) frames, and the runner
   sends `stdout` and `stderr` frames (`data`) and finally `{"frame": "exited", "status": …}`. A
@@ -125,6 +126,25 @@ aren't the owner, so no id is mapped twice on either side and no other one to th
 root. An owner among those ids takes one of them, so the last container id, 65536, goes
 unmapped; for an owner of 1001 the maps are `0:1:1000`, `1000:1001:1` and `1001:1002:64535`.
 
+## Home files
+
+A spec's `home_files` (`ContainerSpec.home_files`, a `start`'s `home_files`) maps paths relative
+to the home of the container's user to the text written there, such as
+`{".claude/settings.json": "{}"}`; none by default. Once the container is started, and before
+the runner answers `started`, it writes each one with `podman exec --interactive <id> sh -c
+<script> <path>`, the text on stdin: the script, `runner_rules`' `WRITE_HOME_FILE`, runs as the
+container's user (the mapped user for a mapped spec), so the files are that user's, goes to
+`$HOME`, makes the directories the path lies in and writes the file, all owner-only, as a home
+file may hold an agent's token. Nothing is copied from the runner's own disk. A file that can't
+be written fails the `start` with Podman's message, `podman exec exited with <status>: …`, and
+the container is removed first.
+
+A path that is empty, absolute, has a `..` component or a NUL, or ends in a directory (`a/`,
+`a/.`) is refused before anything starts, and so are home files holding more than 512 KiB
+(`HOME_FILES_LIMIT`, counted in UTF-8 bytes) together, which keeps a `start` well under the
+wire's 1 MiB line. Orbit uses them to give each agent's container the runtime files it writes
+fresh every turn (see [An identity's runtime state](identity.md#home-files)).
+
 ## The agent slice
 
 `add_slice` builds this Dockerfile, `runner_rules`' `build_slice_dockerfile`, over the habitat
@@ -164,6 +184,8 @@ Each refusal's reason names the field or value at fault:
   `:`, or is `/`, `/proc`, `/sys`, `/dev` or under them;
 - an image or user that could be read as an option, an empty image, a variable name that isn't
   `[A-Za-z_][A-Za-z0-9_]*` (in a `start` or an `exec`), or a limit that isn't positive;
+- a home file whose path is empty, absolute, has a `..` component or a NUL, or ends in a
+  directory, or home files holding more than 512 KiB together;
 - a label name, in a `start`, `list` or `prune`, that is `orbit.runner`, the runner's own, or is
   empty or holds `=`;
 - an `exec` with an empty command or a working directory that isn't an absolute, normal path;

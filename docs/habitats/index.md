@@ -15,6 +15,10 @@
   checkouts of the mirror bound at their own paths, read-only or writable, with the mirror bound
   read-only, the planner's uploads at `/work/.orbit-uploads`, and a run's own checkouts dropped
   after it.
+- [An identity's runtime state](identity.md): `<state>/homes/<identity>/<runtime>/`, the only
+  part of an agent's home a container keeps between turns, Claude Code's login and conversations
+  and Kiro's database and sessions, never Kiro's whole data directory; seeded by copying your
+  own login once; and the home files written fresh into each container.
 - [Building and proving habitats](building.md): when a workspace's habitat is built, the build
   context and the agent slice, the proof run in fresh containers holding a check slot, what's
   recorded, failures, progress, and how it replaces the startup check while habitats are on.
