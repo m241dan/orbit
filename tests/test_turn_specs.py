@@ -4,7 +4,7 @@ with its workspace, task, role and turn."""
 
 from dataclasses import replace
 
-from orbit.agent.domain.containers import WORKSPACE_LABEL, BindMount, RunNetwork
+from orbit.agent.domain.containers import STARTED_BY_LABEL, WORKSPACE_LABEL, BindMount, RunNetwork
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.turn_specs import (
     ROLE_LABEL,
@@ -39,8 +39,9 @@ def test_a_turns_container_gets_its_home_files() -> None:
     assert build_turn_spec(PARTS).home_files == {".claude/settings.json": "{}\n"}
 
 
-def test_a_turns_container_is_labelled_with_its_workspace_task_role_and_turn() -> None:
+def test_a_turns_container_is_labelled_with_its_workspace_task_role_turn_and_starter() -> None:
     assert build_turn_spec(PARTS).labels == {
+        STARTED_BY_LABEL: "serve",
         WORKSPACE_LABEL: "ws1",
         TASK_LABEL: "7",
         ROLE_LABEL: "coder",

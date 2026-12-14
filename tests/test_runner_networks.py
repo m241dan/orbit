@@ -5,7 +5,12 @@ from ipaddress import IPv4Network
 
 import pytest
 
-from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, RunNetwork
+from orbit.agent.domain.containers import (
+    RUNNER_LABEL,
+    STARTED_BY_LABEL,
+    WORKSPACE_LABEL,
+    RunNetwork,
+)
 from orbit.agent.domain.egress import MCP_LOOPBACK, MCP_PATH, Upstream, parse_upstream
 from orbit.agent.domain.runner_networks import (
     GATEWAY_LABEL,
@@ -26,6 +31,7 @@ from orbit.agent.domain.runner_networks import (
     NetworkRemoval,
     NetworkUser,
     SubnetsExhausted,
+    build_gateway_run_arguments,
     build_gateway_url,
     check_gateway,
     check_run_network,
@@ -374,3 +380,9 @@ def test_read_network_removal_counts_a_network_gone_already_as_removed_and_no_ot
     status: int, errors: str, removal: NetworkRemoval
 ) -> None:
     assert read_network_removal(status, errors) == removal
+
+
+def test_the_gateway_is_not_labelled_as_a_run_so_a_restarted_orbit_keeps_it() -> None:
+    arguments = build_gateway_run_arguments(TARGET, "img", "a", ("orbit-gateway",))
+    assert not any(argument.startswith(STARTED_BY_LABEL) for argument in arguments)
+    assert f"{GATEWAY_LABEL}={TARGET.upstream}" in arguments

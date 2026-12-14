@@ -89,6 +89,10 @@ FindCapacity = Callable[[], Awaitable[int]]
 """Finds the memory, in MB, the habitat runtime can give containers. Raises
 :class:`RuntimeFailed` when it can't find it or the runtime doesn't answer."""
 
+PruneContainers = Callable[[Mapping[str, str]], Awaitable[None]]
+"""Removes every one of the habitat runtime's containers carrying every one of the labels given.
+Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer."""
+
 PlannerRoleReader = Callable[[], Role | ConfigError]
 """Reads the planner's role from the project's config again: the role, or why the config is
 invalid."""
@@ -405,8 +409,8 @@ class ContainerInfo:
 
 
 class HabitatRuntime(Protocol):
-    """Starts containers, runs commands in them, lists the processes in them, and stops and
-    lists them; builds images, adds the agent slice to them, and removes them; readies the
+    """Starts containers, runs commands in them, lists the processes in them, and stops, lists
+    and prunes them; builds images, adds the agent slice to them, and removes them; readies the
     gateway through which runs reach orbit, removes a workspace's run network, and says how
     much memory it can give containers."""
 
@@ -437,6 +441,14 @@ class HabitatRuntime(Protocol):
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         """The runtime's containers carrying every one of ``labels``.
+
+        Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
+        """
+        ...
+
+    async def prune(self, labels: Mapping[str, str]) -> None:
+        """Remove every one of the runtime's containers carrying every one of ``labels``,
+        killing what runs in them.
 
         Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
         """

@@ -37,12 +37,14 @@ from orbit.agent.application.control_stream import ControlStream
 from orbit.agent.application.failures import command_failure, log_unexpected, outcome
 from orbit.agent.application.handshake import HandshakeParts
 from orbit.agent.application.keeper import Clock, local_now
+from orbit.agent.application.leftovers import remove_leftovers
 from orbit.agent.application.memory_gate import MemoryGate
 from orbit.agent.application.outbox import Seqs
 from orbit.agent.application.plane_gauges import PlaneGauges
 from orbit.agent.application.ports import (
     BatchStore,
     FindCapacity,
+    PruneContainers,
     ReadAvailableMemory,
     SeqMark,
     StoreFailed,
@@ -230,8 +232,9 @@ class PlaneParts:
     the store every workspace's log shares, the ``ledger`` whose usage totals it adds up, the
     ``clock`` telling today's midnight for them, the ``batches`` store it keeps batches in, the
     ``sleep`` it waits with, what reads the ``free_memory`` its memory gate needs, what finds
-    the ``container_capacity`` its gate on containers' limits counts from, while habitats are
-    enabled, and the ``telemetry`` and ``gauges`` it traces and reports through."""
+    the ``container_capacity`` its gate on containers' limits counts from and what does the
+    ``prune_containers`` that removes a previous orbit's run containers as it starts, while
+    habitats are enabled, and the ``telemetry`` and ``gauges`` it traces and reports through."""
 
     mark: SeqMark | None = None
     ledger: UsageLedger | None = None
@@ -240,6 +243,7 @@ class PlaneParts:
     sleep: Sleep = sleep_for
     free_memory: ReadAvailableMemory = _read_no_memory
     container_capacity: FindCapacity | None = None
+    prune_containers: PruneContainers | None = None
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
 
@@ -375,6 +379,7 @@ class ControlPlane:
         self._memory = MemoryGate(parts.free_memory, parts.sleep, self._check_states)
         self._containers = ContainerMemory(parts.container_capacity, self._check_states)
         self._container_capacity = parts.container_capacity
+        self._prune_containers = parts.prune_containers
         self._stream = ControlStream(self._events, self._everywhere, parts.ledger, parts.clock)
         PlaneGauges(
             lambda: self.hosts, lambda: self._stream.agents, self._coders, self._lobby
@@ -754,7 +759,11 @@ class ControlPlane:
     async def start(self) -> None:
         """Start serving the hosts this was built with, as :meth:`_begin` does, one by one, with
         no frontend connected, then running the batches kept, if there are any; raises what
-        opening a session raises, such as ``RuntimeError`` when a store fails."""
+        opening a session raises, such as ``RuntimeError`` when a store fails. Given
+        ``prune_containers``, it first removes the run containers a previous orbit left, as
+        :func:`remove_leftovers` does, so none survives into this one's runs."""
+        if self._prune_containers is not None:
+            await remove_leftovers(self._prune_containers, self._telemetry)
         for host in self.hosts:
             await self._begin(host)
         if self._runner is not None:

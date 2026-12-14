@@ -4,7 +4,7 @@ and the container a step runs in."""
 from dataclasses import replace
 
 from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT
-from orbit.agent.domain.containers import WORKSPACE_LABEL, BindMount
+from orbit.agent.domain.containers import STARTED_BY_LABEL, WORKSPACE_LABEL, BindMount
 from orbit.agent.domain.habitat_proofs import ProofMounts
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.step_images import (
@@ -59,5 +59,8 @@ def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirr
         BindMount("/c/coder", "/c/coder", "overlay"),
         BindMount("/m/w1.git", "/m/w1.git", "read-only"),
     )
-    assert (dict(spec.env), dict(spec.labels)) == ({}, {WORKSPACE_LABEL: "w1"})
+    assert (dict(spec.env), dict(spec.labels)) == (
+        {},
+        {WORKSPACE_LABEL: "w1", STARTED_BY_LABEL: "serve"},
+    )
     assert spec.memory_mb == 4096

@@ -827,7 +827,7 @@ def test_a_proof_container_runs_as_root_on_the_open_network_with_the_mirror_read
         network="open",
         memory_mb=4096,
         cpus=None,
-        labels={"orbit.workspace": "w1"},
+        labels={"orbit.workspace": "w1", "orbit.started-by": "serve"},
     )
 
 

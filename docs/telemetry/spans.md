@@ -112,6 +112,10 @@ span: it goes to log records tied to spans by trace and span id (see
   under the span current as it starts rather than starting its own trace; it records the
   workspace, each phase's outcome and the state the build reached (`orbit.habitat.state`:
   `proven` or `broken`), not the image's or the slice's digests.
+- When `orbit serve` starts with habitats enabled, removing the run containers a previous orbit
+  left is one span, `orbit.habitat.prune`, starting its own trace; a prune the runner fails or
+  doesn't answer marks it failed, with the runtime's error, and start-up goes on (see
+  [How a turn runs in a container](../habitats/runs.md#a-previous-orbits-containers)).
 - With habitats enabled, a turn or check run whose container's memory limit is the first to
   reach the gate on containers' limits while the runner's capacity can't be found adds an
   `orbit.habitat.capacity_unread` event to the span current, its `error` the runtime's; it then

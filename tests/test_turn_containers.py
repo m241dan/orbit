@@ -11,22 +11,24 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.lane_runner import run_in_role_workspace
+from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
     ContainerPlace,
     MakeUploads,
 )
-from orbit.agent.application.role_workspace import enter_snapshot_place
+from orbit.agent.application.role_workspace import enter_snapshot_place, place_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.containers import BindMount, ContainerSpec, RunNetwork
+from orbit.agent.domain.containers import RUN_LABELS, BindMount, ContainerSpec, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import (
@@ -324,6 +326,29 @@ async def test_a_cancelled_turns_container_is_removed() -> None:
     assert contained.runtime.stopped == ["container-1"]
 
 
+async def test_a_review_cancelled_mid_turn_leaves_no_run_container() -> None:
+    fetched = asyncio.Event()
+
+    async def reviews_forever(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fetched.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    contained = make_contained()
+    contained.launcher.reviewers.append(reviews_forever)
+    tasks, task_id = queue(contained, REVIEWER)
+    running = asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
+    await asyncio.wait_for(fetched.wait(), 5)
+    assert [info.id for info in await contained.runtime.list_containers(RUN_LABELS)] == [
+        "container-1"
+    ]
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert await contained.runtime.list_containers(RUN_LABELS) == []
+
+
 async def test_a_cancelled_turn_whose_container_wont_stop_is_still_cancelled() -> None:
     fetched = asyncio.Event()
 
@@ -399,6 +424,27 @@ async def test_two_runs_of_a_task_run_in_two_containers_on_the_same_coder_checko
     assert [name for name, _ in contained.runtime.started] == ["container-1", "container-2"]
     assert [spec.binds[0] for spec in contained.specs] == [CODER_BIND, CODER_BIND]
     assert contained.runtime.stopped == ["container-1", "container-2"]
+
+
+async def run_again(task_id: str, tasks: Tasks, desk: AgentDesk) -> Outcome:
+    """How task ``task_id`` of ``tasks``' rerun through a new agent of ``desk``'s ended, in the
+    coder's checkout kept as its last run left it, as a coder's next turn runs."""
+    run = AgentRun(task_id, tasks, None, desk).run
+    async with place_for("worktree", desk, keep=True) as place:
+        return await run(None, place.root, place=place)
+
+
+async def test_a_coders_second_turn_runs_in_a_new_container_on_the_checkout_its_first_left() -> (
+    None
+):
+    contained = make_contained(claims_done, claims_done)
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    await run_again(task_id, tasks, contained.desk)
+    assert [name for name, _ in contained.runtime.started] == ["container-1", "container-2"]
+    assert [spec.binds[0] for spec in contained.specs] == [CODER_BIND, CODER_BIND]
+    assert contained.tree.prepared == [False, True]
+    assert contained.runtime.running == []
 
 
 def plan_with(contained: Contained, turns: int) -> PlannerChat:

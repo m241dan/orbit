@@ -1,10 +1,11 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, and removed once the turn ends; the agents pane shows the container.
+description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by=serve as every run container is, and removed once the turn ends, a restarted orbit serve removing those a previous one left; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/domain/turn_specs.py
+  - src/orbit/agent/application/leftovers.py
 ---
 
 # How a turn runs in a container
@@ -51,7 +52,8 @@ With habitats off, agents run on the host exactly as before.
    `orbit.agent.domain.turn_specs`): the image, `identity = "mapped"`, the binds, `HOME` set to
    the container's home, the workspace's run network alone, the memory limit `memory_mb` sets,
    the home files, and the labels `orbit.workspace`, `orbit.task`, `orbit.role` and
-   `orbit.turn` (a task's turn is its agent's id; a conversation's, the turn's own).
+   `orbit.turn` (a task's turn is its agent's id; a conversation's, the turn's own), beside
+   `orbit.started-by=serve` (see [A previous orbit's containers](#a-previous-orbits-containers)).
 7. **The launch.** The runtime runs with `place = ContainerPlace(container_id, workdir)`, through
    the `ContainerSpawner`, so its output is read as on the host. Its working directory is the
    place's workdir: the checkout's path, bound at the same path, or `/work` without one; Claude
@@ -65,6 +67,20 @@ With habitats off, agents run on the host exactly as before.
    held is given back, letting the next in line at the gate try. A turn cancelled while its
    container starts waits for the start and removes what started; one cancelled while it waits
    at the gate leaves the line holding nothing.
+
+## A previous orbit's containers
+
+Every container orbit starts for a run carries the label `orbit.started-by=serve`
+(`RUN_LABELS`, in `orbit.agent.domain.containers`): a turn's, a verification or check step's
+and a habitat proof step's. The runner's gateway doesn't.
+
+When `orbit serve` starts with habitats enabled, its control plane, before it opens any
+workspace's session or starts its work, has the runner remove every container carrying that
+label (`HabitatRuntime.prune`, through `remove_leftovers` in
+`orbit.agent.application.leftovers`), so the turns and steps a previous orbit left running,
+as when it crashed, end with it. The gateway is kept, and runs reach the new orbit through it.
+A prune the runner fails or doesn't answer is recorded on an `orbit.habitat.prune` span and
+start-up goes on; runs then fail as the runner does. With habitats off, nothing is pruned.
 
 ## The environment
 

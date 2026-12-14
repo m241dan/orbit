@@ -34,7 +34,9 @@ from orbit.agent import (
     orbit_dir,
     read_config,
 )
+from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.recovery import RecoveryFailed
+from orbit.agent.domain.containers import RUN_LABELS
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external import served_workspaces
 from orbit.cli import backend, served
@@ -690,6 +692,27 @@ def test_serving_gates_containers_on_the_runners_capacity_only_when_habitats_are
         gating = asyncio.run(is_gating(host.container_memory, 4096))
 
     assert gating is enabled
+
+
+async def start_and_close(plane: ControlPlane) -> None:
+    """Start ``plane``, then close it."""
+    await plane.start()
+    await plane.close()
+
+
+@pytest.mark.parametrize(("enabled", "prunes"), [(True, [RUN_LABELS]), (False, [])])
+def test_serving_removes_a_previous_orbits_run_containers_only_when_habitats_are_enabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, prunes: list[object]
+) -> None:
+    config_dir = user_config(tmp_path, f"[habitats]\nenabled = {str(enabled).lower()}\n")
+    runtime = FakeBuildRuntime()
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
+
+    with served.serve_workspaces(FLAGS, [], tmp_path / "state", config_dir, CLONES) as serving:
+        plane = serving.build(Browsing(DirectoryLister(), str(tmp_path)))
+        asyncio.run(start_and_close(plane))
+
+    assert runtime.prunes == prunes
 
 
 def test_serving_stops_with_a_later_workspace_added_unservable_leaving_the_others_unflagged(

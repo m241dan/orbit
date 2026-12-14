@@ -75,7 +75,9 @@ class FakeBuildRuntime:
     :attr:`images`, labelled as its own and as asked, a slice built on its habitat image; given
     a :attr:`slice_gate`, a slice, once recorded, waits for it to be set. Given a
     ``start_failure``, starting raises with it, starting nothing; given a ``stop_failure``,
-    stopping raises with it, leaving the container running. Removing images takes from
+    stopping raises with it, leaving the container running. It lists the containers running,
+    and a prune, recorded in :attr:`prunes`, stops those of them carrying its labels, or, while
+    :attr:`prune_failure` is set, raises with it, stopping none. Removing images takes from
     :attr:`images`, by id, those labelled as :data:`FAKE_RUNNER_ID`'s and the workspace's, not
     kept, not built on by a kept one, directly or through others, and not in use; given a
     ``remove_failure``, it raises with it, removing none. Each gateway asked for is recorded in
@@ -113,6 +115,8 @@ class FakeBuildRuntime:
         self.slices: list[SliceAsked] = []
         self.started: list[tuple[str, ContainerSpec]] = []
         self.stopped: list[str] = []
+        self.prunes: list[Mapping[str, str]] = []
+        self.prune_failure: str | None = None
 
     @property
     def running(self) -> list[str]:
@@ -140,7 +144,17 @@ class FakeBuildRuntime:
         self.stopped.append(container_id)
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
-        return []
+        return [
+            ContainerInfo(name, spec.image, dict(spec.labels), "running")
+            for name, spec in self.started
+            if name in self.running and labels.items() <= spec.labels.items()
+        ]
+
+    async def prune(self, labels: Mapping[str, str]) -> None:
+        self.prunes.append(dict(labels))
+        if self.prune_failure is not None:
+            raise RuntimeFailed(self.prune_failure)
+        self.stopped.extend(info.id for info in await self.list_containers(labels))
 
     async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
         raise RuntimeFailed("the fake build runtime lists no processes")

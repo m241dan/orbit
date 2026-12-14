@@ -28,7 +28,8 @@
 - [How a turn runs in a container](runs.md): every agent turn in a fresh container of its own
   while habitats are on, from its role's run image, as the mapped user, with its checkout, its
   runtime's state and its home files, on the run network, reaching orbit through the gateway
-  with an allow-listed environment, removed once the turn ends, and shown in the agents pane.
+  with an allow-listed environment, removed once the turn ends, and shown in the agents pane;
+  and the run containers a previous orbit left, which a restarted `orbit serve` removes.
 - [The habitat builder](builder.md): the built-in `habitat-builder` role, which writes and fixes
   the habitat's Dockerfile in a throwaway copy, in its own `habitat` lane, and ends its task with
   `propose_habitat`, checked as it arrives.

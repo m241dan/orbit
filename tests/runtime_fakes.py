@@ -125,6 +125,10 @@ class FakeHabitatRuntime:
         """No containers."""
         return []
 
+    async def prune(self, labels: Mapping[str, str]) -> None:
+        """Refuse to prune containers."""
+        raise RuntimeFailed("the fake runtime prunes no containers")
+
     async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
         """The next of the container's scans, or a failure."""
         self.scanned.append(container_id)

@@ -32,6 +32,7 @@ class SpanName:
     STARTUP_CHECK: Final = "orbit.startup_check"
     HABITAT_DETECTION: Final = "orbit.habitat.detection"
     HABITAT_BUILD: Final = "orbit.habitat.build"
+    HABITAT_PRUNE: Final = "orbit.habitat.prune"
     BATCH_STAGE: Final = "orbit.batch.stage"
     MCP_CALL: Final = "orbit.mcp.call"
     TUI_ACTION: Final = "orbit.tui.action"

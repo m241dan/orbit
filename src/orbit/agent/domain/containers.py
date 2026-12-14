@@ -3,6 +3,7 @@ limits and labels; and what an image it builds is built from."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal
 
 MountMode = Literal["read-only", "writable", "overlay"]
@@ -22,6 +23,15 @@ RUNNER_LABEL = "orbit.runner"
 WORKSPACE_LABEL = "orbit.workspace"
 """The label the images and containers a habitat's build makes carry, its value the
 workspace's id."""
+
+STARTED_BY_LABEL = "orbit.started-by"
+"""The label every container orbit starts for a run carries: a turn's, a verification or check
+step's and a proof step's, never the gateway's; a restarted orbit removes those carrying
+:data:`RUN_LABELS`."""
+
+RUN_LABELS: Mapping[str, str] = MappingProxyType({STARTED_BY_LABEL: "serve"})
+"""The labels every container orbit starts for a run carries beside its own, by which a
+restarted orbit finds and removes those its predecessor left."""
 
 
 @dataclass(frozen=True)

@@ -111,6 +111,7 @@ def serve_workspaces(
                 batches=store,
                 free_memory=read_available_memory,
                 container_capacity=None if runtime is None else runtime.find_capacity,
+                prune_containers=None if runtime is None else runtime.prune,
                 telemetry=flags.telemetry,
                 gauges=flags.gauges,
             )

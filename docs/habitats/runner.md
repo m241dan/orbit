@@ -302,8 +302,9 @@ Each refusal's reason names the field or value at fault:
 `orbit serve`'s side reaches the runner through the `HabitatRuntime` port (in
 `orbit.agent.application.ports`): `start(spec)` returns the container's id, `spawn(container_id,
 command, cwd, env)` runs a command in it, `stop(container_id)` removes it, `list_processes(container_id)`
-lists every process in it, each a `ProcessIdentity` of pid and start time, and `list_containers(labels)`
-returns the runner's containers carrying those labels, each a `ContainerInfo`. `build(spec,
+lists every process in it, each a `ProcessIdentity` of pid and start time, `list_containers(labels)`
+returns the runner's containers carrying those labels, each a `ContainerInfo`, and
+`prune(labels)` removes them, a `prune` request. `build(spec,
 on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), and
 `add_slice(habitat_image, tools_image, labels, on_line)` return the built image's id, calling
 `on_line` with each line of the build's output as it comes, stdout's and stderr's apart, a line

@@ -349,6 +349,27 @@ async def test_list_containers_returns_only_the_containers_carrying_the_labels(
     assert any(a[0] == "ps" and "label=kind=turn" in a for a in calls(scenario))
 
 
+async def test_prune_removes_the_containers_carrying_the_labels(tmp_path: Path) -> None:
+    turn = {**OWN, "Id": "turn", "Labels": {RUNNER_LABEL: RUNNER_ID, "kind": "turn"}}
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN, turn)})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).prune({"kind": "turn"})
+
+    assert any(a[0] == "ps" and "label=kind=turn" in a for a in calls(scenario))
+    assert [a for a in calls(scenario) if a[0] == "rm"][-1] == ["rm", "--force", "turn"]
+
+
+async def test_a_prune_the_runner_refuses_fails_as_refused(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="refused"):
+            await RunnerClient(socket_path).prune({RUNNER_LABEL: "other"})
+
+
 async def test_stop_removes_the_container(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {})
     socket_path = tmp_path / "r.sock"

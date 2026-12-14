@@ -38,6 +38,7 @@ from orbit.agent.external.runner_wire import (
     ListRequest,
     ProcessesFrame,
     ProcessesRequest,
+    PruneRequest,
     RefusedFrame,
     RemovedFrame,
     RemoveImagesRequest,
@@ -126,6 +127,13 @@ class RunnerClient:
             ContainerInfo(container.id, container.image, container.labels, container.state)
             for container in answer.containers
         ]
+
+    async def prune(self, labels: Mapping[str, str]) -> None:
+        """Remove every one of the runner's containers carrying every one of ``labels``.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.
+        """
+        await self._ask(PruneRequest(request="prune", labels=dict(labels)), DoneFrame)
 
     async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
         """Every process in the runner's container ``container_id``, each by its pid and start

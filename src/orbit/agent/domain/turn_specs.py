@@ -1,11 +1,17 @@
 """The container an agent's turn runs in while habitats are on: from its run image, as the mapped
 user, with its place's binds and its runtime's state, its home files written fresh, on its
-workspace's run network alone, labelled with its workspace, task, role and turn."""
+workspace's run network alone, labelled as a run's, with its workspace, task, role and turn."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from orbit.agent.domain.containers import WORKSPACE_LABEL, BindMount, ContainerSpec, RunNetwork
+from orbit.agent.domain.containers import (
+    RUN_LABELS,
+    WORKSPACE_LABEL,
+    BindMount,
+    ContainerSpec,
+    RunNetwork,
+)
 from orbit.agent.domain.mounts import AGENT_HOME
 
 TASK_LABEL = "orbit.task"
@@ -47,8 +53,10 @@ class TurnSpecParts:
 
 
 def label_turn(turn: TurnFacts) -> dict[str, str]:
-    """The labels of ``turn``'s container: its workspace, task, role and turn."""
+    """The labels of ``turn``'s container: a run's, :data:`RUN_LABELS`, and its workspace,
+    task, role and turn."""
     return {
+        **RUN_LABELS,
         WORKSPACE_LABEL: turn.workspace_id,
         TASK_LABEL: turn.task_id,
         ROLE_LABEL: turn.role,
