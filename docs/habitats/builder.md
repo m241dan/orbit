@@ -50,7 +50,8 @@ landing on it. A Dockerfile detection wouldn't pick, such as a root one while an
 configured, lands. `Lander` reads the head's config for every landing, and the start's config
 too when the landing changed it, and the rule compares their tables. It never lists the whole
 tree: at the start and the head it asks git (`CoderTree.find_tracked`, one
-`git ls-tree --full-tree -z <commit> -- <paths>` with every path taken literally) which of a few
+`git ls-tree --full-tree -z <commit> -- <paths>` per batch of 500 paths, with every path taken
+literally) which of a few
 paths are tracked: the Dockerfiles `find_dockerfile` could pick under either config
 (`list_dockerfile_candidates`: the root `Containerfile` and `Dockerfile` and each configured
 one), `.orbit/config.toml`, and the files the landing changed, so a Dockerfile only the

@@ -25,7 +25,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   interface, the `Link` a session to a control plane elsewhere reports its state through (in
   `link`, with `NotConnected`), the WebSocket transport's close codes, 401 status, default
   message limit, `bearer_header` and its reader `bearer_token` (in `transport`), which the
-  control plane, the MCP host and `orbit.client` share. It imports no other orbit package but `orbit.wording`, for `strip_controls` in `batches`. [The orbit protocol](../protocol/index.md) describes the protocol, its conversation rules and
+  control plane, the MCP host and `orbit.client` share. It imports no other orbit package but `orbit.wording`, for `strip_controls` in `batches` and `join_in_words` in `habitats`. [The orbit protocol](../protocol/index.md) describes the protocol, its conversation rules and
   codes, and `schema/protocol.schema.json` is its JSON Schema.
 - `orbit.client`: the frontends' side of a control plane in another process. `WebSocketSession`
   (in `session`) is a `Session` over a WebSocket (the `websockets` library) that reconnects with
@@ -121,8 +121,9 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   rules too: `bundle_progress`, how `orbit overview` bootstraps the docs bundle, and
   `task_landing`, when a task `orbit overview` follows has settled. `orbit habitat` is built
   the same way: `habitat_progress` is Domain, what it shows of each habitat and makes of a
-  build's events, and `habitat_run` is Application, reading the habitats and building one over
-  the `Connection` port (see [The habitat commands](../habitats/commands.md)).
+  build's events, and its confirmation rules (`make_confirmation`, `pick_confirmation`,
+  `word_confirming`); and `habitat_run` is Application, reading the habitats, building one and
+  confirming one (sending `ConfirmHabitat`) over the `Connection` port (see [The habitat commands](../habitats/commands.md)).
 - `orbit.cli`: the composition root, and the only place the two sides are wired together: it
   plugs the external adapters into a `WorkspaceHost`, builds a `ControlPlane` around it and
   hands that to the TUI, with the telemetry both trace with. It runs the backend on its own
@@ -136,7 +137,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `runner.start_runner`, `egress` for `orbit egress` through `egress.start_egress`, `serve`,
   `status`, `overview`, `init`, `certs`, `config` for `orbit config show`, `batch` for the `orbit
   batch` subcommands `init`, `check`, `start`, `status`, `stop`, `resume` and `delete`,
-  `habitat` for the `orbit habitat` subcommands `status` and `build`, and
+  `habitat` for the `orbit habitat` subcommands `status`, `build` and `confirm`, and
   `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for both chat
   and serve, `status_report` what `orbit status` reports and how it prints it, `config_text` how
   `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how

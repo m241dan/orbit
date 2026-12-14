@@ -36,8 +36,8 @@
   which pauses the work lane until the habitat is proven anew, asks the builder, and reruns the
   task on the work it left.
 - [The habitat commands](commands.md): `orbit habitat status`, which prints each served
-  workspace's habitat, and `orbit habitat build`, which asks for a build and follows it until
-  it's proven or broken.
+  workspace's habitat, `orbit habitat build`, which asks for a build and follows it until
+  it's proven or broken, and `orbit habitat confirm`, which confirms the change awaiting.
 - [The runner](runner.md): `orbit runner`, the one process that talks to Podman: its options, its
   socket and who may open it, the requests it serves, image builds and the agent slice, every
   refusal, and the leftovers it removes as it starts.

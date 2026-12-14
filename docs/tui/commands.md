@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The command line
-description: Every orbit command, from orbit chat and orbit serve to orbit overview, orbit batch's seven subcommands and orbit habitat's two, with the flags they take most often.
+description: Every orbit command, from orbit chat and orbit serve to orbit overview, orbit batch's seven subcommands and orbit habitat's three, with the flags they take most often.
 covers:
   - src/orbit/cli/__init__.py
   - src/orbit/cli/options.py
@@ -76,6 +76,7 @@ uv run orbit batch resume bug-sweep            # carry on, retrying its failed r
 uv run orbit batch delete bug-sweep            # delete a stopped or finished batch, keeping sessions
 uv run orbit habitat status                    # each served workspace's habitat: state, digest, failure
 uv run orbit habitat build                     # build and prove this workspace's habitat, and follow it
+uv run orbit habitat confirm                   # confirm the habitat change awaiting in this workspace
 uv run orbit version                           # show the installed version
 ```
 

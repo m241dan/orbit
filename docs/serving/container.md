@@ -26,10 +26,12 @@ volumes, and `.containerignore` keeps `.env`, `grafana.env`, `orbit-config`, key
 of the build, and the web app's `node_modules`, test output and local build
 (`src/orbit/web/assets`) too.
 
-The Containerfile has seven stages:
+The Containerfile has eight stages:
 
+- `node`, Node.js alone (`FROM node:24-bookworm-slim AS node`), which `toolchain` copies Node
+  and npm from and `web-assets` builds on.
 - `toolchain`, the toolchains the agents work with: Python 3.14, git, curl and Node.js LTS with
-  npm, and the system libraries Playwright's headless Chromium needs, for the web app's browser
+  npm, copied from `node`, and the system libraries Playwright's headless Chromium needs, for the web app's browser
   tests (see [Browser tests](../development/web-frontend.md#browser-tests)). It installs them as
   root with `npm exec --yes -- playwright@<version> install-deps chromium`, at the version
   `web/package.json` pins (a test in `tests/test_deploy.py` holds the two equal). Only the
@@ -53,7 +55,7 @@ The Containerfile has seven stages:
   `[telemetry]` can be turned on in the container (see [Turning telemetry on](../telemetry/turning-on.md)). The Python and the locked dependencies are installed in layers of their own
   before the checkout is copied, so a rebuild after an edit or a `git pull` reinstalls only
   orbit, until `pyproject.toml` or `uv.lock` changes.
-- `web-assets`, the web app, on Node.js (`node:24-bookworm-slim`): `npm ci` from
+- `web-assets`, the web app, built on the `node` stage: `npm ci` from
   `web/package.json` and `web/package-lock.json` alone, in a layer of its own that stays cached
   until they change, without Playwright's browser, which only the browser tests need; then `web/`
   and `schema/` are copied in and built with `ORBIT_WEB_OUT=/opt/orbit-web/assets`.
