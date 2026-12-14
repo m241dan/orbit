@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
@@ -128,6 +129,7 @@ from orbit.agent.domain.habitats import (
     BuildBlocked,
     BuilderReady,
     HabitatMode,
+    HabitatRecord,
     HabitatsOff,
     NoBuilder,
     check_build,
@@ -140,6 +142,7 @@ from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
+from orbit.agent.domain.run_images import check_habitat_ready
 from orbit.agent.domain.runtimes import ModelAliases
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.tools import HABITAT_TOOLS
@@ -612,8 +615,22 @@ class WorkspaceHost:
             self._ask_builder,
         )
         waits = HabitatWaits(parts)
-        detection.watch = waits.see
+        detection.watch = partial(self._see_habitat, waits)
         return waits
+
+    async def _see_habitat(self, waits: HabitatWaits, record: HabitatRecord) -> None:
+        """Have the work lane's ``waits`` see the habitat's ``record``, then run the tasks
+        waiting in the lanes that start by themselves, as those of the roles the habitat wasn't
+        ready for may start now."""
+        await waits.see(record)
+        self._lanes.kick()
+
+    def _is_habitat_ready(self, role: str | None) -> bool:
+        """Whether work of ``role``, or of every role but those exempt when none is named, may
+        start, as :func:`~orbit.agent.domain.run_images.check_habitat_ready` says of the
+        habitat's record; always while habitats are off."""
+        detection = self._habitat
+        return detection is None or check_habitat_ready(role, detection.record) is None
 
     async def _wait_changed(self) -> None:
         """Publish the work lane's pause and save the session, as its wait for the habitat
@@ -928,6 +945,7 @@ class WorkspaceHost:
             self._triggers,
             self._autopilot,
             clock,
+            self._is_habitat_ready,
         )
         return WorkCommands(parts)
 
@@ -1046,6 +1064,7 @@ class WorkspaceHost:
             self._memory,
             self._rebuilds,
             self._waits,
+            self._is_habitat_ready,
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
 
@@ -1613,6 +1632,7 @@ class WorkspaceHost:
             self._events.put_nowait,
             self._pauses,
             self._triggers,
+            self._is_habitat_ready,
         )
         lane = ReviewLane(desk, self._tasks, planner, hooks)
         desk.suggest = lane.suggest  # Set here, as the lane needs the desk it takes calls from.
@@ -1630,7 +1650,9 @@ class WorkspaceHost:
         roles = desk.agents.roles
         taken = {merging_lane(roles), *((self._lane.runner.lane,) if self._lane else ())}
         post = self._events.put_nowait
-        parts = LaneParts(desk, self._tasks, self._gate, self._paused, post, self._pauses)
+        parts = LaneParts(
+            desk, self._tasks, self._gate, self._paused, post, self._pauses, self._is_habitat_ready
+        )
         return tuple(
             LaneRunner(lane, names, parts)
             for lane, names in task_lanes(roles).items()

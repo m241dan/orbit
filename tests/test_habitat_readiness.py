@@ -1,0 +1,179 @@
+"""Work refused, or left waiting, before a repository's habitat is proven: with habitats on,
+the commands that would start a role's work but the planner's and the habitat builder's are
+refused with ``habitat-not-ready`` until the habitat has a proven slice, and the tasks orbit
+queues itself wait; with habitats off, nothing is refused."""
+
+from dataclasses import replace
+from typing import Any
+
+from orbit.agent import WorkspaceHost
+from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
+from orbit.agent.domain.triggers import Trigger
+from orbit.protocol import (
+    EXPERIMENTER,
+    HABITAT_BUILDER,
+    NOT_CONFIGURED,
+    PLANNER,
+    AcceptTask,
+    AddTask,
+    CommandAccepted,
+    CommandRefused,
+    Event,
+    FireTrigger,
+    RunTasks,
+    SendMessage,
+    TaskSpec,
+)
+from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
+from tests.agent_fakes import (
+    ACCEPTED,
+    COMMAND_ID,
+    TRIGGERS,
+    FakeStore,
+    Script,
+    Stop,
+    chats,
+    claims_done,
+    events_until,
+    refused,
+    send,
+    session_for,
+    work_lane_of,
+)
+from tests.habitat_fakes import SLICE_ID
+from tests.habitat_hosts import ON, built, detection_of, tree_tracking
+from tests.lane_fakes import WITH_SECURITY, audit
+from tests.waiting import eventually
+
+NOT_READY = refused(NOT_CONFIGURED, word_work_refusal(HABITAT_NOT_READY))
+CODER_TASK = TaskSpec(prompt="Add a flag.")
+NONE = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
+"""``w1``'s habitat, found at its root Dockerfile and never built."""
+PROVEN = replace(NONE, state="proven", slice_digest=SLICE_ID)
+
+
+def _answers(event: Event) -> bool:
+    """Whether ``event`` is the outcome of the command :func:`send` sent."""
+    return isinstance(event, CommandAccepted | CommandRefused) and event.command_id == COMMAND_ID
+
+
+async def answer_to(session: WorkspaceHost, command: Any) -> Event:
+    """The outcome of ``command`` sent to ``session``."""
+    await send(session, command)
+    events = await events_until(session, Stop("answered", _answers))
+    return events[-1]
+
+
+async def hosting(*scripts: Script, **parts: Any) -> WorkspaceHost:
+    """The workspace ``w1`` with habitats on, its tree tracking a root Dockerfile, its agents
+    playing ``scripts``, and ``parts`` as :func:`session_for` takes them; returned once its
+    habitat is detected, its store's habitat kept unless it keeps none, never built otherwise,
+    as no build runs without a runtime."""
+    session, _, launcher = session_for(
+        *scripts,
+        tree=tree_tracking("Dockerfile", "src/main.py"),
+        workspace_id="w1",
+        habitats=ON,
+        **parts,
+    )
+    launcher.planner_turns = [chats]
+    await built(session)
+    return session
+
+
+def keeping(record: Any) -> FakeStore:
+    """A store keeping ``record`` as ``w1``'s habitat."""
+    store = FakeStore()
+    store.habitat_kept = record
+    return store
+
+
+async def test_adding_a_coders_task_before_the_habitat_is_proven_is_refused() -> None:
+    session = await hosting()
+    assert detection_of(session).record == NONE
+
+    assert await answer_to(session, AddTask(task=CODER_TASK)) == NOT_READY
+    assert session._board.tasks == ()
+    await session.close()
+
+
+async def test_accepting_a_coders_draft_before_the_habitat_is_proven_is_refused() -> None:
+    session = await hosting()
+    draft = session._board.add_draft(CODER_TASK, PLANNER)
+
+    assert await answer_to(session, AcceptTask(task_id=draft)) == NOT_READY
+    assert session._board.get(draft).status == "draft"
+    await session.close()
+
+
+async def test_running_the_tasks_before_the_habitat_is_proven_is_refused() -> None:
+    session = await hosting()
+    assert await answer_to(session, RunTasks()) == NOT_READY
+    await session.close()
+
+
+async def test_firing_a_trigger_for_a_role_needing_the_habitat_is_refused() -> None:
+    session = await hosting()
+    assert await answer_to(session, FireTrigger(trigger="overview")) == NOT_READY
+    await session.close()
+
+
+async def test_firing_a_trigger_queuing_only_the_habitat_builders_task_is_accepted() -> None:
+    builder = Trigger(
+        on="manual", role=HABITAT_BUILDER, prompt="Write the Dockerfile", manual=True, label="Hab"
+    )
+    session = await hosting(triggers={**TRIGGERS, "habitat": builder})
+    assert await answer_to(session, FireTrigger(trigger="habitat")) == ACCEPTED
+    await session.close()
+
+
+async def test_a_prompt_to_the_planner_is_accepted_before_the_habitat_is_proven() -> None:
+    session = await hosting()
+    assert await answer_to(session, SendMessage(agent=PLANNER, text="hello")) == ACCEPTED
+    await session.close()
+
+
+async def test_a_message_to_the_experimenter_before_the_habitat_is_proven_is_refused() -> None:
+    session = await hosting()
+    assert await answer_to(session, SendMessage(agent=EXPERIMENTER, text="try")) == NOT_READY
+    await session.close()
+
+
+async def test_a_coders_task_is_accepted_on_a_stale_habitat_proven_before() -> None:
+    session = await hosting(store=keeping(replace(PROVEN, state="stale")))
+    assert await answer_to(session, AddTask(task=CODER_TASK)) == ACCEPTED
+    await session.close()
+
+
+async def test_with_habitats_off_a_coders_task_is_accepted() -> None:
+    session, _, _ = session_for(workspace_id="w1")
+    assert await answer_to(session, AddTask(task=CODER_TASK)) == ACCEPTED
+    await session.close()
+
+
+async def test_a_task_orbit_queued_waits_for_the_habitat_then_is_next_once_its_proven() -> None:
+    session = await hosting()
+    task_id = session._board.add(CODER_TASK)  # As orbit queues a fix.
+    lane = work_lane_of(session)
+    assert lane is not None
+    assert lane.next_work() is None
+
+    await detection_of(session).change(PROVEN)
+
+    assert lane.next_work() == task_id
+    await session.close()
+
+
+async def test_a_task_orbit_queued_in_a_lane_of_its_own_runs_once_the_habitat_is_proven() -> None:
+    session = await hosting(claims_done, roles=WITH_SECURITY)
+    task_id = session._board.add(audit())  # As a trigger queues one.
+    runner = session._lanes.runner("security")
+    assert runner is not None
+    runner.kick()
+    await eventually(lambda: not runner.running, poll=0)
+    assert session._board.get(task_id).status == "pending"
+
+    await detection_of(session).change(PROVEN)
+
+    await eventually(lambda: session._board.get(task_id).status == "completed")
+    await session.close()

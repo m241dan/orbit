@@ -70,6 +70,8 @@
 # runner = "unix:///run/orbit/runner.sock"
 # The image the agent slice copies Claude Code, Kiro and uv from: the orbit-tools stage.
 # tools_image = "localhost/orbit-tools:latest"
+# The image the planner runs in until its habitat is proven, and the habitat builder always.
+# bootstrap_image = "localhost/orbit-bootstrap:latest"
 
 # [roles]
 # The model the role's agents run, an alias or a full id.

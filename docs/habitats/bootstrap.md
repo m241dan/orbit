@@ -1,0 +1,69 @@
+---
+type: concept
+title: The bootstrap image and work before a proven habitat
+description: The bootstrap stage of deploy/Containerfile, Wolfi with git and CA certificates that the planner runs in before its repository's habitat is proven and the habitat builder always, its slice built once per image; choose_run_image, which picks each role's run image; and the habitat-not-ready refusal of other roles' work, whose tasks orbit queues itself wait instead.
+covers:
+  - deploy/Containerfile
+  - src/orbit/agent/domain/run_images.py
+  - src/orbit/agent/application/bootstrap_slices.py
+  - src/orbit/agent/application/work_commands.py
+  - src/orbit/agent/application/lane_runner.py
+  - src/orbit/agent/application/work_lane.py
+---
+
+# The bootstrap image and work before a proven habitat
+
+While habitats are on (see [Habitat settings](settings.md)), every role's run will start from an
+image: the habitat's slice once the habitat is proven, and, before that, the bootstrap image, for
+the two roles that work without one.
+
+## The bootstrap stage
+
+`deploy/Containerfile`'s `bootstrap` stage is `cgr.dev/chainguard/wolfi-base` with
+`apk add --no-cache git ca-certificates shadow`, nothing else: git and CA certificates for the
+planner's and the habitat builder's work, and shadow's `useradd` for the agent slice's user step
+(see [The agent slice](runner.md#the-agent-slice)). The slice adds orbit's tools, as onto any habitat. Nothing
+publishes it yet, so build it locally, tagged as `[habitats] bootstrap_image` names it by default:
+
+```sh
+podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy
+```
+
+`tests/test_deploy.py` holds the stage on Wolfi's base, installing only those three packages.
+
+## The run image
+
+`choose_run_image(role, record, bootstrap_slice)`, in `orbit.agent.domain.run_images`, picks the
+image a run of `role` starts from, given the habitat's record:
+
+| Role | Habitat | Image |
+| --- | --- | --- |
+| `habitat-builder` | any | the bootstrap slice |
+| `planner` | a proven slice | that slice |
+| `planner` | none proven | the bootstrap slice |
+| any other | a proven slice, even `stale` or `building` with one proven before | that slice |
+| any other | none proven | `HabitatNotReady` |
+
+The bootstrap slice is the agent slice added onto `[habitats] bootstrap_image` from
+`tools_image`, with `HabitatRuntime.add_slice`. `BootstrapSlices`, in
+`orbit.agent.application.bootstrap_slices`, builds it the first time it's asked for and remembers
+it by image, one build at a time; a failed build is remembered as nothing, so the next ask builds
+it again. Runs don't start in containers yet, so nothing asks for it yet.
+
+## Work refused before a proven habitat
+
+With habitats on, while `check_habitat_ready` says the habitat has no proven slice (`none`, never
+built, or no record detected yet), the work commands refuse what would start a role's work but
+the planner's and the habitat builder's (`EXEMPT_ROLES`), with `not_configured` and "This
+repository has no proven habitat yet; build one first." (reason `habitat-not-ready`, see
+[Habitats on the wire](../protocol/habitats.md#work-before-a-proven-habitat)): `AddTask` and
+`AcceptTask` for another role's task, `RunTasks`, `FireTrigger` for a review, a trigger running
+checks or one queuing any other role's task, and `SendMessage` to a conversational role other
+than the planner. The planner's chat is never refused for it.
+
+The tasks orbit queues itself meanwhile, such as fixes and reviews, wait on the board rather than
+run: the lanes that start by themselves skip the tasks of a role the habitat isn't ready for, and
+the work lane's `next_work` passes them over. As the habitat's record changes, the host kicks
+those lanes, so the tasks left waiting start once it's proven.
+
+With habitats off, nothing is refused and nothing waits.

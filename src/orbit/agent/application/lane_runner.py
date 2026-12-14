@@ -35,6 +35,12 @@ def planners_lane() -> tuple[BusyLane, ...]:
     return (PLANNER_LANE,)
 
 
+def is_always_ready(role: str | None) -> bool:
+    """Says work of any ``role``, or of every role when none is named, may start, as nothing
+    waits for a habitat."""
+    return True
+
+
 def unposted(event: Event) -> None:
     """Posts ``event`` nowhere."""
 
@@ -96,8 +102,10 @@ class LaneParts:
     """What a lane that starts by itself runs with: ``desk``'s agents and the session's
     ``tasks``; its ``gate``, which says whether another orbit owns the repository or the session
     is halted, when no task starts, and ``paused``, the runtime paused, if any, on which no task
-    starts; ``post``, which publishes, without blocking, whether the lane is busy; and
-    ``pauses``, which pauses the runtime of a task whose agent hit its limit or an outage."""
+    starts; ``post``, which publishes, without blocking, whether the lane is busy;
+    ``pauses``, which pauses the runtime of a task whose agent hit its limit or an outage; and
+    ``ready``, whether a task of a role may start, as its repository's habitat allows, the others
+    waiting on the board."""
 
     desk: AgentDesk
     tasks: Tasks
@@ -105,6 +113,7 @@ class LaneParts:
     paused: Callable[[], str | None] = unpaused
     post: Callable[[Event], None] = unposted
     pauses: RuntimePauses = field(default_factory=Unpausable)
+    ready: Callable[[str], bool] = is_always_ready
 
 
 @dataclass(frozen=True)
@@ -125,7 +134,8 @@ class LaneRunner:
     order as a slot is free.
 
     Each task's agent works in its role's workspace, unless ``work`` says what to run and how.
-    A task whose role runs on the paused runtime is skipped until the pause ends. A task whose
+    A task whose role runs on the paused runtime is skipped until the pause ends, and one whose
+    role the habitat isn't ready for until it is and the lane is kicked again. A task whose
     agent hits its runtime's usage limit or finds its API not answering is left pending, to run
     again, and pauses that runtime; while another runtime is paused already, that pause stays,
     and this runtime's tasks are skipped too until it ends, then run again. The tasks running on
@@ -252,8 +262,14 @@ class LaneRunner:
         return gate.read_only() or gate.halted()
 
     def _next_task(self, tried: Collection[str]) -> str | None:
-        """The task to run next, skipping those ``tried`` and those on a paused runtime."""
-        return self._work.next_task({*tried, *self._on_paused_runtime()})
+        """The task to run next, skipping those ``tried``, those on a paused runtime and those
+        whose role the habitat isn't ready for."""
+        return self._work.next_task({*tried, *self._on_paused_runtime(), *self._find_unready()})
+
+    def _find_unready(self) -> set[str]:
+        """The board's tasks whose role the habitat isn't ready for."""
+        ready = self._parts.ready
+        return {t.id for t in self._tasks.board.tasks if not ready(t.task.role)}
 
     def _on_paused_runtime(self) -> set[str]:
         """The board's tasks whose role runs on the paused runtime, or on one held while the

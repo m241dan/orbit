@@ -9,7 +9,7 @@ from typing import Protocol, assert_never
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.failures import command_failure
-from orbit.agent.application.lane_runner import Lanes
+from orbit.agent.application.lane_runner import Lanes, is_always_ready
 from orbit.agent.application.lanes import OPEN_GATE, SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.message_files import MessageFiles, decode_message
@@ -30,6 +30,7 @@ from orbit.agent.domain.merge_holds import NOT_HELD
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_runtimes import check_model, check_settings
 from orbit.agent.domain.roles import Role, check_enabled
+from orbit.agent.domain.run_images import EXEMPT_ROLES, refuse_unready
 from orbit.agent.domain.skills import check_task_skills
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import (
@@ -138,8 +139,10 @@ class CommandParts:
     repository; its ``lanes`` are the lanes work runs in, by name; the named ``sets``' runs,
     if any, are cancelled as agents are; the ``holds`` on merges, if any, are released by
     hand; the ``triggers`` engine, if any, fires a trigger on ``manual`` by hand; the
-    planner's ``wait`` to carry on a cut-off turn hears what the user did; and the ``clock``
-    dates the files messages carry, by the UTC day they arrive."""
+    planner's ``wait`` to carry on a cut-off turn hears what the user did; the ``clock``
+    dates the files messages carry, by the UTC day they arrive; and ``ready`` says whether
+    work of a role, or of every role but those exempt when none is named, may start, as the
+    repository's habitat allows."""
 
     settings: SessionSettings
     events: EventSink
@@ -159,6 +162,7 @@ class CommandParts:
     triggers: TriggerEngine | None = None
     wait: PlannerWait = field(default_factory=_NoPlannerWait)
     clock: Callable[[], datetime] = read_utc_clock
+    ready: Callable[[str | None], bool] = is_always_ready
 
 
 class WorkCommands:
@@ -168,7 +172,9 @@ class WorkCommands:
     there. A task added, accepted or edited starts at once if its lane starts by itself; one
     added, accepted or edited into a disabled role is refused, as is a trigger whose role is
     disabled, one added or edited with a model its role's runtime doesn't take, as are a
-    conversational role's settings, and one added or edited naming a skill that isn't one."""
+    conversational role's settings, and one added or edited naming a skill that isn't one. Work
+    the repository's habitat isn't ready for is refused: a task added or accepted, a run of the
+    tasks, a trigger fired, or a message to a conversational role, but for the exempt roles'."""
 
     def __init__(self, parts: CommandParts) -> None:
         self._parts = parts
@@ -338,6 +344,7 @@ class WorkCommands:
         :meth:`MessageFiles.store` refuse them; every refusal leaves nothing stored."""
         problem = f"Agent {command.agent!r} can't be messaged"
         seat = self._parts.seats.seat(command.agent, problem, "the agents you can message are")
+        self._check_ready(command.agent)
         decoded = decode_message(command)
         desk = self._parts.desk
         day = self._parts.clock().astimezone(UTC).date()
@@ -395,11 +402,13 @@ class WorkCommands:
         match command:
             case AddTask(task=task):
                 check_enabled(self._roles(), task.role)
+                self._check_ready(task.role)
                 self._check_model(task.role, task.settings)
                 self._check_skills(task)
                 await self._parts.tasks.change(lambda board: board.add(task))
                 self._parts.lanes.kick_for(task.role)
             case RunTasks():
+                self._check_ready(None)
                 await self._parts.turns.run_tasks()
                 self._parts.wait.note_run()
             case ReleaseHold():
@@ -438,6 +447,7 @@ class WorkCommands:
         draft = self._parts.tasks.board.find(task_id)
         if draft is not None and draft.status == "draft":
             check_enabled(self._roles(), draft.task.role)
+            self._check_ready(draft.task.role)
 
         def accept(board: TaskBoard) -> TaskState:
             board.accept(task_id)
@@ -525,6 +535,8 @@ class WorkCommands:
         project's own, raising ``manual`` for it and running the tasks it queued; refused for any
         other name, one that wouldn't fire by hand, or any input, since they take none."""
         self._check_trigger(command)
+        if not self._is_exempt_trigger(command.trigger):
+            self._check_ready(None)
         if not is_review_trigger(command.trigger):
             await self._raise_manual(command.trigger)
             return
@@ -541,6 +553,24 @@ class WorkCommands:
         engine = self._parts.triggers
         assert engine is not None  # Agents' triggers, which fire by hand, come with an engine.
         engine.run(await engine.fire_by_hand(name))
+
+    def _check_ready(self, role: str | None) -> None:
+        """Refuse work of ``role``, or of every role but those exempt when none is named, while
+        the repository's habitat isn't ready for it."""
+        if not self._parts.ready(role):
+            raise refuse_unready()
+
+    def _is_exempt_trigger(self, name: str) -> bool:
+        """Whether the trigger ``name`` starts only the exempt roles' work, which needs no
+        proven habitat: it queues tasks for none but them, and is neither a review's nor one
+        that runs checks."""
+        trigger = self._triggers().get(name)
+        return (
+            trigger is not None
+            and not is_review_trigger(name)
+            and trigger.checks is None
+            and set(trigger.roles) <= EXEMPT_ROLES
+        )
 
     def _check_trigger(self, command: FireTrigger) -> None:
         """Refuse a trigger that isn't built in or set ``manual = true``, or whose configured

@@ -3,6 +3,7 @@
 habitat builder's tasks they queue, their habitats' detection and their sessions' state."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 from orbit.agent import WorkspaceHost
@@ -10,6 +11,7 @@ from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.habitat_detection import HabitatDetection
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
     HABITAT_BUILDER,
@@ -28,7 +30,7 @@ from tests.agent_fakes import (
     session_for,
     until_marked,
 )
-from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
+from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.waiting import eventually
 
 ON = HabitatSettings(enabled=True, tools_image="localhost/tools:test")
@@ -55,6 +57,17 @@ def tree_tracking(*files: str, setup: Setup | None = SETUP) -> FakeTree:
     tree.tracked[tree.base] = list(files)
     tree.setup = setup
     return tree
+
+
+def proven_store() -> FakeStore:
+    """A store keeping ``w1``'s habitat, from its root Dockerfile, proven on :data:`SLICE_ID`,
+    as a host that builds none needs one to run its coders' work."""
+    store = FakeStore()
+    origin = HabitatOrigin("repository", "Dockerfile", None)
+    store.habitat_kept = replace(
+        start_habitat("w1", origin, ()), state="proven", slice_digest=SLICE_ID
+    )
+    return store
 
 
 def opening(

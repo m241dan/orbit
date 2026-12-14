@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitats on the wire
-description: HabitatChanged, the event that carries a workspace's habitat record and the proposal awaiting the owner to frontends, the Snapshot's habitat, HabitatProgress, the lines of a habitat build's progress, BuildHabitat, the command asking for a build, and ConfirmHabitat, the command confirming the proposal awaiting, with their refusals.
+description: HabitatChanged, the event that carries a workspace's habitat record and the proposal awaiting the owner to frontends, the Snapshot's habitat, HabitatProgress, the lines of a habitat build's progress, BuildHabitat, the command asking for a build, and ConfirmHabitat, the command confirming the proposal awaiting, with their refusals, and habitat-not-ready, the refusal of work before a habitat is proven.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/domain/habitats.py
@@ -12,6 +12,7 @@ covers:
   - src/orbit/protocol/habitats.py
   - src/orbit/agent/application/control_plane.py
   - src/orbit/protocol/models.py
+  - src/orbit/agent/domain/run_images.py
 ---
 
 # Habitats on the wire
@@ -104,3 +105,19 @@ The reasons are `ConfirmRefusal`s in `orbit.protocol.habitats` (`HABITATS_OFF`,
 `find_confirm_refusal_code` there; the backend's `check_confirmation`, in
 `orbit.agent.domain.habitat_proposals`, and `refuse_confirmation`, in
 `orbit.agent.domain.habitats`, use them.
+
+## Work before a proven habitat
+
+With habitats on, a command that would start a role's work, but the planner's or the habitat
+builder's, is refused while the repository's habitat has no proven slice (see
+[The bootstrap image and work before a proven habitat](../habitats/bootstrap.md#work-refused-before-a-proven-habitat)):
+
+| Code | Message | When |
+|---|---|---|
+| `not_configured` | `This repository has no proven habitat yet; build one first.` | `AddTask` or `AcceptTask` for another role's task, `RunTasks`, `FireTrigger` but for a trigger queuing only the exempt roles' tasks, or `SendMessage` to a conversational role other than the planner, while the habitat has never been proven. |
+
+The reason is `HABITAT_NOT_READY` (`habitat-not-ready`), a `WorkRefusal` in
+`orbit.protocol.habitats`, worded by `word_work_refusal` and coded by `find_work_refusal_code`
+there; the backend's `refuse_unready`, in `orbit.agent.domain.run_images`, uses them, and a
+verification step that can't run for want of a proven habitat fails with the same words. With
+habitats off, nothing is refused for it.

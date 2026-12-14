@@ -9,8 +9,9 @@ from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.habitat_proofs import ProofMounts, build_proof_spec
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.protocol import habitats
 
-HABITAT_NOT_READY = "This repository has no proven habitat yet; build one first."
+HABITAT_NOT_READY = habitats.word_work_refusal(habitats.HABITAT_NOT_READY)
 """What a step says when it can't run, as habitats are on and the repository has no proven
 habitat."""
 

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at and the tools_image the agent slice copies from; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
+description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from and the bootstrap_image the planner and the habitat builder run in before a habitat is proven; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
 covers:
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/external/user_config.py
@@ -18,6 +18,7 @@ habitats:
 enabled = false   # run agents' work in trees made from a mirror of each repository
 runner = "unix:///run/orbit/runner.sock"   # where orbit serve reaches orbit runner
 tools_image = "localhost/orbit-tools:latest"   # the image the agent slice copies tools from
+bootstrap_image = "localhost/orbit-bootstrap:latest"   # the planner's before a proven habitat
 ```
 
 `enabled` runs agents' work in trees made from a mirror of each repository, the first step
@@ -41,10 +42,14 @@ checkout too. A change takes effect at the next start of whichever command runs 
 named sets too (see [In the habitat](../verification/steps.md#in-the-habitat)); only agents'
 runs start on the host. `tools_image` is the image the agent slice copies Claude Code, Kiro and uv from,
 `deploy/Containerfile`'s `orbit-tools` stage, by default `localhost/orbit-tools:latest`, as
-nothing publishes it yet; it can't start with `-`.
+nothing publishes it yet; it can't start with `-`. `bootstrap_image` is the image the planner
+runs in before its repository's habitat is proven, and every habitat-builder run, with the agent
+slice added: `deploy/Containerfile`'s `bootstrap` stage, by default
+`localhost/orbit-bootstrap:latest`, built locally as
+[The bootstrap image](bootstrap.md#the-bootstrap-stage) says; it can't start with `-` either.
 
-`orbit config show` lists them as `habitats.enabled`, `habitats.runner` and
-`habitats.tools_image`, each with the layer it came from, and the user reference config (see
+`orbit config show` lists them as `habitats.enabled`, `habitats.runner`,
+`habitats.tools_image` and `habitats.bootstrap_image`, each with the layer it came from, and the user reference config (see
 [Your own config.toml](../configuration/user-reference.md)) carries them commented out at their
 defaults.
 
@@ -52,7 +57,7 @@ defaults.
 
 An unknown key in `[habitats]`, an `enabled` that isn't `true` or `false` (such as `"yes"`), a
 `runner` that isn't a `unix://` URL with an absolute path (such as `"http://x"` or
-`"unix://relative"`), or a `tools_image` that's empty or starts with `-`,
+`"unix://relative"`), or a `tools_image` or `bootstrap_image` that's empty or starts with `-`,
 stops whichever of `orbit serve`, `orbit chat` or `orbit overview` starts the backend with
 status 2 and a message naming the file and the key, such as `habitats.foo`; other tables are
 ignored here.

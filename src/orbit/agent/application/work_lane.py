@@ -33,7 +33,7 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds
 from orbit.agent.application.habitat_waits import HabitatWaits
 from orbit.agent.application.landing import Lander, Landing, Refusal, RefuseChanges, Stacked
-from orbit.agent.application.lane_runner import runtime_stop
+from orbit.agent.application.lane_runner import is_always_ready, runtime_stop
 from orbit.agent.application.lanes import OPEN_GATE, Background, SessionGate, StoppableRun
 from orbit.agent.application.memory_gate import MemorySeat
 from orbit.agent.application.merge_holds import MergeHolds
@@ -124,8 +124,10 @@ class Beside:
     again over the task checks a landing changed; its place at the ``memory`` gate, if
     any, which a task holding a coder's slot passes before it starts; the ``habitats``'
     rebuilds, if habitats are enabled, which each landing tells where the base was before it;
-    and the ``waits`` for the habitat, if habitats are enabled, which a task asking for what the
-    habitat lacks waits in, rerunning first, its tree kept, once the habitat has it."""
+    the ``waits`` for the habitat, if habitats are enabled, which a task asking for what the
+    habitat lacks waits in, rerunning first, its tree kept, once the habitat has it; and
+    ``ready``, whether a task of a role may start, as the repository's habitat allows, those of
+    the others waiting on the board."""
 
     review: ReviewLane | None = None
     startup: StartupCheck | None = None
@@ -144,6 +146,7 @@ class Beside:
     memory: MemorySeat | None = None
     habitats: HabitatRebuilds | None = None
     waits: HabitatWaits | None = None
+    ready: Callable[[str], bool] = is_always_ready
 
 
 @dataclass(frozen=True)
@@ -198,6 +201,7 @@ class WorkLane:
         self._records = beside.records
         self._elsewhere = beside.elsewhere
         self._disabled = beside.disabled
+        self._ready = beside.ready
         self._outages = beside.outages
         self._triggers = beside.triggers
         self._sets = beside.sets
@@ -329,11 +333,17 @@ class WorkLane:
     def next_work(self, tried: Collection[str] = ()) -> str | None:
         """The next task for the work lane, the one a run stopped at first, or else the one
         waiting for the habitat; the roles of the review lane, if there is one, and of the lanes
-        that start by themselves run there, and the disabled roles' run nowhere."""
+        that start by themselves run there, the disabled roles' run nowhere, and those of the
+        roles the habitat isn't ready for wait."""
         reviews = self._review.roles if self._review is not None else frozenset()
-        exclude = self._elsewhere | reviews | self._disabled
+        exclude = self._elsewhere | reviews | self._disabled | self._find_unready_roles()
         first = self._resume or self._find_waiting_task()
         return self._board.next_runnable(skip=tried, exclude=exclude, first=first)
+
+    def _find_unready_roles(self) -> frozenset[str]:
+        """The roles of the board's tasks that the habitat isn't ready for."""
+        ready = self._ready
+        return frozenset(t.task.role for t in self._board.tasks if not ready(t.task.role))
 
     def _find_waiting_task(self) -> str | None:
         """The task waiting for the habitat, which reruns first; none if none waits."""

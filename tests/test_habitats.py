@@ -44,6 +44,15 @@ def test_the_runner_and_tools_image_are_read() -> None:
     assert (settings.runner, settings.tools_image) == ("unix:///tmp/r.sock", "example.com/tools:1")
 
 
+def test_the_bootstrap_image_defaults_to_the_locally_built_stage() -> None:
+    assert load_habitats({}).bootstrap_image == "localhost/orbit-bootstrap:latest"
+
+
+def test_the_bootstrap_image_is_read() -> None:
+    settings = load_habitats({"habitats": {"bootstrap_image": "example.com/bootstrap:1"}})
+    assert settings.bootstrap_image == "example.com/bootstrap:1"
+
+
 def test_the_runner_socket_is_the_urls_path() -> None:
     assert find_runner_socket("unix:///run/orbit/runner.sock") == "/run/orbit/runner.sock"
 
@@ -63,6 +72,9 @@ def test_other_tables_are_ignored() -> None:
         ({"runner": 1}, "habitats.runner"),
         ({"tools_image": "--privileged"}, "habitats.tools_image"),
         ({"tools_image": ""}, "habitats.tools_image"),
+        ({"bootstrap_image": "-v/:/host"}, "habitats.bootstrap_image"),
+        ({"bootstrap_image": ""}, "habitats.bootstrap_image"),
+        ({"bootstrap_image": 1}, "habitats.bootstrap_image"),
     ],
 )
 def test_an_invalid_setting_raises_config_error_naming_the_key(

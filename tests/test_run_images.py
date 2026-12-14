@@ -1,0 +1,67 @@
+"""The image each role's run starts from while habitats are on, and the refusal of work before
+a repository's habitat is proven."""
+
+from dataclasses import replace
+
+import pytest
+
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.run_images import (
+    HabitatNotReady,
+    check_habitat_ready,
+    choose_run_image,
+    refuse_unready,
+)
+from orbit.protocol import CODER, HABITAT_BUILDER, NOT_CONFIGURED, PLANNER, REVIEWER
+
+BOOTSTRAP = "sha256:bootstrap"
+DIGEST = "sha256:slice"
+NONE = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
+"""A habitat never built."""
+PROVEN = replace(NONE, state="proven", slice_digest=DIGEST)
+STALE = replace(PROVEN, state="stale")
+
+
+@pytest.mark.parametrize(
+    ("role", "record", "image"),
+    [
+        (HABITAT_BUILDER, NONE, BOOTSTRAP),
+        (HABITAT_BUILDER, PROVEN, BOOTSTRAP),
+        (HABITAT_BUILDER, None, BOOTSTRAP),
+        (PLANNER, NONE, BOOTSTRAP),
+        (PLANNER, None, BOOTSTRAP),
+        (PLANNER, PROVEN, DIGEST),
+        (CODER, NONE, HabitatNotReady()),
+        (CODER, None, HabitatNotReady()),
+        (CODER, replace(NONE, state="building"), HabitatNotReady()),
+        (CODER, PROVEN, DIGEST),
+        (CODER, STALE, DIGEST),
+        (CODER, replace(PROVEN, state="building"), DIGEST),
+        (REVIEWER, NONE, HabitatNotReady()),
+    ],
+)
+def test_each_role_runs_from_the_image_its_habitat_allows(
+    role: str, record: HabitatRecord | None, image: str | HabitatNotReady
+) -> None:
+    assert choose_run_image(role, record, BOOTSTRAP) == image
+
+
+@pytest.mark.parametrize("role", [PLANNER, HABITAT_BUILDER])
+def test_the_exempt_roles_are_ready_without_a_proven_habitat(role: str) -> None:
+    assert check_habitat_ready(role, NONE) is None
+
+
+def test_any_role_but_the_exempt_ones_waits_for_a_proven_habitat() -> None:
+    assert check_habitat_ready(None, NONE) == HabitatNotReady()
+
+
+def test_any_role_is_ready_once_the_habitat_has_a_proven_slice() -> None:
+    assert check_habitat_ready(None, STALE) is None
+
+
+def test_work_before_a_proven_habitat_is_refused_as_not_configured_with_its_wording() -> None:
+    refusal = refuse_unready()
+    assert (refusal.code, refusal.message) == (
+        NOT_CONFIGURED,
+        "This repository has no proven habitat yet; build one first.",
+    )

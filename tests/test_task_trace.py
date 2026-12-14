@@ -57,7 +57,7 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
-from tests.habitat_hosts import built, opening
+from tests.habitat_hosts import built, opening, proven_store
 from tests.loop_quiet import quiet_within
 from tests.task_clocks import NOW
 from tests.telemetry_helpers import Traced
@@ -230,6 +230,7 @@ async def test_a_need_for_the_habitat_has_its_event_and_a_refused_one_none() -> 
         PlacedSteps(),
         scripts=(asks_twice,),
         habitat_checkouts=None,
+        store=proven_store(),
         telemetry=traced.telemetry,
     )
     await built(session)
@@ -249,6 +250,7 @@ async def test_a_step_lacking_a_program_has_the_need_for_the_habitats_event() ->
         steps,
         scripts=(claims_done,),
         habitat_checkouts=None,
+        store=proven_store(),
         telemetry=traced.telemetry,
     )
     await built(session)

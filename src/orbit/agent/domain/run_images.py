@@ -1,0 +1,52 @@
+"""The image each role's run starts from while habitats are on: the habitat builder's, and the
+planner's until its repository's habitat is proven, the bootstrap image with the agent slice
+added; every other role's, the slice its repository's habitat was last proven on, or none, its
+work refused, while there's none."""
+
+from dataclasses import dataclass
+
+from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.refusals import Refused
+from orbit.protocol import HABITAT_BUILDER, PLANNER
+from orbit.protocol.habitats import (
+    HABITAT_NOT_READY,
+    find_work_refusal_code,
+    word_work_refusal,
+)
+
+EXEMPT_ROLES = frozenset({PLANNER, HABITAT_BUILDER})
+"""The roles whose work starts before their repository's habitat is proven."""
+
+
+@dataclass(frozen=True)
+class HabitatNotReady:
+    """A role's run that can't start, as its repository has no proven habitat yet."""
+
+
+def check_habitat_ready(role: str | None, record: HabitatRecord | None) -> HabitatNotReady | None:
+    """Why work of ``role``, or of any role but the :data:`EXEMPT_ROLES` when none is named,
+    can't start with the habitat ``record`` keeps, none if detected yet: it has no slice proven,
+    while rebuilt or stale even; none if it can."""
+    if role in EXEMPT_ROLES or (record is not None and record.slice_digest is not None):
+        return None
+    return HabitatNotReady()
+
+
+def choose_run_image(
+    role: str, record: HabitatRecord | None, bootstrap_slice: str
+) -> str | HabitatNotReady:
+    """The image a run of ``role`` starts from with the habitat ``record`` keeps, none if
+    detected yet: the ``bootstrap_slice`` for the habitat builder; else the slice the habitat was
+    last proven on, while rebuilt or stale even; else the ``bootstrap_slice`` for the planner,
+    and for any other role, the run refused."""
+    if role == HABITAT_BUILDER:
+        return bootstrap_slice
+    if record is not None and record.slice_digest is not None:
+        return record.slice_digest
+    return check_habitat_ready(role, record) or bootstrap_slice
+
+
+def refuse_unready() -> Refused:
+    """The refusal of a command that would start a role's work before its repository's habitat
+    is proven, coded and worded as :mod:`orbit.protocol.habitats` says."""
+    return Refused(find_work_refusal_code(HABITAT_NOT_READY), word_work_refusal(HABITAT_NOT_READY))

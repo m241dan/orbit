@@ -1,7 +1,8 @@
 """The rules of a habitat's build that a server and its frontends both follow: why a build asked
 for with ``BuildHabitat``, or a proposal confirmed with ``ConfirmHabitat``, is refused, the code
-it's refused with, and how that's said; and how a run waiting for the habitat to gain what a
-coder needs is said."""
+it's refused with, and how that's said; why a command that would start a role's work is refused
+for want of a proven habitat; and how a run waiting for the habitat to gain what a coder needs is
+said."""
 
 from collections.abc import Sequence
 from typing import Final, Literal
@@ -74,6 +75,31 @@ def word_confirm_refusal(reason: ConfirmRefusal) -> str:
 def find_confirm_refusal_code(reason: ConfirmRefusal) -> str:
     """The code a habitat proposal's confirmation refused for ``reason`` is refused with."""
     return _CONFIRM_CODES[reason]
+
+
+WorkRefusal = Literal["habitat-not-ready"]
+"""Why a command that would start a role's work is refused for the habitat: habitats are on and
+the repository has no proven habitat yet."""
+
+HABITAT_NOT_READY: Final = "habitat-not-ready"
+"""The reason a command that would start a role's work is refused for the habitat."""
+
+_WORK_WORDS: dict[WorkRefusal, str] = {
+    HABITAT_NOT_READY: "This repository has no proven habitat yet; build one first.",
+}
+
+_WORK_CODES: dict[WorkRefusal, str] = {HABITAT_NOT_READY: NOT_CONFIGURED}
+
+
+def word_work_refusal(reason: WorkRefusal) -> str:
+    """What says a command that would start a role's work was refused for ``reason``."""
+    return _WORK_WORDS[reason]
+
+
+def find_work_refusal_code(reason: WorkRefusal) -> str:
+    """The code a command that would start a role's work, refused for ``reason``, is refused
+    with."""
+    return _WORK_CODES[reason]
 
 
 def word_habitat_pause(needs: Sequence[str]) -> str:

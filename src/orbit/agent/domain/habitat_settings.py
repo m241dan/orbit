@@ -16,7 +16,9 @@ class HabitatSettings(BaseModel):
     """The user config's ``[habitats]``: ``enabled``, whether agents' work runs in trees made
     from a mirror of each repository, the first step towards running it in containers, off by
     default and experimental; the ``runner`` socket ``orbit serve`` reaches ``orbit runner`` at;
-    and the ``tools_image`` the agent slice copies the agents' runtimes from."""
+    the ``tools_image`` the agent slice copies the agents' runtimes from; and the
+    ``bootstrap_image`` the planner runs in before its repository's habitat is proven, and the
+    habitat builder always, with the agent slice added."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -36,6 +38,13 @@ class HabitatSettings(BaseModel):
         " orbit-tools stage.",
     )
 
+    bootstrap_image: str = Field(
+        default="localhost/orbit-bootstrap:latest",
+        min_length=1,
+        description="The image the planner runs in until its habitat is proven, and the habitat"
+        " builder always.",
+    )
+
     @field_validator("runner")
     @classmethod
     def _check_runner(cls, runner: str) -> str:
@@ -43,9 +52,9 @@ class HabitatSettings(BaseModel):
             raise ValueError(f"{runner!r} isn't a unix:// URL with an absolute socket path")
         return runner
 
-    @field_validator("tools_image")
+    @field_validator("tools_image", "bootstrap_image")
     @classmethod
-    def _check_tools_image(cls, image: str) -> str:
+    def _check_image(cls, image: str) -> str:
         if image.startswith("-"):
             raise ValueError(f"{image!r} isn't an image name: it starts with '-'")
         return image

@@ -34,7 +34,10 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   "sonet" doesn't resolve: the runtime claude takes the aliases fable, opus, sonnet, haiku or a
   full id starting with "claude-".`, and with `unknown` for a skill that isn't one, naming the
   first such and listing the skills in name order: `Task skills names pyton, which isn't a skill;
-  the skills are application, code-style, cpp, python.`
+  the skills are application, code-style, cpp, python.` With habitats on, it's refused with
+  `not_configured` for a task of any role but the planner and the habitat builder while the
+  repository's habitat was never proven: `This repository has no proven habitat yet; build one
+  first.` (see [Habitats on the wire](habitats.md#work-before-a-proven-habitat)).
 - `EditTask(task_id, task)` replaces task `task_id`'s `TaskSpec` with `task` and makes it pending
   again, its attempts and the reason it last ended cleared; an edited task in a review batch has
   to finish again before the batch does. It's refused with `not_configured` for a disabled role,
@@ -94,7 +97,8 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   [Findings](../reviews/findings.md#on-the-review-task-that-reported-them)).
 - `AcceptTask(task_id)` makes the draft task `task_id`, one the planner proposed, a pending
   task, to be run. It's refused with `not_configured` for a draft in a disabled role, as `AddTask`
-  and `EditTask` are, leaving it a draft, and with `invalid` for a task that isn't a draft: `Task
+  and `EditTask` are, or, as `AddTask` is, before a proven habitat, leaving it a draft, and with
+  `invalid` for a task that isn't a draft: `Task
   't3' isn't a draft.`
 - `RemoveTask(task_id)` takes task `task_id` off the list, and out of its review batch, if any;
   the tasks fixing it fix what it fixed instead, or become tasks of their own. It's refused with

@@ -725,9 +725,55 @@ def test_a_git_config_at_build_time_is_caught() -> None:
     assert "git config --system" in stages(edited)[-1].body
 
 
-def test_only_the_toolchain_and_tools_stages_run_a_package_manager() -> None:
+def test_only_the_toolchain_tools_and_bootstrap_stages_run_a_package_manager() -> None:
     using = [stage.name for stage in stages(CONTAINERFILE) if runs_package_manager(stage.body)]
-    assert using == ["toolchain", "orbit-tools"]
+    assert using == ["toolchain", "orbit-tools", "bootstrap"]
+
+
+APK_ADD = re.compile(r"^apk add --no-cache (?P<packages>[\w. -]+)$")
+BOOTSTRAP_PACKAGES = {"git", "ca-certificates", "shadow"}
+"""What the bootstrap stage installs: git, CA certificates and the user tools the agent slice's
+user step uses."""
+
+
+def bootstrap_packages(containerfile: str) -> set[str] | None:
+    """The packages ``containerfile``'s ``bootstrap`` stage installs, if its only ``RUN`` is
+    one ``apk add --no-cache``; none if it runs anything else, or nothing."""
+    runs = [
+        one_line(step.arguments)
+        for step in instructions(named_stage(containerfile, "bootstrap").body)
+        if step.keyword == "RUN"
+    ]
+    found = APK_ADD.match(runs[0]) if len(runs) == 1 else None
+    return set(found["packages"].split()) if found else None
+
+
+def test_the_bootstrap_stage_is_based_on_wolfi() -> None:
+    assert named_stage(CONTAINERFILE, "bootstrap").base == "cgr.dev/chainguard/wolfi-base"
+
+
+def test_the_bootstrap_stage_installs_only_git_ca_certificates_and_the_user_tools() -> None:
+    assert bootstrap_packages(CONTAINERFILE) == BOOTSTRAP_PACKAGES
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("git ca-certificates shadow", "git ca-certificates shadow curl"),
+        ("RUN apk add --no-cache", "RUN apk add"),
+        (
+            "RUN apk add --no-cache git ca-certificates shadow\n",
+            "RUN apk add --no-cache git ca-certificates shadow\nRUN rm -rf /tmp\n",
+        ),
+    ],
+)
+def test_a_bootstrap_stage_installing_more_or_running_more_is_caught(old: str, new: str) -> None:
+    assert bootstrap_packages(CONTAINERFILE.replace(old, new)) != BOOTSTRAP_PACKAGES
+
+
+def test_the_containerfile_header_says_how_to_build_the_bootstrap_image() -> None:
+    build = "podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy"
+    assert build in CONTAINERFILE[: CONTAINERFILE.index("\nFROM ")]
 
 
 @pytest.mark.parametrize(

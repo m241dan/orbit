@@ -1,9 +1,9 @@
 """A lane that starts by itself: once kicked, it runs its roles' tasks one at a time, each in a
 snapshot of the base commit, shows busy while it does, starts none while blocked and skips those
-on a paused runtime, stops its task on the user's asking, even as it starts, forgets a runtime's
-outage once an agent on it ends its run but for the API not answering or the user's stop, and
-fails a task, or a review, whose role the session lacks without an agent; and the session's
-lanes, by name."""
+on a paused runtime or in a role the habitat isn't ready for, stops its task on the user's
+asking, even as it starts, forgets a runtime's outage once an agent on it ends its run but for
+the API not answering or the user's stop, and fails a task, or a review, whose role the session
+lacks without an agent; and the session's lanes, by name."""
 
 import asyncio
 from collections.abc import Collection
@@ -84,6 +84,7 @@ class Lane:
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.read_only = self.halted = False
         self.paused: str | None = None
+        self.unready: set[str] = set()  # The roles the habitat isn't ready for.
         self.stopped = asyncio.Event()
         self.pauses = Heard()
 
@@ -94,7 +95,13 @@ class Lane:
         """What runners of the lane run with: ``desk``'s agents and :attr:`tasks`."""
         gate = SessionGate(lambda: self.halted, lambda: self.read_only)
         return LaneParts(
-            desk, self.tasks, gate, lambda: self.paused, self.posted.append, self.pauses
+            desk,
+            self.tasks,
+            gate,
+            lambda: self.paused,
+            self.posted.append,
+            self.pauses,
+            lambda role: role not in self.unready,
         )
 
     def runner(
@@ -188,6 +195,28 @@ async def test_a_runner_runs_its_tasks_on_another_runtime_than_the_paused_one() 
     await lane.ran(runner)
     assert lane.statuses == ["pending", "completed"]
     assert [launch.agent.role for launch in fake.launches] == ["pentest"]
+
+
+async def test_a_runner_leaves_the_tasks_of_a_role_the_habitat_isnt_ready_for_waiting() -> None:
+    lane = Lane()
+    lane.unready = {"security"}
+    lane.add(audit())
+    runner = lane.runner()
+    await lane.ran(runner)
+    assert lane.statuses == ["pending"]
+    assert lane.posted == []
+    assert runner.current is None
+
+
+async def test_a_task_left_waiting_for_the_habitat_runs_once_its_ready_and_kicked() -> None:
+    lane = Lane()
+    lane.unready = {"security"}
+    lane.add(audit())
+    runner = lane.runner(claims_done)
+    await lane.ran(runner)
+    lane.unready = set()
+    await lane.ran(runner)
+    assert lane.statuses == ["completed"]
 
 
 async def test_a_pause_as_a_task_ends_starts_no_other_until_kicked_again() -> None:

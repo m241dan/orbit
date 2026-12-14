@@ -303,12 +303,13 @@ def test_habitats_enabled_shows_off_by_default(project: Path) -> None:
     assert result.stdout == "habitats.enabled = false   default\n"
 
 
-def test_habitats_runner_and_tools_image_show_their_defaults(project: Path) -> None:
+def test_habitats_runner_tools_and_bootstrap_images_show_their_defaults(project: Path) -> None:
     result = show(project, "habitats")
     assert result.stdout == (
         "habitats.enabled = false   default\n"
         'habitats.runner = "unix:///run/orbit/runner.sock"   default\n'
         'habitats.tools_image = "localhost/orbit-tools:latest"   default\n'
+        'habitats.bootstrap_image = "localhost/orbit-bootstrap:latest"   default\n'
     )
 
 

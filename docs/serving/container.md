@@ -26,7 +26,7 @@ volumes, and `.containerignore` keeps `.env`, `grafana.env`, `orbit-config`, key
 of the build, and the web app's `node_modules`, test output and local build
 (`src/orbit/web/assets`) too.
 
-The Containerfile has six stages:
+The Containerfile has seven stages:
 
 - `toolchain`, the toolchains the agents work with: Python 3.14, git, curl and Node.js LTS with
   npm, and the system libraries Playwright's headless Chromium needs, for the web app's browser
@@ -42,6 +42,11 @@ The Containerfile has six stages:
   runtime was built against, its release zip checked against the sha256 Kiro's index of releases
   gives it before it's unpacked, and Kiro's static musl build, so it runs on any base; and the
   same uv orbit is built with.
+- `bootstrap`, the image the planner runs in before its repository's habitat is proven, and the
+  habitat builder always, once the agent slice is added: `cgr.dev/chainguard/wolfi-base` with
+  git, CA certificates and shadow's `useradd`, nothing else. Build it with
+  `podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy` (see
+  [The bootstrap image](../habitats/bootstrap.md#the-bootstrap-stage)).
 - `orbit-bundle`, orbit itself: orbit's pinned uv downloads a Python 3.14 of orbit's own and
   installs orbit from the checkout with `uv sync --frozen --no-dev --all-extras`, all into a
   self-contained `/opt/orbit`; the extras are the OpenTelemetry SDK and exporters, so

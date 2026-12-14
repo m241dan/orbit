@@ -62,6 +62,7 @@ from tests.habitat_hosts import (
     built,
     detection_of,
     opening,
+    proven_store,
     state_of,
     tree_tracking,
 )
@@ -482,7 +483,7 @@ async def test_a_need_that_breaks_the_rules_is_refused_and_one_after_it_too() ->
 
 async def test_without_a_builder_the_run_still_pauses_for_the_habitat() -> None:
     prompts: list[str] = []
-    rig = hosting(asks(prompts), habitat_checkouts=None)
+    rig = hosting(asks(prompts), habitat_checkouts=None, store=proven_store())
     await built(rig.session)
     await send(rig.session, AddTask(task=CODEC))
     await send(rig.session, RunTasks())
@@ -575,7 +576,13 @@ async def test_the_habitat_proven_anew_while_halted_starts_nothing_while_halted(
 
 async def test_the_habitat_proven_anew_as_the_asking_turn_runs_reruns_once_it_ends() -> None:
     prompts: list[str] = []
-    rig = hosting(asks(prompts), completes(prompts), completes(prompts), habitat_checkouts=None)
+    rig = hosting(
+        asks(prompts),
+        completes(prompts),
+        completes(prompts),
+        habitat_checkouts=None,
+        store=proven_store(),
+    )
     rig.prompts = prompts
     waits = rig.session._waits
     assert waits is not None

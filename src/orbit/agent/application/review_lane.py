@@ -48,6 +48,7 @@ from orbit.agent.application.lane_runner import (
     LaneWork,
     RuntimePauses,
     Unpausable,
+    is_always_ready,
     run_in_role_workspace,
     unpaused,
     unposted,
@@ -219,9 +220,11 @@ class ReviewHooks:
     halted, when no review starts, ``paused`` the runtime whose pause the work lane waits out,
     if any, on which no review starts, ``tracing`` traces the reviews, ``post`` publishes,
     without blocking, whether the lane is busy, ``pauses`` pauses the runtime of a task
-    whose agent hit its limit or an outage, and ``triggers`` fires the triggers on the landings
+    whose agent hit its limit or an outage, ``triggers`` fires the triggers on the landings
     the lane hears of and on the reviews of batches it finds due; without them, the lane fires
-    its agents' triggers itself, running only the tasks of its own lane they queue.
+    its agents' triggers itself, running only the tasks of its own lane they queue; and
+    ``ready`` says whether a task of a role may start, as the repository's habitat allows, those
+    of the others waiting.
     """
 
     wake_work: Callable[[], Awaitable[None]]
@@ -232,6 +235,7 @@ class ReviewHooks:
     post: Callable[[Event], None] = unposted
     pauses: RuntimePauses = field(default_factory=Unpausable)
     triggers: TriggerEngine | None = None
+    ready: Callable[[str], bool] = is_always_ready
 
 
 class ReviewLane:
@@ -285,7 +289,13 @@ class ReviewLane:
         lane = review_lane(roles)
         work = LaneWork(self._next_review, self._review, self._spent, self.planner.limits.slots)
         parts = LaneParts(
-            self._desk, self._tasks, hooks.gate, hooks.paused, hooks.post, hooks.pauses
+            self._desk,
+            self._tasks,
+            hooks.gate,
+            hooks.paused,
+            hooks.post,
+            hooks.pauses,
+            hooks.ready,
         )
         return LaneRunner(lane, task_lanes(roles).get(lane, frozenset()), parts, work)
 

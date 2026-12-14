@@ -22,6 +22,9 @@
 - [Building and proving habitats](building.md): when a workspace's habitat is built, the build
   context and the agent slice, the proof run in fresh containers holding a check slot, what's
   recorded, failures, progress, and how it replaces the startup check while habitats are on.
+- [The bootstrap image and work before a proven habitat](bootstrap.md): the `bootstrap` stage
+  the planner and the habitat builder run in before a habitat is proven, `choose_run_image`, and
+  the `habitat-not-ready` refusal of other roles' work, whose queued tasks wait instead.
 - [The habitat builder](builder.md): the built-in `habitat-builder` role, which writes and fixes
   the habitat's Dockerfile in a throwaway copy, in its own `habitat` lane, and ends its task with
   `propose_habitat`, checked as it arrives.

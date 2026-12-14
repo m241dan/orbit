@@ -1,4 +1,4 @@
-"""Where a workspace host runs verification steps with habitats on: a task's verification
+"""Where a workspace host runs verification steps with habitats on: a named set's steps
 refused while the habitat was never proven, and, once it's proven while the host is open, a
 task's verification and a named set each running their steps in containers from the proven
 slice, mounting the mirror read-only; and on the host without a runtime."""
@@ -14,7 +14,7 @@ from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import TaskState
 from tests.agent_fakes import agent_exited, checking, claims_done, events_until, run, sets_of
 from tests.habitat_fakes import CHECKOUTS, SLICE_ID, FakeBuildRuntime, PlacedSteps, StepRun
-from tests.habitat_hosts import LINT, MIRROR, TESTS, built, opening
+from tests.habitat_hosts import LINT, MIRROR, TESTS, built, opening, proven_store
 
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "slow")
 SLOW = CheckSet("slow", (MUTATION,))
@@ -60,18 +60,19 @@ def first_task(session: WorkspaceHost) -> TaskState:
     return session._board.tasks[0]
 
 
-async def test_before_the_proof_a_tasks_verification_fails_as_the_habitat_isnt_ready() -> None:
+async def test_before_the_proof_a_sets_steps_fail_as_the_habitat_isnt_ready() -> None:
     steps = PlacedSteps()
     steps.gate = asyncio.Event()  # Holds the proof the opening starts.
     session = opening_with_slow(FakeBuildRuntime(), steps)
+    sets = sets_of(session)
+    assert sets is not None
 
-    await run(session)
+    sets.run("slow", "slow")
+    events = await events_until(session, agent_exited("set-slow"))
     steps.gate.set()
     await session.close()
 
-    task = first_task(session)
-    assert task.status == "unverified"
-    assert HABITAT_NOT_READY in task.reason_detail
+    assert any(HABITAT_NOT_READY in str(event) for event in events)
     assert checked_runs(steps) == []
 
 
@@ -98,7 +99,8 @@ async def test_once_proven_while_open_a_task_and_a_set_run_steps_from_the_slice(
 async def test_without_a_runtime_a_task_and_a_set_run_their_steps_on_the_host() -> None:
     runtime = FakeBuildRuntime()
     steps = PlacedSteps()
-    session = opening_with_slow(runtime, steps, habitat_runtime=None)
+    session = opening_with_slow(runtime, steps, habitat_runtime=None, store=proven_store())
+    await built(session)
 
     await verify_task_and_set(session)
     await session.close()
