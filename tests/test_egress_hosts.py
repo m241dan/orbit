@@ -11,6 +11,7 @@ from orbit.agent.domain.egress import (
     find_remote_host,
     is_allowed,
     is_fetch_blocked,
+    list_egress,
 )
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
@@ -141,3 +142,9 @@ def test_a_blocked_entry_leaves_other_hosts_alone(host: str) -> None:
 
 def test_nothing_is_blocked_without_entries() -> None:
     assert not is_fetch_blocked([], "example.com")
+
+
+def test_a_listed_egress_holds_its_hosts_folded() -> None:
+    assert list_egress(["PyPI.org.", "db.example"]) == EgressList(
+        frozenset({"pypi.org", "db.example"})
+    )

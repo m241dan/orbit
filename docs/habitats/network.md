@@ -22,7 +22,8 @@ proofs and builds behind it next.
 
 `choose_egress` takes the settings, the workspace's id, its habitat record's `allowed_hosts`,
 the host of its `origin` remote and the runtimes its roles use, and answers `EgressOpen`, any
-host, or `EgressList`, a set of lowercase host names:
+host, or `EgressList`, a set of lowercase host names without a trailing dot, as `list_egress`
+builds it:
 
 | Mode | What runs may reach |
 |---|---|

@@ -11,10 +11,10 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from orbit.agent.domain.egress import (
     Egress,
-    EgressList,
     EgressOpen,
     GatewayAllowances,
     NetworkEgress,
+    list_egress,
 )
 from orbit.agent.domain.habitat_settings import is_host_name
 
@@ -65,14 +65,16 @@ def encode_egress(egress: Egress) -> WireEgress:
 def decode_egress(allowed: WireEgress) -> Egress:
     """What ``allowed``, as the wire carries it, lets runs reach.
 
-    Raises ``ValueError`` naming a listed host that isn't a host name.
+    Raises ``ValueError`` naming a listed host that, folded as hosts are compared, isn't a host
+    name.
     """
     if allowed == "open":
         return EgressOpen()
-    for host in allowed:
+    egress = list_egress(allowed)
+    for host in sorted(egress.hosts):
         if not is_host_name(host):
             raise ValueError(f"{host!r} isn't a host name")
-    return EgressList(frozenset(host.lower() for host in allowed))
+    return egress
 
 
 def encode_allowances(allowances: GatewayAllowances) -> bytes:

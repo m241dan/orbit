@@ -104,6 +104,10 @@ its command line. It's a closed JSON model, `WireAllowances` in
   {"subnet": "10.213.2.0/24", "workspace_id": "w2", "allowed": "open"}]}
 ```
 
+Each listed host is folded as `is_allowed` compares hosts, by `list_egress`, lowercase and
+without a trailing dot, before it's checked to be a host name, so a list naming `PyPI.org.` allows
+`pypi.org`.
+
 The proxy reads it again whenever its inode, size or modification time changes, off the event
 loop; a file that's missing or isn't one leaves the last it read in force, and before it has read
 one it refuses everything, reporting nothing. The runner writes it whole, through `podman exec

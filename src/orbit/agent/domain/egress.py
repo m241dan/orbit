@@ -204,7 +204,8 @@ class EgressOpen:
 
 @dataclass(frozen=True)
 class EgressList:
-    """A workspace's runs may reach only ``hosts``, lowercase host names."""
+    """A workspace's runs may reach only ``hosts``, lowercase host names without a trailing dot,
+    as :func:`list_egress` builds it."""
 
     hosts: frozenset[str]
 
@@ -247,6 +248,12 @@ def choose_egress(
         *remote_hosts,
         *_list_mode_hosts(settings, record_hosts),
     )
+    return list_egress(hosts)
+
+
+def list_egress(hosts: Iterable[str]) -> EgressList:
+    """The list letting runs reach only ``hosts``, each folded as :func:`is_allowed` compares
+    hosts: lowercase, without a trailing dot."""
     return EgressList(frozenset(_fold_host(host) for host in hosts))
 
 

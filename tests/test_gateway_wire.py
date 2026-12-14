@@ -5,7 +5,13 @@ from ipaddress import IPv4Network
 
 import pytest
 
-from orbit.agent.domain.egress import EgressList, EgressOpen, GatewayAllowances, NetworkEgress
+from orbit.agent.domain.egress import (
+    EgressList,
+    EgressOpen,
+    GatewayAllowances,
+    NetworkEgress,
+    is_allowed,
+)
 from orbit.agent.external.gateway_wire import (
     MAX_REPORT,
     RefusalReport,
@@ -28,6 +34,12 @@ def test_an_open_egress_and_a_list_survive_the_wire() -> None:
 def test_a_listed_host_that_isnt_a_host_name_is_refused() -> None:
     with pytest.raises(ValueError, match="isn't a host name"):
         decode_egress(("api.anthropic.com", "https://evil/"))
+
+
+def test_a_decoded_host_is_folded_as_hosts_are_compared() -> None:
+    egress = decode_egress(("PyPI.org.",))
+
+    assert is_allowed(egress, "pypi.org")
 
 
 def test_allowances_survive_the_allow_file() -> None:
