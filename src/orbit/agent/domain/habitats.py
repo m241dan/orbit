@@ -244,6 +244,11 @@ def word_save_failure(error: str) -> str:
     return f"The habitat's build couldn't be saved: {error}"
 
 
+def word_record_save_failure(error: str) -> str:
+    """What's recorded of a habitat's record that couldn't be saved, as ``error`` says."""
+    return f"The habitat's record couldn't be saved: {error}"
+
+
 PHASE_NAMES: dict[HabitatPhase, str] = {"build": "Build", "slice": "Slice", "prove": "Proof"}
 """What a habitat's record calls each phase that fails."""
 

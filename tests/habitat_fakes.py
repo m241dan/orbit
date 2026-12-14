@@ -1,11 +1,11 @@
 """A habitat runtime that builds, slices and runs containers on paper, checkouts that are only
-names, an uploads folder found where it's told, and a step runner recording where each proof
-step ran."""
+names, an uploads folder found where it's told, a step runner recording where each proof
+step ran, and a span noting the events recorded on it."""
 
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from orbit.agent.application.ports import (
     ContainerInfo,
@@ -18,6 +18,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, BuildSpec, ContainerSpec
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
+from orbit.tracing import Attributes, AttributeValue, NoSpan
 
 HABITAT_ID = "sha256:habitat"
 """The id of the image :class:`FakeBuildRuntime` builds."""
@@ -240,3 +241,13 @@ def uploads_at(path: str | None) -> FindUploads:
         return path
 
     return find
+
+
+@dataclass(frozen=True, eq=False)
+class EventSpan(NoSpan):
+    """A span noting the ``events`` recorded on it, each by its name with its attributes."""
+
+    events: list[tuple[str, dict[str, AttributeValue]]] = field(default_factory=list)
+
+    def event(self, name: str, attributes: Attributes | None = None) -> None:
+        self.events.append((name, dict(attributes or {})))

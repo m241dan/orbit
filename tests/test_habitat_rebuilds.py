@@ -18,6 +18,7 @@ from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import (
     DetectionParts,
     HabitatDetection,
@@ -230,7 +231,9 @@ async def rebuilding(
     detection = HabitatDetection(DetectionParts("w1", None, tree, store, seen))
     await detection.change(proven_record())
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    site = BuilderSite(runtime, "tools", FakeCheckouts(), "/mirror", tree, steps, UNCAPPED)
+    site = BuilderSite(
+        runtime, "tools", NumberedCheckouts(FakeCheckouts(), "w1"), "/mirror", tree, steps, UNCAPPED
+    )
     builder = HabitatBuilder(
         BuilderParts(
             "w1",

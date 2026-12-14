@@ -160,7 +160,10 @@ proposal through the agent desk's `take_proposal`:
    commit waits on `refs/orbit/habitat-proposal`. A proposal that changes nothing at all is
    proven at the base, with nothing to land.
 
-The proposal's checkout is dropped however it ends.
+The proposal's checkout is dropped however it ends, as a build's is (see
+[Building and proving habitats](building.md#building-and-the-slice)): a checkout that won't
+drop leaves the proposal's verdict as it was, and git's error is recorded on the span as an
+`orbit.habitat.cleanup_failed` event.
 
 A `propose_habitat` call is answered however the run ends. Its call may be cancelled, as when
 the agent disconnects, and orbit still takes the proposal and moves the task on with its

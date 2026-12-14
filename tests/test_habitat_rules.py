@@ -60,6 +60,7 @@ from orbit.agent.domain.habitats import (
     word_failure,
     word_phase_failure,
     word_rebuild_reason,
+    word_record_save_failure,
 )
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatPhase, HabitatState
@@ -845,6 +846,12 @@ def test_a_failure_names_its_phase_or_step_and_holds_its_output() -> None:
 )
 def test_a_phase_failure_names_the_phase(phase: HabitatPhase, output: str, failure: str) -> None:
     assert word_phase_failure(phase, output) == failure
+
+
+def test_a_record_save_failure_names_the_record_and_the_stores_error() -> None:
+    assert (
+        word_record_save_failure("disk full") == "The habitat's record couldn't be saved: disk full"
+    )
 
 
 @pytest.mark.parametrize(

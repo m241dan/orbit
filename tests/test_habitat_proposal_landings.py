@@ -15,6 +15,7 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.habitat_proposals import (
     BuilderQueue,
@@ -105,14 +106,15 @@ async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatCon
     detection = HabitatDetection(DetectionParts("w1", config, tree, store, publish_nothing))
     await detection.detect()
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    site = BuilderSite(runtime, "tools", checkouts, str(mirror.path), tree, steps, UNCAPPED)
+    numbered = NumberedCheckouts(checkouts, "w1")
+    site = BuilderSite(runtime, "tools", numbered, str(mirror.path), tree, steps, UNCAPPED)
     clock: Callable[[], datetime] = lambda: datetime(2026, 12, 13, tzinfo=UTC)  # noqa: E731
     builder = HabitatBuilder(
         BuilderParts("w1", site, detection, config, lambda: (TESTS,), store, post_nothing, clock)
     )
     tasks = Tasks(TaskBoard(), publish_nothing)
     parts = ProposalParts(
-        "w1", detection, builder, tree, checkouts, config, lambda: (TESTS,), clock, publish_nothing
+        "w1", detection, builder, tree, numbered, config, lambda: (TESTS,), clock, publish_nothing
     )
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: ROLES, lambda role: None))
     return Rig(repo, tree, checkouts, detection, builder, proposals, runtime, steps, tasks, store)

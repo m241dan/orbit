@@ -14,6 +14,7 @@ import pytest
 
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.landing import Lander
@@ -109,7 +110,13 @@ async def habitat_rebuilds(
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, seen))
     await detection.change(start_habitat("w1", origin, ()))
     site = BuilderSite(
-        FakeBuildRuntime(), "tools", FakeCheckouts(), "/mirror", tree, PlacedSteps(), UNCAPPED
+        FakeBuildRuntime(),
+        "tools",
+        NumberedCheckouts(FakeCheckouts(), "w1"),
+        "/mirror",
+        tree,
+        PlacedSteps(),
+        UNCAPPED,
     )
     parts = BuilderParts(
         "w1",

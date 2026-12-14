@@ -4,6 +4,7 @@ title: Building and proving habitats
 description: How orbit builds a workspace's habitat image through the runner from a checkout at the base, adds the agent slice, proves it by running setup and the task checks in fresh containers holding a check slot, records the proof, rebuilds it as a landing changes its inputs, and replaces the startup check while habitats are enabled.
 covers:
   - src/orbit/agent/application/habitat_builder.py
+  - src/orbit/agent/application/habitat_checkouts.py
   - src/orbit/agent/application/container_steps.py
   - src/orbit/agent/application/habitat_rebuilds.py
   - src/orbit/agent/domain/build_progress.py
@@ -62,7 +63,10 @@ never stops the workspace opening.
 
 The build context is a checkout made from the workspace's mirror at the base commit (see
 [Mirrors and checkouts](mirrors.md)), named `build-<n>`; a checkout of that name left by an
-earlier orbit is dropped first. The runner builds the record's Dockerfile, relative to the
+earlier orbit is dropped first. The builder and its proposals make their checkouts through one
+`NumberedCheckouts` per workspace (in `orbit.agent.application.habitat_checkouts`), which numbers
+every kind, `build`, `proof` and `proposal`, from one count, so no two checkouts made in one
+orbit share a name, and drops each the same way, as below. The runner builds the record's Dockerfile, relative to the
 checkout, up to its `target`, labelled `orbit.workspace=<workspace-id>` (see
 [The runner](runner.md)). The checkout is dropped as the build ends, however it ends.
 

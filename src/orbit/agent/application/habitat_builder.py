@@ -23,9 +23,9 @@ from typing import Final
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.container_steps import (
     StepContainer,
-    clean_up,
     run_step_in_container,
 )
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
@@ -119,7 +119,7 @@ class BuilderSite:
 
     runtime: HabitatRuntime
     tools_image: str
-    checkouts: Checkouts
+    checkouts: NumberedCheckouts
     mirror: str
     tree: CoderTree
     run_step: StepRunner
@@ -239,7 +239,6 @@ class HabitatBuilder:
     def __init__(self, parts: BuilderParts) -> None:
         self._parts = parts
         self._site = parts.site
-        self._checkouts_made = 0
         self._lines = _ProgressLines(parts)
         self._queued: str | None = None  # Why the build queued behind the running one is run.
         self._running = Background("habitat build", self._publish)
@@ -420,11 +419,11 @@ class HabitatBuilder:
         """The id of the image built from ``record``'s Dockerfile in a checkout at ``base``,
         dropped once the build ends."""
         assert record.dockerfile_path is not None  # Only a habitat with one is built.
-        checkout = await self._make_checkout(base, "build")
+        checkout = await self._site.checkouts.make(base, "build")
         try:
             return await self._build_in(checkout, record)
         finally:
-            await clean_up(self._site.checkouts.drop(checkout))
+            await self._site.checkouts.drop(checkout)
 
     async def _build_in(self, checkout: str, record: HabitatRecord) -> str:
         """The id of the image built from ``record``'s Dockerfile in ``checkout``."""
@@ -481,13 +480,13 @@ class HabitatBuilder:
         """Run ``proof``'s steps in order, each in a container of the slice ``image`` mounting
         a checkout at ``base`` as ``modes`` say, dropped once they end. Raises
         :class:`_PhaseFailed` for the first that fails."""
-        checkout = await self._make_checkout(base, "proof")
+        checkout = await self._site.checkouts.make(base, "proof")
         try:
             for step, mode in zip(proof.steps, modes, strict=True):
                 mounts = ProofMounts(checkout, self._site.mirror, mode)
                 await self._run_proof_step(image, step, mounts)
         finally:
-            await clean_up(self._site.checkouts.drop(checkout))
+            await self._site.checkouts.drop(checkout)
 
     async def _run_proof_step(
         self, image: str, step: VerificationStep, mounts: ProofMounts
@@ -527,18 +526,6 @@ class HabitatBuilder:
             await waited_out(self._lines.end())
         span.set(**{_PHASE_OUTCOMES[phase]: "passed"})
         return done
-
-    async def _make_checkout(self, base: str, kind: str) -> str:
-        """A fresh checkout at ``base``, named for ``kind`` and numbered, one left by an
-        earlier orbit under its name dropped first."""
-        checkouts = self._site.checkouts
-        workspace_id = self._parts.workspace_id
-        self._checkouts_made += 1
-        name = f"{kind}-{self._checkouts_made}"
-        left = await checkouts.find(workspace_id, name)
-        if left is not None:
-            await checkouts.drop(left)
-        return await checkouts.make(workspace_id, base, name)
 
     async def _store_proof(self, start: ProofStart, failure: str | None) -> None:
         """Store the proof ``start`` began, ended now, failed with ``failure`` if any.

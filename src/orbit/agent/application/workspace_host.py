@@ -26,6 +26,7 @@ from orbit.agent.application.habitat_builder import (
     HabitatBuilder,
     HabitatCheckouts,
 )
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.habitat_proposals import (
     BuilderQueue,
@@ -200,6 +201,13 @@ def _choose_step_images(parts: HostParts, detection: HabitatDetection | None) ->
             runtime, parts.workspace_id, made.mirror, lambda: detection.record, made.checkouts
         )
     )
+
+
+def _make_habitat_checkouts(parts: HostParts) -> NumberedCheckouts | None:
+    """The habitat checkouts the builder and its proposals share, made in the ``parts``'
+    checkouts, if there are any; none otherwise."""
+    made = parts.habitat_checkouts
+    return None if made is None else NumberedCheckouts(made.checkouts, parts.workspace_id)
 
 
 NO_STEP_RUNNER = "This orbit was given no way to run verification steps."
@@ -487,6 +495,7 @@ class WorkspaceHost:
         self._verifier.seat = self._checks
         self._record_moves = self._moves_kept_in(parts.store)
         self._startup = self._startup_check(parts.verification)
+        self._habitat_checkouts = _make_habitat_checkouts(parts)
         self._builder = self._make_habitat_builder(parts)
         self._rebuilds = self._make_habitat_rebuilds(parts)
         self._proposals = self._make_habitat_proposals(parts)
@@ -577,7 +586,7 @@ class WorkspaceHost:
         """What takes the habitat builder's proposals, building them in the ``parts``'
         checkouts, and queues its tasks, in the session's lanes, if there's a builder; none
         otherwise. The desk hands it the proposals, and the builder its broken builds."""
-        desk, builder, made = self._desk, self._builder, parts.habitat_checkouts
+        desk, builder, made = self._desk, self._builder, self._habitat_checkouts
         if self._habitat is None or builder is None or desk is None or made is None:
             return None
         tree = desk.agents.tree
@@ -587,7 +596,7 @@ class WorkspaceHost:
             self._habitat,
             builder,
             tree,
-            made.checkouts,
+            made,
             parts.habitat_config,
             lambda: self._verifier.task_checks,
             parts.clock,
@@ -649,12 +658,13 @@ class WorkspaceHost:
         without any of them."""
         runtime, made = parts.habitat_runtime, parts.habitat_checkouts
         tree = self._desk.agents.tree if self._desk is not None else None
-        if runtime is None or made is None or tree is None:
+        checkouts = self._habitat_checkouts
+        if runtime is None or made is None or tree is None or checkouts is None:
             return None
         return BuilderSite(
             runtime,
             parts.habitats.tools_image,
-            made.checkouts,
+            checkouts,
             made.mirror,
             tree,
             parts.verification.run_step,

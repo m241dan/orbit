@@ -15,6 +15,7 @@ import pytest
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.ports import (
     ContainerPlace,
@@ -640,7 +641,13 @@ async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> N
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        ChattyRuntime(clock), "tools", FakeCheckouts(), MIRROR, tree, PlacedSteps(), UNCAPPED
+        ChattyRuntime(clock),
+        "tools",
+        NumberedCheckouts(FakeCheckouts(), "w1"),
+        MIRROR,
+        tree,
+        PlacedSteps(),
+        UNCAPPED,
     )
     parts = BuilderParts("w1", site, detection, None, lambda: (LINT,), None, posted.append, clock)
 
@@ -733,7 +740,9 @@ async def parts_of(
     tree = tree_tracking(*TRACKED)
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
     await detection.detect()
-    site = BuilderSite(runtime, "tools", FakeCheckouts(), MIRROR, tree, steps, UNCAPPED)
+    site = BuilderSite(
+        runtime, "tools", NumberedCheckouts(FakeCheckouts(), "w1"), MIRROR, tree, steps, UNCAPPED
+    )
     return BuilderParts(
         "w1", site, detection, None, lambda: (LINT,), None, posted.append, clock, sleep=sleep
     )
@@ -928,7 +937,13 @@ async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        FakeBuildRuntime(), "tools", FakeCheckouts(), MIRROR, tree, PlacedSteps(), UNCAPPED
+        FakeBuildRuntime(),
+        "tools",
+        NumberedCheckouts(FakeCheckouts(), "w1"),
+        MIRROR,
+        tree,
+        PlacedSteps(),
+        UNCAPPED,
     )
     parts = BuilderParts(
         "w1", site, detection, None, lambda: (LINT,), None, lambda event: None, Clock()
@@ -982,7 +997,15 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
         detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
         await detection.detect()
         steps = SeatWatchingSteps(seat, outcomes)
-        site = BuilderSite(FakeBuildRuntime(), "tools", FakeCheckouts(), MIRROR, tree, steps, seat)
+        site = BuilderSite(
+            FakeBuildRuntime(),
+            "tools",
+            NumberedCheckouts(FakeCheckouts(), "w1"),
+            MIRROR,
+            tree,
+            steps,
+            seat,
+        )
         parts = BuilderParts(
             "w1", site, detection, None, lambda: (LINT,), None, lambda event: None, Clock()
         )

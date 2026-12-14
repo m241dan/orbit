@@ -18,7 +18,6 @@ with no habitat Dockerfile, one when a build orbit started breaks, never a secon
 queued or running; a need added meanwhile joins that task's prompt.
 """
 
-import contextlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -28,10 +27,10 @@ from orbit.agent.application.habitat_builder import (
     HabitatBuilder,
     ProposedBuild,
 )
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
-    Checkouts,
     CoderTree,
     ProposalTaken,
     Publish,
@@ -76,10 +75,10 @@ from orbit.agent.domain.habitats import (
     prove,
     read_configured_dockerfile,
     refuse_confirmation,
+    word_record_save_failure,
 )
 from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.verification import VerificationStep
-from orbit.execution.cancelling import waited_out
 from orbit.protocol import (
     HABITAT_BUILDER,
     HABITAT_ORIGIN,
@@ -105,7 +104,7 @@ class ProposalParts:
     detection: HabitatDetection
     builder: HabitatBuilder
     tree: CoderTree
-    checkouts: Checkouts
+    checkouts: NumberedCheckouts
     config: HabitatConfig | None
     task_checks: Callable[[], Sequence[VerificationStep]]
     clock: Callable[[], datetime]
@@ -147,7 +146,6 @@ class HabitatProposals:
         self._parts = parts
         self._queue = queue
         self._held: _Held | None = None
-        self._checkouts_made = 0
         self._confirmed = Background("habitat confirmation", parts.publish)
 
     @property
@@ -355,7 +353,7 @@ class HabitatProposals:
         try:
             await detection.change(record)
         except StoreFailed as exc:
-            current_span().error(f"The habitat's record couldn't be saved: {exc}", exc)
+            current_span().error(word_record_save_failure(str(exc)), exc)
             await detection.show(record)
             return str(exc)
         return None
@@ -385,7 +383,7 @@ class HabitatProposals:
         proposal, base = held.proposal, held.base
         candidate = propose_record(record, proposal)
         checkouts = self._parts.checkouts
-        checkout = await self._make_checkout(base)
+        checkout = await checkouts.make(base, "proposal")
         try:
             await checkouts.write_files(checkout, held.files.files)
             built = await self._parts.builder.build_proposal(
@@ -396,7 +394,7 @@ class HabitatProposals:
             commit = await checkouts.collect(checkout, word_landing(proposal))
             return await self._land(checkout, commit or base, candidate, built)
         finally:
-            await waited_out(_drop_quietly(checkouts, checkout))
+            await checkouts.drop(checkout)
 
     async def _land(
         self, checkout: str, commit: str, candidate: HabitatRecord, built: ProvenBuild
@@ -418,21 +416,3 @@ class HabitatProposals:
         if error is not None:
             return ProposalLandedUnsaved(commit, word_unsaved(error))
         return ProposalLanded(commit)
-
-    async def _make_checkout(self, base: str) -> str:
-        """A fresh checkout at ``base``, named for a proposal and numbered, one left by an
-        earlier orbit under its name dropped first. Raises :class:`TreeFailed` when git
-        fails."""
-        checkouts = self._parts.checkouts
-        self._checkouts_made += 1
-        name = f"proposal-{self._checkouts_made}"
-        left = await checkouts.find(self._parts.workspace_id, name)
-        if left is not None:
-            await checkouts.drop(left)
-        return await checkouts.make(self._parts.workspace_id, base, name)
-
-
-async def _drop_quietly(checkouts: Checkouts, checkout: str) -> None:
-    """Drop ``checkout``, a git failure ignored, so the proposal's outcome stands."""
-    with contextlib.suppress(TreeFailed):
-        await checkouts.drop(checkout)

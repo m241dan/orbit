@@ -18,6 +18,7 @@ import pytest
 
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.habitat_proposals import (
     NO_RECORD,
@@ -52,8 +53,9 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
+from orbit.tracing import SpanEventName, use_span
 from tests.agent_fakes import ROLES, Call, FakeCopies, FakeStore, FakeTree, send
-from tests.habitat_fakes import CHECKOUTS, FakeBuildRuntime, FakeCheckouts, PlacedSteps
+from tests.habitat_fakes import CHECKOUTS, EventSpan, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_hosts import MIRROR, SETUP, builder_tasks, built, opening, tree_tracking
 from tests.waiting import eventually
 
@@ -126,7 +128,8 @@ def set_up(
 
     store = FakeStore()
     detection = HabitatDetection(DetectionParts("w1", None, tree, store, publish))
-    site = BuilderSite(runtime, "tools", made_in, MIRROR, tree, steps, UNCAPPED)
+    numbered = NumberedCheckouts(made_in, "w1")
+    site = BuilderSite(runtime, "tools", numbered, MIRROR, tree, steps, UNCAPPED)
 
     def clock() -> datetime:
         return datetime(2026, 12, 13, tzinfo=UTC)
@@ -136,7 +139,7 @@ def set_up(
     )
     tasks = Tasks(TaskBoard(), publish_nothing)
     parts = ProposalParts(
-        "w1", detection, builder, tree, made_in, None, lambda: task_checks, clock, publish_nothing
+        "w1", detection, builder, tree, numbered, None, lambda: task_checks, clock, publish_nothing
     )
     kicked: list[str] = []
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: roles, kicked.append))
@@ -331,6 +334,31 @@ async def test_a_proposal_git_fails_to_write_is_tried_again_its_checkout_dropped
 
     assert verdict == ProposalFailed("Git failed with your proposal: disk full")
     assert setup.checkouts.dropped == [f"{CHECKOUTS}/w1/proposal-1"]
+
+
+async def test_a_proposal_whose_checkout_wont_drop_lands_and_the_failure_is_recorded() -> None:
+    setup = set_up("Containerfile", checkouts=FakeCheckouts(drop_failure="rm: busy"))
+    await setup.detection.detect()
+
+    with use_span(EventSpan("habitat proposal")) as span:
+        verdict = await setup.proposals.take(taken())
+
+    assert verdict == ProposalLanded(setup.tree.base)
+    assert setup.checkouts.dropped[-1] == f"{CHECKOUTS}/w1/proposal-1"
+    assert (SpanEventName.HABITAT_CLEANUP_FAILED, {"error": "rm: busy"}) in span.events
+
+
+async def test_builder_and_proposal_checkouts_made_in_one_orbit_never_share_a_name() -> None:
+    setup = set_up("Containerfile")
+    await setup.detection.detect()
+    setup.builder.start("asked by the owner")
+    await eventually(lambda: setup.builder.activity == "idle")
+
+    await setup.proposals.take(taken())
+
+    names = [path.rsplit("/", 1)[1] for path, _ in setup.checkouts.made]
+    assert len(names) == len(set(names)) > 2
+    assert any(name.startswith("proposal-") for name in names)
 
 
 async def test_a_build_asked_for_during_a_proposals_build_runs_once_it_ends() -> None:
