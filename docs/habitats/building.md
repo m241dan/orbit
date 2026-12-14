@@ -5,6 +5,7 @@ description: How orbit builds a workspace's habitat image through the runner fro
 covers:
   - src/orbit/agent/application/habitat_builder.py
   - src/orbit/agent/application/habitat_checkouts.py
+  - src/orbit/agent/application/fresh_checkouts.py
   - src/orbit/agent/application/container_steps.py
   - src/orbit/agent/application/habitat_rebuilds.py
   - src/orbit/agent/domain/build_progress.py
@@ -66,7 +67,9 @@ The build context is a checkout made from the workspace's mirror at the base com
 earlier orbit is dropped first. The builder and its proposals make their checkouts through one
 `NumberedCheckouts` per workspace (in `orbit.agent.application.habitat_checkouts`), which numbers
 every kind, `build`, `proof` and `proposal`, from one count, so no two checkouts made in one
-orbit share a name, and drops each the same way, as below. The runner builds the record's Dockerfile, relative to the
+orbit share a name, and drops each the same way, as below. Every fresh checkout, a run's
+mounts and a container step's included, is made through one `make_fresh_checkout` (in
+`orbit.agent.application.fresh_checkouts`), which drops the checkout left under its name first. The runner builds the record's Dockerfile, relative to the
 checkout, up to its `target`, labelled `orbit.workspace=<workspace-id>` (see
 [The runner](runner.md)). The checkout is dropped as the build ends, however it ends.
 

@@ -5,6 +5,7 @@ own for this orbit's life, and each is dropped the same way."""
 from collections.abc import Mapping
 
 from orbit.agent.application.container_steps import clean_up
+from orbit.agent.application.fresh_checkouts import make_fresh_checkout
 from orbit.agent.application.ports import Checkouts
 
 
@@ -24,10 +25,7 @@ class NumberedCheckouts:
         fails."""
         self._made += 1
         name = f"{kind}-{self._made}"
-        left = await self._checkouts.find(self._workspace_id, name)
-        if left is not None:
-            await self._checkouts.drop(left)
-        return await self._checkouts.make(self._workspace_id, base, name)
+        return await make_fresh_checkout(self._checkouts, self._workspace_id, base, name)
 
     async def drop(self, checkout: str) -> None:
         """Drop ``checkout``, waited out however often this is cancelled meanwhile, a git

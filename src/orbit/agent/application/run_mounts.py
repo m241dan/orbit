@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
+from orbit.agent.application.fresh_checkouts import make_fresh_checkout
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
@@ -137,10 +138,7 @@ class RunMounts:
         left by an earlier orbit under its name dropped first."""
         self._runs += 1
         name = name_checkout(mount.target, self._runs)
-        left = await self._checkouts.find(mount.workspace_id, name)
-        if left is not None:
-            await self._checkouts.drop(left)
-        return await self._checkouts.make(mount.workspace_id, mount.commit, name)
+        return await make_fresh_checkout(self._checkouts, mount.workspace_id, mount.commit, name)
 
     async def _drop(self, path: str, publish: Publish) -> None:
         """Drop the run's checkout at ``path``, publishing why with ``publish`` if it can't

@@ -9,6 +9,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, assert_never
 
+from orbit.agent.application.fresh_checkouts import make_fresh_checkout
 from orbit.agent.application.ports import (
     Checkouts,
     ContainerPlace,
@@ -137,10 +138,7 @@ async def _enter_checkout(site: ContainerSite, commit: str, name: str) -> AsyncI
     an earlier orbit under its name dropped first, and dropped on the way out, however the body
     ends, cancellation included, a failure to drop it recorded on the current span."""
     checkouts = site.checkouts
-    left = await checkouts.find(site.workspace_id, name)
-    if left is not None:
-        await checkouts.drop(left)
-    path = await checkouts.make(site.workspace_id, commit, name)
+    path = await make_fresh_checkout(checkouts, site.workspace_id, commit, name)
     try:
         yield path
     finally:
