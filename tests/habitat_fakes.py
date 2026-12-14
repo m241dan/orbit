@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from orbit.agent.application.ports import (
     ContainerInfo,
-    FindUploads,
+    MakeUploads,
     Place,
     RunningProcess,
     RuntimeFailed,
@@ -300,7 +300,7 @@ class PlacedSteps:
         return self.outcomes.get(step.name, StepPassed("ok"))
 
 
-def uploads_at(path: str | None) -> FindUploads:
+def uploads_at(path: str | None) -> MakeUploads:
     """Finds the uploads folder at ``path`` each time it's asked, or never, when it's none."""
 
     async def find() -> str | None:

@@ -18,7 +18,7 @@ from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
     CallHandler,
     ContainerPlace,
-    FindUploads,
+    MakeUploads,
     TokenCheck,
     ToolLister,
 )
@@ -162,7 +162,7 @@ def make_contained(
     *scripts: Callable[[Call], Awaitable[TurnEndReason]],
     record: HabitatRecord | None = PROVEN,
     runtime: FakeBuildRuntime | None = None,
-    uploads: FindUploads = no_uploads,
+    uploads: MakeUploads = no_uploads,
     roles: Mapping[str, Role] = ROLES,
 ) -> Contained:
     """A desk whose agents play ``scripts``, running each turn in a container of ``runtime``,

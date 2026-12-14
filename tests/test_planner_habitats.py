@@ -11,7 +11,7 @@ from pathlib import Path
 
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import FindUploads, HostPlace
+from orbit.agent.application.ports import HostPlace, MakeUploads
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.run_mounts import RunMounts, RunPlace, RunSite
 from orbit.agent.application.tasks import Tasks
@@ -49,7 +49,7 @@ class RecordingMounts(RunMounts):
     """Run mounts that record each place they make in :attr:`places`, their checkouts made by
     :attr:`checkouts` and their uploads folder found by ``uploads``."""
 
-    def __init__(self, uploads: FindUploads) -> None:
+    def __init__(self, uploads: MakeUploads) -> None:
         self.checkouts = FakeCheckouts()
         super().__init__("ws1", self.checkouts, "/state/mirrors/ws1.git", uploads)
         self.places: list[RunPlace] = []

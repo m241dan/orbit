@@ -46,3 +46,11 @@ async def test_a_checkout_that_wont_drop_is_recorded_on_the_span_not_raised() ->
 
     assert fake.dropped == [f"{CHECKOUTS}/w1/build-1"]
     assert span.events == [(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": "rm: busy"})]
+
+
+def test_each_name_given_is_numbered_from_the_same_count_as_the_checkouts() -> None:
+    checkouts = NumberedCheckouts(FakeCheckouts(), "w1")
+
+    names = [checkouts.number("snapshot"), checkouts.number("workroom")]
+
+    assert names == ["snapshot-1", "workroom-2"]

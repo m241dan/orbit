@@ -113,26 +113,11 @@ def _name_files(name: str, upload: Upload) -> list[tuple[str, bytes]]:
     return [(name, upload.data), *text]
 
 
-async def find_uploads(root: str) -> str | None:
-    """The path of the uploads directory of the workspace at ``root``, if it's there and
-    confined to it, as :func:`is_confined` says; none when it's missing, when it or ``.orbit``
-    is a symlink or not a directory, or when one can't be looked at."""
-    return await asyncio.to_thread(_find_uploads, Path(root))
-
-
-def _find_uploads(root: Path) -> str | None:
-    """The path :func:`find_uploads` finds for the workspace at ``root``, looked at now."""
-    directory = root / UPLOADS_DIR
-    try:
-        return str(directory) if is_confined(root) and directory.is_dir() else None
-    except OSError:
-        return None
-
-
 async def make_uploads(root: str) -> str | None:
     """The path of the uploads directory of the workspace at ``root``, made now if it's missing
-    and ``.orbit`` isn't a symlink, as :func:`find_uploads` then finds it; none when it can't be
-    made there, or when it's a symlink or not a directory."""
+    and ``.orbit`` isn't a symlink, if it's then there and confined to it, as
+    :func:`is_confined` says; none when it can't be made there, when it or ``.orbit`` is a
+    symlink or not a directory, or when one can't be looked at."""
     return await asyncio.to_thread(_make_uploads, Path(root))
 
 
@@ -141,9 +126,16 @@ def _make_uploads(root: Path) -> str | None:
     try:
         if is_confined(root):
             (root / UPLOADS_DIR).mkdir(parents=True, exist_ok=True)
+        return _find_uploads(root)
     except OSError:
         return None
-    return _find_uploads(root)
+
+
+def _find_uploads(root: Path) -> str | None:
+    """The path of the uploads directory of the workspace at ``root``, looked at now, if it's
+    there and confined to it; raises ``OSError`` if one can't be looked at."""
+    directory = root / UPLOADS_DIR
+    return str(directory) if is_confined(root) and directory.is_dir() else None
 
 
 def remove_uploads(root: Path) -> int:

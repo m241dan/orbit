@@ -42,7 +42,8 @@ runtime is known; its binds are `choose_state_binds`' (see
 - Every other checkout is the run's own, made from the mirror with `Checkouts.make` and named for
   its kind and numbered, as `snapshot-3`; one an earlier orbit left under that name is dropped
   first. It's dropped when the run's workspace ends, however the run ends, cancelled or failed
-  included; a drop that fails is reported (`The checkout at … couldn't be dropped and is left
+  included, and the drop is waited out even when the run is cancelled again meanwhile; a drop
+  that fails is reported (`The checkout at … couldn't be dropped and is left
   over: …`) and the run's outcome stands.
 - Each checkout is bound at its own path, as its mount's mode says, and the mirror is bound
   read-only at its own path beside them, as a shared checkout's alternates name it.
@@ -79,7 +80,9 @@ uploads folder. Which binds those give and where the run works are Domain rules:
 they were made at (`MountPaths`: the checkouts', the mirror's, the uploads folder's and, for a
 run without a checkout, its workroom's) and returns the container's workdir and
 binds (`MountPlace`), and `name_checkout` names a run's own checkout, `<kind>-<n>`, and its workroom,
-`workroom-<n>` (`WORKROOM`).
+`workroom-<n>` (`WORKROOM`). The numbers come from one count, kept by the `NumberedCheckouts`
+`RunMounts` holds (`NumberedCheckouts.number`), so no two of a workspace's runs share a name for
+this orbit's life.
 
 Host runs work in the first checkout's path, so a `checkout` role reads a fresh checkout of the
 base, not your checkout, while habitats are on.

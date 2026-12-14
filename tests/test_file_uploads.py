@@ -14,7 +14,6 @@ from orbit.agent.external.file_uploads import (
     EXCLUDE_COMMENT,
     FileUploads,
     Write,
-    find_uploads,
     make_uploads,
 )
 from orbit.agent.external.whole_files import create_whole_bytes
@@ -236,39 +235,6 @@ async def test_removing_through_a_symlinked_uploads_directory_fails_removing_not
     assert (outside / "2026-12-10-spec.md").read_text() == "theirs"
 
 
-async def test_a_real_uploads_directory_is_found_at_its_path(tmp_path: Path) -> None:
-    uploads_dir(tmp_path).mkdir(parents=True)
-    assert await find_uploads(str(tmp_path)) == str(uploads_dir(tmp_path))
-
-
-async def test_a_missing_uploads_directory_isnt_found(tmp_path: Path) -> None:
-    assert await find_uploads(str(tmp_path)) is None
-
-
-async def test_an_uploads_directory_through_a_symlinked_orbit_isnt_found(tmp_path: Path) -> None:
-    (tmp_path / "outside" / "uploads").mkdir(parents=True)
-    (tmp_path / "project").mkdir()
-    (tmp_path / "project" / ".orbit").symlink_to(tmp_path / "outside")
-    assert await find_uploads(str(tmp_path / "project")) is None
-
-
-async def test_a_symlinked_uploads_directory_isnt_found(tmp_path: Path) -> None:
-    (tmp_path / "outside").mkdir()
-    (tmp_path / "project" / ".orbit").mkdir(parents=True)
-    uploads_dir(tmp_path / "project").symlink_to(tmp_path / "outside")
-    assert await find_uploads(str(tmp_path / "project")) is None
-
-
-async def test_an_uploads_file_that_isnt_a_directory_isnt_found(tmp_path: Path) -> None:
-    (tmp_path / ".orbit").mkdir()
-    uploads_dir(tmp_path).write_text("a file")
-    assert await find_uploads(str(tmp_path)) is None
-
-
-async def test_an_uploads_directory_that_cant_be_looked_at_isnt_found(tmp_path: Path) -> None:
-    assert await find_uploads(str(tmp_path / ("x" * 300))) is None
-
-
 async def test_a_missing_uploads_directory_is_made_and_found(tmp_path: Path) -> None:
     assert await make_uploads(str(tmp_path)) == str(uploads_dir(tmp_path))
     assert uploads_dir(tmp_path).is_dir()
@@ -294,6 +260,13 @@ async def test_a_symlinked_uploads_directory_isnt_made_or_found(tmp_path: Path) 
     (tmp_path / "project" / ".orbit").mkdir(parents=True)
     uploads_dir(tmp_path / "project").symlink_to(tmp_path / "outside")
     assert await make_uploads(str(tmp_path / "project")) is None
+
+
+async def test_an_uploads_file_that_isnt_a_directory_isnt_made_or_found(tmp_path: Path) -> None:
+    (tmp_path / ".orbit").mkdir()
+    uploads_dir(tmp_path).write_text("a file")
+    assert await make_uploads(str(tmp_path)) is None
+    assert uploads_dir(tmp_path).read_text() == "a file"
 
 
 async def test_no_uploads_directory_is_made_under_an_orbit_file(tmp_path: Path) -> None:

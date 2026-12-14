@@ -18,7 +18,7 @@ from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.runner_rules import SpecAccepted, check_spec
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
-from orbit.agent.external.file_uploads import find_uploads
+from orbit.agent.external.file_uploads import make_uploads
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
@@ -50,7 +50,7 @@ class Habitats:
         self.checkouts_dir = state / "checkouts" / "ws1"
         self.temp_dirs = FakeTempDirs()
         self.events: list[Event] = []
-        mounts = RunMounts("ws1", checkouts, self.mirror, lambda: find_uploads(str(repo)))
+        mounts = RunMounts("ws1", checkouts, self.mirror, lambda: make_uploads(str(repo)))
         self.desk = desk_for(
             self.publish, tree=tree, root=str(repo), temp_dirs=self.temp_dirs, mounts=mounts
         )
@@ -229,12 +229,13 @@ async def test_the_planners_binds_include_its_uploads_read_only(
     assert place.uploads == habitats.uploads
 
 
-async def test_the_planner_binds_no_uploads_while_the_folder_is_missing(
+async def test_the_planners_missing_uploads_folder_is_made_and_bound(
     habitats: Habitats,
 ) -> None:
     place = await planners_place(habitats)
-    assert len(place.binds) == 2
-    assert place.uploads is None
+    assert place.binds[-1] == BindMount(habitats.uploads, UPLOADS_TARGET, "read-only")
+    assert place.uploads == habitats.uploads
+    assert Path(habitats.uploads).is_dir()
 
 
 async def test_the_planner_binds_no_uploads_through_a_symlinked_uploads_folder(
@@ -258,6 +259,21 @@ async def test_the_planner_binds_no_uploads_through_a_symlinked_orbit_folder(
     assert place.uploads is None
 
 
+async def test_a_runs_checkouts_and_workrooms_are_numbered_from_one_count(
+    habitats: Habitats,
+) -> None:
+    desk = habitats.desk
+    async with (
+        place_for("snapshot", desk) as snapshot,
+        place_for("none", desk) as workroom,
+        place_for("copy", desk) as copy,
+    ):
+        roots = (snapshot.root, workroom.root, copy.root)
+    assert roots == tuple(
+        str(habitats.checkouts_dir / name) for name in ("snapshot-1", "workroom-2", "copy-3")
+    )
+
+
 async def test_a_host_run_works_in_the_checkout_the_place_names(habitats: Habitats) -> None:
     async with workspace_for("snapshot", habitats.desk) as path:
         assert path == str(habitats.checkouts_dir / "snapshot-1")
@@ -271,6 +287,21 @@ async def test_each_run_gets_a_checkout_of_its_own(habitats: Habitats) -> None:
             str(habitats.checkouts_dir / "snapshot-1"),
             str(habitats.checkouts_dir / "snapshot-2"),
         )
+
+
+class GatedDrops(FakeCheckouts):
+    """Checkouts whose drops each set :attr:`dropping` and wait for :attr:`gate` before they
+    drop."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.dropping = asyncio.Event()
+        self.gate = asyncio.Event()
+
+    async def drop(self, path: str) -> None:
+        self.dropping.set()
+        await self.gate.wait()
+        await super().drop(path)
 
 
 class Faked:
@@ -318,6 +349,23 @@ async def test_a_checkout_that_cant_be_dropped_is_published_and_the_run_stands()
         pass
     message = f"The checkout at {place.root} couldn't be dropped and is left over: disk full"
     assert faked.events == [ErrorOccurred(code=GIT_FAILED, message=message)]
+
+
+async def test_a_run_cancelled_while_its_checkout_drops_still_completes_the_drop() -> None:
+    checkouts = GatedDrops()
+    faked = Faked(checkouts)
+
+    async def run() -> None:
+        async with place_for("copy", faked.desk):
+            pass
+
+    task = asyncio.create_task(run())
+    await asyncio.wait_for(checkouts.dropping.wait(), 5)
+    task.cancel()
+    checkouts.gate.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert checkouts.dropped == ["/state/checkouts/ws1/copy-1"]
 
 
 async def test_a_workroom_that_cant_be_dropped_is_published_and_the_run_stands() -> None:

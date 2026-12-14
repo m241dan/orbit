@@ -7,6 +7,7 @@ from contextlib import AbstractAsyncContextManager
 
 from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
 from orbit.agent.application.ports import Checkouts
+from orbit.agent.domain.mounts import name_checkout
 
 
 class NumberedCheckouts:
@@ -25,9 +26,13 @@ class NumberedCheckouts:
         name dropped first, and this one dropped on the way out, a failure to drop it recorded
         on the span current rather than raised, so the outcome of the work done in it stands.
         Raises :class:`TreeFailed` when git fails making it."""
+        return enter_fresh_checkout(self._checkouts, self._workspace_id, base, self.number(kind))
+
+    def number(self, kind: str) -> str:
+        """The name of the next checkout of ``kind``, ``<kind>-<n>``, as :func:`name_checkout`
+        numbers it from this owner's count, so no two names it gives are alike."""
         self._made += 1
-        name = f"{kind}-{self._made}"
-        return enter_fresh_checkout(self._checkouts, self._workspace_id, base, name)
+        return name_checkout(kind, self._made)
 
     async def write_files(self, checkout: str, files: Mapping[str, str | None]) -> None:
         """Write ``files`` into ``checkout``, as :meth:`Checkouts.write_files` does. Raises

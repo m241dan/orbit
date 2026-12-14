@@ -10,10 +10,11 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
 from orbit.agent.application.fresh_checkouts import make_fresh_checkout
+from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
-    FindUploads,
+    MakeUploads,
     Publish,
     TempDirs,
     TreeFailed,
@@ -26,9 +27,9 @@ from orbit.agent.domain.mounts import (
     Mount,
     MountPaths,
     UploadsMount,
-    name_checkout,
     place_mounts,
 )
+from orbit.execution.cancelling import waited_out
 from orbit.protocol import GIT_FAILED, ErrorOccurred
 
 
@@ -55,22 +56,22 @@ class RunSite:
 
 class RunMounts:
     """Makes the mounts of runs in the workspace ``workspace_id``: its checkouts made by
-    ``checkouts`` from its mirror at ``mirror``, and its uploads folder where ``uploads`` finds it,
-    making it if it's missing, as each run that mounts it starts.
+    ``checkouts`` from its mirror at ``mirror``, and its uploads folder where ``uploads`` makes
+    it, made if it's missing, as each run that mounts it starts.
 
     Each run's own checkout is named for its kind and numbered, ``snapshot-3``, and the workroom
-    of a run with none ``workroom-3``, one left under that name by an earlier orbit dropped
-    first.
+    of a run with none ``workroom-3``, from the count of one :class:`NumberedCheckouts`, one
+    left under that name by an earlier orbit dropped first.
     """
 
     def __init__(
-        self, workspace_id: str, checkouts: Checkouts, mirror: str, uploads: FindUploads
+        self, workspace_id: str, checkouts: Checkouts, mirror: str, uploads: MakeUploads
     ) -> None:
         self.workspace_id = workspace_id
         self._checkouts = checkouts
         self._mirror = mirror
-        self._find_uploads = uploads
-        self._runs = 0
+        self._make_uploads = uploads
+        self._names = NumberedCheckouts(checkouts, workspace_id)
 
     @asynccontextmanager
     async def materialize(
@@ -92,7 +93,7 @@ class RunMounts:
         """
         async with AsyncExitStack() as stack:
             checkouts = await self._enter_checkouts(stack, mounts, site, keep)
-            uploads = await self._find_uploads_for(mounts)
+            uploads = await self._make_uploads_for(mounts)
             workroom = (
                 None
                 if checkouts
@@ -118,16 +119,18 @@ class RunMounts:
             ]
         )
 
-    async def _find_uploads_for(self, mounts: Sequence[Mount]) -> str | None:
-        """The uploads folder, when ``mounts`` mount it and it's found."""
+    async def _make_uploads_for(self, mounts: Sequence[Mount]) -> str | None:
+        """The uploads folder, made if it's missing, when ``mounts`` mount it and it's a real
+        directory in the workspace."""
         wanted = any(isinstance(mount, UploadsMount) for mount in mounts)
-        return await self._find_uploads() if wanted else None
+        return await self._make_uploads() if wanted else None
 
     @asynccontextmanager
     async def _enter(self, mount: CheckoutMount, site: RunSite, keep: bool) -> AsyncIterator[str]:
         """The path of ``mount``'s checkout: the coder's, readied by ``site``'s tree with
-        ``keep``; or a run's own, made now and dropped on the way out, publishing with
-        ``site`` why it couldn't be."""
+        ``keep``; or a run's own, made now and dropped on the way out, the drop waited out
+        however often this is cancelled meanwhile, publishing with ``site`` why it couldn't
+        be."""
         if mount.target == CODER:
             yield await site.tree.prepare(keep)
             return
@@ -135,26 +138,24 @@ class RunMounts:
         try:
             yield path
         finally:
-            await self._drop(path, site.publish)
+            await waited_out(self._drop(path, site.publish))
 
     @asynccontextmanager
     async def _enter_workroom(self, publish: Publish) -> AsyncIterator[str]:
         """The path of a run's new empty workroom among the checkouts, numbered as its
-        checkouts are, dropped on the way out, publishing with ``publish`` why it couldn't
-        be."""
-        self._runs += 1
-        name = name_checkout(WORKROOM, self._runs)
+        checkouts are, dropped on the way out as :meth:`_enter` drops a checkout, publishing
+        with ``publish`` why it couldn't be."""
+        name = self._names.number(WORKROOM)
         path = await self._checkouts.make_workroom(self.workspace_id, name)
         try:
             yield path
         finally:
-            await self._drop(path, publish)
+            await waited_out(self._drop(path, publish))
 
     async def _make(self, mount: CheckoutMount) -> str:
         """A fresh checkout for ``mount``, at its commit, named for its target and numbered, one
         left by an earlier orbit under its name dropped first."""
-        self._runs += 1
-        name = name_checkout(mount.target, self._runs)
+        name = self._names.number(mount.target)
         return await make_fresh_checkout(self._checkouts, mount.workspace_id, mount.commit, name)
 
     async def _drop(self, path: str, publish: Publish) -> None:
