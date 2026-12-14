@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-14
+
+- The plan of [Spike S2](plans/00079-spike-s2-mcp-through-gateway.md) of the Habitat Builder design is recorded. Behaviour is unchanged.
+
 ## 2026-12-13
 
 - [Architecture](development/architecture.md) no longer says `orbit.wording` exports no byte-size wording: its cut marker's 1024-byte KB and MB wording is private, `word_gigabytes` and `word_memory_wait` word sizes in GB of 10**9 bytes, and an attachment's size goes through `orbit.protocol.attachments.word_size`; the bullet also names `word_unpassed`, `word_unfixed`, `word_undone`, `shorten_commit` and `strip_controls`.
