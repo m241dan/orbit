@@ -27,7 +27,7 @@ workspace's id."""
 STARTED_BY_LABEL = "orbit.started-by"
 """The label every container orbit starts for a run carries: a turn's, a verification or check
 step's and a proof step's, never the gateway's; its value the id of the orbit that started it,
-as :func:`name_orbit` gives it, so a restarted ``orbit serve`` removes only its own."""
+as :func:`name_orbit` gives it, so a restarted orbit removes only its own."""
 
 OrbitKind = Literal["serve", "chat"]
 """What kind of orbit starts run containers: ``orbit serve``, or a backend in the frontend's own
@@ -37,12 +37,13 @@ UNNAMED_ORBIT = "orbit"
 """The id of an orbit no state directory names, as in tests that name none."""
 
 
-def name_orbit(kind: OrbitKind, state_dir: str) -> str:
-    """The id of the orbit of ``kind`` keeping its state in ``state_dir``, which labels the run
-    containers it starts: its kind and the first 16 hex digits of the directory's SHA-256, the
-    same each time it starts, and only lowercase letters, digits and a hyphen, which any label
-    value takes."""
-    digest = hashlib.sha256(state_dir.encode()).hexdigest()
+def name_orbit(kind: OrbitKind, state_dir: str, scope: str | None = None) -> str:
+    """The id of the orbit of ``kind`` keeping its state in ``state_dir``, within ``scope`` if
+    given, which labels the run containers it starts: its kind and the first 16 hex digits of
+    the SHA-256 of the directory, and of the scope after it, the same each time it starts, and
+    only lowercase letters, digits and a hyphen, which any label value takes."""
+    named = state_dir if scope is None else f"{state_dir}\0{scope}"
+    digest = hashlib.sha256(named.encode()).hexdigest()
     return f"{kind}-{digest[:16]}"
 
 

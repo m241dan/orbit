@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve removing those its own previous run left and no other orbit's; the agents pane shows the container.
+description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/domain/turn_specs.py
@@ -76,18 +76,23 @@ of the orbit that started it (`label_run`, in `orbit.agent.domain.containers`): 
 verification or check step's and a habitat proof step's. The runner's gateway doesn't.
 
 An orbit's id is its kind, `serve` for `orbit serve` and `chat` for a backend in the
-frontend's own process (`orbit chat`, `orbit overview`), and the first 16 hex digits of its
-state directory's SHA-256, such as `serve-3f2a9c0b1d4e5f60` (`name_orbit`): the same each time
-it starts, and different for a chat beside it or an `orbit serve` with another `--state-dir`,
-though they share the machine's one runner. Entry names it and hands it to the turns' and
-steps' containers and to the control plane.
+frontend's own process (`orbit chat`, `orbit overview`), and the first 16 hex digits of a
+SHA-256, such as `serve-3f2a9c0b1d4e5f60` (`name_orbit`): of its state directory for a serve,
+and of its state directory and the path of the workspace lock it holds for a chat
+(`name_chat`, in `orbit.cli.backend`), as only one live chat can hold a workspace's lock. Each
+is the same each time it starts, and different for a chat of another workspace, a chat beside
+a serve, or an `orbit serve` with another `--state-dir`, though they share the machine's one
+runner. Entry names it and hands it to the turns' and steps' containers and to the control
+plane.
 
 When `orbit serve` starts with habitats enabled, its control plane, before it opens any
 workspace's session or starts its work, has the runner remove every container labelled with
 its own id (`HabitatRuntime.prune`, through `remove_leftovers` in
 `orbit.agent.application.leftovers`), so the turns and steps its previous run left running,
-as when it crashed, end with it. A chat's or another serve's containers carry other ids and run
-on; a chat removes none as it starts. The gateway is kept, and runs reach the new orbit
+as when it crashed, end with it. A chat does the same as it starts, once it holds its
+workspace's lock, removing those a chat killed in that workspace left; a chat that opens the
+workspace read-only, another orbit holding the lock, removes none. Another chat's or a serve's
+containers carry other ids and run on. The gateway is kept, and runs reach the new orbit
 through it.
 A prune the runner fails or doesn't answer is recorded on an `orbit.habitat.prune` span and
 start-up goes on; runs then fail as the runner does. With habitats off, nothing is pruned.

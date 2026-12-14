@@ -106,6 +106,16 @@ def test_orbits_of_other_kinds_or_state_directories_have_other_ids() -> None:
     assert len(ids) == 4
 
 
+def test_orbits_of_other_scopes_have_other_ids() -> None:
+    ids = {name_orbit("chat", "/a", scope) for scope in (None, "/w/lock", "/v/lock")}
+
+    assert len(ids) == 3
+
+
+def test_a_scoped_orbits_id_holds_only_what_any_label_value_takes() -> None:
+    assert re.fullmatch(r"chat-[0-9a-f]{16}", name_orbit("chat", "/state", "/ü \n=,.lock"))
+
+
 def test_an_orbits_id_holds_only_what_any_label_value_takes() -> None:
     assert re.fullmatch(r"serve-[0-9a-f]{16}", name_orbit("serve", "/state/ünïcode \n=,"))
 

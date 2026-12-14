@@ -1091,7 +1091,7 @@ def test_chat_gates_containers_on_the_runners_capacity_only_when_habitats_are_en
     assert asyncio.run(is_gating(session.container_memory, 4096)) is enabled
 
 
-def test_chat_labels_its_runs_with_its_own_orbit_id_and_removes_none_as_it_starts(
+def test_chat_labels_its_runs_with_its_own_orbit_id(
     launched: list[WorkspaceHost],
     monkeypatch: pytest.MonkeyPatch,
     config_dir: Path,
@@ -1106,8 +1106,8 @@ def test_chat_labels_its_runs_with_its_own_orbit_id_and_removes_none_as_it_start
     assert result.exit_code == 0
     [session] = launched
     assert session.agents is not None and session.agents.containers is not None
-    assert session.agents.containers.orbit_id == name_orbit("chat", str(state))
-    assert runtime.prunes == []
+    lock = Path.cwd() / ".orbit" / "workspace.lock"
+    assert session.agents.containers.orbit_id == name_orbit("chat", str(state), str(lock))
 
 
 def lay_out_uploads(root: Path, outside: Path, layout: str) -> None:

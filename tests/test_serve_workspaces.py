@@ -36,11 +36,11 @@ from orbit.agent import (
 )
 from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.recovery import RecoveryFailed
-from orbit.agent.domain.containers import label_run, name_orbit
+from orbit.agent.domain.containers import ContainerSpec, label_run, name_orbit
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external import served_workspaces
 from orbit.cli import backend, served
-from orbit.cli.backend import Backend, Directories, UserConfig, open_backend
+from orbit.cli.backend import Backend, Directories, UserConfig, name_chat, open_backend
 from orbit.cli.served import _added, _workspaces
 from orbit.protocol import INTERNAL, INVALID, PLANNER, StartupChecked
 from tests.agent_fakes import agent_exited, events_until, logged_with_traceback
@@ -732,6 +732,74 @@ def test_serving_removes_its_previous_runs_containers_only_when_habitats_are_ena
 
     own = label_run(name_orbit("serve", str(state)))
     assert runtime.prunes == ([own] if pruned else [])
+
+
+def build_run(orbit_id: str) -> ContainerSpec:
+    """A run container the orbit ``orbit_id`` started."""
+    return ContainerSpec(
+        "localhost/run", "1000:1000", (), {}, "none", None, None, label_run(orbit_id)
+    )
+
+
+def name_chat_at(state: Path, root: Path) -> str:
+    """The id of the chat keeping its state in ``state`` over the workspace at ``root``."""
+    return name_chat(state, WorkspaceLock(orbit_dir(str(root))))
+
+
+def start_chat(tmp_path: Path, root: Path) -> None:
+    """Open a chat over the workspace at ``root`` and start and close its control plane."""
+    chat = open_backend(FLAGS, chat_directories(tmp_path, root), pick_session=False)
+    try:
+        asyncio.run(start_and_close(chat.build()))
+    finally:
+        asyncio.run(chat.store.close())
+        chat.lock.close()
+
+
+def test_a_chat_removes_only_its_own_previous_runs_containers_as_it_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, other = directory(tmp_path, "first"), directory(tmp_path, "second")
+    user_config(tmp_path, "[habitats]\nenabled = true\n")
+    state = tmp_path / "state"
+    runtime = FakeBuildRuntime()
+    runtime.started = [
+        ("own", build_run(name_chat_at(state, root))),
+        ("other chat", build_run(name_chat_at(state, other))),
+        ("serve", build_run(name_orbit("serve", str(state)))),
+    ]
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
+
+    start_chat(tmp_path, root)
+
+    assert runtime.prunes == [label_run(name_chat_at(state, root))]
+    assert "own" not in runtime.running
+    assert {"other chat", "serve"} <= set(runtime.running)
+
+
+@pytest.mark.parametrize(("enabled", "held"), [(True, True), (False, False)])
+def test_a_chat_removes_no_containers_without_habitats_or_the_workspace_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, held: bool
+) -> None:
+    root = directory(tmp_path)
+    user_config(tmp_path, f"[habitats]\nenabled = {str(enabled).lower()}\n")
+    runtime = FakeBuildRuntime()
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
+    lock = WorkspaceLock(orbit_dir(str(root)))
+    owner = lock.take() if held else None
+    try:
+        start_chat(tmp_path, root)
+    finally:
+        lock.close()
+
+    assert owner is None and runtime.prunes == []
+
+
+def test_chats_on_one_state_directory_in_other_workspaces_have_other_ids(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    first, second = directory(tmp_path, "first"), directory(tmp_path, "second")
+
+    assert name_chat_at(state, first) != name_chat_at(state, second)
 
 
 def test_serving_stops_with_a_later_workspace_added_unservable_leaving_the_others_unflagged(
