@@ -1,8 +1,10 @@
 """The Podman adapter's networks and gateway, against the stand-in ``podman`` of
 ``tests/fake_podman.py``."""
 
+import asyncio
 import json
 import sys
+from collections.abc import Callable
 from ipaddress import IPv4Network
 from pathlib import Path
 from typing import Any
@@ -76,6 +78,11 @@ def argvs(scenario_path: Path) -> list[list[str]]:
     if not path.exists():
         return []
     return [json.loads(line)["argv"] for line in path.read_text().splitlines()]
+
+
+def find_indexes(calls: list[list[str]], matches: Callable[[list[str]], bool]) -> list[int]:
+    """The positions in ``calls`` of the calls ``matches`` picks."""
+    return [index for index, call in enumerate(calls) if matches(call)]
 
 
 def answer(listed: list[dict[str, Any]]) -> dict[str, str]:
@@ -231,6 +238,26 @@ async def test_a_pool_with_no_subnet_left_is_refused(tmp_path: Path) -> None:
         await runner.ensure_gateway(TARGET)
 
     assert argvs(scenario) == [NETWORK_LS]
+
+
+async def test_concurrent_gateways_are_set_up_one_after_the_other(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    Path(f"{scenario}.networks").write_text(json.dumps([PODMAN_DEFAULT]))
+    Path(f"{scenario}.containers").write_text(json.dumps([]))
+
+    await asyncio.gather(
+        runner.ensure_gateway(TARGET), runner.ensure_gateway(GatewayTarget("orbit", 18779, "w2"))
+    )
+
+    calls = argvs(scenario)
+    listings = find_indexes(calls, lambda call: call == NETWORK_LS)
+    gateway_runs = find_indexes(calls, lambda call: call[0] == "run")
+    run_creations = find_indexes(calls, lambda call: call[:2] == ["network", "create"])
+    run_subnets = {calls[index][-2] for index in run_creations if "--internal" in calls[index]}
+    assert len(listings) == 2
+    assert len(gateway_runs) == 1
+    assert listings[1] > gateway_runs[0]
+    assert len(run_subnets) == 2
 
 
 @pytest.mark.parametrize("command", ["network ls", "ps"])

@@ -24,6 +24,12 @@ another image is built on, exits 2 as Podman does for an image in use or with a 
 Podman does, unless given ``--no-prune``, ``rmi`` also removes the image the removed one was
 built on, its ``"ParentId"``, when that image is untagged (has no ``"Names"``), unused and no
 other image is built on it, and so on down.
+Unless the scenario answers them, ``network ls`` and ``network create`` work on the networks in
+``SCENARIO.json.networks``, and ``ps`` and ``run`` on the containers in
+``SCENARIO.json.containers``, each a JSON list, when that file exists: a listing prints them
+all, whatever its filters, ``network create`` adds the network its ``--label``s, ``--subnet``
+and name describe, and ``run`` adds a running container named and labelled as it says, on its
+``--network``s, and prints its name as its id.
 Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
 ``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
 ``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
@@ -197,14 +203,72 @@ def is_prunable(by_id: dict[str, dict[str, Any]], image: dict[str, Any]) -> bool
     return not (image.get("Names") or image.get("InUse") or has_child(by_id, image["Id"]))
 
 
+STORES = {
+    "network ls": "networks",
+    "network create": "networks",
+    "ps": "containers",
+    "run": "containers",
+}
+
+
+def option_values(name: str) -> list[str]:
+    """The values given to each of this run's options ``name``."""
+    arguments = sys.argv[3:]
+    return [arguments[index + 1] for index, argument in enumerate(arguments) if argument == name]
+
+
+def read_labels() -> dict[str, str]:
+    """The labels this run's ``--label`` options give."""
+    pairs = (label.split("=", 1) for label in option_values("--label"))
+    return {name: value for name, value in pairs}
+
+
+def describe_created(named: str) -> dict[str, Any]:
+    """The entry a ``network create`` or ``run`` adds to its store, as a listing prints it."""
+    if named == "network create":
+        return {
+            "name": sys.argv[-1],
+            "labels": read_labels(),
+            "subnets": [{"subnet": option_value("--subnet")}],
+        }
+    return {
+        "Id": option_value("--name"),
+        "Image": "",
+        "Labels": read_labels(),
+        "State": "running",
+        "Networks": option_values("--network"),
+    }
+
+
+def answer_store(store_path: Path, named: str) -> dict[str, Any]:
+    """The answer to ``named`` from the store at ``store_path``, having added to it what a
+    ``network create`` or ``run`` makes."""
+    entries = json.loads(store_path.read_text())
+    if named in ("network ls", "ps"):
+        return {"stdout": json.dumps(entries)}
+    created = describe_created(named)
+    store_path.write_text(json.dumps([*entries, created]))
+    return {"stdout": f"{created.get('Id', '')}\n"}
+
+
 def find_answer(scenario_path: Path, subcommand: str) -> dict[str, Any]:
     """The answer to ``subcommand``: the scenario's, or, for an ``images`` or ``rmi`` it
-    leaves out, the store's."""
+    leaves out, or a networks' or containers' command it leaves out when that store exists,
+    the store's."""
     scenario = json.loads(scenario_path.read_text())
     if subcommand in ("images", "rmi") and subcommand not in scenario:
         return answer_images(scenario_path)
     named = f"network {sys.argv[3]}" if subcommand == "network" else subcommand
+    store_path = find_store(scenario_path, named)
+    if named not in scenario and store_path is not None:
+        return answer_store(store_path, named)
     return dict(scenario.get(named, {}))
+
+
+def find_store(scenario_path: Path, named: str) -> Path | None:
+    """The store ``named`` works on, if it works on one and that store exists."""
+    store_path = Path(f"{scenario_path}.{STORES[named]}") if named in STORES else None
+    return store_path if store_path is not None and store_path.exists() else None
 
 
 def main() -> int:
