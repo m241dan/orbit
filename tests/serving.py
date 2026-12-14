@@ -18,9 +18,16 @@ NO_USER_CONFIG = UserConfig(Path("/nonexistent/config"), StorageSettings())
 """The user config of a server without one."""
 
 
-def serving(stack: ExitStack, store: SqliteStore, clones: Path) -> ControlPlane:
-    """A control plane serving no workspace yet, cloning into ``clones``."""
-    return ControlPlane(workspaces=_workspaces(stack, FLAGS, store, NO_USER_CONFIG, clones))
+def serving(
+    stack: ExitStack,
+    store: SqliteStore,
+    clones: Path,
+    flags: Backend = FLAGS,
+    user: UserConfig = NO_USER_CONFIG,
+) -> ControlPlane:
+    """A control plane serving no workspace yet, cloning into ``clones``, its workspaces' hosts
+    made as ``flags`` ask over the ``user`` config."""
+    return ControlPlane(workspaces=_workspaces(stack, flags, store, user, clones))
 
 
 async def until(connection: SessionConnection, kind: type[Event]) -> list[Event]:

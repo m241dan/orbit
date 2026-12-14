@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Runs in habitats requirements
-status: in-progress
+status: done
 date: 2026-12-14
 ---
 

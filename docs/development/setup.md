@@ -107,3 +107,16 @@ job leaves them out, as GitHub's rootless Podman maps ids differently. Run them 
 ```sh
 ORBIT_PODMAN_TESTS=1 ORBIT_PODMAN_USERNS_TESTS=1 uv run pytest -m podman_userns -n 2
 ```
+
+Among them, `tests/test_habitat_runs_real.py` proves runs in habitats end to end: Orbit's backend
+in the test's process, with habitats enabled and its state and config under the scratch, and a
+runner of its own on the test Podman, its roots the scratch, with a gateway image and a tools
+image the test builds, whose `claude` is a stand-in (`tests/contained_claude.py`). A coder's task
+in a repository with a Dockerfile (from `docker.io/library/python:3.14-slim`, which it pulls) runs,
+is verified in a second container and lands, its file the test's user's; the stand-ins report what
+they see from inside their containers, the reviewer's read-only checkout included; and a repository
+without one answers its planner and refuses a coder's task with `habitat-not-ready`. Besides the
+variables above, it needs the test Podman's containers to reach the test's process by the name
+`orbit`, as the stack's `podman-test` does, sharing the `edge` network with the `orbit` service; its
+MCP host listens on every address of the test's machine while it runs, refusing requests without a
+token Orbit issued.
