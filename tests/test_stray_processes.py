@@ -10,7 +10,7 @@ import pytest
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk, Agents
-from orbit.agent.application.ports import ContainerScan, HostPlace, ProcessScanFailed, Reply
+from orbit.agent.application.ports import HostPlace, ProcessScanFailed, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.stray_processes import (
@@ -24,6 +24,7 @@ from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.processes import TAGS_VARIABLE, HostSpawner
 from orbit.protocol import Event, Settings, TaskSpec, TurnEndReason
 from tests.agent_fakes import Call, agents_for, claims_done
+from tests.scanner_fakes import FakeContainerScanner
 from tests.spawner_fakes import RecordingSpawner
 
 RUNTIME = frozenset({ProcessIdentity(pid=10, start_ticks=1)})
@@ -165,28 +166,6 @@ async def test_without_a_get_task_the_processes_are_unknown() -> None:
     agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
     await asyncio.wait_for(agent_run.run(None, "."), 5)
     assert await agent_run._run_window.check_processes() == "unknown"
-
-
-class FakeContainerScanner:
-    """Scans each container with the next of ``scans``, raising :class:`ProcessScanFailed` for
-    :data:`UNSCANNED`, recording the containers it's asked for and those it scans."""
-
-    def __init__(self, *scans: ProcessScan) -> None:
-        self.scans = list(scans)
-        self.containers: list[str] = []
-        self.scanned: list[str] = []
-
-    def __call__(self, container_id: str) -> ContainerScan:
-        self.containers.append(container_id)
-
-        async def scan() -> frozenset[ProcessIdentity]:
-            self.scanned.append(container_id)
-            found = self.scans.pop(0)
-            if not is_scanned(found):
-                raise ProcessScanFailed("No container.")
-            return found
-
-        return scan
 
 
 async def reports_then_finishes(call: Call) -> TurnEndReason:

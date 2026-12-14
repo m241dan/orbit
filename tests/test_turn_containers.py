@@ -53,6 +53,7 @@ from orbit.protocol import (
     TurnStarted,
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
+from orbit.tracing import SpanEventName, use_span
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -67,9 +68,11 @@ from tests.habitat_fakes import (
     CHECKOUTS,
     GATEWAY_URL,
     SLICE_ID,
+    EventSpan,
     FakeBuildRuntime,
     FakeCheckouts,
 )
+from tests.scanner_fakes import FakeContainerScanner
 
 WORKSPACE = "ws1"
 MIRROR = "/state/mirrors/ws1.git"
@@ -121,6 +124,23 @@ class GatedStartRuntime(FakeBuildRuntime):
         self.starting.set()
         await self.gate.wait()
         return await super().start(spec)
+
+
+class UnstoppableRuntime(FakeBuildRuntime):
+    """A build runtime whose stops fail with :data:`STOP_FAILURE`, recording in
+    :attr:`asked_to_stop` each container it was asked to stop."""
+
+    def __init__(self) -> None:
+        super().__init__(stop_failure=STOP_FAILURE)
+        self.asked_to_stop: list[str] = []
+
+    async def stop(self, container_id: str) -> None:
+        self.asked_to_stop.append(container_id)
+        await super().stop(container_id)
+
+
+STOP_FAILURE = "podman stop timed out"
+"""What a stop of :class:`UnstoppableRuntime`'s fails with."""
 
 
 async def no_uploads() -> str | None:
@@ -243,6 +263,29 @@ async def test_a_running_agent_shows_its_container_while_its_turn_runs() -> None
     assert contained.desk.running == ()
 
 
+async def test_a_coder_turn_has_check_reuse_scan_its_container() -> None:
+    scanner = FakeContainerScanner(*[frozenset()] * 4)
+    contained = make_contained(claims_done)
+    agents = replace(contained.desk.agents, container_scanner=scanner)
+    desk = AgentDesk(agents, contained.desk.publish, workspace_id=WORKSPACE)
+    desk.habitat_record = lambda: PROVEN
+    tasks = Tasks(TaskBoard(), desk.publish)
+    task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
+    await run_in_role_workspace(task_id, tasks, desk)
+    assert scanner.containers == ["container-1"]
+
+
+async def test_a_turn_whose_container_wont_stop_keeps_its_outcome() -> None:
+    runtime = UnstoppableRuntime()
+    contained = make_contained(claims_done, runtime=runtime)
+    tasks, task_id = queue(contained)
+    with use_span(EventSpan("task")) as span:
+        outcome = await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert outcome.status == "completed"
+    assert runtime.asked_to_stop == ["container-1"]
+    assert span.events == [(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": STOP_FAILURE})]
+
+
 async def test_a_failing_turns_container_is_removed() -> None:
     async def crashes(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -272,6 +315,26 @@ async def test_a_cancelled_turns_container_is_removed() -> None:
     with pytest.raises(asyncio.CancelledError):
         await running
     assert contained.runtime.stopped == ["container-1"]
+
+
+async def test_a_cancelled_turn_whose_container_wont_stop_is_still_cancelled() -> None:
+    fetched = asyncio.Event()
+
+    async def works_forever(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fetched.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    runtime = UnstoppableRuntime()
+    contained = make_contained(works_forever, runtime=runtime)
+    tasks, task_id = queue(contained)
+    running = asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
+    await asyncio.wait_for(fetched.wait(), 5)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert runtime.asked_to_stop == ["container-1"]
 
 
 @pytest.mark.parametrize(("failure", "started"), [(None, ["container-1"]), ("refused", [])])
@@ -350,6 +413,24 @@ async def test_the_planner_of_an_unbuilt_habitat_runs_in_the_bootstrap_slice_wit
     uploads = str(tmp_path / ".orbit" / "uploads")
     assert BindMount(uploads, UPLOADS_TARGET, "read-only") in spec.binds
     assert contained.runtime.stopped == ["container-1"]
+
+
+async def test_a_planner_turns_start_names_its_container_while_it_runs() -> None:
+    contained = make_contained()
+    chat = plan_with(contained, 1)
+    seen: list[AgentContainer | None] = []
+
+    async def looks(call: Call) -> TurnEndReason:
+        seen.extend(agent.container for agent in contained.desk.running)
+        return "completed"
+
+    contained.launcher.planner_turns = [looks]
+    assert await chat.answer("Plan it.", Settings()) == "completed"
+    [started] = [event for event in contained.events if isinstance(event, TurnStarted)]
+    container = AgentContainer(container_id="container-1", digest=DIGEST)
+    assert started.container == container
+    assert seen == [container]
+    assert all(agent.container is None for agent in contained.desk.running)
 
 
 async def test_two_planner_turns_run_in_two_containers_of_one_checkout() -> None:
