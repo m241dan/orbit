@@ -206,7 +206,10 @@ async def test_a_run_on_its_run_network_lists_the_tools_through_the_gateway_alon
     runner, runner_id = gateway_runner
     workspace_id = uuid.uuid4().hex
     stand_in = f"stand-in-{runner_id}"
-    networks: Sequence[str] = (name_run_network(workspace_id), name_egress_network(runner_id))
+    networks: Sequence[str] = (
+        name_run_network(runner_id, workspace_id),
+        name_egress_network(runner_id),
+    )
     try:
         url = await runner.ensure_gateway(GatewayTarget(stand_in, STAND_IN_PORT, workspace_id))
         start_stand_in(test_podman, stand_in, name_egress_network(runner_id))

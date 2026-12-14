@@ -76,8 +76,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
 
 - `start`: `image`, `user`, `binds` (each `{source, target, mode}`, mode `read-only`, `writable`
   or `overlay`), `env`, `network` (`open`, `none`, or `{"workspace_id": …}`, that workspace's run
-  network alone, `--network orbit-run-<workspace id>`, with no capability added; see [The
-  gateway](gateway.md#networks)), `memory_mb`, `cpus`, `labels` and
+  network alone, `--network orbit-run-<runner id>-<workspace id>`, with no capability added;
+  see [The gateway](gateway.md#networks)), `memory_mb`, `cpus`, `labels` and
   `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)),
   and `home_files` (see [Home files](#home-files)). Answered `{"frame": "started",
   "container_id": …}` once the home files are written.

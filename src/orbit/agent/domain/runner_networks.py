@@ -4,6 +4,7 @@ relays the runs' MCP requests to ``orbit serve``, and the Podman arguments for e
 argument comes from anywhere but the request and the runner's own options."""
 
 import ipaddress
+import itertools
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -24,7 +25,9 @@ EGRESS_PREFIX = "orbit-egress-"
 """What the name of a runner's egress network starts with, its runner's id following."""
 
 RUN_PREFIX = "orbit-run-"
-"""What the name of a workspace's run network starts with, its workspace's id following."""
+"""What the name of a workspace's run network starts with, its runner's id and its workspace's
+id following, so runners sharing a Podman, or a runner restarted under another id, name no
+network twice."""
 
 GATEWAY_PREFIX = "orbit-gateway-"
 """What the name of a runner's gateway container starts with, its runner's id following."""
@@ -174,9 +177,14 @@ def name_egress_network(runner_id: str) -> str:
     return f"{EGRESS_PREFIX}{runner_id}"
 
 
-def name_run_network(workspace_id: str) -> str:
-    """The name of the workspace ``workspace_id``'s run network."""
-    return f"{RUN_PREFIX}{workspace_id}"
+def name_run_network(runner_id: str, workspace_id: str) -> str:
+    """The name of runner ``runner_id``'s run network for the workspace ``workspace_id``."""
+    return f"{_name_run_networks(runner_id)}{workspace_id}"
+
+
+def _name_run_networks(runner_id: str) -> str:
+    """What the name of each of runner ``runner_id``'s run networks starts with."""
+    return f"{RUN_PREFIX}{runner_id}-"
 
 
 def name_gateway(runner_id: str) -> str:
@@ -262,16 +270,14 @@ def label_network(kind: NetworkKind, runner_id: str, workspace_id: str = "") -> 
 
 @dataclass(frozen=True)
 class SubnetsExhausted:
-    """The pool ``pool`` has no /24 left for a run network."""
+    """The pool ``pool`` has no /24 left for a network."""
 
     pool: IPv4Network
 
     @property
     def reason(self) -> str:
-        """Why the run network can't be created."""
-        return (
-            f"the run subnets {self.pool} have no /{NETWORK_PREFIX_LENGTH} left for a run network"
-        )
+        """Why the network can't be created."""
+        return f"the run subnets {self.pool} have no /{NETWORK_PREFIX_LENGTH} left for a network"
 
 
 def choose_network_creations(
@@ -279,26 +285,39 @@ def choose_network_creations(
 ) -> tuple[NetworkCreation, ...] | SubnetsExhausted:
     """The networks runner ``runner_id`` creates, with ``networks`` already there, so it has its
     egress network and the workspace ``workspace_id``'s run network: each one not found by its
-    labels, the egress network on the first /24 of ``pool`` and the run network on the first
-    after it that no network there overlaps; or that ``pool`` has none left."""
-    egress_labels = label_network(NetworkKind.EGRESS, runner_id)
-    run_labels = label_network(NetworkKind.RUN, runner_id, workspace_id)
-    egress = (
-        ()
-        if _find_network(networks, egress_labels)
-        else (
-            NetworkCreation(
-                name_egress_network(runner_id), NetworkKind.EGRESS, egress_labels, _cut(pool)[0]
-            ),
-        )
-    )
-    if _find_network(networks, run_labels):
-        return egress
-    subnet = _choose_run_subnet(pool, networks)
-    if subnet is None:
+    labels, on the first /24 of ``pool`` that neither a network there nor the other one created
+    overlaps; or that ``pool`` has none left."""
+    missing = _find_missing_networks(networks, runner_id, workspace_id)
+    taken = [subnet for network in networks for subnet in _read_subnets(network)]
+    subnets = _choose_subnets(pool, taken, len(missing))
+    if len(subnets) < len(missing):
         return SubnetsExhausted(pool)
-    run = NetworkCreation(name_run_network(workspace_id), NetworkKind.RUN, run_labels, subnet)
-    return (*egress, run)
+    return tuple(
+        NetworkCreation(name, kind, labels, subnet)
+        for (name, kind, labels), subnet in zip(missing, subnets, strict=True)
+    )
+
+
+def _find_missing_networks(
+    networks: Sequence[ListedNetwork], runner_id: str, workspace_id: str
+) -> tuple[tuple[str, NetworkKind, dict[str, str]], ...]:
+    """The name, kind and labels of each of runner ``runner_id``'s egress network and the
+    workspace ``workspace_id``'s run network that ``networks`` don't hold, found by labels."""
+    wanted = (
+        (
+            name_egress_network(runner_id),
+            NetworkKind.EGRESS,
+            label_network(NetworkKind.EGRESS, runner_id),
+        ),
+        (
+            name_run_network(runner_id, workspace_id),
+            NetworkKind.RUN,
+            label_network(NetworkKind.RUN, runner_id, workspace_id),
+        ),
+    )
+    return tuple(
+        (name, kind, labels) for name, kind, labels in wanted if not _find_network(networks, labels)
+    )
 
 
 def _find_network(networks: Iterable[ListedNetwork], labels: Mapping[str, str]) -> bool:
@@ -306,19 +325,17 @@ def _find_network(networks: Iterable[ListedNetwork], labels: Mapping[str, str]) 
     return any(labels.items() <= network.labels.items() for network in networks)
 
 
-def _cut(pool: IPv4Network) -> list[IPv4Network]:
-    """``pool``'s /24s, lowest first."""
-    return list(pool.subnets(new_prefix=NETWORK_PREFIX_LENGTH))
-
-
-def _choose_run_subnet(pool: IPv4Network, networks: Iterable[ListedNetwork]) -> IPv4Network | None:
-    """The first /24 of ``pool`` after the egress network's that none of ``networks``' subnets
-    overlaps; none when every one is taken."""
-    taken = [subnet for network in networks for subnet in _read_subnets(network)]
-    return next(
-        (subnet for subnet in _cut(pool)[1:] if not any(subnet.overlaps(other) for other in taken)),
-        None,
+def _choose_subnets(
+    pool: IPv4Network, taken: Sequence[IPv4Network], count: int
+) -> tuple[IPv4Network, ...]:
+    """The first ``count`` /24s of ``pool``, lowest first, that none of ``taken`` overlaps;
+    fewer when fewer are free."""
+    free = (
+        subnet
+        for subnet in pool.subnets(new_prefix=NETWORK_PREFIX_LENGTH)
+        if not any(subnet.overlaps(other) for other in taken)
     )
+    return tuple(itertools.islice(free, count))
 
 
 def _read_subnets(network: ListedNetwork) -> tuple[IPv4Network, ...]:
@@ -384,26 +401,27 @@ def choose_gateway_step(
     ``request``: nothing when one runs relaying to its upstream on its run network; connect it
     when it isn't on that network; else start one, having removed every one listed, on the
     egress network, the run networks they were on and the request's."""
-    run_network = name_run_network(request.workspace_id)
+    run_network = name_run_network(runner_id, request.workspace_id)
     if len(gateways) == 1 and _is_serving(gateways[0], request):
         gateway = gateways[0]
         if run_network in gateway.networks:
             return GatewayReady()
         return GatewayConnect(gateway.container_id)
-    joined = sorted(_find_run_networks(gateways) | {run_network})
+    joined = sorted(_find_run_networks(gateways, runner_id) | {run_network})
     return GatewayStart(
         tuple(gateway.container_id for gateway in gateways),
         (name_egress_network(runner_id), *joined),
     )
 
 
-def _find_run_networks(gateways: Iterable[ListedGateway]) -> set[str]:
-    """The run networks any of ``gateways`` is on."""
+def _find_run_networks(gateways: Iterable[ListedGateway], runner_id: str) -> set[str]:
+    """Runner ``runner_id``'s run networks any of ``gateways`` is on."""
+    prefix = _name_run_networks(runner_id)
     return {
         network
         for gateway in gateways
         for network in gateway.networks
-        if network.startswith(RUN_PREFIX)
+        if network.startswith(prefix)
     }
 
 

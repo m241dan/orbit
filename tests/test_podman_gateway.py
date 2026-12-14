@@ -33,13 +33,13 @@ EGRESS = {
     "subnets": [{"subnet": "10.213.0.0/24", "gateway": "10.213.0.1"}],
 }
 RUN_W1 = {
-    "name": "orbit-run-w1",
+    "name": "orbit-run-r1-w1",
     "labels": {RUNNER_LABEL: RUNNER_ID, NETWORK_LABEL: "run", WORKSPACE_LABEL: "w1"},
     "subnets": [{"subnet": "10.213.1.0/24"}],
     "internal": True,
 }
 RUN_W0 = {
-    "name": "orbit-run-w0",
+    "name": "orbit-run-r1-w0",
     "labels": {RUNNER_LABEL: RUNNER_ID, NETWORK_LABEL: "run", WORKSPACE_LABEL: "w0"},
     "subnets": [{"subnet": "10.213.1.0/24"}],
 }
@@ -151,15 +151,15 @@ async def test_a_first_gateway_creates_both_networks_and_starts_on_them(tmp_path
             "--internal",
             "--subnet",
             "10.213.1.0/24",
-            "orbit-run-w1",
+            "orbit-run-r1-w1",
         ],
         GATEWAY_PS,
-        run_gateway("orbit-egress-r1", "orbit-run-w1"),
+        run_gateway("orbit-egress-r1", "orbit-run-r1-w1"),
     ]
 
 
 async def test_a_second_gateway_for_the_same_workspace_reuses_everything(tmp_path: Path) -> None:
-    listed = gateway(networks=("orbit-egress-r1", "orbit-run-w1"))
+    listed = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w1"))
     runner, scenario = make_runner(
         tmp_path, {"network ls": answer([EGRESS, RUN_W1]), "ps": answer([listed])}
     )
@@ -172,7 +172,7 @@ async def test_a_second_gateway_for_the_same_workspace_reuses_everything(tmp_pat
 async def test_a_new_workspace_gets_a_further_subnet_and_the_gateway_connected(
     tmp_path: Path,
 ) -> None:
-    listed = gateway(networks=("orbit-egress-r1", "orbit-run-w0"))
+    listed = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w0"))
     runner, scenario = make_runner(
         tmp_path, {"network ls": answer([EGRESS, RUN_W0]), "ps": answer([listed])}
     )
@@ -180,12 +180,12 @@ async def test_a_new_workspace_gets_a_further_subnet_and_the_gateway_connected(
     assert await runner.ensure_gateway(TARGET) == URL
 
     calls = argvs(scenario)
-    assert calls[1][-3:] == ["--subnet", "10.213.2.0/24", "orbit-run-w1"]
-    assert calls[2:] == [GATEWAY_PS, ["network", "connect", "orbit-run-w1", "gw"]]
+    assert calls[1][-3:] == ["--subnet", "10.213.2.0/24", "orbit-run-r1-w1"]
+    assert calls[2:] == [GATEWAY_PS, ["network", "connect", "orbit-run-r1-w1", "gw"]]
 
 
 async def test_a_changed_upstream_restarts_the_gateway_on_its_run_networks(tmp_path: Path) -> None:
-    listed = gateway("http://10.89.0.3:4000/mcp", networks=("orbit-egress-r1", "orbit-run-w0"))
+    listed = gateway("http://10.89.0.3:4000/mcp", networks=("orbit-egress-r1", "orbit-run-r1-w0"))
     runner, scenario = make_runner(
         tmp_path, {"network ls": answer([EGRESS, RUN_W0, RUN_W1]), "ps": answer([listed])}
     )
@@ -194,12 +194,12 @@ async def test_a_changed_upstream_restarts_the_gateway_on_its_run_networks(tmp_p
 
     assert argvs(scenario)[2:] == [
         ["rm", "--force", "gw"],
-        run_gateway("orbit-egress-r1", "orbit-run-w0", "orbit-run-w1"),
+        run_gateway("orbit-egress-r1", "orbit-run-r1-w0", "orbit-run-r1-w1"),
     ]
 
 
 async def test_a_stopped_gateway_is_restarted(tmp_path: Path) -> None:
-    listed = gateway(state="exited", networks=("orbit-egress-r1", "orbit-run-w1"))
+    listed = gateway(state="exited", networks=("orbit-egress-r1", "orbit-run-r1-w1"))
     runner, scenario = make_runner(
         tmp_path, {"network ls": answer([EGRESS, RUN_W1]), "ps": answer([listed])}
     )
@@ -208,7 +208,7 @@ async def test_a_stopped_gateway_is_restarted(tmp_path: Path) -> None:
 
     assert argvs(scenario)[2:] == [
         ["rm", "--force", "gw"],
-        run_gateway("orbit-egress-r1", "orbit-run-w1"),
+        run_gateway("orbit-egress-r1", "orbit-run-r1-w1"),
     ]
 
 
@@ -264,7 +264,7 @@ async def test_a_start_on_a_run_network_joins_it_alone(tmp_path: Path) -> None:
     [argv] = argvs(scenario)
     assert argv[argv.index("--network") : argv.index("--network") + 2] == [
         "--network",
-        "orbit-run-w1",
+        "orbit-run-r1-w1",
     ]
     assert argv.count("--network") == 1
     assert "--cap-add" not in argv

@@ -572,7 +572,7 @@ class PodmanRunner:
             case GatewayReady():
                 pass
             case GatewayConnect(container_id=container_id):
-                network = name_run_network(request.workspace_id)
+                network = name_run_network(self._runner_id, request.workspace_id)
                 await self._run(build_network_connect_arguments(network, container_id))
             case GatewayStart(removed=removed, networks=networks):
                 if removed:

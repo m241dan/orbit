@@ -133,7 +133,7 @@ async def test_start_on_a_run_network_carries_it(tmp_path: Path) -> None:
         await RunnerClient(socket_path).start(replace(SPEC, network=RunNetwork("w1")))
 
     [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
-    assert "orbit-run-w1" in run
+    assert "orbit-run-test-runner-w1" in run
 
 
 async def test_gateway_returns_the_url_runs_reach_orbit_at(tmp_path: Path) -> None:

@@ -96,7 +96,7 @@ def test_with_no_networks_both_are_planned_on_the_pools_first_slash_24s() -> Non
             IPv4Network("10.213.0.0/24"),
         ),
         NetworkCreation(
-            "orbit-run-w1",
+            "orbit-run-r1-w1",
             NetworkKind.RUN,
             {RUNNER_LABEL: "r1", NETWORK_LABEL: "run", WORKSPACE_LABEL: "w1"},
             IPv4Network("10.213.1.0/24"),
@@ -125,7 +125,7 @@ def test_another_runners_networks_arent_reused() -> None:
     planned = choose_network_creations(POOL, [EGRESS, theirs], "r1", "w1")
     assert planned == (
         NetworkCreation(
-            "orbit-run-w1",
+            "orbit-run-r1-w1",
             NetworkKind.RUN,
             label_network(NetworkKind.RUN, "r1", "w1"),
             IPv4Network("10.213.2.0/24"),
@@ -133,17 +133,59 @@ def test_another_runners_networks_arent_reused() -> None:
     )
 
 
-def test_a_full_pool_is_exhausted() -> None:
+@pytest.mark.parametrize("networks", [[EGRESS], []])
+def test_a_pool_other_networks_take_whole_is_exhausted(networks: list[ListedNetwork]) -> None:
     taken = ListedNetwork("all", {}, ("10.213.0.0/16",))
-    exhausted = choose_network_creations(POOL, [EGRESS, taken], "r1", "w1")
+    exhausted = choose_network_creations(POOL, [*networks, taken], "r1", "w1")
     assert exhausted == SubnetsExhausted(POOL)
-    assert exhausted.reason == "the run subnets 10.213.0.0/22 have no /24 left for a run network"
+    assert exhausted.reason == "the run subnets 10.213.0.0/22 have no /24 left for a network"
+
+
+def test_a_pool_with_one_slash_24_left_has_none_for_the_second_network() -> None:
+    taken = ListedNetwork("most", {}, ("10.213.0.0/23", "10.213.2.0/24"))
+    assert choose_network_creations(POOL, [taken], "r1", "w1") == SubnetsExhausted(POOL)
+
+
+def test_a_new_runner_ids_networks_collide_with_no_earlier_runners() -> None:
+    old = [
+        ListedNetwork(
+            "orbit-run-W", label_network(NetworkKind.RUN, "old", "W"), ("10.213.1.0/24",)
+        ),
+        ListedNetwork(
+            "orbit-egress-old", label_network(NetworkKind.EGRESS, "old"), ("10.213.0.0/24",)
+        ),
+    ]
+    planned = choose_network_creations(POOL, old, "new", "W")
+    assert isinstance(planned, tuple)
+    assert [(creation.name, creation.subnet) for creation in planned] == [
+        ("orbit-egress-new", IPv4Network("10.213.2.0/24")),
+        ("orbit-run-new-W", IPv4Network("10.213.3.0/24")),
+    ]
+
+
+def test_an_egress_network_takes_the_first_free_slash_24_and_the_run_network_the_next() -> None:
+    theirs = ListedNetwork("theirs", {}, ("10.213.0.0/24", "10.213.2.0/24"))
+    planned = choose_network_creations(POOL, [theirs], "r1", "w1")
+    assert isinstance(planned, tuple)
+    assert [creation.subnet for creation in planned] == [
+        IPv4Network("10.213.1.0/24"),
+        IPv4Network("10.213.3.0/24"),
+    ]
+
+
+def test_a_missing_egress_network_avoids_the_runners_own_run_network() -> None:
+    run = ListedNetwork("run", label_network(NetworkKind.RUN, "r1", "w1"), ("10.213.0.0/24",))
+    planned = choose_network_creations(POOL, [run], "r1", "w1")
+    assert isinstance(planned, tuple)
+    assert [(creation.kind, creation.subnet) for creation in planned] == [
+        (NetworkKind.EGRESS, IPv4Network("10.213.1.0/24"))
+    ]
 
 
 def listed(
     upstream: str = TARGET.upstream,
     state: str = "running",
-    networks: tuple[str, ...] = ("orbit-egress-r1", "orbit-run-w1"),
+    networks: tuple[str, ...] = ("orbit-egress-r1", "orbit-run-r1-w1"),
     container_id: str = "gw",
 ) -> ListedGateway:
     return ListedGateway(container_id, upstream, state, networks)
@@ -160,16 +202,16 @@ def test_a_running_gateway_off_the_run_network_is_connected() -> None:
 
 def test_with_no_gateway_one_starts_on_the_egress_and_run_networks() -> None:
     assert choose_gateway_step([], TARGET, "r1") == GatewayStart(
-        (), ("orbit-egress-r1", "orbit-run-w1")
+        (), ("orbit-egress-r1", "orbit-run-r1-w1")
     )
 
 
 @pytest.mark.parametrize(
     "gateways",
     [
-        [listed(upstream="http://orbit:1/mcp", networks=("orbit-egress-r1", "orbit-run-w0"))],
-        [listed(state="exited", networks=("orbit-egress-r1", "orbit-run-w0"))],
-        [listed(networks=("orbit-run-w0",)), listed(container_id="gw2", networks=("podman",))],
+        [listed(upstream="http://orbit:1/mcp", networks=("orbit-egress-r1", "orbit-run-r1-w0"))],
+        [listed(state="exited", networks=("orbit-egress-r1", "orbit-run-r1-w0"))],
+        [listed(networks=("orbit-run-r1-w0",)), listed(container_id="gw2", networks=("podman",))],
     ],
 )
 def test_a_gateway_relaying_elsewhere_stopped_or_doubled_is_replaced_on_its_run_networks(
@@ -178,5 +220,5 @@ def test_a_gateway_relaying_elsewhere_stopped_or_doubled_is_replaced_on_its_run_
     step = choose_gateway_step(gateways, TARGET, "r1")
     assert step == GatewayStart(
         tuple(gateway.container_id for gateway in gateways),
-        ("orbit-egress-r1", "orbit-run-w0", "orbit-run-w1"),
+        ("orbit-egress-r1", "orbit-run-r1-w0", "orbit-run-r1-w1"),
     )

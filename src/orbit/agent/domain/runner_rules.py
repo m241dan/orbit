@@ -353,7 +353,7 @@ def build_run_arguments(
             for bind in spec.binds
             for argument in _build_bind_arguments(bind, real_sources[bind.source])
         ),
-        *_build_limit_arguments(spec),
+        *_build_limit_arguments(spec, runner_id),
         "--entrypoint",
         "sleep",
         spec.image,
@@ -452,26 +452,26 @@ def _build_map_arguments(owner_id: int) -> tuple[str, ...]:
     )
 
 
-def _build_limit_arguments(spec: ContainerSpec) -> tuple[str, ...]:
-    """The Podman arguments that give ``spec``'s container its network and limit its memory and
-    CPUs, as it asks."""
+def _build_limit_arguments(spec: ContainerSpec, runner_id: str) -> tuple[str, ...]:
+    """The Podman arguments that give ``spec``'s container its network, runner ``runner_id``'s
+    when a run network, and limit its memory and CPUs, as it asks."""
     return (
-        *_build_network_arguments(spec.network),
+        *_build_network_arguments(spec.network, runner_id),
         *(("--memory", f"{spec.memory_mb}m") if spec.memory_mb is not None else ()),
         *(("--cpus", str(spec.cpus)) if spec.cpus is not None else ()),
     )
 
 
-def _build_network_arguments(network: Network) -> tuple[str, ...]:
+def _build_network_arguments(network: Network, runner_id: str) -> tuple[str, ...]:
     """The Podman arguments that put a container on ``network``: Podman's default one, none,
-    or a workspace's run network alone."""
+    or runner ``runner_id``'s run network for a workspace alone."""
     match network:
         case "open":
             return ()
         case "none":
             return ("--network", "none")
         case RunNetwork(workspace_id=workspace_id):
-            return ("--network", name_run_network(workspace_id))
+            return ("--network", name_run_network(runner_id, workspace_id))
         case _:
             assert_never(network)
 

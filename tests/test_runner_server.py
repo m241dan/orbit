@@ -126,7 +126,10 @@ async def test_a_start_on_a_run_network_joins_that_network(tmp_path: Path) -> No
 
     assert frames == [{"frame": "started", "container_id": "abc123"}]
     [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
-    assert run[run.index("--network") : run.index("--network") + 2] == ["--network", "orbit-run-w1"]
+    assert run[run.index("--network") : run.index("--network") + 2] == [
+        "--network",
+        "orbit-run-test-runner-w1",
+    ]
 
 
 async def test_a_start_on_a_run_network_no_workspace_names_is_refused(tmp_path: Path) -> None:

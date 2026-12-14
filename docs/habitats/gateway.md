@@ -58,12 +58,17 @@ labelled `orbit.runner=<id>` and `orbit.network=egress` or `run`, and takes thei
 the IPv4 pool `orbit runner --run-subnets CIDR` names, by default `10.213.0.0/16`, away from the
 networks Podman picks by itself (spike S2 saw an inner Podman choose an outer network's subnet):
 
-- **The egress network**, `orbit-egress-<runner id>`, routed, on the pool's first /24. Only the
-  gateway joins it; through it the gateway reaches `orbit serve`.
-- **A run network** per workspace, `orbit-run-<workspace id>`, `--internal`, so it has no route
-  out, labelled `orbit.workspace=<workspace id>` too, on the first further /24 of the pool that
-  no network Podman lists overlaps. A pool with none left refuses the request: `the run subnets
-  <pool> have no /24 left for a run network`.
+- **The egress network**, `orbit-egress-<runner id>`, routed. Only the gateway joins it;
+  through it the gateway reaches `orbit serve`.
+- **A run network** per workspace, `orbit-run-<runner id>-<workspace id>`, `--internal`, so it
+  has no route out, labelled `orbit.workspace=<workspace id>` too.
+
+Each network created takes the first /24 of the pool that no network Podman lists overlaps, nor
+the other network created with it, the egress network first. Naming the run network for its
+runner too, and checking every subnet against what's there, keeps a runner restarted under
+another `--id`, or a second runner on the same Podman, clear of the networks earlier runners
+left. A pool with no /24 left refuses the request: `the run subnets <pool> have no /24 left for
+a network`.
 
 Each is found again by its labels and reused, never created twice. Runs join their workspace's
 run network alone (`ContainerSpec.network` is `RunNetwork(workspace_id)`), with no capability
