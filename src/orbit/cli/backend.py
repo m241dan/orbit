@@ -223,7 +223,8 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
     :func:`open_workspace` opens it, without checking git's identity, as only ``orbit serve``
     does, nor flagging it served, listing the saved sessions to pick from if ``pick_session``;
     its run containers are labelled as a chat's of its state directory and workspace lock, as
-    :func:`name_chat` names it, so no ``orbit serve`` nor a chat of another workspace removes
+    :func:`name_chat` names it, within a token of this backend's own if another orbit holds the
+    lock, so no ``orbit serve``, chat of another workspace nor later holder of the lock removes
     them as it starts, and, holding the lock with habitats enabled, it removes those a previous
     chat holding it left as it starts.
 
@@ -231,12 +232,14 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
     """
     user = load_user_config(directories.user_config)
     usage_source = build_usage_source(flags)
-    make = build_maker(
-        flags,
-        user,
-        pick_session=pick_session,
-        name=lambda lock: name_chat(directories.state, lock),
-    )
+    # A chat reading a workspace another orbit holds takes a token of its own, so the lock's
+    # next holder, pruning the holder's id as it starts, never removes this chat's runs.
+    reader = secrets.token_hex(8)
+
+    def name(workspace: ServedWorkspace) -> str:
+        return name_chat(directories.state, workspace.lock, _find_reader(workspace, reader))
+
+    make = build_maker(flags, user, pick_session=pick_session, name=name)
     store = open_store(directories.state)
     configuring = Configuring(user.directory, worktree=False, runtime=flags.runtime)
     try:
@@ -245,7 +248,7 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
         asyncio.run(store.close())
         raise
     served = opened.served
-    parts = _build_chat_parts(flags, store, user, served, name_chat(directories.state, served.lock))
+    parts = _build_chat_parts(flags, store, user, served, name(served))
     return _InProcess(
         lambda: ControlPlane([opened.make()], usage_source, parts=parts),
         store,
@@ -255,10 +258,18 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
     )
 
 
-def name_chat(state: Path, lock: WorkspaceLock) -> str:
-    """The id of the chat keeping its state in ``state`` that holds, or waits for, ``lock``:
-    only one live chat holds a workspace's lock, so no other chat's runs carry it."""
-    return name_orbit("chat", str(state), str(lock.path))
+def name_chat(state: Path, lock: WorkspaceLock, reader: str | None = None) -> str:
+    """The id of the chat keeping its state in ``state`` that holds ``lock``, or, reading the
+    workspace while another orbit holds it, of the chat with the token ``reader``: only one
+    live chat holds a workspace's lock, and each reader's token is its own, so no other chat's
+    runs carry it."""
+    scope = str(lock.path) if reader is None else f"{lock.path}\0{reader}"
+    return name_orbit("chat", str(state), scope)
+
+
+def _find_reader(workspace: ServedWorkspace, reader: str) -> str | None:
+    """The token ``reader`` if another orbit holds ``workspace``'s lock, or else None."""
+    return None if workspace.owner is None else reader
 
 
 def _build_chat_parts(
@@ -301,12 +312,12 @@ def build_maker(
     user: UserConfig,
     *,
     pick_session: bool,
-    name: Callable[[WorkspaceLock], str] | None = None,
+    name: Callable[[ServedWorkspace], str] | None = None,
 ) -> HostMaker:
     """What gives, for a served workspace and its configuration, what builds its host as
     ``flags`` ask, with the ``user`` config and the planner's depths orbit ships, listing the
     saved sessions to pick from if ``pick_session``, its run containers labelled with the id
-    ``name`` gives for the workspace's lock, if given, or else with ``flags``'.
+    ``name`` gives for the workspace, if given, or else with ``flags``'.
 
     Exits with status 2 if a depth's file can't be read.
     """
@@ -315,7 +326,7 @@ def build_maker(
     def make(
         workspace: ServedWorkspace, config: OrbitConfig
     ) -> Callable[[OpenedStore], WorkspaceHost]:
-        orbit_id = flags.orbit_id if name is None else name(workspace.lock)
+        orbit_id = flags.orbit_id if name is None else name(workspace)
         backend = replace(flags, owner=workspace.owner, lock=workspace.lock, orbit_id=orbit_id)
         return _host_maker(backend, workspace.root, config, user, depths, pick_session=pick_session)
 

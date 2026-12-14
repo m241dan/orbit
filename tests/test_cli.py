@@ -1113,6 +1113,64 @@ def test_chat_labels_its_runs_with_its_own_orbit_id(
     assert [parts.orbit_id for parts in host_parts] == [orbit_id]
 
 
+def run_chat_read_only(
+    monkeypatch: pytest.MonkeyPatch, config_dir: Path, root: Path
+) -> list[PlaneParts]:
+    """Run a chat with habitats enabled over ``root``, whose lock another orbit holds; the
+    parts of its control plane."""
+    built: list[PlaneParts] = []
+
+    def make(*args: Any, **kwargs: Any) -> PlaneParts:
+        built.append(PlaneParts(*args, **kwargs))
+        return built[-1]
+
+    config_dir.mkdir(exist_ok=True)
+    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
+    monkeypatch.setattr("orbit.cli.backend.PlaneParts", make)
+    owner = WorkspaceLock(root / ".orbit")
+    owner.take()
+    try:
+        assert runner.invoke(app, ["chat", "-C", str(root)]).exit_code == 0
+    finally:
+        owner.close()
+    return built
+
+
+def test_a_read_only_chat_labels_its_runs_with_an_id_no_lock_holder_shares(
+    launched: list[WorkspaceHost],
+    host_parts: list[HostParts],
+    monkeypatch: pytest.MonkeyPatch,
+    config_dir: Path,
+    tmp_path: Path,
+) -> None:
+    [plane] = run_chat_read_only(monkeypatch, config_dir, tmp_path)
+
+    [session] = launched
+    assert session.read_only
+    assert session.agents is not None and session.agents.containers is not None
+    lock = tmp_path / ".orbit" / "workspace.lock"
+    holder = name_orbit("chat", str(tmp_path / "state"), str(lock))
+    [parts] = host_parts
+    assert session.agents.containers.orbit_id == parts.orbit_id == plane.orbit_id != holder
+    assert plane.prune_containers is None
+
+
+def test_two_read_only_chats_label_their_runs_with_ids_of_their_own(
+    launched: list[WorkspaceHost],
+    host_parts: list[HostParts],
+    monkeypatch: pytest.MonkeyPatch,
+    config_dir: Path,
+    tmp_path: Path,
+) -> None:
+    run_chat_read_only(monkeypatch, config_dir, tmp_path)
+    run_chat_read_only(monkeypatch, config_dir, tmp_path)
+
+    first, second = host_parts
+    assert first.orbit_id != second.orbit_id
+
+
 def lay_out_uploads(root: Path, outside: Path, layout: str) -> None:
     """Give the workspace at ``root`` an uploads folder as ``layout`` says: ``real``, a
     ``symlinked-uploads`` folder or a ``symlinked-orbit`` directory, each link to a directory

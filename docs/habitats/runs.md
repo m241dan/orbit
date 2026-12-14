@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's; the agents pane shows the container.
+description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/domain/turn_specs.py
@@ -79,10 +79,12 @@ An orbit's id is its kind, `serve` for `orbit serve` and `chat` for a backend in
 frontend's own process (`orbit chat`, `orbit overview`), and the first 16 hex digits of a
 SHA-256, such as `serve-3f2a9c0b1d4e5f60` (`name_orbit`): of its state directory for a serve,
 and of its state directory and the path of the workspace lock it holds for a chat
-(`name_chat`, in `orbit.cli.backend`), as only one live chat can hold a workspace's lock. Each
-is the same each time it starts, and different for a chat of another workspace, a chat beside
-a serve, or an `orbit serve` with another `--state-dir`, though they share the machine's one
-runner. Entry names it and hands it to the turns' and steps' containers and to the control
+(`name_chat`, in `orbit.cli.backend`), as only one live chat can hold a workspace's lock. A
+chat that opens the workspace read-only, another orbit holding the lock, adds a random token
+of its own to the digest, so no two such chats share an id, and no chat that holds the lock,
+now or later, has it. Each but a read-only chat's is the same each time it starts, and each
+is different for a chat of another workspace, a chat beside a serve, or an `orbit serve` with
+another `--state-dir`, though they share the machine's one runner. Entry names it and hands it to the turns' and steps' containers and to the control
 plane.
 
 When `orbit serve` starts with habitats enabled, its control plane, before it opens any
@@ -91,8 +93,11 @@ its own id (`HabitatRuntime.prune`, through `remove_leftovers` in
 `orbit.agent.application.leftovers`), so the turns and steps its previous run left running,
 as when it crashed, end with it. A chat does the same as it starts, once it holds its
 workspace's lock, removing those a chat killed in that workspace left; a chat that opens the
-workspace read-only, another orbit holding the lock, removes none. Another chat's or a serve's
-containers carry other ids and run on. The gateway is kept, and runs reach the new orbit
+workspace read-only, another orbit holding the lock, removes none, and a chat that takes the
+lock while it runs, or after it was killed, never removes its runs. A read-only chat that
+takes the lock over keeps its id, so the runs it starts carry its token still and no later
+chat removes them; those it leaves, killed, run on until the runner restarts. Another chat's
+or a serve's containers carry other ids and run on. The gateway is kept, and runs reach the new orbit
 through it.
 A prune the runner fails or doesn't answer is recorded on an `orbit.habitat.prune` span and
 start-up goes on; runs then fail as the runner does. With habitats off, nothing is pruned.
