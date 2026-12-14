@@ -5,11 +5,10 @@ It takes commands from the frontends, asks the domain what follows from them, dr
 ports to do it, and reports what happened as events.
 """
 
-from collections.abc import Awaitable, Callable, Collection, Coroutine, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
@@ -1804,11 +1803,16 @@ class WorkspaceHost:
         if self._habitat is not None:
             self._detecting.start(self._open_habitat(self._habitat))
 
-    def _open_habitat(self, detection: HabitatDetection) -> Coroutine[Any, Any, None]:
-        """What opens the habitat ``detection`` owns: its proposals', which build it, if
-        there's a builder, else the detection alone."""
+    async def _open_habitat(self, detection: HabitatDetection) -> None:
+        """Open the habitat ``detection`` owns, through its proposals, which build it, if
+        there's a builder, else through the detection alone, then hold the wait for it the
+        session open saved, if any, against it as it stands, once no switch is under way: a
+        habitat stored proven anew while orbit was stopped publishes no change."""
         proposals = self._proposals
-        return detection.detect() if proposals is None else proposals.open()
+        await (detection.detect() if proposals is None else proposals.open())
+        work = self._work
+        if work is not None:
+            await self._switcher.between_switches(work.recheck_habitat)
 
     def _run_check(self, checks: str, trigger: str) -> None:
         """Run the checks a trigger's ``checks`` names, as the trigger named ``trigger`` fired,

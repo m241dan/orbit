@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from opentelemetry.trace import StatusCode
 
-from orbit.agent import WorkspaceHost
+from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.habitat_detection import (
     DetectionParts,
     HabitatDetection,
@@ -144,6 +144,19 @@ async def test_outside_a_git_repository_the_habitat_is_detected_from_no_files() 
         last_failure="The configured habitat Dockerfile deploy/Containerfile isn't in the"
         " repository at the base commit.",
     )
+    await session.close()
+
+
+async def test_without_agents_the_habitat_is_detected_from_no_files() -> None:
+    store = FakeStore()
+    session = WorkspaceHost(
+        HostParts(store=store, workspace_id="w1", habitats=ON, habitat_config=ORBITS)
+    )
+
+    await opened(session)
+
+    assert store.habitat_kept is not None
+    assert store.habitat_kept.dockerfile_path is None
     await session.close()
 
 

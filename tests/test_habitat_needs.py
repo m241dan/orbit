@@ -3,8 +3,9 @@ builder task and pauses the work lane for the habitat, running nothing else; a h
 anew reruns the task by itself on the work it left, its prompt saying what changed, a rerun cut
 short keeping its wait; a second ask stays paused for the owner without asking the builder
 again; a broken habitat keeps the pause with the failure shown; removing the waiting task lifts
-it; a restart is paused again; and the review lane isn't told the waiting task ended, so its
-batch is reviewed only once its rerun lands."""
+it; a restart is paused again, rerunning the task if the habitat stored was proven anew; and
+the review lane isn't told the waiting task ended, so its batch is reviewed only once its rerun
+lands."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -427,6 +428,45 @@ async def test_a_restart_with_a_task_waiting_for_the_habitat_is_paused_again() -
 
     assert turns_of(again.session).paused == HabitatPaused(NEEDS)
     assert shown_pause(again.session) == PAUSED
+    await again.session.close()
+
+
+async def restarted(rig: Rig, slice_digest: str, *later: Script) -> Rig:
+    """A fresh host on ``rig``'s store, its agents playing ``later``, the habitat stored proven
+    with ``slice_digest`` as ``rig``'s session closed, opening the session saved; returned once
+    its habitat is detected."""
+    await rig.session.close()
+    rig.store.habitat_kept = replace(rig.record, state="proven", slice_digest=slice_digest)
+    again = hosting(*later, store=rig.store, new_id=lambda: "session-2")
+    again.prompts = rig.prompts
+    await again.session.open_latest()
+    await built(again.session)
+    return again
+
+
+async def test_a_restart_on_a_habitat_proven_anew_meanwhile_reruns_the_task() -> None:
+    rig = await paused_rig()
+    prompts = rig.prompts
+
+    again = await restarted(rig, "sha256:slice-2", completes(prompts), completes(prompts))
+    await eventually(lambda: again.status("2") == "completed")
+
+    assert again.status("1") == "completed"
+    assert prompts[1].startswith(f"{RERUN}\n\n{CODEC.prompt}")
+    assert turns_of(again.session).paused is None
+    await again.session.close()
+
+
+async def test_a_restart_on_a_habitat_proven_at_the_waits_slice_stays_paused() -> None:
+    rig = await paused_rig()
+    prompts = rig.prompts
+
+    again = await restarted(rig, SLICE_ID, completes(prompts), completes(prompts))
+    await send(again.session, RunTasks())
+
+    assert len(prompts) == 1
+    assert turns_of(again.session).paused == HabitatPaused(NEEDS)
+    assert again.status("1") == "pending"
     await again.session.close()
 
 

@@ -63,8 +63,9 @@ The wait, the task, its needs, how often it asked, the habitat's slice digest an
 last proven as it asked, and whether it's paused or rerunning, is kept with the session (see
 [What a session holds](../sessions/what-a-session-holds.md)), so a restarted orbit, or a switch
 back to the session, is paused for it again and never runs the waiting task early. Once the
-session is open and its work lane ready, the wait is held against the habitat as it stands, which
-another session or an earlier run may have changed: proven anew for the wait (with a slice other
+session is open and its work lane ready, as a switch ends or, as orbit starts, once the habitat is
+detected (a habitat stored proven anew while orbit was stopped publishes no change), the wait is
+held against the habitat as it stands, which another session or an earlier run may have changed: proven anew for the wait (with a slice other
 than the one the task asked at, or, after a second ask, again since it asked), the task reruns as
 below; broken, its failure is noted; unchanged, the run stays paused.
 
