@@ -25,7 +25,7 @@ import signal
 import sys
 import tempfile
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Literal, assert_never
 
@@ -40,6 +40,7 @@ from orbit.agent.domain.inherited_env import (
 )
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
+    IMAGE_ID_PREFIX,
     ExecRefused,
     ImageBuildRefused,
     ImageRemoval,
@@ -85,15 +86,15 @@ PID_DIRECTORY = "/tmp"
 FAILURE_TAIL = 4096
 """The most bytes at the end of a failed build's output its failure keeps."""
 
-ID_PREFIX = "sha256:"
-"""What Podman may put before an image's id in its id file, left out of the id the runner
-gives, as the bare id names the image everywhere Podman takes one."""
-
 OutputStream = Literal["stdout", "stderr"]
 """Which of a build's streams a chunk of its output came from."""
 
 OutputSink = Callable[[OutputStream, bytes], Awaitable[None]]
 """Where a build's output goes, chunk by chunk, as it's written."""
+
+RemovalOutcome = Literal["removed", "in-use"]
+"""What became of an image the runner removes: gone, removed or gone already, or left in place
+as one a container uses."""
 
 # Run by the interpreter orbit runs on in place of the ``podman exec`` client: it starts the
 # client with its own stdin, stdout and stderr, delivers each signal it catches to the command
@@ -128,8 +129,9 @@ sys.exit(128 - status if status < 0 else status)
 
 
 class ContainerRefused(Exception):
-    """The runner won't start the container or build the image, or won't reach a container
-    that isn't its own, for ``reason``."""
+    """The runner won't start the container or build the image, won't reach a container that
+    isn't its own, or won't list or remove the images of a workspace it refuses, such as one
+    with an empty id, for ``reason``."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
@@ -431,12 +433,12 @@ class PodmanRunner:
             raise ContainerRefused(listing.reason)
         images = _parse_images(await self._run(listing.arguments))
         chosen = choose_removable_images(images, workspace_id, keep, self._runner_id)
-        removed = [image.image_id for image in chosen if await self._remove_image(image)]
-        return tuple(removed)
+        outcomes = [(image.image_id, await self._remove_image(image)) for image in chosen]
+        return tuple(_select_removed(outcomes))
 
-    async def _remove_image(self, image: RemovableImage) -> bool:
-        """Whether ``image`` is gone, removed or gone already, as one an earlier removal pruned
-        is, rather than left in place as one in use.
+    async def _remove_image(self, image: RemovableImage) -> RemovalOutcome:
+        """What became of ``image``: gone, removed or gone already, as one an earlier removal
+        pruned is, or left in place as one in use.
 
         Raises ``PodmanFailed`` when Podman fails otherwise.
         """
@@ -445,9 +447,9 @@ class PodmanRunner:
         removal = read_image_removal(status, errors.decode(errors="replace"))
         match removal:
             case ImageRemoval.REMOVED:
-                return True
+                return "removed"
             case ImageRemoval.IN_USE:
-                return False
+                return "in-use"
             case ImageRemoval.FAILED:
                 raise PodmanFailed(_word_failure(arguments, status, errors))
             case _:
@@ -530,14 +532,28 @@ async def _pump_output(
 
 
 def _read_image_id(image_id_file: Path) -> str:
-    """The image id Podman wrote to ``image_id_file``, without ``ID_PREFIX``.
+    """The image id Podman wrote to ``image_id_file``, without ``IMAGE_ID_PREFIX``, as the
+    bare id names the image everywhere Podman takes one.
 
     Raises ``PodmanFailed`` when it wrote none.
     """
     written = image_id_file.read_text().strip() if image_id_file.exists() else ""
     if not written:
         raise PodmanFailed("podman build wrote no image id")
-    return written.removeprefix(ID_PREFIX)
+    return written.removeprefix(IMAGE_ID_PREFIX)
+
+
+def _select_removed(outcomes: Sequence[tuple[str, RemovalOutcome]]) -> Iterator[str]:
+    """The ids among ``outcomes``, each an image's id and what became of it, of the images
+    removed, in their order."""
+    for image_id, outcome in outcomes:
+        match outcome:
+            case "removed":
+                yield image_id
+            case "in-use":
+                pass
+            case _:
+                assert_never(outcome)
 
 
 def _count(items: Sequence[str]) -> tuple[str, ...]:

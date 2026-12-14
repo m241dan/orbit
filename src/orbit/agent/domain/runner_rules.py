@@ -567,7 +567,7 @@ def build_signal_arguments(container_id: str, signal_number: int, pid_file: str)
 
 @dataclass(frozen=True)
 class ListAccepted:
-    """The runner may list its containers with the Podman ``arguments``."""
+    """The runner may list its containers or images with the Podman ``arguments``."""
 
     arguments: tuple[str, ...]
 
@@ -597,25 +597,31 @@ def build_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck
             "--all",
             "--format",
             "json",
-            *(
-                argument
-                for name, value in _add_runner_label(labels, runner_id).items()
-                for argument in ("--filter", f"label={name}={value}")
-            ),
+            *_build_label_filters(labels, runner_id),
         )
     )
 
 
+def _build_label_filters(labels: Mapping[str, str], runner_id: str) -> tuple[str, ...]:
+    """The Podman ``--filter`` arguments that keep only what carries every one of ``labels``
+    and runner ``runner_id``'s label."""
+    return tuple(
+        argument
+        for name, value in _add_runner_label(labels, runner_id).items()
+        for argument in ("--filter", f"label={name}={value}")
+    )
+
+
 def select_own[T](
-    containers: Sequence[T],
+    items: Sequence[T],
     labels_of: Callable[[T], Mapping[str, str]],
     labels: Mapping[str, str],
     runner_id: str,
 ) -> list[T]:
-    """Those of ``containers``, each labelled as ``labels_of`` says, that carry every one of
-    ``labels`` and runner ``runner_id``'s label."""
+    """Those of ``items``, containers or images, each labelled as ``labels_of`` says, that
+    carry every one of ``labels`` and runner ``runner_id``'s label."""
     wanted = _add_runner_label(labels, runner_id).items()
-    return [container for container in containers if wanted <= labels_of(container).items()]
+    return [item for item in items if wanted <= labels_of(item).items()]
 
 
 def _add_runner_label(labels: Mapping[str, str], runner_id: str) -> dict[str, str]:
@@ -686,13 +692,7 @@ def build_image_list_arguments(workspace_id: str, runner_id: str) -> ListCheck:
             "--all",
             "--format",
             "json",
-            *(
-                argument
-                for name, value in _add_runner_label(
-                    {WORKSPACE_LABEL: workspace_id}, runner_id
-                ).items()
-                for argument in ("--filter", f"label={name}={value}")
-            ),
+            *_build_label_filters({WORKSPACE_LABEL: workspace_id}, runner_id),
         )
     )
 
