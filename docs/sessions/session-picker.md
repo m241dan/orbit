@@ -6,6 +6,8 @@ covers:
   - src/orbit/tui/sessions.py
   - src/orbit/tui/view/sessions.py
   - src/orbit/tui/view/session_picker.py
+  - src/orbit/tui/view/typing_list.py
+  - src/orbit/tui/view/opening.py
   - src/orbit/agent/application/switcher.py
   - src/orbit/agent/domain/activity.py
 ---
@@ -16,6 +18,12 @@ Every chat, in process or connected to an `orbit serve` (see
 [Running orbit serve](../serving/orbit-serve.md)), starts with the session
 picker, connected once you've picked the workspace (see
 [The workspace picker](../workspaces/workspace-picker.md)).
+
+The chat waits for the first catalog of the workspaces before it opens anything. Connected, that
+opens the workspace picker; picking a workspace there opens its session picker, but with `--new`
+or `--name` the chat attaches to that workspace's active session and then starts the new session.
+A chat running its own control plane attaches to its repository's active session, then opens the
+session picker, or with `--new` or `--name` starts the new session instead.
 
 ## What it lists
 
@@ -43,7 +51,8 @@ and can't be opened either.
 
 `j`/`k` (or the arrow keys) move and `enter` picks the highlighted session. On `New session`,
 `enter` asks for a name: `enter` starts the session, named for the date and time if you leave the
-name empty, and `esc` goes back to the list. `esc` on the list quits orbit. Any draft orbit added
+name empty, and `esc` goes back to the list. `esc` on the list quits orbit. The keys the list or the name box
+answer to show under the picker, the box's while it's shown. Any draft orbit added
 before you picked, such as a fix for a step that failed the startup check, carries over into the
 session you pick, and the session it was added to is then deleted. The startup check doesn't keep
 you from switching: it runs on the base commit rather than in a session, and if it fails after you

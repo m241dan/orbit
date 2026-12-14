@@ -28,9 +28,10 @@ reviewer as it was (`Cancelled: queued for the reviewer before lens reviewers`):
 suggested nothing, closing its batch, and orbit names the commits they leave unreviewed (`Reviews
 queued before lens reviewers were cancelled; unreviewed: 1a2b3c4, 5d6e7f8.`); a review that was
 running comes back interrupted, as any task does, and one that had ended stays as it was. A task
-waiting for the `super-reviewer`, which the super review's three lens reviewers replaced, is
-cancelled the same way, with the same notice naming the commit its super review left unreviewed,
-whichever orbit saved the session.
+waiting for a role orbit no longer ships, such as the `super-reviewer`, which the super review's
+three lens reviewers replaced, is cancelled too, whichever orbit saved the session, as `Cancelled:
+queued for a role orbit no longer ships`, with the same notice naming the commit its review left
+unreviewed.
 
 ## Conversations and settings
 

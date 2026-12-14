@@ -8,6 +8,7 @@ covers:
   - src/orbit/cli/overview.py
   - src/orbit/cli/batch.py
   - src/orbit/cli/habitat.py
+  - src/orbit/cli/errors.py
 ---
 
 # The command line
@@ -81,6 +82,9 @@ uv run orbit version                           # show the installed version
 ```
 
 With orbit installed as a tool, drop the `uv run`.
+
+A command that finds orbit's configuration invalid prints `Invalid orbit configuration: ` and the
+error to stderr, and exits with status 2.
 
 How `orbit serve`, `--connect`, `--remote`, `orbit web`, `orbit status`, `orbit token` and `orbit certs` work is in
 [Serving](../serving/index.md); `orbit db` in [Backing up the store](../storage/backup.md) and

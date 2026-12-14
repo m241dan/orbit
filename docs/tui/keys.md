@@ -8,6 +8,7 @@ covers:
   - src/orbit/tui/view/navigation.py
   - src/orbit/tui/view/settings.py
   - src/orbit/tui/view/triggers.py
+  - src/orbit/tui/view/windows.py
 ---
 
 # Keys
