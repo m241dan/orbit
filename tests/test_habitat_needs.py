@@ -15,7 +15,7 @@ from typing import Any
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Reply
-from orbit.agent.domain.habitat_waits import HabitatPaused, HabitatWait
+from orbit.agent.domain.habitat_waits import HabitatPaused, HabitatWait, word_broken_wait
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.verification import StepFailed
 from orbit.protocol import (
@@ -562,6 +562,23 @@ async def test_the_habitat_proven_anew_in_another_session_reruns_the_task_on_swi
     assert rig.status("1") == "completed"
     assert rig.prompts[1].startswith(f"{RERUN}\n\n{CODEC.prompt}")
     assert turns_of(rig.session).paused is None
+    await rig.session.close()
+
+
+async def test_a_habitat_broken_in_another_session_shows_its_failure_on_each_switch_back() -> None:
+    rig = await paused_rig(new_id=switching())
+    broken = replace(rig.record, state="broken", last_failure="no protoc")
+    await rig.notices()
+
+    await switch_away_and_back(rig, broken)
+
+    assert (await rig.notices()).count(word_broken_wait("no protoc")) == 1
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+
+    await switch_away_and_back(rig, broken)
+
+    assert (await rig.notices()).count(word_broken_wait("no protoc")) == 1
+    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
     await rig.session.close()
 
 
