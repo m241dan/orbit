@@ -35,8 +35,8 @@ async def erase(
     first, its fallback files, session locks, uploads, if it's a clone orbit made, its
     directory, never a directory orbit didn't clone into, and its checkouts and mirror, then its
     records, so a failure partway leaves it registered for purging again, and last, if habitats
-    are on, every image of it ``runtime`` keeps, a failure of that recorded on the span current
-    rather than raised."""
+    are on, every image of it ``runtime`` keeps and then its run network, a failure of either
+    recorded on the span current rather than raised."""
     files = await deletion.remove_fallback_files(workspace)
     await deletion.remove_session_locks(workspace.id)
     uploads = await deletion.remove_uploads(workspace.path)
@@ -49,8 +49,10 @@ async def erase(
     await deletion.remove_mirror(workspace.id)
     sessions = await deletion.remove_records(workspace.id)
     if runtime is not None:
-        # Workspace ids are never used again, so nothing would ever remove these otherwise.
+        # Workspace ids are never used again, so nothing would ever remove these otherwise,
+        # and each run network holds a subnet of the runner's pool until it's removed.
         await clean_up(_remove_images(runtime, workspace.id))
+        await clean_up(runtime.remove_network(workspace.id))
     return Purged(workspace, sessions, files, uploads, clone)
 
 

@@ -1,7 +1,7 @@
 """Purging a workspace, the one use case ``orbit db forget`` and a server removing a workspace
 with ``purge`` share: refused, deleting nothing, if it isn't registered, another orbit holds it
 or its clone's work would be lost; else stopped, its files deleted, then its records, then, with
-habitats on, its images, a failure of which leaves the purge standing."""
+habitats on, its images and its run network, a failure of which leaves the purge standing."""
 
 from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
@@ -21,8 +21,8 @@ CLONE = RegisteredWorkspace("w", "/clones/proj", served=False, managed=True)
 
 
 class StepRuntime(FakeBuildRuntime):
-    """A habitat runtime noting each removal of images in ``steps``, failing as
-    ``remove_failure`` says, if it does."""
+    """A habitat runtime noting each removal of images and of a run network in ``steps``,
+    failing to remove images as ``remove_failure`` says, if it does."""
 
     def __init__(self, steps: list[str], remove_failure: str | None = None) -> None:
         super().__init__(remove_failure=remove_failure)
@@ -31,6 +31,10 @@ class StepRuntime(FakeBuildRuntime):
     async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
         self.steps.append(f"images {workspace_id} keeping {sorted(keep)}")
         return await super().remove_images(workspace_id, keep)
+
+    async def remove_network(self, workspace_id: str) -> None:
+        self.steps.append(f"network {workspace_id}")
+        await super().remove_network(workspace_id)
 
 
 class FakePurging:
@@ -210,16 +214,17 @@ async def test_uploads_that_cant_be_deleted_keep_its_records_so_purging_again_wo
     assert purged.uploads == 4 and purging.steps[-2:] == ["records", "let go"]
 
 
-async def test_a_purge_with_habitats_on_removes_all_its_images_after_its_records() -> None:
+async def test_a_purge_with_habitats_on_removes_its_images_and_network_after_its_records() -> None:
     purging = FakePurging()
     purging.runtime = StepRuntime(purging.steps)
 
     await purge(purging, "w")
 
-    assert purging.steps[-3:] == ["records", "images w keeping []", "let go"]
+    assert purging.steps[-4:] == ["records", "images w keeping []", "network w", "let go"]
+    assert purging.runtime.removed_networks == ["w"]
 
 
-async def test_a_refused_purge_removes_no_images() -> None:
+async def test_a_refused_purge_removes_no_images_and_no_network() -> None:
     purging = FakePurging(CLONE)
     purging.runtime = StepRuntime(purging.steps)
     purging.lost = PurgeLosses(clone=("1 stash",))
@@ -227,7 +232,7 @@ async def test_a_refused_purge_removes_no_images() -> None:
     with pytest.raises(PurgeRefused):
         await purge(purging, "w")
 
-    assert not [step for step in purging.steps if step.startswith("images")]
+    assert not [step for step in purging.steps if step.startswith(("images", "network"))]
 
 
 async def test_images_that_cant_be_removed_leave_the_purge_standing_and_are_traced() -> None:
@@ -245,3 +250,31 @@ async def test_images_that_cant_be_removed_leave_the_purge_standing_and_are_trac
         for event in span.events
         if event.name == SpanEventName.HABITAT_CLEANUP_FAILED
     ] == ["runner: no such socket"]
+
+
+async def test_a_network_that_cant_be_removed_leaves_the_purge_standing_and_is_traced() -> None:
+    traced = Traced()
+    purging = FakePurging()
+    purging.runtime = StepRuntime(purging.steps)
+    purging.runtime.network_failure = "runner: no such socket"
+
+    with traced.telemetry.span("orbit.purge"):
+        purged = await purge(purging, "w")
+
+    assert purged == Purged(PROJECT, sessions=3, fallback_files=2, uploads=4, clone=None)
+    assert purging.steps[-4:] == ["records", "images w keeping []", "network w", "let go"]
+    [span] = traced.spans("orbit.purge")
+    assert [
+        (event.attributes or {}).get("error")
+        for event in span.events
+        if event.name == SpanEventName.HABITAT_CLEANUP_FAILED
+    ] == ["runner: no such socket"]
+
+
+async def test_images_that_cant_be_removed_still_leave_the_network_removed() -> None:
+    purging = FakePurging()
+    purging.runtime = StepRuntime(purging.steps, remove_failure="runner: no such socket")
+
+    await purge(purging, "w")
+
+    assert purging.runtime.removed_networks == ["w"]

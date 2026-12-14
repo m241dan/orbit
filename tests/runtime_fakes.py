@@ -154,6 +154,10 @@ class FakeHabitatRuntime:
         """Refuse to remove images."""
         raise RuntimeFailed("the fake runtime removes no images")
 
+    async def remove_network(self, workspace_id: str) -> None:
+        """Refuse to remove a run network."""
+        raise RuntimeFailed("the fake runtime removes no networks")
+
     async def ensure_gateway(
         self, upstream_host: str, upstream_port: int, workspace_id: str
     ) -> str:

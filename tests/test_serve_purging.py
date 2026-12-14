@@ -344,7 +344,7 @@ def imaged(runtime: FakeBuildRuntime, workspace_id: str) -> None:
     runtime.images["busy"] = FakeImage(labels, in_use=True)
 
 
-async def test_purging_a_workspace_with_habitats_on_removes_its_images_but_those_in_use(
+async def test_purging_a_workspace_with_habitats_on_removes_its_images_and_network(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runtime = habitat_runtime(monkeypatch)
@@ -361,9 +361,10 @@ async def test_purging_a_workspace_with_habitats_on_removes_its_images_but_those
 
     assert outcome == CommandAccepted(command_id="purge")
     assert set(runtime.images) == {"busy"}
+    assert runtime.removed_networks == [workspace_id]
 
 
-async def test_removing_a_workspace_without_purge_keeps_its_images(
+async def test_removing_a_workspace_without_purge_keeps_its_images_and_network(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runtime = habitat_runtime(monkeypatch)
@@ -380,3 +381,4 @@ async def test_removing_a_workspace_without_purge_keeps_its_images(
 
     assert outcome == CommandAccepted(command_id="remove")
     assert set(runtime.images) == {"slice", "busy"}
+    assert runtime.removed_networks == []

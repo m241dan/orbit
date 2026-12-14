@@ -168,6 +168,14 @@ class RemoveImagesRequest(_Closed):
     keep: tuple[str, ...] = ()
 
 
+class RemoveNetworkRequest(_Closed):
+    """Remove the run network of the workspace ``workspace_id``, having disconnected the
+    runner's gateway from it, unless another container is on it."""
+
+    request: Literal["remove_network"]
+    workspace_id: str
+
+
 class GatewayRequest(_Closed):
     """Have the runner's gateway relay to ``orbit serve`` at ``upstream_host`` on
     ``upstream_port`` from the run network of the workspace ``workspace_id``, and answer the
@@ -189,6 +197,7 @@ Request = Annotated[
     | BuildRequest
     | AddSliceRequest
     | RemoveImagesRequest
+    | RemoveNetworkRequest
     | GatewayRequest,
     Field(discriminator="request"),
 ]
@@ -259,7 +268,7 @@ class ProcessesFrame(_Closed):
 
 
 class DoneFrame(_Closed):
-    """A ``stop`` or ``prune`` was done."""
+    """A ``stop``, ``prune`` or ``remove_network`` was done."""
 
     frame: Literal["done"] = "done"
 

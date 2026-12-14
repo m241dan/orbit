@@ -402,8 +402,8 @@ class ContainerInfo:
 
 class HabitatRuntime(Protocol):
     """Starts containers, runs commands in them, lists the processes in them, and stops and
-    lists them; builds images, adds the agent slice to them, and removes them; and readies the
-    gateway through which runs reach orbit."""
+    lists them; builds images, adds the agent slice to them, and removes them; readies the
+    gateway through which runs reach orbit, and removes a workspace's run network."""
 
     async def start(self, spec: ContainerSpec) -> str:
         """Start a container from ``spec`` and return its id.
@@ -478,6 +478,16 @@ class HabitatRuntime(Protocol):
 
         Raises :class:`RuntimeFailed` when it's refused, a removal fails or the runtime doesn't
         answer.
+        """
+        ...
+
+    async def remove_network(self, workspace_id: str) -> None:
+        """Remove the runtime's run network of the workspace ``workspace_id``, having
+        disconnected its gateway from it, so its subnet is free again; one gone already counts
+        as removed, and one a container other than the gateway is on stays.
+
+        Raises :class:`RuntimeFailed` when it's refused, the removal fails or the runtime
+        doesn't answer.
         """
         ...
 

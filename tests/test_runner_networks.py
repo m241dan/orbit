@@ -1,5 +1,5 @@
 """The runner's network and gateway rules: what it accepts, which networks it creates on which
-subnets, and what it does to have its gateway ready."""
+subnets, what it does to have its gateway ready, and when it removes a run network."""
 
 from ipaddress import IPv4Network
 
@@ -8,6 +8,7 @@ import pytest
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL, RunNetwork
 from orbit.agent.domain.egress import MCP_LOOPBACK, MCP_PATH, Upstream, parse_upstream
 from orbit.agent.domain.runner_networks import (
+    GATEWAY_LABEL,
     NETWORK_LABEL,
     GatewayAccepted,
     GatewayConnect,
@@ -19,15 +20,21 @@ from orbit.agent.domain.runner_networks import (
     ListedNetwork,
     NetworkClash,
     NetworkCreation,
+    NetworkDetach,
+    NetworkInUse,
     NetworkKind,
+    NetworkRemoval,
+    NetworkUser,
     SubnetsExhausted,
     build_gateway_url,
     check_gateway,
     check_run_network,
     choose_gateway_step,
     choose_network_creations,
+    choose_network_detach,
     label_network,
     parse_run_subnets,
+    read_network_removal,
 )
 
 POOL = IPv4Network("10.213.0.0/22")
@@ -311,3 +318,59 @@ def test_a_gateways_upstream_reads_back_as_the_mcp_hosts_path_and_loopback_host(
     upstream = parse_upstream(GatewayTarget(host, 18779, "ws-1").upstream)
     assert upstream == Upstream(host, 18779, MCP_PATH)
     assert upstream.host_header == f"{MCP_LOOPBACK}:18779"
+
+
+def test_a_removed_run_networks_slash_24_is_chosen_again_for_a_later_workspace() -> None:
+    run_w0 = ListedNetwork(
+        "orbit-run-r1-w0", label_network(NetworkKind.RUN, "r1", "w0"), ("10.213.1.0/24",)
+    )
+    before = choose_network_creations(POOL, [EGRESS, run_w0], "r1", "w1")
+    after = choose_network_creations(POOL, [EGRESS], "r1", "w1")
+
+    assert isinstance(before, tuple) and isinstance(after, tuple)
+    assert [creation.subnet for creation in before] == [IPv4Network("10.213.2.0/24")]
+    assert [creation.subnet for creation in after] == [IPv4Network("10.213.1.0/24")]
+
+
+GATEWAY_USER = NetworkUser("gw", {RUNNER_LABEL: "r1", GATEWAY_LABEL: "http://orbit:1/mcp"})
+"""Runner ``r1``'s gateway on a run network."""
+
+
+@pytest.mark.parametrize(
+    ("users", "outcome"),
+    [
+        ([], NetworkDetach(())),
+        ([GATEWAY_USER], NetworkDetach(("gw",))),
+        ([GATEWAY_USER, NetworkUser("run", {RUNNER_LABEL: "r1"})], NetworkInUse()),
+        ([NetworkUser("gw2", {RUNNER_LABEL: "r2", GATEWAY_LABEL: "u"})], NetworkInUse()),
+        ([NetworkUser("hand", {})], NetworkInUse()),
+    ],
+)
+def test_a_run_network_is_detached_from_the_runners_gateway_alone_and_kept_for_any_other(
+    users: list[NetworkUser], outcome: NetworkDetach | NetworkInUse
+) -> None:
+    assert choose_network_detach(users, "r1") == outcome
+
+
+@pytest.mark.parametrize(
+    ("status", "errors", "removal"),
+    [
+        (0, "", NetworkRemoval.REMOVED),
+        (
+            1,
+            "Error: unable to find network with name or ID n: network not found\n",
+            NetworkRemoval.REMOVED,
+        ),
+        (
+            2,
+            "Error: n has associated containers with it: network is being used\n",
+            NetworkRemoval.IN_USE,
+        ),
+        (1, "Error: something else\n", NetworkRemoval.FAILED),
+        (125, "Error: network not found\n", NetworkRemoval.FAILED),
+    ],
+)
+def test_read_network_removal_counts_a_network_gone_already_as_removed_and_no_other_failure(
+    status: int, errors: str, removal: NetworkRemoval
+) -> None:
+    assert read_network_removal(status, errors) == removal

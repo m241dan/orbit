@@ -29,11 +29,16 @@ With [habitats](../habitats/index.md) enabled in your config (read from `--confi
 `serve` reads it), once the records are gone it asks the runner to remove every image labelled
 `orbit.workspace=<workspace-id>`, its habitat image, its slice and its bootstrap slices, keeping
 none (`remove_images` with nothing kept), as workspace ids are never used again and nothing
-else would ever remove them; an image a container uses stays. This is a cleanup: a runner that's
-down or a removal that fails is recorded on the span current as `orbit.habitat.cleanup_failed`,
-and the workspace is forgotten all the same. With habitats off, no runner is asked anything. A
-server's purge (see [Purging](../serving/purging.md)) does the same, while removing a workspace
-without `purge`, as batches do, leaves its images, since adding it again rebuilds from its
+else would ever remove them; an image a container uses stays. Then it asks the runner to remove
+the workspace's run network, `orbit-run-<runner id>-<workspace id>` (`remove_network`, see [The
+gateway](../habitats/gateway.md#networks)), disconnecting the gateway from it first, so its /24
+of the runner's subnet pool is free for a later workspace; one already gone counts as removed,
+and one a run container is still on stays. Each is a cleanup of its own: a runner that's down
+or a removal that fails is recorded on the span current as `orbit.habitat.cleanup_failed`, the
+network is still asked for when the images fail, and the workspace is forgotten all the same.
+With habitats off, no runner is asked anything. A server's purge (see
+[Purging](../serving/purging.md)) does the same, while removing a workspace without `purge`, as
+batches do, leaves its images and its run network, since adding it again rebuilds from its
 record.
 
 Files go before the records, so a file it can't delete leaves the workspace registered, and

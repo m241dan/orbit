@@ -24,15 +24,19 @@ another image is built on, exits 2 as Podman does for an image in use or with a 
 Podman does, unless given ``--no-prune``, ``rmi`` also removes the image the removed one was
 built on, its ``"ParentId"``, when that image is untagged (has no ``"Names"``), unused and no
 other image is built on it, and so on down.
-Unless the scenario answers them, ``network ls`` and ``network create`` work on the networks in
-``SCENARIO.json.networks``, and ``ps`` and ``run`` on the containers in
-``SCENARIO.json.containers``, each a JSON list, when that file exists: ``network ls`` prints
-them all, whatever its filters, ``ps`` those its ``--filter``s keep, as Podman's do: ``id=X``
-keeps the containers whose id begins with ``X``, ``label=NAME`` those carrying the label
-``NAME`` and ``label=NAME=VALUE`` those carrying it with ``VALUE``; ``network create`` adds the
+Unless the scenario answers them, ``network ls``, ``network create`` and ``network rm`` work on
+the networks in ``SCENARIO.json.networks``, and ``ps``, ``run``, ``network connect`` and
+``network disconnect`` on the containers in ``SCENARIO.json.containers``, each a JSON list, when
+that file exists: ``network ls`` prints them all, whatever its filters, ``ps`` those its
+``--filter``s keep, as Podman's do: ``id=X`` keeps the containers whose id begins with ``X``,
+``label=NAME`` those carrying the label ``NAME``, ``label=NAME=VALUE`` those carrying it with
+``VALUE`` and ``network=NAME`` those on the network ``NAME``; ``network create`` adds the
 network its ``--label``s, ``--subnet`` and name describe, and ``run`` adds a running container
 labelled as it says, on its ``--network``s, and prints its id: its ``--name``, when given, or a
-new 64-digit hexadecimal id.
+new 64-digit hexadecimal id. ``network rm NAME`` removes that network, exits 1 saying it's not
+found when there's none, or exits 2 as Podman does when a stored container is on it;
+``network connect NAME ID`` and ``network disconnect NAME ID`` add the network to the
+container's ``Networks`` and take it away.
 Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
 ``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
 ``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
@@ -46,6 +50,7 @@ import subprocess
 import sys
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -210,6 +215,9 @@ def is_prunable(by_id: dict[str, dict[str, Any]], image: dict[str, Any]) -> bool
 STORES = {
     "network ls": "networks",
     "network create": "networks",
+    "network rm": "networks",
+    "network connect": "containers",
+    "network disconnect": "containers",
     "ps": "containers",
     "run": "containers",
 }
@@ -246,21 +254,41 @@ def describe_created(named: str) -> dict[str, Any]:
 
 def is_kept(container: dict[str, Any], kept: str) -> bool:
     """Whether the ``--filter`` ``kept`` keeps ``container`` in a ``ps`` listing, as Podman's
-    ``id`` and ``label`` filters do; it keeps every container by any other filter."""
+    ``id``, ``label`` and ``network`` filters do; it keeps every container by any other
+    filter."""
     kind, _, value = kept.partition("=")
-    if kind == "id":
-        return str(container["Id"]).startswith(value)
-    if kind == "label":
-        name, has_value, wanted = value.partition("=")
-        labels = container.get("Labels") or {}
-        return name in labels and (not has_value or labels[name] == wanted)
-    return True
+    keeps = FILTERS.get(kind)
+    return keeps is None or keeps(container, value)
+
+
+def has_id(container: dict[str, Any], value: str) -> bool:
+    """Whether ``container``'s id begins with ``value``, as Podman's ``id`` filter keeps it."""
+    return str(container["Id"]).startswith(value)
+
+
+def has_label(container: dict[str, Any], value: str) -> bool:
+    """Whether ``container`` carries the label ``value`` names, ``NAME`` or ``NAME=VALUE``, as
+    Podman's ``label`` filter keeps it."""
+    name, has_value, wanted = value.partition("=")
+    labels = container.get("Labels") or {}
+    return name in labels and (not has_value or labels[name] == wanted)
 
 
 def answer_store(store_path: Path, named: str) -> dict[str, Any]:
     """The answer to ``named`` from the store at ``store_path``, having added to it what a
-    ``network create`` or ``run`` makes."""
+    ``network create`` or ``run`` makes, or changed it as a ``network rm``, ``connect`` or
+    ``disconnect`` does."""
     entries = json.loads(store_path.read_text())
+    if named in NETWORK_CHANGES:
+        return NETWORK_CHANGES[named](store_path, entries)
+    return answer_listing_or_creation(store_path, named, entries)
+
+
+def answer_listing_or_creation(
+    store_path: Path, named: str, entries: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The answer to ``named``, a listing or a creation, from the store at ``store_path``
+    holding ``entries``, having added to it what a ``network create`` or ``run`` makes."""
     if named == "network ls":
         return {"stdout": json.dumps(entries)}
     if named == "ps":
@@ -284,6 +312,82 @@ def find_answer(scenario_path: Path, subcommand: str) -> dict[str, Any]:
     if named not in scenario and store_path is not None:
         return answer_store(store_path, named)
     return dict(scenario.get(named, {}))
+
+
+def remove_network(store_path: Path, networks: list[dict[str, Any]]) -> dict[str, Any]:
+    """The answer to a ``network rm`` of the network this run names from the store at
+    ``store_path`` holding ``networks``: exits 1 saying it's not found when it isn't there, or
+    2, as Podman does, when a container in the containers' store beside it is on it; else
+    removes it."""
+    name = sys.argv[-1]
+    refusal = refuse_network_removal(store_path, networks, name)
+    if refusal is not None:
+        return refusal
+    store_path.write_text(json.dumps([network for network in networks if network["name"] != name]))
+    return {"stdout": f"{name}\n"}
+
+
+def refuse_network_removal(
+    store_path: Path, networks: list[dict[str, Any]], name: str
+) -> dict[str, Any] | None:
+    """The answer refusing a ``network rm`` of ``name`` from the store at ``store_path``
+    holding ``networks``, if it's refused: one it doesn't hold, or one a container in the
+    containers' store beside it is on."""
+    if not any(network["name"] == name for network in networks):
+        return {"stderr": f"Error: unable to find network {name}: network not found", "exit": 1}
+    if any(is_on(container, name) for container in read_containers(store_path)):
+        return {
+            "stderr": f"Error: {name} has associated containers: network is being used",
+            "exit": 2,
+        }
+    return None
+
+
+def read_containers(store_path: Path) -> list[dict[str, Any]]:
+    """The containers in the containers' store beside the store at ``store_path``; none when
+    there's none."""
+    containers_path = store_path.with_suffix(".containers")
+    return json.loads(containers_path.read_text()) if containers_path.exists() else []
+
+
+def is_on(container: dict[str, Any], network: str) -> bool:
+    """Whether ``container`` is on ``network``."""
+    return network in (container.get("Networks") or [])
+
+
+def change_networks(store_path: Path, containers: list[dict[str, Any]]) -> dict[str, Any]:
+    """The answer to a ``network connect`` or ``disconnect`` from the store at ``store_path``
+    holding ``containers``, having added the network this run names to the container it names,
+    or taken it away."""
+    action, network, container_id = sys.argv[3:6]
+    changed = [
+        move_network(container, action, network) if container["Id"] == container_id else container
+        for container in containers
+    ]
+    store_path.write_text(json.dumps(changed))
+    return {}
+
+
+def move_network(container: dict[str, Any], action: str, network: str) -> dict[str, Any]:
+    """``container`` with ``network`` added to its networks, for a ``connect`` ``action``, or
+    taken away, for a ``disconnect``."""
+    others = [name for name in container.get("Networks") or [] if name != network]
+    return {**container, "Networks": [*others, *([network] if action == "connect" else [])]}
+
+
+FILTERS: dict[str, Callable[[dict[str, Any], str], bool]] = {
+    "id": has_id,
+    "label": has_label,
+    "network": is_on,
+}
+"""What each ``ps`` filter kind keeps a container by, given the filter's value."""
+
+
+NETWORK_CHANGES = {
+    "network rm": remove_network,
+    "network connect": change_networks,
+    "network disconnect": change_networks,
+}
 
 
 def find_store(scenario_path: Path, named: str) -> Path | None:

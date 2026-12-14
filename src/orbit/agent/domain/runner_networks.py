@@ -1,7 +1,8 @@
 """The runner's networks and its gateway: the routed egress network and each workspace's
-internal run network it creates, with subnets from its pool, the one gateway container that
-relays the runs' MCP requests to ``orbit serve``, and the Podman arguments for each, so no
-argument comes from anywhere but the request and the runner's own options."""
+internal run network it creates, with subnets from its pool, and removes once the workspace is
+purged, the one gateway container that relays the runs' MCP requests to ``orbit serve``, and
+the Podman arguments for each, so no argument comes from anywhere but the request and the
+runner's own options."""
 
 import ipaddress
 import itertools
@@ -519,3 +520,94 @@ def build_network_connect_arguments(network: str, container_id: str) -> tuple[st
     """The arguments after the Podman program that connect the container ``container_id`` to
     ``network``."""
     return ("network", "connect", network, container_id)
+
+
+@dataclass(frozen=True)
+class NetworkUser:
+    """A container on a run network, as ``podman ps`` lists it: its ``container_id`` and
+    ``labels``."""
+
+    container_id: str
+    labels: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class NetworkDetach:
+    """The run network may go once the runner's gateways ``container_ids`` are disconnected
+    from it."""
+
+    container_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NetworkInUse:
+    """A container other than the runner's gateway is on the run network, so it stays."""
+
+
+def build_network_users_arguments(network: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that list every container on ``network``,
+    stopped ones too."""
+    return ("ps", "--all", "--format", "json", "--filter", f"network={network}")
+
+
+def choose_network_detach(
+    users: Iterable[NetworkUser], runner_id: str
+) -> NetworkDetach | NetworkInUse:
+    """What runner ``runner_id`` does before removing a run network ``users`` are on: detach
+    its gateways from it, when they're all there is; keep it, when anything else is, as a run
+    container, another runner's gateway or a container made by hand."""
+    listed = tuple(users)
+    gateways = tuple(user.container_id for user in listed if _is_own_gateway(user, runner_id))
+    return NetworkDetach(gateways) if len(gateways) == len(listed) else NetworkInUse()
+
+
+def _is_own_gateway(user: NetworkUser, runner_id: str) -> bool:
+    """Whether ``user`` is runner ``runner_id``'s gateway."""
+    return user.labels.get(RUNNER_LABEL) == runner_id and GATEWAY_LABEL in user.labels
+
+
+def build_network_disconnect_arguments(network: str, container_id: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that disconnect the container ``container_id``
+    from ``network``."""
+    return ("network", "disconnect", network, container_id)
+
+
+def build_network_remove_arguments(network: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that remove ``network``, unless a container is on
+    it."""
+    return ("network", "rm", network)
+
+
+NETWORK_NOT_FOUND = 1
+"""The status ``podman network rm`` exits with when the network is gone."""
+
+NETWORK_NOT_FOUND_MESSAGE = "network not found"
+"""What ``podman network rm`` says of a network that's gone."""
+
+NETWORK_IN_USE = 2
+"""The status ``podman network rm`` exits with when a container is on the network."""
+
+
+class NetworkRemoval(Enum):
+    """What ``podman network rm`` did with a run network."""
+
+    REMOVED = "removed"
+    """The network is gone: removed, or gone already."""
+
+    IN_USE = "in use"
+    """The network is left in place, as one a container is on."""
+
+    FAILED = "failed"
+    """Podman failed otherwise."""
+
+
+def read_network_removal(status: int, errors: str) -> NetworkRemoval:
+    """What ``podman network rm`` of a run network did, having exited with ``status`` and said
+    ``errors``: a network gone already counts as removed."""
+    if status == 0:
+        return NetworkRemoval.REMOVED
+    if status == NETWORK_IN_USE:
+        return NetworkRemoval.IN_USE
+    if status == NETWORK_NOT_FOUND and NETWORK_NOT_FOUND_MESSAGE in errors:
+        return NetworkRemoval.REMOVED
+    return NetworkRemoval.FAILED

@@ -39,6 +39,7 @@ from orbit.agent.external.runner_wire import (
     RefusedFrame,
     RemovedFrame,
     RemoveImagesRequest,
+    RemoveNetworkRequest,
     RunnerFrame,
     SignalFrame,
     StartedFrame,
@@ -187,6 +188,17 @@ class RunnerClient:
         )
         answer = await self._ask(request, RemovedFrame)
         return frozenset(answer.image_ids)
+
+    async def remove_network(self, workspace_id: str) -> None:
+        """Remove the runner's run network of the workspace ``workspace_id``, having
+        disconnected its gateway from it; one gone already counts as removed, and one a
+        container other than the gateway is on stays.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails the removal or doesn't
+        answer.
+        """
+        request = RemoveNetworkRequest(request="remove_network", workspace_id=workspace_id)
+        await self._ask(request, DoneFrame)
 
     async def ensure_gateway(
         self, upstream_host: str, upstream_port: int, workspace_id: str

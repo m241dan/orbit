@@ -1,5 +1,5 @@
 """The Podman adapter's networks and gateway, against the stand-in ``podman`` of
-``tests/fake_podman.py``."""
+``tests/fake_podman.py``: readying the gateway, and removing a workspace's run network."""
 
 import asyncio
 import json
@@ -17,6 +17,7 @@ from orbit.agent.domain.runner_networks import (
     NETWORK_LABEL,
     GatewaySettings,
     GatewayTarget,
+    NetworkRemoval,
 )
 from orbit.agent.external.podman_runner import ContainerRefused, PodmanFailed, PodmanRunner
 
@@ -333,3 +334,94 @@ async def test_a_start_naming_a_run_network_no_workspace_names_is_refused(tmp_pa
         await runner.start(spec)
 
     assert argvs(scenario) == []
+
+
+USERS_PS = ["ps", "--all", "--format", "json", "--filter", "network=orbit-run-r1-w1"]
+"""The arguments that list the containers on workspace ``w1``'s run network."""
+
+RUN_CONTAINER = {
+    "Id": "run1",
+    "Image": "slice",
+    "Labels": {RUNNER_LABEL: RUNNER_ID},
+    "State": "running",
+    "Networks": ["orbit-run-r1-w1"],
+}
+"""A run container on workspace ``w1``'s run network."""
+
+
+async def test_removing_a_run_network_disconnects_the_gateway_first(tmp_path: Path) -> None:
+    listed = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w1"))
+    runner, scenario = make_runner(tmp_path, {"ps": answer([listed])})
+
+    assert await runner.remove_network("w1") is NetworkRemoval.REMOVED
+
+    assert argvs(scenario) == [
+        USERS_PS,
+        ["network", "disconnect", "orbit-run-r1-w1", "gw"],
+        ["network", "rm", "orbit-run-r1-w1"],
+    ]
+
+
+async def test_a_run_network_already_gone_counts_as_removed(tmp_path: Path) -> None:
+    gone = {"stderr": "Error: unable to find network: network not found", "exit": 1}
+    runner, scenario = make_runner(tmp_path, {"ps": answer([]), "network rm": gone})
+
+    assert await runner.remove_network("w1") is NetworkRemoval.REMOVED
+
+    assert argvs(scenario) == [USERS_PS, ["network", "rm", "orbit-run-r1-w1"]]
+
+
+async def test_a_run_network_a_run_container_uses_is_kept_with_the_gateway_on_it(
+    tmp_path: Path,
+) -> None:
+    listed = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w1"))
+    runner, scenario = make_runner(tmp_path, {"ps": answer([listed, RUN_CONTAINER])})
+
+    assert await runner.remove_network("w1") is NetworkRemoval.IN_USE
+
+    assert argvs(scenario) == [USERS_PS]
+
+
+async def test_a_run_network_podman_says_is_in_use_is_kept(tmp_path: Path) -> None:
+    in_use = {"stderr": "Error: network is being used", "exit": 2}
+    runner, _ = make_runner(tmp_path, {"ps": answer([]), "network rm": in_use})
+
+    assert await runner.remove_network("w1") is NetworkRemoval.IN_USE
+
+
+async def test_a_run_network_podman_fails_to_remove_fails(tmp_path: Path) -> None:
+    broken = {"stderr": "Error: storage is broken", "exit": 125}
+    runner, _ = make_runner(tmp_path, {"ps": answer([]), "network rm": broken})
+
+    with pytest.raises(PodmanFailed, match="storage is broken"):
+        await runner.remove_network("w1")
+
+
+async def test_removing_a_run_network_no_workspace_names_is_refused_touching_nothing(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+
+    with pytest.raises(ContainerRefused, match="run network's workspace id"):
+        await runner.remove_network("../host")
+
+    assert argvs(scenario) == []
+
+
+async def test_a_removed_run_networks_subnet_goes_to_a_later_workspace_the_gateway_kept_on(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    Path(f"{scenario}.networks").write_text(json.dumps([EGRESS, RUN_W0]))
+    on_both = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w0"))
+    Path(f"{scenario}.containers").write_text(json.dumps([on_both]))
+
+    assert await runner.remove_network("w0") is NetworkRemoval.REMOVED
+    await runner.ensure_gateway(TARGET)
+
+    [creation] = [call for call in argvs(scenario) if call[:2] == ["network", "create"]]
+    assert creation[-3:] == ["--subnet", "10.213.1.0/24", "orbit-run-r1-w1"]
+    networks = json.loads(Path(f"{scenario}.networks").read_text())
+    assert [network["name"] for network in networks] == ["orbit-egress-r1", "orbit-run-r1-w1"]
+    [kept] = json.loads(Path(f"{scenario}.containers").read_text())
+    assert kept["Networks"] == ["orbit-egress-r1", "orbit-run-r1-w1"]

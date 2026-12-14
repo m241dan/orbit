@@ -1,7 +1,8 @@
 """The runner's Podman adapter: the one place that runs the Podman CLI, starting, running
 commands in, listing the processes of, listing and removing the containers of one runner, and
 building and removing its images, the agent slice's built from a Dockerfile it writes in a
-temporary directory of its own.
+temporary directory of its own, and creating and removing its networks and readying its
+gateway.
 
 ``podman exec`` doesn't pass a signal its client gets on to the command it runs (checked
 against Podman 5.8 through ``podman-remote``: the client exits 143 at once while the command
@@ -32,7 +33,7 @@ from typing import Literal, assert_never
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.application.ports import ContainerInfo
-from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.containers import BuildSpec, ContainerSpec, RunNetwork
 from orbit.agent.domain.inherited_env import (
     PODMAN_DROPPED_VARIABLES,
     InheritedVariables,
@@ -49,17 +50,26 @@ from orbit.agent.domain.runner_networks import (
     ListedGateway,
     ListedNetwork,
     NetworkClash,
+    NetworkInUse,
+    NetworkRemoval,
+    NetworkUser,
     SubnetsExhausted,
     build_gateway_list_arguments,
     build_gateway_run_arguments,
     build_gateway_url,
     build_network_connect_arguments,
     build_network_create_arguments,
+    build_network_disconnect_arguments,
     build_network_list_arguments,
+    build_network_remove_arguments,
+    build_network_users_arguments,
     check_gateway,
+    check_run_network,
     choose_gateway_step,
     choose_network_creations,
+    choose_network_detach,
     name_run_network,
+    read_network_removal,
 )
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
@@ -585,6 +595,46 @@ class PodmanRunner:
                 )
             case _:
                 assert_never(step)
+
+    async def remove_network(self, workspace_id: str) -> NetworkRemoval:
+        """What became of the workspace ``workspace_id``'s run network: removed, having
+        disconnected the runner's gateway from it, or gone already; or left in place, the
+        gateway still on it, as one a container other than the gateway is on. One request at a
+        time, with those readying the gateway.
+
+        Raises ``ContainerRefused`` when the runner's rules refuse the workspace's id, and
+        ``PodmanFailed`` when Podman fails otherwise or prints what isn't its list.
+        """
+        reasons = check_run_network(RunNetwork(workspace_id), self._runner_id)
+        if reasons:
+            raise ContainerRefused(reasons[0])
+        network = name_run_network(self._runner_id, workspace_id)
+        async with self._gateway_lock:
+            listed = _parse_listing(await self._run(build_network_users_arguments(network)))
+            users = [NetworkUser(info.id, info.labels) for info in listed]
+            detach = choose_network_detach(users, self._runner_id)
+            if isinstance(detach, NetworkInUse):
+                return NetworkRemoval.IN_USE
+            for container_id in detach.container_ids:
+                await self._run(build_network_disconnect_arguments(network, container_id))
+            return await self._remove_network(network)
+
+    async def _remove_network(self, network: str) -> NetworkRemoval:
+        """What became of ``network``: removed or gone already, or left in place as one a
+        container is on.
+
+        Raises ``PodmanFailed`` when Podman fails otherwise.
+        """
+        arguments = build_network_remove_arguments(network)
+        status, _, errors = await self._run_with_status(arguments)
+        removal = read_network_removal(status, errors.decode(errors="replace"))
+        match removal:
+            case NetworkRemoval.REMOVED | NetworkRemoval.IN_USE:
+                return removal
+            case NetworkRemoval.FAILED:
+                raise PodmanFailed(_word_failure(arguments, status, errors))
+            case _:
+                assert_never(removal)
 
     async def remove_leftovers(self) -> None:
         """Remove every container carrying the runner's label, such as those a runner with

@@ -19,7 +19,7 @@ and nothing else of its `.orbit/`, whose config and skills stay; a symlinked `.o
 `.orbit/uploads` isn't followed, so nothing outside the workspace goes and 0 uploads are counted) and registry entry go, so adding
 it again starts afresh, and so does a managed clone's directory, and its
 [mirror and checkouts](../habitats/mirrors.md) in the state directory, and, with habitats on,
-last, its images in the runner, as [Forgetting a workspace](../storage/forgetting.md) says. A
+last, its images and its run network in the runner, as [Forgetting a workspace](../storage/forgetting.md) says. A
 directory orbit didn't
 clone into is never deleted. A clone holding work that exists nowhere else, uncommitted changes, stashes or commits on
 any branch, or on a detached HEAD, that its remote doesn't have, isn't purged: the refusal lists

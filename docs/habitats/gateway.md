@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The gateway
-description: The runner's gateway container, which relays the MCP requests of runs on a workspace's internal run network to orbit serve; orbit egress, its streaming reverse proxy, with its rules and timeouts; the routed egress network and the run networks the runner creates from its subnet pool; how the gateway reaches orbit serve, which also listens for it; and the settings and options that shape them.
+description: The runner's gateway container, which relays the MCP requests of runs on a workspace's internal run network to orbit serve; orbit egress, its streaming reverse proxy, with its rules and timeouts; the routed egress network and the run networks the runner creates from its subnet pool and removes when a workspace is purged; how the gateway reaches orbit serve, which also listens for it; and the settings and options that shape them.
 covers:
   - src/orbit/agent/domain/egress.py
   - src/orbit/agent/external/egress_proxy.py
@@ -89,6 +89,22 @@ remove it so the runner can create its own`. Runs join their workspace's
 run network alone (`ContainerSpec.network` is `RunNetwork(workspace_id)`), with no capability
 added; there they reach the gateway, by its container name, and that network's DNS, which
 answers only its containers' names, and nothing else.
+
+A run network lasts until its workspace is purged (see [Forgetting a
+workspace](../storage/forgetting.md)): the runner's `remove_network` request (see [The
+runner](runner.md#the-wire)) lists the containers on it (`podman ps --all --format json --filter
+network=orbit-run-<runner id>-<workspace id>`), disconnects the runner's own gateway from it
+(`podman network disconnect`), and removes it (`podman network rm`, never `--force`), so its /24
+goes back to the pool and the next workspace's run network takes it again. Without that, every
+workspace opened with habitats on, purged ones and batches' short-lived clones included, kept
+its /24 for good, and after about 255 of them the default pool refused every new workspace's
+gateway. A network already gone counts as removed, as Podman's `network not found` (exiting 1)
+says; one that a run container, another runner's gateway or any container but the runner's own
+gateway is on is kept, the gateway still on it, and so is one Podman says is in use (exiting 2).
+It holds the same lock as readying the gateway, one request at a time. The egress network and
+every other run network are left alone, and the gateway stays on the run networks it was on.
+The request is refused, touching nothing, for a workspace id that names no run network, as a
+`gateway` request is.
 
 ## The gateway container
 

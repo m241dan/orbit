@@ -159,6 +159,28 @@ async def test_a_gateway_the_runner_refuses_fails_with_its_reason(tmp_path: Path
             await RunnerClient(socket_path).ensure_gateway("orbit", 18779, "w1")
 
 
+async def test_remove_network_removes_the_workspaces_run_network(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing()})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).remove_network("w1")
+
+    assert calls(scenario)[-1] == ["network", "rm", "orbit-run-testrunner-w1"]
+
+
+async def test_a_network_removal_the_runner_refuses_fails_with_its_reason(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        before = calls(scenario)
+        with pytest.raises(RuntimeFailed, match=r"The runner refused: .*workspace id"):
+            await RunnerClient(socket_path).remove_network("../w1")
+
+    assert calls(scenario) == before
+
+
 async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Path) -> None:
     root = tmp_path / "root"
     root.mkdir()

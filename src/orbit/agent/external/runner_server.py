@@ -45,6 +45,7 @@ from orbit.agent.external.runner_wire import (
     RefusedFrame,
     RemovedFrame,
     RemoveImagesRequest,
+    RemoveNetworkRequest,
     Request,
     SignalFrame,
     StartedFrame,
@@ -252,30 +253,48 @@ async def _dispatch(
             return await _run_exec(request, connection, podman_runner)
         case BuildRequest() | AddSliceRequest():
             return await _run_build(request, connection, podman_runner)
-        case ProcessesRequest() | RemoveImagesRequest() | GatewayRequest():
+        case ProcessesRequest() | GatewayRequest():
             return await _answer_found(request, podman_runner)
+        case RemoveImagesRequest() | RemoveNetworkRequest():
+            return await _answer_removal(request, podman_runner)
         case _:
             return await _answer_plain(request, podman_runner)
 
 
 async def _answer_found(
-    request: ProcessesRequest | RemoveImagesRequest | GatewayRequest, podman_runner: PodmanRunner
+    request: ProcessesRequest | GatewayRequest, podman_runner: PodmanRunner
 ) -> Outcome:
-    """The outcome of ``request``, one answered with what ``podman_runner`` found or did: the
-    processes listed, the images removed, or the gateway's URL.
+    """The outcome of ``request``, one answered with what ``podman_runner`` found or readied:
+    the processes listed, or the gateway's URL.
 
     Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
     """
     match request:
         case ProcessesRequest(container_id=container_id):
             return _build_processes_frame(await podman_runner.list_processes(container_id))
-        case RemoveImagesRequest(workspace_id=workspace_id, keep=keep):
-            return RemovedFrame(image_ids=await podman_runner.remove_images(workspace_id, keep))
         case GatewayRequest():
             target = GatewayTarget(
                 request.upstream_host, request.upstream_port, request.workspace_id
             )
             return GatewayFrame(url=await podman_runner.ensure_gateway(target))
+        case _:
+            assert_never(request)
+
+
+async def _answer_removal(
+    request: RemoveImagesRequest | RemoveNetworkRequest, podman_runner: PodmanRunner
+) -> Outcome:
+    """The outcome of ``request``, a removal of a workspace's images or its run network,
+    carried out through ``podman_runner``: the images removed, or done.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    """
+    match request:
+        case RemoveImagesRequest(workspace_id=workspace_id, keep=keep):
+            return RemovedFrame(image_ids=await podman_runner.remove_images(workspace_id, keep))
+        case RemoveNetworkRequest(workspace_id=workspace_id):
+            await podman_runner.remove_network(workspace_id)
+            return DoneFrame()
         case _:
             assert_never(request)
 

@@ -74,8 +74,9 @@ class FakeBuildRuntime:
     kept, not built on by a kept one, directly or through others, and not in use; given a
     ``remove_failure``, it raises with it, removing none. Each gateway asked for is recorded in
     :attr:`gateways` and answered with :attr:`gateway_url`, at first :data:`GATEWAY_URL`, or,
-    while :attr:`gateway_failure` is set, raises with it. It runs no commands, and lists no
-    processes."""
+    while :attr:`gateway_failure` is set, raises with it. Each workspace whose run network it's
+    asked to remove is recorded in :attr:`removed_networks`, unless :attr:`network_failure` is
+    set, when it raises with it. It runs no commands, and lists no processes."""
 
     def __init__(
         self,
@@ -94,6 +95,8 @@ class FakeBuildRuntime:
         self.gateway_failure: str | None = None
         self.gateway_url = GATEWAY_URL
         self.gateways: list[tuple[str, int, str]] = []
+        self.network_failure: str | None = None
+        self.removed_networks: list[str] = []
         self.slice_gate: asyncio.Event | None = None
         self.images: dict[str, FakeImage] = {}
         self.habitat_id = HABITAT_ID
@@ -170,6 +173,12 @@ class FakeBuildRuntime:
         if self.gateway_failure is not None:
             raise RuntimeFailed(self.gateway_failure)
         return self.gateway_url
+
+    async def remove_network(self, workspace_id: str) -> None:
+        await asyncio.sleep(0)  # Removing it takes a while, as asking Podman does.
+        if self.network_failure is not None:
+            raise RuntimeFailed(self.network_failure)
+        self.removed_networks.append(workspace_id)
 
     async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
         if self.remove_failure is not None:

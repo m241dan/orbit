@@ -140,6 +140,10 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   fails the request at that image. Answered `{"frame": "removed", "image_ids": […]}`, the ids it
   removed, the steps of a slice's build, which carry the habitat's labels, among them.
 
+- `remove_network`: `workspace_id`. The runner lists the containers on that workspace's run
+  network, disconnects its own gateway from it, and removes it, unless another container is on
+  it, counting one already gone as removed (see [The gateway](gateway.md#networks)). Answered
+  `{"frame": "done"}`.
 - `gateway`: `upstream_host`, `upstream_port` (1 to 65535) and `workspace_id`. The runner
   lists every network (`podman network ls --format json`), creates its egress network and the
   workspace's run network if they're missing, on subnets from its pool, and starts its gateway,
@@ -269,6 +273,7 @@ Each refusal's reason names the field or value at fault:
   `-`), when its id or the workspace id isn't such a word, its upstream host neither a host name
   nor an IP address, or its port outside 1 to 65535, when its pool has no /24 left, or when a
   network with other labels holds the name of its egress or run network;
+- a `remove_network` when the runner's id or the workspace id isn't such a word;
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
   label. Before an `exec`, `stop` or `processes` the runner asks Podman for that one container
   (`podman ps --all --format json --filter id=<container_id> --filter
@@ -289,8 +294,8 @@ on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), a
 `add_slice(habitat_image, tools_image, labels, on_line)` return the built image's id, calling
 `on_line` with each line of the build's output as it comes, stdout's and stderr's apart, a line
 longer than the client's `limit` in pieces of that length. `remove_images(workspace_id, keep)`
-removes the runtime's images of that workspace but those kept, and returns the ids removed;
-nothing calls it yet. `ensure_gateway(upstream_host, upstream_port, workspace_id)` readies the gateway
+removes the runtime's images of that workspace but those kept, and returns the ids removed.
+`remove_network(workspace_id)` removes that workspace's run network, as a purge asks. `ensure_gateway(upstream_host, upstream_port, workspace_id)` readies the gateway
 and returns the MCP URL runs on that workspace's run network reach Orbit at (see [The
 gateway](gateway.md)). `RunnerClient`
 (`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one

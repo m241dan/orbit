@@ -15,6 +15,7 @@ from orbit.agent.external.runner_wire import (
     RefusedFrame,
     RemovedFrame,
     RemoveImagesRequest,
+    RemoveNetworkRequest,
     SignalFrame,
     StartRequest,
     StdinFrame,
@@ -210,6 +211,14 @@ def test_a_remove_images_request_keeps_nothing_unless_it_says() -> None:
     assert parse_request(line) == RemoveImagesRequest(
         request="remove_images", workspace_id="w1", keep=()
     )
+
+
+def test_a_remove_network_request_names_its_workspace_alone() -> None:
+    line = b'{"request": "remove_network", "workspace_id": "w1"}'
+
+    assert parse_request(line) == RemoveNetworkRequest(request="remove_network", workspace_id="w1")
+    refused = parse_request(b'{"request": "remove_network", "workspace_id": "w1", "force": true}')
+    assert isinstance(refused, RefusedFrame) and "force" in refused.reason
 
 
 def test_a_removed_frame_survives_the_wire() -> None:
