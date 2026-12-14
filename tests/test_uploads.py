@@ -13,6 +13,7 @@ from orbit.agent.domain.uploads import (
     decode_files,
     find_upload_path,
     make_slug,
+    move_attached,
     name_pdf_text,
     name_upload,
     word_attached_note,
@@ -75,6 +76,17 @@ def test_the_attached_note_names_each_path_and_kind_on_a_line() -> None:
     assert word_attached_note(attached) == (
         "Attached: .orbit/uploads/2026-12-10-spec.md (text)\n"
         "Attached: .orbit/uploads/2026-12-10-a.pdf (pdf)"
+    )
+
+
+def test_moved_attached_files_are_named_in_the_uploads_folder_given() -> None:
+    attached = (
+        AttachedPath(".orbit/uploads/2026-12-10-a.pdf", "pdf"),
+        AttachedPath(".orbit/uploads/2026-12-10-a.pdf.txt", "text"),
+    )
+    assert move_attached(attached, "/src/app/.orbit/uploads") == (
+        AttachedPath("/src/app/.orbit/uploads/2026-12-10-a.pdf", "pdf"),
+        AttachedPath("/src/app/.orbit/uploads/2026-12-10-a.pdf.txt", "text"),
     )
 
 

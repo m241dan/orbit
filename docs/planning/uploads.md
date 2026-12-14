@@ -59,6 +59,10 @@ ahead of the steps note and anything else orbit tells it:
 Attached: .orbit/uploads/2026-12-10-web-ui-fixes.md (text)
 ```
 
+With [habitats enabled](../habitats/mounts.md#making-them), the planner works in a fresh checkout
+that doesn't have the uploads, so the note names each file by its absolute path in your checkout,
+`Attached: /src/app/.orbit/uploads/2026-12-10-web-ui-fixes.md (text)`.
+
 A message of files alone is prompted with no text of the user's. A message that waits in the planner's
 line keeps its files until its turn runs. The planner reads them with its runtime's read tool;
 its instructions say to plan from an attached doc as from a long prompt, at every depth, cite an

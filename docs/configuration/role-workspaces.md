@@ -41,9 +41,11 @@ With [`[habitats] enabled`](../habitats/settings.md) on, each kind becomes check
 workspace's mirror, bound into the run's container as [A run's mounts](../habitats/mounts.md)
 says: `worktree` the coder's checkout, writable; `snapshot` and `checkout` a fresh checkout of the
 base commit, read-only; `copy` a fresh checkout of the base commit, writable; each made for the
-run and dropped after it but the coder's; `none` no checkout, working in `/work`. The planner also
-reads the uploads at `/work/.orbit-uploads`. Until runs start in containers, agents work on the
-host in those checkouts, so a `checkout` role reads a checkout of the base rather than yours.
+run and dropped after it but the coder's; `none` no checkout, working in `/work`. The planner's
+container will also mount the uploads at `/work/.orbit-uploads`. Until runs start in containers,
+agents work on the host in those checkouts, so a `checkout` role reads a checkout of the base
+rather than yours, and the planner is told of the files a message carries by their absolute path
+in your checkout's `.orbit/uploads/`, as its own checkout doesn't have them.
 
 ## Copies
 

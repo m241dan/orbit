@@ -28,7 +28,7 @@ and the workspace's id to logical mounts:
 | `none` | no checkout: the run works in `/work` inside the container | |
 
 The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
-read-only at `/work/.orbit-uploads`, whatever its kind. A runtime's state for the agent's
+read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A runtime's state for the agent's
 identity is a mount too (`RuntimeStateMount`), added by whatever knows the runtime.
 
 ## Making them
@@ -44,7 +44,13 @@ identity is a mount too (`RuntimeStateMount`), added by whatever knows the runti
   over: …`) and the run's outcome stands.
 - Each checkout is bound at its own path, as its mount's mode says, and the mirror is bound
   read-only at its own path beside them, as a shared checkout's alternates name it.
-- The uploads folder is bound read-only at `/work/.orbit-uploads`.
+- The uploads folder is bound read-only at `/work/.orbit-uploads`. The place also says where
+  the run reads it: while runs run on the host, the folder's own path in your checkout, as the
+  run's checkout, made from the mirror, never has the uploads, which git ignores. So the
+  planner's prompt names each file a message carries by its absolute path,
+  `Attached: /src/app/.orbit/uploads/2026-12-14-spec.md (text)`, rather than
+  `.orbit/uploads/…`; once runs start in containers, it will name it under
+  `/work/.orbit-uploads`.
 - A run with no checkout works in `/work` inside the container, with no checkout bound; on the
   host it gets a new temporary directory, removed after it.
 

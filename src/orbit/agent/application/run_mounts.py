@@ -19,11 +19,12 @@ NO_CHECKOUT_WORKDIR = "/work"
 @dataclass(frozen=True)
 class RunPlace:
     """Where a run works: in ``root`` on the host, and in ``workdir`` in its container, which
-    mounts ``binds``."""
+    mounts ``binds``; ``uploads`` is where the run reads the uploads folder, if it mounts it."""
 
     root: str
     workdir: str
     binds: tuple[BindMount, ...]
+    uploads: str | None = None
 
 
 @dataclass(frozen=True)
@@ -61,8 +62,8 @@ class RunMounts:
         its commit and dropped on the way out; without one, in a new temporary directory on the
         host, removed on the way out, and in :data:`NO_CHECKOUT_WORKDIR` in the container. Each
         checkout is bound at its own path as its mount says, the mirror read-only with them, and
-        the uploads folder read-only at its mount's target. Runtime state is bound by whatever
-        knows the runtime.
+        the uploads folder read-only at its mount's target, the place naming where the run reads
+        it. Runtime state is bound by whatever knows the runtime.
 
         Making a checkout raises :class:`TreeFailed` as the tree or the checkouts do, and making
         a temporary directory :class:`TempDirFailed`. A failure to drop a run's checkout is
@@ -71,12 +72,17 @@ class RunMounts:
         async with AsyncExitStack() as stack:
             checkouts = await self._enter_checkouts(stack, mounts, site, keep)
             mirror = (BindMount(self._mirror, self._mirror, "read-only"),) if checkouts else ()
-            binds = (*checkouts, *mirror, *self._bind_uploads(mounts))
+            uploads = self._bind_uploads(mounts)
+            binds = (*checkouts, *mirror, *uploads)
+            # Runs still run on the host, in ``root``, so they read the uploads where they're
+            # stored; once runs start in containers, they read them at the bind's target,
+            # UPLOADS_TARGET, and this becomes ``uploads[0].target``.
+            read_at = self._uploads if uploads else None
             if checkouts:
-                yield RunPlace(checkouts[0].source, checkouts[0].target, binds)
+                yield RunPlace(checkouts[0].source, checkouts[0].target, binds, read_at)
             else:
                 root = await stack.enter_async_context(enter_temp_dir(site.temp_dirs))
-                yield RunPlace(root, NO_CHECKOUT_WORKDIR, binds)
+                yield RunPlace(root, NO_CHECKOUT_WORKDIR, binds, read_at)
 
     async def _enter_checkouts(
         self, stack: AsyncExitStack, mounts: Sequence[Mount], site: RunSite, keep: bool

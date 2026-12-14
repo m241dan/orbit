@@ -41,8 +41,9 @@ no `docs/index.md` but has docs of another shape, such as a long README or loose
 them.
 
 A message may carry files. Orbit stores each in the checkout's `.orbit/uploads/` and opens your
-prompt with a note naming it and its kind, such as
-`Attached: .orbit/uploads/2026-12-10-spec.md (text)`; a PDF your runtime can't read comes with
+prompt with a note naming it, by its path from where you work, and its kind, such as
+`Attached: .orbit/uploads/2026-12-10-spec.md (text)`, or an absolute path when you work outside
+that checkout; a PDF your runtime can't read comes with
 its text beside it, `<name>.pdf.txt`. Read each with your read tool and plan from an attached
 doc as from a long prompt, at every depth: what it settles is the user's decision, and what it
 leaves open goes on the frontier. Uploads are never committed, so coders never see them: write

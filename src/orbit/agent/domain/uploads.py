@@ -8,7 +8,7 @@ import itertools
 import posixpath
 import re
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from orbit.protocol import Attachment
@@ -103,6 +103,15 @@ def name_pdf_text(stored: str) -> str:
 def find_upload_path(stored: str) -> str:
     """The path in the workspace of the file stored as ``stored``."""
     return f"{UPLOADS_DIR}/{stored}"
+
+
+def move_attached(attached: Sequence[AttachedPath], uploads: str) -> tuple[AttachedPath, ...]:
+    """The stored files ``attached``, each named in the uploads folder at ``uploads`` rather
+    than at :data:`UPLOADS_DIR`."""
+    return tuple(
+        replace(each, path=f"{uploads}/{posixpath.relpath(each.path, UPLOADS_DIR)}")
+        for each in attached
+    )
 
 
 def word_attached_note(attached: Sequence[AttachedPath]) -> str:

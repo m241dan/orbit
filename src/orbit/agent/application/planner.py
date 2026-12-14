@@ -61,7 +61,7 @@ from orbit.agent.domain.tools import (
     REPORT_PROGRESS,
     mark_orbit_tool,
 )
-from orbit.agent.domain.uploads import AttachedPath, word_attached_note
+from orbit.agent.domain.uploads import AttachedPath, move_attached, word_attached_note
 from orbit.agent.domain.usage_limits import RuntimeStop, outage_note
 from orbit.agent.domain.verification import steps_note
 from orbit.protocol import (
@@ -130,6 +130,7 @@ class PlannerChat:
         self._depth_notes = NOTHING_HEARD
         self._saved: str | None = None  # The saved conversation, until a turn resumes it.
         self._root: str | None = None  # The directory the conversation runs in, once made.
+        self._uploads: str | None = None  # Where it reads the uploads, when not in its root.
         self._workspace = AsyncExitStack()  # Removes that directory as the conversation ends.
         self._usage = Usage()  # What the turn running, or the last, cost.
         self._proposed: list[str] = []  # The ids of the drafts it proposed.
@@ -488,15 +489,22 @@ class PlannerChat:
                 "conversational-planner" if self._role == PLANNER else "other-run"
             )
             where = place_for(role.workspace, self._desk, mounts_for=mounts_for)
-            self._root = (await self._workspace.enter_async_context(where)).root
+            place = await self._workspace.enter_async_context(where)
+            self._root, self._uploads = place.root, place.uploads
         return self._root
 
     def _compose_prompt(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
         """The prompt to send: the note naming the files the turn's message carries, if any,
         then a note of ``steps`` and the machine's size, when any of it is known, if the planner
         hasn't heard the steps, then ``notes``, then ``prompt``, unless it's empty, as a message
-        carrying files may be."""
-        attached = (word_attached_note(self._attached),) if self._attached else ()
+        carrying files may be. The files are named where the conversation reads the uploads: in
+        its root, or where its place says, as a fresh checkout without them says."""
+        files = (
+            self._attached
+            if self._uploads is None
+            else move_attached(self._attached, self._uploads)
+        )
+        attached = (word_attached_note(files),) if files else ()
         heard = () if steps == self._told else (self._word_steps_and_machine(steps),)
         said = (prompt,) if prompt else ()
         return "\n\n".join((*attached, *heard, *notes, *said))
@@ -515,6 +523,7 @@ class PlannerChat:
         """End the planner's conversation, at the session's end or on a reset, removing the
         directory it ran in, if one was made, even if ending it fails."""
         workspace, self._workspace, self._root = self._workspace, AsyncExitStack(), None
+        self._uploads = None
         async with workspace:
             if self._agent is not None:
                 self._desk.close(self._agent)
