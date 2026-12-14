@@ -1,13 +1,21 @@
 """A run's mounts made real while habitats are enabled: the checkouts of the workspace's mirror
 they name, made for the run or the coder's own, each bound at its own path, with the mirror bound
-read-only beside them, as their alternates need it, and the uploads folder bound read-only; the
-run's own checkouts dropped once it ends, however it ends."""
+read-only beside them, as their alternates need it, and the uploads folder bound read-only while
+it's a real directory in the workspace; the run's own checkouts dropped once it ends, however it
+ends."""
 
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
-from orbit.agent.application.ports import Checkouts, CoderTree, Publish, TempDirs, TreeFailed
+from orbit.agent.application.ports import (
+    Checkouts,
+    CoderTree,
+    FindUploads,
+    Publish,
+    TempDirs,
+    TreeFailed,
+)
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import CODER, CheckoutMount, Mount, UploadsMount
 from orbit.protocol import GIT_FAILED, ErrorOccurred
@@ -40,17 +48,20 @@ class RunSite:
 
 class RunMounts:
     """Makes the mounts of runs in the workspace ``workspace_id``: its checkouts made by
-    ``checkouts`` from its mirror at ``mirror``, and its uploads folder at ``uploads``.
+    ``checkouts`` from its mirror at ``mirror``, and its uploads folder where ``uploads`` finds it
+    as each run starts.
 
     Each run's own checkout is named for its kind and numbered, ``snapshot-3``, one left under
     that name by an earlier orbit dropped first.
     """
 
-    def __init__(self, workspace_id: str, checkouts: Checkouts, mirror: str, uploads: str) -> None:
+    def __init__(
+        self, workspace_id: str, checkouts: Checkouts, mirror: str, uploads: FindUploads
+    ) -> None:
         self.workspace_id = workspace_id
         self._checkouts = checkouts
         self._mirror = mirror
-        self._uploads = uploads
+        self._find_uploads = uploads
         self._runs = 0
 
     @asynccontextmanager
@@ -63,7 +74,8 @@ class RunMounts:
         host, removed on the way out, and in :data:`NO_CHECKOUT_WORKDIR` in the container. Each
         checkout is bound at its own path as its mount says, the mirror read-only with them, and
         the uploads folder read-only at its mount's target, the place naming where the run reads
-        it. Runtime state is bound by whatever knows the runtime.
+        it; when the folder is missing, a symlink or lies through one, it isn't bound at all.
+        Runtime state is bound by whatever knows the runtime.
 
         Making a checkout raises :class:`TreeFailed` as the tree or the checkouts do, and making
         a temporary directory :class:`TempDirFailed`. A failure to drop a run's checkout is
@@ -72,12 +84,12 @@ class RunMounts:
         async with AsyncExitStack() as stack:
             checkouts = await self._enter_checkouts(stack, mounts, site, keep)
             mirror = (BindMount(self._mirror, self._mirror, "read-only"),) if checkouts else ()
-            uploads = self._bind_uploads(mounts)
+            uploads = await self._bind_uploads(mounts)
             binds = (*checkouts, *mirror, *uploads)
             # Runs still run on the host, in ``root``, so they read the uploads where they're
             # stored; once runs start in containers, they read them at the bind's target,
             # UPLOADS_TARGET, and this becomes ``uploads[0].target``.
-            read_at = self._uploads if uploads else None
+            read_at = uploads[0].source if uploads else None
             if checkouts:
                 yield RunPlace(checkouts[0].source, checkouts[0].target, binds, read_at)
             else:
@@ -98,14 +110,14 @@ class RunMounts:
             ]
         )
 
-    def _bind_uploads(self, mounts: Sequence[Mount]) -> tuple[BindMount, ...]:
+    async def _bind_uploads(self, mounts: Sequence[Mount]) -> tuple[BindMount, ...]:
         """The binds of the uploads folder, read-only at the target of each uploads mount in
-        ``mounts``."""
-        return tuple(
-            BindMount(self._uploads, mount.target, "read-only")
-            for mount in mounts
-            if isinstance(mount, UploadsMount)
-        )
+        ``mounts``; none when there's no such mount, or the folder isn't found."""
+        targets = [mount.target for mount in mounts if isinstance(mount, UploadsMount)]
+        source = await self._find_uploads() if targets else None
+        if source is None:
+            return ()
+        return tuple(BindMount(source, target, "read-only") for target in targets)
 
     @asynccontextmanager
     async def _enter(self, mount: CheckoutMount, site: RunSite, keep: bool) -> AsyncIterator[str]:

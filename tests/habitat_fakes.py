@@ -1,5 +1,6 @@
 """A habitat runtime that builds, slices and runs containers on paper, checkouts that are only
-names, and a step runner recording where each proof step ran."""
+names, an uploads folder found where it's told, and a step runner recording where each proof
+step ran."""
 
 import asyncio
 import contextlib
@@ -8,6 +9,7 @@ from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
     ContainerInfo,
+    FindUploads,
     Place,
     RunningProcess,
     RuntimeFailed,
@@ -180,3 +182,12 @@ class PlacedSteps:
         if self.gate is not None:
             await self.gate.wait()
         return self.outcomes.get(step.name, StepPassed("ok"))
+
+
+def uploads_at(path: str | None) -> FindUploads:
+    """Finds the uploads folder at ``path`` each time it's asked, or never, when it's none."""
+
+    async def find() -> str | None:
+        return path
+
+    return find

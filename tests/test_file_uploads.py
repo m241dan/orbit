@@ -10,7 +10,7 @@ import pytest
 
 from orbit.agent.application.ports import StoredUpload, Upload, UploadFailed
 from orbit.agent.domain.uploads import name_pdf_text
-from orbit.agent.external.file_uploads import EXCLUDE_COMMENT, FileUploads, Write
+from orbit.agent.external.file_uploads import EXCLUDE_COMMENT, FileUploads, Write, find_uploads
 from orbit.agent.external.whole_files import create_whole_bytes
 from tests.git_repo import init_repo
 
@@ -228,3 +228,36 @@ async def test_removing_through_a_symlinked_uploads_directory_fails_removing_not
     with pytest.raises(UploadFailed, match="Couldn't remove the attachments"):
         await FileUploads(str(tmp_path / "project")).remove([StoredUpload("2026-12-10-spec.md")])
     assert (outside / "2026-12-10-spec.md").read_text() == "theirs"
+
+
+async def test_a_real_uploads_directory_is_found_at_its_path(tmp_path: Path) -> None:
+    uploads_dir(tmp_path).mkdir(parents=True)
+    assert await find_uploads(str(tmp_path)) == str(uploads_dir(tmp_path))
+
+
+async def test_a_missing_uploads_directory_isnt_found(tmp_path: Path) -> None:
+    assert await find_uploads(str(tmp_path)) is None
+
+
+async def test_an_uploads_directory_through_a_symlinked_orbit_isnt_found(tmp_path: Path) -> None:
+    (tmp_path / "outside" / "uploads").mkdir(parents=True)
+    (tmp_path / "project").mkdir()
+    (tmp_path / "project" / ".orbit").symlink_to(tmp_path / "outside")
+    assert await find_uploads(str(tmp_path / "project")) is None
+
+
+async def test_a_symlinked_uploads_directory_isnt_found(tmp_path: Path) -> None:
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "project" / ".orbit").mkdir(parents=True)
+    uploads_dir(tmp_path / "project").symlink_to(tmp_path / "outside")
+    assert await find_uploads(str(tmp_path / "project")) is None
+
+
+async def test_an_uploads_file_that_isnt_a_directory_isnt_found(tmp_path: Path) -> None:
+    (tmp_path / ".orbit").mkdir()
+    uploads_dir(tmp_path).write_text("a file")
+    assert await find_uploads(str(tmp_path)) is None
+
+
+async def test_an_uploads_directory_that_cant_be_looked_at_isnt_found(tmp_path: Path) -> None:
+    assert await find_uploads(str(tmp_path / ("x" * 300))) is None

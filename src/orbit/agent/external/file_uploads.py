@@ -113,6 +113,22 @@ def _name_files(name: str, upload: Upload) -> list[tuple[str, bytes]]:
     return [(name, upload.data), *text]
 
 
+async def find_uploads(root: str) -> str | None:
+    """The path of the uploads directory of the workspace at ``root``, if it's there and
+    confined to it, as :func:`is_confined` says; none when it's missing, when it or ``.orbit``
+    is a symlink or not a directory, or when one can't be looked at."""
+    return await asyncio.to_thread(_find_uploads, Path(root))
+
+
+def _find_uploads(root: Path) -> str | None:
+    """The path :func:`find_uploads` finds for the workspace at ``root``, looked at now."""
+    directory = root / UPLOADS_DIR
+    try:
+        return str(directory) if is_confined(root) and directory.is_dir() else None
+    except OSError:
+        return None
+
+
 def remove_uploads(root: Path) -> int:
     """How many files the uploads directory of the workspace at ``root`` held, having deleted
     it and all it holds, if it's there, and nothing else of the workspace's ``.orbit``; raises

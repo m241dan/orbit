@@ -32,6 +32,7 @@ from orbit.agent import (
     McpHost,
     PlaneParts,
     Role,
+    RunMounts,
     Setup,
     StdioConnector,
     TransportConnector,
@@ -55,7 +56,10 @@ from orbit.agent.application.ports import (
     StepRunner,
     UsageSource,
 )
+from orbit.agent.application.run_mounts import RunSite
+from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.mounts import UPLOADS_TARGET, UploadsMount
 from orbit.agent.domain.ownership import read_only_note
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, default_name
@@ -81,6 +85,7 @@ from orbit.protocol import (
     SUPER_REVIEW,
     AddTask,
     Catalog,
+    Event,
     Notice,
     Settings,
     Snapshot,
@@ -92,6 +97,8 @@ from orbit.telemetry import AgentCollector
 from orbit.tui.view.settings import tools_label
 from tests.agent_fakes import (
     CLAUDE_MODELS,
+    FakeTempDirs,
+    FakeTree,
     builds_habitat,
     detects_habitat,
     greeted,
@@ -1007,6 +1014,64 @@ def test_chat_works_in_the_coder_checkout_only_when_habitats_are_enabled(
     [session] = launched
     assert session.agents is not None
     assert isinstance(session.agents.tree, kind)
+    mounts = session.agents.mounts
+    if enabled == "true":
+        assert isinstance(mounts, RunMounts)
+        assert mounts.workspace_id == store_in(session).workspace_id
+    else:
+        assert mounts is None
+
+
+def lay_out_uploads(root: Path, outside: Path, layout: str) -> None:
+    """Give the workspace at ``root`` an uploads folder as ``layout`` says: ``real``, a
+    ``symlinked-uploads`` folder or a ``symlinked-orbit`` directory, each link to a directory
+    in ``outside``."""
+    (outside / "uploads").mkdir(parents=True)
+    if layout == "symlinked-orbit":
+        (root / ".orbit").symlink_to(outside)
+        return
+    (root / ".orbit").mkdir()
+    if layout == "real":
+        (root / ".orbit" / "uploads").mkdir()
+    else:
+        (root / ".orbit" / "uploads").symlink_to(outside / "uploads")
+
+
+async def unheard(event: Event) -> None:
+    """Publish nothing."""
+
+
+async def planners_uploads_binds(mounts: RunMounts) -> list[BindMount]:
+    """The binds of the uploads folder in the place ``mounts`` make for the planner."""
+    site = RunSite(FakeTree(), FakeTempDirs(), unheard)
+    planner = (UploadsMount(mounts.workspace_id, UPLOADS_TARGET),)
+    async with mounts.materialize(planner, site, False) as place:
+        return [bind for bind in place.binds if bind.target == UPLOADS_TARGET]
+
+
+@pytest.mark.parametrize("layout", ["real", "symlinked-uploads", "symlinked-orbit"])
+def test_chat_with_habitats_enabled_binds_the_planners_uploads_only_when_theyre_real(
+    launched: list[WorkspaceHost],
+    monkeypatch: pytest.MonkeyPatch,
+    config_dir: Path,
+    tmp_path: Path,
+    layout: str,
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    root = tmp_path / "project"
+    root.mkdir()
+    lay_out_uploads(root, tmp_path / "outside", layout)
+    monkeypatch.chdir(root)
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    assert runner.invoke(app, ["chat"]).exit_code == 0
+    [session] = launched
+    assert session.agents is not None
+    mounts = session.agents.mounts
+    assert isinstance(mounts, RunMounts)
+    binds = asyncio.run(planners_uploads_binds(mounts))
+    uploads = BindMount(str(root / ".orbit" / "uploads"), UPLOADS_TARGET, "read-only")
+    assert binds == ([uploads] if layout == "real" else [])
 
 
 def test_chat_with_habitats_enabled_detects_the_habitat_the_project_configures(

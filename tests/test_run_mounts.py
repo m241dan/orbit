@@ -13,13 +13,14 @@ from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import UPLOADS_TARGET
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
+from orbit.agent.external.file_uploads import find_uploads
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.protocol import GIT_FAILED, ErrorOccurred, Event
 from tests.agent_fakes import FakeTempDirs, FakeTree, desk_for
 from tests.git_repo import git
-from tests.habitat_fakes import FakeCheckouts
+from tests.habitat_fakes import FakeCheckouts, uploads_at
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +45,7 @@ class Habitats:
         self.checkouts_dir = state / "checkouts" / "ws1"
         self.temp_dirs = FakeTempDirs()
         self.events: list[Event] = []
-        mounts = RunMounts("ws1", checkouts, self.mirror, self.uploads)
+        mounts = RunMounts("ws1", checkouts, self.mirror, lambda: find_uploads(str(repo)))
         self.desk = desk_for(
             self.publish, tree=tree, root=str(repo), temp_dirs=self.temp_dirs, mounts=mounts
         )
@@ -151,11 +152,49 @@ async def test_a_run_in_none_works_in_work_with_no_checkout_bound(habitats: Habi
     assert not habitats.checkouts_dir.exists()
 
 
-async def test_the_planners_binds_include_its_uploads_read_only(habitats: Habitats) -> None:
-    desk = habitats.desk
-    async with place_for("checkout", desk, mounts_for="conversational-planner") as place:
-        assert place.binds[-1] == BindMount(habitats.uploads, UPLOADS_TARGET, "read-only")
-        assert len(place.binds) == 3
+async def planners_place(habitats: Habitats) -> RunPlace:
+    """The place the planner's conversation works in, while it runs."""
+    async with place_for("checkout", habitats.desk, mounts_for="conversational-planner") as place:
+        return place
+
+
+async def test_the_planners_binds_include_its_uploads_read_only(
+    habitats: Habitats, repo: Path
+) -> None:
+    (repo / ".orbit" / "uploads").mkdir(parents=True)
+    place = await planners_place(habitats)
+    assert place.binds[-1] == BindMount(habitats.uploads, UPLOADS_TARGET, "read-only")
+    assert len(place.binds) == 3
+    assert place.uploads == habitats.uploads
+
+
+async def test_the_planner_binds_no_uploads_while_the_folder_is_missing(
+    habitats: Habitats,
+) -> None:
+    place = await planners_place(habitats)
+    assert len(place.binds) == 2
+    assert place.uploads is None
+
+
+async def test_the_planner_binds_no_uploads_through_a_symlinked_uploads_folder(
+    habitats: Habitats, repo: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "secret").mkdir()
+    (repo / ".orbit").mkdir()
+    (repo / ".orbit" / "uploads").symlink_to(tmp_path / "secret")
+    place = await planners_place(habitats)
+    assert not any(bind.target == UPLOADS_TARGET for bind in place.binds)
+    assert place.uploads is None
+
+
+async def test_the_planner_binds_no_uploads_through_a_symlinked_orbit_folder(
+    habitats: Habitats, repo: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "elsewhere" / "uploads").mkdir(parents=True)
+    (repo / ".orbit").symlink_to(tmp_path / "elsewhere")
+    place = await planners_place(habitats)
+    assert not any(bind.target == UPLOADS_TARGET for bind in place.binds)
+    assert place.uploads is None
 
 
 async def test_a_host_run_works_in_the_checkout_the_place_names(habitats: Habitats) -> None:
@@ -176,9 +215,12 @@ async def test_each_run_gets_a_checkout_of_its_own(habitats: Habitats) -> None:
 class Faked:
     """A desk with habitats enabled whose checkouts are ``checkouts``, over a fake tree."""
 
-    def __init__(self, checkouts: FakeCheckouts) -> None:
+    def __init__(
+        self, checkouts: FakeCheckouts, uploads: str | None = "/src/app/.orbit/uploads"
+    ) -> None:
         self.events: list[Event] = []
-        mounts = RunMounts("ws1", checkouts, "/state/mirrors/ws1.git", "/src/app/.orbit/uploads")
+        mirror = "/state/mirrors/ws1.git"
+        mounts = RunMounts("ws1", checkouts, mirror, uploads_at(uploads))
         self.desk = desk_for(self.publish, tree=FakeTree(), root="/src/app", mounts=mounts)
 
     async def publish(self, event: Event) -> None:
@@ -200,6 +242,13 @@ async def test_a_checkout_that_cant_be_dropped_is_published_and_the_run_stands()
         pass
     message = f"The checkout at {place.root} couldn't be dropped and is left over: disk full"
     assert faked.events == [ErrorOccurred(code=GIT_FAILED, message=message)]
+
+
+async def test_a_run_with_no_checkout_binds_no_uploads_it_cant_find() -> None:
+    desk = Faked(FakeCheckouts(), uploads=None).desk
+    async with place_for("none", desk, mounts_for="conversational-planner") as place:
+        assert place.binds == ()
+        assert place.uploads is None
 
 
 async def test_with_habitats_off_a_place_is_the_directory_with_no_binds() -> None:

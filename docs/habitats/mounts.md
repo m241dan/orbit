@@ -44,9 +44,13 @@ identity is a mount too (`RuntimeStateMount`), added by whatever knows the runti
   over: …`) and the run's outcome stands.
 - Each checkout is bound at its own path, as its mount's mode says, and the mirror is bound
   read-only at its own path beside them, as a shared checkout's alternates name it.
-- The uploads folder is bound read-only at `/work/.orbit-uploads`. The place also says where
-  the run reads it: while runs run on the host, the folder's own path in your checkout, as the
-  run's checkout, made from the mirror, never has the uploads, which git ignores. So the
+- The uploads folder is bound read-only at `/work/.orbit-uploads`, but only while it's a real
+  directory in your checkout, looked at as each run's place is made (`find_uploads`, the same
+  check that keeps orbit from storing uploads through a link). When `.orbit/uploads/` is
+  missing, a symlink, or reached through a symlinked `.orbit/`, it isn't bound at all, rather
+  than binding whatever the link points at, and the place names no uploads. The place also
+  says where the run reads it: while runs run on the host, the folder's own path in your
+  checkout, as the run's checkout, made from the mirror, never has the uploads, which git ignores. So the
   planner's prompt names each file a message carries by its absolute path,
   `Attached: /src/app/.orbit/uploads/2026-12-14-spec.md (text)`, rather than
   `.orbit/uploads/…`; once runs start in containers, it will name it under

@@ -12,7 +12,6 @@ from typing import Protocol
 import typer
 
 from orbit.agent import (
-    UPLOADS_DIR,
     Agents,
     CheckoutCoderTree,
     ConfigError,
@@ -67,6 +66,7 @@ from orbit.agent import (
     file_names,
     find_mcp_folder,
     find_runner_socket,
+    find_uploads,
     in_git_work_tree,
     list_changed_paths,
     list_runtime_names,
@@ -440,7 +440,8 @@ def _place_tree(
     """``agents`` working in the coder's checkout of their workspace's mirror, in the state
     directory of the store ``opened`` for it, reading the repository through the worktree tree
     they hold, with the checkouts their habitat is built in, if ``habitats`` are enabled and
-    they work in one, each run's workspace made from checkouts of the mirror; else ``agents`` as
+    they work in one, each run's workspace made from checkouts of the mirror and the uploads
+    folder bound only while it's a real directory in their root; else ``agents`` as
     they are, and no checkouts."""
     if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled:
         return agents, None
@@ -448,8 +449,8 @@ def _place_tree(
     mirror = GitMirror(store.ledger.state_dir, store.workspace_id, agents.root)
     checkouts = GitCheckouts(store.ledger.state_dir, lambda _: mirror)
     tree = CheckoutCoderTree(agents.tree, mirror, checkouts, store.workspace_id)
-    uploads = str(Path(agents.root) / UPLOADS_DIR)
-    mounts = RunMounts(store.workspace_id, checkouts, str(mirror.path), uploads)
+    root = agents.root
+    mounts = RunMounts(store.workspace_id, checkouts, str(mirror.path), lambda: find_uploads(root))
     return replace(agents, tree=tree, mounts=mounts), HabitatCheckouts(checkouts, str(mirror.path))
 
 

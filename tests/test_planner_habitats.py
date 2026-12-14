@@ -27,7 +27,7 @@ from tests.agent_fakes import (
     agents_for,
     chats,
 )
-from tests.habitat_fakes import FakeCheckouts
+from tests.habitat_fakes import FakeCheckouts, uploads_at
 
 ARCHITECT = "architect"
 EXPERIMENTER = "experimenter"
@@ -48,7 +48,7 @@ class RecordingMounts(RunMounts):
 
     def __init__(self, uploads: str) -> None:
         self.checkouts = FakeCheckouts()
-        super().__init__("ws1", self.checkouts, "/state/mirrors/ws1.git", uploads)
+        super().__init__("ws1", self.checkouts, "/state/mirrors/ws1.git", uploads_at(uploads))
         self.places: list[RunPlace] = []
 
     @asynccontextmanager
