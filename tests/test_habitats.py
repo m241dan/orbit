@@ -8,10 +8,15 @@ import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.habitat_settings import (
+    ConfigNotToml,
     HabitatConfig,
+    HabitatNotTable,
     HabitatSettings,
+    HabitatTable,
+    HabitatTableRead,
     find_runner_socket,
     load_habitats,
+    read_habitat_table,
 )
 from orbit.agent.domain.habitats import (
     HabitatOrigin,
@@ -118,6 +123,32 @@ def test_a_habitat_table_reads_every_key() -> None:
     assert habitat.target == "toolchain"
     assert habitat.inputs == ("tools/setup.sh",)
     assert habitat.allowed_hosts == ("cdn.playwright.dev", "localhost", "a-b.example")
+
+
+@pytest.mark.parametrize(
+    ("config", "read"),
+    [
+        (None, HabitatTable({}, {})),
+        ("[rules]\nx = 1\n", HabitatTable({"rules": {"x": 1}}, {})),
+        (
+            '[habitat]\ntarget = "dev"\n',
+            HabitatTable({"habitat": {"target": "dev"}}, {"target": "dev"}),
+        ),
+        ("[habitat]\ntarget = 3\n", HabitatTable({"habitat": {"target": 3}}, {"target": 3})),
+        ("habitat = 3\n", HabitatNotTable({"habitat": 3}, 3)),
+        ('habitat = ["a"]\n', HabitatNotTable({"habitat": ["a"]}, ["a"])),
+    ],
+)
+def test_a_configs_habitat_table_is_read_with_its_document(
+    config: str | None, read: HabitatTableRead
+) -> None:
+    assert read_habitat_table(config) == read
+
+
+def test_a_config_that_isnt_toml_reads_as_its_parse_error() -> None:
+    read = read_habitat_table("[habitat")
+    assert isinstance(read, ConfigNotToml)
+    assert read.error
 
 
 ORIGIN = HabitatOrigin("configured", "docker/dev.Dockerfile", "dev")

@@ -1,6 +1,8 @@
 """Habitat settings: the user config's ``[habitats]`` and a project's ``[habitat]`` table."""
 
 import re
+import tomllib
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -105,6 +107,46 @@ class HabitatConfig(BaseModel):
     @classmethod
     def _check_hosts(cls, hosts: tuple[str, ...]) -> tuple[str, ...]:
         return check_host_names(hosts)
+
+
+@dataclass(frozen=True)
+class HabitatTable:
+    """A config's parsed ``document`` and its ``[habitat]`` ``table``, empty if it has none."""
+
+    document: dict[str, Any] = field(hash=False)
+    table: dict[str, Any] = field(hash=False)
+
+
+@dataclass(frozen=True)
+class ConfigNotToml:
+    """A config that isn't TOML, for the parser's ``error``."""
+
+    error: str
+
+
+@dataclass(frozen=True)
+class HabitatNotTable:
+    """A config's parsed ``document`` whose ``habitat`` is the ``value``, not a table."""
+
+    document: dict[str, Any] = field(hash=False)
+    value: object
+
+
+type HabitatTableRead = HabitatTable | ConfigNotToml | HabitatNotTable
+"""What reading a config's ``[habitat]`` table finds: the table, or why there's none."""
+
+
+def read_habitat_table(config: str | None) -> HabitatTableRead:
+    """The ``[habitat]`` table of ``config``, TOML text or none for no config; or that it isn't
+    TOML, or that its ``habitat`` isn't a table."""
+    try:
+        document = tomllib.loads(config or "")
+    except tomllib.TOMLDecodeError as exc:
+        return ConfigNotToml(str(exc))
+    habitat = document.get("habitat", {})
+    if not isinstance(habitat, dict):
+        return HabitatNotTable(document, habitat)
+    return HabitatTable(document, habitat)
 
 
 def check_host_names(hosts: tuple[str, ...]) -> tuple[str, ...]:

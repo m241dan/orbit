@@ -104,6 +104,8 @@ allowed-confusables = ["❯", "–"]
 "tests/test_protocol_modules.py" = ["PLC2701"]
 # the review ledger's mutable batch, checked field for field against its snapshot.
 "tests/test_reviews.py" = ["PLC2701"]
+# the proposal's [habitat] reading, which check_proposal_files guards with its TOML check first.
+"tests/test_habitat_proposals.py" = ["PLC2701"]
 
 [tool.mypy]
 strict = true

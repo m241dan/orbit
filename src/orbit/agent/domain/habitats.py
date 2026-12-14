@@ -4,14 +4,13 @@ stale, the refusal of a build and of a coder's change to its Dockerfile or the c
 picks it, and how its failures are worded."""
 
 import posixpath
-import tomllib
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatTable, read_habitat_table
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
@@ -441,13 +440,10 @@ def _read_habitat_keys(config: str | None) -> tuple[object, ...] | None:
     """The values of :data:`HABITAT_CONFIG_KEYS` in ``config``'s ``[habitat]`` table, TOML
     text or none for no config, each none if unset; none if it isn't TOML or its ``habitat``
     isn't a table, so a change to or from such a config counts as one."""
-    try:
-        habitat = tomllib.loads(config or "").get("habitat", {})
-    except tomllib.TOMLDecodeError:
+    habitat = read_habitat_table(config)
+    if not isinstance(habitat, HabitatTable):
         return None
-    if not isinstance(habitat, dict):
-        return None
-    return tuple(habitat.get(key) for key in HABITAT_CONFIG_KEYS)
+    return tuple(habitat.table.get(key) for key in HABITAT_CONFIG_KEYS)
 
 
 _BUILT_ON_OPEN: frozenset[HabitatState] = frozenset({"none", "stale", "building", "proving"})

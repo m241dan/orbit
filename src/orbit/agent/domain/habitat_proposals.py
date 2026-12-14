@@ -3,7 +3,6 @@ into a proposal orbit can build, prove and land, or refused naming the argument 
 files a proposal may change, whether it waits for the owner's confirmation, how it ends, and the
 prompts of the builder's tasks."""
 
-import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
@@ -11,9 +10,15 @@ from typing import Any, Literal
 import tomlkit
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from orbit.agent.domain.checks import check_relative_paths, check_steps
+from orbit.agent.domain.checks import CONFIG_PATH, check_relative_paths, check_steps
 from orbit.agent.domain.config_errors import dotted, validation_problems
-from orbit.agent.domain.habitat_settings import HabitatConfig, check_host_names
+from orbit.agent.domain.habitat_settings import (
+    ConfigNotToml,
+    HabitatConfig,
+    HabitatTable,
+    check_host_names,
+    read_habitat_table,
+)
 from orbit.agent.domain.habitats import HabitatRecord, find_dockerfile
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatAwaiting, HabitatStep, extract_title
@@ -116,9 +121,6 @@ def _refuse(error: ValidationError) -> ProposalRefused:
     return ProposalRefused(str(location[0]), f"{dotted(location)}: {problem['msg']}")
 
 
-CONFIG_PATH = ".orbit/config.toml"
-"""The project's config, whose ``[habitat]`` table a proposal may change."""
-
 DOCKERIGNORE = ".dockerignore"
 """The file a proposal may change beside its Dockerfile and the project's config."""
 
@@ -218,8 +220,11 @@ def _check_found_again(
 
 def _read_habitat_table(config: str | None) -> HabitatConfig | ProposalRefused:
     """The ``[habitat]`` table of ``config``, TOML text or none for no config; or the refusal
-    of an invalid one."""
-    table = tomllib.loads(config or "").get("habitat", {})
+    of one that isn't TOML or is invalid."""
+    habitat = read_habitat_table(config)
+    if isinstance(habitat, ConfigNotToml):
+        return _refuse_not_toml(habitat)
+    table = habitat.table if isinstance(habitat, HabitatTable) else habitat.value
     try:
         return HabitatConfig.model_validate(table)
     except ValidationError as exc:
@@ -273,10 +278,26 @@ def find_config_changes(before: str | None, after: str | None) -> list[str] | Pr
 def _parse_configs(*configs: str | None) -> list[dict[str, Any]] | ProposalRefused:
     """The tables of ``configs``, each TOML text or none for no config; or the refusal of the
     first that isn't TOML."""
-    try:
-        return [tomllib.loads(config or "") for config in configs]
-    except tomllib.TOMLDecodeError as exc:
-        return ProposalRefused("config", f"{CONFIG_PATH} isn't valid TOML: {exc}")
+    documents = [_read_document(config) for config in configs]
+    tables = [document for document in documents if isinstance(document, dict)]
+    return tables if len(tables) == len(documents) else _find_refusal(documents)
+
+
+def _find_refusal(documents: Sequence[object]) -> ProposalRefused:
+    """The first refusal among ``documents``, which hold one."""
+    return next(document for document in documents if isinstance(document, ProposalRefused))
+
+
+def _read_document(config: str | None) -> dict[str, Any] | ProposalRefused:
+    """The table of ``config``, TOML text or none for no config; or the refusal of one that
+    isn't TOML."""
+    habitat = read_habitat_table(config)
+    return _refuse_not_toml(habitat) if isinstance(habitat, ConfigNotToml) else habitat.document
+
+
+def _refuse_not_toml(config: ConfigNotToml) -> ProposalRefused:
+    """The refusal of ``config``, a config that isn't TOML."""
+    return ProposalRefused("config", f"{CONFIG_PATH} isn't valid TOML: {config.error}")
 
 
 type _KeyPath = tuple[str, ...]

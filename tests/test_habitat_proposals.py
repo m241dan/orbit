@@ -14,6 +14,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalBases,
     ProposalFiles,
     ProposalRefused,
+    _read_habitat_table,
     add_need,
     check_confirmation,
     check_proposal_files,
@@ -194,6 +195,19 @@ def test_a_config_that_isnt_toml_is_refused() -> None:
     assert isinstance(refused, ProposalRefused)
     assert refused.argument == "config"
     assert refused.reason.startswith(".orbit/config.toml isn't valid TOML:")
+
+
+def test_reading_the_habitat_table_of_a_config_that_isnt_toml_refuses_it() -> None:
+    refused = _read_habitat_table("[habitat")
+    assert isinstance(refused, ProposalRefused)
+    assert refused.argument == "config"
+    assert refused.reason.startswith(".orbit/config.toml isn't valid TOML:")
+
+
+def test_reading_a_habitat_that_isnt_a_table_refuses_it_as_invalid() -> None:
+    refused = _read_habitat_table("habitat = 3\n")
+    assert isinstance(refused, ProposalRefused)
+    assert refused.reason.startswith("[habitat] in .orbit/config.toml is invalid:")
 
 
 def test_a_config_added_whole_differs_in_each_of_its_keys() -> None:

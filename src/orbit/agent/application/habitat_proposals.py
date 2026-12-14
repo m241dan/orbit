@@ -38,8 +38,8 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_proposals import (
-    CONFIG_PATH,
     CREATE_PROMPT,
     HabitatProposal,
     ProposalBases,
