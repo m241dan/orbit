@@ -9,7 +9,9 @@ covers:
 # Wire format
 
 On the wire, each envelope is JSON text, one message per frame. `encode` writes every field,
-nulls and defaults included, as compact JSON, so a reader needn't know any defaults.
+nulls and defaults included, as compact JSON, so a reader needn't know any defaults, with one
+exception: `attachments`, on `SendMessage` and `MessageSent`, is left out when it's empty, so a
+reader must take a missing `attachments` as an empty list.
 `decode_command` and `decode_event` read it back. Both raise `ProtocolError` for text that
 isn't JSON, isn't an object, or holds an invalid message; its `command_id` is the envelope's
 when it could be read. `decode_event` returns `None` for an event type it doesn't know, to be

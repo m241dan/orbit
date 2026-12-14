@@ -131,7 +131,10 @@ When auto stops a runaway run instead, after 10 phases in a row with no message,
 that landed nothing, or after a wake-up turn that planned nothing without saying the goal is
 done, the backend publishes the stop's `Notice` and `AutoEnded` with `outcome` `phase_cap`,
 `nothing_landed` or `planned_nothing`, the phases so far, and an empty `summary`. The TUI shows
-the notice and takes no other action on either yet.
+the notice in the feed, and for `AutoEnded` also shows a toast and rings the bell once: news
+that the goal is done after its phases, with the planner's summary, or a warning that auto
+stopped and why, worded by `word_auto_ended` in `orbit.tui.view.auto_end`, with a plain `Auto
+stopped.` for an outcome it doesn't know. It takes no other action on either.
 
 `AutoOutcome` is an open set, a plain string: `orbit.protocol` names the known outcomes
 `AUTO_DONE`, `AUTO_PHASE_CAP`, `AUTO_NOTHING_LANDED` and `AUTO_PLANNED_NOTHING`, and a newer
