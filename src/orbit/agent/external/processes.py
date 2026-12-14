@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_never
 
 from orbit.agent.application.ports import ContainerPlace, Place, ProcessScanFailed, SpawnOptions
 from orbit.agent.domain.stray_processes import ProcessIdentity
@@ -437,32 +437,77 @@ async def run_process(
     return process.returncode, output
 
 
+@dataclass(frozen=True)
+class MissingDirectory:
+    """A program couldn't start because the directory ``cwd`` it was to run in isn't one."""
+
+    cwd: Path | str
+
+
+@dataclass(frozen=True)
+class MissingProgram:
+    """A program couldn't start because ``program`` isn't there."""
+
+    program: str
+
+
+@dataclass(frozen=True)
+class Unstartable:
+    """A program couldn't start in ``cwd`` (this process's own directory when ``None``), which
+    is there, for another reason: ``error``."""
+
+    cwd: Path | str | None
+    error: OSError
+
+
+type StartFailure = MissingDirectory | MissingProgram | Unstartable
+
+
+def classify_start_failure(
+    command: Sequence[str], cwd: Path | str | None, error: OSError
+) -> StartFailure:
+    """The kind of failure ``command`` met starting in ``cwd`` (this process's own directory
+    when ``None``) with ``error``, looking at the directory once."""
+    # A missing directory raises FileNotFoundError too, so it's told apart by looking.
+    if cwd is not None and not Path(cwd).is_dir():
+        return MissingDirectory(cwd)
+    if isinstance(error, FileNotFoundError):
+        return MissingProgram(command[0])
+    return Unstartable(cwd, error)
+
+
+def word_start_failure(
+    command: Sequence[str], failure: StartFailure, *, missing_hint: str = ""
+) -> str:
+    """The message for ``command`` failing to start with ``failure``. ``missing_hint`` follows
+    it when the program is missing."""
+    program = command[0]
+    match failure:
+        case MissingDirectory(cwd):
+            return f"Could not start {program!r}: there's no directory {cwd} to run it in."
+        case MissingProgram():
+            message = f"Could not start {program!r}: no such program."
+            return f"{message} {missing_hint}" if missing_hint else message
+        case Unstartable(cwd, error):
+            return _unstartable(program, cwd, error)
+        case _:
+            assert_never(failure)
+
+
+def find_missing_program(failure: StartFailure) -> str | None:
+    """The program a start failed for want of, as ``failure`` says; none when the directory
+    was missing, or it failed otherwise."""
+    return failure.program if isinstance(failure, MissingProgram) else None
+
+
 def start_failure(
     command: Sequence[str], cwd: Path | str | None, error: OSError, *, missing_hint: str = ""
 ) -> str:
     """The message for ``command`` failing to start in ``cwd`` (this process's own directory
     when ``None``) with ``error``: whether the directory or the program is missing, else what
     ``error`` says. ``missing_hint`` follows it when the program is missing."""
-    program = command[0]
-    # A missing directory raises FileNotFoundError too, so it's told apart by looking.
-    if cwd is not None and not Path(cwd).is_dir():
-        return f"Could not start {program!r}: there's no directory {cwd} to run it in."
-    if isinstance(error, FileNotFoundError):
-        message = f"Could not start {program!r}: no such program."
-        return f"{message} {missing_hint}" if missing_hint else message
-    return _unstartable(program, cwd, error)
-
-
-def find_missing_program(
-    command: Sequence[str], cwd: Path | str | None, error: OSError
-) -> str | None:
-    """The program ``command`` lacked when it failed to start in ``cwd`` with ``error``: its
-    first word when the program is missing; none when the directory is, or it failed
-    otherwise."""
-    if not isinstance(error, FileNotFoundError):
-        return None
-    # A missing directory raises FileNotFoundError too, so it's told apart by looking.
-    return None if cwd is not None and not Path(cwd).is_dir() else command[0]
+    failure = classify_start_failure(command, cwd, error)
+    return word_start_failure(command, failure, missing_hint=missing_hint)
 
 
 def _unstartable(program: str, cwd: Path | str | None, error: OSError) -> str:

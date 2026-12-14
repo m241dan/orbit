@@ -17,7 +17,11 @@ from orbit.agent.domain.verification import (
     VerificationStep,
     classify_step_exit,
 )
-from orbit.agent.external.processes import find_missing_program, start_failure
+from orbit.agent.external.processes import (
+    classify_start_failure,
+    find_missing_program,
+    word_start_failure,
+)
 
 
 def choose_place_kind(place: Place) -> StepPlaceKind:
@@ -37,9 +41,11 @@ def build_step_runner(spawner: Spawner) -> StepRunner:
         try:
             returncode, output = await _run(spawner, step, root, place)
         except OSError as error:
-            failure = start_failure(step.command, root, error)
-            program = find_missing_program(step.command, root, error)
-            return StepFailed(failure, unstarted_program=program)
+            failure = classify_start_failure(step.command, root, error)
+            return StepFailed(
+                word_start_failure(step.command, failure),
+                unstarted_program=find_missing_program(failure),
+            )
         return classify_step_exit(returncode, output.decode(errors="replace"))
 
     return run_step
