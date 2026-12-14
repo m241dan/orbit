@@ -294,7 +294,7 @@ def _host_maker(
     planner's role again over it, telling the planner its ``depths``' texts, listing the saved
     sessions to pick from if ``pick_session``; its processes start in the habitat runtime's
     containers, as well as on the host, if habitats are enabled."""
-    runtime = _build_habitat_runtime(user.habitats)
+    runtime = build_habitat_runtime(user.habitats)
     spawner = _build_spawner(runtime)
     verification = _verification(config, spawner)
     agents = replace(
@@ -340,7 +340,7 @@ def _host_maker(
     return make
 
 
-def _build_habitat_runtime(habitats: HabitatSettings) -> HabitatRuntime | None:
+def build_habitat_runtime(habitats: HabitatSettings) -> HabitatRuntime | None:
     """The runtime reached at ``habitats``' runner socket, if they're enabled; none otherwise."""
     if not habitats.enabled:
         return None

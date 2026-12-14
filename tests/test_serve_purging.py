@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent import (
+    HabitatRuntime,
     Purged,
     ServedWorkspaces,
     SqliteStore,
@@ -20,10 +21,12 @@ from orbit.agent import (
     purge_workspace,
 )
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.domain.purging import PurgeLosses
 from orbit.agent.external import served_workspaces
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
+from orbit.cli import served as served_cli
 from orbit.cli.served import _workspaces
 from orbit.protocol import (
     BUSY,
@@ -39,6 +42,7 @@ from orbit.protocol import (
 from tests.agent_fakes import notice
 from tests.connection_helpers import say, taken
 from tests.git_repo import bare_repository, commit_file, git, init_repo
+from tests.habitat_fakes import FAKE_RUNNER_ID, FakeBuildRuntime, FakeImage
 from tests.plane_fakes import payloads, refused, welcomed
 from tests.serving import FLAGS, NO_USER_CONFIG, serving, until
 from tests.store_views import database, record
@@ -246,11 +250,13 @@ async def test_another_orbit_cant_take_a_workspace_lock_while_its_purge_runs(
     root = init_repo(tmp_path / "a")
     owners: list[WorkspaceOwner | None] = []
 
-    async def purging(store: SqliteStore, workspace_id: str) -> Purged:
+    async def purging(
+        store: SqliteStore, workspace_id: str, runtime: HabitatRuntime | None
+    ) -> Purged:
         lock = WorkspaceLock(orbit_dir(str(root)))
         owners.append(lock.take())
         lock.close()
-        return await purge_workspace(store, workspace_id)
+        return await purge_workspace(store, workspace_id, runtime)
 
     monkeypatch.setattr(served_workspaces, "purge_workspace", purging)
     plane = serving(stack, store, tmp_path / "clones")
@@ -320,3 +326,57 @@ async def test_a_store_that_fails_leaves_losses_and_purging_unavailable_as_inter
         with pytest.raises(WorkspaceUnavailable) as failure:
             await attempt
         assert failure.value.code == INTERNAL
+
+
+def habitat_runtime(monkeypatch: pytest.MonkeyPatch) -> FakeBuildRuntime:
+    """The habitat runtime a server built next is given, as if the user config enabled
+    habitats."""
+    runtime = FakeBuildRuntime()
+    monkeypatch.setattr(served_cli, "build_habitat_runtime", lambda _: runtime)
+    return runtime
+
+
+def imaged(runtime: FakeBuildRuntime, workspace_id: str) -> None:
+    """Have ``runtime`` hold two images of the workspace ``workspace_id``: ``slice``, and
+    ``busy``, which a container uses."""
+    labels = {RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: workspace_id}
+    runtime.images["slice"] = FakeImage(labels)
+    runtime.images["busy"] = FakeImage(labels, in_use=True)
+
+
+async def test_purging_a_workspace_with_habitats_on_removes_its_images_but_those_in_use(
+    stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runtime = habitat_runtime(monkeypatch)
+    project = init_repo(tmp_path / "a")
+    plane = serving(stack, store, tmp_path / "clones")
+    connection = await welcomed(plane)
+    workspace_id = (await added(connection, project))[str(project)]
+    imaged(runtime, workspace_id)
+
+    await say(connection, "purge", RemoveWorkspace(workspace=workspace_id, purge=True))
+    outcome = payloads(taken(connection))[-1]
+    await plane.close()
+    stack.close()
+
+    assert outcome == CommandAccepted(command_id="purge")
+    assert set(runtime.images) == {"busy"}
+
+
+async def test_removing_a_workspace_without_purge_keeps_its_images(
+    stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runtime = habitat_runtime(monkeypatch)
+    project = init_repo(tmp_path / "a")
+    plane = serving(stack, store, tmp_path / "clones")
+    connection = await welcomed(plane)
+    workspace_id = (await added(connection, project))[str(project)]
+    imaged(runtime, workspace_id)
+
+    await say(connection, "remove", RemoveWorkspace(workspace=workspace_id))
+    outcome = payloads(taken(connection))[-1]
+    await plane.close()
+    stack.close()
+
+    assert outcome == CommandAccepted(command_id="remove")
+    assert set(runtime.images) == {"slice", "busy"}

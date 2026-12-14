@@ -1,15 +1,17 @@
 """Purging a workspace registered in the store, as :func:`purge` orders it: finding it, holding
 its workspace lock, checking what deleting its clone and the coder's checkout would lose and
 deleting its fallback files, session locks, uploads, for a clone orbit made, its directory, and
-its checkouts and mirror in orbit's state directory, then its records and registration last,
-so a purge that fails partway can be run again; and forgetting one, as ``orbit db forget``
-does, refusing one a running server serves or another orbit holds."""
+its checkouts and mirror in orbit's state directory, then its records and registration, so a
+purge that fails partway can be run again, and, with habitats on, its images; and forgetting
+one, as ``orbit db forget`` does, refusing one a running server serves or another orbit
+holds."""
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
+from orbit.agent.application.ports import HabitatRuntime
 from orbit.agent.application.purge import erase, purge
 from orbit.agent.domain.purging import (
     Purged,
@@ -49,12 +51,13 @@ async def purge_losses(workspace: RegisteredWorkspace, state_dir: Path) -> Purge
 
 class StorePurging:
     """Purging the workspaces registered in ``store`` that no running ``orbit serve`` serves, as
-    ``orbit db forget`` does, holding their workspace locks; each part raises
-    :class:`StoreError` if the store fails, and ``OSError`` if a file can't be deleted or a
-    lock taken."""
+    ``orbit db forget`` does, holding their workspace locks, and removing their images from
+    the habitat ``runtime``, if habitats are on; each part raises :class:`StoreError` if the
+    store fails, and ``OSError`` if a file can't be deleted or a lock taken."""
 
-    def __init__(self, store: SqliteStore) -> None:
+    def __init__(self, store: SqliteStore, runtime: HabitatRuntime | None = None) -> None:
         self._store = store
+        self._runtime = runtime
 
     async def find(self, key: str) -> RegisteredWorkspace | None:
         """The workspace whose id is ``key``, else the one at the path ``key`` stands for."""
@@ -80,8 +83,9 @@ class StorePurging:
         """Nothing: no running server serves ``workspace``, as :meth:`held` makes sure."""
 
     async def delete(self, workspace: RegisteredWorkspace) -> Purged:
-        """Delete what orbit keeps of ``workspace``, as :func:`erase` orders it."""
-        return await erase(self, workspace)
+        """Delete what orbit keeps of ``workspace``, its images in the habitat runtime last, as
+        :func:`erase` orders it."""
+        return await erase(self, workspace, self._runtime)
 
     async def remove_fallback_files(self, workspace: RegisteredWorkspace) -> int:
         """Delete the fallback files of ``workspace`` in the state directory and its
@@ -125,26 +129,32 @@ class StorePurging:
         return await WorkspaceRegistry(self._store).purge(workspace_id)
 
 
-async def forget_workspace(store: SqliteStore, key: str) -> Purged:
-    """Delete what orbit keeps of the workspace whose path or id is ``key`` in ``store``, as
-    :func:`purge` orders it through :class:`StorePurging`, holding its workspace lock while its
-    directory is there. Raises :class:`PurgeRefused`, deleting nothing, if none is registered
-    so, a running ``orbit serve`` serves it, another orbit holds its lock or deleting its clone
-    or its checkouts would lose work; :class:`StoreError` if the store fails, and ``OSError`` if
+async def forget_workspace(
+    store: SqliteStore, key: str, runtime: HabitatRuntime | None = None
+) -> Purged:
+    """Delete what orbit keeps of the workspace whose path or id is ``key`` in ``store``, its
+    images in the habitat ``runtime`` too if habitats are on, as :func:`purge` orders it
+    through :class:`StorePurging`, holding its workspace lock while its directory is there.
+    Raises :class:`PurgeRefused`, deleting nothing, if none is registered so, a running
+    ``orbit serve`` serves it, another orbit holds its lock or deleting its clone or its
+    checkouts would lose work; :class:`StoreError` if the store fails, and ``OSError`` if
     a file can't be deleted or the lock taken."""
-    return await purge(StorePurging(store), key)
+    return await purge(StorePurging(store, runtime), key)
 
 
-async def purge_workspace(store: SqliteStore, workspace_id: str) -> Purged:
-    """Delete what orbit keeps of the workspace ``workspace_id`` in ``store``, as :func:`erase`
-    orders it, its registration last, for a :func:`purge` that has held it and checked what
+async def purge_workspace(
+    store: SqliteStore, workspace_id: str, runtime: HabitatRuntime | None = None
+) -> Purged:
+    """Delete what orbit keeps of the workspace ``workspace_id`` in ``store``, its images in the
+    habitat ``runtime`` too if habitats are on, as :func:`erase` orders it, its registration
+    last, for a :func:`purge` that has held it and checked what
     that would lose. Raises :class:`PurgeRefused`, deleting nothing, if it isn't registered;
     :class:`StoreError` if the store fails, and ``OSError`` if a file can't be deleted, leaving
     it registered to be purged again."""
     workspace = await WorkspaceRegistry(store).workspace(workspace_id)
     if workspace is None:
         raise PurgeRefused(f"No workspace {workspace_id} is registered.")
-    return await erase(StorePurging(store), workspace)
+    return await erase(StorePurging(store), workspace, runtime)
 
 
 @contextmanager

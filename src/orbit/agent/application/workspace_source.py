@@ -77,7 +77,8 @@ class WorkspaceSource(Cloner, Protocol):
     async def purge(self, workspace_id: str) -> Purged:
         """Delete the records of the workspace ``workspace_id``, whose host is closed and which
         is no longer flagged served but still locked, and, if it's a clone orbit made, its
-        directory, having checked nothing would be lost, as :func:`erase` orders it; returns
+        directory, having checked nothing would be lost, and, if habitats are on, its images,
+        as :func:`erase` orders it; returns
         what it deleted. Raises :class:`WorkspaceUnavailable` if they can't be, as ``invalid``
         if it isn't registered."""
         ...

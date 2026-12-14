@@ -106,6 +106,12 @@ them. The runner passes over an image a container uses and those a kept one is b
 removal runs as a cleanup: a failure is recorded on the span as `orbit.habitat.cleanup_failed`, and
 the build's outcome stands.
 
+Purging a workspace, with `orbit db forget` or a server's `purge`, removes the rest: once its
+records are deleted, `erase` asks the runner to remove all its images, keeping none, through
+`clean_up` too, so a runner that's down or a failed removal never fails or reverses the purge
+(see [Forgetting a workspace](../storage/forgetting.md)). Removing a workspace without purging
+it leaves its images.
+
 ## The proof
 
 The proof runs on the slice image, the one runs will use. Holding one check slot for its whole

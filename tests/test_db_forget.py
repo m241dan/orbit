@@ -16,7 +16,7 @@ from orbit.agent.external import workspace_purge
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.run_file import RunFile
-from orbit.cli import app
+from orbit.cli import app, backend
 from tests.agent_fakes import notice
 from tests.git_repo import (
     bare_repository,
@@ -263,3 +263,32 @@ def test_a_clone_a_server_removed_but_couldnt_purge_is_forgotten_while_it_runs(
     message = f"Forgot {clone}: deleted 1 session, 0 fallback files and its clone {clone}.\n"
     assert result.stdout == message
     assert registered(state) == [] and list(clone.parent.iterdir()) == []
+
+
+def test_a_workspace_is_forgotten_with_habitats_on_while_the_runner_is_down(
+    state: Path, config_dir: Path, tmp_path: Path
+) -> None:
+    used(state, tmp_path / "project")
+    config_dir.mkdir()
+    runner_url = f"unix://{tmp_path / 'no-runner.sock'}"
+    (config_dir / "config.toml").write_text(
+        f'[habitats]\nenabled = true\nrunner = "{runner_url}"\n'
+    )
+
+    result = runner.invoke(app, ["db", "forget", str(tmp_path / "project")])
+
+    assert result.exit_code == 0, result.output
+    assert registered(state) == []
+
+
+def test_a_workspace_is_forgotten_with_habitats_off_asking_no_runner(
+    state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    used(state, tmp_path / "project")
+    asked: list[Path] = []
+    monkeypatch.setattr(backend, "RunnerClient", asked.append)
+
+    result = runner.invoke(app, ["db", "forget", str(tmp_path / "project")])
+
+    assert result.exit_code == 0, result.output
+    assert registered(state) == [] and asked == []

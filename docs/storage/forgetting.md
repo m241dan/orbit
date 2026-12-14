@@ -25,6 +25,17 @@ too, and never a directory orbit didn't clone into. It also deletes the workspac
 `mirrors/<workspace-id>.git` and `checkouts/<workspace-id>/`, the checkouts first; a workspace
 with neither is forgotten as before, and your own repository is never touched.
 
+With [habitats](../habitats/index.md) enabled in your config (read from `--config-dir`, as
+`serve` reads it), once the records are gone it asks the runner to remove every image labelled
+`orbit.workspace=<workspace-id>`, its habitat image, its slice and its bootstrap slices, keeping
+none (`remove_images` with nothing kept), as workspace ids are never used again and nothing
+else would ever remove them; an image a container uses stays. This is a cleanup: a runner that's
+down or a removal that fails is recorded on the span current as `orbit.habitat.cleanup_failed`,
+and the workspace is forgotten all the same. With habitats off, no runner is asked anything. A
+server's purge (see [Purging](../serving/purging.md)) does the same, while removing a workspace
+without `purge`, as batches do, leaves its images, since adding it again rebuilds from its
+record.
+
 Files go before the records, so a file it can't delete leaves the workspace registered, and
 running it again finishes the job. A clone's directory, the checkouts and the mirror are each
 first moved aside, to `.<name>.purging` beside them, and deleted there, so one only partly
@@ -33,7 +44,7 @@ deleted, such as `Forgot /home/me/code/old: deleted 3 sessions and 0 fallback fi
 the uploads only when there were some (`… 0 fallback files and 2 uploads.`) and a clone's
 directory last (`… and its clone /clones/old.`), worded by Domain's `word_forgotten` beside
 `Purged`, and takes
-`--state-dir` as `chat` does.
+`--state-dir` as `chat` does and `--config-dir` as `serve` does.
 
 It refuses, with status 2 and deleting nothing:
 

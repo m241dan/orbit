@@ -1,8 +1,9 @@
 """Purging a workspace, the one use case ``orbit db forget`` and a server removing a workspace
 with ``purge`` share: refused, deleting nothing, if it isn't registered, another orbit holds it
-or its clone's work would be lost; else stopped, its files deleted, then its records."""
+or its clone's work would be lost; else stopped, its files deleted, then its records, then, with
+habitats on, its images, a failure of which leaves the purge standing."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
 
 import pytest
@@ -11,19 +12,36 @@ from orbit.agent.application.purge import erase, purge
 from orbit.agent.domain.purging import Purged, PurgeLosses, PurgeRefused
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import BUSY, INVALID
+from orbit.tracing import SpanEventName
+from tests.habitat_fakes import FakeBuildRuntime
+from tests.telemetry_helpers import Traced
 
 PROJECT = RegisteredWorkspace("w", "/src/proj", served=False, managed=False)
 CLONE = RegisteredWorkspace("w", "/clones/proj", served=False, managed=True)
 
 
+class StepRuntime(FakeBuildRuntime):
+    """A habitat runtime noting each removal of images in ``steps``, failing as
+    ``remove_failure`` says, if it does."""
+
+    def __init__(self, steps: list[str], remove_failure: str | None = None) -> None:
+        super().__init__(remove_failure=remove_failure)
+        self.steps = steps
+
+    async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
+        self.steps.append(f"images {workspace_id} keeping {sorted(keep)}")
+        return await super().remove_images(workspace_id, keep)
+
+
 class FakePurging:
     """Purging the ``workspace`` registered, if any, at its path or id, held by another orbit
     as ``holder`` says, if one does, losing what ``lost`` says, failing to remove its clone as
-    ``clone_fails`` says and its uploads as ``uploads_fail`` says, if it does; each step is
-    noted in ``steps``, in order."""
+    ``clone_fails`` says and its uploads as ``uploads_fail`` says, if it does, its images in
+    ``runtime`` if habitats are on; each step is noted in ``steps``, in order."""
 
     def __init__(self, workspace: RegisteredWorkspace | None = PROJECT) -> None:
         self.workspace = workspace
+        self.runtime: StepRuntime | None = None
         self.holder: str | None = None
         self.lost = PurgeLosses()
         self.clone_fails: str | None = None
@@ -51,7 +69,7 @@ class FakePurging:
         self.steps.append("stop")
 
     async def delete(self, workspace: RegisteredWorkspace) -> Purged:
-        return await erase(self, workspace)
+        return await erase(self, workspace, self.runtime)
 
     async def remove_fallback_files(self, workspace: RegisteredWorkspace) -> int:
         self.steps.append("fallback files")
@@ -190,3 +208,40 @@ async def test_uploads_that_cant_be_deleted_keep_its_records_so_purging_again_wo
     purging.uploads_fail = None
     purged = await purge(purging, "w")
     assert purged.uploads == 4 and purging.steps[-2:] == ["records", "let go"]
+
+
+async def test_a_purge_with_habitats_on_removes_all_its_images_after_its_records() -> None:
+    purging = FakePurging()
+    purging.runtime = StepRuntime(purging.steps)
+
+    await purge(purging, "w")
+
+    assert purging.steps[-3:] == ["records", "images w keeping []", "let go"]
+
+
+async def test_a_refused_purge_removes_no_images() -> None:
+    purging = FakePurging(CLONE)
+    purging.runtime = StepRuntime(purging.steps)
+    purging.lost = PurgeLosses(clone=("1 stash",))
+
+    with pytest.raises(PurgeRefused):
+        await purge(purging, "w")
+
+    assert not [step for step in purging.steps if step.startswith("images")]
+
+
+async def test_images_that_cant_be_removed_leave_the_purge_standing_and_are_traced() -> None:
+    traced = Traced()
+    purging = FakePurging()
+    purging.runtime = StepRuntime(purging.steps, remove_failure="runner: no such socket")
+
+    with traced.telemetry.span("orbit.purge"):
+        purged = await purge(purging, "w")
+
+    assert purged == Purged(PROJECT, sessions=3, fallback_files=2, uploads=4, clone=None)
+    [span] = traced.spans("orbit.purge")
+    assert [
+        (event.attributes or {}).get("error")
+        for event in span.events
+        if event.name == SpanEventName.HABITAT_CLEANUP_FAILED
+    ] == ["runner: no such socket"]

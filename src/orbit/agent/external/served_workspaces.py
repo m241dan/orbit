@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from orbit.agent.application.failures import log_unexpected
-from orbit.agent.application.ports import Cloner
+from orbit.agent.application.ports import Cloner, HabitatRuntime
 from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceUnavailable
@@ -167,12 +167,20 @@ class ServedWorkspaces:
     frontends add, by their paths or as clones ``cloner`` makes, as a control plane's
     ``WorkspaceSource``; one added again at the same root while its lock is still held, as it is
     when unflagging it failed, keeps that lock, while another worktree of its repository takes
-    a lock of its own. Once the server's ``url`` is known, the locks taken name it."""
+    a lock of its own. Once the server's ``url`` is known, the locks taken name it. Purging one
+    removes its images from the habitat ``runtime`` too, if habitats are on."""
 
     def __init__(
-        self, store: SqliteStore, make_host: HostMaker, cloner: Cloner, *, configuring: Configuring
+        self,
+        store: SqliteStore,
+        make_host: HostMaker,
+        cloner: Cloner,
+        *,
+        configuring: Configuring,
+        runtime: HabitatRuntime | None = None,
     ) -> None:
         self._store = store
+        self._runtime = runtime
         self._make_host = make_host
         self._cloner = cloner
         self._configuring = configuring
@@ -390,12 +398,13 @@ class ServedWorkspaces:
         return await purge_losses(workspace, self._store.state_dir)
 
     async def purge(self, workspace_id: str) -> Purged:
-        """Delete the records of the workspace ``workspace_id``, as :func:`purge_workspace`
-        does; returns what it deleted. Raises :class:`WorkspaceUnavailable` as ``INVALID`` if
-        it's refused, or as ``INTERNAL`` if the store fails or a file can't be deleted."""
+        """Delete the records of the workspace ``workspace_id``, and its images in the habitat
+        runtime, if habitats are on, as :func:`purge_workspace` does; returns what it deleted.
+        Raises :class:`WorkspaceUnavailable` as ``INVALID`` if it's refused, or as ``INTERNAL``
+        if the store fails or a file can't be deleted."""
         try:
             with _unavailable(StoreError, OSError):
-                return await purge_workspace(self._store, workspace_id)
+                return await purge_workspace(self._store, workspace_id, self._runtime)
         except PurgeRefused as exc:
             raise WorkspaceUnavailable(str(exc)) from None
 

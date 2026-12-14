@@ -27,6 +27,7 @@ from orbit.agent import (
 from orbit.cli.backend import (
     Backend,
     UserConfig,
+    build_habitat_runtime,
     build_maker,
     build_usage_source,
     load_user_config,
@@ -45,10 +46,14 @@ def _workspaces(
     """The workspaces ``orbit serve`` serves from the ``store``, each configured over the
     ``user`` config, with its host made as ``flags`` ask, keeping its sessions as the ``user``
     config says, and its lock held until it's removed or ``stack`` closes, those added by URL
-    cloned into ``clone_dir`` and, unless they're kept, removed when ``stack`` closes."""
+    cloned into ``clone_dir`` and, unless they're kept, removed when ``stack`` closes, and
+    those purged removed from the habitat runtime too, if the ``user`` config enables
+    habitats."""
     make = build_maker(flags, user, pick_session=False)
     configuring = Configuring(user.directory, flags.worktree, flags.runtime)
-    source = ServedWorkspaces(store, make, Cloner(clone_dir), configuring=configuring)
+    runtime = build_habitat_runtime(user.habitats)
+    cloner = Cloner(clone_dir)
+    source = ServedWorkspaces(store, make, cloner, configuring=configuring, runtime=runtime)
     stack.callback(source.drop_clones)
     stack.callback(source.let_go)
     return source
