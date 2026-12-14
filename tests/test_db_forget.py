@@ -12,11 +12,12 @@ import pytest
 from typer.testing import CliRunner
 
 from orbit.agent import SqliteStore, WorkspaceRegistry
+from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.external import workspace_purge
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.run_file import RunFile
-from orbit.cli import app, backend
+from orbit.cli import app, backend, maintenance
 from tests.agent_fakes import notice
 from tests.git_repo import (
     bare_repository,
@@ -25,6 +26,7 @@ from tests.git_repo import (
     init_repo,
     rmtree_stopping_partway,
 )
+from tests.habitat_fakes import FAKE_RUNNER_ID, FakeBuildRuntime, FakeImage
 from tests.store_views import record
 
 runner = CliRunner()
@@ -279,6 +281,22 @@ def test_a_workspace_is_forgotten_with_habitats_on_while_the_runner_is_down(
 
     assert result.exit_code == 0, result.output
     assert registered(state) == []
+
+
+def test_a_workspace_is_forgotten_with_habitats_on_removing_its_images_but_those_in_use(
+    state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace_id = used(state, tmp_path / "project")
+    runtime = FakeBuildRuntime()
+    monkeypatch.setattr(maintenance, "build_habitat_runtime", lambda _: runtime)
+    labels = {RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: workspace_id}
+    runtime.images["slice"] = FakeImage(labels)
+    runtime.images["busy"] = FakeImage(labels, in_use=True)
+
+    result = runner.invoke(app, ["db", "forget", str(tmp_path / "project")])
+
+    assert result.exit_code == 0, result.output
+    assert registered(state) == [] and set(runtime.images) == {"busy"}
 
 
 def test_a_workspace_is_forgotten_with_habitats_off_asking_no_runner(

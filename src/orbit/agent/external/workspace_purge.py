@@ -146,15 +146,15 @@ async def purge_workspace(
     store: SqliteStore, workspace_id: str, runtime: HabitatRuntime | None = None
 ) -> Purged:
     """Delete what orbit keeps of the workspace ``workspace_id`` in ``store``, its images in the
-    habitat ``runtime`` too if habitats are on, as :func:`erase` orders it, its registration
-    last, for a :func:`purge` that has held it and checked what
+    habitat ``runtime`` too if habitats are on, as :meth:`StorePurging.delete` orders it, its
+    registration last, for a :func:`purge` that has held it and checked what
     that would lose. Raises :class:`PurgeRefused`, deleting nothing, if it isn't registered;
     :class:`StoreError` if the store fails, and ``OSError`` if a file can't be deleted, leaving
     it registered to be purged again."""
     workspace = await WorkspaceRegistry(store).workspace(workspace_id)
     if workspace is None:
         raise PurgeRefused(f"No workspace {workspace_id} is registered.")
-    return await erase(StorePurging(store), workspace, runtime)
+    return await StorePurging(store, runtime).delete(workspace)
 
 
 @contextmanager

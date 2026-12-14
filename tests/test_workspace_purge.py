@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.purge import purge
+from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.domain.purging import Purged, PurgeRefused
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -34,6 +35,7 @@ from tests.git_repo import (
     init_repo,
     rmtree_stopping_partway,
 )
+from tests.habitat_fakes import FAKE_RUNNER_ID, FakeBuildRuntime, FakeImage
 from tests.store_views import WHEN, database, record
 
 
@@ -600,3 +602,18 @@ async def test_forgetting_holds_the_workspace_lock_while_deleting_and_lets_it_go
     assert holders == [f"an orbit chat, pid {os.getpid()}"]
     assert lock.take() is None
     lock.close()
+
+
+async def test_forgetting_a_workspace_with_a_habitat_runtime_removes_its_images(
+    store: SqliteStore, tmp_path: Path
+) -> None:
+    workspace_id = await used(store, tmp_path / "project")
+    runtime = FakeBuildRuntime()
+    runtime.images["slice"] = FakeImage(
+        {RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: workspace_id}
+    )
+    runtime.images["other"] = FakeImage({RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: "w2"})
+
+    await forget_workspace(store, str(tmp_path / "project"), runtime)
+
+    assert set(runtime.images) == {"other"}

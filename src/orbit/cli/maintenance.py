@@ -71,11 +71,11 @@ def forget(
     user = load_user_config(resolve_config_dir(config_dir, os.environ))
     runtime = build_habitat_runtime(user.habitats)
     with exit_on(PurgeRefused, StoreError, OSError):
-        purged = asyncio.run(_forgotten(state_dir, workspace, runtime))
+        purged = asyncio.run(_forget(state_dir, workspace, runtime))
     typer.echo(word_forgotten(purged))
 
 
-async def _forgotten(state: Path, key: str, runtime: HabitatRuntime | None) -> Purged:
+async def _forget(state: Path, key: str, runtime: HabitatRuntime | None) -> Purged:
     """Purge the workspace whose path or id is ``key`` from the store in ``state``, and its
     images from the habitat ``runtime``, if any, as :func:`forget_workspace` does. Raises
     :class:`PurgeRefused` if there's none, a running ``orbit serve`` serves it, another orbit

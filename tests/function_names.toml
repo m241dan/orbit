@@ -1901,7 +1901,6 @@ nouns = [
     "orbit.cli.joining:joining_for",
     "orbit.cli.joining:named_target",
     "orbit.cli.maintenance:_backed_up",
-    "orbit.cli.maintenance:_forgotten",
     "orbit.cli.maintenance:backup",
     "orbit.cli.maintenance:version",
     "orbit.cli.runtimes:given_runtime",
