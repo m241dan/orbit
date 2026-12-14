@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by=serve as every run container is, and removed once the turn ends, a restarted orbit serve removing those a previous one left; the agents pane shows the container.
+description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve removing those its own previous run left and no other orbit's; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/domain/turn_specs.py
@@ -53,7 +53,8 @@ With habitats off, agents run on the host exactly as before.
    the container's home, the workspace's run network alone, the memory limit `memory_mb` sets,
    the home files, and the labels `orbit.workspace`, `orbit.task`, `orbit.role` and
    `orbit.turn` (a task's turn is its agent's id; a conversation's, the turn's own), beside
-   `orbit.started-by=serve` (see [A previous orbit's containers](#a-previous-orbits-containers)).
+   `orbit.started-by`, its orbit's id (see
+   [A previous orbit's containers](#a-previous-orbits-containers)).
 7. **The launch.** The runtime runs with `place = ContainerPlace(container_id, workdir)`, through
    the `ContainerSpawner`, so its output is read as on the host. Its working directory is the
    place's workdir: the checkout's path, bound at the same path, or `/work` without one; Claude
@@ -70,15 +71,24 @@ With habitats off, agents run on the host exactly as before.
 
 ## A previous orbit's containers
 
-Every container orbit starts for a run carries the label `orbit.started-by=serve`
-(`RUN_LABELS`, in `orbit.agent.domain.containers`): a turn's, a verification or check step's
-and a habitat proof step's. The runner's gateway doesn't.
+Every container orbit starts for a run carries the label `orbit.started-by`, its value the id
+of the orbit that started it (`label_run`, in `orbit.agent.domain.containers`): a turn's, a
+verification or check step's and a habitat proof step's. The runner's gateway doesn't.
+
+An orbit's id is its kind, `serve` for `orbit serve` and `chat` for a backend in the
+frontend's own process (`orbit chat`, `orbit overview`), and the first 16 hex digits of its
+state directory's SHA-256, such as `serve-3f2a9c0b1d4e5f60` (`name_orbit`): the same each time
+it starts, and different for a chat beside it or an `orbit serve` with another `--state-dir`,
+though they share the machine's one runner. Entry names it and hands it to the turns' and
+steps' containers and to the control plane.
 
 When `orbit serve` starts with habitats enabled, its control plane, before it opens any
-workspace's session or starts its work, has the runner remove every container carrying that
-label (`HabitatRuntime.prune`, through `remove_leftovers` in
-`orbit.agent.application.leftovers`), so the turns and steps a previous orbit left running,
-as when it crashed, end with it. The gateway is kept, and runs reach the new orbit through it.
+workspace's session or starts its work, has the runner remove every container labelled with
+its own id (`HabitatRuntime.prune`, through `remove_leftovers` in
+`orbit.agent.application.leftovers`), so the turns and steps its previous run left running,
+as when it crashed, end with it. A chat's or another serve's containers carry other ids and run
+on; a chat removes none as it starts. The gateway is kept, and runs reach the new orbit
+through it.
 A prune the runner fails or doesn't answer is recorded on an `orbit.habitat.prune` span and
 start-up goes on; runs then fail as the runner does. With habitats off, nothing is pruned.
 

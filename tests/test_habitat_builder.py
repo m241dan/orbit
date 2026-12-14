@@ -24,7 +24,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
     TreeFailed,
 )
-from orbit.agent.domain.containers import BindMount, BuildSpec
+from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, BuildSpec
 from orbit.agent.domain.habitat_proofs import NO_TASK_CHECKS
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatRecord
@@ -185,6 +185,16 @@ async def test_setup_mounts_the_checkout_writable_and_each_check_as_an_overlay()
         (BindMount(PROOF_CHECKOUT, PROOF_CHECKOUT, mode), mirror)
         for mode in ("writable", "overlay", "overlay")
     ]
+    await session.close()
+
+
+async def test_proof_containers_are_labelled_as_runs_of_the_hosts_orbit() -> None:
+    runtime = FakeBuildRuntime()
+    session, _, _ = opening(runtime, PlacedSteps(), orbit_id="serve-1")
+
+    await built(session)
+
+    assert {spec.labels[STARTED_BY_LABEL] for _, spec in runtime.started} == {"serve-1"}
     await session.close()
 
 

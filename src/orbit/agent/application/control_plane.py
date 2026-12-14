@@ -59,6 +59,7 @@ from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceU
 from orbit.agent.domain.batches import LOCAL_BATCHES
 from orbit.agent.domain.catalog import catalog
 from orbit.agent.domain.command_targets import find_named_task
+from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.listings import LOCAL_BROWSING
 from orbit.agent.domain.memory import convert_to_bytes
 from orbit.agent.domain.refusals import Refused
@@ -233,8 +234,9 @@ class PlaneParts:
     ``clock`` telling today's midnight for them, the ``batches`` store it keeps batches in, the
     ``sleep`` it waits with, what reads the ``free_memory`` its memory gate needs, what finds
     the ``container_capacity`` its gate on containers' limits counts from and what does the
-    ``prune_containers`` that removes a previous orbit's run containers as it starts, while
-    habitats are enabled, and the ``telemetry`` and ``gauges`` it traces and reports through."""
+    ``prune_containers`` that removes the run containers its orbit's previous run left as it
+    starts, while habitats are enabled, the ``orbit_id`` of that orbit, and the ``telemetry``
+    and ``gauges`` it traces and reports through."""
 
     mark: SeqMark | None = None
     ledger: UsageLedger | None = None
@@ -244,6 +246,7 @@ class PlaneParts:
     free_memory: ReadAvailableMemory = _read_no_memory
     container_capacity: FindCapacity | None = None
     prune_containers: PruneContainers | None = None
+    orbit_id: str = UNNAMED_ORBIT
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
 
@@ -380,6 +383,7 @@ class ControlPlane:
         self._containers = ContainerMemory(parts.container_capacity, self._check_states)
         self._container_capacity = parts.container_capacity
         self._prune_containers = parts.prune_containers
+        self._orbit_id = parts.orbit_id
         self._stream = ControlStream(self._events, self._everywhere, parts.ledger, parts.clock)
         PlaneGauges(
             lambda: self.hosts, lambda: self._stream.agents, self._coders, self._lobby
@@ -760,10 +764,11 @@ class ControlPlane:
         """Start serving the hosts this was built with, as :meth:`_begin` does, one by one, with
         no frontend connected, then running the batches kept, if there are any; raises what
         opening a session raises, such as ``RuntimeError`` when a store fails. Given
-        ``prune_containers``, it first removes the run containers a previous orbit left, as
-        :func:`remove_leftovers` does, so none survives into this one's runs."""
+        ``prune_containers``, it first removes the run containers its orbit's previous run left,
+        as :func:`remove_leftovers` does, so none survives into this one's runs, leaving other
+        orbits' runs on the same runner running."""
         if self._prune_containers is not None:
-            await remove_leftovers(self._prune_containers, self._telemetry)
+            await remove_leftovers(self._prune_containers, self._orbit_id, self._telemetry)
         for host in self.hosts:
             await self._begin(host)
         if self._runner is not None:

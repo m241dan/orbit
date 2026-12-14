@@ -20,7 +20,7 @@ from orbit.agent.application.ports import (
     IdentityStates,
 )
 from orbit.agent.application.run_mounts import RunPlace
-from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.containers import UNNAMED_ORBIT, ContainerSpec
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, choose_state_binds
@@ -41,8 +41,9 @@ class TurnContainers:
     """What runs agents' turns in containers: ``runtime`` starts and removes them,
     ``identities`` keep each identity's runtime state they bind, ``slices`` add the agent
     slice onto ``bootstrap_image``, which runs start from before their habitat is proven,
-    each turn's image is ``held`` from its choice until its container is removed, and each
-    container has at most ``memory_mb`` MB of memory when set."""
+    each turn's image is ``held`` from its choice until its container is removed, each
+    container has at most ``memory_mb`` MB of memory when set, and is labelled as a run of the
+    orbit ``orbit_id``."""
 
     runtime: HabitatRuntime
     identities: IdentityStates
@@ -50,6 +51,7 @@ class TurnContainers:
     bootstrap_image: str
     held: HeldImages = field(default_factory=HeldImages)
     memory_mb: int | None = DEFAULT_MEMORY_MB
+    orbit_id: str = UNNAMED_ORBIT
 
 
 @dataclass(frozen=True)
@@ -102,7 +104,9 @@ async def enter_turn_container(
         launch = replace(turn.launch, url=await site.find_gateway())
         binds = (*turn.place.binds, *choose_state_binds(root, turn.runtime, AGENT_HOME))
         agent = launch.agent
-        facts = TurnFacts(launch.workspace_id, agent.task_id, agent.role, turn.turn_id)
+        facts = TurnFacts(
+            launch.workspace_id, agent.task_id, agent.role, turn.turn_id, containers.orbit_id
+        )
         home_files = site.launcher.build_home_files(launch)
         parts = TurnSpecParts(image, binds, home_files, facts, containers.memory_mb)
         spec = build_turn_spec(parts)

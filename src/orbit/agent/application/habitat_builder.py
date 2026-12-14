@@ -46,7 +46,7 @@ from orbit.agent.domain.build_progress import (
     flush_held,
     pass_line,
 )
-from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, MountMode
+from orbit.agent.domain.containers import UNNAMED_ORBIT, WORKSPACE_LABEL, BuildSpec, MountMode
 from orbit.agent.domain.habitat_proofs import (
     NoProofSteps,
     ProofMounts,
@@ -117,7 +117,7 @@ class BuilderSite:
     ``tools_image``, in checkouts ``checkouts`` makes from the workspace's mirror at
     ``mirror``, reading the base commit and the inputs from ``tree``, each proof step run by
     ``run_step``, holding a check slot at ``seat``, in a container with at most ``memory_mb``
-    MB of memory when set."""
+    MB of memory when set, labelled as a run of the orbit ``orbit_id``."""
 
     runtime: HabitatRuntime
     tools_image: str
@@ -127,6 +127,7 @@ class BuilderSite:
     run_step: StepRunner
     seat: CheckSeat
     memory_mb: int | None = DEFAULT_MEMORY_MB
+    orbit_id: str = UNNAMED_ORBIT
 
 
 @dataclass(frozen=True)
@@ -524,9 +525,12 @@ class HabitatBuilder:
         """Run ``step`` in a fresh container of ``image`` with ``mounts``, stopped once it
         ends, sending its output as progress. Raises :class:`_PhaseFailed` when it fails."""
         self._lines.send("prove", f"Running {step.name}")
-        spec = build_proof_spec(self._parts.workspace_id, image, mounts, self._site.memory_mb)
-        container = StepContainer(self._site.runtime, spec, mounts.checkout)
-        outcome = await run_step_in_container(container, step, self._site.run_step)
+        site = self._site
+        spec = build_proof_spec(
+            self._parts.workspace_id, image, mounts, site.memory_mb, site.orbit_id
+        )
+        container = StepContainer(site.runtime, spec, mounts.checkout)
+        outcome = await run_step_in_container(container, step, site.run_step)
         for line in outcome.output.splitlines():
             self._lines.send("prove", line)
         if not isinstance(outcome, StepPassed):

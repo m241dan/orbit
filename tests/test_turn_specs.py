@@ -15,7 +15,7 @@ from orbit.agent.domain.turn_specs import (
     build_turn_spec,
 )
 
-TURN = TurnFacts("ws1", "7", "coder", "agent-3")
+TURN = TurnFacts("ws1", "7", "coder", "agent-3", "serve-0123456789abcdef")
 BIND = BindMount("/state/checkouts/ws1/coder", "/state/checkouts/ws1/coder", "writable")
 PARTS = TurnSpecParts("sha256:slice", (BIND,), {".claude/settings.json": "{}\n"}, TURN, 4096)
 
@@ -41,7 +41,7 @@ def test_a_turns_container_gets_its_home_files() -> None:
 
 def test_a_turns_container_is_labelled_with_its_workspace_task_role_turn_and_starter() -> None:
     assert build_turn_spec(PARTS).labels == {
-        STARTED_BY_LABEL: "serve",
+        STARTED_BY_LABEL: "serve-0123456789abcdef",
         WORKSPACE_LABEL: "ws1",
         TASK_LABEL: "7",
         ROLE_LABEL: "coder",

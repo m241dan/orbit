@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.ports import ContainerPlace, HostPlace
-from orbit.agent.domain.containers import BindMount
+from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.step_images import (
     NOT_READY_MESSAGE,
@@ -89,6 +89,17 @@ async def test_each_step_runs_in_a_fresh_container_from_the_digest_stopped_once_
         (BindMount(CHECKOUT, CHECKOUT, "overlay"), BindMount(MIRROR, MIRROR, "read-only"))
     }
     assert runtime.stopped == ["container-1", "container-2"]
+
+
+async def test_a_steps_container_is_labelled_as_a_run_of_its_sites_orbit() -> None:
+    runtime = FakeBuildRuntime()
+    site = ContainerSite(runtime, "w1", MIRROR, lambda: PROVEN, FakeCheckouts(), orbit_id="chat-1")
+    run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+
+    await run(LINT, CHECKOUT, HostPlace())
+
+    [(_, spec)] = runtime.started
+    assert spec.labels[STARTED_BY_LABEL] == "chat-1"
 
 
 async def test_a_set_up_step_mounts_its_checkout_writable() -> None:

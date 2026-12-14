@@ -7,11 +7,11 @@ from typing import Literal
 
 from orbit.agent.domain.checks import Setup, setup_step
 from orbit.agent.domain.containers import (
-    RUN_LABELS,
     WORKSPACE_LABEL,
     BindMount,
     ContainerSpec,
     MountMode,
+    label_run,
 )
 from orbit.agent.domain.habitats import cut_failure
 from orbit.agent.domain.verification import VerificationStep
@@ -77,12 +77,12 @@ class ProofMounts:
 
 
 def build_proof_spec(
-    workspace_id: str, image: str, mounts: ProofMounts, memory_mb: int | None
+    workspace_id: str, image: str, mounts: ProofMounts, memory_mb: int | None, orbit_id: str
 ) -> ContainerSpec:
     """The container a step proving the workspace ``workspace_id``'s slice ``image`` runs in:
     as :data:`PROOF_USER`, with ``mounts``, on the open network, with only the image's own
-    environment, at most ``memory_mb`` MB of memory when set, labelled as a run's,
-    :data:`RUN_LABELS`, and with the workspace."""
+    environment, at most ``memory_mb`` MB of memory when set, labelled as a run of the orbit
+    ``orbit_id``, as :func:`label_run` says, and with the workspace."""
     return ContainerSpec(
         image=image,
         user=PROOF_USER,
@@ -94,7 +94,7 @@ def build_proof_spec(
         network="open",
         memory_mb=memory_mb,
         cpus=None,
-        labels={WORKSPACE_LABEL: workspace_id, **RUN_LABELS},
+        labels={WORKSPACE_LABEL: workspace_id, **label_run(orbit_id)},
     )
 
 

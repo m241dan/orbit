@@ -1,9 +1,9 @@
 """What a container the runner starts holds: its image, user, binds, environment, network,
 limits and labels; and what an image it builds is built from."""
 
+import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from types import MappingProxyType
 from typing import Literal
 
 MountMode = Literal["read-only", "writable", "overlay"]
@@ -26,12 +26,30 @@ workspace's id."""
 
 STARTED_BY_LABEL = "orbit.started-by"
 """The label every container orbit starts for a run carries: a turn's, a verification or check
-step's and a proof step's, never the gateway's; a restarted orbit removes those carrying
-:data:`RUN_LABELS`."""
+step's and a proof step's, never the gateway's; its value the id of the orbit that started it,
+as :func:`name_orbit` gives it, so a restarted ``orbit serve`` removes only its own."""
 
-RUN_LABELS: Mapping[str, str] = MappingProxyType({STARTED_BY_LABEL: "serve"})
-"""The labels every container orbit starts for a run carries beside its own, by which a
-restarted orbit finds and removes those its predecessor left."""
+OrbitKind = Literal["serve", "chat"]
+"""What kind of orbit starts run containers: ``orbit serve``, or a backend in the frontend's own
+process, as ``orbit chat`` and ``orbit overview`` run."""
+
+UNNAMED_ORBIT = "orbit"
+"""The id of an orbit no state directory names, as in tests that name none."""
+
+
+def name_orbit(kind: OrbitKind, state_dir: str) -> str:
+    """The id of the orbit of ``kind`` keeping its state in ``state_dir``, which labels the run
+    containers it starts: its kind and the first 16 hex digits of the directory's SHA-256, the
+    same each time it starts, and only lowercase letters, digits and a hyphen, which any label
+    value takes."""
+    digest = hashlib.sha256(state_dir.encode()).hexdigest()
+    return f"{kind}-{digest[:16]}"
+
+
+def label_run(orbit_id: str) -> dict[str, str]:
+    """The labels every container the orbit ``orbit_id`` starts for a run carries beside its
+    own, by which, restarted, it finds and removes those it left."""
+    return {STARTED_BY_LABEL: orbit_id}
 
 
 @dataclass(frozen=True)

@@ -126,6 +126,7 @@ from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
+from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.habitat_settings import (
     HabitatConfig,
     HabitatSettings,
@@ -201,8 +202,8 @@ def _choose_step_images(
     holds, as it holds it when each run starts, ``held`` while the run lasts, through the
     ``parts``' runtime, mounting their mirror, if habitats are enabled and there's a runtime and
     checkouts to build it with, each container's memory limited as the ``parts``' habitats
-    settings say; on the host otherwise. The host builds it once, and its
-    verifications and named sets share it."""
+    settings say and labelled with their orbit's id; on the host otherwise. The host builds it
+    once, and its verifications and named sets share it."""
     runtime, made = parts.habitat_runtime, parts.habitat_checkouts
     if detection is None or runtime is None or made is None:
         return StepImages()
@@ -214,6 +215,7 @@ def _choose_step_images(
         made.checkouts,
         held,
         find_memory_limit(parts.habitats),
+        parts.orbit_id,
     )
     return StepImages(site)
 
@@ -282,8 +284,9 @@ class HostParts:
     recorded in, the ``telemetry`` it's traced with, the ``schedule_clock`` its ``schedule``
     triggers tell the time by, what its takeover and its copies' checks ``sleep`` with, and the
     user's ``habitats`` settings and the project's ``habitat_config``, its ``[habitat]``
-    table, by which its habitat is detected, and the ``habitat_runtime`` its habitat is built
-    with and the ``habitat_checkouts`` it's built and proven in, when habitats are enabled."""
+    table, by which its habitat is detected, the ``habitat_runtime`` its habitat is built
+    with and the ``habitat_checkouts`` it's built and proven in, when habitats are enabled, and
+    the ``orbit_id`` of the orbit serving it, by which its run containers are labelled."""
 
     settings: Settings | None = None
     verification: Verification = _NO_VERIFICATION
@@ -314,6 +317,7 @@ class HostParts:
     habitat_config: HabitatConfig | None = None
     habitat_runtime: HabitatRuntime | None = None
     habitat_checkouts: HabitatCheckouts | None = None
+    orbit_id: str = UNNAMED_ORBIT
 
 
 _NO_PARTS = HostParts()
@@ -691,8 +695,8 @@ class WorkspaceHost:
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
         """Where the workspace's habitat is built and proven, from the ``parts``' runtime,
         checkouts and step runner, in the agents' tree, holding a background check slot, each
-        proof container's memory limited as the ``parts``' habitats settings say; none without
-        any of them."""
+        proof container's memory limited as the ``parts``' habitats settings say and labelled
+        with their orbit's id; none without any of them."""
         runtime, made = parts.habitat_runtime, parts.habitat_checkouts
         tree = self._desk.agents.tree if self._desk is not None else None
         checkouts = self._habitat_checkouts
@@ -707,6 +711,7 @@ class WorkspaceHost:
             parts.verification.run_step,
             self._make_background_seat(),
             find_memory_limit(parts.habitats),
+            parts.orbit_id,
         )
 
     def _connections_changed(self) -> None:

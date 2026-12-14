@@ -14,6 +14,7 @@ import pytest
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.container_memory import ContainerMemory
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.lane_runner import run_in_role_workspace
@@ -28,7 +29,15 @@ from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.containers import RUN_LABELS, BindMount, ContainerSpec, RunNetwork
+from orbit.agent.domain.containers import (
+    STARTED_BY_LABEL,
+    UNNAMED_ORBIT,
+    BindMount,
+    ContainerSpec,
+    RunNetwork,
+    label_run,
+    name_orbit,
+)
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import (
@@ -340,13 +349,45 @@ async def test_a_review_cancelled_mid_turn_leaves_no_run_container() -> None:
     tasks, task_id = queue(contained, REVIEWER)
     running = asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
     await asyncio.wait_for(fetched.wait(), 5)
-    assert [info.id for info in await contained.runtime.list_containers(RUN_LABELS)] == [
+    run_labels = label_run(UNNAMED_ORBIT)
+    assert [info.id for info in await contained.runtime.list_containers(run_labels)] == [
         "container-1"
     ]
     running.cancel()
     with pytest.raises(asyncio.CancelledError):
         await running
-    assert await contained.runtime.list_containers(RUN_LABELS) == []
+    assert await contained.runtime.list_containers(run_labels) == []
+
+
+async def test_a_chats_live_turn_container_outlives_a_serve_starting_on_the_same_runner() -> None:
+    fetched = asyncio.Event()
+
+    async def works_forever(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fetched.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    chat = make_contained(works_forever)
+    agents = chat.desk.agents
+    assert agents.containers is not None
+    chat_containers = replace(agents.containers, orbit_id=name_orbit("chat", "/state"))
+    chat.desk.agents = replace(agents, containers=chat_containers)
+    tasks, task_id = queue(chat)
+    running = asyncio.create_task(run_in_role_workspace(task_id, tasks, chat.desk))
+    await asyncio.wait_for(fetched.wait(), 5)
+    serve_id = name_orbit("serve", "/other-state")
+    parts = PlaneParts(prune_containers=chat.runtime.prune, orbit_id=serve_id)
+
+    await ControlPlane([], parts=parts).start()
+
+    assert chat.runtime.prunes == [label_run(serve_id)]
+    assert chat.runtime.running == ["container-1"]
+    [spec] = chat.specs
+    assert spec.labels[STARTED_BY_LABEL] == name_orbit("chat", "/state")
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
 
 
 async def test_a_cancelled_turn_whose_container_wont_stop_is_still_cancelled() -> None:

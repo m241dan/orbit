@@ -816,7 +816,7 @@ def test_without_setup_every_check_mounts_the_proof_checkout_as_an_overlay() -> 
 
 def test_a_proof_container_runs_as_root_on_the_open_network_with_the_mirror_read_only() -> None:
     mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
-    assert build_proof_spec("w1", "sha256:slice", mounts, 4096) == ContainerSpec(
+    assert build_proof_spec("w1", "sha256:slice", mounts, 4096, "serve-1") == ContainerSpec(
         image="sha256:slice",
         user="0:0",
         binds=(
@@ -827,13 +827,13 @@ def test_a_proof_container_runs_as_root_on_the_open_network_with_the_mirror_read
         network="open",
         memory_mb=4096,
         cpus=None,
-        labels={"orbit.workspace": "w1", "orbit.started-by": "serve"},
+        labels={"orbit.workspace": "w1", "orbit.started-by": "serve-1"},
     )
 
 
 def test_a_proof_container_without_a_memory_limit_has_none() -> None:
     mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
-    assert build_proof_spec("w1", "sha256:slice", mounts, None).memory_mb is None
+    assert build_proof_spec("w1", "sha256:slice", mounts, None, "serve-1").memory_mb is None
 
 
 def test_a_failure_names_its_phase_or_step_and_holds_its_output() -> None:

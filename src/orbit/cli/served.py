@@ -5,7 +5,7 @@ while it's served."""
 import asyncio
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import typer
@@ -24,6 +24,7 @@ from orbit.agent import (
     WorkspaceUnavailable,
     read_available_memory,
 )
+from orbit.agent.domain.containers import name_orbit
 from orbit.cli.backend import (
     Backend,
     UserConfig,
@@ -82,7 +83,9 @@ def serve_workspaces(
     ``clone_dir`` and marked managed, flagged as served in the store in ``state`` once every one
     is found to be servable, and those flagged before, with the backend ``flags`` ask for and
     the user config in ``user_config``, holding each one's workspace lock if no other orbit
-    does; yields what's served, then lets the locks go and closes the store. A workspace
+    does, its run containers labelled with the id of the orbit keeping its state in ``state``,
+    which removes those its previous run left as it starts; yields what's served, then lets the
+    locks go and closes the store. A workspace
     flagged before whose directory is gone, or that can't be served, is skipped, with a
     warning.
 
@@ -91,12 +94,13 @@ def serve_workspaces(
     flagged, git has no identity for its repository with the coder committing there, or its
     configuration is invalid, leaving each flagged as it was and removing the clones it made.
     """
+    orbit_id = name_orbit("serve", str(state))
     user = load_user_config(user_config)
     usage_source = build_usage_source(flags)
     with ExitStack() as stack:
         store = open_store(state)
         stack.callback(lambda: asyncio.run(store.close()))
-        source = _workspaces(stack, flags, store, user, clone_dir)
+        source = _workspaces(stack, replace(flags, orbit_id=orbit_id), store, user, clone_dir)
         # Those added are served first, so restoring flags them and doesn't serve them twice.
         served = [_added(source, root) for root in dict.fromkeys(added)] + _restore_earlier(source)
         workspaces = tuple(workspace for workspace, _ in served)
@@ -112,6 +116,7 @@ def serve_workspaces(
                 free_memory=read_available_memory,
                 container_capacity=None if runtime is None else runtime.find_capacity,
                 prune_containers=None if runtime is None else runtime.prune,
+                orbit_id=orbit_id,
                 telemetry=flags.telemetry,
                 gauges=flags.gauges,
             )

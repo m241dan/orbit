@@ -210,7 +210,7 @@ async def test_a_step_container_runs_with_the_habitats_memory_limit(
     socket_path = tmp_path / "r.sock"
     settings = HabitatSettings(memory_mb=memory_mb)
     mounts = ProofMounts(str(root), str(root), "overlay")
-    spec = build_proof_spec("w1", "debian", mounts, find_memory_limit(settings))
+    spec = build_proof_spec("w1", "debian", mounts, find_memory_limit(settings), "serve-1")
 
     async with served(socket_path, runner):
         await RunnerClient(socket_path).start(spec)

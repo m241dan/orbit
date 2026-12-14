@@ -6,11 +6,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from orbit.agent.domain.containers import (
-    RUN_LABELS,
     WORKSPACE_LABEL,
     BindMount,
     ContainerSpec,
     RunNetwork,
+    label_run,
 )
 from orbit.agent.domain.mounts import AGENT_HOME
 
@@ -31,12 +31,13 @@ as anyway."""
 @dataclass(frozen=True)
 class TurnFacts:
     """Whose turn a container runs: turn ``turn_id`` of an agent in ``role`` working on task
-    ``task_id`` in the workspace ``workspace_id``."""
+    ``task_id`` in the workspace ``workspace_id``, started by the orbit ``orbit_id``."""
 
     workspace_id: str
     task_id: str
     role: str
     turn_id: str
+    orbit_id: str
 
 
 @dataclass(frozen=True)
@@ -53,10 +54,10 @@ class TurnSpecParts:
 
 
 def label_turn(turn: TurnFacts) -> dict[str, str]:
-    """The labels of ``turn``'s container: a run's, :data:`RUN_LABELS`, and its workspace,
-    task, role and turn."""
+    """The labels of ``turn``'s container: a run's of its orbit, as :func:`label_run` says, and
+    its workspace, task, role and turn."""
     return {
-        **RUN_LABELS,
+        **label_run(turn.orbit_id),
         WORKSPACE_LABEL: turn.workspace_id,
         TASK_LABEL: turn.task_id,
         ROLE_LABEL: turn.role,

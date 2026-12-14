@@ -58,7 +58,7 @@ from orbit.agent.application.ports import (
     UsageSource,
 )
 from orbit.agent.application.run_mounts import RunSite
-from orbit.agent.domain.containers import BindMount
+from orbit.agent.domain.containers import BindMount, name_orbit
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.mounts import UPLOADS_TARGET, UploadsMount
 from orbit.agent.domain.ownership import read_only_note
@@ -1089,6 +1089,25 @@ def test_chat_gates_containers_on_the_runners_capacity_only_when_habitats_are_en
     assert result.exit_code == 0
     [session] = launched
     assert asyncio.run(is_gating(session.container_memory, 4096)) is enabled
+
+
+def test_chat_labels_its_runs_with_its_own_orbit_id_and_removes_none_as_it_starts(
+    launched: list[WorkspaceHost],
+    monkeypatch: pytest.MonkeyPatch,
+    config_dir: Path,
+    state: Path,
+) -> None:
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    runtime = FakeBuildRuntime()
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert session.agents is not None and session.agents.containers is not None
+    assert session.agents.containers.orbit_id == name_orbit("chat", str(state))
+    assert runtime.prunes == []
 
 
 def lay_out_uploads(root: Path, outside: Path, layout: str) -> None:

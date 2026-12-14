@@ -20,7 +20,7 @@ from orbit.agent.application.ports import (
     RuntimeFailed,
     StepRunner,
 )
-from orbit.agent.domain.containers import ContainerSpec, MountMode
+from orbit.agent.domain.containers import UNNAMED_ORBIT, ContainerSpec, MountMode
 from orbit.agent.domain.habitat_proofs import ProofMounts
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.habitats import HabitatRecord
@@ -66,7 +66,7 @@ class ContainerSite:
     from the slice of the habitat whose ``record`` its detection holds now; a run that needs a
     checkout of its own has ``checkouts`` make it from that mirror, each run's digest is
     ``held`` while the run lasts, and each container has at most ``memory_mb`` MB of memory
-    when set."""
+    when set, and is labelled as a run of the orbit ``orbit_id``."""
 
     runtime: HabitatRuntime
     workspace_id: str
@@ -75,6 +75,7 @@ class ContainerSite:
     checkouts: Checkouts
     held: HeldImages = field(default_factory=HeldImages)
     memory_mb: int | None = DEFAULT_MEMORY_MB
+    orbit_id: str = UNNAMED_ORBIT
 
 
 class StepImages:
@@ -160,7 +161,7 @@ def _run_from_digest(
 
     async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         mounts = ProofMounts(root, site.mirror, mode)
-        spec = build_step_spec(site.workspace_id, digest, mounts, site.memory_mb)
+        spec = build_step_spec(site.workspace_id, digest, mounts, site.memory_mb, site.orbit_id)
         try:
             container = StepContainer(site.runtime, spec, root)
             return await run_step_in_container(container, step, run_step)

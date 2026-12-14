@@ -87,6 +87,7 @@ from orbit.agent import (
     top_level,
     write_workspace_tree,
 )
+from orbit.agent.domain.containers import UNNAMED_ORBIT, name_orbit
 from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.runtimes import build_runtimes
 from orbit.protocol import PLANNER, PlannerDepth, Settings, WorkspaceLevel
@@ -124,7 +125,8 @@ class Backend:
     every role that doesn't name its own; the ``owner`` of the repository, if another orbit
     owns it, making this one read-only, with the workspace ``lock`` it tries until it's free;
     the ``telemetry`` its work is traced with, the ``gauges`` its control plane reports live
-    values through, and the ``collector`` its agents send their own telemetry to."""
+    values through, the ``collector`` its agents send their own telemetry to, and the
+    ``orbit_id`` its run containers are labelled with."""
 
     model: str | None
     tools: WorkspaceLevel | None
@@ -140,6 +142,7 @@ class Backend:
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
     collector: AgentCollector = _NO_COLLECTOR
+    orbit_id: str = UNNAMED_ORBIT
 
     @property
     def fresh(self) -> bool:
@@ -218,13 +221,16 @@ def run_in_process(
 def open_backend(flags: Backend, directories: Directories, *, pick_session: bool) -> _InProcess:
     """The backend ``flags`` ask for over the workspace in ``directories``, opened as
     :func:`open_workspace` opens it, without checking git's identity, as only ``orbit serve``
-    does, nor flagging it served, listing the saved sessions to pick from if ``pick_session``.
+    does, nor flagging it served, listing the saved sessions to pick from if ``pick_session``;
+    its run containers are labelled as a chat's of its state directory, so no ``orbit serve``
+    removes them as it starts, and it removes none as it starts itself.
 
     Exits with status 2 if a configuration is invalid or the workspace can't be opened.
     """
+    orbit_id = name_orbit("chat", str(directories.state))
     user = load_user_config(directories.user_config)
     usage_source = build_usage_source(flags)
-    make = build_maker(flags, user, pick_session=pick_session)
+    make = build_maker(replace(flags, orbit_id=orbit_id), user, pick_session=pick_session)
     store = open_store(directories.state)
     configuring = Configuring(user.directory, worktree=False, runtime=flags.runtime)
     try:
@@ -237,6 +243,7 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
     parts = PlaneParts(
         ledger=store,
         container_capacity=None if runtime is None else runtime.find_capacity,
+        orbit_id=orbit_id,
         telemetry=flags.telemetry,
         gauges=flags.gauges,
     )
@@ -309,7 +316,7 @@ def _host_maker(
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
     def make(opened: OpenedStore) -> WorkspaceHost:
-        housed, habitat_checkouts = _place_tree(agents, opened, user.habitats, runtime)
+        housed, habitat_checkouts = _place_tree(agents, opened, user.habitats, runtime, backend)
         return WorkspaceHost(
             HostParts(
                 settings=settings,
@@ -338,6 +345,7 @@ def _host_maker(
                 habitat_config=config.habitat,
                 habitat_runtime=runtime,
                 habitat_checkouts=habitat_checkouts,
+                orbit_id=backend.orbit_id,
             )
         )
 
@@ -455,6 +463,7 @@ def _place_tree(
     opened: OpenedStore,
     habitats: HabitatSettings,
     runtime: HabitatRuntime | None,
+    backend: Backend,
 ) -> tuple[Agents, HabitatCheckouts | None]:
     """``agents`` working in the coder's checkout of their workspace's mirror, in the state
     directory of the store ``opened`` for it, reading the repository through the worktree tree
@@ -465,8 +474,8 @@ def _place_tree(
     turns running in a fresh container ``runtime`` starts, from the bootstrap image ``habitats``
     name until the habitat is proven, binding the runtime state kept in the state directory and
     seeded from orbit's own user's home, reaching orbit through ``runtime``'s gateway as
-    ``habitats`` say, each container's memory limited as they say; else ``agents`` as they
-    are, and no checkouts."""
+    ``habitats`` say, each container's memory limited as they say and labelled with the
+    ``backend``'s orbit id; else ``agents`` as they are, and no checkouts."""
     if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled or runtime is None:
         return agents, None
     store = opened.store
@@ -482,6 +491,7 @@ def _place_tree(
         BootstrapSlices(runtime, habitats.tools_image, {}),
         habitats.bootstrap_image,
         memory_mb=find_memory_limit(habitats),
+        orbit_id=backend.orbit_id,
     )
     housed = replace(agents, tree=tree, mounts=mounts, gateway=gateway, containers=containers)
     return housed, HabitatCheckouts(checkouts, str(mirror.path))

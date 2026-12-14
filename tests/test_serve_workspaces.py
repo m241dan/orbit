@@ -8,7 +8,7 @@ import sys
 import threading
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
@@ -36,7 +36,7 @@ from orbit.agent import (
 )
 from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.recovery import RecoveryFailed
-from orbit.agent.domain.containers import RUN_LABELS
+from orbit.agent.domain.containers import label_run, name_orbit
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external import served_workspaces
 from orbit.cli import backend, served
@@ -694,25 +694,44 @@ def test_serving_gates_containers_on_the_runners_capacity_only_when_habitats_are
     assert gating is enabled
 
 
+def test_serving_labels_its_workspaces_turns_with_its_own_orbit_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = directory(tmp_path, "first")
+    config_dir = user_config(tmp_path, "[habitats]\nenabled = true\n")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
+    state, flags = tmp_path / "state", replace(FLAGS, worktree=True)
+
+    with served.serve_workspaces(flags, [root], state, config_dir, CLONES) as serving:
+        plane = serving.build(Browsing(DirectoryLister(), str(tmp_path)))
+        [host] = plane.hosts
+
+    assert host.agents is not None and host.agents.containers is not None
+    assert host.agents.containers.orbit_id == name_orbit("serve", str(state))
+
+
 async def start_and_close(plane: ControlPlane) -> None:
     """Start ``plane``, then close it."""
     await plane.start()
     await plane.close()
 
 
-@pytest.mark.parametrize(("enabled", "prunes"), [(True, [RUN_LABELS]), (False, [])])
-def test_serving_removes_a_previous_orbits_run_containers_only_when_habitats_are_enabled(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, prunes: list[object]
+@pytest.mark.parametrize(("enabled", "pruned"), [(True, True), (False, False)])
+def test_serving_removes_its_previous_runs_containers_only_when_habitats_are_enabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, pruned: bool
 ) -> None:
     config_dir = user_config(tmp_path, f"[habitats]\nenabled = {str(enabled).lower()}\n")
     runtime = FakeBuildRuntime()
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
+    state = tmp_path / "state"
 
-    with served.serve_workspaces(FLAGS, [], tmp_path / "state", config_dir, CLONES) as serving:
+    with served.serve_workspaces(FLAGS, [], state, config_dir, CLONES) as serving:
         plane = serving.build(Browsing(DirectoryLister(), str(tmp_path)))
         asyncio.run(start_and_close(plane))
 
-    assert runtime.prunes == prunes
+    own = label_run(name_orbit("serve", str(state)))
+    assert runtime.prunes == ([own] if pruned else [])
 
 
 def test_serving_stops_with_a_later_workspace_added_unservable_leaving_the_others_unflagged(
