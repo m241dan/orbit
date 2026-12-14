@@ -36,8 +36,9 @@ tab focused the left and right arrows move along them, round from the last to th
 the page's keys hearing them, so no app key switches tabs. The cards sit in the right panel's body
 (`.panel-body`), which scrolls when they're taller than it. The tab is the app's `panelView`, Work
 until the user picks another, and kept across each `Snapshot` (see
-[The web app's shell](shell.md#the-top-bar-and-the-panel-header)). On Work and Reviews the merge
-holds show in the task list's title, as the TUI's do (see [Merge holds](#merge-holds)). Each card
+[The web app's shell](shell.md#the-top-bar-and-the-panel-header)). While merges are held, the top
+bar's amber pill names them, where the TUI names them in the task list's title (see
+[Merge holds](#merge-holds)). Each card
 follows the session's events and starts afresh from each `Snapshot`; `ctrl+b` hides them with the
 sidebar.
 The verification steps are a window, as the TUI's are, between the task list and the agents pane:
@@ -157,11 +158,15 @@ when reviews are off (`reviewLine` in `web/src/view/agents.ts`, ported from
 
 The session's `merge_holds` and `waiting_to_merge`, from the `Snapshot` and each
 `SessionStateChanged` (see [Merge holds](../verification/merge-holds.md) and
-[Session state](../protocol/session-state.md)), show as the TUI shows them: the
-[task list](task-list.md)'s title names the sets and counts the blocking findings holding merges,
-`Task list · merges held: stress failed`, several sets joined with commas, then `blocking finding`
-or `blocking findings` (`titleTaskList` and `wordMergesHeld` in `web/src/view/tasks.ts`, ported
-from `orbit.tui.view.tasks`' `task_list_title` and `merges_held`), and each completed task whose work waits
+[Session state](../protocol/session-state.md)), show much as the TUI shows them: the
+top bar's amber pill names the sets and counts the blocking findings holding merges,
+`Merges held: stress failed`, several sets joined with commas, then `blocking finding` or
+`blocking findings` (`wordHoldPill` and `wordHoldReason` in `web/src/view/tasks.ts`, see
+[The web app's shell](shell.md#the-top-bar-and-the-panel-header)). The
+[task list](task-list.md)'s card carries the same words in its accessible name only,
+`Task list · merges held: stress failed` (`titleTaskList` and `wordMergesHeld`, ported from
+`orbit.tui.view.tasks`' `task_list_title` and `merges_held`), as its visible head is just `Work`
+or `Reviews` (`TAB_HEADS` in `web/src/view/taskTabs.ts`). Each completed task whose work waits
 says `waiting to merge` on its row (`isWaitingToMerge`). Both go once the holds lift and the work lands; releasing a
 hold by hand is [`ctrl+f`](running.md), whose confirmation names the sets and findings.
 
@@ -182,7 +187,7 @@ while the commands, the refusals and the keys stay the TUI's. Beyond that:
 - The usage panel's head has a `Usage by role` button, doing what `u` does, shown on a
   conversational role's tab where `u` works: a mouse affordance beside the TUI's key.
 - The panel header's Work, Reviews and Checks tabs choose the panels, where the TUI's are fixed,
-  and Checks lists the merge holds in a card of their own, where the TUI names them only in the
-  task list's title.
+  the top bar's amber pill names the merge holds and Checks lists them in a card of their own,
+  where the TUI names them only in the task list's title.
 - Steps show as `orbit.css`'s status icons named by a word, and limits as meters, where the TUI
   shows emoji, the Braille spinner and bars of characters.
