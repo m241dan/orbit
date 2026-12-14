@@ -27,7 +27,7 @@ from orbit.agent.external.processes import (
     Reach,
     Unstartable,
     classify_start_failure,
-    find_missing_program,
+    find_unstarted_program,
     list_tagged_processes,
     process_alive,
     run_first_to_kill,
@@ -330,7 +330,7 @@ def test_a_missing_program_is_worded_and_named_from_one_classification(tmp_path:
     failure = classify_start_failure(command, tmp_path, FileNotFoundError(2, "No such file"))
     assert failure == MissingProgram("orbit-x")
     assert word_start_failure(command, failure) == "Could not start 'orbit-x': no such program."
-    assert find_missing_program(failure) == "orbit-x"
+    assert find_unstarted_program(failure) == "orbit-x"
 
 
 def test_a_missing_directory_is_worded_with_no_missing_program(tmp_path: Path) -> None:
@@ -340,7 +340,7 @@ def test_a_missing_directory_is_worded_with_no_missing_program(tmp_path: Path) -
     assert word_start_failure(("orbit-x",), failure, missing_hint="Install it.") == (
         f"Could not start 'orbit-x': there's no directory {missing} to run it in."
     )
-    assert find_missing_program(failure) is None
+    assert find_unstarted_program(failure) is None
 
 
 def test_a_permission_error_is_worded_by_its_strerror_with_no_missing_program(
@@ -352,7 +352,7 @@ def test_a_permission_error_is_worded_by_its_strerror_with_no_missing_program(
     assert word_start_failure(("orbit-x",), failure) == (
         f"Could not start 'orbit-x' in {tmp_path}: Permission denied."
     )
-    assert find_missing_program(failure) is None
+    assert find_unstarted_program(failure) is None
 
 
 def test_classifying_a_start_failure_looks_at_the_directory_once(

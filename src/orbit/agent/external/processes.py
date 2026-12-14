@@ -494,7 +494,7 @@ def word_start_failure(
             assert_never(failure)
 
 
-def find_missing_program(failure: StartFailure) -> str | None:
+def find_unstarted_program(failure: StartFailure) -> str | None:
     """The program a start failed for want of, as ``failure`` says; none when the directory
     was missing, or it failed otherwise."""
     return failure.program if isinstance(failure, MissingProgram) else None

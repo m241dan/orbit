@@ -19,7 +19,7 @@ from orbit.agent.domain.verification import (
 )
 from orbit.agent.external.processes import (
     classify_start_failure,
-    find_missing_program,
+    find_unstarted_program,
     word_start_failure,
 )
 
@@ -44,7 +44,7 @@ def build_step_runner(spawner: Spawner) -> StepRunner:
             failure = classify_start_failure(step.command, root, error)
             return StepFailed(
                 word_start_failure(step.command, failure),
-                unstarted_program=find_missing_program(failure),
+                unstarted_program=find_unstarted_program(failure),
             )
         return classify_step_exit(returncode, output.decode(errors="replace"))
 
