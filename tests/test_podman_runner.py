@@ -54,7 +54,7 @@ from tests.waiting import eventually
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
-RUNNER_ID = "test-runner"
+RUNNER_ID = "testrunner"
 
 OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}
 """A container ``ps`` lists carrying the runner's label."""
@@ -455,7 +455,7 @@ async def test_exec_and_stop_refuse_a_container_without_the_runners_label(tmp_pa
     other = {**OWN, "Id": "other", "Labels": {RUNNER_LABEL: "another"}}
     runner, scenario = make_runner(tmp_path, {"ps": listing(other)})
 
-    with pytest.raises(ContainerRefused, match="isn't one of runner 'test-runner''s containers"):
+    with pytest.raises(ContainerRefused, match="isn't one of runner 'testrunner''s containers"):
         async with runner.exec("other", ["true"], "/", {}):
             pass  # pragma: no cover
     with pytest.raises(ContainerRefused):
@@ -513,7 +513,7 @@ async def test_processes_refuses_a_container_without_the_runners_label(tmp_path:
     other = {**OWN, "Id": "other", "Labels": {RUNNER_LABEL: "another"}}
     runner, scenario = make_runner(tmp_path, {"ps": listing(other)})
 
-    with pytest.raises(ContainerRefused, match="isn't one of runner 'test-runner''s containers"):
+    with pytest.raises(ContainerRefused, match="isn't one of runner 'testrunner''s containers"):
         await runner.list_processes("other")
 
     assert [call["argv"][0] for call in calls(scenario)] == ["ps"]

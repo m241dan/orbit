@@ -69,7 +69,7 @@ def write_repository(root: Path) -> Path:
 async def runner_for(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
     """A runner serving the test Podman, confined to ``scratch``, with a tools image built,
     every container and image it made removed when the block ends."""
-    podman_runner = PodmanRunner(run.podman, f"test-{uuid.uuid4().hex}", [str(scratch)])
+    podman_runner = PodmanRunner(run.podman, f"test{uuid.uuid4().hex}", [str(scratch)])
     socket_path = scratch / "r.sock"
     tools = scratch / "tools"
     tools.mkdir()

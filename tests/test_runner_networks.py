@@ -44,7 +44,7 @@ def test_a_pool_is_an_ipv4_cidr_of_two_slash_24s_or_more() -> None:
 
 
 def test_runs_reach_the_gateway_by_its_container_name() -> None:
-    assert build_gateway_url("ci-1") == "http://orbit-gateway-ci-1:8080/mcp"
+    assert build_gateway_url("ci.1") == "http://orbit-gateway-ci.1:8080/mcp"
 
 
 def test_a_targets_upstream_brackets_an_ipv6_host() -> None:
@@ -54,11 +54,28 @@ def test_a_targets_upstream_brackets_an_ipv6_host() -> None:
 
 @pytest.mark.parametrize("workspace_id", ["", "../w", "-w", "w/1", "w 1"])
 def test_a_run_network_no_workspace_id_names_is_refused(workspace_id: str) -> None:
-    assert check_run_network(RunNetwork(workspace_id)) != ()
+    assert check_run_network(RunNetwork(workspace_id), "r1") != ()
 
 
-def test_a_run_network_of_a_workspace_id_is_accepted() -> None:
-    assert check_run_network(RunNetwork("0123abcd")) == ()
+@pytest.mark.parametrize("runner_id", ["", "a-b", "-a", "r/1", "r 1"])
+def test_a_run_network_of_a_runner_whose_id_has_a_dash_or_names_nothing_is_refused(
+    runner_id: str,
+) -> None:
+    assert check_run_network(RunNetwork("w"), runner_id) == (
+        f"the runner's id {runner_id!r} isn't [A-Za-z0-9][A-Za-z0-9_.]*",
+    )
+
+
+def test_a_run_network_of_a_runner_and_workspace_id_is_accepted() -> None:
+    assert check_run_network(RunNetwork("0123abcd"), "r_1.a") == ()
+    assert check_run_network(RunNetwork("b-W"), "local") == ()
+
+
+def test_runners_whose_ids_would_share_a_run_networks_name_are_refused_but_one() -> None:
+    accepted = check_gateway(GatewayTarget("orbit", 18779, "b-W"), "img", "a")
+    refused = check_gateway(GatewayTarget("orbit", 18779, "W"), "img", "a-b")
+    assert accepted == GatewayAccepted()
+    assert refused == GatewayRefused("the runner's id 'a-b' isn't [A-Za-z0-9][A-Za-z0-9_.]*")
 
 
 @pytest.mark.parametrize(
@@ -68,6 +85,7 @@ def test_a_run_network_of_a_workspace_id_is_accepted() -> None:
         (TARGET, "-v", "r1", "the gateway image '-v' is empty or could be read as an option"),
         (TARGET, "", "r1", "the gateway image '' is empty"),
         (TARGET, "img", "r/1", "the runner's id 'r/1' isn't"),
+        (TARGET, "img", "r-1", "the runner's id 'r-1' isn't"),
         (GatewayTarget("orbit", 18779, "../w"), "img", "r1", "the run network's workspace id"),
         (GatewayTarget("orbit;rm", 1, "w1"), "img", "r1", "the upstream host 'orbit;rm' isn't"),
         (GatewayTarget("-orbit", 1, "w1"), "img", "r1", "the upstream host '-orbit' isn't"),
@@ -241,6 +259,20 @@ def test_with_no_gateway_one_starts_on_the_egress_and_run_networks() -> None:
     assert choose_gateway_step([], TARGET, "r1") == GatewayStart(
         (), ("orbit-egress-r1", "orbit-run-r1-w1")
     )
+
+
+@pytest.mark.parametrize(
+    "networks",
+    [
+        ("orbit-egress-r1", "orbit-run-r2-w0", "orbit-run-w0"),
+        ("orbit-egress-r1", "orbit-run-r10-w0", "orbit-run-r1.a-w0"),
+    ],
+)
+def test_a_restarted_gateway_leaves_other_runners_and_unnamed_run_networks(
+    networks: tuple[str, ...],
+) -> None:
+    step = choose_gateway_step([listed(state="exited", networks=networks)], TARGET, "r1")
+    assert step == GatewayStart(("gw",), ("orbit-egress-r1", "orbit-run-r1-w1"))
 
 
 @pytest.mark.parametrize(

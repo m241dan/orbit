@@ -62,7 +62,7 @@ def bind(source: Path, mode: MountMode) -> BindMount:
 @pytest.fixture
 def runner_id() -> str:
     """An id no other test's runner has."""
-    return f"test-{uuid.uuid4().hex}"
+    return f"test{uuid.uuid4().hex}"
 
 
 @pytest.fixture

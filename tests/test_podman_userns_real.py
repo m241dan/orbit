@@ -29,7 +29,7 @@ OWNER_ID = 0
 async def runner(test_podman: PodmanRun, scratch_dir: Path) -> AsyncIterator[PodmanRunner]:
     """A runner of its own on the test Podman, binding from ``scratch_dir``, its roots owned by
     :data:`OWNER_ID`, whose containers are removed when the test ends."""
-    own = PodmanRunner(test_podman.podman, f"test-{uuid.uuid4().hex}", [str(scratch_dir)], OWNER_ID)
+    own = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)], OWNER_ID)
     try:
         yield own
     finally:

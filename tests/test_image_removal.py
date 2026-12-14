@@ -19,7 +19,7 @@ from tests.runner_sockets import served
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
-RUNNER_ID = "test-runner"
+RUNNER_ID = "testrunner"
 """The runner serving the stand-in ``podman``."""
 
 WORKSPACE = "w1"

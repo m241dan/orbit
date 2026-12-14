@@ -20,6 +20,7 @@ from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerSpec,
     MountMode,
+    RunNetwork,
 )
 from orbit.agent.domain.runner_rules import (
     DELIVER_SIGNAL,
@@ -115,7 +116,7 @@ def check_own_sources(
     spec: ContainerSpec, roots: tuple[str, ...] = ROOTS
 ) -> SpecAccepted | SpecRefused:
     """How ``spec`` is checked against ``roots`` when each source is its own real path."""
-    return check_spec(spec, roots, own_sources(spec))
+    return check_spec(spec, roots, own_sources(spec), "local")
 
 
 @pytest.mark.parametrize(
@@ -158,7 +159,7 @@ def test_check_spec_refuses_a_source_outside_the_roots_naming_it(
 
 def test_check_spec_refuses_a_source_whose_real_path_leaves_the_roots() -> None:
     refusal = check_spec(
-        bind_spec("/scratch/checkouts/link"), ROOTS, {"/scratch/checkouts/link": "/etc"}
+        bind_spec("/scratch/checkouts/link"), ROOTS, {"/scratch/checkouts/link": "/etc"}, "local"
     )
 
     assert refusal == SpecRefused(
@@ -169,7 +170,10 @@ def test_check_spec_refuses_a_source_whose_real_path_leaves_the_roots() -> None:
 @pytest.mark.parametrize("real_source", ["/scratch/checkouts/../etc", "/scratch/checkouts/./x"])
 def test_check_spec_refuses_a_source_whose_real_path_is_not_normal(real_source: str) -> None:
     refusal = check_spec(
-        bind_spec("/scratch/checkouts/link"), ROOTS, {"/scratch/checkouts/link": real_source}
+        bind_spec("/scratch/checkouts/link"),
+        ROOTS,
+        {"/scratch/checkouts/link": real_source},
+        "local",
     )
 
     assert refusal == SpecRefused(
@@ -184,7 +188,7 @@ def test_check_spec_refuses_a_source_that_is_not_an_absolute_normal_path_naming_
 ) -> None:
     spec = replace(SPEC, binds=(BindMount(source, "/work", "overlay"),))
 
-    refusal = check_spec(spec, ROOTS, {source: "/scratch/checkouts/cache"})
+    refusal = check_spec(spec, ROOTS, {source: "/scratch/checkouts/cache"}, "local")
 
     assert refusal == SpecRefused(f"the bind source {source!r} isn't an absolute, normal path")
 
@@ -194,7 +198,10 @@ def test_check_spec_refuses_a_source_that_is_not_an_absolute_normal_path_naming_
 )
 def test_check_spec_refuses_a_source_whose_real_path_holds_a_separator(real_source: str) -> None:
     refusal = check_spec(
-        bind_spec("/scratch/checkouts/link"), ROOTS, {"/scratch/checkouts/link": real_source}
+        bind_spec("/scratch/checkouts/link"),
+        ROOTS,
+        {"/scratch/checkouts/link": real_source},
+        "local",
     )
 
     assert refusal == SpecRefused(
@@ -203,9 +210,16 @@ def test_check_spec_refuses_a_source_whose_real_path_holds_a_separator(real_sour
 
 
 def test_check_spec_refuses_a_source_with_no_real_path() -> None:
-    assert check_spec(bind_spec("/scratch/checkouts/x"), ROOTS, {}) == SpecRefused(
+    assert check_spec(bind_spec("/scratch/checkouts/x"), ROOTS, {}, "local") == SpecRefused(
         "the bind source '/scratch/checkouts/x' has no known real path"
     )
+
+
+def test_check_spec_refuses_a_run_network_for_a_runner_whose_id_has_a_dash() -> None:
+    assert check_spec(replace(SPEC, network=RunNetwork("W")), ROOTS, {}, "a-b") == SpecRefused(
+        "the runner's id 'a-b' isn't [A-Za-z0-9][A-Za-z0-9_.]*"
+    )
+    assert check_spec(replace(SPEC, network=RunNetwork("b-W")), ROOTS, {}, "a") == SpecAccepted()
 
 
 def test_check_spec_refuses_a_relative_root() -> None:
@@ -1223,12 +1237,12 @@ def test_a_bad_label_is_refused_with_the_same_first_reason_by_every_request(
     ],
 )
 def test_check_spec_accepts_home_files_relative_to_the_home(home_files: dict[str, str]) -> None:
-    assert check_spec(replace(SPEC, home_files=home_files), ROOTS, {}) == SpecAccepted()
+    assert check_spec(replace(SPEC, home_files=home_files), ROOTS, {}, "local") == SpecAccepted()
 
 
 @pytest.mark.parametrize("path", ["../x", "a/../../x", "/etc/x", "", "a/", "a/.", "a\0b", ".."])
 def test_check_spec_refuses_a_home_file_that_could_leave_the_home_naming_it(path: str) -> None:
-    refusal = check_spec(replace(SPEC, home_files={path: ""}), ROOTS, {})
+    refusal = check_spec(replace(SPEC, home_files={path: ""}), ROOTS, {}, "local")
 
     assert refusal == SpecRefused(
         f"the home file {path!r} isn't a relative path to a file without '..'"
@@ -1238,7 +1252,7 @@ def test_check_spec_refuses_a_home_file_that_could_leave_the_home_naming_it(path
 def test_check_spec_refuses_home_files_over_the_limit_together() -> None:
     half = "x" * (HOME_FILES_LIMIT // 2 + 1)
 
-    refusal = check_spec(replace(SPEC, home_files={"a": half, "b": half}), ROOTS, {})
+    refusal = check_spec(replace(SPEC, home_files={"a": half, "b": half}), ROOTS, {}, "local")
 
     assert refusal == SpecRefused(
         f"the home files hold {len(half) * 2} bytes, more than {HOME_FILES_LIMIT}"
@@ -1248,9 +1262,9 @@ def test_check_spec_refuses_home_files_over_the_limit_together() -> None:
 def test_check_spec_counts_the_home_files_in_utf8_bytes() -> None:
     text = "é" * (HOME_FILES_LIMIT // 2)
 
-    assert check_spec(replace(SPEC, home_files={"a": text}), ROOTS, {}) == SpecAccepted()
+    assert check_spec(replace(SPEC, home_files={"a": text}), ROOTS, {}, "local") == SpecAccepted()
     assert isinstance(
-        check_spec(replace(SPEC, home_files={"a": text + "é"}), ROOTS, {}), SpecRefused
+        check_spec(replace(SPEC, home_files={"a": text + "é"}), ROOTS, {}, "local"), SpecRefused
     )
 
 

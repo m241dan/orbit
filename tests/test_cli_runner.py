@@ -195,6 +195,17 @@ def test_run_subnets_that_arent_an_ipv4_pool_of_two_slash_24s_exit_2(
     assert recording.sockets == []
 
 
+@pytest.mark.parametrize("runner_id", ["a-b", "-a", "a/b", ""])
+def test_a_runner_id_with_a_dash_or_that_names_no_network_exits_2(
+    runner_id: str, tmp_path: Path, recording: Runner
+) -> None:
+    result = runner.invoke(app, ["runner", "--socket", str(tmp_path / "r.sock"), "--id", runner_id])
+
+    assert result.exit_code == 2
+    assert f"--id {runner_id!r} isn't letters, digits, '_' and '.'" in result.output
+    assert recording.sockets == []
+
+
 @pytest.mark.parametrize("owner_id", ["-1", "root"])
 def test_an_owner_id_that_isnt_a_non_negative_number_exits_2(
     owner_id: str, tmp_path: Path, recording: Runner

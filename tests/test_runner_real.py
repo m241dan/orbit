@@ -23,7 +23,7 @@ pytestmark = [pytest.mark.podman, needs_podman]
 async def test_a_container_started_through_the_socket_runs_a_command_and_stops(
     test_podman: PodmanRun, scratch_dir: Path, tmp_path: Path
 ) -> None:
-    podman_runner = PodmanRunner(test_podman.podman, f"test-{uuid.uuid4().hex}", [str(scratch_dir)])
+    podman_runner = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)])
     socket_path = tmp_path / "r.sock"
     labels = {TEST_LABEL: test_podman.run_id}
     start = {"request": "start", "image": IMAGE, "user": "root", "network": "none"}
@@ -63,7 +63,7 @@ async def test_a_container_started_through_the_socket_runs_a_command_and_stops(
 async def test_the_runner_client_runs_commands_signals_them_and_stops_the_container(
     test_podman: PodmanRun, scratch_dir: Path, tmp_path: Path
 ) -> None:
-    podman_runner = PodmanRunner(test_podman.podman, f"test-{uuid.uuid4().hex}", [str(scratch_dir)])
+    podman_runner = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)])
     socket_path = tmp_path / "r.sock"
     client = RunnerClient(socket_path)
     spec = ContainerSpec(
@@ -139,7 +139,7 @@ async def run_in(client: RunnerClient, spec: ContainerSpec, image: str, script: 
 async def test_builds_and_slices_give_images_with_the_tools_on_path_and_a_uid_1000_user(
     test_podman: PodmanRun, scratch_dir: Path, tmp_path: Path
 ) -> None:
-    podman_runner = PodmanRunner(test_podman.podman, f"test-{uuid.uuid4().hex}", [str(scratch_dir)])
+    podman_runner = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)])
     socket_path = tmp_path / "r.sock"
     client = RunnerClient(socket_path)
     labels = {TEST_LABEL: test_podman.run_id}
@@ -192,7 +192,7 @@ def strip_ids(image_ids: frozenset[str]) -> set[str]:
 async def test_removing_a_slice_keeps_its_habitat_and_a_habitat_goes_with_its_slice(
     test_podman: PodmanRun, scratch_dir: Path, tmp_path: Path
 ) -> None:
-    podman_runner = PodmanRunner(test_podman.podman, f"test-{uuid.uuid4().hex}", [str(scratch_dir)])
+    podman_runner = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)])
     socket_path = tmp_path / "r.sock"
     client = RunnerClient(socket_path)
     workspace = f"w-{uuid.uuid4().hex}"

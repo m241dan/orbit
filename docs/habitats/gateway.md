@@ -63,6 +63,13 @@ networks Podman picks by itself (spike S2 saw an inner Podman choose an outer ne
 - **A run network** per workspace, `orbit-run-<runner id>-<workspace id>`, `--internal`, so it
   has no route out, labelled `orbit.workspace=<workspace id>` too.
 
+A runner's id holds no `-` (letters, digits, `_` and `.`, starting with a letter or digit), so
+the first `-` after `orbit-run-` ends it and no two runners' run networks share a name: without
+it, runner `a`'s network for workspace `b-W` and runner `a-b`'s for `W` would both be
+`orbit-run-a-b-W`. A workspace's id may hold `-`. `orbit runner --id` refuses an id with a `-`,
+and so does a `gateway` request or a `start` on a run network, checked against the runner's own
+id: `the runner's id 'a-b' isn't [A-Za-z0-9][A-Za-z0-9_.]*`.
+
 Each network created takes the first /24 of the pool that no network Podman lists overlaps, nor
 the other network created with it, the egress network first. Naming the run network for its
 runner too, and checking every subnet against what's there, keeps a runner restarted under
@@ -89,7 +96,8 @@ no gateway`. It runs `orbit egress --listen 0.0.0.0:8080 --upstream http://<host
 with `podman network connect`, labelled `orbit.runner=<id>` and `orbit.gateway=<upstream URL>`,
 with no capability added. A gateway that's stopped, or relays to another upstream, as when `orbit
 serve` restarted on another port, is removed and started again on the egress network and every
-run network it was on. Runs reach Orbit at `http://orbit-gateway-<runner id>:8080/mcp`, the URL
+run network of its runner's it was on, by name `orbit-run-<runner id>-`, leaving another
+runner's or an old `orbit-run-<workspace id>`. Runs reach Orbit at `http://orbit-gateway-<runner id>:8080/mcp`, the URL
 the request answers. Carrying the runner's label, the gateway is removed with the runner's
 leftovers when a runner with its id starts.
 

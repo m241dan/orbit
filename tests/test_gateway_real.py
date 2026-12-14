@@ -153,7 +153,7 @@ async def gateway_runner(
     its containers, networks and image are removed when the test ends."""
     context = scratch_dir / "gateway"
     write_context(context)
-    runner_id = f"test-{uuid.uuid4().hex[:12]}"
+    runner_id = f"test{uuid.uuid4().hex[:12]}"
     builder = PodmanRunner(test_podman.podman, runner_id, [str(scratch_dir)])
     labels = {TEST_LABEL: test_podman.run_id}
     image = await builder.build(

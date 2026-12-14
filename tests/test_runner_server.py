@@ -31,7 +31,7 @@ from tests.waiting import eventually
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
-RUNNER_ID = "test-runner"
+RUNNER_ID = "testrunner"
 
 OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}
 """A container ``ps`` lists carrying the runner's label."""
@@ -94,7 +94,7 @@ async def test_a_valid_start_is_answered_with_the_containers_id(tmp_path: Path) 
         ({"cap_add": ["SYS_ADMIN"]}, "cap_add"),
         ({"devices": ["/dev/kvm"]}, "devices"),
         ({"network": "host"}, "network"),
-        ({"network": "orbit-egress-test-runner"}, "network"),
+        ({"network": "orbit-egress-testrunner"}, "network"),
         ({"network": {"name": "orbit-run-w1"}}, "network"),
         ({"uidmap": ["0:0:65536"]}, "uidmap"),
         ({"gidmap": ["0:0:65536"]}, "gidmap"),
@@ -128,7 +128,7 @@ async def test_a_start_on_a_run_network_joins_that_network(tmp_path: Path) -> No
     [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
     assert run[run.index("--network") : run.index("--network") + 2] == [
         "--network",
-        "orbit-run-test-runner-w1",
+        "orbit-run-testrunner-w1",
     ]
 
 
@@ -163,7 +163,7 @@ async def test_a_gateway_is_answered_with_the_url_runs_reach_it_at(tmp_path: Pat
     async with served(socket_path, runner):
         frames = await ask(socket_path, encode(GATEWAY))
 
-    assert frames == [{"frame": "gateway", "url": "http://orbit-gateway-test-runner:8080/mcp"}]
+    assert frames == [{"frame": "gateway", "url": "http://orbit-gateway-testrunner:8080/mcp"}]
     assert [argv[0] for argv in calls(scenario)][-1] == "run"
 
 
@@ -627,7 +627,7 @@ async def test_a_build_streams_podmans_output_and_ends_with_the_image_id(tmp_pat
     ("fields", "named"),
     [
         ({"network": "host"}, "network"),
-        ({"network": "orbit-egress-test-runner"}, "network"),
+        ({"network": "orbit-egress-testrunner"}, "network"),
         ({"network": {"name": "orbit-run-w1"}}, "network"),
         ({"privileged": True}, "privileged"),
         ({"context": "/elsewhere"}, "outside the runner's roots"),

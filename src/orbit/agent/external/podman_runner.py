@@ -262,7 +262,7 @@ class PodmanRunner:
         or a home file can't be written, having removed the container.
         """
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
-        check = check_spec(spec, self._roots, real_sources)
+        check = check_spec(spec, self._roots, real_sources, self._runner_id)
         if isinstance(check, SpecRefused):
             raise ContainerRefused(check.reason)
         container_id = (

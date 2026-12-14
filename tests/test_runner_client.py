@@ -54,7 +54,7 @@ from tests.waiting import eventually, never_awaited
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
-RUNNER_ID = "test-runner"
+RUNNER_ID = "testrunner"
 
 OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}
 """A container ``ps`` lists carrying the runner's label."""
@@ -133,7 +133,7 @@ async def test_start_on_a_run_network_carries_it(tmp_path: Path) -> None:
         await RunnerClient(socket_path).start(replace(SPEC, network=RunNetwork("w1")))
 
     [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
-    assert "orbit-run-test-runner-w1" in run
+    assert "orbit-run-testrunner-w1" in run
 
 
 async def test_gateway_returns_the_url_runs_reach_orbit_at(tmp_path: Path) -> None:
@@ -145,7 +145,7 @@ async def test_gateway_returns_the_url_runs_reach_orbit_at(tmp_path: Path) -> No
     async with served(socket_path, runner):
         url = await RunnerClient(socket_path).ensure_gateway("orbit", 18779, "w1")
 
-    assert url == "http://orbit-gateway-test-runner:8080/mcp"
+    assert url == "http://orbit-gateway-testrunner:8080/mcp"
     [run] = [argv for argv in calls(scenario) if argv[0] == "run"]
     assert run[-2:] == ["--upstream", "http://orbit:18779/mcp"]
 

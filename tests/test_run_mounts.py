@@ -170,7 +170,7 @@ async def test_a_contained_planner_with_no_checkout_is_accepted_by_the_runner(
         turn = TurnFacts("ws1", "t1", "planner", "turn-1")
         spec = build_turn_spec(TurnSpecParts("sha256:slice", place.binds, {}, turn))
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
-        assert check_spec(spec, roots, real_sources) == SpecAccepted()
+        assert check_spec(spec, roots, real_sources, "local") == SpecAccepted()
         assert place.binds[-1] == BindMount(habitats.uploads, UPLOADS_TARGET, "read-only")
 
 

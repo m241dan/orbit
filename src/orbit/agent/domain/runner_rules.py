@@ -106,14 +106,15 @@ SpecCheck = SpecAccepted | SpecRefused
 
 
 def check_spec(
-    spec: ContainerSpec, roots: Sequence[str], real_sources: Mapping[str, str]
+    spec: ContainerSpec, roots: Sequence[str], real_sources: Mapping[str, str], runner_id: str
 ) -> SpecCheck:
-    """Whether the runner, with the resolved root directories ``roots``, accepts ``spec``, each
-    bind's source an absolute, normal path resolved to its real path in ``real_sources``, which
-    is what :func:`build_run_arguments` mounts; refused, the reason names the first offender."""
+    """Whether runner ``runner_id``, with the resolved root directories ``roots``, accepts
+    ``spec``, each bind's source an absolute, normal path resolved to its real path in
+    ``real_sources``, which is what :func:`build_run_arguments` mounts; refused, the reason
+    names the first offender."""
     reasons = (
         *_check_names(spec),
-        *_check_network(spec.network),
+        *_check_network(spec.network, runner_id),
         *_check_limits(spec),
         *(reason for bind in spec.binds for reason in _check_bind(bind, roots, real_sources)),
         *_check_home_files(spec.home_files),
@@ -198,10 +199,10 @@ def _check_label(name: str) -> tuple[str, ...]:
     return ()
 
 
-def _check_network(network: Network) -> tuple[str, ...]:
-    """Why the network ``network`` is refused, if it is: a run network whose workspace's id
-    names no network."""
-    return check_run_network(network) if isinstance(network, RunNetwork) else ()
+def _check_network(network: Network, runner_id: str) -> tuple[str, ...]:
+    """Why the network ``network`` is refused for runner ``runner_id``, if it is: a run network
+    whose runner's or workspace's id names no network."""
+    return check_run_network(network, runner_id) if isinstance(network, RunNetwork) else ()
 
 
 def _check_limits(spec: ContainerSpec) -> tuple[str, ...]:

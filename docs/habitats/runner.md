@@ -40,7 +40,10 @@ answers every open connection, closes them and removes the socket.
   a directory exits with status 2, `--checkouts <dir> isn't a directory.` A runner given none
   allows no binds.
 - `--id ID`, default `local`: the runner's id, the value of the `orbit.runner` label on every
-  container it starts.
+  container it starts, of letters, digits, `_` and `.`, starting with a letter or digit. One
+  holding a `-`, which would let two runners' run networks share a name (see [The
+  gateway](gateway.md#networks)), exits with status 2, `--id '<id>' isn't letters, digits, '_'
+  and '.', …`.
 - `--podman PROGRAM`, default `podman`, and `--podman-url URL`, which adds `--url URL` to every
   Podman call. Podman never gets orbit's `PODMAN_USERNS` or `CONTAINER_HOST`.
 - `--owner-id N`, a non-negative number, default 0: the id that owns the runner's roots as its
@@ -238,7 +241,8 @@ Each refusal's reason names the field or value at fault:
   closed, so there is no field through which a flag could reach Podman;
 - a `network` other than `open`, `none` or a workspace's run network, `host` and any network's
   name included; a run network whose workspace id isn't one word of letters, digits and `_.-`
-  starting with a letter or digit; a value of the wrong type, NaN or infinity;
+  starting with a letter or digit, or whose runner's id holds a `-` or isn't one word of
+  letters, digits and `_.`; a value of the wrong type, NaN or infinity;
 - any bind at all when the runner was given no roots, with its own reason;
 - a bind whose source has no known real path, or isn't an absolute, normal path (one with a `.`
   or `..` part), or holds `,` or `:`, itself or with symlinks resolved, or, with symlinks

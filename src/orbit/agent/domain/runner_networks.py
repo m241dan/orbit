@@ -27,8 +27,8 @@ EGRESS_PREFIX = "orbit-egress-"
 
 RUN_PREFIX = "orbit-run-"
 """What the name of a workspace's run network starts with, its runner's id and its workspace's
-id following, so runners sharing a Podman, or a runner restarted under another id, name no
-network twice."""
+id following, joined by a ``-`` no runner's id holds, so runners sharing a Podman, or a runner
+restarted under another id, name no network twice."""
 
 GATEWAY_PREFIX = "orbit-gateway-"
 """What the name of a runner's gateway container starts with, its runner's id following."""
@@ -43,8 +43,12 @@ GATEWAY_PORT = 8080
 """The port the gateway relays from, on every network it's on."""
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
-"""What a runner's or a workspace's id may be to name a network or container: one word Podman
-takes as a name."""
+"""What a workspace's id may be to name a network: one word Podman takes as a name."""
+
+_RUNNER_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.]*")
+"""What a runner's id may be to name a network or container: one word Podman takes as a name,
+without the ``-`` that ends it in a run network's name, so runner ``a``'s run network for the
+workspace ``b-W`` and runner ``a-b``'s for ``W`` aren't both ``orbit-run-a-b-W``."""
 
 _HOST_NAME = re.compile(
     r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*"
@@ -195,12 +199,25 @@ def build_gateway_url(runner_id: str) -> str:
     return build_http_url(name_gateway(runner_id), GATEWAY_PORT, MCP_PATH)
 
 
-def check_run_network(network: RunNetwork) -> tuple[str, ...]:
-    """Why a container may not join ``network``, if it may not: its workspace's id names no
-    network."""
-    if _NAME.fullmatch(network.workspace_id):
+def check_runner_id(runner_id: str) -> tuple[str, ...]:
+    """Why ``runner_id`` names no runner's network or container, if it doesn't: it isn't
+    one word Podman takes as a name without a ``-``."""
+    if _RUNNER_ID.fullmatch(runner_id):
         return ()
-    return (f"the run network's workspace id {network.workspace_id!r} isn't {_NAME.pattern}",)
+    return (f"the runner's id {runner_id!r} isn't {_RUNNER_ID.pattern}",)
+
+
+def check_run_network(network: RunNetwork, runner_id: str) -> tuple[str, ...]:
+    """Why a container of runner ``runner_id`` may not join ``network``, if it may not: the
+    runner's id or the workspace's names no network."""
+    return (
+        *check_runner_id(runner_id),
+        *(
+            (f"the run network's workspace id {network.workspace_id!r} isn't {_NAME.pattern}",)
+            if not _NAME.fullmatch(network.workspace_id)
+            else ()
+        ),
+    )
 
 
 def check_gateway(request: GatewayTarget, image: str | None, runner_id: str) -> GatewayCheck:
@@ -208,12 +225,7 @@ def check_gateway(request: GatewayTarget, image: str | None, runner_id: str) -> 
     ``request``; refused, the reason names the first offender."""
     reasons = (
         *_check_image(image),
-        *(
-            (f"the runner's id {runner_id!r} isn't {_NAME.pattern}",)
-            if not _NAME.fullmatch(runner_id)
-            else ()
-        ),
-        *check_run_network(RunNetwork(request.workspace_id)),
+        *check_run_network(RunNetwork(request.workspace_id), runner_id),
         *_check_upstream(request),
     )
     return GatewayRefused(reasons[0]) if reasons else GatewayAccepted()
@@ -418,7 +430,8 @@ def choose_gateway_step(
 
 
 def _find_run_networks(gateways: Iterable[ListedGateway], runner_id: str) -> set[str]:
-    """Runner ``runner_id``'s run networks any of ``gateways`` is on."""
+    """Runner ``runner_id``'s run networks any of ``gateways`` is on: those named for it, not
+    another runner's or one from before run networks' names held their runner's id."""
     prefix = _name_run_networks(runner_id)
     return {
         network

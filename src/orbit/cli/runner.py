@@ -13,6 +13,7 @@ import typer
 from orbit.agent.domain.runner_networks import (
     DEFAULT_RUN_SUBNETS,
     GatewaySettings,
+    check_runner_id,
     parse_run_subnets,
 )
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
@@ -52,8 +53,8 @@ RunnerIdOption = Annotated[
     str,
     typer.Option(
         "--id",
-        help="The runner's id, the orbit.runner label on every container it starts; at start it"
-        " removes the containers carrying it.",
+        help="The runner's id, the orbit.runner label on every container it starts, of letters,"
+        " digits, '_' and '.' but no '-'; at start it removes the containers carrying it.",
     ),
 ]
 PodmanOption = Annotated[
@@ -115,6 +116,7 @@ def start_runner(
     Containers may bind only from the root directories given, and inside them; with none, no
     binds. Ctrl+C stops it, removing the socket.
     """
+    _check_runner_id(runner_id)
     roots = _resolve_roots(
         {
             "--checkouts": checkouts,
@@ -127,6 +129,18 @@ def start_runner(
     gateway = GatewaySettings(gateway_image, _parse_run_subnets(run_subnets))
     command = (podman, *(("--url", podman_url) if podman_url else ()))
     _serve(socket, PodmanRunner(command, runner_id, roots, owner_id=owner_id, gateway=gateway))
+
+
+def _check_runner_id(runner_id: str) -> None:
+    """Exit with status 2 if --id, ``runner_id``, names no network: it holds a ``-``, which
+    would let two runners' run networks share a name, or isn't one word Podman takes."""
+    if check_runner_id(runner_id):
+        typer.echo(
+            f"--id {runner_id!r} isn't letters, digits, '_' and '.', starting with a letter or"
+            " digit: a '-' would let two runners' run networks share a name.",
+            err=True,
+        )
+        raise typer.Exit(2)
 
 
 def _parse_run_subnets(run_subnets: str) -> IPv4Network:
