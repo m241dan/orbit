@@ -204,17 +204,8 @@ class HabitatProposals:
         commit and checked there; or why they're refused, the base having changed them too, or
         no longer finding its Dockerfile or target. Raises :class:`TreeFailed` when git
         fails."""
-        tree = self._parts.tree
-        base = await tree.base_commit()
-        changed = held.files.files
-        bases = await self._read_bases(held.base, base, sorted({*changed, CONFIG_PATH}))
-        rebased = rebase_proposal_files(changed, bases)
-        if isinstance(rebased, ProposalRefused):
-            return rebased
-        before = bases.base[CONFIG_PATH]
-        after = rebased.get(CONFIG_PATH, before)
-        tracked = await self._find_dockerfiles(base, held.proposal, after)
-        checked = check_proposal_files(rebased, held.proposal, before, after, tracked)
+        base = await self._parts.tree.base_commit()
+        checked = await self._carry(held.base, base, held.files.files, held.proposal)
         if isinstance(checked, ProposalRefused):
             return checked
         return replace(held, base=base, files=checked)
@@ -300,14 +291,27 @@ class HabitatProposals:
         tree = self._parts.tree
         base = await tree.base_commit()
         copy = await tree.read_changes(taken.root, base)
-        bases = await self._read_bases(copy.start, base, sorted({*copy.files, CONFIG_PATH}))
-        rebased = rebase_proposal_files(copy.files, bases)
+        return _Read(base, await self._carry(copy.start, base, copy.files, taken.proposal))
+
+    async def _carry(
+        self,
+        start: str,
+        base: str,
+        changed: Mapping[str, str | None],
+        proposal: HabitatProposal,
+    ) -> ProposalFiles | ProposalRefused:
+        """The files ``changed`` since ``start``, carried onto the commit ``base`` and checked
+        as ``proposal``'s, the config compared as ``base`` has it and as it lands; or why
+        they're refused, a rebase's refusal coming before the check's. Raises
+        :class:`TreeFailed` when git fails."""
+        bases = await self._read_bases(start, base, sorted({*changed, CONFIG_PATH}))
+        rebased = rebase_proposal_files(changed, bases)
         if isinstance(rebased, ProposalRefused):
-            return _Read(base, rebased)
+            return rebased
         before = bases.base[CONFIG_PATH]
         after = rebased.get(CONFIG_PATH, before)
-        tracked = await self._find_dockerfiles(base, taken.proposal, after)
-        return _Read(base, check_proposal_files(rebased, taken.proposal, before, after, tracked))
+        tracked = await self._find_dockerfiles(base, proposal, after)
+        return check_proposal_files(rebased, proposal, before, after, tracked)
 
     async def _find_dockerfiles(
         self, base: str, proposal: HabitatProposal, config: str | None
