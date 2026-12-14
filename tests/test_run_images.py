@@ -11,7 +11,6 @@ from orbit.agent.domain.run_images import (
     HabitatNotReady,
     check_habitat_ready,
     choose_kept_images,
-    choose_run_image,
     choose_run_start,
     is_exempt_trigger,
     refuse_unready,
@@ -33,32 +32,10 @@ NONE = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
 """A habitat never built."""
 PROVEN = replace(NONE, state="proven", slice_digest=DIGEST)
 STALE = replace(PROVEN, state="stale")
+BROKEN = replace(PROVEN, state="broken", last_failure="Tests failed.")
+"""A habitat broken after it was proven."""
 BUILDER = Trigger(on="manual", role=(PLANNER, HABITAT_BUILDER), prompt="Write it.", manual=True)
 """A trigger queuing only the exempt roles' tasks."""
-
-
-@pytest.mark.parametrize(
-    ("role", "record", "image"),
-    [
-        (HABITAT_BUILDER, NONE, BOOTSTRAP),
-        (HABITAT_BUILDER, PROVEN, BOOTSTRAP),
-        (HABITAT_BUILDER, None, BOOTSTRAP),
-        (PLANNER, NONE, BOOTSTRAP),
-        (PLANNER, None, BOOTSTRAP),
-        (PLANNER, PROVEN, DIGEST),
-        (CODER, NONE, HabitatNotReady()),
-        (CODER, None, HabitatNotReady()),
-        (CODER, replace(NONE, state="building"), HabitatNotReady()),
-        (CODER, PROVEN, DIGEST),
-        (CODER, STALE, DIGEST),
-        (CODER, replace(PROVEN, state="building"), DIGEST),
-        (REVIEWER, NONE, HabitatNotReady()),
-    ],
-)
-def test_each_role_runs_from_the_image_its_habitat_allows(
-    role: str, record: HabitatRecord | None, image: str | HabitatNotReady
-) -> None:
-    assert choose_run_image(role, record, BOOTSTRAP) == image
 
 
 @pytest.mark.parametrize("role", [PLANNER, HABITAT_BUILDER])
@@ -101,13 +78,24 @@ def test_a_trigger_is_exempt_only_queuing_the_exempt_roles_without_checks_or_a_r
 @pytest.mark.parametrize(
     ("role", "record", "start"),
     [
+        (HABITAT_BUILDER, NONE, BootstrapRun()),
         (HABITAT_BUILDER, PROVEN, BootstrapRun()),
+        (HABITAT_BUILDER, None, BootstrapRun()),
         (PLANNER, NONE, BootstrapRun()),
+        (PLANNER, None, BootstrapRun()),
         (PLANNER, PROVEN, DIGEST),
+        (PLANNER, BROKEN, DIGEST),
         (CODER, NONE, HabitatNotReady()),
+        (CODER, None, HabitatNotReady()),
+        (CODER, replace(NONE, state="building"), HabitatNotReady()),
+        (CODER, PROVEN, DIGEST),
+        (CODER, STALE, DIGEST),
+        (CODER, BROKEN, DIGEST),
+        (CODER, replace(PROVEN, state="building"), DIGEST),
+        (REVIEWER, NONE, HabitatNotReady()),
     ],
 )
-def test_a_run_starts_from_the_bootstrap_slice_before_it_is_built(
+def test_each_role_starts_from_the_bootstrap_slice_or_the_slice_its_habitat_allows(
     role: str, record: HabitatRecord | None, start: str | BootstrapRun | HabitatNotReady
 ) -> None:
     assert choose_run_start(role, record) == start
@@ -171,6 +159,6 @@ def test_image_removal_keeps_the_digests_runs_hold(
 def test_a_roles_work_is_refused_exactly_when_its_steps_are(
     record: HabitatRecord | None,
 ) -> None:
-    assert isinstance(choose_run_image(CODER, record, BOOTSTRAP), HabitatNotReady) == isinstance(
+    assert isinstance(choose_run_start(CODER, record), HabitatNotReady) == isinstance(
         choose_step_image(record), StepsRefused
     )

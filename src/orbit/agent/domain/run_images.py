@@ -63,15 +63,6 @@ def choose_run_start(
     return check_habitat_ready(role, record) or BootstrapRun()
 
 
-def choose_run_image(
-    role: str, record: HabitatRecord | None, bootstrap_slice: str
-) -> str | HabitatNotReady:
-    """The image a run of ``role`` starts from with the habitat ``record`` keeps, as
-    :func:`choose_run_start` says, the ``bootstrap_slice`` where it starts from that."""
-    start = choose_run_start(role, record)
-    return bootstrap_slice if isinstance(start, BootstrapRun) else start
-
-
 def choose_kept_images(
     record: HabitatRecord | None, bootstrap_slices: Collection[str], held: Collection[str]
 ) -> frozenset[str]:

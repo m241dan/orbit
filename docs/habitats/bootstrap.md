@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The bootstrap image and work before a proven habitat
-description: The bootstrap stage of deploy/Containerfile, Wolfi with git and CA certificates that the planner runs in before its repository's habitat is proven and the habitat builder always, its slice built once per image; choose_run_image, which picks each role's run image; and the habitat-not-ready refusal of other roles' work, whose tasks orbit queues itself wait instead.
+description: The bootstrap stage of deploy/Containerfile, Wolfi with git and CA certificates that the planner runs in before its repository's habitat is proven and the habitat builder always, its slice built once per image; choose_run_start, which picks what each role's run starts from; and the habitat-not-ready refusal of other roles' work, whose tasks orbit queues itself wait instead.
 covers:
   - deploy/Containerfile
   - src/orbit/agent/domain/run_images.py
@@ -33,25 +33,26 @@ podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy
 
 ## The run image
 
-`choose_run_image(role, record, bootstrap_slice)`, in `orbit.agent.domain.run_images`, picks the
-image a run of `role` starts from, given the habitat's record:
+`choose_run_start(role, record)`, in `orbit.agent.domain.run_images`, says what a run of `role`
+starts from, given the habitat's record:
 
-| Role | Habitat | Image |
+| Role | Habitat | Start |
 | --- | --- | --- |
-| `habitat-builder` | any | the bootstrap slice |
+| `habitat-builder` | any | `BootstrapRun`, the bootstrap slice |
 | `planner` | a proven slice | that slice |
-| `planner` | none proven | the bootstrap slice |
-| any other | a proven slice, even `stale` or `building` with one proven before | that slice |
+| `planner` | none proven | `BootstrapRun`, the bootstrap slice |
+| any other | a proven slice, even `stale`, `broken` or `building` with one proven before | that slice |
 | any other | none proven | `HabitatNotReady` |
 
 The bootstrap slice is the agent slice added onto `[habitats] bootstrap_image` from
 `tools_image`, with `HabitatRuntime.add_slice`. `BootstrapSlices`, in
 `orbit.agent.application.bootstrap_slices`, builds it the first time it's asked for and remembers
 it by image, one build at a time; a failed build is remembered as nothing, so the next ask builds
-it again. A turn's container asks for it as it starts from the bootstrap slice (see
-[How a turn runs in a container](runs.md)). `choose_run_start` says what a run starts from without
-the slice's id: a digest, `BootstrapRun` or `HabitatNotReady`, so the slice is built only when a
-run needs it.
+it again. `choose_run_start` says what a run starts from without the slice's id: a digest,
+`BootstrapRun` or `HabitatNotReady`. `orbit.agent.application.turn_containers` asks
+`BootstrapSlices` for the slice only when the rule says `BootstrapRun`, so it's built only when a
+run needs it, and refuses the turn with `habitat-not-ready`'s wording on `HabitatNotReady` (see
+[How a turn runs in a container](runs.md)).
 
 ## Work refused before a proven habitat
 

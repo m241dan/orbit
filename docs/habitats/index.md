@@ -23,7 +23,7 @@
   context and the agent slice, the proof run in fresh containers holding a check slot, what's
   recorded, failures, progress, and how it replaces the startup check while habitats are on.
 - [The bootstrap image and work before a proven habitat](bootstrap.md): the `bootstrap` stage
-  the planner and the habitat builder run in before a habitat is proven, `choose_run_image`, and
+  the planner and the habitat builder run in before a habitat is proven, `choose_run_start`, and
   the `habitat-not-ready` refusal of other roles' work, whose queued tasks wait instead.
 - [How a turn runs in a container](runs.md): every agent turn in a fresh container of its own
   while habitats are on, from its role's run image, as the mapped user, with its checkout, its
