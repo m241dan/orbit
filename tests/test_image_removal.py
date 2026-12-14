@@ -45,10 +45,11 @@ class Images(Protocol):
         labels: Mapping[str, str],
         in_use: bool = False,
         parent: str | None = None,
+        created: int | None = None,
     ) -> None:
         """Hold the untagged image ``image_id``, labelled ``labels``, used by a container when
-        ``in_use``, and built on the image ``parent``, if given; each put after the last is the
-        newer."""
+        ``in_use``, built on the image ``parent``, if given, and created in the second
+        ``created``, if given; each put without one after the last is the newer."""
         ...
 
     def take_after_listing(self, image_id: str) -> None:
@@ -89,12 +90,13 @@ class StandInImages:
         labels: Mapping[str, str],
         in_use: bool = False,
         parent: str | None = None,
+        created: int | None = None,
     ) -> None:
         images = self._read()
         image = {
             "Id": image_id,
             "Labels": dict(labels),
-            "Created": len(images),
+            "Created": len(images) if created is None else created,
             "InUse": in_use,
             "ParentId": parent,
         }
@@ -129,6 +131,7 @@ class FakeImages:
         labels: Mapping[str, str],
         in_use: bool = False,
         parent: str | None = None,
+        created: int | None = None,
     ) -> None:
         # The fake runtime removes only the images it chooses, never the one each is built on.
         self.runtime.images[image_id] = FakeImage(labels, in_use)
@@ -240,6 +243,19 @@ async def test_removing_a_slice_leaves_the_kept_habitat_it_was_built_on(images: 
     removed = await images.runtime.remove_images(WORKSPACE, {"habitat"})
 
     assert removed == {"slice"}
+    assert images.held() == {"habitat"}
+
+
+async def test_removing_a_slice_with_a_step_of_its_second_removes_and_reports_both(
+    images: Images,
+) -> None:
+    images.put("habitat", own(images), created=0)
+    images.put("step", own(images), parent="habitat", created=1)
+    images.put("slice", own(images), parent="step", created=1)
+
+    removed = await images.runtime.remove_images(WORKSPACE, {"habitat"})
+
+    assert removed == {"slice", "step"}
     assert images.held() == {"habitat"}
 
 

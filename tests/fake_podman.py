@@ -18,10 +18,11 @@ Unless the scenario answers them, ``images`` and ``rmi`` work on the images in
 ``SCENARIO.json.images``, a JSON list of ``podman images`` entries, none when it's absent:
 ``images`` prints them all, whatever its filters, and then drops those marked
 ``"GoesAfterListing": true``, as another removal might; ``rmi ID`` removes the one with that id,
-exits 1 saying it's not known when there's none, or, for one marked ``"InUse": true``, exits 2
-as Podman does for an image in use. As Podman does, unless given ``--no-prune``, ``rmi`` also
-removes the image the removed one was built on, its ``"ParentId"``, when that image is untagged
-(has no ``"Names"``), unused and no other image is built on it, and so on down.
+exits 1 saying it's not known when there's none, or, for one marked ``"InUse": true`` or one
+another image is built on, exits 2 as Podman does for an image in use or with a child. As
+Podman does, unless given ``--no-prune``, ``rmi`` also removes the image the removed one was
+built on, its ``"ParentId"``, when that image is untagged (has no ``"Names"``), unused and no
+other image is built on it, and so on down.
 Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
 ``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
 ``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
@@ -142,7 +143,7 @@ def read_images(scenario_path: Path) -> list[dict[str, Any]]:
 
 def answer_images(scenario_path: Path) -> dict[str, Any]:
     """The answer to an ``images`` or ``rmi`` from the scenario's store, having removed the
-    image an ``rmi`` names unless it's in use."""
+    image an ``rmi`` names unless it's in use or built on."""
     images = read_images(scenario_path)
     if sys.argv[2] == "images":
         staying = [image for image in images if not image.get("GoesAfterListing")]
@@ -155,14 +156,14 @@ def remove_image(
     scenario_path: Path, images: list[dict[str, Any]], image_id: str, prune: bool
 ) -> dict[str, Any]:
     """The answer to an ``rmi`` of ``image_id`` from the store holding ``images``, having
-    removed it from the store unless it's in use, and, when ``prune``, the untagged images it
-    leaves without a child."""
+    removed it from the store unless it's in use or built on, and, when ``prune``, the untagged
+    images it leaves without a child."""
     by_id = {image["Id"]: image for image in images}
     named = by_id.pop(image_id, None)
     if named is None:
         return {"stderr": f"Error: {image_id}: image not known", "exit": 1}
-    if named.get("InUse"):
-        return {"stderr": f"image {image_id} is in use by a container", "exit": 2}
+    if is_held(by_id, named):
+        return {"stderr": f"image {image_id} is in use by a container or another image", "exit": 2}
     removed = [image_id, *(prune_parents(by_id, named.get("ParentId")) if prune else [])]
     Path(f"{scenario_path}.images").write_text(json.dumps(list(by_id.values())))
     return {"stdout": "".join(f"Deleted: {removed_id}\n" for removed_id in removed)}
@@ -178,14 +179,21 @@ def prune_parents(by_id: dict[str, dict[str, Any]], parent_id: str | None) -> li
     return [parent["Id"], *prune_parents(by_id, parent.get("ParentId"))]
 
 
+def is_held(by_id: dict[str, dict[str, Any]], image: dict[str, Any]) -> bool:
+    """Whether Podman refuses to remove ``image`` from the store holding ``by_id`` besides: a
+    container uses it, or an image there is built on it."""
+    return bool(image.get("InUse")) or has_child(by_id, image["Id"])
+
+
+def has_child(by_id: dict[str, dict[str, Any]], image_id: str) -> bool:
+    """Whether an image in ``by_id`` is built on the image ``image_id``."""
+    return any(other.get("ParentId") == image_id for other in by_id.values())
+
+
 def is_prunable(by_id: dict[str, dict[str, Any]], image: dict[str, Any]) -> bool:
     """Whether Podman prunes ``image`` from the store holding ``by_id``: it's untagged, unused,
     and no image there is built on it."""
-    return not (
-        image.get("Names")
-        or image.get("InUse")
-        or any(other.get("ParentId") == image["Id"] for other in by_id.values())
-    )
+    return not (image.get("Names") or image.get("InUse") or has_child(by_id, image["Id"]))
 
 
 def find_answer(scenario_path: Path, subcommand: str) -> dict[str, Any]:

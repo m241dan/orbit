@@ -7,6 +7,7 @@ import itertools
 import math
 import re
 import signal
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
@@ -701,19 +702,33 @@ def choose_removable_images(
     images: Sequence[ListedImage], workspace_id: str, keep: Iterable[str], runner_id: str
 ) -> tuple[RemovableImage, ...]:
     """Those of ``images`` that carry runner ``runner_id``'s label and the workspace
-    ``workspace_id``'s, but are neither among ``keep`` nor built on by one of them, newest
-    first, so each goes before the image it was built on; one built on a kept image keeps its
-    parents, so that its removal never takes the kept one, and the others' are pruned, so that
-    the untagged steps of their builds, which carry no label, go with them. Ids are compared
-    without ``IMAGE_ID_PREFIX``."""
+    ``workspace_id``'s, but are neither among ``keep`` nor built on by one of them, each before
+    any it was built on, and newest first among those that leaves unordered, since Podman's
+    creation times are whole seconds and a build's steps often share one; one built on a kept
+    image keeps its parents, so that its removal never takes the kept one, and the others' are
+    pruned, so that the untagged steps of their builds, which carry no label, go with them. Ids
+    are compared without ``IMAGE_ID_PREFIX``."""
     kept = frozenset(_strip_image_id(image_id) for image_id in keep)
     own = select_own(images, _read_image_labels, {WORKSPACE_LABEL: workspace_id}, runner_id)
     parents = {_strip_image_id(image.id): _strip_image_id(image.parent) for image in own}
     under_kept = frozenset[str]().union(*(_find_ancestors(image_id, parents) for image_id in kept))
+    descendants = _count_descendants(parents)
     return tuple(
         RemovableImage(image.id, _choose_parents(image_id, parents, kept))
-        for image in sorted(own, key=lambda image: image.created, reverse=True)
+        for image in sorted(
+            own,
+            key=lambda image: (descendants[_strip_image_id(image.id)], -image.created),
+        )
         if (image_id := _strip_image_id(image.id)) not in kept | under_kept
+    )
+
+
+def _count_descendants(parents: Mapping[str, str]) -> Counter[str]:
+    """How many of the images ``parents``, each listed image's parent by id, holds were built,
+    directly or through others, on each image: outside a loop of parents, an image has more
+    than any built on it."""
+    return Counter(
+        itertools.chain.from_iterable(_find_ancestors(image_id, parents) for image_id in parents)
     )
 
 

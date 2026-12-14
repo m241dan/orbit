@@ -115,8 +115,11 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   --format json --filter label=orbit.workspace=<workspace_id> --filter label=orbit.runner=<id>`),
   keeps again only those carrying both labels, as it does for containers, and removes each whose
   id, compared without `sha256:`, is neither in `keep` nor that of an image a kept one is built
-  on, following each listed image's `ParentId`, newest first, so a slice goes before the habitat
-  image it was built on, with `podman rmi`, never `--force`. Every image the runner builds is
+  on, following each listed image's `ParentId`, each before every listed image it was built on,
+  so a slice goes before its build's steps and the habitat image, and newest first among images
+  that order leaves alone, with `podman rmi`, never `--force`. Podman's `Created` is whole
+  seconds, and a build's steps often share a second with the image built on them, so the time
+  alone can't order them. Every image the runner builds is
   untagged, and so are its build's steps, and `podman rmi` also removes, by itself, each untagged
   image the removed one was built on that's left with no other image built on it; that takes the
   steps of a habitat's build, which carry no label, with it. An image built on a kept one, such

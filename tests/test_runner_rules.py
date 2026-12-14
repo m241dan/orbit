@@ -744,6 +744,44 @@ def test_choose_removable_images_puts_the_newest_first() -> None:
     assert choose_removable_images(images, "w1", (), "r1") == pruned("slice", "habitat")
 
 
+def test_choose_removable_images_puts_unrelated_images_newest_first() -> None:
+    images = [ListedImage("older", OWN, 1), ListedImage("newer", OWN, 2)]
+
+    assert choose_removable_images(images, "w1", (), "r1") == pruned("newer", "older")
+
+
+@pytest.mark.parametrize(
+    ("images", "order"),
+    [
+        (
+            [ListedImage("step", OWN, 1), ListedImage("slice", OWN, 1, "step")],
+            ("slice", "step"),
+        ),
+        (
+            [
+                ListedImage("habitat", OWN, 1),
+                ListedImage("step", OWN, 1, "habitat"),
+                ListedImage("slice", OWN, 1, f"{IMAGE_ID_PREFIX}step"),
+            ],
+            ("slice", "step", "habitat"),
+        ),
+        (
+            [
+                ListedImage("habitat", OWN, 1),
+                ListedImage("slice", OWN, 1, "habitat"),
+                ListedImage("other", OWN, 2),
+            ],
+            ("other", "slice", "habitat"),
+        ),
+    ],
+    ids=["a parent and its child", "a chain of three", "beside a newer unrelated image"],
+)
+def test_choose_removable_images_puts_each_image_before_the_one_it_was_built_on_in_one_second(
+    images: list[ListedImage], order: tuple[str, ...]
+) -> None:
+    assert choose_removable_images(images, "w1", (), "r1") == pruned(*order)
+
+
 @pytest.mark.parametrize(
     ("listed", "kept"),
     [("abc", f"{IMAGE_ID_PREFIX}abc"), (f"{IMAGE_ID_PREFIX}abc", "abc")],

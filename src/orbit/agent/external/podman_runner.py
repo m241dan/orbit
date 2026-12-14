@@ -418,9 +418,10 @@ class PodmanRunner:
 
     async def remove_images(self, workspace_id: str, keep: Sequence[str]) -> tuple[str, ...]:
         """Remove the runner's images of the workspace ``workspace_id``, but those whose ids
-        are among ``keep`` and those they're built on, newest first, and return the ids of those
-        removed; one a container uses Podman leaves in place, and it's passed over, and one gone
-        by the time it's removed, as one an earlier removal took with it is, counts as removed.
+        are among ``keep`` and those they're built on, each before any it was built on, and
+        return the ids of those removed; one a container uses Podman leaves in place, and it's
+        passed over, and one gone by the time it's removed, as one an earlier removal took with
+        it is, counts as removed.
         A removal takes the untagged images its image was built on with it, but for one built
         on a kept image, which leaves them.
 
