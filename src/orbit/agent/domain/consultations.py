@@ -1,13 +1,23 @@
 """Consultations that couldn't produce a reply: why each was interrupted, as its asking role
 hears it in place of a reply."""
 
+from collections.abc import Mapping
+from typing import Any
+
 from orbit.agent.domain.runtimes import Failure
+from orbit.agent.domain.tool_arguments import read_text
 
 CANCELLED = "it was cancelled"
 SWITCHED = "the session was switched"
 RESTARTED = "orbit restarted"
 DECLINED = "you declined it"
 EXPIRED = "it expired waiting for approval"
+
+
+def read_consultation(arguments: Mapping[str, Any]) -> tuple[str, str]:
+    """The role a consultation asked for with ``arguments`` is of, and the message it sends;
+    each empty when they give none."""
+    return read_text(arguments, "role"), read_text(arguments, "message")
 
 
 def failed(error: str, failure: Failure | None, name: str) -> str:

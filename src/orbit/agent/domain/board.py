@@ -9,6 +9,7 @@ from orbit.agent.domain.records import renumbered
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.task_times import requeue_times, retime
+from orbit.agent.domain.tool_arguments import read_text
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
@@ -512,6 +513,18 @@ def parse_page_number(arguments: Mapping[str, Any]) -> int | None:
     unless it's a whole number, 1 or more."""
     page = arguments.get("page", 1)
     return page if isinstance(page, int) and not isinstance(page, bool) and page >= 1 else None
+
+
+def read_task_id(arguments: Mapping[str, Any]) -> str:
+    """The id of the task ``arguments`` name as ``task_id``; empty when they name none."""
+    return read_text(arguments, "task_id")
+
+
+def read_draft_move(arguments: Mapping[str, Any]) -> tuple[str, str | None]:
+    """The id of the draft ``arguments`` move, as ``task_id``, and of the draft it goes before,
+    as ``before``; none for that when it goes to the end."""
+    before = arguments.get("before")
+    return read_task_id(arguments), None if before is None else str(before)
 
 
 def word_task_line(state: TaskState) -> str:

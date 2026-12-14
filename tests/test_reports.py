@@ -5,14 +5,16 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reports import (
+    NO_ID,
     NO_REPORTS,
     NO_TITLE,
     REPORT_LIMIT,
     TOO_LARGE,
-    report_id,
+    read_new_report,
+    read_report_id,
     report_list,
-    report_refusal,
     report_text,
     saved_note,
     unknown_report,
@@ -20,26 +22,33 @@ from orbit.agent.domain.reports import (
 from orbit.protocol import ReportShown, ReportSummary
 
 WHEN = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
+REFUSED_ID = ArgumentsRefused(NO_ID)
 
 
-def test_a_report_with_a_title_and_a_body_within_the_limit_may_be_saved() -> None:
-    assert report_refusal("Timings", "x" * REPORT_LIMIT) is None
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ({"title": " Timings ", "body": "x" * REPORT_LIMIT}, ("Timings", "x" * REPORT_LIMIT)),
+        ({"title": "Timings"}, ("Timings", "")),
+        ({"title": 7, "body": 8}, ("7", "8")),
+        ({"title": "Timings", "body": "x" * (300 * 1024)}, ArgumentsRefused(TOO_LARGE)),
+        ({"title": "Timings", "body": "é" * (REPORT_LIMIT // 2 + 1)}, ArgumentsRefused(TOO_LARGE)),
+        ({"title": "", "body": "body"}, ArgumentsRefused(NO_TITLE)),
+        ({"title": "   ", "body": "body"}, ArgumentsRefused(NO_TITLE)),
+        ({"body": "body"}, ArgumentsRefused(NO_TITLE)),
+    ],
+)
+def test_a_new_report_is_its_stripped_title_and_body_unless_refused(
+    arguments: dict[str, Any], expected: tuple[str, str] | ArgumentsRefused
+) -> None:
+    assert read_new_report(arguments) == expected
 
 
-def test_a_report_over_200_kb_is_refused() -> None:
-    assert report_refusal("Timings", "x" * (300 * 1024)) == TOO_LARGE
+def test_the_refusals_of_a_new_report_keep_their_wording() -> None:
     assert TOO_LARGE == (
         "That report is over 200 KB; summarise it and keep only the essential output."
     )
-
-
-def test_the_limit_counts_bytes_rather_than_characters() -> None:
-    assert report_refusal("Timings", "é" * (REPORT_LIMIT // 2 + 1)) == TOO_LARGE
-
-
-@pytest.mark.parametrize("title", ["", "   "])
-def test_a_report_without_a_title_is_refused(title: str) -> None:
-    assert report_refusal(title, "body") == NO_TITLE
+    assert NO_TITLE == "A report needs a title."
 
 
 def test_the_saved_note_names_the_id() -> None:
@@ -55,21 +64,22 @@ def test_an_unknown_report_is_named() -> None:
     [
         ({"id": 2}, 2),
         ({"id": " 12 "}, 12),
-        ({"id": "two"}, None),
-        ({"id": True}, None),
-        ({}, None),
+        ({"id": "two"}, REFUSED_ID),
+        ({"id": True}, REFUSED_ID),
+        ({"id": 2.0}, REFUSED_ID),
+        ({}, REFUSED_ID),
         ({"id": 2**63 - 1}, 2**63 - 1),
-        ({"id": 2**63}, None),
-        ({"id": "99999999999999999999"}, None),
-        ({"id": "9" * 5000}, None),
-        ({"id": "²"}, None),
-        ({"id": "①"}, None),
+        ({"id": 2**63}, REFUSED_ID),
+        ({"id": "99999999999999999999"}, REFUSED_ID),
+        ({"id": "9" * 5000}, REFUSED_ID),
+        ({"id": "²"}, REFUSED_ID),
+        ({"id": "①"}, REFUSED_ID),
     ],
 )
 def test_a_report_id_is_a_whole_number_or_its_digits(
-    arguments: dict[str, Any], expected: int | None
+    arguments: dict[str, Any], expected: int | ArgumentsRefused
 ) -> None:
-    assert report_id(arguments) == expected
+    assert read_report_id(arguments) == expected
 
 
 def test_reports_are_listed_a_line_each_with_id_title_author_and_date() -> None:

@@ -6,11 +6,12 @@ agent. An agent that exits without claiming done is taken to have finished, unle
 ended in an error, which fails the task.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, assert_never
+from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
+from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.verification import (
     VerificationStep,
     describe_kill,
@@ -126,6 +127,17 @@ class CallRefused:
 
 CallAnswer = CallAccepted | CallRefused
 """Whether orbit took on a call that ends the agent's work, and the reply saying so."""
+
+
+def read_give_up_reason(arguments: Mapping[str, Any]) -> str:
+    """Why the agent gives up its task, as ``arguments`` say; empty when they don't."""
+    return read_text(arguments, "reason")
+
+
+def read_progress_note(arguments: Mapping[str, Any]) -> str:
+    """The progress note the agent reports with ``arguments``, as given; empty when they give
+    none."""
+    return read_text(arguments, "note")
 
 
 def task_brief(task: TaskSpec, steps: Sequence[str] = (), max_checks: int = 0) -> str:

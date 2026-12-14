@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.layers import Layer
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
+from orbit.agent.domain.tool_arguments import read_text
 from orbit.protocol import UNKNOWN
 from orbit.protocol import given_skills as combined_skills
 
@@ -360,6 +361,12 @@ def read_proposed_skills(
     names = [str(name) for name in arguments.get("skills") or ()]
     refusal = _task_skills_refusal(names, library)
     return tuple(dict.fromkeys(names)) if refusal is None else ArgumentsRefused(refusal)
+
+
+def read_skill_file_request(arguments: Mapping[str, Any]) -> tuple[str, str]:
+    """The name of the skill ``arguments`` ask ``read_skill`` for, and the path of its file;
+    each empty when they give none."""
+    return read_text(arguments, "skill"), read_text(arguments, "file")
 
 
 def check_task_skills(skills: Sequence[str], library: SkillLibrary) -> None:

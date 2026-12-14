@@ -5,14 +5,14 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
+from orbit.agent.application.desk import refuse_arguments
 from orbit.agent.application.ports import Publish, Reply, SessionStore, Tool
-from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.reports import (
-    NO_ID,
     NewReport,
-    report_id,
+    read_new_report,
+    read_report_id,
     report_list,
-    report_refusal,
     report_text,
     saved_note,
     unknown_report,
@@ -51,10 +51,10 @@ class Reports:
         return {SAVE_REPORT: save, LIST_REPORTS: self._list, READ_REPORT: self._read}
 
     async def _save(self, author: str, arguments: dict[str, Any]) -> Reply:
-        title, body = str(arguments.get("title", "")).strip(), str(arguments.get("body", ""))
-        refusal = report_refusal(title, body)
-        if refusal is not None:
-            return Reply(refusal, is_error=True)
+        given = read_new_report(arguments)
+        if isinstance(given, ArgumentsRefused):
+            return refuse_arguments(given)
+        title, body = given
         report = NewReport(title, body, author, self._session(), self._clock())
         return Reply(saved_note(await self._store.save_report(report)))
 
@@ -62,9 +62,9 @@ class Reports:
         return Reply(report_list(await self._store.reports()))
 
     async def _read(self, arguments: dict[str, Any]) -> Reply:
-        wanted = report_id(arguments)
-        if wanted is None:
-            return Reply(NO_ID, is_error=True)
+        wanted = read_report_id(arguments)
+        if isinstance(wanted, ArgumentsRefused):
+            return refuse_arguments(wanted)
         report = await self._store.report(wanted)
         if report is None:
             return Reply(unknown_report(wanted), is_error=True)

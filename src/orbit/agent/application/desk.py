@@ -50,14 +50,14 @@ from orbit.agent.application.turn_containers import (
     TurnSite,
     enter_turn_container,
 )
-from orbit.agent.domain.agent_task import Limits
+from orbit.agent.domain.agent_task import Limits, read_progress_note
 from orbit.agent.domain.agents import Agent, AgentRegistry
 from orbit.agent.domain.checks import ConfiguredChecks
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
-from orbit.agent.domain.refusals import failed_to
+from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
@@ -145,11 +145,16 @@ async def dispatch(
     return await answer(arguments)
 
 
+def refuse_arguments(refused: ArgumentsRefused) -> Reply:
+    """The error reply to a tool call refused for its arguments, saying ``refused``'s text."""
+    return Reply(refused.text, is_error=True)
+
+
 async def report_progress(
     publish: Publish, agent_id: str, task_id: str, arguments: dict[str, Any]
 ) -> Reply:
     """Publish agent ``agent_id``'s progress note on task ``task_id`` from ``arguments``."""
-    note = progress_note(str(arguments.get("note", "")))
+    note = progress_note(read_progress_note(arguments))
     await publish(ProgressNoted(agent_id=agent_id, task_id=task_id, note=note))
     return Reply("Noted.")
 

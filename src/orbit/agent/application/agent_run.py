@@ -12,7 +12,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Literal, assert_never
 
-from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
+from orbit.agent.application.desk import AgentDesk, dispatch, refuse_arguments, report_progress
 from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import (
     AgentLaunch,
@@ -34,6 +34,7 @@ from orbit.agent.domain.agent_task import (
     AgentTask,
     CallAccepted,
     CallRefused,
+    read_give_up_reason,
     unknown_step,
     visible_steps,
 )
@@ -676,7 +677,7 @@ class AgentRun:
             return Reply(NO_SUGGESTIONS, is_error=True)
         suggestion = read_review_suggestion(arguments)
         if isinstance(suggestion, ArgumentsRefused):
-            return Reply(suggestion.text, is_error=True)
+            return refuse_arguments(suggestion)
         return await self._desk.suggest(self._task_id, suggestion)
 
     async def _report_finding(self, arguments: dict[str, Any]) -> Reply:
@@ -684,7 +685,7 @@ class AgentRun:
             return Reply(NO_FINDINGS, is_error=True)
         report = read_finding_report(arguments)
         if isinstance(report, ArgumentsRefused):
-            return Reply(report.text, is_error=True)
+            return refuse_arguments(report)
         return await self._desk.report_finding(self._task_id, report)
 
     async def _dismiss_finding(self, arguments: dict[str, Any]) -> Reply:
@@ -692,11 +693,11 @@ class AgentRun:
             return Reply(NO_DISMISSALS, is_error=True)
         dismissed = read_dismissal(arguments)
         if isinstance(dismissed, ArgumentsRefused):
-            return Reply(dismissed.text, is_error=True)
+            return refuse_arguments(dismissed)
         return await self._desk.dismiss_finding(self._task_id, dismissed)
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
-        reason = str(arguments.get("reason", ""))
+        reason = read_give_up_reason(arguments)
         match self._work.give_up(reason):
             case CallRefused(text=refusal):
                 return Reply(refusal, is_error=True)
@@ -718,7 +719,7 @@ class AgentRun:
     async def _ask_habitat(self, arguments: dict[str, Any]) -> Reply:
         need = read_habitat_need(arguments)
         if isinstance(need, ArgumentsRefused):
-            return Reply(need.text, is_error=True)
+            return refuse_arguments(need)
         match self._work.ask_habitat(word_need_reply()):
             case CallRefused(text=refusal):
                 return Reply(refusal, is_error=True)

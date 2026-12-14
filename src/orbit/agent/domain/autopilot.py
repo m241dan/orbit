@@ -6,8 +6,9 @@ is done, or auto stops a runaway run."""
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
+from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.usage_limits import RuntimeStop, word_time
 from orbit.protocol import (
     PLANNER,
@@ -197,6 +198,12 @@ def refuse_finish_goal(role: str, depth: PlannerDepth) -> str | None:
     """Why ``role``, with the planner at ``depth``, can't mark the goal done; none for the
     planner at ``auto``."""
     return None if role == PLANNER and depth == "auto" else FINISH_GOAL_REFUSAL
+
+
+def read_goal_summary(arguments: Mapping[str, Any]) -> str:
+    """The summary of the goal the planner marks done with ``arguments``; empty when they give
+    none."""
+    return read_text(arguments, "summary")
 
 
 PHASE_CAP = 10

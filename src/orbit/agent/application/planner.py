@@ -22,7 +22,7 @@ from contextlib import AbstractContextManager, AsyncExitStack, nullcontext
 from typing import Any
 
 from orbit.agent.application.agent_trace import AgentProcess
-from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
+from orbit.agent.application.desk import AgentDesk, dispatch, refuse_arguments, report_progress
 from orbit.agent.application.planner_trace import turn_ended
 from orbit.agent.application.ports import Reply, ResumeFailed, Tool
 from orbit.agent.application.role_copies import RoleCopies
@@ -30,9 +30,15 @@ from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.agents import Agent
-from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, refuse_finish_goal
-from orbit.agent.domain.board import TaskBoard, draft_line, draft_text
-from orbit.agent.domain.consultations import CANCELLED, failed
+from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, read_goal_summary, refuse_finish_goal
+from orbit.agent.domain.board import (
+    TaskBoard,
+    draft_line,
+    draft_text,
+    read_draft_move,
+    read_task_id,
+)
+from orbit.agent.domain.consultations import CANCELLED, failed, read_consultation
 from orbit.agent.domain.depth_notes import (
     NO_PLANNER_NOTES,
     NOTHING_HEARD,
@@ -566,10 +572,10 @@ class PlannerChat:
     async def _propose_task(self, arguments: dict[str, Any]) -> Reply:
         suggestion = read_task_suggestion(arguments)
         if isinstance(suggestion, ArgumentsRefused):
-            return Reply(suggestion.text, is_error=True)
+            return refuse_arguments(suggestion)
         skills = read_proposed_skills(arguments, self._desk.agents.skill_library)
         if isinstance(skills, ArgumentsRefused):
-            return Reply(skills.text, is_error=True)
+            return refuse_arguments(skills)
         roles = self._desk.agents.roles
         refusal = suggestion_refusal(roles)
         if refusal is not None:
@@ -584,7 +590,7 @@ class PlannerChat:
         refusal = refuse_finish_goal(self._role, self._desk.planner_depth_in_effect())
         if refusal is not None:
             return Reply(refusal, is_error=True)
-        self._done = str(arguments.get("summary", ""))
+        self._done = read_goal_summary(arguments)
         return Reply(FINISH_GOAL_REPLY)
 
     async def _list_drafts(self, arguments: dict[str, Any]) -> Reply:
@@ -592,7 +598,7 @@ class PlannerChat:
         return Reply("\n".join(draft_line(state) for state in drafts) or "You have no drafts.")
 
     async def _read_draft(self, arguments: dict[str, Any]) -> Reply:
-        task_id = str(arguments.get("task_id", ""))
+        task_id = read_task_id(arguments)
         try:
             state = self._tasks.board.draft_of(task_id, self._role)
         except Refused as exc:
@@ -600,10 +606,10 @@ class PlannerChat:
         return Reply(draft_text(state))
 
     async def _edit_draft(self, arguments: dict[str, Any]) -> Reply:
-        task_id = str(arguments.get("task_id", ""))
+        task_id = read_task_id(arguments)
         suggestion = read_task_suggestion(arguments)
         if isinstance(suggestion, ArgumentsRefused):
-            return Reply(suggestion.text, is_error=True)
+            return refuse_arguments(suggestion)
         task = suggested_task(self._desk.agents.roles[CODER], *suggestion)
 
         def edit(board: TaskBoard) -> Reply:
@@ -613,7 +619,7 @@ class PlannerChat:
         return await self._tasks.change_task(task_id, edit, _refusal)
 
     async def _remove_draft(self, arguments: dict[str, Any]) -> Reply:
-        task_id = str(arguments.get("task_id", ""))
+        task_id = read_task_id(arguments)
 
         def remove(board: TaskBoard) -> Reply:
             board.remove_draft(task_id, self._role)
@@ -622,9 +628,7 @@ class PlannerChat:
         return await self._tasks.change(remove, _refusal)
 
     async def _move_draft(self, arguments: dict[str, Any]) -> Reply:
-        task_id = str(arguments.get("task_id", ""))
-        given = arguments.get("before")
-        before = None if given is None else str(given)
+        task_id, before = read_draft_move(arguments)
 
         def move(board: TaskBoard) -> Reply:
             board.move_draft(task_id, before, self._role)
@@ -635,7 +639,7 @@ class PlannerChat:
         return await self._tasks.change(move, _refusal)
 
     async def _consult(self, arguments: dict[str, Any]) -> Reply:
-        role, message = str(arguments.get("role", "")), str(arguments.get("message", ""))
+        role, message = read_consultation(arguments)
         return await self.consult(self._role, role, message, self._span)
 
     async def _report_progress(self, arguments: dict[str, Any]) -> Reply:

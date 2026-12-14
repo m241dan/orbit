@@ -1,0 +1,88 @@
+"""How the arguments of agents' calls to orbit's tools are read: each named value as text,
+empty when it's missing."""
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+import pytest
+
+from orbit.agent.domain.agent_task import read_give_up_reason, read_progress_note
+from orbit.agent.domain.autopilot import read_goal_summary
+from orbit.agent.domain.board import read_draft_move, read_task_id
+from orbit.agent.domain.consultations import read_consultation
+from orbit.agent.domain.skills import read_skill_file_request
+from orbit.agent.domain.tool_arguments import read_text
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [({"note": " reading "}, " reading "), ({}, ""), ({"note": 3}, "3"), ({"note": None}, "None")],
+)
+def test_a_named_value_is_read_as_its_text_and_empty_when_missing(
+    arguments: dict[str, Any], expected: str
+) -> None:
+    assert read_text(arguments, "note") == expected
+
+
+@pytest.mark.parametrize(
+    ("read", "name"),
+    [
+        (read_task_id, "task_id"),
+        (read_goal_summary, "summary"),
+        (read_give_up_reason, "reason"),
+        (read_progress_note, "note"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [("T-3", "T-3"), (None, ""), (3, "3")],
+    ids=["present", "missing", "wrong type"],
+)
+def test_a_text_argument_is_read_as_given_and_empty_when_missing(
+    read: Callable[[Mapping[str, Any]], str], name: str, given: object, expected: str
+) -> None:
+    arguments = {} if given is None else {name: given}
+    assert read(arguments) == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ({"task_id": "2", "before": "1"}, ("2", "1")),
+        ({"task_id": "2"}, ("2", None)),
+        ({"before": None}, ("", None)),
+        ({"task_id": 2, "before": 1}, ("2", "1")),
+    ],
+)
+def test_a_draft_move_names_the_draft_and_the_one_it_goes_before_if_any(
+    arguments: dict[str, Any], expected: tuple[str, str | None]
+) -> None:
+    assert read_draft_move(arguments) == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ({"role": "planner", "message": "Why?"}, ("planner", "Why?")),
+        ({}, ("", "")),
+        ({"role": 1, "message": ["Why?"]}, ("1", "['Why?']")),
+    ],
+)
+def test_a_consultation_names_its_role_and_message(
+    arguments: dict[str, Any], expected: tuple[str, str]
+) -> None:
+    assert read_consultation(arguments) == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ({"skill": "python", "file": "tests.md"}, ("python", "tests.md")),
+        ({}, ("", "")),
+        ({"skill": 1, "file": 2}, ("1", "2")),
+    ],
+)
+def test_a_skill_file_request_names_the_skill_and_its_file(
+    arguments: dict[str, Any], expected: tuple[str, str]
+) -> None:
+    assert read_skill_file_request(arguments) == expected

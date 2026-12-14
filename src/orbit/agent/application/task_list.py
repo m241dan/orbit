@@ -7,6 +7,7 @@ from orbit.agent.domain.board import (
     NO_PAGE,
     TaskBoard,
     parse_page_number,
+    read_task_id,
     word_task,
     word_task_list_page,
 )
@@ -25,7 +26,7 @@ def build_task_list_tools(board: TaskBoard) -> dict[str, Tool]:
 
     async def read_task(arguments: dict[str, Any]) -> Reply:
         try:
-            state = board.get(str(arguments.get("task_id", "")))
+            state = board.get(read_task_id(arguments))
         except Refused as exc:
             return Reply(exc.message, is_error=True)
         return Reply(word_task(state))

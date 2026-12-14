@@ -14,6 +14,7 @@ from orbit.agent.domain.skills import (
     delivered_skills,
     given_skill_file,
     given_skills,
+    read_skill_file_request,
     skill_catalogue,
     skill_instructions,
 )
@@ -79,7 +80,7 @@ class SkillDelivery:
         asks for in ``arguments``, by the skill's name and the file's path, or why it's refused,
         recording what was asked on the call's span, the current one, and a file it read on its
         process's. Its task's skills are those it was opened with."""
-        skill, path = str(arguments.get("skill", "")), str(arguments.get("file", ""))
+        skill, path = read_skill_file_request(arguments)
         current_span().set_attributes(skill_attributes(skill, path))
         given = given_skills(role_skills, self._skills_of_task(agent_id), self._mappings)
         found = given_skill_file(given, self._library, skill, path)

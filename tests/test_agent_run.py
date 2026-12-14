@@ -10,7 +10,7 @@ import pytest
 
 from orbit.agent import VerificationStep
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.desk import NOTE_LIMIT, AgentDesk, progress_note
+from orbit.agent.application.desk import NOTE_LIMIT, AgentDesk, progress_note, refuse_arguments
 from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed
 from orbit.agent.application.ports import (
     CallHandler,
@@ -30,6 +30,7 @@ from orbit.agent.domain.check_reuse import (
     CheckEntry,
 )
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tools import OrbitToolNames, name_orbit_tools
 from orbit.agent.domain.verification import StepFailed, StepOutcome, failure_report
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
@@ -679,6 +680,12 @@ def test_a_progress_note_is_stripped_and_cut_short_at_the_limit() -> None:
     assert progress_note("  reading the CLI\n") == "reading the CLI"
     assert progress_note("x" * NOTE_LIMIT) == "x" * NOTE_LIMIT
     assert progress_note("x" * (NOTE_LIMIT + 1)) == "x" * (NOTE_LIMIT - 1) + "…"
+
+
+def test_a_call_refused_for_its_arguments_is_answered_with_an_error_saying_why() -> None:
+    assert refuse_arguments(ArgumentsRefused("A task needs a title.")) == Reply(
+        "A task needs a title.", is_error=True
+    )
 
 
 CANCELLED = Reply("The task was cancelled.", is_error=True)
