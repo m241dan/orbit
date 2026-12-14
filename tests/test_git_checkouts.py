@@ -588,6 +588,26 @@ async def test_a_second_make_of_one_name_waits_for_the_first_to_land_then_fails(
         await asyncio.wait_for(second, timeout=10)
     assert git(path, "rev-parse", "HEAD") == start
     assert git(mirror, "rev-parse", "refs/orbit/checkouts/run-1") == start
+    assert path not in git_checkouts._LOCKS
+
+
+async def test_a_finished_make_keeps_no_lock_for_its_name(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+
+    path = Path(await checkouts.make("ws1", "main", "run-1"))
+
+    assert path not in git_checkouts._LOCKS
+
+
+async def test_a_failed_make_keeps_no_lock_for_its_name(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+
+    with pytest.raises(TreeFailed):
+        await checkouts.make("ws1", "no-such-commit", "run-1")
+
+    assert state / "checkouts" / "ws1" / "run-1" not in git_checkouts._LOCKS
 
 
 async def test_a_stale_ref_with_no_checkout_doesnt_stop_a_make(repo: Path, tmp_path: Path) -> None:

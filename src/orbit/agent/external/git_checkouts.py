@@ -18,6 +18,7 @@ container stopped.
 import asyncio
 import contextlib
 import os
+import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 
@@ -50,8 +51,9 @@ ALTERNATES = Path(".git") / "objects" / "info" / "alternates"
 """Where a checkout names the object directories it borrows from."""
 
 # One per checkout's path, held by a make from checking the name is free until it's renamed
-# into place, so two makes of one name can't both write its ref.
-_LOCKS: dict[Path, asyncio.Lock] = {}
+# into place, so two makes of one name can't both write its ref. Held weakly, so a lock goes
+# once no make holds or waits on it: each run's checkout has a name of its own.
+_LOCKS: weakref.WeakValueDictionary[Path, asyncio.Lock] = weakref.WeakValueDictionary()
 TRUSTED_CONFIG = frozenset(
     {
         "core.repositoryformatversion",

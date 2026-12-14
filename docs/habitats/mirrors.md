@@ -65,7 +65,8 @@ an id or name that can't name one, and purging asks them rather than rebuilding 
   partway, such as when orbit shuts down or a task is stopped, deletes that directory, puts
   the ref back as it was (deleting it when it wasn't there) and leaves nothing at the path for
   `find` to hand out. A name already in use is refused. Makes of one name take turns, holding a
-  lock kept per checkout path from checking the name is free until the rename, and the ref is
+  lock kept per checkout path from checking the name is free until the rename, and dropped
+  once no make holds or waits on it, so each run's name leaves none behind; and the ref is
   written only if it still names what the make read, and put back only if it still names the
   make's commit; so a duplicated or retried make that loses never touches the ref of the
   checkout that landed, and every checkout's commit stays kept by its ref.

@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 
+- `GitCheckouts` keeps the lock serializing makes of one checkout name only while a make holds or waits on it, in a `weakref.WeakValueDictionary`, rather than one per name ever made, which grew by each run's checkout with habitats enabled ([Mirrors and checkouts](habitats/mirrors.md)). Two makes of one name still take turns.
 - With habitats enabled, a run's binds and workdir come from a Domain rule, `place_mounts` in `orbit.agent.domain.mounts`, given the mounts and the host paths `RunMounts` made them at, and its checkout names from `name_checkout`; `NO_CHECKOUT_WORKDIR` moves there too ([A run's mounts](habitats/mounts.md#making-them)). Behaviour is unchanged.
 - With habitats enabled, the planner's uploads folder is bound only while `.orbit/uploads/` is a real directory in your checkout, looked at as each run's place is made with `find_uploads`, the check `FileUploads` already makes: when it's missing, a symlink, or reached through a symlinked `.orbit/`, the place binds no uploads, rather than whatever the link points at ([A run's mounts](habitats/mounts.md#making-them)).
 - With habitats enabled, a conversational role whose workspace is `copy`, such as the `experimenter`, now works in a writable checkout of the mirror, bound into its place, made at its conversation's first turn, kept for the turns after it and dropped when the conversation closes or resets, rather than in a copy of the session's ([Where a role works](configuration/role-workspaces.md#copies)). With habitats off, it still works in its session's copy.
