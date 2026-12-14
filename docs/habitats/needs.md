@@ -34,12 +34,13 @@ for the habitat. End your turn now.` The task's span gets the event `orbit.task.
 
 With habitats enabled, a coder's verification that fails at a step lacking a program counts as
 the coder asking for it, in place of a fix in the session or a fix task. `is_missing_tool` (in
-`orbit.agent.domain.habitat_waits`) names the program from the step's result: the program its
-last output lines say a shell couldn't find (`sh: 1: protoc: not found`, `bash: cargo: command
-not found`, `zsh: command not found: node`), or the step's own program saying so of itself
-(`make: not found`, or a shell's `bash: line 1: make: No such file or directory`), or, for a step
-that couldn't start, the program orbit says is missing (`Could not start 'protoc': no such
-program.`); failing those, the step's first command word when it exited 127, which a test that
+`orbit.agent.domain.habitat_waits`) names the program from the step's result: for a step that
+couldn't start for want of its program, that program, which the step runner carries in
+`StepFailed.unstarted_program` rather than in its output's wording (`Could not start 'protoc': no
+such program.`); else the program its last output lines say a shell couldn't find (`sh: 1:
+protoc: not found`, `bash: cargo: command not found`, `zsh: command not found: node`), or the
+step's own program saying so of itself (`make: not found`, or a shell's `bash: line 1: make: No
+such file or directory`); failing those, the step's first command word when it exited 127, which a test that
 ran a missing program itself does too. A name is taken only of 1 to 100 printable characters
 without spaces, so a longer name or one with a control character takes nothing from its line, and
 the need it makes is cut to 200 characters, as every need is. A shell's `No such file or

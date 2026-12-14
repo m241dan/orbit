@@ -24,7 +24,8 @@ BUILD = VerificationStep(name="Build", command=("make", "all"))
         (StepFailed("bash: cargo: command not found\n", 1), "cargo"),
         (StepFailed("AssertionError: user not found\n", 1), None),
         (StepFailed("error: bad flag\n", 2), None),
-        (StepFailed("Could not start 'make': no such program."), "make"),
+        (StepFailed("Could not start 'make': no such program.", unstarted_program="make"), "make"),
+        (StepFailed("Could not start 'make': no such program."), None),
         (StepFailed("No output; exit status 127.", 127), "make"),
         (StepFailed("/bin/bash: line 3: go: command not found\nmake: *** Error 127\n", 2), "go"),
         (StepFailed("zsh: command not found: node\n", 1), "node"),
@@ -64,6 +65,12 @@ def test_a_shell_missing_a_file_other_than_the_program_names_no_program(
     failed: StepFailed, command: tuple[str, ...]
 ) -> None:
     assert is_missing_tool(failed, command) is None
+
+
+def test_a_step_that_could_not_start_for_want_of_its_program_names_it_whatever_it_printed() -> None:
+    failed = StepFailed("something else entirely\n", unstarted_program="protoc")
+
+    assert is_missing_tool(failed, BUILD.command) == "protoc"
 
 
 def test_a_shell_missing_the_steps_own_program_names_it() -> None:

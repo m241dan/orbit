@@ -453,6 +453,18 @@ def start_failure(
     return _unstartable(program, cwd, error)
 
 
+def find_missing_program(
+    command: Sequence[str], cwd: Path | str | None, error: OSError
+) -> str | None:
+    """The program ``command`` lacked when it failed to start in ``cwd`` with ``error``: its
+    first word when the program is missing; none when the directory is, or it failed
+    otherwise."""
+    if not isinstance(error, FileNotFoundError):
+        return None
+    # A missing directory raises FileNotFoundError too, so it's told apart by looking.
+    return None if cwd is not None and not Path(cwd).is_dir() else command[0]
+
+
 def _unstartable(program: str, cwd: Path | str | None, error: OSError) -> str:
     """The message for ``program`` failing to start in ``cwd``, which is there, with ``error``."""
     where = "" if cwd is None else f" in {cwd}"

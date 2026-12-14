@@ -65,7 +65,10 @@ async def test_steps_run_with_colour_turned_off() -> None:
 async def test_missing_command_fails_the_step() -> None:
     step = VerificationStep(name="check", command=("orbit-no-such-command",))
     outcome = await run_step(step, ".")
-    assert outcome == StepFailed("Could not start 'orbit-no-such-command': no such program.")
+    assert outcome == StepFailed(
+        "Could not start 'orbit-no-such-command': no such program.",
+        unstarted_program="orbit-no-such-command",
+    )
 
 
 async def test_missing_root_fails_the_step_naming_the_root(tmp_path: Path) -> None:

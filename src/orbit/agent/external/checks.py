@@ -17,7 +17,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
     classify_step_exit,
 )
-from orbit.agent.external.processes import start_failure
+from orbit.agent.external.processes import find_missing_program, start_failure
 
 
 def choose_place_kind(place: Place) -> StepPlaceKind:
@@ -32,11 +32,14 @@ def build_step_runner(spawner: Spawner) -> StepRunner:
         """Run ``step`` in ``root`` in ``place``; returns how it came out with its combined
         stdout and stderr, or a line saying so when it failed without any: killed when SIGKILL
         ended it, whoever sent it. Whatever the step started is stopped when it ends, what left
-        its process group too."""
+        its process group too. A step that couldn't start for want of its program names
+        it."""
         try:
             returncode, output = await _run(spawner, step, root, place)
         except OSError as error:
-            return StepFailed(start_failure(step.command, root, error))
+            failure = start_failure(step.command, root, error)
+            program = find_missing_program(step.command, root, error)
+            return StepFailed(failure, unstarted_program=program)
         return classify_step_exit(returncode, output.decode(errors="replace"))
 
     return run_step

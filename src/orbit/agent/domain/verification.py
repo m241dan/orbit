@@ -73,10 +73,12 @@ class StepPassed:
 @dataclass(frozen=True)
 class StepFailed:
     """A verification step failed, printing ``output``, or a line saying why when it printed
-    nothing or couldn't start, exiting with ``exit_status``: none when it couldn't start."""
+    nothing or couldn't start, exiting with ``exit_status``: none when it couldn't start. When
+    it couldn't start for want of its program, ``unstarted_program`` names it."""
 
     output: str
     exit_status: int | None = None
+    unstarted_program: str | None = None
 
 
 @dataclass(frozen=True)
