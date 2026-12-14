@@ -39,12 +39,14 @@ ROLE = "checker"
 @dataclass(frozen=True)
 class CheckRunSite:
     """The means by which a run runs its steps: each through the runner ``runner`` builds, afresh
-    for each run inside its span, running a step the system killed again; publishing with
-    ``publish``; and holding a check run's slot at ``seat`` from its setup to its last step."""
+    for each run inside its span, running a step the system killed again, its setup through the
+    one ``set_up`` builds, if given, else ``runner``'s; publishing with ``publish``; and holding
+    a check run's slot at ``seat`` from its setup to its last step."""
 
     runner: Callable[[], StepRunner]
     publish: Publish
     seat: CheckSeat
+    set_up: Callable[[], StepRunner] | None = None
 
 
 @dataclass(frozen=True)
@@ -125,14 +127,20 @@ class CheckRun:
     async def verify(self, root: str, setup: Setup | None) -> Failure | Killed | None:
         """Set ``root`` up with ``setup``, if given, then run the steps there, holding a check
         run's slot throughout; returns the first failure, or the step the system killed."""
-        seat = self._site.seat
-        runner = retry_kills(self._site.runner(), seat.alone, self._site.publish)
-        async with seat.hold():
+        site = self._site
+        runner = self._add_retries(site.runner())
+        async with site.seat.hold():
             if setup is not None:
-                failure = await first_failure((setup_step(setup),), runner, root)
+                set_up = runner if site.set_up is None else self._add_retries(site.set_up())
+                failure = await first_failure((setup_step(setup),), set_up, root)
                 if failure is not None:
                     return failure
             return await first_failure(self._steps, runner, root, self._set_step)
+
+    def _add_retries(self, run_step: StepRunner) -> StepRunner:
+        """The runner ``run_step`` becomes, running a step the system killed again, as
+        :func:`retry_kills` says."""
+        return retry_kills(run_step, self._site.seat.alone, self._site.publish)
 
     async def _cancel_running(self) -> None:
         """Mark the step running, if any, cancelled."""

@@ -220,13 +220,15 @@ async def test_a_claim_reported_with_clear_processes_reuses_the_window() -> None
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
 
-    assert await run_window.find_reuse(ticket) == Reuse(run_window.window, HOST_ENVIRONMENT)
+    assert await run_window.find_reuse(ticket, HOST_ENVIRONMENT) == Reuse(
+        run_window.window, HOST_ENVIRONMENT
+    )
 
 
 async def test_a_claim_waits_for_its_start_to_be_reported() -> None:
     run_window = await baselined(RUNTIME, RUNTIME)
     ticket = run_window.admit_completion("done")
-    finding = asyncio.create_task(run_window.find_reuse(ticket))
+    finding = asyncio.create_task(run_window.find_reuse(ticket, HOST_ENVIRONMENT))
     run_window.see(started("read", "Read"))
     await asyncio.sleep(0)  # fixed wait: one turn of the loop, for the finding to start waiting
     assert not finding.done()
@@ -243,7 +245,9 @@ async def test_a_claim_waits_for_its_start_to_be_reported() -> None:
 async def test_a_claim_whose_start_isnt_reported_in_time_reuses_nothing() -> None:
     run_window = await baselined(RUNTIME, RUNTIME)
 
-    assert await run_window.find_reuse(run_window.admit_completion("done")) is None
+    assert (
+        await run_window.find_reuse(run_window.admit_completion("done"), HOST_ENVIRONMENT) is None
+    )
 
 
 async def test_a_claim_with_strays_reuses_nothing() -> None:
@@ -251,7 +255,7 @@ async def test_a_claim_with_strays_reuses_nothing() -> None:
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
 
-    assert await run_window.find_reuse(ticket) is None
+    assert await run_window.find_reuse(ticket, HOST_ENVIRONMENT) is None
 
 
 @pytest.mark.parametrize("scans", [(), (UNSCANNED,)], ids=["no baseline", "baseline failed"])
@@ -264,4 +268,4 @@ async def test_a_claim_without_known_baseline_processes_reuses_nothing(
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
 
-    assert await run_window.find_reuse(ticket) is None
+    assert await run_window.find_reuse(ticket, HOST_ENVIRONMENT) is None

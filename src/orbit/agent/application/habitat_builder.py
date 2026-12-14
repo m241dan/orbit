@@ -14,19 +14,23 @@ and closing included.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Coroutine, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Any, Final
+from typing import Final
 
 from orbit.agent.application.check_slots import CheckSeat
+from orbit.agent.application.container_steps import (
+    StepContainer,
+    clean_up,
+    run_step_in_container,
+)
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
-    ContainerPlace,
     HabitatRuntime,
     RuntimeFailed,
     SessionStore,
@@ -75,10 +79,8 @@ from orbit.tracing import (
     AttributeKey,
     NoTelemetry,
     Span,
-    SpanEventName,
     SpanName,
     Telemetry,
-    current_span,
     no_span,
 )
 
@@ -181,21 +183,6 @@ class _PhaseFailed(Exception):
     def __init__(self, failure: str) -> None:
         super().__init__(failure)
         self.failure = failure
-
-
-async def _clean_up(work: Coroutine[Any, Any, None]) -> None:
-    """Await ``work``, a cleanup, to its end, however often this is cancelled meanwhile, a
-    runtime or git failure of it recorded on the span current rather than raised, so the
-    outcome of the work it cleans up after stands."""
-    await waited_out(_note_failure(work))
-
-
-async def _note_failure(work: Coroutine[Any, Any, None]) -> None:
-    """Await ``work``, recording a runtime or git failure of it on the span current."""
-    try:
-        await work
-    except (RuntimeFailed, TreeFailed) as error:
-        current_span().event(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": str(error)})
 
 
 class _ProgressLines:
@@ -437,7 +424,7 @@ class HabitatBuilder:
         try:
             return await self._build_in(checkout, record)
         finally:
-            await _clean_up(self._site.checkouts.drop(checkout))
+            await clean_up(self._site.checkouts.drop(checkout))
 
     async def _build_in(self, checkout: str, record: HabitatRecord) -> str:
         """The id of the image built from ``record``'s Dockerfile in ``checkout``."""
@@ -500,22 +487,17 @@ class HabitatBuilder:
                 mounts = ProofMounts(checkout, self._site.mirror, mode)
                 await self._run_proof_step(image, step, mounts)
         finally:
-            await _clean_up(self._site.checkouts.drop(checkout))
+            await clean_up(self._site.checkouts.drop(checkout))
 
     async def _run_proof_step(
         self, image: str, step: VerificationStep, mounts: ProofMounts
     ) -> None:
         """Run ``step`` in a fresh container of ``image`` with ``mounts``, stopped once it
         ends, sending its output as progress. Raises :class:`_PhaseFailed` when it fails."""
-        runtime = self._site.runtime
         self._lines.send("prove", f"Running {step.name}")
         spec = build_proof_spec(self._parts.workspace_id, image, mounts)
-        container = await runtime.start(spec)
-        try:
-            place = ContainerPlace(container, mounts.checkout)
-            outcome = await self._site.run_step(step, mounts.checkout, place)
-        finally:
-            await _clean_up(runtime.stop(container))
+        container = StepContainer(self._site.runtime, spec, mounts.checkout)
+        outcome = await run_step_in_container(container, step, self._site.run_step)
         for line in outcome.output.splitlines():
             self._lines.send("prove", line)
         if not isinstance(outcome, StepPassed):

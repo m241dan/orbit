@@ -1,0 +1,61 @@
+"""Where verification steps run with habitats on, the environment check reuse records for each,
+and the container a step runs in."""
+
+from dataclasses import replace
+
+from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT
+from orbit.agent.domain.containers import WORKSPACE_LABEL, BindMount
+from orbit.agent.domain.habitat_proofs import ProofMounts
+from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
+from orbit.agent.domain.step_images import (
+    HABITAT_NOT_READY,
+    REFUSED_ENVIRONMENT,
+    DigestSteps,
+    HostSteps,
+    StepsRefused,
+    build_step_spec,
+    choose_step_image,
+    find_environment,
+)
+
+FRESH = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
+"""A habitat never built."""
+
+
+def test_steps_are_refused_without_a_habitat_record() -> None:
+    assert choose_step_image(None) == StepsRefused(HABITAT_NOT_READY)
+
+
+def test_steps_are_refused_while_the_habitat_was_never_proven() -> None:
+    assert choose_step_image(replace(FRESH, state="building")) == StepsRefused(HABITAT_NOT_READY)
+
+
+def test_steps_run_from_the_proven_slice_digest() -> None:
+    record = replace(FRESH, state="proven", slice_digest="sha256:a")
+
+    assert choose_step_image(record) == DigestSteps("sha256:a")
+
+
+def test_steps_run_from_the_last_proven_digest_while_the_habitat_is_rebuilt() -> None:
+    record = replace(FRESH, state="stale", slice_digest="sha256:a")
+
+    assert choose_step_image(record) == DigestSteps("sha256:a")
+
+
+def test_each_image_has_its_own_environment() -> None:
+    assert [
+        find_environment(HostSteps()),
+        find_environment(DigestSteps("sha256:a")),
+        find_environment(StepsRefused(HABITAT_NOT_READY)),
+    ] == [HOST_ENVIRONMENT, "digest:sha256:a", REFUSED_ENVIRONMENT]
+
+
+def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirror() -> None:
+    spec = build_step_spec("w1", "sha256:a", ProofMounts("/c/coder", "/m/w1.git", "overlay"))
+
+    assert (spec.image, spec.identity, spec.network) == ("sha256:a", "mapped", "open")
+    assert spec.binds == (
+        BindMount("/c/coder", "/c/coder", "overlay"),
+        BindMount("/m/w1.git", "/m/w1.git", "read-only"),
+    )
+    assert (dict(spec.env), dict(spec.labels)) == ({}, {WORKSPACE_LABEL: "w1"})

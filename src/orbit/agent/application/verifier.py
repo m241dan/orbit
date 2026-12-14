@@ -8,6 +8,7 @@ from typing import TypeVar, overload
 
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
+from orbit.agent.application.container_steps import HOST_IMAGES, StepImages
 from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
@@ -20,6 +21,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.check_reuse import Reuse, count_reusable_steps
 from orbit.agent.domain.habitat_waits import MissingTool, is_missing_tool
+from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     MAX_FALLBACK_FIXES,
@@ -190,11 +192,13 @@ def retry_kills(run_step: StepRunner, alone: Alone, publish: Publish) -> StepRun
 @dataclass(frozen=True)
 class Claim:
     """The agent's claim that its task is done, which a verification answers: the span of its
-    call, ``request``, and what the verification may count passes from, ``reuse``; each ``None``
-    when there's none, as for a verification no agent asked for."""
+    call, ``request``, what the verification may count passes from, ``reuse``, and the
+    ``image`` its run's steps run as, the one it started with; each ``None`` when there's none,
+    as for a verification no agent asked for, whose steps run as the habitat stands now."""
 
     request: Span | None = None
     reuse: Reuse | None = None
+    image: StepImage | None = None
 
 
 NO_CLAIM = Claim()
@@ -231,7 +235,8 @@ class Verifier:
     :attr:`steps_changed` is told whenever the checks change. Each verification and each step
     run on its own holds a slot at :attr:`seat` while it runs, waiting in line for one first
     for the task it's for, the task verified or the asking agent's; the slots have no cap unless
-    a seat is given."""
+    a seat is given. Its steps run where :attr:`images` says: on the host unless they're
+    given."""
 
     def __init__(
         self,
@@ -250,6 +255,7 @@ class Verifier:
         self._tree = tree
         self.telemetry: Telemetry = _NO_TELEMETRY
         self.seat: CheckSeat = UNCAPPED
+        self.images: StepImages = HOST_IMAGES
         # Called once the steps changed, as a reloaded config sets them, and are reported.
         self.steps_changed: Callable[[], None] = _unwatched
 
@@ -329,7 +335,7 @@ class Verifier:
             task_id, lambda board: board.set_status(task_id, "verifying", self._tasks.now())
         )
         reused = await self._count_reused(claim.reuse, picked.steps, root, after)
-        runner = self._runner(claim.request)
+        runner = self._runner(claim.request, claim.image)
         async with self.seat.hold(task_id):
             verifying = self._verify(task_id, picked.steps, root, runner, reused)
             failure = await self._tidily(verifying)
@@ -362,19 +368,26 @@ class Verifier:
         return await changed_paths(root, *comparable)
 
     async def run_one(
-        self, step: VerificationStep, root: str, asker: str, request: Span | None = None
+        self,
+        step: VerificationStep,
+        root: str,
+        asker: str,
+        request: Span | None = None,
+        image: StepImage | None = None,
     ) -> StepOutcome:
         """Run ``step`` at ``root`` on its own, as the agent working on task ``asker`` asked, in
-        the call whose span is ``request``, if any, holding a check run's slot for that task;
-        returns how it came out, run again if the system killed it, as :func:`retry_kills`
-        says."""
+        the call whose span is ``request``, if any, as ``image``, its run's, says, holding a
+        check run's slot for that task; returns how it came out, run again if the system killed
+        it, as :func:`retry_kills` says."""
         async with self.seat.hold(asker):
-            return await self._tidily(self._runner(request)(step, root, HostPlace()))
+            return await self._tidily(self._runner(request, image)(step, root, HostPlace()))
 
-    def _runner(self, request: Span | None) -> StepRunner:
-        """What runs a step: timing it as a child of ``request``, the span of the agent's call
-        it runs for, if there is one, and running it again if the system killed it."""
-        run_step = self.verification.run_step
+    def _runner(self, request: Span | None, image: StepImage | None) -> StepRunner:
+        """What runs a step: as ``image`` says, else as the habitat stands now, timing it as a
+        child of ``request``, the span of the agent's call it runs for, if there is one, and
+        running it again if the system killed it."""
+        chosen = self.images.choose_image() if image is None else image
+        run_step = self.images.make_runner(self.verification.run_step, chosen)
         traced = run_step if request is None else traced_steps(self.telemetry, request, run_step)
         return retry_kills(traced, self.seat.alone, self._publish)
 

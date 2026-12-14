@@ -1,0 +1,123 @@
+"""Running verification steps where the habitat says: on the host while habitats are off, else
+each in a fresh container from the proven slice's digest, stopped once it ends, or refused while
+the habitat was never proven."""
+
+from dataclasses import dataclass, field, replace
+
+from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.ports import ContainerPlace, HostPlace
+from orbit.agent.domain.containers import BindMount
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.step_images import (
+    HABITAT_NOT_READY,
+    DigestSteps,
+    HostSteps,
+    StepsRefused,
+)
+from orbit.agent.domain.verification import StepFailed, StepPassed, VerificationStep
+from orbit.tracing import Attributes, AttributeValue, NoSpan, SpanEventName, use_span
+from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps, StepRun
+
+MIRROR = "/state/mirrors/w1.git"
+CHECKOUT = "/state/checkouts/w1/coder"
+LINT = VerificationStep(name="Lint", command=("ruff", "check"))
+TESTS = VerificationStep(name="Tests", command=("pytest",))
+PROVEN = replace(
+    start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ()),
+    state="proven",
+    slice_digest="sha256:a",
+)
+
+
+@dataclass(frozen=True, eq=False)
+class EventSpan(NoSpan):
+    """A span noting the ``events`` recorded on it, each by its name with its attributes."""
+
+    events: list[tuple[str, dict[str, AttributeValue]]] = field(default_factory=list)
+
+    def event(self, name: str, attributes: Attributes | None = None) -> None:
+        self.events.append((name, dict(attributes or {})))
+
+
+def images_of(runtime: FakeBuildRuntime, record: HabitatRecord | None = PROVEN) -> StepImages:
+    """Step images starting containers through ``runtime`` for the workspace ``w1``, as the
+    habitat ``record`` stands."""
+    return StepImages(ContainerSite(runtime, "w1", MIRROR, lambda: record))
+
+
+def test_steps_run_on_the_host_without_a_site() -> None:
+    assert StepImages().choose_image() == HostSteps()
+
+
+def test_the_image_follows_the_habitat_record() -> None:
+    runtime = FakeBuildRuntime()
+
+    assert images_of(runtime).choose_image() == DigestSteps("sha256:a")
+    assert images_of(runtime, None).choose_image() == StepsRefused(HABITAT_NOT_READY)
+
+
+async def test_a_host_step_runs_in_the_place_it_is_given() -> None:
+    steps = PlacedSteps()
+
+    outcome = await StepImages().make_runner(steps, HostSteps())(LINT, CHECKOUT, HostPlace())
+
+    assert outcome == StepPassed("ok")
+    assert steps.runs == [StepRun("Lint", CHECKOUT, HostPlace())]
+
+
+async def test_each_step_runs_in_a_fresh_container_from_the_digest_stopped_once_it_ends() -> None:
+    runtime, steps = FakeBuildRuntime(), PlacedSteps()
+    run = images_of(runtime).make_runner(steps, DigestSteps("sha256:a"))
+
+    outcomes = [await run(step, CHECKOUT, HostPlace()) for step in (LINT, TESTS)]
+
+    assert outcomes == [StepPassed("ok"), StepPassed("ok")]
+    assert steps.runs == [
+        StepRun("Lint", CHECKOUT, ContainerPlace("container-1", CHECKOUT)),
+        StepRun("Tests", CHECKOUT, ContainerPlace("container-2", CHECKOUT)),
+    ]
+    assert [(spec.image, spec.identity) for _, spec in runtime.started] == [
+        ("sha256:a", "mapped"),
+        ("sha256:a", "mapped"),
+    ]
+    assert {spec.binds for _, spec in runtime.started} == {
+        (BindMount(CHECKOUT, CHECKOUT, "overlay"), BindMount(MIRROR, MIRROR, "read-only"))
+    }
+    assert runtime.stopped == ["container-1", "container-2"]
+
+
+async def test_a_set_up_step_mounts_its_checkout_writable() -> None:
+    runtime = FakeBuildRuntime()
+    run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"), "writable")
+
+    await run(LINT, CHECKOUT, HostPlace())
+
+    [(_, spec)] = runtime.started
+    assert spec.binds[0] == BindMount(CHECKOUT, CHECKOUT, "writable")
+
+
+async def test_a_step_whose_container_fails_to_start_fails_with_the_runtimes_message() -> None:
+    runtime, steps = FakeBuildRuntime(start_failure="no such image"), PlacedSteps()
+    run = images_of(runtime).make_runner(steps, DigestSteps("sha256:a"))
+
+    assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed("no such image")
+    assert (steps.runs, runtime.stopped) == ([], [])
+
+
+async def test_a_container_that_fails_to_stop_leaves_the_steps_outcome_and_is_recorded() -> None:
+    runtime = FakeBuildRuntime(stop_failure="podman went away")
+    run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+
+    with use_span(EventSpan("check")) as span:
+        outcome = await run(LINT, CHECKOUT, HostPlace())
+
+    assert outcome == StepPassed("ok")
+    assert span.events == [(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": "podman went away"})]
+
+
+async def test_refused_steps_fail_with_the_refusal_running_nothing() -> None:
+    runtime, steps = FakeBuildRuntime(), PlacedSteps()
+    run = images_of(runtime, None).make_runner(steps, StepsRefused(HABITAT_NOT_READY))
+
+    assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed(HABITAT_NOT_READY)
+    assert (steps.runs, runtime.started) == ([], [])

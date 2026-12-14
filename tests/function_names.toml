@@ -787,7 +787,6 @@ nouns = [
     "orbit.agent.application.session_state:_unviewed",
     "orbit.agent.application.set_runs:SetRun._in_snapshot",
     "orbit.agent.application.set_runs:SetRun._new_run",
-    "orbit.agent.application.set_runs:SetRun._runner",
     "orbit.agent.application.set_runs:SetRuns._new_run",
     "orbit.agent.application.set_runs:_outcome_of",
     "orbit.agent.application.set_runs:_unheard",

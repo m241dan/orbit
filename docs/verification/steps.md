@@ -5,6 +5,8 @@ description: The task checks orbit runs when an agent claims its task is done, t
 covers:
   - src/orbit/agent/domain/verification.py
   - src/orbit/agent/domain/check_reuse.py
+  - src/orbit/agent/domain/step_images.py
+  - src/orbit/agent/application/container_steps.py
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/inherited_env.py
   - src/orbit/agent/application/verifier.py
@@ -39,7 +41,8 @@ when Orbit can show its pass is the run verification would make now:
 - Nothing but Orbit's own `run_check`, `get_task` and `report_progress` calls came between it and
   `complete_task`, and no other call was still running when it started.
 - The files git sees are the same as when it ran, before and after it, and it ran the step's
-  command as configured, on the host.
+  command as configured, in the environment verification runs in: on the host, or, with
+  habitats enabled, from the same slice digest (see [In the habitat](#in-the-habitat)).
 - Every step picked before it was reused too, each run before it, in the configured order.
 - The agent left no process of its own running at `complete_task` beyond those it had at its first
   `get_task`, and the stream reported that `complete_task` call's start within five seconds.
@@ -82,9 +85,33 @@ runtime that fails to start it, as it opens the process or by refusing it once i
 step as a program that can't start does, its output carrying the runtime's message. The runner
 pipes a container step's stdout and stderr apart, so its output is its stdout followed by its
 stderr rather than the two interleaved. With habitats off, the step fails that way too, its output naming
-the container, as no habitat runtime is wired. The habitat proof is what runs steps in container
-places, `setup` and the task checks (see [Building a habitat](../habitats/building.md)); a task's
-own verification runs on the host.
+the container, as no habitat runtime is wired. The habitat proof runs steps in container
+places, `setup` and the task checks (see [Building a habitat](../habitats/building.md)), and so,
+with habitats enabled, does every verification, below.
+
+## In the habitat
+
+With `[habitats] enabled` and a habitat runtime wired, each agent run notes, as it starts, the
+slice digest its workspace's habitat was last proven on (`choose_step_image`, in
+`orbit.agent.domain.step_images`; a habitat being rebuilt keeps its last proven digest). Its
+task's verification and its agent's `run_check`s then run every step in a fresh container of its
+own from that digest, through `StepImages` and `run_step_in_container` (in
+`orbit.agent.application.container_steps`), the helper the habitat proof uses too: as the mapped
+user, with the run's checkout as an overlay at its own path, so no step sees another's writes,
+the workspace's mirror read-only at its own path, on the open network, working in the checkout.
+Each container is stopped as its step ends, however it ends; one that won't stop is recorded on
+the span as `orbit.habitat.cleanup_failed` and leaves the step's outcome as it was. A container
+that can't start fails its step with the runtime's message.
+
+The environment check reuse records for each pass is that digest, `digest:<id>` (`host` with
+habitats off), so a pass from another digest, or from the host, is never reused. The recheck
+after a rebase and [named sets](check-sets.md) run the same way from the habitat's current
+proven digest, a set's setup mounting its snapshot writable so what it installs stays for the
+steps. The [startup check](startup-check.md) gives way to the habitat's proof.
+
+While the workspace's habitat was never proven, no step runs: each fails with `This repository
+has no proven habitat yet; build one first.`, rather than running on the host. With habitats
+off, every step runs on the host as above.
 
 ## Steps the system killed
 

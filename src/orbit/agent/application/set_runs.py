@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.closing import close_all
+from orbit.agent.application.container_steps import HOST_IMAGES, StepImages
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import CoderTree, Publish, StepRunner
 from orbit.agent.application.set_trace import SetTracing
@@ -103,7 +104,8 @@ class SetSite:
     ``run_step``, publishing with ``publish``, while ``halted`` says the session isn't; ``heard``
     hears how each run of a set that holds merges came out, ``finished`` raises
     ``set_finished`` for each run that ended, returning whether a trigger queued a task for it,
-    and each run holds a check run's slot at ``seat`` from its setup to its last step."""
+    and each run holds a check run's slot at ``seat`` from its setup to its last step; its steps
+    run where ``images`` says as it starts, its setup's writing the snapshot."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -112,6 +114,7 @@ class SetSite:
     heard: Callable[[SetResult], Awaitable[None]] = _unheard
     finished: Callable[[SetOutcome], Awaitable[bool]] = _unlistened
     seat: CheckSeat = UNCAPPED
+    images: StepImages = HOST_IMAGES
 
 
 class SetRun:
@@ -226,13 +229,21 @@ class SetRun:
         async with snapshot_of(tree, commit, self._site.publish) as root:
             return commit, await self._check_run.verify(root, tree.setup)
 
-    def _runner(self) -> StepRunner:
-        """What runs a step: timing it as a child of the run's span, the current one."""
-        return self._tracing.steps(self._site.run_step)
-
     def _new_run(self, check_set: CheckSet) -> CheckRun:
-        """A run of ``check_set``'s steps."""
-        site = CheckRunSite(self._runner, self._site.publish, self._site.seat)
+        """A run of ``check_set``'s steps, where the site's images say as it starts, each timed
+        as a child of the run's span, the current one, its setup mounting the snapshot
+        writable."""
+        images = self._site.images
+        image = images.choose_image()
+        run_step = self._site.run_step
+
+        def run_checks() -> StepRunner:
+            return self._tracing.steps(images.make_runner(run_step, image))
+
+        def set_up() -> StepRunner:
+            return self._tracing.steps(images.make_runner(run_step, image, "writable"))
+
+        site = CheckRunSite(run_checks, self._site.publish, self._site.seat, set_up)
         return CheckRun(self.agent_id, check_set.steps, site, self._show)
 
     async def _report(self, result: SetResult) -> None:

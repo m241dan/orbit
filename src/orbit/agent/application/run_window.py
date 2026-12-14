@@ -13,7 +13,6 @@ from datetime import timedelta
 from orbit.agent.application.ports import LiveProcesses, ProcessScanFailed
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
-    HOST_ENVIRONMENT,
     CheckRun,
     CheckTicket,
     CheckWindow,
@@ -113,12 +112,12 @@ class RunWindow:
         now = await self._list_processes(self._baseline.tag)
         return check_processes(self._baseline.processes, now)
 
-    async def find_reuse(self, ticket: CompletionTicket) -> Reuse | None:
-        """What the verification of the claim made by the ``complete_task`` call with ``ticket``
-        may count passes from: the check window once the stream reported that call's start,
-        within :data:`COMPLETION_WAIT`, if it did and the agent left no process running; none
-        otherwise, or when its baseline processes aren't known, without which strays can't be
-        told."""
+    async def find_reuse(self, ticket: CompletionTicket, environment: str) -> Reuse | None:
+        """What the verification of the claim made by the ``complete_task`` call with ``ticket``,
+        run in ``environment``, may count passes from: the check window once the stream
+        reported that call's start, within :data:`COMPLETION_WAIT`, if it did and the agent left
+        no process running; none otherwise, or when its baseline processes aren't known, without
+        which strays can't be told."""
         if self._baseline is None or not is_scanned(self._baseline.processes):
             return None
         try:
@@ -128,7 +127,7 @@ class RunWindow:
             return None
         if await self.check_processes() != "clear":
             return None
-        return Reuse(self._window, HOST_ENVIRONMENT)
+        return Reuse(self._window, environment)
 
     async def _await_completion(self, ticket: CompletionTicket) -> None:
         """Wait until the stream has reported the start of the ``complete_task`` call with

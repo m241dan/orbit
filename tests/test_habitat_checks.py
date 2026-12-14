@@ -1,0 +1,268 @@
+"""An agent run's checks with habitats on: its verification's steps and its agent's
+``run_check``\\s each run in a fresh container from the slice digest the run started with, its
+checkout an overlay and the mirror read-only, recorded for check reuse as that digest; refused
+while the habitat was never proven; and on the host, as before, with habitats off."""
+
+import asyncio
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from orbit.agent import Verification, VerificationStep
+from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.ports import ContainerPlace, HostPlace, Reply
+from orbit.agent.application.set_runs import SetRuns, SetSite
+from orbit.agent.application.set_trace import SetTracing
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.check_reuse import Reuse
+from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.containers import BindMount, ContainerSpec
+from orbit.agent.domain.habitat_waits import MissingTool
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.step_images import HABITAT_NOT_READY, DigestSteps
+from orbit.agent.domain.verification import CheckSet, FixTarget, Killed
+from orbit.protocol import Event, TaskSpec, TurnEndReason
+from tests.agent_fakes import FakeHost, FakeTree, agents_for
+from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion, started
+from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps, StepRun
+from tests.waiting import eventually
+
+MIRROR = "/state/mirrors/w1.git"
+CHECKOUT = "/state/checkouts/w1/coder"
+LINT = VerificationStep(name="Lint", command=("ruff", "check"))
+TESTS = VerificationStep(name="Tests", command=("pytest",))
+CHECKS = (LINT, TESTS)
+FRESH = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
+"""A habitat never built."""
+
+
+def proven_on(digest: str) -> HabitatRecord:
+    """The habitat, proven on the slice ``digest``."""
+    return replace(FRESH, state="proven", slice_digest=digest)
+
+
+@dataclass
+class Habitat:
+    """The habitat's ``record`` as its detection holds it now."""
+
+    record: HabitatRecord | None
+
+
+Script = Callable[[Call, Feed, Habitat], Coroutine[Any, Any, None]]
+"""Plays the agent between its ``get_task`` and its ``complete_task``, changing the habitat."""
+
+
+@dataclass
+class Checked:
+    """What came of a run: the containers ``runtime`` started and stopped, the ``steps`` run, and
+    the ``replies`` the agent got, its ``run_check``\\s' and its ``complete_task``'s."""
+
+    runtime: FakeBuildRuntime
+    steps: PlacedSteps
+    replies: list[Reply] = field(default_factory=list)
+
+    def specs(self) -> list[ContainerSpec]:
+        """The specs of the containers started, in order."""
+        return [spec for _, spec in self.runtime.started]
+
+
+async def ignore(event: Event) -> None:
+    return None
+
+
+async def edits_nothing(root: str) -> object:
+    """The tree's fingerprint, which no one changes."""
+    return "tree"
+
+
+class FromDigest(Verifier):
+    """A verifier that verifies a claim from the slice ``digest``, whatever the run started with,
+    as though the habitat's digest changed between the agent's checks and its verification."""
+
+    digest = "sha256:b"
+
+    async def check(
+        self,
+        task_id: str,
+        before: object,
+        root: str,
+        claim: Claim = NO_CLAIM,
+        fixing: FixTarget | None = None,
+    ) -> Failure | Killed | MissingTool | None:
+        reuse = None if claim.reuse is None else Reuse(claim.reuse.window, f"digest:{self.digest}")
+        moved = Claim(claim.request, reuse, DigestSteps(self.digest))
+        return await super().check(task_id, before, root, moved, fixing)
+
+
+async def check(
+    script: Script,
+    record: HabitatRecord | None = None,
+    *,
+    habitats: bool = True,
+    verifier: type[Verifier] = Verifier,
+) -> Checked:
+    """Have a coder's agent play ``script`` in its checkout, then claim its task done, with
+    habitats on, the habitat as ``record`` says, by default proven on ``sha256:a``, or off."""
+    habitat = Habitat(proven_on("sha256:a") if record is None else record)
+    checked = Checked(FakeBuildRuntime(), PlacedSteps())
+
+    async def plays(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
+        async def noted(tool: str, **arguments: Any) -> Reply:
+            reply = await call(tool, **arguments)
+            checked.replies.append(reply)
+            return reply
+
+        await call("get_task")
+        await script(noted, feed, habitat)
+        feed(completion())
+        await noted("complete_task", summary="done")
+        return "completed"
+
+    watch = Watch()
+    host = FakeHost()
+    agents, _ = agents_for(
+        host=host,
+        task_checks=CHECKS,
+        launchers={CLAUDE: FedLauncher(host, plays, watch)},
+        live_processes=FakeLiveProcesses(),
+    )
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="a"))
+    tasks = Tasks(board, ignore)
+    verification = Verification(checked.steps, edits_nothing)
+    checker = verifier(verification, lambda: CHECKS, tasks, ignore, FakeTree())
+    if habitats:
+        site = ContainerSite(checked.runtime, "w1", MIRROR, lambda: habitat.record)
+        checker.images = StepImages(site)
+    run = watch.run = AgentRun(task_id, tasks, checker, AgentDesk(agents, ignore))
+    await asyncio.wait_for(run.run("base", CHECKOUT), 10)
+    return checked
+
+
+async def claims_at_once(call: Call, feed: Feed, habitat: Habitat) -> None:
+    """Claims the task done without running a check."""
+
+
+async def runs_lint(call: Call, feed: Feed, habitat: Habitat) -> None:
+    """Runs Lint as the agent, the stream reporting the call's start."""
+    feed(started("check-0", "run_check", step=LINT.name))
+    await call("run_check", step=LINT.name)
+
+
+async def runs_lint_then_the_habitat_moves(call: Call, feed: Feed, habitat: Habitat) -> None:
+    """Runs Lint, then has the habitat proven on another digest."""
+    await runs_lint(call, feed, habitat)
+    habitat.record = proven_on("sha256:b")
+
+
+def overlay_from(digest: str) -> tuple[str, str, tuple[BindMount, ...]]:
+    """A step container from ``digest``, running mapped, with the checkout as an overlay and
+    the mirror read-only."""
+    binds = (BindMount(CHECKOUT, CHECKOUT, "overlay"), BindMount(MIRROR, MIRROR, "read-only"))
+    return digest, "mapped", binds
+
+
+def described(spec: ContainerSpec) -> tuple[str, str, tuple[BindMount, ...]]:
+    """``spec``'s image, identity and binds."""
+    return spec.image, spec.identity, spec.binds
+
+
+async def test_a_task_verified_with_two_steps_runs_each_in_a_fresh_container() -> None:
+    checked = await check(claims_at_once)
+
+    assert [described(spec) for spec in checked.specs()] == [overlay_from("sha256:a")] * 2
+    assert checked.steps.runs == [
+        StepRun("Lint", CHECKOUT, ContainerPlace("container-1", CHECKOUT)),
+        StepRun("Tests", CHECKOUT, ContainerPlace("container-2", CHECKOUT)),
+    ]
+    assert checked.runtime.stopped == ["container-1", "container-2"]
+
+
+async def test_a_run_check_runs_in_a_fresh_container_from_the_runs_digest() -> None:
+    checked = await check(runs_lint)
+
+    [first, *_] = checked.specs()
+    assert described(first) == overlay_from("sha256:a")
+    assert checked.steps.runs[0] == StepRun(
+        "Lint", CHECKOUT, ContainerPlace("container-1", CHECKOUT)
+    )
+    assert checked.runtime.running == []
+
+
+async def test_a_run_check_pass_from_the_runs_digest_is_reused_by_its_verification() -> None:
+    checked = await check(runs_lint)
+
+    assert [run.name for run in checked.steps.runs] == ["Lint", "Tests"]
+    assert [described(spec) for spec in checked.specs()] == [overlay_from("sha256:a")] * 2
+
+
+async def test_a_run_keeps_the_digest_it_started_with_as_the_habitat_moves() -> None:
+    checked = await check(runs_lint_then_the_habitat_moves)
+
+    assert [run.name for run in checked.steps.runs] == ["Lint", "Tests"]
+    assert {spec.image for spec in checked.specs()} == {"sha256:a"}
+
+
+async def test_a_run_check_pass_from_another_digest_is_not_reused() -> None:
+    checked = await check(runs_lint, verifier=FromDigest)
+
+    assert [run.name for run in checked.steps.runs] == ["Lint", "Lint", "Tests"]
+    assert [spec.image for spec in checked.specs()] == ["sha256:a", "sha256:b", "sha256:b"]
+
+
+async def test_checks_are_refused_while_the_habitat_was_never_proven() -> None:
+    checked = await check(runs_lint, FRESH)
+
+    run_check, claim = checked.replies
+    assert HABITAT_NOT_READY in run_check.text
+    assert HABITAT_NOT_READY in claim.text
+    assert (checked.steps.runs, checked.runtime.started) == ([], [])
+
+
+async def test_with_habitats_off_steps_run_on_the_host() -> None:
+    checked = await check(runs_lint, habitats=False)
+
+    assert checked.steps.runs == [
+        StepRun("Lint", CHECKOUT, HostPlace()),
+        StepRun("Tests", CHECKOUT, HostPlace()),
+    ]
+    assert checked.runtime.started == []
+
+
+async def test_a_verification_no_run_asked_for_runs_from_the_habitats_digest_now() -> None:
+    runtime, steps = FakeBuildRuntime(), PlacedSteps()
+    habitat = Habitat(proven_on("sha256:a"))
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="a"))
+    verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, ignore), ignore)
+    verifier.images = StepImages(ContainerSite(runtime, "w1", MIRROR, lambda: habitat.record))
+    habitat.record = proven_on("sha256:b")
+
+    assert await verifier.check(task_id, None, CHECKOUT) is None  # As a recheck after a rebase.
+    assert [described(spec) for _, spec in runtime.started] == [overlay_from("sha256:b")] * 2
+
+
+async def test_a_named_set_runs_from_the_habitats_digest_its_setup_writing_the_snapshot() -> None:
+    runtime, steps = FakeBuildRuntime(), PlacedSteps()
+    tree = FakeTree()
+    tree.setup = Setup(command=("uv", "sync"))
+    images = StepImages(ContainerSite(runtime, "w1", MIRROR, lambda: proven_on("sha256:a")))
+    site = SetSite(tree, steps, ignore, lambda: False, images=images)
+    runs = SetRuns((CheckSet("slow", CHECKS),), site, SetTracing())
+
+    runs.run("slow", "slow")
+    await eventually(lambda: len(runtime.stopped) == 3)
+    await runs.close()
+
+    snapshot = "/work/review-base"
+    assert [run.name for run in steps.runs] == ["setup", "Lint", "Tests"]
+    assert [(spec.image, spec.binds[0]) for _, spec in runtime.started] == [
+        ("sha256:a", BindMount(snapshot, snapshot, "writable")),
+        ("sha256:a", BindMount(snapshot, snapshot, "overlay")),
+        ("sha256:a", BindMount(snapshot, snapshot, "overlay")),
+    ]

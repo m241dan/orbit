@@ -4,6 +4,7 @@ title: Building and proving habitats
 description: How orbit builds a workspace's habitat image through the runner from a checkout at the base, adds the agent slice, proves it by running setup and the task checks in fresh containers holding a check slot, records the proof, rebuilds it as a landing changes its inputs, and replaces the startup check while habitats are enabled.
 covers:
   - src/orbit/agent/application/habitat_builder.py
+  - src/orbit/agent/application/container_steps.py
   - src/orbit/agent/application/habitat_rebuilds.py
   - src/orbit/agent/domain/build_progress.py
   - src/orbit/agent/domain/habitats.py
@@ -85,8 +86,11 @@ Every container mounts the checkout and the mirror, read-only, each at its own p
 checkout's alternates need the mirror; runs as the image's root user (`0:0`) for now, so files
 setup writes stay orbit's until user namespaces map another user; joins the open network; and
 gets only the image's own environment and `NO_COLOR=1`, never orbit's. Each step runs through
-the step runner in a `ContainerPlace`, in the checkout. The proof stops at the first step that
-fails. Every container is stopped as its step ends, and the checkout dropped as the proof ends,
+the step runner in a `ContainerPlace`, in the checkout, through `run_step_in_container` (in
+`orbit.agent.application.container_steps`), the helper verification's steps share while habitats
+are enabled (see [Verification steps](../verification/steps.md#in-the-habitat)); the proof's
+container that can't start still fails the phase as `Proof failed:`. The proof stops at the
+first step that fails. Every container is stopped as its step ends, and the checkout dropped as the proof ends,
 however they end, a cancellation included.
 
 A container that won't stop, or a checkout that won't drop, never changes how the build comes

@@ -38,7 +38,6 @@ from orbit.agent.domain.agent_task import (
 from orbit.agent.domain.agents import Agent, bootstrap_prompt
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
-    HOST_ENVIRONMENT,
     CheckRun,
     CheckTicket,
     CompletionTicket,
@@ -78,6 +77,7 @@ from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggesti
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import finding_report
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.step_images import HostSteps, StepImage, find_environment
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
     DISMISS_FINDING,
@@ -149,16 +149,16 @@ class _Checked:
     tree_after: object
 
 
-def _check_run(step: VerificationStep, checked: _Checked) -> CheckRun:
-    """The run of ``step`` on the host that came out as ``checked``: passed only if it passed,
-    so a step killed every time failed."""
+def _check_run(step: VerificationStep, checked: _Checked, image: StepImage) -> CheckRun:
+    """The run of ``step`` as ``image`` says, recorded in its environment, that came out as
+    ``checked``: passed only if it passed, so a step killed every time failed."""
     return CheckRun(
         step=step.name,
         command=step.command,
         result="passed" if isinstance(checked.outcome, StepPassed) else "failed",
         tree_before=checked.tree_before,
         tree_after=checked.tree_after,
-        environment=HOST_ENVIRONMENT,
+        environment=find_environment(image),
     )
 
 
@@ -195,7 +195,9 @@ class AgentRun:
     Its check runs, fixes asked and giving up are recorded on the span current as it's made,
     which the agent's calls, arriving from elsewhere, don't see as current. The agent's process
     is traced under that span too, unless the run is told another. ``fixing``, for a fix task, is
-    what it fixes, if known, which picks the steps that verify it."""
+    what it fixes, if known, which picks the steps that verify it. Its steps, its
+    verification's and its agent's ``run_check``\s, run as the verifier said they would as it
+    started, from the habitat's slice digest then, if habitats are on."""
 
     def __init__(
         self,
@@ -235,6 +237,7 @@ class AgentRun:
         self._failed_state: object = None  # The tree when verification last failed.
         self._agent: Agent | None = None
         self._root = desk.agents.root
+        self._image: StepImage = HostSteps()  # Where its steps run, chosen as it starts.
         self._process_tag: str | None = None  # The tag the agent's processes carry, once launched.
         self._tools: dict[str, Tool] = {
             GET_TASK: self._get_task,
@@ -282,6 +285,8 @@ class AgentRun:
             await self._publish(ErrorOccurred(code=NOT_CONFIGURED, message=message))
             return ended("error", error(message))
         self._root = root
+        if self._verifier is not None:
+            self._image = self._verifier.images.choose_image()
         self._agent = self._desk.open(self, task.role, self._task_id, task.skills, self._tab)
         try:
             await self._see_through(before)
@@ -488,7 +493,11 @@ class AgentRun:
             return None
         async with self._checking:
             return await self._verifier.check(
-                self._task_id, before, self._root, Claim(request, reuse), self._fixing
+                self._task_id,
+                before,
+                self._root,
+                Claim(request, reuse, self._image),
+                self._fixing,
             )
 
     async def _find_reuse(self, claim: _Claim | None) -> Reuse | None:
@@ -497,7 +506,7 @@ class AgentRun:
         checks = self._verifier is not None and self.role.verify
         if claim is None or not checks:
             return None
-        return await self._run_window.find_reuse(claim.ticket)
+        return await self._run_window.find_reuse(claim.ticket, find_environment(self._image))
 
     async def _failed(self, failure: Failure | Killed | MissingTool) -> str:
         """The reply to verification failing as ``failure`` says: the task fails for a step
@@ -603,7 +612,7 @@ class AgentRun:
                 raise
             return self._refuse_check(ticket, "The run ended before the check finished.")
         outcome = checked.outcome
-        self._run_window.record(ticket, _check_run(step, checked))
+        self._run_window.record(ticket, _check_run(step, checked, self._image))
         if isinstance(outcome, StepKilled):
             return Reply(describe_kill(step))
         return Reply(check_reply(step, isinstance(outcome, StepPassed), outcome.output))
@@ -618,7 +627,9 @@ class AgentRun:
         assert self._verifier is not None  # Checks are refused without one.
         async with self._checking:
             before = await self._verifier.fingerprint(self._root)
-            outcome = await self._verifier.run_one(step, self._root, self._task_id, request)
+            outcome = await self._verifier.run_one(
+                step, self._root, self._task_id, request, self._image
+            )
             # After run_one has git ignore the files the step created.
             after = await self._verifier.fingerprint(self._root)
         return _Checked(outcome, before, after)

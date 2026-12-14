@@ -15,6 +15,7 @@ from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlot
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import Connections, Place, SessionConnection
+from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.habitat_builder import (
@@ -202,6 +203,18 @@ def _verifier(
     )
     verifier.telemetry = telemetry
     return verifier
+
+
+def _choose_step_images(parts: HostParts, detection: HabitatDetection) -> StepImages:
+    """Where verification steps run with habitats enabled: in containers from the slice of the
+    habitat ``detection`` holds, through the ``parts``' runtime, mounting their mirror, if
+    there's a runtime and checkouts to build it with; on the host otherwise."""
+    runtime, made = parts.habitat_runtime, parts.habitat_checkouts
+    if runtime is None or made is None:
+        return StepImages()
+    return StepImages(
+        ContainerSite(runtime, parts.workspace_id, made.mirror, lambda: detection.record)
+    )
 
 
 NO_STEP_RUNNER = "This orbit was given no way to run verification steps."
@@ -533,7 +546,8 @@ class WorkspaceHost:
 
     def _make_habitat_detection(self, parts: HostParts) -> HabitatDetection | None:
         """What detects the workspace's habitat from the ``parts``' ``habitat_config``, in its
-        agents' tree, if habitats are enabled; none otherwise."""
+        agents' tree, if habitats are enabled; none otherwise. The verifier's steps run from the
+        slice it detects, as :func:`_choose_step_images` says."""
         if not parts.habitats.enabled:
             return None
         tree = self._desk.agents.tree if self._desk is not None else None
@@ -545,7 +559,9 @@ class WorkspaceHost:
             self._events.put,
             parts.telemetry,
         )
-        return HabitatDetection(detection)
+        habitat = HabitatDetection(detection)
+        self._verifier.images = _choose_step_images(parts, habitat)
+        return habitat
 
     def _make_habitat_builder(self, parts: HostParts) -> HabitatBuilder | None:
         """What builds and proves the workspace's habitat with the ``parts``' runtime, in their
@@ -1085,6 +1101,7 @@ class WorkspaceHost:
             holds.heard,
             self._set_finished,
             self._make_background_seat(),
+            self._verifier.images,
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
 
