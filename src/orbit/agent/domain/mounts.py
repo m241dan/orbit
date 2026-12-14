@@ -1,16 +1,19 @@
 """What a run's container mounts, before anything is made for it: checkouts of the workspace's
 mirror, an identity's runtime state, and the planner's uploads, chosen from its role's
-workspace."""
+workspace; and, once they're made, the binds and working directory they give the container."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from orbit.agent.domain.containers import MountMode
+from orbit.agent.domain.containers import BindMount, MountMode
 from orbit.agent.domain.roles import Workspace
 
 UPLOADS_TARGET = "/work/.orbit-uploads"
 """Where the planner's container mounts the repository's uploads folder."""
+
+NO_CHECKOUT_WORKDIR = "/work"
+"""The working directory, inside the container, of a run that mounts no checkout."""
 
 CODER = "coder"
 """The target of the coder's own checkout, kept between tasks; every other checkout is a run's
@@ -85,3 +88,61 @@ def _choose_checkouts(kind: Workspace, commit: str, workspace_id: str) -> tuple[
         return ()
     target = CODER if kind == "worktree" else kind
     return (CheckoutMount(workspace_id, commit, target, mode),)
+
+
+@dataclass(frozen=True)
+class MountPaths:
+    """Where a run's mounts were made on the host: ``checkouts``, the path of each checkout
+    mount's checkout, in the mounts' order; ``mirror``, the workspace's mirror; and ``uploads``,
+    the uploads folder, or none when it isn't found."""
+
+    checkouts: tuple[str, ...]
+    mirror: str
+    uploads: str | None
+
+
+@dataclass(frozen=True)
+class MountPlace:
+    """Where a run works in its container: in ``workdir``, with ``binds`` mounted."""
+
+    workdir: str
+    binds: tuple[BindMount, ...]
+
+
+def place_mounts(mounts: Sequence[Mount], paths: MountPaths) -> MountPlace:
+    """The place a run with ``mounts``, made at ``paths``, works in its container: each checkout
+    bound at its own path in its mount's mode, the mirror read-only beside them when there's
+    one, as their alternates need it, and the uploads folder read-only at each uploads mount's
+    target when it's found. It works in its first checkout, or in :data:`NO_CHECKOUT_WORKDIR`
+    without one."""
+    checkouts = _bind_checkouts(mounts, paths.checkouts)
+    mirror = (BindMount(paths.mirror, paths.mirror, "read-only"),) if checkouts else ()
+    uploads = _bind_uploads(mounts, paths.uploads)
+    workdir = paths.checkouts[0] if paths.checkouts else NO_CHECKOUT_WORKDIR
+    return MountPlace(workdir, (*checkouts, *mirror, *uploads))
+
+
+def _bind_checkouts(mounts: Sequence[Mount], paths: Sequence[str]) -> tuple[BindMount, ...]:
+    """The binds of the checkouts ``mounts`` name, made at ``paths``, each at its own path in
+    its mount's mode."""
+    checkouts = [mount for mount in mounts if isinstance(mount, CheckoutMount)]
+    return tuple(
+        BindMount(path, path, mount.mode) for mount, path in zip(checkouts, paths, strict=True)
+    )
+
+
+def _bind_uploads(mounts: Sequence[Mount], folder: str | None) -> tuple[BindMount, ...]:
+    """The binds of the uploads ``folder``, read-only at each uploads mount's target in
+    ``mounts``; none when it isn't found."""
+    if folder is None:
+        return ()
+    return tuple(
+        BindMount(folder, mount.target, "read-only")
+        for mount in mounts
+        if isinstance(mount, UploadsMount)
+    )
+
+
+def name_checkout(target: str, number: int) -> str:
+    """The name of a run's own checkout for ``target``, the ``number``th run's: ``snapshot-3``."""
+    return f"{target}-{number}"

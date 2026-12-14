@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.role_workspace import place_for, workspace_for
-from orbit.agent.application.run_mounts import NO_CHECKOUT_WORKDIR, RunMounts, RunPlace
+from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.domain.containers import BindMount
-from orbit.agent.domain.mounts import UPLOADS_TARGET
+from orbit.agent.domain.mounts import NO_CHECKOUT_WORKDIR, UPLOADS_TARGET
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.file_uploads import find_uploads
@@ -219,12 +219,27 @@ class Faked:
         self, checkouts: FakeCheckouts, uploads: str | None = "/src/app/.orbit/uploads"
     ) -> None:
         self.events: list[Event] = []
+        self.tree = FakeTree()
         mirror = "/state/mirrors/ws1.git"
         mounts = RunMounts("ws1", checkouts, mirror, uploads_at(uploads))
-        self.desk = desk_for(self.publish, tree=FakeTree(), root="/src/app", mounts=mounts)
+        self.desk = desk_for(self.publish, tree=self.tree, root="/src/app", mounts=mounts)
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
+
+
+async def test_a_worktree_run_that_keeps_prepares_the_coders_tree_keeping() -> None:
+    faked = Faked(FakeCheckouts())
+    async with place_for("worktree", faked.desk, keep=True) as place:
+        assert place.root == FakeTree.path
+    assert faked.tree.prepared == [True]
+
+
+async def test_a_worktree_run_prepares_the_coders_tree_afresh_by_default() -> None:
+    faked = Faked(FakeCheckouts())
+    async with place_for("worktree", faked.desk):
+        pass
+    assert faked.tree.prepared == [False]
 
 
 async def test_a_checkout_left_under_a_runs_name_is_dropped_before_its_made() -> None:

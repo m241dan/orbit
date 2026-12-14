@@ -17,11 +17,16 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.domain.containers import BindMount
-from orbit.agent.domain.mounts import CODER, CheckoutMount, Mount, UploadsMount
+from orbit.agent.domain.mounts import (
+    CODER,
+    CheckoutMount,
+    Mount,
+    MountPaths,
+    UploadsMount,
+    name_checkout,
+    place_mounts,
+)
 from orbit.protocol import GIT_FAILED, ErrorOccurred
-
-NO_CHECKOUT_WORKDIR = "/work"
-"""The working directory, inside the container, of a run that mounts no checkout."""
 
 
 @dataclass(frozen=True)
@@ -71,11 +76,10 @@ class RunMounts:
         """The place a run with ``mounts`` works, made with ``site``: in its checkout, the
         coder's readied as :meth:`CoderTree.prepare` does with ``keep``, or a run's own made at
         its commit and dropped on the way out; without one, in a new temporary directory on the
-        host, removed on the way out, and in :data:`NO_CHECKOUT_WORKDIR` in the container. Each
-        checkout is bound at its own path as its mount says, the mirror read-only with them, and
-        the uploads folder read-only at its mount's target, the place naming where the run reads
-        it; when the folder is missing, a symlink or lies through one, it isn't bound at all.
-        Runtime state is bound by whatever knows the runtime.
+        host, removed on the way out. Its workdir and binds are as :func:`place_mounts` says,
+        and the place names where the run reads the uploads folder; when the folder is missing,
+        a symlink or lies through one, it isn't bound at all. Runtime state is bound by
+        whatever knows the runtime.
 
         Making a checkout raises :class:`TreeFailed` as the tree or the checkouts do, and making
         a temporary directory :class:`TempDirFailed`. A failure to drop a run's checkout is
@@ -83,41 +87,35 @@ class RunMounts:
         """
         async with AsyncExitStack() as stack:
             checkouts = await self._enter_checkouts(stack, mounts, site, keep)
-            mirror = (BindMount(self._mirror, self._mirror, "read-only"),) if checkouts else ()
-            uploads = await self._bind_uploads(mounts)
-            binds = (*checkouts, *mirror, *uploads)
+            uploads = await self._find_uploads_for(mounts)
+            place = place_mounts(mounts, MountPaths(checkouts, self._mirror, uploads))
             # Runs still run on the host, in ``root``, so they read the uploads where they're
             # stored; once runs start in containers, they read them at the bind's target,
-            # UPLOADS_TARGET, and this becomes ``uploads[0].target``.
-            read_at = uploads[0].source if uploads else None
-            if checkouts:
-                yield RunPlace(checkouts[0].source, checkouts[0].target, binds, read_at)
-            else:
-                root = await stack.enter_async_context(enter_temp_dir(site.temp_dirs))
-                yield RunPlace(root, NO_CHECKOUT_WORKDIR, binds, read_at)
+            # UPLOADS_TARGET.
+            root = (
+                checkouts[0]
+                if checkouts
+                else await stack.enter_async_context(enter_temp_dir(site.temp_dirs))
+            )
+            yield RunPlace(root, place.workdir, place.binds, uploads)
 
     async def _enter_checkouts(
         self, stack: AsyncExitStack, mounts: Sequence[Mount], site: RunSite, keep: bool
-    ) -> tuple[BindMount, ...]:
-        """The binds of the checkouts ``mounts`` name, each entered on ``stack`` as
-        :meth:`_enter` makes it with ``site`` and ``keep``, at its own path."""
+    ) -> tuple[str, ...]:
+        """The paths of the checkouts ``mounts`` name, in order, each entered on ``stack`` as
+        :meth:`_enter` makes it with ``site`` and ``keep``."""
         return tuple(
             [
-                BindMount(path, path, mount.mode)
+                await stack.enter_async_context(self._enter(mount, site, keep))
                 for mount in mounts
                 if isinstance(mount, CheckoutMount)
-                for path in [await stack.enter_async_context(self._enter(mount, site, keep))]
             ]
         )
 
-    async def _bind_uploads(self, mounts: Sequence[Mount]) -> tuple[BindMount, ...]:
-        """The binds of the uploads folder, read-only at the target of each uploads mount in
-        ``mounts``; none when there's no such mount, or the folder isn't found."""
-        targets = [mount.target for mount in mounts if isinstance(mount, UploadsMount)]
-        source = await self._find_uploads() if targets else None
-        if source is None:
-            return ()
-        return tuple(BindMount(source, target, "read-only") for target in targets)
+    async def _find_uploads_for(self, mounts: Sequence[Mount]) -> str | None:
+        """The uploads folder, when ``mounts`` mount it and it's found."""
+        wanted = any(isinstance(mount, UploadsMount) for mount in mounts)
+        return await self._find_uploads() if wanted else None
 
     @asynccontextmanager
     async def _enter(self, mount: CheckoutMount, site: RunSite, keep: bool) -> AsyncIterator[str]:
@@ -137,7 +135,7 @@ class RunMounts:
         """A fresh checkout for ``mount``, at its commit, named for its target and numbered, one
         left by an earlier orbit under its name dropped first."""
         self._runs += 1
-        name = f"{mount.target}-{self._runs}"
+        name = name_checkout(mount.target, self._runs)
         left = await self._checkouts.find(mount.workspace_id, name)
         if left is not None:
             await self._checkouts.drop(left)

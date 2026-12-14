@@ -1,7 +1,7 @@
 ---
 type: concept
 title: A run's mounts
-description: What each role workspace kind becomes while habitats are enabled, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the planner's uploads, and throwaway checkouts dropped after each run.
+description: What each role workspace kind becomes while habitats are enabled, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the workdir and binds place_mounts derives, the planner's uploads, and throwaway checkouts dropped after each run.
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/application/run_mounts.py
@@ -57,6 +57,13 @@ identity is a mount too (`RuntimeStateMount`), added by whatever knows the runti
   `/work/.orbit-uploads`.
 - A run with no checkout works in `/work` inside the container, with no checkout bound; on the
   host it gets a new temporary directory, removed after it.
+
+`RunMounts` only makes and drops the checkouts and the temporary directory, and finds the
+uploads folder. Which binds those give and where the run works are Domain rules:
+`place_mounts` (in `orbit.agent.domain.mounts`) takes the logical mounts and the host paths
+they were made at (`MountPaths`: the checkouts', the mirror's and the uploads folder's) and
+returns the container's workdir and binds (`MountPlace`), and `name_checkout` names a run's own
+checkout, `<kind>-<n>`.
 
 Host runs work in the first checkout's path, so a `checkout` role reads a fresh checkout of the
 base, not your checkout, while habitats are on.
