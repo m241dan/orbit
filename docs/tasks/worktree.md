@@ -10,6 +10,7 @@ covers:
   - src/orbit/agent/domain/exclude_lines.py
   - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/application/role_workspace.py
+  - src/orbit/agent/application/role_copies.py
   - src/orbit/agent/application/snapshots.py
 ---
 
@@ -19,10 +20,12 @@ Inside a git repository, agents don't touch your checkout. The coder, and any ro
 `workspace` is `worktree`, works in orbit's own worktree, `.git/orbit/coder` on the branch
 `orbit/coder` (inside `.git`, so your checkout never sees it), and the verification steps run there
 too. Other roles' agents work where their `workspace` says: in a snapshot of the base, in an empty
-temporary directory or in your checkout, read in place (see
-[Where a role works](../configuration/role-workspaces.md)). That worktree and the
+temporary directory, in your checkout, read in place, or, for a `copy` role such as the
+experimenter or the habitat builder, in a writable copy of the base (see
+[Where a role works](../configuration/role-workspaces.md)). That worktree, the
 snapshot worktrees reviews, the startup check, the sets' runs and roles working on a `snapshot` run
-in are all orbit keeps under `.git/orbit`. It adds, removes, prunes and lists a repository's
+in, and the copies' worktrees under `.git/orbit/copies`, a conversational role's kept across its
+turns, are all orbit keeps under `.git/orbit`. It adds, removes, prunes and lists a repository's
 worktrees one command at a time, as git fails on one while another is registering or removing a
 worktree, across all the sessions one orbit runs (the lock lives in that orbit's process, so a
 second orbit on the repository, such as a read-only one, doesn't share it); saved sessions live in the store (see
