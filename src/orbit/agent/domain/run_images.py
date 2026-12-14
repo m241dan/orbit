@@ -27,8 +27,8 @@ class HabitatNotReady:
 
 def check_habitat_ready(role: str | None, record: HabitatRecord | None) -> HabitatNotReady | None:
     """Why work of ``role``, or of any role but the :data:`EXEMPT_ROLES` when none is named,
-    can't start with the habitat ``record`` keeps, none if detected yet: it has no slice proven,
-    while rebuilt or stale even; none if it can."""
+    can't start with the habitat ``record`` keeps, ``None`` if none is detected yet: it has no
+    slice proven, while rebuilt or stale even; none if it can."""
     if role in EXEMPT_ROLES or find_proven_slice(record) is not None:
         return None
     return HabitatNotReady()
@@ -51,10 +51,10 @@ class BootstrapRun:
 def choose_run_start(
     role: str, record: HabitatRecord | None
 ) -> str | BootstrapRun | HabitatNotReady:
-    """What a run of ``role`` starts from with the habitat ``record`` keeps, none if detected
-    yet: the bootstrap slice for the habitat builder; else the slice the habitat was last proven
-    on, while rebuilt or stale even; else the bootstrap slice for the planner, and for any other
-    role, the run refused."""
+    """What a run of ``role`` starts from with the habitat ``record`` keeps, ``None`` if none is
+    detected yet: the bootstrap slice for the habitat builder; else the slice the habitat was last
+    proven on, while rebuilt or stale even; else the bootstrap slice for the planner, and for any
+    other role, the run refused."""
     if role == HABITAT_BUILDER:
         return BootstrapRun()
     proven_slice = find_proven_slice(record)
@@ -67,10 +67,11 @@ def choose_kept_images(
     record: HabitatRecord | None, bootstrap_slices: Collection[str], held: Collection[str]
 ) -> frozenset[str]:
     """The ids of the images removing a workspace's own keeps, with the habitat ``record``
-    keeps, none if detected yet, the ``bootstrap_slices`` remembered and the digests runs
-    ``held`` now: the record's image and slice, its last proven ones while it's rebuilt, broken
-    or stale, as runs start from that slice, as :func:`choose_run_start` says; every bootstrap
-    slice; and every digest a run still starts its containers from, superseded or not."""
+    keeps, ``None`` if none is detected yet, the ``bootstrap_slices`` remembered and the digests
+    runs ``held`` now: the record's image and slice, its last proven ones while it's rebuilt,
+    broken or stale, as runs start from that slice, as :func:`choose_run_start` says; every
+    bootstrap slice; and every digest a run still starts its containers from, superseded or
+    not."""
     digests = () if record is None else (record.habitat_digest, record.slice_digest)
     return (
         frozenset(digest for digest in digests if digest is not None)

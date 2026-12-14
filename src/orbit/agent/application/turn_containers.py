@@ -52,7 +52,7 @@ class TurnContainers:
 class ContainedTurn:
     """Turn ``turn_id`` of ``launch``'s agent, as launched on the host, to run in a container
     working in ``place``, on its role's ``runtime``, with the habitat ``record`` keeps now,
-    none if detected yet."""
+    ``None`` if none is detected yet."""
 
     launch: AgentLaunch
     place: RunPlace
