@@ -1,7 +1,5 @@
-"""How contained runs reach orbit: the gateway's URL, asked of the runtime once per workspace
-and kept, through the desk."""
-
-import asyncio
+"""How contained runs reach orbit: the gateway's URL, asked of the runtime before every
+contained run, through the desk."""
 
 import pytest
 
@@ -53,15 +51,16 @@ async def test_the_gateway_is_asked_for_the_hosts_port_and_the_workspace() -> No
     assert runtime.gateways == [("orbit", 18779, "w1")]
 
 
-async def test_the_gateways_url_is_kept_once_asked_even_by_callers_at_once() -> None:
+async def test_the_gateway_is_asked_for_again_each_time_and_its_new_url_is_returned() -> None:
     runtime = FakeBuildRuntime()
     link = GatewayLink(runtime, "orbit", "w1")
 
-    urls = await asyncio.gather(link.find_url(HOST_URL), link.find_url(HOST_URL))
-    again = await link.find_url(HOST_URL)
+    first = await link.find_url(HOST_URL)
+    runtime.gateway_url = "http://orbit-gateway-restarted:8080/mcp"
+    second = await link.find_url(HOST_URL)
 
-    assert [*urls, again] == [GATEWAY_URL] * 3
-    assert len(runtime.gateways) == 1
+    assert (first, second) == (GATEWAY_URL, "http://orbit-gateway-restarted:8080/mcp")
+    assert runtime.gateways == [("orbit", 18779, "w1")] * 2
 
 
 async def test_a_gateway_the_runtime_refuses_is_asked_for_again_next_time() -> None:

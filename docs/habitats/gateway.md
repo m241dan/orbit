@@ -102,10 +102,12 @@ orbit](../runtimes/reaching-orbit.md)). With habitats off it binds `127.0.0.1` a
 
 The gateway reaches `orbit serve` by `[habitats] mcp_upstream_host`, by default `orbit`, the
 compose service name, which the runner's Podman resolves through the stack's DNS, on the port
-`McpHost` chose. Before a workspace's first contained run the backend asks the runtime for the
-gateway (`HabitatRuntime.ensure_gateway(upstream_host, upstream_port, workspace_id)`, through
-`Desk.find_gateway_url` and the workspace's `GatewayLink`), once, and keeps the URL it answers; a
-refusal or failure is asked again next time. With habitats off, there's no gateway, and
+`McpHost` chose. Before every contained run the backend asks the runtime for the gateway
+(`HabitatRuntime.ensure_gateway(upstream_host, upstream_port, workspace_id)`, through
+`Desk.find_gateway_url` and the workspace's `GatewayLink`) and uses the URL it answers, keeping
+none: a gateway gone since, removed by a runner restarted under the same id or a container that
+died, is started or reconnected then, and asking for a ready one costs a single check. A refusal
+or failure fails that run, and the next asks again. With habitats off, there's no gateway, and
 `Desk.find_gateway_url` raises.
 
 ## Settings

@@ -71,8 +71,9 @@ class FakeBuildRuntime:
     :attr:`images`, by id, those labelled as :data:`FAKE_RUNNER_ID`'s and the workspace's, not
     kept, not built on by a kept one, directly or through others, and not in use; given a
     ``remove_failure``, it raises with it, removing none. Each gateway asked for is recorded in
-    :attr:`gateways` and answered with :data:`GATEWAY_URL`, or, while :attr:`gateway_failure`
-    is set, raises with it. It runs no commands, and lists no processes."""
+    :attr:`gateways` and answered with :attr:`gateway_url`, at first :data:`GATEWAY_URL`, or,
+    while :attr:`gateway_failure` is set, raises with it. It runs no commands, and lists no
+    processes."""
 
     def __init__(
         self,
@@ -89,6 +90,7 @@ class FakeBuildRuntime:
         self.stop_failure = stop_failure
         self.remove_failure = remove_failure
         self.gateway_failure: str | None = None
+        self.gateway_url = GATEWAY_URL
         self.gateways: list[tuple[str, int, str]] = []
         self.slice_gate: asyncio.Event | None = None
         self.images: dict[str, FakeImage] = {}
@@ -159,7 +161,7 @@ class FakeBuildRuntime:
         self.gateways.append((upstream_host, upstream_port, workspace_id))
         if self.gateway_failure is not None:
             raise RuntimeFailed(self.gateway_failure)
-        return GATEWAY_URL
+        return self.gateway_url
 
     async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
         if self.remove_failure is not None:

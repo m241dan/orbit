@@ -112,6 +112,7 @@ from tests.agent_fakes import (
 )
 from tests.cli_fakes import LocalApp
 from tests.conftest import OFFLINE
+from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime
 from tests.store_views import (
     SAVED,
     WHEN,
@@ -1035,6 +1036,8 @@ def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
         f'[habitats]\nenabled = {enabled}\nmcp_listen = "10.89.0.3"\nmcp_upstream_host = "o"\n'
     )
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    runtime = FakeBuildRuntime()
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
     result = runner.invoke(app, ["chat"])
     assert result.exit_code == 0
     [session] = launched
@@ -1043,7 +1046,10 @@ def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
     assert isinstance(host, McpHost)
     if enabled == "true":
         assert host.listen == "10.89.0.3"
-        assert isinstance(session.agents.gateway, GatewayLink)
+        gateway = session.agents.gateway
+        assert isinstance(gateway, GatewayLink)
+        assert asyncio.run(gateway.find_url("http://127.0.0.1:1/mcp")) == GATEWAY_URL
+        assert runtime.gateways == [("o", 1, store_in(session).workspace_id)]
     else:
         assert host.listen is None
         assert session.agents.gateway is None
