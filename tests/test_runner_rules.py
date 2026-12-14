@@ -1,6 +1,7 @@
 """Tests of the runner's rules: which container specs and image builds it accepts, the Podman
 arguments it builds from them, and the agent slice's Dockerfile."""
 
+import os
 import posixpath
 import signal
 import subprocess
@@ -25,6 +26,7 @@ from orbit.agent.domain.runner_rules import (
     HOME_FILES_LIMIT,
     LAST_MAPPED_ID,
     MAPPED_ID,
+    OWN_BIND_PARENTS,
     RECORD_PID,
     SLICE_USER_SCRIPT,
     WRITE_HOME_FILE,
@@ -43,6 +45,7 @@ from orbit.agent.domain.runner_rules import (
     build_home_file_arguments,
     build_id_maps,
     build_list_arguments,
+    build_owner_arguments,
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
@@ -1014,3 +1017,52 @@ def test_the_home_file_script_writes_under_home_owner_only(tmp_path: Path, path:
 
     assert (home / path).read_text() == "{}"
     assert (home / path).stat().st_mode & 0o777 == 0o600
+
+
+def test_a_mapped_specs_bind_parents_are_given_to_the_mapped_user_as_root() -> None:
+    binds = (
+        BindMount("/s/claude/projects", "/home/a/.claude/projects", "writable"),
+        BindMount("/s/checkout", "/work", "writable"),
+    )
+    spec = replace(SPEC, identity="mapped", binds=binds)
+
+    assert build_owner_arguments("abc", spec) == (
+        "exec",
+        "--user",
+        "0:0",
+        "abc",
+        "sh",
+        "-c",
+        OWN_BIND_PARENTS,
+        str(MAPPED_ID),
+        str(MAPPED_ID),
+        "/home/a/.claude/projects",
+        "/work",
+    )
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        replace(SPEC, binds=(BindMount("/s/projects", "/home/a/.claude/projects", "writable"),)),
+        replace(SPEC, identity="mapped"),
+    ],
+    ids=["image", "mapped-without-binds"],
+)
+def test_no_bind_parents_are_given_for_an_image_spec_or_one_without_binds(
+    spec: ContainerSpec,
+) -> None:
+    assert build_owner_arguments("abc", spec) is None
+
+
+def test_the_bind_parents_script_changes_nothing_without_root_owned_parents_of_the_users(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "home" / ".claude").mkdir(parents=True)
+    before = (tmp_path / "home" / ".claude").stat()
+    uid, gid = str(os.getuid()), str(os.getgid())
+    targets = (str(tmp_path / "home" / ".claude" / "projects"), "/usr/lib/x", "/work")
+
+    subprocess.run(["sh", "-c", OWN_BIND_PARENTS, uid, gid, *targets], check=True)
+
+    assert (tmp_path / "home" / ".claude").stat() == before

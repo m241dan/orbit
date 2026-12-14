@@ -1,5 +1,6 @@
 """The Podman adapter against a real test Podman; these run only when asked for, as
-``tests/real_podman.py`` says."""
+``tests/real_podman.py`` says, and those starting mapped containers only when user-namespaced
+containers are asked for too."""
 
 import asyncio
 import signal
@@ -10,9 +11,20 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode
-from orbit.agent.external.podman_runner import PodmanRunner
-from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman
+from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, MountMode
+from orbit.agent.domain.mounts import choose_state_binds, find_state_layout
+from orbit.agent.domain.runtimes import CLAUDE, KIRO
+from orbit.agent.external.claude_cli import build_claude_home_files
+from orbit.agent.external.kiro_agents import build_kiro_home_files
+from orbit.agent.external.podman_runner import OutputStream, PodmanRunner
+from tests.real_podman import (
+    IMAGE,
+    TEST_LABEL,
+    PodmanRun,
+    needs_podman,
+    needs_podman_userns,
+    remove_images,
+)
 from tests.waiting import eventually_awaited, never_awaited
 
 pytestmark = [pytest.mark.podman, needs_podman]
@@ -224,3 +236,88 @@ async def test_home_files_are_written_into_the_started_container(
     container_id = await runner.start(spec)
 
     assert await run_in(runner, container_id, ["cat", "/root/.claude/settings.json"]) == (b"{}", 0)
+
+
+AGENT_HOME = "/home/orbit-agent"
+"""The home of the uid 1000 user of :func:`agent_image`, as the agent slice makes it."""
+
+
+async def discard_output(stream: OutputStream, chunk: bytes) -> None:
+    """Take a build's output and keep none of it."""
+
+
+@pytest.fixture
+async def agent_image(
+    runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path
+) -> AsyncIterator[str]:
+    """The id of an image built from debian's with a uid 1000 user owning its home, as the
+    agent slice leaves a habitat image, and nothing of ``~/.claude``, ``~/.kiro`` or
+    ``~/.local``; removed when the test ends."""
+    context = scratch_dir / "agent-image"
+    context.mkdir()
+    (context / "Dockerfile").write_text(
+        f"FROM {IMAGE}\nRUN useradd --create-home --uid 1000 orbit-agent\n"
+    )
+    spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: test_podman.run_id})
+    image_id = await runner.build(spec, discard_output)
+    try:
+        yield image_id
+    finally:
+        remove_images(test_podman, [image_id])
+
+
+def make_state_binds(root: Path, runtime: str) -> tuple[BindMount, ...]:
+    """``runtime``'s state binds into :data:`AGENT_HOME` from an identity root at ``root``,
+    having made every source they bind from, as ``IdentityHomes.prepare`` does."""
+    layout = find_state_layout(runtime)
+    state = root / runtime
+    for directory in layout.directories:
+        (state / directory).mkdir(parents=True)
+    for placeholder in layout.placeholders:
+        (state / placeholder).touch()
+    return choose_state_binds(str(root), runtime, AGENT_HOME)
+
+
+def make_mapped_spec(
+    run: PodmanRun, image: str, binds: Sequence[BindMount], home_files: Mapping[str, str]
+) -> ContainerSpec:
+    """A mapped spec for a container from ``image`` labelled as ``run``'s, with ``binds`` and
+    ``home_files``."""
+    return replace(
+        make_spec(run, binds), image=image, identity="mapped", home_files=dict(home_files)
+    )
+
+
+@pytest.mark.podman_userns
+@needs_podman_userns
+async def test_a_mapped_user_writes_claudes_home_files_beside_its_state_binds(
+    runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path, agent_image: str
+) -> None:
+    binds = make_state_binds(scratch_dir / "identity", CLAUDE)
+    spec = make_mapped_spec(test_podman, agent_image, binds, build_claude_home_files())
+
+    container_id = await runner.start(spec)
+
+    read = ["cat", f"{AGENT_HOME}/.claude/settings.json"]
+    assert await run_in(runner, container_id, read) == (b"{}\n", 0)
+    write = ["sh", "-c", f"echo kept > {AGENT_HOME}/.claude/projects/turn"]
+    assert await run_in(runner, container_id, write) == (b"", 0)
+    assert (scratch_dir / "identity" / CLAUDE / "projects" / "turn").read_text() == "kept\n"
+
+
+@pytest.mark.podman_userns
+@needs_podman_userns
+async def test_a_mapped_user_writes_kiros_agent_config_beside_its_state_binds(
+    runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path, agent_image: str
+) -> None:
+    binds = make_state_binds(scratch_dir / "identity", KIRO)
+    home_files = build_kiro_home_files("orbit-test", {"tools": []})
+    spec = make_mapped_spec(test_podman, agent_image, binds, home_files)
+
+    container_id = await runner.start(spec)
+
+    read = ["cat", f"{AGENT_HOME}/.kiro/agents/orbit-test.json"]
+    assert await run_in(runner, container_id, read) == (
+        home_files[".kiro/agents/orbit-test.json"].encode(),
+        0,
+    )

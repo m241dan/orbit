@@ -22,6 +22,7 @@ from orbit.agent.domain.runner_rules import (
     build_build_arguments,
     build_exec_arguments,
     build_home_file_arguments,
+    build_owner_arguments,
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
@@ -136,6 +137,43 @@ async def test_start_writes_the_home_files_into_the_started_container(tmp_path: 
             "stdin": "{}",
         }
     ]
+
+
+async def test_a_mapped_start_gives_the_bind_parents_to_its_user_before_the_home_files(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "root"
+    (root / "projects").mkdir(parents=True)
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, (root,))
+    bind = BindMount(str(root / "projects"), "/home/a/.claude/projects", "writable")
+    spec = replace(make_spec(bind), identity="mapped", home_files={".claude/settings.json": "{}"})
+    owner_arguments = build_owner_arguments("abc123", spec)
+    assert owner_arguments is not None
+
+    assert await runner.start(spec) == "abc123"
+
+    assert [call["argv"] for call in calls(scenario)][1:] == [
+        list(owner_arguments),
+        list(build_home_file_arguments("abc123", ".claude/settings.json")),
+    ]
+
+
+async def test_bind_parents_that_cant_be_given_fail_the_start_having_removed_the_container(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "root"
+    (root / "projects").mkdir(parents=True)
+    scenario_answers = {
+        "run": {"stdout": "abc123\n"},
+        "exec": {"stderr": "chown: denied\n", "exit": 1},
+    }
+    runner, scenario = make_runner(tmp_path, scenario_answers, (root,))
+    bind = BindMount(str(root / "projects"), "/home/a/.claude/projects", "writable")
+
+    with pytest.raises(PodmanFailed, match="podman exec exited with 1: chown: denied"):
+        await runner.start(replace(make_spec(bind), identity="mapped"))
+
+    assert [call["argv"][0] for call in calls(scenario)] == ["run", "exec", "rm"]
 
 
 @pytest.mark.parametrize("path", ["../x", "/etc/x"])

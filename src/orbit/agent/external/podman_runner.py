@@ -47,6 +47,7 @@ from orbit.agent.domain.runner_rules import (
     build_exec_arguments,
     build_home_file_arguments,
     build_list_arguments,
+    build_owner_arguments,
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
@@ -158,12 +159,13 @@ class PodmanRunner:
         self._owner_id = owner_id
 
     async def start(self, spec: ContainerSpec) -> str:
-        """Start a container from ``spec``, write its home files into its user's home as that
-        user, and return its id.
+        """Start a container from ``spec``, give a mapped user the directories the runtime made
+        to mount its binds, write its home files into its user's home as that user, and return
+        its id.
 
         Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, and
-        ``PodmanFailed`` when Podman fails or prints no id, or a home file can't be written,
-        having removed the container.
+        ``PodmanFailed`` when Podman fails or prints no id, or those directories can't be given
+        or a home file can't be written, having removed the container.
         """
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
         check = check_spec(spec, self._roots, real_sources)
@@ -176,16 +178,22 @@ class PodmanRunner:
         ).strip()
         if not container_id:
             raise PodmanFailed("podman run printed no container id")
-        await self._write_home_files(container_id, spec.home_files)
+        await self._prepare_home(container_id, spec)
         return container_id
 
-    async def _write_home_files(self, container_id: str, home_files: Mapping[str, str]) -> None:
-        """Write each of ``home_files`` into the home of ``container_id``'s user, as that user.
+    async def _prepare_home(self, container_id: str, spec: ContainerSpec) -> None:
+        """Give ``container_id``'s mapped user the directories the runtime made to mount
+        ``spec``'s binds, which it would otherwise make root's, and then write each of
+        ``spec``'s home files into that user's home, as that user.
 
-        Raises ``PodmanFailed`` when one can't be written, having removed the container.
+        Raises ``PodmanFailed`` when the directories can't be given or a home file can't be
+        written, having removed the container.
         """
+        owner_arguments = build_owner_arguments(container_id, spec)
         try:
-            for path, text in home_files.items():
+            if owner_arguments is not None:
+                await self._run(owner_arguments)
+            for path, text in spec.home_files.items():
                 await self._run(build_home_file_arguments(container_id, path), text.encode())
         except PodmanFailed:
             with contextlib.suppress(PodmanFailed):

@@ -112,3 +112,8 @@ each container as its [home files](runner.md#home-files):
 - Kiro: `.kiro/agents/<name>.json`, the agent's config (`build_kiro_home_files` in
   `orbit.agent.external.kiro_agents`), the same text `KiroAgentFiles` writes under your own
   `~/.kiro/agents` with habitats off.
+
+The state binds land in directories the image usually lacks, `~/.claude`, `~/.kiro` and
+`~/.local/share/kiro-cli`, which the OCI runtime makes owned by the container's root. The runner
+gives them to the mapped user before it writes the home files, so `.claude/settings.json` and
+`.kiro/agents/<name>.json` can be written beside the binds ([The runner](runner.md#home-files)).

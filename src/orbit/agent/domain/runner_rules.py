@@ -58,6 +58,18 @@ WRITE_HOME_FILE = 'umask 077 && cd && case "$0" in */*) mkdir -p -- "${0%/*}";; 
 container's user, making the directories it lies in, owner-only, as a home file may hold a
 token."""
 
+OWN_BIND_PARENTS = (
+    "set -e; uid=$0; gid=$1; shift; for target; do stop=${target%/*};"
+    ' while [ -n "$stop" ] && [ "$(stat -c %u -- "$stop")" = 0 ]; do stop=${stop%/*}; done;'
+    ' [ -n "$stop" ] && [ "$(stat -c %u -- "$stop")" = "$uid" ] || continue; dir=${target%/*};'
+    ' while [ "$dir" != "$stop" ]; do chown -h -- "$uid:$gid" "$dir"; dir=${dir%/*}; done; done'
+)
+"""The ``sh`` script, run as the container's root, that gives the user with uid ``$0`` and gid
+``$1`` the directories the OCI runtime made, owned by root, to mount each bind target after
+them: walking up from each target's parent, the directories owned by root below the first that
+isn't, when that one is the user's, such as its home; never the targets themselves, the root
+directory, or a directory under none of the user's, and a symlink itself, not what it names."""
+
 _MOUNT_SEPARATORS = (",", ":")
 """The characters that separate the fields of ``--mount`` and ``-v``, so a path holding one
 could add a field of its own."""
@@ -478,6 +490,27 @@ def build_home_file_arguments(container_id: str, path: str) -> tuple[str, ...]:
     accepted by :func:`check_spec`, in the container ``container_id``, as its user, through
     :data:`WRITE_HOME_FILE`."""
     return ("exec", "--interactive", container_id, "sh", "-c", WRITE_HOME_FILE, path)
+
+
+def build_owner_arguments(container_id: str, spec: ContainerSpec) -> tuple[str, ...] | None:
+    """The arguments after the Podman program that give the mapped user of the container
+    ``container_id``, started from ``spec``, the directories the runtime made to mount its
+    binds, through :data:`OWN_BIND_PARENTS`, so it can write home files beside them; none for an
+    image spec, whose user is the image's, or a spec without binds."""
+    if spec.identity != "mapped" or not spec.binds:
+        return None
+    return (
+        "exec",
+        "--user",
+        "0:0",
+        container_id,
+        "sh",
+        "-c",
+        OWN_BIND_PARENTS,
+        str(MAPPED_ID),
+        str(MAPPED_ID),
+        *(bind.target for bind in spec.binds),
+    )
 
 
 def build_wrapped_command(pid_file: str, command: Sequence[str]) -> tuple[str, ...]:

@@ -139,6 +139,20 @@ file may hold an agent's token. Nothing is copied from the runner's own disk. A 
 be written fails the `start` with Podman's message, `podman exec exited with <status>: …`, and
 the container is removed first.
 
+Binds into a mapped container's home, such as an identity's state at `~/.claude/projects` or
+`~/.local/share/kiro-cli/data.sqlite3`, need their parent directories, and when the image has
+none the OCI runtime (crun, runc) makes them itself, owned by the container's root, mode 0755:
+the mapped user could then write no home file beside them, such as `~/.claude/settings.json`.
+So before the home files, for a mapped spec with binds, the runner runs `podman exec --user 0:0
+<id> sh -c <script> 1000 1000 <targets…>` (`runner_rules`' `build_owner_arguments` and
+`OWN_BIND_PARENTS`): walking up from each bind target's parent, it gives the mapped user the
+directories owned by root below the first that isn't, when that one is the user's, such as its
+home (`~/.claude`; `~/.local`, `~/.local/share` and `~/.local/share/kiro-cli`). It never changes
+a bind target itself, `/`, or a directory under none of the user's, such as `/work`'s parent or
+`/home`, and changes a symlink itself rather than what it names. Failing, it fails the `start`
+as a home file does, the container removed first. An image spec runs as before: its user is
+the image's, and root, as a spec's user usually is, can write anywhere.
+
 A path that is empty, absolute, has a `..` component or a NUL, or ends in a directory (`a/`,
 `a/.`) is refused before anything starts, and so are home files holding more than 512 KiB
 (`HOME_FILES_LIMIT`, counted in UTF-8 bytes) together, which keeps a `start` well under the
