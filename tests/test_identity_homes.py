@@ -3,6 +3,7 @@ files until a seeding finishes, owner-only, with the originals left in place, an
 source made, even without a login and when calls race."""
 
 import asyncio
+import fcntl
 import os
 import sqlite3
 import stat
@@ -14,6 +15,7 @@ import pytest
 from orbit.agent.application.ports import IdentityStateFailed
 from orbit.agent.domain.mounts import choose_state_binds
 from orbit.agent.external.identity_homes import IdentityHomes
+from tests.waiting import never_awaited
 
 KIRO_FILES = ("data.sqlite3", "data.sqlite3-wal", "data.sqlite3-shm")
 
@@ -209,6 +211,35 @@ async def test_racing_prepares_all_succeed_with_the_layout_owner_only(
     assert set(roots) == {str(state / "homes" / "orbit-agent")}
     assert_bind_sources_exist(Path(roots[0]), runtime)
     assert (Path(roots[0]) / runtime / ".seeded").exists()
+
+
+async def test_a_seeding_waits_for_the_lock_and_then_finds_the_state_seeded(
+    state: Path, own_home: Path
+) -> None:
+    kiro = state / "homes" / "orbit-agent" / "kiro"
+    kiro.mkdir(mode=0o700, parents=True)
+    descriptor = os.open(kiro / ".seeding", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        preparing = asyncio.create_task(
+            IdentityHomes(state, own_home).prepare("orbit-agent", "kiro")
+        )
+
+        async def is_prepared() -> bool:
+            return preparing.done()
+
+        await never_awaited(is_prepared, window=0.5)
+        make_kiro_database(kiro / "kiro-cli-db", "seeded meanwhile")
+        (kiro / ".seeded").touch(mode=0o600)
+    finally:
+        os.close(descriptor)
+
+    async with asyncio.timeout(5):
+        await preparing
+
+    database = kiro / "kiro-cli-db"
+    assert read_kiro_tokens(database) == ["seeded meanwhile"]
+    assert (database / "data.sqlite3-wal").read_bytes() != b""
 
 
 async def test_a_runtime_orbit_doesnt_know_gets_only_its_directory(
