@@ -129,7 +129,8 @@ _PROGRAM_SAYS = re.compile(
 @dataclass(frozen=True)
 class _MissingFile:
     """A shell's word that a file other than the step's program, such as a redirect's target,
-    a sourced file or a script it was given, doesn't exist."""
+    a sourced file or a script it was given, doesn't exist, or that a path it ran wasn't
+    found."""
 
 
 _Unfound = str | _MissingFile | None
@@ -144,7 +145,19 @@ def is_missing_tool(failed: StepFailed, command: Sequence[str]) -> str | None:
     when it exited with :data:`MISSING_EXIT_STATUS`, the command's first word; none if it
     failed otherwise, or if a shell's latest such line says a file other than the program is
     missing, as for ``bash scripts/check.sh`` with the script gone, which is the coder's to
-    fix, even at that exit status."""
+    fix, even at that exit status.
+
+    A name with a ``/`` in it, relative or absolute (``./gen.sh``, ``/usr/local/bin/protoc``),
+    is a path run as a file, not a command looked up, so it's the coder's file to fix and never
+    a missing program, by whichever rule it's found; a shell's latest line naming one names no
+    program, even at that exit status."""
+    named = _name_missing(failed, command)
+    return named if named is not None and not _is_path(named) else None
+
+
+def _name_missing(failed: StepFailed, command: Sequence[str]) -> str | None:
+    """The name a step running ``command`` lacked, as its failure ``failed`` says, path or
+    not, by the rules :func:`is_missing_tool` lists."""
     if failed.unstarted_program is not None:
         return failed.unstarted_program
     program = command[0] if command else None
@@ -154,6 +167,11 @@ def is_missing_tool(failed: StepFailed, command: Sequence[str]) -> str | None:
     if found is not None:
         return found
     return program if failed.exit_status == MISSING_EXIT_STATUS else None
+
+
+def _is_path(name: str) -> bool:
+    """Whether ``name`` is a path a shell runs as a file rather than a command it looks up."""
+    return "/" in name
 
 
 def _find_unfound(failed: StepFailed, program: str | None) -> _Unfound:
@@ -178,11 +196,11 @@ def _read_unfound(line: str, program: str | None) -> _Unfound:
 
 def _read_shell_says(line: str, program: str | None) -> _Unfound:
     """What ``line`` says a shell couldn't find: the command it names, or the step's own
-    ``program`` it says doesn't exist; a missing file, if it says another file doesn't exist;
-    none if it says neither."""
+    ``program`` it says doesn't exist; a missing file, if it says another file doesn't exist,
+    or that it couldn't find a path; none if it says neither."""
     said = _SHELL_SAYS.match(line) or _ZSH_SAYS.match(line)
     if said is not None:
-        return said["program"]
+        return _MissingFile() if _is_path(said["program"]) else said["program"]
     lacks = _SHELL_LACKS_FILE.match(line)
     if lacks is None:
         return None

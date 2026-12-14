@@ -46,8 +46,12 @@ without spaces, so a longer name or one with a control character takes nothing f
 the need it makes is cut to 200 characters, as every need is. A shell's `No such file or
 directory` naming a file other than the step's program, such as a redirect's target (`pytest >
 build/report.txt`), a sourced file or a script it was given (`bash scripts/check.sh`), is the
-coder's to fix: the step is a failure like any other, even when it exited 127. So is a step
-failing otherwise, such as an assertion that says `user not found`.
+coder's to fix: the step is a failure like any other, even when it exited 127. So is a name
+with a `/` in it, relative or absolute (`./scripts/gen.sh`, `/usr/local/bin/protoc`), by
+whichever rule it's found: it's a path run as a file, not a command looked up, so a shell's
+`sh: 1: ./gen.sh: not found`, a step whose own program is a path that couldn't start (the file
+gone, or its shebang's interpreter missing), or such a step exiting 127 names no program. So is
+a step failing otherwise, such as an assertion that says `user not found`.
 
 The task then ends as a `needs_habitat` call ends it, with the same pause, builder task, rerun
 and second ask, its need `the program protoc, used by Tests` and its reason the step's last

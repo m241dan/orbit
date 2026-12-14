@@ -134,3 +134,46 @@ def test_a_coder_lacking_a_program_is_told_the_run_waits_for_the_habitat() -> No
 
     assert reply.startswith("Verification failed at 'Build': the habitat lacks the program protoc.")
     assert reply.endswith("End your turn now.")
+
+
+@pytest.mark.parametrize(
+    ("failed", "command"),
+    [
+        (StepFailed("sh: 1: ./gen.sh: not found\n", 127), ("sh", "-c", "./gen.sh")),
+        (StepFailed("bash: scripts/gen.sh: command not found\n", 127), ("bash", "-c", "x")),
+        (StepFailed("zsh: command not found: ./gen.sh\n", 127), ("zsh", "-c", "./gen.sh")),
+        (
+            StepFailed("sh: 1: /usr/local/bin/protoc: not found\n", 127),
+            ("sh", "-c", "/usr/local/bin/protoc"),
+        ),
+    ],
+)
+def test_a_shell_not_finding_a_path_names_no_program_even_at_127(
+    failed: StepFailed, command: tuple[str, ...]
+) -> None:
+    assert is_missing_tool(failed, command) is None
+
+
+@pytest.mark.parametrize("path", ["./gen.sh", "scripts/gen.sh", "/usr/local/bin/protoc"])
+def test_a_step_that_could_not_start_a_path_names_no_program(path: str) -> None:
+    failed = StepFailed(f"Could not start {path!r}: no such program.", unstarted_program=path)
+
+    assert is_missing_tool(failed, (path,)) is None
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "No output; exit status 127.",
+        "./gen.sh: not found\n",
+        "sh: ./gen.sh: No such file or directory\n",
+    ],
+)
+def test_a_step_whose_program_is_a_path_names_no_program_from_its_own_word(output: str) -> None:
+    assert is_missing_tool(StepFailed(output, 127), ("./gen.sh",)) is None
+
+
+def test_a_bare_name_not_found_after_a_path_not_found_is_the_program() -> None:
+    failed = StepFailed("sh: 1: ./gen.sh: not found\nsh: 1: protoc: not found\n", 127)
+
+    assert is_missing_tool(failed, ("sh", "-c", "x")) == "protoc"
