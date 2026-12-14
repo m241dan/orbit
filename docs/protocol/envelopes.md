@@ -26,7 +26,8 @@ A command travels in a `CommandEnvelope`:
   not the one attached with `wrong_session`, naming both, but for `Attach`, which moves the
   connection there (see [Attaching](attaching.md)). The control plane's own commands,
   `AddWorkspace`, `RemoveWorkspace`, `Watch`, `ListDirectory`, `StartBatch`, `StopBatch`,
-  `ResumeBatch`, `DeleteBatch` and `BuildHabitat`, are for no workspace, and carry `null`.
+  `ResumeBatch`, `DeleteBatch`, `BuildHabitat` and `ConfirmHabitat`, are for no workspace, and
+  carry `null`.
 - `traceparent` and `tracestate`: W3C trace context. They're optional, aren't checked, and
   orbit's frontends don't set them yet.
 

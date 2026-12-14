@@ -22,7 +22,7 @@ verification fails has its own.
 | `orbit.workspace.id` | string | The workspace's id (`unregistered` for one no store registers). |
 | `orbit.session.id` | string | The id of the session open as the task started. |
 | `orbit.task.id` | string | The task's id on the session's task list. |
-| `orbit.task.title` | string | The task's prompt's first line, cut to 71 characters. |
+| `orbit.task.title` | string | The task's prompt's first line: whole up to 72 characters, a longer one cut to 71 and then `…`. |
 | `orbit.role` | string | The role that takes the task, such as `coder` or `reviewer`. |
 | `orbit.runtime` | string | The runtime the task's role runs on, such as `claude`; absent for a role the session doesn't have, whose task fails without an agent. |
 | `gen_ai.request.model` | string | The model the task's agent is launched with; absent when the task names none (the CLI's default). |
@@ -60,7 +60,7 @@ Events:
 | --- | --- | --- |
 | `orbit.verify.step` | `name` (string), `result` (string: `passed`, `failed`, `killed` or `reused`), `duration_ms` (double) | A verification step of the task's ran, for that long, or was `reused` from the agent's own pass without running, with a duration of 0. The steps an agent runs itself aren't events. |
 | `orbit.task.gave_up` | | The agent gave up; `orbit.task.reason` says why. |
-| `orbit.task.habitat_needed` | | The agent asked for what the habitat lacks with `needs_habitat`; the task waits, pending, for the habitat to gain it. |
+| `orbit.task.habitat_needed` | | The agent asked for what the habitat lacks with `needs_habitat`, or, for an agent that may ask, a verification step failed for want of a program, with no tool call; the task waits, pending, for the habitat to gain it (see [Habitat needs](../habitats/needs.md)). |
 | `orbit.merge.conflict` | | The task's work conflicted with the base branch. |
 | `orbit.trigger.paths_failed` | `orbit.trigger` (string), `error` (string) | Git couldn't list the paths the task's commit changed, so the trigger named, which has `paths`, fired all the same; `error` is git's. A batch's review notes it on the span current as the batch is done. |
 | `orbit.trigger.bundle_failed` | `orbit.trigger` (string), `error` (string) | Git couldn't list the files the landed commit tracks, so the trigger named, which `bundle-present` guards, fired all the same; `error` is git's. |

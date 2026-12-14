@@ -26,8 +26,8 @@ take them from there, so a rename renames both sides rather than silently zeroin
 contract in `tests/test_contracts.py` scans every module under `src/orbit` but `orbit.tracing.names`
 and fails on an `orbit.` or `gen_ai.` name, or `error.type`, spelled as a literal, apart from metric
 instruments' names and a short, commented list of strings that start `orbit.` without naming
-telemetry (the SQLite store's `orbit.db`, the `orbit.telemetry` logger, and `orbit.runner`, the runner's
-Podman label in `orbit.agent.domain.containers`); another fails when
+telemetry (the SQLite store's `orbit.db`, the `orbit.telemetry` logger, and `orbit.runner` and
+`orbit.workspace`, the runner's and the workspace's Podman labels in `orbit.agent.domain.containers`); another fails when
 `orbit.telemetry.metrics` compares with a bare `"accepted"` or `"refused"` rather than
 `CommandOutcomeValue`. Metric instruments' names, such as `orbit.tasks` and
 `gen_ai.client.token.usage`, stay where each instrument is created.
@@ -104,7 +104,11 @@ span: it goes to log records tied to spans by trace and span id (see
   it left the record in (`orbit.habitat.state`); a container that won't stop or a checkout
   that won't drop adds an `orbit.habitat.cleanup_failed` event, its `error` the runtime's or
   git's, without failing the span; a store that fails marks it failed (see
-  [Building and proving habitats](../habitats/building.md)).
+  [Building and proving habitats](../habitats/building.md)). The build of the habitat builder's
+  proposal is an `orbit.habitat.build` span too, its reason `proposed by the builder`, but nested
+  under the span current as it starts rather than starting its own trace; it records the
+  workspace, each phase's outcome and the state the build reached (`orbit.habitat.state`:
+  `proven` or `broken`), not the image's or the slice's digests.
 - Each frontend's WebSocket to `orbit serve` is one span, `orbit.connection`, starting its own
   trace, from when it's accepted until it's closed: where it connected from, the client and
   protocol version its `Hello` gave, and, as events, that `hello`, a `reconnect` with the `seq` it

@@ -79,7 +79,7 @@ defaulting to none.
 `Hello` attaches the connection to nothing, and nothing more reaches it until its first
 `Attach(workspace, session)` (see [Attaching](attaching.md)); every command but `Attach` and the
 control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartBatch`,
-`StopBatch`, `ResumeBatch`, `DeleteBatch` and `BuildHabitat` (see
+`StopBatch`, `ResumeBatch`, `DeleteBatch`, `BuildHabitat` and `ConfirmHabitat` (see
 [Workspaces](workspaces.md), [Browsing the server's directories](browsing.md),
 [Batches on the wire](batches.md) and [Habitats on the wire](habitats.md)) and `Watch`
 (see [The control-plane stream](control-plane-stream.md)), sent before then is refused with
