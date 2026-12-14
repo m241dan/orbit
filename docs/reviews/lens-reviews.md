@@ -31,7 +31,10 @@ lens reviews, merge passes and super reviews alike, each taking a slot as one fr
 order they wait on the board, and a lens review of one commit may run beside one of the next.
 Cancelling one stops only it; a runtime's usage limit or outage leaves the task it stopped to run
 again, lets the others running finish and starts no other on that runtime until the pause ends;
-and `review_slots = 1` runs them one at a time.
+and `review_slots = 1` runs them one at a time. While habitats are on, the review lane's tasks,
+lens reviews, super reviews and merge passes alike, wait on the board until the repository's
+habitat is proven, as only the planner's and the habitat builder's work starts before then (see
+[Work refused before a proven habitat](../habitats/bootstrap.md#work-refused-before-a-proven-habitat)).
 
 ## What a lens reviewer reads
 

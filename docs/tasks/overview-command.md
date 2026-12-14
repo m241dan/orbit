@@ -129,7 +129,10 @@ landing.` Then one of:
 
 While the session's run is paused for the usage limit or an API outage (see
 [Pauses](pauses.md)), it prints `Paused: usage limit on claude; waiting.` or `Paused: claude's
-API isn't answering; waiting.` once per pause, and carries on when the pause lifts.
+API isn't answering; waiting.` once per pause, and carries on when the pause lifts. While it's
+paused waiting for the habitat (see [Waiting for the habitat](pauses.md#waiting-for-the-habitat)),
+it prints `Run paused: waiting for the habitat to gain <needs>.`, such as `protoc and postgres`,
+once per pause.
 
 A refused `FireTrigger`, such as with the `overview-writer` role or the `overview` trigger
 disabled in the project's config, prints the refusal's message (see [The project
