@@ -1,5 +1,6 @@
 # Plans
 
+- [Network allow-list requirements](00085-feature-network-allow-list.md): Habitat Builder step 9, runs, checks and builds reach the outside only through the gateway's HTTPS proxy, which allows the runtime's hosts, the public registries, the habitat's hosts and the git remote (or only mirrors), and web pages come through orbit's fetch_page.
 - [Container lifecycle requirements](00084-feature-container-lifecycle.md): Habitat Builder step 8, every container orbit starts gets a memory limit, the memory gate counts those limits against what the runner can give, and containers a previous orbit left are removed at start.
 - [MCP tool timeout requirements](00083-bugfix-mcp-tool-timeout.md): Claude Code agents no longer give up on an Orbit tool call that's silent for five minutes, such as a held run_check or consult.
 - [Runs in habitats requirements](00082-feature-runs-in-habitats.md): Habitat Builder step 7, with [habitats] enabled every agent turn and verification step runs in a container from its repository's habitat, as a mapped non-root user, seeing only its checkout and its runtime's login and conversations, and reaching orbit only through the gateway's MCP relay.
