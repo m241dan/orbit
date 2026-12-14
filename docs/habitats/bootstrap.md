@@ -57,9 +57,10 @@ built, or no record detected yet), the work commands refuse what would start a r
 the planner's and the habitat builder's (`EXEMPT_ROLES`), with `not_configured` and "This
 repository has no proven habitat yet; build one first." (reason `habitat-not-ready`, see
 [Habitats on the wire](../protocol/habitats.md#work-before-a-proven-habitat)): `AddTask`,
-`AcceptTask` and `EditTask` for another role's task, `RunTasks`, `FireTrigger` for a review, a trigger running
-checks or one queuing any other role's task, and `SendMessage` to a conversational role other
-than the planner. The planner's chat is never refused for it.
+`AcceptTask` and `EditTask` for another role's task, `RunTasks`, `FireTrigger` for any trigger
+but one `is_exempt_trigger` allows (not a review's, running no checks and queuing only the exempt
+roles' tasks), and `SendMessage` to a conversational role other than the planner. The planner's
+chat is never refused for it.
 
 The tasks orbit queues itself meanwhile, such as fixes and reviews, wait on the board rather than
 run: the lanes that start by themselves skip the tasks of a role the habitat isn't ready for, and

@@ -10,9 +10,18 @@ from orbit.agent.domain.run_images import (
     HabitatNotReady,
     check_habitat_ready,
     choose_run_image,
+    is_exempt_trigger,
     refuse_unready,
 )
-from orbit.protocol import CODER, HABITAT_BUILDER, NOT_CONFIGURED, PLANNER, REVIEWER
+from orbit.agent.domain.triggers import Trigger
+from orbit.protocol import (
+    CODER,
+    HABITAT_BUILDER,
+    NOT_CONFIGURED,
+    PLANNER,
+    REVIEWER,
+    SUPER_REVIEW,
+)
 
 BOOTSTRAP = "sha256:bootstrap"
 DIGEST = "sha256:slice"
@@ -20,6 +29,8 @@ NONE = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
 """A habitat never built."""
 PROVEN = replace(NONE, state="proven", slice_digest=DIGEST)
 STALE = replace(PROVEN, state="stale")
+BUILDER = Trigger(on="manual", role=(PLANNER, HABITAT_BUILDER), prompt="Write it.", manual=True)
+"""A trigger queuing only the exempt roles' tasks."""
 
 
 @pytest.mark.parametrize(
@@ -65,3 +76,19 @@ def test_work_before_a_proven_habitat_is_refused_as_not_configured_with_its_word
         NOT_CONFIGURED,
         "This repository has no proven habitat yet; build one first.",
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "trigger", "exempt"),
+    [
+        ("habitat", None, False),
+        ("habitat", BUILDER, True),
+        ("habitat", BUILDER.model_copy(update={"checks": "task-checks"}), False),
+        ("habitat", BUILDER.model_copy(update={"role": (PLANNER, CODER)}), False),
+        (SUPER_REVIEW, BUILDER, False),
+    ],
+)
+def test_a_trigger_is_exempt_only_queuing_the_exempt_roles_without_checks_or_a_review(
+    name: str, trigger: Trigger | None, exempt: bool
+) -> None:
+    assert is_exempt_trigger(name, trigger) is exempt

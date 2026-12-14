@@ -30,7 +30,7 @@ from orbit.agent.domain.merge_holds import NOT_HELD
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_runtimes import check_model, check_settings
 from orbit.agent.domain.roles import Role, check_enabled
-from orbit.agent.domain.run_images import EXEMPT_ROLES, refuse_unready
+from orbit.agent.domain.run_images import is_exempt_trigger, refuse_unready
 from orbit.agent.domain.skills import check_task_skills
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import (
@@ -536,7 +536,7 @@ class WorkCommands:
         project's own, raising ``manual`` for it and running the tasks it queued; refused for any
         other name, one that wouldn't fire by hand, or any input, since they take none."""
         self._check_trigger(command)
-        if not self._is_exempt_trigger(command.trigger):
+        if not is_exempt_trigger(command.trigger, self._triggers().get(command.trigger)):
             self._check_ready(None)
         if not is_review_trigger(command.trigger):
             await self._raise_manual(command.trigger)
@@ -560,18 +560,6 @@ class WorkCommands:
         the repository's habitat isn't ready for it."""
         if not self._parts.ready(role):
             raise refuse_unready()
-
-    def _is_exempt_trigger(self, name: str) -> bool:
-        """Whether the trigger ``name`` starts only the exempt roles' work, which needs no
-        proven habitat: it queues tasks for none but them, and is neither a review's nor one
-        that runs checks."""
-        trigger = self._triggers().get(name)
-        return (
-            trigger is not None
-            and not is_review_trigger(name)
-            and trigger.checks is None
-            and set(trigger.roles) <= EXEMPT_ROLES
-        )
 
     def _check_trigger(self, command: FireTrigger) -> None:
         """Refuse a trigger that isn't built in or set ``manual = true``, or whose configured

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import HABITAT_BUILDER, PLANNER
 from orbit.protocol.habitats import (
     HABITAT_NOT_READY,
@@ -30,6 +31,15 @@ def check_habitat_ready(role: str | None, record: HabitatRecord | None) -> Habit
     if role in EXEMPT_ROLES or (record is not None and record.slice_digest is not None):
         return None
     return HabitatNotReady()
+
+
+def is_exempt_trigger(name: str, trigger: Trigger | None) -> bool:
+    """Whether the trigger ``name``, ``trigger``, none if there's no such trigger, starts only
+    the :data:`EXEMPT_ROLES`' work, which needs no proven habitat: it queues tasks for none but
+    them, and is neither a review's nor one that runs checks."""
+    if trigger is None or is_review_trigger(name) or trigger.checks is not None:
+        return False
+    return set(trigger.roles) <= EXEMPT_ROLES
 
 
 def choose_run_image(

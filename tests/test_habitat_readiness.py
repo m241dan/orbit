@@ -14,6 +14,7 @@ from orbit.protocol import (
     HABITAT_BUILDER,
     NOT_CONFIGURED,
     PLANNER,
+    SUPER_REVIEW,
     AcceptTask,
     AddTask,
     CommandAccepted,
@@ -170,6 +171,25 @@ async def test_firing_a_trigger_queuing_only_the_habitat_builders_task_is_accept
     )
     session = await hosting(triggers={**TRIGGERS, "habitat": builder})
     assert await answer_to(session, FireTrigger(trigger="habitat")) == ACCEPTED
+    await session.close()
+
+
+async def test_firing_a_planners_trigger_that_runs_checks_is_refused() -> None:
+    checking = Trigger(
+        on="manual", role=PLANNER, checks="task-checks", prompt="Plan", manual=True, label="Plan"
+    )
+    session = await hosting(triggers={**TRIGGERS, "checking": checking})
+    assert await answer_to(session, FireTrigger(trigger="checking")) == NOT_READY
+    await session.close()
+
+
+async def test_firing_the_super_review_before_the_habitat_is_proven_is_refused() -> None:
+    # A planner's super review, so it's refused for being a review's alone.
+    planners = TRIGGERS[SUPER_REVIEW].model_copy(update={"role": PLANNER})
+    session = await hosting(
+        reviewers=(suggests(),), review=True, triggers={**TRIGGERS, SUPER_REVIEW: planners}
+    )
+    assert await answer_to(session, FireTrigger(trigger=SUPER_REVIEW)) == NOT_READY
     await session.close()
 
 
