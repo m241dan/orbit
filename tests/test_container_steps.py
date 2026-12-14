@@ -16,7 +16,7 @@ from orbit.agent.domain.step_images import (
 )
 from orbit.agent.domain.verification import StepFailed, StepPassed, VerificationStep
 from orbit.tracing import Attributes, AttributeValue, NoSpan, SpanEventName, use_span
-from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps, StepRun
+from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
 
 MIRROR = "/state/mirrors/w1.git"
 CHECKOUT = "/state/checkouts/w1/coder"
@@ -42,7 +42,7 @@ class EventSpan(NoSpan):
 def images_of(runtime: FakeBuildRuntime, record: HabitatRecord | None = PROVEN) -> StepImages:
     """Step images starting containers through ``runtime`` for the workspace ``w1``, as the
     habitat ``record`` stands."""
-    return StepImages(ContainerSite(runtime, "w1", MIRROR, lambda: record))
+    return StepImages(ContainerSite(runtime, "w1", MIRROR, lambda: record, FakeCheckouts()))
 
 
 def test_steps_run_on_the_host_without_a_site() -> None:

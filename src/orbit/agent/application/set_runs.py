@@ -1,6 +1,8 @@
 """The named sets' runs: a set a trigger names with ``checks = "<set>"`` runs in the background,
 in a read-only snapshot of the base's latest commit set up with the tree's setup, never in the
-coder's tree (decision 13), so it never races with an agent there.
+coder's tree (decision 13), so it never races with an agent there. A run whose steps run in
+containers from the habitat's digest runs in a checkout of that commit made from the mirror
+instead, as a container reaches no git but the mirror's and writes nothing of the repository's.
 
 A run shows in the verification panel under its set's name, with the steps' states the startup
 check shows, until a task's verification takes the panel over for the rest of that run, and in
@@ -25,6 +27,7 @@ Each run is traced in an ``orbit.check_set`` span, as :class:`SetTracing` says.
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 
 from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
@@ -40,6 +43,7 @@ from orbit.agent.application.verifier import (
     convert_to_failure,
     record_result,
 )
+from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -105,7 +109,8 @@ class SetSite:
     hears how each run of a set that holds merges came out, ``finished`` raises
     ``set_finished`` for each run that ended, returning whether a trigger queued a task for it,
     and each run holds a check run's slot at ``seat`` from its setup to its last step; its steps
-    run where ``images`` says as it starts, its setup's writing the snapshot."""
+    run where ``images`` says as it starts, its setup's writing the snapshot, or the mirror's
+    checkout ``images`` makes in its place for steps run from a digest."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -135,6 +140,9 @@ class SetRun:
         self._site = site
         self._tracing = tracing
         self._shown = shown
+        self._image: StepImage = (
+            site.images.choose_image()
+        )  # Where the run going, or the last, runs.
         self._check_run = self._new_run(check_set)
         self._due = False  # Whether a run waits for the one running, or a halt, to end.
         self._showing = False  # Whether the run going still shows in the panel.
@@ -209,6 +217,7 @@ class SetRun:
     async def _run(self, trigger: str) -> None:
         check_set = self._set
         with self._tracing.run(check_set.name):
+            self._image = self._site.images.choose_image()
             self._check_run = self._new_run(check_set)
             self._showing = True
             self._output = ""
@@ -221,20 +230,28 @@ class SetRun:
             await self._check_run.run(check, self._report, wording)
 
     async def _in_snapshot(self, check_set: CheckSet) -> tuple[str, Failure | Killed | None]:
-        """Run ``check_set``'s steps in a snapshot of the base's latest commit, set up with the
-        tree's setup, if it has one; returns that commit and the first failure, or the step the
-        system killed."""
+        """Run ``check_set``'s steps in a snapshot of the base's latest commit, or a checkout of
+        it from the mirror, as :meth:`_enter_base` says, set up with the tree's setup, if it has
+        one; returns that commit and the first failure, or the step the system killed."""
         tree = self._site.tree
         commit = await tree.base_commit()
-        async with snapshot_of(tree, commit, self._site.publish) as root:
+        async with self._enter_base(commit) as root:
             return commit, await self._check_run.verify(root, tree.setup)
 
+    def _enter_base(self, commit: str) -> AbstractAsyncContextManager[str]:
+        """Where the run going runs at ``commit``: in a checkout made from the mirror, named as
+        its agent, when its steps run from a digest; else in a snapshot of the tree."""
+        checkout = self._site.images.make_checkout(self._image, commit, self.agent_id)
+        if checkout is not None:
+            return checkout
+        return snapshot_of(self._site.tree, commit, self._site.publish)
+
     def _new_run(self, check_set: CheckSet) -> CheckRun:
-        """A run of ``check_set``'s steps, where the site's images say as it starts, each timed
-        as a child of the run's span, the current one, its setup mounting the snapshot
+        """A run of ``check_set``'s steps, where the site's images said as it started, each
+        timed as a child of the run's span, the current one, its setup mounting its checkout
         writable."""
         images = self._site.images
-        image = images.choose_image()
+        image = self._image
         run_step = self._site.run_step
 
         def run_checks() -> StepRunner:

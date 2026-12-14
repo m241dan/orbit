@@ -106,8 +106,9 @@ that can't start fails its step with the runtime's message.
 The environment check reuse records for each pass is that digest, `digest:<id>` (`host` with
 habitats off), so a pass from another digest, or from the host, is never reused. The recheck
 after a rebase and [named sets](check-sets.md) run the same way from the habitat's current
-proven digest, a set's setup mounting its snapshot writable so what it installs stays for the
-steps. The [startup check](startup-check.md) gives way to the habitat's proof.
+proven digest, the recheck in the coder's checkout and a set in a checkout of the base made from
+the mirror for its run, never in a snapshot of your repository, the set's setup mounting that
+checkout writable so what it installs stays for the steps. The [startup check](startup-check.md) gives way to the habitat's proof.
 
 While the workspace's habitat was never proven, no step runs: each fails with `This repository
 has no proven habitat yet; build one first.`, rather than running on the host. With habitats

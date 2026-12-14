@@ -213,7 +213,9 @@ def _choose_step_images(parts: HostParts, detection: HabitatDetection) -> StepIm
     if runtime is None or made is None:
         return StepImages()
     return StepImages(
-        ContainerSite(runtime, parts.workspace_id, made.mirror, lambda: detection.record)
+        ContainerSite(
+            runtime, parts.workspace_id, made.mirror, lambda: detection.record, made.checkouts
+        )
     )
 
 

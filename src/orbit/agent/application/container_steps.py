@@ -1,13 +1,16 @@
 """Running a verification step in a fresh container of its own, stopped once it ends, however it
 ends: the habitat builder's proof steps, and, while habitats are on, every verification step
 and agent's ``run_check``, from the slice digest their run uses, or refused while there's
-none."""
+none; a run that sets its checkout up from a digest, as a named set's does, in a checkout made
+from the mirror for it."""
 
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, assert_never
 
 from orbit.agent.application.ports import (
+    Checkouts,
     ContainerPlace,
     HabitatRuntime,
     Place,
@@ -74,12 +77,14 @@ async def run_step_in_container(
 class ContainerSite:
     """Where the workspace ``workspace_id``'s verification steps run while habitats are on:
     in containers ``runtime`` starts, mounting its mirror at ``mirror`` beside their checkout,
-    from the slice of the habitat whose ``record`` its detection holds now."""
+    from the slice of the habitat whose ``record`` its detection holds now; a run that needs a
+    checkout of its own has ``checkouts`` make it from that mirror."""
 
     runtime: HabitatRuntime
     workspace_id: str
     mirror: str
     record: Callable[[], HabitatRecord | None]
+    checkouts: Checkouts
 
 
 class StepImages:
@@ -113,6 +118,33 @@ class StepImages:
                 return _run_from_digest(self._site, digest, mode, run_step)
             case unexpected:
                 assert_never(unexpected)
+
+    def make_checkout(
+        self, image: StepImage, commit: str, name: str
+    ) -> AbstractAsyncContextManager[str] | None:
+        """The checkout ``name`` at ``commit``, made from the site's mirror and dropped on the
+        way out, for steps run from ``image``'s digest, as a container reaches no other
+        repository's git; ``None`` for steps run on the host or refused."""
+        if not isinstance(image, DigestSteps):
+            return None
+        assert self._site is not None  # Only a site's images have digests.
+        return _enter_checkout(self._site, commit, name)
+
+
+@asynccontextmanager
+async def _enter_checkout(site: ContainerSite, commit: str, name: str) -> AsyncIterator[str]:
+    """The path of the checkout ``name`` at ``commit``, made from ``site``'s mirror, one left by
+    an earlier orbit under its name dropped first, and dropped on the way out, however the body
+    ends, cancellation included, a failure to drop it recorded on the current span."""
+    checkouts = site.checkouts
+    left = await checkouts.find(site.workspace_id, name)
+    if left is not None:
+        await checkouts.drop(left)
+    path = await checkouts.make(site.workspace_id, commit, name)
+    try:
+        yield path
+    finally:
+        await clean_up(checkouts.drop(path))
 
 
 def _refuse_steps(message: str) -> StepRunner:

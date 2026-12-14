@@ -25,11 +25,11 @@ from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import HABITAT_NOT_READY, DigestSteps
-from orbit.agent.domain.verification import CheckSet, FixTarget, Killed
+from orbit.agent.domain.verification import CheckSet, FixTarget, Killed, StepFailed
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import FakeHost, FakeTree, agents_for
 from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion, started
-from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps, StepRun
+from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
 from tests.waiting import eventually
 
 MIRROR = "/state/mirrors/w1.git"
@@ -137,7 +137,7 @@ async def check(
     verification = Verification(checked.steps, edits_nothing)
     checker = verifier(verification, lambda: CHECKS, tasks, ignore, FakeTree())
     if habitats:
-        site = ContainerSite(checked.runtime, "w1", MIRROR, lambda: habitat.record)
+        site = ContainerSite(checked.runtime, "w1", MIRROR, lambda: habitat.record, FakeCheckouts())
         checker.images = StepImages(site)
     run = watch.run = AgentRun(task_id, tasks, checker, AgentDesk(agents, ignore))
     await asyncio.wait_for(run.run("base", CHECKOUT), 10)
@@ -163,8 +163,12 @@ async def runs_lint_then_the_habitat_moves(call: Call, feed: Feed, habitat: Habi
 def overlay_from(digest: str) -> tuple[str, str, tuple[BindMount, ...]]:
     """A step container from ``digest``, running mapped, with the checkout as an overlay and
     the mirror read-only."""
-    binds = (BindMount(CHECKOUT, CHECKOUT, "overlay"), BindMount(MIRROR, MIRROR, "read-only"))
-    return digest, "mapped", binds
+    return digest, "mapped", (BindMount(CHECKOUT, CHECKOUT, "overlay"), mirror_bind())
+
+
+def mirror_bind() -> BindMount:
+    """The mirror, bound read-only beside a step container's checkout."""
+    return BindMount(MIRROR, MIRROR, "read-only")
 
 
 def described(spec: ContainerSpec) -> tuple[str, str, tuple[BindMount, ...]]:
@@ -240,29 +244,94 @@ async def test_a_verification_no_run_asked_for_runs_from_the_habitats_digest_now
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, ignore), ignore)
-    verifier.images = StepImages(ContainerSite(runtime, "w1", MIRROR, lambda: habitat.record))
+    verifier.images = StepImages(
+        ContainerSite(runtime, "w1", MIRROR, lambda: habitat.record, FakeCheckouts())
+    )
     habitat.record = proven_on("sha256:b")
 
     assert await verifier.check(task_id, None, CHECKOUT) is None  # As a recheck after a rebase.
     assert [described(spec) for _, spec in runtime.started] == [overlay_from("sha256:b")] * 2
 
 
-async def test_a_named_set_runs_from_the_habitats_digest_its_setup_writing_the_snapshot() -> None:
-    runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    tree = FakeTree()
-    tree.setup = Setup(command=("uv", "sync"))
-    images = StepImages(ContainerSite(runtime, "w1", MIRROR, lambda: proven_on("sha256:a")))
-    site = SetSite(tree, steps, ignore, lambda: False, images=images)
-    runs = SetRuns((CheckSet("slow", CHECKS),), site, SetTracing())
+SET_CHECKOUT = "/state/checkouts/w1/set-slow"
+"""The checkout a run of the set ``slow`` makes from the mirror."""
 
-    runs.run("slow", "slow")
-    await eventually(lambda: len(runtime.stopped) == 3)
+
+@dataclass
+class SetRun:
+    """A run of the set ``slow``, with ``CHECKS``, set up with ``uv sync``, started through
+    ``runtime`` from ``sha256:a``, its steps run by ``steps``, in checkouts ``checkouts`` makes
+    from the mirror, as the base ``tree`` names."""
+
+    runtime: FakeBuildRuntime = field(default_factory=FakeBuildRuntime)
+    steps: PlacedSteps = field(default_factory=PlacedSteps)
+    checkouts: FakeCheckouts = field(default_factory=FakeCheckouts)
+    tree: FakeTree = field(default_factory=FakeTree)
+
+    def start(self) -> SetRuns:
+        """The set's runs, its run started."""
+        self.tree.setup = Setup(command=("uv", "sync"))
+        record = proven_on("sha256:a")
+        site = ContainerSite(self.runtime, "w1", MIRROR, lambda: record, self.checkouts)
+        set_site = SetSite(self.tree, self.steps, ignore, lambda: False, images=StepImages(site))
+        runs = SetRuns((CheckSet("slow", CHECKS),), set_site, SetTracing())
+        runs.run("slow", "slow")
+        return runs
+
+
+async def test_a_named_set_runs_from_the_digest_in_a_mirror_checkout_of_the_base() -> None:
+    run = SetRun()
+    runs = run.start()
+    await eventually(lambda: run.checkouts.dropped)
     await runs.close()
 
-    snapshot = "/work/review-base"
-    assert [run.name for run in steps.runs] == ["setup", "Lint", "Tests"]
-    assert [(spec.image, spec.binds[0]) for _, spec in runtime.started] == [
-        ("sha256:a", BindMount(snapshot, snapshot, "writable")),
-        ("sha256:a", BindMount(snapshot, snapshot, "overlay")),
-        ("sha256:a", BindMount(snapshot, snapshot, "overlay")),
+    # Never in a snapshot of the user's repository, whose git the container can't reach.
+    assert run.tree.snapshots == []
+    assert run.checkouts.made == [(SET_CHECKOUT, "base")]
+    assert run.checkouts.dropped == [SET_CHECKOUT]
+    assert [step.name for step in run.steps.runs] == ["setup", "Lint", "Tests"]
+    assert [(spec.image, spec.binds) for _, spec in run.runtime.started] == [
+        ("sha256:a", (BindMount(SET_CHECKOUT, SET_CHECKOUT, mode), mirror_bind()))
+        for mode in ("writable", "overlay", "overlay")
     ]
+
+
+async def test_a_named_sets_mirror_checkout_left_from_earlier_is_dropped_first() -> None:
+    run = SetRun()
+    run.checkouts.left["set-slow"] = SET_CHECKOUT
+    runs = run.start()
+    await eventually(lambda: len(run.checkouts.dropped) == 2)
+    await runs.close()
+
+    assert run.checkouts.made == [(SET_CHECKOUT, "base")]
+
+
+async def test_a_named_sets_mirror_checkout_is_dropped_after_a_failed_step() -> None:
+    run = SetRun(steps=PlacedSteps({"Lint": StepFailed("lint failed")}))
+    runs = run.start()
+    await eventually(lambda: run.checkouts.dropped)
+    await runs.close()
+
+    assert [step.name for step in run.steps.runs] == ["setup", "Lint"]
+    assert run.checkouts.dropped == [SET_CHECKOUT]
+    assert runs.failures["slow"][1] == "lint failed"
+
+
+async def test_a_named_sets_mirror_checkout_is_dropped_when_its_run_is_cancelled() -> None:
+    run = SetRun()
+    run.steps.gate = asyncio.Event()
+    runs = run.start()
+    await eventually(lambda: run.steps.runs)
+
+    await runs.stop()
+
+    assert run.checkouts.dropped == [SET_CHECKOUT]
+
+
+async def test_a_named_sets_mirror_checkout_that_cannot_be_dropped_leaves_its_outcome() -> None:
+    run = SetRun(checkouts=FakeCheckouts(drop_failure="busy"))
+    runs = run.start()
+    await eventually(lambda: run.checkouts.dropped)
+    await runs.close()
+
+    assert runs.failures == {}

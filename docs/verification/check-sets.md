@@ -44,7 +44,12 @@ the workspace opens (`The set mutation has no trigger, so it never runs.`).
 A trigger running a set runs its steps in order, in the background, in a read-only snapshot of your
 branch's latest commit, set up with the project's setup command first (see
 [Where tasks run](../tasks/worktree.md)) as the startup check's is, never in the coder's worktree,
-so it doesn't hold up the work or race with an agent there. The verification panel shows the run
+so it doesn't hold up the work or race with an agent there. With habitats enabled and its steps
+running in containers from the habitat's digest, it runs instead in a checkout of that commit made
+from the workspace's [mirror](../habitats/mirrors.md), `<state>/checkouts/<workspace-id>/set-<name>`,
+made as the run starts (one left by an earlier orbit dropped first) and dropped as it ends, however
+it ends, cancelled included, as a container reaches no git but the mirror's and writes nothing
+inside your repository. The verification panel shows the run
 under the set's name, with the same step states as the startup check, until a task's verification
 takes the panel over; that run then shows no more there, and the set's next run takes the panel
 again as it starts. The agents pane and All show it as `checker`, its agent `set-<name>`, which you
