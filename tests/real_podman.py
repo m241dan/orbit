@@ -54,6 +54,21 @@ needs_podman = pytest.mark.skipif(
 """Skips a real-Podman test unless the real-Podman tests run."""
 
 
+def is_userns_enabled(env: Mapping[str, str]) -> bool:
+    """Whether ``env`` asks for the real-Podman tests that start user-namespaced containers
+    as well as for the real-Podman tests: the test Podman must have the options those need."""
+    return is_enabled(env) and env.get("ORBIT_PODMAN_USERNS_TESTS") == "1"
+
+
+needs_podman_userns = pytest.mark.skipif(
+    not is_userns_enabled(os.environ),
+    reason="set ORBIT_PODMAN_USERNS_TESTS=1 as well as ORBIT_PODMAN_TESTS=1,"
+    " ORBIT_TEST_CONTAINER_HOST and ORBIT_TEST_SCRATCH to run",
+)
+"""Skips a real-Podman test that starts user-namespaced containers unless those tests are asked
+for, once the test Podman has their options, as well as the real-Podman tests."""
+
+
 @dataclass(frozen=True)
 class PodmanRun:
     """The test Podman one test run reaches with the command ``podman``, labelling what it

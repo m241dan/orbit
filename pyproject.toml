@@ -116,6 +116,7 @@ asyncio_mode = "auto"
 timeout = 60
 markers = [
     "podman: needs a real test Podman; skipped unless ORBIT_PODMAN_TESTS=1, ORBIT_TEST_CONTAINER_HOST and ORBIT_TEST_SCRATCH are set",
+    "podman_userns: starts user-namespaced containers in the test Podman; skipped unless ORBIT_PODMAN_USERNS_TESTS=1 as well as the podman marker's variables are set, and not run in CI",
 ]
 
 [tool.coverage.run]

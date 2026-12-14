@@ -32,7 +32,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/orbit-test"
           podman system service --time=0 "unix://$RUNNER_TEMP/podman.sock" &
           timeout 30 sh -c 'until [ -S "$RUNNER_TEMP/podman.sock" ]; do sleep 0.2; done'
-      - run: uv run pytest -m podman -n 2
+      # Not the user-namespace tests: GitHub's rootless Podman maps ids differently.
+      - run: uv run pytest -m "podman and not podman_userns" -n 2
         env:
           ORBIT_TEST_CONTAINER_HOST: unix://${{ runner.temp }}/podman.sock
           ORBIT_TEST_SCRATCH: ${{ runner.temp }}/orbit-test

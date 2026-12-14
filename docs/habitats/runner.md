@@ -41,6 +41,10 @@ answers every open connection, closes them and removes the socket.
   container it starts.
 - `--podman PROGRAM`, default `podman`, and `--podman-url URL`, which adds `--url URL` to every
   Podman call. Podman never gets orbit's `PODMAN_USERNS` or `CONTAINER_HOST`.
+- `--owner-id N`, a non-negative number, default 0: the id that owns the runner's roots as its
+  Podman sees them; mapped containers run their user as it (see [Mapped
+  containers](#mapped-containers)). 0 for a rootful runner. A negative or non-numeric one exits
+  with status 2.
 
 ## The socket
 
@@ -64,8 +68,9 @@ One connection carries one request. Every line is one JSON object of at most 1 M
 left out; byte chunks are base64. The request is the first line, chosen by its `request` field:
 
 - `start`: `image`, `user`, `binds` (each `{source, target, mode}`, mode `read-only`, `writable`
-  or `overlay`), `env`, `network` (`open` or `none`), `memory_mb`, `cpus` and `labels`. Answered
-  `{"frame": "started", "container_id": …}`.
+  or `overlay`), `env`, `network` (`open` or `none`), `memory_mb`, `cpus`, `labels` and
+  `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)).
+  Answered `{"frame": "started", "container_id": …}`.
 - `exec`: `container_id`, `command`, `cwd` and `env`. The connection stays open for the session:
   the client sends `stdin` (`data`), `close_stdin` and `signal` (`number`) frames, and the runner
   sends `stdout` and `stderr` frames (`data`) and finally `{"frame": "exited", "status": …}`. A
@@ -98,6 +103,27 @@ why, or `{"frame": "failed", "message": …}` carrying Podman's message (or sayi
 failed, or `the runner is stopping` for a connection still open when it stops). A failed build's
 message, worded by `runner_rules`' `word_build_failure`, is `podman build exited with <status>: `
 and the last 20 lines of its stderr, or of its stdout when its stderr is empty. One connection's failure never stops the runner.
+
+## Mapped containers
+
+A spec's `identity` (`ContainerSpec.identity`) says whom its container runs as. With `image`,
+the default, it runs as the spec's `user`, with no id maps, as every spec did before. With
+`mapped`, it runs as `--user 1000:1000` in a user namespace of its own, the spec's `user` left
+aside, so files it writes in a writable bind belong to whoever owns the runner's roots and a
+compromised command isn't root on them. Its maps are the runner's to choose, from its
+`--owner-id`: a request can't carry any, so `uidmap`, `gidmap` or `userns` in a `start` is
+refused as an unknown field, and `--userns` is never given. For an owner of 0 they are:
+
+```
+--uidmap 0:1:1000 --uidmap 1000:0:1 --uidmap 1001:1001:64536
+--gidmap 0:1:1000 --gidmap 1000:0:1 --gidmap 1001:1001:64536
+```
+
+`runner_rules`' `build_id_maps` computes them for any owner: container id 1000 maps to the
+owner, and every other container id up to 65536, in order, to the ids from 1 up to 65536 that
+aren't the owner, so no id is mapped twice on either side and no other one to the runner's
+root. An owner among those ids takes one of them, so the last container id, 65536, goes
+unmapped; for an owner of 1001 the maps are `0:1:1000`, `1000:1001:1` and `1001:1002:64535`.
 
 ## The agent slice
 

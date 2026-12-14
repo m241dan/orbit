@@ -93,6 +93,10 @@ async def test_a_valid_start_is_answered_with_the_containers_id(tmp_path: Path) 
         ({"cap_add": ["SYS_ADMIN"]}, "cap_add"),
         ({"devices": ["/dev/kvm"]}, "devices"),
         ({"network": "host"}, "network"),
+        ({"uidmap": ["0:0:65536"]}, "uidmap"),
+        ({"gidmap": ["0:0:65536"]}, "gidmap"),
+        ({"userns": "host"}, "userns"),
+        ({"identity": "root"}, "identity"),
     ],
 )
 async def test_a_start_asking_for_more_than_the_wire_allows_is_refused_without_podman(

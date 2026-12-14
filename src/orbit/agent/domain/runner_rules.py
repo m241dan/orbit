@@ -258,12 +258,13 @@ def _is_option(value: str) -> bool:
 
 
 def build_run_arguments(
-    spec: ContainerSpec, runner_id: str, real_sources: Mapping[str, str]
+    spec: ContainerSpec, runner_id: str, real_sources: Mapping[str, str], owner_id: int
 ) -> tuple[str, ...]:
     """The arguments after the Podman program that start a container from ``spec``, accepted
     by :func:`check_spec` with ``real_sources``, idling under ``sleep infinity`` and labelled as
     runner ``runner_id``'s; each bind is mounted from the real path in ``real_sources`` that was
-    checked, so Podman resolves no path of its own."""
+    checked, so Podman resolves no path of its own, and a mapped spec runs as the mapped user,
+    mapped to ``owner_id``, the id owning the runner's roots."""
     return (
         "run",
         "--detach",
@@ -271,8 +272,7 @@ def build_run_arguments(
         "--label",
         f"{RUNNER_LABEL}={runner_id}",
         *_build_label_arguments(spec.labels),
-        "--user",
-        spec.user,
+        *_build_identity_arguments(spec, owner_id),
         *_build_env_arguments(spec.env),
         *(
             argument
@@ -284,6 +284,97 @@ def build_run_arguments(
         "sleep",
         spec.image,
         "infinity",
+    )
+
+
+MAPPED_ID = 1000
+"""The uid and gid a mapped container's user has in it."""
+
+LAST_MAPPED_ID = 65536
+"""The highest id a mapped container's maps use on either side: Podman's usual range of 65,536
+ids above the namespace's own root."""
+
+
+@dataclass(frozen=True)
+class IdMap:
+    """The ``size`` container ids from ``container`` up, mapped to the ids from ``host`` up as
+    the runner's Podman sees them."""
+
+    container: int
+    host: int
+    size: int
+
+
+def build_id_maps(owner_id: int) -> tuple[IdMap, ...]:
+    """The id maps of a mapped container, in container id order: :data:`MAPPED_ID` to
+    ``owner_id``, and every other container id up to :data:`LAST_MAPPED_ID`, in order, to the
+    ids from 1 up to it that aren't ``owner_id``, so no id is mapped twice on either side and no
+    other one to the runner's root; with ``owner_id`` among those ids, the last container id is
+    left unmapped."""
+    containers = _split_range(0, LAST_MAPPED_ID + 1, MAPPED_ID)
+    hosts = _split_range(1, LAST_MAPPED_ID + 1, owner_id)
+    return tuple(
+        sorted(
+            (IdMap(MAPPED_ID, owner_id, 1), *_map_ranges(containers, hosts)),
+            key=lambda id_map: id_map.container,
+        )
+    )
+
+
+IdRange = tuple[int, int]
+"""The ids from the first up to, but not including, the second."""
+
+
+def _split_range(start: int, end: int, left_out: int) -> tuple[IdRange, ...]:
+    """The non-empty ranges of the ids from ``start`` up to ``end`` but ``left_out``."""
+    pieces = (
+        ((start, left_out), (left_out + 1, end)) if start <= left_out < end else ((start, end),)
+    )
+    return tuple(piece for piece in pieces if piece[0] < piece[1])
+
+
+def _map_ranges(containers: tuple[IdRange, ...], hosts: tuple[IdRange, ...]) -> tuple[IdMap, ...]:
+    """The maps of the ids of ``containers`` to those of ``hosts``, each in order, until either
+    runs out."""
+    if not containers or not hosts:
+        return ()
+    container, host = containers[0], hosts[0]
+    size = min(container[1] - container[0], host[1] - host[0])
+    return (
+        IdMap(container[0], host[0], size),
+        *_map_ranges(_drop_ids(containers, size), _drop_ids(hosts, size)),
+    )
+
+
+def _drop_ids(ranges: tuple[IdRange, ...], count: int) -> tuple[IdRange, ...]:
+    """``ranges`` without the first ``count`` ids, which the first range holds."""
+    start, end = ranges[0]
+    return ((start + count, end), *ranges[1:]) if start + count < end else ranges[1:]
+
+
+def _build_identity_arguments(spec: ContainerSpec, owner_id: int) -> tuple[str, ...]:
+    """The Podman arguments that run ``spec``'s container as its user, or, when it's mapped, as
+    the mapped user with its id maps to ``owner_id``."""
+    match spec.identity:
+        case "image":
+            return ("--user", spec.user)
+        case "mapped":
+            return ("--user", f"{MAPPED_ID}:{MAPPED_ID}", *_build_map_arguments(owner_id))
+        case _:
+            assert_never(spec.identity)
+
+
+def _build_map_arguments(owner_id: int) -> tuple[str, ...]:
+    """The Podman arguments that give a mapped container :func:`build_id_maps`' maps to
+    ``owner_id``, the same for uids and gids."""
+    maps = tuple(
+        f"{id_map.container}:{id_map.host}:{id_map.size}" for id_map in build_id_maps(owner_id)
+    )
+    return tuple(
+        argument
+        for option in ("--uidmap", "--gidmap")
+        for id_map in maps
+        for argument in (option, id_map)
     )
 
 

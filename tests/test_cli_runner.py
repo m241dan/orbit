@@ -20,11 +20,15 @@ class Runner:
     """What ``orbit runner`` built: each Podman runner's arguments, and the sockets served."""
 
     built: list[tuple[tuple[str, ...], str, list[str]]] = field(default_factory=list)
+    owner_ids: list[int] = field(default_factory=list)
     sockets: list[Path] = field(default_factory=list)
 
-    def build(self, podman: Sequence[str], runner_id: str, roots: Sequence[str]) -> PodmanRunner:
+    def build(
+        self, podman: Sequence[str], runner_id: str, roots: Sequence[str], owner_id: int = 0
+    ) -> PodmanRunner:
         self.built.append((tuple(podman), runner_id, list(roots)))
-        return PodmanRunner(podman, runner_id, roots)
+        self.owner_ids.append(owner_id)
+        return PodmanRunner(podman, runner_id, roots, owner_id)
 
     async def serve_runner(
         self, socket_path: Path, podman_runner: PodmanRunner, announce: Callable[[str], None]
@@ -96,6 +100,7 @@ def test_the_runner_defaults_to_local_podman_with_no_roots(
 
     assert result.exit_code == 0, result.output
     assert recording.built == [(("podman",), "local", [])]
+    assert recording.owner_ids == [0]
     assert recording.sockets == [socket_path]
     assert result.output == f"orbit runner listening on {socket_path}\n"
 
@@ -134,6 +139,27 @@ def test_the_runner_resolves_its_roots_and_passes_the_podman_url(
             [os.path.realpath(tmp_path / "homes"), os.path.realpath(tmp_path / "real")],
         )
     ]
+
+
+def test_the_owner_id_option_reaches_the_podman_runner(tmp_path: Path, recording: Runner) -> None:
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--owner-id", "1001"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert recording.owner_ids == [1001]
+
+
+@pytest.mark.parametrize("owner_id", ["-1", "root"])
+def test_an_owner_id_that_isnt_a_non_negative_number_exits_2(
+    owner_id: str, tmp_path: Path, recording: Runner
+) -> None:
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--owner-id", owner_id]
+    )
+
+    assert result.exit_code == 2
+    assert recording.sockets == []
 
 
 def test_a_regular_file_at_the_socket_path_exits_2(tmp_path: Path) -> None:

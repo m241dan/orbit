@@ -43,6 +43,18 @@ def test_a_start_request_fills_in_what_it_leaves_out() -> None:
     )
 
 
+def test_a_start_request_carries_its_identity_and_defaults_to_the_images() -> None:
+    line = b'{"request": "start", "image": "d", "user": "r", "network": "open", "identity": "%s"}'
+
+    mapped = parse_request(line % b"mapped")
+    image = parse_request(b'{"request": "start", "image": "d", "user": "r", "network": "open"}')
+
+    assert isinstance(mapped, StartRequest)
+    assert mapped.identity == "mapped"
+    assert isinstance(image, StartRequest)
+    assert image.identity == "image"
+
+
 @pytest.mark.parametrize(
     ("line", "named"),
     [
@@ -55,6 +67,11 @@ def test_a_start_request_fills_in_what_it_leaves_out() -> None:
             "memory_mb",
         ),
         (b'{"request": "stop", "container_id": "a", "binds": []}', "binds"),
+        (
+            b'{"request": "start", "image": "d", "user": "r", "network": "open",'
+            b' "identity": "mapped", "uidmap": ["0:0:1"]}',
+            "uidmap",
+        ),
     ],
 )
 def test_a_request_with_a_field_out_of_bounds_is_refused_naming_it(line: bytes, named: str) -> None:

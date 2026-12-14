@@ -58,6 +58,17 @@ PodmanUrlOption = Annotated[
     typer.Option("--podman-url", metavar="URL", help="Pass --url URL to every Podman call."),
 ]
 
+OwnerIdOption = Annotated[
+    int,
+    typer.Option(
+        "--owner-id",
+        metavar="N",
+        min=0,
+        help="The id that owns the runner's roots as its Podman sees them; mapped containers run"
+        " their user as it. 0 for a rootful runner.",
+    ),
+]
+
 
 def start_runner(
     # #lizard forgives(parameter_count): Typer takes each of the command's options as a parameter.
@@ -70,6 +81,7 @@ def start_runner(
     runner_id: RunnerIdOption = "local",
     podman: PodmanOption = "podman",
     podman_url: PodmanUrlOption = None,
+    owner_id: OwnerIdOption = 0,
 ) -> None:
     """Serve the runner's requests on a Unix socket, the one process that talks to Podman.
 
@@ -86,7 +98,7 @@ def start_runner(
         }
     )
     command = (podman, *(("--url", podman_url) if podman_url else ()))
-    _serve(socket, PodmanRunner(command, runner_id, roots))
+    _serve(socket, PodmanRunner(command, runner_id, roots, owner_id=owner_id))
 
 
 def _resolve_roots(given: dict[str, Path | None]) -> list[str]:

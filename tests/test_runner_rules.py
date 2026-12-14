@@ -22,10 +22,13 @@ from orbit.agent.domain.runner_rules import (
     DELIVER_SIGNAL,
     FAILURE_LINES,
     FORWARDED_SIGNALS,
+    LAST_MAPPED_ID,
+    MAPPED_ID,
     RECORD_PID,
     SLICE_USER_SCRIPT,
     ExecAccepted,
     ExecRefused,
+    IdMap,
     ImageBuildAccepted,
     ImageBuildRefused,
     ListAccepted,
@@ -35,6 +38,7 @@ from orbit.agent.domain.runner_rules import (
     SpecRefused,
     build_build_arguments,
     build_exec_arguments,
+    build_id_maps,
     build_list_arguments,
     build_remove_arguments,
     build_run_arguments,
@@ -245,7 +249,7 @@ def test_build_run_arguments_gives_every_part_of_the_spec() -> None:
         labels={"orbit.task": "7"},
     )
 
-    assert build_run_arguments(spec, "local", own_sources(spec)) == (
+    assert build_run_arguments(spec, "local", own_sources(spec), 0) == (
         "run",
         "--detach",
         "--init",
@@ -291,14 +295,14 @@ def test_build_run_arguments_mounts_each_binds_real_path_not_the_requested_one(
 ) -> None:
     spec = replace(SPEC, binds=(BindMount("/r/link", "/work", mode),))
 
-    built = build_run_arguments(spec, "local", {"/r/link": "/r/real"})
+    built = build_run_arguments(spec, "local", {"/r/link": "/r/real"}, 0)
 
     assert built[7:9] == arguments
     assert "/r/link" not in "".join(built)
 
 
 def test_build_run_arguments_gives_no_network_argument_for_an_open_network() -> None:
-    assert build_run_arguments(SPEC, "local", {}) == (
+    assert build_run_arguments(SPEC, "local", {}, 0) == (
         "run",
         "--detach",
         "--init",
@@ -311,6 +315,112 @@ def test_build_run_arguments_gives_no_network_argument_for_an_open_network() -> 
         "docker.io/library/debian:bookworm-slim",
         "infinity",
     )
+
+
+MAPS_FOR_ROOT = (
+    "--uidmap",
+    "0:1:1000",
+    "--uidmap",
+    "1000:0:1",
+    "--uidmap",
+    "1001:1001:64536",
+    "--gidmap",
+    "0:1:1000",
+    "--gidmap",
+    "1000:0:1",
+    "--gidmap",
+    "1001:1001:64536",
+)
+"""The map arguments of a mapped container whose runner's roots belong to its root."""
+
+
+def test_build_run_arguments_runs_a_mapped_spec_as_1000_mapped_to_an_owner_of_0() -> None:
+    spec = replace(SPEC, user="root", identity="mapped")
+
+    assert build_run_arguments(spec, "local", {}, 0) == (
+        "run",
+        "--detach",
+        "--init",
+        "--label",
+        "orbit.runner=local",
+        "--user",
+        "1000:1000",
+        *MAPS_FOR_ROOT,
+        "--entrypoint",
+        "sleep",
+        "docker.io/library/debian:bookworm-slim",
+        "infinity",
+    )
+
+
+def test_build_run_arguments_maps_a_mapped_spec_to_another_owner_using_no_id_twice() -> None:
+    built = build_run_arguments(replace(SPEC, identity="mapped"), "local", {}, 1001)
+    uid_maps = [built[index + 1] for index, word in enumerate(built) if word == "--uidmap"]
+    gid_maps = [built[index + 1] for index, word in enumerate(built) if word == "--gidmap"]
+
+    assert uid_maps == ["0:1:1000", "1000:1001:1", "1001:1002:64535"]
+    assert gid_maps == uid_maps
+
+
+@pytest.mark.parametrize("owner_id", [0, 1001])
+def test_build_run_arguments_gives_an_image_spec_its_own_user_and_no_maps(owner_id: int) -> None:
+    built = build_run_arguments(replace(SPEC, user="root"), "local", {}, owner_id)
+
+    assert built[5:7] == ("--user", "root")
+    assert {"--uidmap", "--gidmap", "--userns"}.isdisjoint(built)
+
+
+@pytest.mark.parametrize(
+    ("owner_id", "maps"),
+    [
+        (0, (IdMap(0, 1, 1000), IdMap(1000, 0, 1), IdMap(1001, 1001, 64536))),
+        (1001, (IdMap(0, 1, 1000), IdMap(1000, 1001, 1), IdMap(1001, 1002, 64535))),
+        (
+            500,
+            (
+                IdMap(0, 1, 499),
+                IdMap(499, 501, 501),
+                IdMap(1000, 500, 1),
+                IdMap(1001, 1002, 64535),
+            ),
+        ),
+        (
+            1000,
+            (
+                IdMap(0, 1, 999),
+                IdMap(999, 1001, 1),
+                IdMap(1000, 1000, 1),
+                IdMap(1001, 1002, 64535),
+            ),
+        ),
+        (1, (IdMap(0, 2, 1000), IdMap(1000, 1, 1), IdMap(1001, 1002, 64535))),
+        (65536, (IdMap(0, 1, 1000), IdMap(1000, 65536, 1), IdMap(1001, 1001, 64535))),
+        (100000, (IdMap(0, 1, 1000), IdMap(1000, 100000, 1), IdMap(1001, 1001, 64536))),
+    ],
+)
+def test_build_id_maps_maps_1000_to_the_owner_and_the_rest_around_it(
+    owner_id: int, maps: tuple[IdMap, ...]
+) -> None:
+    assert build_id_maps(owner_id) == maps
+
+
+def expand_ids(maps: tuple[IdMap, ...]) -> tuple[list[int], list[int]]:
+    """Every container id and every host id ``maps`` use, each as often as they use it."""
+    return (
+        [id_map.container + offset for id_map in maps for offset in range(id_map.size)],
+        [id_map.host + offset for id_map in maps for offset in range(id_map.size)],
+    )
+
+
+@settings(database=None, max_examples=25)
+@given(owner_id=st.integers(min_value=0, max_value=LAST_MAPPED_ID + 2))
+def test_build_id_maps_uses_no_id_twice_and_maps_no_other_id_to_root(owner_id: int) -> None:
+    containers, hosts = expand_ids(build_id_maps(owner_id))
+
+    assert len(set(containers)) == len(containers)
+    assert len(set(hosts)) == len(hosts)
+    assert dict(zip(containers, hosts, strict=True))[MAPPED_ID] == owner_id
+    assert all(0 < host <= LAST_MAPPED_ID or host == owner_id for host in hosts)
 
 
 _WORDS = st.text(alphabet="ab0-_=:,./ host", max_size=8)
@@ -337,6 +447,7 @@ _SPECS = st.builds(
     memory_mb=st.none() | st.integers(min_value=1, max_value=1 << 20),
     cpus=st.none() | st.floats(min_value=0.1, max_value=64),
     labels=st.dictionaries(_WORDS, _WORDS, max_size=3),
+    identity=st.sampled_from(["image", "mapped"]),
 )
 """Container specs, many of which the runner accepts."""
 
@@ -347,7 +458,6 @@ _FORBIDDEN_ARGUMENTS = frozenset(
         "--device",
         "--security-opt",
         "--userns",
-        "--uidmap",
         "--network=host",
     }
 )
@@ -355,15 +465,19 @@ _FORBIDDEN_ARGUMENTS = frozenset(
 
 
 @_PROPERTY_SETTINGS
-@given(spec=_SPECS.filter(lambda spec: check_own_sources(spec) == SpecAccepted()))
+@given(
+    spec=_SPECS.filter(lambda spec: check_own_sources(spec) == SpecAccepted()),
+    owner_id=st.integers(min_value=0, max_value=1 << 20),
+)
 def test_build_run_arguments_never_gives_a_privileged_argument_for_an_accepted_spec(
-    spec: ContainerSpec,
+    spec: ContainerSpec, owner_id: int
 ) -> None:
-    arguments = build_run_arguments(spec, "local", own_sources(spec))
+    arguments = build_run_arguments(spec, "local", own_sources(spec), owner_id)
     networks = [arguments[index + 1] for index, word in enumerate(arguments) if word == "--network"]
 
     assert _FORBIDDEN_ARGUMENTS.isdisjoint(arguments)
     assert "host" not in networks
+    assert ("--uidmap" in arguments) == ("--gidmap" in arguments) == (spec.identity == "mapped")
 
 
 def test_build_exec_arguments_runs_the_command_in_the_container() -> None:

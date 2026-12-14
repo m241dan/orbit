@@ -145,12 +145,16 @@ _LISTED = TypeAdapter(list[_ListedContainer])
 class PodmanRunner:
     """Runs the containers of runner ``runner_id`` with the Podman command ``podman`` (such as
     ``("podman",)`` or ``("podman-remote", "--url", URL)``), binding only from the directories
-    ``roots`` and inside them."""
+    ``roots`` and inside them, and running mapped containers' user as ``owner_id``, the id that
+    owns the roots as that Podman sees them."""
 
-    def __init__(self, podman: Sequence[str], runner_id: str, roots: Sequence[str]) -> None:
+    def __init__(
+        self, podman: Sequence[str], runner_id: str, roots: Sequence[str], owner_id: int = 0
+    ) -> None:
         self._podman = tuple(podman)
         self._runner_id = runner_id
         self._roots = tuple(os.path.realpath(root) for root in roots)
+        self._owner_id = owner_id
 
     async def start(self, spec: ContainerSpec) -> str:
         """Start a container from ``spec`` and return its id.
@@ -163,7 +167,9 @@ class PodmanRunner:
         if isinstance(check, SpecRefused):
             raise ContainerRefused(check.reason)
         container_id = (
-            await self._run(build_run_arguments(spec, self._runner_id, real_sources))
+            await self._run(
+                build_run_arguments(spec, self._runner_id, real_sources, self._owner_id)
+            )
         ).strip()
         if not container_id:
             raise PodmanFailed("podman run printed no container id")

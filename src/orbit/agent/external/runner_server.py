@@ -311,6 +311,7 @@ def _build_spec(request: StartRequest) -> ContainerSpec:
         memory_mb=request.memory_mb,
         cpus=request.cpus,
         labels=request.labels,
+        identity=request.identity,
     )
 
 

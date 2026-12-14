@@ -1,10 +1,11 @@
-"""When the real-Podman tests run: only with all three of their variables set."""
+"""When the real-Podman tests run: only with all three of their variables set; and the
+user-namespace ones only with a fourth as well."""
 
 import os
 
 import pytest
 
-from tests.real_podman import is_enabled, needs_podman
+from tests.real_podman import is_enabled, is_userns_enabled, needs_podman, needs_podman_userns
 
 ALL_SET = {
     "ORBIT_PODMAN_TESTS": "1",
@@ -46,3 +47,26 @@ def test_the_gate_is_read_from_the_process_environment(monkeypatch: pytest.Monke
 def test_the_skip_reason_names_all_three_variables() -> None:
     reason = needs_podman.kwargs["reason"]
     assert all(name in reason for name in VARIABLES)
+
+
+def test_the_userns_gate_is_on_when_all_four_variables_are_set() -> None:
+    assert is_userns_enabled({**ALL_SET, "ORBIT_PODMAN_USERNS_TESTS": "1"})
+
+
+def test_the_userns_gate_is_off_without_its_own_variable() -> None:
+    assert not is_userns_enabled(ALL_SET)
+
+
+def test_the_userns_gate_is_off_when_its_variable_has_another_value() -> None:
+    assert not is_userns_enabled({**ALL_SET, "ORBIT_PODMAN_USERNS_TESTS": "yes"})
+
+
+@pytest.mark.parametrize("name", VARIABLES)
+def test_the_userns_gate_is_off_when_a_real_podman_variable_is_missing(name: str) -> None:
+    env = {key: value for key, value in ALL_SET.items() if key != name}
+    assert not is_userns_enabled({**env, "ORBIT_PODMAN_USERNS_TESTS": "1"})
+
+
+def test_the_userns_skip_reason_names_all_four_variables() -> None:
+    reason = needs_podman_userns.kwargs["reason"]
+    assert all(name in reason for name in (*VARIABLES, "ORBIT_PODMAN_USERNS_TESTS"))

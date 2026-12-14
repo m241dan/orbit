@@ -19,7 +19,7 @@ from pydantic import (
     ValidationError,
 )
 
-from orbit.agent.domain.containers import MountMode, NetworkPolicy
+from orbit.agent.domain.containers import Identity, MountMode, NetworkPolicy
 from orbit.agent.domain.runner_rules import check_signal
 
 MAX_LINE = 1024 * 1024
@@ -73,8 +73,9 @@ class WireBind(_Closed):
 
 class StartRequest(_Closed):
     """Start a container from ``image`` as ``user``, with ``binds``, the variables ``env``, the
-    ``network``, at most ``memory_mb`` megabytes of memory and ``cpus`` CPUs when given, and
-    ``labels`` beside the runner's own."""
+    ``network``, at most ``memory_mb`` megabytes of memory and ``cpus`` CPUs when given,
+    ``labels`` beside the runner's own, and the ``identity`` it runs as; the maps of a mapped
+    one are the runner's to choose, so a request can't carry any."""
 
     request: Literal["start"]
     image: str
@@ -85,6 +86,7 @@ class StartRequest(_Closed):
     memory_mb: int | None = None
     cpus: float | None = None
     labels: dict[str, str] = Field(default_factory=dict)
+    identity: Identity = "image"
 
 
 class ExecRequest(_Closed):

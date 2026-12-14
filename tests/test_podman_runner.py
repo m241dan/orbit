@@ -5,6 +5,7 @@ import json
 import os
 import signal
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -42,14 +43,14 @@ OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "Sta
 
 
 def make_runner(
-    tmp_path: Path, scenario: dict[str, Any], roots: tuple[Path, ...] = ()
+    tmp_path: Path, scenario: dict[str, Any], roots: tuple[Path, ...] = (), owner_id: int = 0
 ) -> tuple[PodmanRunner, Path]:
     """A runner whose Podman is the stand-in answering ``scenario``, binding from ``roots``,
-    and the scenario's path."""
+    its roots owned by ``owner_id``, and the scenario's path."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
-    return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots]), scenario_path
+    return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots], owner_id), scenario_path
 
 
 def calls(scenario_path: Path) -> list[dict[str, Any]]:
@@ -93,10 +94,22 @@ async def test_start_runs_podman_with_the_specs_arguments_and_returns_the_printe
     assert [call["argv"] for call in calls(scenario)] == [
         list(
             build_run_arguments(
-                spec, RUNNER_ID, {str(root / "work"): str((root / "work").resolve())}
+                spec, RUNNER_ID, {str(root / "work"): str((root / "work").resolve())}, 0
             )
         )
     ]
+
+
+async def test_a_mapped_start_runs_with_the_maps_to_the_runners_owner(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, owner_id=1001)
+    spec = replace(make_spec(), identity="mapped")
+
+    await runner.start(spec)
+
+    assert [call["argv"] for call in calls(scenario)] == [
+        list(build_run_arguments(spec, RUNNER_ID, {}, 1001))
+    ]
+    assert "1000:1001:1" in calls(scenario)[0]["argv"]
 
 
 async def test_a_bind_outside_the_roots_is_refused_without_calling_podman(tmp_path: Path) -> None:

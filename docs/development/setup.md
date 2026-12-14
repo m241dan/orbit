@@ -97,3 +97,13 @@ ORBIT_PODMAN_TESTS=1 uv run pytest -m podman -n 2
 ```
 
 CI runs them in a `podman` job of their own, against a rootless Podman service it starts.
+
+Those that start user-namespaced containers, such as the runner's mapped containers
+(`tests/test_podman_userns_real.py`), carry the `podman_userns` marker as well and skip unless
+`ORBIT_PODMAN_USERNS_TESTS=1` is set too. Set it once `podman-test` has the options in
+`deploy/compose.habitat-dev.yaml` (recreate the service by hand after they change). CI's `podman`
+job leaves them out, as GitHub's rootless Podman maps ids differently. Run them with:
+
+```sh
+ORBIT_PODMAN_TESTS=1 ORBIT_PODMAN_USERNS_TESTS=1 uv run pytest -m podman_userns -n 2
+```

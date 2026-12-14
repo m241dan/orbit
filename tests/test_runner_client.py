@@ -9,6 +9,7 @@ import socket
 import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -64,15 +65,15 @@ SPEC = ContainerSpec(
 
 
 def make_runner(
-    tmp_path: Path, scenario: Mapping[str, Any], roots: tuple[Path, ...] = ()
+    tmp_path: Path, scenario: Mapping[str, Any], roots: tuple[Path, ...] = (), owner_id: int = 0
 ) -> tuple[PodmanRunner, Path]:
     """A runner whose Podman is the stand-in answering ``scenario``, ``ps`` listing its own
-    container unless the scenario says otherwise, binding from ``roots``, and the scenario's
-    path."""
+    container unless the scenario says otherwise, binding from ``roots``, its roots owned by
+    ``owner_id``, and the scenario's path."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({"ps": listing(OWN), **scenario}))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
-    return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots]), scenario_path
+    return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots], owner_id), scenario_path
 
 
 def listing(*containers: Mapping[str, Any]) -> dict[str, Any]:
@@ -140,6 +141,36 @@ async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Pat
     assert "A=b" in run
     assert "kind=turn" in run
     assert "none" in run
+
+
+async def test_a_mapped_spec_runs_as_1000_with_the_maps_to_the_runners_owner(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, owner_id=1001)
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).start(replace(SPEC, identity="mapped"))
+
+    [run] = [a for a in calls(scenario) if a[0] == "run"]
+    assert run[run.index("--user") + 1] == "1000:1000"
+    assert [run[index + 1] for index, word in enumerate(run) if word == "--uidmap"] == [
+        "0:1:1000",
+        "1000:1001:1",
+        "1001:1002:64535",
+    ]
+
+
+async def test_an_image_spec_runs_as_its_own_user_with_no_maps(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, owner_id=1001)
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).start(SPEC)
+
+    [run] = [a for a in calls(scenario) if a[0] == "run"]
+    assert run[run.index("--user") + 1] == "root"
+    assert {"--uidmap", "--gidmap"}.isdisjoint(run)
 
 
 async def test_a_spec_binding_outside_the_roots_fails_with_the_runners_reason(

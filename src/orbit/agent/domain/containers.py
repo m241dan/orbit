@@ -12,6 +12,10 @@ container."""
 NetworkPolicy = Literal["open", "none"]
 """The network a container joins: Podman's default network, or none."""
 
+Identity = Literal["mapped", "image"]
+"""Whom a container runs as: the mapped user, uid and gid 1000 mapped to the owner of the
+runner's roots, or the spec's own user with no maps."""
+
 RUNNER_LABEL = "orbit.runner"
 """The label every container a runner starts carries, its value the runner's id."""
 
@@ -33,7 +37,8 @@ class BindMount:
 class ContainerSpec:
     """A container running ``image`` as ``user``, with ``binds``, the variables ``env``, the
     ``network``, at most ``memory_mb`` megabytes of memory and ``cpus`` CPUs when set, and
-    ``labels`` beside the runner's own."""
+    ``labels`` beside the runner's own; with the ``identity`` ``"mapped"``, it runs as the
+    mapped user instead of ``user``."""
 
     image: str
     user: str
@@ -43,6 +48,7 @@ class ContainerSpec:
     memory_mb: int | None
     cpus: float | None
     labels: Mapping[str, str]
+    identity: Identity = "image"
 
 
 @dataclass(frozen=True)

@@ -458,4 +458,5 @@ def _build_start_request(spec: ContainerSpec) -> StartRequest:
         memory_mb=spec.memory_mb,
         cpus=spec.cpus,
         labels=dict(spec.labels),
+        identity=spec.identity,
     )
