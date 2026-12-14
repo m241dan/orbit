@@ -72,7 +72,9 @@ from orbit.agent.domain.habitats import (
     HabitatRecord,
     ProvenBuild,
     break_habitat,
+    list_dockerfile_candidates,
     prove,
+    read_configured_dockerfile,
     refuse_confirmation,
 )
 from orbit.agent.domain.roles import Role, role_task
@@ -207,13 +209,13 @@ class HabitatProposals:
         tree = self._parts.tree
         base = await tree.base_commit()
         changed = held.files.files
-        tracked = await tree.tracked_files(base)
         bases = await self._read_bases(held.base, base, sorted({*changed, CONFIG_PATH}))
         rebased = rebase_proposal_files(changed, bases)
         if isinstance(rebased, ProposalRefused):
             return rebased
         before = bases.base[CONFIG_PATH]
         after = rebased.get(CONFIG_PATH, before)
+        tracked = await self._find_dockerfiles(base, held.proposal, after)
         checked = check_proposal_files(rebased, held.proposal, before, after, tracked)
         if isinstance(checked, ProposalRefused):
             return checked
@@ -300,14 +302,24 @@ class HabitatProposals:
         tree = self._parts.tree
         base = await tree.base_commit()
         copy = await tree.read_changes(taken.root, base)
-        tracked = await tree.tracked_files(base)
         bases = await self._read_bases(copy.start, base, sorted({*copy.files, CONFIG_PATH}))
         rebased = rebase_proposal_files(copy.files, bases)
         if isinstance(rebased, ProposalRefused):
             return _Read(base, rebased)
         before = bases.base[CONFIG_PATH]
         after = rebased.get(CONFIG_PATH, before)
+        tracked = await self._find_dockerfiles(base, taken.proposal, after)
         return _Read(base, check_proposal_files(rebased, taken.proposal, before, after, tracked))
+
+    async def _find_dockerfiles(
+        self, base: str, proposal: HabitatProposal, config: str | None
+    ) -> frozenset[str]:
+        """The Dockerfiles checking ``proposal`` could look for that ``base`` tracks: its own,
+        and those detection could find under ``config``, TOML text or none for no config.
+        Raises :class:`TreeFailed` when git fails."""
+        named = (proposal.dockerfile_path, read_configured_dockerfile(config))
+        paths = {proposal.dockerfile_path, *list_dockerfile_candidates(named)}
+        return await self._parts.tree.find_tracked(base, paths)
 
     async def _read_bases(self, start: str, base: str, paths: Sequence[str]) -> ProposalBases:
         """The files at ``paths`` as ``start`` and ``base`` have them, read once when they're
@@ -320,7 +332,7 @@ class HabitatProposals:
         """The text of each file at ``paths`` as ``commit`` has it, its ends stripped; none
         for one it doesn't track. Raises :class:`TreeFailed` when git fails."""
         tree = self._parts.tree
-        tracked = set(await tree.tracked_files(commit))
+        tracked = await tree.find_tracked(commit, paths)
         present = [path for path in paths if path in tracked]
         texts = await tree.read_files(commit, present) if present else {}
         return {path: texts.get(path) for path in paths}

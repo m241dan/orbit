@@ -82,6 +82,8 @@ allowed-confusables = ["❯", "–"]
 "src/orbit/telemetry/{exporters,file_exporter,otel}.py" = ["PLC2701"]
 "tests/{telemetry_helpers,test_telemetry_flush_wait,test_telemetry_startup}.py" = ["PLC2701"]
 "benchmarks/test_stamp_board.py" = ["PLC2701"]
+# The landing's refusal check, driven without a work lane.
+"benchmarks/test_habitat_landing_checks.py" = ["PLC2701"]
 # Textual exports FooterKey only from `textual.widgets._footer`; the key footer subclasses and
 # styles it, and its tests mount it.
 "src/orbit/tui/footer.py" = ["PLC2701"]

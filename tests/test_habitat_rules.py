@@ -10,6 +10,7 @@ from orbit.agent.domain.checks import CONFIG_PATH, Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_inputs import (
     InputBaseline,
+    can_change_habitat_inputs,
     choose_input_baseline,
     find_habitat_inputs,
     find_stale_inputs,
@@ -48,6 +49,7 @@ from orbit.agent.domain.habitats import (
     detect_habitat,
     find_dockerfile,
     is_built_on_open,
+    list_dockerfile_candidates,
     mark_stale,
     prove,
     read_configured_dockerfile,
@@ -121,6 +123,89 @@ def test_configured_inputs_match_their_git_path_however_spelled(spelling: str) -
     config = HabitatConfig(inputs=(spelling,))
 
     assert find_habitat_inputs({"tools/x.sh"}, None, config, None) == {"tools/x.sh"}
+
+
+TOUCHING_CONFIG = HabitatConfig(inputs=("./tools/x.sh",))
+TOUCHING_SETUP = Setup(command=("sh", "setup.sh"), watch=("setup.sh",))
+
+
+@pytest.mark.parametrize(
+    ("changed", "touches"),
+    [
+        ((), False),
+        (("src/a.py", "README.md"), False),
+        (("src/a.py", "uv.lock"), True),
+        (("web/package-lock.json",), True),
+        (("requirements-dev.txt",), True),
+        (("requirements.in",), False),
+        (("deploy/Containerfile",), True),
+        (("other/Containerfile",), True),
+        (("deploy/.dockerignore",), True),
+        ((".dockerignore",), True),
+        (("other/.dockerignore",), False),
+        (("tools/x.sh",), True),
+        (("tools/y.sh",), False),
+        (("setup.sh",), True),
+        (("deploy/custom.Dockerfile",), False),
+    ],
+)
+def test_a_landing_touches_the_habitat_inputs_only_through_a_path_that_could_be_one(
+    changed: tuple[str, ...], touches: bool
+) -> None:
+    assert (
+        can_change_habitat_inputs(changed, "deploy/Containerfile", TOUCHING_CONFIG, TOUCHING_SETUP)
+        == touches
+    )
+
+
+@pytest.mark.parametrize(
+    ("changed", "dockerfile_path", "touches"),
+    [
+        (("build/habitat",), "build/habitat", True),
+        (("build/.dockerignore",), "build/habitat", True),
+        (("build/habitat",), None, False),
+        (("tools/x.sh", "setup.sh"), None, False),
+    ],
+)
+def test_the_dockerfile_and_whats_configured_touch_the_inputs_only_when_they_are_so(
+    changed: tuple[str, ...], dockerfile_path: str | None, touches: bool
+) -> None:
+    assert can_change_habitat_inputs(changed, dockerfile_path, None, None) == touches
+
+
+@pytest.mark.parametrize(
+    ("configured", "candidates"),
+    [
+        ((), {"Containerfile", "Dockerfile"}),
+        ((None, None), {"Containerfile", "Dockerfile"}),
+        (("./deploy//Dockerfile",), {"Containerfile", "Dockerfile", "deploy/Dockerfile"}),
+        (
+            ("a/Dockerfile", None, "b/Dockerfile"),
+            {"Containerfile", "Dockerfile", "a/Dockerfile", "b/Dockerfile"},
+        ),
+    ],
+)
+def test_the_dockerfile_candidates_are_the_root_ones_and_each_configured_normalized(
+    configured: tuple[str | None, ...], candidates: set[str]
+) -> None:
+    assert list_dockerfile_candidates(configured) == candidates
+
+
+@pytest.mark.parametrize("configured", [None, "deploy/Dockerfile", "./Dockerfile", "missing"])
+@pytest.mark.parametrize(
+    "files",
+    [
+        set(),
+        {"Containerfile", "Dockerfile", "src/a.py"},
+        {"Dockerfile", "deploy/Dockerfile"},
+        {"deploy/Dockerfile", "src/a.py"},
+    ],
+)
+def test_the_dockerfile_found_among_the_candidates_tracked_is_that_found_among_all(
+    configured: str | None, files: set[str]
+) -> None:
+    tracked = files & list_dockerfile_candidates((configured,))
+    assert find_dockerfile(tracked, configured) == find_dockerfile(files, configured)
 
 
 @pytest.mark.parametrize("spelling", ["./deploy//Dockerfile", "deploy//Dockerfile"])

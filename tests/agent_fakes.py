@@ -1055,6 +1055,8 @@ class FakeTree:
         self.asked_changed: list[tuple[str, str]] = []  # Those changed_files() was asked for.
         self.asked_shown: list[tuple[str, ...]] = []  # The commits show() was asked for.
         self.tracked: dict[str, list[str]] = {}  # Commit -> the files tracked at it.
+        # The commit and paths of each call to find_tracked(), in order.
+        self.asked_found: list[tuple[str, frozenset[str]]] = []
         self.files: dict[tuple[str, str], str] = {}  # (Commit, path) -> its text there.
         # The commit and paths of each call to read_files(), in order.
         self.asked_read: list[tuple[str, tuple[str, ...]]] = []
@@ -1142,6 +1144,12 @@ class FakeTree:
     async def tracked_files(self, commit: str) -> list[str]:
         self._fail("tracked_files")
         return self.tracked.get(commit, [])
+
+    async def find_tracked(self, commit: str, paths: Collection[str]) -> frozenset[str]:
+        self.asked_found.append((commit, frozenset(paths)))
+        self._fail("find_tracked")
+        # Through tracked_files, so a fake tracking files its own way answers alike.
+        return frozenset(paths) & frozenset(await self.tracked_files(commit))
 
     async def read_blob_ids(self, commit: str) -> dict[str, str]:
         self._fail("read_blob_ids")

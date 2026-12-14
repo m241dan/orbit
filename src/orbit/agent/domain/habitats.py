@@ -5,7 +5,7 @@ picks it, and how its failures are worded."""
 
 import posixpath
 import tomllib
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
@@ -108,6 +108,15 @@ def find_dockerfile(files: Collection[str], configured: str | None) -> str | Non
         path = posixpath.normpath(configured)
         return path if path in files else None
     return next((name for name in ROOT_DOCKERFILES if name in files), None)
+
+
+def list_dockerfile_candidates(configured: Iterable[str | None]) -> frozenset[str]:
+    """The paths :func:`find_dockerfile` may find under each of ``configured``, the Dockerfiles
+    configs name, none for one naming none: each named one, normalized, and
+    :data:`ROOT_DOCKERFILES`; its verdict among only those tracked is the same as among every
+    file tracked."""
+    named = (posixpath.normpath(path) for path in configured if path is not None)
+    return frozenset((*ROOT_DOCKERFILES, *named))
 
 
 def detect_habitat(

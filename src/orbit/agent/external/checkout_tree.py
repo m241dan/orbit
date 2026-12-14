@@ -182,6 +182,9 @@ class CheckoutCoderTree:
     async def tracked_files(self, commit: str) -> list[str]:
         return await self._main.tracked_files(commit)
 
+    async def find_tracked(self, commit: str, paths: Collection[str]) -> frozenset[str]:
+        return await self._main.find_tracked(commit, paths)
+
     async def read_blob_ids(self, commit: str) -> Mapping[str, str]:
         return await self._main.read_blob_ids(commit)
 

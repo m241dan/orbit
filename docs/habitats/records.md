@@ -58,6 +58,11 @@ The configured paths, the Dockerfile's included, are normalized before they're c
 `./tools/x.sh` or `tools//x.sh` names the tracked file `tools/x.sh`; the inputs are kept by their
 git paths.
 
+`can_change_habitat_inputs` applies the same rule to the paths a landing changed, tracked or not:
+when none of them could be an input, the inputs are as they were before the landing, and the
+rebuild check lists nothing (see
+[Rebuilds after a landing](building.md#rebuilds-after-a-landing)).
+
 A proven record keeps each input's blob id. `find_stale_inputs` compares the inputs' blob ids
 at a new base with a baseline and gives the paths, sorted, that differ, inputs added or removed
 included; any such path means the habitat has gone stale. `choose_input_baseline` picks the

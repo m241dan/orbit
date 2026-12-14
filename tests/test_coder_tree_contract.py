@@ -159,6 +159,38 @@ async def test_blob_ids_name_every_tracked_file_each_its_own(subject: Subject) -
     assert len({blob_ids[path] for path in TEXTS}) == len(TEXTS)
 
 
+async def test_find_tracked_gives_the_paths_tracked_and_leaves_out_the_rest(
+    subject: Subject,
+) -> None:
+    commit = await subject.add(TEXTS)
+    asked = {*TEXTS, "docs/missing.md", "untracked.md"}
+    assert await subject.tree.find_tracked(commit, asked) == set(TEXTS)
+
+
+async def test_find_tracked_takes_glob_characters_literally(subject: Subject) -> None:
+    commit = await subject.add({"f1": "one\n", "x": "ex\n", "f*": "star\n"})
+    asked = {"f*", "f?", "[x]", "*"}
+    assert await subject.tree.find_tracked(commit, asked) == {"f*"}
+
+
+async def test_find_tracked_finds_a_bracketed_name_as_itself(subject: Subject) -> None:
+    commit = await subject.add({"[x]": "bracket\n", "x": "ex\n"})
+    assert await subject.tree.find_tracked(commit, {"[x]", "[y]"}) == {"[x]"}
+
+
+async def test_find_tracked_leaves_out_directories_and_paths_git_doesnt_list(
+    subject: Subject,
+) -> None:
+    commit = await subject.add(TEXTS)
+    asked = {"docs", "docs/", "./docs/index.md", "/docs/index.md", "../docs/index.md", "", "."}
+    assert await subject.tree.find_tracked(commit, asked) == frozenset()
+
+
+async def test_find_tracked_of_no_paths_is_empty(subject: Subject) -> None:
+    commit = await subject.add(TEXTS)
+    assert await subject.tree.find_tracked(commit, ()) == frozenset()
+
+
 MESSAGES = ("Add A\n\nOrbit task:\n\nAdd A.", "Add B\n\nOrbit task:\n\nAdd B.")
 """The whole messages of two commits."""
 

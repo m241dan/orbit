@@ -47,9 +47,15 @@ head compares with the record, so a record that differs from what the committed 
 (a `[habitat] dockerfile` the checkout names but no commit does, or a change the user made on the
 base) refuses nothing, and work beneath that made the change is the work set aside, not a task
 landing on it. A Dockerfile detection wouldn't pick, such as a root one while another is
-configured, lands. `Lander` reads the files tracked at the start and the head, and the head's
-config, for every landing, and the start's config too when the landing changed it, and the rule
-compares their tables.
+configured, lands. `Lander` reads the head's config for every landing, and the start's config
+too when the landing changed it, and the rule compares their tables. It never lists the whole
+tree: at the start and the head it asks git (`CoderTree.find_tracked`, one
+`git ls-tree --full-tree -z <commit> -- <paths>` with every path taken literally) which of a few
+paths are tracked: the Dockerfiles `find_dockerfile` could pick under either config
+(`list_dockerfile_candidates`: the root `Containerfile` and `Dockerfile` and each configured
+one), `.orbit/config.toml`, and the files the landing changed, so a Dockerfile only the
+checkout's config names is seen wherever the landing added or removed it. The verdict is the
+one the whole tree would give.
 Work waiting under a merge hold that made the change is told of as `blocked` with that reason
 and set aside the same way, and a fix landing on it lands alone (see
 [How work lands](../tasks/landing.md#when-it-cant-be-merged)). Another Dockerfile, other config
@@ -119,7 +125,10 @@ proposal through the agent desk's `take_proposal`:
    refused like any other key. Every offending path, or every offending dotted key, is named:
    `Orbit refused your proposal: Only the habitat Dockerfile (Containerfile), .dockerignore and
    .orbit/config.toml may change; you changed src/a.py.` The Dockerfile must be among the files
-   written or already tracked at the base. And the config the proposal leaves must find the
+   written or already tracked at the base. Orbit asks git only of the paths these checks look
+   at, never listing the tree: the files written and the config, as the base and the copy's
+   start have them, and the Dockerfiles detection could find under the config the proposal
+   leaves. And the config the proposal leaves must find the
    same habitat again when the workspace opens, so the landed record is kept: the Dockerfile
    detection would find there (the configured one, else a root `Containerfile` or
    `Dockerfile`) must be `dockerfile_path`, and `[habitat] target` must be the proposal's

@@ -1,9 +1,10 @@
 """Rebuilding a workspace's habitat as landings change its inputs: after a landing that moved
-the base, the inputs' blob ids at the new base are compared with those the habitat was proven
-from, or, for one not running on those (broken, never built or mid-build), with those before
-the landing, and any difference marks it stale, saved and published, and starts a rebuild,
-queued behind a build that runs already. The record keeps its proven digests until the rebuild is
-proven, and a landing never waits for the build."""
+the base and changed a path that could be an input, the inputs' blob ids at the new base are
+compared with those the habitat was proven from, or, for one not running on those (broken,
+never built or mid-build), with those before the landing, and any difference marks it stale,
+saved and published, and starts a rebuild, queued behind a build that runs already. The record
+keeps its proven digests until the rebuild is proven, and a landing never waits for the
+build."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -11,7 +12,11 @@ from dataclasses import dataclass
 from orbit.agent.application.habitat_builder import HabitatBuilder
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
 from orbit.agent.application.ports import CoderTree, StoreFailed, TreeFailed
-from orbit.agent.domain.habitat_inputs import choose_input_baseline, find_stale_inputs
+from orbit.agent.domain.habitat_inputs import (
+    can_change_habitat_inputs,
+    choose_input_baseline,
+    find_stale_inputs,
+)
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
     HabitatRecord,
@@ -74,22 +79,35 @@ class HabitatRebuilds:
 
     async def _check(self, dockerfile_path: str, before: str) -> None:
         """Mark the habitat built from ``dockerfile_path`` stale and rebuild it if the base
-        moved since ``before`` and its inputs changed. Raises :class:`TreeFailed` or
+        moved since ``before`` and its inputs changed; the inputs are listed only when a path
+        the landing changed could be one. Raises :class:`TreeFailed` or
         :class:`StoreFailed` when the tree or store fails."""
-        after = await self._parts.tree.base_commit()
+        tree = self._parts.tree
+        after = await tree.base_commit()
         record = self._parts.detection.record
         if after == before or record is None:
             return
+        changed = await tree.changed_files(before, after)
+        if not can_change_habitat_inputs(changed, dockerfile_path, self._parts.config, tree.setup):
+            return
+        stale = await self._find_stale(record, dockerfile_path, before, after)
+        latest = self._parts.detection.record
+        if stale and latest is not None:
+            await self._start_rebuild(latest, word_rebuild_reason(stale))
+
+    async def _find_stale(
+        self, record: HabitatRecord, dockerfile_path: str, before: str, after: str
+    ) -> tuple[str, ...]:
+        """The inputs, as :func:`find_stale_inputs` gives them, that make ``record``'s habitat,
+        built from ``dockerfile_path``, stale once the base moved from ``before`` to ``after``.
+        Raises :class:`TreeFailed` when git fails."""
         current = await self._read_inputs(dockerfile_path, after)
         previous = (
             await self._read_inputs(dockerfile_path, before)
             if choose_input_baseline(record) == "landing"
             else {}
         )
-        stale = find_stale_inputs(record, previous, current)
-        latest = self._parts.detection.record
-        if stale and latest is not None:
-            await self._start_rebuild(latest, word_rebuild_reason(stale))
+        return find_stale_inputs(record, previous, current)
 
     async def _read_inputs(self, dockerfile_path: str, commit: str) -> Mapping[str, str]:
         """The inputs of the habitat built from ``dockerfile_path`` at ``commit``, by path,

@@ -75,8 +75,8 @@ def commit_number(commit: str) -> int:
 
 class InputsTree(LandingTree):
     """A tree whose base follows what merges, tracking :data:`TRACKED` at every commit, each
-    file's blob id changing only at the commits ``edits`` say edit it: commit -> paths. It
-    notes each commit it's asked the blob ids of."""
+    file's blob id changing only at the commits ``edits`` say edit it: commit -> paths, which
+    are the files changed after a commit. It notes each commit it's asked the blob ids of."""
 
     def __init__(self, edits: Mapping[str, tuple[str, ...]], *merges: Merge) -> None:
         super().__init__(*merges)
@@ -91,6 +91,13 @@ class InputsTree(LandingTree):
         self.asked_tracked.append(commit)
         self._fail("read_blob_ids")
         return {path: self._blob(commit, path) for path in TRACKED}
+
+    async def changed_files(self, start: str, end: str) -> list[str]:
+        self.asked_changed.append((start, end))
+        self._fail("changed_files")
+        after = range(commit_number(start) + 1, commit_number(end) + 1)
+        edited = (self.edits.get(f"c{number}", ()) for number in after)
+        return sorted({path for paths in edited for path in paths})
 
     def _blob(self, commit: str, path: str) -> str:
         """The blob id of ``path`` at ``commit``: named for how often it was edited by then."""
@@ -291,7 +298,7 @@ async def test_a_landing_editing_the_lockfile_marks_the_habitat_stale_and_rebuil
     assert build_reasons(traced) == ["inputs changed: uv.lock"]
 
 
-async def test_a_landing_editing_no_input_changes_nothing_and_builds_nothing() -> None:
+async def test_a_landing_editing_no_input_changes_nothing_and_lists_no_tree() -> None:
     rebuild = await rebuilding(InputsTree({"c1": ("src/a.py",)}))
 
     await rebuild.run()
@@ -299,7 +306,31 @@ async def test_a_landing_editing_no_input_changes_nothing_and_builds_nothing() -
     assert rebuild.states() == ["proven"]
     assert rebuild.runtime.builds == []
     assert rebuild.builder.activity == "idle"
-    assert rebuild.tree.asked_tracked == ["c1"]
+    assert ("base", "c1") in rebuild.tree.asked_changed
+    assert rebuild.tree.asked_tracked == []
+
+
+async def test_a_broken_habitat_whose_landing_edits_no_input_lists_no_tree() -> None:
+    rebuild = await rebuilding(InputsTree({"c1": ("src/a.py",)}))
+    await rebuild.detection.change(break_habitat(proven_record(), "it broke"))
+
+    await rebuild.run()
+
+    assert rebuild.tree.asked_tracked == []
+    assert rebuild.runtime.builds == []
+
+
+async def test_changed_files_that_cant_be_listed_mark_nothing_and_list_no_tree() -> None:
+    tree = InputsTree({"c1": ("uv.lock",)})
+    rebuild = await rebuilding(tree)
+    tree.base = "c1"
+    tree.failures["changed_files"] = TreeFailed("git diff failed")
+
+    await rebuild.rebuilds.check("base")
+
+    assert tree.asked_tracked == []
+    assert rebuild.record == proven_record()
+    assert rebuild.runtime.builds == []
 
 
 async def test_a_landing_during_a_build_queues_one_more_build_run_after_it() -> None:

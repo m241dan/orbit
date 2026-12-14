@@ -14,6 +14,7 @@ import datetime
 import hashlib
 import io
 import os
+import posixpath
 import shutil
 import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -676,6 +677,26 @@ class GitCoderTree:
         )
         return [path for path in listed.split("\0") if path]
 
+    async def find_tracked(self, commit: str, paths: Collection[str]) -> frozenset[str]:
+        # Only paths as git lists them can be tracked: one outside the repository, or not
+        # normalized, would make git fail or name another. They're asked in batches, so no
+        # command line grows past what the system takes.
+        asked = sorted({path for path in paths if _is_git_path(path)})
+        starts = range(0, len(asked), _PATHS_PER_LISTING)
+        listed = [
+            await self._list_entries(commit, asked[at : at + _PATHS_PER_LISTING]) for at in starts
+        ]
+        return frozenset(path for entries in listed for path in entries)
+
+    async def _list_entries(self, commit: str, paths: Sequence[str]) -> list[str]:
+        """The paths of the files, not directories, among ``paths`` that git tracks at
+        ``commit``; each entry is "<mode> <type> <id>\\t<path>"."""
+        listed = await read_git(
+            self._root, "ls-tree", "--full-tree", "-z", commit, "--", *paths, env=_LITERAL_PATHS
+        )
+        entries = (entry.split("\t", 1) for entry in listed.split("\0") if entry)
+        return [path for info, path in entries if info.split()[1] != "tree"]
+
     async def read_blob_ids(self, commit: str) -> dict[str, str]:
         # The whole tree, so callers pick paths from it and none is read as a pathspec's
         # pattern; each entry is "<mode> <type> <id>\t<path>".
@@ -922,6 +943,23 @@ def _listed_commit(line: str) -> Commit:
     """The commit a line of ``git log --format='%H %s'`` lists."""
     commit_id, _, subject = line.partition(" ")
     return Commit(commit_id, subject)
+
+
+_LITERAL_PATHS = {"GIT_LITERAL_PATHSPECS": "1"}
+"""The environment git reads every path in as itself, never as a pattern."""
+
+_PATHS_PER_LISTING = 500
+"""The most paths one ``git ls-tree`` is asked of, keeping its command line short."""
+
+
+def _is_git_path(path: str) -> bool:
+    """Whether ``path`` is one git could list from the repository's root: relative,
+    normalized, inside it, and free of NULs."""
+    return (
+        "\0" not in path
+        and posixpath.normpath(path) == path
+        and path.split("/")[0] not in {"", ".", ".."}
+    )
 
 
 def _refuse_line_breaks(paths: Sequence[str]) -> None:

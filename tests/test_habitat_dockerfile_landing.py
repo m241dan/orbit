@@ -211,6 +211,23 @@ async def test_a_landing_changing_another_dockerfile_lands() -> None:
     assert [merge.result for merge in lane.merges()] == ["merged"]
 
 
+async def test_a_landing_asks_only_of_the_dockerfiles_config_and_files_it_changed() -> None:
+    lane = await landing(("src/a.py", "src/b.py"))
+
+    await lane.run()
+
+    asked = {path for _, paths in lane.tree.asked_found for path in paths}
+    assert lane.tree.base == "c1"
+    assert asked == {
+        CONFIG_PATH,
+        "Containerfile",
+        "Dockerfile",
+        HABITAT_DOCKERFILE,
+        "src/a.py",
+        "src/b.py",
+    }
+
+
 async def test_a_landing_adding_a_dockerfile_and_repointing_the_config_to_it_is_refused() -> None:
     lane = await landing(("dev/Containerfile", CONFIG_PATH))
     lane.tree.files = {("c1", CONFIG_PATH): '[habitat]\ndockerfile = "dev/Containerfile"\n'}

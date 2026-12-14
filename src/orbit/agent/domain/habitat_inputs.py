@@ -64,6 +64,19 @@ def find_habitat_inputs(
     )
 
 
+def can_change_habitat_inputs(
+    changed: Collection[str],
+    dockerfile_path: str | None,
+    config: HabitatConfig | None,
+    setup: Setup | None,
+) -> bool:
+    """Whether any of the paths ``changed`` could be an input of the habitat built from
+    ``dockerfile_path`` with ``config`` and ``setup``, as :func:`find_habitat_inputs` would
+    find it were it tracked; if none could, the inputs are as they were, and need no
+    listing."""
+    return bool(find_habitat_inputs(changed, dockerfile_path, config, setup))
+
+
 def _find_configured_inputs(config: HabitatConfig | None, setup: Setup | None) -> tuple[str, ...]:
     """The paths, as configured, of ``config``'s ``inputs`` and ``setup``'s ``watch``."""
     return (

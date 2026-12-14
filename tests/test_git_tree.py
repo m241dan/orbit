@@ -977,6 +977,35 @@ async def test_tracked_files_at_an_unknown_commit_fails(repo: Path) -> None:
         await tree.tracked_files("0" * 40)
 
 
+async def test_find_tracked_answers_of_the_commit_not_later_ones(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    commit = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "b.txt", "two\n", "Add B")
+    git(repo, "rm", "-q", "a.txt")
+    git(repo, "commit", "-q", "-m", "Remove A")
+    assert await tree.find_tracked(commit, ["a.txt", "b.txt"]) == {"a.txt"}
+
+
+async def test_find_tracked_answers_from_the_root_in_a_subdirectory(repo: Path) -> None:
+    (repo / "src").mkdir()
+    commit_file(repo, "src/c.py", "three\n", "Add C")
+    tree = GitCoderTree(str(repo / "src"))
+    assert await tree.find_tracked("HEAD", ["a.txt", "c.py", "src/c.py"]) == {"a.txt", "src/c.py"}
+
+
+async def test_find_tracked_answers_of_more_paths_than_one_listing_asks(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    commit_file(repo, "z.txt", "last\n", "Add Z")
+    asked = [f"missing-{n:04}.txt" for n in range(1200)]
+    assert await tree.find_tracked("HEAD", ["a.txt", *asked, "z.txt"]) == {"a.txt", "z.txt"}
+
+
+async def test_find_tracked_at_an_unknown_commit_fails(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    with pytest.raises(TreeFailed, match="git ls-tree failed"):
+        await tree.find_tracked("0" * 40, ["a.txt"])
+
+
 async def test_blob_ids_are_those_of_every_file_tracked_at_the_commit(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
     (repo / "src").mkdir()

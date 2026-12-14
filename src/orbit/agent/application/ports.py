@@ -820,6 +820,12 @@ class CoderTree(Protocol):
         """The paths of the files git tracks at ``commit``, from the repository's root."""
         ...
 
+    async def find_tracked(self, commit: str, paths: Collection[str]) -> frozenset[str]:
+        """Those of ``paths``, from the repository's root, that git tracks as files at
+        ``commit``, each taken literally, never as a pattern; asked in proportion to
+        ``paths``, not to the tree."""
+        ...
+
     async def read_blob_ids(self, commit: str) -> Mapping[str, str]:
         """The blob id of every file git tracks at ``commit``, by its path from the
         repository's root; listed in one go."""

@@ -156,8 +156,12 @@ included. The line held back as a phase ends, its last, is always sent.
 `HabitatRebuilds` (`orbit.agent.application.habitat_rebuilds`) hears of every landing the work
 lane makes, a task's own or work waiting under a hold that lands stacked. When habitats are
 enabled and the habitat has a Dockerfile, it notes the base's commit before the landing; if the
-base moved, it lists the habitat's inputs tracked at the new base (see
-[Inputs and staleness](records.md#inputs-and-staleness)) with their blob ids, and
+base moved, it asks git for the files the landing changed (`CoderTree.changed_files` from the
+commit before to the new base). When none of them could be an input (`can_change_habitat_inputs`,
+the rule of [Inputs and staleness](records.md#inputs-and-staleness) applied to the changed
+paths), the inputs are as they were, and nothing is listed, so a landing in a large repository
+that touches only sources pays for its change, not for the tree. Otherwise it lists the
+habitat's inputs tracked at the new base with their blob ids, and
 `find_stale_inputs` compares them with a baseline `choose_input_baseline` picks. A `proven` or
 `stale` habitat's baseline is the record's inputs, those it was proven from. Any other habitat
 isn't running on those: a `broken` one, whose record keeps the inputs of its last proven build,
