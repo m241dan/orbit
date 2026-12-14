@@ -10,6 +10,7 @@ import os
 import socket
 import stat
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
@@ -17,6 +18,7 @@ from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, Network, RunNetwork
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
+from orbit.agent.external.meminfo import read_memory_capacity
 from orbit.agent.external.podman_runner import (
     ContainerRefused,
     OutputStream,
@@ -29,6 +31,8 @@ from orbit.agent.external.runner_wire import (
     AddSliceRequest,
     BuildRequest,
     BuiltFrame,
+    CapacityFrame,
+    CapacityRequest,
     CloseStdinFrame,
     ContainersFrame,
     DoneFrame,
@@ -81,11 +85,15 @@ class SocketInUse(OSError):
 
 
 async def serve_runner(
-    socket_path: Path, podman_runner: PodmanRunner, announce: Callable[[str], None]
+    socket_path: Path,
+    podman_runner: PodmanRunner,
+    announce: Callable[[str], None],
+    find_capacity: Callable[[], int | None] = read_memory_capacity,
 ) -> None:
     """Serve requests on a Unix socket at ``socket_path`` through ``podman_runner``, having
-    removed its leftovers, and tell ``announce`` the path once listening; runs until cancelled,
-    then answers every open connection, closes them and removes the socket.
+    removed its leftovers, and tell ``announce`` the path once listening, answering a
+    ``capacity`` with what ``find_capacity`` finds; runs until cancelled, then answers every
+    open connection, closes them and removes the socket.
 
     Raises ``SocketPathTaken`` when ``socket_path`` holds what isn't a socket, ``SocketInUse``
     when another runner listens on it, ``OSError`` when it can't listen, and ``PodmanFailed``
@@ -100,7 +108,7 @@ async def serve_runner(
         assert task is not None
         connections.add(task)
         try:
-            await _serve_connection(reader, writer, podman_runner)
+            await _serve_connection(reader, writer, _Served(podman_runner, find_capacity))
         finally:
             connections.discard(task)
 
@@ -194,14 +202,22 @@ class _Connection:
         self._writer.write(encode_frame(outcome))
 
 
+@dataclass(frozen=True)
+class _Served:
+    """What answers requests: ``podman_runner``, and ``find_capacity`` for a ``capacity``."""
+
+    podman_runner: PodmanRunner
+    find_capacity: Callable[[], int | None]
+
+
 async def _serve_connection(
-    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, podman_runner: PodmanRunner
+    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, served: _Served
 ) -> None:
-    """Answer the request on the connection ``reader`` and ``writer`` once, whatever happens,
-    then close it; a failure ends only this connection."""
+    """Answer the request on the connection ``reader`` and ``writer`` once, through
+    ``served``, whatever happens, then close it; a failure ends only this connection."""
     connection = _Connection(reader, writer)
     try:
-        outcome = await _answer(connection, podman_runner)
+        outcome = await _answer(connection, served)
         if outcome is not None:
             connection.answer(outcome)
     except asyncio.CancelledError:
@@ -222,9 +238,9 @@ async def _close(writer: asyncio.StreamWriter) -> None:
         await writer.wait_closed()
 
 
-async def _answer(connection: _Connection, podman_runner: PodmanRunner) -> Outcome | None:
-    """The outcome of the request the connection's first line holds; none when the client
-    closed before sending one or left during an ``exec``."""
+async def _answer(connection: _Connection, served: _Served) -> Outcome | None:
+    """The outcome of the request the connection's first line holds, answered through
+    ``served``; none when the client closed before sending one or left during an ``exec``."""
     line = await connection.read_line()
     if isinstance(line, RefusedFrame):
         return line
@@ -234,27 +250,35 @@ async def _answer(connection: _Connection, podman_runner: PodmanRunner) -> Outco
     if isinstance(request, RefusedFrame):
         return request
     try:
-        return await _dispatch(request, connection, podman_runner)
+        return await _dispatch(request, connection, served)
     except ContainerRefused as refused:
         return RefusedFrame(reason=refused.reason)
     except PodmanFailed as failed:
         return FailedFrame(message=str(failed))
 
 
-async def _dispatch(
-    request: Request, connection: _Connection, podman_runner: PodmanRunner
-) -> Outcome | None:
-    """The outcome of ``request``, carried out through ``podman_runner``.
+async def _answer_capacity(find_capacity: Callable[[], int | None]) -> Outcome:
+    """The memory, in MB, ``find_capacity`` finds the runner can give containers, found off
+    the loop, as it reads files; failed when it finds none."""
+    memory_mb = await asyncio.to_thread(find_capacity)
+    if memory_mb is None:
+        return FailedFrame(message="the runner can't tell how much memory it can give")
+    return CapacityFrame(memory_mb=memory_mb)
 
-    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+
+async def _dispatch(request: Request, connection: _Connection, served: _Served) -> Outcome | None:
+    """The outcome of ``request``, carried out through ``served``.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as its Podman runner does.
     """
+    podman_runner = served.podman_runner
     match request:
         case ExecRequest():
             return await _run_exec(request, connection, podman_runner)
         case BuildRequest() | AddSliceRequest():
             return await _run_build(request, connection, podman_runner)
-        case ProcessesRequest() | GatewayRequest():
-            return await _answer_found(request, podman_runner)
+        case ProcessesRequest() | GatewayRequest() | CapacityRequest():
+            return await _answer_found(request, served)
         case RemoveImagesRequest() | RemoveNetworkRequest():
             return await _answer_removal(request, podman_runner)
         case _:
@@ -262,13 +286,14 @@ async def _dispatch(
 
 
 async def _answer_found(
-    request: ProcessesRequest | GatewayRequest, podman_runner: PodmanRunner
+    request: ProcessesRequest | GatewayRequest | CapacityRequest, served: _Served
 ) -> Outcome:
-    """The outcome of ``request``, one answered with what ``podman_runner`` found or readied:
-    the processes listed, or the gateway's URL.
+    """The outcome of ``request``, one answered with what ``served`` found or readied: the
+    processes listed, the gateway's URL, or the memory the runner can give.
 
-    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as its Podman runner does.
     """
+    podman_runner = served.podman_runner
     match request:
         case ProcessesRequest(container_id=container_id):
             return _build_processes_frame(await podman_runner.list_processes(container_id))
@@ -277,6 +302,8 @@ async def _answer_found(
                 request.upstream_host, request.upstream_port, request.workspace_id
             )
             return GatewayFrame(url=await podman_runner.ensure_gateway(target))
+        case CapacityRequest():
+            return await _answer_capacity(served.find_capacity)
         case _:
             assert_never(request)
 

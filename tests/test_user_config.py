@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_limit
 from orbit.agent.domain.layers import Layer, RoleFields, UserRoles
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.built_in_roles import read_built_in_roles
@@ -179,6 +179,24 @@ def test_an_invalid_habitat_setting_names_the_file_and_the_key(tmp_path: Path) -
     path = tmp_path / "config.toml"
     path.write_text("[habitats]\nfoo = 1\n")
     with pytest.raises(ConfigError, match=f"^{re.escape(str(path))}: habitats.foo: "):
+        read_habitats(tmp_path)
+
+
+def test_each_run_container_gets_4096_mb_unless_the_file_says_otherwise(tmp_path: Path) -> None:
+    (tmp_path / "config.toml").write_text("[habitats]\nmemory_mb = 2048\n")
+    assert find_memory_limit(read_habitats(tmp_path / "missing")) == 4096
+    assert find_memory_limit(read_habitats(tmp_path)) == 2048
+
+
+def test_a_memory_mb_of_0_sets_no_limit(tmp_path: Path) -> None:
+    (tmp_path / "config.toml").write_text("[habitats]\nmemory_mb = 0\n")
+    assert find_memory_limit(read_habitats(tmp_path)) is None
+
+
+def test_a_negative_memory_mb_names_the_key(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("[habitats]\nmemory_mb = -1\n")
+    with pytest.raises(ConfigError, match=f"^{re.escape(str(path))}: habitats.memory_mb: "):
         read_habitats(tmp_path)
 
 

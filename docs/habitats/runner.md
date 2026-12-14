@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, run networks and the gateway, image builds, removing a workspace's images and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
+description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -11,6 +11,7 @@ covers:
   - src/orbit/agent/domain/runner_rules.py
   - src/orbit/agent/external/podman_runner.py
   - src/orbit/agent/domain/containers.py
+  - src/orbit/agent/domain/runner_memory.py
 ---
 
 # The runner
@@ -55,6 +56,12 @@ answers every open connection, closes them and removes the socket.
 - `--run-subnets CIDR`, default `10.213.0.0/16`: the IPv4 pool its egress network and each
   workspace's run network take a /24 from. One that isn't an IPv4 CIDR, or holds fewer than two
   /24s, exits with status 2, `--run-subnets takes an IPv4 CIDR such as 10.213.0.0/16: …`.
+- `--memory-mb N`, optional, a positive number: the memory, in MB, it answers a `capacity` with
+  (see [The wire](#the-wire)), as for a runner reaching Podman on another machine. Without it,
+  the runner reads its own: its cgroup v2's `memory.max` (the `0::` line of `/proc/self/cgroup`
+  names the cgroup, under `/sys/fs/cgroup`) when that sets a limit, else, for `max` or no such
+  file, the machine's `MemTotal` from `/proc/meminfo`. One that isn't a positive number, such as
+  `0`, exits with status 2.
 
 ## The socket
 
@@ -150,6 +157,11 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   connects it to the run network, or restarts it when it's stopped or relays elsewhere, one
   request at a time (see [The gateway](gateway.md)). Answered `{"frame": "gateway", "url":
   "http://orbit-gateway-<id>:8080/mcp"}`.
+- `capacity`, with no fields: the memory, in MB, the runner can give containers, `--memory-mb`
+  when given, else what its cgroup or the machine says (see [Options](#options)), read off the
+  loop by `orbit.agent.external.meminfo`'s `read_memory_capacity` through
+  `orbit.agent.domain.runner_memory`'s parsers. Answered `{"frame": "capacity", "memory_mb":
+  N}`, N at least 1, or `failed` when neither file can be read.
 
 Images carry the `orbit.runner=<id>` label too; the runner removes only those carrying it, and
 only through `remove_images`.
@@ -295,7 +307,9 @@ on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), a
 `on_line` with each line of the build's output as it comes, stdout's and stderr's apart, a line
 longer than the client's `limit` in pieces of that length. `remove_images(workspace_id, keep)`
 removes the runtime's images of that workspace but those kept, and returns the ids removed.
-`remove_network(workspace_id)` removes that workspace's run network, as a purge asks. `ensure_gateway(upstream_host, upstream_port, workspace_id)` readies the gateway
+`remove_network(workspace_id)` removes that workspace's run network, as a purge asks.
+`find_capacity()` returns the memory, in MB, the runtime can give containers, a `capacity`
+request. `ensure_gateway(upstream_host, upstream_port, workspace_id)` readies the gateway
 and returns the MCP URL runs on that workspace's run network reach Orbit at (see [The
 gateway](gateway.md)). `RunnerClient`
 (`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one

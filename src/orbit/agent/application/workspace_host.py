@@ -125,7 +125,11 @@ from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
-from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
+from orbit.agent.domain.habitat_settings import (
+    HabitatConfig,
+    HabitatSettings,
+    find_memory_limit,
+)
 from orbit.agent.domain.habitats import (
     BuildActivity,
     BuildBlocked,
@@ -195,13 +199,20 @@ def _choose_step_images(
     """Where verification steps run: in containers from the slice of the habitat ``detection``
     holds, as it holds it when each run starts, ``held`` while the run lasts, through the
     ``parts``' runtime, mounting their mirror, if habitats are enabled and there's a runtime and
-    checkouts to build it with; on the host otherwise. The host builds it once, and its
+    checkouts to build it with, each container's memory limited as the ``parts``' habitats
+    settings say; on the host otherwise. The host builds it once, and its
     verifications and named sets share it."""
     runtime, made = parts.habitat_runtime, parts.habitat_checkouts
     if detection is None or runtime is None or made is None:
         return StepImages()
     site = ContainerSite(
-        runtime, parts.workspace_id, made.mirror, lambda: detection.record, made.checkouts, held
+        runtime,
+        parts.workspace_id,
+        made.mirror,
+        lambda: detection.record,
+        made.checkouts,
+        held,
+        find_memory_limit(parts.habitats),
     )
     return StepImages(site)
 
@@ -674,8 +685,9 @@ class WorkspaceHost:
 
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
         """Where the workspace's habitat is built and proven, from the ``parts``' runtime,
-        checkouts and step runner, in the agents' tree, holding a background check slot; none
-        without any of them."""
+        checkouts and step runner, in the agents' tree, holding a background check slot, each
+        proof container's memory limited as the ``parts``' habitats settings say; none without
+        any of them."""
         runtime, made = parts.habitat_runtime, parts.habitat_checkouts
         tree = self._desk.agents.tree if self._desk is not None else None
         checkouts = self._habitat_checkouts
@@ -689,6 +701,7 @@ class WorkspaceHost:
             tree,
             parts.verification.run_step,
             self._make_background_seat(),
+            find_memory_limit(parts.habitats),
         )
 
     def _connections_changed(self) -> None:

@@ -7,6 +7,8 @@ from orbit.agent.external.runner_wire import (
     AddSliceRequest,
     BuildRequest,
     BuiltFrame,
+    CapacityFrame,
+    CapacityRequest,
     ExitedFrame,
     GatewayFrame,
     GatewayRequest,
@@ -219,6 +221,23 @@ def test_a_remove_network_request_names_its_workspace_alone() -> None:
     assert parse_request(line) == RemoveNetworkRequest(request="remove_network", workspace_id="w1")
     refused = parse_request(b'{"request": "remove_network", "workspace_id": "w1", "force": true}')
     assert isinstance(refused, RefusedFrame) and "force" in refused.reason
+
+
+def test_a_capacity_request_carries_nothing_more() -> None:
+    assert parse_request(b'{"request": "capacity"}') == CapacityRequest(request="capacity")
+    refused = parse_request(b'{"request": "capacity", "memory_mb": 1}')
+    assert isinstance(refused, RefusedFrame) and "memory_mb" in refused.reason
+
+
+def test_a_capacity_frame_survives_the_wire() -> None:
+    frame = CapacityFrame(memory_mb=6000)
+
+    assert parse_runner_frame(encode_frame(frame)) == frame
+
+
+def test_a_capacity_frame_of_no_memory_raises() -> None:
+    with pytest.raises(ValidationError):
+        parse_runner_frame(b'{"frame": "capacity", "memory_mb": 0}')
 
 
 def test_a_removed_frame_survives_the_wire() -> None:

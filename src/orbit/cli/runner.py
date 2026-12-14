@@ -4,6 +4,7 @@ socket."""
 import asyncio
 import contextlib
 import os
+from collections.abc import Callable
 from ipaddress import IPv4Network
 from pathlib import Path
 from typing import Annotated
@@ -16,6 +17,7 @@ from orbit.agent.domain.runner_networks import (
     check_runner_id,
     parse_run_subnets,
 )
+from orbit.agent.external.meminfo import read_memory_capacity
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
 from orbit.agent.external.runner_server import serve_runner
 from orbit.cli.errors import exit_on
@@ -94,6 +96,16 @@ RunSubnetsOption = Annotated[
         " /24 from.",
     ),
 ]
+MemoryOption = Annotated[
+    int | None,
+    typer.Option(
+        "--memory-mb",
+        metavar="N",
+        min=1,
+        help="The memory, in MB, the runner says it can give containers; by default its own"
+        " cgroup's memory.max, else the machine's memory.",
+    ),
+]
 
 
 def start_runner(
@@ -110,6 +122,7 @@ def start_runner(
     owner_id: OwnerIdOption = 0,
     gateway_image: GatewayImageOption = None,
     run_subnets: RunSubnetsOption = str(DEFAULT_RUN_SUBNETS),
+    memory_mb: MemoryOption = None,
 ) -> None:
     """Serve the runner's requests on a Unix socket, the one process that talks to Podman.
 
@@ -128,7 +141,16 @@ def start_runner(
     )
     gateway = GatewaySettings(gateway_image, _parse_run_subnets(run_subnets))
     command = (podman, *(("--url", podman_url) if podman_url else ()))
-    _serve(socket, PodmanRunner(command, runner_id, roots, owner_id=owner_id, gateway=gateway))
+    podman_runner = PodmanRunner(command, runner_id, roots, owner_id=owner_id, gateway=gateway)
+    _serve(socket, podman_runner, _choose_capacity(memory_mb))
+
+
+def _choose_capacity(memory_mb: int | None) -> Callable[[], int | None]:
+    """What finds the memory, in MB, the runner can give containers: ``memory_mb``, --memory-mb,
+    when given, else what its cgroup or the machine says."""
+    if memory_mb is None:
+        return read_memory_capacity
+    return lambda: memory_mb
 
 
 def _check_runner_id(runner_id: str) -> None:
@@ -168,9 +190,11 @@ def _resolve_roots(given: dict[str, Path | None]) -> list[str]:
     return [os.path.realpath(root) for root in given.values() if root is not None]
 
 
-def _serve(socket: Path, podman_runner: PodmanRunner) -> None:
-    """Serve on ``socket`` through ``podman_runner``, saying on stdout where once listening,
-    until Ctrl+C.
+def _serve(
+    socket: Path, podman_runner: PodmanRunner, find_capacity: Callable[[], int | None]
+) -> None:
+    """Serve on ``socket`` through ``podman_runner``, its capacity what ``find_capacity``
+    finds, saying on stdout where once listening, until Ctrl+C.
 
     Exits with status 2 if it can't listen on ``socket`` or remove the runner's leftovers.
     """
@@ -189,4 +213,4 @@ def _serve(socket: Path, podman_runner: PodmanRunner) -> None:
         exit_on(PodmanFailed, message=describe_failed),
         contextlib.suppress(KeyboardInterrupt),
     ):
-        asyncio.run(serve_runner(socket, podman_runner, announce))
+        asyncio.run(serve_runner(socket, podman_runner, announce, find_capacity))

@@ -28,6 +28,8 @@ from orbit.agent.domain.containers import (
     ContainerSpec,
     RunNetwork,
 )
+from orbit.agent.domain.habitat_proofs import ProofMounts, build_proof_spec
+from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_limit
 from orbit.agent.domain.runner_networks import GatewaySettings
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.domain.stray_processes import ProcessIdentity
@@ -179,6 +181,42 @@ async def test_a_network_removal_the_runner_refuses_fails_with_its_reason(tmp_pa
             await RunnerClient(socket_path).remove_network("../w1")
 
     assert calls(scenario) == before
+
+
+async def test_find_capacity_answers_the_memory_the_runner_can_give(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner, lambda: 6000):
+        assert await RunnerClient(socket_path).find_capacity() == 6000
+
+
+async def test_a_runner_that_cant_find_its_capacity_fails_saying_so(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="can't tell how much memory it can give"):
+            await RunnerClient(socket_path).find_capacity()
+
+
+@pytest.mark.parametrize(("memory_mb", "limits"), [(4096, [["--memory", "4096m"]]), (0, [])])
+async def test_a_step_container_runs_with_the_habitats_memory_limit(
+    memory_mb: int, limits: list[list[str]], tmp_path: Path
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}}, (root,))
+    socket_path = tmp_path / "r.sock"
+    settings = HabitatSettings(memory_mb=memory_mb)
+    mounts = ProofMounts(str(root), str(root), "overlay")
+    spec = build_proof_spec("w1", "debian", mounts, find_memory_limit(settings))
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).start(spec)
+
+    [run] = [a for a in calls(scenario) if a[0] == "run"]
+    assert [run[index : index + 2] for index, a in enumerate(run) if a == "--memory"] == limits
 
 
 async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Path) -> None:

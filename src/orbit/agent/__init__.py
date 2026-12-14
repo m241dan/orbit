@@ -94,7 +94,11 @@ from orbit.agent.domain.config_report import (
     subtree,
 )
 from orbit.agent.domain.config_update import InstructionLines, instructions_setting
-from orbit.agent.domain.habitat_settings import HabitatSettings, find_runner_socket
+from orbit.agent.domain.habitat_settings import (
+    HabitatSettings,
+    find_memory_limit,
+    find_runner_socket,
+)
 from orbit.agent.domain.layers import Layer
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged, PurgeRefused, word_forgotten
@@ -400,6 +404,7 @@ __all__ = [
     "drop_repeats",
     "file_names",
     "find_mcp_folder",
+    "find_memory_limit",
     "find_runner_socket",
     "forget_workspace",
     "git_top_level",

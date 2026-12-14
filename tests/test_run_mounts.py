@@ -169,7 +169,7 @@ async def test_a_contained_planner_with_no_checkout_is_accepted_by_the_runner(
     roots = (*(str(state / name) for name in ("checkouts", "homes", "mirrors")), str(repo))
     async with place_for("none", habitats.desk, mounts_for="conversational-planner") as place:
         turn = TurnFacts("ws1", "t1", "planner", "turn-1")
-        spec = build_turn_spec(TurnSpecParts("sha256:slice", place.binds, {}, turn))
+        spec = build_turn_spec(TurnSpecParts("sha256:slice", place.binds, {}, turn, None))
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
         assert check_spec(spec, roots, real_sources, "local") == SpecAccepted()
         assert place.binds[-1] == BindMount(habitats.uploads, UPLOADS_TARGET, "read-only")

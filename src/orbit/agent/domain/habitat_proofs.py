@@ -70,10 +70,12 @@ class ProofMounts:
     mode: MountMode
 
 
-def build_proof_spec(workspace_id: str, image: str, mounts: ProofMounts) -> ContainerSpec:
+def build_proof_spec(
+    workspace_id: str, image: str, mounts: ProofMounts, memory_mb: int | None
+) -> ContainerSpec:
     """The container a step proving the workspace ``workspace_id``'s slice ``image`` runs in:
     as :data:`PROOF_USER`, with ``mounts``, on the open network, with only the image's own
-    environment, labelled with the workspace."""
+    environment, at most ``memory_mb`` MB of memory when set, labelled with the workspace."""
     return ContainerSpec(
         image=image,
         user=PROOF_USER,
@@ -83,7 +85,7 @@ def build_proof_spec(workspace_id: str, image: str, mounts: ProofMounts) -> Cont
         ),
         env={},
         network="open",
-        memory_mb=None,
+        memory_mb=memory_mb,
         cpus=None,
         labels={WORKSPACE_LABEL: workspace_id},
     )

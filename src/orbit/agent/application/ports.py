@@ -403,7 +403,8 @@ class ContainerInfo:
 class HabitatRuntime(Protocol):
     """Starts containers, runs commands in them, lists the processes in them, and stops and
     lists them; builds images, adds the agent slice to them, and removes them; readies the
-    gateway through which runs reach orbit, and removes a workspace's run network."""
+    gateway through which runs reach orbit, removes a workspace's run network, and says how
+    much memory it can give containers."""
 
     async def start(self, spec: ContainerSpec) -> str:
         """Start a container from ``spec`` and return its id.
@@ -488,6 +489,13 @@ class HabitatRuntime(Protocol):
 
         Raises :class:`RuntimeFailed` when it's refused, the removal fails or the runtime
         doesn't answer.
+        """
+        ...
+
+    async def find_capacity(self) -> int:
+        """The memory, in MB, the runtime can give containers.
+
+        Raises :class:`RuntimeFailed` when it can't find it or the runtime doesn't answer.
         """
         ...
 

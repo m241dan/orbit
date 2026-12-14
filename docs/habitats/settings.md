@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, and mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
+description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, and memory_mb, the memory limit of each run container; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
 covers:
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/external/user_config.py
@@ -21,6 +21,7 @@ tools_image = "localhost/orbit-tools:latest"   # the image the agent slice copie
 bootstrap_image = "localhost/orbit-bootstrap:latest"   # the planner's before a proven habitat
 mcp_listen = "10.89.0.3"   # orbit's address on its network with the runner, for the gateway
 mcp_upstream_host = "orbit"   # the name or address the gateway reaches orbit serve by
+memory_mb = 4096   # the memory limit of each run container, in MB; 0 for none
 ```
 
 `enabled` runs agents' work in trees made from a mirror of each repository, the first step
@@ -58,12 +59,17 @@ requests without a token whatever it's set to. `0.0.0.0` or `::`, every interfac
 `deploy/config.example.toml` sets it; straight on a workstation it would offer the MCP server to
 the whole LAN. `mcp_upstream_host` is the name or address
 the gateway reaches orbit serve by, by default `orbit`, the compose service name (see [The
-gateway](gateway.md#reaching-orbit-serve)).
+gateway](gateway.md#reaching-orbit-serve)). `memory_mb` is the memory limit, in MB, of each
+container a run or check starts, by default 4096: every agent turn's, every verification and
+`run_check` step's, and every habitat proof step's container carries it, passed to Podman as
+`--memory <memory_mb>m` (see [The runner](runner.md#the-wire)). `0` sets no limit. Habitat
+builds aren't containers orbit sizes, so it doesn't apply to them.
 
 `orbit config show` lists them as `habitats.enabled`, `habitats.runner`,
-`habitats.tools_image`, `habitats.bootstrap_image`, `habitats.mcp_listen` and
-`habitats.mcp_upstream_host`, each with the layer it came from, and the user reference config (see
-[Your own config.toml](../configuration/user-reference.md)) carries them commented out at their
+`habitats.tools_image`, `habitats.bootstrap_image`, `habitats.mcp_listen`,
+`habitats.mcp_upstream_host` and `habitats.memory_mb`, each with the layer it came from, and
+the user reference config (see [Your own config.toml](../configuration/user-reference.md)) carries
+them commented out at their
 defaults, `mcp_listen` unset.
 
 ## Invalid settings
@@ -71,8 +77,8 @@ defaults, `mcp_listen` unset.
 An unknown key in `[habitats]`, an `enabled` that isn't `true` or `false` (such as `"yes"`), a
 `runner` that isn't a `unix://` URL with an absolute path (such as `"http://x"` or
 `"unix://relative"`), a `tools_image` or `bootstrap_image` that's empty or starts with `-`, an
-`mcp_listen` that isn't an IP address, or an `mcp_upstream_host` that's neither a host name nor
-an IP address,
+`mcp_listen` that isn't an IP address, an `mcp_upstream_host` that's neither a host name nor
+an IP address, or a `memory_mb` that's negative or not a whole number,
 stops whichever of `orbit serve`, `orbit chat` or `orbit overview` starts the backend with
 status 2 and a message naming the file and the key, such as `habitats.foo`; other tables are
 ignored here.

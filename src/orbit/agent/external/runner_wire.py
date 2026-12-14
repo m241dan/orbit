@@ -187,6 +187,12 @@ class GatewayRequest(_Closed):
     workspace_id: str
 
 
+class CapacityRequest(_Closed):
+    """Answer the memory, in MB, the runner can give containers."""
+
+    request: Literal["capacity"]
+
+
 Request = Annotated[
     StartRequest
     | ExecRequest
@@ -198,7 +204,8 @@ Request = Annotated[
     | AddSliceRequest
     | RemoveImagesRequest
     | RemoveNetworkRequest
-    | GatewayRequest,
+    | GatewayRequest
+    | CapacityRequest,
     Field(discriminator="request"),
 ]
 """A request, the first line of a connection."""
@@ -294,6 +301,13 @@ class GatewayFrame(_Closed):
     url: str
 
 
+class CapacityFrame(_Closed):
+    """A ``capacity`` found the runner can give containers ``memory_mb`` MB of memory."""
+
+    frame: Literal["capacity"] = "capacity"
+    memory_mb: Annotated[int, Field(ge=1)]
+
+
 class StdoutFrame(_Closed):
     """The bytes ``data`` the command or build wrote to its stdout."""
 
@@ -337,6 +351,7 @@ RunnerFrame = Annotated[
     | BuiltFrame
     | RemovedFrame
     | GatewayFrame
+    | CapacityFrame
     | StdoutFrame
     | StderrFrame
     | ExitedFrame
@@ -355,6 +370,7 @@ Outcome = (
     | BuiltFrame
     | RemovedFrame
     | GatewayFrame
+    | CapacityFrame
     | ExitedFrame
     | RefusedFrame
     | FailedFrame

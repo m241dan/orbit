@@ -312,6 +312,7 @@ def test_habitats_settings_show_their_defaults(project: Path) -> None:
         'habitats.bootstrap_image = "localhost/orbit-bootstrap:latest"   default\n'
         "habitats.mcp_listen = null   default\n"
         'habitats.mcp_upstream_host = "orbit"   default\n'
+        "habitats.memory_mb = 4096   default\n"
     )
 
 

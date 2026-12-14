@@ -14,6 +14,10 @@ from orbit.agent.domain.config_errors import ConfigError, validation_problems
 _HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
 _UNIX_SCHEME = "unix://"
 
+DEFAULT_MEMORY_MB = 4096
+"""The memory limit, in MB, of each container a run or check starts, unless the user config
+says otherwise."""
+
 
 class HabitatSettings(BaseModel):
     """The user config's ``[habitats]``: ``enabled``, whether agents' work runs in trees made
@@ -23,8 +27,9 @@ class HabitatSettings(BaseModel):
     ``bootstrap_image`` the planner runs in before its repository's habitat is proven, and the
     habitat builder always, with the agent slice added; the address ``mcp_listen`` orbit's MCP
     host also listens on for the runner's gateway, none by default, when it listens on loopback
-    alone and the gateway can't reach it; and the ``mcp_upstream_host`` the gateway reaches
-    ``orbit serve`` by."""
+    alone and the gateway can't reach it; the ``mcp_upstream_host`` the gateway reaches
+    ``orbit serve`` by; and ``memory_mb``, the memory limit of each container a run or check
+    starts, ``0`` for none."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -59,6 +64,13 @@ class HabitatSettings(BaseModel):
     mcp_upstream_host: str = Field(
         default="orbit",
         description="The name or address the runner's gateway reaches orbit serve by.",
+    )
+
+    memory_mb: int = Field(
+        default=DEFAULT_MEMORY_MB,
+        ge=0,
+        description="The memory limit of each container a run or check starts, in MB; the memory"
+        " gate counts it.",
     )
 
     @field_validator("mcp_listen")
@@ -96,6 +108,12 @@ class HabitatSettings(BaseModel):
         if image.startswith("-"):
             raise ValueError(f"{image!r} isn't an image name: it starts with '-'")
         return image
+
+
+def find_memory_limit(settings: HabitatSettings) -> int | None:
+    """The memory limit, in MB, of each container a run or check starts, as ``settings`` say;
+    none for ``0``, no limit."""
+    return settings.memory_mb or None
 
 
 def find_runner_socket(runner: str) -> str:

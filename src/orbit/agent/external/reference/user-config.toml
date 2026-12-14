@@ -76,6 +76,8 @@
 # mcp_listen: unset
 # The name or address the runner's gateway reaches orbit serve by.
 # mcp_upstream_host = "orbit"
+# The memory limit of each container a run or check starts, in MB; the memory gate counts it.
+# memory_mb = 4096
 
 # [roles]
 # The model the role's agents run, an alias or a full id.

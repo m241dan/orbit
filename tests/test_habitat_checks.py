@@ -187,6 +187,22 @@ async def test_a_task_verified_with_two_steps_runs_each_in_a_fresh_container() -
     assert checked.runtime.stopped == ["container-1", "container-2"]
 
 
+async def test_step_containers_have_4096_mb_unless_their_site_says_otherwise() -> None:
+    runtime, steps = FakeBuildRuntime(), PlacedSteps()
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="a"))
+    verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, ignore), ignore)
+    record = proven_on("sha256:a")
+    for memory_mb in (4096, None):
+        site = ContainerSite(
+            runtime, "w1", MIRROR, lambda: record, FakeCheckouts(), memory_mb=memory_mb
+        )
+        verifier.images = StepImages(site)
+        assert await verifier.check(task_id, None, CHECKOUT) is None
+
+    assert [spec.memory_mb for _, spec in runtime.started] == [4096, 4096, None, None]
+
+
 async def test_a_run_check_runs_in_a_fresh_container_from_the_runs_digest() -> None:
     checked = await check(runs_lint)
 

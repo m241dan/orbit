@@ -195,6 +195,20 @@ async def test_a_coder_turn_runs_in_a_container_of_the_proven_slice() -> None:
     assert contained.identities.prepared == [(AGENT_IDENTITY, CLAUDE)]
 
 
+async def test_a_coder_turns_container_has_4096_mb_unless_its_containers_say_otherwise() -> None:
+    contained = make_contained(claims_done, claims_done)
+    containers = contained.desk.agents.containers
+    assert containers is not None
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    contained.desk.agents = replace(
+        contained.desk.agents, containers=replace(containers, memory_mb=None)
+    )
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+
+    assert [spec.memory_mb for spec in contained.specs] == [4096, None]
+
+
 async def test_a_coder_turn_reaches_orbit_through_the_gateway_from_its_container() -> None:
     contained = make_contained(claims_done)
     tasks, task_id = queue(contained)

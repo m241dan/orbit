@@ -74,6 +74,7 @@ from tests.habitat_fakes import (
 from tests.habitat_hosts import (
     LINT,
     MIRROR,
+    ON,
     TRACKED,
     built,
     opening,
@@ -194,6 +195,21 @@ async def test_proof_containers_run_the_slice_as_root_on_the_open_network_withou
 
     specs = {(spec.image, spec.user, spec.network, len(spec.env)) for _, spec in runtime.started}
     assert specs == {(SLICE_ID, "0:0", "open", 0)}
+    await session.close()
+
+
+@pytest.mark.parametrize(("memory_mb", "limit"), [(4096, 4096), (0, None)])
+async def test_proof_containers_have_the_habitats_memory_limit(
+    memory_mb: int, limit: int | None
+) -> None:
+    runtime = FakeBuildRuntime()
+    session, _, _ = opening(
+        runtime, PlacedSteps(), habitats=ON.model_copy(update={"memory_mb": memory_mb})
+    )
+
+    await built(session)
+
+    assert {spec.memory_mb for _, spec in runtime.started} == {limit}
     await session.close()
 
 

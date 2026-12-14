@@ -37,12 +37,13 @@ class TurnFacts:
 class TurnSpecParts:
     """What a turn's container is made of: the ``image`` it starts from, its ``binds``, its
     place's and its runtime's state, and the ``home_files`` written into its home, for the
-    turn ``turn``."""
+    turn ``turn``, with at most ``memory_mb`` MB of memory when set."""
 
     image: str
     binds: tuple[BindMount, ...]
     home_files: Mapping[str, str]
     turn: TurnFacts
+    memory_mb: int | None
 
 
 def label_turn(turn: TurnFacts) -> dict[str, str]:
@@ -58,14 +59,14 @@ def label_turn(turn: TurnFacts) -> dict[str, str]:
 def build_turn_spec(parts: TurnSpecParts) -> ContainerSpec:
     """The container of ``parts``' turn: from their image, as the mapped user, whose ``HOME`` is
     :data:`AGENT_HOME`, with their binds and home files, on the turn's workspace's run network
-    alone, labelled as :func:`label_turn` says, with no limits."""
+    alone, labelled as :func:`label_turn` says, limited to their memory and no CPUs."""
     return ContainerSpec(
         image=parts.image,
         user=TURN_USER,
         binds=parts.binds,
         env={"HOME": AGENT_HOME},
         network=RunNetwork(parts.turn.workspace_id),
-        memory_mb=None,
+        memory_mb=parts.memory_mb,
         cpus=None,
         labels=label_turn(parts.turn),
         identity="mapped",

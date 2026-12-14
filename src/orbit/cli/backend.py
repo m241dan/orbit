@@ -69,6 +69,7 @@ from orbit.agent import (
     copies_folder,
     file_names,
     find_mcp_folder,
+    find_memory_limit,
     find_runner_socket,
     in_git_work_tree,
     list_changed_paths,
@@ -461,7 +462,8 @@ def _place_tree(
     turns running in a fresh container ``runtime`` starts, from the bootstrap image ``habitats``
     name until the habitat is proven, binding the runtime state kept in the state directory and
     seeded from orbit's own user's home, reaching orbit through ``runtime``'s gateway as
-    ``habitats`` say; else ``agents`` as they are, and no checkouts."""
+    ``habitats`` say, each container's memory limited as they say; else ``agents`` as they
+    are, and no checkouts."""
     if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled or runtime is None:
         return agents, None
     store = opened.store
@@ -476,6 +478,7 @@ def _place_tree(
         IdentityHomes(store.ledger.state_dir, Path.home()),
         BootstrapSlices(runtime, habitats.tools_image, {}),
         habitats.bootstrap_image,
+        memory_mb=find_memory_limit(habitats),
     )
     housed = replace(agents, tree=tree, mounts=mounts, gateway=gateway, containers=containers)
     return housed, HabitatCheckouts(checkouts, str(mirror.path))

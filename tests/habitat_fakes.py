@@ -59,6 +59,10 @@ class SliceAsked:
     labels: Mapping[str, str]
 
 
+FAKE_CAPACITY = 16384
+"""The memory, in MB, a :class:`FakeBuildRuntime` can give containers at first."""
+
+
 class FakeBuildRuntime:
     """Records each build in :attr:`builds`, each slice in :attr:`slices`, each container it
     starts in :attr:`started`, numbered ``container-<n>``, and each it stops in
@@ -76,7 +80,8 @@ class FakeBuildRuntime:
     :attr:`gateways` and answered with :attr:`gateway_url`, at first :data:`GATEWAY_URL`, or,
     while :attr:`gateway_failure` is set, raises with it. Each workspace whose run network it's
     asked to remove is recorded in :attr:`removed_networks`, unless :attr:`network_failure` is
-    set, when it raises with it. It runs no commands, and lists no processes."""
+    set, when it raises with it. Its capacity is :attr:`memory_capacity` MB, at first
+    :data:`FAKE_CAPACITY`. It runs no commands, and lists no processes."""
 
     def __init__(
         self,
@@ -97,6 +102,7 @@ class FakeBuildRuntime:
         self.gateways: list[tuple[str, int, str]] = []
         self.network_failure: str | None = None
         self.removed_networks: list[str] = []
+        self.memory_capacity = FAKE_CAPACITY
         self.slice_gate: asyncio.Event | None = None
         self.images: dict[str, FakeImage] = {}
         self.habitat_id = HABITAT_ID
@@ -173,6 +179,9 @@ class FakeBuildRuntime:
         if self.gateway_failure is not None:
             raise RuntimeFailed(self.gateway_failure)
         return self.gateway_url
+
+    async def find_capacity(self) -> int:
+        return self.memory_capacity
 
     async def remove_network(self, workspace_id: str) -> None:
         await asyncio.sleep(0)  # Removing it takes a while, as asking Podman does.

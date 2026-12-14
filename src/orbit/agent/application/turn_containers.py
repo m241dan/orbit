@@ -20,6 +20,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, choose_state_binds
 from orbit.agent.domain.run_images import BootstrapRun, HabitatNotReady, choose_run_start
@@ -38,14 +39,16 @@ class TurnRefused(Exception):
 class TurnContainers:
     """What runs agents' turns in containers: ``runtime`` starts and removes them,
     ``identities`` keep each identity's runtime state they bind, ``slices`` add the agent
-    slice onto ``bootstrap_image``, which runs start from before their habitat is proven, and
-    each turn's image is ``held`` from its choice until its container is removed."""
+    slice onto ``bootstrap_image``, which runs start from before their habitat is proven,
+    each turn's image is ``held`` from its choice until its container is removed, and each
+    container has at most ``memory_mb`` MB of memory when set."""
 
     runtime: HabitatRuntime
     identities: IdentityStates
     slices: BootstrapSlices
     bootstrap_image: str
     held: HeldImages = field(default_factory=HeldImages)
+    memory_mb: int | None = DEFAULT_MEMORY_MB
 
 
 @dataclass(frozen=True)
@@ -81,7 +84,8 @@ async def enter_turn_container(
     current: from the image its role's run starts from, mounting its place's binds and its
     runtime's state for :data:`AGENT_IDENTITY`, its home files those its launcher gives, its
     launch reaching orbit at the gateway's URL, in its place's workdir; its image held from its
-    choice until the container is removed, as it's chosen before the awaits that start it.
+    choice until the container is removed, as it's chosen before the awaits that start it;
+    its memory limited as ``site``'s containers say.
 
     Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that
     needs one; as the bootstrap slice's build, the identity's state, the gateway or the
@@ -96,7 +100,8 @@ async def enter_turn_container(
         agent = launch.agent
         facts = TurnFacts(launch.workspace_id, agent.task_id, agent.role, turn.turn_id)
         home_files = site.launcher.build_home_files(launch)
-        spec = build_turn_spec(TurnSpecParts(image, binds, home_files, facts))
+        parts = TurnSpecParts(image, binds, home_files, facts, containers.memory_mb)
+        spec = build_turn_spec(parts)
         runtime = containers.runtime
         container_id = await _start(runtime, spec)
         try:

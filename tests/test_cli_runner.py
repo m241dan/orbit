@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from orbit.agent.domain.runner_networks import DEFAULT_RUN_SUBNETS, GatewaySettings
+from orbit.agent.external.meminfo import read_memory_capacity
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
 from orbit.cli import app
 
@@ -25,6 +26,7 @@ class Runner:
     owner_ids: list[int] = field(default_factory=list)
     gateways: list[GatewaySettings] = field(default_factory=list)
     sockets: list[Path] = field(default_factory=list)
+    capacities: list[Callable[[], int | None]] = field(default_factory=list)
 
     def build(
         self,
@@ -40,9 +42,14 @@ class Runner:
         return PodmanRunner(podman, runner_id, roots, owner_id, gateway)
 
     async def serve_runner(
-        self, socket_path: Path, podman_runner: PodmanRunner, announce: Callable[[str], None]
+        self,
+        socket_path: Path,
+        podman_runner: PodmanRunner,
+        announce: Callable[[str], None],
+        find_capacity: Callable[[], int | None],
     ) -> None:
         self.sockets.append(socket_path)
+        self.capacities.append(find_capacity)
         announce(str(socket_path))
 
 
@@ -180,6 +187,39 @@ def test_the_gateway_image_and_run_subnets_reach_the_podman_runner(
     assert recording.gateways == [
         GatewaySettings("localhost/orbit:latest", IPv4Network("10.77.0.0/20"))
     ]
+
+
+def test_the_memory_option_is_the_capacity_the_runner_answers(
+    tmp_path: Path, recording: Runner
+) -> None:
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--memory-mb", "6000"]
+    )
+
+    assert result.exit_code == 0, result.output
+    [find_capacity] = recording.capacities
+    assert find_capacity() == 6000
+
+
+def test_without_the_memory_option_the_runner_reads_its_capacity(
+    tmp_path: Path, recording: Runner
+) -> None:
+    result = runner.invoke(app, ["runner", "--socket", str(tmp_path / "r.sock")])
+
+    assert result.exit_code == 0, result.output
+    assert recording.capacities == [read_memory_capacity]
+
+
+@pytest.mark.parametrize("memory_mb", ["0", "-1", "lots"])
+def test_a_memory_option_that_isnt_a_positive_number_exits_2(
+    memory_mb: str, tmp_path: Path, recording: Runner
+) -> None:
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--memory-mb", memory_mb]
+    )
+
+    assert result.exit_code == 2
+    assert recording.sockets == []
 
 
 @pytest.mark.parametrize("pool", ["10.77.0.0/24", "fd00::/48", "10.77.0.1/16", "lots"])

@@ -79,8 +79,8 @@ class FakeHabitatRuntime:
     ``running_failure``, the process it yields is a :class:`FailingProcess` refusing with it.
     Each container's processes are listed as the next of its ``scans`` says, recorded in
     :attr:`scanned`, raising :class:`RuntimeFailed` for :data:`UNSCANNED` and for a container it
-    has no scans for, as for one that's gone. It starts, stops, lists, builds and removes
-    nothing else."""
+    has no scans for, as for one that's gone. It starts, stops, lists, builds, removes and
+    measures nothing else."""
 
     def __init__(
         self,
@@ -157,6 +157,10 @@ class FakeHabitatRuntime:
     async def remove_network(self, workspace_id: str) -> None:
         """Refuse to remove a run network."""
         raise RuntimeFailed("the fake runtime removes no networks")
+
+    async def find_capacity(self) -> int:
+        """Refuse to say how much memory it can give."""
+        raise RuntimeFailed("the fake runtime has no memory to give")
 
     async def ensure_gateway(
         self, upstream_host: str, upstream_port: int, workspace_id: str

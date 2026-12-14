@@ -3,7 +3,7 @@ the frames of an ``exec`` session, and reading the runner's frames back."""
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -16,14 +16,23 @@ WAIT = 10
 """Seconds a test waits, at most, for the runner to answer."""
 
 
+def find_no_capacity() -> int | None:
+    """No capacity, as a runner that can't read its memory finds."""
+    return None
+
+
 @asynccontextmanager
 async def served(
-    socket_path: Path, podman_runner: PodmanRunner
+    socket_path: Path,
+    podman_runner: PodmanRunner,
+    find_capacity: Callable[[], int | None] = find_no_capacity,
 ) -> AsyncIterator[asyncio.Task[None]]:
-    """The runner serving on ``socket_path`` through ``podman_runner``, once it listens; stopped
-    when the block ends."""
+    """The runner serving on ``socket_path`` through ``podman_runner``, its capacity what
+    ``find_capacity`` finds, once it listens; stopped when the block ends."""
     listening = asyncio.Event()
-    task = asyncio.create_task(serve_runner(socket_path, podman_runner, lambda _: listening.set()))
+    task = asyncio.create_task(
+        serve_runner(socket_path, podman_runner, lambda _: listening.set(), find_capacity)
+    )
     try:
         waiting = asyncio.create_task(listening.wait())
         await asyncio.wait({waiting, task}, timeout=WAIT, return_when=asyncio.FIRST_COMPLETED)

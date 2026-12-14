@@ -66,9 +66,13 @@ def find_environment(image: StepImage) -> str:
             assert_never(unexpected)
 
 
-def build_step_spec(workspace_id: str, digest: str, mounts: ProofMounts) -> ContainerSpec:
+def build_step_spec(
+    workspace_id: str, digest: str, mounts: ProofMounts, memory_mb: int | None
+) -> ContainerSpec:
     """The container a verification step of the workspace ``workspace_id`` runs in: from the
     slice ``digest``, as the mapped user, with ``mounts``' checkout mounted as they say, as an
     overlay but for a set-up step, and their mirror read-only, each at its own path, on the
-    open network, labelled with the workspace."""
-    return replace(build_proof_spec(workspace_id, digest, mounts), identity="mapped")
+    open network, with at most ``memory_mb`` MB of memory when set, labelled with the
+    workspace."""
+    spec = build_proof_spec(workspace_id, digest, mounts, memory_mb)
+    return replace(spec, identity="mapped")

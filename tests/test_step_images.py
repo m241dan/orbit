@@ -51,7 +51,8 @@ def test_each_image_has_its_own_environment() -> None:
 
 
 def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirror() -> None:
-    spec = build_step_spec("w1", "sha256:a", ProofMounts("/c/coder", "/m/w1.git", "overlay"))
+    mounts = ProofMounts("/c/coder", "/m/w1.git", "overlay")
+    spec = build_step_spec("w1", "sha256:a", mounts, 4096)
 
     assert (spec.image, spec.identity, spec.network) == ("sha256:a", "mapped", "open")
     assert spec.binds == (
@@ -59,3 +60,4 @@ def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirr
         BindMount("/m/w1.git", "/m/w1.git", "read-only"),
     )
     assert (dict(spec.env), dict(spec.labels)) == ({}, {WORKSPACE_LABEL: "w1"})
+    assert spec.memory_mb == 4096

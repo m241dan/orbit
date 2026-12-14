@@ -25,6 +25,8 @@ from orbit.agent.external.runner_wire import (
     AddSliceRequest,
     BuildRequest,
     BuiltFrame,
+    CapacityFrame,
+    CapacityRequest,
     CloseStdinFrame,
     ContainersFrame,
     DoneFrame,
@@ -218,6 +220,14 @@ class RunnerClient:
         )
         answer = await self._ask(request, GatewayFrame)
         return answer.url
+
+    async def find_capacity(self) -> int:
+        """The memory, in MB, the runner can give containers.
+
+        Raises ``RuntimeFailed`` when the runner fails to find it or doesn't answer.
+        """
+        answer = await self._ask(CapacityRequest(request="capacity"), CapacityFrame)
+        return answer.memory_mb
 
     async def _ask_built(
         self, request: BuildRequest | AddSliceRequest, on_line: Callable[[str], None]
