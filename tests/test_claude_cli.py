@@ -17,7 +17,6 @@ from orbit.agent.domain.tools import ORBIT_TOOLS, name_orbit_tools
 from orbit.agent.domain.usage_limits import limit_hit
 from orbit.agent.external.claude_cli import (
     AGENT_RULES,
-    TOOL_TIMEOUT_MS,
     agent_env,
     agent_telemetry_env,
     build_claude_home_files,
@@ -830,6 +829,7 @@ async def test_an_agent_runs_connected_to_orbit(tmp_path: Path) -> None:
                 "type": "http",
                 "url": URL,
                 "headers": {"Authorization": "Bearer ${ORBIT_AGENT_TOKEN}"},
+                "timeout": 1800000,
             }
         }
     }
@@ -847,7 +847,7 @@ async def test_the_token_travels_in_the_environment_not_the_arguments(tmp_path: 
     assert not any("s3cret" in arg for arg in call["argv"])
     assert call["env"]["ORBIT_AGENT_TOKEN"] == "s3cret"
     assert call["env"]["ENABLE_TOOL_SEARCH"] == "false"
-    assert call["env"]["MCP_TOOL_TIMEOUT"] == str(TOOL_TIMEOUT_MS)
+    assert call["env"]["MCP_TOOL_TIMEOUT"] == "1800000"
 
 
 async def test_agents_start_without_the_users_auto_memory(tmp_path: Path) -> None:

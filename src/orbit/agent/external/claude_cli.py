@@ -18,6 +18,7 @@ import json
 import os
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from functools import partial
 from typing import Any, Self, get_args
 from urllib.parse import quote
@@ -142,8 +143,11 @@ MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
 # How agents reach orbit, and what they're told about it.
 TOKEN_VARIABLE = "ORBIT_AGENT_TOKEN"
-# complete_task waits for verification, which can take minutes.
-TOOL_TIMEOUT_MS = 30 * 60 * 1000
+# complete_task waits for verification, which can take minutes. Claude Code reads it, in
+# milliseconds, from MCP_TOOL_TIMEOUT and from the server's "timeout" in --mcp-config; without the
+# latter it aborts a call that sends nothing for five minutes.
+TOOL_TIMEOUT = timedelta(minutes=30)
+MILLISECOND = timedelta(milliseconds=1)
 # Statuses the CLI reports for an MCP server that is, or is about to be, usable.
 LIVE_MCP_STATUSES = ("connected", "pending")
 # The variable setting the CLI's effort, which would otherwise override orbit's setting, or the
@@ -208,7 +212,13 @@ def agent_args(launch: AgentLaunch) -> list[str]:
     workspace level ``read`` or ``write`` can read and search its tree, and at ``write`` edit
     it, but run nothing."""
     headers = {"Authorization": f"Bearer ${{{TOKEN_VARIABLE}}}"}
-    config = {"mcpServers": {"orbit": {"type": "http", "url": launch.url, "headers": headers}}}
+    server = {
+        "type": "http",
+        "url": launch.url,
+        "headers": headers,
+        "timeout": TOOL_TIMEOUT // MILLISECOND,
+    }
+    config = {"mcpServers": {"orbit": server}}
     tools = tool_rules(launch.settings, launch.tools)
     rules = f"{AGENT_RULES}\n\n{launch.instructions}"
     args = [*("--mcp-config", json.dumps(config), "--strict-mcp-config")]
@@ -245,7 +255,7 @@ def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
         # The user's auto-memory is about their own sessions; an agent's context is its task.
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1",
-        "MCP_TOOL_TIMEOUT": str(TOOL_TIMEOUT_MS),
+        "MCP_TOOL_TIMEOUT": str(TOOL_TIMEOUT // MILLISECOND),
         **telemetry,
     }
 

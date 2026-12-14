@@ -1,7 +1,7 @@
 ---
 type: plan
 title: MCP tool timeout requirements
-status: in-progress
+status: done
 date: 2026-12-14
 ---
 

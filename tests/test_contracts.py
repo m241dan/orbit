@@ -411,7 +411,7 @@ def test_a_hand_written_plural_is_allowed_only_in_its_own_module() -> None:
 
 UNIT_SUFFIXED = re.compile(r"[A-Z0-9_]+_(SECONDS|MS)")
 """A constant's name carrying a unit of time, as ``POLL_SECONDS`` or ``WAIT_MS``."""
-UNIT_SUFFIXED_ALLOWED = frozenset({("agent/external/claude_cli.py", "TOOL_TIMEOUT_MS")})
+UNIT_SUFFIXED_ALLOWED: frozenset[tuple[str, str]] = frozenset()
 """The unit-suffixed constants that are plain numbers crossing a boundary, such as a config key
 or an environment variable another program reads: each a module and the constant's name."""
 
