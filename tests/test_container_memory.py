@@ -358,3 +358,18 @@ async def test_a_check_borrowing_part_of_its_limit_waits_for_the_rest_and_gives_
     await turn.remove()
     whole = await started(memory, "t3")
     await whole.remove()
+
+
+async def test_a_task_whose_turn_was_removed_borrows_nothing_and_waits_behind_others() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    turn = await started(memory, "t1")
+    await turn.remove()
+    other = await started(memory, "t2")
+
+    later = await waiting(memory, "t1")
+
+    assert memory.find_waits("a", "s") == (wait_of("t1", 0),)
+    assert not later.started.is_set()
+    await other.remove()
+    await asyncio.wait_for(later.started.wait(), 5)
+    await later.remove()
