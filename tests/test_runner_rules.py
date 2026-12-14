@@ -59,6 +59,7 @@ from orbit.agent.domain.runner_rules import (
     build_image_list_arguments,
     build_image_remove_arguments,
     build_list_arguments,
+    build_own_arguments,
     build_owner_arguments,
     build_processes_arguments,
     build_remove_arguments,
@@ -662,6 +663,16 @@ def test_build_list_arguments_filters_by_the_labels_and_the_runners_own(
     labels: dict[str, str], filters: tuple[str, ...]
 ) -> None:
     assert build_list_arguments(labels, "r1") == ListAccepted((*_PS, *filters))
+
+
+def test_build_own_arguments_filters_by_the_id_and_the_runners_label() -> None:
+    assert build_own_arguments("abc123", "r1") == (
+        *_PS,
+        "--filter",
+        "id=abc123",
+        "--filter",
+        f"label={RUNNER_LABEL}=r1",
+    )
 
 
 @pytest.mark.parametrize(

@@ -34,6 +34,7 @@ from orbit.agent.domain.runner_rules import (
     build_home_file_arguments,
     build_image_list_arguments,
     build_image_remove_arguments,
+    build_own_arguments,
     build_owner_arguments,
     build_processes_arguments,
     build_remove_arguments,
@@ -462,6 +463,32 @@ async def test_exec_and_stop_refuse_a_container_without_the_runners_label(tmp_pa
         await runner.stop("other")
 
     assert [call["argv"][0] for call in calls(scenario)] == ["ps", "ps"]
+
+
+async def test_the_ownership_check_lists_only_the_asked_container_of_the_runners(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
+
+    await runner.stop("own")
+
+    assert calls(scenario)[0]["argv"] == list(build_own_arguments("own", RUNNER_ID))
+
+
+async def test_a_container_whose_id_only_begins_with_the_asked_one_is_refused(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
+
+    with pytest.raises(ContainerRefused, match="isn't one of runner 'testrunner''s containers"):
+        async with runner.exec("ow", ["true"], "/", {}):
+            pass  # pragma: no cover
+    with pytest.raises(ContainerRefused):
+        await runner.stop("ow")
+    with pytest.raises(ContainerRefused):
+        await runner.list_processes("ow")
+
+    assert [call["argv"][0] for call in calls(scenario)] == ["ps", "ps", "ps"]
 
 
 @pytest.mark.parametrize(

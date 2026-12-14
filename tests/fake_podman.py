@@ -26,10 +26,13 @@ built on, its ``"ParentId"``, when that image is untagged (has no ``"Names"``), 
 other image is built on it, and so on down.
 Unless the scenario answers them, ``network ls`` and ``network create`` work on the networks in
 ``SCENARIO.json.networks``, and ``ps`` and ``run`` on the containers in
-``SCENARIO.json.containers``, each a JSON list, when that file exists: a listing prints them
-all, whatever its filters, ``network create`` adds the network its ``--label``s, ``--subnet``
-and name describe, and ``run`` adds a running container named and labelled as it says, on its
-``--network``s, and prints its name as its id.
+``SCENARIO.json.containers``, each a JSON list, when that file exists: ``network ls`` prints
+them all, whatever its filters, ``ps`` those its ``--filter``s keep, as Podman's do: ``id=X``
+keeps the containers whose id begins with ``X``, ``label=NAME`` those carrying the label
+``NAME`` and ``label=NAME=VALUE`` those carrying it with ``VALUE``; ``network create`` adds the
+network its ``--label``s, ``--subnet`` and name describe, and ``run`` adds a running container
+labelled as it says, on its ``--network``s, and prints its id: its ``--name``, when given, or a
+new 64-digit hexadecimal id.
 Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
 ``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
 ``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
@@ -42,6 +45,7 @@ import os
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -232,7 +236,7 @@ def describe_created(named: str) -> dict[str, Any]:
             "subnets": [{"subnet": option_value("--subnet")}],
         }
     return {
-        "Id": option_value("--name"),
+        "Id": option_value("--name") or f"{uuid.uuid4().hex}{uuid.uuid4().hex}",
         "Image": "",
         "Labels": read_labels(),
         "State": "running",
@@ -240,12 +244,29 @@ def describe_created(named: str) -> dict[str, Any]:
     }
 
 
+def is_kept(container: dict[str, Any], kept: str) -> bool:
+    """Whether the ``--filter`` ``kept`` keeps ``container`` in a ``ps`` listing, as Podman's
+    ``id`` and ``label`` filters do; it keeps every container by any other filter."""
+    kind, _, value = kept.partition("=")
+    if kind == "id":
+        return str(container["Id"]).startswith(value)
+    if kind == "label":
+        name, has_value, wanted = value.partition("=")
+        labels = container.get("Labels") or {}
+        return name in labels and (not has_value or labels[name] == wanted)
+    return True
+
+
 def answer_store(store_path: Path, named: str) -> dict[str, Any]:
     """The answer to ``named`` from the store at ``store_path``, having added to it what a
     ``network create`` or ``run`` makes."""
     entries = json.loads(store_path.read_text())
-    if named in ("network ls", "ps"):
+    if named == "network ls":
         return {"stdout": json.dumps(entries)}
+    if named == "ps":
+        filters = option_values("--filter")
+        listed = [entry for entry in entries if all(is_kept(entry, kept) for kept in filters)]
+        return {"stdout": json.dumps(listed)}
     created = describe_created(named)
     store_path.write_text(json.dumps([*entries, created]))
     return {"stdout": f"{created.get('Id', '')}\n"}

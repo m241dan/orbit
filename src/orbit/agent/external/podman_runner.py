@@ -78,6 +78,7 @@ from orbit.agent.domain.runner_rules import (
     build_image_list_arguments,
     build_image_remove_arguments,
     build_list_arguments,
+    build_own_arguments,
     build_owner_arguments,
     build_processes_arguments,
     build_remove_arguments,
@@ -598,7 +599,10 @@ class PodmanRunner:
 
         Raises ``ContainerRefused`` when it isn't, and ``PodmanFailed`` when Podman fails.
         """
-        if container_id not in {info.id for info in await self.list_containers({})}:
+        listed = _parse_listing(await self._run(build_own_arguments(container_id, self._runner_id)))
+        # Podman lists every container whose id begins with the one asked for.
+        own = select_own(listed, _read_labels, {}, self._runner_id)
+        if container_id not in {info.id for info in own}:
             raise ContainerRefused(word_not_own(container_id, self._runner_id))
 
     async def _kill_recorded(self, container_id: str, pid_file: str) -> None:

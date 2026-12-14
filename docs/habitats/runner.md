@@ -270,7 +270,11 @@ Each refusal's reason names the field or value at fault:
   nor an IP address, or its port outside 1 to 65535, when its pool has no /24 left, or when a
   network with other labels holds the name of its egress or run network;
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
-  label;
+  label. Before an `exec`, `stop` or `processes` the runner asks Podman for that one container
+  (`podman ps --all --format json --filter id=<container_id> --filter
+  label=orbit.runner=<id>`, `runner_rules`' `build_own_arguments`), so the check costs the same
+  however many containers there are, and takes it only when a listed id is exactly
+  `container_id`, as Podman's id filter also lists every container whose id begins with it;
 - during an `exec`, a frame that isn't one of the client's, or a well-formed `signal` frame for
   a signal not in `FORWARDED_SIGNALS`, either of which also kills the command.
 

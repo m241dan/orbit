@@ -628,6 +628,21 @@ def build_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck
     )
 
 
+def build_own_arguments(container_id: str, runner_id: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that list the container ``container_id``, stopped
+    or not, when it's runner ``runner_id``'s. Podman's id filter matches any id it begins, so
+    other containers of the runner's may be listed too, and the caller compares ids exactly."""
+    return (
+        "ps",
+        "--all",
+        "--format",
+        "json",
+        "--filter",
+        f"id={container_id}",
+        *_build_label_filters({}, runner_id),
+    )
+
+
 def _build_label_filters(labels: Mapping[str, str], runner_id: str) -> tuple[str, ...]:
     """The Podman ``--filter`` arguments that keep only what carries every one of ``labels``
     and runner ``runner_id``'s label."""
