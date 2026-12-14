@@ -1,8 +1,9 @@
-"""How much memory a runner can give containers, read from the files Linux describes it in: its
-own cgroup v2's ``memory.max``, named by ``/proc/self/cgroup``, else ``MemTotal`` in
-``/proc/meminfo``."""
+"""How much memory a runner can give containers, read from the files Linux describes it in: the
+tightest ``memory.max`` of its own cgroup v2, named by ``/proc/self/cgroup``, and that cgroup's
+ancestors, else ``MemTotal`` in ``/proc/meminfo``."""
 
 import re
+from collections.abc import Iterable
 
 _MB = 1024 * 1024
 """The bytes in a MB."""
@@ -22,6 +23,20 @@ def find_cgroup_path(cgroup: str) -> str | None:
     its ``0::`` line; none without one, as under cgroup v1 alone."""
     found = _CGROUP_V2.search(cgroup)
     return None if found is None else found.group(1)
+
+
+def list_cgroup_ancestors(path: str) -> tuple[str, ...]:
+    """The cgroup ``path`` and each cgroup above it, up to the root ``/``, leaf first: every
+    one whose ``memory.max`` binds a process in ``path``."""
+    parts = [part for part in path.split("/") if part]
+    return tuple("/" + "/".join(parts[:depth]) for depth in range(len(parts), -1, -1))
+
+
+def find_tightest_limit(memory_maxes: Iterable[str]) -> int | None:
+    """The smallest limit, in MB, that any of ``memory_maxes``, texts of cgroups'
+    ``memory.max``, sets; none where none sets one, as when all say ``max``."""
+    limits = (parse_memory_max(memory_max) for memory_max in memory_maxes)
+    return min((limit for limit in limits if limit is not None), default=None)
 
 
 def parse_memory_max(memory_max: str) -> int | None:

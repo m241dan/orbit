@@ -1,10 +1,15 @@
 """Reading the memory available from Linux's ``/proc/meminfo``, and the memory a runner can give
-containers from its cgroup's ``memory.max`` or ``/proc/meminfo``."""
+containers from its cgroups' ``memory.max`` or ``/proc/meminfo``."""
 
 from pathlib import Path
 
 from orbit.agent.domain.memory import parse_available_memory
-from orbit.agent.domain.runner_memory import find_cgroup_path, parse_mem_total, parse_memory_max
+from orbit.agent.domain.runner_memory import (
+    find_cgroup_path,
+    find_tightest_limit,
+    list_cgroup_ancestors,
+    parse_mem_total,
+)
 
 MEMINFO = Path("/proc/meminfo")
 """Where Linux says how its memory is used."""
@@ -21,9 +26,9 @@ def read_available_memory(path: Path = MEMINFO) -> int | None:
 
 
 def read_memory_capacity(root: Path = ROOT) -> int | None:
-    """The memory, in MB, this process can give containers: its own cgroup v2's
-    ``memory.max``, under ``root``, when it sets a limit, else the machine's ``MemTotal``; none
-    where neither can be read, as off Linux."""
+    """The memory, in MB, this process can give containers: the tightest limit the
+    ``memory.max`` of its own cgroup v2, or of any cgroup above it, sets, under ``root``, else
+    the machine's ``MemTotal``; none where neither can be read, as off Linux."""
     limit = _read_cgroup_limit(root)
     if limit is not None:
         return limit
@@ -32,14 +37,17 @@ def read_memory_capacity(root: Path = ROOT) -> int | None:
 
 
 def _read_cgroup_limit(root: Path) -> int | None:
-    """The limit, in MB, of this process's cgroup v2 under ``root``; none without one, or where
-    it can't be read."""
+    """The tightest limit, in MB, of this process's cgroup v2 under ``root`` and the cgroups
+    above it; none where none sets one, or none can be read."""
     cgroup = _read(root / "proc" / "self" / "cgroup")
     path = None if cgroup is None else find_cgroup_path(cgroup)
     if path is None:
         return None
-    memory_max = _read(root / "sys" / "fs" / "cgroup" / path.lstrip("/") / "memory.max")
-    return None if memory_max is None else parse_memory_max(memory_max)
+    memory_maxes = (
+        _read(root / "sys" / "fs" / "cgroup" / ancestor.lstrip("/") / "memory.max")
+        for ancestor in list_cgroup_ancestors(path)
+    )
+    return find_tightest_limit(text for text in memory_maxes if text is not None)
 
 
 def _read(path: Path) -> str | None:

@@ -28,7 +28,7 @@ With `[habitats] enabled = true`:
 
 ## The gate
 
-3. The runner reports what it can give containers, a new `capacity` request: `orbit runner --memory-mb N` when given, else its own cgroup's `memory.max` when it has one, else the machine's `MemTotal`. Over a setting in orbit's config: the runner is the one that knows; the flag covers a runner reaching Podman remotely.
+3. The runner reports what it can give containers, a new `capacity` request: `orbit runner --memory-mb N` when given, else the smallest limit the `memory.max` of its own cgroup or of any cgroup above it sets, else the machine's `MemTotal`. Over a setting in orbit's config: the runner is the one that knows; the flag covers a runner reaching Podman remotely.
 4. With habitats enabled, a turn or step waits, first come first served, until the runner's capacity minus the limits of the containers orbit has started and not yet removed is at least its own limit; it reserves its limit when it passes and gives it back when its container is removed, on every path. With `memory_mb = 0`, nothing waits. Over the host's free memory: from orbit's container it reads the wrong machine, or the right one with every container's usage folded in.
 5. The waits show where memory waits show today (the check-slot and coder-slot waiting lines), with what's reserved and what's needed.
 6. Turns and steps keep their lane and check slots first, then wait at the gate, as runs do today.

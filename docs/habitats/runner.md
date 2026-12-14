@@ -58,9 +58,10 @@ answers every open connection, closes them and removes the socket.
   /24s, exits with status 2, `--run-subnets takes an IPv4 CIDR such as 10.213.0.0/16: …`.
 - `--memory-mb N`, optional, a positive number: the memory, in MB, it answers a `capacity` with
   (see [The wire](#the-wire)), as for a runner reaching Podman on another machine. Without it,
-  the runner reads its own: its cgroup v2's `memory.max` (the `0::` line of `/proc/self/cgroup`
-  names the cgroup, under `/sys/fs/cgroup`) when that sets a limit, else, for `max` or no such
-  file, the machine's `MemTotal` from `/proc/meminfo`. One that isn't a positive number, such as
+  the runner reads its own: the smallest limit the `memory.max` of its cgroup v2 (the `0::`
+  line of `/proc/self/cgroup` names the cgroup, under `/sys/fs/cgroup`) or of any cgroup above
+  it, up to the root, sets, as a limit on an ancestor binds it too; else, where every one says
+  `max` or can't be read, the machine's `MemTotal` from `/proc/meminfo`. One that isn't a positive number, such as
   `0`, exits with status 2.
 
 ## The socket
