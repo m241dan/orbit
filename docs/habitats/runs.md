@@ -1,0 +1,75 @@
+---
+type: concept
+title: How a turn runs in a container
+description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, and removed once the turn ends; the agents pane shows the container.
+covers:
+  - src/orbit/agent/application/turn_containers.py
+  - src/orbit/agent/domain/turn_specs.py
+---
+
+# How a turn runs in a container
+
+With [`[habitats] enabled`](settings.md), every agent turn runs in a fresh container of its own:
+a task's run (the coder's, reviewers', the habitat builder's and every other task role's), and
+each conversational turn of the planner and of the other conversational roles. A task's run is
+one turn, from its agent's launch until its process exits; a conversation has one per message.
+With habitats off, agents run on the host exactly as before.
+
+`AgentDesk.enter_container` (in `orbit.agent.application.desk`) wraps each launch, and
+`enter_turn_container` (in `orbit.agent.application.turn_containers`) does the work, in order:
+
+1. **The image.** `choose_run_start` (in `orbit.agent.domain.run_images`) picks what the turn's
+   role starts from with the habitat's record as it stands: the slice its habitat was last
+   proven on, or, for the habitat builder always and for the planner before a habitat is proven,
+   the bootstrap slice, which `BootstrapSlices` builds the first time it's asked for (see
+   [The bootstrap image](bootstrap.md)). Any other role before a proven habitat is refused, and
+   the turn fails with `habitat-not-ready`'s wording, "This repository has no proven habitat yet;
+   build one first.", starting nothing.
+2. **Mounts and state.** The turn's place, made from its role's workspace as
+   [A run's mounts](mounts.md) says, gives its checkout's bind, the mirror read-only beside it,
+   and, for the planner, the uploads read-only at `/work/.orbit-uploads`. A reviewer of commits
+   works in a read-only checkout of the mirror at the last commit it reviews. Then
+   `IdentityStates.prepare` readies `orbit-agent`'s state for the role's runtime, and
+   `choose_state_binds` binds it under the container's home, `/home/orbit-agent`
+   (`AGENT_HOME`), as [An identity's runtime state](identity.md) says.
+3. **The gateway.** The desk asks for the workspace's gateway URL once and keeps it (see
+   [The gateway](gateway.md)); the turn's launch reaches orbit there, with its bearer token, in
+   place of the host's URL.
+4. **Home files.** The launcher of the role's runtime gives the files written fresh into the
+   container's home (`AgentLauncher.build_home_files`): Claude Code's empty settings, or the
+   agent's Kiro config, which then holds the gateway's URL.
+5. **The container.** `HabitatRuntime.start` starts it from `build_turn_spec`'s spec (in
+   `orbit.agent.domain.turn_specs`): the image, `identity = "mapped"`, the binds, `HOME` set to
+   the container's home, the workspace's run network alone, no limits, the home files, and the
+   labels `orbit.workspace`, `orbit.task`, `orbit.role` and `orbit.turn` (a task's turn is its
+   agent's id; a conversation's, the turn's own).
+6. **The launch.** The runtime runs with `place = ContainerPlace(container_id, workdir)`, through
+   the `ContainerSpawner`, so its output is read as on the host. Its working directory is the
+   place's workdir: the checkout's path, bound at the same path, or `/work` without one; Claude
+   Code's `--add-dir` and Kiro's session `cwd` name it.
+7. **Check reuse.** A task's run hands its container's id to check reuse, whose per-turn process
+   scan lists every process in it (see
+   [Reused steps](../verification/steps.md#reused-steps)).
+8. **Removal.** When the turn ends, however it ends (finished, failed, cancelled, or as orbit
+   shuts down), the container is removed with everything it started, so nothing outlives it; a
+   removal that fails is recorded on the span and the turn's outcome stands. A turn cancelled
+   while its container starts waits for the start and removes what started.
+
+## The environment
+
+A contained runtime's environment is allow-listed by `build_agent_env` (in
+`orbit.agent.domain.inherited_env`): the variables its launch sets, the token among them, and
+`HOME`, the container's home; nothing of orbit's own environment. `PATH` is the image's, with the
+agent slice's tools on it. Claude Code gets its token, `ENABLE_TOOL_SEARCH`,
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY`, `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`,
+`MCP_TOOL_TIMEOUT` and its telemetry variables; Kiro, whose token is in its config, gets none but
+`HOME`.
+
+## In the agents pane
+
+While a turn runs in a container, the agent's row in the agents pane, in the TUI and the web app,
+names it by the first twelve characters of its id and of its image's digest:
+`agent-1 coder · task 4 · working · container 0123456789ab from sha256:5a1ce0123456`. The turn's
+`TurnStarted` carries it as `container`, and a `Snapshot`'s `RunningAgent` too, while the turn
+runs; its `TurnFinished` clears it (see
+[Turns and agent runs](../protocol/turns-and-agent-runs.md)).

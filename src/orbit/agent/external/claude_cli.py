@@ -25,13 +25,20 @@ from urllib.parse import quote
 
 from orbit.agent.application.ports import (
     AgentLaunch,
+    ContainerPlace,
+    HostPlace,
+    Place,
     ProcessInput,
     ResumeFailed,
     RunningProcess,
     Spawner,
 )
 from orbit.agent.domain.agents import Agent, attribute_task
-from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
+from orbit.agent.domain.inherited_env import (
+    InheritedVariables,
+    build_agent_env,
+    inherit_variables,
+)
 from orbit.agent.domain.runtimes import (
     Capabilities,
     Failure,
@@ -226,7 +233,7 @@ def agent_args(launch: AgentLaunch) -> list[str]:
         # --restricted removes Bash and its kin, so the agent can't run code.
         # --restricted skips CLAUDE.md discovery; naming the tree (with the variable agent_env
         # adds to the agent's environment) brings the project's CLAUDE.md back.
-        args += ["--restricted", "--add-dir", os.path.abspath(launch.cwd)]
+        args += ["--restricted", "--add-dir", os.path.abspath(launch.workdir)]
     if tools.denied:
         args += ["--disallowedTools", ",".join(tools.denied)]
     return [*args, "--allowedTools", ",".join(tools.allowed), "--append-system-prompt", rules]
@@ -244,12 +251,26 @@ def build_claude_home_files() -> dict[str, str]:
     return {SETTINGS_FILE: json.dumps({}) + "\n"}
 
 
-def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
-    """The environment ``agent``'s CLI runs in: orbit's own, without its effort level, OTLP
-    headers, content opt-ins and trace context, with the agent's token, and with the
-    ``telemetry`` variables, if any."""
+_HOST = HostPlace()
+
+
+def agent_env(agent: Agent, telemetry: Mapping[str, str], place: Place = _HOST) -> dict[str, str]:
+    """The environment ``agent``'s CLI runs in, in ``place``: the agent's token and the
+    variables orbit sets for it, the ``telemetry`` ones among them, if any; on the host, beside
+    orbit's own environment, without its effort level, OTLP headers, content opt-ins and trace
+    context; in a container, with nothing of orbit's, as :func:`build_agent_env` says."""
+    own = _build_own_env(agent, telemetry)
+    if isinstance(place, ContainerPlace):
+        return build_agent_env(own)
+    inherited = inherit_variables(os.environ, InheritedVariables.EVERY_VARIABLE, DROPPED_VARIABLES)
+    return {**inherited, **own}
+
+
+def _build_own_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
+    """The variables orbit sets for ``agent``'s CLI: its token, those loading orbit's tools up
+    front and keeping its context to its task, the tool timeout, and the ``telemetry``
+    ones."""
     return {
-        **inherit_variables(os.environ, InheritedVariables.EVERY_VARIABLE, DROPPED_VARIABLES),
         TOKEN_VARIABLE: agent.token,
         "ENABLE_TOOL_SEARCH": "false",  # Load orbit's tools up front, not on first use.
         # The user's auto-memory is about their own sessions; an agent's context is its task.
@@ -533,7 +554,12 @@ class ClaudeCliRunner(Conversations):
             describe_agent_resource(launch),
             carry_trace_context(launch),
         )
-        return agent_env(launch.agent, telemetry)
+        return agent_env(launch.agent, telemetry, launch.place)
+
+    def build_home_files(self, launch: AgentLaunch) -> dict[str, str]:
+        """The home files of the container ``launch``'s agent runs in, as
+        :func:`build_claude_home_files` says."""
+        return build_claude_home_files()
 
 
 class _Turn:

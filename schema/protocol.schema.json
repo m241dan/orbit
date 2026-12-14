@@ -191,6 +191,25 @@
       "title": "AddWorkspace",
       "type": "object"
     },
+    "AgentContainer": {
+      "description": "The container an agent's turn runs in while habitats are on: ``container_id``, started\nfrom the image ``digest``.",
+      "properties": {
+        "container_id": {
+          "title": "Container Id",
+          "type": "string"
+        },
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "container_id",
+        "digest"
+      ],
+      "title": "AgentContainer",
+      "type": "object"
+    },
     "AgentEntry": {
       "description": "An agent role ``name``, shown as ``label``; ``conversational`` if the user can message\nit. It runs in ``lane``, and its ``model``, ``workspace_level``, ``web`` and ``effort`` are\nthe defaults of a task in it, as ``Settings`` hold them, with the ``tool_access`` older\npeers know them by. It's ``personal`` if the user's own config defines it, rather than orbit\nor the project. Its agents run on ``runtime``, such as ``claude``; ``usage_known`` is false\nwhen that runtime doesn't report what their turns cost, so their usage is unknown. Its\n``skills`` are those the role gives its agents, by name, in order.",
       "properties": {
@@ -3383,11 +3402,22 @@
       "type": "object"
     },
     "RunningAgent": {
-      "description": "Agent ``agent_id``, running in the ``role`` on task ``task_id``, with its\n``open_requests``, oldest first, what its finished turns cost so far (``spent``), and the\n``tab`` it shows under, as its ``AgentStarted`` has it.",
+      "description": "Agent ``agent_id``, running in the ``role`` on task ``task_id``, with its\n``open_requests``, oldest first, what its finished turns cost so far (``spent``), the\n``tab`` it shows under, as its ``AgentStarted`` has it, and the ``container`` its turn runs\nin, while one does.",
       "properties": {
         "agent_id": {
           "title": "Agent Id",
           "type": "string"
+        },
+        "container": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentContainer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "open_requests": {
           "default": [],
@@ -5073,6 +5103,7 @@
       "type": "object"
     },
     "TurnStarted": {
+      "description": "Turn ``turn_id`` started, of agent ``agent_id``, if it's an agent's, in the\n``container`` it runs in, if it runs in one.",
       "properties": {
         "agent_id": {
           "anyOf": [
@@ -5085,6 +5116,17 @@
           ],
           "default": null,
           "title": "Agent Id"
+        },
+        "container": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentContainer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "turn_id": {
           "title": "Turn Id",

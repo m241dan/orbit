@@ -12,6 +12,7 @@ export interface ProtocolMessages {
   Activity?: Activity;
   AddTask?: AddTask;
   AddWorkspace?: AddWorkspace;
+  AgentContainer?: AgentContainer;
   AgentEntry?: AgentEntry;
   AgentExited?: AgentExited;
   AgentRef?: AgentRef;
@@ -237,6 +238,14 @@ export interface AddWorkspace {
   path?: string | null;
   type: "add_workspace";
   url?: string | null;
+}
+/**
+ * The container an agent's turn runs in while habitats are on: ``container_id``, started
+ * from the image ``digest``.
+ */
+export interface AgentContainer {
+  container_id: string;
+  digest: string;
 }
 /**
  * An agent role ``name``, shown as ``label``; ``conversational`` if the user can message
@@ -1205,8 +1214,13 @@ export interface PlannerDepthChanged {
   in_effect: "technical" | "behaviour" | "product" | "auto" | "autonomous";
   type: "planner_depth_changed";
 }
+/**
+ * Turn ``turn_id`` started, of agent ``agent_id``, if it's an agent's, in the
+ * ``container`` it runs in, if it runs in one.
+ */
 export interface TurnStarted {
   agent_id?: string | null;
+  container?: AgentContainer | null;
   turn_id: string;
   type: "turn_started";
 }
@@ -1712,11 +1726,13 @@ export interface Snapshot {
 }
 /**
  * Agent ``agent_id``, running in the ``role`` on task ``task_id``, with its
- * ``open_requests``, oldest first, what its finished turns cost so far (``spent``), and the
- * ``tab`` it shows under, as its ``AgentStarted`` has it.
+ * ``open_requests``, oldest first, what its finished turns cost so far (``spent``), the
+ * ``tab`` it shows under, as its ``AgentStarted`` has it, and the ``container`` its turn runs
+ * in, while one does.
  */
 export interface RunningAgent {
   agent_id: string;
+  container?: AgentContainer | null;
   open_requests?: OpenRequest[];
   role: string;
   spent?: Usage;

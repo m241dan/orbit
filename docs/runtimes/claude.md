@@ -36,6 +36,13 @@ its own metrics, logs and beta traces to orbit's collector, with `CLAUDE_CODE_EN
 spans nest under the agent's `orbit.agent.process`, but never the content opt-ins (see
 [Agents' own telemetry](../telemetry/agent-telemetry.md)).
 
+With [habitats](../habitats/runs.md) on, each turn's CLI runs in a container of its own through
+the `ContainerSpawner`, and is launched the same way but for three things: its MCP URL is the
+gateway's, `--add-dir` names the container's working directory, and its environment is only the
+variables orbit sets for it, the token among them, and `HOME`, the container's home, none of
+orbit's own (`agent_env` with a `ContainerPlace`, through `build_agent_env`). Its home files are
+the empty `.claude/settings.json` (`ClaudeCliRunner.build_home_files`).
+
 A conversational role's later turns pass `--resume <session id>`, the session its last turn
 reported. A turn Claude Code never starts, which it reports as an error result after no turns that
 gives no reason, as when the conversation it was to resume is gone, counts as the CLI exiting

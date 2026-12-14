@@ -12,6 +12,7 @@ from orbit.agent import ClaudeCliRunner, HostSpawner
 from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.tools import ORBIT_TOOLS, name_orbit_tools
 from orbit.agent.domain.usage_limits import limit_hit
@@ -1353,3 +1354,35 @@ def test_a_containers_claude_settings_are_empty_so_nothing_hooks_in() -> None:
 
     assert list(home_files) == [".claude/settings.json"]
     assert json.loads(home_files[".claude/settings.json"]) == {}
+
+
+def test_a_runner_gives_a_container_its_empty_claude_settings() -> None:
+    runner = ClaudeCliRunner(spawner=RecordingSpawner())
+
+    assert runner.build_home_files(LAUNCH) == build_claude_home_files()
+
+
+def test_an_agent_in_a_container_has_only_its_own_variables_none_of_orbits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ORBIT_SECRET_TEST", "leaked")
+    runner = ClaudeCliRunner(spawner=RecordingSpawner())
+    contained = replace(LAUNCH, place=ContainerPlace("c1", "/work/repo"))
+
+    env = runner.env(contained)
+
+    assert "ORBIT_SECRET_TEST" not in env
+    assert (env["HOME"], env["ORBIT_AGENT_TOKEN"]) == (AGENT_HOME, "s3cret")
+    assert "PATH" not in env  # The image's own, with the agent slice's tools on it.
+    assert "ORBIT_SECRET_TEST" in runner.env(LAUNCH)
+
+
+async def test_a_restricted_agent_in_a_container_names_its_containers_directory() -> None:
+    spawner = RecordingSpawner()
+    runner = ClaudeCliRunner(command=("claude-x",), spawner=spawner)
+    launch = spawning_launch(Path("/host/tree"), ContainerPlace("c1", "/work/repo"))
+    with pytest.raises(RuntimeError):
+        [e async for e in runner.run_agent(launch)]
+    [spawn] = spawner.spawns
+    command = list(spawn.command)
+    assert command[command.index("--add-dir") + 1] == "/work/repo"

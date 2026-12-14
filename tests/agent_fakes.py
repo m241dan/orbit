@@ -462,6 +462,11 @@ class ScriptedLauncher:
     def failure(self, message: str) -> Failure | None:
         return self.failures.get(message, claude_failure(message))
 
+    def build_home_files(self, launch: AgentLaunch) -> dict[str, str]:
+        """The agent's settings, naming the URL it reaches orbit at, as a runtime's config
+        does."""
+        return {".fake/settings.json": f'{{"url": "{launch.url}"}}\n'}
+
     def _turn_opening(self, turn_id: str, agent_id: str) -> list[Event]:
         """What planner turn ``turn_id`` of agent ``agent_id`` starts with: its start, the next
         reply, if any, and the next turn's stream, if any."""

@@ -61,7 +61,12 @@ no turns (see [Verification events](verification-events.md)).
 A turn is one prompt to the agent and what it does with it, every event of it carrying its
 `turn_id` and, when an agent runs it, the agent's `agent_id`:
 
-- `TurnStarted(turn_id, agent_id)` opens it.
+- `TurnStarted(turn_id, agent_id, container)` opens it. `container`, an
+  `AgentContainer(container_id, digest)`, is the container the turn runs in while habitats are
+  on, and the image digest it started from, `null` for a turn on the host: the runs and the
+  conversational roles mark the start their launcher reports with it (`mark_container`; see
+  [How a turn runs in a container](../habitats/runs.md)). It came within version 6, as a new
+  field; a start logged before has none.
 - `AssistantMessage(turn_id, agent_id, text)` for what the agent says, and
   `ReasoningMessage(turn_id, agent_id, text)` for its reasoning, logged but not shown.
 - `ToolCallStarted(turn_id, agent_id, call_id, name, arguments, orbit_tool)` as the agent calls
@@ -74,7 +79,8 @@ A turn is one prompt to the agent and what it does with it, every event of it ca
   each start by their launcher's `OrbitToolNames` (`mark_orbit_tool`), so a frontend needn't know
   that Claude says `mcp__orbit__complete_task` and Kiro `@orbit/complete_task`. It came within
   version 6, as a new field; a start logged before has none.
-- `TurnFinished(turn_id, agent_id, reason, usage)` closes it: `reason` is `completed`,
+- `TurnFinished(turn_id, agent_id, reason, usage)` closes it, and with it the turn's container,
+  if it had one: `reason` is `completed`,
   `cancelled`, `max_steps` (the runtime's step limit ran out) or `error`, an error turn coming
   after its `ErrorOccurred`; `usage` is what the turn cost, when the runtime says (see
   [Spending](../tasks/spending.md)), and it is added to the task's total.
@@ -93,15 +99,18 @@ end or on a reset. Each turn's `TurnFinished` is certain: when the turn is cance
 or fails before the runtime reported its end, orbit publishes `TurnFinished` with `cancelled` or
 `error` itself, after an `ErrorOccurred` for a failure, so a turn cancelled early may end with no
 `TurnStarted` before it. When a saved conversation can't be resumed, the turn carries on in a
-fresh one after a `Notice`, under the same `turn_id`, with no second `TurnStarted`.
+fresh one after a `Notice`, under the same `turn_id`, with no second `TurnStarted`; while
+habitats are on, it runs in a container of its own, which the `TurnStarted` already out doesn't
+name.
 
 ## Open requests in the Snapshot
 
 A `Snapshot` (see [The handshake](handshake.md)) lists the `agents` running, those whose
 `AgentStarted` was published and whose `AgentExited` wasn't, oldest first, each a
-`RunningAgent(agent_id, role, task_id, open_requests, spent, tab)`: `spent` is what its finished
-turns cost, and `open_requests` its calls to orbit not yet answered, oldest first, each an
-`OpenRequest(request_id, tool)`. A request is open from its `AgentRequest` to its `AgentReply`,
+`RunningAgent(agent_id, role, task_id, open_requests, spent, tab, container)`: `spent` is what its
+finished turns cost, `open_requests` its calls to orbit not yet answered, oldest first, each an
+`OpenRequest(request_id, tool)`, and `container` the `AgentContainer` its turn runs in, while
+one does, `null` otherwise; it came within version 6, as a new field. A request is open from its `AgentRequest` to its `AgentReply`,
 so a frontend attaching mid-call shows the call waiting and matches the `AgentReply` that
 follows to it; one never appears both in the Snapshot and in an `AgentRequest` after it. The
 calls held for the user's approval come separately (see [Held tool calls](held-tool-calls.md)

@@ -1246,6 +1246,10 @@ NOT_TELEMETRY_NAMES = frozenset(
         ("agent/domain/runner_networks.py", "orbit.network"),
         # The Podman label on a runner's gateway container, naming the URL it relays to.
         ("agent/domain/runner_networks.py", "orbit.gateway"),
+        # The Podman labels on an agent turn's container, naming its task, role and turn.
+        ("agent/domain/turn_specs.py", "orbit.task"),
+        ("agent/domain/turn_specs.py", "orbit.role"),
+        ("agent/domain/turn_specs.py", "orbit.turn"),
     }
 )
 """The strings, by module, that start ``orbit.`` without naming anything of telemetry's."""

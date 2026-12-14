@@ -1,8 +1,8 @@
 # Habitats
 
 - [Habitat settings](settings.md): `[habitats] enabled` in your `config.toml`, the experimental
-  switch, off by default, that will run agents' work in trees made from a mirror of each
-  repository.
+  switch, off by default, that runs agents' work in containers, in trees made from a mirror of
+  each repository.
 - [The project's habitat table](../configuration/project-config.md#the-habitat): `[habitat]`
   in a project's `.orbit/config.toml`, naming the Dockerfile and build stage its habitat is built
   from, the paths whose changes mean a rebuild and the hosts its builds and runs may reach.
@@ -25,6 +25,10 @@
 - [The bootstrap image and work before a proven habitat](bootstrap.md): the `bootstrap` stage
   the planner and the habitat builder run in before a habitat is proven, `choose_run_image`, and
   the `habitat-not-ready` refusal of other roles' work, whose queued tasks wait instead.
+- [How a turn runs in a container](runs.md): every agent turn in a fresh container of its own
+  while habitats are on, from its role's run image, as the mapped user, with its checkout, its
+  runtime's state and its home files, on the run network, reaching orbit through the gateway
+  with an allow-listed environment, removed once the turn ends, and shown in the agents pane.
 - [The habitat builder](builder.md): the built-in `habitat-builder` role, which writes and fixes
   the habitat's Dockerfile in a throwaway copy, in its own `habitat` lane, and ends its task with
   `propose_habitat`, checked as it arrives.

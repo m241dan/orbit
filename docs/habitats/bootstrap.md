@@ -13,7 +13,7 @@ covers:
 
 # The bootstrap image and work before a proven habitat
 
-While habitats are on (see [Habitat settings](settings.md)), every role's run will start from an
+While habitats are on (see [Habitat settings](settings.md)), every role's run starts from an
 image: the habitat's slice once the habitat is proven, and, before that, the bootstrap image, for
 the two roles that work without one.
 
@@ -48,7 +48,10 @@ The bootstrap slice is the agent slice added onto `[habitats] bootstrap_image` f
 `tools_image`, with `HabitatRuntime.add_slice`. `BootstrapSlices`, in
 `orbit.agent.application.bootstrap_slices`, builds it the first time it's asked for and remembers
 it by image, one build at a time; a failed build is remembered as nothing, so the next ask builds
-it again. Runs don't start in containers yet, so nothing asks for it yet.
+it again. A turn's container asks for it as it starts from the bootstrap slice (see
+[How a turn runs in a container](runs.md)). `choose_run_start` says what a run starts from without
+the slice's id: a digest, `BootstrapRun` or `HabitatNotReady`, so the slice is built only when a
+run needs it.
 
 ## Work refused before a proven habitat
 

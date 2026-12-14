@@ -90,7 +90,9 @@ const MAKING = {
   ...INITIAL_STATE,
   agentsPane: {
     ...INITIAL_STATE.agentsPane,
-    rows: [{ agentId: "agent-3", role: "coder", taskId: "8", openCalls: [], spent: {} }],
+    rows: [
+      { agentId: "agent-3", role: "coder", taskId: "8", openCalls: [], spent: {}, container: null },
+    ],
   },
   conversation: { ...INITIAL_STATE.conversation, roles: { "agent-3": "coder" } },
 };

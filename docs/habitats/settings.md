@@ -41,8 +41,8 @@ checkout too. A change takes effect at the next start of whichever command runs 
 `enabled` on, the backend builds a `RunnerClient` at that path and starts processes through a
 `ContainerSpawner` over it, which starts the habitat proof's steps in containers (see
 [Building a habitat](building.md)), and every verification step, `run_check`, the recheck and
-named sets too (see [In the habitat](../verification/steps.md#in-the-habitat)); only agents'
-runs start on the host. `tools_image` is the image the agent slice copies Claude Code, Kiro and uv from,
+named sets too (see [In the habitat](../verification/steps.md#in-the-habitat)), and every
+agent turn (see [How a turn runs in a container](runs.md)). `tools_image` is the image the agent slice copies Claude Code, Kiro and uv from,
 `deploy/Containerfile`'s `orbit-tools` stage, by default `localhost/orbit-tools:latest`, as
 nothing publishes it yet; it can't start with `-`. `bootstrap_image` is the image the planner
 runs in before its repository's habitat is proven, and every habitat-builder run, with the agent

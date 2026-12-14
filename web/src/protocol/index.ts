@@ -4,6 +4,7 @@ export type {
   Activity,
   AddTask,
   AddWorkspace,
+  AgentContainer,
   AgentEntry,
   AgentExited,
   AgentRef,

@@ -42,18 +42,32 @@ def is_exempt_trigger(name: str, trigger: Trigger | None) -> bool:
     return set(trigger.roles) <= EXEMPT_ROLES
 
 
+@dataclass(frozen=True)
+class BootstrapRun:
+    """A role's run that starts from the bootstrap slice."""
+
+
+def choose_run_start(
+    role: str, record: HabitatRecord | None
+) -> str | BootstrapRun | HabitatNotReady:
+    """What a run of ``role`` starts from with the habitat ``record`` keeps, none if detected
+    yet: the bootstrap slice for the habitat builder; else the slice the habitat was last proven
+    on, while rebuilt or stale even; else the bootstrap slice for the planner, and for any other
+    role, the run refused."""
+    if role == HABITAT_BUILDER:
+        return BootstrapRun()
+    if record is not None and record.slice_digest is not None:
+        return record.slice_digest
+    return check_habitat_ready(role, record) or BootstrapRun()
+
+
 def choose_run_image(
     role: str, record: HabitatRecord | None, bootstrap_slice: str
 ) -> str | HabitatNotReady:
-    """The image a run of ``role`` starts from with the habitat ``record`` keeps, none if
-    detected yet: the ``bootstrap_slice`` for the habitat builder; else the slice the habitat was
-    last proven on, while rebuilt or stale even; else the ``bootstrap_slice`` for the planner,
-    and for any other role, the run refused."""
-    if role == HABITAT_BUILDER:
-        return bootstrap_slice
-    if record is not None and record.slice_digest is not None:
-        return record.slice_digest
-    return check_habitat_ready(role, record) or bootstrap_slice
+    """The image a run of ``role`` starts from with the habitat ``record`` keeps, as
+    :func:`choose_run_start` says, the ``bootstrap_slice`` where it starts from that."""
+    start = choose_run_start(role, record)
+    return bootstrap_slice if isinstance(start, BootstrapRun) else start
 
 
 def refuse_unready() -> Refused:

@@ -13,7 +13,10 @@ orbit writes one for each agent's run, `~/.kiro/agents/orbit-<agent id>-<random 
 for that run alone, so runs in other workspaces or projects never share or shadow it, readable by
 you alone as it holds the agent's token, just before the agent starts, and removes it when the
 agent ends, cancelled or crashed included; one a crash of orbit itself left behind is removed a day
-later, the next time orbit starts its Kiro runtime.
+later, the next time orbit starts its Kiro runtime. With [habitats](../habitats/runs.md) on, the
+config is written into the turn's container instead, as a home file,
+`~/.kiro/agents/orbit-<agent id>.json` (`name_contained_config`; the container is the turn's own,
+so no other run shares the name), and nothing is written on the host.
 
 The config is in the format of Kiro's V3 engine. Its prompt is orbit's rules and then the role's
 instructions with the agent's skills (see [Delivering skills](../skills/delivery.md)), as Claude's

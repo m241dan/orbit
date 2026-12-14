@@ -16,7 +16,7 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.lanes import Background, SessionGate, StoppableRun
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
-from orbit.agent.application.role_workspace import workspace_for
+from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.roles import Workspace
@@ -93,8 +93,8 @@ async def run_in_role_workspace(task_id: str, tasks: Tasks, desk: AgentDesk) -> 
     role = desk.agents.roles.get(tasks.board.get(task_id).task.role)
     where: Workspace = "checkout" if role is None else role.workspace
     run = AgentRun(task_id, tasks, None, desk).run
-    async with workspace_for(where, desk) as root:
-        return await run(None, root)
+    async with place_for(where, desk) as place:
+        return await run(None, place.root, place=place)
 
 
 @dataclass(frozen=True)

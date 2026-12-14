@@ -11,12 +11,13 @@ covers:
 
 # An identity's runtime state
 
-With [`[habitats] enabled`](settings.md), each agent turn will run in a fresh container, as an
-identity: `orbit-agent` for now (`AGENT_IDENTITY`). The only part of its home a container keeps
+With [`[habitats] enabled`](settings.md), each agent turn runs in a fresh container (see
+[How a turn runs in a container](runs.md)), as an identity: `orbit-agent` for now
+(`AGENT_IDENTITY`), whose home in the container is `/home/orbit-agent` (`AGENT_HOME`). The only part of its home a container keeps
 between turns is its runtime's login and conversations, kept in orbit's state directory. The
 rest of the home is written fresh into each container and goes with it, so a compromised turn
-can't plant something that runs on the next. Nothing starts agent containers yet; with habitats
-off, agents use your own logins, Claude Code settings and Kiro agent configs exactly as before.
+can't plant something that runs on the next. With habitats off, agents use your own logins,
+Claude Code settings and Kiro agent configs exactly as before.
 
 ## Where it lives
 

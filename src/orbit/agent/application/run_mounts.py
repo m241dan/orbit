@@ -91,9 +91,8 @@ class RunMounts:
             checkouts = await self._enter_checkouts(stack, mounts, site, keep)
             uploads = await self._find_uploads_for(mounts)
             place = place_mounts(mounts, MountPaths(checkouts, self._mirror, uploads))
-            # Runs still run on the host, in ``root``, so they read the uploads where they're
-            # stored; once runs start in containers, they read them at the bind's target,
-            # UPLOADS_TARGET.
+            # A run on the host reads the uploads where they're stored; one in a container reads
+            # them at the bind's target, UPLOADS_TARGET, as the planner words its prompt.
             root = (
                 checkouts[0]
                 if checkouts

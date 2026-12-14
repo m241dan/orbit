@@ -4,7 +4,7 @@
  * whether review is paused.
  */
 
-import type { EventEnvelope, ReviewStatus, RunningAgent, Usage } from "../protocol";
+import type { AgentContainer, EventEnvelope, ReviewStatus, RunningAgent, Usage } from "../protocol";
 import { addUsage } from "./usage";
 
 /** What the agents pane says while no agents run. */
@@ -15,6 +15,11 @@ export const CANCEL_LABEL = "Cancel";
 /** The task id of the startup check and of planning, as `orbit.protocol` has them. */
 export const STARTUP_TASK = "startup";
 export const PLAN_TASK = "plan";
+/**
+ * How many characters of a container's id, and of its image's digest after its algorithm, a row
+ * shows, as Podman's short ids do.
+ */
+export const SHORT_ID = 12;
 
 type Payload = EventEnvelope["payload"];
 
@@ -26,7 +31,8 @@ export interface OpenCall {
 
 /**
  * A running agent: which, in what `role`, on which task, its unanswered calls to orbit, oldest
- * first, and what its finished turns cost (`spent`).
+ * first, what its finished turns cost (`spent`), and the `container` its turn runs in, while one
+ * does.
  */
 export interface AgentRow {
   readonly agentId: string;
@@ -34,11 +40,12 @@ export interface AgentRow {
   readonly taskId: string;
   readonly openCalls: readonly OpenCall[];
   readonly spent: Usage;
+  readonly container: AgentContainer | null;
 }
 
 /**
- * The rows of the agents a Snapshot says are running, each with its open calls and cost; none
- * where a peer left them out.
+ * The rows of the agents a Snapshot says are running, each with its open calls, cost and
+ * container; none where a peer left them out.
  */
 export function readAgents(agents: readonly RunningAgent[] | undefined): AgentRow[] {
   return (agents ?? []).map((agent) => ({
@@ -50,6 +57,7 @@ export function readAgents(agents: readonly RunningAgent[] | undefined): AgentRo
       tool,
     })),
     spent: agent.spent ?? {},
+    container: agent.container ?? null,
   }));
 }
 
@@ -65,7 +73,10 @@ const TRACKERS: Trackers = {
   agent_started: (rows, { agent_id, role, task_id }) =>
     rows.some((row) => row.agentId === agent_id)
       ? rows
-      : [...rows, { agentId: agent_id, role, taskId: task_id, openCalls: [], spent: {} }],
+      : [
+          ...rows,
+          { agentId: agent_id, role, taskId: task_id, openCalls: [], spent: {}, container: null },
+        ],
   agent_exited: (rows, { agent_id }) => rows.filter((row) => row.agentId !== agent_id),
   agent_request: (rows, { agent_id, request_id, tool }) =>
     changeRow(rows, agent_id, (row) => openCall(row, request_id, tool)),
@@ -74,15 +85,29 @@ const TRACKERS: Trackers = {
       ...row,
       openCalls: row.openCalls.filter((call) => call.requestId !== request_id),
     })),
+  turn_started: (rows, { agent_id, container }) =>
+    agent_id == null ? rows : changeRow(rows, agent_id, (row) => enterContainer(row, container)),
   turn_finished: (rows, { agent_id, usage }) =>
-    usage == null || agent_id == null
+    agent_id == null
       ? rows
-      : changeRow(rows, agent_id, (row) => ({ ...row, spent: addUsage(row.spent, usage) })),
+      : changeRow(rows, agent_id, (row) => endTurn(enterContainer(row, null), usage)),
 };
+
+/** `row` with its turn in `container`, none for none; the very same if that's its own. */
+function enterContainer(row: AgentRow, container: AgentContainer | null | undefined): AgentRow {
+  const entered = container ?? null;
+  return row.container === entered ? row : { ...row, container: entered };
+}
+
+/** `row` with what its ended turn cost, `usage`, added; the very same without one. */
+function endTurn(row: AgentRow, usage: Usage | null | undefined): AgentRow {
+  return usage == null ? row : { ...row, spent: addUsage(row.spent, usage) };
+}
 
 /**
  * The running agents after `payload`: one starting added, unless it's there; one exiting
- * removed; a call opened or answered; a turn's cost added. The very same rows for any other.
+ * removed; a call opened or answered; a turn's container entered as it starts and left as it
+ * ends, its cost added. The very same rows for any other.
  */
 export function trackAgents(rows: readonly AgentRow[], payload: Payload): readonly AgentRow[] {
   const track = TRACKERS[payload.type] as
@@ -110,12 +135,24 @@ function openCall(row: AgentRow, requestId: string, tool: string): AgentRow {
 }
 
 /**
- * What `row`'s agent is doing, after its id: its role, its task by its id, and what it waits on or
- * that it's working: `coder · task 1 · working`.
+ * What `row`'s agent is doing, after its id: its role, its task by its id, what it waits on or
+ * that it's working, and the container its turn runs in, if one does: `coder · task 1 · working`.
  */
 export function describeAgentWork(row: AgentRow): string {
   const doing = row.openCalls[0] === undefined ? "working" : wordWaitingOn(row.openCalls[0].tool);
-  return [row.role, wordTask(row.taskId), doing].join(" · ");
+  const container = row.container === null ? [] : [wordContainer(row.container)];
+  return [row.role, wordTask(row.taskId), doing, ...container].join(" · ");
+}
+
+/**
+ * How a row names `container`: by the first `SHORT_ID` characters of its id, and of its image's
+ * digest after its algorithm, `container 0123456789ab from sha256:5a1ce0123456`.
+ */
+export function wordContainer(container: AgentContainer): string {
+  const at = container.digest.lastIndexOf(":");
+  const algorithm = container.digest.slice(0, at + 1);
+  const digest = `${algorithm}${container.digest.slice(at + 1, at + 1 + SHORT_ID)}`;
+  return `container ${container.container_id.slice(0, SHORT_ID)} from ${digest}`;
 }
 
 /** What an agent with an open request to orbit's `tool` is doing: `waiting on complete_task`. */

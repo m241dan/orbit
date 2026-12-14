@@ -58,7 +58,7 @@ from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
 from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTracing
-from orbit.agent.application.snapshots import snapshot_of
+from orbit.agent.application.role_workspace import enter_snapshot_place
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
     ReviewRound,
@@ -1251,8 +1251,8 @@ class ReviewLane:
             return await run_in_role_workspace(task_id, self._tasks, self._desk)
         agent_run = AgentRun(task_id, self._tasks, None, self._desk)
         agent_run.replace_prompt(await self._brief_reviewer(task_id, job))
-        async with snapshot_of(self._tree, job.commits[-1], self._publish) as root:
-            return await agent_run.run(None, root)
+        async with enter_snapshot_place(self._desk, self._tree, job.commits[-1]) as place:
+            return await agent_run.run(None, place.root, place=place)
 
     async def _after(self, task_id: str, batch: str | None) -> None:
         """A review, or another task the lane booked, ``task_id``, ended: its review goes on as

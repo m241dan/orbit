@@ -497,7 +497,8 @@ class AgentLaunch:
     call. ``traceparent`` and ``tracestate`` are the W3C trace context of the agent's process
     span, if it's traced, for the runtime's own spans to join as its children. ``process_tag`` is
     the tag every process the agent starts carries, drawn by whoever makes the launch. ``place``
-    is where its process runs."""
+    is where its process runs: on the host, in ``cwd``, or in a container, in the directory
+    :attr:`workdir` names."""
 
     agent: Agent
     url: str
@@ -512,6 +513,12 @@ class AgentLaunch:
     tracestate: str | None = None
     process_tag: str = field(kw_only=True)
     place: Place = field(default_factory=HostPlace)
+
+    @property
+    def workdir(self) -> str:
+        """The directory the agent works in, as its process sees it: its container's, when it
+        runs in one, else ``cwd``."""
+        return self.place.cwd if isinstance(self.place, ContainerPlace) else self.cwd
 
 
 class ProcessScanFailed(RuntimeError):
@@ -578,6 +585,12 @@ class AgentLauncher(Protocol):
     def failure(self, message: str) -> Failure | None:
         """The failure an agent's error ``message`` tells, as the launcher's runtime words it:
         its usage limit or its API not answering; ``None`` for any other error."""
+        ...
+
+    def build_home_files(self, launch: AgentLaunch) -> Mapping[str, str]:
+        """The files written fresh into the home of the container ``launch``'s agent runs in,
+        by path from the home, each one's text: its runtime's settings, and the agent's config
+        where the runtime reads it from there."""
         ...
 
 

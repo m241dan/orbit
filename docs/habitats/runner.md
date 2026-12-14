@@ -15,14 +15,14 @@ covers:
 
 # The runner
 
-Agents and checks will run in containers. Only one small process holds Podman: `orbit runner`.
+Agents and checks run in containers. Only one small process holds Podman: `orbit runner`.
 It accepts a narrow, allow-listed set of requests over a Unix socket and refuses anything else,
 so a bug in the control plane can't start a privileged container. With `[habitats] enabled`,
 `orbit serve` reaches it through `RunnerClient` (see [The client](#the-client)), and the habitat
 proof runs its steps in containers through it (see [Building a habitat](building.md)), as do a
 task's verification, `run_check`, the recheck and named sets (see
-[In the habitat](../verification/steps.md#in-the-habitat)); only agents' runs still run on the
-host.
+[In the habitat](../verification/steps.md#in-the-habitat)), and every agent turn (see
+[How a turn runs in a container](runs.md)).
 
 ```bash
 orbit runner --socket /run/orbit/runner.sock --checkouts /srv/checkouts --homes /srv/homes

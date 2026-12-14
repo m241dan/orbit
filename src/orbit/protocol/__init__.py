@@ -91,6 +91,7 @@ from orbit.protocol.envelope import (
 from orbit.protocol.events import (
     HIDDEN_EVENT_TYPES,
     HIDDEN_EVENTS,
+    AgentContainer,
     AgentEntry,
     AgentExited,
     AgentExitReason,
@@ -423,6 +424,7 @@ __all__ = [
     "ActivityKind",
     "AddTask",
     "AddWorkspace",
+    "AgentContainer",
     "AgentEntry",
     "AgentExitReason",
     "AgentExited",

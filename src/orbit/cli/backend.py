@@ -13,6 +13,7 @@ import typer
 
 from orbit.agent import (
     Agents,
+    BootstrapSlices,
     CheckoutCoderTree,
     ConfigError,
     Configuring,
@@ -33,6 +34,7 @@ from orbit.agent import (
     HostParts,
     HostSpawner,
     HttpConnector,
+    IdentityHomes,
     LayeredCredentials,
     LocalZone,
     McpHost,
@@ -56,6 +58,7 @@ from orbit.agent import (
     SystemTempDirs,
     TransportConnector,
     TreeCopies,
+    TurnContainers,
     UsageApi,
     Verification,
     WorkspaceHost,
@@ -454,9 +457,11 @@ def _place_tree(
     they hold, with the checkouts their habitat is built in, if ``habitats`` are enabled and
     they work in one, each run's workspace made from checkouts of the mirror and the uploads
     folder, made in their root when it's missing, bound only while it's a real directory there,
-    so a folder the first upload would make later is bound from the start, and their contained
-    runs reaching orbit through ``runtime``'s gateway as ``habitats`` say; else ``agents`` as
-    they are, and no checkouts."""
+    so a folder the first upload would make later is bound from the start, and each of their
+    turns running in a fresh container ``runtime`` starts, from the bootstrap image ``habitats``
+    name until the habitat is proven, binding the runtime state kept in the state directory and
+    seeded from orbit's own user's home, reaching orbit through ``runtime``'s gateway as
+    ``habitats`` say; else ``agents`` as they are, and no checkouts."""
     if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled or runtime is None:
         return agents, None
     store = opened.store
@@ -466,7 +471,13 @@ def _place_tree(
     root = agents.root
     mounts = RunMounts(store.workspace_id, checkouts, str(mirror.path), lambda: make_uploads(root))
     gateway = GatewayLink(runtime, habitats.mcp_upstream_host, store.workspace_id)
-    housed = replace(agents, tree=tree, mounts=mounts, gateway=gateway)
+    containers = TurnContainers(
+        runtime,
+        IdentityHomes(store.ledger.state_dir, Path.home()),
+        BootstrapSlices(runtime, habitats.tools_image, {}),
+        habitats.bootstrap_image,
+    )
+    housed = replace(agents, tree=tree, mounts=mounts, gateway=gateway, containers=containers)
     return housed, HabitatCheckouts(checkouts, str(mirror.path))
 
 

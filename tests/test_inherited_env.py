@@ -8,9 +8,11 @@ from orbit.agent.domain.inherited_env import (
     PODMAN_DROPPED_VARIABLES,
     InheritedVariables,
     StepPlaceKind,
+    build_agent_env,
     choose_step_env,
     inherit_variables,
 )
+from orbit.agent.domain.mounts import AGENT_HOME
 
 ENVIRON = {"A": "1", "B": "2", "C": "3"}
 """An environment of three variables."""
@@ -61,3 +63,8 @@ def test_choose_step_env_gives_the_host_the_environment_and_a_container_only_no_
     environ: dict[str, str], place_kind: StepPlaceKind, expected: dict[str, str]
 ) -> None:
     assert choose_step_env(environ, place_kind) == expected
+
+
+def test_an_agent_in_a_container_has_only_its_own_variables_and_the_containers_home() -> None:
+    own = {"ORBIT_AGENT_TOKEN": "secret", "MCP_TOOL_TIMEOUT": "1800000"}
+    assert build_agent_env(own) == {**own, "HOME": AGENT_HOME}

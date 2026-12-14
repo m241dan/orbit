@@ -7,6 +7,7 @@ from typing import Protocol
 from orbit.protocol import (
     PLAN_TASK,
     STARTUP_TASK,
+    AgentContainer,
     AgentExited,
     AgentReply,
     AgentRequest,
@@ -16,23 +17,30 @@ from orbit.protocol import (
     RunningAgent,
     Snapshot,
     TurnFinished,
+    TurnStarted,
     Usage,
 )
 from orbit.tui.view.usage import cost_text
 
 NO_AGENTS_LABEL = "No agents running"
 
+SHORT_ID = 12
+"""How many characters of a container's id, and of its image's digest after its algorithm, a
+row shows, as Podman's short ids do."""
+
 
 @dataclass(frozen=True)
 class AgentRow:
     """A running agent: which, in what role, on which task, and its unanswered orbit calls
-    as ``(request_id, tool)`` pairs, oldest first, and what its finished turns cost (``spent``)."""
+    as ``(request_id, tool)`` pairs, oldest first, what its finished turns cost (``spent``), and
+    the ``container`` its turn runs in, while one does."""
 
     agent_id: str
     role: str
     task_id: str
     open_requests: tuple[tuple[str, str], ...] = ()
     spent: Usage = field(default_factory=Usage)
+    container: AgentContainer | None = None
 
 
 def track_agents(rows: tuple[AgentRow, ...], event: Event) -> tuple[AgentRow, ...]:
@@ -41,16 +49,21 @@ def track_agents(rows: tuple[AgentRow, ...], event: Event) -> tuple[AgentRow, ..
         return tuple(_row(agent) for agent in event.agents)
     if isinstance(event, AgentRequest | AgentReply):
         return _track_requests(rows, event)
-    if isinstance(event, TurnFinished):
-        return tuple(_count(row, event) for row in rows)
+    if isinstance(event, TurnStarted | TurnFinished):
+        return tuple(_track_turn(row, event) for row in rows)
     return _track_starts(rows, event)
 
 
-def _count(row: AgentRow, event: TurnFinished) -> AgentRow:
-    """``row`` with what ``event``'s turn cost added, if it's ``row``'s agent's."""
-    if row.agent_id != event.agent_id or event.usage is None:
+def _track_turn(row: AgentRow, event: TurnStarted | TurnFinished) -> AgentRow:
+    """``row`` with the turn ``event`` starts or ends, if it's ``row``'s agent's: one starting
+    in the container it names, if any; one ending out of its container, with what it cost
+    added."""
+    if row.agent_id != event.agent_id:
         return row
-    return replace(row, spent=row.spent + event.usage)
+    if isinstance(event, TurnStarted):
+        return replace(row, container=event.container)
+    spent = row.spent if event.usage is None else row.spent + event.usage
+    return replace(row, spent=spent, container=None)
 
 
 def _track_starts(rows: tuple[AgentRow, ...], event: Event) -> tuple[AgentRow, ...]:
@@ -71,7 +84,9 @@ def _shown(rows: tuple[AgentRow, ...], agent_id: str) -> bool:
 def _row(agent: RunningAgent) -> AgentRow:
     """``agent`` as a row, with its open requests and what it has cost so far."""
     requests = tuple((r.request_id, r.tool) for r in agent.open_requests)
-    return AgentRow(agent.agent_id, agent.role, agent.task_id, requests, agent.spent)
+    return AgentRow(
+        agent.agent_id, agent.role, agent.task_id, requests, agent.spent, agent.container
+    )
 
 
 def _track_requests(
@@ -100,9 +115,18 @@ def _open(row: AgentRow, event: AgentRequest) -> AgentRow:
     return replace(row, open_requests=opened)
 
 
+def word_container(container: AgentContainer) -> str:
+    """How a row names ``container``: by the first :data:`SHORT_ID` characters of its id, and
+    of its image's digest after its algorithm, ``container 0123456789ab from
+    sha256:5a1ce0123456``."""
+    algorithm, _, digest = container.digest.rpartition(":")
+    short_digest = f"{algorithm}:{digest[:SHORT_ID]}" if algorithm else digest[:SHORT_ID]
+    return f"container {container.container_id[:SHORT_ID]} from {short_digest}"
+
+
 def agent_line(row: AgentRow) -> str:
-    """``row`` as a line, naming its task by its id, ending with what its agent has cost so far
-    once it has."""
+    """``row`` as a line, naming its task by its id, then the container its turn runs in, if
+    one does, ending with what its agent has cost so far once it has."""
     if row.task_id == STARTUP_TASK:
         task = "base commit"
     elif row.task_id == PLAN_TASK:
@@ -111,7 +135,10 @@ def agent_line(row: AgentRow) -> str:
         task = f"task {row.task_id}"
     doing = f"waiting on {row.open_requests[0][1]}" if row.open_requests else "working"
     cost = cost_text(row.spent)
-    return " · ".join([f"{row.agent_id} {row.role}", task, doing, *([cost] if cost else [])])
+    container = () if row.container is None else (word_container(row.container),)
+    return " · ".join(
+        [f"{row.agent_id} {row.role}", task, doing, *container, *([cost] if cost else [])]
+    )
 
 
 def review_line(status: ReviewStatus | None) -> str:

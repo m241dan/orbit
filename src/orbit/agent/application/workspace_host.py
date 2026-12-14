@@ -539,7 +539,8 @@ class WorkspaceHost:
 
     def _make_habitat_detection(self, parts: HostParts) -> HabitatDetection | None:
         """What detects the workspace's habitat from the ``parts``' ``habitat_config``, in its
-        agents' tree, if habitats are enabled; none otherwise."""
+        agents' tree, if habitats are enabled, the record it holds picking the image each of the
+        desk's contained turns starts from; none otherwise."""
         if not parts.habitats.enabled:
             return None
         tree = self._desk.agents.tree if self._desk is not None else None
@@ -551,7 +552,10 @@ class WorkspaceHost:
             self._events.put,
             parts.telemetry,
         )
-        return HabitatDetection(detection)
+        made = HabitatDetection(detection)
+        if self._desk is not None:
+            self._desk.habitat_record = lambda: made.record
+        return made
 
     def _make_habitat_builder(self, parts: HostParts) -> HabitatBuilder | None:
         """What builds and proves the workspace's habitat with the ``parts``' runtime, in their

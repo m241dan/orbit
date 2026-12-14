@@ -154,6 +154,10 @@ def name_checkout(target: str, number: int) -> str:
 AGENT_IDENTITY = "orbit-agent"
 """The identity every agent's container runs as, for now."""
 
+AGENT_HOME = "/home/orbit-agent"
+"""The home of the user an agent's container runs as: its ``HOME``, where its runtime's state is
+bound and its home files are written."""
+
 HOMES_DIRECTORY = "homes"
 """The directory of orbit's state directory that holds each identity's runtime state."""
 

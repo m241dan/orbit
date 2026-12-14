@@ -27,9 +27,20 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Self, get_args
 
-from orbit.agent.application.ports import AgentLaunch, ResumeFailed, RunningProcess, Spawner
+from orbit.agent.application.ports import (
+    AgentLaunch,
+    ContainerPlace,
+    Place,
+    ResumeFailed,
+    RunningProcess,
+    Spawner,
+)
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
-from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
+from orbit.agent.domain.inherited_env import (
+    InheritedVariables,
+    build_agent_env,
+    inherit_variables,
+)
 from orbit.agent.domain.runtimes import (
     Capabilities,
     Failure,
@@ -53,7 +64,9 @@ from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
 from orbit.agent.external.kiro_agents import (
     KiroAgentFiles,
     build_kiro_acp_agent_config,
+    build_kiro_home_files,
     kiro_tool_name,
+    name_contained_config,
 )
 from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
@@ -117,6 +130,16 @@ def build_session_params(cwd: str, name: str, effort: Effort | None) -> dict[str
     no MCP servers but the config's, at ``effort`` when it's given."""
     kiro = {"modeId": name, **({"effortLevel": effort} if effort else {})}
     return {"cwd": cwd, "mcpServers": [], "_meta": {"kiro": kiro}}
+
+
+def build_kiro_env(place: Place) -> dict[str, str]:
+    """The environment Kiro runs with in ``place``: on the host, orbit's own, without the OTLP
+    headers it may hold, as they may hold the key to orbit's collector, which an agent could
+    leak; in a container, nothing of orbit's, as :func:`build_agent_env` says, its token being
+    in its config."""
+    if isinstance(place, ContainerPlace):
+        return build_agent_env({})
+    return inherit_variables(os.environ, InheritedVariables.EVERY_VARIABLE, OTLP_HEADER_VARIABLES)
 
 
 def read_tool_title(request: dict[str, Any]) -> str:
@@ -196,6 +219,12 @@ class KiroAcpRunner(Conversations):
     def failure(self, message: str) -> Failure | None:
         """The failure Kiro's error ``message`` tells, as :func:`kiro_failure` says."""
         return kiro_failure(message)
+
+    def build_home_files(self, launch: AgentLaunch) -> dict[str, str]:
+        """The home files of the container ``launch``'s agent runs in: its config, under the
+        name :func:`name_contained_config` gives it, which its turn runs as."""
+        config = build_kiro_acp_agent_config(AGENT_RULES, launch)
+        return build_kiro_home_files(name_contained_config(launch.agent.id), config)
 
     def sweep(self, now: datetime) -> None:
         """Remove the configs crashed runs left behind over a day before ``now``."""
@@ -317,9 +346,7 @@ class _Turn:
         launch = self._launch
         command = CliCommand(
             args,
-            # Without the OTLP headers orbit's environment may hold, as they may hold the key
-            # to orbit's collector, which an agent could leak.
-            inherit_variables(os.environ, InheritedVariables.EVERY_VARIABLE, OTLP_HEADER_VARIABLES),
+            build_kiro_env(launch.place),
             launch.cwd,
             MISSING_HINT,
             place=launch.place,
@@ -329,7 +356,10 @@ class _Turn:
 
     def _configure(self, stack: contextlib.AsyncExitStack) -> str:
         """Write the agent's config, removed when ``stack`` closes; returns the name Kiro knows
-        it by."""
+        it by. In a container, its config is among the container's home files already, so
+        nothing is written."""
+        if isinstance(self._launch.place, ContainerPlace):
+            return name_contained_config(self._launch.agent.id)
         config = build_kiro_acp_agent_config(AGENT_RULES, self._launch)
         files = self._kiro.files
         try:
@@ -362,7 +392,7 @@ class _Turn:
     async def _open_new(self, exchange: _Exchange, name: str) -> list[Event]:
         """The events of opening a new session as the Kiro agent ``name``, noting its id and
         model."""
-        params = build_session_params(self._launch.cwd, name, self._launch.settings.effort)
+        params = build_session_params(self._launch.workdir, name, self._launch.settings.effort)
         result, events = await exchange.ask("session/new", params)
         exchange.translation.note_session(result)
         session_id = result.get("sessionId")
@@ -377,7 +407,7 @@ class _Turn:
         Raises ResumeFailed when Kiro replays no history, as it makes an empty session for an id
         it has no saved conversation for.
         """
-        params = {"sessionId": session_id, "cwd": self._launch.cwd, "mcpServers": []}
+        params = {"sessionId": session_id, "cwd": self._launch.workdir, "mcpServers": []}
         result, loaded = await exchange.ask("session/load", params)
         if not exchange.translation.replayed:
             raise ResumeFailed(f"Kiro has no saved conversation {session_id}")

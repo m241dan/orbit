@@ -4,6 +4,8 @@ have, less those it must not, and none of them in a container."""
 from collections.abc import Collection, Mapping
 from enum import Enum
 
+from orbit.agent.domain.mounts import AGENT_HOME
+
 
 class InheritedVariables(Enum):
     """A choice of every variable, where a collection would name some."""
@@ -23,6 +25,13 @@ def inherit_variables(
         for name, value in environ.items()
         if (allowed is InheritedVariables.EVERY_VARIABLE or name in allowed) and name not in dropped
     }
+
+
+def build_agent_env(own: Mapping[str, str]) -> dict[str, str]:
+    """The environment an agent's runtime runs with in a container: the variables its launch
+    sets, ``own``, its token among them, and ``HOME``, the container's home; nothing of orbit's
+    own environment, so ``PATH`` is the image's, with the agent slice's tools on it."""
+    return {**own, "HOME": AGENT_HOME}
 
 
 PODMAN_DROPPED_VARIABLES = frozenset({"PODMAN_USERNS", "CONTAINER_HOST"})

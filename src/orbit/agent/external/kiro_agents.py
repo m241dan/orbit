@@ -133,6 +133,12 @@ def name_agent_config(agent_id: str) -> str:
     return f"{PREFIX}{agent_id}-{secrets.token_hex(8)}"
 
 
+def name_contained_config(agent_id: str) -> str:
+    """The name of agent ``agent_id``'s config in the container its turn runs in, which no other
+    run shares, as the container is the turn's own."""
+    return f"{PREFIX}{agent_id}"
+
+
 def render_agent_config(name: str, config: dict[str, Any]) -> str:
     """The text of the config file of the agent named ``name``, holding ``config``."""
     return json.dumps({"name": name, **config}, indent=2) + "\n"

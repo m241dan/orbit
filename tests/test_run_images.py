@@ -7,9 +7,11 @@ import pytest
 
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.run_images import (
+    BootstrapRun,
     HabitatNotReady,
     check_habitat_ready,
     choose_run_image,
+    choose_run_start,
     is_exempt_trigger,
     refuse_unready,
 )
@@ -92,3 +94,18 @@ def test_a_trigger_is_exempt_only_queuing_the_exempt_roles_without_checks_or_a_r
     name: str, trigger: Trigger | None, exempt: bool
 ) -> None:
     assert is_exempt_trigger(name, trigger) is exempt
+
+
+@pytest.mark.parametrize(
+    ("role", "record", "start"),
+    [
+        (HABITAT_BUILDER, PROVEN, BootstrapRun()),
+        (PLANNER, NONE, BootstrapRun()),
+        (PLANNER, PROVEN, DIGEST),
+        (CODER, NONE, HabitatNotReady()),
+    ],
+)
+def test_a_run_starts_from_the_bootstrap_slice_before_it_is_built(
+    role: str, record: HabitatRecord | None, start: str | BootstrapRun | HabitatNotReady
+) -> None:
+    assert choose_run_start(role, record) == start

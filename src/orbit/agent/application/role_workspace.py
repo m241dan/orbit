@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import Copies, Publish, TreeFailed
+from orbit.agent.application.ports import CoderTree, Copies, Publish, TreeFailed
 from orbit.agent.application.role_copies import fresh_copy
 from orbit.agent.application.run_mounts import RunPlace, RunSite, enter_temp_dir
 from orbit.agent.application.snapshots import snapshot_of
@@ -56,6 +56,25 @@ async def place_for(
     chosen = choose_mounts(where, await tree.base_commit(), mounts.workspace_id, mounts_for)
     site = RunSite(tree, agents.temp_dirs, desk.publish)
     async with mounts.materialize(chosen, site, keep) as place:
+        yield place
+
+
+@asynccontextmanager
+async def enter_snapshot_place(
+    desk: AgentDesk, tree: CoderTree, commit: str
+) -> AsyncIterator[RunPlace]:
+    """The place an agent reviewing ``commit`` of ``tree`` runs in with ``desk``'s agents: a
+    fresh snapshot of it, dropped on the way out, with no binds; while habitats are enabled, a
+    read-only checkout of the workspace's mirror at it, as :meth:`RunMounts.materialize` makes
+    it. Making either raises :class:`TreeFailed` as the tree or the checkouts do."""
+    mounts = desk.agents.mounts
+    if mounts is None:
+        async with snapshot_of(tree, commit, desk.publish) as path:
+            yield RunPlace(path, path, ())
+        return
+    chosen = choose_mounts("snapshot", commit, mounts.workspace_id, "other-run")
+    site = RunSite(tree, desk.agents.temp_dirs, desk.publish)
+    async with mounts.materialize(chosen, site, False) as place:
         yield place
 
 

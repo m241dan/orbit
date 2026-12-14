@@ -41,7 +41,8 @@ from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_
 from orbit.agent.application.ports import ChecksUnreadable, CoderTree, TreeFailed
 from orbit.agent.application.record_moves import RecordMoves
 from orbit.agent.application.review_lane import ReviewLane
-from orbit.agent.application.role_workspace import workspace_for
+from orbit.agent.application.role_workspace import place_for
+from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.task_trace import TaskTracing
@@ -645,9 +646,9 @@ class WorkLane:
             self._tree_lock if where == "worktree" else nullcontext()
         )
         try:
-            async with guard, workspace_for(where, self._desk, keep) as root:
+            async with guard, place_for(where, self._desk, keep) as place:
                 await self._note_start(task_id)
-                return await self._run_prepared(task_id, root)
+                return await self._run_prepared(task_id, place)
         finally:
             self._starts.pop(task_id, None)
 
@@ -655,9 +656,10 @@ class WorkLane:
         """Whether task ``task_id`` waited for the habitat, so it reruns on the work it left."""
         return self._waits is not None and self._waits.has_wait(task_id)
 
-    async def _run_prepared(self, task_id: str, root: str) -> Outcome:
-        """Run task ``task_id``, its workspace readied at ``root``, through a new agent and land
-        its work, as :meth:`_run_agent` does."""
+    async def _run_prepared(self, task_id: str, place: RunPlace) -> Outcome:
+        """Run task ``task_id``, its workspace readied at ``place``, its root on the host, through
+        a new agent and land its work, as :meth:`_run_agent` does."""
+        root = place.root
         if not await self._holds_fixed_work(task_id):
             return ended("gave_up", gave_up(WORK_GONE))
         await self._move_records(task_id, root)
@@ -670,7 +672,7 @@ class WorkLane:
             rerun = None if self._waits is None else self._waits.rerun_prompt(task_id, task.prompt)
             if rerun is not None:
                 agent.replace_prompt(rerun)
-            outcome = await self._agent.run_alone(agent.run(before, root, run))
+            outcome = await self._agent.run_alone(agent.run(before, root, run, place))
             self._heard_from(task.role, outcome)
             return await self._settle(task_id, outcome, root, before)
 

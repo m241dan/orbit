@@ -1,6 +1,6 @@
 /** The agents pane: its rows, tracked from the Snapshot and the agent events, how each reads, and the review line. */
 
-import type { EventEnvelope, RunningAgent } from "../protocol";
+import type { AgentContainer, EventEnvelope, RunningAgent } from "../protocol";
 import {
   type AgentRow,
   describeAgentWork,
@@ -11,6 +11,7 @@ import {
   STARTUP_TASK,
   trackAgents,
   wordCancelAgent,
+  wordContainer,
 } from "./agents";
 import { costText } from "./usage";
 
@@ -23,7 +24,7 @@ function trackAll(rows: readonly AgentRow[], ...payloads: Payload[]): readonly A
 
 /** A row of agent `agentId` in `role` on task `taskId`, with no open calls and no cost. */
 function row(agentId: string, role: string, taskId: string): AgentRow {
-  return { agentId, role, taskId, openCalls: [], spent: {} };
+  return { agentId, role, taskId, openCalls: [], spent: {}, container: null };
 }
 
 test("agents are tracked from their events", () => {
@@ -190,4 +191,54 @@ test.each<[string, Parameters<typeof reviewLine>[0], string]>([
 
 test("a row's cancel button is named for its agent", () => {
   expect(wordCancelAgent("agent-3")).toBe("Cancel agent-3");
+});
+
+const CONTAINER: AgentContainer = {
+  container_id: "0123456789abcdef0123",
+  digest: "sha256:5a1ce0123456789abcdef",
+};
+
+test("a turn starting in a container shows it on its agent's row until the turn ends", () => {
+  const rows = [row("agent-1", "coder", "1"), row("agent-2", "coder", "2")];
+  const started = trackAll(rows, {
+    type: "turn_started",
+    turn_id: "t",
+    agent_id: "agent-1",
+    container: CONTAINER,
+  });
+  expect(started.map((each) => each.container)).toEqual([CONTAINER, null]);
+  const ended = trackAll(started, {
+    type: "turn_finished",
+    turn_id: "t",
+    reason: "completed",
+    agent_id: "agent-1",
+  });
+  expect(ended).toEqual(rows);
+});
+
+test.each<[string, Payload]>([
+  ["on the host", { type: "turn_started", turn_id: "t", agent_id: "agent-1" }],
+  ["of no agent", { type: "turn_started", turn_id: "t", container: CONTAINER }],
+])("a turn starting %s leaves the very same rows", (_name, turn) => {
+  const rows = [row("agent-1", "coder", "1")];
+  expect(trackAgents(rows, turn)).toBe(rows);
+});
+
+test("a Snapshot's agent shows the container its turn runs in", () => {
+  const [agent] = readAgents([
+    { agent_id: "agent-1", role: "coder", task_id: "1", container: CONTAINER },
+  ]);
+  expect(agent?.container).toEqual(CONTAINER);
+});
+
+test("an agent line names its container by short ids", () => {
+  expect(describeAgentWork({ ...row("agent-1", "coder", "4"), container: CONTAINER })).toBe(
+    "coder · task 4 · working · container 0123456789ab from sha256:5a1ce0123456",
+  );
+});
+
+test("a digest without an algorithm is cut short as it is", () => {
+  expect(wordContainer({ container_id: "c1", digest: "5a1ce0123456789abcdef" })).toBe(
+    "container c1 from 5a1ce0123456",
+  );
 });

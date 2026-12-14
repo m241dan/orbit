@@ -11,8 +11,8 @@ covers:
 
 With [`[habitats] enabled`](settings.md) on, a run's [role workspace](../configuration/role-workspaces.md)
 is no longer a directory of the main repository: it's a set of mounts for the container the run
-will work in, made from the workspace's [mirror](mirrors.md). Nothing starts containers with them
-yet, so agents still run on the host, in the checkout the mounts name.
+works in, made from the workspace's [mirror](mirrors.md) (see
+[How a turn runs in a container](runs.md)).
 
 ## Choosing the mounts
 
@@ -29,8 +29,9 @@ and the workspace's id to logical mounts:
 
 The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
 read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A runtime's state for the agent's
-identity is a mount too (`RuntimeStateMount`), added by whatever knows the runtime; its binds are
-`choose_state_binds`' (see [An identity's runtime state](identity.md)).
+identity is a mount too (`RuntimeStateMount`), added as each turn's container starts, when its
+runtime is known; its binds are `choose_state_binds`' (see
+[An identity's runtime state](identity.md)).
 
 ## Making them
 
@@ -54,14 +55,13 @@ identity is a mount too (`RuntimeStateMount`), added by whatever knows the runti
   a symlink, or reached through a symlinked `.orbit/`, nothing is made, it isn't bound at all,
   rather than binding whatever the link points at, and the place names no uploads, so the
   planner's note names each file as `.orbit/uploads/…`, never through the link. The place also
-  says where the run reads it: while runs run on the host, the folder's own path in your
-  checkout, as the run's checkout, made from the mirror, never has the uploads, which git ignores. So the
-  planner's prompt names each file a message carries by its absolute path,
-  `Attached: /src/app/.orbit/uploads/2026-12-14-spec.md (text)`, rather than
-  `.orbit/uploads/…`; once runs start in containers, it will name it under
-  `/work/.orbit-uploads`.
-- A run with no checkout works in `/work` inside the container, with no checkout bound; on the
-  host it gets a new temporary directory, removed after it.
+  says where the run reads it: the folder's own path in your checkout, as the run's checkout,
+  made from the mirror, never has the uploads, which git ignores; the planner, whose turns run
+  in containers, reads it at the bind's target instead. So the planner's prompt names each file
+  a message carries under `/work/.orbit-uploads`,
+  `Attached: /work/.orbit-uploads/2026-12-14-spec.md (text)`, rather than `.orbit/uploads/…`.
+- A run with no checkout works in `/work` inside the container, with no checkout bound, and
+  gets a new temporary directory on the host besides, removed after it.
 
 `RunMounts` only makes and drops the checkouts and the temporary directory, and finds the
 uploads folder. Which binds those give and where the run works are Domain rules:

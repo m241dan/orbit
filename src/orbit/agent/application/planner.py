@@ -27,7 +27,9 @@ from orbit.agent.application.planner_trace import turn_ended
 from orbit.agent.application.ports import Reply, ResumeFailed, Tool
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.role_workspace import place_for
+from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.turn_containers import mark_container
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, refuse_finish_goal
 from orbit.agent.domain.board import TaskBoard, draft_line, draft_text
@@ -45,7 +47,7 @@ from orbit.agent.domain.depth_notes import (
 )
 from orbit.agent.domain.endings import timeout_ending
 from orbit.agent.domain.machine import append_machine_line
-from orbit.agent.domain.mounts import MountsFor
+from orbit.agent.domain.mounts import UPLOADS_TARGET, MountsFor
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.skills import read_proposed_skills
@@ -135,6 +137,7 @@ class PlannerChat:
         self._depth_notes = NOTHING_HEARD
         self._saved: str | None = None  # The saved conversation, until a turn resumes it.
         self._root: str | None = None  # The directory the conversation runs in, once made.
+        self._place: RunPlace | None = None  # Where it runs, while habitats are enabled.
         self._uploads: str | None = None  # Where it reads the uploads, when not in its root.
         self._workspace = AsyncExitStack()  # Removes that directory as the conversation ends.
         self._usage = Usage()  # What the turn running, or the last, cost.
@@ -441,7 +444,9 @@ class PlannerChat:
         self, turn_id: str, prompt: str, settings: Settings, root: str
     ) -> AsyncIterator[Event]:
         """Turn ``turn_id`` of the planner's conversation, on ``prompt``, in ``root``, each call
-        to Orbit's tools marked as one."""
+        to Orbit's tools marked as one; in a container of its own, removed once the turn ends,
+        while the desk runs turns in containers, as :meth:`AgentDesk.enter_container` says, its
+        start marked with it."""
         assert self._agent is not None
         role = self._desk.agents.roles[self._role]
         own = Settings(
@@ -456,22 +461,27 @@ class PlannerChat:
             self._agent, self._compose_prompt(prompt, steps, notes), own, root
         )
         launcher = self._desk.agents.launcher(self._role)
-        with self._desk.traced(self._agent, current_span()) as process:
-            self._process = process
-            try:
-                async for reported in launcher.converse(
-                    turn_id, self._desk.give_launch(launch, process)
-                ):
-                    event = mark_orbit_tool(reported, launcher.orbit_tools)
-                    process.saw(event)
-                    # Only a completed turn surely delivered the notes; otherwise the next prompt
-                    # repeats them. Notes told during the turn wait for the next.
-                    if isinstance(event, TurnFinished) and event.reason == "completed":
-                        self._told = steps
-                        del self._notes[: len(notes)]
-                    yield event
-            finally:
-                self._process = None
+        async with self._desk.enter_container(launch, self._place, turn_id) as (
+            contained,
+            container,
+        ):
+            with self._desk.traced(self._agent, current_span()) as process:
+                self._process = process
+                try:
+                    async for reported in launcher.converse(
+                        turn_id, self._desk.give_launch(contained, process)
+                    ):
+                        marked = mark_orbit_tool(reported, launcher.orbit_tools)
+                        event = mark_container(marked, container)
+                        process.saw(event)
+                        # Only a completed turn surely delivered the notes; otherwise the next
+                        # prompt repeats them. Notes told during the turn wait for the next.
+                        if isinstance(event, TurnFinished) and event.reason == "completed":
+                            self._told = steps
+                            del self._notes[: len(notes)]
+                        yield event
+                finally:
+                    self._process = None
 
     def _prompted(self) -> None:
         """Note that a prompt carries the notes, a depth note among them, and that the planner
@@ -498,8 +508,16 @@ class PlannerChat:
             )
             where = place_for(role.workspace, self._desk, mounts_for=mounts_for)
             place = await self._workspace.enter_async_context(where)
-            self._root, self._uploads = place.root, place.uploads
+            self._root, self._place = place.root, place
+            self._uploads = self._read_uploads(place)
         return self._root
+
+    def _read_uploads(self, place: RunPlace) -> str | None:
+        """Where the conversation working in ``place`` reads the uploads folder, if it binds
+        it: at the bind's target, :data:`UPLOADS_TARGET`, while its turns run in containers,
+        else where they're stored."""
+        contained = place.uploads is not None and self._desk.agents.containers is not None
+        return UPLOADS_TARGET if contained else place.uploads
 
     def _find_session_copies(self) -> RoleCopies | None:
         """The session's copies, when its role works in one of them: given them, its workspace
@@ -539,7 +557,7 @@ class PlannerChat:
         """End the planner's conversation, at the session's end or on a reset, removing the
         directory it ran in, if one was made, even if ending it fails."""
         workspace, self._workspace, self._root = self._workspace, AsyncExitStack(), None
-        self._uploads = None
+        self._uploads, self._place = None, None
         async with workspace:
             if self._agent is not None:
                 self._desk.close(self._agent)

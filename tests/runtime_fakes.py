@@ -74,7 +74,7 @@ class FailingProcess:
 
 class FakeHabitatRuntime:
     """Records each command it's asked to start in :attr:`spawns`, then starts it on the host in
-    this process's directory, its stdout and stderr piped apart as the runner's are, or, given a
+    this process's directory, its stdin, stdout and stderr piped as the runner's are, or, given a
     ``failure``, raises :class:`RuntimeFailed` with it as it starts. Given a
     ``running_failure``, the process it yields is a :class:`FailingProcess` refusing with it.
     Each container's processes are listed as the next of its ``scans`` says, recorded in
@@ -103,7 +103,7 @@ class FakeHabitatRuntime:
         self.spawns.append(ContainerSpawn(container_id, tuple(command), cwd, env))
         if self.failure is not None:
             raise RuntimeFailed(self.failure)
-        options = SpawnOptions(cwd=".", env=env, stdout=-1, stderr=-1)
+        options = SpawnOptions(cwd=".", env=env, stdin=-1, stdout=-1, stderr=-1)
         async with HostSpawner().spawn(command, HostPlace(), options) as process:
             yielded = (
                 process

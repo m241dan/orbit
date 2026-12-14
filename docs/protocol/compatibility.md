@@ -64,3 +64,8 @@ build, which an older backend doesn't know. `HabitatChanged`'s `awaiting`, the p
 awaiting the owner, defaulting to `null`, and `ConfirmHabitat`, the command confirming it, came
 within version 6 too; an older backend doesn't know the command, and an older frontend ignores
 the field.
+
+`AgentContainer`, the container an agent's turn runs in while habitats are on, by its id and its
+image's digest, came within version 6 as `TurnStarted`'s and `RunningAgent`'s `container`,
+defaulting to `null`; an older frontend ignores the field (see
+[Turns and agent runs](turns-and-agent-runs.md)).

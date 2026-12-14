@@ -94,10 +94,22 @@ class PlannerDepthChanged(_Message):
 # Turn events carry ``agent_id`` when an agent runs the turn, and none when orbit ends it itself.
 
 
+class AgentContainer(_Message):
+    """The container an agent's turn runs in while habitats are on: ``container_id``, started
+    from the image ``digest``."""
+
+    container_id: str
+    digest: str
+
+
 class TurnStarted(_Message):
+    """Turn ``turn_id`` started, of agent ``agent_id``, if it's an agent's, in the
+    ``container`` it runs in, if it runs in one."""
+
     type: Literal["turn_started"] = "turn_started"
     turn_id: str
     agent_id: str | None = None
+    container: AgentContainer | None = None
 
 
 class AssistantMessage(_Message):
@@ -544,8 +556,9 @@ class OpenRequest(_Message):
 
 class RunningAgent(_Message):
     """Agent ``agent_id``, running in the ``role`` on task ``task_id``, with its
-    ``open_requests``, oldest first, what its finished turns cost so far (``spent``), and the
-    ``tab`` it shows under, as its ``AgentStarted`` has it."""
+    ``open_requests``, oldest first, what its finished turns cost so far (``spent``), the
+    ``tab`` it shows under, as its ``AgentStarted`` has it, and the ``container`` its turn runs
+    in, while one does."""
 
     agent_id: str
     role: str
@@ -553,6 +566,7 @@ class RunningAgent(_Message):
     open_requests: tuple[OpenRequest, ...] = ()
     spent: Usage = Field(default_factory=Usage)
     tab: str | None = None
+    container: AgentContainer | None = None
 
 
 class HabitatChanged(_Message):

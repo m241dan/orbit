@@ -1,0 +1,370 @@
+"""Each agent turn in a fresh container of its own while habitats are enabled: from the image its
+role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and
+its home files, on the workspace's run network, reaching orbit through the gateway, and removed
+once the turn ends, however it ends."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.application.bootstrap_slices import BootstrapSlices
+from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.gateway_link import GatewayLink
+from orbit.agent.application.lane_runner import run_in_role_workspace
+from orbit.agent.application.planner import PlannerChat
+from orbit.agent.application.ports import CallHandler, ContainerPlace, FindUploads, ToolLister
+from orbit.agent.application.role_workspace import enter_snapshot_place
+from orbit.agent.application.run_mounts import RunMounts
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.turn_containers import TurnContainers
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.containers import BindMount, ContainerSpec, RunNetwork
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, UPLOADS_TARGET, choose_state_binds
+from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL, TURN_LABEL
+from orbit.agent.domain.uploads import AttachedPath
+from orbit.agent.external.file_uploads import make_uploads
+from orbit.agent.external.mcp_host import list_every_tool
+from orbit.protocol import (
+    PLANNER,
+    REVIEWER,
+    AgentContainer,
+    Event,
+    Settings,
+    TaskSpec,
+    TurnEndReason,
+    TurnStarted,
+)
+from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
+from tests.agent_fakes import (
+    Call,
+    FakeHost,
+    FakeTree,
+    ScriptedLauncher,
+    agents_for,
+    chats,
+    claims_done,
+)
+from tests.habitat_fakes import (
+    CHECKOUTS,
+    GATEWAY_URL,
+    SLICE_ID,
+    FakeBuildRuntime,
+    FakeCheckouts,
+)
+
+WORKSPACE = "ws1"
+MIRROR = "/state/mirrors/ws1.git"
+HOMES = "/state/homes/orbit-agent"
+BOOTSTRAP_IMAGE = "localhost/orbit-bootstrap:latest"
+TOOLS_IMAGE = "localhost/orbit-tools:latest"
+HOST_URL = "http://127.0.0.1:8123/mcp"
+DIGEST = "sha256:proven"
+NONE = start_habitat(WORKSPACE, HabitatOrigin("repository", "Dockerfile", None), ())
+"""A habitat never built."""
+PROVEN = replace(NONE, state="proven", slice_digest=DIGEST)
+CODER_BIND = BindMount(FakeTree.path, FakeTree.path, "writable")
+MIRROR_BIND = BindMount(MIRROR, MIRROR, "read-only")
+
+
+class PortedHost(FakeHost):
+    """A host serving where a gateway can relay to it, on a port of its own."""
+
+    async def start(self, handler: CallHandler, lister: ToolLister = list_every_tool) -> str:
+        await super().start(handler, lister)
+        return HOST_URL
+
+
+class FakeIdentityStates:
+    """Identity states kept at :data:`HOMES`, recording each identity and runtime prepared."""
+
+    def __init__(self) -> None:
+        self.prepared: list[tuple[str, str]] = []
+
+    async def prepare(self, identity: str, runtime: str) -> str:
+        self.prepared.append((identity, runtime))
+        return HOMES
+
+
+class GatedStartRuntime(FakeBuildRuntime):
+    """A build runtime whose starts wait for :attr:`gate`, :attr:`starting` set once one does."""
+
+    def __init__(self, start_failure: str | None = None) -> None:
+        super().__init__(start_failure=start_failure)
+        self.gate = asyncio.Event()
+        self.starting = asyncio.Event()
+
+    async def start(self, spec: ContainerSpec) -> str:
+        self.starting.set()
+        await self.gate.wait()
+        return await super().start(spec)
+
+
+async def no_uploads() -> str | None:
+    """No uploads folder."""
+    return None
+
+
+@dataclass
+class Contained:
+    """A desk running turns in containers of ``runtime``, its agents played by ``launcher``,
+    their checkouts made by ``checkouts``, their states kept by ``identities``, and what it
+    published, ``events``."""
+
+    desk: AgentDesk
+    runtime: FakeBuildRuntime
+    launcher: ScriptedLauncher
+    checkouts: FakeCheckouts
+    identities: FakeIdentityStates
+    tree: FakeTree
+    events: list[Event]
+
+    @property
+    def specs(self) -> list[ContainerSpec]:
+        """The specs of the containers started, in order."""
+        return [spec for _, spec in self.runtime.started]
+
+
+def make_contained(
+    *scripts: Callable[[Call], Awaitable[TurnEndReason]],
+    record: HabitatRecord | None = PROVEN,
+    runtime: FakeBuildRuntime | None = None,
+    uploads: FindUploads = no_uploads,
+) -> Contained:
+    """A desk whose agents play ``scripts``, running each turn in a container of ``runtime``,
+    a new :class:`FakeBuildRuntime` unless given, with the habitat ``record``, its mounts finding
+    the uploads folder with ``uploads``."""
+    built = runtime or FakeBuildRuntime()
+    checkouts = FakeCheckouts()
+    identities = FakeIdentityStates()
+    slices = BootstrapSlices(built, TOOLS_IMAGE, {})
+    tree = FakeTree()
+    agents, launcher = agents_for(
+        *scripts,
+        host=PortedHost(),
+        tree=tree,
+        mounts=RunMounts(WORKSPACE, checkouts, MIRROR, uploads),
+        gateway=GatewayLink(built, "orbit", WORKSPACE),
+        containers=TurnContainers(built, identities, slices, BOOTSTRAP_IMAGE),
+    )
+    events: list[Event] = []
+
+    async def publish(event: Event) -> None:
+        events.append(event)
+
+    desk = AgentDesk(agents, publish, workspace_id=WORKSPACE)
+    desk.habitat_record = lambda: record
+    return Contained(desk, built, launcher, checkouts, identities, tree, events)
+
+
+def queue(contained: Contained, role: str | None = None) -> tuple[Tasks, str]:
+    """The tasks of ``contained``'s session, holding a task in ``role``, the coder's unless
+    given, and its id."""
+    tasks = Tasks(TaskBoard(), contained.desk.publish)
+    spec = TaskSpec(prompt="Add a flag.") if role is None else TaskSpec(prompt="Look.", role=role)
+    return tasks, tasks.board.add(spec)
+
+
+async def test_a_coder_turn_runs_in_a_container_of_the_proven_slice() -> None:
+    contained = make_contained(claims_done)
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    [spec] = contained.specs
+    assert (spec.image, spec.identity, spec.network) == (DIGEST, "mapped", RunNetwork(WORKSPACE))
+    assert spec.binds == (CODER_BIND, MIRROR_BIND, *choose_state_binds(HOMES, CLAUDE, AGENT_HOME))
+    assert spec.labels[TASK_LABEL] == task_id
+    assert (spec.labels[ROLE_LABEL], spec.labels[TURN_LABEL]) == ("coder", "agent-1")
+    assert spec.home_files == {".fake/settings.json": f'{{"url": "{GATEWAY_URL}"}}\n'}
+    assert contained.identities.prepared == [(AGENT_IDENTITY, CLAUDE)]
+
+
+async def test_a_coder_turn_reaches_orbit_through_the_gateway_from_its_container() -> None:
+    contained = make_contained(claims_done)
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    [launch] = contained.launcher.launches
+    assert launch.place == ContainerPlace("container-1", FakeTree.path)
+    assert (launch.url, launch.cwd) == (GATEWAY_URL, FakeTree.path)
+    assert contained.runtime.gateways == [("orbit", 8123, WORKSPACE)]
+
+
+async def test_a_coder_turns_container_is_removed_once_it_ends() -> None:
+    contained = make_contained(claims_done)
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert contained.runtime.stopped == ["container-1"]
+
+
+async def test_a_coder_turns_start_names_its_container() -> None:
+    contained = make_contained(claims_done)
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    [started] = [event for event in contained.events if isinstance(event, TurnStarted)]
+    assert started.container == AgentContainer(container_id="container-1", digest=DIGEST)
+
+
+async def test_a_running_agent_shows_its_container_while_its_turn_runs() -> None:
+    seen: list[AgentContainer | None] = []
+    contained = make_contained()
+
+    async def looks(call: Call) -> TurnEndReason:
+        seen.extend(agent.container for agent in contained.desk.running)
+        return await claims_done(call)
+
+    contained.launcher.scripts.append(looks)
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert seen == [AgentContainer(container_id="container-1", digest=DIGEST)]
+    assert contained.desk.running == ()
+
+
+async def test_a_failing_turns_container_is_removed() -> None:
+    async def crashes(call: Call) -> TurnEndReason:
+        await call("get_task")
+        raise RuntimeError("The agent crashed.")
+
+    contained = make_contained(crashes)
+    tasks, task_id = queue(contained)
+    outcome = await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert outcome.status == "error"
+    assert contained.runtime.stopped == ["container-1"]
+
+
+async def test_a_cancelled_turns_container_is_removed() -> None:
+    fetched = asyncio.Event()
+
+    async def works_forever(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fetched.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    contained = make_contained(works_forever)
+    tasks, task_id = queue(contained)
+    running = asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
+    await asyncio.wait_for(fetched.wait(), 5)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert contained.runtime.stopped == ["container-1"]
+
+
+@pytest.mark.parametrize(("failure", "started"), [(None, ["container-1"]), ("refused", [])])
+async def test_a_turn_cancelled_as_its_container_starts_leaves_none_running(
+    failure: str | None, started: list[str]
+) -> None:
+    runtime = GatedStartRuntime(failure)
+    contained = make_contained(claims_done, runtime=runtime)
+    tasks, task_id = queue(contained)
+    running = asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
+    await asyncio.wait_for(runtime.starting.wait(), 5)
+    running.cancel()
+    await asyncio.sleep(0)
+    runtime.gate.set()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert (runtime.stopped, runtime.running) == (started, [])
+
+
+async def test_a_reviewers_checkout_is_bound_read_only() -> None:
+    contained = make_contained()
+    contained.launcher.reviewers.append(claims_done)
+    tasks, task_id = queue(contained, REVIEWER)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    [spec] = contained.specs
+    snapshot = f"{CHECKOUTS}/{WORKSPACE}/snapshot-1"
+    assert spec.binds[:2] == (BindMount(snapshot, snapshot, "read-only"), MIRROR_BIND)
+
+
+async def test_a_reviewer_of_commits_reviews_a_read_only_checkout_of_the_last() -> None:
+    contained = make_contained()
+    async with enter_snapshot_place(contained.desk, contained.tree, "c3") as place:
+        snapshot = f"{CHECKOUTS}/{WORKSPACE}/snapshot-1"
+        assert (place.root, place.binds[0]) == (
+            snapshot,
+            BindMount(snapshot, snapshot, "read-only"),
+        )
+    assert contained.checkouts.made == [(snapshot, "c3")]
+    assert contained.checkouts.dropped == [snapshot]
+
+
+async def test_a_coder_before_a_proven_habitat_is_refused_and_starts_nothing() -> None:
+    contained = make_contained(claims_done, record=NONE)
+    tasks, task_id = queue(contained)
+    outcome = await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert (outcome.status, outcome.detail) == ("error", word_work_refusal(HABITAT_NOT_READY))
+    assert contained.runtime.started == []
+
+
+async def test_two_runs_of_a_task_run_in_two_containers_on_the_same_coder_checkout() -> None:
+    contained = make_contained(claims_done, claims_done)
+    tasks, task_id = queue(contained)
+    for _ in range(2):
+        await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert [name for name, _ in contained.runtime.started] == ["container-1", "container-2"]
+    assert [spec.binds[0] for spec in contained.specs] == [CODER_BIND, CODER_BIND]
+    assert contained.runtime.stopped == ["container-1", "container-2"]
+
+
+def plan_with(contained: Contained, turns: int) -> PlannerChat:
+    """The planner's chat on ``contained``'s desk, playing ``turns`` turns."""
+    contained.launcher.planner_turns = [chats] * turns
+    tasks = Tasks(TaskBoard(), contained.desk.publish)
+    return PlannerChat(contained.desk, tasks, lambda: ())
+
+
+async def test_the_planner_of_an_unbuilt_habitat_runs_in_the_bootstrap_slice_with_uploads(
+    tmp_path: Path,
+) -> None:
+    contained = make_contained(record=NONE, uploads=lambda: make_uploads(str(tmp_path)))
+    chat = plan_with(contained, 1)
+    assert await chat.answer("Plan it.", Settings()) == "completed"
+    [spec] = contained.specs
+    assert spec.image == SLICE_ID
+    assert [asked.habitat_image for asked in contained.runtime.slices] == [BOOTSTRAP_IMAGE]
+    uploads = str(tmp_path / ".orbit" / "uploads")
+    assert BindMount(uploads, UPLOADS_TARGET, "read-only") in spec.binds
+    assert contained.runtime.stopped == ["container-1"]
+
+
+async def test_two_planner_turns_run_in_two_containers_of_one_checkout() -> None:
+    contained = make_contained()
+    chat = plan_with(contained, 2)
+    for text in ("Hello.", "Plan it."):
+        assert await chat.answer(text, Settings()) == "completed"
+    checkout = f"{CHECKOUTS}/{WORKSPACE}/checkout-1"
+    assert [spec.binds[0].source for spec in contained.specs] == [checkout, checkout]
+    assert contained.runtime.stopped == ["container-1", "container-2"]
+    assert [launch.place for launch in contained.launcher.launches] == [
+        ContainerPlace("container-1", checkout),
+        ContainerPlace("container-2", checkout),
+    ]
+    assert contained.desk.agents.roles[PLANNER].workspace == "checkout"
+
+
+async def test_a_planner_turn_names_its_files_where_its_container_reads_them(
+    tmp_path: Path,
+) -> None:
+    contained = make_contained(uploads=lambda: make_uploads(str(tmp_path)))
+    chat = plan_with(contained, 1)
+    spec = tmp_path / ".orbit" / "uploads" / "2026-12-14-spec.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text("# Spec")
+    attached = (AttachedPath(".orbit/uploads/2026-12-14-spec.md", "text"),)
+    await chat.answer("Plan from it.", Settings(), attached=attached)
+    prompt = contained.launcher.launches[-1].prompt
+    assert f"{UPLOADS_TARGET}/2026-12-14-spec.md" in prompt.splitlines()[0]
+
+
+async def test_a_desk_given_no_habitat_record_refuses_a_coder_as_before_detection() -> None:
+    contained = make_contained(claims_done)
+    desk = AgentDesk(contained.desk.agents, contained.desk.publish, workspace_id=WORKSPACE)
+    tasks = Tasks(TaskBoard(), desk.publish)
+    task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
+    outcome = await run_in_role_workspace(task_id, tasks, desk)
+    assert outcome.detail == word_work_refusal(HABITAT_NOT_READY)
+    assert contained.runtime.started == []

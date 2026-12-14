@@ -1,4 +1,8 @@
+"""The agents pane's rows, tracked from the Snapshot and the agent events, and how each
+reads."""
+
 from orbit.protocol import (
+    AgentContainer,
     AgentExited,
     AgentReply,
     AgentRequest,
@@ -11,9 +15,21 @@ from orbit.protocol import (
     Settings,
     Snapshot,
     TurnFinished,
+    TurnStarted,
     Usage,
 )
-from orbit.tui.view.agents import NO_AGENTS_LABEL, AgentRow, agent_line, review_line, track_agents
+from orbit.tui.view.agents import (
+    NO_AGENTS_LABEL,
+    AgentRow,
+    agent_line,
+    review_line,
+    track_agents,
+    word_container,
+)
+
+CONTAINER = AgentContainer(
+    container_id="0123456789abcdef0123", digest="sha256:5a1ce0123456789abcdef"
+)
 
 
 def test_agents_are_tracked_from_their_events() -> None:
@@ -132,3 +148,37 @@ def test_a_snapshot_keeps_each_agents_cost_and_later_turns_add_to_it() -> None:
 def test_a_running_agent_without_a_cost_parses_as_having_cost_nothing() -> None:
     agent = RunningAgent.model_validate({"agent_id": "a", "role": "coder", "task_id": "1"})
     assert agent.spent == Usage()
+
+
+def test_a_turn_starting_in_a_container_shows_it_until_the_turn_ends() -> None:
+    rows: tuple[AgentRow, ...] = (AgentRow("agent-1", "coder", "1"), AgentRow("agent-2", "x", "2"))
+    started = track_agents(rows, TurnStarted(turn_id="t", agent_id="agent-1", container=CONTAINER))
+    assert [row.container for row in started] == [CONTAINER, None]
+    ended = track_agents(started, TurnFinished(turn_id="t", agent_id="agent-1", reason="completed"))
+    assert ended == rows
+
+
+def test_a_snapshot_shows_the_container_each_agents_turn_runs_in() -> None:
+    snapshot = Snapshot(
+        session=SessionSummary(id="s1", name="auth"),
+        settings=Settings(),
+        model_choices=(),
+        busy={},
+        tasks=(),
+        steps=(),
+        review=None,
+        agents=(RunningAgent(agent_id="agent-1", role="coder", task_id="1", container=CONTAINER),),
+    )
+    assert track_agents((), snapshot) == (AgentRow("agent-1", "coder", "1", container=CONTAINER),)
+
+
+def test_an_agent_line_names_its_container_by_short_ids() -> None:
+    row = AgentRow("agent-1", "coder", "4", container=CONTAINER)
+    assert agent_line(row) == (
+        "agent-1 coder · task 4 · working · container 0123456789ab from sha256:5a1ce0123456"
+    )
+
+
+def test_a_digest_without_an_algorithm_is_cut_short_as_it_is() -> None:
+    bare = AgentContainer(container_id="c1", digest="5a1ce0123456789abcdef")
+    assert word_container(bare) == "container c1 from 5a1ce0123456"

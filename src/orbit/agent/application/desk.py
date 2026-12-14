@@ -9,8 +9,8 @@ A call to a proxied tool, one of an MCP server's, goes to the desk's :class:`Too
 
 import asyncio
 import uuid
-from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
@@ -40,13 +40,20 @@ from orbit.agent.application.ports import (
     ToolListing,
     Uploads,
 )
-from orbit.agent.application.run_mounts import RunMounts
+from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.skill_delivery import SkillDelivery
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tool_proxy import Caller, McpProxying, ToolProxy
+from orbit.agent.application.turn_containers import (
+    ContainedTurn,
+    TurnContainers,
+    TurnSite,
+    enter_turn_container,
+)
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.agents import Agent, AgentRegistry
 from orbit.agent.domain.checks import ConfiguredChecks
+from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
@@ -62,6 +69,7 @@ from orbit.protocol import (
     DEFAULT_PLANNER_DEPTH,
     INTERNAL,
     PLANNER,
+    AgentContainer,
     AgentExited,
     AgentReply,
     AgentRequest,
@@ -104,6 +112,11 @@ _NO_TELEMETRY = NoTelemetry()
 
 def _completes(task_id: str) -> None:
     """No reason task ``task_id`` can't complete: without reviews, every task may."""
+
+
+def _find_no_record() -> HabitatRecord | None:
+    """No habitat record, as none was detected."""
+    return None
 
 
 # Longest progress note shown; agents can be chatty.
@@ -190,7 +203,9 @@ class Agents:
     ``mounts`` make each run's workspace from checkouts of the workspace's mirror while habitats
     are enabled; without them, runs work where their roles' workspaces say, on the host.
     ``gateway`` is how contained runs reach orbit, through the runner's gateway, while habitats
-    are enabled; without it, there are no contained runs to reach it.
+    are enabled; without it, there are no contained runs to reach it. ``containers`` run each
+    agent turn in a fresh container of its own while habitats are enabled; without them, turns
+    run on the host.
     """
 
     host: AgentHost
@@ -225,6 +240,7 @@ class Agents:
     container_scanner: ContainerScanner | None = field(default=None, kw_only=True)
     mounts: RunMounts | None = field(default=None, kw_only=True)
     gateway: GatewayLink | None = field(default=None, kw_only=True)
+    containers: TurnContainers | None = field(default=None, kw_only=True)
 
     @property
     def triggers(self) -> Mapping[str, Trigger]:
@@ -321,6 +337,9 @@ class AgentDesk:
         # Builds, proves and lands a habitat the builder proposed; none while habitats can't
         # be built, when a proposal only ends the builder's task.
         self.take_proposal: TakeProposal | None = None
+        # The record of the workspace's habitat as it stands now, which picks the image each
+        # contained turn starts from; none until the host's detection is given.
+        self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
         # Orbit's tools no role is granted here, such as the habitat's while habitats are off.
         self.withheld: frozenset[str] = frozenset()
         # The report tools as an agent in the role named calls them; none without a store.
@@ -338,6 +357,8 @@ class AgentDesk:
         self._starting: asyncio.Task[str] | None = None  # The host's start, shared by callers.
         # How each agent running was last launched, by its id.
         self._launches: dict[str, AgentLaunch] = {}
+        # The container each agent's turn runs in, while one does, by its id.
+        self._containers: dict[str, AgentContainer] = {}
         # What gives each agent its skills, its role's and its task's, and answers read_skill.
         self._delivery = SkillDelivery(
             agents.skill_library, agents.skill_mappings, self._processes.get
@@ -449,6 +470,34 @@ class AgentDesk:
         depth = self.agents.planner_depths.get(self.planner_depth_in_effect())
         return told if depth is None else f"{told}\n\n{depth}"
 
+    @asynccontextmanager
+    async def enter_container(
+        self, launch: AgentLaunch, place: RunPlace | None, turn_id: str
+    ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer | None]]:
+        """``launch``, for turn ``turn_id`` of its agent working in ``place``, as it runs: in a
+        fresh container of its own, as :func:`enter_turn_container` starts it and removes it on
+        the way out, reaching orbit through the gateway, with that container, while there are
+        containers to run turns in and a place; else on the host, as it is, and no container.
+        The container is the agent's, as :attr:`running` shows it, while the turn runs in it.
+
+        Raises as :func:`enter_turn_container` does.
+        """
+        containers = self.agents.containers
+        if containers is None or place is None:
+            yield launch, None
+            return
+        agent = launch.agent
+        runtime = self.agents.roles[agent.role].runtime
+        turn = ContainedTurn(launch, place, turn_id, runtime, self.habitat_record())
+        site = TurnSite(containers, self.agents.launcher(agent.role), self.find_gateway_url)
+        async with enter_turn_container(turn, site) as (contained, container):
+            self._launches[agent.id] = contained
+            self._containers[agent.id] = container
+            try:
+                yield contained, container
+            finally:
+                self._containers.pop(agent.id, None)
+
     def launched(self, agent_id: str | None) -> AgentLaunch | None:
         """How agent ``agent_id``, if it's running, was last launched; none before it was."""
         return None if agent_id is None else self._launches.get(agent_id)
@@ -505,7 +554,8 @@ class AgentDesk:
     @property
     def running(self) -> tuple[RunningAgent, ...]:
         """The agents running whose start was published and exit wasn't, oldest first, each
-        with its calls not yet answered, what its finished turns cost and its tab."""
+        with its calls not yet answered, what its finished turns cost, its tab and the container
+        its turn runs in, if one does."""
         return tuple(
             RunningAgent(
                 agent_id=agent.id,
@@ -514,6 +564,7 @@ class AgentDesk:
                 open_requests=self._open_requests(agent.id),
                 spent=self._spent.get(agent.id, Usage()),
                 tab=agent.tab,
+                container=self._containers.get(agent.id),
             )
             for agent in self.registry.live
             if agent.id in self._announced

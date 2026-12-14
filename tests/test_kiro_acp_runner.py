@@ -23,17 +23,25 @@ from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
+from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.external import kiro_acp_runner
 from orbit.agent.external.cli_turns import OTLP_HEADER_VARIABLES, Crashed
+from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.kiro_acp_runner import (
     ACP_ARGS,
     AGENT_RULES,
     CAPABILITIES,
     KiroAcpRunner,
+    build_kiro_env,
     read_tool_title,
 )
-from orbit.agent.external.kiro_agents import KiroAgentFiles, build_kiro_acp_agent_config
+from orbit.agent.external.kiro_agents import (
+    KiroAgentFiles,
+    build_kiro_acp_agent_config,
+    build_kiro_home_files,
+    name_contained_config,
+)
 from orbit.protocol import (
     AssistantMessage,
     ErrorOccurred,
@@ -49,6 +57,7 @@ from orbit.protocol import (
 from orbit.tracing import AttributeKey, Attributes, AttributeValue, use_span
 from tests.fake_acp import read_calls
 from tests.process_checks import gone
+from tests.runtime_fakes import FakeHabitatRuntime
 from tests.spawner_fakes import RecordingSpawner
 from tests.waiting import eventually
 
@@ -379,6 +388,51 @@ async def test_a_launch_in_a_container_hands_the_spawner_that_place(tmp_path: Pa
     with pytest.raises(RuntimeError):
         await converse(runner, replace(launch_of(CODER), place=place))
     assert [spawn.place for spawn in spawner.spawns] == [place]
+
+
+def contained_runner(tmp_path: Path) -> tuple[KiroAcpRunner, Path]:
+    """A runner of the ACP stand-in playing a plain turn, its configs on the host in
+    ``tmp_path``'s ``agents``, starting it in a container that runs it on the host, and where its
+    calls are recorded."""
+    _, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+    command = (sys.executable, str(FAKE_ACP), str(scenario))
+    spawner = ContainerSpawner(FakeHabitatRuntime(), HostSpawner())
+    files = KiroAgentFiles(tmp_path / "agents")
+    return KiroAcpRunner(command=command, files=files, spawner=spawner), scenario
+
+
+async def test_kiro_in_a_container_runs_as_the_config_its_home_files_hold(tmp_path: Path) -> None:
+    runner, scenario = contained_runner(tmp_path)
+    launch = replace(launch_of(CODER), place=ContainerPlace("c1", "/work/repo"))
+    await run_agent(runner, launch)
+
+    [call] = read_calls(scenario)
+    name = name_contained_config(CODER.id)
+    assert session_new(scenario)["_meta"]["kiro"]["modeId"] == name
+    assert call["configs"] == {}  # Nothing is written on the host.
+    config = build_kiro_acp_agent_config(AGENT_RULES, launch)
+    assert runner.build_home_files(launch) == build_kiro_home_files(name, config)
+
+
+async def test_kiro_in_a_container_opens_its_session_in_the_containers_directory(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = contained_runner(tmp_path)
+    await run_agent(runner, replace(launch_of(CODER), place=ContainerPlace("c1", "/work/repo")))
+
+    assert session_new(scenario)["cwd"] == "/work/repo"
+
+
+async def test_kiro_in_a_container_has_none_of_orbits_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("ORBIT_SECRET_TEST", "leaked")
+    runner, scenario = contained_runner(tmp_path)
+    await run_agent(runner, replace(launch_of(CODER), place=ContainerPlace("c1", "/work/repo")))
+
+    [call] = read_calls(scenario)
+    assert call["env"] == {}
+    assert build_kiro_env(ContainerPlace("c1", "/work/repo")) == {"HOME": AGENT_HOME}
 
 
 # Orbit's MCP server

@@ -16,6 +16,7 @@ from orbit.protocol import (
     Activity,
     AddTask,
     AddWorkspace,
+    AgentContainer,
     AgentEntry,
     AgentExited,
     AgentRef,
@@ -183,6 +184,7 @@ BATCH = BatchSummary(
     handoff_tasks=("t7",),
 )
 SETTINGS = Settings(model="opus", tool_access="full", effort="high")
+CONTAINER = AgentContainer(container_id="0123456789abcdef", digest="sha256:5a1ce")
 SPEC = TaskSpec(
     prompt="Fix the bug", settings=SETTINGS, role="reviewer", skills=("python", "application")
 )
@@ -372,6 +374,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(PlannerDepthChanged(depth="technical", in_effect="technical", default="product")),
     event(PlannerDepthChanged(in_effect="behaviour")),
     event(TurnStarted(turn_id="turn-1", agent_id="agent-1")),
+    event(TurnStarted(turn_id="turn-2", agent_id="agent-1", container=CONTAINER)),
     event(AssistantMessage(turn_id="turn-1", agent_id="agent-1", text="Done")),
     event(ReasoningMessage(turn_id="turn-1", agent_id="agent-1", text="Check the tests.")),
     event(
@@ -546,6 +549,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
                     role="coder",
                     task_id="t1",
                     open_requests=(OpenRequest(request_id="r1", tool="complete_task"),),
+                    container=CONTAINER,
                 ),
             ),
             tool_calls=(

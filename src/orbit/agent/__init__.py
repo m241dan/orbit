@@ -8,6 +8,7 @@ Layered, outermost first; each layer may import only the ones below it:
 - ``domain``: the rules the application decides by. Pure.
 """
 
+from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.certificate_issuing import (
     CaExists,
@@ -54,6 +55,7 @@ from orbit.agent.application.role_copies import TreeCopies
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.schedules import ScheduleClock
 from orbit.agent.application.tool_proxy import McpProxying
+from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
@@ -174,6 +176,7 @@ from orbit.agent.external.file_uploads import FileUploads, make_uploads
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
+from orbit.agent.external.identity_homes import IdentityHomes
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.local_zone import LocalZone
 from orbit.agent.external.machine import read_machine
@@ -250,6 +253,7 @@ __all__ = [
     "USER_CONFIG_FILE",
     "AgentLauncher",
     "Agents",
+    "BootstrapSlices",
     "Browsing",
     "BundleExists",
     "CaExists",
@@ -290,6 +294,7 @@ __all__ = [
     "HostPlace",
     "HostSpawner",
     "HttpConnector",
+    "IdentityHomes",
     "ImportBlocked",
     "InitRequest",
     "InitResult",
@@ -366,6 +371,7 @@ __all__ = [
     "TokenOutcome",
     "TransportConnector",
     "TreeCopies",
+    "TurnContainers",
     "UnknownKey",
     "UnknownSkill",
     "UpdateResult",
