@@ -39,10 +39,11 @@ FAKE_RUNNER_ID = "fake-runner"
 @dataclass(frozen=True)
 class FakeImage:
     """An image :class:`FakeBuildRuntime` holds, carrying ``labels``, used by a container when
-    ``in_use``."""
+    ``in_use``, built on the image ``parent``, if any."""
 
     labels: Mapping[str, str]
     in_use: bool = False
+    parent: str | None = None
 
 
 @dataclass(frozen=True)
@@ -65,8 +66,9 @@ class FakeBuildRuntime:
     ``start_failure``, starting raises with it, starting nothing; given a ``stop_failure``,
     stopping raises with it, leaving the container running. Removing images takes from
     :attr:`images`, by id, those labelled as :data:`FAKE_RUNNER_ID`'s and the workspace's, not
-    kept and not in use; given a ``remove_failure``, it raises with it, removing none. It runs
-    no commands, and lists no processes."""
+    kept, not built on by a kept one, directly or through others, and not in use; given a
+    ``remove_failure``, it raises with it, removing none. It runs no commands, and lists no
+    processes."""
 
     def __init__(
         self,
@@ -147,15 +149,26 @@ class FakeBuildRuntime:
     async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
         if self.remove_failure is not None:
             raise RuntimeFailed(self.remove_failure)
+        kept = {*keep, *find_ancestors(self.images, keep)}
         removed = frozenset(
             image_id
             for image_id, image in self.images.items()
-            if is_removable(image_id, image, workspace_id, keep)
+            if is_removable(image_id, image, workspace_id, kept)
         )
         self.images = {
             image_id: image for image_id, image in self.images.items() if image_id not in removed
         }
         return removed
+
+
+def find_ancestors(
+    images: Mapping[str, FakeImage], keep: Collection[str], seen: frozenset[str] = frozenset()
+) -> frozenset[str]:
+    """The ids of the images among ``images`` that those of ``keep`` are built on, directly or
+    through others, but those in ``seen``."""
+    parents = {image.parent for image_id, image in images.items() if image_id in keep}
+    found = frozenset(parent for parent in parents if parent is not None) - seen - set(keep)
+    return found | find_ancestors(images, found, seen | found | set(keep)) if found else found
 
 
 def is_removable(image_id: str, image: FakeImage, workspace_id: str, keep: Collection[str]) -> bool:

@@ -134,7 +134,7 @@ class FakeImages:
         created: int | None = None,
     ) -> None:
         # The fake runtime removes only the images it chooses, never the one each is built on.
-        self.runtime.images[image_id] = FakeImage(labels, in_use)
+        self.runtime.images[image_id] = FakeImage(labels, in_use, parent)
 
     def take_after_listing(self, image_id: str) -> None:
         # The fake runtime lists and removes in one step, so nothing takes an image between.
@@ -244,6 +244,29 @@ async def test_removing_a_slice_leaves_the_kept_habitat_it_was_built_on(images: 
 
     assert removed == {"slice"}
     assert images.held() == {"habitat"}
+
+
+async def test_keeping_a_slice_leaves_the_habitat_it_was_built_on(images: Images) -> None:
+    images.put("habitat", own(images))
+    images.put("slice", own(images), parent="habitat")
+
+    removed = await images.runtime.remove_images(WORKSPACE, {"slice"})
+
+    assert removed == frozenset()
+    assert images.held() == {"habitat", "slice"}
+
+
+async def test_keeping_the_last_of_a_chain_leaves_every_image_it_was_built_on(
+    images: Images,
+) -> None:
+    images.put("habitat", own(images))
+    images.put("step", own(images), parent="habitat")
+    images.put("slice", own(images), parent="step")
+
+    removed = await images.runtime.remove_images(WORKSPACE, {"slice"})
+
+    assert removed == frozenset()
+    assert images.held() == {"habitat", "step", "slice"}
 
 
 async def test_removing_a_slice_with_a_step_of_its_second_removes_and_reports_both(
