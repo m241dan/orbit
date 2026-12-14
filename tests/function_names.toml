@@ -1285,7 +1285,6 @@ nouns = [
     "orbit.agent.domain.reviews:_with_fixed",
     "orbit.agent.domain.reviews:blocking_roles",
     "orbit.agent.domain.reviews:finding_refusal",
-    "orbit.agent.domain.reviews:finding_report",
     "orbit.agent.domain.reviews:finished_fields",
     "orbit.agent.domain.reviews:finished_values",
     "orbit.agent.domain.reviews:holds_diff",

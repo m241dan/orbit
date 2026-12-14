@@ -16,6 +16,7 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict
 
 from orbit.agent.domain.knowledge import Concept, sample_concepts
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
 from orbit.protocol import (
@@ -245,16 +246,16 @@ class ReviewGroup:
     merges: tuple[str, ...] = ()
 
 
-def finding_report(arguments: Mapping[str, Any]) -> FindingReport | str:
+def read_finding_report(arguments: Mapping[str, Any]) -> FindingReport | ArgumentsRefused:
     """The finding an agent reported with ``arguments``, its title on one line; or why it's
     refused."""
     title = " ".join(str(arguments.get("title", "")).split())
     if not title:
-        return "A finding needs a title."
+        return ArgumentsRefused("A finding needs a title.")
     severity = arguments.get("severity")
     if severity in SEVERITIES:
         return FindingReport(title, str(arguments.get("body", "")).strip(), severity)
-    return f'A finding\'s severity is "blocking" or "normal", not {severity!r}.'
+    return ArgumentsRefused(f'A finding\'s severity is "blocking" or "normal", not {severity!r}.')
 
 
 def with_lens(group: ReviewGroup, task_id: str) -> ReviewGroup:

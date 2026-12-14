@@ -28,6 +28,7 @@ from orbit.agent.domain.merge_pass import (
     refuse_severity,
     refuse_undecided,
 )
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import Finding, ReviewGroup, ReviewJob, with_task
 from orbit.protocol import TaskSpec
 
@@ -66,23 +67,23 @@ def outcomes(group: ReviewGroup) -> list[tuple[str, str, str | None, str | None]
             ReviewSuggestion("Fix it", "", ("F1", "F3"), "blocking"),
         ),
         ({"title": "Fix it", "findings": None, "severity": None}, ReviewSuggestion("Fix it", "")),
-        ({"title": "  "}, "A task needs a title."),
+        ({"title": "  "}, ArgumentsRefused("A task needs a title.")),
         (
             {"title": "Fix it", "findings": "F1"},
-            'A task\'s findings are a list of finding ids, such as ["F1", "F3"].',
+            ArgumentsRefused('A task\'s findings are a list of finding ids, such as ["F1", "F3"].'),
         ),
         (
             {"title": "Fix it", "findings": [1]},
-            'A task\'s findings are a list of finding ids, such as ["F1", "F3"].',
+            ArgumentsRefused('A task\'s findings are a list of finding ids, such as ["F1", "F3"].'),
         ),
         (
             {"title": "Fix it", "severity": "urgent"},
-            'A task\'s severity is "blocking" or "normal", not \'urgent\'.',
+            ArgumentsRefused('A task\'s severity is "blocking" or "normal", not \'urgent\'.'),
         ),
     ],
 )
 def test_a_review_suggestion_is_read_from_its_arguments_or_refused(
-    arguments: dict[str, Any], expected: ReviewSuggestion | str
+    arguments: dict[str, Any], expected: ReviewSuggestion | ArgumentsRefused
 ) -> None:
     assert parse_review_suggestion(arguments) == expected
 
@@ -94,7 +95,7 @@ def test_a_dismissal_takes_its_finding_and_reason() -> None:
 
 
 def test_a_dismissal_without_a_reason_is_refused() -> None:
-    assert parse_dismissal({"finding": "F2", "reason": "  "}) == NO_REASON
+    assert parse_dismissal({"finding": "F2", "reason": "  "}) == ArgumentsRefused(NO_REASON)
 
 
 # Deciding

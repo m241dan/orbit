@@ -25,6 +25,7 @@ from orbit.agent.domain.habitat_waits import (
     word_waiting_refusal,
 )
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.protocol.habitats import word_habitat_pause
 
 NEEDS = ("protoc", "postgres")
@@ -77,7 +78,12 @@ def test_a_need_that_breaks_the_rules_is_refused_naming_the_argument(
     arguments: dict[str, Any], refusal: str
 ) -> None:
     refused = read_habitat_need(arguments)
-    assert isinstance(refused, str) and refused.startswith(refusal)
+    assert isinstance(refused, ArgumentsRefused) and refused.text.startswith(refusal)
+
+
+def test_a_need_refused_is_said_in_full() -> None:
+    refused = read_habitat_need({"reason": "why"})
+    assert refused == ArgumentsRefused("needs_habitat refused: needs: Field required")
 
 
 def test_a_tasks_first_ask_waits_paused_at_the_habitats_slice() -> None:

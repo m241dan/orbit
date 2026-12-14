@@ -1,13 +1,23 @@
-"""Refusals: a command the rules won't carry out, and why; and what's said of errors: why each
-happened, and the reports of those nothing expected."""
+"""Refusals: a command the rules won't carry out, and why; an agent's tool call refused for its
+arguments; and what's said of errors: why each happened, and the reports of those nothing
+expected."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from orbit.protocol import UNKNOWN
 from orbit.wording import join_in_words
 
 STOPPING = "Orbit is stopping."
 """Why a command is refused once what would handle it is closing."""
+
+
+@dataclass(frozen=True)
+class ArgumentsRefused:
+    """Why an agent's MCP tool call is refused for its arguments: ``text``, said to the agent
+    as the call's error."""
+
+    text: str
 
 
 class Refused(ValueError):

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     BLOCKING_REFUSED,
     MESSAGES_LIMIT,
@@ -18,11 +19,11 @@ from orbit.agent.domain.reviews import (
     fan_in_due,
     fan_in_due_again,
     finding_refusal,
-    finding_report,
     finished_fields,
     finished_values,
     list_findings_by_task,
     quotes_messages,
+    read_finding_report,
     review_over,
     set_review,
     with_ended,
@@ -61,13 +62,13 @@ def test_a_reported_finding_has_its_title_on_one_line_and_its_body_stripped() ->
         "body": "\nparse() stops early.\n",
         "severity": "normal",
     }
-    assert finding_report(arguments) == FindingReport(
+    assert read_finding_report(arguments) == FindingReport(
         "Off by one", "parse() stops early.", "normal"
     )
 
 
 def test_a_reported_finding_without_a_body_has_an_empty_one() -> None:
-    report = finding_report({"title": "Off by one", "severity": "blocking"})
+    report = read_finding_report({"title": "Off by one", "severity": "blocking"})
     assert report == FindingReport("Off by one", "", "blocking")
 
 
@@ -88,7 +89,7 @@ def test_a_reported_finding_without_a_body_has_an_empty_one() -> None:
 def test_a_reported_finding_is_refused_without_a_title_or_a_known_severity(
     arguments: dict[str, Any], refusal: str
 ) -> None:
-    assert finding_report(arguments) == refusal
+    assert read_finding_report(arguments) == ArgumentsRefused(refusal)
 
 
 # Refusals

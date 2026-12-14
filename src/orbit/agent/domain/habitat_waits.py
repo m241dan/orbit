@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from orbit.agent.domain.config_errors import dotted
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.usage_limits import Paused
 from orbit.agent.domain.verification import StepFailed, VerificationStep
 from orbit.protocol import output_tail
@@ -97,14 +98,16 @@ class _Need(BaseModel):
     reason: str = ""
 
 
-def read_habitat_need(arguments: Mapping[str, Any]) -> HabitatNeed | str:
+def read_habitat_need(arguments: Mapping[str, Any]) -> HabitatNeed | ArgumentsRefused:
     """What a ``needs_habitat`` call's ``arguments`` ask for, each need once, in order, the
     reason cut to :data:`REASON_LIMIT`; or why it's refused, naming the argument at fault."""
     try:
         need = _Need.model_validate(dict(arguments))
     except ValidationError as exc:
         problem = exc.errors()[0]
-        return f"needs_habitat refused: {dotted(problem['loc'])}: {problem['msg']}"
+        return ArgumentsRefused(
+            f"needs_habitat refused: {dotted(problem['loc'])}: {problem['msg']}"
+        )
     reason = keep_head(need.reason.strip(), REASON_LIMIT, _CUT)
     return HabitatNeed(tuple(dict.fromkeys(need.needs)), reason)
 

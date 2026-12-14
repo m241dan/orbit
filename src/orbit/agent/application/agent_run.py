@@ -74,8 +74,8 @@ from orbit.agent.domain.habitat_waits import (
     word_waiting_reason,
 )
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
-from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.reviews import finding_report
+from orbit.agent.domain.refusals import ArgumentsRefused, Refused
+from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.step_images import HostSteps, StepImage, find_environment
 from orbit.agent.domain.tools import (
@@ -647,24 +647,24 @@ class AgentRun:
         if self._desk.suggest is None:
             return Reply(NO_SUGGESTIONS, is_error=True)
         suggestion = parse_review_suggestion(arguments)
-        if isinstance(suggestion, str):
-            return Reply(suggestion, is_error=True)
+        if isinstance(suggestion, ArgumentsRefused):
+            return Reply(suggestion.text, is_error=True)
         return await self._desk.suggest(self._task_id, suggestion)
 
     async def _report_finding(self, arguments: dict[str, Any]) -> Reply:
         if self._desk.report_finding is None:
             return Reply(NO_FINDINGS, is_error=True)
-        report = finding_report(arguments)
-        if isinstance(report, str):
-            return Reply(report, is_error=True)
+        report = read_finding_report(arguments)
+        if isinstance(report, ArgumentsRefused):
+            return Reply(report.text, is_error=True)
         return await self._desk.report_finding(self._task_id, report)
 
     async def _dismiss_finding(self, arguments: dict[str, Any]) -> Reply:
         if self._desk.dismiss_finding is None:
             return Reply(NO_DISMISSALS, is_error=True)
         dismissed = parse_dismissal(arguments)
-        if isinstance(dismissed, str):
-            return Reply(dismissed, is_error=True)
+        if isinstance(dismissed, ArgumentsRefused):
+            return Reply(dismissed.text, is_error=True)
         return await self._desk.dismiss_finding(self._task_id, dismissed)
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
@@ -689,8 +689,8 @@ class AgentRun:
 
     async def _ask_habitat(self, arguments: dict[str, Any]) -> Reply:
         need = read_habitat_need(arguments)
-        if isinstance(need, str):
-            return Reply(need, is_error=True)
+        if isinstance(need, ArgumentsRefused):
+            return Reply(need.text, is_error=True)
         match self._work.ask_habitat(word_need_reply()):
             case CallRefused(text=refusal):
                 return Reply(refusal, is_error=True)

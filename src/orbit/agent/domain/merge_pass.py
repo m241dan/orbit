@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from orbit.agent.domain.merge_holds import BlockingTask
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.reviews import (
     SEVERITIES,
     Finding,
@@ -67,20 +68,24 @@ class Dismissal:
     reason: str
 
 
-def parse_review_suggestion(arguments: Mapping[str, Any]) -> ReviewSuggestion | str:
+def parse_review_suggestion(
+    arguments: Mapping[str, Any],
+) -> ReviewSuggestion | ArgumentsRefused:
     """The task a review task suggested with ``arguments``; or why it's refused."""
     suggestion = task_suggestion(arguments)
     if isinstance(suggestion, str):
-        return suggestion
+        return ArgumentsRefused(suggestion)
     findings = _finding_ids(arguments.get("findings"))
     if findings is None:
-        return 'A task\'s findings are a list of finding ids, such as ["F1", "F3"].'
+        return ArgumentsRefused(
+            'A task\'s findings are a list of finding ids, such as ["F1", "F3"].'
+        )
     title, prompt = suggestion
     severity = arguments.get("severity")
     if severity is None:
         return ReviewSuggestion(title, prompt, findings)
     if severity not in SEVERITIES:
-        return f'A task\'s severity is "blocking" or "normal", not {severity!r}.'
+        return ArgumentsRefused(f'A task\'s severity is "blocking" or "normal", not {severity!r}.')
     return ReviewSuggestion(title, prompt, findings, severity)
 
 
@@ -94,11 +99,11 @@ def _finding_ids(value: object) -> tuple[str, ...] | None:
     return tuple(dict.fromkeys(item.strip() for item in value))
 
 
-def parse_dismissal(arguments: Mapping[str, Any]) -> Dismissal | str:
+def parse_dismissal(arguments: Mapping[str, Any]) -> Dismissal | ArgumentsRefused:
     """The dismissal a merge pass made with ``arguments``; or why it's refused."""
     reason = str(arguments.get("reason", "")).strip()
     if not reason:
-        return NO_REASON
+        return ArgumentsRefused(NO_REASON)
     return Dismissal(str(arguments.get("finding", "")).strip(), reason)
 
 
