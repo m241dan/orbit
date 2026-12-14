@@ -4,7 +4,7 @@ call, granted or withheld, as each runtime is told."""
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from orbit.protocol import Event, ToolCallStarted
+from orbit.protocol import AgentContainer, Event, ToolCallStarted, TurnStarted
 
 GET_TASK = "get_task"
 COMPLETE_TASK = "complete_task"
@@ -95,3 +95,10 @@ def mark_orbit_tool(event: Event, names: OrbitToolNames) -> Event:
             return event.model_copy(update={"orbit_tool": names[name]})
         case _:
             return event
+
+
+def mark_container(event: Event, container: AgentContainer | None) -> Event:
+    """``event``, a turn's start marked with the ``container`` the turn runs in, if any."""
+    if container is None or not isinstance(event, TurnStarted):
+        return event
+    return event.model_copy(update={"container": container})

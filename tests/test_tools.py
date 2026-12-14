@@ -1,12 +1,15 @@
+import pytest
+
 from orbit.agent.domain.tools import (
     DRAFT_TOOLS,
     ORBIT_TOOLS,
     OrbitToolGrant,
+    mark_container,
     mark_orbit_tool,
     name_orbit_tools,
     orbit_tool_grant,
 )
-from orbit.protocol import ToolCallFinished, ToolCallStarted
+from orbit.protocol import AgentContainer, Event, ToolCallFinished, ToolCallStarted, TurnStarted
 
 CLAUDE_NAMES = {f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS}
 """Orbit's own name for each of its tools, by Claude's name for it."""
@@ -112,3 +115,21 @@ def test_mark_orbit_tool_leaves_an_event_other_than_a_start_as_it_is() -> None:
     finished = ToolCallFinished(turn_id="t", call_id="c1", output="")
 
     assert mark_orbit_tool(finished, CLAUDE_NAMES) is finished
+
+
+CONTAINER = AgentContainer(container_id="container-1", digest="sha256:5a1ce")
+"""A container a turn runs in."""
+
+
+@pytest.mark.parametrize(
+    ("event", "container", "expected"),
+    [
+        (TurnStarted(turn_id="t"), CONTAINER, TurnStarted(turn_id="t", container=CONTAINER)),
+        (TurnStarted(turn_id="t"), None, TurnStarted(turn_id="t")),
+        (_started("Bash"), CONTAINER, _started("Bash")),
+    ],
+)
+def test_mark_container_marks_only_a_turns_start_with_a_container(
+    event: Event, container: AgentContainer | None, expected: Event
+) -> None:
+    assert mark_container(event, container) == expected

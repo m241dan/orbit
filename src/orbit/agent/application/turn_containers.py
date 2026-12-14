@@ -24,7 +24,7 @@ from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, choose_state_b
 from orbit.agent.domain.run_images import BootstrapRun, HabitatNotReady, choose_run_start
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.execution.cancelling import shielded
-from orbit.protocol import AgentContainer, Event, TurnStarted
+from orbit.protocol import AgentContainer
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 
 
@@ -122,10 +122,3 @@ async def _start(runtime: HabitatRuntime, spec: ContainerSpec) -> str:
         if not starting.cancelled() and starting.exception() is None:
             await clean_up(runtime.stop(starting.result()))
         raise
-
-
-def mark_container(event: Event, container: AgentContainer | None) -> Event:
-    """``event``, a turn's start marked with the ``container`` the turn runs in, if any."""
-    if container is None or not isinstance(event, TurnStarted):
-        return event
-    return event.model_copy(update={"container": container})

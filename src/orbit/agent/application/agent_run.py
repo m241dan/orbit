@@ -23,7 +23,6 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_window import RunWindow
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.turn_containers import mark_container
 from orbit.agent.application.verifier import Claim, Failure, Verifier
 from orbit.agent.domain.agent_task import (
     FINISHED,
@@ -92,6 +91,7 @@ from orbit.agent.domain.tools import (
     REPORT_PROGRESS,
     RUN_CHECK,
     SUGGEST_TASK,
+    mark_container,
     mark_orbit_tool,
 )
 from orbit.agent.domain.triggers import trigger_tab

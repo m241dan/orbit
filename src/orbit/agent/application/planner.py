@@ -29,7 +29,6 @@ from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.turn_containers import mark_container
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, refuse_finish_goal
 from orbit.agent.domain.board import TaskBoard, draft_line, draft_text
@@ -66,6 +65,7 @@ from orbit.agent.domain.tools import (
     READ_DRAFT,
     REMOVE_DRAFT,
     REPORT_PROGRESS,
+    mark_container,
     mark_orbit_tool,
 )
 from orbit.agent.domain.uploads import AttachedPath, move_attached, word_attached_note
