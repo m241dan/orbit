@@ -27,7 +27,7 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Literal, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
@@ -40,11 +40,12 @@ from orbit.agent.domain.inherited_env import (
 )
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
-    IMAGE_IN_USE,
     ExecRefused,
     ImageBuildRefused,
+    ImageRemoval,
     ListedImage,
     ListRefused,
+    RemovableImage,
     SpecRefused,
     StatsUnreadable,
     build_build_arguments,
@@ -69,6 +70,7 @@ from orbit.agent.domain.runner_rules import (
     check_spec,
     choose_removable_images,
     parse_process_stats,
+    read_image_removal,
     select_own,
     word_build_failure,
     word_not_own,
@@ -162,6 +164,7 @@ class _ListedImage(BaseModel):
     id: str = Field(alias="Id")
     labels: dict[str, str] | None = Field(alias="Labels")
     created: int = Field(alias="Created")
+    parent: str | None = Field(alias="ParentId", default=None)
 
 
 _LISTED_IMAGES = TypeAdapter(list[_ListedImage])
@@ -413,33 +416,42 @@ class PodmanRunner:
 
     async def remove_images(self, workspace_id: str, keep: Sequence[str]) -> tuple[str, ...]:
         """Remove the runner's images of the workspace ``workspace_id``, but those whose ids
-        are among ``keep``, newest first, and return the ids of those removed; one a container
-        uses, or another image is built on, Podman leaves in place, and it's passed over.
+        are among ``keep`` and those they're built on, newest first, and return the ids of those
+        removed; one a container uses Podman leaves in place, and it's passed over, and one gone
+        by the time it's removed, as one an earlier removal took with it is, counts as removed.
+        A removal takes the untagged images its image was built on with it, but for one built
+        on a kept image, which leaves them.
 
         Raises ``ContainerRefused`` when the runner's rules refuse the workspace, and
-        ``PodmanFailed`` when Podman fails, as a removal does other than for an image in use,
-        or prints what isn't its list of images.
+        ``PodmanFailed`` when Podman fails, as a removal does other than for an image in use
+        or gone, or prints what isn't its list of images.
         """
         listing = build_image_list_arguments(workspace_id, self._runner_id)
         if isinstance(listing, ListRefused):
             raise ContainerRefused(listing.reason)
         images = _parse_images(await self._run(listing.arguments))
         chosen = choose_removable_images(images, workspace_id, keep, self._runner_id)
-        removed = [image_id for image_id in chosen if await self._remove_image(image_id)]
+        removed = [image.image_id for image in chosen if await self._remove_image(image)]
         return tuple(removed)
 
-    async def _remove_image(self, image_id: str) -> bool:
-        """Whether the image ``image_id`` was removed, rather than left in place as one in use.
+    async def _remove_image(self, image: RemovableImage) -> bool:
+        """Whether ``image`` is gone, removed or gone already, as one an earlier removal pruned
+        is, rather than left in place as one in use.
 
         Raises ``PodmanFailed`` when Podman fails otherwise.
         """
-        arguments = build_image_remove_arguments(image_id)
+        arguments = build_image_remove_arguments(image)
         status, _, errors = await self._run_with_status(arguments)
-        if status == IMAGE_IN_USE:
-            return False
-        if status != 0:
-            raise PodmanFailed(_word_failure(arguments, status, errors))
-        return True
+        removal = read_image_removal(status, errors.decode(errors="replace"))
+        match removal:
+            case ImageRemoval.REMOVED:
+                return True
+            case ImageRemoval.IN_USE:
+                return False
+            case ImageRemoval.FAILED:
+                raise PodmanFailed(_word_failure(arguments, status, errors))
+            case _:
+                assert_never(removal)
 
     async def remove_leftovers(self) -> None:
         """Remove every container carrying the runner's label, such as those a runner with
@@ -573,4 +585,7 @@ def _parse_images(output: str) -> list[ListedImage]:
         raise PodmanFailed(
             f"podman images printed what isn't its list of images: {error}"
         ) from None
-    return [ListedImage(image.id, image.labels or {}, image.created) for image in images]
+    return [
+        ListedImage(image.id, image.labels or {}, image.created, image.parent or "")
+        for image in images
+    ]

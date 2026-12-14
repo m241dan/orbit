@@ -16,8 +16,12 @@ as a server-side exec session does, and the client exits as it does; any other r
 ``SCENARIO.json.stdin``.
 Unless the scenario answers them, ``images`` and ``rmi`` work on the images in
 ``SCENARIO.json.images``, a JSON list of ``podman images`` entries, none when it's absent:
-``images`` prints them all, whatever its filters, and ``rmi ID`` removes the one with that id,
-or, for one marked ``"InUse": true``, exits 2 as Podman does for an image in use.
+``images`` prints them all, whatever its filters, and then drops those marked
+``"GoesAfterListing": true``, as another removal might; ``rmi ID`` removes the one with that id,
+exits 1 saying it's not known when there's none, or, for one marked ``"InUse": true``, exits 2
+as Podman does for an image in use. As Podman does, unless given ``--no-prune``, ``rmi`` also
+removes the image the removed one was built on, its ``"ParentId"``, when that image is untagged
+(has no ``"Names"``), unused and no other image is built on it, and so on down.
 Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
 ``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
 ``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
@@ -141,23 +145,47 @@ def answer_images(scenario_path: Path) -> dict[str, Any]:
     image an ``rmi`` names unless it's in use."""
     images = read_images(scenario_path)
     if sys.argv[2] == "images":
+        staying = [image for image in images if not image.get("GoesAfterListing")]
+        Path(f"{scenario_path}.images").write_text(json.dumps(staying))
         return {"stdout": json.dumps(images)}
-    return remove_image(scenario_path, images, sys.argv[3])
+    return remove_image(scenario_path, images, sys.argv[-1], "--no-prune" not in sys.argv[3:])
 
 
 def remove_image(
-    scenario_path: Path, images: list[dict[str, Any]], image_id: str
+    scenario_path: Path, images: list[dict[str, Any]], image_id: str, prune: bool
 ) -> dict[str, Any]:
     """The answer to an ``rmi`` of ``image_id`` from the store holding ``images``, having
-    removed it from the store unless it's in use."""
+    removed it from the store unless it's in use, and, when ``prune``, the untagged images it
+    leaves without a child."""
     by_id = {image["Id"]: image for image in images}
     named = by_id.pop(image_id, None)
     if named is None:
-        return {"stderr": f"{image_id}: image not known", "exit": 1}
+        return {"stderr": f"Error: {image_id}: image not known", "exit": 1}
     if named.get("InUse"):
         return {"stderr": f"image {image_id} is in use by a container", "exit": 2}
+    removed = [image_id, *(prune_parents(by_id, named.get("ParentId")) if prune else [])]
     Path(f"{scenario_path}.images").write_text(json.dumps(list(by_id.values())))
-    return {"stdout": f"Deleted: {image_id}\n"}
+    return {"stdout": "".join(f"Deleted: {removed_id}\n" for removed_id in removed)}
+
+
+def prune_parents(by_id: dict[str, dict[str, Any]], parent_id: str | None) -> list[str]:
+    """The ids of the images removed from ``by_id`` from ``parent_id`` down, as Podman prunes
+    them: each untagged, unused, and with no other image built on it."""
+    parent = by_id.get(parent_id) if parent_id else None
+    if parent is None or not is_prunable(by_id, parent):
+        return []
+    del by_id[parent["Id"]]
+    return [parent["Id"], *prune_parents(by_id, parent.get("ParentId"))]
+
+
+def is_prunable(by_id: dict[str, dict[str, Any]], image: dict[str, Any]) -> bool:
+    """Whether Podman prunes ``image`` from the store holding ``by_id``: it's untagged, unused,
+    and no image there is built on it."""
+    return not (
+        image.get("Names")
+        or image.get("InUse")
+        or any(other.get("ParentId") == image["Id"] for other in by_id.values())
+    )
 
 
 def find_answer(scenario_path: Path, subcommand: str) -> dict[str, Any]:

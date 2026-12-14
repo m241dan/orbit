@@ -110,14 +110,22 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   Dockerfile (see [The agent slice](#the-agent-slice)) in a temporary directory of its own, not
   under its roots and removed afterwards, and builds it as `build` does, streaming its output
   and answering `built`.
-- `remove_images`: `workspace_id` and `keep`, a list of image ids. The runner lists its images
-  of that workspace (`podman images --format json --filter label=orbit.workspace=<workspace_id>
-  --filter label=orbit.runner=<id>`), keeps again only those carrying both labels, as it does
-  for containers, and removes each whose id, compared without `sha256:`, isn't in `keep`, newest
-  first, so a slice goes before the habitat image it was built on, with `podman rmi <id>`, never
-  `--force`. An image a container uses, or another image is built on, Podman leaves in place,
-  exiting 2, and the runner passes it over; any other failure fails the request at that image.
-  Answered `{"frame": "removed", "image_ids": […]}`, the ids it removed.
+- `remove_images`: `workspace_id` and `keep`, a list of image ids. The runner lists every one of
+  its images of that workspace, the steps of their builds included (`podman images --all
+  --format json --filter label=orbit.workspace=<workspace_id> --filter label=orbit.runner=<id>`),
+  keeps again only those carrying both labels, as it does for containers, and removes each whose
+  id, compared without `sha256:`, is neither in `keep` nor that of an image a kept one is built
+  on, following each listed image's `ParentId`, newest first, so a slice goes before the habitat
+  image it was built on, with `podman rmi`, never `--force`. Every image the runner builds is
+  untagged, and so are its build's steps, and `podman rmi` also removes, by itself, each untagged
+  image the removed one was built on that's left with no other image built on it; that takes the
+  steps of a habitat's build, which carry no label, with it. An image built on a kept one, such
+  as the slice of a kept habitat or a step of its build, is removed with `--no-prune`, so the
+  kept habitat stays. An image a container uses Podman leaves in place, exiting 2, and the
+  runner passes it over; one already gone, as one an earlier removal took with it is, Podman
+  says is `image not known`, exiting 1, and the runner counts it as removed; any other failure
+  fails the request at that image. Answered `{"frame": "removed", "image_ids": […]}`, the ids it
+  removed, the steps of a slice's build, which carry the habitat's labels, among them.
 
 Images carry the `orbit.runner=<id>` label too; the runner removes only those carrying it, and
 only through `remove_images`.

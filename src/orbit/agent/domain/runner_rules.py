@@ -3,11 +3,13 @@ images are its own and which images it removes, the Podman arguments it builds, 
 comes from anywhere but the request, how it reads the processes in a container, and the
 Dockerfile that adds the agent slice to a habitat image."""
 
+import itertools
 import math
 import re
 import signal
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import Enum
 from typing import assert_never
 
 from orbit.agent.domain.containers import (
@@ -636,18 +638,40 @@ IMAGE_ID_PREFIX = "sha256:"
 """What may come before an image's id, left out when ids are compared."""
 
 IMAGE_IN_USE = 2
-"""The status ``podman rmi`` exits with when the image is used by a container or has images
-built on it, which it then leaves in place."""
+"""The status ``podman rmi`` exits with when a container uses the image, which it then leaves
+in place."""
 
 
 @dataclass(frozen=True)
 class ListedImage:
-    """An image Podman lists: its ``id``, its ``labels``, and when it was ``created``, in
-    seconds since the epoch."""
+    """An image Podman lists: its ``id``, its ``labels``, when it was ``created``, in seconds
+    since the epoch, and the id of its ``parent``, the image it was built on, empty for
+    none."""
 
     id: str
     labels: Mapping[str, str]
     created: int
+    parent: str = ""
+
+
+class Parents(Enum):
+    """What removing an image does with the untagged images it was built on."""
+
+    PRUNED = "pruned"
+    """Podman removes each the removal leaves with no image built on it, as it does unasked:
+    every image the runner builds is untagged, and so are the steps of its build."""
+
+    KEPT = "kept"
+    """Podman leaves them in place, as it must when a kept image is among them."""
+
+
+@dataclass(frozen=True)
+class RemovableImage:
+    """An image the runner removes, ``image_id``, and what its removal does with the
+    ``parents`` it was built on."""
+
+    image_id: str
+    parents: Parents
 
 
 def build_image_list_arguments(workspace_id: str, runner_id: str) -> ListCheck:
@@ -659,6 +683,7 @@ def build_image_list_arguments(workspace_id: str, runner_id: str) -> ListCheck:
     return ListAccepted(
         (
             "images",
+            "--all",
             "--format",
             "json",
             *(
@@ -674,17 +699,43 @@ def build_image_list_arguments(workspace_id: str, runner_id: str) -> ListCheck:
 
 def choose_removable_images(
     images: Sequence[ListedImage], workspace_id: str, keep: Iterable[str], runner_id: str
-) -> tuple[str, ...]:
-    """The ids of those of ``images`` that carry runner ``runner_id``'s label and the workspace
-    ``workspace_id``'s, but aren't among ``keep``, newest first, so each goes before the image
-    it was built on; ids are compared without ``IMAGE_ID_PREFIX``."""
-    kept = {image_id.removeprefix(IMAGE_ID_PREFIX) for image_id in keep}
+) -> tuple[RemovableImage, ...]:
+    """Those of ``images`` that carry runner ``runner_id``'s label and the workspace
+    ``workspace_id``'s, but are neither among ``keep`` nor built on by one of them, newest
+    first, so each goes before the image it was built on; one built on a kept image keeps its
+    parents, so that its removal never takes the kept one, and the others' are pruned, so that
+    the untagged steps of their builds, which carry no label, go with them. Ids are compared
+    without ``IMAGE_ID_PREFIX``."""
+    kept = frozenset(_strip_image_id(image_id) for image_id in keep)
     own = select_own(images, _read_image_labels, {WORKSPACE_LABEL: workspace_id}, runner_id)
+    parents = {_strip_image_id(image.id): _strip_image_id(image.parent) for image in own}
+    under_kept = frozenset[str]().union(*(_find_ancestors(image_id, parents) for image_id in kept))
     return tuple(
-        image.id
+        RemovableImage(image.id, _choose_parents(image_id, parents, kept))
         for image in sorted(own, key=lambda image: image.created, reverse=True)
-        if image.id.removeprefix(IMAGE_ID_PREFIX) not in kept
+        if (image_id := _strip_image_id(image.id)) not in kept | under_kept
     )
+
+
+def _choose_parents(image_id: str, parents: Mapping[str, str], kept: frozenset[str]) -> Parents:
+    """What removing the image ``image_id`` does with the images it was built on, as far as
+    ``parents``, each listed image's parent by id, follows them: keeps them when one is among
+    ``kept``."""
+    return Parents.KEPT if _find_ancestors(image_id, parents) & kept else Parents.PRUNED
+
+
+def _strip_image_id(image_id: str) -> str:
+    """``image_id`` without ``IMAGE_ID_PREFIX``."""
+    return image_id.removeprefix(IMAGE_ID_PREFIX)
+
+
+def _find_ancestors(image_id: str, parents: Mapping[str, str]) -> frozenset[str]:
+    """The ids of the images ``image_id`` was built on, as far as ``parents``, each listed
+    image's parent by id, follows them, in as many steps as it has images."""
+    chain = itertools.accumulate(
+        range(len(parents)), lambda current, _: parents.get(current, ""), initial=image_id
+    )
+    return frozenset(itertools.takewhile(bool, itertools.islice(chain, 1, None)))
 
 
 def _read_image_labels(image: ListedImage) -> Mapping[str, str]:
@@ -692,10 +743,48 @@ def _read_image_labels(image: ListedImage) -> Mapping[str, str]:
     return image.labels
 
 
-def build_image_remove_arguments(image_id: str) -> tuple[str, ...]:
-    """The arguments after the Podman program that remove the image ``image_id``, unless a
-    container uses it or an image is built on it."""
-    return ("rmi", image_id)
+def build_image_remove_arguments(image: RemovableImage) -> tuple[str, ...]:
+    """The arguments after the Podman program that remove ``image``, unless a container uses
+    it, doing with the images it was built on what it says."""
+    match image.parents:
+        case Parents.PRUNED:
+            return ("rmi", image.image_id)
+        case Parents.KEPT:
+            return ("rmi", "--no-prune", image.image_id)
+        case _:
+            assert_never(image.parents)
+
+
+IMAGE_NOT_KNOWN = 1
+"""The status ``podman rmi`` exits with when the image is gone, as one another removal took."""
+
+IMAGE_NOT_KNOWN_MESSAGE = "image not known"
+"""What ``podman rmi`` says of an image that's gone."""
+
+
+class ImageRemoval(Enum):
+    """What ``podman rmi`` did with an image the runner listed."""
+
+    REMOVED = "removed"
+    """The image is gone: removed, or gone already."""
+
+    IN_USE = "in use"
+    """The image is left in place, used by a container or built on."""
+
+    FAILED = "failed"
+    """Podman failed otherwise."""
+
+
+def read_image_removal(status: int, errors: str) -> ImageRemoval:
+    """What ``podman rmi`` of an image the runner listed did, having exited with ``status`` and
+    said ``errors``: an image gone already, as another removal leaves one, counts as removed."""
+    if status == 0:
+        return ImageRemoval.REMOVED
+    if status == IMAGE_IN_USE:
+        return ImageRemoval.IN_USE
+    if status == IMAGE_NOT_KNOWN and IMAGE_NOT_KNOWN_MESSAGE in errors:
+        return ImageRemoval.REMOVED
+    return ImageRemoval.FAILED
 
 
 LIST_PROCESSES = (

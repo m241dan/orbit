@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec
+from orbit.agent.domain.runner_rules import IMAGE_ID_PREFIX
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import RunnerClient
 from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman, remove_images
@@ -143,7 +144,9 @@ async def test_builds_and_slices_give_images_with_the_tools_on_path_and_a_uid_10
     client = RunnerClient(socket_path)
     labels = {TEST_LABEL: test_podman.run_id}
     spec = ContainerSpec(IMAGE, "root", (), {}, "none", None, None, labels)
-    habitat = write_context(scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /built\n")
+    habitat = write_context(
+        scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /step\nRUN touch /built\n"
+    )
     tools = write_context(
         scratch_dir / "tools",
         "FROM scratch\nCOPY hello /opt/orbit-tools/bin/hello\n",
@@ -179,3 +182,55 @@ async def test_builds_and_slices_give_images_with_the_tools_on_path_and_a_uid_10
     assert greeting == "hello from the tools"
     assert (entry.split(":")[:3], home[:8]) == (["orbit-agent", "x", "1000"], "1000:drw")
     assert (kept_entry.split(":")[:3], kept_home[:8]) == (["dev", "x", "1000"], "1000:drw")
+
+
+def strip_ids(image_ids: frozenset[str]) -> set[str]:
+    """``image_ids`` without the prefix an image id may carry."""
+    return {image_id.removeprefix(IMAGE_ID_PREFIX) for image_id in image_ids}
+
+
+async def test_removing_a_slice_keeps_its_habitat_and_a_habitat_goes_with_its_slice(
+    test_podman: PodmanRun, scratch_dir: Path, tmp_path: Path
+) -> None:
+    podman_runner = PodmanRunner(test_podman.podman, f"test-{uuid.uuid4().hex}", [str(scratch_dir)])
+    socket_path = tmp_path / "r.sock"
+    client = RunnerClient(socket_path)
+    workspace = f"w-{uuid.uuid4().hex}"
+    labels = {TEST_LABEL: test_podman.run_id, WORKSPACE_LABEL: workspace}
+    spec = ContainerSpec(
+        IMAGE, "root", (), {}, "none", None, None, {TEST_LABEL: test_podman.run_id}
+    )
+    habitat = write_context(
+        scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /step\nRUN touch /built\n"
+    )
+    built: list[str] = []
+    lines: list[str] = []
+
+    async def build_slice(name: str) -> str:
+        dockerfile = f"FROM {built[0]}\nRUN touch /{name}-step\nRUN touch /{name}\n"
+        context = write_context(scratch_dir / name, dockerfile)
+        return await client.build(BuildSpec(str(context), "Dockerfile", None, labels), lines.append)
+
+    try:
+        async with served(socket_path, podman_runner):
+            built.append(
+                await client.build(
+                    BuildSpec(str(habitat), "Dockerfile", None, labels), lines.append
+                )
+            )
+            built.append(await build_slice("first"))
+            slice_only = await client.remove_images(workspace, {built[0]})
+            has_built = await run_in(client, spec, built[0], "test -f /built && echo yes")
+            built.append(await build_slice("second"))
+            both = await client.remove_images(workspace, set())
+            left = await client.remove_images(workspace, set())
+    finally:
+        await podman_runner.remove_leftovers()
+        remove_images(test_podman, built)
+
+    # Each also reports the steps of the slice's build, which carry the habitat's labels.
+    assert strip_ids(frozenset({built[1]})) <= strip_ids(slice_only)
+    assert strip_ids(frozenset({built[0]})).isdisjoint(strip_ids(slice_only))
+    assert has_built == b"yes\n"
+    assert strip_ids(frozenset({built[0], built[2]})) <= strip_ids(both)
+    assert left == frozenset()

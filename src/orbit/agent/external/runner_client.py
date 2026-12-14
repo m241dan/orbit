@@ -168,8 +168,8 @@ class RunnerClient:
 
     async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
         """Remove the runner's images of the workspace ``workspace_id``, but those whose ids
-        are among ``keep``, and return the ids of those removed; one a container uses, or
-        another image is built on, stays.
+        are among ``keep`` and those they're built on, and return the ids of those removed,
+        one gone already among them; one a container uses stays.
 
         Raises ``RuntimeFailed`` when the runner refuses it, fails a removal or doesn't answer.
         """

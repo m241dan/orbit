@@ -466,8 +466,9 @@ class HabitatRuntime(Protocol):
 
     async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
         """Remove the runtime's own images of the workspace ``workspace_id``, but those whose
-        ids are among ``keep``, and return the ids of those removed; one a container uses, or
-        another image is built on, stays.
+        ids are among ``keep`` and those they're built on, and return the ids of those
+        removed, one gone already among them; one a container uses stays, and so does every
+        kept one.
 
         Raises :class:`RuntimeFailed` when it's refused, a removal fails or the runtime doesn't
         answer.

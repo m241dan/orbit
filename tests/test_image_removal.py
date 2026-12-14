@@ -39,9 +39,21 @@ class Images(Protocol):
         """The runner whose label marks the runtime's own images."""
         ...
 
-    def put(self, image_id: str, labels: Mapping[str, str], in_use: bool = False) -> None:
-        """Hold the image ``image_id``, labelled ``labels``, used by a container when
-        ``in_use``; each put after the last is the newer."""
+    def put(
+        self,
+        image_id: str,
+        labels: Mapping[str, str],
+        in_use: bool = False,
+        parent: str | None = None,
+    ) -> None:
+        """Hold the untagged image ``image_id``, labelled ``labels``, used by a container when
+        ``in_use``, and built on the image ``parent``, if given; each put after the last is the
+        newer."""
+        ...
+
+    def take_after_listing(self, image_id: str) -> None:
+        """Make the image ``image_id`` go, as another removal takes it, once the runtime has
+        listed the images it removes."""
         ...
 
     def held(self) -> set[str]:
@@ -71,10 +83,29 @@ class StandInImages:
         """The images in the stand-in's store, oldest first."""
         return json.loads(self._store.read_text()) if self._store.exists() else []
 
-    def put(self, image_id: str, labels: Mapping[str, str], in_use: bool = False) -> None:
+    def put(
+        self,
+        image_id: str,
+        labels: Mapping[str, str],
+        in_use: bool = False,
+        parent: str | None = None,
+    ) -> None:
         images = self._read()
-        image = {"Id": image_id, "Labels": dict(labels), "Created": len(images), "InUse": in_use}
+        image = {
+            "Id": image_id,
+            "Labels": dict(labels),
+            "Created": len(images),
+            "InUse": in_use,
+            "ParentId": parent,
+        }
         self._store.write_text(json.dumps([*images, image]))
+
+    def take_after_listing(self, image_id: str) -> None:
+        images = [
+            {**image, "GoesAfterListing": True} if image["Id"] == image_id else image
+            for image in self._read()
+        ]
+        self._store.write_text(json.dumps(images))
 
     def held(self) -> set[str]:
         return {str(image["Id"]) for image in self._read()}
@@ -92,8 +123,19 @@ class FakeImages:
     runtime: FakeBuildRuntime
     runner_id: str = FAKE_RUNNER_ID
 
-    def put(self, image_id: str, labels: Mapping[str, str], in_use: bool = False) -> None:
+    def put(
+        self,
+        image_id: str,
+        labels: Mapping[str, str],
+        in_use: bool = False,
+        parent: str | None = None,
+    ) -> None:
+        # The fake runtime removes only the images it chooses, never the one each is built on.
         self.runtime.images[image_id] = FakeImage(labels, in_use)
+
+    def take_after_listing(self, image_id: str) -> None:
+        # The fake runtime lists and removes in one step, so nothing takes an image between.
+        pass
 
     def held(self) -> set[str]:
         return set(self.runtime.images)
@@ -175,3 +217,38 @@ async def test_a_removal_that_fails_raises_the_ports_error(images: Images) -> No
         await images.runtime.remove_images(WORKSPACE, set())
 
     assert images.held() == {"old"}
+
+
+async def test_removing_an_old_habitat_with_its_slice_removes_and_reports_both(
+    images: Images,
+) -> None:
+    images.put("old-habitat", own(images))
+    images.put("old-slice", own(images), parent="old-habitat")
+    images.put("habitat", own(images))
+    images.put("slice", own(images), parent="habitat")
+
+    removed = await images.runtime.remove_images(WORKSPACE, {"habitat", "slice"})
+
+    assert removed == {"old-habitat", "old-slice"}
+    assert images.held() == {"habitat", "slice"}
+
+
+async def test_removing_a_slice_leaves_the_kept_habitat_it_was_built_on(images: Images) -> None:
+    images.put("habitat", own(images))
+    images.put("slice", own(images), parent="habitat")
+
+    removed = await images.runtime.remove_images(WORKSPACE, {"habitat"})
+
+    assert removed == {"slice"}
+    assert images.held() == {"habitat"}
+
+
+async def test_an_image_gone_before_its_removal_counts_as_removed(images: Images) -> None:
+    images.put("taken", own(images))
+    images.put("old", own(images))
+    images.take_after_listing("taken")
+
+    removed = await images.runtime.remove_images(WORKSPACE, set())
+
+    assert removed == {"taken", "old"}
+    assert images.held() == set()

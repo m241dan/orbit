@@ -41,9 +41,12 @@ from orbit.agent.domain.runner_rules import (
     IdMap,
     ImageBuildAccepted,
     ImageBuildRefused,
+    ImageRemoval,
     ListAccepted,
     ListedImage,
     ListRefused,
+    Parents,
+    RemovableImage,
     SignalSlots,
     SpecAccepted,
     SpecRefused,
@@ -72,6 +75,7 @@ from orbit.agent.domain.runner_rules import (
     check_spec,
     choose_removable_images,
     parse_process_stats,
+    read_image_removal,
     select_own,
     word_build_failure,
     word_not_own,
@@ -694,10 +698,11 @@ def test_build_remove_arguments_force_removes_every_container() -> None:
     assert build_remove_arguments(["c1", "c2"]) == ("rm", "--force", "c1", "c2")
 
 
-def test_build_image_list_arguments_filters_by_the_workspace_and_the_runners_own() -> None:
+def test_build_image_list_arguments_list_every_image_of_the_workspace_and_the_runner() -> None:
     assert build_image_list_arguments("w1", "r1") == ListAccepted(
         (
             "images",
+            "--all",
             "--format",
             "json",
             "--filter",
@@ -712,24 +717,31 @@ def test_build_image_list_arguments_refuses_an_empty_workspace() -> None:
     assert build_image_list_arguments("", "r1") == ListRefused("the workspace id is empty")
 
 
+OWN = {RUNNER_LABEL: "r1", WORKSPACE_LABEL: "w1"}
+"""The labels of runner ``r1``'s images of the workspace ``w1``."""
+
+
+def pruned(*image_ids: str) -> tuple[RemovableImage, ...]:
+    """The removals of ``image_ids`` that prune the images each was built on."""
+    return tuple(RemovableImage(image_id, Parents.PRUNED) for image_id in image_ids)
+
+
 def test_choose_removable_images_takes_the_runners_images_of_the_workspace_but_the_kept() -> None:
-    own = {RUNNER_LABEL: "r1", WORKSPACE_LABEL: "w1"}
     images = [
-        ListedImage("kept", own, 1),
-        ListedImage("old", own, 2),
+        ListedImage("kept", OWN, 1),
+        ListedImage("old", OWN, 2),
         ListedImage("foreign", {WORKSPACE_LABEL: "w1"}, 3),
-        ListedImage("other-runner", {**own, RUNNER_LABEL: "r2"}, 4),
-        ListedImage("other-workspace", {**own, WORKSPACE_LABEL: "w2"}, 5),
+        ListedImage("other-runner", {**OWN, RUNNER_LABEL: "r2"}, 4),
+        ListedImage("other-workspace", {**OWN, WORKSPACE_LABEL: "w2"}, 5),
     ]
 
-    assert choose_removable_images(images, "w1", {"kept"}, "r1") == ("old",)
+    assert choose_removable_images(images, "w1", {"kept"}, "r1") == pruned("old")
 
 
 def test_choose_removable_images_puts_the_newest_first() -> None:
-    own = {RUNNER_LABEL: "r1", WORKSPACE_LABEL: "w1"}
-    images = [ListedImage("habitat", own, 1), ListedImage("slice", own, 2)]
+    images = [ListedImage("habitat", OWN, 1), ListedImage("slice", OWN, 2, "habitat")]
 
-    assert choose_removable_images(images, "w1", (), "r1") == ("slice", "habitat")
+    assert choose_removable_images(images, "w1", (), "r1") == pruned("slice", "habitat")
 
 
 @pytest.mark.parametrize(
@@ -738,13 +750,66 @@ def test_choose_removable_images_puts_the_newest_first() -> None:
     ids=["a kept id with the prefix", "a listed id with the prefix"],
 )
 def test_choose_removable_images_compares_ids_without_their_prefix(listed: str, kept: str) -> None:
-    own = {RUNNER_LABEL: "r1", WORKSPACE_LABEL: "w1"}
-
-    assert choose_removable_images([ListedImage(listed, own, 1)], "w1", {kept}, "r1") == ()
+    assert choose_removable_images([ListedImage(listed, OWN, 1)], "w1", {kept}, "r1") == ()
 
 
-def test_build_image_remove_arguments_remove_the_image_without_forcing() -> None:
-    assert build_image_remove_arguments("i1") == ("rmi", "i1")
+def test_choose_removable_images_keeps_the_parents_of_an_image_built_on_a_kept_one() -> None:
+    images = [
+        ListedImage(f"{IMAGE_ID_PREFIX}habitat", OWN, 1),
+        ListedImage("step", OWN, 2, f"{IMAGE_ID_PREFIX}habitat"),
+        ListedImage("slice", OWN, 3, "step"),
+    ]
+
+    assert choose_removable_images(images, "w1", {"habitat"}, "r1") == (
+        RemovableImage("slice", Parents.KEPT),
+        RemovableImage("step", Parents.KEPT),
+    )
+
+
+def test_choose_removable_images_leaves_the_images_a_kept_one_is_built_on() -> None:
+    images = [
+        ListedImage("old-habitat", OWN, 1),
+        ListedImage("old-slice", OWN, 2, "old-habitat"),
+        ListedImage("habitat", OWN, 3),
+        ListedImage("step", OWN, 4, "habitat"),
+        ListedImage("slice", OWN, 5, f"{IMAGE_ID_PREFIX}step"),
+    ]
+
+    chosen = choose_removable_images(images, "w1", {"habitat", "slice"}, "r1")
+
+    assert chosen == pruned("old-slice", "old-habitat")
+
+
+def test_choose_removable_images_follows_a_looping_chain_of_parents_only_so_far() -> None:
+    images = [ListedImage("a", OWN, 1, "b"), ListedImage("b", OWN, 2, "a")]
+
+    assert choose_removable_images(images, "w1", (), "r1") == pruned("b", "a")
+
+
+@pytest.mark.parametrize(
+    ("parents", "arguments"),
+    [(Parents.PRUNED, ("rmi", "i1")), (Parents.KEPT, ("rmi", "--no-prune", "i1"))],
+)
+def test_build_image_remove_arguments_remove_the_image_without_forcing(
+    parents: Parents, arguments: tuple[str, ...]
+) -> None:
+    assert build_image_remove_arguments(RemovableImage("i1", parents)) == arguments
+
+
+@pytest.mark.parametrize(
+    ("status", "errors", "removal"),
+    [
+        (0, "", ImageRemoval.REMOVED),
+        (1, "Error: sha256:i1: image not known\n", ImageRemoval.REMOVED),
+        (2, "Error: image i1 is in use by a container\n", ImageRemoval.IN_USE),
+        (1, "Error: the store is locked\n", ImageRemoval.FAILED),
+        (125, "Error: image not known\n", ImageRemoval.FAILED),
+    ],
+)
+def test_read_image_removal_counts_an_image_gone_already_as_removed_and_no_other_failure(
+    status: int, errors: str, removal: ImageRemoval
+) -> None:
+    assert read_image_removal(status, errors) == removal
 
 
 def stat_line(pid: str, name: str = "sleep", start_ticks: str = "4242") -> str:

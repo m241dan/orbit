@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import signal
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -26,6 +27,8 @@ from orbit.agent.domain.runner_rules import (
     RECORD_PID,
     ExecRefused,
     ListAccepted,
+    Parents,
+    RemovableImage,
     build_build_arguments,
     build_exec_arguments,
     build_home_file_arguments,
@@ -822,8 +825,8 @@ async def test_remove_images_lists_the_workspaces_images_and_removes_them_newest
     assert removed == ("slice", "habitat")
     assert [call["argv"] for call in calls(scenario)] == [
         list(listing.arguments),
-        list(build_image_remove_arguments("slice")),
-        list(build_image_remove_arguments("habitat")),
+        list(build_image_remove_arguments(RemovableImage("slice", Parents.PRUNED))),
+        list(build_image_remove_arguments(RemovableImage("habitat", Parents.PRUNED))),
     ]
 
 
@@ -845,12 +848,46 @@ async def test_remove_images_refuses_an_empty_workspace_without_calling_podman(
     assert calls(scenario) == []
 
 
-async def test_a_failing_image_removal_fails_with_podmans_message(tmp_path: Path) -> None:
+async def test_remove_images_counts_an_image_gone_by_its_removal_as_removed(
+    tmp_path: Path,
+) -> None:
     # Listed, but not in the store, so gone by the time it's removed.
     runner, _ = make_runner(tmp_path, {"images": {"stdout": json.dumps([own_image("gone", 1)])}})
 
-    with pytest.raises(PodmanFailed, match="podman rmi exited with 1: gone: image not known"):
+    assert await runner.remove_images("w1", []) == ("gone",)
+
+
+async def test_a_failing_image_removal_fails_with_podmans_message(tmp_path: Path) -> None:
+    runner, scenario = make_runner(
+        tmp_path, {"rmi": {"exit": 125, "stderr": "Error: the store is locked"}}
+    )
+    store_images(scenario, own_image("old", 1))
+
+    with pytest.raises(PodmanFailed, match="podman rmi exited with 125: Error: the store is"):
         await runner.remove_images("w1", [])
+
+
+@pytest.mark.parametrize(
+    ("options", "left"), [((), {"tagged"}), (("--no-prune",), {"tagged", "base", "parent"})]
+)
+def test_the_stand_in_prunes_the_untagged_images_a_removal_leaves_childless_unless_told_not_to(
+    tmp_path: Path, options: tuple[str, ...], left: set[str]
+) -> None:
+    # As Podman 5.6's ``rmi`` was seen to: the dangling parent goes with its only child.
+    _, scenario = make_runner(tmp_path, {})
+    store_images(
+        scenario,
+        {**own_image("tagged", 1), "Names": ["localhost/tagged:latest"]},
+        {**own_image("base", 2), "ParentId": "tagged"},
+        {**own_image("parent", 3), "ParentId": "base"},
+        {**own_image("child", 4), "ParentId": "parent"},
+    )
+    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+
+    subprocess.run([*podman, "rmi", *options, "child"], check=True, capture_output=True)
+
+    held = json.loads(Path(f"{scenario}.images").read_text())
+    assert {image["Id"] for image in held} == left
 
 
 async def test_images_printing_what_isnt_a_list_of_images_fails(tmp_path: Path) -> None:
