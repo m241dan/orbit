@@ -78,6 +78,18 @@
 # mcp_upstream_host = "orbit"
 # The memory limit of each container a run or check starts, in MB; the memory gate counts it.
 # memory_mb = 4096
+# What runs may reach: "open", "allow-list" (what their work needs) or "mirrors-only".
+# network = "open"
+# The package registries runs may reach in allow-list, host names.
+# public_registries: 8 of orbit's own; orbit config show habitats.public_registries lists them
+# The mirrors runs may reach in mirrors-only, host names.
+# mirror_hosts = []
+# Variables naming the mirrors, such as PIP_INDEX_URL, which builds get in mirrors-only.
+# mirror_env = {}
+# The workspaces, by id, whose runs may reach anything in allow-list.
+# open_network = []
+# Hosts fetch_page refuses, each with every host under it.
+# fetch_blocked = []
 
 # [roles]
 # The model the role's agents run, an alias or a full id.

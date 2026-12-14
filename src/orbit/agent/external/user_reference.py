@@ -21,6 +21,7 @@ from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.server import ServerSettings
 from orbit.agent.domain.storage import StorageSettings
+from orbit.agent.external.reference_config import fit_setting_line
 from orbit.agent.external.toml_comments import (
     choose_output_path,
     comment_out,
@@ -122,9 +123,16 @@ def write_user_reference(path: Path) -> None:
 
 def _render_table(header: str, model: type[BaseModel]) -> list[str]:
     """The table under ``header``, each of ``model``'s fields at its default under its
-    description, unset if it has none."""
+    description, unset if it has none, a list too long for one line by how many it holds."""
     defaults: Mapping[str, Any] = model().model_dump(mode="json")
-    return [f"# [{header}]", *describe_values(defaults, describe_fields(model))]
+    return [
+        f"# [{header}]",
+        *describe_values(
+            defaults,
+            describe_fields(model),
+            lambda key, value: fit_setting_line(header, key, value),
+        ),
+    ]
 
 
 def _render_alias_example() -> list[str]:

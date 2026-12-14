@@ -3,8 +3,9 @@
 import ipaddress
 import re
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -12,7 +13,25 @@ from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
 
 _HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _UNIX_SCHEME = "unix://"
+
+type NetworkMode = Literal["open", "allow-list", "mirrors-only"]
+"""What runs may reach while habitats are on: anything, the hosts their work needs, or only the
+mirrors and the hosts orbit itself needs."""
+
+PUBLIC_REGISTRIES = (
+    "pypi.org",
+    "files.pythonhosted.org",
+    "registry.npmjs.org",
+    "crates.io",
+    "static.crates.io",
+    "proxy.golang.org",
+    "deb.debian.org",
+    "packages.wolfi.dev",
+)
+"""The package registries runs may reach in ``allow-list``, unless the user config says
+otherwise."""
 
 DEFAULT_MEMORY_MB = 4096
 """The memory limit, in MB, of each container a run or check starts, unless the user config
@@ -28,8 +47,12 @@ class HabitatSettings(BaseModel):
     habitat builder always, with the agent slice added; the address ``mcp_listen`` orbit's MCP
     host also listens on for the runner's gateway, none by default, when it listens on loopback
     alone and the gateway can't reach it; the ``mcp_upstream_host`` the gateway reaches
-    ``orbit serve`` by; and ``memory_mb``, the memory limit of each container a run or check
-    starts, ``0`` for none."""
+    ``orbit serve`` by; ``memory_mb``, the memory limit of each container a run or check
+    starts, ``0`` for none; the ``network`` mode, what runs may reach; the
+    ``public_registries`` runs may reach in ``allow-list``; the ``mirror_hosts`` they may reach
+    in ``mirrors-only``, and the ``mirror_env`` builds there get, naming the mirrors; the
+    workspaces, by id, kept ``open_network`` in ``allow-list``; and the hosts ``fetch_blocked``
+    for fetching pages."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -73,6 +96,37 @@ class HabitatSettings(BaseModel):
         " gate counts it.",
     )
 
+    network: NetworkMode = Field(
+        default="open",
+        description='What runs may reach: "open", "allow-list" (what their work needs) or'
+        ' "mirrors-only".',
+    )
+    public_registries: tuple[str, ...] = Field(
+        default=PUBLIC_REGISTRIES,
+        strict=False,
+        description="The package registries runs may reach in allow-list, host names.",
+    )
+    mirror_hosts: tuple[str, ...] = Field(
+        default=(),
+        strict=False,
+        description="The mirrors runs may reach in mirrors-only, host names.",
+    )
+    mirror_env: Mapping[str, str] = Field(
+        default_factory=dict,
+        description="Variables naming the mirrors, such as PIP_INDEX_URL, which builds get in"
+        " mirrors-only.",
+    )
+    open_network: tuple[str, ...] = Field(
+        default=(),
+        strict=False,
+        description="The workspaces, by id, whose runs may reach anything in allow-list.",
+    )
+    fetch_blocked: tuple[str, ...] = Field(
+        default=(),
+        strict=False,
+        description="Hosts fetch_page refuses, each with every host under it.",
+    )
+
     @field_validator("mcp_listen")
     @classmethod
     def _check_listen(cls, listen: str) -> str:
@@ -94,6 +148,21 @@ class HabitatSettings(BaseModel):
             if not _HOST.fullmatch(host) or host.startswith("-"):
                 raise ValueError(f"{host!r} isn't a host name or IP address") from None
         return host
+
+    @field_validator("public_registries", "mirror_hosts", "fetch_blocked")
+    @classmethod
+    def _check_hosts(cls, hosts: tuple[str, ...]) -> tuple[str, ...]:
+        return check_host_names(hosts)
+
+    @field_validator("mirror_env")
+    @classmethod
+    def _check_mirror_env(cls, env: Mapping[str, str]) -> Mapping[str, str]:
+        for name, value in env.items():
+            if _ENV_NAME.fullmatch(name) is None:
+                raise ValueError(f"{name!r} isn't an environment variable name")
+            if not value:
+                raise ValueError(f"{name!r} is empty")
+        return env
 
     @field_validator("runner")
     @classmethod
@@ -203,13 +272,18 @@ def read_habitat_table(config: str | None) -> HabitatTableRead:
     return HabitatTable(document, habitat)
 
 
+def is_host_name(host: str) -> bool:
+    """Whether ``host`` is a host name, without a scheme, port or path."""
+    return _HOST.fullmatch(host) is not None
+
+
 def check_host_names(hosts: tuple[str, ...]) -> tuple[str, ...]:
     """``hosts``, if each is a host name, without a scheme, port or path.
 
     Raises ``ValueError`` naming the first that isn't.
     """
     for host in hosts:
-        if _HOST.fullmatch(host) is None:
+        if not is_host_name(host):
             raise ValueError(f"{host!r} isn't a host name, without a scheme, port or path")
     return hosts
 

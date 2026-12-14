@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, and memory_mb, the memory limit of each run container; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
+description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, the memory limit of each run container, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
 covers:
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/external/user_config.py
@@ -22,6 +22,13 @@ bootstrap_image = "localhost/orbit-bootstrap:latest"   # the planner's before a 
 mcp_listen = "10.89.0.3"   # orbit's address on its network with the runner, for the gateway
 mcp_upstream_host = "orbit"   # the name or address the gateway reaches orbit serve by
 memory_mb = 4096   # the memory limit of each run container, in MB; 0 for none
+network = "open"   # what runs may reach: "open", "allow-list" or "mirrors-only"
+public_registries = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "crates.io",
+  "static.crates.io", "proxy.golang.org", "deb.debian.org", "packages.wolfi.dev"]
+mirror_hosts = []   # the mirrors runs may reach in mirrors-only
+mirror_env = {}   # variables naming the mirrors, such as PIP_INDEX_URL, for mirrors-only builds
+open_network = []   # workspaces, by id, kept open in allow-list
+fetch_blocked = []   # hosts fetch_page refuses, with every host under them
 ```
 
 `enabled` runs agents' work in trees made from a mirror of each repository, the first step
@@ -67,12 +74,24 @@ a turn or check run waits while the limits held leave less than it of what the r
 (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)). `0` sets no limit, and
 nothing waits. Habitat builds aren't containers orbit sizes, so it doesn't apply to them.
 
+`network` says what runs may reach: `open`, by default, anything; `allow-list`, the hosts their
+work needs; `mirrors-only`, the mirrors and the hosts orbit itself needs. `public_registries` are
+the package registries runs may reach in `allow-list`, by default PyPI, npm, crates.io, the Go
+proxy, Debian's and Wolfi's; `mirror_hosts` the mirrors they may reach in `mirrors-only`, by
+default none; and `mirror_env` the environment variables naming those mirrors, such as
+`PIP_INDEX_URL`, which builds get in `mirrors-only`. `open_network` lists workspaces, by id, kept
+open in `allow-list`, and `fetch_blocked` hosts `fetch_page` refuses, each with every host under
+it. [Network modes and allowed hosts](network.md) says how each workspace's hosts are chosen;
+nothing applies them yet, so every mode behaves as `open`.
+
 `orbit config show` lists them as `habitats.enabled`, `habitats.runner`,
 `habitats.tools_image`, `habitats.bootstrap_image`, `habitats.mcp_listen`,
-`habitats.mcp_upstream_host` and `habitats.memory_mb`, each with the layer it came from, and
+`habitats.mcp_upstream_host`, `habitats.memory_mb`, `habitats.network`,
+`habitats.public_registries`, `habitats.mirror_hosts`, `habitats.mirror_env`,
+`habitats.open_network` and `habitats.fetch_blocked`, each with the layer it came from, and
 the user reference config (see [Your own config.toml](../configuration/user-reference.md)) carries
 them commented out at their
-defaults, `mcp_listen` unset.
+defaults, `mcp_listen` unset and `public_registries` by how many it holds, too long for a line.
 
 ## Invalid settings
 
@@ -80,7 +99,11 @@ An unknown key in `[habitats]`, an `enabled` that isn't `true` or `false` (such 
 `runner` that isn't a `unix://` URL with an absolute path (such as `"http://x"` or
 `"unix://relative"`), a `tools_image` or `bootstrap_image` that's empty or starts with `-`, an
 `mcp_listen` that isn't an IP address, an `mcp_upstream_host` that's neither a host name nor
-an IP address, or a `memory_mb` that's negative or not a whole number,
+an IP address, a `memory_mb` that's negative or not a whole number, a `network` other than
+`open`, `allow-list` or `mirrors-only` (such as `"closed"`), a `public_registries`,
+`mirror_hosts` or `fetch_blocked` entry that isn't a host name (such as `"https://x"` or
+`"mirror:8080"`), a `mirror_env` name that isn't an environment variable name (such as `1X`) or
+a value that's empty, or an `open_network` entry that isn't a string,
 stops whichever of `orbit serve`, `orbit chat` or `orbit overview` starts the backend with
 status 2 and a message naming the file and the key, such as `habitats.foo`; other tables are
 ignored here.

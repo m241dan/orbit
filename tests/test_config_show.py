@@ -313,6 +313,14 @@ def test_habitats_settings_show_their_defaults(project: Path) -> None:
         "habitats.mcp_listen = null   default\n"
         'habitats.mcp_upstream_host = "orbit"   default\n'
         "habitats.memory_mb = 4096   default\n"
+        'habitats.network = "open"   default\n'
+        'habitats.public_registries = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org",'
+        ' "crates.io", "static.crates.io", "proxy.golang.org", "deb.debian.org",'
+        ' "packages.wolfi.dev"]   default\n'
+        "habitats.mirror_hosts = []   default\n"
+        "habitats.mirror_env = {}   default\n"
+        "habitats.open_network = []   default\n"
+        "habitats.fetch_blocked = []   default\n"
     )
 
 

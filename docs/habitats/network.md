@@ -1,0 +1,65 @@
+---
+type: concept
+title: Network modes and allowed hosts
+description: The [habitats] network mode, open, allow-list or mirrors-only, and the rules in orbit.agent.domain.egress that choose the hosts each workspace's runs may reach, the runtimes' exact hosts, the https origin's host, open_network, and the fetch_blocked hosts fetch_page will refuse; nothing applies them yet.
+covers:
+  - src/orbit/agent/domain/egress.py
+  - src/orbit/agent/domain/habitat_settings.py
+---
+
+# Network modes and allowed hosts
+
+While habitats are on, `[habitats] network` in your own `config.toml` (see
+[Habitat settings](settings.md)) says what a workspace's runs may reach. The rules that choose
+each workspace's hosts live in `orbit.agent.domain.egress`; nothing applies them yet, so every
+mode behaves as `open` does today. The gateway's proxy will apply them, as the
+[Network allow-list plan](../plans/00085-feature-network-allow-list.md) records.
+
+## The modes
+
+`choose_egress` takes the settings, the workspace's id, its habitat record's `allowed_hosts`,
+the host of its `origin` remote and the runtimes its roles use, and answers `EgressOpen`, any
+host, or `EgressList`, a set of lowercase host names:
+
+| Mode | What runs may reach |
+|---|---|
+| `open`, the default | any host |
+| `allow-list` | the runtimes' hosts, `public_registries`, the habitat's `allowed_hosts` and the `origin` host |
+| `mirrors-only` | the runtimes' hosts, `mirror_hosts` and the `origin` host; the registries and the habitat's hosts are left out |
+
+`open_network` lists workspaces, by id, kept `EgressOpen` in `allow-list`; in `mirrors-only` it's
+ignored, and those workspaces get a list like any other. A repository's own config can't open its
+network: these settings are only the machine's.
+
+## The runtimes' hosts
+
+`RUNTIME_HOSTS` names the hosts each runtime needs, allowed in every mode, for every runtime the
+workspace's roles use:
+
+- Claude Code (`claude`): `api.anthropic.com`, `platform.claude.com`.
+- Kiro (`kiro`): `runtime.us-east-1.kiro.dev`, `q.us-east-1.amazonaws.com`,
+  `management.us-east-1.kiro.dev`, `prod.us-east-1.auth.desktop.kiro.dev`, `app.kiro.dev`,
+  `assets.app.kiro.dev`, `oidc.us-east-1.amazonaws.com`.
+
+They're exact names, never wildcards: allowing `*.amazonaws.com` would open every bucket and
+service under it to a prompt-injected run. A runtime orbit doesn't know brings no hosts.
+
+## Matching a host
+
+`is_allowed` lets any host through `EgressOpen`, and through `EgressList` only one it holds
+exactly, in any case, a trailing dot ignored: `API.anthropic.com.` matches `api.anthropic.com`,
+and `evil-api.anthropic.com` or `x.api.anthropic.com` doesn't.
+
+## The origin's host
+
+`find_remote_host` reads the host of the workspace's `origin` URL, as `git remote get-url origin`
+gives it, only when it's `https`, with or without user info and port:
+`https://user@gitlab.example.com:8443/x` gives `gitlab.example.com`. An SSH remote
+(`git@github.com:a/b.git` or `ssh://…`), `http`, `file`, a local path or anything that isn't a
+URL gives none, so a remote reached over SSH isn't reachable from runs.
+
+## Blocked pages
+
+`fetch_blocked` lists hosts `fetch_page` will refuse; `is_fetch_blocked` holds a host blocked
+when it is an entry or ends in `.` and one, in any case: with `example.com` blocked,
+`docs.example.com` is, and `notexample.com` isn't.

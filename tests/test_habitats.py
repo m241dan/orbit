@@ -93,6 +93,41 @@ def test_the_runner_socket_is_the_urls_path() -> None:
     assert find_runner_socket("unix:///run/orbit/runner.sock") == "/run/orbit/runner.sock"
 
 
+def test_the_network_settings_have_their_defaults() -> None:
+    settings = load_habitats({})
+    assert settings.network == "open"
+    assert settings.public_registries == (
+        "pypi.org",
+        "files.pythonhosted.org",
+        "registry.npmjs.org",
+        "crates.io",
+        "static.crates.io",
+        "proxy.golang.org",
+        "deb.debian.org",
+        "packages.wolfi.dev",
+    )
+    assert (settings.mirror_hosts, settings.open_network, settings.fetch_blocked) == ((), (), ())
+    assert settings.mirror_env == {}
+
+
+def test_the_network_settings_are_read() -> None:
+    habitats = {
+        "network": "mirrors-only",
+        "public_registries": ["pypi.org"],
+        "mirror_hosts": ["mirror.example.com"],
+        "mirror_env": {"PIP_INDEX_URL": "https://mirror.example.com/pypi"},
+        "open_network": ["workspace-1"],
+        "fetch_blocked": ["example.com"],
+    }
+    settings = load_habitats({"habitats": habitats})
+    assert settings.network == "mirrors-only"
+    assert settings.public_registries == ("pypi.org",)
+    assert settings.mirror_hosts == ("mirror.example.com",)
+    assert settings.mirror_env == {"PIP_INDEX_URL": "https://mirror.example.com/pypi"}
+    assert settings.open_network == ("workspace-1",)
+    assert settings.fetch_blocked == ("example.com",)
+
+
 def test_other_tables_are_ignored() -> None:
     assert load_habitats({"storage": {"tool_output_kb": 1}, "name": "x"}) == HabitatSettings()
 
@@ -117,6 +152,17 @@ def test_other_tables_are_ignored() -> None:
         ({"mcp_upstream_host": "-orbit"}, "habitats.mcp_upstream_host"),
         ({"mcp_upstream_host": "orbit:80"}, "habitats.mcp_upstream_host"),
         ({"mcp_upstream_host": ""}, "habitats.mcp_upstream_host"),
+        ({"network": "closed"}, "habitats.network"),
+        ({"public_registries": ["https://x"]}, "habitats.public_registries"),
+        ({"public_registries": "pypi.org"}, "habitats.public_registries"),
+        ({"mirror_hosts": ["https://x"]}, "habitats.mirror_hosts"),
+        ({"mirror_hosts": ["mirror:8080"]}, "habitats.mirror_hosts"),
+        ({"fetch_blocked": ["https://x"]}, "habitats.fetch_blocked"),
+        ({"mirror_env": {"1X": "y"}}, "habitats.mirror_env"),
+        ({"mirror_env": {"X-Y": "y"}}, "habitats.mirror_env"),
+        ({"mirror_env": {"X": ""}}, "habitats.mirror_env"),
+        ({"mirror_env": {"X": 1}}, "habitats.mirror_env.X"),
+        ({"open_network": [1]}, "habitats.open_network.1"),
     ],
 )
 def test_an_invalid_setting_raises_config_error_naming_the_key(

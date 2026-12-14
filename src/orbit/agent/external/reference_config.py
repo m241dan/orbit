@@ -211,10 +211,10 @@ def _render_role_table(table: str, model: type[BaseModel], values: Mapping[str, 
 def _render_role_field(table: str, key: str, value: Any, file: str) -> str:
     """The commented-out line of the field ``key`` of a built-in role's ``table``, at its
     ``value``: its instructions as orbit's own ``file``, and otherwise as
-    :func:`_fit_setting_line` writes it."""
+    :func:`fit_setting_line` writes it."""
     if key == "instructions":
         return f"# instructions: orbit's own {file}"
-    return _fit_setting_line(table, key, value)
+    return fit_setting_line(table, key, value)
 
 
 def _render_shipped_trigger(name: str, trigger: Trigger, file: str | None) -> list[str]:
@@ -239,8 +239,8 @@ def _render_trigger_field(key: str, value: Any, file: str | None) -> str:
     return render_setting_line(key, value)
 
 
-def _fit_setting_line(table: str, key: str, value: Any) -> str:
-    """The commented-out line giving the field ``key`` of a built-in role's ``table`` its
+def fit_setting_line(table: str, key: str, value: Any) -> str:
+    """The commented-out line giving the field ``key`` of ``table``, such as a built-in role's, its
     ``value`` as :func:`render_setting_line` writes it, if that fits in :data:`REFERENCE_WIDTH`
     columns or it isn't a list; otherwise how many the list holds, and the command that lists
     them."""

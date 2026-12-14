@@ -1,12 +1,16 @@
 """The gateway's relay rules: the address ``orbit egress --listen`` names, the upstream
-``--upstream`` names, the headers it passes each way, and its timeouts; and the loopback
-address and path Orbit's MCP host serves on, which the host and the gateway both read."""
+``--upstream`` names, the headers it passes each way, and its timeouts; the loopback address
+and path Orbit's MCP host serves on, which the host and the gateway both read; and the hosts
+each workspace's runs may reach, and those ``fetch_page`` refuses."""
 
 import ipaddress
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from urllib.parse import SplitResult, urlsplit
+
+from orbit.agent.domain.habitat_settings import HabitatSettings, is_host_name
+from orbit.agent.domain.runtimes import CLAUDE, KIRO
 
 MCP_LOOPBACK = "127.0.0.1"
 """The address Orbit's MCP host serves agents on its own machine at, and the only ``Host`` it
@@ -174,3 +178,112 @@ def _is_dropped(name: str, *also: str) -> bool:
     """Whether the header ``name`` stays behind: one of the connection's, or one of ``also``."""
     lowered = name.lower()
     return lowered in HOP_BY_HOP or lowered in also
+
+
+RUNTIME_HOSTS: Mapping[str, tuple[str, ...]] = {
+    CLAUDE: ("api.anthropic.com", "platform.claude.com"),
+    KIRO: (
+        "runtime.us-east-1.kiro.dev",
+        "q.us-east-1.amazonaws.com",
+        "management.us-east-1.kiro.dev",
+        "prod.us-east-1.auth.desktop.kiro.dev",
+        "app.kiro.dev",
+        "assets.app.kiro.dev",
+        "oidc.us-east-1.amazonaws.com",
+    ),
+}
+"""The hosts each runtime needs, by its name, which its runs may reach in every network mode;
+exact names, never wildcards, so no other host under the same domain is reachable."""
+
+
+@dataclass(frozen=True)
+class EgressOpen:
+    """A workspace's runs may reach any host."""
+
+
+@dataclass(frozen=True)
+class EgressList:
+    """A workspace's runs may reach only ``hosts``, lowercase host names."""
+
+    hosts: frozenset[str]
+
+
+type Egress = EgressOpen | EgressList
+"""What a workspace's runs may reach: any host, or a list of them."""
+
+
+def find_remote_host(url: str) -> str | None:
+    """The host of ``url``, a repository's remote, lowercase, if it's an ``https`` URL, with or
+    without user info and port; none for any other scheme, an SSH ``host:path``, a local path
+    or anything that isn't a URL."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    host = parts.hostname
+    if parts.scheme != "https" or not host or not is_host_name(host):
+        return None
+    return host
+
+
+def choose_egress(
+    settings: HabitatSettings,
+    workspace_id: str,
+    record_hosts: Iterable[str],
+    remote_host: str | None,
+    runtimes: Iterable[str],
+) -> Egress:
+    """What the workspace ``workspace_id``'s runs may reach, as ``settings``' network mode says:
+    any host in ``open``, and in ``allow-list`` for a workspace kept ``open_network``; else the
+    hosts of the ``runtimes`` its roles use, the ``remote_host`` of its ``origin``, if any, and
+    in ``allow-list`` the public registries and its habitat's ``record_hosts``, in
+    ``mirrors-only`` the mirror hosts."""
+    if settings.network == "open" or _is_kept_open(settings, workspace_id):
+        return EgressOpen()
+    remote_hosts = () if remote_host is None else (remote_host,)
+    hosts = (
+        *_list_runtime_hosts(runtimes),
+        *remote_hosts,
+        *_list_mode_hosts(settings, record_hosts),
+    )
+    return EgressList(frozenset(_fold_host(host) for host in hosts))
+
+
+def _list_runtime_hosts(runtimes: Iterable[str]) -> tuple[str, ...]:
+    """The hosts every one of ``runtimes`` needs, none for one orbit doesn't know."""
+    return tuple(host for runtime in runtimes for host in RUNTIME_HOSTS.get(runtime, ()))
+
+
+def _list_mode_hosts(settings: HabitatSettings, record_hosts: Iterable[str]) -> tuple[str, ...]:
+    """The hosts ``settings``' list mode adds: in ``allow-list`` the public registries and the
+    habitat's ``record_hosts``, in ``mirrors-only`` the mirror hosts."""
+    if settings.network == "allow-list":
+        return (*settings.public_registries, *record_hosts)
+    return settings.mirror_hosts
+
+
+def _is_kept_open(settings: HabitatSettings, workspace_id: str) -> bool:
+    """Whether ``settings`` keep the workspace ``workspace_id`` open: it's in ``open_network``
+    and the mode is ``allow-list``, as ``mirrors-only`` ignores it."""
+    return settings.network == "allow-list" and workspace_id in settings.open_network
+
+
+def is_allowed(egress: Egress, host: str) -> bool:
+    """Whether ``egress`` lets runs reach ``host``: any host when it's open, else only one it
+    lists, in any case, a trailing dot ignored."""
+    return isinstance(egress, EgressOpen) or _fold_host(host) in egress.hosts
+
+
+def is_fetch_blocked(blocked: Collection[str], host: str) -> bool:
+    """Whether ``fetch_page`` refuses ``host`` as the owner's ``blocked`` hosts say: it is one
+    of them, or under one, ending in ``.`` and it, in any case, a trailing dot ignored."""
+    name = _fold_host(host)
+    return any(
+        name == entry or name.endswith(f".{entry}")
+        for entry in (_fold_host(item) for item in blocked)
+    )
+
+
+def _fold_host(host: str) -> str:
+    """``host`` as hosts are compared: lowercase, without a trailing dot."""
+    return host.lower().removesuffix(".")

@@ -45,3 +45,7 @@
 - [The gateway](gateway.md): the runner's gateway container, relaying the MCP requests of runs on
   a workspace's internal run network to `orbit serve` with `orbit egress`; the egress and run
   networks and their subnets, and how `orbit serve` listens for it.
+- [Network modes and allowed hosts](network.md): `[habitats] network`, `open`, `allow-list` or
+  `mirrors-only`, and the rules choosing the hosts each workspace's runs may reach: the
+  runtimes' exact hosts, the registries, the habitat's hosts or the mirrors, the `https` origin's
+  host, `open_network`, and the `fetch_blocked` hosts; nothing applies them yet.
