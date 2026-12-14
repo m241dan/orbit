@@ -8,11 +8,14 @@ from orbit.agent.external.runner_wire import (
     BuildRequest,
     BuiltFrame,
     ExitedFrame,
+    ProcessesFrame,
+    ProcessesRequest,
     RefusedFrame,
     SignalFrame,
     StartRequest,
     StdinFrame,
     StdoutFrame,
+    WireProcess,
     encode_frame,
     parse_client_frame,
     parse_request,
@@ -82,6 +85,7 @@ def test_a_start_request_carries_its_home_files_and_defaults_to_none() -> None:
             "memory_mb",
         ),
         (b'{"request": "stop", "container_id": "a", "binds": []}', "binds"),
+        (b'{"request": "processes", "container_id": "a", "labels": {}}', "labels"),
         (
             b'{"request": "start", "image": "d", "user": "r", "network": "open",'
             b' "identity": "mapped", "uidmap": ["0:0:1"]}',
@@ -137,3 +141,30 @@ def test_build_and_add_slice_requests_fill_in_what_they_leave_out() -> None:
         BuildRequest(request="build", context="/c", dockerfile="Dockerfile"),
         AddSliceRequest(request="add_slice", habitat_image="h", tools_image="t"),
     )
+
+
+def test_a_processes_request_names_its_container() -> None:
+    request = parse_request(b'{"request": "processes", "container_id": "c1"}')
+
+    assert request == ProcessesRequest(request="processes", container_id="c1")
+
+
+def test_a_processes_frame_survives_the_wire() -> None:
+    frame = ProcessesFrame(processes=(WireProcess(pid=1, start_ticks=500),))
+
+    assert parse_runner_frame(encode_frame(frame)) == frame
+
+
+@pytest.mark.parametrize(
+    "process",
+    [
+        b'{"pid": 0, "start_ticks": 1}',
+        b'{"pid": 4194305, "start_ticks": 1}',
+        b'{"pid": 1, "start_ticks": -1}',
+        b'{"pid": 1, "start_ticks": 9223372036854775808}',
+        b'{"pid": "1", "start_ticks": 1}',
+    ],
+)
+def test_a_processes_frame_with_a_process_out_of_bounds_raises(process: bytes) -> None:
+    with pytest.raises(ValidationError):
+        parse_runner_frame(b'{"frame": "processes", "processes": [' + process + b"]}")

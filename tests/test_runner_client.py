@@ -23,6 +23,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerProcess
 from orbit.agent.external.runner_server import STOPPING
@@ -264,6 +265,26 @@ async def test_stopping_another_runners_container_fails_as_refused(tmp_path: Pat
     async with served(socket_path, runner):
         with pytest.raises(RuntimeFailed, match="refused"):
             await RunnerClient(socket_path).stop("theirs")
+
+
+async def test_processes_returns_the_containers_processes(tmp_path: Path) -> None:
+    stats = "9 (sleep) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
+    runner, _ = make_runner(tmp_path, {"exec": {"stdout": stats}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        processes = await RunnerClient(socket_path).list_processes("own")
+
+    assert processes == frozenset({ProcessIdentity(9, 900)})
+
+
+async def test_processes_of_another_runners_container_fails_as_refused(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="refused"):
+            await RunnerClient(socket_path).list_processes("theirs")
 
 
 async def test_a_path_nothing_listens_on_fails_naming_it(tmp_path: Path) -> None:

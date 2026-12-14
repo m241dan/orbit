@@ -85,6 +85,17 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
 - `stop`: `container_id`. Answered `{"frame": "done"}`.
 - `list`: `labels`. Answered `{"frame": "containers", "containers": [...]}`, each with `id`,
   `image`, `labels` and `state`.
+- `processes`: `container_id`. Answered `{"frame": "processes", "processes": [...]}`, every
+  process in the container, each with `pid` and `start_ticks`, the clock ticks since boot it
+  started at, by pid; check reuse compares them to tell the processes an agent left running
+  (see [Reused steps](../verification/steps.md#reused-steps)). The runner reads them with
+  `podman exec <id> sh -c <script>`, `runner_rules`' `LIST_PROCESSES`, which prints each
+  process's `/proc/<pid>/stat` line with the shell's builtins alone, leaving itself out, so the
+  listing starts no process of its own. Unlike `podman top`'s elapsed time, the stat line's
+  start time is the same from one listing to the next, and the script needs only the `sh` the
+  runner already runs commands under, Debian's `dash` and Wolfi's busybox `ash` alike. A line
+  that isn't a stat line, as a process whose name holds a newline would print, fails the
+  request rather than leave a process out; so does a container that has stopped.
 - `prune`: `labels`, removing every one of the runner's containers carrying them. Answered
   `{"frame": "done"}`.
 - `build`: `context` (a directory), `dockerfile` (a path relative to it), `target` (a stage, or
@@ -222,7 +233,8 @@ Each refusal's reason names the field or value at fault:
 
 `orbit serve`'s side reaches the runner through the `HabitatRuntime` port (in
 `orbit.agent.application.ports`): `start(spec)` returns the container's id, `spawn(container_id,
-command, cwd, env)` runs a command in it, `stop(container_id)` removes it, and `list_containers(labels)`
+command, cwd, env)` runs a command in it, `stop(container_id)` removes it, `list_processes(container_id)`
+lists every process in it, each a `ProcessIdentity` of pid and start time, and `list_containers(labels)`
 returns the runner's containers carrying those labels, each a `ContainerInfo`. `build(spec,
 on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), and
 `add_slice(habitat_image, tools_image, labels, on_line)` return the built image's id, calling

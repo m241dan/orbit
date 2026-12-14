@@ -12,6 +12,7 @@ from pydantic import BaseModel, ValidationError
 
 from orbit.agent.application.ports import STREAM_LIMIT, ContainerInfo, RuntimeFailed
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.runner_wire import (
     CHUNK,
     MAX_LINE,
@@ -25,6 +26,8 @@ from orbit.agent.external.runner_wire import (
     ExitedFrame,
     FailedFrame,
     ListRequest,
+    ProcessesFrame,
+    ProcessesRequest,
     RefusedFrame,
     RunnerFrame,
     SignalFrame,
@@ -109,6 +112,19 @@ class RunnerClient:
             ContainerInfo(container.id, container.image, container.labels, container.state)
             for container in answer.containers
         ]
+
+    async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
+        """Every process in the runner's container ``container_id``, each by its pid and start
+        time.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, as for a container that isn't its
+        own, fails or doesn't answer.
+        """
+        request = ProcessesRequest(request="processes", container_id=container_id)
+        answer = await self._ask(request, ProcessesFrame)
+        return frozenset(
+            ProcessIdentity(process.pid, process.start_ticks) for process in answer.processes
+        )
 
     async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
         """Build the image ``spec`` asks for, calling ``on_line`` with each line of the build's

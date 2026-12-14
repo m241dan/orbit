@@ -1,6 +1,7 @@
 """The runner's rules: which container specs and image builds it accepts, which containers are
-its own, the Podman arguments it builds, so no argument comes from anywhere but the request, and
-the Dockerfile that adds the agent slice to a habitat image."""
+its own, the Podman arguments it builds, so no argument comes from anywhere but the request, how
+it reads the processes in a container, and the Dockerfile that adds the agent slice to a habitat
+image."""
 
 import math
 import re
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from typing import assert_never
 
 from orbit.agent.domain.containers import RUNNER_LABEL, BindMount, BuildSpec, ContainerSpec
+from orbit.agent.domain.stray_processes import ProcessIdentity
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 """What an environment variable's name may be."""
@@ -621,6 +623,78 @@ def build_remove_arguments(container_ids: Sequence[str]) -> tuple[str, ...]:
     """The arguments after the Podman program that remove the containers ``container_ids``,
     killing what runs in them."""
     return ("rm", "--force", *container_ids)
+
+
+LIST_PROCESSES = (
+    'for stat in /proc/[0-9]*/stat; do [ "$stat" = "/proc/$$/stat" ] ||'
+    ' { read -r line < "$stat" && printf "%s\\n" "$line"; } 2>/dev/null; done; :'
+)
+"""The ``sh`` script that prints the ``/proc/<pid>/stat`` line of every process in the
+container but itself, with the shell's builtins alone, so it starts no process of its own to
+list; a process that ends while it reads is left out. Reading ``/proc`` in the container, rather
+than ``podman top``'s elapsed time, gives each process's start time in clock ticks since boot,
+which stays the same from one listing to the next, and needs only the ``sh`` every image the
+runner runs commands in has, Debian's ``dash`` and Wolfi's busybox ``ash`` alike."""
+
+STAT_START_FIELD = 22 - 3
+"""Where a process's start time, in clock ticks since boot, is among the fields of its
+``/proc/<pid>/stat`` line that follow its name: the 22nd field of all, the 3rd being the first
+after it."""
+
+MAX_PID = 2**22
+"""The highest pid Linux hands out."""
+
+MAX_START_TICKS = 2**63 - 1
+"""The latest start time, in clock ticks since boot, a process may have."""
+
+
+def build_processes_arguments(container_id: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that print the stat line of every process in the
+    container ``container_id``, through :data:`LIST_PROCESSES`."""
+    return ("exec", container_id, "sh", "-c", LIST_PROCESSES)
+
+
+@dataclass(frozen=True)
+class StatsUnreadable:
+    """A listing of a container's processes that isn't one, for ``reason``."""
+
+    reason: str
+
+
+def parse_process_stats(output: str) -> frozenset[ProcessIdentity] | StatsUnreadable:
+    """The processes whose ``/proc/<pid>/stat`` lines ``output`` holds, one a line, each by its
+    pid and start time; or why it doesn't hold such lines alone, as a process hiding behind a
+    name with a newline in it would make it, naming the line at fault but not what it holds."""
+    identities = [_parse_stat(line) for line in output.splitlines()]
+    if None not in identities:
+        return frozenset(identity for identity in identities if identity is not None)
+    number = identities.index(None) + 1
+    return StatsUnreadable(f"line {number} of the process listing isn't a stat line")
+
+
+def _parse_stat(line: str) -> ProcessIdentity | None:
+    """The process whose stat line ``line`` is, by its pid and start time; none when it isn't
+    one, or either is out of bounds."""
+    # The name, in parentheses, may hold spaces and parentheses itself.
+    head, closing, tail = line.rpartition(")")
+    pid_text = head.partition(" (")[0]
+    fields = tail.split()
+    if not closing or len(fields) <= STAT_START_FIELD:
+        return None
+    pid = _parse_bounded(pid_text, 1, MAX_PID)
+    start_ticks = _parse_bounded(fields[STAT_START_FIELD], 0, MAX_START_TICKS)
+    if pid is None or start_ticks is None:
+        return None
+    return ProcessIdentity(pid, start_ticks)
+
+
+def _parse_bounded(text: str, lowest: int, highest: int) -> int | None:
+    """The number ``text`` holds in ASCII digits, when it's from ``lowest`` to ``highest``;
+    none otherwise."""
+    if not (text.isascii() and text.isdecimal()) or len(text) > len(str(highest)):
+        return None
+    number = int(text)
+    return number if lowest <= number <= highest else None
 
 
 TOOLS_DIRECTORY = "/opt/orbit-tools/bin"

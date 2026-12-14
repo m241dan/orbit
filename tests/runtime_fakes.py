@@ -15,6 +15,7 @@ from orbit.agent.application.ports import (
     SpawnOptions,
 )
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 from orbit.agent.external.processes import HostSpawner
 
 
@@ -75,14 +76,23 @@ class FakeHabitatRuntime:
     """Records each command it's asked to start in :attr:`spawns`, then starts it on the host in
     this process's directory, its stdout and stderr piped apart as the runner's are, or, given a
     ``failure``, raises :class:`RuntimeFailed` with it as it starts. Given a
-    ``running_failure``, the process it yields is a :class:`FailingProcess` refusing with it. It
-    starts, stops, lists and builds nothing else."""
+    ``running_failure``, the process it yields is a :class:`FailingProcess` refusing with it.
+    Each container's processes are listed as the next of its ``scans`` says, recorded in
+    :attr:`scanned`, raising :class:`RuntimeFailed` for :data:`UNSCANNED` and for a container it
+    has no scans for, as for one that's gone. It starts, stops, lists and builds nothing else."""
 
-    def __init__(self, failure: str | None = None, running_failure: str | None = None) -> None:
+    def __init__(
+        self,
+        failure: str | None = None,
+        running_failure: str | None = None,
+        scans: Mapping[str, Sequence[ProcessScan]] | None = None,
+    ) -> None:
         self.failure = failure
         self.running_failure = running_failure
         self.spawns: list[ContainerSpawn] = []
-        self.processes: list[RunningProcess] = []
+        self.started: list[RunningProcess] = []
+        self.scans = {container_id: list(each) for container_id, each in (scans or {}).items()}
+        self.scanned: list[str] = []
 
     @contextlib.asynccontextmanager
     async def spawn(
@@ -99,7 +109,7 @@ class FakeHabitatRuntime:
                 if self.running_failure is None
                 else FailingProcess(process, self.running_failure)
             )
-            self.processes.append(yielded)
+            self.started.append(yielded)
             yield yielded
 
     async def start(self, spec: ContainerSpec) -> str:
@@ -113,6 +123,17 @@ class FakeHabitatRuntime:
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         """No containers."""
         return []
+
+    async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
+        """The next of the container's scans, or a failure."""
+        self.scanned.append(container_id)
+        scans = self.scans.get(container_id)
+        if not scans:
+            raise RuntimeFailed(f"no container {container_id}")
+        scan = scans.pop(0)
+        if not is_scanned(scan):
+            raise RuntimeFailed("the runner couldn't list the processes")
+        return scan
 
     async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
         """Refuse to build an image."""

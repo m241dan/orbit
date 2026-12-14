@@ -269,3 +269,13 @@ async def test_a_claim_without_known_baseline_processes_reuses_nothing(
     run_window.see(DONE)
 
     assert await run_window.find_reuse(ticket, HOST_ENVIRONMENT) is None
+
+
+async def test_an_orbit_call_of_a_run_on_the_host_takes_no_baseline() -> None:
+    live = CountingLiveProcesses(RUNTIME)
+    run_window = RunWindow(live)
+
+    await run_window.see_orbit_call("tag")
+
+    assert live.tags == []
+    assert await run_window.check_processes() == "unknown"

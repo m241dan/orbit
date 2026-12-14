@@ -352,7 +352,16 @@ class AgentRun:
         answered = {**self._tools, **self._desk.tools(name, self.agent.id)}
         withheld = self._desk.withheld
         tools = {each: answer for each, answer in answered.items() if each not in withheld}
+        # Only a launched agent calls orbit's tools, and a turn's scan ignores the tag.
+        await self._run_window.see_orbit_call(self._process_tag or "")
         return await dispatch(name, self.role, tools, tool, arguments)
+
+    def start_turn(self, container_id: str) -> None:
+        """Have check reuse scan the container ``container_id``, that of a turn starting in one
+        of its own, from now on: every process in it, its baseline taken afresh at the turn's
+        first Orbit tool call; without the desk's container scanner, they can't be told."""
+        scanner = self._desk.agents.container_scanner
+        self._run_window.start_turn(None if scanner is None else scanner(container_id))
 
     # The agent's process
 

@@ -15,6 +15,7 @@ from typing import assert_never
 
 from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.podman_runner import (
     ContainerRefused,
     OutputStream,
@@ -35,6 +36,8 @@ from orbit.agent.external.runner_wire import (
     FailedFrame,
     ListRequest,
     Outcome,
+    ProcessesFrame,
+    ProcessesRequest,
     PruneRequest,
     RefusedFrame,
     Request,
@@ -46,6 +49,7 @@ from orbit.agent.external.runner_wire import (
     StdoutFrame,
     StopRequest,
     WireContainer,
+    WireProcess,
     encode_frame,
     parse_client_frame,
     parse_request,
@@ -242,6 +246,8 @@ async def _dispatch(
             return await _run_exec(request, connection, podman_runner)
         case BuildRequest() | AddSliceRequest():
             return await _run_build(request, connection, podman_runner)
+        case ProcessesRequest(container_id=container_id):
+            return _build_processes_frame(await podman_runner.list_processes(container_id))
         case _:
             return await _answer_plain(request, podman_runner)
 
@@ -296,6 +302,16 @@ def _build_containers_frame(infos: Sequence[ContainerInfo]) -> ContainersFrame:
         containers=tuple(
             WireContainer(id=info.id, image=info.image, labels=dict(info.labels), state=info.state)
             for info in infos
+        )
+    )
+
+
+def _build_processes_frame(identities: frozenset[ProcessIdentity]) -> ProcessesFrame:
+    """The answer to a ``processes`` that found the processes ``identities``, by pid."""
+    return ProcessesFrame(
+        processes=tuple(
+            WireProcess(pid=identity.pid, start_ticks=identity.start_ticks)
+            for identity in sorted(identities, key=lambda identity: identity.pid)
         )
     )
 

@@ -24,6 +24,7 @@ from orbit.agent.application.certificate_issuing import (
     list_certificate_lines,
     renew_server,
 )
+from orbit.agent.application.container_processes import make_container_scanner
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.credentials import LayeredCredentials
 from orbit.agent.application.desk import Agents
@@ -412,6 +413,7 @@ __all__ = [
     "list_tagged_processes",
     "list_tracked_files",
     "local_tls",
+    "make_container_scanner",
     "make_uploads",
     "not_on_path",
     "open_workspace",

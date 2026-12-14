@@ -179,6 +179,21 @@ async def test_leaving_exec_as_soon_as_it_yields_ends_the_command(
     await never_awaited(lambda: sleep_listed(runner, container_id), window=STARTUP, poll=0.2)
 
 
+async def test_processes_lists_a_background_sleep_with_a_stable_start_time(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    container_id = await runner.start(make_spec(test_podman))
+    command = ["sh", "-c", "sleep 60 > /dev/null 2>&1 & echo $!"]
+    output, _ = await run_in(runner, container_id, command)
+    pid = int(output)
+
+    first = await runner.list_processes(container_id)
+    second = await runner.list_processes(container_id)
+
+    [sleep] = [process for process in first if process.pid == pid]
+    assert sleep in second
+
+
 async def test_a_stopped_container_is_no_longer_listed(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:

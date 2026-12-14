@@ -16,6 +16,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
 
 HABITAT_ID = "sha256:habitat"
@@ -49,7 +50,7 @@ class FakeBuildRuntime:
     :data:`SLICE_LINES` and gives :data:`SLICE_ID`, or, given a ``slice_failure``, raises with
     it. Given a ``start_failure``, starting raises with it, starting nothing; given a
     ``stop_failure``, stopping raises with it, leaving the container running. It runs no
-    commands."""
+    commands, and lists no processes."""
 
     def __init__(
         self,
@@ -95,6 +96,9 @@ class FakeBuildRuntime:
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         return []
+
+    async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
+        raise RuntimeFailed("the fake build runtime lists no processes")
 
     async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
         self.builds.append(spec)

@@ -165,3 +165,51 @@ async def test_without_a_get_task_the_processes_are_unknown() -> None:
     agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
     await asyncio.wait_for(agent_run.run(None, "."), 5)
     assert await agent_run._run_window.check_processes() == "unknown"
+
+
+class FakeContainerScanner:
+    """Scans each container with the next of ``scans``, as :class:`FakeLiveProcesses` does,
+    recording the containers it's asked to scan."""
+
+    def __init__(self, *scans: ProcessScan) -> None:
+        self.live = FakeLiveProcesses(*scans)
+        self.containers: list[str] = []
+
+    def __call__(self, container_id: str) -> FakeLiveProcesses:
+        self.containers.append(container_id)
+        return self.live
+
+
+async def reports_then_finishes(call: Call) -> TurnEndReason:
+    """Reports progress, fetches its task, then claims it done."""
+    await call("report_progress", note="reading")
+    await call("get_task")
+    await call("complete_task", summary="done")
+    return "completed"
+
+
+async def contained_run(**options: Any) -> AgentRun:
+    """A coder's run, finished, whose one turn started in the container ``c1`` and whose agent
+    reports progress before fetching its task; ``options`` go to :class:`Agents`."""
+    agents, _ = agents_for(reports_then_finishes, new_process_tag=lambda: "tag-1", **options)
+    tasks = TaskBoard()
+    task_id = tasks.add(TaskSpec(prompt="a"))
+    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
+    agent_run.start_turn("c1")
+    await asyncio.wait_for(agent_run.run(None, "."), 5)
+    return agent_run
+
+
+async def test_a_turns_baseline_is_taken_in_its_container_at_its_first_orbit_call() -> None:
+    scanner = FakeContainerScanner(RUNTIME, RUNTIME | {BUILD})
+    agent_run = await contained_run(container_scanner=scanner)
+
+    assert scanner.containers == ["c1"]
+    assert scanner.live.tags == ["tag-1"]
+    assert await agent_run._run_window.check_processes() == "strays"
+
+
+async def test_a_turn_without_the_desks_container_scanner_leaves_the_processes_unknown() -> None:
+    agent_run = await contained_run(live_processes=FakeLiveProcesses(RUNTIME, RUNTIME))
+
+    assert await agent_run._run_window.check_processes() == "unknown"

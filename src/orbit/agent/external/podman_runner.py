@@ -1,6 +1,7 @@
 """The runner's Podman adapter: the one place that runs the Podman CLI, starting, running
-commands in, listing and removing the containers of one runner, and building its images, the
-agent slice's from a Dockerfile it writes in a temporary directory of its own.
+commands in, listing the processes of, listing and removing the containers of one runner, and
+building its images, the agent slice's from a Dockerfile it writes in a temporary directory of
+its own.
 
 ``podman exec`` doesn't pass a signal its client gets on to the command it runs (checked
 against Podman 5.8 through ``podman-remote``: the client exits 143 at once while the command
@@ -43,11 +44,13 @@ from orbit.agent.domain.runner_rules import (
     ImageBuildRefused,
     ListRefused,
     SpecRefused,
+    StatsUnreadable,
     build_build_arguments,
     build_exec_arguments,
     build_home_file_arguments,
     build_list_arguments,
     build_owner_arguments,
+    build_processes_arguments,
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
@@ -60,10 +63,12 @@ from orbit.agent.domain.runner_rules import (
     check_image_user,
     check_slice,
     check_spec,
+    parse_process_stats,
     select_own,
     word_build_failure,
     word_not_own,
 )
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.processes import GroupStop, spawned, start_failure
 from orbit.agent.external.runner_wire import CHUNK
 
@@ -271,6 +276,22 @@ class PodmanRunner:
             raise ContainerRefused(listing.reason)
         infos = _parse_listing(await self._run(listing.arguments))
         return select_own(infos, _read_labels, labels, self._runner_id)
+
+    async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
+        """Every process in the runner's container ``container_id``, each by its pid and start
+        time, read from the container's ``/proc`` by ``runner_rules``' ``LIST_PROCESSES``.
+
+        Raises ``ContainerRefused`` when the container isn't one of the runner's, and
+        ``PodmanFailed`` when Podman fails, as when the container has stopped, or prints what
+        isn't a listing of processes.
+        """
+        await self._check_own(container_id)
+        listing = parse_process_stats(await self._run(build_processes_arguments(container_id)))
+        if isinstance(listing, StatsUnreadable):
+            raise PodmanFailed(
+                f"podman exec printed what isn't a listing of processes: {listing.reason}"
+            )
+        return listing
 
     async def prune(self, labels: Mapping[str, str]) -> None:
         """Remove every one of the runner's containers carrying every one of ``labels``.

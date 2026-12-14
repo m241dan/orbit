@@ -20,7 +20,7 @@ from pydantic import (
 )
 
 from orbit.agent.domain.containers import Identity, MountMode, NetworkPolicy
-from orbit.agent.domain.runner_rules import check_signal
+from orbit.agent.domain.runner_rules import MAX_PID, MAX_START_TICKS, check_signal
 
 MAX_LINE = 1024 * 1024
 """The most bytes a line may hold, its newline left out; a longer one is refused."""
@@ -116,6 +116,13 @@ class ListRequest(_Closed):
     labels: dict[str, str] = Field(default_factory=dict)
 
 
+class ProcessesRequest(_Closed):
+    """List every process in the runner's container ``container_id``."""
+
+    request: Literal["processes"]
+    container_id: str
+
+
 class PruneRequest(_Closed):
     """Remove every one of the runner's containers carrying every one of ``labels``."""
 
@@ -150,6 +157,7 @@ Request = Annotated[
     | ExecRequest
     | StopRequest
     | ListRequest
+    | ProcessesRequest
     | PruneRequest
     | BuildRequest
     | AddSliceRequest,
@@ -206,6 +214,21 @@ class ContainersFrame(_Closed):
     containers: tuple[WireContainer, ...]
 
 
+class WireProcess(_Closed):
+    """A process in a container: its ``pid``, and the clock ticks since boot it started at,
+    ``start_ticks``."""
+
+    pid: Annotated[int, Field(ge=1, le=MAX_PID)]
+    start_ticks: Annotated[int, Field(ge=0, le=MAX_START_TICKS)]
+
+
+class ProcessesFrame(_Closed):
+    """Every process in the container a ``processes`` asked about, ``processes``."""
+
+    frame: Literal["processes"] = "processes"
+    processes: tuple[WireProcess, ...]
+
+
 class DoneFrame(_Closed):
     """A ``stop`` or ``prune`` was done."""
 
@@ -257,6 +280,7 @@ class FailedFrame(_Closed):
 RunnerFrame = Annotated[
     StartedFrame
     | ContainersFrame
+    | ProcessesFrame
     | DoneFrame
     | BuiltFrame
     | StdoutFrame
@@ -272,6 +296,7 @@ output."""
 Outcome = (
     StartedFrame
     | ContainersFrame
+    | ProcessesFrame
     | DoneFrame
     | BuiltFrame
     | ExitedFrame

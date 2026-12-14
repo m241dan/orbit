@@ -21,7 +21,7 @@ async def test_a_command_in_a_container_starts_through_the_runtime_and_yields_it
         output, _ = await process.communicate()
 
     assert runtime.spawns == [ContainerSpawn("c1", ("echo", "hi"), "/work/x", {"NO_COLOR": "1"})]
-    assert runtime.processes == [process]
+    assert runtime.started == [process]
     assert output == b"hi\n"
 
 

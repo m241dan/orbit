@@ -52,14 +52,16 @@ class _Baseline:
 
 class RunWindow:
     """The check window of one agent's run, empty at first, and the baseline of its processes,
-    scanned by ``live_processes``; without a scanner they can't be told, and nothing is
-    reused."""
+    scanned by ``live_processes``, taken at its first ``get_task``; without a scanner they can't
+    be told, and nothing is reused. A contained run's turns each scan their own container
+    instead, once started, the baseline retaken at each turn's first Orbit tool call."""
 
     def __init__(self, live_processes: LiveProcesses | None) -> None:
         self._live_processes = live_processes
         self._window = EMPTY_WINDOW  # The agent's tool calls since its last foreign call.
         self._moved = asyncio.Event()  # Set as the stream changes the window.
         self._baseline: _Baseline | None = None  # Taken at the agent's first get_task.
+        self._turns = 0  # The turns started in containers of their own.
 
     @property
     def window(self) -> CheckWindow:
@@ -96,13 +98,31 @@ class RunWindow:
         self._window, ticket = admit_completion_call(self._window, summary)
         return ticket
 
+    def start_turn(self, live_processes: LiveProcesses | None) -> None:
+        """Scan the processes with ``live_processes`` from now on, those of a turn that starts in
+        a container of its own, its baseline dropped, so the turn's first Orbit tool call takes
+        it afresh; without a scanner they can't be told."""
+        self._live_processes = live_processes
+        self._turns += 1
+        self._baseline = None
+
+    async def see_orbit_call(self, tag: str) -> None:
+        """Take the baseline of the processes, those carrying ``tag``, at the first Orbit tool
+        call of a turn started in a container of its own; a run on the host waits for its first
+        ``get_task``."""
+        if self._turns:
+            await self.take_baseline(tag)
+
     async def take_baseline(self, tag: str) -> None:
         """Take the baseline of the live processes carrying ``tag``, unless it's taken already:
-        by the agent's first ``get_task``, the runtime and its MCP servers are up."""
+        by the agent's first ``get_task``, the runtime and its MCP servers are up. A scan a new
+        turn overtakes is dropped."""
         if self._baseline is not None:
             return
+        turn = self._turns
         scanned = _Baseline(tag, await self._list_processes(tag))
-        self._baseline = self._baseline or scanned
+        if self._turns == turn:
+            self._baseline = self._baseline or scanned
 
     async def check_processes(self) -> ProcessCheck:
         """Whether the agent has left processes running beyond its baseline: unknown when none

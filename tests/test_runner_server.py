@@ -223,6 +223,37 @@ async def test_list_answers_the_runners_containers_from_ps(tmp_path: Path) -> No
     ]
 
 
+async def test_processes_answers_the_containers_processes_by_pid(tmp_path: Path) -> None:
+    stats = (
+        "9 (sleep) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
+        "1 (catatonit) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
+    )
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": stats}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode({"request": "processes", "container_id": "own"}))
+
+    assert frames == [
+        {
+            "frame": "processes",
+            "processes": [{"pid": 1, "start_ticks": 500}, {"pid": 9, "start_ticks": 900}],
+        }
+    ]
+
+
+async def test_processes_of_another_runners_container_is_refused(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN)})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        request = encode({"request": "processes", "container_id": "other"})
+        [frame] = await ask(socket_path, request)
+
+    assert frame["frame"] == "refused"
+    assert "'other'" in frame["reason"]
+
+
 async def test_prune_removes_the_containers_ps_lists(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
     socket_path = tmp_path / "r.sock"

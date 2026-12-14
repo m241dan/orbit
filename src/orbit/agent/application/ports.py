@@ -396,8 +396,8 @@ class ContainerInfo:
 
 
 class HabitatRuntime(Protocol):
-    """Starts containers, runs commands in them, and stops and lists them; builds images, and
-    adds the agent slice to them."""
+    """Starts containers, runs commands in them, lists the processes in them, and stops and
+    lists them; builds images, and adds the agent slice to them."""
 
     async def start(self, spec: ContainerSpec) -> str:
         """Start a container from ``spec`` and return its id.
@@ -428,6 +428,14 @@ class HabitatRuntime(Protocol):
         """The runtime's containers carrying every one of ``labels``.
 
         Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
+        """
+        ...
+
+    async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
+        """Every process in the container ``container_id``, each by its pid and start time.
+
+        Raises :class:`RuntimeFailed` when it's refused, as for a container that isn't the
+        runtime's or is gone, fails or the runtime doesn't answer.
         """
         ...
 
@@ -488,6 +496,11 @@ class ProcessScanFailed(RuntimeError):
 
 LiveProcesses = Callable[[str], Awaitable[frozenset[ProcessIdentity]]]
 """The live processes carrying a tag. Raises :class:`ProcessScanFailed` when it can't tell."""
+
+ContainerScanner = Callable[[str], LiveProcesses]
+"""The scan of the container with an id, an agent's turn's: every live process in it, whatever
+tag it's asked for. The scan raises :class:`ProcessScanFailed` when it can't tell, as when the
+container is gone."""
 
 
 class ResumeFailed(RuntimeError):

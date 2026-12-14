@@ -23,12 +23,14 @@ from orbit.agent.domain.runner_rules import (
     build_exec_arguments,
     build_home_file_arguments,
     build_owner_arguments,
+    build_processes_arguments,
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
     build_slice_dockerfile,
     check_exec,
 )
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external import podman_runner
 from orbit.agent.external.podman_runner import (
     ContainerRefused,
@@ -475,6 +477,51 @@ async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
     await runner.stop("own")
 
     assert calls(scenario)[-1]["argv"] == ["rm", "--force", "own"]
+
+
+STATS = (
+    "1 (catatonit) S 0 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
+    "9 (sleep) S 1 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
+)
+"""What the listing script prints in a container running ``catatonit`` and ``sleep``."""
+
+
+async def test_processes_of_the_runners_container_are_parsed_from_its_stats(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": STATS}})
+
+    processes = await runner.list_processes("own")
+
+    assert processes == frozenset({ProcessIdentity(1, 500), ProcessIdentity(9, 900)})
+    assert calls(scenario)[-1]["argv"] == list(build_processes_arguments("own"))
+
+
+async def test_processes_refuses_a_container_without_the_runners_label(tmp_path: Path) -> None:
+    other = {**OWN, "Id": "other", "Labels": {RUNNER_LABEL: "another"}}
+    runner, scenario = make_runner(tmp_path, {"ps": listing(other)})
+
+    with pytest.raises(ContainerRefused, match="isn't one of runner 'test-runner''s containers"):
+        await runner.list_processes("other")
+
+    assert [call["argv"][0] for call in calls(scenario)] == ["ps"]
+
+
+async def test_processes_printing_what_isnt_a_listing_of_processes_fails(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": "oops\n"}})
+
+    with pytest.raises(PodmanFailed, match="line 1 of the process listing isn't a stat line"):
+        await runner.list_processes("own")
+
+
+async def test_processes_of_a_stopped_container_fails_with_podmans_message(
+    tmp_path: Path,
+) -> None:
+    scenario = {"ps": listing(OWN), "exec": {"stderr": "container is not running", "exit": 125}}
+    runner, _ = make_runner(tmp_path, scenario)
+
+    with pytest.raises(PodmanFailed, match="container is not running"):
+        await runner.list_processes("own")
 
 
 async def test_list_containers_filters_by_the_runners_label_and_the_given_ones(

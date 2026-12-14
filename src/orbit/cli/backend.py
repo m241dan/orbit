@@ -70,6 +70,7 @@ from orbit.agent import (
     list_changed_paths,
     list_runtime_names,
     list_tagged_processes,
+    make_container_scanner,
     make_uploads,
     open_workspace,
     read_checks,
@@ -292,7 +293,11 @@ def _host_maker(
     runtime = _build_habitat_runtime(user.habitats)
     spawner = _build_spawner(runtime)
     verification = _verification(config, spawner)
-    agents = replace(_agents(config, root, backend, user.directory, spawner), planner_depths=depths)
+    agents = replace(
+        _agents(config, root, backend, user.directory, spawner),
+        planner_depths=depths,
+        container_scanner=None if runtime is None else make_container_scanner(runtime),
+    )
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
     def make(opened: OpenedStore) -> WorkspaceHost:

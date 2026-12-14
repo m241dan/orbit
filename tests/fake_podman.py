@@ -5,7 +5,8 @@ Usage: python fake_podman.py SCENARIO.json SUBCOMMAND [args...]
 The scenario maps a subcommand (``run``, ``exec``, ``rm``, ``ps``) to its answer,
 ``{"stdout": str, "stderr": str, "exit": int, "hang": bool}``, each part optional; a subcommand
 the scenario leaves out prints nothing and exits 0. ``exec`` prints its stdin rather than
-``stdout``; with ``"hang": true``, an interactive one (``--interactive``, as a command run
+``stdout``, which only one not ``--interactive``, as a listing of processes is, prints after
+it; with ``"hang": true``, an interactive one (``--interactive``, as a command run
 is, rather than the ``exec`` that delivers a signal) reads nothing and sleeps instead. With
 ``"local": true``, ``exec`` runs its command here, the host standing in for the container: an
 interactive one starts in a session of its own after ``"delay"`` seconds, outliving this client
@@ -93,7 +94,7 @@ def run_locally(scenario_path: Path, answer: dict[str, object]) -> int:
 
 def answer_exec(scenario_path: Path, answer: dict[str, object]) -> None:
     """Print the stdin of an ``exec`` not run locally, having hung first if ``answer`` says so,
-    and record it once it ends."""
+    and record it once it ends; then, for one not interactive, its answer's ``stdout``."""
     if "--interactive" in sys.argv and answer.get("hang"):
         time.sleep(60)
     received = bytearray()
@@ -103,6 +104,8 @@ def answer_exec(scenario_path: Path, answer: dict[str, object]) -> None:
     record = {"argv": sys.argv[2:], "stdin": received.decode(errors="replace")}
     with open(f"{scenario_path}.stdin", "a") as stdins:
         stdins.write(json.dumps(record) + "\n")
+    if "--interactive" not in sys.argv:
+        sys.stdout.write(str(answer.get("stdout", "")))
 
 
 def option_value(name: str) -> str | None:

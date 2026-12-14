@@ -25,7 +25,10 @@ from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
     HOME_FILES_LIMIT,
     LAST_MAPPED_ID,
+    LIST_PROCESSES,
     MAPPED_ID,
+    MAX_PID,
+    MAX_START_TICKS,
     OWN_BIND_PARENTS,
     RECORD_PID,
     SLICE_USER_SCRIPT,
@@ -40,12 +43,14 @@ from orbit.agent.domain.runner_rules import (
     SignalSlots,
     SpecAccepted,
     SpecRefused,
+    StatsUnreadable,
     build_build_arguments,
     build_exec_arguments,
     build_home_file_arguments,
     build_id_maps,
     build_list_arguments,
     build_owner_arguments,
+    build_processes_arguments,
     build_remove_arguments,
     build_run_arguments,
     build_signal_arguments,
@@ -59,10 +64,12 @@ from orbit.agent.domain.runner_rules import (
     check_signal,
     check_slice,
     check_spec,
+    parse_process_stats,
     select_own,
     word_build_failure,
     word_not_own,
 )
+from orbit.agent.domain.stray_processes import ProcessIdentity
 
 ROOTS = ("/scratch/checkouts",)
 """The runner's one root."""
@@ -678,6 +685,80 @@ def test_word_not_own_names_the_container_and_the_runner() -> None:
 
 def test_build_remove_arguments_force_removes_every_container() -> None:
     assert build_remove_arguments(["c1", "c2"]) == ("rm", "--force", "c1", "c2")
+
+
+def stat_line(pid: str, name: str = "sleep", start_ticks: str = "4242") -> str:
+    """A ``/proc/<pid>/stat`` line for the process ``pid`` named ``name``, started at
+    ``start_ticks``."""
+    before = " ".join(["S", *(["0"] * 18)])
+    return f"{pid} ({name}) {before} {start_ticks} 1000 200"
+
+
+def test_build_processes_arguments_list_the_containers_stats_through_the_script() -> None:
+    assert build_processes_arguments("c1") == ("exec", "c1", "sh", "-c", LIST_PROCESSES)
+
+
+def test_parsing_stat_lines_gives_each_process_by_its_pid_and_start_ticks() -> None:
+    output = f"{stat_line('1', 'catatonit')}\n{stat_line('7', 'my (odd) name', '99')}\n"
+
+    assert parse_process_stats(output) == frozenset(
+        {ProcessIdentity(1, 4242), ProcessIdentity(7, 99)}
+    )
+
+
+def test_parsing_an_empty_listing_gives_no_processes() -> None:
+    assert parse_process_stats("") == frozenset()
+
+
+def test_the_bounds_themselves_are_accepted() -> None:
+    line = stat_line(str(MAX_PID), start_ticks=str(MAX_START_TICKS))
+
+    assert parse_process_stats(line) == frozenset({ProcessIdentity(MAX_PID, MAX_START_TICKS)})
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "7 (sleep S 0 0",
+        "7 (sleep) S 0 0",
+        stat_line("seven"),
+        stat_line("0"),
+        stat_line(str(MAX_PID + 1)),
+        stat_line("1" * 30),
+        stat_line("7", start_ticks="-1"),
+        stat_line("7", start_ticks=str(MAX_START_TICKS + 1)),
+        stat_line("\u0667"),
+    ],
+)
+def test_a_line_that_isnt_a_stat_line_in_bounds_makes_the_listing_unreadable(line: str) -> None:
+    output = f"{stat_line('1')}\n{line}\n"
+
+    assert parse_process_stats(output) == StatsUnreadable(
+        "line 2 of the process listing isn't a stat line"
+    )
+
+
+def test_a_name_split_by_a_newline_makes_the_listing_unreadable() -> None:
+    assert isinstance(parse_process_stats(stat_line("7", "a\nb")), StatsUnreadable)
+
+
+def test_the_listing_script_lists_live_processes_with_their_start_ticks_but_not_itself() -> None:
+    own = Path("/proc/self/stat").read_text()
+    shown = subprocess.run(
+        ["sh", "-c", f"echo $$; {LIST_PROCESSES}"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    shell, _, listing = shown.stdout.partition("\n")
+    processes = parse_process_stats(listing)
+    mine = parse_process_stats(own.strip())
+
+    assert isinstance(processes, frozenset)
+    assert isinstance(mine, frozenset)
+    assert mine <= processes
+    assert int(shell) not in {process.pid for process in processes}
 
 
 BUILD = BuildSpec(
