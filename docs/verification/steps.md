@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/domain/check_reuse.py
   - src/orbit/agent/application/run_window.py
   - src/orbit/agent/application/container_processes.py
+  - src/orbit/agent/domain/stray_processes.py
   - src/orbit/agent/domain/step_images.py
   - src/orbit/agent/application/container_steps.py
   - src/orbit/agent/domain/checks.py
@@ -51,8 +52,12 @@ when Orbit can show its pass is the run verification would make now:
   On the host, its processes are those carrying its launch's tag. A run whose turns each start
   in a container of their own counts every process in the turn's container, tagged or not,
   listed through the runner's [`processes`](../habitats/runner.md#the-wire) request; the
-  baseline is retaken at each turn's first Orbit tool call, as each turn is a new container.
-  A scan that fails, or finds the container gone, reuses nothing.
+  baseline is retaken at each turn's first tool call of any kind, as each turn is a new
+  container, so whatever the agent starts in the turn is a stray. A first call to one of Orbit's
+  tools scans it before it's answered; a first call to any other tool, such as Bash, may have
+  started processes before a scan could land, so the turn reuses nothing, nor does one in which
+  such a call starts while its baseline is being scanned. A scan that fails, or finds the
+  container gone, reuses nothing.
 
 Reuse stops at the first step that misses any of these; verification runs that step and the rest
 as before, in order, stopping at the first failure. A reused step shows 🔁, counts as passed

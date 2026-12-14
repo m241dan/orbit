@@ -10,7 +10,7 @@ import pytest
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk, Agents
-from orbit.agent.application.ports import HostPlace, ProcessScanFailed, Reply
+from orbit.agent.application.ports import ContainerScan, HostPlace, ProcessScanFailed, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.stray_processes import (
@@ -168,16 +168,25 @@ async def test_without_a_get_task_the_processes_are_unknown() -> None:
 
 
 class FakeContainerScanner:
-    """Scans each container with the next of ``scans``, as :class:`FakeLiveProcesses` does,
-    recording the containers it's asked to scan."""
+    """Scans each container with the next of ``scans``, raising :class:`ProcessScanFailed` for
+    :data:`UNSCANNED`, recording the containers it's asked for and those it scans."""
 
     def __init__(self, *scans: ProcessScan) -> None:
-        self.live = FakeLiveProcesses(*scans)
+        self.scans = list(scans)
         self.containers: list[str] = []
+        self.scanned: list[str] = []
 
-    def __call__(self, container_id: str) -> FakeLiveProcesses:
+    def __call__(self, container_id: str) -> ContainerScan:
         self.containers.append(container_id)
-        return self.live
+
+        async def scan() -> frozenset[ProcessIdentity]:
+            self.scanned.append(container_id)
+            found = self.scans.pop(0)
+            if not is_scanned(found):
+                raise ProcessScanFailed("No container.")
+            return found
+
+        return scan
 
 
 async def reports_then_finishes(call: Call) -> TurnEndReason:
@@ -205,7 +214,7 @@ async def test_a_turns_baseline_is_taken_in_its_container_at_its_first_orbit_cal
     agent_run = await contained_run(container_scanner=scanner)
 
     assert scanner.containers == ["c1"]
-    assert scanner.live.tags == ["tag-1"]
+    assert scanner.scanned == ["c1"]
     assert await agent_run._run_window.check_processes() == "strays"
 
 

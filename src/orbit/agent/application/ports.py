@@ -497,10 +497,12 @@ class ProcessScanFailed(RuntimeError):
 LiveProcesses = Callable[[str], Awaitable[frozenset[ProcessIdentity]]]
 """The live processes carrying a tag. Raises :class:`ProcessScanFailed` when it can't tell."""
 
-ContainerScanner = Callable[[str], LiveProcesses]
-"""The scan of the container with an id, an agent's turn's: every live process in it, whatever
-tag it's asked for. The scan raises :class:`ProcessScanFailed` when it can't tell, as when the
-container is gone."""
+ContainerScan = Callable[[], Awaitable[frozenset[ProcessIdentity]]]
+"""Every live process in an agent's turn's container. Raises :class:`ProcessScanFailed` when it
+can't tell, as when the container is gone."""
+
+ContainerScanner = Callable[[str], ContainerScan]
+"""The scan of the container with an id, an agent's turn's."""
 
 
 class ResumeFailed(RuntimeError):

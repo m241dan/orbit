@@ -7,10 +7,11 @@ memory, for that run only.
 """
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
+from functools import partial
 
-from orbit.agent.application.ports import LiveProcesses, ProcessScanFailed
+from orbit.agent.application.ports import ContainerScan, LiveProcesses, ProcessScanFailed
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
     CheckRun,
@@ -29,9 +30,12 @@ from orbit.agent.domain.check_reuse import (
 )
 from orbit.agent.domain.stray_processes import (
     UNSCANNED,
+    BaselineCall,
     ProcessCheck,
     ProcessScan,
+    ScanMode,
     check_processes,
+    find_baseline_move,
     is_scanned,
 )
 from orbit.protocol import Event, ToolCallFinished, ToolCallStarted
@@ -42,26 +46,40 @@ without which nothing is reused."""
 
 
 @dataclass(frozen=True)
-class _Baseline:
-    """The agent's tagged ``processes`` at its first ``get_task``, carrying ``tag``:
-    :data:`UNSCANNED` when they couldn't be told."""
+class HostScan:
+    """The scan of a run on the host: the live processes carrying ``tag``, its agent's, none
+    until it's launched, listed by ``live_processes``, without which they can't be told; and its
+    ``baseline``, those at its first ``get_task``, none until then."""
 
-    tag: str
-    processes: ProcessScan
+    live_processes: LiveProcesses | None
+    tag: str | None = None
+    baseline: ProcessScan | None = None
+
+
+@dataclass(frozen=True)
+class TurnScan:
+    """The scan of a run's turn started in a container of its own: every process in it, listed
+    by ``scan``, without which they can't be told; and its ``baseline``, taken at the turn's first
+    call, none until then."""
+
+    scan: ContainerScan | None
+    baseline: ProcessScan | None = None
+
+
+ScanState = HostScan | TurnScan
+"""How a run's processes are scanned, with their baseline."""
 
 
 class RunWindow:
     """The check window of one agent's run, empty at first, and the baseline of its processes,
     scanned by ``live_processes``, taken at its first ``get_task``; without a scanner they can't
     be told, and nothing is reused. A contained run's turns each scan their own container
-    instead, once started, the baseline retaken at each turn's first Orbit tool call."""
+    instead, once started, the baseline retaken at each turn's first tool call of any kind."""
 
     def __init__(self, live_processes: LiveProcesses | None) -> None:
-        self._live_processes = live_processes
         self._window = EMPTY_WINDOW  # The agent's tool calls since its last foreign call.
         self._moved = asyncio.Event()  # Set as the stream changes the window.
-        self._baseline: _Baseline | None = None  # Taken at the agent's first get_task.
-        self._turns = 0  # The turns started in containers of their own.
+        self._scan: ScanState = HostScan(live_processes)  # Replaced whole.
 
     @property
     def window(self) -> CheckWindow:
@@ -73,6 +91,7 @@ class RunWindow:
         the tool if it's one of Orbit's, or its finish changes the window, and any other event
         leaves it as it was."""
         self._window = _record_call(self._window, event)
+        self._scan = _see_start(self._scan, event)
         self._moved.set()
 
     def admit_check(self, step: str) -> CheckTicket:
@@ -98,39 +117,36 @@ class RunWindow:
         self._window, ticket = admit_completion_call(self._window, summary)
         return ticket
 
-    def start_turn(self, live_processes: LiveProcesses | None) -> None:
-        """Scan the processes with ``live_processes`` from now on, those of a turn that starts in
-        a container of its own, its baseline dropped, so the turn's first Orbit tool call takes
-        it afresh; without a scanner they can't be told."""
-        self._live_processes = live_processes
-        self._turns += 1
-        self._baseline = None
+    def note_launch(self, tag: str) -> None:
+        """Scan, on the host, the processes carrying ``tag``, those of the agent just launched; a
+        turn's container is scanned whole, whatever the tag."""
+        if isinstance(self._scan, HostScan):
+            self._scan = replace(self._scan, tag=tag)
 
-    async def see_orbit_call(self, tag: str) -> None:
-        """Take the baseline of the processes, those carrying ``tag``, at the first Orbit tool
-        call of a turn started in a container of its own; a run on the host waits for its first
-        ``get_task``."""
-        if self._turns:
-            await self.take_baseline(tag)
+    def start_turn(self, scan: ContainerScan | None) -> None:
+        """Scan the processes with ``scan`` from now on, those of a turn that starts in a
+        container of its own, its baseline dropped, so the turn's first tool call takes it
+        afresh; without a scan they can't be told."""
+        self._scan = TurnScan(scan)
 
-    async def take_baseline(self, tag: str) -> None:
-        """Take the baseline of the live processes carrying ``tag``, unless it's taken already:
-        by the agent's first ``get_task``, the runtime and its MCP servers are up. A scan a new
-        turn overtakes is dropped."""
-        if self._baseline is not None:
-            return
-        turn = self._turns
-        scanned = _Baseline(tag, await self._list_processes(tag))
-        if self._turns == turn:
-            self._baseline = self._baseline or scanned
+    async def see_orbit_call(self) -> None:
+        """Take the baseline at a call of one of Orbit's tools, before it's answered, if it's the
+        first call of a turn started in a container of its own; a run on the host waits for its
+        first ``get_task``."""
+        await self._take_baseline("orbit")
+
+    async def take_baseline(self) -> None:
+        """Take the baseline at the agent's ``get_task``, unless it's taken already: by the
+        agent's first ``get_task``, the runtime and its MCP servers are up."""
+        await self._take_baseline("get_task")
 
     async def check_processes(self) -> ProcessCheck:
         """Whether the agent has left processes running beyond its baseline: unknown when none
         was taken, or either scan failed."""
-        if self._baseline is None:
+        scan = self._scan
+        if scan.baseline is None:
             return "unknown"
-        now = await self._list_processes(self._baseline.tag)
-        return check_processes(self._baseline.processes, now)
+        return check_processes(scan.baseline, await _list_processes(scan))
 
     async def find_reuse(self, ticket: CompletionTicket, environment: str) -> Reuse | None:
         """What the verification of the claim made by the ``complete_task`` call with ``ticket``,
@@ -138,7 +154,8 @@ class RunWindow:
         reported that call's start, within :data:`COMPLETION_WAIT`, if it did and the agent left
         no process running; none otherwise, or when its baseline processes aren't known, without
         which strays can't be told."""
-        if self._baseline is None or not is_scanned(self._baseline.processes):
+        baseline = self._scan.baseline
+        if baseline is None or not is_scanned(baseline):
             return None
         try:
             async with asyncio.timeout(COMPLETION_WAIT.total_seconds()):
@@ -156,14 +173,53 @@ class RunWindow:
             self._moved.clear()
             await self._moved.wait()
 
-    async def _list_processes(self, tag: str) -> ProcessScan:
-        """The live processes carrying ``tag``: :data:`UNSCANNED` when they can't be told."""
-        if self._live_processes is None:
-            return UNSCANNED
-        try:
-            return await self._live_processes(tag)
-        except ProcessScanFailed:
-            return UNSCANNED
+    async def _take_baseline(self, call: BaselineCall) -> None:
+        """Take the baseline at ``call``, unless it's taken already or the call doesn't take it.
+        A scan the state moves past while it runs, a new turn's or a refusal's, is dropped."""
+        before = self._scan
+        if before.baseline is not None or find_baseline_move(_find_mode(before), call) != "scan":
+            return
+        taken = replace(before, baseline=await _list_processes(before))
+        if self._scan is before:
+            self._scan = taken
+
+
+def _find_mode(scan: ScanState) -> ScanMode:
+    """How ``scan`` scans the processes: on the host, or in a turn's container."""
+    return "host" if isinstance(scan, HostScan) else "turn"
+
+
+def _see_start(scan: ScanState, event: Event) -> ScanState:
+    """The ``scan`` after ``event``: the start of a foreign call refuses a baseline not yet taken
+    where the rule says so, as its tool may have started processes before any scan lands, and
+    any other event leaves it, the very same value."""
+    if not isinstance(event, ToolCallStarted) or event.orbit_tool is not None:
+        return scan
+    if scan.baseline is None and find_baseline_move(_find_mode(scan), "foreign") == "refuse":
+        return replace(scan, baseline=UNSCANNED)
+    return scan
+
+
+def _find_lister(scan: ScanState) -> ContainerScan | None:
+    """What lists the processes ``scan`` scans: none when they can't be told."""
+    match scan:
+        case HostScan(live_processes=live, tag=tag) if live is not None and tag is not None:
+            return partial(live, tag)
+        case HostScan():
+            return None
+        case _:
+            return scan.scan
+
+
+async def _list_processes(scan: ScanState) -> ProcessScan:
+    """The live processes ``scan`` scans: :data:`UNSCANNED` when they can't be told."""
+    lister = _find_lister(scan)
+    if lister is None:
+        return UNSCANNED
+    try:
+        return await lister()
+    except ProcessScanFailed:
+        return UNSCANNED
 
 
 def _record_call(window: CheckWindow, event: Event) -> CheckWindow:

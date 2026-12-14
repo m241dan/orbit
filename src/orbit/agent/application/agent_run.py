@@ -238,7 +238,6 @@ class AgentRun:
         self._agent: Agent | None = None
         self._root = desk.agents.root
         self._image: StepImage = HostSteps()  # Where its steps run, chosen as it starts.
-        self._process_tag: str | None = None  # The tag the agent's processes carry, once launched.
         self._tools: dict[str, Tool] = {
             GET_TASK: self._get_task,
             COMPLETE_TASK: self._complete_task,
@@ -352,14 +351,13 @@ class AgentRun:
         answered = {**self._tools, **self._desk.tools(name, self.agent.id)}
         withheld = self._desk.withheld
         tools = {each: answer for each, answer in answered.items() if each not in withheld}
-        # Only a launched agent calls orbit's tools, and a turn's scan ignores the tag.
-        await self._run_window.see_orbit_call(self._process_tag or "")
+        await self._run_window.see_orbit_call()
         return await dispatch(name, self.role, tools, tool, arguments)
 
     def start_turn(self, container_id: str) -> None:
         """Have check reuse scan the container ``container_id``, that of a turn starting in one
         of its own, from now on: every process in it, its baseline taken afresh at the turn's
-        first Orbit tool call; without the desk's container scanner, they can't be told."""
+        first tool call; without the desk's container scanner, they can't be told."""
         scanner = self._desk.agents.container_scanner
         self._run_window.start_turn(None if scanner is None else scanner(container_id))
 
@@ -388,7 +386,7 @@ class AgentRun:
         launch = await self._desk.launch(
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
-        self._process_tag = launch.process_tag
+        self._run_window.note_launch(launch.process_tag)
         launcher = self._desk.agents.launcher(self.agent.role)
         with self._desk.traced(self.agent, self._within) as process:
             async for reported in launcher.run_agent(self._desk.give_launch(launch, process)):
@@ -570,8 +568,7 @@ class AgentRun:
         return visible_steps(self._verifier.task_checks, verify=self.role.verify)
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
-        assert self._process_tag is not None  # Only a launched agent calls orbit's tools.
-        await self._run_window.take_baseline(self._process_tag)
+        await self._run_window.take_baseline()
         steps = [step.name for step in self._visible_steps()]
         return Reply(self._work.get_task(steps, self.role.runs_checks))
 

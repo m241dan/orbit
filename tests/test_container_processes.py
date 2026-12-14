@@ -1,6 +1,6 @@
 """Check reuse in a contained run: each turn's container scanned through the habitat runtime,
-every process in it, its baseline retaken at the turn's first Orbit tool call and compared at
-``complete_task``."""
+every process in it, its baseline retaken at the turn's first tool call and compared at
+``complete_task``; a turn whose first call is foreign reuses nothing."""
 
 import asyncio
 
@@ -29,6 +29,14 @@ DONE = ToolCallStarted(
 )
 """The agent's ``complete_task`` call with the summary ``done``, started."""
 
+GET_TASK = ToolCallStarted(
+    turn_id="t", call_id="get", name="mcp__orbit__get_task", arguments={}, orbit_tool="get_task"
+)
+"""The agent's ``get_task`` call, started."""
+
+BASH = ToolCallStarted(turn_id="t", call_id="bash", name="Bash", arguments={})
+"""The agent's call of Bash, not one of Orbit's tools, started."""
+
 
 def turn_window(runtime: FakeHabitatRuntime, *container_ids: str) -> RunWindow:
     """A run's window whose turns scan the containers ``container_ids`` through ``runtime``,
@@ -52,14 +60,14 @@ async def reuse_after(*scans: ProcessScan) -> Reuse | None:
     """What a claim may count passes from in a turn whose container ``c1`` is scanned as
     ``scans`` say, at its first Orbit tool call and then at ``complete_task``."""
     run_window = turn_window(FakeHabitatRuntime(scans={"c1": scans}), "c1")
-    await run_window.see_orbit_call("tag")
+    await run_window.see_orbit_call()
     return await claim_reuse(run_window)
 
 
 async def test_the_scanner_lists_every_process_in_the_container_whatever_the_tag() -> None:
     runtime = FakeHabitatRuntime(scans={"c1": [AGENT]})
 
-    assert await make_container_scanner(runtime)("c1")("any-tag") == AGENT
+    assert await make_container_scanner(runtime)("c1")() == AGENT
     assert runtime.scanned == ["c1"]
 
 
@@ -70,7 +78,7 @@ async def test_a_failing_runtime_or_a_missing_container_fails_the_scan(
     scan = make_container_scanner(FakeHabitatRuntime(scans=scans))("c1")
 
     with pytest.raises(ProcessScanFailed):
-        await scan("tag")
+        await scan()
 
 
 async def test_the_same_processes_at_complete_task_as_at_the_first_call_allow_reuse() -> None:
@@ -94,8 +102,8 @@ async def test_the_baseline_is_taken_once_at_the_turns_first_orbit_call() -> Non
     runtime = FakeHabitatRuntime(scans={"c1": [AGENT, AGENT]})
     run_window = turn_window(runtime, "c1")
 
-    await run_window.see_orbit_call("tag")
-    await run_window.see_orbit_call("tag")
+    await run_window.see_orbit_call()
+    await run_window.take_baseline()
 
     assert runtime.scanned == ["c1"]
     assert await run_window.check_processes() == "clear"
@@ -104,10 +112,10 @@ async def test_the_baseline_is_taken_once_at_the_turns_first_orbit_call() -> Non
 async def test_a_second_turns_baseline_is_taken_afresh_in_its_own_container() -> None:
     runtime = FakeHabitatRuntime(scans={"c1": [AGENT], "c2": [AGENT | {STRAY}, AGENT | {STRAY}]})
     run_window = turn_window(runtime, "c1")
-    await run_window.see_orbit_call("tag")
+    await run_window.see_orbit_call()
 
     run_window.start_turn(make_container_scanner(runtime)("c2"))
-    await run_window.see_orbit_call("tag")
+    await run_window.see_orbit_call()
 
     assert runtime.scanned == ["c1", "c2"]
     assert await claim_reuse(run_window) is not None
@@ -116,7 +124,7 @@ async def test_a_second_turns_baseline_is_taken_afresh_in_its_own_container() ->
 async def test_a_turn_without_a_scanner_reuses_nothing() -> None:
     run_window = RunWindow(None)
     run_window.start_turn(None)
-    await run_window.see_orbit_call("tag")
+    await run_window.see_orbit_call()
 
     assert await claim_reuse(run_window) is None
 
@@ -129,7 +137,7 @@ class GatedScan:
         self.gate = asyncio.Event()
         self.entered = asyncio.Event()
 
-    async def __call__(self, tag: str) -> frozenset[ProcessIdentity]:
+    async def __call__(self) -> frozenset[ProcessIdentity]:
         self.entered.set()
         await self.gate.wait()
         return AGENT
@@ -139,7 +147,7 @@ async def test_a_baseline_scan_a_new_turn_overtakes_is_dropped() -> None:
     gated = GatedScan()
     run_window = RunWindow(None)
     run_window.start_turn(gated)
-    taking = asyncio.create_task(run_window.see_orbit_call("tag"))
+    taking = asyncio.create_task(run_window.see_orbit_call())
     await asyncio.wait_for(gated.entered.wait(), 5)
 
     run_window.start_turn(make_container_scanner(FakeHabitatRuntime(scans={"c2": [AGENT]}))("c2"))
@@ -147,3 +155,50 @@ async def test_a_baseline_scan_a_new_turn_overtakes_is_dropped() -> None:
     await asyncio.wait_for(taking, 5)
 
     assert await run_window.check_processes() == "unknown"
+
+
+async def test_a_stray_started_by_a_turns_first_call_being_foreign_reuses_nothing() -> None:
+    runtime = FakeHabitatRuntime(scans={"c1": [AGENT | {STRAY}] * 4})
+    run_window = turn_window(runtime, "c1")
+    run_window.see(BASH)
+
+    for _ in range(3):
+        await run_window.see_orbit_call()
+
+    assert runtime.scanned == []
+    assert await claim_reuse(run_window) is None
+
+
+async def test_a_turn_whose_processes_stay_those_at_its_first_call_allows_reuse() -> None:
+    runtime = FakeHabitatRuntime(scans={"c1": [AGENT, AGENT]})
+    run_window = turn_window(runtime, "c1")
+    run_window.see(GET_TASK)
+    await run_window.see_orbit_call()
+
+    run_window.see(BASH)
+
+    assert await claim_reuse(run_window) is not None
+
+
+async def test_a_foreign_call_started_while_the_baseline_is_scanned_refuses_it() -> None:
+    gated = GatedScan()
+    run_window = RunWindow(None)
+    run_window.start_turn(gated)
+    taking = asyncio.create_task(run_window.see_orbit_call())
+    await asyncio.wait_for(gated.entered.wait(), 5)
+
+    run_window.see(BASH)
+    gated.gate.set()
+    await asyncio.wait_for(taking, 5)
+
+    assert await claim_reuse(run_window) is None
+
+
+async def test_a_turns_container_is_scanned_whole_whatever_tag_the_agent_launched_with() -> None:
+    runtime = FakeHabitatRuntime(scans={"c1": [AGENT, AGENT]})
+    run_window = turn_window(runtime, "c1")
+    run_window.note_launch("tag")
+
+    await run_window.see_orbit_call()
+
+    assert await run_window.check_processes() == "clear"

@@ -77,7 +77,8 @@ def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
 async def baselined(*scans: ProcessScan) -> RunWindow:
     """A run's window whose baseline was taken, its processes scanned as ``scans`` say."""
     run_window = RunWindow(FakeLiveProcesses(*scans))
-    await run_window.take_baseline("tag")
+    run_window.note_launch("tag")
+    await run_window.take_baseline()
     return run_window
 
 
@@ -178,9 +179,10 @@ def test_admitting_completion_calls_numbers_them_by_summary() -> None:
 async def test_the_baseline_is_taken_once_with_the_tag_its_processes_carry() -> None:
     live = CountingLiveProcesses(RUNTIME, RUNTIME)
     run_window = RunWindow(live)
+    run_window.note_launch("tag-1")
 
-    await run_window.take_baseline("tag-1")
-    await run_window.take_baseline("tag-1")
+    await run_window.take_baseline()
+    await run_window.take_baseline()
     assert await run_window.check_processes() == "clear"
 
     assert live.tags == ["tag-1", "tag-1"]
@@ -208,9 +210,19 @@ async def test_without_a_baseline_the_processes_are_unknown_and_unscanned() -> N
 
 async def test_without_a_scanner_the_processes_are_unknown() -> None:
     run_window = RunWindow(None)
-    await run_window.take_baseline("tag")
+    run_window.note_launch("tag")
+    await run_window.take_baseline()
 
     assert await run_window.check_processes() == "unknown"
+
+
+async def test_before_the_agent_is_launched_its_processes_are_unknown_and_unscanned() -> None:
+    live = CountingLiveProcesses(RUNTIME, RUNTIME)
+    run_window = RunWindow(live)
+    await run_window.take_baseline()
+
+    assert await run_window.check_processes() == "unknown"
+    assert live.tags == []
 
 
 async def test_a_claim_reported_with_clear_processes_reuses_the_window() -> None:
@@ -264,7 +276,8 @@ async def test_a_claim_without_known_baseline_processes_reuses_nothing(
 ) -> None:
     run_window = RunWindow(FakeLiveProcesses(*scans))
     if scans:
-        await run_window.take_baseline("tag")
+        run_window.note_launch("tag")
+        await run_window.take_baseline()
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
 
@@ -274,8 +287,19 @@ async def test_a_claim_without_known_baseline_processes_reuses_nothing(
 async def test_an_orbit_call_of_a_run_on_the_host_takes_no_baseline() -> None:
     live = CountingLiveProcesses(RUNTIME)
     run_window = RunWindow(live)
+    run_window.note_launch("tag")
 
-    await run_window.see_orbit_call("tag")
+    await run_window.see_orbit_call()
 
     assert live.tags == []
     assert await run_window.check_processes() == "unknown"
+
+
+async def test_a_foreign_call_of_a_run_on_the_host_leaves_its_baseline_to_get_task() -> None:
+    run_window = RunWindow(FakeLiveProcesses(RUNTIME, RUNTIME))
+    run_window.note_launch("tag")
+    run_window.see(started("bash", "Bash"))
+
+    await run_window.take_baseline()
+
+    assert await run_window.check_processes() == "clear"

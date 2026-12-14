@@ -1,14 +1,19 @@
 """The stray-process rule: an agent's tagged processes beyond its baseline are strays, and a
-scan that couldn't be made leaves them unknown."""
+scan that couldn't be made leaves them unknown; and what each call does to a baseline not yet
+taken, on the host and in a turn's container."""
 
 import pytest
 
 from orbit.agent.domain.stray_processes import (
     UNSCANNED,
+    BaselineCall,
+    BaselineMove,
     ProcessCheck,
     ProcessIdentity,
     ProcessScan,
+    ScanMode,
     check_processes,
+    find_baseline_move,
     is_scanned,
 )
 
@@ -63,3 +68,20 @@ def test_the_processes_are_clear_only_when_now_lies_within_a_known_baseline(
 )
 def test_a_scan_is_scanned_unless_it_couldnt_be_made(scan: ProcessScan, scanned: bool) -> None:
     assert is_scanned(scan) == scanned
+
+
+@pytest.mark.parametrize(
+    ("mode", "call", "move"),
+    [
+        ("host", "get_task", "scan"),
+        ("host", "orbit", "wait"),
+        ("host", "foreign", "wait"),
+        ("turn", "get_task", "scan"),
+        ("turn", "orbit", "scan"),
+        ("turn", "foreign", "refuse"),
+    ],
+)
+def test_a_host_run_scans_its_baseline_at_get_task_and_a_turn_at_its_first_call(
+    mode: ScanMode, call: BaselineCall, move: BaselineMove
+) -> None:
+    assert find_baseline_move(mode, call) == move
