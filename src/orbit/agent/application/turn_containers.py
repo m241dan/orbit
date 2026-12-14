@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
-from orbit.agent.application.container_steps import clean_up
+from orbit.agent.application.cleanups import clean_up
 from orbit.agent.application.ports import (
     AgentLaunch,
     AgentLauncher,

@@ -3,9 +3,9 @@ workspace, shared by the builder and its proposals, so each checkout it makes ha
 own for this orbit's life, and each is dropped the same way."""
 
 from collections.abc import Mapping
+from contextlib import AbstractAsyncContextManager
 
-from orbit.agent.application.container_steps import clean_up
-from orbit.agent.application.fresh_checkouts import make_fresh_checkout
+from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
 from orbit.agent.application.ports import Checkouts
 
 
@@ -19,19 +19,15 @@ class NumberedCheckouts:
         self._workspace_id = workspace_id
         self._made = 0
 
-    async def make(self, base: str, kind: str) -> str:
-        """The path of a fresh checkout at ``base``, named ``<kind>-<n>``, one left by an
-        earlier orbit under its name dropped first. Raises :class:`TreeFailed` when git
-        fails."""
+    def enter(self, base: str, kind: str) -> AbstractAsyncContextManager[str]:
+        """The path of a fresh checkout at ``base``, named ``<kind>-<n>``, made and dropped as
+        :func:`enter_fresh_checkout` makes and drops it: one left by an earlier orbit under its
+        name dropped first, and this one dropped on the way out, a failure to drop it recorded
+        on the span current rather than raised, so the outcome of the work done in it stands.
+        Raises :class:`TreeFailed` when git fails making it."""
         self._made += 1
         name = f"{kind}-{self._made}"
-        return await make_fresh_checkout(self._checkouts, self._workspace_id, base, name)
-
-    async def drop(self, checkout: str) -> None:
-        """Drop ``checkout``, waited out however often this is cancelled meanwhile, a git
-        failure recorded on the span current rather than raised, so the outcome of the work
-        done in it stands."""
-        await clean_up(self._checkouts.drop(checkout))
+        return enter_fresh_checkout(self._checkouts, self._workspace_id, base, name)
 
     async def write_files(self, checkout: str, files: Mapping[str, str | None]) -> None:
         """Write ``files`` into ``checkout``, as :meth:`Checkouts.write_files` does. Raises

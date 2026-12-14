@@ -4,12 +4,13 @@ and agent's ``run_check``, from the slice digest their run uses, or refused whil
 none; a run that sets its checkout up from a digest, as a named set's does, in a checkout made
 from the mirror for it."""
 
-from collections.abc import AsyncIterator, Callable, Coroutine
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import Any, assert_never
+from typing import assert_never
 
-from orbit.agent.application.fresh_checkouts import make_fresh_checkout
+from orbit.agent.application.cleanups import clean_up
+from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
 from orbit.agent.application.ports import (
     Checkouts,
     ContainerPlace,
@@ -17,7 +18,6 @@ from orbit.agent.application.ports import (
     Place,
     RuntimeFailed,
     StepRunner,
-    TreeFailed,
 )
 from orbit.agent.domain.containers import ContainerSpec, MountMode
 from orbit.agent.domain.habitat_proofs import ProofMounts
@@ -31,23 +31,6 @@ from orbit.agent.domain.step_images import (
     choose_step_image,
 )
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
-from orbit.execution.cancelling import waited_out
-from orbit.tracing import SpanEventName, current_span
-
-
-async def clean_up(work: Coroutine[Any, Any, None]) -> None:
-    """Await ``work``, a cleanup, to its end, however often this is cancelled meanwhile, a
-    runtime or git failure of it recorded on the span current rather than raised, so the
-    outcome of the work it cleans up after stands."""
-    await waited_out(_note_failure(work))
-
-
-async def _note_failure(work: Coroutine[Any, Any, None]) -> None:
-    """Await ``work``, recording a runtime or git failure of it on the span current."""
-    try:
-        await work
-    except (RuntimeFailed, TreeFailed) as error:
-        current_span().event(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": str(error)})
 
 
 @dataclass(frozen=True)
@@ -129,20 +112,8 @@ class StepImages:
         if not isinstance(image, DigestSteps):
             return None
         assert self._site is not None  # Only a site's images have digests.
-        return _enter_checkout(self._site, commit, name)
-
-
-@asynccontextmanager
-async def _enter_checkout(site: ContainerSite, commit: str, name: str) -> AsyncIterator[str]:
-    """The path of the checkout ``name`` at ``commit``, made from ``site``'s mirror, one left by
-    an earlier orbit under its name dropped first, and dropped on the way out, however the body
-    ends, cancellation included, a failure to drop it recorded on the current span."""
-    checkouts = site.checkouts
-    path = await make_fresh_checkout(checkouts, site.workspace_id, commit, name)
-    try:
-        yield path
-    finally:
-        await clean_up(checkouts.drop(path))
+        site = self._site
+        return enter_fresh_checkout(site.checkouts, site.workspace_id, commit, name)
 
 
 def _refuse_steps(message: str) -> StepRunner:

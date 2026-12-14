@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/application/habitat_builder.py
   - src/orbit/agent/application/habitat_checkouts.py
   - src/orbit/agent/application/fresh_checkouts.py
+  - src/orbit/agent/application/cleanups.py
   - src/orbit/agent/application/container_steps.py
   - src/orbit/agent/application/habitat_rebuilds.py
   - src/orbit/agent/domain/build_progress.py
@@ -69,7 +70,10 @@ earlier orbit is dropped first. The builder and its proposals make their checkou
 every kind, `build`, `proof` and `proposal`, from one count, so no two checkouts made in one
 orbit share a name, and drops each the same way, as below. Every fresh checkout, a run's
 mounts and a container step's included, is made through one `make_fresh_checkout` (in
-`orbit.agent.application.fresh_checkouts`), which drops the checkout left under its name first. The runner builds the record's Dockerfile, relative to the
+`orbit.agent.application.fresh_checkouts`), which drops the checkout left under its name first;
+the builder's, its proposals' and a container step's are entered through one
+`enter_fresh_checkout` beside it, which makes the checkout so and drops it as the work in it
+ends, through `clean_up` (in `orbit.agent.application.cleanups`), as below. The runner builds the record's Dockerfile, relative to the
 checkout, up to its `target`, labelled `orbit.workspace=<workspace-id>` (see
 [The runner](runner.md)). The checkout is dropped as the build ends, however it ends.
 

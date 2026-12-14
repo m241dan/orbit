@@ -22,11 +22,8 @@ from functools import partial
 from typing import Final
 
 from orbit.agent.application.check_slots import CheckSeat
-from orbit.agent.application.container_steps import (
-    StepContainer,
-    clean_up,
-    run_step_in_container,
-)
+from orbit.agent.application.cleanups import clean_up
+from orbit.agent.application.container_steps import StepContainer, run_step_in_container
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
 from orbit.agent.application.lanes import Background
@@ -451,11 +448,8 @@ class HabitatBuilder:
         """The id of the image built from ``record``'s Dockerfile in a checkout at ``base``,
         dropped once the build ends."""
         assert record.dockerfile_path is not None  # Only a habitat with one is built.
-        checkout = await self._site.checkouts.make(base, "build")
-        try:
+        async with self._site.checkouts.enter(base, "build") as checkout:
             return await self._build_in(checkout, record)
-        finally:
-            await self._site.checkouts.drop(checkout)
 
     async def _build_in(self, checkout: str, record: HabitatRecord) -> str:
         """The id of the image built from ``record``'s Dockerfile in ``checkout``."""
@@ -512,13 +506,10 @@ class HabitatBuilder:
         """Run ``proof``'s steps in order, each in a container of the slice ``image`` mounting
         a checkout at ``base`` as ``modes`` say, dropped once they end. Raises
         :class:`_PhaseFailed` for the first that fails."""
-        checkout = await self._site.checkouts.make(base, "proof")
-        try:
+        async with self._site.checkouts.enter(base, "proof") as checkout:
             for step, mode in zip(proof.steps, modes, strict=True):
                 mounts = ProofMounts(checkout, self._site.mirror, mode)
                 await self._run_proof_step(image, step, mounts)
-        finally:
-            await self._site.checkouts.drop(checkout)
 
     async def _run_proof_step(
         self, image: str, step: VerificationStep, mounts: ProofMounts

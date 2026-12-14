@@ -402,8 +402,7 @@ class HabitatProposals:
         proposal, base = held.proposal, held.base
         candidate = propose_record(record, proposal)
         checkouts = self._parts.checkouts
-        checkout = await checkouts.make(base, "proposal")
-        try:
+        async with checkouts.enter(base, "proposal") as checkout:
             await checkouts.write_files(checkout, held.files.files)
             built = await self._parts.builder.build_proposal(
                 ProposedBuild(checkout, base, candidate)
@@ -412,8 +411,6 @@ class HabitatProposals:
                 return await self._fail(last, built.failure)
             commit = await checkouts.collect(checkout, word_landing(proposal))
             return await self._land(checkout, commit or base, candidate, built)
-        finally:
-            await checkouts.drop(checkout)
 
     async def _land(
         self, checkout: str, commit: str, candidate: HabitatRecord, built: ProvenBuild
