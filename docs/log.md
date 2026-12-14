@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 
+- The plan of [Spike S5](plans/00080-spike-s5-runtime-hosts.md) of the Habitat Builder design is recorded. Behaviour is unchanged.
 - A step's start failure is classified once, by `classify_start_failure` in `orbit.agent.external.processes` (a missing directory, a missing program, or another `OSError`), looking at the directory once; the step runner words its message and takes its missing program from that one value, so they can't disagree. Messages are unchanged ([Habitat needs](habitats/needs.md#a-missing-program)).
 - A missing path is now the coder's file to fix, not a missing program ([Habitat needs](habitats/needs.md#a-missing-program)): `is_missing_tool` names no program whose name has a `/`, relative or absolute, so dash's `sh: 1: ./gen.sh: not found` (even at exit 127), a step whose own program is a path that couldn't start, and such a step exiting 127 become plain failures, not habitat needs. Bare names are taken as before.
 - The results of [Spike S2](plans/00079-spike-s2-mcp-through-gateway.md) are recorded: Claude Code in a container on an internal network reaches an MCP server through a gateway, by a streaming HTTP proxy that sets the `Host` Orbit's MCP host accepts or by a TCP forward, with streams, 10-minute holds, cancels and many calls at once passing; the gateway reaches Orbit's container by its service name; Claude Code aborts any call silent for 300 s unless its server entry sets `timeout`; Kiro couldn't be tried without a login. Behaviour is unchanged.
